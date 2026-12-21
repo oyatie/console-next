@@ -25,6 +25,7 @@ mod operators;
 mod ops_recovery;
 mod orgs;
 use onboard::{create_group, create_org};
+mod cases;
 mod routes;
 mod state_builders;
 mod step_up;
@@ -168,7 +169,7 @@ pub fn router(state: PlatformRestState) -> Router {
     // is reachable with the operator's platform token, never the support token.
     let tenant = console_platform_request_context::with_request_context(
         support_tenant::routes(
-            Router::new()
+            cases::tenant_routes(Router::new())
                 .route(TENANT_OPS_RECOVERY_PATH, get(ops_recovery::tenant_read))
                 .route(
                     TENANT_OPS_RECOVERY_CANCEL_PATH,
@@ -197,7 +198,10 @@ pub fn router(state: PlatformRestState) -> Router {
         verifier.clone(),
         pool.clone(),
     );
-    let router = operators::routes(tenant_erase::routes(support::routes(router))).with_state(state);
+    let router = operators::routes(tenant_erase::routes(support::routes(
+        cases::operator_routes(router),
+    )))
+    .with_state(state);
     // PLATFORM extractor: resolves the PlatformPrincipal and REJECTS any tenant
     // token. Deliberately NOT the tenant org middleware â the platform tier is
     // not tenant-scoped, and each handler arms the TARGET org per action.

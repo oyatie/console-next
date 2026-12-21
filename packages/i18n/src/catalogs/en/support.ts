@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { enPlatformRequests } from "./platform-requests";
 export const enSupport = {
+  ...enPlatformRequests,
   "support.refuse.step_up_required": "Verify your identity again with your registered security key.",
   "support.refuse.requester_cannot_approve": "The requester cannot approve. Ask another vendor operator to approve this request.",
   "support.refuse.no_second_operator": "Another vendor operator with a registered security key is required. Request an additional operator.",

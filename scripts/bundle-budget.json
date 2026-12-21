@@ -118,6 +118,7 @@
       "src/features/people/ui/unplaced-roster.tsx",
       "src/features/periods/ui/period-lock-page.tsx",
       "src/features/platform/Tenants.tsx",
+      "src/features/platform-requests/ui/requests.tsx",
       "src/features/settings/ui/overtime-work-rule.tsx",
       "src/features/benefits/ui/benefits-page.tsx",
       "src/features/settings/ui/settings-hub.tsx",

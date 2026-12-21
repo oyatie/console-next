@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { logout } from "@console/api";
+import { logout, session } from "@console/api";
 import { t } from "@console/i18n";
+import { chunk } from "../../lib/chunk-guard";
 import { isImeKey } from "../../lib/pure/ime";
 import { Avatar } from "../../ui/avatar/avatar";
 import { LocaleSelect } from "../frame/locale-select";
 import { useTheme } from "../theme";
 import m from "./console-account-menu.module.css";
+
+const PlatformRequests = lazy(() =>
+  chunk(import("../../features/platform-requests/ui/requests")).then(m => ({ default: m.PlatformRequests })),
+);
 
 /** Lazy-loaded Console frame account disclosure: square initial avatar, the shared language and theme controls, and sign out. */
 export function ConsoleAccountMenu({
@@ -20,6 +25,9 @@ export function ConsoleAccountMenu({
   compact?: boolean;
 }) {
   const navigate = useNavigate();
+  const claims = useSyncExternalStore(session.subscribe, () => session.claims);
+  const canAsk = claims && !claims.read_only && !claims.enrollment;
+  const [requests, showRequests] = useState(false);
   const [theme, toggleTheme] = useTheme();
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -81,6 +89,11 @@ export function ConsoleAccountMenu({
           <Link to="/account/privacy" className={m.accountItem} onClick={() => setOpen(false)}>
             {t("account.privacy.title")}
           </Link>
+          {canAsk && <button type="button" className={m.accountItem} onClick={() => {
+            setOpen(false);
+            btnRef.current?.focus();
+            showRequests(true);
+          }}>{t(claims.platform ? "cases.queue" : "cases.title")}</button>}
           <hr className={m.accountRule} />
           {/* Classic's bar controls, by their shared names. A language switch remounts the app, closing this menu, so
               focus goes back to its trigger. */}
@@ -105,6 +118,11 @@ export function ConsoleAccountMenu({
           </button>
         </div>
       ) : null}
+      {canAsk && requests && (
+        <Suspense fallback={<span role="status">{t("common.loading")}</span>}>
+          <PlatformRequests key={claims.org + claims.sub} operator={claims.platform} onClose={() => showRequests(false)} />
+        </Suspense>
+      )}
     </div>
   );
 }

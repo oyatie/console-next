@@ -2179,6 +2179,93 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           description: Invalid evidence or reason; ops_recovery_evidence_identifier refuses resident registration numbers.
+  /api/platform/requests:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+        - identity
+      operationId: listVendorRequests
+      summary: Read submitted messages for one tenant
+      description: Lists the latest event per request, newest first. Supply request_id for its conversation. Continue with before.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: org_id
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: request_id
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: before
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Visible events
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlatformRequestPage'
+        '400':
+          description: Invalid query or body
+        '401':
+          description: Authentication required
+        '403':
+          description: Account cannot perform this action
+        '500':
+          description: Storage unavailable
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+        - identity
+      operationId: answerPlatformRequest
+      summary: Reply to or resolve a submitted request
+      description: Every accepted message appends one event and a receipt. Refresh the conversation on a revision conflict.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: org_id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlatformRequestMessage'
+      responses:
+        '200':
+          description: Stable submission receipt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlatformRequestReceipt'
+        '400':
+          description: Invalid query or body
+        '401':
+          description: Authentication required
+        '403':
+          description: Account cannot perform this action
+        '404':
+          description: Request unavailable
+        '409':
+          description: Stale revision, conflicting id or invalid transition
+        '422':
+          description: Invalid message
+        '500':
+          description: Storage unavailable
   /api/platform/support-references/{reference}:
     get:
       # SPDX-License-Identifier: LicenseRef-Proprietary
@@ -35481,6 +35568,80 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           description: Invalid evidence or reason; ops_recovery_evidence_identifier refuses resident registration numbers.
+  /api/v1/tenant/platform-requests:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+        - identity
+      operationId: listMyPlatformRequests
+      summary: Read my requests to Console support
+      description: Lists the latest event per request, newest first. Supply request_id for its conversation. Continue with before.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: request_id
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: before
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Visible events
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlatformRequestPage'
+        '400':
+          description: Invalid query or body
+        '401':
+          description: Authentication required
+        '403':
+          description: Account cannot perform this action
+        '500':
+          description: Storage unavailable
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+        - identity
+      operationId: sendPlatformRequest
+      summary: Request help or a feature, reply, resolve or reopen
+      description: Every accepted message appends one event and a receipt. Refresh the conversation on a revision conflict.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlatformRequestMessage'
+      responses:
+        '200':
+          description: Stable submission receipt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlatformRequestReceipt'
+        '400':
+          description: Invalid query or body
+        '401':
+          description: Authentication required
+        '403':
+          description: Account cannot perform this action
+        '404':
+          description: Request unavailable
+        '409':
+          description: Stale revision, conflicting id or invalid transition
+        '422':
+          description: Invalid message
+        '500':
+          description: Storage unavailable
   /api/v1/users:
     get:
       tags:
@@ -67230,6 +67391,93 @@ components:
       - ACTIVE
       - SUSPENDED
       - ARCHIVED
+    PlatformRequestEvent:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [id, request_id, revision, category, action, message, vendor, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        request_id:
+          type: string
+          format: uuid
+        revision:
+          type: integer
+          minimum: 1
+        category:
+          type: string
+          enum: [SUPPORT, FEATURE]
+        action:
+          type: string
+          enum: [OPEN, REPLY, RESOLVE, REOPEN]
+        message:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        vendor:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+    PlatformRequestMessage:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      description: >-
+        An original message is visible only to its requester and authorized vendor staff.
+        To open, choose a fresh UUID for both id and request_id and set expected_revision to zero.
+        For a follow-up, send a fresh id with the previous request_id, category and current revision.
+        Repeat an identical message with the same id on an uncertain result. This never grants support access.
+      required: [id, request_id, expected_revision, category, action, message]
+      properties:
+        id:
+          type: string
+          format: uuid
+        request_id:
+          type: string
+          format: uuid
+        expected_revision:
+          type: integer
+          minimum: 0
+          maximum: 2147483646
+        category:
+          type: string
+          enum: [SUPPORT, FEATURE]
+        action:
+          type: string
+          enum: [OPEN, REPLY, RESOLVE, REOPEN]
+        message:
+          type: string
+          minLength: 1
+          maxLength: 2000
+    PlatformRequestPage:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [items, before]
+      properties:
+        items:
+          type: array
+          maxItems: 25
+          items:
+            $ref: '#/components/schemas/PlatformRequestEvent'
+        before:
+          type: [string, 'null']
+          format: uuid
+    PlatformRequestReceipt:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [id, request_id, revision]
+      properties:
+        id:
+          type: string
+          format: uuid
+        request_id:
+          type: string
+          format: uuid
+        revision:
+          type: integer
+          minimum: 1
     PlatformTenantHealth:
       type: object
       required:

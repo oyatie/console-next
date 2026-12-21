@@ -47,6 +47,8 @@ pub struct PlatformRouteOperation {
 }
 
 pub const PLATFORM_ROUTE_PATHS: &[&str] = &[
+    crate::cases::TENANT,
+    crate::cases::PLATFORM,
     PLATFORM_TENANT_ERASE_PATH,
     PLATFORM_TENANT_ERASE_APPROVE_PATH,
     PLATFORM_TENANT_ERASE_CANCEL_PATH,
@@ -88,6 +90,22 @@ pub const PLATFORM_ROUTE_PATHS: &[&str] = &[
 /// lockstep with `router` and `support::routes`; `backend/app/tests/openapi_drift.rs`
 /// fails CI when any `/api/platform/*` operation here is missing from OpenAPI.
 pub const PLATFORM_ROUTE_OPERATIONS: &[PlatformRouteOperation] = &[
+    PlatformRouteOperation {
+        method: "GET",
+        path: crate::cases::TENANT,
+    },
+    PlatformRouteOperation {
+        method: "POST",
+        path: crate::cases::TENANT,
+    },
+    PlatformRouteOperation {
+        method: "GET",
+        path: crate::cases::PLATFORM,
+    },
+    PlatformRouteOperation {
+        method: "POST",
+        path: crate::cases::PLATFORM,
+    },
     PlatformRouteOperation {
         method: "GET",
         path: PLATFORM_TENANT_ERASE_PATH,

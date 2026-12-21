@@ -889,6 +889,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/platform/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read submitted messages for one tenant
+         * @description Lists the latest event per request, newest first. Supply request_id for its conversation. Continue with before.
+         */
+        get: operations["listVendorRequests"];
+        put?: never;
+        /**
+         * Reply to or resolve a submitted request
+         * @description Every accepted message appends one event and a receipt. Refresh the conversation on a revision conflict.
+         */
+        post: operations["answerPlatformRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/platform/support-references/{reference}": {
         parameters: {
             query?: never;
@@ -15604,6 +15628,30 @@ export interface paths {
          * @description Two operators with distinct passkeys, controller authorization, tenant notice, and a governed hold before a single-use short-lived code. Evidence is omitted from tenant reads. Every write requires an OPERATOR_RECOVERY step-up bound to this request and command.
          */
         post: operations["cancelTenantOpsRecovery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenant/platform-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read my requests to Console support
+         * @description Lists the latest event per request, newest first. Supply request_id for its conversation. Continue with before.
+         */
+        get: operations["listMyPlatformRequests"];
+        put?: never;
+        /**
+         * Request help or a feature, reply, resolve or reopen
+         * @description Every accepted message appends one event and a receipt. Refresh the conversation on a revision conflict.
+         */
+        post: operations["sendPlatformRequest"];
         delete?: never;
         options?: never;
         head?: never;
@@ -31471,6 +31519,46 @@ export interface components {
         };
         /** @enum {string} */
         PlatformOrgStatus: "ACTIVE" | "SUSPENDED" | "ARCHIVED";
+        PlatformRequestEvent: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            request_id: string;
+            revision: number;
+            /** @enum {string} */
+            category: "SUPPORT" | "FEATURE";
+            /** @enum {string} */
+            action: "OPEN" | "REPLY" | "RESOLVE" | "REOPEN";
+            message: string;
+            vendor: boolean;
+            /** Format: date-time */
+            created_at: string;
+        };
+        /** @description An original message is visible only to its requester and authorized vendor staff. To open, choose a fresh UUID for both id and request_id and set expected_revision to zero. For a follow-up, send a fresh id with the previous request_id, category and current revision. Repeat an identical message with the same id on an uncertain result. This never grants support access. */
+        PlatformRequestMessage: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            request_id: string;
+            expected_revision: number;
+            /** @enum {string} */
+            category: "SUPPORT" | "FEATURE";
+            /** @enum {string} */
+            action: "OPEN" | "REPLY" | "RESOLVE" | "REOPEN";
+            message: string;
+        };
+        PlatformRequestPage: {
+            items: components["schemas"]["PlatformRequestEvent"][];
+            /** Format: uuid */
+            before: string | null;
+        };
+        PlatformRequestReceipt: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            request_id: string;
+            revision: number;
+        };
         PlatformTenantHealth: {
             id: components["schemas"]["Uuid"];
             slug: string;
@@ -38249,6 +38337,133 @@ export interface operations {
             409: components["responses"]["Conflict"];
             /** @description Invalid evidence or reason; ops_recovery_evidence_identifier refuses resident registration numbers. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listVendorRequests: {
+        parameters: {
+            query: {
+                org_id: string;
+                request_id?: string;
+                before?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Visible events */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformRequestPage"];
+                };
+            };
+            /** @description Invalid query or body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Account cannot perform this action */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Storage unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    answerPlatformRequest: {
+        parameters: {
+            query: {
+                org_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlatformRequestMessage"];
+            };
+        };
+        responses: {
+            /** @description Stable submission receipt */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformRequestReceipt"];
+                };
+            };
+            /** @description Invalid query or body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Account cannot perform this action */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Stale revision, conflicting id or invalid transition */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid message */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Storage unavailable */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -70064,6 +70279,130 @@ export interface operations {
             409: components["responses"]["Conflict"];
             /** @description Invalid evidence or reason; ops_recovery_evidence_identifier refuses resident registration numbers. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listMyPlatformRequests: {
+        parameters: {
+            query?: {
+                request_id?: string;
+                before?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Visible events */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformRequestPage"];
+                };
+            };
+            /** @description Invalid query or body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Account cannot perform this action */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Storage unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    sendPlatformRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlatformRequestMessage"];
+            };
+        };
+        responses: {
+            /** @description Stable submission receipt */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformRequestReceipt"];
+                };
+            };
+            /** @description Invalid query or body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Account cannot perform this action */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Stale revision, conflicting id or invalid transition */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid message */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Storage unavailable */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

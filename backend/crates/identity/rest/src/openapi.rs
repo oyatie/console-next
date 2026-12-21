@@ -313,6 +313,19 @@ const PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/platform/requests",
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!("../openapi/paths/api__platform__requests.get.yaml"),
+            },
+            Operation {
+                method: "post",
+                body: include_str!("../openapi/paths/api__platform__requests.post.yaml"),
+            },
+        ],
+    },
+    PathItem {
         path: "/api/platform/support-references/{reference}",
         operations: &[Operation {
             method: "get",
@@ -1428,6 +1441,19 @@ const PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/tenant/platform-requests",
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!("../openapi/paths/api__v1__tenant__platform-requests.get.yaml"),
+            },
+            Operation {
+                method: "post",
+                body: include_str!("../openapi/paths/api__v1__tenant__platform-requests.post.yaml"),
+            },
+        ],
+    },
+    PathItem {
         path: "/api/v1/users",
         operations: &[
             Operation {
@@ -2158,6 +2184,22 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "PlatformOrgStatus",
         body: include_str!("../openapi/schemas/PlatformOrgStatus.yaml"),
+    },
+    NamedYaml {
+        name: "PlatformRequestEvent",
+        body: include_str!("../openapi/schemas/PlatformRequestEvent.yaml"),
+    },
+    NamedYaml {
+        name: "PlatformRequestMessage",
+        body: include_str!("../openapi/schemas/PlatformRequestMessage.yaml"),
+    },
+    NamedYaml {
+        name: "PlatformRequestPage",
+        body: include_str!("../openapi/schemas/PlatformRequestPage.yaml"),
+    },
+    NamedYaml {
+        name: "PlatformRequestReceipt",
+        body: include_str!("../openapi/schemas/PlatformRequestReceipt.yaml"),
     },
     NamedYaml {
         name: "PlatformTenantHealth",

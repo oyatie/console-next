@@ -10,50 +10,8 @@ use cedar_policy::{
 
 use crate::{Feature, access};
 
-/// The session transition or read being authorized.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Action {
-    ActiveList,
-    List,
-    Request,
-    OperatorApprove,
-    TenantApprove,
-    Start,
-    End,
-    Read,
-    FieldRead,
-    Write,
-}
-
-impl Action {
-    const ALL: [Self; 10] = [
-        Self::ActiveList,
-        Self::List,
-        Self::Request,
-        Self::OperatorApprove,
-        Self::TenantApprove,
-        Self::Start,
-        Self::End,
-        Self::Read,
-        Self::FieldRead,
-        Self::Write,
-    ];
-
-    const fn name(self) -> &'static str {
-        match self {
-            Self::ActiveList => "support_active_list",
-            Self::List => "support_list",
-            Self::Request => "support_request",
-            Self::OperatorApprove => "support_operator_approve",
-            Self::TenantApprove => "support_tenant_approve",
-            Self::Start => "support_start",
-            Self::End => "support_end",
-            Self::Read => "support_read",
-            Self::FieldRead => "support_field_read",
-            Self::Write => "support_write",
-        }
-    }
-}
+mod action;
+pub use action::Action;
 
 /// Support is a distinct Cedar entity, never an account with tenant roles.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -105,6 +63,9 @@ const CONTEXT: &str = r#" appliesTo {
 const POLICIES: &str = r#"@reason("support.refuse.read_only")
 forbid(principal is SupportPrincipal, action, resource)
 unless { action == Action::"support_read" || action == Action::"support_field_read" };
+permit(principal is Subject, action == Action::"support_cases", resource)
+when { context.active && ((context.vendor && context.actor_holds_permission)
+  || (!context.vendor && principal.org == resource.org)) };
 permit(principal is Subject, action == Action::"support_active_list", resource)
 when { context.active && !context.vendor && principal.org == resource.org };
 permit(principal is Subject, action == Action::"support_list", resource)
@@ -332,16 +293,6 @@ pub fn require_feature(
         org,
         facts,
     )
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn support_bundle_validates_strictly() {
-        crate::cedar_stack::with_cedar_stack(|| {
-            assert!(super::compile().is_ok());
-        });
-    }
 }
 
 #[cfg(test)]

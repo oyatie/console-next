@@ -295,3 +295,6 @@ fn active_notice_requires_live_tenant_identity_but_no_approval_grant() {
     ));
     assert!(!notice(PrincipalKind::Operator, "tenant", eligible()));
 }
+
+#[path = "cases.rs"]
+mod cases;

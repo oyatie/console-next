@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+required: [id, request_id, revision, category, action, message, vendor, created_at]
+properties:
+  id:
+    type: string
+    format: uuid
+  request_id:
+    type: string
+    format: uuid
+  revision:
+    type: integer
+    minimum: 1
+  category:
+    type: string
+    enum: [SUPPORT, FEATURE]
+  action:
+    type: string
+    enum: [OPEN, REPLY, RESOLVE, REOPEN]
+  message:
+    type: string
+    minLength: 1
+    maxLength: 2000
+  vendor:
+    type: boolean
+  created_at:
+    type: string
+    format: date-time
