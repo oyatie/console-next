@@ -23,7 +23,6 @@ use crate::HrError;
 use crate::clock::today_kst;
 use crate::digest::sha256_hex;
 use crate::lifecycle::title_reason::coded;
-use console_hr_domain::import::facts::STAGED_FACTS;
 
 /// The ledger reason of a change an import applied.
 const IMPORT_REASON: &str = "IMPORT_APPLY";
