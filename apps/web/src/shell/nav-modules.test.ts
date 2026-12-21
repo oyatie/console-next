@@ -38,8 +38,9 @@ test("attendance is offered during setup once the server readies it, before go-l
   expect(locked([{ key: "attendance", ready: false, unblock: "register_employee" }])).toEqual([["/attendance", "register_employee"]]);
   expect(locked([{ key: "attendance", ready: false, unblock: null }])).toEqual([]);
   expect(locked([{ key: "org", ready: true, unblock: null }])).toEqual([]);
+  // Operating, any module the server names a way to unblock stands locked in its place too.
   expect(tenantNav({ ...setup, phase: "OPERATING" as const }, setupRoutes, false, { pathname: "/", phase: "OPERATING", modules: [{ key: "attendance", ready: false, unblock: "register_employee" }] as never })
-    .flatMap(hub => hub.links).some(link => link.locked)).toBe(false);
+    .flatMap(hub => hub.links).filter(link => link.locked).map(link => [link.to, link.locked])).toEqual([["/attendance", "register_employee"]]);
   // An unanswered or failed readiness read never offers it during setup.
   expect(links()).not.toContain("/attendance");
   expect(links(null)).not.toContain("/attendance");

@@ -50,9 +50,10 @@ export function tenantNav(access: AccessEffective | undefined, routes: Routes, s
     if (link.to === "/") return [link];
     if (!access) return [];
     if (link.requireReadiness && !modules) return [];
-    // In setup, an entry its module opens before go-live stands locked in its place while the server says why the module
-    // is not ready (`locked`: that reason, never a destination), so it opens there later without moving the links after it.
-    const locked = phase === "SETUP" && link.beforeGoLive ? modules?.find(m => m.key === link.module && !m.ready)?.unblock ?? undefined : undefined;
+    // An entry whose module the server says is not ready yet, with what unblocks it, stands locked in its place (`locked`:
+    // that reason, never a destination), so it opens there later without moving the links after it. In setup only an entry
+    // its module opens before go-live does: setup's other entries follow its checklist.
+    const locked = phase !== "SETUP" || link.beforeGoLive ? modules?.find(m => m.key === link.module && !m.ready)?.unblock ?? undefined : undefined;
     if (!locked && modules !== undefined && link.module && !moduleReady(modules, link.module)) return [];
     if (phase === "SETUP") {
       // Keep setup's safe destinations if the checklist is unavailable; readiness can narrow them further.

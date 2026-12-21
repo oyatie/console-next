@@ -10,13 +10,13 @@ import { clearShifts } from "../../../../e2e/stability";
 import { browserEngine, type Page } from "../lib/browser-test";
 import { navFixture, navModules } from "./nav.browser-fixture";
 
-/** Opens the shell at desktop width before attendance is ready: 인사 is in the menu and 근태 is not. */
+/** Opens the shell at desktop width before attendance is ready: 인사 is in the menu and 근태 is no destination (locked or absent). */
 async function openSetupRail(page: Page, url: string) {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(url);
   const rail = page.getByRole("navigation", { name: "주 메뉴" });
   await element(rail.getByRole("link", { name: t("shell.link.people"), exact: true })).toBeVisible();
-  await element(rail.getByRole("link", { name: "근태", exact: true })).toHaveCount(0);
+  await element(rail.locator('a[href="/attendance"]')).toHaveCount(0);
   return rail;
 }
 
@@ -64,12 +64,12 @@ test("late module readiness stays cached until navigation, including return to a
     ready = true;
     await page.evaluate(() => window.refetchNavModules());
     await page.waitForTimeout(600);
-    await element(rail.getByRole("link", { name: "근태", exact: true })).toHaveCount(0);
+    await element(rail.getByRole("link", { name: "근태", exact: true })).toHaveAttribute("aria-disabled", "true");
     expect(await page.evaluate(() => window.__shifts)).toEqual([]);
     await rail.getByRole("link", { name: t("shell.link.org"), exact: true }).click();
-    await element(rail.getByRole("link", { name: "근태", exact: true })).toBeVisible();
+    await element(rail.getByRole("link", { name: "근태", exact: true })).toHaveAttribute("href", "/attendance");
     await rail.getByRole("link", { name: t("shell.link.people"), exact: true }).click();
-    await element(rail.getByRole("link", { name: "근태", exact: true })).toBeVisible();
+    await element(rail.getByRole("link", { name: "근태", exact: true })).toHaveAttribute("href", "/attendance");
     expect(reads).toBe(2);
     expect(errors).toEqual([]);
   } finally { await browser.close(); await server.close(); }
