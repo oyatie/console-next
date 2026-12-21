@@ -10,5 +10,8 @@ export const enRosterFacts = {
   "rosterFacts.qualifications": "Qualifications",
   "rosterFacts.qualifications.hint": "Separate names with commas",
   "rosterFacts.severanceInterim": "Severance interim settlement",
+  "rosterFacts.bankAccount": "Salary bank account",
+  "rosterFacts.bankAccount.registered": "On file",
+  "rosterFacts.bankAccount.missing": "Not on file",
   "rosterFacts.clear": "Clear {field}",
 } as const;

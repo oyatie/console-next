@@ -21321,6 +21321,8 @@ export interface components {
                 /** Format: date */
                 hire_date?: string;
                 phone?: string;
+                /** @description Whether a salary bank account is on file for payroll; no number is taken. Applies at once; the employee is notified and can confirm or correct it from their account. */
+                bank_account_registered?: boolean;
                 /** @enum {string} */
                 employment_type?: "REGULAR" | "CONTRACT" | "PART_TIME" | "INTERN" | "DAILY" | "EXECUTIVE" | "DISPATCHED_IN" | "OUTSOURCED_ON_SITE" | "FREELANCE";
                 /** @description Refused, 409 employee_correction_unavailable (a promotion or transfer). */
@@ -24428,6 +24430,8 @@ export interface components {
              * @description Severance interim-settlement date.
              */
             severance_interim_date?: string | null;
+            /** @description Whether a salary bank account is on file for payroll. HR with directory manage records it on the person (PATCH /api/v1/employees/{id}, field bank_account_registered), and the employee is told and can confirm or correct it from their account; the employee may also file it. No account number is stored. */
+            bank_account_registered?: boolean;
         };
         EmployeePhotoUpload: {
             upload_id: components["schemas"]["Uuid"];

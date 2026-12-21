@@ -43,7 +43,9 @@ test("an empty fact reads as none, and only an editor of the record gets the edi
   const empty = render({ residence_statuses: [] } as unknown as NonNullable<Card["personal"]["data"]>, true);
   expect(empty.split(t("empCard.none")).length - 1).toBe(7);
   const marks = (html: string) => html.split("data-k=\"inline\"").length - 1;
-  expect(marks(empty)).toBe(7);
+  // The salary bank account is a fact too: never "none", on file or not.
+  expect(marks(empty)).toBe(8);
+  expect(empty).toContain(t("rosterFacts.bankAccount.missing"));
   expect(marks(render(recorded, false))).toBe(0);
 });
 
