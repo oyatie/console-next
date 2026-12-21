@@ -113,5 +113,6 @@ export const koIdentifiers: Record<keyof typeof enIdentifiers, string> = {
   "identifiers.bank.error.account_holder_invalid": "예금주를 입력하십시오.",
   "identifiers.bank.error.bank_account_invalid": "계좌를 확인하고 다시 입력하십시오.",
   "identifiers.bank.error.bank_account_missing": "확인할 급여 계좌가 없습니다.",
+  "identifiers.bank.error.bank_account_rate_limited": "최근 1시간의 급여 계좌 변경 한도에 도달했습니다. 잠시 뒤 다시 시도하십시오.",
   "identifiers.bank.error.bank_account_vault_unavailable": "지금은 이 서버에서 계좌번호를 저장할 수 없습니다.",
 };

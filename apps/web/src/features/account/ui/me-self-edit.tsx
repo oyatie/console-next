@@ -12,7 +12,7 @@ import { EmptyState } from "../../../ui/empty-state";
 import type { MeProfile } from "../api";
 import { formatRevealedValue, openRequestForField } from "../domain/profile";
 import { AddressChangeButton } from "./me-address-sheet";
-import { BankAccountChangeButton, BankAccountConfirmButton } from "./me-bank-sheet";
+import { BankAccountChangeButton, BankAccountConfirmButton, BankAccountReportButton } from "./me-bank-sheet";
 import { EmergencyContactsButton } from "./me-emergency-sheet";
 import { PhoneEditButton } from "./me-phone-sheet";
 import { SelfRevealControls, SelfRevealError } from "./me-self-reveal";
@@ -36,6 +36,11 @@ export function SelfEditableBody({
     employeeId,
     field: "EMERGENCY_CONTACTS",
     fieldLabel: t("account.selfEdit.emergency"),
+  });
+  const bankReveal = useSelfReveal({
+    employeeId,
+    field: "BANK_ACCOUNT",
+    fieldLabel: t("account.selfEdit.bankAccount"),
   });
   const addressReveal = useSelfReveal({
     employeeId,
@@ -198,8 +203,9 @@ export function SelfEditableBody({
                   </Chip>
                 </div>
                 <div className={bank ? "num" : "muted"}>
-                  {bank ? `${maskedAccount(bank.bank_name, bank.account_last4)} · ${bank.holder_name}` : t("account.selfEdit.unregistered")}
+                  {bank ? `${bankReveal.isRevealed ? `${bank.bank_name} ${formatRevealedValue("BANK_ACCOUNT", bankReveal.revealedValue, relationLabel)}` : maskedAccount(bank.bank_name, bank.account_last4)} · ${bank.holder_name}` : t("account.selfEdit.unregistered")}
                 </div>
+                <SelfRevealError error={bankReveal.error} />
                 {bank && !bank.confirmed && (
                   <div className={s.fieldChips}>
                     <Chip tone="warn" className={s.actionBtn}>{t("account.selfEdit.bankUnconfirmed")}</Chip>
@@ -207,8 +213,20 @@ export function SelfEditableBody({
                 )}
               </div>
               <div className={s.editRowActions}>
-                {bank && !bank.confirmed && <BankAccountConfirmButton />}
-                <BankAccountChangeButton />
+                <SelfRevealControls
+                  scope={bankReveal.scope}
+                  fieldLabel={t("account.selfEdit.bankAccount")}
+                  hasValue={Boolean(bank)}
+                  isRevealed={bankReveal.isRevealed}
+                  seconds={bankReveal.seconds}
+                  isPending={bankReveal.isPending}
+                  onTrigger={bankReveal.trigger}
+                  onHide={bankReveal.hide}
+                  onKeyDown={bankReveal.onKeyDown}
+                />
+                {bank && !bank.confirmed && <BankAccountConfirmButton employeeId={employeeId} />}
+                {bank && <BankAccountReportButton employeeId={employeeId} />}
+                <BankAccountChangeButton employeeId={employeeId} />
               </div>
             </li>
           </ul>

@@ -83,7 +83,7 @@ export const operationAccess = {
   "POST /api/v1/payroll/runs": {"domain":"pay","level":"edit","scopes":["TENANT","LEGAL_ENTITY","WORKPLACE"]},
   "GET /api/v1/payroll/runs/preview": {"domain":"pay","level":"edit","scopes":["TENANT","LEGAL_ENTITY","WORKPLACE"]},
   "GET /api/v1/payroll/runs/{id}": {"domain":"pay","level":"view","tenant":true,"scopes":["TENANT"]},
-  "GET /api/v1/payroll/runs/{id}/bank-transfer-export": {"allOf":[{"domain":"pay","level":"edit","tenant":true,"scopes":["TENANT"]},{"domain":"pay","level":"export","tenant":true,"scopes":["TENANT"]},{"domain":"bank","level":"export","tenant":true,"scopes":["TENANT"]}]},
+  "GET /api/v1/payroll/runs/{id}/bank-transfer-export": {"allOf":[{"domain":"pay","level":"edit","tenant":true,"scopes":["TENANT"]},{"domain":"pay","level":"export","tenant":true,"scopes":["TENANT"]}]},
   "POST /api/v1/payroll/runs/{id}/calculate": {"domain":"pay","level":"edit","tenant":true,"scopes":["TENANT"]},
   "POST /api/v1/payroll/runs/{id}/close-attendance": {"domain":"pay","level":"edit","tenant":true,"scopes":["TENANT"]},
   "GET /api/v1/payroll/runs/{id}/close-preflight": {"domain":"pay","level":"view","tenant":true,"scopes":["TENANT"]},

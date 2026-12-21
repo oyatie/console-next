@@ -5639,7 +5639,7 @@ export interface paths {
         get: operations["getEmployeeBankAccount"];
         /**
          * Enter or replace an employee's salary bank account
-         * @description Needs the Bank edit grant at the person's place. The number is sealed before it is stored; a replaced account stays in history as its bank and last four digits. The account stands unconfirmed and the employee is notified to confirm or correct it. No number enters the audit, the notice or the response.
+         * @description Needs the Bank edit grant at the person's place and a fresh passkey bound to the person's salary account; capped per hour for the writer and for the person. The number is sealed before it is stored; a replaced account stays in history as its bank and last four digits. The account stands unconfirmed and the employee is notified to confirm or correct it. No number enters the audit, the notice or the response.
          */
         put: operations["recordEmployeeBankAccount"];
         post?: never;
@@ -10898,8 +10898,8 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Update immediate self-service profile fields (phone, emergency_contacts)
-         * @description Updates the caller's immediate-apply self-service fields (phone and/or emergency_contacts) on their own linked employee record. Address and bank account status require approval via POST /api/v1/me/profile/change-requests.
+         * Update immediate self-service profile fields (phone, emergency_contacts, the salary account)
+         * @description Updates the caller's immediate-apply self-service fields (phone, emergency_contacts and the salary bank account) on their own linked employee record. A salary account change needs a fresh passkey (step_up) and is capped per hour. Address and the boolean account status require approval via POST /api/v1/me/profile/change-requests.
          */
         patch: operations["updateMyProfile"];
         trace?: never;
@@ -12838,7 +12838,7 @@ export interface paths {
         };
         /**
          * Export bank transfer payout batch for an approved or later run, excluding HELD and blocked lines (explicit export_purpose required, audited with SHA-256 digest)
-         * @description Returns 403 feature_not_released until payroll exports are released on this deployment. Needs bank:export on top of the pay grants. The JSON preview shows each transfer's bank and last four digits. The CSV is the file for the bank (layout from payroll.bank_transfer.format; GENERIC_CSV is Bank Code, Account Number, Account Holder, Amount (KRW), Recipient Memo, Employee No, Employee Name, Batch Ref): it opens the sealed account numbers while it is written, and every generation is audited without them. A person with no account on file, or with one they have not confirmed where payroll.bank_transfer.require_confirmation is on, is left out with the reason.
+         * @description Returns 403 feature_not_released until payroll exports are released on this deployment. The JSON preview needs the pay grants and shows each transfer's bank and last four digits. The CSV needs bank:export too: it is the file for the bank (layout from payroll.bank_transfer.format; GENERIC_CSV is Bank Code, Account Number, Account Holder, Amount (KRW), Recipient Memo, Employee No, Employee Name, Batch Ref): it opens the sealed account numbers while it is written, and every generation is audited without them. A person with no account on file, or with one they have not confirmed where payroll.bank_transfer.require_confirmation is on, is left out with the reason.
          */
         get: operations["exportPayrollRunBankTransfer"];
         put?: never;
@@ -23003,6 +23003,8 @@ export interface components {
             /** @description Digits, hyphens and spaces as written; 8 to 16 digits. Sealed before it is stored, never returned. */
             account_number: string;
             holder_name: string;
+            /** @description A fresh passkey bound to this person's salary account (PII_RECORD, the employee, sha256 of "BANK_ACCOUNT:" and the employee id). */
+            step_up?: components["schemas"]["MobilePasskeyStepUpEnvelope"];
         };
         EmployeeBankAccountStatus: {
             employee_id: components["schemas"]["Uuid"];
@@ -33626,9 +33628,11 @@ export interface components {
             /** @description The employee confirmed it, or entered it themselves. */
             confirmed: boolean;
         };
-        /** @description Either confirm the account HR recorded as it stands (confirm true, nothing else), or replace it with the four account fields, which seals the new number and confirms it at once. Applies immediately; no number is returned. */
+        /** @description Confirm the account HR recorded as it stands (confirm true), report a change the employee did not make (report true, which takes the confirmation back so payroll holds the pay where confirmation is required), or replace it with the four account fields, which seals the new number and confirms it at once. Each needs step_up, a fresh passkey bound to the employee's salary account (PII_RECORD, the employee, sha256 of "BANK_ACCOUNT:" and the employee id), and is capped per hour for the writer and for the person (429 bank_account_rate_limited). Applies immediately; the employee's accounts are told of a replacement; no number is returned. */
         SelfBankAccountChange: {
             confirm?: boolean;
+            report?: boolean;
+            step_up?: components["schemas"]["MobilePasskeyStepUpEnvelope"];
             bank_code?: string;
             bank_name?: string;
             /** @description Digits, hyphens and spaces as written; 8 to 16 digits. */
@@ -33688,7 +33692,7 @@ export interface components {
         SelfFieldRevealed: {
             employee_id: components["schemas"]["Uuid"];
             /** @enum {string} */
-            field: "PHONE" | "ADDRESS" | "EMERGENCY_CONTACTS";
+            field: "PHONE" | "ADDRESS" | "EMERGENCY_CONTACTS" | "BANK_ACCOUNT";
             value: unknown;
             /** Format: int64 */
             display_seconds: number;
@@ -33736,7 +33740,7 @@ export interface components {
         };
         SelfRevealRequest: {
             /** @enum {string} */
-            field: "PHONE" | "ADDRESS" | "EMERGENCY_CONTACTS";
+            field: "PHONE" | "ADDRESS" | "EMERGENCY_CONTACTS" | "BANK_ACCOUNT";
             step_up?: components["schemas"]["MobilePasskeyStepUpEnvelope"] | null;
         };
         /** @description Compose a message. For reply/forward, in_reply_to is required and references carries the accumulated chain. The From is constrained to the configured account address (it cannot be set here). */
@@ -47932,9 +47936,22 @@ export interface operations {
                     "application/json": components["schemas"]["EmployeeBankAccountStatus"];
                 };
             };
-            401: components["responses"]["Unauthorized"];
+            /** @description step_up_required or passkey_step_up_failed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             403: components["responses"]["Forbidden"];
             422: components["responses"]["ValidationError"];
+            /** @description bank_account_rate_limited — the writer or the person has reached the hourly cap. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             503: components["responses"]["ServiceUnavailable"];
         };
     };
@@ -59905,6 +59922,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
+            };
+            /** @description bank_account_rate_limited — the hourly cap on salary account writes. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

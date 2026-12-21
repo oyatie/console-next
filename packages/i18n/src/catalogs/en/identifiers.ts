@@ -110,5 +110,6 @@ export const enIdentifiers = {
   "identifiers.bank.error.account_holder_invalid": "Enter the account holder.",
   "identifiers.bank.error.bank_account_invalid": "Check the account and try again.",
   "identifiers.bank.error.bank_account_missing": "No salary bank account is recorded to confirm.",
+  "identifiers.bank.error.bank_account_rate_limited": "Too many changes to this salary account in the last hour. Try again later.",
   "identifiers.bank.error.bank_account_vault_unavailable": "Account numbers cannot be saved on this server right now.",
 } as const;

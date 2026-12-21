@@ -182,15 +182,21 @@ test("statutory and bank downloads name the export grant the account lacks", () 
   expect(exportOnly).not.toContain(ledgerNeed);
   expect(exportOnly).toContain(bankNeed);
 
-  // The payout file carries account numbers: every pay grant without the bank export grant still lacks it.
+  // The masked preview needs the pay grants; the payout file carries account numbers and needs the bank export too.
+  const bankPath = operationAccess["GET /api/v1/payroll/runs/{id}/bank-transfer-export"];
+  const bankFileNeed = t("payroll.exports.needAccess", {
+    requirement: requirementText({ allOf: [...bankPath.allOf, { domain: "bank", level: "export", tenant: true, scopes: ["TENANT"] }] }),
+  }).replaceAll("&", "&amp;");
   const payOnly = renderExports(["view", "edit", "export"]);
   expect(payOnly).not.toContain(ledgerNeed);
-  expect(payOnly).toContain(bankNeed);
-  expect(bankNeed).toContain(t("accessCodes.domain.bank"));
+  expect(payOnly).not.toContain(bankNeed);
+  expect(payOnly).toContain(bankFileNeed);
+  expect(bankFileNeed).toContain(t("accessCodes.domain.bank"));
 
   const full = renderExports(["view", "edit", "export"], true);
   expect(full).not.toContain(ledgerNeed);
   expect(full).not.toContain(bankNeed);
+  expect(full).not.toContain(bankFileNeed);
   // Access still loading leaves the server downloads open; only the browser-built register file waits, and it says
   // it is checking rather than flashing a refusal at an account that may hold the grant.
   const unknown = renderExports(null);

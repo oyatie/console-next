@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect as browserExpect } from "@playwright/test";
@@ -25,6 +26,12 @@ const PROFILE_FIXTURE = {
   open_change_requests: [],
 };
 
+const WITH_BANK = {
+  ...PROFILE_FIXTURE,
+  bank_account_registered: true,
+  bank_account: { bank_code: "088", bank_name: "Synthetic Bank", account_last4: "4567", holder_name: "Kim Synthetic", source: "HR", confirmed: false },
+};
+
 beforeAll(async () => {
   await loadCatalog("ko");
   server = await createServer({
@@ -49,7 +56,8 @@ beforeAll(async () => {
         bindAnnouncer((msg) => window.announcements.push(msg));
         const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
         window.testClient = client;
-        const profileQuery = { data: ${JSON.stringify(PROFILE_FIXTURE)}, isPending: false, isSuccess: true, isError: false, error: null, refetch: async () => ({ data: ${JSON.stringify(PROFILE_FIXTURE)} }) };
+        const profile = new URLSearchParams(location.search).has("bank") ? ${JSON.stringify(WITH_BANK)} : ${JSON.stringify(PROFILE_FIXTURE)};
+        const profileQuery = { data: profile, isPending: false, isSuccess: true, isError: false, error: null, refetch: async () => ({ data: profile }) };
         const rootRoute = createRootRoute();
         const accountRoute = createRoute({ getParentRoute: () => rootRoute, path: "/account", component: () => h(SelfEditableBody, { employeeId: "emp-1", profileQuery }) });
         const leaveRoute = createRoute({ getParentRoute: () => rootRoute, path: "/leave", component: () => h("div", { "data-testid": "leave-route" }, "leave-route") });
@@ -61,7 +69,7 @@ beforeAll(async () => {
       ` : undefined,
       configureServer: (vite) => {
         vite.middlewares.use((req, res, next) => {
-          if (req.url !== "/me-self-reveal-test") return next();
+          if (req.url?.split("?")[0] !== "/me-self-reveal-test") return next();
           res.setHeader("Content-Type", "text/html; charset=utf-8");
           res.end('<!doctype html><html lang="ko"><head><title>Self Reveal</title></head><body><main id="root"></main><script type="module" src="/me-self-reveal-test.js"></script></body></html>');
         });
@@ -92,8 +100,8 @@ beforeEach(async () => {
 
 afterEach(async () => { await page?.unrouteAll({ behavior: "ignoreErrors" }); });
 
-async function openHarness(targetPage: Page = page) {
-  await targetPage.goto(`${server.resolvedUrls!.local[0]}me-self-reveal-test`);
+async function openHarness(targetPage: Page = page, query = "") {
+  await targetPage.goto(`${server.resolvedUrls!.local[0]}me-self-reveal-test${query}`);
   await targetPage.getByRole("list", { name: t("account.selfEdit.title") }).waitFor();
 }
 
@@ -304,5 +312,32 @@ test("EmergencyContactsButton rejects masked characters client-side before sendi
   expect(patchBodies).toEqual([{
     emergency_contacts: [{ name: "Minji", relation: "SPOUSE", phone: "+821022223333", contact_notified: true }],
   }]);
+  expect(pageErrors).toEqual([]);
+});
+
+test("the employee reports an account change with a passkey bound to their account, and opens their own number", async () => {
+  const starts: unknown[] = [], patches: Record<string, unknown>[] = [];
+  await page.route("**/api/v1/auth/passkey/step-up/start", (route) => {
+    starts.push((route.request().postDataJSON() as { binding: unknown }).binding);
+    return route.fulfill({ json: { ceremony_id: "ceremony-1", challenge: { publicKey: {} } } });
+  });
+  await page.route("**/api/v1/me/profile", (route) => {
+    patches.push(route.request().postDataJSON() as Record<string, unknown>);
+    return route.fulfill({ json: WITH_BANK });
+  });
+  await page.route("**/api/v1/me/profile/reveal", (route) =>
+    route.fulfill({ json: { employee_id: "emp-1", field: "BANK_ACCOUNT", value: "3333011234567", display_seconds: 10 } }),
+  );
+  await openHarness(page, "?bank=1");
+  await browserExpect(page.getByText("Synthetic Bank ••••4567 · Kim Synthetic", { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: t("account.selfEdit.bankReport"), exact: true }).click();
+  await browserExpect.poll(() => patches.length).toBe(1);
+  const hash = createHash("sha256").update("BANK_ACCOUNT:emp-1").digest("hex");
+  expect(starts[0]).toMatchObject({ action_kind: "PII_RECORD", object_id: "emp-1", payload_hash: hash });
+  expect(patches[0]).toMatchObject({ bank_account: { report: true, step_up: { assertion: { ceremony_id: "ceremony-1" } } } });
+
+  await page.getByRole("button", { name: t("account.selfEdit.revealLabel", { field: t("account.selfEdit.bankAccount") }), exact: true }).click();
+  await browserExpect(page.getByText("Synthetic Bank 3333011234567 · Kim Synthetic", { exact: true })).toBeVisible();
   expect(pageErrors).toEqual([]);
 });

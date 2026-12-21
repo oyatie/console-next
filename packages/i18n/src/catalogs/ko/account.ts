@@ -202,6 +202,8 @@ export const koAccount: Record<keyof typeof enAccount, string> = {
   "account.selfEdit.bankCode": "은행코드",
   "account.selfEdit.bankNumber": "계좌번호",
   "account.selfEdit.bankHolder": "예금주",
+  "account.selfEdit.bankReport": "신고",
+  "account.selfEdit.bankReported": "급여 계좌 변경을 신고했습니다",
   "account.selfEdit.bankSaved": "급여 계좌를 저장했습니다",
   "account.selfEdit.reveal": "보기",
   "account.selfEdit.hide": "가리기",

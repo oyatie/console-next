@@ -5,14 +5,14 @@ import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { Button } from "../../../ui/button/button";
 import { Field, TextInput } from "../../../ui/field/field";
-import { confirmMyBankAccount, selfEditError, updateMyBankAccount } from "../api";
+import { confirmMyBankAccount, reportMyBankAccount, selfEditError, updateMyBankAccount } from "../api";
 import { SelfChangeRequestSheet } from "./me-edit-sheet";
 import s from "./account.module.css";
 
-/** Confirms the salary account HR recorded, as it stands. */
-export function BankAccountConfirmButton() {
+/** Confirms the salary account HR recorded, as it stands, with a passkey. */
+export function BankAccountConfirmButton({ employeeId }: { employeeId: string }) {
   const confirm = useCommand({
-    run: () => confirmMyBankAccount(),
+    run: () => confirmMyBankAccount(employeeId),
     invalidates: ["/api/v1/me/profile"],
     announce: () => t("account.selfEdit.bankConfirmed"),
   });
@@ -24,13 +24,28 @@ export function BankAccountConfirmButton() {
   </>;
 }
 
+/** Reports a change the employee did not make: payroll holds the pay until the account is confirmed or corrected. */
+export function BankAccountReportButton({ employeeId }: { employeeId: string }) {
+  const report = useCommand({
+    run: () => reportMyBankAccount(employeeId),
+    invalidates: ["/api/v1/me/profile"],
+    announce: () => t("account.selfEdit.bankReported"),
+  });
+  return <>
+    <Button size="sm" variant="secondary" className={s.actionBtn} disabled={report.isPending} onClick={() => report.mutate(undefined)}>
+      {t("account.selfEdit.bankReport")}
+    </Button>
+    <CommandError error={report.error} own={selfEditError} />
+  </>;
+}
+
 const blank = { bank_name: "", bank_code: "", account_number: "", holder_name: "" };
 
 /**
  * Enters or corrects the employee's own salary account: applied at once and confirmed by its holder. The number lives
  * in a ref until sent, never in the command's variables.
  */
-export function BankAccountChangeButton() {
+export function BankAccountChangeButton({ employeeId }: { employeeId: string }) {
   const [open, setOpen] = useState(false);
   const number = useRef("");
   const [form, setForm] = useState(blank);
@@ -38,7 +53,7 @@ export function BankAccountChangeButton() {
     run: async () => {
       let secret = number.current;
       number.current = "";
-      try { return await updateMyBankAccount({ ...form, account_number: secret }); }
+      try { return await updateMyBankAccount(employeeId, { ...form, account_number: secret }); }
       finally { secret = ""; setForm((f) => ({ ...f, account_number: "" })); }
     },
     forget: true,

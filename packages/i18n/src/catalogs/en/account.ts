@@ -195,6 +195,8 @@ export const enAccount = {
   "account.selfEdit.bankCode": "Bank code",
   "account.selfEdit.bankNumber": "Account number",
   "account.selfEdit.bankHolder": "Account holder",
+  "account.selfEdit.bankReport": "Report",
+  "account.selfEdit.bankReported": "Reported the change to your salary bank account",
   "account.selfEdit.bankSaved": "Saved your salary bank account",
   "account.selfEdit.reveal": "View",
   "account.selfEdit.hide": "Hide",
