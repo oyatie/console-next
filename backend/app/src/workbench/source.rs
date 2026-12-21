@@ -3,9 +3,7 @@ use std::future::Future;
 use std::pin::Pin;
 use std::time::Duration;
 
-use console_kernel_core::BranchScope;
-
-use super::{ScopeFailure, ScopeFuture};
+use super::ScopeFailure;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SourceFailure {
@@ -34,10 +32,10 @@ pub(super) async fn bounded_source<T>(
     }
 }
 
-pub(super) async fn bounded_scope(
-    future: ScopeFuture<'_>,
+pub(super) async fn bounded_scope<T>(
+    future: Pin<Box<dyn Future<Output = Result<T, ScopeFailure>> + Send + '_>>,
     deadline: Duration,
-) -> Result<BranchScope, ScopeFailure> {
+) -> Result<T, ScopeFailure> {
     match tokio::time::timeout(deadline, future).await {
         Ok(result) => result,
         Err(_) => Err(ScopeFailure::Unavailable {
