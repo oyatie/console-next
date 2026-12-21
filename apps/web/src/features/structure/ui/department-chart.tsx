@@ -45,7 +45,7 @@ function Directory({ nodes }: { nodes: OrgStructureNode[] }) {
         roots={roots}
         childrenOf={node => node.children}
         textValue={node => label(node) + " " + count(node)}
-        row={node => <><bdi className={s.name}>{label(node)}</bdi><span className={s.count}>{count(node)}</span></>}
+        row={node => <><bdi className={s.name}>{label(node)}</bdi><span className={`muted ${s.count}`}>{count(node)}</span></>}
         selected={selected}
         onSelect={select}
         expanded={expanded ?? new Set(branches(roots))}
