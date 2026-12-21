@@ -99,9 +99,9 @@ async fn employed_whole_period_in_tx(
                    AND c.effective_exit_date >= $2 AND c.effective_exit_date < $3)
            AND NOT EXISTS (
                  -- A leave in effect from its start until the first return or termination
-                 -- after it, or the day after an exit that ended that employment, so an
-                 -- earlier employment's leave never holds a rehire. An unreadable date
-                 -- counts as in effect.
+                 -- after it, or the day after an exit confirmed by HQ that ended that
+                 -- employment, so an earlier employment's leave never holds a rehire. A
+                 -- reported exit ends nothing; an unreadable date counts as in effect.
                  SELECT 1 FROM employee_lifecycle_events l
                  WHERE l.employee_id = $1 AND l.event_type = 'LEAVE_OF_ABSENCE' AND l.state = 'APPLIED'
                    AND NOT EXISTS (SELECT 1 FROM employee_lifecycle_events v
@@ -120,7 +120,8 @@ async fn employed_whole_period_in_tx(
                            AND entity_try_iso_date(r.effective_date) > entity_try_iso_date(l.effective_date)
                        ), 'infinity'::date), COALESCE((
                          SELECT min(c.effective_exit_date) + 1 FROM employee_exit_cases c
-                         WHERE c.employee_id = l.employee_id AND c.status NOT IN ('CANCELLED', 'REJECTED')
+                         WHERE c.employee_id = l.employee_id
+                           AND c.status IN ('HQ_CONFIRMED', 'SETTLEMENT_READY', 'APPROVAL_DRAFTED', 'SUBMITTED')
                            AND c.effective_exit_date >= entity_try_iso_date(l.effective_date)
                        ), 'infinity'::date)) > $2)
         "#,

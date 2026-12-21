@@ -51,6 +51,7 @@ async fn contract_base_needs_the_whole_period_employed_and_converts_annual_pay(p
         ("E-42", "MONTHLY", 3_000_000),
         ("E-43", "ANNUAL", 40_000_000),
         ("E-44", "MONTHLY", 3_000_000),
+        ("E-45", "MONTHLY", 3_000_000),
     ] {
         let emp = seed_employee(&pool, ctx.org, number, number).await;
         seed_contract(
@@ -81,36 +82,46 @@ async fn contract_base_needs_the_whole_period_employed_and_converts_annual_pay(p
         (on_leave, leave_line),
         (annual, annual_line),
         (rehired, rehired_line),
+        (reported, reported_line),
     ] = lines[..]
     else {
         unreachable!()
     };
-    for emp in [full, on_leave, annual, rehired] {
+    for emp in [full, on_leave, annual, rehired, reported] {
         employed_all_june(&pool, &ctx, emp).await;
     }
     // A rehire's exit from an earlier employment says nothing about June, nor does a leave of
-    // that employment that the exit ended with no return recorded.
-    sqlx::query(
-        "INSERT INTO employee_lifecycle_events (org_id, employee_id, event_type, from_status, to_status, \
-         effective_date, leave_type, comment, created_by, state) \
-         VALUES ($1, $2, 'LEAVE_OF_ABSENCE', 'ACTIVE', 'ON_LEAVE', '2024-01-15', 'PERSONAL', 'leave', $3, 'APPLIED')",
-    )
-    .bind(ctx.org.as_uuid())
-    .bind(rehired)
-    .bind(ctx.actor)
-    .execute(&pool)
-    .await
-    .unwrap();
-    sqlx::query(
-        "INSERT INTO employee_exit_cases (org_id, employee_id, effective_exit_date, site_manager_note, reported_by, status) \
-         VALUES ($1, $2, '2024-03-31', 'earlier exit', $3, 'HQ_CONFIRMED')",
-    )
-    .bind(ctx.org.as_uuid())
-    .bind(rehired)
-    .bind(ctx.actor)
-    .execute(&pool)
-    .await
-    .unwrap();
+    // that employment that the exit ended with no return recorded. A leave ends at a confirmed
+    // exit only: one merely reported in May leaves the May leave in effect, so June is not paid.
+    for (emp, leave, exit, status) in [
+        (rehired, "2024-01-15", "2024-03-31", "HQ_CONFIRMED"),
+        (reported, "2026-05-01", "2026-05-20", "REPORTED"),
+    ] {
+        sqlx::query(
+            "INSERT INTO employee_lifecycle_events (org_id, employee_id, event_type, from_status, to_status, \
+             effective_date, leave_type, comment, created_by, state) \
+             VALUES ($1, $2, 'LEAVE_OF_ABSENCE', 'ACTIVE', 'ON_LEAVE', $4, 'PERSONAL', 'leave', $3, 'APPLIED')",
+        )
+        .bind(ctx.org.as_uuid())
+        .bind(emp)
+        .bind(ctx.actor)
+        .bind(leave)
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO employee_exit_cases (org_id, employee_id, effective_exit_date, site_manager_note, reported_by, status) \
+             VALUES ($1, $2, $4::date, 'earlier exit', $3, $5)",
+        )
+        .bind(ctx.org.as_uuid())
+        .bind(emp)
+        .bind(ctx.actor)
+        .bind(exit)
+        .bind(status)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
     // The last day was 2026-06-10: the exit closed the assignment the day after.
     sqlx::query(
         "INSERT INTO employment_assignments (org_id, employee_id, valid_from, valid_to, cause, command_id) \
@@ -166,7 +177,7 @@ async fn contract_base_needs_the_whole_period_employed_and_converts_annual_pay(p
                 .flatten();
                 assert_eq!(stored, base, "{line}");
             }
-            for line in [leaver_line, leave_line] {
+            for line in [leaver_line, leave_line, reported_line] {
                 let blockers: serde_json::Value =
                     sqlx::query_scalar("SELECT blockers FROM payroll_draft_lines WHERE id = $1")
                         .bind(line)
