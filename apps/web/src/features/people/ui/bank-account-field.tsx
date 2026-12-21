@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { components } from "@console/api/schema";
 import { isMessageId, t } from "@console/i18n";
-import { maskedAccount } from "../../../lib/pure/bank-account";
+import { maskedAccount } from "../domain/card";
 import { announce } from "../../../lib/react/announce";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";

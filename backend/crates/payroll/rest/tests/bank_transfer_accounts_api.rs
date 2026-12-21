@@ -125,3 +125,32 @@ async fn an_unconfirmed_account_is_paid_unless_the_tenant_requires_confirmation(
         "{batch}"
     );
 }
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn an_account_entered_after_the_roster_was_taken_is_paid(pool: PgPool) {
+    let h = Harness::new(pool, "bank-late").await;
+    let exporter = h.user("exporter").await;
+    pay_view::grant_pay_levels(&h.pool, h.org, exporter, &["view", "edit", "export"]).await;
+    pay_view::grant_bank_levels(&h.pool, h.org, exporter, &["view", "export"]).await;
+    let (run, employee) = h.run_with_line("APPROVED", exporter).await;
+    // rls-arming: ok owner rewinds the line's snapshot to before the account was entered.
+    sqlx::query("UPDATE payroll_draft_lines SET bank_account_registered = false WHERE run_id = $1")
+        .bind(run)
+        .execute(&h.pool)
+        .await
+        .unwrap();
+    h.account_on_file(employee, exporter, false).await;
+    calculate(&h, run, 2_000_000).await;
+    let app = h.app(&["payroll-exports"]).await;
+
+    let (status, batch) = call(&app, &h.token(exporter).await, "GET", &bank(run), None).await;
+    assert_eq!(status, StatusCode::OK, "{batch}");
+    assert_eq!(
+        (
+            batch["transfer_count"].as_i64(),
+            batch["excluded_count"].as_i64()
+        ),
+        (Some(1), Some(0)),
+        "{batch}"
+    );
+}

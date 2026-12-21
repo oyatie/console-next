@@ -1,0 +1,42 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+import { beforeAll, expect, test } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { loadCatalog, t } from "@console/i18n";
+import { BankAccountRow } from "./bank-account-field";
+
+beforeAll(() => loadCatalog("ko"));
+
+const account = {
+  bank_code: "088", bank_name: "Synthetic Bank", account_last4: "6789", holder_name: "Kim Synthetic",
+  source: "HR", recorded_at: "2026-12-01T00:00:00Z", confirmed_at: null as string | null,
+};
+const row = (data: { account: typeof account | null; can_edit: boolean }) => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const html = renderToStaticMarkup(<QueryClientProvider client={client}>
+    <BankAccountRow employeeId="person" who="Kim Synthetic" q={{ isPending: false, error: null, data: { employee_id: "person", ...data }, refetch: () => {} }} />
+  </QueryClientProvider>);
+  client.clear();
+  return html.replace(/<[^>]+>/g, " ");
+};
+
+test("an account shows its bank and last four digits, the reveal and the unconfirmed mark, never the number", () => {
+  const text = row({ account, can_edit: true });
+  expect(text).toContain("Synthetic Bank ••••6789");
+  expect(text).toContain(t("identifiers.bank.unconfirmed"));
+  expect(text).toContain(t("empCard.reveal.show"));
+  expect(text).toContain(t("identifiers.bank.change"));
+});
+
+test("a confirmed account drops the mark, and without the edit grant there is nothing to change", () => {
+  const text = row({ account: { ...account, confirmed_at: "2026-12-02T00:00:00Z" }, can_edit: false });
+  expect(text).not.toContain(t("identifiers.bank.unconfirmed"));
+  expect(text).not.toContain(t("identifiers.bank.change"));
+  expect(text).not.toContain(t("identifiers.bank.record"));
+});
+
+test("none on file says so and offers the entry to an edit holder", () => {
+  const text = row({ account: null, can_edit: true });
+  expect(text).toContain(t("identifiers.bank.none"));
+  expect(text).toContain(t("identifiers.bank.record"));
+});

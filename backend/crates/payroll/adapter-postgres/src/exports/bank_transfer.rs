@@ -106,7 +106,11 @@ pub async fn load_bank_transfer_batch_in_tx(
         SELECT l.id AS line_id, l.employee_id, e.employee_number,
                l.employee_display_name AS employee_name,
                COALESCE(NULLIF(ou.attributes->>'name', ''), NULLIF(e.org_unit, '')) AS department,
-               l.bank_account_registered,
+               -- An account entered after the roster was taken counts: the store decides, not the snapshot.
+               (l.bank_account_registered OR EXISTS (
+                   SELECT 1 FROM employee_bank_accounts b
+                   WHERE b.org_id = l.org_id AND b.employee_id = l.employee_id
+               )) AS bank_account_registered,
                l.calculation_status,
                c.net_won,
                EXISTS (

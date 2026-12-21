@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { Clock } from "lucide-react";
 import { t } from "@console/i18n";
-import { maskedAccount } from "../../../lib/pure/bank-account";
+import { maskedAccount } from "../../people/domain/card";
 import { QueryState } from "../../../lib/react/query-state";
 import { ReadReference } from "../../../lib/react/read-reference";
 import { buttonClass } from "../../../ui/button/button-class";

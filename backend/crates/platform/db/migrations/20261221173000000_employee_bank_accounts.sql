@@ -84,13 +84,13 @@ CREATE POLICY org_isolation ON employee_bank_account_history
     WITH CHECK (org_id = NULLIF(current_setting('app.current_org', true), '')::uuid);
 
 REVOKE ALL ON employee_bank_accounts, employee_bank_account_history FROM PUBLIC, console_rt;
--- DELETE serves only the personal-data destroy below; a replaced account is updated in place.
-GRANT SELECT, INSERT, DELETE ON employee_bank_accounts TO console_rt;
+-- No DELETE: a replaced account is updated in place, and the personal-data destroy runs as its owner.
+GRANT SELECT, INSERT ON employee_bank_accounts TO console_rt;
 GRANT UPDATE (bank_code, bank_name, account_last4, holder_name, ciphertext, nonce, dek_wrapped,
               dek_nonce, key_version, alg_id, kek_id, msg_id, commitment_tag, source, import_run_id,
               recorded_by, recorded_at, confirmed_by, confirmed_at)
     ON employee_bank_accounts TO console_rt;
-GRANT SELECT, INSERT, DELETE ON employee_bank_account_history TO console_rt;
+GRANT SELECT, INSERT ON employee_bank_account_history TO console_rt;
 
 -- The trigger that destroys a voided person's sealed registration number (0296) destroys their
 -- salary accounts and their history too.
