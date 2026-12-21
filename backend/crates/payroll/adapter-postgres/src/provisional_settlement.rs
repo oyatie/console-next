@@ -142,6 +142,8 @@ pub async fn difference_by_code_in_tx(
 }
 
 /// What settlements recorded against `run_id` already settled for the person, per premium code.
+/// One recorded on a run still open counts, so it cannot be recorded twice; one whose run went
+/// past submission with a calculation that left it out paid nothing and does not count.
 pub async fn settled_by_code_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
@@ -151,7 +153,17 @@ pub async fn settled_by_code_in_tx(
         "SELECT c.key, SUM(c.value::bigint)::BIGINT \
          FROM payroll_retro_adjustments r CROSS JOIN LATERAL jsonb_each_text(r.settled_codes) c \
          WHERE r.source_run_id = $1 AND r.employee_id = $2 \
-           AND r.adjustment_kind = 'PROVISIONAL_SETTLEMENT' GROUP BY c.key",
+           AND r.adjustment_kind = 'PROVISIONAL_SETTLEMENT' \
+           AND NOT EXISTS ( \
+             SELECT 1 FROM payroll_draft_runs t \
+             WHERE t.org_id = r.org_id AND t.id = r.run_id \
+               AND t.status IN ('SUBMITTED', 'APPROVED', 'DISBURSEMENT_SCHEDULED', 'PAID', 'ISSUED') \
+               AND NOT EXISTS ( \
+                 SELECT 1 FROM payroll_current_line_calculations k \
+                 JOIN payroll_draft_lines l ON (l.org_id, l.run_id, l.id) = (k.org_id, k.run_id, k.line_id) \
+                 WHERE k.org_id = t.org_id AND k.run_id = t.id AND l.employee_id = r.employee_id \
+                   AND k.deductions @> '[{\"code\": \"PROVISIONAL_SETTLEMENT\"}]')) \
+         GROUP BY c.key",
     )
     .bind(run_id)
     .bind(employee_id)
