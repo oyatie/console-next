@@ -73,7 +73,7 @@ async fn preview(
     arm(&mut tx).await?;
     let counts: Value = sqlx::query_scalar(
         "SELECT jsonb_build_object('missing_events',missing_events,
-        'material_refs',missing_events,'review_hash',review_hash,'approved',approved_at IS NOT NULL,
+        'material_refs',missing_events,'preview_lines',preview_lines,'review_hash',review_hash,'approved',approved_at IS NOT NULL,
         'applied',applied_at IS NOT NULL,'invalidated_lines',invalidated_lines)
         FROM clock_recovery_requests WHERE target_org_id=$1 AND id=$2",
     )

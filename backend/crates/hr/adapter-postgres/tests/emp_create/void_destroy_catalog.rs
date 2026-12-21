@@ -105,6 +105,10 @@ const EXEMPT: &[(&str, &str)] = &[
     ),
     ("attendance_exceptions", "codes, minutes and dates"),
     (
+        "clock_recovery_requests",
+        "platform audit identifiers, work date, bound proofs, digest and counts only, no attendance payload or free text",
+    ),
+    (
         "employee_contract_wages",
         "append-only wage terms; the source note is not cleared yet (its guard has no destroy exception)",
     ),

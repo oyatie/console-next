@@ -19,6 +19,7 @@ CREATE TABLE clock_recovery_requests (
     opened_at timestamptz NOT NULL DEFAULT clock_timestamp(),
     review_hash text CHECK (review_hash ~ '^[0-9a-f]{64}$'),
     missing_events integer CHECK (missing_events > 0),
+    preview_lines integer CHECK (preview_lines >= 0),
     reviewed_at timestamptz,
     approved_by uuid CHECK (approved_by <> requested_by),
     approve_assertion uuid UNIQUE,
@@ -26,6 +27,8 @@ CREATE TABLE clock_recovery_requests (
     applied_at timestamptz,
     invalidated_lines integer CHECK (invalidated_lines >= 0),
     CHECK ((review_hash IS NULL) = (missing_events IS NULL) AND (review_hash IS NULL) = (reviewed_at IS NULL)),
+    CHECK ((review_hash IS NULL) = (preview_lines IS NULL)),
+    CHECK (invalidated_lines IS NULL OR invalidated_lines = preview_lines),
     CHECK ((approved_by IS NULL) = (approve_assertion IS NULL) AND (approved_by IS NULL) = (approved_at IS NULL)),
     CHECK (approved_at IS NULL OR reviewed_at IS NOT NULL),
     CHECK (applied_at IS NULL OR approved_at IS NOT NULL),
@@ -59,8 +62,8 @@ BEGIN
         IF OLD.review_hash IS NULL AND NEW.review_hash IS NOT NULL AND NEW.approved_by IS NULL THEN
             RETURN NEW;
         END IF;
-        IF (NEW.review_hash,NEW.missing_events,NEW.reviewed_at) IS DISTINCT FROM
-           (OLD.review_hash,OLD.missing_events,OLD.reviewed_at) THEN
+        IF (NEW.review_hash,NEW.missing_events,NEW.preview_lines,NEW.reviewed_at) IS DISTINCT FROM
+           (OLD.review_hash,OLD.missing_events,OLD.preview_lines,OLD.reviewed_at) THEN
             RAISE EXCEPTION 'immutable clock recovery preview';
         END IF;
         IF OLD.approved_at IS NOT NULL THEN
@@ -103,6 +106,7 @@ COMMENT ON COLUMN clock_recovery_requests.open_assertion IS 'pd:none — clock r
 COMMENT ON COLUMN clock_recovery_requests.opened_at IS 'pd:none — clock recovery opened_at';
 COMMENT ON COLUMN clock_recovery_requests.review_hash IS 'pd:none — clock recovery review_hash';
 COMMENT ON COLUMN clock_recovery_requests.missing_events IS 'pd:none — clock recovery missing_events';
+COMMENT ON COLUMN clock_recovery_requests.preview_lines IS 'pd:none — number of draft payroll lines affected at preview';
 COMMENT ON COLUMN clock_recovery_requests.reviewed_at IS 'pd:none — clock recovery reviewed_at';
 COMMENT ON COLUMN clock_recovery_requests.approved_by IS 'pd:personal — clock recovery approved_by';
 COMMENT ON COLUMN clock_recovery_requests.approve_assertion IS 'pd:none — clock recovery approve_assertion';

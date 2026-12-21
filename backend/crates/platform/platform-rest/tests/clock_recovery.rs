@@ -47,7 +47,7 @@ async fn clock_recovery_binds_both_operators_and_exposes_only_counts(owner: PgPo
     );
     assert!(!h.send_as("POST", &uri, request, &at).await.0.is_success());
     let reviewed = "a".repeat(64);
-    sqlx::query("UPDATE clock_recovery_requests SET review_hash=$2,missing_events=2,reviewed_at=clock_timestamp() WHERE id=$1")
+    sqlx::query("UPDATE clock_recovery_requests SET review_hash=$2,missing_events=2,preview_lines=1,reviewed_at=clock_timestamp() WHERE id=$1")
         .bind(rid).bind(&reviewed).execute(&h.owner).await.unwrap();
     assert!(
         !h.send_as("GET", &uri, Value::Null, &tenant)
@@ -66,7 +66,7 @@ async fn clock_recovery_binds_both_operators_and_exposes_only_counts(owner: PgPo
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         counts,
-        json!({"missing_events":2,"material_refs":2,"review_hash":reviewed,
+        json!({"missing_events":2,"material_refs":2,"preview_lines":1,"review_hash":reviewed,
                               "approved":false,"applied":false,"invalidated_lines":null})
     );
     let approve = binding(&format!("approve:{reviewed}"));

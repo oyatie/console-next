@@ -259,6 +259,13 @@
       "reason": "rust_struct_not_strict"
     },
     {
+      "operation": "POST /api/platform/orgs/{id}/clock-recovery/{rid}",
+      "rust_file": "backend/crates/platform/platform-rest/src/clock_recovery.rs",
+      "handler": "decide",
+      "body_type": "Decision",
+      "reason": "openapi_schema_composition_unsupported"
+    },
+    {
       "operation": "POST /api/platform/orgs/{id}/erase",
       "rust_file": "backend/crates/platform/platform-rest/src/tenant_erase.rs",
       "handler": "open",

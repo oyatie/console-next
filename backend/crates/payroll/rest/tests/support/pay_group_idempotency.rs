@@ -27,7 +27,8 @@ async fn keyed(service: axum::Router, token: &str, input: Value, key: &str) -> J
                 .method("POST")
                 .header(header::AUTHORIZATION, format!("Bearer {token}"))
                 .header(header::CONTENT_TYPE, "application/json")
-                .header("Idempotency-Key", key)
+                // Preserve opaque header bytes so the API can reject non-ASCII keys itself.
+                .header("Idempotency-Key", key.as_bytes())
                 .body(Body::from(input.to_string()))
                 .unwrap(),
         )
