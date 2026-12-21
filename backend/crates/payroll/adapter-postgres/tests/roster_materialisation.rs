@@ -25,6 +25,8 @@ mod pay_group_close;
 mod pay_group_period;
 #[path = "roster_materialisation/pay_group_transfer.rs"]
 mod pay_group_transfer;
+#[path = "roster_materialisation/payslip_labels.rs"]
+mod payslip_labels;
 #[path = "roster_materialisation/placement.rs"]
 mod placement;
 #[path = "roster_materialisation/placement_migration.rs"]

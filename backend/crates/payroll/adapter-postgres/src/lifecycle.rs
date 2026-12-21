@@ -60,6 +60,8 @@ pub use dto::RunCalcSummary;
 mod delivery;
 mod employer_source;
 mod issuance;
+mod labels;
+pub use labels::calculation_labels_in_tx;
 pub mod overtime;
 pub mod overtime_holds;
 pub mod professional_release;

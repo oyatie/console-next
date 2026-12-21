@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! A payroll run's sole-holder approval in the approval document: the offer to the only
 //! holder of payroll approval, the consent their passkey binds (the run, its step and
-//! version, the calculated total), and the governed exception the decision records.
+//! version, the calculated total, the labels the payslips will print), and the governed
+//! exception the decision records.
 use console_identity_adapter_postgres::second_person::HolderCapability;
 use console_kernel_core::{KernelError, OrgId, UserId};
 use console_platform_authz::{Feature, Principal};
@@ -53,6 +54,10 @@ pub(super) async fn consent(
     .fetch_one(tx.as_mut())
     .await
     .map_err(|_| KernelError::internal("payroll calculation unavailable"))?;
+    // What the payslips will print is part of what is approved.
+    let labels = console_payroll_adapter_postgres::lifecycle::calculation_labels_in_tx(tx, run_id)
+        .await
+        .map_err(|e| e.into_kernel_error())?;
     let (review_days, ttl_days) = review_settings(tx, org).await?;
     let mut recipients = independent_recipients_in_tx(
         tx,
@@ -68,6 +73,7 @@ pub(super) async fn consent(
     recipients.dedup();
     let payload = json!({"org_id": org, "run_id": run_id, "step_id": step.step_id, "actor": actor,
         "expected_version": version, "calculation_version": calculation, "total_net_won": net,
+        "labels_hash": hash(&labels),
         "review_days": review_days, "approval_ttl_days": ttl_days, "other_eligible_holders": 0,
         "notice_count": recipients.len(), "recipients_hash": hash(&json!(recipients)),
         "notice_template": "payroll_run.sole_holder.recorded.v1"});
