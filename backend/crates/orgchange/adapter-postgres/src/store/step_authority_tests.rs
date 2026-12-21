@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 /// Grants as (action, node) pairs; counts every decision it is asked for.
 struct Grants {
     allowed: BTreeSet<(String, NodeRef)>,
+    foreign: BTreeSet<NodeRef>,
     asked: Cell<usize>,
 }
 
@@ -14,11 +15,15 @@ impl Decide for Grants {
         self.asked.set(self.asked.get() + 1);
         self.allowed.contains(&(action.to_owned(), node))
     }
+    fn knows(&self, node: NodeRef) -> bool {
+        !self.foreign.contains(&node)
+    }
 }
 
 fn grants(allowed: &[(&str, NodeRef)]) -> Grants {
     Grants {
         allowed: allowed.iter().map(|(a, n)| ((*a).to_owned(), *n)).collect(),
+        foreign: BTreeSet::new(),
         asked: Cell::new(0),
     }
 }
@@ -80,4 +85,17 @@ fn a_required_grant_is_checked_like_approval() {
         &RequestNodes::from([unit, department()]),
         Some("pay::approve")
     ));
+}
+
+#[test]
+fn a_node_the_tenant_does_not_hold_denies_even_a_tenant_wide_reviewer() {
+    let org = OrgId::new();
+    let (own, elsewhere) = (department(), department());
+    let mut facts = grants(&[(READ, tenant(org)), (APPROVE, tenant(org))]);
+    facts.foreign.insert(elsewhere);
+    let mut reviewer = Reviewer::new(&facts, org);
+    assert!(reviewer.holds(&RequestNodes::from([own]), None));
+    assert!(!reviewer.holds(&RequestNodes::from([own, elsewhere]), None));
+    // A request whose units are named by label reaches no node: only the tenant decides it.
+    assert!(reviewer.holds(&RequestNodes::new(), None));
 }

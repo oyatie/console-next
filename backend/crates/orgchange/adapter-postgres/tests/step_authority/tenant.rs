@@ -115,8 +115,10 @@ async fn an_unreadable_stored_request_is_skipped_and_the_others_still_list(pool:
     let w = world(&pool, "unreadable", RELEASED).await;
     let (maker, _) = person(&w, "maker", DRAFTS).await;
     let (approver, _) = person(&w, "approver", APPROVES).await;
+    let (local, _) = person(&w, "local", APPROVES).await;
     policy(&w, &[("GRANT_HOLDER", Some("org::approve"), None)]).await;
     let placed = unit(&w, None, None).await;
+    org_change_scope::narrow(&pool, w.admin, local, placed, false).await;
     let mut ids = Vec::new();
     for _ in 0..3 {
         let id = draft(&w, maker, Some(placed)).await;
@@ -137,9 +139,16 @@ async fn an_unreadable_stored_request_is_skipped_and_the_others_still_list(pool:
             .await
             .unwrap();
     }
-    assert_eq!(boxed(&w, approver, "pending").await, vec![ids[2]]);
-    assert_eq!(
-        pending(&w, approver, StepDecisionScope::OpenQueue).await,
-        vec![ids[2]]
-    );
+    let sorted = |mut v: Vec<Uuid>| {
+        v.sort_unstable();
+        v
+    };
+    // A proposal that cannot be read is left out for everyone. One that names its units by
+    // label reaches no node: a tenant-wide reviewer keeps and decides it, a scoped one does not.
+    let kept = sorted(vec![ids[1], ids[2]]);
+    assert_eq!(sorted(boxed(&w, approver, "pending").await), kept);
+    let queue = pending(&w, approver, StepDecisionScope::OpenQueue).await;
+    assert_eq!(sorted(queue), kept);
+    assert_eq!(boxed(&w, local, "pending").await, vec![ids[2]]);
+    decide_all(&w, approver, ids[1]).await;
 }

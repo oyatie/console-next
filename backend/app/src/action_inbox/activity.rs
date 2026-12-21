@@ -80,16 +80,22 @@ fn verb(action: &str) -> &'static str {
     "other"
 }
 
-/// Whether a reader of an org-change item must not learn its other participants: only a
-/// tenant-wide org reader may, as the inbox and the approval document decide it.
+/// Whether a reader of an org-change item must not learn its other participants: a reader
+/// confined to its grants may only when they read org changes over the whole tenant, as the
+/// inbox and the approval document decide it. A built-in role reads every participant.
 pub(super) async fn concealed(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
-    org: console_kernel_core::OrgId,
-    viewer: console_kernel_core::UserId,
+    principal: &Principal,
     link_kind: &str,
 ) -> bool {
     link_kind == "org_change"
-        && !console_orgchange_adapter_postgres::reads_tenant_in_tx(tx, org, viewer).await
+        && console_orgchange_rest::confined(principal)
+        && !console_orgchange_adapter_postgres::reads_tenant_in_tx(
+            tx,
+            principal.org_id,
+            principal.user_id,
+        )
+        .await
 }
 
 pub(super) enum Resolved {
@@ -176,11 +182,11 @@ pub(super) async fn list(
     if types.is_empty() || record.is_empty() {
         return Ok(Json(ActivityPage { items: Vec::new() }));
     }
-    let (org, viewer) = (principal.org_id, principal.user_id);
+    let (org, viewer, reader) = (principal.org_id, principal.user_id, principal.clone());
     let rows: Vec<(String, OffsetDateTime, Option<String>)> =
         console_platform_db::with_org_conn::<_, _, console_platform_db::DbError>(&state.pool, org, move |tx| {
             Box::pin(async move {
-                let conceal = concealed(tx, org, viewer, &link_kind).await;
+                let conceal = concealed(tx, &reader, &link_kind).await;
                 // An org change's decisions are audited on its approval steps; they belong to the request.
                 let rows: Vec<(String, OffsetDateTime, Option<String>, Option<uuid::Uuid>)> = sqlx::query_as(
                     "SELECT a.action, a.occurred_at, p.display_name, a.actor FROM ordinary_audit_events a \

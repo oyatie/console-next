@@ -196,6 +196,23 @@ async fn a_department_reviewer_never_learns_outside_participants_from_any_door(p
         .await;
     assert_eq!(status, StatusCode::OK, "{full}");
     assert!(full.to_string().contains("Outside drafter"), "{full}");
+    // So does a built-in role alone, which reads every request without a grant.
+    sqlx::query("UPDATE access_grants SET status='REVOKED',revoked_at=now(),revoked_by=account_id WHERE account_id=$1 AND status='ACTIVE'")
+        .bind(maker.as_uuid())
+        .execute(&pool)
+        .await
+        .unwrap();
+    for door in ["comments", "activity"] {
+        let (status, full) = admin
+            .call(
+                "GET",
+                &format!("/api/v1/me/action-inbox/items/{item}/{door}"),
+                None,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{full}");
+        assert!(full.to_string().contains("Local reviewer"), "{full}");
+    }
 
     // Deciding a request outside the grant answers exactly as an unknown id does.
     let step: Uuid = sqlx::query_scalar(

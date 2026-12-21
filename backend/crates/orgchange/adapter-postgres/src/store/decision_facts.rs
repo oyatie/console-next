@@ -144,20 +144,21 @@ pub async fn step_decision_facts_with_access_in_tx(
     })?;
     let mut facts = Vec::with_capacity(rows.len());
     for row in rows {
-        let derived = TargetKind::from_db(&row.target_kind)
+        let parsed = TargetKind::from_db(&row.target_kind)
             .map_err(PgOrgChangeError::from)
-            .and_then(|kind| {
-                let proposal = crate::rows::parse_proposal(&row.proposal)?;
-                super::draft_admission::request_nodes(access, org, kind, &row.target_ref, &proposal)
-            });
-        let nodes = match derived {
-            Ok(nodes) => nodes,
+            .and_then(|kind| Ok((kind, crate::rows::parse_proposal(&row.proposal)?)));
+        let (kind, proposal) = match parsed {
+            Ok(parsed) => parsed,
             Err(error) => {
-                // One unreadable stored request is left out for this reader, never the whole page.
-                tracing::warn!(request = %row.id, error = %error, "org change left out: its scope cannot be derived");
+                // One unreadable stored request is left out, never the whole page.
+                tracing::warn!(request = %row.id, error = %error, "org change left out: it cannot be read");
                 continue;
             }
         };
+        // A unit named by label reaches no node, so only a tenant-wide holder keeps the request.
+        let nodes =
+            super::draft_admission::request_nodes(access, org, kind, &row.target_ref, &proposal)
+                .unwrap_or_default();
         let gate = super::step_authority::StepGate::new(
             row.assigned_user_id,
             row.eligible_user_ids,

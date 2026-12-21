@@ -33,17 +33,25 @@ pub(super) fn reads_tenant(facts: &DecisionFacts, org: OrgId) -> bool {
 /// One Cedar point decision; an unknown node or a Cedar error denies.
 trait Decide {
     fn decide(&self, action: &str, node: NodeRef) -> bool;
+    /// Whether the tenant's tree holds `node`, dissolved or unplaced included.
+    fn knows(&self, node: NodeRef) -> bool;
 }
 
 impl Decide for DecisionFacts {
     fn decide(&self, action: &str, node: NodeRef) -> bool {
         self.authorize(action, node).unwrap_or(false)
     }
+    fn knows(&self, node: NodeRef) -> bool {
+        DecisionFacts::knows(self, node)
+    }
 }
 
 impl<T: Decide> Decide for &T {
     fn decide(&self, action: &str, node: NodeRef) -> bool {
         (**self).decide(action, node)
+    }
+    fn knows(&self, node: NodeRef) -> bool {
+        (**self).knows(node)
     }
 }
 
@@ -68,16 +76,19 @@ impl<F: Decide> Reviewer<F> {
     }
 
     fn permits(&mut self, action: &str, nodes: &RequestNodes) -> bool {
-        let decisions = self.decisions.entry(action.to_owned()).or_default();
         let facts = &self.facts;
+        let known = nodes.iter().all(|node| facts.knows(*node));
+        let decisions = self.decisions.entry(action.to_owned()).or_default();
         let mut decide = |node: NodeRef| {
             *decisions
                 .entry(node)
                 .or_insert_with(|| facts.decide(action, node))
         };
         // A tenant-wide holder loses nothing: a dissolved or unplaced unit has no path to the
-        // tenant, so only a scoped reviewer needs every node covered.
-        decide(self.tenant) || (!nodes.is_empty() && nodes.iter().all(|node| decide(*node)))
+        // tenant, so only a scoped reviewer needs every node covered. A node this tenant does
+        // not hold, such as another tenant's unit, denies everyone.
+        (known && decide(self.tenant))
+            || (!nodes.is_empty() && nodes.iter().all(|node| decide(*node)))
     }
 
     fn holds(&mut self, nodes: &RequestNodes, grant: Option<&str>) -> bool {
@@ -224,7 +235,8 @@ pub(crate) async fn decision_authority_in_tx(
     let (request_id, round, row) = request;
     let drafted_by = row.drafted_by;
     let own = load_facts(tx, org, *actor.as_uuid()).await?;
-    let nodes = row.nodes(&own, org)?;
+    // A unit named by label reaches no node, so only a tenant-wide holder decides it.
+    let nodes = row.nodes(&own, org).unwrap_or_default();
     let tenant_read = reads_tenant(&own, org);
     let mut authority = Authority::new(org, actor, &own);
     let mut sod: Option<&'static str> = None;

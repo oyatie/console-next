@@ -159,13 +159,11 @@ pub(super) async fn list(
     Path(id): Path<String>,
 ) -> Result<Json<InboxCommentsPage>, InboxError> {
     let link_kind = verify_item_access(&state, &principal, &id).await?;
-    let (org, user) = (principal.org_id, principal.user_id);
-    let viewer = *user.as_uuid();
+    let (org, viewer) = (principal.org_id, *principal.user_id.as_uuid());
     let item_id = id.clone();
     let rows: Vec<CommentRow> = with_org_conn::<_, _, DbError>(&state.pool, org, move |tx| {
         Box::pin(async move {
-            let conceal =
-                super::super::activity::concealed(tx, org, user, &link_kind).await;
+            let conceal = super::super::activity::concealed(tx, &principal, &link_kind).await;
             let rows: Vec<CommentRow> = sqlx::query_as(
                 "SELECT c.id, c.item_id, c.author_id, p.display_name, c.body, c.created_at, c.redacted_at \
                  FROM action_inbox_comments c \
