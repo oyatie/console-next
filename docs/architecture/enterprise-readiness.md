@@ -96,9 +96,122 @@ query time from wait time. Measure both on the target configuration with the pro
 connection reset, network and ingress. A local restore and the legacy
 writer migration tests cover only part of a blue-green rollback rehearsal.
 
-The six timing tests are opt-in. They carry the repository's required review metadata.
+The [application workload](../../backend/app/tests/payslip_capacity.rs) uses the
+full API router, direct serving login and normal connection reset and identity
+checks. An independent owner connection seeds a disposable database with synthetic
+issued rows and samples the number of serving connections and lock waits every
+100 ms. Each of two tenants has 500 signed-in recipients. The test checks document
+identity and a distinct per-person amount on all opens. Before and after the burst
+it requests another recipient’s document from both the same and a different tenant.
+Both requests must return 404 and omit the payload. The application reports
+runtime pool size and idle connections directly. Login totals can also include
+queue and realtime connections. The owner samples activity and waits across all
+four serving and command roles. Samples cannot isolate acquisition delay.
+
+On December 21 the synchronized burst through the full router served 2,056
+requests and returned 47,944 responses with HTTP 503 in 14.42 s. The p99 across
+all responses was 124.87 ms and includes those fast refusals. This fails the
+successful-open requirement. The [overload layer](../../backend/app/src/http/overload.rs)
+admits 64 concurrent database-bound requests per process and immediately refuses
+overflow. The runtime pool had no idle connections in 38 of 46 samples. The peak
+sample had 15 runtime logins, 18 connections including command logins, three
+active queries and no sampled lock wait. Other builds were active on the host.
+The counters cannot attribute each refusal to a specific cause.
+
+A second profile schedules one request every 4 ms, one per recipient every four
+seconds. Its clock starts before the readers start and includes dispatch delay
+and earlier slow responses. It does not retry, reduce the arrival rate after a
+refusal or omit unsuccessful requests. The two profiles share the same response,
+isolation, time and p99 assertions. A pass at this rate cannot clear the burst
+failure.
+
+With 50,000 background registration cancellations on the same database server
+and other local builds active, the paced run took 200.001 s. There were 49,454
+successes and 546 HTTP 503s. The success rate of 98.908% failed both the 99.5%
+availability target and the requirement to open all 50,000 documents. The
+median was 7.56 ms and p99 was 303.43 ms across all statuses. The runtime pool
+was full in 225 of 1,999 samples. Peak counts were 15 runtime logins, 18 total
+connections under the four logins and 13 active queries. One sample included
+a lock wait. Both before and after the workload, requests for another person's
+document returned 404 without a payload. The two workloads used separate
+disposable databases on the same PostgreSQL instance. The same-tenant and
+cross-tenant denials cover the exercised paths only.
+
+The same optimized binary and pacing were repeated later in the background
+job. The 200.00 s measurement crossed the end of that job. There were
+49,987 successful opens and 13 HTTP 503s. Median latency was 5.96 ms and p99
+was 43.10 ms across responses. All runtime connections were busy in 24 of
+2,000 samples. Peak counts were 15 runtime logins, 18 total connections and
+13 active queries. One sample showed a lock wait. The 99.974% success rate
+exceeded 99.5% for this run. Thirteen documents still failed to open, so the
+test failed. Neither run establishes production availability. Keep both
+results and repeat on the deployment topology with an external load driver.
+
+On the stack through exact prorated quantities, a third paced run without the
+HR job took 200.02 s. It served 47,861 documents and returned 2,139 HTTP 503s
+(95.722% success). Median latency was 20.58 ms and p99 was 514.26 ms. The
+14-connection runtime pool was busy in 360 of 2,001 samples. Peak counts were
+15 runtime logins, 18 total connections and 13 active queries. No sampled
+connection waited on a lock. The isolation checks passed. The host was still
+running other builds. These results fail both availability and latency and
+cannot establish how much delay came from the host, process or database.
+
+### Bulk submission and completion
+
+Keep a single authorized request for the full workforce. Measure the time
+to persist the selection and return a job ID separately from progress reads
+and the time to finish all outcomes. Repeat each size enough times on the
+target installation to estimate the acceptance percentile. The 500 ms
+assertion on each local submission is a regression check. A single sample
+cannot establish the API p99. Keep the 500 ms API objective and the five-minute
+clock or payslip goal in force.
+
+[SAP Employee Central](https://help.sap.com/docs/successfactors-employee-central/managing-mass-changes-in-employee-central/configuring-data-import-settings?locale=en-US)
+recommends batches of 100 records within an employee import and accepts up
+to 250,000 records in a file. [Oracle's cutover guidance](https://docs.oracle.com/en/cloud/saas/human-resources/faigh/guidelines-for-batch-loading-workers.html)
+recommends at most 100,000 workers per migration batch. These numbers refer
+to different units of work. Neither establishes a deadline for a registration
+cancellation. [Microsoft's asynchronous request pattern](https://learn.microsoft.com/en-us/azure/architecture/patterns/async-request-reply)
+describes a prompt acknowledgment and a status endpoint. [Google's SRE guidance](https://sre.google/sre-book/service-level-objectives/)
+distinguishes request latency from throughput and end-to-end processing time.
+
+Console [sizes each transaction](../../backend/crates/hr/adapter-postgres/src/bulk_job/mod.rs)
+for five seconds of work. It currently starts with up to 60 registrations or
+110 exits and [reduces the size](../../backend/crates/hr/adapter-postgres/src/bulk_job/resume.rs)
+after slow steps. Use 100 as a comparison point for imports. Preserve the
+operator's original selection, recheck permissions as work resumes and give
+each person one outcome.
+
+The [comparison](../../backend/crates/hr/adapter-postgres/tests/emp_create/bulk_job_enterprise.rs)
+uses release binaries, filter-based selection, replay of the same submission
+and an audit count against every completed item. It excludes employee setup
+from elapsed time. The smaller cases ran while the 50,000-person job was
+active. All three shared the host with unrelated builds. The larger run used
+the existing 50,000-person test before the separate replay and worker timers
+and deterministic site distribution were added.
+
+| People | Acceptance | Replay | Worker | Elapsed including replay | Progress p99 |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 100 | 188.67 ms | 74.79 ms | 2.34 s | 2.61 s | 16.11 ms over 10 reads |
+| 1,000 | 547.72 ms | 41.51 ms | 22.16 s | 22.77 s | 58.03 ms over 89 reads |
+| 50,000 | 4.70 s | Not isolated | Not isolated | 960.59 s | 29.56 ms over 3,824 reads |
+
+Only the first submission met the local 500 ms check. All three cases
+verified that the same key returned the original job and that each person
+had a single cancellation event. An initial **proposal** for this operation
+is to finish 100, 1,000 and 50,000 registrations within 5 s, 30 s and
+10 minutes respectively, including queue time. Finishing 50,000 in 10 minutes
+requires an average of 83.34 people per second. Earlier local runs took
+268–316 s. The concurrent run at 960.59 s missed this proposed target.
+Check repeated trials under expected competing traffic and include
+all refusals and failures before agreeing to service targets. Measure payroll
+calculation, imports, exports and exit processing independently.
+
+The ten timing tests are opt-in. They carry the repository's required review metadata.
+The paced and burst application profiles are due for review on January 26 and 27, 2027.
 The HR workload and three batch timing probes come up for review on January 18–21,
-2027. The inbox comparisons come up for review on January 22 and 25. Run them in
+2027. The inbox comparisons come up for review on January 22 and 25. The smaller
+setup cancellation comparisons are due on January 28 and 29. Run them in
 isolation so that a concurrent build cannot determine a capacity decision.
 
 ## Reproduction
@@ -117,14 +230,35 @@ cargo test --locked -p console-hr-adapter-postgres --test import2 mixed_import_r
 cargo test --locked -p console-hr-adapter-postgres --test import2 setup_start_over
 cargo test --locked -p console-hr-rest --test setup_start_over_http
 cargo test --locked -p console-payroll-domain -p console-payroll-adapter-postgres -p console-payroll-rest --tests
+cargo test --release --locked -p console-hr-adapter-postgres --test emp_create setup_cancellation_comparison -- --ignored --nocapture --test-threads=1
 cargo test --release --locked -p console-hr-adapter-postgres --test emp_create enterprise_workforce_snapshot_and_live_progress -- --ignored --nocapture
 cargo test --release --locked -p console-inbox-rest --test api enterprise_issued_payslip_opens -- --ignored --nocapture
 cargo test --release --locked -p console-inbox-rest --test api enterprise_api_pool_payslip_opens -- --ignored --nocapture
 ```
 
+For the full router test, use a dedicated local PostgreSQL 18 instance with
+`max_connections=60`. Use the [SQLx harness](../../.github/workflows/db-tests.yml)
+and [test role provisioning](../../deploy/dev/postgres-init.sh), retaining normal
+disk durability. Supply the four disposable passwords in `CONSOLE_TEST_RUNTIME_PASSWORD`,
+`CONSOLE_TEST_LEAVE_PASSWORD`, `CONSOLE_TEST_ONTOLOGY_PASSWORD` and
+`CONSOLE_TEST_FORCE_PASSWORD`. Use `CONSOLE_APALIS_OWNER_DATABASE_URL` for the
+disposable migration owner on the same instance. Supply a fresh test-only key for account recovery.
+Keep the credentials outside the checkout. The test derives
+the database address from SQLx, authenticates the serving and command pools
+separately and checks the 14-connection API share. It never changes server settings.
+
+```sh
+CONSOLE_RECOVERY_CONTACT_MASTER_KEY="$(openssl rand -base64 32)" SQLX_OFFLINE=true \
+  cargo test --release --locked -p console-app --features full,test-postgres \
+  --test payslip_capacity -- --ignored --nocapture --test-threads=1
+```
+
 For the overlapping case, prebuild both binaries with `--no-run`. Start the workforce
 test first. When it reports snapshot acceptance, start the 14-connection test in a
-second terminal and verify that it finishes before the workforce job.
+second terminal and verify that it finishes before the workforce job. For the
+paced full application profile use the same invocation with
+`--test payslip_capacity enterprise_payslip_serving_capacity -- --ignored --nocapture`.
+Use `enterprise_payslip_serving_burst` for the synchronized profile.
 
 From the repository root, use the isolated persona stack described in the
 [persona rubric](../../e2e/persona/RUBRIC.md). Require completion so that a logged

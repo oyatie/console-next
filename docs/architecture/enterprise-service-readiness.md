@@ -10,8 +10,9 @@ A missing result stays open. This extends the [workforce qualification](enterpri
 
 The 06:54, 08:16, 10:00 and 13:00 UTC checks used anonymous HTTPS reads. Each found nine problems
 among twelve checks. Google Public DNS also returned NXDOMAIN for both missing names.
-At 14:03 and 14:46 UTC the expanded probe found fourteen problems among seventeen checks. Both
-sites still failed DNS resolution on each of four public paths. On Status, the history
+At 14:03, 14:46 and 16:32 UTC the expanded probe found fourteen problems among
+seventeen checks. All ten local preview artifacts passed at 16:32 UTC. Docs and
+API still failed DNS resolution on each of four public paths. On Status, the history
 was stale, active evidence was missing or expired, the two Korean feeds had the wrong
 media types and both English feeds returned 404. The three successful checks were
 Console HTML, the Ops identity challenge and the Status landing page.

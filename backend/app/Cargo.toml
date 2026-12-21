@@ -533,6 +533,10 @@ name = "workorder_api"
 required-features = ["workorder"]
 
 [[test]]
+name = "payslip_capacity"
+required-features = ["test-postgres", "full"]
+
+[[test]]
 name = "inbox_source_timing"
 
 [[test]]

@@ -5,24 +5,22 @@
 #![allow(dead_code)]
 
 use axum::body::{Body, to_bytes};
-use console_app::{AppConfig, AppRole, AppState, DatabaseDependency, build_router};
-use console_kernel_core::{OrgId, UserId};
-use console_platform_auth::{AccessTokenInput, JwtIssuer, JwtSettings};
+use console_app::{AppState, DatabaseDependency, build_router};
+use console_kernel_core::UserId;
 use http::{Request, StatusCode, header};
-use p256::ecdsa::SigningKey;
-use p256::elliptic_curve::Generate;
-use p256::pkcs8::{EncodePrivateKey, EncodePublicKey, LineEnding};
 use serde_json::{Value, json};
 use sqlx::{PgPool, postgres::PgPoolOptions};
-use time::{Duration, OffsetDateTime};
+use time::OffsetDateTime;
 use tower::ServiceExt;
 use uuid::Uuid;
+
+#[path = "http_session.rs"]
+mod http_session;
+pub use http_session::{app_config, keys, token};
 
 #[path = "terms.rs"]
 mod terms;
 
-const ISSUER: &str = "console-platform-auth";
-const AUDIENCE: &str = "console-api";
 /// The business registration number `structure()` registers. A reissue states the same
 /// number with a new
 /// certificate, so the reissue suites send this one (a different number is an identifier correction).
@@ -221,57 +219,6 @@ pub fn employee_body(number: &str, branch: &str, unit: &str) -> Value {
     })
 }
 
-pub fn keys() -> (String, String) {
-    let key = SigningKey::generate();
-    (
-        key.to_pkcs8_pem(LineEnding::LF).unwrap().to_string(),
-        key.verifying_key()
-            .to_public_key_pem(LineEnding::LF)
-            .unwrap(),
-    )
-}
-
-pub async fn token(
-    pool: &PgPool,
-    keys: &(String, String),
-    org: Uuid,
-    user: UserId,
-    roles: &[&str],
-) -> String {
-    let issuer = JwtIssuer::from_es256_pem(
-        JwtSettings {
-            issuer: ISSUER.to_owned(),
-            audience: AUDIENCE.to_owned(),
-            access_token_ttl: Duration::minutes(15),
-        },
-        keys.0.as_bytes(),
-        keys.1.as_bytes(),
-    )
-    .unwrap();
-    console_platform_test_support::issue_session_token(
-        pool,
-        &issuer,
-        AccessTokenInput {
-            subject: user,
-            org_id: OrgId::from_uuid(org),
-            roles: roles.iter().map(|r| (*r).to_owned()).collect(),
-            branches: Vec::new(),
-            platform: false,
-            support: None,
-            read_only: false,
-            display_name: None,
-            feature_grants: Vec::new(),
-            authz_subject_version: 0,
-            authz_policy_version: 0,
-            session_generation: 0,
-            issued_at: OffsetDateTime::now_utc(),
-        },
-        None,
-        vec![],
-    )
-    .await
-}
-
 pub async fn role_pool(
     owner: &PgPool,
     role: &'static str,
@@ -298,24 +245,8 @@ pub async fn role_pool(
         .unwrap()
 }
 
-/// The integrity screen's triage write and the head appointments stay closed until released.
-const RELEASED: &str = "integrity-findings,org-head-appointments";
-const RP_ORIGIN: &str = "https://auth.example.com";
-
 pub fn app_state(runtime: PgPool, leave_command: PgPool, keys: &(String, String)) -> AppState {
-    let config = AppConfig::from_pairs([
-        ("CONSOLE_APP_ROLE", AppRole::Api.to_string()),
-        ("CONSOLE_HTTP_ADDR", "127.0.0.1:0".to_owned()),
-        ("CONSOLE_JWT_ISSUER", ISSUER.to_owned()),
-        ("CONSOLE_JWT_AUDIENCE", AUDIENCE.to_owned()),
-        ("CONSOLE_JWT_PUBLIC_KEY_PEM", keys.1.clone()),
-        ("CONSOLE_JWT_PRIVATE_KEY_PEM", keys.0.clone()),
-        ("CONSOLE_RELEASE_TOGGLES", RELEASED.to_owned()),
-        ("CONSOLE_WEBAUTHN_RP_ID", "example.com".to_owned()),
-        ("CONSOLE_WEBAUTHN_RP_ORIGIN", RP_ORIGIN.to_owned()),
-    ])
-    .unwrap();
-    AppState::new(config, DatabaseDependency::Postgres(runtime))
+    AppState::new(app_config(keys, []), DatabaseDependency::Postgres(runtime))
         .map(|state| state.with_leave_command_database(leave_command))
         .unwrap()
 }
