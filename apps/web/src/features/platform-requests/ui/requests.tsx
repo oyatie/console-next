@@ -11,6 +11,7 @@ import { Field } from "../../../ui/field/field";
 import { SelectInput } from "../../../ui/field/select-input";
 import { TextArea } from "../../../ui/field/text-area";
 import { SelectField } from "../../../ui/select/select-field";
+import { DecisionField, FeatureDecision } from "./feature-decision";
 import { TriageFilters } from "./waiting-filters";
 import { ReplyAssignment } from "./reply-assignment";
 import { Composer } from "../../../ui/composer/composer";
@@ -122,6 +123,7 @@ function Conversation({ org, onClose, change }: Props & { org?: Customer; change
   const [category, setCategory] = useState<Category>("SUPPORT");
   const [message, setMessage] = useState("");
   const [resolving, setResolving] = useState(false);
+  const [disposition, setDisposition] = useState<Draft["disposition"]>();
   const [revision, setRevision] = useState<number>();
   const [pages, setPages] = useState<string[]>([]);
   const [receipt, setReceipt] = useState<string>();
@@ -141,6 +143,7 @@ function Conversation({ org, onClose, change }: Props & { org?: Customer; change
       setMessage("");
       setRevision(undefined);
       setResolving(false);
+      setDisposition(undefined);
       setReceipt(result.request_id);
       setCreating(false);
       setPages([]);
@@ -148,15 +151,17 @@ function Conversation({ org, onClose, change }: Props & { org?: Customer; change
     },
   });
   const busy = save.isPending;
-  const dirty = message.length > 0;
+  const canDecide = !!org && latest?.category === "FEATURE" && latest.disposition !== undefined && !closed;
+  const dirty = message.length > 0 || disposition !== undefined;
   const stale = dirty && revision !== undefined && latest?.revision !== revision;
-  const ready = !busy && !stale && !!message.trim() && (creating || (!!latest && !history.isFetching));
+  const ready = !busy && !stale && (!disposition || canDecide) && !!message.trim() && (creating || (!!latest && !history.isFetching));
   const send = (action: Draft["action"]) => {
-    if (ready) save.mutate({ category: latest?.category ?? category, message: message.trim(), action, latest });
+    if (ready) save.mutate({ category: latest?.category ?? category, message: message.trim(), action, latest, disposition });
   };
   function open(requestId?: string) {
     setReceipt(undefined);
     setResolving(false);
+    setDisposition(undefined);
     setRevision(undefined);
     setCreating(false);
     setPages([]);
@@ -191,6 +196,7 @@ function Conversation({ org, onClose, change }: Props & { org?: Customer; change
             {data.items.map(event => <article className={s.event} key={event.id}>
               <strong>{categoryName(event.category)} · {actionName(event.action)}</strong>
               <div className="muted t-sm">{event.vendor ? t("cases.vendor") : t("cases.sender")} · {fmtDateTime(event.created_at)}</div>
+              <FeatureDecision event={event} latest={!thread || event.id === latest?.id} />
               <p dir="auto">{event.message}</p>
               {!thread && <Button size="sm" onClick={() => open(event.request_id)}>{t("cases.view")}</Button>}
             </article>)}
@@ -212,12 +218,17 @@ function Conversation({ org, onClose, change }: Props & { org?: Customer; change
             <option value="RESOLVE">{t("cases.resolve")}</option>
           </SelectInput>}
         </Field>}
+        {(canDecide || disposition) && <DecisionField value={disposition} disabled={busy} onChange={value => {
+          if (!dirty) setRevision(latest?.revision);
+          setDisposition(value);
+          setReceipt(undefined);
+        }} />}
         {stale && <div role="alert">{t("cases.changed")}
           {latest && canCompose && <Button disabled={busy} onClick={() => setRevision(latest.revision)}>{t("cases.reviewed")}</Button>}
         </div>}
         {(canCompose || dirty) && <Field label={t("cases.message")} required>{props =>
           <TextArea {...props} disabled={busy} value={message} onChange={e => {
-              if (!message) setRevision(latest?.revision);
+              if (!dirty) setRevision(latest?.revision);
               setMessage(e.target.value);
               setReceipt(undefined);
             }}

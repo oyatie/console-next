@@ -29,8 +29,8 @@ const LIVE_CENSUS = Object.freeze({
   population: 517,
   resolved: 280,
   skipped: 237,
-  enumCandidates: 130,
-  enumResolved: 115,
+  enumCandidates: 132,
+  enumResolved: 117,
   enumSkipped: 15,
 });
 
@@ -2471,6 +2471,7 @@ describe("live request body census", () => {
       assert.deepEqual(report.resolvedEnum.filter(e => e.operation === operation)
         .map(e => [e.wire_field, e.enum_type]).sort(), [
         ["action", "PlatformRequestAction"], ["category", "PlatformRequestCategory"],
+        ["disposition", "FeatureDisposition"],
       ]);
     }
     assert.deepEqual(report.findings, []);

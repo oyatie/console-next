@@ -31591,6 +31591,16 @@ export interface components {
             vendor: boolean;
             /** Format: date-time */
             created_at: string;
+            /**
+             * @description Product decision recorded on this vendor response. Absent on older servers and on support requests.
+             * @enum {string|null}
+             */
+            disposition?: "IN_REVIEW" | "PLANNED" | "DELIVERED" | "NOT_PLANNED" | null;
+            /**
+             * @description Most recent vendor decision as of this revision. Independent of whether the conversation is resolved.
+             * @enum {string|null}
+             */
+            last_disposition?: "IN_REVIEW" | "PLANNED" | "DELIVERED" | "NOT_PLANNED" | null;
         };
         /** @description An original message is visible only to its requester and authorized vendor staff. To open, choose a fresh UUID for both id and request_id and set expected_revision to zero. For a follow-up, send a fresh id with the previous request_id, category and current revision. Repeat an identical message with the same id on an uncertain result. This never grants support access. */
         PlatformRequestMessage: {
@@ -31604,6 +31614,11 @@ export interface components {
             /** @enum {string} */
             action: "OPEN" | "REPLY" | "RESOLVE" | "REOPEN";
             message: string;
+            /**
+             * @description Only a platform operator replying to or resolving a feature request may set a product decision. Omit to leave it unchanged.
+             * @enum {string}
+             */
+            disposition?: "IN_REVIEW" | "PLANNED" | "DELIVERED" | "NOT_PLANNED";
         };
         PlatformRequestPage: {
             items: components["schemas"]["PlatformRequestEvent"][];

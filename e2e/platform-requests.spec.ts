@@ -88,4 +88,17 @@ test("an operator can ask Console support, receive a resolution, reopen and sugg
   await queue.getByRole("button", { name: t("cases.list") }).click();
   await expect(queue.getByText("Remember the language on each device.")).toBeVisible();
   await expect(queue.getByText("Does this also change the language on my phone?")).toBeVisible();
+  const suggestion = queue.getByRole("article").filter({ hasText: "Remember the language on each device." });
+  await suggestion.getByRole("button", { name: t("cases.view") }).click();
+  await queue.getByLabel(t("cases.decision")).selectOption("IN_REVIEW");
+  await queue.locator("textarea").fill("We are reviewing this for shared devices.");
+  await queue.getByRole("button", { name: t("cases.reply"), exact: true }).click();
+  const review = t("cases.recordedDecision", { decision: t("cases.inReview") });
+  await expect(queue.getByText(review)).toBeVisible();
+  await mine.getByRole("button", { name: t("cases.refresh") }).click();
+  await expect(mine.getByText(review)).toBeVisible();
+  await expect(mine.getByLabel(t("cases.decision"))).toHaveCount(0);
+  await mine.locator("textarea").fill("Shared devices are the priority.");
+  await mine.getByRole("button", { name: t("cases.reply"), exact: true }).click();
+  await expect(mine.getByText(t("cases.lastDecision", { decision: t("cases.inReview") }))).toBeVisible();
 });

@@ -5,7 +5,7 @@ import { COMMAND_NOT_APPLIED } from "../../lib/react/command";
 
 export type RequestEvent = components["schemas"]["PlatformRequestEvent"];
 type Message = components["schemas"]["PlatformRequestMessage"];
-export type Draft = Pick<Message, "action" | "category" | "message"> & { latest?: RequestEvent };
+export type Draft = Pick<Message, "action" | "category" | "message" | "disposition"> & { latest?: RequestEvent };
 
 export const customers = get("/api/platform/orgs");
 export const personal = "/api/v1/tenant/platform-requests";
@@ -57,7 +57,10 @@ export function submit(org: string | undefined, draft: Draft, id: string) {
 export async function verify(org: string | undefined, draft: Draft, id: string) {
   const request_id = draft.latest?.request_id ?? id;
   const result = await conversation(org, request_id).queryFn();
-  const event = result.items.find(row => row.id === id);
+  const event = result.items.find(row => row.id === id && row.request_id === request_id &&
+    row.revision === (draft.latest?.revision ?? 0) + 1 && row.vendor === (org !== undefined) &&
+    row.action === draft.action && row.category === draft.category && row.message === draft.message.trim() &&
+    (row.disposition ?? undefined) === draft.disposition);
   // The database also enforces the original key on replay beyond this page.
   return event ? { id, request_id, revision: event.revision } : COMMAND_NOT_APPLIED;
 }

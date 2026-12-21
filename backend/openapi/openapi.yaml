@@ -67692,6 +67692,14 @@ components:
         created_at:
           type: string
           format: date-time
+        disposition:
+          description: Product decision recorded on this vendor response. Absent on older servers and on support requests.
+          type: [string, 'null']
+          enum: [IN_REVIEW, PLANNED, DELIVERED, NOT_PLANNED, null]
+        last_disposition:
+          description: Most recent vendor decision as of this revision. Independent of whether the conversation is resolved.
+          type: [string, 'null']
+          enum: [IN_REVIEW, PLANNED, DELIVERED, NOT_PLANNED, null]
     PlatformRequestMessage:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -67723,6 +67731,10 @@ components:
           type: string
           minLength: 1
           maxLength: 2000
+        disposition:
+          description: Only a platform operator replying to or resolving a feature request may set a product decision. Omit to leave it unchanged.
+          type: string
+          enum: [IN_REVIEW, PLANNED, DELIVERED, NOT_PLANNED]
     PlatformRequestPage:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object

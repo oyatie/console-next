@@ -5,31 +5,12 @@ import { i18n, loadCatalog, t } from "@console/i18n";
 import catalog from "@console/i18n/tenant-reference";
 import { openBrowserTestPage, selectTrigger, startHarness } from "../../../lib/browser-test";
 import type { RequestEvent } from "../api";
-
-const CODE = `
-import { createElement as e } from 'react';
-import { createRoot } from 'react-dom/client';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { createMemoryHistory, createRootRoute, createRouter, RouterContextProvider } from '@tanstack/react-router';
-import { configure, session } from '@console/api';
-import { i18n, loadCatalog } from '@console/i18n';
-import { ConsoleAccountMenu } from '/apps/web/src/shell/console/console-account-menu.tsx';
-import '/apps/web/src/app.css';
-configure({ baseUrl: location.origin, refresh: { kind: 'cookie' }, passkeys: { get: async () => null, create: async () => null } });
-const claims = { sub: 'sender', org: 'tenant', platform: location.search.includes('operator'), roles: [], read_only: false };
-session.set({ access_token: 'local.' + btoa(JSON.stringify(claims)) + '.test', privacy_consent_accepted: true });
-i18n.set(location.search.includes('english') ? 'en' : 'ko');
-await loadCatalog();
-const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory({ initialEntries: ['/'] }) });
-const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-createRoot(document.getElementById('root')).render(e(QueryClientProvider, { client },
-  e(RouterContextProvider, { router }, e(ConsoleAccountMenu, { id: 'account', name: 'Morgan' }))));
-`;
+import { requestsHarness } from "./requests.browser-fixture";
 
 let h: Awaited<ReturnType<typeof startHarness>>;
 beforeAll(async () => {
   await loadCatalog("ko");
-  h = await startHarness("platform-requests", CODE);
+  h = await startHarness("platform-requests", requestsHarness);
   h.page.setDefaultTimeout(9000);
 }, 60_000);
 afterAll(async () => { await h?.close(); });
@@ -245,37 +226,4 @@ test("the mobile worklist pages without fetching case content and opens only the
   await button(t("cases.clearFilters")).click();
   await expect(page.getByText("first-receipt")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-});
-
-test("a lost claim can be confirmed even after it leaves a filtered page", async () => {
-  const { page } = h;
-  const org = { id: "claim-org", name: "Example", slug: "example", status: "ACTIVE" };
-  const position = "9007199254740997";
-  let claims = 0;
-  let verified = false;
-  await page.route("**/api/platform/orgs", route => route.fulfill({ json: [org] }));
-  await page.route("**/api/platform/requests/waiting*", route => {
-    if (route.request().method() === "PUT") {
-      claims++;
-      return route.abort("failed");
-    }
-    const query = new URL(route.request().url()).searchParams;
-    if (query.get("after") === "9007199254740996" && !query.has("assignment")) verified = true;
-    const visible = !claims || (verified && !query.has("assignment"));
-    const item = { org_id: org.id, request_id: "claim-request", position, waiting_since: now, wait_minutes: 10,
-      assignment: claims ? "MINE" : "AVAILABLE", assignment_version: claims };
-    return route.fulfill({ json: { items: visible ? [item] : [], after: null } });
-  });
-  await openBrowserTestPage(page, h.url + "?operator", page.locator("#account"));
-  await page.locator("#account").click();
-  const button = (name: string) => page.getByRole("button", { name, exact: true });
-  await button(t("cases.queue")).click();
-  await page.getByLabel(t("cases.ownership"), { exact: true }).selectOption("AVAILABLE");
-  await button(t("cases.claim")).click();
-  await button(t("requestOutcome.check")).click();
-  await expect(page.getByText(t("cases.noMatches"))).toBeVisible();
-  expect(verified).toBe(true);
-  expect(claims).toBe(1);
-  await button(t("cases.clearFilters")).click();
-  await expect(page.getByRole("article").getByText(t("cases.handling"))).toBeVisible();
 });

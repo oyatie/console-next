@@ -209,6 +209,9 @@ async fn tenant_cannot_spoof_sender_or_grant_access_by_requesting_help(owner: Pg
 #[path = "platform_requests/assignment.rs"]
 mod assignment;
 
+#[path = "platform_requests/decisions.rs"]
+mod decisions;
+
 #[path = "platform_requests/triage.rs"]
 mod triage;
 

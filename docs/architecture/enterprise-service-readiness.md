@@ -144,8 +144,32 @@ The served test followed the operator guide to the request form and checked the 
 notification inbox after resolution. It received one unread account link without either
 message. PostgreSQL tests also verified competing replies and an idempotent replay.
 
-Before general release qualify cross-shift handoff and add service levels,
-escalation, a retention and redaction policy and feature disposition.
+For a feature request, an authorized vendor operator can select **Feature decision**
+when sending a reply or resolution. Choose **Under review**, **Planned**, **Delivered**
+or **Not planned**, and explain the decision in the message. Use **Leave unchanged**
+for a follow-up. Only report delivery after verifying that the feature is available
+to the customer. The status of the conversation is independent of that decision.
+Closing a ticket alone makes no delivery claim.
+
+The original requester sees the most recent decision on the list and conversation.
+Each earlier decision remains attached to its original message. A follow-up or
+reopening does not clear it. A tenant user cannot enter a product decision. Ordinary
+support requests have no decision field. The [HTTP tests](../../backend/crates/platform/platform-rest/tests/platform_requests/decisions.rs)
+check authority, competing content on retry, tenant privacy, revision history and
+the audit record. A changed decision needs a new message. Retry an uncertain result
+with the original content and identifier only. In served Chromium, Firefox and
+WebKit tests, the vendor marked a feature as under review, the requester read it
+and the next customer reply retained the decision. Separate browser fixtures
+verified exactly one write after a dropped response.
+
+Apply the [nullable decision column](../../backend/crates/platform/db/migrations/20261221232000000_platform_request_disposition.sql)
+before deploying the API, then the web client. The client hides the decision control
+on an older API. The previous writer can still append ordinary replies. Leave the
+column in place on rollback and preserve the decision history. Rehearse the check
+constraint on a production-sized copy before promotion.
+
+Before general release qualify cross-shift handoff, decision visibility and response
+times. Add escalation, agreed service levels and a retention and redaction policy.
 Define a separate outage procedure for users who cannot sign in. Keep case content inside
 Console and use public Status for communications during a service interruption.
 
@@ -185,7 +209,7 @@ and the lifecycle separation in [multitenant control plane guidance](https://lea
 | Order and owner | Work | Exit evidence |
 | --- | --- | --- |
 | 1 · Reliability | Activate the signed independent status publisher under infrastructure custody. Confirm the correct zone, HTTPS, origins, content types, bilingual feed paths, alert ownership and expiry. | Run the external probe from two networks. Inject an outage on a disposable origin. Record detection, customer notification, acknowledgment, updates, recovery and a retrospective. A stopped publisher must result in unknown. |
-| 2 · Product support | Qualify the new authenticated requests and vendor queue. Exercise ownership and add urgency, response clocks, conversation, duplicate handling, linked incidents, reopen, export, retention and visible feature disposition. | A tenant submits once despite a retry. A second tenant and a support-session token cannot read it. An authorized operator responds. The sender can see progress without email. Measure time to first response and alert on overdue work. |
+| 2 · Product support | Qualify the new authenticated requests and vendor queue. Verify ownership, waiting times, conversations, reopening and feature decisions. Add urgency, response targets, duplicate handling, linked incidents, export and retention. | A tenant submits once despite a retry. A second tenant and a support-session token cannot read it. An authorized operator responds. The sender can see progress without email. Measure time to first response and alert on overdue work. |
 | 3 · Documentation and developer experience | Generate both public sites from reviewed sources. Give each supported task prerequisites, examples, expected outcomes, correction steps, affected roles, version and owner. Compare documented operations with the deployed feature set. | Deploy a preview before DNS cutover. Run link, search, accessibility, translation and example checks. Promote the exact reviewed files. Verify HTTPS and rollback to the previous artifact. |
 | 4 · Tenant operations | Walk provisioning, identity federation and provisioning sync, custom roles, delegated reviews, entity setup, imports, moves, leave and time close, payroll, reporting, termination and account removal. | Record each independent approval, effective access before and after transfer, register and bank totals, corrective filing path, reversible failures and customer sign-off. No inaccessible assigned work or cross-scope disclosure. |
 | 5 · Assurance and exit | Define plan entitlements, usage and billing reconciliation, service objectives and support terms. Verify retention, deletion and legal holds, privacy export, audit integrity, integrations, incident duties and supplier dependencies with the responsible owners. | Restore a tenant in isolation, export and reimport records, verify deletion after holds clear, exercise entitlement changes and produce an evidence packet. Obtain jurisdiction-specific review before making compliance claims. |
