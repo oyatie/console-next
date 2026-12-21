@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import type { enPlatformRequests } from "../en/platform-requests";
-export const koPlatformRequests: Record<keyof typeof enPlatformRequests, string> = {
+import type { enCases } from "../en/cases";
+export const koCases: Record<keyof typeof enCases, string> = {
   "cases.title": "도움 요청 및 기능 제안",
   "cases.queue": "고객 요청",
   "cases.waiting": "답변 대기 중",
