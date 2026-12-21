@@ -3,8 +3,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, expect, test } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import { fmtNumber } from "@console/i18n/format";
-import type { PayrollBankTransferExclusion, PayrollWageLedgerRow } from "../api";
+import type { PayrollBankTransferExclusion, PayrollWageLedgerReport, PayrollWageLedgerRow } from "../api";
 import { BankTransferPreview, WageLedgerPreview } from "./run-exports-panels";
+import { wageLedgerPrintHtml } from "./run-ledger-print";
 
 beforeAll(() => loadCatalog("en"));
 
@@ -36,17 +37,15 @@ const blocked: PayrollWageLedgerRow = {
   wage_source_kind: null, tax_table_version: null, provisional: false, provisional_rate_codes: [],
 };
 
-test("the wage ledger names its basis in words, marks provisional rows and leaves an uncalculated line's amounts blank", () => {
-  const html = renderToStaticMarkup(
-    <WageLedgerPreview
-      report={{
-        run_id: runId, attribution_month: "2026-10", period_start: "2026-10-01", period_end: "2026-10-31", pay_date: "2026-11-25",
-        run_status: "APPROVED", statutory_basis: "Labor Standards Act Art. 48 / Enforcement Decree Art. 27", employee_count: 2,
-        total_gross_won: 3_500_000, total_deductions_won: 400_000, total_net_won: 3_100_000, rows: [calculated, blocked],
-      }}
-    />,
-  );
-  expect(html).toContain(t("payroll.exports.ledger.statutoryBasis"));
+const report: PayrollWageLedgerReport = {
+  run_id: runId, attribution_month: "2026-10", period_start: "2026-10-01", period_end: "2026-10-31", pay_date: "2026-11-25",
+  run_status: "APPROVED", statutory_basis: "Labor Standards Act Art. 48 / Enforcement Decree Art. 27", employee_count: 2,
+  total_gross_won: 3_500_000, total_deductions_won: 400_000, total_net_won: 3_100_000, rows: [calculated, blocked],
+};
+
+test("the wage ledger cites no law, marks provisional rows and leaves an uncalculated line's amounts blank", () => {
+  const html = renderToStaticMarkup(<WageLedgerPreview report={report} />);
+  expect(html).not.toMatch(/Art\. ?\d|§ ?\d|Labor Standards Act/);
   expect(html).not.toMatch(/period=|source=|tax_table=/);
   expect(html).toContain("1990-01-**");
 
@@ -61,6 +60,22 @@ test("the wage ledger names its basis in words, marks provisional rows and leave
   expect(park).not.toContain(won(0));
   expect(park.split(">—<")).toHaveLength(4);
   expect(park).toContain(t("payroll.run.BLOCKED_LEGAL_GATE"));
+});
+
+test("the printed wage ledger itemizes each pay and deduction item, and the items add up to gross and total deductions", () => {
+  const html = wageLedgerPrintHtml({ ...report, rows: [{ ...calculated, other_allowance_won: 50_000, gross_won: 3_550_000, provisional_settlement_won: -2_950, total_deductions_won: 397_050 }, blocked] });
+  expect(html).not.toMatch(/Art\. ?\d|§ ?\d|Labor Standards Act/);
+  const kim = rowOf(html, "Kim Calculated");
+  const pay = [3_200_000, 200_000, 100_000, 50_000];
+  const deductions = [150_000, 100_000, 12_000, 30_000, 98_000, 10_000, -2_950];
+  for (const amount of [...pay, ...deductions, 3_550_000, 397_050]) expect(kim).toContain(won(amount));
+  expect(pay.reduce((a, b) => a + b, 0)).toBe(3_550_000);
+  expect(deductions.reduce((a, b) => a + b, 0)).toBe(397_050);
+  for (const header of [t("payroll.run.col.basePay"), t("enum.insurer.NPS"), t("payroll.run.col.localIncomeTax"), t("payslip.deduction.PROVISIONAL_SETTLEMENT")]) {
+    expect(html).toContain(header);
+  }
+  // The uncalculated line prints blanks, never zero amounts.
+  expect(rowOf(html, "Park Blocked")).not.toContain(won(0));
 });
 
 test("bank exclusions give each reason the server sends in words", () => {

@@ -12,8 +12,8 @@ import { Ledger, type LedgerRow, type LedgerTotalRow } from "../../../ui/ledger/
 import { PaneHead } from "../../../ui/pane-grid/pane-grid";
 import { RegisterNetBox, RegisterNowrap, RegisterPreviewCols } from "../../../ui/patterns/register-totals-parts";
 import {
-  DEDUCTION_CODES, blockerCode, deductionAmount, deductionRateBasis, hasBankBlocker,
-  type DeductionCode, type PayrollLineSummary, type PayrollRates, type PayrollRunDetail,
+  DEDUCTION_CODES, blockerCode, deductionAmount, deductionRateBasis, hasBankBlocker, otherPayWon,
+  type PayrollLineSummary, type PayrollRates, type PayrollRunDetail,
 } from "../domain/run-register";
 
 const DEDUCTION_LABEL_KEY = {
@@ -23,7 +23,8 @@ const DEDUCTION_LABEL_KEY = {
   EMPLOYMENT_INSURANCE: "enum.insurer.EI",
   INCOME_TAX: "payroll.run.col.incomeTax",
   LOCAL_INCOME_TAX: "payroll.run.col.localIncomeTax",
-} as const satisfies Record<DeductionCode, Parameters<typeof t>[0]>;
+  PROVISIONAL_SETTLEMENT: "payslip.deduction.PROVISIONAL_SETTLEMENT",
+} as const satisfies Record<(typeof DEDUCTION_CODES)[number], Parameters<typeof t>[0]>;
 
 export function RunPayslipPreview({
   detail,
@@ -46,6 +47,7 @@ export function RunPayslipPreview({
   const notComputed = lineBlockers.length ? lineBlockers.map(blockerText).join(" · ") : t("payroll.employee.notComputed");
   const wageSourceKey = extraLine.wage_source_kind ? `payroll.run.wageSource.${extraLine.wage_source_kind}` : "";
   const wageSourceDetail = wageSourceKey && isMessageId(wageSourceKey) ? t(wageSourceKey) : undefined;
+  const otherWon = otherPayWon(line);
   const hasBreakdown = line.base_pay_won != null || line.overtime_pay_won != null || line.meal_allowance_won != null || (retroWon != null && retroWon !== 0);
   const earningsRows: LedgerRow[] = hasBreakdown
     ? [
@@ -94,6 +96,9 @@ export function RunPayslipPreview({
                 numericValue: retroWon,
               },
             ]
+          : []),
+        ...(otherWon
+          ? [{ key: "other-pay", label: t("payslip.item.otherAllowance"), amount: fmtNumber(otherWon), numericValue: otherWon }]
           : []),
       ]
     : line.gross_won != null

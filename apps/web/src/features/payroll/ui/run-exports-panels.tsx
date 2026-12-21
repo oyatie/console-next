@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { t } from "@console/i18n";
+import { t, type MessageId } from "@console/i18n";
 import { fmtNumber } from "@console/i18n/format";
 import { Banner } from "../../../ui/banner/banner";
 import { Chip } from "../../../ui/chip";
@@ -56,13 +56,38 @@ function ledgerBasis(row: PayrollWageLedgerRow): string {
   return parts.length ? parts.join(" · ") : "—";
 }
 
-export function WageLedgerPreview({ report }: { report: PayrollWageLedgerReport }) {
+// The printed ledger's item columns: every pay item, then every deduction item, so each adds up to its total.
+const PAY_ITEMS = [
+  ["payroll.run.col.basePay", (row) => row.base_pay_won],
+  ["payroll.run.col.overtimePay", (row) => row.overtime_pay_won],
+  ["payroll.run.col.mealAllowance", (row) => row.meal_allowance_won],
+  ["payroll.run.retroAdjustment", (row) => row.retro_adjustment_won],
+  ["payslip.item.otherAllowance", (row) => row.other_allowance_won],
+] as const satisfies readonly (readonly [MessageId, (row: PayrollWageLedgerRow) => number | null | undefined])[];
+// Item deductions are 0 on a line never calculated; it shows blanks like its total.
+const calculatedOnly = (pick: (row: PayrollWageLedgerRow) => number) => (row: PayrollWageLedgerRow) =>
+  row.total_deductions_won == null ? null : pick(row);
+const DEDUCTION_ITEMS = [
+  ["enum.insurer.NPS", calculatedOnly((row) => row.national_pension_won)],
+  ["enum.insurer.NHIS", calculatedOnly((row) => row.health_insurance_won)],
+  ["payroll.run.col.longTermCare", calculatedOnly((row) => row.long_term_care_won)],
+  ["enum.insurer.EI", calculatedOnly((row) => row.employment_insurance_won)],
+  ["payroll.run.col.incomeTax", calculatedOnly((row) => row.income_tax_won)],
+  ["payroll.run.col.localIncomeTax", calculatedOnly((row) => row.local_income_tax_won)],
+  ["payslip.deduction.PROVISIONAL_SETTLEMENT", calculatedOnly((row) => row.provisional_settlement_won)],
+  ["payroll.exports.ledger.otherDeductions", calculatedOnly((row) => row.other_deductions_won)],
+] as const satisfies readonly (readonly [MessageId, (row: PayrollWageLedgerRow) => number | null])[];
+
+const itemColumns = (items: readonly (readonly [MessageId, (row: PayrollWageLedgerRow) => number | null | undefined])[]) =>
+  items.map(([label, pick]) => ({ header: t(label), card: "fact" as const, cell: (row: PayrollWageLedgerRow) => wonOrDash(pick(row)) }));
+
+/** `itemized` adds a column per pay and deduction item: the printed ledger carries them, the sheet preview keeps the totals. */
+export function WageLedgerPreview({ report, itemized = false }: { report: PayrollWageLedgerReport; itemized?: boolean }) {
   return (
     <div data-wage-ledger-printable="">
       <StatRow
         label={t("payroll.exports.tab.wageLedger")}
         items={[
-          { key: "basis", label: t("payroll.exports.ledger.basis"), value: t("payroll.exports.ledger.statutoryBasis") },
           { key: "rows", label: t("payroll.exports.ledger.rows"), value: fmtNumber(report.employee_count) },
           { key: "gross", label: t("payroll.exports.ledger.gross"), value: fmtWon(report.total_gross_won) },
           { key: "ded", label: t("payroll.exports.ledger.deductions"), value: fmtWon(report.total_deductions_won) },
@@ -94,7 +119,9 @@ export function WageLedgerPreview({ report }: { report: PayrollWageLedgerReport 
             card: "fact",
             cell: (row) => <bdi className="num">{formatLedgerHours(row)}</bdi>,
           },
+          ...(itemized ? itemColumns(PAY_ITEMS) : []),
           { header: t("payroll.exports.ledger.gross"), card: "fact", cell: (row) => wonOrDash(row.gross_won) },
+          ...(itemized ? itemColumns(DEDUCTION_ITEMS) : []),
           { header: t("payroll.exports.ledger.deductions"), card: "fact", cell: (row) => wonOrDash(row.total_deductions_won) },
           {
             header: t("payroll.exports.ledger.net"),

@@ -23,6 +23,7 @@ export const koPayslip: Record<keyof typeof enPayslip, string> = {
   "payslip.item.provisional": "잠정",
   "payslip.item.grossFallback": "지급 총액",
   "payslip.item.retroAdjustment": "소급 지급분",
+  "payslip.item.otherAllowance": "기타 수당",
   "payslip.item.refund": "환급",
   "payslip.deduction.NATIONAL_PENSION": "국민연금",
   "payslip.deduction.HEALTH_INSURANCE": "건강보험",

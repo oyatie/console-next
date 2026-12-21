@@ -21,6 +21,7 @@ export const enPayslip = {
   "payslip.item.provisional": "Provisional",
   "payslip.item.grossFallback": "Gross earnings",
   "payslip.item.retroAdjustment": "Retroactive pay",
+  "payslip.item.otherAllowance": "Other allowances",
   "payslip.item.refund": "Refund",
   "payslip.deduction.NATIONAL_PENSION": "National pension",
   "payslip.deduction.HEALTH_INSURANCE": "Health insurance",
