@@ -438,7 +438,7 @@ test('PROMOTE_NOT_DESCENDANT: caller must use fetch-depth: 0 for channel ancestr
 
 const runUrl = 'https://github.com/example/console/actions/runs/200/attempts/1';
 const predicate = () => ({inputs:{backend:sha, web:sha},
-  gates:['code-gates', 'api-compat', 'sbom', 'scan', 'smoke'].map(name => ({name, result:'pass'})),
+  gates:['code-gates', 'api-compat', 'sbom', 'scan', 'smoke', 'codeql'].map(name => ({name, result:'pass'})),
   runner:{kind:'gha', url:runUrl}, approver:null, bake:'normal'});
 
 for (const reason of ['missing', 'failed', 'missing gate', 'duplicate gate', 'unknown gate', 'wrong SHA', 'wrong run', 'wrong runner', 'invalid bake', 'missing run']) {
@@ -887,7 +887,7 @@ test('production refuses a commit an operator rolled back, until dev moves past 
 });
 
 test('production attests its suite gates and runs; preview attests the release gates alone', async () => {
-  const release = ['code-gates', 'api-compat', 'sbom', 'scan', 'smoke'];
+  const release = ['code-gates', 'api-compat', 'sbom', 'scan', 'smoke', 'codeql'];
   for (const [environment, gates, suites] of [
     ['production', [...release, 'db-tests', 'e2e-live', 'route-load'], acceptedRuns], ['preview', release, undefined],
   ]) {
@@ -895,7 +895,8 @@ test('production attests its suite gates and runs; preview attests the release g
     try {
       assert.equal((await fixture.publish()).published, true);
       const attested = fixture.attested();
-      assert.deepEqual(attested, {...predicate(), runner:attested.runner, gates:gates.map(name => ({name, result:'pass'})), ...(suites && {suites})});
+      if (suites) assert.ok(Number.isSafeInteger(attested.issued_at) && attested.issued_at > 0);
+      assert.deepEqual(attested, {...predicate(), runner:attested.runner, gates:gates.map(name => ({name, result:'pass'})), ...(suites && {suites, issued_at:attested.issued_at})});
     } finally { rmSync(fixture.directory, {recursive:true, force:true}); }
   }
 });

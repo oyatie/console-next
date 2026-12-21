@@ -9,7 +9,7 @@ import gatesPolicy from '../gates.json' with {type:'json'};
 import admission from '../../.github/release-admission.cjs';
 
 // Gate names are the console-gates/v1 host contract, not GitHub check names.
-const required = ['code-gates', 'api-compat', 'sbom', 'scan', 'smoke'];
+const required = ['code-gates', 'api-compat', 'sbom', 'scan', 'smoke', 'codeql'];
 
 export function classifyBake(changedPaths, longBakePaths) {
   const valid = paths => Array.isArray(paths) && paths.every(path =>

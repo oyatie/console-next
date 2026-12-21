@@ -843,6 +843,16 @@ impl MailReadStore for PgMailStore {
         })
     }
 
+    fn advance_skipped_uid<'a>(
+        &'a self,
+        org: OrgId,
+        folder_id: uuid::Uuid,
+        uid_validity: i64,
+        uid: u32,
+    ) -> console_comms_application::MailFuture<'a, Result<(), MailServiceError>> {
+        Box::pin(self.advance_skipped_uid_inner(org, folder_id, uid_validity, uid))
+    }
+
     fn upsert_inbound<'a>(
         &'a self,
         org: OrgId,
@@ -1261,38 +1271,6 @@ async fn update_thread_aggregate_tx(
     .bind(m.received_at)
     .bind(has_attachments)
     .bind(m.flagged)
-    .execute(tx.as_mut())
-    .await?;
-    Ok(())
-}
-
-async fn advance_folder_cursor_tx(
-    tx: &mut Transaction<'_, Postgres>,
-    folder_id: uuid::Uuid,
-    uid_validity: Option<i64>,
-    imap_uid: u32,
-) -> Result<(), PgMailError> {
-    sqlx::query(
-        r#"
-        UPDATE email_folders
-        SET uid_validity = COALESCE(uid_validity, $2),
-            last_seen_uid = CASE WHEN $2 IS NOT NULL AND (uid_validity IS NULL OR uid_validity = $2)
-                THEN GREATEST(last_seen_uid, $3) ELSE last_seen_uid END,
-            unread_count = (
-                SELECT COUNT(*) FROM email_messages
-                WHERE folder_id = $1 AND seen = FALSE
-            ),
-            total_count = (
-                SELECT COUNT(*) FROM email_messages WHERE folder_id = $1
-            ),
-            last_synced_at = now(),
-            updated_at = now()
-        WHERE id = $1
-        "#,
-    )
-    .bind(folder_id)
-    .bind(uid_validity)
-    .bind(i64::from(imap_uid))
     .execute(tx.as_mut())
     .await?;
     Ok(())

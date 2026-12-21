@@ -288,6 +288,7 @@ export async function publishEnvironment({github, proof, environment, predicate,
   }
   // What will be attested is checked before any registry read or write, so no artifact is signed for a predicate it would refuse.
   const attested = environmentPredicate(predicate, environment, suiteRuns);
+  if (environment === 'production') attested.issued_at = Math.floor(now / 1000);
   validatePredicate(attested, proof.sha, runUrl, environment);
   // A platform run or a release-gate re-run at the commit since the nightly proof refuses it here too, before signing.
   const {reason} = environment === 'production' ? await headPlatformProof(github, proof.repository, proof.sha, root) : {};

@@ -342,6 +342,9 @@ async fn sync_one_account(
                 folders = outcome.folders_synced,
                 upserted = outcome.messages_upserted,
                 duplicates = outcome.messages_skipped_duplicate,
+                oversized = outcome.messages_oversized,
+                malformed = outcome.messages_malformed,
+                vanished = outcome.messages_vanished,
                 "mail sync pass complete"
             );
         }

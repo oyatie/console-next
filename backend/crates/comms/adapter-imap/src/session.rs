@@ -2,8 +2,8 @@
 use async_imap::Session;
 use async_imap::types::{Fetch, Flag, Name};
 use console_comms_application::{
-    FetchedMessage, ImapFolder, ImapSelect, ImapSession, MailFuture, MailServiceError,
-    SYNC_FETCH_ITEMS,
+    FetchedMessage, ImapFetch, ImapFolder, ImapSelect, ImapSession, MAX_INBOUND_MESSAGE_BYTES,
+    MailFuture, MailServiceError, SYNC_FETCH_ITEMS,
 };
 use console_comms_domain::FolderRole;
 use futures::StreamExt;
@@ -65,9 +65,11 @@ impl<T: AsyncRead + AsyncWrite + Unpin + std::fmt::Debug + Send> ImapSession
                         code: "select_failed",
                     })?;
             Ok(ImapSelect {
-                // A mailbox with no UIDVALIDITY is non-conformant; treat it as 0 so
-                // the engine resets the cursor (refetch from the floor).
-                uid_validity: mailbox.uid_validity.unwrap_or(0),
+                uid_validity: mailbox.uid_validity.filter(|v| *v != 0).ok_or(
+                    MailServiceError::Transport {
+                        code: "missing_uid_validity",
+                    },
+                )?,
                 uid_next: mailbox.uid_next,
                 exists: mailbox.exists,
             })
@@ -109,10 +111,7 @@ impl<T: AsyncRead + AsyncWrite + Unpin + std::fmt::Debug + Send> ImapSession
         })
     }
 
-    fn fetch_message(
-        &mut self,
-        uid: u32,
-    ) -> MailFuture<'_, Result<Option<FetchedMessage>, MailServiceError>> {
+    fn fetch_message(&mut self, uid: u32) -> MailFuture<'_, Result<ImapFetch, MailServiceError>> {
         Box::pin(async move {
             let mut stream = self
                 .session_mut()?
@@ -121,13 +120,36 @@ impl<T: AsyncRead + AsyncWrite + Unpin + std::fmt::Debug + Send> ImapSession
                 .map_err(|_| MailServiceError::Transport {
                     code: "fetch_failed",
                 })?;
-            let mut message = None;
+            let mut message = ImapFetch::Vanished;
             while let Some(item) = stream.next().await {
                 let fetch = item.map_err(|_| MailServiceError::Transport {
                     code: "fetch_failed",
                 })?;
-                if fetch.uid == Some(uid) && fetch.body().is_some() {
-                    message = fetched_to_message(uid, &fetch);
+                // Unsolicited flag updates may accompany a UID FETCH. A size
+                // without its literal is incomplete and must leave the UID pending.
+                if fetch.uid == Some(uid) && (fetch.body().is_some() || fetch.size.is_some()) {
+                    if !matches!(message, ImapFetch::Vanished) {
+                        return Err(MailServiceError::Transport {
+                            code: "duplicate_fetch_response",
+                        });
+                    }
+                    let body = fetch.body().ok_or(MailServiceError::Transport {
+                        code: "missing_body",
+                    })?;
+                    message = if body.len() > MAX_INBOUND_MESSAGE_BYTES
+                        || fetch
+                            .size
+                            .is_some_and(|size| size as usize > MAX_INBOUND_MESSAGE_BYTES)
+                    {
+                        ImapFetch::Oversized
+                    } else if fetch.size != u32::try_from(body.len()).ok() {
+                        return Err(MailServiceError::Transport {
+                            code: "incomplete_body",
+                        });
+                    } else {
+                        fetched_to_message(uid, &fetch)
+                            .map_or(ImapFetch::Malformed, |m| ImapFetch::Message(Box::new(m)))
+                    };
                 }
             }
             Ok(message)
@@ -251,11 +273,68 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn size_limit_vanished_and_truncated_fetch_are_distinct() {
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+        let (client, server) = tokio::io::duplex(2048);
+        let mailbox = tokio::spawn(async move {
+            let (read, mut write) = tokio::io::split(server);
+            let mut commands = BufReader::new(read).lines();
+            for response in [
+                "",
+                "* 1 FETCH (UID 1 RFC822.SIZE 50000000 BODY[]<0> {1}\r\nx)\r\n",
+                "",
+                "* 3 FETCH (UID 3 RFC822.SIZE 4 BODY[]<0> {1}\r\nx)\r\n",
+                "* 4 FETCH (UID 4 RFC822.SIZE 4)\r\n",
+            ] {
+                let command = commands.next_line().await.unwrap().unwrap();
+                let tag = command.split_whitespace().next().unwrap();
+                write
+                    .write_all(format!("{response}{tag} OK done\r\n").as_bytes())
+                    .await
+                    .unwrap();
+            }
+        });
+        let session = async_imap::Client::new(client)
+            .login("tester", "fixture")
+            .await
+            .unwrap();
+        let mut imap = AsyncImapSession {
+            session: Some(session),
+        };
+        assert!(matches!(
+            imap.fetch_message(1).await,
+            Ok(ImapFetch::Oversized)
+        ));
+        assert!(matches!(
+            imap.fetch_message(2).await,
+            Ok(ImapFetch::Vanished)
+        ));
+        assert!(matches!(
+            imap.fetch_message(3).await,
+            Err(MailServiceError::Transport {
+                code: "incomplete_body"
+            })
+        ));
+        assert!(matches!(
+            imap.fetch_message(4).await,
+            Err(MailServiceError::Transport {
+                code: "missing_body"
+            })
+        ));
+        mailbox.await.unwrap();
+    }
+
+    #[tokio::test]
     async fn attachment_folder_fetches_ordered_individual_bodies() {
         use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
         // 22 individually valid 24 MiB parts exceed a 512 MiB worker in aggregate.
         // Stream the fixture so the mock mailbox does not hold the batch either.
+        assert!(SYNC_FETCH_ITEMS.ends_with(&format!(
+            "BODY.PEEK[]<0.{}>)",
+            MAX_INBOUND_MESSAGE_BYTES + 1
+        )));
         const MESSAGES: u32 = 22;
         const PART_BYTES: usize = 24 * 1024 * 1024;
         let (client, server) = tokio::io::duplex(64 * 1024);
@@ -292,7 +371,7 @@ mod tests {
                 let size = head.len() + PART_BYTES + tail.len();
                 write
                     .write_all(
-                        format!("* {uid} FETCH (UID {uid} FLAGS () BODY[] {{{size}}}\r\n")
+                        format!("* {uid} FETCH (UID {uid} FLAGS () RFC822.SIZE {size} BODY[]<0> {{{size}}}\r\n")
                             .as_bytes(),
                     )
                     .await
@@ -319,7 +398,9 @@ mod tests {
         let uids = imap.uids_since(0, MESSAGES).await.unwrap();
         assert_eq!(uids, (1..=MESSAGES).collect::<Vec<_>>());
         for uid in uids {
-            let message = imap.fetch_message(uid).await.unwrap().unwrap();
+            let ImapFetch::Message(message) = imap.fetch_message(uid).await.unwrap() else {
+                panic!("expected a complete message");
+            };
             assert_eq!(message.imap_uid, uid);
             assert_eq!(message.attachments.len(), 1);
             assert_eq!(message.attachments[0].bytes.len(), PART_BYTES);

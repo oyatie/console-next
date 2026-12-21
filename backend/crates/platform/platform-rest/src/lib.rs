@@ -14,6 +14,7 @@
 //! shows in both the platform and the tenant's audit trail).
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+mod clock_recovery;
 mod company_domain;
 mod dto;
 mod error;
@@ -197,6 +198,7 @@ pub fn router(state: PlatformRestState) -> Router {
         verifier.clone(),
         pool.clone(),
     );
+    let router = clock_recovery::routes(router);
     let router = operators::routes(tenant_erase::routes(support::routes(router))).with_state(state);
     // PLATFORM extractor: resolves the PlatformPrincipal and REJECTS any tenant
     // token. Deliberately NOT the tenant org middleware â the platform tier is

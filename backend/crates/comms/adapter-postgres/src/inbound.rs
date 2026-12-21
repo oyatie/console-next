@@ -1,18 +1,50 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use std::sync::Arc;
 
-use console_comms_application::{InboundUpsert, MailAttachmentStore, inbound_sync_audit_event};
+use console_comms_application::{
+    InboundUpsert, MailAttachmentStore, MailServiceError, inbound_sync_audit_event,
+};
 use console_kernel_core::{OrgId, Timestamp, TraceContext};
 use console_platform_db::{with_audit, with_org_conn};
 use sqlx::{Postgres, Transaction};
 
 use crate::{
-    PgMailError, PgMailStore, advance_folder_cursor_tx, insert_attachment_tx,
-    insert_inbound_message_tx, message_id_seen, resolve_inbound_thread_tx,
-    update_thread_aggregate_tx,
+    PgMailError, PgMailStore, insert_attachment_tx, insert_inbound_message_tx, message_id_seen,
+    resolve_inbound_thread_tx, update_thread_aggregate_tx,
 };
 
 impl PgMailStore {
+    pub(super) async fn advance_skipped_uid_inner(
+        &self,
+        org: OrgId,
+        folder_id: uuid::Uuid,
+        uid_validity: i64,
+        uid: u32,
+    ) -> Result<(), MailServiceError> {
+        let changed = with_org_conn::<_, u64, PgMailError>(&self.pool, org, move |tx| {
+            Box::pin(async move {
+                Ok(sqlx::query(
+                    "UPDATE email_folders SET last_seen_uid = GREATEST(last_seen_uid, $3),
+                     last_synced_at = now(), updated_at = now()
+                     WHERE id = $1 AND uid_validity = $2 AND org_id = $4",
+                )
+                .bind(folder_id)
+                .bind(uid_validity)
+                .bind(i64::from(uid))
+                .bind(*org.as_uuid())
+                .execute(tx.as_mut())
+                .await?
+                .rows_affected())
+            })
+        })
+        .await
+        .map_err(MailServiceError::from)?;
+        if changed != 1 {
+            return Err(MailServiceError::Store);
+        }
+        Ok(())
+    }
+
     pub(super) async fn upsert_inbound_inner(
         &self,
         org: OrgId,
@@ -204,4 +236,36 @@ async fn stage_receipt_tx(
     }
 
     Ok((true, None))
+}
+
+async fn advance_folder_cursor_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    folder_id: uuid::Uuid,
+    uid_validity: Option<i64>,
+    imap_uid: u32,
+) -> Result<(), PgMailError> {
+    sqlx::query(
+        r#"
+        UPDATE email_folders
+        SET uid_validity = COALESCE(uid_validity, $2),
+            last_seen_uid = CASE WHEN $2 IS NOT NULL AND (uid_validity IS NULL OR uid_validity = $2)
+                THEN GREATEST(last_seen_uid, $3) ELSE last_seen_uid END,
+            unread_count = (
+                SELECT COUNT(*) FROM email_messages
+                WHERE folder_id = $1 AND seen = FALSE
+            ),
+            total_count = (
+                SELECT COUNT(*) FROM email_messages WHERE folder_id = $1
+            ),
+            last_synced_at = now(),
+            updated_at = now()
+        WHERE id = $1
+        "#,
+    )
+    .bind(folder_id)
+    .bind(uid_validity)
+    .bind(i64::from(imap_uid))
+    .execute(tx.as_mut())
+    .await?;
+    Ok(())
 }

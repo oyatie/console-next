@@ -2,6 +2,33 @@
 use super::*;
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn skipped_uids_advance_only_in_the_current_tenant_and_validity(owner_pool: PgPool) {
+    let store = PgMailStore::new(runtime_role_pool(&owner_pool).await);
+    let org = OrgId::one();
+    let other = OrgId::from_uuid(ORG_B);
+    seed_org(&owner_pool, *org.as_uuid(), "A").await;
+    seed_org(&owner_pool, ORG_B, "B").await;
+    let actor = seed_active_user(&owner_pool, *org.as_uuid()).await;
+    let account = seed_account(&store, &test_cipher(), org, actor).await;
+    let folders = [inbox_folder()];
+    let inbox = store.upsert_folders(org, account, &folders).await.unwrap()[0].folder_id;
+    store.reset_folder_cursor(org, inbox, 7).await.unwrap();
+    store.advance_skipped_uid(org, inbox, 7, 41).await.unwrap();
+    store.advance_skipped_uid(org, inbox, 7, 12).await.unwrap();
+    assert!(store.advance_skipped_uid(org, inbox, 6, 72).await.is_err());
+    assert!(
+        store
+            .advance_skipped_uid(other, inbox, 7, 83)
+            .await
+            .is_err()
+    );
+
+    let cursors = store.upsert_folders(org, account, &folders).await.unwrap();
+    assert_eq!(cursors[0].uid_validity, Some(7));
+    assert_eq!(cursors[0].last_seen_uid, 41);
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn duplicate_folder_copy_advances_only_its_imap_cursor(owner_pool: PgPool) {
     let store = PgMailStore::new(runtime_role_pool(&owner_pool).await);
     let org = OrgId::one();

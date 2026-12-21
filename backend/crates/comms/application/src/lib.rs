@@ -1166,184 +1166,12 @@ fn validate_imap_port(port: u16) -> Result<(), KernelError> {
 // owner-conn enumeration; the adapter re-arms it for each statement).
 // ===========================================================================
 
-/// The maximum number of NEW messages a single sync pass will fetch per folder.
-/// Bounds the work (and memory) of any one pass — including the initial backfill
-/// — so a huge mailbox is drained over several passes rather than in one burst.
-pub const SYNC_BATCH_LIMIT: u32 = 200;
-
-/// The IMAP `FETCH` item set. `BODY.PEEK[]` returns the full RFC822 message
-/// WITHOUT setting `\Seen` (PEEK is side-effect free), so mirroring a message in
-/// never marks it read on the server. `UID` + `FLAGS` + `INTERNALDATE` ride
-/// alongside for dedupe identity, the seen/flagged/answered booleans, and the
-/// received timestamp.
-pub const SYNC_FETCH_ITEMS: &str = "(UID FLAGS INTERNALDATE BODY.PEEK[])";
-
-/// One folder to mirror, as the IMAP client reports it on a `LIST` + `SELECT`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ImapFolder {
-    /// The server-side mailbox path (e.g. `INBOX`, `[Gmail]/Sent Mail`).
-    pub imap_path: String,
-    /// The classified role (Inbox/Sent/…); `Custom` for anything unrecognized.
-    pub role: console_comms_domain::FolderRole,
-    /// A human display name (the last path segment, server-decoded).
-    pub name: String,
-}
-
-/// The folder's IMAP selection state — the cursor inputs the sync engine needs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ImapSelect {
-    /// The mailbox `UIDVALIDITY`. If it differs from the persisted value the
-    /// stored UIDs are stale and the folder cursor must reset (RFC 3501).
-    pub uid_validity: u32,
-    /// The mailbox `UIDNEXT` (the UID the next arriving message will get), used
-    /// to bound a `UID FETCH` range. `None` if the server omits it.
-    pub uid_next: Option<u32>,
-    /// Total message count reported by `SELECT` (`EXISTS`).
-    pub exists: u32,
-}
-
-/// A single fetched message, already MIME-parsed by the adapter (`mail-parser`)
-/// into the fields the store persists. The body is split into text/html; the
-/// attachments carry their bytes for upload.
-#[derive(Clone)]
-pub struct FetchedMessage {
-    /// The server UID within the selected folder (unique per UIDVALIDITY).
-    pub imap_uid: u32,
-    /// The RFC 5322 `Message-ID` (already trimmed of `<>`-less garbage); `None`
-    /// for the rare message that omits one (deduped on UID alone then).
-    pub message_id: Option<String>,
-    pub in_reply_to: Option<String>,
-    pub references: Vec<String>,
-    pub from: Option<MessageAddress>,
-    pub to: Vec<MessageAddress>,
-    pub cc: Vec<MessageAddress>,
-    pub subject: String,
-    pub body_text: Option<String>,
-    pub body_html: Option<String>,
-    pub seen: bool,
-    pub flagged: bool,
-    pub answered: bool,
-    pub draft: bool,
-    /// The server `INTERNALDATE` (or the `Date:` header) as a unix timestamp.
-    pub received_at: Timestamp,
-    pub attachments: Vec<FetchedAttachment>,
-}
-
-impl std::fmt::Debug for FetchedMessage {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        // Never print body or recipient detail at Debug (it can carry PII); show
-        // only the non-secret identity + shape.
-        f.debug_struct("FetchedMessage")
-            .field("imap_uid", &self.imap_uid)
-            .field("message_id", &self.message_id)
-            .field("subject_len", &self.subject.len())
-            .field("to_count", &self.to.len())
-            .field("attachments", &self.attachments.len())
-            .field("seen", &self.seen)
-            .finish()
-    }
-}
-
-/// A parsed attachment part, with its decoded bytes ready to upload to storage.
-#[derive(Clone)]
-pub struct FetchedAttachment {
-    pub filename: String,
-    pub content_type: String,
-    pub bytes: Vec<u8>,
-    pub content_id: Option<String>,
-    pub is_inline: bool,
-}
-
-impl std::fmt::Debug for FetchedAttachment {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("FetchedAttachment")
-            .field("filename", &self.filename)
-            .field("content_type", &self.content_type)
-            .field("bytes", &format_args!("<{} bytes>", self.bytes.len()))
-            .field("is_inline", &self.is_inline)
-            .finish()
-    }
-}
-
-/// Maximum bytes of a single inbound attachment to mirror into storage. Larger
-/// parts are skipped during sync.
-pub const MAX_INBOUND_ATTACHMENT_BYTES: usize = 25 * 1024 * 1024;
-
-/// The decrypted IMAP transport config for one sync pass. The password lives in
-/// a [`SecretString`] and is redacted in `Debug`; it is dropped (zeroized by
-/// `SecretString`) when the pass ends.
-#[derive(Clone)]
-pub struct ImapTransportConfig {
-    pub host: String,
-    pub port: u16,
-    pub security: MailSecurity,
-    pub username: String,
-    pub password: SecretString,
-}
-
-impl std::fmt::Debug for ImapTransportConfig {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("ImapTransportConfig")
-            .field("host", &self.host)
-            .field("port", &self.port)
-            .field("security", &self.security)
-            .field("username", &self.username)
-            .field("password", &"[REDACTED]")
-            .finish()
-    }
-}
-
-/// An authenticated IMAP session for one account. Folder-scoped operations run
-/// against the currently selected folder. The session owns the connection and
-/// closes it on drop / `logout`.
-pub trait ImapSession: Send {
-    /// List the mailboxes to mirror (already role-classified).
-    fn list_folders(&mut self) -> MailFuture<'_, Result<Vec<ImapFolder>, MailServiceError>>;
-
-    /// SELECT a folder and return its UIDVALIDITY/UIDNEXT/EXISTS cursor inputs.
-    fn select<'a>(
-        &'a mut self,
-        imap_path: &'a str,
-    ) -> MailFuture<'a, Result<ImapSelect, MailServiceError>>;
-
-    /// Return the lowest UIDs above the cursor in ascending order, without bodies.
-    fn uids_since(
-        &mut self,
-        since_uid: u32,
-        limit: u32,
-    ) -> MailFuture<'_, Result<Vec<u32>, MailServiceError>>;
-
-    /// Fetch one body without changing its seen flag. A vanished UID has no body.
-    fn fetch_message(
-        &mut self,
-        uid: u32,
-    ) -> MailFuture<'_, Result<Option<FetchedMessage>, MailServiceError>>;
-
-    /// Best-effort logout. Errors here are ignored by the engine.
-    fn logout(&mut self) -> MailFuture<'_, ()>;
-}
-
-/// The IMAP client port: connect + authenticate to an account's mailbox over a
-/// TLS-pinned, SSRF-guarded transport, returning an [`ImapSession`]. The single
-/// implementation (`AsyncImapClient`, in `console-comms-adapter-imap`) performs the
-/// resolve-once/pin-IP/denylist guard and the rustls handshake; the engine
-/// speaks only to this trait so it is testable against a fake client.
-pub trait ImapClient: Send + Sync {
-    /// Open + authenticate a session. The boxed session is the per-account
-    /// connection the engine drives.
-    fn connect<'a>(
-        &'a self,
-        config: &'a ImapTransportConfig,
-    ) -> MailFuture<'a, Result<Box<dyn ImapSession>, MailServiceError>>;
-
-    /// Connect + authenticate WITHOUT selecting any folder, then disconnect — the
-    /// IMAP half of `/mail/account/test-connection`. Returns a structured result
-    /// (never a raw transport string).
-    fn test_connection<'a>(
-        &'a self,
-        config: &'a ImapTransportConfig,
-    ) -> MailFuture<'a, Result<TestConnectionResult, MailServiceError>>;
-}
+mod imap;
+pub use imap::{
+    FetchedAttachment, FetchedMessage, ImapClient, ImapFetch, ImapFolder, ImapSelect, ImapSession,
+    ImapTransportConfig, MAX_INBOUND_ATTACHMENT_BYTES, MAX_INBOUND_MESSAGE_BYTES, SYNC_BATCH_LIMIT,
+    SYNC_FETCH_ITEMS,
+};
 
 /// Object-storage port for inbound attachments. Mirrors the evidence
 /// presign/storage pattern: the engine uploads decrypted attachment bytes under
@@ -1473,6 +1301,9 @@ pub struct SyncOutcome {
     pub folders_synced: u32,
     pub messages_upserted: u32,
     pub messages_skipped_duplicate: u32,
+    pub messages_oversized: u32,
+    pub messages_malformed: u32,
+    pub messages_vanished: u32,
 }
 
 /// An account that is due for a sync pass, as the owner-conn enumeration reports
@@ -1742,29 +1573,37 @@ where
                 0
             };
 
+            let uids = session.uids_since(since_uid, SYNC_BATCH_LIMIT).await?;
             let mut floor = since_uid;
-            let mut remaining = SYNC_BATCH_LIMIT;
-            while remaining > 0 {
-                let uids = session.uids_since(floor, remaining).await?;
-                let last_page = uids.len() < remaining as usize;
-                for uid in uids {
-                    floor = uid;
-                    let Some(message) = session.fetch_message(uid).await? else {
+            for uid in uids.into_iter().take(SYNC_BATCH_LIMIT as usize) {
+                if uid <= floor {
+                    return Err(MailServiceError::Transport {
+                        code: "invalid_uid_order",
+                    });
+                }
+                floor = uid;
+                match session.fetch_message(uid).await? {
+                    ImapFetch::Message(message) => {
+                        if message.imap_uid != uid {
+                            return Err(MailServiceError::Transport { code: "wrong_uid" });
+                        }
+                        if self
+                            .persist_message(account, cursor.folder_id, validity, *message)
+                            .await?
+                        {
+                            outcome.messages_upserted += 1;
+                        } else {
+                            outcome.messages_skipped_duplicate += 1;
+                        }
                         continue;
-                    };
-                    remaining -= 1;
-                    let inserted = self
-                        .persist_message(account, cursor.folder_id, validity, message)
-                        .await?;
-                    if inserted {
-                        outcome.messages_upserted += 1;
-                    } else {
-                        outcome.messages_skipped_duplicate += 1;
                     }
+                    ImapFetch::Oversized => outcome.messages_oversized += 1,
+                    ImapFetch::Malformed => outcome.messages_malformed += 1,
+                    ImapFetch::Vanished => outcome.messages_vanished += 1,
                 }
-                if last_page {
-                    break;
-                }
+                self.store
+                    .advance_skipped_uid(account.org_id, cursor.folder_id, validity, uid)
+                    .await?;
             }
         }
         Ok(outcome)
@@ -2324,9 +2163,16 @@ mod tests {
         fn fetch_message(
             &mut self,
             uid: u32,
-        ) -> MailFuture<'_, Result<Option<FetchedMessage>, MailServiceError>> {
+        ) -> MailFuture<'_, Result<ImapFetch, MailServiceError>> {
             let message = self.messages.iter().find(|m| m.imap_uid == uid).cloned();
-            Box::pin(async move { Ok(message) })
+            Box::pin(async move {
+                Ok(match message {
+                    None => ImapFetch::Vanished,
+                    Some(m) if m.subject == "too large" => ImapFetch::Oversized,
+                    Some(m) if m.subject == "bad MIME" => ImapFetch::Malformed,
+                    Some(m) => ImapFetch::Message(Box::new(m)),
+                })
+            })
         }
 
         fn logout(&mut self) -> MailFuture<'_, ()> {
@@ -2372,6 +2218,19 @@ mod tests {
             _uid_validity: i64,
         ) -> MailFuture<'a, Result<(), MailServiceError>> {
             *self.cursor.lock().unwrap() = 0;
+            Box::pin(async { Ok(()) })
+        }
+
+        fn advance_skipped_uid<'a>(
+            &'a self,
+            _org: OrgId,
+            _folder_id: uuid::Uuid,
+            uid_validity: i64,
+            uid: u32,
+        ) -> MailFuture<'a, Result<(), MailServiceError>> {
+            assert_eq!(uid_validity, 1);
+            let mut high = self.cursor.lock().unwrap();
+            *high = (*high).max(i64::from(uid));
             Box::pin(async { Ok(()) })
         }
 
@@ -2539,6 +2398,32 @@ mod tests {
         ) -> Result<secrecy::SecretBox<Vec<u8>>, CipherError> {
             Ok(secrecy::SecretBox::new(Box::new(b"imap-pw".to_vec())))
         }
+    }
+
+    #[tokio::test]
+    async fn skips_use_batch_slots_and_advance_the_current_validity() {
+        let mut messages: Vec<_> = (1..SYNC_BATCH_LIMIT)
+            .map(|uid| fetched(uid, "too large"))
+            .collect();
+        messages.push(fetched(SYNC_BATCH_LIMIT, "bad MIME"));
+        messages.push(fetched(SYNC_BATCH_LIMIT + 1, "ok"));
+        let store = FakeStore::default();
+        let service = SyncService::new(&store, FakeImap { messages }, NoopAttachments, FakeCipher);
+        let account = sample_stored();
+        let first = service
+            .sync_account(&account, uuid::Uuid::new_v4())
+            .await
+            .unwrap();
+        assert_eq!(first.messages_oversized, SYNC_BATCH_LIMIT - 1);
+        assert_eq!(first.messages_malformed, 1);
+        assert_eq!(first.messages_upserted, 0);
+        assert_eq!(*store.cursor.lock().unwrap(), i64::from(SYNC_BATCH_LIMIT));
+        let second = service
+            .sync_account(&account, uuid::Uuid::new_v4())
+            .await
+            .unwrap();
+        assert_eq!(second.messages_upserted, 1);
+        assert_eq!(second.messages_oversized, 0);
     }
 
     #[tokio::test]

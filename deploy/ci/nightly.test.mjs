@@ -590,10 +590,10 @@ test('a plan waiting on a promotion or on an unfinished platform run stays withi
   const requests = kind => reads.filter(([read]) => read === kind).map(([, count]) => count);
   // A poll every 2 minutes for the hour the promotion takes, each one request; full plans only before the wait and after it.
   assert.deepEqual(requests('poll'), Array(30).fill(1));
-  assert.deepEqual(requests('plan'), [20, 21]);
+  assert.deepEqual(requests('plan'), [21, 22]);
   // At 30 polls an hour, the worst hour holds a light read at every poll and both full plans.
   const hourly = 30 * Math.max(...requests('poll')) + 2 * Math.max(...requests('plan'));
-  assert.equal(hourly, 72);
+  assert.equal(hourly, 74);
   assert.ok(hourly <= 250);
   // An unfinished platform run at the commit ends each full plan at its first listing, and that wait plans at every poll.
   const platform = night();
