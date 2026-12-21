@@ -30,15 +30,19 @@ test("an operator can ask Console support, receive a resolution, reopen and sugg
 
   await go(vendor, "/platform");
   const queue = await inbox(vendor, true);
-  await queue.getByRole("button", { name: new RegExp(t("tenants.support.selectOrg")) }).click();
-  await vendor.getByRole("option", { name: new RegExp(customer) }).click();
-  await queue.getByRole("button", { name: t("cases.view") }).click();
+  const pending = queue.getByRole("article").filter({ hasText: customer });
+  await expect(pending).toHaveCount(1);
+  await expect(queue.getByText("Where do I change the language?")).toHaveCount(0);
+  await pending.getByRole("button", { name: t("cases.view") }).click();
   await expect(queue.getByText("Where do I change the language?")).toBeVisible();
   await queue.locator("select").selectOption("RESOLVE");
   await queue.locator("textarea").fill("Use the language selector in your account menu.");
   await queue.getByRole("button", { name: t("cases.resolve") }).click();
   await expect(queue.getByText(t("cases.received"))).toBeVisible();
 
+  await queue.getByRole("button", { name: t("cases.waiting") }).click();
+  await expect(queue.getByText(t("cases.waiting"), { exact: true })).toBeVisible();
+  await expect(pending).toHaveCount(0);
   await mine.getByRole("button", { name: t("cases.refresh") }).click();
   await expect(mine.getByText("Use the language selector in your account menu.")).toBeVisible();
   await mine.locator("textarea").fill("Does this also change the language on my phone?");
@@ -50,8 +54,10 @@ test("an operator can ask Console support, receive a resolution, reopen and sugg
   await mine.locator("textarea").fill("Remember the language on each device.");
   await mine.getByRole("button", { name: t("cases.send") }).click();
   await expect(mine.getByText(t("cases.received"))).toBeVisible();
-  await queue.getByRole("button", { name: t("cases.list") }).click();
   await queue.getByRole("button", { name: t("cases.refresh") }).click();
+  await expect(pending).toHaveCount(2);
+  await pending.first().getByRole("button", { name: t("cases.view") }).click();
+  await queue.getByRole("button", { name: t("cases.list") }).click();
   await expect(queue.getByText("Remember the language on each device.")).toBeVisible();
   await expect(queue.getByText("Does this also change the language on my phone?")).toBeVisible();
 });

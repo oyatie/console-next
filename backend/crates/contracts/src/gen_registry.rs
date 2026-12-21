@@ -6430,6 +6430,15 @@ const IDENTITY_FRAGMENT_PATHS: &[PathItem] = &[
         ],
     },
     PathItem {
+        path: "/api/platform/requests/waiting",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!(
+                "../../identity/rest/openapi/paths/api__platform__requests__waiting.get.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/platform/support-references/{reference}",
         operations: &[Operation {
             method: "get",

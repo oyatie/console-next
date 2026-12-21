@@ -8,7 +8,8 @@ A missing result stays open. This extends the [workforce qualification](enterpri
 
 ## What a customer encounters
 
-The external check at 06:54 UTC made anonymous HTTPS reads. Google Public DNS also returned
+The 06:54 and 08:16 UTC checks used anonymous HTTPS reads. Both found nine problems
+among twelve checks. Google Public DNS also returned
 NXDOMAIN for both missing names. The other evidence comes from this repository and the
 operator handoff in `console-infra` at `7f40196`. The authenticated production interiors,
 customer records, service commitments and provider consoles were outside the observation.
@@ -28,7 +29,10 @@ customer records, service commitments and provider consoles were outside the obs
 In the account menu, choose **Help and feature requests → New request**. Tenant users,
 including operators, choose support or feature, submit a message, keep the receipt and
 return to the same conversation for replies. Each requester sees their own history. An
-authorized platform operator opens **Customer requests** in Console and selects a tenant.
+authorized platform operator opens **Customer requests → Awaiting a reply** in Console.
+The worklist shows customer names from the active directory, receipt numbers and first
+unanswered times. Choosing a receipt loads that customer's conversation. The customer
+selector also leads to previously answered conversations.
 The parties can reply or resolve. The requester can reopen. No email or second sign-in is
 part of that workflow. A [support access session](../ops/support-access.md) still requires
 a separate, explicit decision. The message itself is visible to the support team.
@@ -43,9 +47,25 @@ operator submitted a support question, a vendor answered and resolved it, and th
 reopened the conversation and filed a feature request. The vendor saw both updates.
 Repeat on a deployed test tenant before advertising availability.
 
-The operator must currently choose a customer and refresh manually. Add a metadata-only
-worklist across authorized customers, in-app notifications, assignment, service levels,
-escalation, a retention and redaction policy and feature disposition before general release.
+The [worklist](../../backend/crates/platform/platform-rest/src/cases/waiting.rs) checks
+live platform listing and support authority before returning at most 25 receipts. The read
+audit records a count. Tenant identities, sender names and message text are excluded from
+the audit payload. Follow-ups preserve the original wait. A vendor response or resolution
+removes the receipt. Reopening starts a new wait. An archived customer disappears from the
+queue and its saved conversation links stop working. Staff still refresh manually.
+
+Deploy the [event table](../../backend/crates/platform/db/migrations/20261221160000000_platform_request_events.sql)
+before the [worklist migration](../../backend/crates/platform/db/migrations/20261221171000000_platform_request_waiting.sql)
+in separate release steps. The latter installs an insert trigger and backfills outstanding
+receipts. It takes a writer lock. Measure the lock duration on a representative copy before
+scheduling this step. Compare per-customer unanswered counts against the ledger before
+enabling the new screen. If the comparison fails, keep the previous customer selector
+and writer in service. The [upgrade test](../../backend/crates/platform/platform-rest/tests/platform_requests/waiting.rs)
+checks earlier events and continued writes. The [erasure test](../../backend/crates/platform/platform-rest/tests/erase_after_support_session.rs)
+confirms removal of the derived row after approved tenant deletion.
+
+Before general release add in-app notifications, assignment, service levels,
+escalation, a retention and redaction policy and feature disposition.
 Define a separate outage procedure for users who cannot sign in. Keep case content inside
 Console and use public Status for communications during a service interruption.
 

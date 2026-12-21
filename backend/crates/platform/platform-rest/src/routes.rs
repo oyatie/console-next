@@ -49,6 +49,7 @@ pub struct PlatformRouteOperation {
 pub const PLATFORM_ROUTE_PATHS: &[&str] = &[
     crate::cases::TENANT,
     crate::cases::PLATFORM,
+    crate::cases::WAITING,
     PLATFORM_TENANT_ERASE_PATH,
     PLATFORM_TENANT_ERASE_APPROVE_PATH,
     PLATFORM_TENANT_ERASE_CANCEL_PATH,
@@ -97,6 +98,10 @@ pub const PLATFORM_ROUTE_OPERATIONS: &[PlatformRouteOperation] = &[
     PlatformRouteOperation {
         method: "POST",
         path: crate::cases::TENANT,
+    },
+    PlatformRouteOperation {
+        method: "GET",
+        path: crate::cases::WAITING,
     },
     PlatformRouteOperation {
         method: "GET",

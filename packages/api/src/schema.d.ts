@@ -913,6 +913,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/platform/requests/waiting": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find active customers awaiting a response
+         * @description Platform support operators can page through outstanding receipts in queue order. Follow-up messages keep the original position until a response or resolution. Read a conversation separately with the selected organization and request identifiers.
+         */
+        get: operations["listWaitingPlatformRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/platform/support-references/{reference}": {
         parameters: {
             query?: never;
@@ -38460,6 +38480,67 @@ export interface operations {
             };
             /** @description Invalid message */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Storage unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listWaitingPlatformRequests: {
+        parameters: {
+            query?: {
+                /** @description Continue from the position returned on the previous page. */
+                after?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Waiting receipts, without messages or requester identities. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            /** Format: uuid */
+                            org_id: string;
+                            /** Format: uuid */
+                            request_id: string;
+                            /** Format: date-time */
+                            waiting_since: string;
+                        }[];
+                        after: string | null;
+                    };
+                };
+            };
+            /** @description Invalid cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Account cannot list support requests */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

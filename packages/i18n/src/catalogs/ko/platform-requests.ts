@@ -3,6 +3,12 @@ import type { enPlatformRequests } from "../en/platform-requests";
 export const koPlatformRequests: Record<keyof typeof enPlatformRequests, string> = {
   "cases.title": "도움 요청 및 기능 제안",
   "cases.queue": "고객 요청",
+  "cases.waiting": "답변 대기 중",
+  "cases.noneWaiting": "이 페이지에 답변을 기다리는 요청이 없습니다.",
+  "cases.waitingSince": "대기 시작",
+  "cases.missingCustomer": "고객 목록이 변경되었습니다. 새로고침하여 요청을 확인하십시오.",
+  "cases.previous": "이전 페이지",
+  "cases.next": "다음 페이지",
   "cases.support": "지원 요청",
   "cases.feature": "기능 제안",
   "cases.opened": "접수",

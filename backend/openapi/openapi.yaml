@@ -2266,6 +2266,62 @@ paths:
           description: Invalid message
         '500':
           description: Storage unavailable
+  /api/platform/requests/waiting:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+        - identity
+      operationId: listWaitingPlatformRequests
+      summary: Find active customers awaiting a response
+      description: >
+        Platform support operators can page through outstanding receipts in queue order.
+        Follow-up messages keep the original position until a response or resolution.
+        Read a conversation separately with the selected organization and request identifiers.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: after
+          required: false
+          description: Continue from the position returned on the previous page.
+          schema:
+            type: string
+            pattern: '^[1-9][0-9]{0,18}$'
+      responses:
+        '200':
+          description: Waiting receipts, without messages or requester identities.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, after]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 25
+                    items:
+                      type: object
+                      required: [org_id, request_id, waiting_since]
+                      properties:
+                        org_id:
+                          type: string
+                          format: uuid
+                        request_id:
+                          type: string
+                          format: uuid
+                        waiting_since:
+                          type: string
+                          format: date-time
+                  after:
+                    type: [string, 'null']
+        '400':
+          description: Invalid cursor
+        '401':
+          description: Authentication required
+        '403':
+          description: Account cannot list support requests
+        '500':
+          description: Storage unavailable
   /api/platform/support-references/{reference}:
     get:
       # SPDX-License-Identifier: LicenseRef-Proprietary

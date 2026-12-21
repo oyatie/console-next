@@ -12,7 +12,7 @@ import { SelectInput } from "../../../ui/field/select-input";
 import { TextArea } from "../../../ui/field/text-area";
 import { SelectField } from "../../../ui/select/select-field";
 import { Composer } from "../../../ui/composer/composer";
-import { customers, conversation, personal, queue, submit, verify, type Draft, type RequestEvent } from "../api";
+import { customers, conversation, personal, queue, submit, verify, waitingForReply, type Draft, type RequestEvent } from "../api";
 import s from "./requests.module.css";
 
 type Category = Draft["category"];
@@ -22,29 +22,66 @@ const actionName = (action: RequestEvent["action"]) => ({
 })[action];
 
 type Props = { onClose: () => void };
-type Customer = { id: string; name: string };
+type Customer = { id: string; name: string; requestId?: string };
 
 export function PlatformRequests({ operator, onClose }: Props & { operator: boolean }) {
   const [selected, select] = useState<Customer>();
-  const accounts = useQuery({ ...customers, enabled: operator });
   if (!operator) return <Conversation onClose={onClose} />;
   if (selected) return <Conversation key={selected.id} org={selected} onClose={onClose} change={() => select(undefined)} />;
+  return <WaitingCustomers onClose={onClose} select={select} />;
+}
+
+function WaitingCustomers({ onClose, select }: Props & { select: (customer: Customer) => void }) {
+  const [pages, setPages] = useState<string[]>([]);
+  const accounts = useQuery({ ...customers, refetchOnMount: "always" });
+  const receipts = useQuery({ ...waitingForReply(pages.at(-1)), gcTime: 0, refetchOnMount: "always" });
+  const refresh = () => {
+    void accounts.refetch();
+    if (pages.length) setPages([]);
+    else void receipts.refetch();
+  };
   return (
     <Composer open title={t("cases.queue")} onClose={onClose} action={{ kind: "platformRequest", mode: "caseReply" }}
       consequence={t("cases.vendorNote")}>
       <QueryState q={accounts}>{rows => {
         const active = rows.filter(org => org.slug !== "platform" && org.status === "ACTIVE");
-        if (!active.length) return <p>{t("tenants.empty.title")}</p>;
-        return <SelectField label={t("tenants.support.selectOrg")} placeholder={t("tenants.support.pickOrg")}
-          value={null} options={active.map(org => ({ id: org.id, label: org.name + " (" + org.slug + ")" }))}
-          onChange={id => select(active.find(org => org.id === id))} />;
+        const byId = new Map(active.map(org => [org.id, org]));
+        return <div className="form">
+          <div className={s.tools}>
+            <strong>{t("cases.waiting")}</strong>
+            <Button size="sm" disabled={receipts.isFetching || accounts.isFetching} onClick={refresh}>{t("cases.refresh")}</Button>
+          </div>
+          <QueryState q={receipts} compact>{data => <>
+            {!data.items.length && <p>{t("cases.noneWaiting")}</p>}
+            {data.items.map(row => {
+              const customer = byId.get(row.org_id);
+              return <article className={s.event} key={row.org_id + row.request_id}>
+                {customer ? <>
+                  <strong className={s.reference}>{customer.name} ({customer.slug})</strong>
+                  <div className="muted t-sm">{t("cases.waitingSince")} · {fmtDateTime(row.waiting_since)}</div>
+                  <bdi className={s.reference}>{row.request_id}</bdi>
+                  <div><Button size="sm" onClick={() => select({ ...customer, requestId: row.request_id })}>
+                    {t("cases.view")}
+                  </Button></div>
+                </> : <p>{t("cases.missingCustomer")}</p>}
+              </article>;
+            })}
+            <div className={s.tools}>
+              {pages.length > 0 && <Button onClick={() => setPages(pages.slice(0, -1))}>{t("cases.previous")}</Button>}
+              {data.after && <Button onClick={() => setPages([...pages, data.after!])}>{t("cases.next")}</Button>}
+            </div>
+          </>}</QueryState>
+          {active.length > 0 && <SelectField label={t("tenants.support.selectOrg")} placeholder={t("tenants.support.pickOrg")}
+            value={null} options={active.map(org => ({ id: org.id, label: org.name + " (" + org.slug + ")" }))}
+            onChange={id => { const org = byId.get(id); if (org) select(org); }} />}
+        </div>;
       }}</QueryState>
     </Composer>
   );
 }
 
 function Conversation({ org, onClose, change }: Props & { org?: Customer; change?: () => void }) {
-  const [thread, setThread] = useState<string>();
+  const [thread, setThread] = useState<string | undefined>(org?.requestId);
   const [creating, setCreating] = useState(false);
   const [category, setCategory] = useState<Category>("SUPPORT");
   const [message, setMessage] = useState("");
@@ -102,7 +139,7 @@ function Conversation({ org, onClose, change }: Props & { org?: Customer; change
       incomplete={!ready}
       onSubmit={canCompose ? () => send(creating ? "OPEN" : closed ? "REOPEN" : resolving ? "RESOLVE" : "REPLY") : undefined}
       secondary={<>
-        {change && !thread && <Button onClick={change}>{t("tenants.support.selectOrg")}</Button>}
+        {change && <Button disabled={busy || dirty} onClick={change}>{t("cases.waiting")}</Button>}
         {(creating || thread) && <Button disabled={dirty || busy} onClick={() => open()}>{t("cases.list")}</Button>}
         {!org && !creating && !thread && <Button variant="primary" onClick={() => setCreating(true)}>{t("cases.create")}</Button>}
       </>}

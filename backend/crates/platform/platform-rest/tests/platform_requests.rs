@@ -179,3 +179,6 @@ async fn tenant_cannot_spoof_sender_or_grant_access_by_requesting_help(owner: Pg
     );
     assert!(!h.send("POST", MINE, body, &temporary).await.0.is_success());
 }
+
+#[path = "platform_requests/waiting.rs"]
+mod waiting;

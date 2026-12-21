@@ -78,6 +78,7 @@ test("a platform operator selects a customer before reading or resolving a reque
   await page.setViewportSize({ width: 1440, height: 900 });
   const org = { id: "customer-id", name: "Customer", slug: "customer", status: "ACTIVE" };
   await page.route("**/api/platform/orgs", route => route.fulfill({ json: [org] }));
+  await page.route("**/api/platform/requests/waiting*", route => route.fulfill({ json: { items: [], after: null } }));
   const targets: (string | null)[] = [];
   let event: RequestEvent = {
     id: "initial", request_id: "initial", category: "SUPPORT", action: "OPEN", vendor: false,
@@ -106,3 +107,43 @@ test("a platform operator selects a customer before reading or resolving a reque
   expect(event).toMatchObject({ request_id: "initial", action: "RESOLVE", revision: 2 });
   expect(new Set(targets)).toEqual(new Set([org.id]));
 }, 60_000);
+
+test("the mobile worklist pages without fetching case content and opens only the chosen receipt", async () => {
+  const { page } = h;
+  await page.setViewportSize({ width: 390, height: 844 });
+  const org = { id: "selected-id", name: "Help customer", slug: "support-one", status: "ACTIVE" };
+  await page.route("**/api/platform/orgs", route => route.fulfill({ json: [org] }));
+  const targets: string[][] = [];
+  await page.route("**/api/platform/requests/waiting*", route => {
+    const next = new URL(route.request().url()).searchParams.get("after") === "26";
+    return route.fulfill({ json: {
+      items: [{ org_id: org.id, request_id: next ? "next-receipt" : "first-receipt", waiting_since: now }],
+      after: next ? null : "26",
+    } });
+  });
+  await page.route(url => url.pathname === "/api/platform/requests", route => {
+    const params = new URL(route.request().url()).searchParams;
+    targets.push([params.get("org_id") ?? "", params.get("request_id") ?? ""]);
+    return route.fulfill({ json: { items: [{
+      id: "next-receipt", request_id: "next-receipt", category: "FEATURE", action: "OPEN", vendor: false,
+      message: "A private feature request", revision: 1, created_at: now,
+    }], before: null } });
+  });
+  await openBrowserTestPage(page, h.url + "?operator", page.locator("#account"));
+  await page.locator("#account").click();
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button(t("cases.queue")).click();
+  await expect(page.getByText("first-receipt")).toBeVisible();
+  await button(t("cases.next")).click();
+  await expect(page.getByText("next-receipt")).toBeVisible();
+  await expect(page.getByText("A private feature request")).toHaveCount(0);
+  expect(targets).toHaveLength(0);
+  await button(t("cases.view")).click();
+  await expect(page.getByText("A private feature request")).toBeVisible();
+  expect(targets).toEqual([[org.id, "next-receipt"]]);
+  await page.locator("textarea").fill("Editing");
+  await expect(button(t("cases.waiting"))).toBeDisabled();
+  await page.locator("textarea").fill("");
+  await button(t("cases.waiting")).click();
+  await expect(page.getByText("first-receipt")).toBeVisible();
+});

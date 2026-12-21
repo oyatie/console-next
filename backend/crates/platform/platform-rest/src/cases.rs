@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Messages voluntarily shared with the vendor. This grants no tenant access.
 mod ledger;
+mod waiting;
 
 use crate::{PlatformError, PlatformRestState, support_store};
 use axum::{
@@ -23,13 +24,16 @@ use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
 pub(super) const TENANT: &str = "/api/v1/tenant/platform-requests";
+pub(super) const WAITING: &str = "/api/platform/requests/waiting";
 pub(super) const PLATFORM: &str = "/api/platform/requests";
 
 pub(super) fn tenant_routes(router: Router<PlatformRestState>) -> Router<PlatformRestState> {
     router.route(TENANT, get(mine).post(submit))
 }
 pub(super) fn operator_routes(router: Router<PlatformRestState>) -> Router<PlatformRestState> {
-    router.route(PLATFORM, get(queue).post(respond))
+    router
+        .route(PLATFORM, get(queue).post(respond))
+        .route(WAITING, get(waiting::list))
 }
 
 #[derive(Deserialize)]
@@ -141,7 +145,7 @@ impl Viewer {
         }
         .map_err(|_| PlatformError::forbidden("active account required"))?;
         support_store::require_support(Action::Cases, self.actor, actor_org, self.org, facts)?;
-        support::arm(&mut tx, self.org).await?;
+        support_store::arm_active_customer(&mut tx, self.org).await?;
         Ok(tx)
     }
 

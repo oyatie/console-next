@@ -11,6 +11,10 @@ export const customers = get("/api/platform/orgs");
 export const personal = "/api/v1/tenant/platform-requests";
 export const queue = "/api/platform/requests";
 
+export function waitingForReply(after?: string) {
+  return get("/api/platform/requests/waiting", { params: { query: { after } } });
+}
+
 export function conversation(org: string | undefined, request_id?: string, before?: string) {
   const query = { request_id, before };
   return org === undefined

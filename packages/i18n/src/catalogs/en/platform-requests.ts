@@ -2,6 +2,12 @@
 export const enPlatformRequests = {
   "cases.title": "Help and feature requests",
   "cases.queue": "Customer requests",
+  "cases.waiting": "Awaiting a reply",
+  "cases.noneWaiting": "No requests are waiting on this page.",
+  "cases.waitingSince": "Waiting since",
+  "cases.missingCustomer": "The customer list has changed. Refresh to check this request.",
+  "cases.previous": "Previous page",
+  "cases.next": "Next page",
   "cases.support": "Support request",
   "cases.feature": "Feature request",
   "cases.opened": "Submitted",

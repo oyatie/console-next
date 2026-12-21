@@ -161,6 +161,22 @@ pub(super) async fn step_up(
     Ok((tx, assertion))
 }
 
+pub(super) async fn arm_active_customer(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+) -> Result<(), SupportError> {
+    support::arm(tx, org).await?;
+    let active: Option<bool> =
+        sqlx::query_scalar("SELECT status='ACTIVE' FROM organizations WHERE id=$1")
+            .bind(org.as_uuid())
+            .fetch_optional(tx.as_mut())
+            .await?;
+    if active != Some(true) {
+        return Err(SupportError::Refused("not_found"));
+    }
+    Ok(())
+}
+
 pub(super) fn require_support(
     action: Action,
     user: UserId,
