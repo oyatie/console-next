@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { commitLabel } from "../apps/web/src/ui/composer/actions";
 import { expectAccessible } from "./a11y";
@@ -10,6 +10,36 @@ import { go, registerEmployee } from "./flows";
 import { SETUP_DEPARTMENT, tenantInSetup } from "./setup-flows";
 
 test.beforeAll(() => loadCatalog("ko"));
+
+/**
+ * From the first press on, samples the roster's head and filter bar every frame: the title, the find field and the head's
+ * links hold still while the job's batches take rows out of the grid below them (the rows leaving are the data
+ * changing; these moving would be the layout). `headMoves` ends the sampling and returns what it watched, how much of
+ * it is still on the page (a head redrawn or dropped would leave the sampler blind) and what moved.
+ */
+const watchHead = (page: Page) => page.evaluate(() => {
+  const watched = [...document.querySelectorAll<HTMLElement>('main h1, main [data-list-find] input, main a[href="/people/new"], main a[href="/people/import"], main a[href="/people/data-health"]')]
+    .filter((el) => el.checkVisibility());
+  const at = watched.map((el) => el.getBoundingClientRect());
+  const moved = new Set<string>();
+  let on = true;
+  const sample = () => {
+    if (!on) return;
+    watched.forEach((el, i) => {
+      const now = el.getBoundingClientRect();
+      const by = Math.max(Math.abs(now.x - at[i]!.x), Math.abs(now.y - at[i]!.y));
+      if (el.isConnected && by >= 8) moved.add(`${el.tagName.toLowerCase()} ${el.getAttribute("aria-label") ?? el.textContent?.trim().slice(0, 30) ?? ""}`);
+    });
+    requestAnimationFrame(sample);
+  };
+  requestAnimationFrame(sample);
+  (window as unknown as { __head: () => HeadMoves }).__head = () =>
+    ((on = false), { watched: watched.length, connected: watched.filter((el) => el.isConnected).length, moved: [...moved] });
+});
+type HeadMoves = { watched: number; connected: number; moved: string[] };
+/** The title, the find field and the head's three links (register, import, data health) of a manager's roster. */
+const HEAD_CONTROLS = 5;
+const headMoves = (page: Page) => page.evaluate(() => (window as unknown as { __head: () => HeadMoves }).__head());
 
 // Cleaning a roster during migration: in setup, picked people's registrations go at once. After the picks it is two
 // clicks, the action and the dialog's one destructive button (it destroys personal data, so it is confirmed once).
@@ -63,6 +93,7 @@ test("in setup, select-all cancels 1,029 registrations as one background job wit
   await expect(pickAll).toBeVisible();
   await admin.waitForTimeout(500);
   await admin.evaluate(clearShifts);
+  await watchHead(admin);
   await pickAll.click();
   const all = admin.getByRole("button", { name: t("uiLongTable.selection.selectAll", { total, unit: "person" }), exact: true });
   const everyone = admin.getByRole("button", { name: t("crud.bulkCancel.open", { count: total }), exact: true });
@@ -85,14 +116,18 @@ test("in setup, select-all cancels 1,029 registrations as one background job wit
   // One request, carrying the filter bound to the count the dialog showed, answered at once with the job of everyone.
   expect(submits).toHaveLength(1);
   expect(await submits[0]).toMatchObject({ status: 202, job: { total } });
+  expect(await headMoves(admin), "roster head between the first press and leaving").toEqual({ watched: HEAD_CONTROLS, connected: HEAD_CONTROLS, moved: [] });
   // Leaving the roster while the job runs and coming back: the roster finds the job again and follows it to its receipt.
   await go(admin, "/account");
   await go(admin, "/people");
+  await watchHead(admin);
   await expect(admin.getByRole("status").filter({ hasText: t("crud.bulkCancel.done", { ok: total, refused: 0 }) })).toBeVisible({ timeout: 300_000 });
   expect(submits).toHaveLength(1);
   // Each batch's live event takes its people off the roster while the job runs: that is the data changing, not the
-  // layout. The settled roster, receipt shown and everyone gone, is what holds still.
+  // layout. The head and filter bar, watched from the first press to leaving and again from the return, held still
+  // meanwhile; the settled roster does too.
   await expect(admin.getByText(/^Synthetic Person \d+$/)).toHaveCount(0, { timeout: 60_000 });
+  expect(await headMoves(admin), "roster head while the job emptied the roster").toEqual({ watched: HEAD_CONTROLS, connected: HEAD_CONTROLS, moved: [] });
   await admin.evaluate(clearShifts);
   await expectAccessible(admin, "roster after a select-all registration cancel");
   // The job's own clock, from its start to its end, for the cost of one person on this host.
