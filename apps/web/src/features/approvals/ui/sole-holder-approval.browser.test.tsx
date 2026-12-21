@@ -1,28 +1,19 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { realpathSync } from "node:fs";
-import { dirname } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { expect as element } from "@playwright/test";
-import { createServer, type ViteDevServer } from "vite";
 import { loadCatalog, t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
-import { browserTestOptimizeDeps, chromium, type Browser, type Page } from "../../../lib/browser-test";
+import { startFixtureServer, type Page } from "../../../lib/browser-test";
 
 const [fixture] = Object.values(import.meta.glob<string>("./approval-decision.browser-fixture.tsx", { query: "?url", import: "default", eager: true }));
-let server: ViteDevServer;
-let browser: Browser;
+let harness: Awaited<ReturnType<typeof startFixtureServer>>;
 let page: Page;
 beforeAll(async () => {
   await loadCatalog("ko");
-  server = await createServer({ configFile: false, cacheDir: ".cache/sole-holder-approval-test", logLevel: "error",
-    optimizeDeps: browserTestOptimizeDeps,
-    server: { host: "127.0.0.1", port: 0, watch: null, hmr: false, fs: { allow: [process.cwd(), dirname(realpathSync("node_modules/pretendard"))] } },
-  });
-  await server.listen();
-  browser = await chromium.launch();
-  page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  harness = await startFixtureServer("sole-holder-approval");
+  page = harness.page;
 }, 60_000);
-afterAll(async () => { await browser?.close(); await server?.close(); });
+afterAll(async () => { await harness?.close(); });
 
 const offer = (selfReceipt: boolean) => ({ payload_hash: "a".repeat(64), notice_count: 1, review_due_at: "2027-01-21", self_receipt: selfReceipt });
 // A payroll run its only approver submitted: the server offers the solo approval and nothing else.
@@ -47,7 +38,7 @@ async function open(selfReceipt: boolean, actions?: object) {
     decided = true;
     await route.fulfill({ json: { decision: "APPROVED", status: "APPROVED" } });
   });
-  await page.goto(`${server.resolvedUrls!.local[0]}approval-decision-test?host=page&passkey`);
+  await page.goto(`${harness.url}approval-decision-test?host=page&passkey`);
 }
 
 test("after a solo approval the panel keeps its receipt, not a line saying the decision is gone, and says it once", async () => {

@@ -32,7 +32,6 @@
   "unused-export:apps/web/src/features/attendance/api.ts:HolidayPreview": 1,
   "unused-export:apps/web/src/features/attendance/api.ts:HolidayYear": 1,
   "unused-export:apps/web/src/features/attendance/api.ts:LayerSummary": 1,
-  "unused-export:apps/web/src/features/attendance/api.ts:refusalCode": 1,
   "unused-export:apps/web/src/features/attendance/api.ts:StackEntry": 1,
   "unused-export:apps/web/src/features/attendance/domain/pattern.ts:DAY_LIMIT": 1,
   "unused-export:apps/web/src/features/attendance/domain/pattern.ts:Slot": 1,
