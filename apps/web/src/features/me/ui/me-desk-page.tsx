@@ -166,15 +166,21 @@ export function MeDeskPage() {
     (view === "overview" && tailKnown && (payslips.isError || (payslips.data?.items.length ?? 0) > 0));
   const preview = view === "overview";
   const shown = <T,>(rows: readonly T[]) => (preview ? rows.slice(0, PREVIEW_ROWS) : [...rows]);
-  // A preview that leaves rows out says how many there are; the section's own link opens them all.
-  const more = (total = 0) => (preview && total > PREVIEW_ROWS ? t("me.desk.previewCount", { shown: PREVIEW_ROWS, total }) : undefined);
+  // A preview that leaves rows out says so: by the read's own total where it has one, else (a cursor page) only that
+  // more exist. The section's own link opens them all.
+  const more = (page?: { items: readonly unknown[]; total?: number; next_cursor?: string | null }) => {
+    if (!preview || !page) return undefined;
+    if (page.total === undefined && page.next_cursor) return t("me.desk.previewMore", { shown: PREVIEW_ROWS });
+    const total = page.total ?? page.items.length;
+    return total > PREVIEW_ROWS ? t("me.desk.previewCount", { shown: PREVIEW_ROWS, total }) : undefined;
+  };
 
   const requestsSection = (
     <div className={s.panelSections}>
       <RecordSection
         id="me-desk-leave"
         title={t("me.desk.leave.title")}
-        meta={more(leave.data?.requests.items.length)}
+        meta={more(leave.data?.requests)}
         tools={<Link to="/leave" className={buttonClass("primary", { size: "sm", className: s.nowrap })}>{t("me.desk.links.leave")}</Link>}
       >
         <div className={s.reserve}><QueryState q={leave} compact>
@@ -204,7 +210,7 @@ export function MeDeskPage() {
         <RecordSection
           id="me-desk-changes"
           title={t("me.desk.requests.title")}
-          meta={more(changes.data?.items.length)}
+          meta={more(changes.data)}
           tools={<Link to="/people/requests" search={{ lane: "filed" }} className={buttonClass("secondary", { size: "sm", className: s.nowrap })}>{t("me.desk.links.requests")}</Link>}
         >
           <div className={s.reserve}><QueryState q={changes} compact>
@@ -237,7 +243,7 @@ export function MeDeskPage() {
     <RecordSection
       id="me-desk-payslips"
       title={t("me.desk.payslips.title")}
-      meta={more(payslips.data?.items.length)}
+      meta={more(payslips.data)}
       tools={<Link to="/payslips" className={buttonClass("secondary", { size: "sm", className: s.nowrap })}>{t("shell.title.payslip")}</Link>}
     >
       <div className={s.reserve}><QueryState q={payslips} compact>
