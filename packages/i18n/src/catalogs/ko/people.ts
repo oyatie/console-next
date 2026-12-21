@@ -125,7 +125,7 @@ export const koPeople: Record<keyof typeof enPeople, string> = {
   "people.account.ownLinked": "내 계정을 연결했습니다",
   "people.linkMine.title": "내 계정을 인사 기록과 연결",
   "people.linkMine.name": "내 이름",
-  "people.linkMine.create": "관리자로 등록하고 연결",
+  "people.linkMine.create": "내 인사 기록을 등록하고 연결",
   "people.linkMine.find": "내 직원 기록 찾기",
   "people.account.selfAttested": "본인 확인 연결 · 검토 대기",
   "people.account.withdrawOwn": "내 계정 연결 철회",
