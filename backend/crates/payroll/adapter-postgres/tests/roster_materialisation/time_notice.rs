@@ -93,3 +93,52 @@ async fn a_negative_leave_balance_and_an_unreadable_hour_cell_leave_pay_calculat
         )
     );
 }
+
+/// The previous release re-materialises by writing the two-decimal columns only: the exact
+/// column it did not write is cleared, so readers take the fresh value, not the stale minutes.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_write_of_the_old_column_alone_clears_the_stale_exact_one(pool: PgPool) {
+    let f = seed_org_and_run(&pool).await;
+    seed_employee(&pool, f.org, "emp-1", "Kim Synthetic").await;
+    let row = json!({ REGULAR: "8:30", LEAVE_REMAINING: "0.125" });
+    seed_import(
+        &pool,
+        f.org,
+        "APPLIED",
+        "CANDIDATE",
+        (PERIOD_START, PERIOD_END),
+        "emp-1",
+        row,
+    )
+    .await;
+    assert_eq!(materialise(&pool, &f).await, 1);
+    let read = || async {
+        sqlx::query_as::<_, (Option<i64>, Option<String>, String)>(
+            "SELECT regular_minutes, leave_remaining_exact::text, \
+             COALESCE(regular_minutes::numeric / 60, regular_hours)::text FROM payroll_draft_lines WHERE run_id = $1",
+        )
+        .bind(f.run)
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+    let (minutes, leave, _) = read().await;
+    assert_eq!((minutes, leave.as_deref()), (Some(510), Some("0.125000")));
+    sqlx::query("UPDATE payroll_draft_lines SET regular_hours = 9.00 WHERE run_id = $1")
+        .bind(f.run)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (minutes, leave, shown) = read().await;
+    assert_eq!(
+        (minutes, leave.as_deref(), shown.as_str()),
+        (None, Some("0.125000"), "9.00")
+    );
+    // A write of both keeps the exact value it wrote.
+    sqlx::query("UPDATE payroll_draft_lines SET regular_hours = 7.50, regular_minutes = 450 WHERE run_id = $1")
+        .bind(f.run)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(read().await.0, Some(450));
+}
