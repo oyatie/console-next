@@ -7,6 +7,10 @@ use uuid::Uuid;
 
 use super::{LifecycleError, RunCalcSummary};
 
+#[path = "labels.rs"]
+mod labels;
+pub use labels::calculation_labels_in_tx;
+
 /// One deliverable line for payslip issuance: the latest stored calculation
 /// joined to the employee's linked user account and draft-line attendance.
 #[derive(Debug, Clone)]
@@ -18,6 +22,9 @@ pub struct IssuanceLine {
     pub employee_company: String,
     pub org_unit: Option<String>,
     pub position: Option<String>,
+    /// The date the unit and title were resolved for: the period end the calculation stored,
+    /// or the issue date for a calculation an earlier release wrote, read at issue.
+    pub labels_as_of: Date,
     pub recipient_user_id: Uuid,
     pub version: i32,
     pub base_pay_won: Option<i64>,
@@ -203,8 +210,11 @@ pub async fn load_payslip_issuance_in_tx(
                 c.gross_won, c.deductions, c.total_deductions_won, c.net_won, c.tax_table_version, \
                 c.provisional_rate_codes, plc.retro_adjustment_won, \
                 l.employee_id, e.employee_number, l.employee_display_name, l.employee_company, \
-                COALESCE(NULLIF(ou.attributes->>'name', ''), NULLIF(e.org_unit, '')) AS org_unit, \
-                COALESCE(NULLIF(jt.label, ''), NULLIF(e.position, '')) AS position, \
+                CASE WHEN plc.labels_as_of IS NULL THEN COALESCE(NULLIF(ou.attributes->>'name', ''), NULLIF(e.org_unit, '')) \
+                     ELSE plc.org_unit_label END AS org_unit, \
+                CASE WHEN plc.labels_as_of IS NULL THEN COALESCE(NULLIF(jt.label, ''), NULLIF(e.position, '')) \
+                     ELSE plc.position_label END AS position, \
+                COALESCE(plc.labels_as_of, entity_today()) AS labels_as_of, \
                 COALESCE(l.work_days_exact, l.work_days)::float8 AS work_days, COALESCE(l.paid_holiday_days_exact, l.paid_holiday_days)::float8 AS paid_holiday_days, \
                 COALESCE(ROUND(l.regular_minutes / 60.0, 2), l.regular_hours)::float8 AS regular_hours, COALESCE(ROUND(l.overtime_minutes / 60.0, 2), l.overtime_hours)::float8 AS overtime_hours, \
                 COALESCE(ROUND(l.night_minutes / 60.0, 2), l.night_hours)::float8 AS night_hours, COALESCE(ROUND(l.holiday_minutes / 60.0, 2), l.holiday_hours)::float8 AS holiday_hours, \
@@ -246,6 +256,7 @@ pub async fn load_payslip_issuance_in_tx(
                     employee_company: row.try_get("employee_company")?,
                     org_unit: row.try_get("org_unit")?,
                     position: row.try_get("position")?,
+                    labels_as_of: row.try_get("labels_as_of")?,
                     recipient_user_id: row.try_get("recipient_user_id")?,
                     version: row.try_get("version")?,
                     base_pay_won: row.try_get("base_pay_won")?,

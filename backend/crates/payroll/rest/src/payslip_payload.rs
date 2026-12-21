@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use console_payroll_adapter_postgres::lifecycle::{IssuanceLine, RunHead};
 use serde_json::{Value, json};
+use time::OffsetDateTime;
+use time::format_description::well_known::Rfc3339;
 use uuid::Uuid;
 
+/// The payslip of `line`, issued now; its unit and title are as of `labels_as_of`, the period
+/// end the calculation resolved them for.
 pub(crate) fn build(run_id: Uuid, run: &RunHead, line: &IssuanceLine) -> Value {
     json!({
         "run_id": run_id,
@@ -18,6 +22,8 @@ pub(crate) fn build(run_id: Uuid, run: &RunHead, line: &IssuanceLine) -> Value {
         "employee_company": Some(line.employee_company.as_str()).filter(|c| *c != "UNKNOWN_COMPANY"),
         "org_unit": line.org_unit,
         "position": line.position,
+        "labels_as_of": line.labels_as_of.to_string(),
+        "issued_at": OffsetDateTime::now_utc().format(&Rfc3339).ok(),
         "work_days": line.work_days,
         "paid_holiday_days": line.paid_holiday_days,
         "regular_hours": line.regular_hours,
@@ -81,6 +87,7 @@ mod tests {
             employee_company: "Synthetic Co.".into(),
             org_unit: None,
             position: None,
+            labels_as_of: date!(2026 - 11 - 30),
             recipient_user_id: Uuid::nil(),
             version: 1,
             base_pay_won: Some(3_000_000),
@@ -135,6 +142,7 @@ mod tests {
             employee_company: company.into(),
             org_unit: None,
             position: None,
+            labels_as_of: date!(2026 - 11 - 30),
             recipient_user_id: Uuid::nil(),
             version: 1,
             base_pay_won: None,

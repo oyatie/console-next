@@ -122,6 +122,13 @@ fn extract_source_amounts(canonical_row: &Value) -> Option<Result<SourceAmounts,
     }))
 }
 
+/// Writes one calculation version of a line, with the unit and title the payslip prints as
+/// they stood at the run's period end: the line's period-end department under the name its
+/// last revision before then gave it (a unit named only later reads its name at calculation),
+/// and the title a later title change left. The line's placement already carries the
+/// period-end department.
+/// shortcut: a job title's label has no history, so a title renamed after the period end
+/// prints its new label; upgrade when job title labels keep revisions.
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn insert_line_calculation_in_tx(
     tx: &mut Transaction<'_, Postgres>,
@@ -145,9 +152,30 @@ pub(super) async fn insert_line_calculation_in_tx(
           total_deductions_won, net_won, tax_table_version, \
           base_pay_won, overtime_pay_won, meal_allowance_won, taxable_won, \
           employer_contributions, retro_adjustment_won, wage_source_kind, \
-          provisional_rate_codes, insurance_basis_won, pension_standard_monthly_income_won) \
-         SELECT l.org_id, l.run_id, l.id, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17 \
-         FROM payroll_draft_lines l WHERE l.id = $1",
+          provisional_rate_codes, insurance_basis_won, pension_standard_monthly_income_won, \
+          labels_as_of, org_unit_label, org_unit_revision, position_label) \
+         SELECT l.org_id, l.run_id, l.id, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, \
+                r.period_end, COALESCE(NULLIF(ou.attributes->>'name', ''), NULLIF(e.org_unit, '')), ou.version, \
+                COALESCE(NULLIF(jt.label, ''), NULLIF(e.position, '')) \
+         FROM payroll_draft_lines l \
+         JOIN payroll_draft_runs r ON r.org_id = l.org_id AND r.id = l.run_id \
+         LEFT JOIN employees e ON e.org_id = l.org_id AND e.id = l.employee_id \
+         LEFT JOIN LATERAL ( \
+             SELECT v.attributes, v.version FROM org_unit_revisions v \
+             WHERE v.org_id = l.org_id AND v.org_unit_id = COALESCE(l.org_unit_id, e.org_unit_id) \
+             ORDER BY v.created_at < ((r.period_end + 1)::timestamp AT TIME ZONE 'Asia/Seoul') DESC, v.version DESC LIMIT 1 \
+         ) ou ON TRUE \
+         LEFT JOIN LATERAL ( \
+             SELECT h.from_job_title_id FROM employee_lifecycle_events h \
+             WHERE h.org_id = e.org_id AND h.employee_id = e.id AND h.state = 'APPLIED' AND h.event_type <> 'RESCIND' \
+               AND h.to_job_title_id IS DISTINCT FROM h.from_job_title_id AND h.to_job_title_id IS NOT NULL \
+               AND entity_try_iso_date(h.effective_date) > r.period_end \
+               AND NOT EXISTS (SELECT 1 FROM employee_lifecycle_events x \
+                               WHERE x.org_id = h.org_id AND x.voids_event_id = h.id AND x.state = 'APPLIED') \
+             ORDER BY entity_try_iso_date(h.effective_date), h.created_at, h.id LIMIT 1 \
+         ) title ON TRUE \
+         LEFT JOIN job_titles jt ON jt.org_id = l.org_id AND jt.id = COALESCE(title.from_job_title_id, e.job_title_id) \
+         WHERE l.id = $1",
     )
     .bind(line_id)
     .bind(version)

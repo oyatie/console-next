@@ -59,7 +59,7 @@ mod dto;
 pub use dto::RunCalcSummary;
 mod delivery;
 mod employer_source;
-mod issuance;
+pub mod issuance;
 pub mod overtime;
 pub mod overtime_holds;
 pub mod professional_release;
