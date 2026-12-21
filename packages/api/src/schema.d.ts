@@ -8797,7 +8797,7 @@ export interface paths {
         put?: never;
         /**
          * Submit a single employee settlement component for independent payroll approval
-         * @description Requires the verified outstanding settlement statement and receiving destination evidence. Deducts prior reconciled gross amounts, preserves reviewed deductions, verifies severance against the certified revision and uses the saved payment date.
+         * @description Requires the verified outstanding settlement statement and receiving destination evidence. Deducts prior reconciled gross amounts, preserves reviewed deductions, checks severance against the current package figure and uses the saved payment date.
          */
         post: operations["submitExitSettlementRun"];
         delete?: never;
@@ -12956,7 +12956,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Issue payslips for a PAID run into each recipient's inbox vault; hard-gated by the registered labor attorney / tax accountant release-gate record (409 legal_gate otherwise) */
+        /** Issue payslips for a PAID run into each recipient's inbox vault */
         post: operations["issuePayrollPayslips"];
         delete?: never;
         options?: never;
@@ -12988,10 +12988,18 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read professional payroll review and the current calculation revision. */
+        /**
+         * Read professional payroll review and the current calculation revision.
+         * @deprecated
+         * @description No step waits on a professional review any more and the console no longer calls this; it stays for vendor-side records.
+         */
         get: operations["readProfessionalPayrollValidation"];
         put?: never;
-        /** Record a run-bound proposal or its independent professional evidence check. */
+        /**
+         * Record a run-bound proposal or its independent professional evidence check.
+         * @deprecated
+         * @description No step waits on a professional review any more and the console no longer calls this; it stays for vendor-side records.
+         */
         post: operations["recordProfessionalPayrollValidation"];
         delete?: never;
         options?: never;
@@ -22860,6 +22868,12 @@ export interface components {
             worksite?: string | null;
             job?: string | null;
             position?: string | null;
+            /** @description The grade in effect, from the classification catalog; absent when none is recorded. */
+            grade_label?: string | null;
+            /** @description The job title in effect: its catalog entry, else the free-text `position`. Absent when neither is recorded. */
+            job_title_label?: string | null;
+            /** @description The position kind in effect, from the catalog; absent when none is recorded. */
+            position_kind_label?: string | null;
             hire_date?: string | null;
             exit_date?: string | null;
             status?: string | null;
@@ -30588,7 +30602,7 @@ export interface components {
             calculated_lines: number;
             /** Format: int64 */
             blocked_lines: number;
-            /** @description Always false until the labor attorney / tax accountant release gate flips the stored rows. */
+            /** @description Whether an approved professional validation record covers this calculation. Informational; no payroll action waits on it. */
             payable: boolean;
             kernel_rate_table: string;
             /**
@@ -33091,14 +33105,14 @@ export interface components {
             row: number;
             message: string;
         };
-        /** @description Number of regular workers (Enforcement Decree of the Labor Standards Act §7-2). Derived, never typed; HOLD until a labor attorney releases the method (BW-35), so no value is shown, only the live roster count. */
+        /** @description Number of regular workers (Enforcement Decree of the Labor Standards Act §7-2). Derived, never typed; HOLD while the derivation lacks its inputs, so no value is shown, only the live roster count. */
         RegularWorkers: {
             /** @enum {string} */
             status: "HOLD";
             value?: number | null;
             /** @enum {string} */
             basis: "LSA_DECREE_7_2";
-            missing: ("labor_attorney_review" | "statutory_rule_rows" | "operating_day_calendar")[];
+            missing: ("statutory_rule_rows" | "operating_day_calendar")[];
             /** Format: int64 */
             live_headcount: number;
         };
