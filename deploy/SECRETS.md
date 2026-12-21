@@ -30,5 +30,16 @@ the environment's `api` external secret and mounts its file into the API pod.
 Provide identical `CONSOLE_RRN_KEYRING`, `CONSOLE_RRN_HMAC_KEYRING`, and
 `CONSOLE_MAIL_KEYRING` JSON keyrings (`{"active":"...","keys":{...}}`) to both
 `api` and `worker` so API writes and worker re-sealing/backfill share the same
-master KEKs and HMAC roots. When external audit-chain custody uses a private CA,
+master KEKs and HMAC roots.
+
+Set `CONSOLE_REQUEST_FINGERPRINT_KEYRING` to an independent JSON keyring
+(`{"active":2,"keys":{"2":"<base64 of 32 bytes>"}}`, versions 2 and above) and
+provide the identical value to `api` and `worker`. It keys the HMAC-SHA-256
+fingerprints that match idempotent retries, so a stored fingerprint cannot be
+searched offline for the registration or account number in its request. A release
+`api` or `worker` with a database refuses to start without it. To rotate, add a new
+version and make it active. A retry is matched under the version that stored its
+fingerprint, and one whose version is gone is refused rather than run again, so keep an
+older version until retries under it have stopped arriving. Provision it through console-infra
+before updating the image. When external audit-chain custody uses a private CA,
 supply `CONSOLE_AUDIT_CHAIN_CUSTODY_CA_FILE` alongside `CONSOLE_AUDIT_CHAIN_CUSTODY_URL` (`https://`).

@@ -9,7 +9,11 @@
 mod replay;
 pub use replay::record as record_legacy_replay;
 use serde_json::Value;
-use sqlx::{Postgres, Row, Transaction};
+use sqlx::{Postgres, Transaction};
+use time::OffsetDateTime;
+use uuid::Uuid;
+
+const TABLE: &str = "api_idempotency_keys";
 
 pub const IDEMPOTENCY_KEY_HEADER: &str = "Idempotency-Key";
 pub const IDEMPOTENCY_KEY_REQUIRED: &str = "Idempotency-Key header is required";
@@ -38,40 +42,60 @@ pub enum IdempotencyClaim {
 }
 
 /// Reserve `key` for `operation` in the transaction's tenant (`app.current_org`
-/// must already be armed). `request` is the canonical request; its SHA-256 is
-/// the fingerprint.
+/// must already be armed). `request` is the canonical request; its keyed digest,
+/// without any passkey envelope, is the fingerprint.
 pub async fn claim_idempotency_key(
     tx: &mut Transaction<'_, Postgres>,
     operation: &str,
     key: &str,
     request: &Value,
 ) -> Result<IdempotencyClaim, sqlx::Error> {
-    let request_text = request.to_string();
+    let mut canonical = request.clone();
+    crate::request_fingerprint::without_proofs(&mut canonical);
+    let input = canonical.to_string();
+    let org: Uuid =
+        sqlx::query_scalar("SELECT NULLIF(current_setting('app.current_org', true), '')::UUID")
+            .fetch_one(tx.as_mut())
+            .await?;
+    let (digest, version) = crate::request_fingerprint::keyed(org, TABLE, input.as_bytes())
+        .map_err(|_| sqlx::Error::Protocol("request fingerprint key unavailable".into()))?;
     sqlx::query(
-        "INSERT INTO api_idempotency_keys (org_id, operation, idempotency_key, request_fingerprint) \
-         VALUES (NULLIF(current_setting('app.current_org', true), '')::UUID, $1, $2, \
-                 encode(sha256(convert_to($3, 'UTF8')), 'hex')) \
+        "INSERT INTO api_idempotency_keys (org_id, operation, idempotency_key, request_fingerprint, request_fingerprint_key) \
+         VALUES ($4, $1, $2, $3, $5) \
          ON CONFLICT (org_id, operation, idempotency_key) DO NOTHING",
     )
     .bind(operation)
     .bind(key)
-    .bind(&request_text)
+    .bind(digest)
+    .bind(org)
+    .bind(version)
     .execute(tx.as_mut())
     .await?;
-    let row = sqlx::query(
-        "SELECT request_fingerprint = encode(sha256(convert_to($3, 'UTF8')), 'hex') AS same, response \
-         FROM api_idempotency_keys \
-         WHERE org_id = NULLIF(current_setting('app.current_org', true), '')::UUID \
-           AND operation = $1 AND idempotency_key = $2 \
-         FOR UPDATE",
+    let (stored, version, created_at, response): (
+        String,
+        Option<i16>,
+        OffsetDateTime,
+        Option<Value>,
+    ) = sqlx::query_as(
+        "SELECT request_fingerprint, request_fingerprint_key, created_at, response \
+             FROM api_idempotency_keys \
+             WHERE org_id = $3 AND operation = $1 AND idempotency_key = $2 \
+             FOR UPDATE",
     )
     .bind(operation)
     .bind(key)
-    .bind(&request_text)
+    .bind(org)
     .fetch_one(tx.as_mut())
     .await?;
-    let same: bool = row.try_get("same")?;
-    let response: Option<Value> = row.try_get("response")?;
+    let same = crate::request_fingerprint::matches(
+        org,
+        TABLE,
+        input.as_bytes(),
+        &stored,
+        version,
+        created_at,
+    )
+    .map_err(|_| sqlx::Error::Protocol("request fingerprint key unavailable".into()))?;
     if let (true, Some(response)) = (same, &response) {
         replay::settle(tx, operation, request, response).await?;
     }
@@ -89,6 +113,9 @@ pub async fn complete_idempotency_key(
     key: &str,
     response: &Value,
 ) -> Result<(), sqlx::Error> {
+    let mut response = response.clone();
+    crate::request_fingerprint::for_storage(&mut response);
+    let response = &response;
     crate::command_outcomes::set_result(tx, response)
         .await
         .map_err(|error| match error {

@@ -42,6 +42,7 @@ pub mod idempotency;
 pub mod inbox;
 pub mod lifecycle;
 pub mod period_lock;
+pub mod request_fingerprint;
 pub mod settings_read;
 pub mod statutory_read;
 pub mod support;

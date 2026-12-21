@@ -305,6 +305,8 @@ pub(crate) async fn run(
 }
 
 #[cfg(test)]
+mod fingerprint_tests;
+#[cfg(test)]
 mod preview_tests;
 #[cfg(test)]
 mod test_support;
