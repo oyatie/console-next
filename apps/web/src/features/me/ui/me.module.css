@@ -52,15 +52,15 @@
   min-width: 0;
 }
 
-/* A list holds its empty table's height from the first frame (loading, failed, empty or a preview's few rows all fit
-   it), so a read that lands never moves the sections under it. */
+/* A list holds one row more than its empty table from the first frame (loading, failed, empty, or a preview's few rows
+   and the table's top rule all fit it), so a read that lands never moves the sections under it. */
 .reserve {
-  min-height: calc(var(--row-h) * 6 + 1px);
+  min-height: calc(var(--row-h) * 7);
 }
 
-/* A week of shifts: its heading row and seven days. */
+/* A week of shifts: its heading row, seven days and the table's rules. */
 .reserveWeek {
-  min-height: calc(var(--row-h) * 8 + 1px);
+  min-height: calc(var(--row-h) * 9);
 }
 
 .baselineWrap {
