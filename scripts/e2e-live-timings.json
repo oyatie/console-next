@@ -792,6 +792,9 @@
   "policy-bulk-limits.spec.ts": {
    "yxOQJup2zWrd": 5.9
   },
+  "policy-independent-review.spec.ts": {
+   "--kq_RunYXAh": 21.2
+  },
   "privacy-consent-first.spec.ts": {
    "8fMij7qcOavD": 5.6,
    "QT7YfEGQHpWm": 7.2,
@@ -2591,6 +2594,9 @@
   },
   "policy-bulk-limits.spec.ts": {
    "yxOQJup2zWrd": 8.9
+  },
+  "policy-independent-review.spec.ts": {
+   "--kq_RunYXAh": 16.1
   },
   "privacy-consent-first.spec.ts": {
    "8fMij7qcOavD": 9.6,

@@ -365,6 +365,15 @@ events again under the draft lock for both approval and rejection. This also app
 when an older client omits the timestamp. The database test covers reopening,
 unrelated drafts, cross-tenant reads and competing decisions.
 
+The [two-account browser journey](../../e2e/policy-independent-review.spec.ts) passed
+locally against a served web build and a disposable database in Chromium, Firefox and
+WebKit. The author invited a second administrator, created a conditional work-order
+draft and submitted it. The author could neither approve nor reject. The reviewer
+saw a proposed change from deny to allow for dispatch and two denials for an observer.
+After approval the stored state was `approved_for_promotion`. A fresh authorization
+for the dispatch example still returned deny. Repeat this on the deployment candidate
+before relying on it in production.
+
 ### Employee withholding review on December 21
 
 In **Payslip → Past payslips → Review yearly withholding**, an employee selects
@@ -432,8 +441,8 @@ checks do not certify the remote code-scanning check or deployment.
    keyboard and Korean input, 44 px touch targets and WCAG 2.2 AA. Measure unassisted
    completion against 95%, mistakes, recovery and elapsed time. Require zero lost
    selections or incorrect commits and layout shift at or below 0.02.
-2. Extend the visual editor to remaining policy types. Exercise review with separate signed-in
-   accounts, compare tenant-wide impact on one version and rehearse
+2. Extend the visual editor to remaining policy types. Repeat the two-account review on the
+   deployed candidate, compare tenant-wide impact on one version and rehearse
    audited activation and rollback. Verify mixed import and audit records, exports,
    notifications, searches, delegated access and background jobs across transfers
    and revocations. Resolve every disclosure before rollout.
