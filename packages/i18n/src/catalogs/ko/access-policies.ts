@@ -80,6 +80,8 @@ export const koAccessPolicies: Record<keyof typeof enAccessPolicies, string> = {
   "accessPolicies.sim.roles": "예시 역할 (쉼표로 구분)",
   "accessPolicies.sim.keys": "예시 인가 키 (쉼표로 구분)",
   "accessPolicies.sim.absent": "지정하지 않음",
+  "accessPolicies.sim.outdated": "화면에 표시된 버전을 비교할 수 없습니다. 초안을 다시 불러온 후 시도하십시오.",
+  "accessPolicies.sim.reload": "초안 다시 불러오기",
   "accessPolicies.sim.current": "현재 정책",
   "accessPolicies.sim.proposed": "저장한 초안 포함",
   "accessPolicies.sim.inconclusive": "이 예시의 결과를 판정할 수 없습니다.",

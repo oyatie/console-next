@@ -65983,12 +65983,19 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        outcome?: components["schemas"]["SimulationOutcome"];
+                        /** @description For draft comparisons, the decision on the same catalog snapshot before applying the draft. */
+                        current_outcome?: components["schemas"]["SimulationOutcome"];
+                        /** @description Timestamp of the draft evaluated for this comparison. Omitted for requests without a draft. */
+                        draft_updated_at?: components["schemas"]["Timestamp"];
+                    } & {
                         [key: string]: unknown;
                     };
                 };
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             422: components["responses"]["ValidationError"];
             503: components["responses"]["ServiceUnavailable"];
         };

@@ -78,6 +78,8 @@ export const enAccessPolicies = {
   "accessPolicies.sim.roles": "Sample roles (comma-separated)",
   "accessPolicies.sim.keys": "Sample clearance keys (comma-separated)",
   "accessPolicies.sim.absent": "Unspecified",
+  "accessPolicies.sim.outdated": "The server could not compare the version on this screen. Reload the draft and try again.",
+  "accessPolicies.sim.reload": "Reload draft",
   "accessPolicies.sim.current": "Current policies",
   "accessPolicies.sim.proposed": "With saved draft",
   "accessPolicies.sim.inconclusive": "Could not evaluate this example.",

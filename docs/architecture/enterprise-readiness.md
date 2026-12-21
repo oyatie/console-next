@@ -330,13 +330,21 @@ an exclusion. A recognized condition outside the visual options remains read-onl
 A malformed condition makes the draft unavailable for editing until the response
 can be read safely.
 
-[Simulation](../../apps/web/src/features/access/ui/policy-simulation.tsx) sends the
-same example to the active set and then compares it with the active set plus the
-saved draft. The tenant comes from the current authorization context. The operator
-supplies sample roles and clearance keys. These are hypothetical inputs. A change
-to the example or draft invalidates the displayed comparison. The reads can observe
-different catalog versions during a concurrent promotion. Recheck after any catalog
-change. One comparison cannot establish the impact across the tenant.
+[Simulation](../../apps/web/src/features/access/ui/policy-simulation.tsx) compares an
+example against the active catalog and against that same catalog plus the saved draft.
+The [store](../../backend/crates/platform/authz-rest/src/store/simulation.rs) reads
+both inputs in one read-only, repeatable-read transaction under tenant isolation. It
+releases the connection before evaluating Cedar. A comparison includes the active
+decision, proposed decision and draft timestamp. Without a draft the response
+continues to carry a single decision.
+
+The tenant comes from the current authorization context. Roles and clearance keys
+are hypothetical operator inputs. Editing the example or draft hides prior results.
+Console offers a reload if the draft version differs or the server cannot produce
+a paired result. The [publication test](../../backend/crates/platform/authz-rest/tests/cedar_authoring/simulation.rs)
+changes the catalog while its read is blocked and checks the following read as well.
+A comparison describes one point in time and one scenario. Tenant-wide impact and
+the decision to activate the policy require separate verification.
 
 Deploy the API before the web client. The API accepts an optional draft timestamp
 on edits and reviews. Console sends the timestamp it opened for that change, and

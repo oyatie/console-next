@@ -27,7 +27,9 @@ function Decision({ label, result }: { label: string; result: PolicySimulationOu
   );
 }
 
-export function PolicySimulation({ draft, account, disabled }: { draft: PolicyDraftRecord; account?: string; disabled: boolean }) {
+export function PolicySimulation({ draft, account, disabled, reload }: {
+  draft: PolicyDraftRecord; account?: string; disabled: boolean; reload: () => void;
+}) {
   const authz = useQuery(authzQuery);
   const [fields, setFields] = useState({ subject: "", roles: "", keys: "", id: "", owner: "", branch: "", hold: "" });
   const input = (name: keyof typeof fields, label: string, required = false) => (
@@ -51,11 +53,10 @@ export function PolicySimulation({ draft, account, disabled }: { draft: PolicyDr
   const revision = JSON.stringify([draft.id, draft.updated_at, scenario]);
   const comparison = useCommand({
     run: async () => {
-      const [current, proposed] = await Promise.all([
-        simulatePolicyDecision(scenario),
-        simulatePolicyDecision({ ...scenario, include_draft_id: draft.id }),
-      ]);
-      return { revision, current: current.outcome, proposed: proposed.outcome };
+      const { baseline, outcome } = await simulatePolicyDecision({ ...scenario, include_draft_id: draft.id });
+      const pair = baseline && baseline.version === draft.updated_at
+        ? { current: baseline.current, proposed: outcome } : null;
+      return { revision, pair };
     },
   });
   const result = !disabled && comparison.data?.revision === revision ? comparison.data : null;
@@ -86,12 +87,17 @@ export function PolicySimulation({ draft, account, disabled }: { draft: PolicyDr
             {t("accessPolicies.draft.simulate")}
           </Button>
         </div>
-        {result && (
+        {result && (result.pair ? (
           <div className={s.two} role="status">
-            <Decision label={t("accessPolicies.sim.current")} result={result.current} />
-            <Decision label={t("accessPolicies.sim.proposed")} result={result.proposed} />
+            <Decision label={t("accessPolicies.sim.current")} result={result.pair.current} />
+            <Decision label={t("accessPolicies.sim.proposed")} result={result.pair.proposed} />
           </div>
-        )}
+        ) : (
+          <div role="alert" className={s.actions}>
+            {t("accessPolicies.sim.outdated")}
+            <Button onClick={() => { comparison.reset(); reload(); }}>{t("accessPolicies.sim.reload")}</Button>
+          </div>
+        ))}
       </div>
     </Card>
   );

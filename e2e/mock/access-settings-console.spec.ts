@@ -544,7 +544,11 @@ test("Wave 3 access review cycle, Cedar policy studio, and access check render c
     await mockRoute(page, "put", "/api/v1/policy/drafts/{draft_id}", { status: 200, json: draft });
     await mockRoute(page, "post", "/api/v1/policy/simulate", {
       status: 200,
-      json: { outcome: { effect: "allow", determining_policies: [`draft:${draftId}`], errors: [], reason: "matched" } },
+      json: {
+        draft_updated_at: draft.updated_at,
+        current_outcome: { effect: "deny", determining_policies: [], errors: [], reason: "default" },
+        outcome: { effect: "allow", determining_policies: ["draft:" + draftId], errors: [], reason: "matched" },
+      },
     });
     await mockRoute(page, "post", "/api/v1/policy/authorize", {
       status: 200,
@@ -577,7 +581,8 @@ test("Wave 3 access review cycle, Cedar policy studio, and access check render c
     await page.getByRole("button", { name: t("accessPolicies.draft.simulate"), exact: true }).click();
     await expect(page.getByText(t("accessPolicies.sim.current"), { exact: true })).toBeVisible();
     await expect(page.getByText(t("accessPolicies.sim.proposed"), { exact: true })).toBeVisible();
-    await expect(page.getByText(t("accessPolicies.sim.result", { effect: "allow" }))).toHaveCount(2);
+    await expect(page.getByText(t("accessPolicies.sim.result", { effect: "allow" }))).toBeVisible();
+    await expect(page.getByText(t("accessPolicies.sim.result", { effect: "deny" }))).toBeVisible();
     await fits(page, "access-policy-draft/1440");
     await expectAxe(page, "access-policy-draft/1440");
     await page.getByRole("button", { name: t("accessPolicies.condition.add") }).click();

@@ -257,22 +257,19 @@ export const simulatePolicyDecision = async (body: {
   action: string;
   resource: Omit<components["schemas"]["PolicySimResource"], "org">;
   include_draft_id?: string | null;
-}): Promise<{ outcome: PolicySimulationOutcome }> => {
+}) => {
   const payload: components["schemas"]["PolicySimulateRequest"] = {
     request: {
-      subject: {
-        user_id: body.subject.user_id,
-        org: body.subject.org,
-        roles: body.subject.roles,
-        clearance_keys: body.subject.clearance_keys ?? [],
-      },
+      subject: { ...body.subject, clearance_keys: body.subject.clearance_keys ?? [] },
       action: body.action,
       resource: { ...body.resource, org: body.subject.org },
     },
     ...(body.include_draft_id ? { include_draft_id: body.include_draft_id } : {}),
   };
   const res = await unwrap(api.POST("/api/v1/policy/simulate", { body: payload }));
-  return { outcome: parseSimulationOutcome(res.outcome) };
+  const baseline = res.outcome && res.current_outcome && res.draft_updated_at
+    ? { current: parseSimulationOutcome(res.current_outcome), version: res.draft_updated_at } : null;
+  return { outcome: parseSimulationOutcome(res.outcome), baseline };
 };
 
 export const authorizePolicyPoint = async (body: {

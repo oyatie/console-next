@@ -27,7 +27,11 @@ beforeAll(async () => {
         if (!req.url.endsWith("/policy/simulate")) return Response.json({});
         const body = await req.json();
         log.push(body);
-        return Response.json({ outcome: { effect: body.include_draft_id ? "allow" : "deny", errors: [], determining_policies: [] } });
+        const id = body.request.resource.resource_id;
+        const outcome = { effect: "allow", errors: [], determining_policies: ["draft:example"], reason: "owner" };
+        if (id === "legacy") return Response.json({ outcome });
+        return Response.json({ outcome, draft_updated_at: id === "stale" ? "v2" : "v1",
+          current_outcome: { effect: "deny", errors: [], determining_policies: [], reason: "default" } });
       };
       configure({ baseUrl: location.origin, refresh: { kind: "cookie" }, passkeys: { get: async () => null, create: async () => null } });
       await loadCatalog("ko");
@@ -40,7 +44,7 @@ beforeAll(async () => {
         return h("main", null,
           h("div", { "data-editor": true }, h(PolicyConditions, { rows, onChange })),
           h("output", { hidden: true }, JSON.stringify(rows)),
-          h("div", { "data-example": true }, h(PolicySimulation, { draft, account: "subject", disabled: false })));
+          h("div", { "data-example": true }, h(PolicySimulation, { draft, account: "subject", disabled: false, reload: () => {} })));
       }
       const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
       createRoot(document.getElementById("root")).render(h(QueryClientProvider, { client }, h(Editor)));
@@ -90,9 +94,19 @@ test("compare the same tenant example, preserve false and retire results after a
     subject: { org: "tenant", user_id: "subject", roles: ["hr", "finance"], clearance_keys: ["restricted"] },
     action: "view", resource: { org: "tenant", resource_type: "employee", resource_id: "example-id", legal_hold: false },
   };
-  expect(requests).toHaveLength(2);
-  expect(requests).toContainEqual({ request });
-  expect(requests).toContainEqual({ request, include_draft_id: "example" });
+  expect(requests).toEqual([{ request, include_draft_id: "example" }]);
+  expect(await sample.getByText(t("accessPolicies.sim.result", { effect: "deny" })).count()).toBe(1);
+  expect(await sample.getByText(t("accessPolicies.sim.result", { effect: "allow" })).count()).toBe(1);
   await sample.locator("input").nth(1).fill("other");
   expect(await label.count()).toBe(0);
+  for (const id of ["stale", "legacy"]) {
+    await sample.locator("input").nth(1).fill(id);
+    await sample.getByRole("button", { name: t("accessPolicies.draft.simulate") }).click();
+    const reload = sample.getByRole("button", { name: t("accessPolicies.sim.reload") });
+    await reload.waitFor({ timeout: 10_000 });
+    expect(await label.count()).toBe(0);
+    expect(await sample.getByText(t("accessPolicies.sim.current"), { exact: true }).count()).toBe(0);
+    await reload.click();
+    await reload.waitFor({ state: "detached", timeout: 5_000 });
+  }
 }, 45_000);

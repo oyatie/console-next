@@ -35,6 +35,8 @@ use support::{
 
 #[path = "cedar_authoring/review.rs"]
 mod review;
+#[path = "cedar_authoring/simulation.rs"]
+mod simulation;
 
 // (a) A no-code draft is always a reviewable draft, never an enforced/shadow row.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

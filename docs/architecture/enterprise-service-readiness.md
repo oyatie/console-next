@@ -8,7 +8,7 @@ A missing result stays open. This extends the [workforce qualification](enterpri
 
 ## What a customer encounters
 
-The 06:54, 08:16 and 10:00 UTC checks used anonymous HTTPS reads. Each found nine problems
+The 06:54, 08:16, 10:00 and 13:00 UTC checks used anonymous HTTPS reads. Each found nine problems
 among twelve checks. Google Public DNS also returned
 NXDOMAIN for both missing names. The other evidence comes from this repository and the
 operator handoff in `console-infra` at `7f40196`. The authenticated production interiors,

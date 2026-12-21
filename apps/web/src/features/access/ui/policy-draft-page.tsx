@@ -251,7 +251,7 @@ function PolicyDraftWorkspace({ draftId }: { draftId: string }) {
             </Card>
           ) : null}
 
-          {draft && <PolicySimulation draft={draft} account={me.data?.id} disabled={blocked || dirty || draft.validation_status !== "valid"} />}
+          {draft && <PolicySimulation draft={draft} reload={() => void q.refetch()} account={me.data?.id} disabled={blocked || dirty || draft.validation_status !== "valid"} />}
         </div>
       }
       decisionLabel={t("accessPolicies.draft.approve")}

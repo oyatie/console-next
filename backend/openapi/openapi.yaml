@@ -31103,10 +31103,21 @@ paths:
               schema:
                 type: object
                 additionalProperties: true
+                properties:
+                  outcome:
+                    $ref: '#/components/schemas/SimulationOutcome'
+                  current_outcome:
+                    description: For draft comparisons, the decision on the same catalog snapshot before applying the draft.
+                    $ref: '#/components/schemas/SimulationOutcome'
+                  draft_updated_at:
+                    description: Timestamp of the draft evaluated for this comparison. Omitted for requests without a draft.
+                    $ref: '#/components/schemas/Timestamp'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/ValidationError'
         '503':

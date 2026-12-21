@@ -95,11 +95,13 @@ pub struct DraftRecord {
 
 mod draft_commands;
 mod draft_rows;
+mod simulation;
 pub use draft_commands::{CreateDraftCommand, ReviewDraftCommand, UpdateDraftCommand};
 use draft_rows::{
     DRAFT_SELECT_ALL, blocks_json, draft_for_transition, draft_from_row, draft_row_conn,
     require_version,
 };
+pub use simulation::PolicySimulation;
 
 /// One org-authored object policy, on its way to becoming an enforced catalog
 /// row plus the attachment that binds it to an object-type version.
@@ -693,23 +695,7 @@ impl PgCedarPolicyStore {
     pub async fn load_enforced_policies(&self) -> Result<Vec<AuthoredPolicy>, PgCedarError> {
         let org = current_org().map_err(KernelError::from)?;
         with_org_conn::<_, _, PgCedarError>(&self.pool, org, move |tx| {
-            Box::pin(async move {
-                let rows = sqlx::query(
-                    r#"
-                    SELECT c.id, c.generated_policy_text
-                    FROM cedar_policy_catalog_entries c
-                    WHERE c.status = 'enforced'
-                      AND c.generated_policy_text IS NOT NULL
-                      AND NOT EXISTS (
-                          SELECT 1 FROM ont_object_policies a
-                          WHERE a.cedar_policy_id = c.id AND a.org_id = c.org_id
-                      )
-                    "#,
-                )
-                .fetch_all(tx.as_mut())
-                .await?;
-                Ok(rows.iter().map(authored_from_row).collect())
-            })
+            Box::pin(async move { simulation::enforced_policies(tx.as_mut()).await })
         })
         .await
     }

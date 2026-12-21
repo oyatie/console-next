@@ -21,7 +21,8 @@ use bulk::authorize_bulk;
 
 pub use store::{
     AttachObjectPolicyCommand, CatalogEntry, CreateDraftCommand, DecisionLogEntry, DecisionLogRow,
-    DraftRecord, PgCedarError, PgCedarPolicyStore, ReviewDraftCommand, UpdateDraftCommand,
+    DraftRecord, PgCedarError, PgCedarPolicyStore, PolicySimulation, ReviewDraftCommand,
+    UpdateDraftCommand,
 };
 
 use axum::extract::{Extension, Path, Query, State};
@@ -33,7 +34,7 @@ use console_kernel_core::KernelError;
 use console_platform_auth::JwtVerifier;
 use console_platform_authz::Principal;
 use console_platform_authz::cedar_pbac::authoring::{
-    AuthoredPolicy, NoCodeBlocks, SimRequest, SimResource, SimSubject, SimulationOutcome,
+    NoCodeBlocks, SimRequest, SimResource, SimSubject, SimulationOutcome,
     simulate as simulate_policies,
 };
 use serde::{Deserialize, Serialize};
@@ -270,24 +271,12 @@ async fn simulate(
     Json(body): Json<SimulateBody>,
 ) -> Result<impl IntoResponse, RestError> {
     authorize_admin(&state, principal, &headers).await?;
-    let mut policies = state
+    let result = state
         .store
-        .load_enforced_policies()
+        .simulate_policy(&body.request, body.include_draft_id)
         .await
         .map_err(RestError::from_store)?;
-    if let Some(draft_id) = body.include_draft_id {
-        let draft = state
-            .store
-            .get_draft(draft_id)
-            .await
-            .map_err(RestError::from_store)?;
-        policies.push(AuthoredPolicy::new(
-            format!("draft:{draft_id}"),
-            draft.generated_policy_text,
-        ));
-    }
-    let outcome = simulate_policies(&policies, &body.request);
-    Ok(Json(DecisionResponse { outcome }))
+    Ok(Json(result))
 }
 
 async fn authorize(
