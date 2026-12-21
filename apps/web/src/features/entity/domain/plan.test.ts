@@ -161,7 +161,7 @@ test("a typed address that names no district is refused in place until one is pi
   const typed = { road: "Busan Noksan-ro 100", zip: "46752", detail: "", verified: false };
   const refused = planEntityCreate(filled({ businessAddress: typed }), facts());
   expect(refused).toMatchObject({ ok: false, errors: { businessAddress: "district" } });
-  const picked = planEntityCreate(filled({ businessAddress: { ...typed, district: { code: "2644010100", label: "부산광역시 강서구 녹산동", version: "1" } } }), facts());
-  expect(picked.ok && picked.body.registration.business_address).toMatchObject({ si_nm: "부산광역시", sgg_nm: "강서구", adm_cd: "2644010100" });
+  const picked = planEntityCreate(filled({ businessAddress: { ...typed, district: { code: "2644010100", label: "Busan Gangseo-gu Noksan-dong", version: "1" } } }), facts());
+  expect(picked.ok && picked.body.registration.business_address).toMatchObject({ si_nm: "Busan", sgg_nm: "Gangseo-gu", emd_nm: "Noksan-dong", adm_cd: "2644010100" });
   expect(planEntityCreate(filled({ businessAddress: { ...typed, road: "Busan Gangseo-gu Noksan-ro 100" } }), facts()).ok).toBe(true);
 });
