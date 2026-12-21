@@ -42,7 +42,7 @@ fn authority(p: &PlatformPrincipal, org: Uuid) -> Result<(), PlatformError> {
     if org == *OrgId::platform().as_uuid() {
         return Err(PlatformError::validation("tenant required"));
     }
-    p.authorize(PlatformFeature::TenantCreate)
+    p.authorize(PlatformFeature::ClockRecovery)
         .map_err(|_| PlatformError::forbidden("operator recovery authority required"))
 }
 
@@ -168,4 +168,23 @@ async fn decide(
         .map_err(|_| conflict())?;
     tx.commit().await.map_err(|_| conflict())?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use console_kernel_core::UserId;
+
+    #[test]
+    fn restricted_operators_need_explicit_clock_recovery_authority() {
+        let tenant = Uuid::new_v4();
+        let operator = |features: &[&str]| -> PlatformPrincipal {
+            serde_json::from_value(json!({"user_id":UserId::new(),"features":features}))
+                .expect("restricted platform operator")
+        };
+        assert!(authority(&operator(&["tenant_create", "tenant_manage"]), tenant).is_err());
+        let authorized = operator(&["clock_recovery"]);
+        assert!(authority(&authorized, tenant).is_ok());
+        assert!(authority(&authorized, *OrgId::platform().as_uuid()).is_err());
+    }
 }

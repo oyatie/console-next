@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use async_imap::Session;
-use async_imap::types::{Fetch, Flag, Name};
+use async_imap::imap_proto::{AttributeValue, Response, Status};
+use async_imap::types::{Flag, Name};
 use console_comms_application::{
-    FetchedMessage, ImapFetch, ImapFolder, ImapSelect, ImapSession, MAX_INBOUND_MESSAGE_BYTES,
-    MailFuture, MailServiceError, SYNC_FETCH_ITEMS,
+    ImapFetch, ImapFolder, ImapSelect, ImapSession, MAX_INBOUND_MESSAGE_BYTES, MailFuture,
+    MailServiceError, SYNC_FETCH_ITEMS,
 };
 use console_comms_domain::FolderRole;
 use futures::StreamExt;
@@ -19,11 +20,63 @@ pub(super) struct AsyncImapSession<T: AsyncRead + AsyncWrite + Unpin + std::fmt:
     pub(super) session: Option<Session<T>>,
 }
 
-impl<T: AsyncRead + AsyncWrite + Unpin + std::fmt::Debug> AsyncImapSession<T> {
+impl<T: AsyncRead + AsyncWrite + Unpin + std::fmt::Debug + Send> AsyncImapSession<T> {
     fn session_mut(&mut self) -> Result<&mut Session<T>, MailServiceError> {
         self.session.as_mut().ok_or(MailServiceError::Transport {
             code: "session_closed",
         })
+    }
+
+    // async-imap's uid_fetch stream ends at any matching tag, even NO or BAD.
+    // Only tagged OK can commit a UID list, a parsed message or a terminal skip.
+    async fn checked_fetch(
+        &mut self,
+        query: String,
+        mut visit: impl FnMut(Option<u32>, &[AttributeValue<'_>]) -> Result<(), MailServiceError>,
+    ) -> Result<(), MailServiceError> {
+        let session = self.session_mut()?;
+        let failed = || MailServiceError::Transport {
+            code: "fetch_failed",
+        };
+        let expected = session
+            .run_command(format!("UID FETCH {query}"))
+            .await
+            .map_err(|_| failed())?;
+        let mut result = Ok(());
+        loop {
+            let response = session
+                .read_response()
+                .await
+                .map_err(|_| failed())?
+                .ok_or_else(failed)?;
+            match response.parsed() {
+                Response::Done {
+                    tag,
+                    status: Status::Ok,
+                    ..
+                } if tag == &expected => return result,
+                Response::Done { .. }
+                | Response::Data {
+                    status: Status::Bye,
+                    ..
+                }
+                | Response::Continue(_) => return Err(failed()),
+                Response::Fetch(_, fields) if result.is_ok() => {
+                    let mut ids = fields.iter().filter_map(|attr| match attr {
+                        AttributeValue::Uid(id) => Some(*id),
+                        _ => None,
+                    });
+                    let uid = ids.next();
+                    // Drain the command through its tag even for an invalid message.
+                    result = if uid == Some(0) || ids.next().is_some() {
+                        Err(failed())
+                    } else {
+                        visit(uid, fields)
+                    };
+                }
+                _ => {}
+            }
+        }
     }
 }
 
@@ -85,74 +138,59 @@ impl<T: AsyncRead + AsyncWrite + Unpin + std::fmt::Debug + Send> ImapSession
             if limit == 0 || since_uid == u32::MAX {
                 return Ok(Vec::new());
             }
-            let range = format!("{}:*", since_uid + 1);
-            let mut stream = self
-                .session_mut()?
-                .uid_fetch(range, "(UID)")
-                .await
-                .map_err(|_| MailServiceError::Transport {
-                    code: "fetch_failed",
-                })?;
             // A server may return unordered results, or the highest existing UID
             // when the requested range starts beyond it.
             let mut uids = std::collections::BTreeSet::new();
-            while let Some(item) = stream.next().await {
-                let fetch = item.map_err(|_| MailServiceError::Transport {
-                    code: "fetch_failed",
-                })?;
-                if let Some(uid) = fetch.uid.filter(|uid| *uid > since_uid) {
+            self.checked_fetch(format!("{}:* (UID)", since_uid + 1), |uid, _| {
+                if let Some(uid) = uid.filter(|uid| *uid > since_uid) {
                     uids.insert(uid);
                     if uids.len() > limit as usize {
                         uids.pop_last();
                     }
                 }
-            }
+                Ok(())
+            })
+            .await?;
             Ok(uids.into_iter().collect())
         })
     }
 
     fn fetch_message(&mut self, uid: u32) -> MailFuture<'_, Result<ImapFetch, MailServiceError>> {
         Box::pin(async move {
-            let mut stream = self
-                .session_mut()?
-                .uid_fetch(uid.to_string(), SYNC_FETCH_ITEMS)
-                .await
-                .map_err(|_| MailServiceError::Transport {
-                    code: "fetch_failed",
-                })?;
-            let mut message = ImapFetch::Vanished;
-            while let Some(item) = stream.next().await {
-                let fetch = item.map_err(|_| MailServiceError::Transport {
-                    code: "fetch_failed",
-                })?;
-                // Unsolicited flag updates may accompany a UID FETCH. A size
-                // without its literal is incomplete and must leave the UID pending.
-                if fetch.uid == Some(uid) && (fetch.body().is_some() || fetch.size.is_some()) {
-                    if !matches!(message, ImapFetch::Vanished) {
-                        return Err(MailServiceError::Transport {
-                            code: "duplicate_fetch_response",
-                        });
-                    }
-                    let body = fetch.body().ok_or(MailServiceError::Transport {
-                        code: "missing_body",
-                    })?;
-                    message = if body.len() > MAX_INBOUND_MESSAGE_BYTES
-                        || fetch
-                            .size
-                            .is_some_and(|size| size as usize > MAX_INBOUND_MESSAGE_BYTES)
-                    {
-                        ImapFetch::Oversized
-                    } else if fetch.size != u32::try_from(body.len()).ok() {
-                        return Err(MailServiceError::Transport {
-                            code: "incomplete_body",
-                        });
-                    } else {
-                        fetched_to_message(uid, &fetch)
-                            .map_or(ImapFetch::Malformed, |m| ImapFetch::Message(Box::new(m)))
-                    };
+            let mut outcome = None;
+            let mut seen_uid = false;
+            self.checked_fetch(format!("{uid} {SYNC_FETCH_ITEMS}"), |id, fields| {
+                seen_uid |= id == Some(uid);
+                // Servers may send unrelated flag updates alongside the literal.
+                if !fields.iter().any(|field| {
+                    matches!(
+                        field,
+                        AttributeValue::BodySection { .. }
+                            | AttributeValue::Rfc822(_)
+                            | AttributeValue::Rfc822Size(_)
+                    )
+                }) {
+                    return Ok(());
                 }
+                if id != Some(uid) {
+                    return Err(MailServiceError::Transport { code: "wrong_uid" });
+                }
+                if outcome.is_some() {
+                    return Err(MailServiceError::Transport {
+                        code: "duplicate_fetch_response",
+                    });
+                }
+                outcome = Some(fetch_outcome(uid, fields)?);
+                Ok(())
+            })
+            .await?;
+            match outcome {
+                Some(message) => Ok(message),
+                None if seen_uid => Err(MailServiceError::Transport {
+                    code: "missing_body",
+                }),
+                None => Ok(ImapFetch::Vanished),
             }
-            Ok(message)
         })
     }
 
@@ -217,32 +255,67 @@ fn leaf_segment<'a>(path: &'a str, delimiter: Option<&str>) -> &'a str {
     path.rsplit(delim).next().unwrap_or(path)
 }
 
-/// Convert one `Fetch` (UID + FLAGS + INTERNALDATE + BODY.PEEK[]) into the
-/// application's parsed message.
-fn fetched_to_message(uid: u32, fetch: &Fetch) -> Option<FetchedMessage> {
-    let body = fetch.body()?;
-    let flags = flags_of(fetch);
-    // async-imap's INTERNALDATE is a `chrono::DateTime<FixedOffset>`; convert via
-    // its unix-second timestamp so this crate never names `chrono` directly.
-    let internal = fetch
-        .internal_date()
-        .and_then(|dt| OffsetDateTime::from_unix_timestamp(dt.timestamp()).ok());
-    parse::parse_message(uid, flags, internal, body)
-}
-
-/// Map the IMAP `FLAGS` set to the boolean flags the engine persists.
-fn flags_of(fetch: &Fetch) -> MessageFlags {
+/// Interpret one partial body together with its full wire size. Only complete
+/// messages may go to the MIME parser.
+fn fetch_outcome(uid: u32, fields: &[AttributeValue<'_>]) -> Result<ImapFetch, MailServiceError> {
     let mut flags = MessageFlags::default();
-    for flag in fetch.flags() {
-        match flag {
-            Flag::Seen => flags.seen = true,
-            Flag::Flagged => flags.flagged = true,
-            Flag::Answered => flags.answered = true,
-            Flag::Draft => flags.draft = true,
+    let mut internal = None;
+    let mut body: Option<&[u8]> = None;
+    let mut size = None;
+    for field in fields {
+        match field {
+            AttributeValue::Rfc822Size(bytes) if size.is_none() => size = Some(*bytes as usize),
+            AttributeValue::BodySection {
+                section: None,
+                index: None | Some(0),
+                data: Some(bytes),
+            }
+            | AttributeValue::Rfc822(Some(bytes))
+                if body.is_none() =>
+            {
+                body = Some(bytes.as_ref())
+            }
+            AttributeValue::BodySection { .. }
+            | AttributeValue::Rfc822(_)
+            | AttributeValue::Rfc822Size(_) => {
+                return Err(MailServiceError::Transport {
+                    code: "invalid_fetch_response",
+                });
+            }
+            AttributeValue::Flags(values) => {
+                for value in values {
+                    match Flag::from(value.as_ref()) {
+                        Flag::Seen => flags.seen = true,
+                        Flag::Flagged => flags.flagged = true,
+                        Flag::Answered => flags.answered = true,
+                        Flag::Draft => flags.draft = true,
+                        _ => {}
+                    }
+                }
+            }
+            AttributeValue::InternalDate(value) => {
+                let format = time::macros::format_description!(
+                    "[day padding:none]-[month repr:short case_sensitive:false]-[year] [hour]:[minute]:[second] [offset_hour sign:mandatory][offset_minute]"
+                );
+                internal = OffsetDateTime::parse(value.trim_start(), format).ok();
+            }
             _ => {}
         }
     }
-    flags
+    let body = body.ok_or(MailServiceError::Transport {
+        code: "missing_body",
+    })?;
+    if body.len() > MAX_INBOUND_MESSAGE_BYTES || size.is_some_and(|n| n > MAX_INBOUND_MESSAGE_BYTES)
+    {
+        return Ok(ImapFetch::Oversized);
+    }
+    if size != Some(body.len()) {
+        return Err(MailServiceError::Transport {
+            code: "incomplete_body",
+        });
+    }
+    Ok(parse::parse_message(uid, flags, internal, body)
+        .map_or(ImapFetch::Malformed, |m| ImapFetch::Message(Box::new(m))))
 }
 
 #[cfg(test)]
@@ -272,25 +345,24 @@ mod tests {
         assert_eq!(leaf_segment("a.b.c", Some(".")), "c");
     }
 
-    #[tokio::test]
-    async fn size_limit_vanished_and_truncated_fetch_are_distinct() {
+    /// Feed a scripted IMAP peer one response and tagged completion per request.
+    async fn scripted_mailbox(
+        replies: &'static [(&'static str, &'static str)],
+    ) -> (
+        AsyncImapSession<tokio::io::DuplexStream>,
+        tokio::task::JoinHandle<()>,
+    ) {
         use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
         let (client, server) = tokio::io::duplex(2048);
         let mailbox = tokio::spawn(async move {
             let (read, mut write) = tokio::io::split(server);
             let mut commands = BufReader::new(read).lines();
-            for response in [
-                "",
-                "* 1 FETCH (UID 1 RFC822.SIZE 50000000 BODY[]<0> {1}\r\nx)\r\n",
-                "",
-                "* 3 FETCH (UID 3 RFC822.SIZE 4 BODY[]<0> {1}\r\nx)\r\n",
-                "* 4 FETCH (UID 4 RFC822.SIZE 4)\r\n",
-            ] {
+            for (response, status) in std::iter::once(("", "OK")).chain(replies.iter().copied()) {
                 let command = commands.next_line().await.unwrap().unwrap();
                 let tag = command.split_whitespace().next().unwrap();
                 write
-                    .write_all(format!("{response}{tag} OK done\r\n").as_bytes())
+                    .write_all(format!("{response}{tag} {status} done\r\n").as_bytes())
                     .await
                     .unwrap();
             }
@@ -299,9 +371,70 @@ mod tests {
             .login("tester", "fixture")
             .await
             .unwrap();
-        let mut imap = AsyncImapSession {
-            session: Some(session),
+        (
+            AsyncImapSession {
+                session: Some(session),
+            },
+            mailbox,
+        )
+    }
+
+    #[tokio::test]
+    async fn failed_fetch_cannot_commit_an_empty_or_partial_result() {
+        let (mut imap, mailbox) = scripted_mailbox(&[
+            ("", "NO"),
+            ("", "BAD"),
+            ("* 1 FETCH (UID 3 RFC822.SIZE 50000000 BODY[]<0> {1}\r\nx)\r\n", "NO"),
+            ("* 2 FETCH (UID 42)\r\n", "BAD"),
+            ("* 3 FETCH (UID 4 FLAGS (\\Seen))\r\n", "OK"),
+            ("* 4 FETCH (UID 5 RFC822.SIZE 1 BODY[]<1> {1}\r\nx)\r\n", "OK"),
+            ("* 5 FETCH (UID 6 FLAGS (\\Seen \\Flagged) INTERNALDATE \" 1-Dec-2026 09:00:00 +0900\" RFC822.SIZE 16 BODY[]<0> {16}\r\nSubject: A\r\n\r\nHi)\r\n", "OK"),
+        ]).await;
+        for uid in 1..=3 {
+            assert!(matches!(
+                imap.fetch_message(uid).await,
+                Err(MailServiceError::Transport {
+                    code: "fetch_failed"
+                })
+            ));
+        }
+        assert!(matches!(
+            imap.uids_since(0, 10).await,
+            Err(MailServiceError::Transport { .. })
+        ));
+        for uid in 4..=5 {
+            assert!(matches!(
+                imap.fetch_message(uid).await,
+                Err(MailServiceError::Transport { .. })
+            ));
+        }
+        let ImapFetch::Message(message) = imap.fetch_message(6).await.unwrap() else {
+            panic!("expected the complete message after tagged OK");
         };
+        assert_eq!(message.subject, "A");
+        assert!(message.seen && message.flagged);
+        assert_eq!(
+            message.received_at,
+            time::macros::datetime!(2026-12-01 00:00 UTC)
+        );
+        mailbox.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn size_limit_vanished_and_truncated_fetch_are_distinct() {
+        let (mut imap, mailbox) = scripted_mailbox(&[
+            (
+                "* 1 FETCH (UID 1 RFC822.SIZE 50000000 BODY[]<0> {1}\r\nx)\r\n",
+                "OK",
+            ),
+            ("", "OK"),
+            (
+                "* 3 FETCH (UID 3 RFC822.SIZE 4 BODY[]<0> {1}\r\nx)\r\n",
+                "OK",
+            ),
+            ("* 4 FETCH (UID 4 RFC822.SIZE 4)\r\n", "OK"),
+        ])
+        .await;
         assert!(matches!(
             imap.fetch_message(1).await,
             Ok(ImapFetch::Oversized)
