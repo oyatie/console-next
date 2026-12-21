@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+required:
+- employee_display_name
+- source_period
+- provisional_won
+- confirmed_won
+- delta_won
+- net_delta_won
+- lines
+properties:
+  employee_id:
+    type:
+    - string
+    - 'null'
+  employee_display_name:
+    type: string
+  source_period:
+    type: string
+  provisional_won:
+    type: integer
+    format: int64
+  confirmed_won:
+    type: integer
+    format: int64
+  delta_won:
+    type: integer
+    format: int64
+  net_delta_won:
+    type: integer
+    format: int64
+  lines:
+    type: array
+    items:
+      $ref: '#/components/schemas/PayrollProvisionalLineDifference'
+  settled_net_won:
+    type: integer
+    format: int64
+    description: What settlements recorded against this run already settled of net_delta_won. Always sent; optional for older servers.

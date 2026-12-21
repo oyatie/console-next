@@ -4,8 +4,7 @@ import { createRequire } from "node:module";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { configure, session } from "@console/api";
 import type { BulkRequest } from "./api";
-import { appointInChunks, BULK_EXIT_LIMIT, CHANGE_SET_MAX, commitInChunks, LIFECYCLE_BULK_MAX, previewInChunks, remainingOf, reportExits, rescindBatches } from "./api/bulk-chunks";
-import { BULK_EXIT_LIMIT as CLOSE_EXIT_LIMIT } from "../../reference/close/api";
+import { appointInChunks, CHANGE_SET_MAX, commitInChunks, LIFECYCLE_BULK_MAX, previewInChunks, remainingOf, rescindBatches } from "./api/bulk-chunks";
 
 type Sent = { path: string; key: string | null; body: Record<string, unknown> };
 let sent: Sent[] = [];
@@ -29,12 +28,12 @@ afterEach(() => {
 });
 
 // Each request holds a third of what fits in the 30 s request deadline at the measured cost per person (debug build,
-// 500 people beside 100 colleagues): a change-set commit 16.65 ms a line, a bulk lifecycle request 17.60 ms, a bulk
-// exit report 42.50 ms; rounded down to a multiple of 50.
+// 500 people beside 100 colleagues): a change-set commit 16.65 ms a line, a bulk lifecycle request 17.60 ms; rounded
+// down to a multiple of 50.
 test("a request holds a third of what fits in the request deadline at the measured cost per person", () => {
   const third = (ms: number) => Math.floor(30_000 / 3 / ms / 50) * 50;
-  expect([CHANGE_SET_MAX, LIFECYCLE_BULK_MAX, BULK_EXIT_LIMIT]).toEqual([third(16.65), third(17.6), third(42.5)]);
-  expect([CHANGE_SET_MAX, LIFECYCLE_BULK_MAX, BULK_EXIT_LIMIT]).toEqual([600, 550, 200]);
+  expect([CHANGE_SET_MAX, LIFECYCLE_BULK_MAX]).toEqual([third(16.65), third(17.6)]);
+  expect([CHANGE_SET_MAX, LIFECYCLE_BULK_MAX]).toEqual([600, 550]);
 });
 
 // A request the server refuses for its size would stop every bulk command at its first request: each chunk is at most
@@ -56,41 +55,6 @@ test("no chunk is larger than the contract lets the endpoint it feeds take", () 
   for (const path of ["/api/v1/employees/lifecycle-events/bulk", "/api/v1/employees/lifecycle-events/bulk/preview"]) {
     expect(LIFECYCLE_BULK_MAX).toBeLessThanOrEqual(cap(body(path), "employee_ids")!);
   }
-  expect(BULK_EXIT_LIMIT).toBeLessThanOrEqual(cap(body("/api/v1/hr/exit-cases/bulk"), "items")!);
-  expect(CLOSE_EXIT_LIMIT).toBeLessThanOrEqual(cap(body("/api/v1/hr/exit-cases/bulk"), "items")!);
-});
-
-describe("bulk exit over the server's per-request cap", () => {
-  const N = BULK_EXIT_LIMIT;
-  const exitAnswer = (s: Sent) => json({ results: (s.body.items as { employee_id: string }[]).map((x) => ({ employee_id: x.employee_id, ok: true })) });
-
-  test("two caps and 29 people go as three requests, one key each, and every answer is listed", async () => {
-    answer = exitAnswer;
-    const out = await reportExits(people(2 * N + 29), "2026-12-31", "closing", new Map());
-    expect(sent.map((s) => (s.body.items as unknown[]).length)).toEqual([N, N, 29]);
-    expect(new Set(sent.map((s) => s.key)).size).toBe(3);
-    expect(out.rows).toHaveLength(2 * N + 29);
-    expect(out.failed).toBeNull();
-    expect(out.unsent).toEqual([]);
-  });
-
-  test("a 5xx on the second request stops the third; sending the rest again replays that request under its own key", async () => {
-    answer = (s) => (sent.length === 2 ? json({ error: { code: "internal", message: "boom" } }, 503) : exitAnswer(s));
-    const keys = new Map<string, string>();
-    const first = await reportExits(people(2 * N + 29), "2026-12-31", "closing", keys);
-    expect(sent).toHaveLength(2);
-    expect(first.rows.map((r) => r.name)).toEqual(people(N).map((p) => p.name));
-    expect(first.failed?.items).toEqual(people(2 * N).slice(N));
-    expect(first.unsent).toEqual(people(2 * N + 29).slice(2 * N));
-
-    const lostKey = sent[1]!.key;
-    answer = exitAnswer;
-    const rest = await reportExits([...first.failed!.items, ...first.unsent], "2026-12-31", "closing", keys);
-    expect(sent.slice(2).map((s) => (s.body.items as unknown[]).length)).toEqual([N, 29]);
-    expect(sent[2]!.key).toBe(lostKey);
-    expect(rest.rows).toHaveLength(N + 29);
-    expect(rest.failed).toBeNull();
-  });
 });
 
 describe("bulk lifecycle acts (contract renewal) over the server's per-request cap", () => {

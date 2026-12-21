@@ -2,6 +2,14 @@
 //! EMP-CREATE: registration with the EMP-MODEL facts, on a `console_rt` pool
 //! (the 0256 grants and RLS are what is proved), and its pure rules.
 
+mod bulk_job;
+mod bulk_job_access;
+mod bulk_job_control;
+mod bulk_job_enterprise;
+mod bulk_job_exit;
+mod bulk_job_exit_live;
+mod bulk_job_exit_scoped;
+mod bulk_job_retry;
 mod change_set_commit_reads;
 mod dates;
 mod fixture;

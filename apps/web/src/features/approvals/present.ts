@@ -144,6 +144,7 @@ type ApprovalRelatedLink =
   | { key: string; kind: string; label: string; to: "/people"; search: { unit: string } }
   | { key: string; kind: string; label: string; to: "/org"; search: { sel: string } }
   | { key: string; kind: string; label: string; to: "/org/changes/$id"; params: { id: string } }
+  | { key: string; kind: string; label: string; to: "/payroll/runs/$id"; params: { id: string } }
   | { key: string; kind: string; label: string; to: "/people/$id"; params: { id: string }; search: Record<string, never> }
   | { key: string; kind: string; label: string; to: "/people/exits/$id"; params: { id: string }; search: Record<string, never> }
   | { key: string; kind: string; label: string; to: "/audit/support-access"; search: { review: string } }
@@ -155,6 +156,7 @@ type ApprovalRelatedLink =
 function viewerRelatedLink(viewer: ApprovalViewer, kindLabel: string): ApprovalRelatedLink {
   const label = t("approvals.openSource");
   if (viewer.kind === "org_change") return { key: `viewer-${viewer.id}`, kind: kindLabel, label, to: "/org/changes/$id", params: { id: viewer.id } };
+  if (viewer.kind === "payroll_run") return { key: `viewer-${viewer.id}`, kind: kindLabel, label, to: "/payroll/runs/$id", params: { id: viewer.id } };
   if (viewer.kind === "employee") return { key: `viewer-${viewer.id}`, kind: kindLabel, label, to: "/people/$id", params: { id: viewer.id }, search: {} };
   if (viewer.kind === "exit_case") return { key: `viewer-${viewer.id}`, kind: kindLabel, label, to: "/people/exits/$id", params: { id: viewer.id }, search: {} };
   if (viewer.kind === "support_session") return { key: `viewer-${viewer.id}`, kind: kindLabel, label, to: "/audit/support-access", search: { review: viewer.id } };

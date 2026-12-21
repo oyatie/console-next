@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { fmtNumber } from "@console/i18n/format";
 import { todayKst } from "../../../lib/pure/today";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
+import { Button } from "../../../ui/button/button";
+import { buttonClass } from "../../../ui/button/button-class";
 import { Chip } from "../../../ui/chip";
 import { Checks } from "../../../ui/choice/checks";
 import { ChoiceField } from "../../../ui/choice/choice-field";
@@ -27,9 +30,10 @@ import {
 } from "../api";
 import type { RunLifecycleSheetKind } from "../domain/run-lifecycle";
 import type { PayrollRunDetail } from "../domain/run-register";
-import { payrollLifecycleError, runStatus } from "../present";
+import { issuedReceipt, payrollLifecycleError, runStatus } from "../present";
 
 import { RunWageSources, type SourceSelection } from "./run-wage-sources";
+import s from "./payroll-console.module.css";
 
 type DisbursementStatus = "SCHEDULED" | "SUBMITTED_TO_BANK" | "PAID" | "FAILED";
 
@@ -93,7 +97,7 @@ export function RunLifecycleSheet({
     },
     invalidates: ["/api/v1/payroll"],
     awaitFirstRead: true,
-    announce: () => {
+    announce: (out) => {
       switch (kind) {
         case "closeAttendance":
           return t("payrollRun.closeAttendance.done");
@@ -110,7 +114,7 @@ export function RunLifecycleSheet({
         case "attestDisbursement":
           return t("payrollRun.disbursement.attestDone");
         case "issuePayslips":
-          return t("payrollRun.issuePayslips.done");
+          return issuedReceipt(out as Awaited<ReturnType<typeof issuePayrollPayslips>>);
       }
     },
     onSuccess: () => onClose(),
@@ -146,7 +150,7 @@ export function RunLifecycleSheet({
   const blockedReason = (() => {
     if (kind === "calculate" && (source.error || source.message)) return source.error ?? source.message;
     if (kind === "closeAttendance") {
-      if (preflight.data && !preflight.data.can_close) return t("payrollRun.error.preflight_blocked");
+      if (preflight.isFetching || !preflight.isSuccess || !preflight.data.can_close) return t("payrollRun.error.preflight_blocked");
       if (!attest.includes("attest")) return t("payrollRun.closeAttendance.attest");
     }
     if (kind === "submit" && detail.exceptions_open > 0) {
@@ -182,6 +186,7 @@ export function RunLifecycleSheet({
       dirty={Boolean(source.rows || source.error || source.message) || attest.length > 0 || Boolean(decisionReason || disbursementReason || scheduledTime) || scheduledDate !== (detail.run.pay_date ?? "")}
       blocked={blockedReason ? { reason: blockedReason } : undefined}
       onSubmit={() => {
+        if (blockedReason) return false;
         const now = Date.now();
         if (kind === "scheduleDisbursement" && !(Date.parse(scheduledAt) > now)) {
           setCheckedAt(now);
@@ -219,41 +224,47 @@ export function RunLifecycleSheet({
       {kind === "calculate" && <RunWageSources lines={detail.lines} selection={source} onChange={setSource} />}
       {kind === "closeAttendance" && (
         <>
-          {preflight.data && (
+          {preflight.isError && (
+            <>
+              <CommandError read error={preflight.error} />
+              <Button onClick={() => void preflight.refetch()} disabled={preflight.isFetching}>{t("common.retry")}</Button>
+            </>
+          )}
+          {preflight.isSuccess && (
             <KeyValue
               density="dense"
               label={t("payrollRun.tool.preflight")}
               items={preflight.data.checks.map((c, i) => ({
                 key: `${c.key}-${i}`,
-                label: c.label_ko ?? c.key,
+                label: c.key === "workplace_attendance_close" ? t("payroll.preflight.workplaceClose")
+                  : c.key === "period_lock" ? t("attendance.close.periodLock") : (c.label_ko ?? c.key),
                 value: (
-                  <Chip tone={c.ok ? "ok" : c.warn ? "warn" : "danger"}>
-                    {c.ok ? t("enum.checklistState.DONE") : c.warn ? t("attendance.close.warningChip") : t("attendance.close.blockerChip")}
-                  </Chip>
+                  <div className={s.headActions}>
+                    <Chip tone={c.ok ? "ok" : c.warn ? "warn" : "danger"}>
+                      {c.ok ? t("enum.checklistState.DONE") : c.warn ? t("attendance.close.warningChip") : t("attendance.close.blockerChip")}
+                    </Chip>
+                    {c.key === "period_lock" && !c.ok && (
+                      <Link to="/people/period-locks" search={{}} className={buttonClass("secondary", { size: "sm", className: s.nowrap })}>
+                        {t("periodLocks.title")}
+                      </Link>
+                    )}
+                  </div>
                 ),
               }))}
             />
           )}
-          <Checks
-            label={t("payrollRun.cta.closeAttendance")}
-            items={[{ id: "attest", label: t("payrollRun.closeAttendance.attest") }]}
-            value={attest}
-            onChange={setAttest}
-          />
+          {preflight.isSuccess && preflight.data.can_close && (
+            <Checks label={t("payrollRun.cta.closeAttendance")} items={[{ id: "attest", label: t("payrollRun.closeAttendance.attest") }]} value={attest} onChange={setAttest} />
+          )}
         </>
       )}
 
       {kind === "decide" && (
         <>
           <ChoiceField
-            label={t("payrollRun.cta.decide")}
-            required
-            options={[
-              { value: "APPROVE", label: t("payrollRun.decision.approve") },
-              { value: "REJECT", label: t("payrollRun.decision.reject") },
-            ]}
-            value={decision}
-            onChange={(next) => setDecision(next as "APPROVE" | "REJECT")}
+            label={t("payrollRun.cta.decide")} required
+            options={[{ value: "APPROVE", label: t("payrollRun.decision.approve") }, { value: "REJECT", label: t("payrollRun.decision.reject") }]}
+            value={decision} onChange={(next) => setDecision(next as "APPROVE" | "REJECT")}
           />
           <Field label={t("payrollRun.decision.reasonLabel")} required={decision === "REJECT"}>
             {(props) => <TextArea {...props} value={decisionReason} onChange={(e) => setDecisionReason(e.target.value)} />}
@@ -262,29 +273,16 @@ export function RunLifecycleSheet({
       )}
 
       {kind === "scheduleDisbursement" && (<>
-        <DateField
-          label={t("payrollRun.disbursement.scheduledAt")}
-          required
-          today={today}
-          value={scheduledDate}
-          onChange={setScheduledDate}
-          onInvalid={setInvalidDate}
-        />
-        <Field label={t("payrollRun.disbursement.time")} required>{props => <TextInput {...props} type="time"
-          value={scheduledTime} onChange={e => setScheduledTime(e.target.value)} />}</Field>
+        <DateField label={t("payrollRun.disbursement.scheduledAt")} required today={today} value={scheduledDate} onChange={setScheduledDate} onInvalid={setInvalidDate} />
+        <Field label={t("payrollRun.disbursement.time")} required>{props => <TextInput {...props} type="time" value={scheduledTime} onChange={e => setScheduledTime(e.target.value)} />}</Field>
       </>)}
 
       {kind === "attestDisbursement" && (
         <>
           <ChoiceField
-            label={t("payrollRun.disbursement.statusLabel")}
-            required
-            options={(["SCHEDULED", "SUBMITTED_TO_BANK", "PAID", "FAILED"] as const).map((status) => ({
-              value: status,
-              label: t(`payrollRun.disbursement.status.${status}`),
-            }))}
-            value={disbursementStatus}
-            onChange={(next) => setDisbursementStatus(next as DisbursementStatus)}
+            label={t("payrollRun.disbursement.statusLabel")} required
+            options={(["SCHEDULED", "SUBMITTED_TO_BANK", "PAID", "FAILED"] as const).map((status) => ({ value: status, label: t(`payrollRun.disbursement.status.${status}`) }))}
+            value={disbursementStatus} onChange={(next) => setDisbursementStatus(next as DisbursementStatus)}
           />
           {disbursementStatus === "FAILED" && (
             <Field label={t("payrollRun.decision.reasonLabel")} required>
@@ -293,6 +291,7 @@ export function RunLifecycleSheet({
           )}
         </>
       )}
+
     </Composer>
   );
 }

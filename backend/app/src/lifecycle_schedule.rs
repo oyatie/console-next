@@ -150,6 +150,13 @@ pub fn spawn(
                         Ok(finished) => tracing::info!(finished, "stale bulk lifecycle jobs finished"),
                         Err(error) => tracing::warn!(%error, "stale bulk lifecycle job pass failed"),
                     }
+                    // A bulk job of people with no batch for a minute (its driver died, or none was free at
+                    // submit) gets a driver; each batch is its own transaction, so it goes on from what committed.
+                    match console_hr_adapter_postgres::HrService::new(pool.clone()).resume_bulk_jobs().await {
+                        Ok(0) => {},
+                        Ok(resumed) => tracing::info!(resumed, "bulk jobs resumed"),
+                        Err(error) => tracing::warn!(%error, "bulk job resume pass failed"),
+                    }
                     // MR-26: voided registrations past people.void_pii_retention
                     // become tombstones. Worker role only (lane correction #14).
                     if worker {

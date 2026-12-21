@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 // Bulk commands of any size: each sends in requests of up to its server path's cap, one after another, through the
 // shared sequential-request helper, and a request with no answer is sent again exactly as it was, under its key.
-import { api, ApiError } from "@console/api";
-import { hrWaterfallApi } from "@console/api/hr-waterfall";
+import { ApiError } from "@console/api";
 import type { components, paths } from "@console/api/schema";
 import { sendInChunks, type Chunked } from "../../../lib/pure/send-in-chunks";
 import {
@@ -78,7 +77,6 @@ export const commitInChunks = (lines: readonly LineDraft[], intent: Intent, sign
     }
   });
 
-
 /**
  * `MAX_BULK_EMPLOYEES`: the most people one bulk lifecycle request, or its preview, names. A third of the 30 s request
  * deadline at the measured 17.60 ms a person (debug build), rounded down to 50: floor(10,000 / 17.60 / 50) * 50.
@@ -115,33 +113,3 @@ export const appointInChunks = (batches: readonly BulkRequest[], keys: Map<strin
     if (!keys.has(sig)) keys.set(sig, crypto.randomUUID());
     return bulkAppoint(body, keys.get(sig)!);
   }, (p) => p.batch);
-
-
-/** One outcome of a bulk exit report: the case, or the server's refusal code for that person. */
-export type BulkExitRow = { id: string; name: string; ok: boolean; code?: string };
-
-/**
- * People per bulk exit request: a third of the 30 s request deadline at the measured 42.50 ms a person (debug build),
- * rounded down to 50: floor(10,000 / 42.50 / 50) * 50. The server still takes up to `MAX_BULK_EXIT_ITEMS` (500), which
- * released clients send.
- */
-export const BULK_EXIT_LIMIT = 200;
-
-/**
- * Exit reported for several people with one date and note, in requests of up to the server's cap with a deterministic
- * idempotency key per request, so sending the same people again replays a request whose answer was lost. Returns each
- * person's outcome (refusals stop nobody else), the request that failed and who was not sent.
- */
-export async function reportExits(people: { id: string; name: string }[], date: string, note: string, keys: Map<string, string>) {
-  const names = new Map(people.map((p) => [p.id, p.name]));
-  const run = await sendInChunks(people, BULK_EXIT_LIMIT, (chunk) => {
-    const sig = JSON.stringify([date, note, chunk.map((p) => p.id)]);
-    const key = keys.get(sig) ?? crypto.randomUUID();
-    keys.set(sig, key);
-    return hrWaterfallApi(api).bulkReportExitCases({ effective_exit_date: date, site_manager_note: note, items: chunk.map((p) => ({ employee_id: p.id })) }, key);
-  });
-  const rows: BulkExitRow[] = run.answers.flatMap((res) =>
-    res.results.map((item) => ({ id: item.employee_id, name: names.get(item.employee_id) ?? "", ok: item.ok, code: item.ok ? undefined : (item.code || "failed") })),
-  );
-  return { rows, failed: run.failed, unsent: run.unsent };
-}

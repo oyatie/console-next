@@ -6413,6 +6413,32 @@ const IDENTITY_FRAGMENT_PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/platform/requests",
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!(
+                    "../../identity/rest/openapi/paths/api__platform__requests.get.yaml"
+                ),
+            },
+            Operation {
+                method: "post",
+                body: include_str!(
+                    "../../identity/rest/openapi/paths/api__platform__requests.post.yaml"
+                ),
+            },
+        ],
+    },
+    PathItem {
+        path: "/api/platform/requests/waiting",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!(
+                "../../identity/rest/openapi/paths/api__platform__requests__waiting.get.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/platform/support-references/{reference}",
         operations: &[Operation {
             method: "get",
@@ -7734,6 +7760,23 @@ const IDENTITY_FRAGMENT_PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/tenant/platform-requests",
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!(
+                    "../../identity/rest/openapi/paths/api__v1__tenant__platform-requests.get.yaml"
+                ),
+            },
+            Operation {
+                method: "post",
+                body: include_str!(
+                    "../../identity/rest/openapi/paths/api__v1__tenant__platform-requests.post.yaml"
+                ),
+            },
+        ],
+    },
+    PathItem {
         path: "/api/v1/users",
         operations: &[
             Operation {
@@ -8466,6 +8509,22 @@ const IDENTITY_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "PlatformOrgStatus",
         body: include_str!("../../identity/rest/openapi/schemas/PlatformOrgStatus.yaml"),
+    },
+    NamedYaml {
+        name: "PlatformRequestEvent",
+        body: include_str!("../../identity/rest/openapi/schemas/PlatformRequestEvent.yaml"),
+    },
+    NamedYaml {
+        name: "PlatformRequestMessage",
+        body: include_str!("../../identity/rest/openapi/schemas/PlatformRequestMessage.yaml"),
+    },
+    NamedYaml {
+        name: "PlatformRequestPage",
+        body: include_str!("../../identity/rest/openapi/schemas/PlatformRequestPage.yaml"),
+    },
+    NamedYaml {
+        name: "PlatformRequestReceipt",
+        body: include_str!("../../identity/rest/openapi/schemas/PlatformRequestReceipt.yaml"),
     },
     NamedYaml {
         name: "PlatformTenantHealth",
@@ -11560,6 +11619,42 @@ const ORGCHANGE_FRAGMENT_PATHS: &[PathItem] = &[
         ],
     },
     PathItem {
+        path: "/api/v1/employees/bulk-jobs",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!(
+                "../../orgchange/rest/openapi/paths/api__v1__employees__bulk-jobs.get.yaml"
+            ),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/employees/bulk-jobs/{job_id}",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!(
+                "../../orgchange/rest/openapi/paths/api__v1__employees__bulk-jobs__job_id.get.yaml"
+            ),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/employees/bulk-jobs/{job_id}/items",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!(
+                "../../orgchange/rest/openapi/paths/api__v1__employees__bulk-jobs__job_id__items.get.yaml"
+            ),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/employees/bulk-jobs/{job_id}/stop",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../../orgchange/rest/openapi/paths/api__v1__employees__bulk-jobs__job_id__stop.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/employees/setup-deletes",
         operations: &[Operation {
             method: "post",
@@ -12641,6 +12736,26 @@ const ORGCHANGE_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../../orgchange/rest/openapi/schemas/BulkReportExitCasesResponse.yaml"),
     },
     NamedYaml {
+        name: "BulkJobSelection",
+        body: include_str!("../../orgchange/rest/openapi/schemas/BulkJobSelection.yaml"),
+    },
+    NamedYaml {
+        name: "EmployeeBulkJob",
+        body: include_str!("../../orgchange/rest/openapi/schemas/EmployeeBulkJob.yaml"),
+    },
+    NamedYaml {
+        name: "EmployeeBulkJobItem",
+        body: include_str!("../../orgchange/rest/openapi/schemas/EmployeeBulkJobItem.yaml"),
+    },
+    NamedYaml {
+        name: "EmployeeBulkJobItemPage",
+        body: include_str!("../../orgchange/rest/openapi/schemas/EmployeeBulkJobItemPage.yaml"),
+    },
+    NamedYaml {
+        name: "EmployeeBulkJobList",
+        body: include_str!("../../orgchange/rest/openapi/schemas/EmployeeBulkJobList.yaml"),
+    },
+    NamedYaml {
         name: "BulkSelection",
         body: include_str!("../../orgchange/rest/openapi/schemas/BulkSelection.yaml"),
     },
@@ -13502,7 +13617,7 @@ pub const PAYROLL_FRAGMENT: Fragment = Fragment {
     external_schemas: PAYROLL_FRAGMENT_EXTERNAL,
 };
 
-const PAYROLL_FRAGMENT_EXTERNAL: &[&str] = &["Timestamp", "Uuid"];
+const PAYROLL_FRAGMENT_EXTERNAL: &[&str] = &["PasskeyStepUpAssertion", "Timestamp", "Uuid"];
 
 const PAYROLL_FRAGMENT_PATHS: &[PathItem] = &[
     PathItem {
@@ -13611,6 +13726,15 @@ const PAYROLL_FRAGMENT_PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/payroll/runs/{id}/bank-transfer-export",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!(
+                "../../payroll/rest/openapi/paths/api__v1__payroll__runs__id__bank-transfer-export.get.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/payroll/runs/{id}/calculate",
         operations: &[Operation {
             method: "post",
@@ -13709,6 +13833,32 @@ const PAYROLL_FRAGMENT_PATHS: &[PathItem] = &[
         ],
     },
     PathItem {
+        path: "/api/v1/payroll/runs/{id}/provisional-settlement",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!(
+                "../../payroll/rest/openapi/paths/api__v1__payroll__runs__id__provisional-settlement.get.yaml"
+            ),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/payroll/runs/{id}/retro-adjustments",
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!(
+                    "../../payroll/rest/openapi/paths/api__v1__payroll__runs__id__retro-adjustments.get.yaml"
+                ),
+            },
+            Operation {
+                method: "post",
+                body: include_str!(
+                    "../../payroll/rest/openapi/paths/api__v1__payroll__runs__id__retro-adjustments.post.yaml"
+                ),
+            },
+        ],
+    },
+    PathItem {
         path: "/api/v1/payroll/runs/{id}/schedule-disbursement",
         operations: &[Operation {
             method: "post",
@@ -13723,6 +13873,15 @@ const PAYROLL_FRAGMENT_PATHS: &[PathItem] = &[
             method: "post",
             body: include_str!(
                 "../../payroll/rest/openapi/paths/api__v1__payroll__runs__id__submit.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/payroll/runs/{id}/wage-ledger",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!(
+                "../../payroll/rest/openapi/paths/api__v1__payroll__runs__id__wage-ledger.get.yaml"
             ),
         }],
     },
@@ -13770,6 +13929,12 @@ const PAYROLL_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../../payroll/rest/openapi/schemas/CreatePayGroup.yaml"),
     },
     NamedYaml {
+        name: "CreatePayrollRetroAdjustmentRequest",
+        body: include_str!(
+            "../../payroll/rest/openapi/schemas/CreatePayrollRetroAdjustmentRequest.yaml"
+        ),
+    },
+    NamedYaml {
         name: "CreatePayrollRun",
         body: include_str!("../../payroll/rest/openapi/schemas/CreatePayrollRun.yaml"),
     },
@@ -13810,6 +13975,18 @@ const PAYROLL_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../../payroll/rest/openapi/schemas/PayGroupRules.yaml"),
     },
     NamedYaml {
+        name: "PayrollBankTransferBatch",
+        body: include_str!("../../payroll/rest/openapi/schemas/PayrollBankTransferBatch.yaml"),
+    },
+    NamedYaml {
+        name: "PayrollBankTransferExclusion",
+        body: include_str!("../../payroll/rest/openapi/schemas/PayrollBankTransferExclusion.yaml"),
+    },
+    NamedYaml {
+        name: "PayrollBankTransferItem",
+        body: include_str!("../../payroll/rest/openapi/schemas/PayrollBankTransferItem.yaml"),
+    },
+    NamedYaml {
         name: "PayrollCalculationDeduction",
         body: include_str!("../../payroll/rest/openapi/schemas/PayrollCalculationDeduction.yaml"),
     },
@@ -13820,6 +13997,12 @@ const PAYROLL_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "PayrollDisbursement",
         body: include_str!("../../payroll/rest/openapi/schemas/PayrollDisbursement.yaml"),
+    },
+    NamedYaml {
+        name: "PayrollEmployeeProvisionalSettlement",
+        body: include_str!(
+            "../../payroll/rest/openapi/schemas/PayrollEmployeeProvisionalSettlement.yaml"
+        ),
     },
     NamedYaml {
         name: "PayrollException",
@@ -13872,12 +14055,32 @@ const PAYROLL_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
         ),
     },
     NamedYaml {
+        name: "PayrollProvisionalLineDifference",
+        body: include_str!(
+            "../../payroll/rest/openapi/schemas/PayrollProvisionalLineDifference.yaml"
+        ),
+    },
+    NamedYaml {
+        name: "PayrollProvisionalSettlementReport",
+        body: include_str!(
+            "../../payroll/rest/openapi/schemas/PayrollProvisionalSettlementReport.yaml"
+        ),
+    },
+    NamedYaml {
         name: "PayrollRate",
         body: include_str!("../../payroll/rest/openapi/schemas/PayrollRate.yaml"),
     },
     NamedYaml {
         name: "PayrollRates",
         body: include_str!("../../payroll/rest/openapi/schemas/PayrollRates.yaml"),
+    },
+    NamedYaml {
+        name: "PayrollRetroAdjustment",
+        body: include_str!("../../payroll/rest/openapi/schemas/PayrollRetroAdjustment.yaml"),
+    },
+    NamedYaml {
+        name: "PayrollRetroAdjustmentList",
+        body: include_str!("../../payroll/rest/openapi/schemas/PayrollRetroAdjustmentList.yaml"),
     },
     NamedYaml {
         name: "PayrollRunCalcSummary",
@@ -13922,6 +14125,20 @@ const PAYROLL_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "PayrollEmployerPremium",
         body: include_str!("../../payroll/rest/openapi/schemas/PayrollEmployerPremium.yaml"),
+    },
+    NamedYaml {
+        name: "PayrollUnlinkedPayslipRecipient",
+        body: include_str!(
+            "../../payroll/rest/openapi/schemas/PayrollUnlinkedPayslipRecipient.yaml"
+        ),
+    },
+    NamedYaml {
+        name: "PayrollWageLedgerReport",
+        body: include_str!("../../payroll/rest/openapi/schemas/PayrollWageLedgerReport.yaml"),
+    },
+    NamedYaml {
+        name: "PayrollWageLedgerRow",
+        body: include_str!("../../payroll/rest/openapi/schemas/PayrollWageLedgerRow.yaml"),
     },
     NamedYaml {
         name: "PayrollWageSourceInput",

@@ -16,6 +16,28 @@ pub async fn resolve_principal_from_bearer_token(
         .verify_access_token(token)
         .map_err(|_| RequestContextError::InvalidToken)?;
 
+    from_verified_claims(pool, &claims).await
+}
+
+/// Keep this request's signed claims beside its live principal through consent
+/// and audit binding. A new request always revalidates the token and grants.
+pub(super) async fn tenant_session(
+    verifier: &JwtVerifier,
+    pool: &PgPool,
+    headers: &HeaderMap,
+) -> Result<(Principal, AccessClaims), RequestContextError> {
+    let claims = verifier
+        .verify_access_token(bearer_token(headers)?)
+        .map_err(|_| RequestContextError::InvalidToken)?;
+    let principal =
+        idle::with_last_interaction(headers, from_verified_claims(pool, &claims)).await?;
+    Ok((principal, claims))
+}
+
+async fn from_verified_claims(
+    pool: &PgPool,
+    claims: &AccessClaims,
+) -> Result<Principal, RequestContextError> {
     // Tier separation: a PLATFORM token must NEVER resolve to a tenant principal.
     // Reject it here so a platform actor can never reach a tenant `/api/*` route
     // (and so its non-tenant `org` sentinel can never arm a real tenant GUC).
@@ -23,9 +45,9 @@ pub async fn resolve_principal_from_bearer_token(
         return Err(RequestContextError::WrongTokenTier);
     }
 
-    let (user_id, org_id) = validate_current_claims(pool, &claims).await?;
+    let (user_id, org_id) = validate_current_claims(pool, claims).await?;
     if let Some(session_id) = claims.support {
-        return support::principal(pool, &claims, user_id, org_id, session_id)
+        return support::principal(pool, claims, user_id, org_id, session_id)
             .await
             .map_err(|error| match error {
                 console_platform_db::support::SupportError::Refused(_) => {

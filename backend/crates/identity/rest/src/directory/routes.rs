@@ -25,7 +25,7 @@ pub(crate) async fn list_directory_people(
     let scope = directory_read_scope(&principal)?;
     let page = state
         .store
-        .list_directory_people(&scope, request.into_query()?)
+        .list_directory_for_reader(&principal, &scope, request.into_query()?)
         .await
         .map_err(RestError::from_store)?;
     access_log::record_account_page_read(state.pool(), &principal, "directory.list_read", &page)
@@ -43,7 +43,8 @@ pub(crate) async fn list_visible_directory_people(
     let page = console_platform_request_context::scope_org(org, async {
         state
             .store
-            .list_directory_people(
+            .list_directory_for_reader(
+                &principal,
                 &scope,
                 DirectoryListQuery {
                     search: None,

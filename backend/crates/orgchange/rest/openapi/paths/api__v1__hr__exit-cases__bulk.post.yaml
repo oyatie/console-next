@@ -2,14 +2,28 @@
 tags:
   - hr
 operationId: bulkReportEmployeeExitCases
-summary: Report exit cases in bulk (up to 500 items)
+summary: Report exit cases in bulk
 description: >-
-  Creates audited employee exit cases in a single idempotent transaction for up
+  Synchronously, creates audited employee exit cases in a single idempotent transaction for up
   to 500 employees using set-based preloading, per-item scope + own-record +
-  guard evaluation, and non-aborting per-item results.
+  guard evaluation, and non-aborting per-item results. With Prefer respond-async the people (up to
+  50,000 items carrying the employee id alone, or a selection: the roster's filter resolved within the
+  caller's reach, bound to the count the caller confirmed, 409 bulk_selection_changed) become a job,
+  answered 202 at once with the job and its Location (GET /api/v1/employees/bulk-jobs/{job_id}); the same
+  key and body answer the same job. 403 when the caller's grants reach nobody for reporting exits. The job
+  reports them in batches with the same checks as one request, each person's scope read from the
+  submitter's grants as they stand at that batch; GET /api/v1/employees/bulk-jobs/{job_id}/items lists who
+  was refused and why. Audited as employee.exit.report per person, and employee.exit.bulk_report with the
+  job's counts when it ends.
 security:
 - bearerAuth: []
 parameters:
+- name: Prefer
+  in: header
+  required: false
+  description: respond-async makes the report a job (202).
+  schema:
+    type: string
 - name: Idempotency-Key
   in: header
   required: true
@@ -32,6 +46,16 @@ responses:
       application/json:
         schema:
           $ref: '#/components/schemas/BulkReportExitCasesResponse'
+  '202':
+    description: Accepted as a job (Prefer respond-async); Location names it. An exact replay of the key answers the same job.
+    headers:
+      Location:
+        schema:
+          type: string
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/EmployeeBulkJob'
   '401':
     $ref: '#/components/responses/Unauthorized'
   '403':

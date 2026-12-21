@@ -10,7 +10,7 @@ use time::{Date, macros::date};
 /// The final row is the separate exact ₩10 million anchor for all higher incomes.
 static BRACKETS: [[u32; 12]; 647] = include!("../data/annex_brackets_2026.in");
 
-#[derive(Clone, Copy, Debug, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct MonthlyWithholdingFacts {
     /// Verified Annex 2 monthly earnings after applicable exclusions.
@@ -101,6 +101,76 @@ fn high_wage_tax(wages: i64) -> i128 {
         _ => (87_000_000, 31_034_600, 100 * 45),
     };
     i128::from(flat) * 10_000 + i128::from(wages - start) * i128::from(marginal)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RetroWithholdingError {
+    StaleStaticTaxRow {
+        pre_retro_taxable_won: i64,
+        adjusted_taxable_won: i64,
+    },
+    AnnexLookupFailed(String),
+}
+
+impl std::fmt::Display for RetroWithholdingError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::StaleStaticTaxRow {
+                pre_retro_taxable_won,
+                adjusted_taxable_won,
+            } => write!(
+                f,
+                "static NTS tax row is stale after retroactive taxable change ({pre_retro_taxable_won} -> {adjusted_taxable_won})"
+            ),
+            Self::AnnexLookupFailed(msg) => write!(f, "Annex 2 withholding lookup failed: {msg}"),
+        }
+    }
+}
+
+impl std::error::Error for RetroWithholdingError {}
+
+/// Revalidates or recomputes NTS withholding when retroactive adjustments alter
+/// the taxable basis. Fails closed rather than reusing a stale static tax row.
+pub fn resolve_withholding_for_retro(
+    pay_date: Date,
+    pre_retro_taxable_won: i64,
+    folded_taxable_won: i64,
+    retro_taxable_delta_won: i64,
+    base_tax_row: VerifiedNtsTaxRow,
+    annex_facts: Option<MonthlyWithholdingFacts>,
+    certified_taxable_won: Option<i64>,
+) -> Result<(VerifiedNtsTaxRow, Option<&'static str>), RetroWithholdingError> {
+    if retro_taxable_delta_won == 0 {
+        return Ok((base_tax_row, None));
+    }
+    if let Some(mut facts) = annex_facts {
+        let Some(adjusted_wage) = facts
+            .withholding_wage_won
+            .checked_add(retro_taxable_delta_won)
+        else {
+            return Err(RetroWithholdingError::AnnexLookupFailed(
+                "adjusted withholding wage overflow".into(),
+            ));
+        };
+        if adjusted_wage < 0 || adjusted_wage > folded_taxable_won {
+            return Err(RetroWithholdingError::AnnexLookupFailed(
+                "adjusted withholding wage out of range for folded taxable pay".into(),
+            ));
+        }
+        facts.withholding_wage_won = adjusted_wage;
+        let recomputed = earned_withholding(pay_date, facts)
+            .map_err(|err| RetroWithholdingError::AnnexLookupFailed(err.message))?;
+        let instrument = withholding_table_instrument_on(pay_date)
+            .map_err(|err| RetroWithholdingError::AnnexLookupFailed(err.message))?;
+        return Ok((recomputed, Some(instrument.url)));
+    }
+    if certified_taxable_won == Some(folded_taxable_won) {
+        return Ok((base_tax_row, None));
+    }
+    Err(RetroWithholdingError::StaleStaticTaxRow {
+        pre_retro_taxable_won,
+        adjusted_taxable_won: folded_taxable_won,
+    })
 }
 
 #[cfg(test)]

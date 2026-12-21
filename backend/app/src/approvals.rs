@@ -19,6 +19,9 @@ mod bulk;
 mod decision;
 mod document;
 mod org_change;
+mod payroll_run;
+mod payroll_run_decide;
+mod payroll_run_detail;
 mod sources;
 
 pub const APPROVALS_PATH: &str = "/api/v1/approvals";
@@ -104,10 +107,24 @@ async fn list(
                 let visible = org_change::visible(tx, &principal)
                     .await
                     .map_err(|e| crate::error::AppError::Internal(e.to_string()))?;
-                let org_page = org_change::page(tx, &principal, &q, after, visible)
+                let tenant_read = visible.first().is_some_and(|row| row.tenant_read);
+                let mut org_page = org_change::page(tx, &principal, &q, after, visible)
                     .await
                     .map_err(|e| crate::error::AppError::Internal(e.to_string()))?;
-                let mut merged = sources::merge_bounded_pages(vec![org_page], &q);
+                if !tenant_read {
+                    for doc in org_page
+                        .items
+                        .iter_mut()
+                        .map(|item| &mut item.document)
+                        .chain(org_page.focused.iter_mut())
+                    {
+                        document::conceal_participants(doc);
+                    }
+                }
+                let pay_page = payroll_run::page(tx, &principal, &q, after)
+                    .await
+                    .map_err(|e| crate::error::AppError::Internal(e.to_string()))?;
+                let mut merged = sources::merge_bounded_pages(vec![org_page, pay_page], &q);
                 // Due dates and delegate marks show with the returns release; their board is
                 // not approved before it.
                 if !org_changes.releases().returns {

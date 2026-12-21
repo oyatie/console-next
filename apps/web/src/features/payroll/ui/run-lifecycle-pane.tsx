@@ -27,6 +27,7 @@ import {
 } from "../api";
 import { payrollLifecycleError } from "../present";
 import type { PayrollRunDetail } from "../domain/run-register";
+import { UnlinkedRecipients } from "./run-delivery-unlinked";
 import s from "./payroll-console.module.css";
 
 export type RunSideTab = "preflight" | "exceptions" | "delivery";
@@ -79,11 +80,27 @@ export function RunLifecyclePane({
                 label={t("payrollRun.tool.preflight")}
                 items={data.checks.map((c, idx) => ({
                   key: `${c.key}-${idx}`,
-                  label: c.key === "workplace_attendance_close" ? t("payroll.preflight.workplaceClose") : (c.label_ko ?? c.key),
+                  label:
+                    c.key === "workplace_attendance_close"
+                      ? t("payroll.preflight.workplaceClose")
+                      : c.key === "period_lock"
+                        ? t("attendance.close.periodLock")
+                        : (c.label_ko ?? c.key),
                   value: (
-                    <Chip tone={c.ok && !c.warn ? "ok" : c.warn ? "warn" : "danger"}>
-                      {c.ok && !c.warn ? t("enum.checklistState.DONE") : c.warn ? t("attendance.close.warningChip") : t("attendance.close.blockerChip")}
-                    </Chip>
+                    <div className={s.headActions}>
+                      <Chip tone={c.ok && !c.warn ? "ok" : c.warn ? "warn" : "danger"}>
+                        {c.ok && !c.warn ? t("enum.checklistState.DONE") : c.warn ? t("attendance.close.warningChip") : t("attendance.close.blockerChip")}
+                      </Chip>
+                      {c.key === "period_lock" && !c.ok && (
+                        <Link
+                          to="/people/period-locks"
+                          search={{}}
+                          className={buttonClass("secondary", { size: "sm", className: s.nowrap })}
+                        >
+                          {t("periodLocks.title")}
+                        </Link>
+                      )}
+                    </div>
                   ),
                 }))}
               />
@@ -122,27 +139,34 @@ export function RunLifecyclePane({
         )}
         <QueryState q={delivery} compact>
           {(summary) => (
-            <Card title={summary.total ? t("payrollRun.delivery.issuedCount", { issued: summary.issued, acknowledged: summary.acknowledged }) : t("payrollRun.delivery.empty")}>
-              {summary.items.length > 0 && (
-                <Table
-                  label={t("payrollRun.delivery.title")}
-                  rows={summary.items}
-                  rowId={(item) => item.inbox_doc_id}
-                  density="compact"
-                  mobileLayout="compact"
-                  columns={[
-                    { header: t("payroll.run.col.name"), card: "title", cell: (item) => item.employee_id.slice(0, 8) },
-                    { header: t("attendance.close.closedAt"), card: "fact", cell: (item) => fmtDateTime(item.issued_at) },
-                  ]}
-                />
-              )}
-              <Pager offset={offset} limit={PAGE_SIZE} total={summary.total} onPage={setOffset} />
-              <div className={s.headActions}>
-                <Link to="/statutory" className={buttonClass("secondary", { size: "sm", className: s.nowrap })}>
-                  {t("payrollRun.tool.statutory")}
-                </Link>
-              </div>
-            </Card>
+            <>
+              <UnlinkedRecipients people={summary.unlinked_employees ?? []} />
+              <Card title={summary.total ? t("payrollRun.delivery.issuedCount", { issued: summary.issued, acknowledged: summary.acknowledged }) : t("payrollRun.delivery.empty")}>
+                {summary.items.length > 0 && (
+                  <Table
+                    label={t("payrollRun.delivery.title")}
+                    rows={summary.items}
+                    rowId={(item) => item.inbox_doc_id}
+                    density="compact"
+                    mobileLayout="compact"
+                    columns={[
+                      {
+                        header: t("payroll.run.col.name"),
+                        card: "title",
+                        cell: (item) => item.employee_display_name,
+                      },
+                      { header: t("attendance.close.closedAt"), card: "fact", cell: (item) => fmtDateTime(item.issued_at) },
+                    ]}
+                  />
+                )}
+                <Pager offset={offset} limit={PAGE_SIZE} total={summary.total} onPage={setOffset} />
+                <div className={s.headActions}>
+                  <Link to="/statutory" className={buttonClass("secondary", { size: "sm", className: s.nowrap })}>
+                    {t("payrollRun.tool.statutory")}
+                  </Link>
+                </div>
+              </Card>
+            </>
           )}
         </QueryState>
       </div>
@@ -167,12 +191,12 @@ export function RunLifecyclePane({
                   title={exc.employee_display_name}
                   tools={
                     <Chip tone={exc.status === "OPEN" ? (exc.severity === "danger" ? "danger" : "warn") : "ok"}>
-                      {exc.status}
+                      {t(`payrollRun.exceptions.status.${exc.status}`)}
                     </Chip>
                   }
                 >
                   <div className={s.sectionStack}>
-                    <div>{exc.summary_ko}</div>
+                    <div>{exceptionSummary(exc)}</div>
                     {exc.detail.attendance_holds?.map(hold => <div key={`${hold.entry_id}-${hold.from_minutes}-${hold.to_minutes}`}>
                       <time dateTime={hold.work_date}>{fmtDate(hold.work_date)}</time>{" · "}
                       {t("payrollRun.exceptions.interval", { start: shiftTime(hold.from_minutes), end: shiftTime(hold.to_minutes) })}
@@ -258,6 +282,15 @@ export function RunLifecyclePane({
       )}
     </div>
   );
+}
+
+function exceptionSummary(exc: PayrollException): string {
+  const base = t(`payrollRun.exceptions.kind.${exc.kind}`);
+  const hours = typeof exc.detail.overtime_hours === "number" ? exc.detail.overtime_hours : null;
+  if (exc.kind === "OVERTIME_ALLOWANCE" && hours !== null && hours > 0) {
+    return t("payrollRun.exceptions.overtimeSummary", { summary: base, hours: fmtNumber(hours) });
+  }
+  return base || exc.summary_ko;
 }
 
 function shiftTime(minutes: number) {

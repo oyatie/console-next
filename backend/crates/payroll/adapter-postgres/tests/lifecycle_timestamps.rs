@@ -56,6 +56,8 @@ fn responses(at: OffsetDateTime, optional: Option<OffsetDateTime>) -> Vec<Value>
         serde_json::to_value(PayslipDeliveryItem {
             line_id: Uuid::nil(),
             employee_id: Uuid::nil(),
+            employee_display_name: String::new(),
+            employee_number: None,
             inbox_doc_id: Uuid::nil(),
             issued_at: at,
             acknowledged_at: optional,

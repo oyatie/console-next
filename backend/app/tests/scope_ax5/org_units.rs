@@ -217,3 +217,59 @@ async fn an_org_change_outside_the_grant_is_neither_listed_nor_counted(pool: PgP
         assert_eq!(status, StatusCode::OK, "{b}");
     }
 }
+
+// A department grant changes the current chart only. Filtering before counting
+// keeps the entity and workplace totals as narrow as the visible subtree.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn department_chart_hides_siblings_and_recomputes_parent_totals(pool: PgPool) {
+    let mut w = world::world_with_lines(pool, org_reader_lines()).await;
+    let department = w.dept_x.clone();
+    let reader = w.holder("DEPARTMENT", Some(&department)).await;
+    let path = "/api/v1/org-structure";
+    let (status, chart) = reader.call("GET", path, None).await;
+    assert_eq!(status, StatusCode::OK, "{chart}");
+    let only = |rows: &Value| {
+        assert_eq!(rows.as_array().unwrap().len(), 1, "{chart}");
+        rows[0].clone()
+    };
+    let company = only(&chart["entities"]);
+    let site = only(&company["children"]);
+    let team = only(&site["children"]);
+    assert_eq!(company["id"], w.le_a);
+    assert_eq!(site["id"], w.wp_a);
+    assert_eq!(team["id"], department);
+    assert_eq!(team["direct_headcount"], 1);
+    assert_eq!(site["direct_headcount"], 0);
+    assert_eq!(company["direct_headcount"], 0);
+    for row in [&company, &site, &team] {
+        assert_eq!(row["headcount"], 1);
+        assert!(row["head"].is_null() && row["heads"].is_null());
+        assert!(row["scheduled_by"].is_null());
+    }
+    assert_eq!(chart["unplaced"], json!([]));
+    assert!(chart["entity_unknown_headcount"].is_null());
+    for hidden in [&w.dept_y, &w.dept_b, &w.le_b, &w.a2, &w.b1] {
+        assert!(!chart.to_string().contains(hidden), "{chart}");
+    }
+    for query in [
+        "as_of=2025-01-01",
+        "known_at=2025-01-01",
+        "as_of=2030-01-01",
+    ] {
+        let (status, body) = reader.call("GET", &format!("{path}?{query}"), None).await;
+        assert_eq!(status, FORBIDDEN, "{body}");
+    }
+
+    sqlx::query("UPDATE access_grants SET status='REVOKED', revoked_at=now(), revoked_by=granted_by WHERE org_id=$1 AND account_id=$2")
+        .bind(w.org)
+        .bind(reader.user.as_uuid())
+        .execute(&w.pool)
+        .await
+        .unwrap();
+    let (status, body) = reader.call("GET", path, None).await;
+    assert!(
+        matches!(status, StatusCode::FORBIDDEN | StatusCode::UNAUTHORIZED),
+        "{body}"
+    );
+    assert!(!body.to_string().contains(&department));
+}

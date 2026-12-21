@@ -7,10 +7,13 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 pub mod earned_withholding;
 pub mod employer_insurance;
+mod golden_case;
 mod line_calculation;
 pub mod minimum_wage;
 pub mod pay_groups;
 mod premium_bands;
+pub mod provisional_settlement;
+pub mod retro;
 mod statutory_component;
 pub const KR_RATE_TABLE_VERSION: &str = "statutory-rates-2026-12-11";
 
@@ -26,6 +29,7 @@ pub use withholding_annex::{
     simplified_withholding_table_instruments, withholding_table_instrument_on,
 };
 mod severance;
+pub use golden_case::GoldenPayrollCase;
 pub use severance::SeverancePayInput;
 pub mod severance_window;
 
@@ -308,20 +312,6 @@ pub struct SeverancePayDraft {
 pub enum ProfessionalReviewerKind {
     LaborAttorney,
     TaxAccountant,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct GoldenPayrollCase {
-    pub case_id: String,
-    pub rate_table_version: String,
-    pub professionally_validated: bool,
-    /// The case's own declared kernel inputs, embedded WHOLE rather than
-    /// copied field-by-field: [`build_line_calculation`] consumes exactly this
-    /// type, so when the kernel's input vocabulary moves, every golden-case
-    /// construction site fails to COMPILE and must be re-signed. A copied
-    /// field set would rot silently while still reading green.
-    pub inputs: LineCalculationInput,
-    pub expected_total_employee_deductions_won: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1567,12 +1557,14 @@ pub fn validate_release_gate(input: &PayrollReleaseGateInput) -> Result<(), Kern
         // .clone() is mandatory: build_line_calculation takes its input by
         // value and moves tax_row.table_version, while this function only
         // borrows &PayrollReleaseGateInput.
-        let computed = build_line_calculation(case.inputs.clone()).map_err(|err| {
-            KernelError::validation(format!(
-                "golden case {} could not be recomputed: {}",
-                case.case_id, err.message
-            ))
-        })?;
+        let assessment = case.assessment_date.unwrap_or(case.inputs.pay_date);
+        let computed = build_line_calculation_for_assessment(case.inputs.clone(), assessment)
+            .map_err(|err| {
+                KernelError::validation(format!(
+                    "golden case {} could not be recomputed: {}",
+                    case.case_id, err.message
+                ))
+            })?;
         if computed.total_employee_deductions_won != case.expected_total_employee_deductions_won {
             return Err(KernelError::validation(format!(
                 "golden case {} expects total employee deductions {} but the payroll kernel computed {}",
@@ -1748,6 +1740,7 @@ mod tests {
         LineCalculationInput {
             pay_date: date!(2026 - 06 - 27),
             gross_won: 3_000_000,
+            taxable_won: None,
             pension_standard_monthly_income_won: None,
             tax_row: VerifiedNtsTaxRow {
                 table_version: "NTS-간이세액표-fixture-row-v1".to_owned(),
@@ -1839,6 +1832,7 @@ mod tests {
         let calc = build_line_calculation(LineCalculationInput {
             pay_date: date!(2026 - 06 - 27),
             gross_won: 3_000_000,
+            taxable_won: None,
             pension_standard_monthly_income_won: None,
             tax_row: VerifiedNtsTaxRow {
                 table_version: "NTS-간이세액표-fixture-row-v1".to_owned(),
@@ -1858,10 +1852,45 @@ mod tests {
     }
 
     #[test]
+    fn line_calculation_excludes_non_taxable_meal_allowance_from_insurance_basis_and_keeps_it_in_net()
+     {
+        let calc = build_line_calculation(LineCalculationInput {
+            pay_date: date!(2026 - 06 - 27),
+            gross_won: 3_000_000,
+            taxable_won: Some(2_800_000),
+            pension_standard_monthly_income_won: None,
+            tax_row: VerifiedNtsTaxRow {
+                table_version: "NTS-simplified-tax-fixture-row-v1".to_owned(),
+                monthly_income_tax_won: 74_350,
+                local_income_tax_won: 7_430,
+            },
+        })
+        .unwrap();
+
+        let amount = |code: DeductionCode| {
+            calc.lines
+                .iter()
+                .find(|l| l.code == code)
+                .map(|l| l.amount_won)
+                .unwrap()
+        };
+        assert_eq!(calc.gross_won, 3_000_000);
+        assert_eq!(amount(DeductionCode::NationalPension), 133_000);
+        assert_eq!(amount(DeductionCode::HealthInsurance), 100_660);
+        assert_eq!(amount(DeductionCode::LongTermCare), 13_220);
+        assert_eq!(amount(DeductionCode::EmploymentInsurance), 25_200);
+        assert_eq!(amount(DeductionCode::IncomeTax), 74_350);
+        assert_eq!(amount(DeductionCode::LocalIncomeTax), 7_430);
+        assert_eq!(calc.total_employee_deductions_won, 353_860);
+        assert_eq!(calc.net_won, 2_646_140);
+    }
+
+    #[test]
     fn line_calculation_refuses_blank_table_version_and_negative_tax() {
         let base = LineCalculationInput {
             pay_date: date!(2026 - 06 - 27),
             gross_won: 3_000_000,
+            taxable_won: None,
             pension_standard_monthly_income_won: None,
             tax_row: VerifiedNtsTaxRow {
                 table_version: "  ".to_owned(),
@@ -1871,10 +1900,20 @@ mod tests {
         };
         assert!(build_line_calculation(base.clone()).is_err());
 
-        let mut negative = base;
+        let mut negative = base.clone();
         negative.tax_row.table_version = "v1".to_owned();
         negative.tax_row.monthly_income_tax_won = -1;
         assert!(build_line_calculation(negative).is_err());
+
+        let mut bad_taxable = base.clone();
+        bad_taxable.tax_row.table_version = "v1".to_owned();
+        bad_taxable.taxable_won = Some(-1);
+        assert!(build_line_calculation(bad_taxable).is_err());
+
+        let mut oversized_taxable = base;
+        oversized_taxable.tax_row.table_version = "v1".to_owned();
+        oversized_taxable.taxable_won = Some(3_000_001);
+        assert!(build_line_calculation(oversized_taxable).is_err());
     }
 
     #[test]
@@ -2143,6 +2182,7 @@ mod tests {
                 professionally_validated: false,
                 inputs: golden_case_inputs(),
                 expected_total_employee_deductions_won: 373_300,
+                assessment_date: None,
             }],
             professional_validation: None,
         };
@@ -2162,6 +2202,7 @@ mod tests {
                 professionally_validated: true,
                 inputs: golden_case_inputs(),
                 expected_total_employee_deductions_won: 373_300,
+                assessment_date: None,
             }],
             professional_validation: Some(ProfessionalValidation {
                 reviewer_kind: ProfessionalReviewerKind::LaborAttorney,
@@ -2186,6 +2227,7 @@ mod tests {
                 professionally_validated: true,
                 inputs: golden_case_inputs(),
                 expected_total_employee_deductions_won: 373_300,
+                assessment_date: None,
             }],
             professional_validation: Some(ProfessionalValidation {
                 reviewer_kind: ProfessionalReviewerKind::LaborAttorney,
@@ -2196,6 +2238,35 @@ mod tests {
                 reviewer_reference: "licensed-reviewer-record".to_string(),
             }),
         }
+    }
+
+    #[test]
+    fn a_december_run_paid_in_january_is_checked_on_the_december_rates() {
+        let inputs = LineCalculationInput {
+            pay_date: date!(2027 - 01 - 10),
+            ..golden_case_inputs()
+        };
+        let december = build_line_calculation_for_assessment(inputs.clone(), date!(2026 - 12 - 31))
+            .unwrap()
+            .total_employee_deductions_won;
+        let january = build_line_calculation(inputs.clone())
+            .unwrap()
+            .total_employee_deductions_won;
+        assert_ne!(december, january, "the 2027 rates differ from December's");
+
+        let mut gate = satisfied_release_gate();
+        gate.golden_cases[0].inputs = inputs;
+        gate.golden_cases[0].expected_total_employee_deductions_won = december;
+        gate.golden_cases[0].assessment_date = Some(date!(2026 - 12 - 31));
+        validate_release_gate(&gate).unwrap();
+        assert!(gate.golden_cases[0].holds_for_assessment(date!(2026 - 12 - 31)));
+        assert!(!gate.golden_cases[0].holds_for_assessment(date!(2027 - 01 - 31)));
+
+        // A case signed on the pay date's rates cannot stand for the December run.
+        let mut pay_date_case = gate.golden_cases[0].clone();
+        pay_date_case.assessment_date = None;
+        pay_date_case.expected_total_employee_deductions_won = january;
+        assert!(!pay_date_case.holds_for_assessment(date!(2026 - 12 - 31)));
     }
 
     #[test]
@@ -2828,6 +2899,16 @@ mod tests {
     }
 
     #[test]
+    fn an_unresolved_rounding_emits_only_when_its_candidates_agree() {
+        let unresolved = Rounding::Unresolved {
+            candidates: [RoundingUnit::Trunc10, RoundingUnit::Round10],
+            question_id: "TEST-UNRESOLVED",
+        };
+        assert_eq!(unresolved.apply(15), Err("TEST-UNRESOLVED"));
+        assert_eq!(unresolved.apply(20), Ok(20));
+    }
+
+    #[test]
     fn half_share_truncates_to_10_won_and_employer_bears_residual() {
         // 1,000,140 × 7.19% = 71,910.07, truncated to 71,910; its half, 35,955, ends in 5
         // won, so Trunc10 (35,950) and Round10 (35,960) differ, and Trunc10 governs.
@@ -2857,6 +2938,7 @@ mod tests {
         let line = build_line_calculation(LineCalculationInput {
             pay_date: date!(2026 - 08 - 10),
             gross_won: odd_half,
+            taxable_won: None,
             pension_standard_monthly_income_won: None,
             tax_row: VerifiedNtsTaxRow {
                 table_version: "v1".to_owned(),
@@ -3107,6 +3189,7 @@ mod tests {
             let Ok(calc) = build_line_calculation(LineCalculationInput {
                 pay_date: date!(2026 - 08 - 10),
                 gross_won: gross,
+                taxable_won: None,
                 pension_standard_monthly_income_won: None,
                 tax_row: VerifiedNtsTaxRow {
                     table_version: "property-sweep".to_owned(),

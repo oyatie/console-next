@@ -133,7 +133,15 @@ pub(crate) async fn read_gate(
     need: Need,
     target: Target,
 ) -> Result<(Actor, bool, Gate)> {
-    let principal = principal(s, headers).await?;
+    read_gate_for(s, principal(s, headers).await?, need, target).await
+}
+
+pub(crate) async fn read_gate_for(
+    s: &EntityRestState,
+    principal: Principal,
+    need: Need,
+    target: Target,
+) -> Result<(Actor, bool, Gate)> {
     authorize_capability(&principal, Action::new(feature(need)))?;
     let actor = scoped(s, &principal).await?;
     // A record outside the reader's reach reads as one that does not exist.

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 
 const hoisted = vi.hoisted(() => ({
   getMock: vi.fn(),
-  bulkMock: vi.fn(),
+  postMock: vi.fn(),
 }));
 
 vi.mock("@console/api", () => {
@@ -20,7 +20,7 @@ vi.mock("@console/api", () => {
   }
   return {
     ApiError,
-    api: { GET: hoisted.getMock, POST: vi.fn() },
+    api: { GET: hoisted.getMock, POST: hoisted.postMock },
     assertPasskey: vi.fn(),
     unwrap: async <T>(p: Promise<{ data?: T; error?: unknown }>) => {
       const res = await p;
@@ -29,14 +29,13 @@ vi.mock("@console/api", () => {
     },
   };
 });
-vi.mock("@console/api/hr-waterfall", () => ({ hrWaterfallApi: () => ({ bulkReportExitCases: hoisted.bulkMock }) }));
 
 import { readIdentity } from "../../lib/query";
-import { BULK_EXIT_LIMIT, entityPeopleQuery, reportCloseExits } from "./api";
+import { entityPeopleQuery, submitCloseExits } from "./api";
 
 beforeEach(() => {
   hoisted.getMock.mockReset();
-  hoisted.bulkMock.mockReset();
+  hoisted.postMock.mockReset();
 });
 
 describe("entityPeopleQuery", () => {
@@ -106,78 +105,18 @@ describe("entityPeopleQuery", () => {
   });
 });
 
-describe("reportCloseExits", () => {
-  test("returns empty array for zero people without calling bulk API", async () => {
-    const out = await reportCloseExits([], { date: "2026-11-30", reason: "CLOSE", note: "note" }, new Map());
-    expect(out).toEqual([]);
-    expect(hoisted.bulkMock).not.toHaveBeenCalled();
-  });
-
-  test("chunks people over the per-request size into batches of at most it, with deterministic per-chunk idempotency keys and partial failure mapping", async () => {
-    const N = BULK_EXIT_LIMIT;
-    const people = Array.from({ length: N + 2 }, (_, i) => ({ id: `emp-${i}`, name: `Employee ${i}` }));
-    hoisted.bulkMock
-      .mockResolvedValueOnce({
-        results: people.slice(0, N).map((p, idx) =>
-          idx === 1
-            ? { employee_id: p.id, ok: false, code: "exit_already_open" }
-            : { employee_id: p.id, ok: true, case_id: `case-${idx}` },
-        ),
-      })
-      .mockResolvedValueOnce({
-        results: [
-          { employee_id: `emp-${N}`, ok: true, case_id: `case-${N}` },
-          { employee_id: `emp-${N + 1}`, ok: false },
-        ],
-      });
-
-    const keys = new Map<string, string>();
-    const body = { date: "2026-11-30", reason: "ENTITY_CLOSE", note: "Entity closing" };
-    const out = await reportCloseExits(people, body, keys);
-
-    expect(hoisted.bulkMock).toHaveBeenCalledTimes(2);
-    const [call1Body, call1Key] = hoisted.bulkMock.mock.calls[0]!;
-    const [call2Body, call2Key] = hoisted.bulkMock.mock.calls[1]!;
-    expect(call1Body.items).toHaveLength(N);
-    expect(call2Body.items).toHaveLength(2);
-    expect(call1Body.effective_exit_date).toBe("2026-11-30");
-    expect(call1Body.exit_reason_code).toBe("ENTITY_CLOSE");
-    expect(call1Key).toBeTruthy();
-    expect(call2Key).toBeTruthy();
-    expect(call1Key).not.toBe(call2Key);
-
-    expect(out).toHaveLength(N + 2);
-    expect(out[0]).toEqual({ id: "emp-0", name: "Employee 0", code: undefined });
-    expect(out[1]).toEqual({ id: "emp-1", name: "Employee 1", code: "exit_already_open" });
-    expect(out[N + 1]).toEqual({ id: `emp-${N + 1}`, name: `Employee ${N + 1}`, code: "failed" });
-
-    // Retry with identical inputs reuses exact same keys
-    hoisted.bulkMock
-      .mockResolvedValueOnce({ results: people.slice(0, N).map(p => ({ employee_id: p.id, ok: true })) })
-      .mockResolvedValueOnce({ results: people.slice(N).map(p => ({ employee_id: p.id, ok: true })) });
-    await reportCloseExits(people, body, keys);
-    expect(hoisted.bulkMock.mock.calls[2]![1]).toBe(call1Key);
-    expect(hoisted.bulkMock.mock.calls[3]![1]).toBe(call2Key);
-
-    // Changing date, reason, or note generates new idempotency keys
-    hoisted.bulkMock
-      .mockResolvedValueOnce({ results: people.slice(0, N).map(p => ({ employee_id: p.id, ok: true })) })
-      .mockResolvedValueOnce({ results: people.slice(N).map(p => ({ employee_id: p.id, ok: true })) });
-    await reportCloseExits(people, { ...body, date: "2026-12-01" }, keys);
-    expect(hoisted.bulkMock.mock.calls[4]![1]).not.toBe(call1Key);
-
-    hoisted.bulkMock
-      .mockResolvedValueOnce({ results: people.slice(0, N).map(p => ({ employee_id: p.id, ok: true })) })
-      .mockResolvedValueOnce({ results: people.slice(N).map(p => ({ employee_id: p.id, ok: true })) });
-    await reportCloseExits(people, { ...body, note: "Different manager note" }, keys);
-    expect(hoisted.bulkMock.mock.calls[6]![1]).not.toBe(call1Key);
-  });
-
-  test("normalizes empty error code to failed so ok:false is never counted as succeeded", async () => {
-    hoisted.bulkMock.mockResolvedValueOnce({
-      results: [{ employee_id: "emp-1", ok: false, code: "" }],
-    });
-    const out = await reportCloseExits([{ id: "emp-1", name: "Employee 1" }], { date: "2026-11-30", reason: "CLOSE", note: "note" }, new Map());
-    expect(out).toEqual([{ id: "emp-1", name: "Employee 1", code: "failed" }]);
+describe("submitCloseExits", () => {
+  // Everyone at the entity, any number, goes to the server once: the job reports them in batches.
+  test("sends everyone at the entity as one job under the intent's key, by the filter that read them", async () => {
+    hoisted.postMock.mockResolvedValueOnce({ data: { id: "job-1", act: "exit_report", state: "queued", total: 1250 } });
+    const job = await submitCloseExits("entity-1", 1250, { date: "2026-11-30", reason: "ENTITY_CLOSE", note: "Entity closing" }, "close-intent-key-0001");
+    expect(job.id).toBe("job-1");
+    expect(hoisted.postMock).toHaveBeenCalledTimes(1);
+    const [path, init] = hoisted.postMock.mock.calls[0]!;
+    expect(path).toBe("/api/v1/hr/exit-cases/bulk");
+    expect(init.params.header).toEqual({ Prefer: "respond-async", "Idempotency-Key": "close-intent-key-0001" });
+    expect(init.body.items).toBeUndefined();
+    expect(init.body.selection).toEqual({ query: { legal_entity_id: "entity-1", status: "ACTIVE,ON_LEAVE,UNKNOWN,PRE_HIRE" }, exclude_employee_ids: [], expected_count: 1250 });
+    expect(init.body).toMatchObject({ effective_exit_date: "2026-11-30", exit_reason_code: "ENTITY_CLOSE", site_manager_note: "Entity closing" });
   });
 });

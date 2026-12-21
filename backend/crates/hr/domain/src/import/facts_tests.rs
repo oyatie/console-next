@@ -284,3 +284,8 @@ fn the_home_address_headers_map_to_the_address_only() {
         );
     }
 }
+
+/// An emergency contact cell reads as one contact the employee has not confirmed: a name,
+/// a relation in the roster's words (an unknown or missing word reads as OTHER) and a phone.
+#[path = "facts_emergency_tests.rs"]
+mod emergency;

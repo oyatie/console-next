@@ -63,14 +63,14 @@ properties:
       record has none.
     items:
       type: string
-      x-extensible-enum: [address, personal_email, register_note]
+      x-extensible-enum: [address, personal_email, register_note, emergency_contacts]
   staged_kept:
     type: array
     description: The home address or personal email the person's record already holds, which the uploader cannot read
       - kept as it is and never compared with the file (review reason staged_fact_kept).
     items:
       type: string
-      x-extensible-enum: [address, personal_email]
+      x-extensible-enum: [address, personal_email, emergency_contacts]
   facts_unread:
     type: array
     description: Roster fact targets whose cell could not be read, that the person's record contradicts (a residence

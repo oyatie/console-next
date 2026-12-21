@@ -54,12 +54,14 @@ pub(super) async fn applicable(
     if actual.is_empty()
         || actual.iter().any(|table| {
             !input.golden_cases.iter().any(|case| {
-                case.inputs.tax_row.table_version == *table && case.inputs.pay_date == date
+                case.inputs.tax_row.table_version == *table
+                    && case.inputs.pay_date == date
+                    && case.holds_for_assessment(head.period_end)
             })
         })
     {
         return Err(refuse(
-            "reviewed cases must cover this pay date and each tax table used in the run",
+            "reviewed cases must cover this pay date, the run's assessment month and each tax table used in the run",
         ));
     }
     Ok(reviewed.artifact_sha256.to_ascii_lowercase())

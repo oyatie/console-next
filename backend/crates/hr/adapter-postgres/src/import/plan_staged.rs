@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! A person on file takes a staged fact (home address, personal email, note) at the
-//! uploader's read level, so the plan neither confirms a guess nor overwrites blind. The note
-//! is served unmasked to the org-wide directory manager every import requires: compared, an
-//! equal one is not planned. An address or email is served only by the governed reveal: one
-//! the record already holds is kept and named in the review, never compared; an empty one is
-//! set from the file. A new person takes every staged fact.
+//! A person on file takes a staged fact (home address, personal email, note, emergency
+//! contact) at the uploader's read level, so the plan neither confirms a guess nor overwrites
+//! blind. The note is served unmasked to the org-wide directory manager every import requires:
+//! compared, an equal one is not planned. An address, email or emergency contact the record
+//! already holds is kept and named in the review, never compared; an empty one is set from the
+//! file. A new person takes every staged fact.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -27,8 +27,10 @@ pub(crate) async fn weigh(
     if people.is_empty() {
         return Ok(());
     }
-    let on_file: HashMap<Uuid, (bool, bool, Option<String>)> = sqlx::query_as(
-        "SELECT e.id, pf.personal_email IS NOT NULL, rf.address_id IS NOT NULL, rf.register_note \
+    let on_file: HashMap<Uuid, (bool, bool, bool, Option<String>)> = sqlx::query_as(
+        "SELECT e.id, pf.personal_email IS NOT NULL, rf.address_id IS NOT NULL, \
+                EXISTS (SELECT 1 FROM employee_emergency_contacts c WHERE c.org_id = e.org_id \
+                          AND c.employee_id = e.id AND c.voided_at IS NULL), rf.register_note \
          FROM employees e \
          LEFT JOIN employee_personal_facts pf ON pf.org_id = e.org_id AND pf.employee_id = e.id \
          LEFT JOIN employee_register_facts rf ON rf.org_id = e.org_id AND rf.employee_id = e.id \
@@ -39,13 +41,13 @@ pub(crate) async fn weigh(
     .fetch_all(tx.as_mut())
     .await?
     .into_iter()
-    .map(|(id, email, address, note)| (id, (email, address, note)))
+    .map(|(id, email, address, contact, note)| (id, (email, address, contact, note)))
     .collect();
     for row in plan.iter_mut() {
         let (Some(id), Some(values)) = (row.employee_id, staged.get(&row.source_key)) else {
             continue;
         };
-        let Some((email, address, note)) = on_file.get(&id) else {
+        let Some((email, address, contact, note)) = on_file.get(&id) else {
             continue;
         };
         let mut kept = Vec::new();
@@ -53,8 +55,10 @@ pub(crate) async fn weigh(
             let holds = match field.as_str() {
                 "address" => *address,
                 "personal_email" => *email,
+                "emergency_contacts" => *contact,
                 // The note the uploader reads: planned only when it differs.
-                _ => return note.as_ref() != values.get(field),
+                "register_note" => return note.as_ref() != values.get(field),
+                _ => false,
             };
             if holds {
                 kept.push(field.clone());

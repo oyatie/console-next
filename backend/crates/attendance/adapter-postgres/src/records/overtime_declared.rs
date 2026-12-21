@@ -106,7 +106,7 @@ where
     };
     let access = match load_access(tx).await {
         Err(Error::Forbidden) => return Ok(None),
-        access => access?,
+        access => super::once_per_target(access?),
     };
     // A batch may carry several cells for one day: the day is approved once.
     let mut days: Vec<_> = days.iter().copied().filter(|(e, _)| *e != actor).collect();

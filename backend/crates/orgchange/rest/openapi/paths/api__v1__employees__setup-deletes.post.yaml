@@ -7,17 +7,37 @@ summary: Delete many mistaken registrations at once during SETUP
 description: >-
   Before go-live only (409 phase_not_setup), and not while an import is applying or a rollback is
   queued (409 import_applying, import_rollback_queued). Org-wide employee_directory_manage.
-  employee_ids holds at most 550 ids as sent (422); a bigger selection is sent as several
-  requests. Each person is deleted as DELETE /api/v1/employees/{id} deletes one, without a version
+  Synchronously, employee_ids holds at most 550 ids as sent (422). With Prefer respond-async and an
+  Idempotency-Key the people (up to 50,000 ids, or a selection: the roster's filter resolved under the caller's
+  scope, bound to the count the caller confirmed, 409 bulk_selection_changed) become a job, answered 202 at once
+  with the job and its Location (GET /api/v1/employees/bulk-jobs/{job_id}); the same key and body answer the same
+  job, another body is 409 idempotency_key_reused. The job cancels them in batches, each one transaction, each
+  person's outcome recorded with their change; GET /api/v1/employees/bulk-jobs/{job_id}/items lists who was
+  refused and why. Each person is deleted as DELETE /api/v1/employees/{id} deletes one, without a version
   check: voided and tombstoned, personal data destroyed and the employee number freed. A former
   person inside the worker register period is deleted too: before go-live the company's own
   register is the register of record. Everyone who can be deleted is; everyone else keeps their
   record and is answered with the refusal a single delete gives (account_linked,
   employee_merged_into, not_found for an unknown, already deleted or other tenant's id). Audited as
   employee.setup_delete per person, with register_kept_basis setup_phase, and
-  employee.setup_delete.bulk with the counts.
+  employee.setup_delete.bulk with the counts (once per request, or once per job when it ends).
 security:
 - bearerAuth: []
+parameters:
+- name: Prefer
+  in: header
+  required: false
+  description: respond-async makes the cancel a job (202).
+  schema:
+    type: string
+- name: Idempotency-Key
+  in: header
+  required: false
+  description: Required with Prefer respond-async; 16..200 characters.
+  schema:
+    type: string
+    minLength: 16
+    maxLength: 200
 requestBody:
   required: true
   content:
@@ -31,12 +51,23 @@ responses:
       application/json:
         schema:
           $ref: '#/components/schemas/BulkSetupDeleteResponse'
+  '202':
+    description: Accepted as a job (Prefer respond-async); Location names it. An exact replay of the key answers the same job.
+    headers:
+      Location:
+        schema:
+          type: string
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/EmployeeBulkJob'
   '401':
     $ref: '#/components/responses/Unauthorized'
   '403':
     $ref: '#/components/responses/Forbidden'
   '409':
-    description: phase_not_setup, import_applying or import_rollback_queued; nothing was deleted.
+    description: phase_not_setup, import_applying or import_rollback_queued; as a job, bulk_selection_changed or
+      idempotency_key_reused. Nothing was deleted.
     content:
       application/json:
         schema:

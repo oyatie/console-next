@@ -133,3 +133,12 @@ test("the home-address headers map to the home address only, as the server reads
     expect(isAllowedTargetForHeader(header, "name"), header).toBe(false);
   }
 });
+
+test("an emergency contact header maps to the contact only, never to the employee's own phone", () => {
+  for (const [target, headers] of Object.entries(rules.emergencyContactAliases)) {
+    for (const header of headers) {
+      expect(isAllowedTargetForHeader(header, target), header).toBe(true);
+      expect(isAllowedTargetForHeader(header, "phone"), header).toBe(false);
+    }
+  }
+});

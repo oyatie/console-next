@@ -45,6 +45,10 @@ async fn calculate(
 ) -> Result<Response, RestError> {
     let principal = principal_from_headers(&state, &headers).await?;
     let (org, actor) = (principal.org_id, principal.user_id);
+    let calc_options = lifecycle::CalculateRunOptions {
+        use_taxable_basis: state.is_released("payroll-taxable-basis"),
+        use_contract_fallback: state.is_released("payroll-contract-fallback"),
+    };
     let pool = state.store.pool().clone();
     let detail = with_audits::<_, PayrollRunDetail, RestError>(&pool, org, move |tx| {
         Box::pin(async move {
@@ -92,7 +96,7 @@ async fn calculate(
             } else {
                 Vec::new()
             };
-            let outcome = lifecycle::calculate_run_in_tx(tx, run_id)
+            let outcome = lifecycle::calculate_run_with_options_in_tx(tx, run_id, calc_options)
                 .await
                 .map_err(RestError::from_lifecycle)?;
             refresh_holds(tx, run_id)

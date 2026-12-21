@@ -6,6 +6,8 @@ mod fixtures;
 mod grants;
 #[path = "support/http.rs"]
 mod http;
+#[path = "../../test-support/org_change_scope.rs"]
+pub mod local;
 #[path = "../../test-support/person_fixtures.rs"]
 mod people;
 use ::http::StatusCode;
@@ -248,13 +250,7 @@ async fn document_fingerprint_excludes_the_viewers_decision_refusal(pool: PgPool
 async fn proposal_names_are_tenant_scoped_and_covered_by_the_fingerprint(pool: PgPool) {
     let (org, maker, checker) = fixtures::setup(&pool).await;
     let id = fixtures::document(&pool, org, maker, "OC-2026-0001").await;
-    let unit: Uuid = sqlx::query_scalar("INSERT INTO org_units (org_id) VALUES ($1) RETURNING id")
-        .bind(org)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-    sqlx::query("INSERT INTO org_unit_revisions (org_id,org_unit_id,version,command_id,actor_id,payload_digest,attributes,receipt) VALUES($1,$2,1,gen_random_uuid(),$3,sha256('x'::bytea),'{\"name\":\"본점\",\"kind\":\"site\"}','{}')")
-        .bind(org).bind(unit).bind(maker.as_uuid()).execute(&pool).await.unwrap();
+    let (unit, _) = local::department(&pool, org, maker).await;
     let (foreign_org, foreign_user) = http::tenant(&pool, &["SUPER_ADMIN"]).await;
     sqlx::query("INSERT INTO org_units (org_id,id) VALUES ($1,$1)")
         .bind(foreign_org)
@@ -274,10 +270,24 @@ async fn proposal_names_are_tenant_scoped_and_covered_by_the_fingerprint(pool: P
         .unwrap();
     let ctx = fixtures::ctx(&pool, org, checker, &["EXECUTIVE"], None).await;
     let uri = format!("/api/v1/approvals/org_change:{id}");
+    // A move to another tenant conceals the entire document, including its IDs.
+    let (status, hidden) = ctx.call("GET", &uri, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{hidden}");
+    assert!(hidden.get("proposal").is_none());
+    assert!(hidden.get("proposal_names").is_none());
+
+    // With only the local operation present, its label must still affect the fingerprint.
+    let proposal = json!([proposal[0]]);
+    sqlx::query("UPDATE org_change_requests SET proposal=$2 WHERE id=$1")
+        .bind(id)
+        .bind(&proposal)
+        .execute(&pool)
+        .await
+        .unwrap();
     let (status, first) = ctx.call("GET", &uri, None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(first["proposal"], proposal);
-    assert_eq!(first["proposal_names"], json!({unit.to_string(): "본점"}));
+    assert_eq!(first["proposal_names"], json!({unit.to_string(): "Eng"}));
     sqlx::query("INSERT INTO org_unit_revisions (org_id,org_unit_id,version,command_id,actor_id,payload_digest,attributes,receipt) SELECT org_id,org_unit_id,2,gen_random_uuid(),actor_id,payload_digest,jsonb_set(attributes,'{name}','\"서울본점\"'),receipt FROM org_unit_revisions WHERE org_unit_id=$1")
         .bind(unit).execute(&pool).await.unwrap();
     let (_, changed) = ctx.call("GET", &uri, None).await;

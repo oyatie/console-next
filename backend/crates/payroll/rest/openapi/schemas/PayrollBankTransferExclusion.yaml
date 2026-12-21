@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+required:
+- line_id
+- employee_name
+- reason
+properties:
+  line_id:
+    $ref: '#/components/schemas/Uuid'
+  employee_id:
+    type: [string, 'null']
+    format: uuid
+  employee_name:
+    type: string
+  reason:
+    type: string
+    description: OPEN_EXCEPTION, BLOCKED_OR_UNCALCULATED, MISSING_BANK_ACCOUNT_ATTESTATION or NON_POSITIVE_NET_PAY.
+  net_pay_won:
+    type: [integer, 'null']
+    format: int64
+    description: The line's calculated net, which this file does not pay; null when the line has no calculation.

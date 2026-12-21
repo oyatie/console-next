@@ -889,6 +889,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/platform/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read submitted messages for one tenant
+         * @description Lists the latest event per request, newest first. Supply request_id for its conversation. Continue with before.
+         */
+        get: operations["listVendorRequests"];
+        put?: never;
+        /**
+         * Reply to or resolve a submitted request
+         * @description Every accepted message appends one event and a receipt. Refresh the conversation on a revision conflict.
+         */
+        post: operations["answerPlatformRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/platform/requests/waiting": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find active customers awaiting a response
+         * @description Platform support operators can page through outstanding receipts in queue order. Follow-up messages keep the original position until a response or resolution. Read a conversation separately with the selected organization and request identifiers.
+         */
+        get: operations["listWaitingPlatformRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/platform/support-references/{reference}": {
         parameters: {
             query?: never;
@@ -4619,7 +4663,7 @@ export interface paths {
         };
         /**
          * Recent applied employee imports and their stored results
-         * @description Requires org-wide employee_directory_manage. Counts are read from apply_summary, never the current roster. Results include only completed applies and are keyset-paged by applied_at and id, newest first.
+         * @description Requires employee_directory_manage. Tenant managers receive the stored summary. Scoped grants receive counts of confirmed registrations visible both at import and today. Filtered before keyset pagination by applied_at and id, newest first.
          */
         get: operations["listEmployeeImportRuns"];
         put?: never;
@@ -4639,7 +4683,7 @@ export interface paths {
         };
         /**
          * Read an employee import's stored record
-         * @description Requires org-wide employee_directory_manage. Unknown runs, other tenants' runs and non-employee runs all return import_run_not_found. Read once on open and after an import_run live frame; never poll.
+         * @description Requires employee_directory_manage. Scoped grants receive only confirmed registration counts. A run with no visible registrations is indistinguishable from an unknown or foreign run. Read once on open and after an import_run live frame.
          */
         get: operations["getEmployeeImportRun"];
         put?: never;
@@ -4784,6 +4828,86 @@ export interface paths {
          * @description HR directory managers only. Creates the stable employee identity, employment profile, ONBOARD lifecycle event, and audit record atomically. Reusing an idempotency key replays the same payload; a different payload conflicts. hire_date is required and the ONBOARD event takes effect on it; a CONTRACT employment also requires contract_end_date (422 validation otherwise). Without employee_number the server assigns one (E-000001, …). When other employees (not EXITED) in the same org unit have exactly this name, the response carries warnings [{code: same_name_in_unit, employee_ids}]; the employee is created regardless. BW-19: a person already on file (any status) with the same name (spaces ignored) and the same phone or date of birth is 409 duplicate_candidate listing them in error.refusals [{employee_id, name, org_unit, hire_date, status, employee_number, basis, remedy}] (remedy rehire for an EXITED one: POST /api/v1/employees/{id}/rehire); resend with duplicate_override naming every candidate to record the governed exception DUPLICATE_NAME_CONFIRMED and create the employee. An employee number already held is 409 employee_number_taken with error.refusals [{holder: {id, status}}]; a reused idempotency key with another payload is 409 idempotency_key_reused. A namesake hired the same day is only the warning same_name_same_hire_date. A future hire_date creates the employee as a pending hire (status PRE_HIRE) with a SCHEDULED ONBOARD the lifecycle runner applies on that day. MR-22: the legal entity · workplace assignment is written in the same transaction from hire_date: the workplace_id asked for (its legal entity follows), else the workplace the org unit sits in (its own placement or its nearest ancestor's); neither is unplaced (no assignment). Cause SETUP_BIND while the tenant is in SETUP, HIRE after. 422 workplace_required (a legal_entity_id without workplace_id), org_unit_at_other_workplace, workplace_of_other_entity, workplace_not_open; nothing is written then.
          */
         post: operations["createEmployee"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/employees/bulk-jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's bulk jobs
+         * @description The caller's own 20 newest bulk jobs, newest first, of one act when act is given, so a screen left while a job ran finds it, its progress or its receipt again.
+         */
+        get: operations["listMyEmployeeBulkJobs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/employees/bulk-jobs/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A bulk job's progress
+         * @description The job and its counts. Each batch it applies is announced by an audited employee.bulk_job.progress event on the employee_bulk_job topic. A job is readable by its submitter and by holders of employee_directory_manage tenant-wide; to anyone else it does not exist (404).
+         */
+        get: operations["getEmployeeBulkJob"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/employees/bulk-jobs/{job_id}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A bulk job's people and their outcomes
+         * @description A page of the job's people in employee id order, of one state when state is given (refused lists who was refused and why; pending lists who a stopped job left as they were). A job is readable by its submitter and by holders of employee_directory_manage tenant-wide; to anyone else it does not exist (404).
+         */
+        get: operations["listEmployeeBulkJobItems"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/employees/bulk-jobs/{job_id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop a bulk job
+         * @description A queued job is cancelled at once, nobody touched. A running one finishes the batch it is in and then stops (stopping, then stopped); the people it did not reach are left as they were and listed as pending. A job that already ended, or is stopping, is answered as it is. A job is readable by its submitter and by holders of employee_directory_manage tenant-wide; to anyone else it does not exist (404).
+         */
+        post: operations["stopEmployeeBulkJob"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5396,7 +5520,7 @@ export interface paths {
         put?: never;
         /**
          * Delete many mistaken registrations at once during SETUP
-         * @description Before go-live only (409 phase_not_setup), and not while an import is applying or a rollback is queued (409 import_applying, import_rollback_queued). Org-wide employee_directory_manage. employee_ids holds at most 550 ids as sent (422); a bigger selection is sent as several requests. Each person is deleted as DELETE /api/v1/employees/{id} deletes one, without a version check: voided and tombstoned, personal data destroyed and the employee number freed. A former person inside the worker register period is deleted too: before go-live the company's own register is the register of record. Everyone who can be deleted is; everyone else keeps their record and is answered with the refusal a single delete gives (account_linked, employee_merged_into, not_found for an unknown, already deleted or other tenant's id). Audited as employee.setup_delete per person, with register_kept_basis setup_phase, and employee.setup_delete.bulk with the counts.
+         * @description Before go-live only (409 phase_not_setup), and not while an import is applying or a rollback is queued (409 import_applying, import_rollback_queued). Org-wide employee_directory_manage. Synchronously, employee_ids holds at most 550 ids as sent (422). With Prefer respond-async and an Idempotency-Key the people (up to 50,000 ids, or a selection: the roster's filter resolved under the caller's scope, bound to the count the caller confirmed, 409 bulk_selection_changed) become a job, answered 202 at once with the job and its Location (GET /api/v1/employees/bulk-jobs/{job_id}); the same key and body answer the same job, another body is 409 idempotency_key_reused. The job cancels them in batches, each one transaction, each person's outcome recorded with their change; GET /api/v1/employees/bulk-jobs/{job_id}/items lists who was refused and why. Each person is deleted as DELETE /api/v1/employees/{id} deletes one, without a version check: voided and tombstoned, personal data destroyed and the employee number freed. A former person inside the worker register period is deleted too: before go-live the company's own register is the register of record. Everyone who can be deleted is; everyone else keeps their record and is answered with the refusal a single delete gives (account_linked, employee_merged_into, not_found for an unknown, already deleted or other tenant's id). Audited as employee.setup_delete per person, with register_kept_basis setup_phase, and employee.setup_delete.bulk with the counts (once per request, or once per job when it ends).
          */
         post: operations["bulkSetupDeleteEmployees"];
         delete?: never;
@@ -5444,7 +5568,7 @@ export interface paths {
         put?: never;
         /**
          * Start over during SETUP
-         * @description Before go-live only (409 phase_not_setup), with the doors GET /api/v1/employees/setup-start-over names. The one dialog that shows the counts is the confirmation, and the body carries the counts it showed: they must equal the counts that GET gives now, read after any setup write in flight has finished (409 setup_start_over_counts_changed, nothing queued; read them again), and the job ends failed with that code, nothing changed, if they change before it runs. Queues one job and answers 202 with it once it has ended, or after ten seconds with it still queued; follow that with the GET. The job runs in one transaction: every applied import is rolled back newest first, every sign-in account linked to a person is unlinked (it keeps its account, grants and a person of its own), every person left has their registration cancelled as DELETE /api/v1/employees/{id} does, every legal entity is voided with its workplaces and registrations, every department left is dissolved, and the import's remembered columns and values are forgotten, as is the roster the imports staged: every import row keeps its place and loses its cells, staged registration numbers and phones go, every run's dry run is cleared, and every run not applied is failed. The tenant, accounts, grants and terms stay. A refused step ends the job as failed with nothing changed. While the job is queued, setup writes and go-live are refused (409 setup_resetting). Audited once as org.setup_reset, beside the events of the rollbacks, deletes and voids it runs.
+         * @description Before go-live only (409 phase_not_setup), with the doors GET /api/v1/employees/setup-start-over names. Send all five counts shown in the confirmation dialog. Legacy clients may omit the entire body, in which case the server takes a snapshot at submission and cannot detect changes since the dialog opened. Malformed or partial bodies are rejected. The counts must equal the counts that GET gives now, read after any setup write in flight has finished (409 setup_start_over_counts_changed, nothing queued; read them again), and the job ends failed with that code, nothing changed, if they change before it runs. Queues one job and answers 202 with it once it has ended, or after ten seconds with it still queued; follow that with the GET. The job runs in one transaction: every applied import is rolled back newest first, every sign-in account linked to a person is unlinked (it keeps its account, grants and a person of its own), every person left has their registration cancelled as DELETE /api/v1/employees/{id} does, every legal entity is voided with its workplaces and registrations, every department left is dissolved, and the import's remembered columns and values are forgotten, as is the roster the imports staged: every import row keeps its place and loses its cells, staged registration numbers and phones go, every run's dry run is cleared, and every run not applied is failed. The tenant, accounts, grants and terms stay. A refused step ends the job as failed with nothing changed. While the job is queued, setup writes and go-live are refused (409 setup_resetting). Audited once as org.setup_reset, beside the events of the rollbacks, deletes and voids it runs.
          */
         post: operations["setupStartOver"];
         delete?: never;
@@ -8535,8 +8659,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Report exit cases in bulk (up to 500 items)
-         * @description Creates audited employee exit cases in a single idempotent transaction for up to 500 employees using set-based preloading, per-item scope + own-record + guard evaluation, and non-aborting per-item results.
+         * Report exit cases in bulk
+         * @description Synchronously, creates audited employee exit cases in a single idempotent transaction for up to 500 employees using set-based preloading, per-item scope + own-record + guard evaluation, and non-aborting per-item results. With Prefer respond-async the people (up to 50,000 items carrying the employee id alone, or a selection: the roster's filter resolved within the caller's reach, bound to the count the caller confirmed, 409 bulk_selection_changed) become a job, answered 202 at once with the job and its Location (GET /api/v1/employees/bulk-jobs/{job_id}); the same key and body answer the same job. 403 when the caller's grants reach nobody for reporting exits. The job reports them in batches with the same checks as one request, each person's scope read from the submitter's grants as they stand at that batch; GET /api/v1/employees/bulk-jobs/{job_id}/items lists who was refused and why. Audited as employee.exit.report per person, and employee.exit.bulk_report with the job's counts when it ends.
          */
         post: operations["bulkReportEmployeeExitCases"];
         delete?: never;
@@ -8673,7 +8797,7 @@ export interface paths {
         put?: never;
         /**
          * Submit a single employee settlement component for independent payroll approval
-         * @description Requires the verified outstanding settlement statement and receiving destination evidence. Deducts prior reconciled gross amounts, preserves reviewed deductions, checks severance against the current package figure and uses the saved payment date.
+         * @description Requires the verified outstanding settlement statement and receiving destination evidence. Deducts prior reconciled gross amounts, preserves reviewed deductions, verifies severance against the certified revision and uses the saved payment date.
          */
         post: operations["submitExitSettlementRun"];
         delete?: never;
@@ -12099,7 +12223,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** All → legal entity → workplace → department (any depth) */
+        /**
+         * All → legal entity → workplace → department (any depth)
+         * @description Department grants return the current permitted subtree with ancestor labels and scoped counts. Historical dates, knowledge cutoffs and leadership identities require broader authority.
+         */
         get: operations["getOrgStructure"];
         put?: never;
         post?: never;
@@ -12678,6 +12805,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll/runs/{id}/bank-transfer-export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export bank transfer payout batch for an approved or later run, excluding HELD and blocked lines (explicit export_purpose required, audited with SHA-256 digest)
+         * @description Returns 403 feature_not_released until payroll exports are released on this deployment.
+         */
+        get: operations["exportPayrollRunBankTransfer"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll/runs/{id}/calculate": {
         parameters: {
             query?: never;
@@ -12809,7 +12956,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Issue payslips for a PAID run into each recipient's inbox vault */
+        /** Issue payslips for a PAID run into each recipient's inbox vault; hard-gated by the registered labor attorney / tax accountant release-gate record (409 legal_gate otherwise) */
         post: operations["issuePayrollPayslips"];
         delete?: never;
         options?: never;
@@ -12841,19 +12988,55 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Read professional payroll review and the current calculation revision.
-         * @deprecated
-         * @description No step waits on a professional review any more and the console no longer calls this; it stays for vendor-side records.
-         */
+        /** Read professional payroll review and the current calculation revision. */
         get: operations["readProfessionalPayrollValidation"];
         put?: never;
-        /**
-         * Record a run-bound proposal or its independent professional evidence check.
-         * @deprecated
-         * @description No step waits on a professional review any more and the console no longer calls this; it stays for vendor-side records.
-         */
+        /** Record a run-bound proposal or its independent professional evidence check. */
         post: operations["recordProfessionalPayrollValidation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/runs/{id}/provisional-settlement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Compute the per-employee provisional-rate difference statement for a payroll run
+         * @description Returns 403 feature_not_released until retroactive pay adjustments or payroll exports are released on this deployment.
+         */
+        get: operations["getPayrollProvisionalSettlement"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/runs/{id}/retro-adjustments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List retroactive pay and provisional-settlement adjustments attached to a payroll run (audited read)
+         * @description Returns 403 feature_not_released until retroactive pay adjustments are released on this deployment.
+         */
+        get: operations["listPayrollRunRetroAdjustments"];
+        put?: never;
+        /**
+         * Record an append-only retroactive pay or provisional-settlement adjustment for a run line
+         * @description Returns 403 feature_not_released until retroactive pay adjustments are released on this deployment.
+         */
+        post: operations["createPayrollRunRetroAdjustment"];
         delete?: never;
         options?: never;
         head?: never;
@@ -12891,6 +13074,26 @@ export interface paths {
          * @description Refused with 409 nothing_calculated when no line of the run has a calculation, since there is no pay to approve.
          */
         post: operations["submitPayrollRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/runs/{id}/wage-ledger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export the statutory wage ledger (LSA Art. 48) for an approved or later run as JSON, CSV, or XLSX (explicit export_purpose required, audited with SHA-256 digest)
+         * @description Returns 403 feature_not_released until payroll exports are released on this deployment.
+         */
+        get: operations["exportPayrollRunWageLedger"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -15448,6 +15651,30 @@ export interface paths {
          * @description Two operators with distinct passkeys, controller authorization, tenant notice, and a governed hold before a single-use short-lived code. Evidence is omitted from tenant reads. Every write requires an OPERATOR_RECOVERY step-up bound to this request and command.
          */
         post: operations["cancelTenantOpsRecovery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenant/platform-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read my requests to Console support
+         * @description Lists the latest event per request, newest first. Supply request_id for its conversation. Continue with before.
+         */
+        get: operations["listMyPlatformRequests"];
+        put?: never;
+        /**
+         * Request help or a feature, reply, resolve or reopen
+         * @description Every accepted message appends one event and a receipt. Refresh the conversation on a revision conflict.
+         */
+        post: operations["sendPlatformRequest"];
         delete?: never;
         options?: never;
         head?: never;
@@ -19496,6 +19723,11 @@ export interface components {
             parent_id?: components["schemas"]["Uuid"];
             /** @description The workplace containing this department */
             workplace_id?: components["schemas"]["Uuid"];
+            /**
+             * Format: uuid
+             * @description The branch backing this workplace for attendance close and branch filters. Other nodes have no branch.
+             */
+            branch_id?: string | null;
             name: string;
             /** @description People placed in this scope's subtree on the date */
             people: number;
@@ -19637,6 +19869,8 @@ export interface components {
             status: "SCHEDULED" | "SUBMITTED_TO_BANK" | "PAID" | "FAILED";
             /** @description Required for FAILED (a blank reason is rejected with 422). */
             reason?: string;
+            /** @description Fresh passkey step-up assertion when approval.step_up.payroll_run is enabled (428 passkey_step_up_required when absent). */
+            step_up?: components["schemas"]["PasskeyStepUpAssertion"];
         };
         AuditChainAttestation: {
             /** Format: uuid */
@@ -20095,6 +20329,16 @@ export interface components {
             code?: string;
             message?: string;
         };
+        /** @description The "select all {n} people matching the filter" choice for a bulk job — every employee the list filters admit under the caller's scope, minus exclude_employee_ids, resolved by the server at submit and frozen into the job's people. */
+        BulkJobSelection: {
+            /** @description The GET /api/v1/employees filters as JSON, each written as in the query string; paging fields are ignored. */
+            query: {
+                [key: string]: unknown;
+            };
+            exclude_employee_ids?: components["schemas"]["Uuid"][];
+            /** @description The count the confirmation showed; a different resolved count is 409 bulk_selection_changed and no job is made. */
+            expected_count: number;
+        };
         BulkLifecycleBatchPage: {
             items: components["schemas"]["BulkLifecycleBatchSummary"][];
             next_cursor: string | null;
@@ -20181,12 +20425,15 @@ export interface components {
                 changes: Record<string, never>;
             }[];
         };
+        /** @description The people as items or as a selection. A selection, or more than 500 items, is sent as a job (Prefer respond-async), whose items carry the employee id alone. */
         BulkReportExitCasesRequest: {
             /** @description YYYY-MM-DD */
             effective_exit_date: string;
             site_manager_note: string;
             exit_reason_code?: string | null;
-            items: components["schemas"]["BulkExitCaseItemInput"][];
+            /** @description At most 500 in one synchronous request, 50,000 as a job. */
+            items?: components["schemas"]["BulkExitCaseItemInput"][];
+            selection?: components["schemas"]["BulkJobSelection"];
         };
         BulkReportExitCasesResponse: {
             results: components["schemas"]["BulkExitCaseItemResult"][];
@@ -20201,9 +20448,11 @@ export interface components {
             /** @description The count the confirmation showed; a different resolved count is 409 bulk_selection_changed. */
             expected_count: number;
         };
+        /** @description Exactly one of employee_ids or selection. A selection, or more than 550 ids, is sent as a job (Prefer respond-async). */
         BulkSetupDeleteRequest: {
-            /** @description The people whose registrations are deleted; a repeated id counts once. */
-            employee_ids: components["schemas"]["Uuid"][];
+            /** @description The people whose registrations are deleted; a repeated id counts once. At most 550 in one synchronous request, 50,000 as a job. */
+            employee_ids?: components["schemas"]["Uuid"][];
+            selection?: components["schemas"]["BulkJobSelection"];
         };
         BulkSetupDeleteResponse: {
             /** @description One per distinct id, in id order. */
@@ -21761,6 +22010,41 @@ export interface components {
             reason: string;
         };
         CreatePayGroup: components["schemas"]["PayGroupDefinition"];
+        CreatePayrollRetroAdjustmentRequest: {
+            employee_id: components["schemas"]["Uuid"];
+            /**
+             * @default RETRO
+             * @enum {string}
+             */
+            adjustment_kind: "RETRO" | "PROVISIONAL_SETTLEMENT";
+            source_period: string;
+            reason: string;
+            /**
+             * Format: int64
+             * @default 0
+             */
+            delta_base_won: number;
+            /**
+             * Format: int64
+             * @default 0
+             */
+            delta_overtime_won: number;
+            /**
+             * Format: int64
+             * @description Taxable earnings delta other than base and overtime. The four deltas are additive; the taxable total is base + overtime + this, and gross adds the non-taxable delta.
+             * @default 0
+             */
+            delta_other_taxable_won: number;
+            /**
+             * Format: int64
+             * @default 0
+             */
+            delta_nontaxable_won: number;
+            /** @description A provisional settlement's source run. Optional when the person has exactly one paid run for the source period. The settlement amount is derived from that run's recorded difference, less what is already settled; typed deltas, if any, must equal it. */
+            source_run_id?: components["schemas"]["Uuid"] | null;
+            /** @description Withdraws this earlier adjustment of the same run by recording its exact reversal. Name its person, kind and source period, a reason, and no amount. An adjustment is withdrawn once. */
+            withdraws_adjustment_id?: components["schemas"]["Uuid"] | null;
+        };
         CreatePayrollRun: {
             pay_group_id: components["schemas"]["Uuid"];
             kind: components["schemas"]["PayrollRunKind"];
@@ -22289,6 +22573,12 @@ export interface components {
             decision: "APPROVE" | "REJECT";
             /** @description Required for REJECT (a blank reason is rejected with 422). */
             reason?: string;
+            /** @description Optional optimistic concurrency step identifier. */
+            expected_step_id?: components["schemas"]["Uuid"];
+            /** @description Optional optimistic concurrency version token. */
+            expected_version?: string;
+            /** @description Fresh passkey step-up assertion when approval.step_up.payroll_run is enabled (428 passkey_step_up_required when absent). */
+            step_up?: components["schemas"]["PasskeyStepUpAssertion"];
         };
         DecideWorkflowTaskRequest: {
             /** @enum {string} */
@@ -22570,12 +22860,6 @@ export interface components {
             worksite?: string | null;
             job?: string | null;
             position?: string | null;
-            /** @description The grade in effect, from the classification catalog; absent when none is recorded. */
-            grade_label?: string | null;
-            /** @description The job title in effect: its catalog entry, else the free-text `position`. Absent when neither is recorded. */
-            job_title_label?: string | null;
-            /** @description The position kind in effect, from the catalog; absent when none is recorded. */
-            position_kind_label?: string | null;
             hire_date?: string | null;
             exit_date?: string | null;
             status?: string | null;
@@ -22673,6 +22957,50 @@ export interface components {
             limit: number;
             /** Format: int64 */
             offset: number;
+        };
+        /** @description A bulk act on people run as a background job. done, refused and failed count the people with an outcome; pending counts the people not reached, still to come while the job runs and left as they were once it stopped or failed. */
+        EmployeeBulkJob: {
+            id: components["schemas"]["Uuid"];
+            /** @description What the job does to each person; setup_delete cancels a registration during setup, exit_report reports an exit. */
+            act: string;
+            /** @description queued (waiting for the tenant's running job of the act), running, stopping (finishing its batch), stopped, cancelled (stopped before it started), done or failed (error says why; the people not reached were left as they were). */
+            state: string;
+            total: number;
+            done: number;
+            refused: number;
+            failed: number;
+            pending: number;
+            /** @description The code and message a failed job stopped on, such as bulk_job_authority_changed or phase_not_setup. */
+            error?: {
+                code: string;
+                message: string;
+            };
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            started_at: string | null;
+            /** Format: date-time */
+            finished_at: string | null;
+        };
+        EmployeeBulkJobItem: {
+            employee_id: components["schemas"]["Uuid"];
+            /** @description The person's current name, for a reader of the whole roster while the record stands. */
+            name?: string;
+            state: string;
+            /** @description The refusal a single act gives this person (refused), or the failure code (failed). */
+            code?: string;
+            message?: string;
+            /** Format: date-time */
+            processed_at: string | null;
+        };
+        EmployeeBulkJobItemPage: {
+            items: components["schemas"]["EmployeeBulkJobItem"][];
+            /** @description The cursor of the next page, null on the last. */
+            next_cursor: components["schemas"]["Uuid"] | null;
+        };
+        EmployeeBulkJobList: {
+            /** @description The caller's 20 newest jobs, newest first. */
+            items: components["schemas"]["EmployeeBulkJob"][];
         };
         EmployeeCareer: {
             employer_name: string;
@@ -23550,7 +23878,7 @@ export interface components {
             source_column?: string;
             /** @description Stable across dry runs of one run. */
             id: string;
-            /** @description A refusal_code, or sheet_needs_mapping, rrn_unavailable, rrn_invalid, unresolved_identity, status_unmapped, leave_type_unmapped, unit_unmapped, workplace_unmapped, employment_type_unmapped (blocking, W02), employee_number_missing (no employee number assigned), deferred_change, summary_row_skipped and phone_invalid (W12, non-blocking). number_invalid (a number column's cell that is not a number, left out) and work_period_missing (the run has no pay period, so days and hours worked are left out) are non-blocking. phone_unstored (non-blocking) names a person on file whose phone the import does not change. fact_invalid (non-blocking) names the cell of a home address, personal email or note that does not read; it is left out. staged_fact_kept (non-blocking) names a home address or personal email the person's record already holds, kept as it is. A sheet that labels its legal entity and workplace once above its header holds the whole file (no row) with file_company_missing or file_workplace_missing (the label has nothing beside it), file_company_unknown (no certified legal entity of that name is set up; resolution company_map picks the one the label means), company_unconfirmed (one answer for the file) or file_workplace_unknown (the confirmed entity has no workplace of that name); the same run continues once they are set up. unit_to_create (non-blocking) is a department the file's workplace does not have, with workplace_id. company_unconfirmed is one item per legal entity text, rows counting the people who name it. Before go-live (setup) no item with a row blocks while some row would apply; a row nobody settled is held and the rest apply (a file whose every row would be held is asked first, as after go-live), and a person whose employment type nobody mapped comes in without one (data_health_flags employment_type_unmapped). leave_start_missing and leave_type_missing (setup, non-blocking) flag a leave of absence the file gave no start or type for, recorded from the day of the dry run, as other, until filled in. */
+            /** @description A refusal_code, or sheet_needs_mapping, rrn_unavailable, rrn_invalid, unresolved_identity, status_unmapped, leave_type_unmapped, unit_unmapped, workplace_unmapped, employment_type_unmapped (blocking, W02), employee_number_missing (no employee number assigned), deferred_change, summary_row_skipped and phone_invalid (W12, non-blocking). number_invalid (a number column's cell that is not a number, left out) and work_period_missing (the run has no pay period, so days and hours worked are left out) are non-blocking. phone_unstored (non-blocking) names a person on file whose phone the import does not change. fact_invalid (non-blocking) names the cell of a home address, personal email or note that does not read; it is left out. staged_fact_kept (non-blocking) names a home address, personal email or emergency contact the person's record already holds, kept as it is. A sheet that labels its legal entity and workplace once above its header holds the whole file (no row) with file_company_missing or file_workplace_missing (the label has nothing beside it), file_company_unknown (no certified legal entity of that name is set up; resolution company_map picks the one the label means), company_unconfirmed (one answer for the file) or file_workplace_unknown (the confirmed entity has no workplace of that name); the same run continues once they are set up. unit_to_create (non-blocking) is a department the file's workplace does not have, with workplace_id. company_unconfirmed is one item per legal entity text, rows counting the people who name it. Before go-live (setup) no item with a row blocks while some row would apply; a row nobody settled is held and the rest apply (a file whose every row would be held is asked first, as after go-live), and a person whose employment type nobody mapped comes in without one (data_health_flags employment_type_unmapped). leave_start_missing and leave_type_missing (setup, non-blocking) flag a leave of absence the file gave no start or type for, recorded from the day of the dry run, as other, until filled in. */
             reason: string;
             blocking: boolean;
             sheet: string;
@@ -23662,6 +23990,8 @@ export interface components {
             step_up?: components["schemas"]["MobilePasskeyStepUpEnvelope"];
         };
         EmployeeImportRun: {
+            /** @description A restricted receipt counts only confirmed new registrations authorized at import and today. File name is blank, actors and notes are withheld, and no rollback actions are offered. */
+            scope_limited?: boolean;
             id: components["schemas"]["Uuid"];
             source_filename: string;
             /** @enum {string} */
@@ -23679,7 +24009,7 @@ export interface components {
                 id: components["schemas"]["Uuid"];
                 name: string | null;
             } | null;
-            /** @description The unmodified apply_summary stored on the run. Optional additions from later apply versions are preserved. */
+            /** @description The stored result for tenant managers. On a restricted receipt only confirmed visible inserts contribute to input_rows and inserted. Other outcomes are excluded. */
             apply_summary: ({
                 input_rows: number;
                 inserted: number;
@@ -29577,6 +29907,47 @@ export interface components {
             /** @enum {string} */
             channel: "ATTESTATION_ONLY" | "FILE_GENERIC";
         };
+        PayrollBankTransferBatch: {
+            run_id: components["schemas"]["Uuid"];
+            attribution_month?: string | null;
+            pay_date?: string | null;
+            run_status: string;
+            currency: string;
+            batch_reference: string;
+            /** Format: int64 */
+            transfer_count: number;
+            /** Format: int64 */
+            total_transfer_won: number;
+            /** Format: int64 */
+            excluded_count: number;
+            items: components["schemas"]["PayrollBankTransferItem"][];
+            excluded: components["schemas"]["PayrollBankTransferExclusion"][];
+        };
+        PayrollBankTransferExclusion: {
+            line_id: components["schemas"]["Uuid"];
+            /** Format: uuid */
+            employee_id?: string | null;
+            employee_name: string;
+            /** @description OPEN_EXCEPTION, BLOCKED_OR_UNCALCULATED, MISSING_BANK_ACCOUNT_ATTESTATION or NON_POSITIVE_NET_PAY. */
+            reason: string;
+            /**
+             * Format: int64
+             * @description The line's calculated net, which this file does not pay; null when the line has no calculation.
+             */
+            net_pay_won?: number | null;
+        };
+        PayrollBankTransferItem: {
+            line_id: components["schemas"]["Uuid"];
+            /** Format: uuid */
+            employee_id?: string | null;
+            employee_number?: string | null;
+            employee_name: string;
+            department?: string | null;
+            bank_account_registered: boolean;
+            /** Format: int64 */
+            net_pay_won: number;
+            payment_memo: string;
+        };
         PayrollCalculationDeduction: {
             code: string;
             label_ko: string;
@@ -29605,6 +29976,25 @@ export interface components {
             reason: string | null;
             created_at: components["schemas"]["Timestamp"];
             updated_at: components["schemas"]["Timestamp"];
+        };
+        PayrollEmployeeProvisionalSettlement: {
+            employee_id?: string | null;
+            employee_display_name: string;
+            source_period: string;
+            /** Format: int64 */
+            provisional_won: number;
+            /** Format: int64 */
+            confirmed_won: number;
+            /** Format: int64 */
+            delta_won: number;
+            /** Format: int64 */
+            net_delta_won: number;
+            lines: components["schemas"]["PayrollProvisionalLineDifference"][];
+            /**
+             * Format: int64
+             * @description What settlements recorded against this run already settled of net_delta_won. Always sent; optional for older servers.
+             */
+            settled_net_won?: number;
         };
         PayrollEmployerContributions: {
             requires_placement_review?: boolean;
@@ -29802,6 +30192,11 @@ export interface components {
             /** Format: int64 */
             meal_allowance_won?: number | null;
             /** Format: int64 */
+            retro_adjustment_won?: number | null;
+            wage_source_kind?: string | null;
+            provisional?: boolean;
+            provisional_rate_codes?: string[];
+            /** Format: int64 */
             taxable_won?: number | null;
             /** Format: int64 */
             gross_won?: number | null;
@@ -29823,6 +30218,10 @@ export interface components {
         PayrollPayslipDeliveryItem: {
             line_id: components["schemas"]["Uuid"];
             employee_id: components["schemas"]["Uuid"];
+            /** @description The person's name as the run's register line records it. */
+            employee_display_name: string;
+            /** @description The person's employee number, when the roster has one. */
+            employee_number: string | null;
             inbox_doc_id: components["schemas"]["Uuid"];
             issued_at: components["schemas"]["Timestamp"];
             /**
@@ -29838,6 +30237,7 @@ export interface components {
             /** Format: int64 */
             acknowledged: number;
             items: components["schemas"]["PayrollPayslipDeliveryItem"][];
+            unlinked_employees?: components["schemas"]["PayrollUnlinkedPayslipRecipient"][];
             /** Format: int64 */
             total: number;
             /** Format: int64 */
@@ -30012,6 +30412,11 @@ export interface components {
                 professionally_validated: boolean;
                 /** Format: date */
                 pay_date: string;
+                /**
+                 * Format: date
+                 * @description The month end whose premiums the case rates, as the run's period end. Without it the case is rated on the pay date and must give the same total on the run's period end.
+                 */
+                assessment_date?: string | null;
                 monthly_gross_pay_won: number;
                 pension_standard_monthly_income_won?: number | null;
                 expected_total_employee_deductions_won: number;
@@ -30080,6 +30485,45 @@ export interface components {
             proposal_id: string;
             reason: string;
         };
+        PayrollProvisionalLineDifference: {
+            code: string;
+            label_ko: string;
+            /** Format: int64 */
+            provisional_won: number;
+            /** Format: int64 */
+            confirmed_won: number;
+            /** Format: int64 */
+            delta_won: number;
+        };
+        PayrollProvisionalSettlementReport: {
+            run_id: components["schemas"]["Uuid"];
+            source_period: string;
+            /** @description True when no line of this run would carry a provisional mark. */
+            rates_confirmed: boolean;
+            /** @description Deduction codes the run's lines carry as provisional, premiums read on the period end and employment insurance on the pay date. */
+            pending_provisional_rate_codes: string[];
+            /** Format: int64 */
+            total_provisional_won: number;
+            /** Format: int64 */
+            total_confirmed_won: number;
+            /** Format: int64 */
+            total_delta_won: number;
+            /** Format: int64 */
+            total_net_delta_won: number;
+            items: components["schemas"]["PayrollEmployeeProvisionalSettlement"][];
+            /** @description Employees left out of the statement and the totals, because their calculation did not record its insurance inputs or could not be recomputed. Recalculate the run to include them. */
+            unavailable: {
+                /** Format: uuid */
+                employee_id: string | null;
+                employee_display_name: string;
+                reason: string;
+            }[];
+            /**
+             * Format: int64
+             * @description What settlements recorded against this run already settled. Always sent; optional for older servers.
+             */
+            total_settled_net_won?: number;
+        };
         PayrollRate: components["schemas"]["PayrollStatutoryCitation"] & {
             /** @description Per-code Korean item label from the copy catalog; the literal 미분류 (unclassified) for codes without declared display meaning. */
             name: string;
@@ -30098,6 +30542,44 @@ export interface components {
             adopted: boolean;
             items: components["schemas"]["PayrollRate"][];
         };
+        PayrollRetroAdjustment: {
+            id: components["schemas"]["Uuid"];
+            run_id: components["schemas"]["Uuid"];
+            employee_id: components["schemas"]["Uuid"];
+            /** @description Known kinds; a client must tolerate kinds it does not know. */
+            adjustment_kind: string;
+            employee_display_name: string;
+            employee_number?: string | null;
+            source_period: string;
+            reason: string;
+            /** Format: int64 */
+            delta_base_won: number;
+            /** Format: int64 */
+            delta_overtime_won: number;
+            /**
+             * Format: int64
+             * @description Taxable earnings delta other than base and overtime.
+             */
+            delta_other_taxable_won: number;
+            /** Format: int64 */
+            delta_nontaxable_won: number;
+            /** Format: int64 */
+            total_gross_delta_won: number;
+            /** @description The run whose provisional difference a settlement settles. */
+            source_run_id?: components["schemas"]["Uuid"] | null;
+            /** @description The adjustment this row withdraws by its exact reversal. */
+            withdraws_adjustment_id?: components["schemas"]["Uuid"] | null;
+            /** @description A later row of this run withdrew this adjustment. Always sent; optional for older servers. */
+            withdrawn?: boolean;
+            created_by: components["schemas"]["Uuid"];
+            created_at: components["schemas"]["Timestamp"];
+        };
+        PayrollRetroAdjustmentList: {
+            run_id: components["schemas"]["Uuid"];
+            items: components["schemas"]["PayrollRetroAdjustment"][];
+            /** Format: int64 */
+            total: number;
+        };
         PayrollRunCalcSummary: {
             /** Format: int32 */
             version: number;
@@ -30106,7 +30588,7 @@ export interface components {
             calculated_lines: number;
             /** Format: int64 */
             blocked_lines: number;
-            /** @description Whether an approved professional validation record covers this calculation. Informational; no payroll action waits on it. */
+            /** @description Always false until the labor attorney / tax accountant release gate flips the stored rows. */
             payable: boolean;
             kernel_rate_table: string;
             /**
@@ -30126,6 +30608,8 @@ export interface components {
             total_net_won: number | null;
         };
         PayrollRunDetail: {
+            /** @description True when the caller sees only authorized lines and their subtotals. Whole-run actions are unavailable. */
+            scope_limited?: boolean;
             run: components["schemas"]["PayrollRunSummary"];
             legal_basis: Record<string, never>;
             source_summary: Record<string, never>;
@@ -30147,6 +30631,10 @@ export interface components {
             disbursement: components["schemas"]["PayrollDisbursement"] | null;
             /** @description Unpaginated delivery summary; null until at least one payslip has been issued. */
             payslip_delivery: components["schemas"]["PayrollPayslipDeliverySummary"] | null;
+            /** @description The run's status admits recording or withdrawing retroactive and settlement adjustments. Always sent; optional for older servers. */
+            can_record_retro?: boolean;
+            /** @description The run's status admits the wage ledger and bank transfer exports. Always sent; optional for older servers. */
+            can_export?: boolean;
         };
         /** @enum {string} */
         PayrollRunKind: "REGULAR" | "OFF_CYCLE" | "CORRECTION" | "EXIT_SETTLEMENT";
@@ -30277,6 +30765,98 @@ export interface components {
             /** Format: date */
             retrieved_on: string;
         };
+        PayrollUnlinkedPayslipRecipient: {
+            line_id: components["schemas"]["Uuid"];
+            /** Format: uuid */
+            employee_id?: string | null;
+            employee_display_name: string;
+        };
+        PayrollWageLedgerReport: {
+            run_id: components["schemas"]["Uuid"];
+            attribution_month?: string | null;
+            period_start: string;
+            period_end: string;
+            pay_date?: string | null;
+            run_status: string;
+            statutory_basis: string;
+            /** Format: int64 */
+            employee_count: number;
+            /** Format: int64 */
+            total_gross_won: number;
+            /** Format: int64 */
+            total_deductions_won: number;
+            /** Format: int64 */
+            total_net_won: number;
+            rows: components["schemas"]["PayrollWageLedgerRow"][];
+        };
+        PayrollWageLedgerRow: {
+            line_id: components["schemas"]["Uuid"];
+            /** Format: uuid */
+            employee_id?: string | null;
+            employee_number?: string | null;
+            employee_name: string;
+            birth_date_or_masked_id?: string | null;
+            hire_date?: string | null;
+            department?: string | null;
+            position?: string | null;
+            /** Format: int64 */
+            work_days_hundredths?: number | null;
+            /** Format: int64 */
+            regular_minutes?: number | null;
+            /** Format: int64 */
+            overtime_minutes?: number | null;
+            /** Format: int64 */
+            night_minutes?: number | null;
+            /** Format: int64 */
+            holiday_minutes?: number | null;
+            /** Format: int64 */
+            base_pay_won?: number | null;
+            /** Format: int64 */
+            overtime_pay_won?: number | null;
+            /** Format: int64 */
+            meal_allowance_won?: number | null;
+            /** Format: int64 */
+            retro_adjustment_won?: number | null;
+            /** Format: int64 */
+            other_allowance_won?: number | null;
+            /** Format: int64 */
+            taxable_won?: number | null;
+            /** Format: int64 */
+            gross_won?: number | null;
+            /** Format: int64 */
+            national_pension_won: number;
+            /** Format: int64 */
+            health_insurance_won: number;
+            /** Format: int64 */
+            long_term_care_won: number;
+            /** Format: int64 */
+            employment_insurance_won: number;
+            /** Format: int64 */
+            income_tax_won: number;
+            /** Format: int64 */
+            local_income_tax_won: number;
+            /**
+             * Format: int64
+             * @description The provisional-rate settlement line. Positive recovers from the employee, negative refunds.
+             */
+            provisional_settlement_won: number;
+            /**
+             * Format: int64
+             * @description Deductions without their own column, including any part of the stored total its lines do not itemize, so the item columns always sum to total_deductions_won.
+             */
+            other_deductions_won: number;
+            /** Format: int64 */
+            total_deductions_won?: number | null;
+            /** Format: int64 */
+            net_won?: number | null;
+            calculation_status: string;
+            calculation_basis: string;
+            wage_source_kind?: string | null;
+            tax_table_version?: string | null;
+            /** @description True when the stored calculation used a statutory rate still pending promulgation. */
+            provisional: boolean;
+            provisional_rate_codes: string[];
+        };
         PayrollWageSourceInput: {
             /** Format: uuid */
             employee_id: string;
@@ -30314,6 +30894,8 @@ export interface components {
                     monthly_income_tax_won: number;
                     /** Format: int64 */
                     local_income_tax_won: number;
+                    /** Format: int64 */
+                    certified_taxable_won?: number | null;
                 };
             } & (unknown | unknown);
             reconciliation?: {
@@ -30425,6 +31007,11 @@ export interface components {
                 /** Format: int64 */
                 residence_missing: number;
             };
+            /**
+             * Format: int64
+             * @description People with an emergency contact a roster import recorded that the employee has not confirmed. Only for a caller who manages the records; absent otherwise, and its drilldown category lists nobody.
+             */
+            emergency_contacts_pending?: number;
             drilldown_items: {
                 employee_id: components["schemas"]["Uuid"];
                 employee_number?: string;
@@ -30955,6 +31542,46 @@ export interface components {
         };
         /** @enum {string} */
         PlatformOrgStatus: "ACTIVE" | "SUSPENDED" | "ARCHIVED";
+        PlatformRequestEvent: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            request_id: string;
+            revision: number;
+            /** @enum {string} */
+            category: "SUPPORT" | "FEATURE";
+            /** @enum {string} */
+            action: "OPEN" | "REPLY" | "RESOLVE" | "REOPEN";
+            message: string;
+            vendor: boolean;
+            /** Format: date-time */
+            created_at: string;
+        };
+        /** @description An original message is visible only to its requester and authorized vendor staff. To open, choose a fresh UUID for both id and request_id and set expected_revision to zero. For a follow-up, send a fresh id with the previous request_id, category and current revision. Repeat an identical message with the same id on an uncertain result. This never grants support access. */
+        PlatformRequestMessage: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            request_id: string;
+            expected_revision: number;
+            /** @enum {string} */
+            category: "SUPPORT" | "FEATURE";
+            /** @enum {string} */
+            action: "OPEN" | "REPLY" | "RESOLVE" | "REOPEN";
+            message: string;
+        };
+        PlatformRequestPage: {
+            items: components["schemas"]["PlatformRequestEvent"][];
+            /** Format: uuid */
+            before: string | null;
+        };
+        PlatformRequestReceipt: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            request_id: string;
+            revision: number;
+        };
         PlatformTenantHealth: {
             id: components["schemas"]["Uuid"];
             slug: string;
@@ -32464,14 +33091,14 @@ export interface components {
             row: number;
             message: string;
         };
-        /** @description Number of regular workers (Enforcement Decree of the Labor Standards Act §7-2). Derived, never typed; HOLD while the derivation lacks its inputs, so no value is shown, only the live roster count. */
+        /** @description Number of regular workers (Enforcement Decree of the Labor Standards Act §7-2). Derived, never typed; HOLD until a labor attorney releases the method (BW-35), so no value is shown, only the live roster count. */
         RegularWorkers: {
             /** @enum {string} */
             status: "HOLD";
             value?: number | null;
             /** @enum {string} */
             basis: "LSA_DECREE_7_2";
-            missing: ("statutory_rule_rows" | "operating_day_calendar")[];
+            missing: ("labor_attorney_review" | "statutory_rule_rows" | "operating_day_calendar")[];
             /** Format: int64 */
             live_headcount: number;
         };
@@ -32887,6 +33514,8 @@ export interface components {
              * @description RFC 3339; must be in the future.
              */
             scheduled_at: string;
+            /** @description Fresh passkey step-up assertion when approval.step_up.payroll_run is enabled (428 passkey_step_up_required when absent). */
+            step_up?: components["schemas"]["PasskeyStepUpAssertion"];
         };
         ScheduleRunItem: {
             run_id: components["schemas"]["Uuid"];
@@ -32954,6 +33583,8 @@ export interface components {
             /** @enum {string} */
             relation: "SPOUSE" | "PARENT" | "CHILD" | "SIBLING" | "RELATIVE" | "OTHER";
             phone_masked: string;
+            /** @description Recorded by a roster import and not yet confirmed by the employee; the employee's own save confirms it. */
+            pending?: boolean;
         };
         SelfFieldRevealed: {
             employee_id: components["schemas"]["Uuid"];
@@ -37729,6 +38360,194 @@ export interface operations {
             409: components["responses"]["Conflict"];
             /** @description Invalid evidence or reason; ops_recovery_evidence_identifier refuses resident registration numbers. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listVendorRequests: {
+        parameters: {
+            query: {
+                org_id: string;
+                request_id?: string;
+                before?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Visible events */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformRequestPage"];
+                };
+            };
+            /** @description Invalid query or body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Account cannot perform this action */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Storage unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    answerPlatformRequest: {
+        parameters: {
+            query: {
+                org_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlatformRequestMessage"];
+            };
+        };
+        responses: {
+            /** @description Stable submission receipt */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformRequestReceipt"];
+                };
+            };
+            /** @description Invalid query or body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Account cannot perform this action */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Stale revision, conflicting id or invalid transition */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid message */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Storage unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listWaitingPlatformRequests: {
+        parameters: {
+            query?: {
+                /** @description Continue from the position returned on the previous page. */
+                after?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Waiting receipts, without messages or requester identities. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            /** Format: uuid */
+                            org_id: string;
+                            /** Format: uuid */
+                            request_id: string;
+                            /** Format: date-time */
+                            waiting_since: string;
+                        }[];
+                        after: string | null;
+                    };
+                };
+            };
+            /** @description Invalid cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Account cannot list support requests */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Storage unavailable */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -44824,7 +45643,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The import's file, actor, time and immutable apply result. */
+            /** @description The stored receipt or a scope-limited registration count. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -45276,6 +46095,107 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationError"];
+        };
+    };
+    listMyEmployeeBulkJobs: {
+        parameters: {
+            query?: {
+                act?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The jobs. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployeeBulkJobList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
+    getEmployeeBulkJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The job. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployeeBulkJob"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listEmployeeBulkJobItems: {
+        parameters: {
+            query?: {
+                state?: "pending" | "done" | "refused" | "failed";
+                cursor?: components["schemas"]["Uuid"];
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                job_id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployeeBulkJobItemPage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
+    stopEmployeeBulkJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The job after the stop. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployeeBulkJob"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
         };
     };
     findEmployeeByNumber: {
@@ -46526,7 +47446,12 @@ export interface operations {
     bulkSetupDeleteEmployees: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description respond-async makes the cancel a job (202). */
+                Prefer?: string;
+                /** @description Required with Prefer respond-async; 16..200 characters. */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -46545,9 +47470,19 @@ export interface operations {
                     "application/json": components["schemas"]["BulkSetupDeleteResponse"];
                 };
             };
+            /** @description Accepted as a job (Prefer respond-async); Location names it. An exact replay of the key answers the same job. */
+            202: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployeeBulkJob"];
+                };
+            };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
-            /** @description phase_not_setup, import_applying or import_rollback_queued; nothing was deleted. */
+            /** @description phase_not_setup, import_applying or import_rollback_queued; as a job, bulk_selection_changed or idempotency_key_reused. Nothing was deleted. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -46671,7 +47606,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": components["schemas"]["SetupStartOverCounts"];
             };
@@ -53731,6 +54666,8 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
+                /** @description respond-async makes the report a job (202). */
+                Prefer?: string;
                 /** @description 16..200 characters. An exact replay returns 200 with the original body; the same key with a different body is 409 conflict. */
                 "Idempotency-Key": string;
             };
@@ -53750,6 +54687,16 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BulkReportExitCasesResponse"];
+                };
+            };
+            /** @description Accepted as a job (Prefer respond-async); Location names it. An exact replay of the key answers the same job. */
+            202: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployeeBulkJob"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -54126,7 +55073,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Filter drilldown items to employees missing the specified category. */
-                category?: "birth" | "job" | "hire" | "contractEnd" | "sex" | "address" | "career" | "rrn_missing" | "unplaced" | "department_missing" | "bank_account_missing" | "identity_review" | "failed_action" | "register_incomplete" | "nationality_missing" | "residence_missing";
+                category?: "birth" | "job" | "hire" | "contractEnd" | "sex" | "address" | "career" | "rrn_missing" | "unplaced" | "department_missing" | "bank_account_missing" | "identity_review" | "failed_action" | "register_incomplete" | "nationality_missing" | "residence_missing" | "emergency_contact_pending";
                 /** @description Maximum number of drilldown items returned (1..=50). */
                 limit?: number;
             };
@@ -63249,6 +64196,9 @@ export interface operations {
                 offset?: number;
                 pay_group_id?: string;
                 legal_entity_id?: string;
+                workplace_id?: string;
+                attribution_month?: string;
+                sensitive_only?: boolean;
             };
             header?: never;
             path?: never;
@@ -63267,6 +64217,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationError"];
         };
     };
     createPayrollRun: {
@@ -63385,7 +64336,12 @@ export interface operations {
                 limit?: number;
                 offset?: number;
                 missing_bank_only?: boolean;
+                attention_only?: boolean;
                 q?: string;
+                /** @description Only lines of employees paid under this legal entity. */
+                legal_entity_id?: components["schemas"]["Uuid"];
+                /** @description Only lines of employees at this workplace. */
+                workplace_id?: components["schemas"]["Uuid"];
             };
             header?: never;
             path: {
@@ -63407,6 +64363,37 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    exportPayrollRunBankTransfer: {
+        parameters: {
+            query: {
+                format?: "json" | "csv";
+                export_purpose: string;
+            };
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bank transfer payout batch (JSON or CSV). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollBankTransferBatch"];
+                    "text/csv": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
         };
     };
     calculatePayrollRun: {
@@ -63521,6 +64508,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationError"];
+            428: components["responses"]["PreconditionRequired"];
         };
     };
     attestPayrollDisbursement: {
@@ -63552,6 +64540,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationError"];
+            428: components["responses"]["PreconditionRequired"];
         };
     };
     listPayrollRunExceptions: {
@@ -63623,7 +64612,14 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Fresh passkey step-up assertion when approval.step_up.payroll_run is enabled (428 passkey_step_up_required when absent). */
+                    step_up?: components["schemas"]["PasskeyStepUpAssertion"];
+                };
+            };
+        };
         responses: {
             /** @description The delivery summary after issuance; the run moves to ISSUED. */
             200: {
@@ -63639,6 +64635,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationError"];
+            428: components["responses"]["PreconditionRequired"];
         };
     };
     getPayrollPayslipDelivery: {
@@ -63739,6 +64736,87 @@ export interface operations {
             };
         };
     };
+    getPayrollProvisionalSettlement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Per-employee difference statement comparing provisional deductions against confirmed statutory rates. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollProvisionalSettlementReport"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listPayrollRunRetroAdjustments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Retroactive and provisional-settlement adjustments for the run. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollRetroAdjustmentList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createPayrollRunRetroAdjustment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePayrollRetroAdjustmentRequest"];
+            };
+        };
+        responses: {
+            /** @description Retroactive or provisional-settlement adjustment recorded. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollRetroAdjustment"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
     schedulePayrollDisbursement: {
         parameters: {
             query?: never;
@@ -63768,6 +64846,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationError"];
+            428: components["responses"]["PreconditionRequired"];
         };
     };
     submitPayrollRun: {
@@ -63794,6 +64873,38 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    exportPayrollRunWageLedger: {
+        parameters: {
+            query: {
+                format?: "json" | "csv" | "xlsx";
+                export_purpose: string;
+            };
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Wage ledger report (JSON, CSV, or XLSX). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollWageLedgerReport"];
+                    "text/csv": string;
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
         };
     };
     listPayrollOvertimeReceipts: {
@@ -67789,7 +68900,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Source event inactive or idempotency conflict */
+            /** @description Source event inactive */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -69193,6 +70304,7 @@ export interface operations {
                         ops_has_passkey: boolean;
                         ops_enrolled: boolean;
                         second_operator_available: boolean;
+                        /** @description Tenant operators and tenant-wide account managers see the tenant count. Other readers see only their own active account. */
                         active_accounts: number;
                         hold_hours: number;
                         code_ttl_minutes: number;
@@ -69251,6 +70363,130 @@ export interface operations {
             409: components["responses"]["Conflict"];
             /** @description Invalid evidence or reason; ops_recovery_evidence_identifier refuses resident registration numbers. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listMyPlatformRequests: {
+        parameters: {
+            query?: {
+                request_id?: string;
+                before?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Visible events */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformRequestPage"];
+                };
+            };
+            /** @description Invalid query or body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Account cannot perform this action */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Storage unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    sendPlatformRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlatformRequestMessage"];
+            };
+        };
+        responses: {
+            /** @description Stable submission receipt */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformRequestReceipt"];
+                };
+            };
+            /** @description Invalid query or body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Account cannot perform this action */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Stale revision, conflicting id or invalid transition */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid message */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Storage unavailable */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -68,7 +68,7 @@ fn fact_text(field: &str, stored: Option<&str>) -> Option<String> {
     let stored = stored?;
     match field {
         "address" => crate::import::fact_catalogs::canonical_address(stored),
-        "qualifications" => serde_json::from_str::<Value>(stored)
+        "qualifications" | "emergency_contacts" => serde_json::from_str::<Value>(stored)
             .ok()
             .map(|v| v.to_string()),
         _ => Some(stored.to_owned()),

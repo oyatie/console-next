@@ -99,7 +99,7 @@ async fn a_change_set_commit_reads_no_more_per_line_beside_hundreds_of_colleague
 /// The measurement behind the per-request line cap: a full set's commit time per line. Run with
 /// `--run-ignored only`; it prints and asserts nothing about time.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-#[ignore = "owner=hr; reason=prints the per-person request timing behind the bulk request caps and asserts nothing; kind=generator"]
+#[ignore = "owner=hr; reason=isolated commit timing measurement; expires=2027-01-19"]
 async fn zz_change_set_commit_time_per_line(pool: PgPool) {
     let lines = 500;
     let (rows, _, took) = committing(&pool, 600, lines).await;
@@ -113,7 +113,7 @@ async fn zz_change_set_commit_time_per_line(pool: PgPool) {
 /// The same measurement for the bulk lifecycle request that records a renewal or an appointment
 /// for many people at once: 500 people in one request beside 100 colleagues.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-#[ignore = "owner=hr; reason=prints the per-person request timing behind the bulk request caps and asserts nothing; kind=generator"]
+#[ignore = "owner=hr; reason=isolated lifecycle timing measurement; expires=2027-01-20"]
 async fn zz_bulk_lifecycle_time_per_person(pool: PgPool) {
     let f = fixture(pool.clone()).await;
     crate::lifecycle_grant::grant(
@@ -144,7 +144,7 @@ async fn zz_bulk_lifecycle_time_per_person(pool: PgPool) {
 
 /// The same measurement for reporting many people's exits at once: 500 in one request.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-#[ignore = "owner=hr; reason=prints the per-person request timing behind the bulk request caps and asserts nothing; kind=generator"]
+#[ignore = "owner=hr; reason=isolated exit timing measurement; expires=2027-01-21"]
 async fn zz_bulk_exit_report_time_per_person(pool: PgPool) {
     let f = fixture(pool.clone()).await;
     let ids = hires(&f, 600).await;

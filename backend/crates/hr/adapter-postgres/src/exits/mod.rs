@@ -6,6 +6,7 @@ mod assignment_end;
 pub mod audit;
 pub mod bulk_report;
 mod bulk_report_eval;
+pub(crate) mod bulk_report_job;
 mod bulk_report_preload;
 mod close;
 pub mod confirm;
@@ -26,6 +27,7 @@ pub mod settlement;
 pub mod settlement_store;
 pub mod store;
 pub mod types;
+pub mod weekly_hours;
 
 pub mod guards;
 pub mod hooks;

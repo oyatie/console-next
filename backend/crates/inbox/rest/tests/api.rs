@@ -430,25 +430,9 @@ fn legal_notice_to(recipient: UserId) -> EmitInboxDocCommand {
     }
 }
 
-fn payslip_to(recipient: UserId) -> EmitInboxDocCommand {
-    EmitInboxDocCommand {
-        actor: None,
-        recipient,
-        doc: NewInboxDoc::new(
-            InboxDocKind::Payslip,
-            "6월 급여명세",
-            None,
-            None,
-            Some("payroll_run"),
-            Some("PR-2026-06"),
-            json!({ "net": 3_120_000, "base": 2_800_000 }),
-        )
-        .unwrap(),
-        dedup_key: None,
-        trace: TraceContext::generate(),
-        occurred_at: OffsetDateTime::now_utc(),
-    }
-}
+#[path = "api/payslip.rs"]
+mod payslip;
+use payslip::payslip_to;
 
 struct JsonResponse {
     status: StatusCode,

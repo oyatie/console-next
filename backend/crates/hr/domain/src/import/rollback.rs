@@ -97,7 +97,7 @@ pub struct InverseField {
 impl Serialize for InverseField {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let reveal = crate::profile::mask::RevealField::from_column(&self.field);
-        let note = self.field == "register_note";
+        let note = matches!(self.field.as_str(), "register_note" | "emergency_contacts");
         let shown = |value: &Option<String>| match (value, reveal) {
             (Some(value), Some(reveal)) => Some(reveal.masked(value)),
             (Some(_), None) if note => Some(super::facts::STAGED_MASK.to_owned()),

@@ -52,6 +52,7 @@ mod reconcile_unplaced;
 mod restricted_remap;
 mod rollback;
 mod rollback_burst;
+mod roster_emergency;
 mod roster_facts;
 mod roster_identity;
 mod roster_label_block;

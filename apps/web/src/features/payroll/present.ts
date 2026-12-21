@@ -8,6 +8,10 @@ import {
   type PayrollLineSummary,
   type PayrollRunDetail,
 } from "./domain/run-register";
+export function fmtWon(won: number): string {
+  return t("payroll.employee.won", { amount: fmtNumber(won) });
+}
+
 const dayText = (day: number | "LAST_DAY" | "FIRST") => day === "LAST_DAY" ? t("payroll.rule.lastDay") : t("payroll.rule.day", { day: day === "FIRST" ? 1 : day });
 export const payDateRule = (rule: PayGroup["pay_date_rule"]) => t("payroll.rule.payDate", { month: t(`payroll.rule.payMonth.${rule.month_offset}`), day: dayText(rule.day), business: t(`payroll.rule.${rule.non_business_day}`) });
 export const periodRule = (rule: PayGroup["base_period"]) => t("payroll.rule.period", { month: t(`payroll.rule.periodMonth.${rule.month_offset}`), day: dayText(rule.start_day) });
@@ -71,7 +75,7 @@ export function draftBlockers(data: PayslipDraft): string[] {
   return [...new Set([...codes, ...(minimum ? [minimum] : [])])];
 }
 
-const blockerLabels = { MINIMUM_WAGE_BELOW_FLOOR: "payroll.employee.minimumBelow", MINIMUM_WAGE_NOT_COMPARABLE: "payroll.employee.minimumIncomparable", ATTENDANCE_INCOMPLETE: "payroll.employee.attendanceIncomplete", WITHHOLDING_NOT_COMPUTED: "payroll.employee.withholdingMissing", CONTRACT_WAGE_NOT_IN_FORCE: "payroll.employee.noContract", HOURLY_WAGE_NOT_SUPPORTED_IN_THIS_SLICE: "payroll.employee.hourlyUnsupported" } as const;
+const blockerLabels = { MINIMUM_WAGE_BELOW_FLOOR: "payroll.employee.minimumBelow", MINIMUM_WAGE_NOT_COMPARABLE: "payroll.employee.minimumIncomparable", ATTENDANCE_INCOMPLETE: "payroll.employee.attendanceIncomplete", WITHHOLDING_NOT_COMPUTED: "payroll.employee.withholdingMissing", CONTRACT_WAGE_NOT_IN_FORCE: "payroll.employee.noContract", HOURLY_WAGE_NOT_SUPPORTED_IN_THIS_SLICE: "payroll.employee.hourlyUnsupported", PROVISIONAL_SETTLEMENT_EXCEEDS_DEDUCTIONS: "payroll.employee.settlementExceedsDeductions" } as const;
 export function blockerText(code: string) {
   const key = code.split(":")[0]!;
   return Object.hasOwn(blockerLabels, key) ? t(blockerLabels[key as keyof typeof blockerLabels]) : t("payroll.employee.blocker", { code });
@@ -114,6 +118,7 @@ export function buildRunStatusSegments({
   selectedStatusName,
   attentionCount,
   hasBankIssues,
+  wholeRun = false,
 }: {
   runHeadcount: number;
   rangeFrom: number;
@@ -124,6 +129,8 @@ export function buildRunStatusSegments({
   selectedStatusName: string;
   attentionCount: number;
   hasBankIssues: boolean;
+  /** The register is narrowed while the headcount is the whole run's. */
+  wholeRun?: boolean;
 }) {
   const selectedNetWon =
     checkedLines.length > 1
@@ -133,7 +140,7 @@ export function buildRunStatusSegments({
       : (selectedStatusLine?.net_won ?? null);
 
   return [
-    { id: "target", tone: "strong" as const, content: t("payroll.run.statusTarget", { count: runHeadcount }) },
+    { id: "target", tone: "strong" as const, content: t(wholeRun ? "payroll.run.statusTargetWholeRun" : "payroll.run.statusTarget", { count: runHeadcount }) },
     ...(rangeTo > 0 ? [{ id: "shown", content: t("payroll.run.statusShown", { from: rangeFrom, to: rangeTo }) }] : []),
     ...(selectedStatusLine && selectedStatusCount > 0
       ? [
@@ -160,6 +167,12 @@ export function buildRunStatusSegments({
   ];
 }
 
+/** What issuing payslips did: the count issued, and how many still wait for an account to receive theirs. */
+export function issuedReceipt(summary: Pick<components["schemas"]["PayrollPayslipDeliverySummary"], "issued" | "unlinked_employees">) {
+  const waiting = summary.unlinked_employees?.length ?? 0;
+  return waiting ? t("payrollRun.issuePayslips.doneWaiting", { issued: summary.issued, waiting }) : t("payrollRun.issuePayslips.done");
+}
+
 export function payrollLifecycleError(code: string) {
   const key = payrollErrorMessageKey(code);
   return key && isMessageId(key) ? t(key) : undefined;
@@ -171,7 +184,7 @@ function premiumLabel(p: EmployerPremium | null) {
   if (!p) return t("payrollRun.employer.missing");
   if (p.method === "EXEMPT") return t("payrollRun.employer.exempt");
   if (p.amount_won === null) return t("payrollRun.employer.awaitAgency", { ppm: fmtNumber(p.rate_ppm ?? 0) });
-  const amount = t("payroll.employee.won", { amount: fmtNumber(p.amount_won) });
+  const amount = fmtWon(p.amount_won);
   if (p.method === "AGENCY_AMOUNT") return t("payrollRun.employer.assessed", { amount });
   const result = t("payrollRun.employer.computed", { amount, ppm: fmtNumber(p.rate_ppm!), base: fmtNumber(p.assessment_base_won!) });
   if (p.industry_code) return t("payrollRun.employer.industry", { result, code: p.industry_code, commute: fmtNumber(p.commuting_rate_ppm ?? 0) });

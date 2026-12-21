@@ -16,6 +16,9 @@ required:
   - rollback
   - allowed
 properties:
+  scope_limited:
+    type: boolean
+    description: A restricted receipt counts only confirmed new registrations authorized at import and today. File name is blank, actors and notes are withheld, and no rollback actions are offered.
   id:
     $ref: '#/components/schemas/Uuid'
   source_filename:
@@ -48,7 +51,7 @@ properties:
   apply_summary:
     type: object
     nullable: true
-    description: The unmodified apply_summary stored on the run. Optional additions from later apply versions are preserved.
+    description: The stored result for tenant managers. On a restricted receipt only confirmed visible inserts contribute to input_rows and inserted. Other outcomes are excluded.
     required: [input_rows, inserted, updated, skipped, companies]
     additionalProperties: true
     properties:

@@ -81,6 +81,13 @@
     "/api/platform/orgs/{id}/ops-recovery/{rid}/issue": [
       "post"
     ],
+    "/api/platform/requests": [
+      "get",
+      "post"
+    ],
+    "/api/platform/requests/waiting": [
+      "get"
+    ],
     "/api/platform/support-references/{reference}": [
       "get"
     ],
@@ -491,6 +498,10 @@
     "/api/v1/tenant/ops-recovery/{rid}/cancel": [
       "post"
     ],
+    "/api/v1/tenant/platform-requests": [
+      "get",
+      "post"
+    ],
     "/api/v1/users": [
       "get",
       "post"
@@ -676,6 +687,10 @@
     "PlatformOrgAdminOtpReissueResponse",
     "PlatformOrgOnboardingResponse",
     "PlatformOrgStatus",
+    "PlatformRequestEvent",
+    "PlatformRequestMessage",
+    "PlatformRequestPage",
+    "PlatformRequestReceipt",
     "PlatformTenantHealth",
     "PlatformTenantRole",
     "PolicyAssignmentPreviewResponse",

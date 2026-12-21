@@ -19,7 +19,7 @@ use crate::{HrError, HrService};
 const DEFAULT_DRILLDOWN_LIMIT: i64 = 20;
 const MAX_DRILLDOWN_LIMIT: i64 = 50;
 
-const ALLOWED_CATEGORIES: [&str; 16] = [
+const ALLOWED_CATEGORIES: [&str; 17] = [
     "birth",
     "job",
     "hire",
@@ -36,6 +36,7 @@ const ALLOWED_CATEGORIES: [&str; 16] = [
     "register_incomplete",
     "nationality_missing",
     "residence_missing",
+    "emergency_contact_pending",
 ];
 
 fn push_scoped_cte(q: &mut QueryBuilder<Postgres>, filters: &EmployeeListFilters) {
@@ -62,7 +63,10 @@ fn push_scoped_cte(q: &mut QueryBuilder<Postgres>, filters: &EmployeeListFilters
                     WHERE epf.org_id = e.org_id AND epf.employee_id = e.id) AS nationality, \
                   (SELECT epf.residence_status FROM employee_personal_facts epf \
                     WHERE epf.org_id = e.org_id AND epf.employee_id = e.id) AS residence_status, \
-                  (fe.id IS NOT NULL) AS has_failed",
+                  (fe.id IS NOT NULL) AS has_failed, \
+                  EXISTS (SELECT 1 FROM employee_emergency_contacts c WHERE c.org_id = e.org_id \
+                    AND c.employee_id = e.id AND c.voided_at IS NULL AND c.source = 'IMPORT' \
+                    AND NOT c.contact_notified) AS contact_pending",
     ));
     push_facets_from(q, filters);
     // A foreign registration with no nationality; a foreign nationality with no residence status.
@@ -147,7 +151,8 @@ impl HrService {
                         count(*) FILTER (WHERE identity_gap)::BIGINT AS identity_review, \
                         count(*) FILTER (WHERE has_failed)::BIGINT AS failed_actions, \
                         count(*) FILTER (WHERE nationality_gap)::BIGINT AS nationality_missing, \
-                        count(*) FILTER (WHERE residence_gap)::BIGINT AS residence_missing \
+                        count(*) FILTER (WHERE residence_gap)::BIGINT AS residence_missing, \
+                        count(*) FILTER (WHERE contact_pending)::BIGINT AS contacts_pending \
                       FROM gaps WHERE live_status IN ('ACTIVE', 'ON_LEAVE', 'PRE_HIRE')",
                 );
                 let row = agg.build().fetch_one(tx.as_mut()).await?;
@@ -169,7 +174,8 @@ impl HrService {
                                 CASE WHEN identity_gap THEN 'identity_review' END, \
                                 CASE WHEN has_failed THEN 'failed_action' END, \
                                 CASE WHEN nationality_gap AND {manages_sql} THEN 'nationality_missing' END, \
-                                CASE WHEN residence_gap AND {manages_sql} THEN 'residence_missing' END \
+                                CASE WHEN residence_gap AND {manages_sql} THEN 'residence_missing' END, \
+                                CASE WHEN contact_pending AND {manages_sql} THEN 'emergency_contact_pending' END \
                               ], NULL) AS missing_categories \
                        FROM gaps WHERE live_status IN ('ACTIVE', 'ON_LEAVE', 'PRE_HIRE') \
                      ) \
@@ -288,6 +294,9 @@ impl HrService {
                                 residence_missing: row.try_get("residence_missing")?,
                             })
                         })
+                        .transpose()?,
+                    emergency_contacts_pending: manages
+                        .then(|| row.try_get("contacts_pending"))
                         .transpose()?,
                     drilldown_items,
                     latest_import,

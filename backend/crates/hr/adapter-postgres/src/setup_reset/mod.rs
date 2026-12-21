@@ -15,8 +15,8 @@
 //! as it goes. A job a restart interrupted is resumed by the worker tick.
 
 use console_entity_adapter_postgres::setup_removal::{RemovedPlace, Structure, structure_in_tx};
-use console_platform_authz::Principal;
 use console_platform_authz::cedar_pbac::actions::import_rollback::RollbackFacts;
+use console_platform_authz::{Feature, Principal};
 use console_platform_db::{with_audits, with_org_conn};
 use http::StatusCode;
 use serde::{Deserialize, Serialize};
@@ -186,6 +186,24 @@ fn may_start_over(principal: &Principal) -> Result<(), HrError> {
     )
 }
 
+/// Re-read tenant-wide authority for the whole reset, including import rollback,
+/// which needs employee directory management. A queued principal is not a live grant.
+async fn require_live_access(
+    tx: &mut Transaction<'_, Postgres>,
+    principal: &Principal,
+) -> Result<(), HrError> {
+    crate::lifecycle::action_refusals::require_tenant_permissions(
+        tx,
+        principal,
+        &[
+            Feature::EmployeeDirectoryManage,
+            Feature::OrgUnitManage,
+            Feature::LegalEntityManage,
+        ],
+    )
+    .await
+}
+
 pub(super) async fn counts_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     org: Uuid,
@@ -250,6 +268,7 @@ impl HrService {
     pub async fn setup_reset_view(&self, principal: &Principal) -> Result<SetupResetView, HrError> {
         may_start_over(principal)?;
         let org = *principal.org_id.as_uuid();
+        let principal = principal.clone();
         with_org_conn::<_, _, HrError>(&self.pool, principal.org_id, move |tx| {
             Box::pin(async move {
                 let phase: Option<String> =
@@ -260,6 +279,7 @@ impl HrService {
                 if phase.as_deref() != Some("SETUP") {
                     return Err(not_setup());
                 }
+                require_live_access(tx, &principal).await?;
                 Ok(SetupResetView {
                     counts: counts_in_tx(tx, org).await?,
                     job: latest(tx, org).await?,
@@ -315,6 +335,7 @@ impl HrService {
                 if phase.as_deref() != Some("SETUP") {
                     return Err(not_setup());
                 }
+                require_live_access(tx, &principal).await?;
                 if let Some(code) = crate::setup_removal::people::busy(tx, org_uuid).await? {
                     return Err(refused(
                         StatusCode::CONFLICT,

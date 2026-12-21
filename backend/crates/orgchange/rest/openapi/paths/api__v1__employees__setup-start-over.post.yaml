@@ -5,8 +5,10 @@ operationId: setupStartOver
 summary: Start over during SETUP
 description: >-
   Before go-live only (409 phase_not_setup), with the doors GET /api/v1/employees/setup-start-over
-  names. The one dialog that shows the counts is the confirmation, and the body carries the counts
-  it showed: they must equal the counts that GET gives now, read after any setup write in flight
+  names. Send all five counts shown in the confirmation dialog. Legacy clients may omit the
+  entire body, in which case the server takes a snapshot at submission and cannot detect
+  changes since the dialog opened. Malformed or partial bodies are rejected. The counts
+  must equal the counts that GET gives now, read after any setup write in flight
   has finished (409 setup_start_over_counts_changed, nothing queued; read them again), and the job
   ends failed with that code, nothing changed, if they change before it runs. Queues one
   job and answers 202 with it once it has ended, or after ten seconds with it still queued; follow
@@ -24,7 +26,7 @@ description: >-
 security:
 - bearerAuth: []
 requestBody:
-  required: true
+  required: false
   content:
     application/json:
       schema:

@@ -200,4 +200,48 @@ describe("payslip domain", () => {
       { kind: "gross_fallback", amountWon: 3_000_000 },
     ]);
   });
+
+  test("a retro item is itemized, and earnings the server did not itemize show as gross alone, never a line the browser made", () => {
+    const parsed = parsePayslipPayload({
+      gross_won: 3_700_000, total_deductions_won: 0, net_won: 3_700_000, deductions: [],
+      base_pay_won: 3_000_000, overtime_pay_won: 0, meal_allowance_won: 200_000, retro_adjustment_won: 500_000,
+    });
+    expect(buildEarningLines(parsed!)).toEqual([
+      { kind: "base", amountWon: 3_000_000 },
+      { kind: "meal", amountWon: 200_000 },
+      { kind: "retro", amountWon: 500_000 },
+    ]);
+
+    // An imported gross the items do not explain, above or below them: gross alone, not an invented 기타 수당.
+    for (const grossWon of [3_500_000, 2_800_000]) {
+      const partial = parsePayslipPayload({ gross_won: grossWon, total_deductions_won: 0, net_won: grossWon, deductions: [], base_pay_won: 3_000_000 });
+      expect(buildEarningLines(partial!)).toEqual([{ kind: "gross_fallback", amountWon: grossWon }]);
+    }
+
+    const reduced = parsePayslipPayload({
+      gross_won: 2_900_000, total_deductions_won: 0, net_won: 2_900_000, deductions: [],
+      base_pay_won: 3_000_000, retro_adjustment_won: -100_000,
+    });
+    expect(buildEarningLines(reduced!)).toEqual([
+      { kind: "base", amountWon: 3_000_000 },
+      { kind: "retro", amountWon: -100_000 },
+    ]);
+  });
+
+  test("a provisional settlement keeps its sign so a refund still counts toward total deductions", () => {
+    const refund = parsePayslipPayload({
+      gross_won: 3_000_000, total_deductions_won: 197_050, net_won: 2_802_950,
+      deductions: [
+        { code: "NATIONAL_PENSION", label_ko: "NATIONAL_PENSION", amount_won: 200_000 },
+        { code: "PROVISIONAL_SETTLEMENT", label_ko: "PROVISIONAL_SETTLEMENT", amount_won: -2_950 },
+        { code: "INCOME_TAX", amount_won: -10 },
+      ],
+    });
+    expect(refund!.deductions).toEqual([
+      { code: "NATIONAL_PENSION", labelKo: "NATIONAL_PENSION", amountWon: 200_000, provisional: false },
+      { code: "PROVISIONAL_SETTLEMENT", labelKo: "PROVISIONAL_SETTLEMENT", amountWon: -2_950, provisional: false },
+    ]);
+    expect(refund!.deductions.reduce((sum, item) => sum + item.amountWon, 0)).toBe(refund!.totalDeductionsWon);
+    expect(isKnownDeductionCode("PROVISIONAL_SETTLEMENT")).toBe(true);
+  });
 });

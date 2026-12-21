@@ -62,6 +62,7 @@ export const enCommon = {
   "common.page.prev": "Previous page",
   "common.page.next": "Next page",
   "common.failed.code.stale_revision": "Someone else changed this first, so it wasn’t saved. Close and reopen to apply your change on top of theirs.",
+  "common.failed.code.provisional_rates_unconfirmed": "This month uses statutory rates that are not yet promulgated. It can be filed once the rates are confirmed.",
   "common.failed.code.own_record_forbidden": "You can’t record HR changes on your own record (platform rule: no role can change your own HR record). Another holder in scope, or the ops account, records it.",
   "common.failed.code.employee_number_taken": "Another person holds this employee number, or it is someone’s former number. Use another one, or leave it empty to get the next number automatically.",
   "common.failed.code.job_title_label_invalid": "The title name is empty or too long. Edit the name and try again.",

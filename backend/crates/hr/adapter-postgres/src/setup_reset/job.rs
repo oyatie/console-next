@@ -61,15 +61,15 @@ impl HrService {
                 // The job outlasts the serving role's statement and transaction caps, as an apply does.
                 crate::import::apply_drive_helpers::lift_serving_cap(tx).await?;
                 crate::import::identities::lock_recording(tx, org_uuid).await?;
-                let stored: Option<(Value, Value)> = sqlx::query_as(
-                    "SELECT principal, counts FROM setup_resets \
+                let stored: Option<(Value, Value, Uuid)> = sqlx::query_as(
+                    "SELECT principal, counts, requested_by FROM setup_resets \
                       WHERE org_id = $1 AND id = $2 AND state = 'queued'",
                 )
                 .bind(org_uuid)
                 .bind(id)
                 .fetch_optional(tx.as_mut())
                 .await?;
-                let Some((principal, counts)) = stored else {
+                let Some((principal, counts, requested_by)) = stored else {
                     return Ok(((), Vec::new()));
                 };
                 let principal: Principal = serde_json::from_value(principal)
@@ -77,6 +77,11 @@ impl HrService {
                 if !crate::corrections::in_setup(tx, org_uuid).await? {
                     return Err(not_setup());
                 }
+                if principal.org_id != org || *principal.user_id.as_uuid() != requested_by {
+                    return Err(HrError::internal("start-over requester mismatch"));
+                }
+                super::may_start_over(&principal)?;
+                super::require_live_access(tx, &principal).await?;
                 let port = org_units
                     .ok_or_else(|| HrError::internal("start over has no org-tree writer"))?;
                 let mut events = Vec::new();

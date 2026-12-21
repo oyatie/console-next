@@ -3,7 +3,7 @@ tags:
   - employees
 operationId: listEmployeeImportRuns
 summary: Recent applied employee imports and their stored results
-description: Requires org-wide employee_directory_manage. Counts are read from apply_summary, never the current roster. Results include only completed applies and are keyset-paged by applied_at and id, newest first.
+description: Requires employee_directory_manage. Tenant managers receive the stored summary. Scoped grants receive counts of confirmed registrations visible both at import and today. Filtered before keyset pagination by applied_at and id, newest first.
 security:
   - bearerAuth: []
 parameters:

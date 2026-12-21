@@ -8,3 +8,12 @@ properties:
   reason:
     type: string
     description: Required for REJECT (a blank reason is rejected with 422).
+  expected_step_id:
+    $ref: '#/components/schemas/Uuid'
+    description: Optional optimistic concurrency step identifier.
+  expected_version:
+    type: string
+    description: Optional optimistic concurrency version token.
+  step_up:
+    $ref: '#/components/schemas/PasskeyStepUpAssertion'
+    description: Fresh passkey step-up assertion when approval.step_up.payroll_run is enabled (428 passkey_step_up_required when absent).

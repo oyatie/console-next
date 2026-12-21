@@ -1,4 +1,8 @@
 {
   "ko": "조직 변경",
-  "en": "Organization change"
+  "en": "Organization change",
+  "payroll": {
+    "ko": "급여 결재",
+    "en": "Payroll"
+  }
 }

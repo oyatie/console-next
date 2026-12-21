@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+required:
+- run_id
+- source_period
+- rates_confirmed
+- pending_provisional_rate_codes
+- total_provisional_won
+- total_confirmed_won
+- total_delta_won
+- total_net_delta_won
+- items
+- unavailable
+properties:
+  run_id:
+    $ref: '#/components/schemas/Uuid'
+  source_period:
+    type: string
+  rates_confirmed:
+    type: boolean
+    description: True when no line of this run would carry a provisional mark.
+  pending_provisional_rate_codes:
+    description: Deduction codes the run's lines carry as provisional, premiums read on the period end and employment insurance on the pay date.
+    type: array
+    items:
+      type: string
+  total_provisional_won:
+    type: integer
+    format: int64
+  total_confirmed_won:
+    type: integer
+    format: int64
+  total_delta_won:
+    type: integer
+    format: int64
+  total_net_delta_won:
+    type: integer
+    format: int64
+  items:
+    type: array
+    items:
+      $ref: '#/components/schemas/PayrollEmployeeProvisionalSettlement'
+  unavailable:
+    description: Employees left out of the statement and the totals, because their calculation did not record its insurance inputs or could not be recomputed. Recalculate the run to include them.
+    type: array
+    items:
+      type: object
+      required:
+      - employee_id
+      - employee_display_name
+      - reason
+      properties:
+        employee_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        employee_display_name:
+          type: string
+        reason:
+          type: string
+          x-extensible-enum: [CALCULATION_INPUTS_NOT_RECORDED, RECOMPUTE_FAILED]
+  total_settled_net_won:
+    type: integer
+    format: int64
+    description: What settlements recorded against this run already settled. Always sent; optional for older servers.

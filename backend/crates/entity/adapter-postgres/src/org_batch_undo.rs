@@ -164,7 +164,7 @@ impl PgEntityStore {
                         undone_by,
                         units: steps.iter().map(Step::unit).collect(),
                         actor_id: r.try_get("actor_id")?,
-                        actor_name: r.try_get("actor_name")?,
+                        actor_name: if granted.is_none() { r.try_get("actor_name")? } else { None },
                         actions: Some(r.try_get("actions")?),
                         unit_names: Some(r.try_get("unit_names")?),
                         change_mode: r.try_get("change_mode")?,

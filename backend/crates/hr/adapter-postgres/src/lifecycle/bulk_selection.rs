@@ -14,6 +14,7 @@ use uuid::Uuid;
 
 use super::requests::MAX_BULK_EMPLOYEES;
 use crate::HrError;
+use crate::authz::HrReach;
 use crate::directory::read_filters::{EmployeeListFilters, EmployeeListQuery, counted_employees};
 
 /// The most employees one selection by query may name.
@@ -112,7 +113,27 @@ pub async fn resolve_selection(
     selection: &BulkSelection,
     scope: &BranchScope,
 ) -> Result<Vec<Uuid>, HrError> {
-    let filters = EmployeeListFilters::from_query(&selection.query, scope)?;
+    resolve_selection_in(tx, selection, HrReach::from(scope), None).await
+}
+
+/// [`resolve_selection`] within `reach`, the caller's reach for the act's key. With `seen_by`, only the people that
+/// reader's roster shows (its live visibility), so the count is the one the roster showed them.
+pub async fn resolve_selection_in(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    selection: &BulkSelection,
+    reach: HrReach,
+    seen_by: Option<&console_platform_authz::Principal>,
+) -> Result<Vec<Uuid>, HrError> {
+    let mut filters = EmployeeListFilters::from_query_for_reach(&selection.query, reach)?;
+    if let Some(reader) = seen_by {
+        filters
+            .load_visibility(
+                tx,
+                reader,
+                console_platform_authz::Feature::EmployeeDirectoryRead,
+            )
+            .await?;
+    }
     let mut query = counted_employees("SELECT e.id", &filters);
     if !selection.exclude_employee_ids.is_empty() {
         query.push(" AND NOT (e.id = ANY(");

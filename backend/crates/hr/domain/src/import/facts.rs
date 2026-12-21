@@ -33,7 +33,12 @@ pub const FACT_TARGETS: [&str; 8] = [
 /// email and the note. Their headers are restricted to their own field, their cells never
 /// reach the stored row, and the plan names them without their values (`staged_facts`),
 /// weighed at the uploader's read level; the settle takes the values from the stage.
-pub const STAGED_FACTS: [&str; 3] = ["address", "personal_email", "register_note"];
+pub const STAGED_FACTS: [&str; 4] = [
+    "address",
+    "personal_email",
+    "register_note",
+    "emergency_contacts",
+];
 
 /// How the note shows in a rollback preview (the reveal masks the address and the
 /// email): one constant, whatever the value.
@@ -164,8 +169,32 @@ pub fn read_staged(target: &str, raw: &str) -> Option<String> {
         "register_note" => crate::register::normalize_register_note(text)
             .ok()
             .flatten(),
+        "emergency_contacts" => emergency_contact(text),
         _ => None,
     }
+}
+
+/// One emergency contact typed as name/relation/phone (or name/phone), as the record keeps
+/// one the employee has not confirmed. An unknown or missing relation word reads as OTHER.
+fn emergency_contact(text: &str) -> Option<String> {
+    const RELATIONS: [&str; 6] = ["SPOUSE", "PARENT", "CHILD", "SIBLING", "RELATIVE", "OTHER"];
+    let parts: Vec<&str> = text.split('/').map(str::trim).collect();
+    let (name, relation, phone) = match parts.as_slice() {
+        [name, phone] => (*name, "", *phone),
+        [name, relation, phone] => (*name, *relation, *phone),
+        _ => return None,
+    };
+    let phone = super::roster_cells::import_phone(phone)?;
+    let relation = (RELATIONS
+        .iter()
+        .find(|code| code.eq_ignore_ascii_case(relation)))
+    .map(|code| (*code).to_owned())
+    .or_else(|| coded("emergency_contact_relation", relation))
+    .unwrap_or_else(|| "OTHER".into());
+    (1..=50).contains(&name.chars().count()).then(|| {
+        serde_json::json!([{"name": name, "relation": relation, "phone": phone, "contact_notified": false}])
+            .to_string()
+    })
 }
 
 /// A home address typed on one line, read as the record form reads one (an unverified

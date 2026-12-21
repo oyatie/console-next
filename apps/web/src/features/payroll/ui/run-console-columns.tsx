@@ -3,6 +3,7 @@ import { t } from "@console/i18n";
 import { fmtNumber } from "@console/i18n/format";
 import { AlertTriangle, Check as CheckIcon } from "lucide-react";
 import { Check } from "../../../ui/button/button";
+import { Chip } from "../../../ui/chip";
 import { RegisterBankStatus, RegisterNowrap, RegisterPhoneOnly } from "../../../ui/patterns/register-totals-parts";
 import { GroupedTable, type Column } from "../../../ui/table-grouped";
 import {
@@ -49,7 +50,16 @@ export function RunRegisterTable({
         />
       ),
     },
-    { header: t("payroll.run.col.name"), card: "fact", cell: line => <RegisterNowrap>{line.employee_display_name}</RegisterNowrap> },
+    {
+      header: t("payroll.run.col.name"),
+      card: "fact",
+      cell: line => (
+        <RegisterNowrap>
+          {line.employee_display_name}
+          {line.provisional && <> <Chip tone="warn">{t("payroll.run.provisionalBadge")}</Chip></>}
+        </RegisterNowrap>
+      ),
+    },
     { header: t("payroll.run.col.empNo"), type: "code", card: "omit", cell: line => line.employee_number || "—" },
     {
       header: t("payroll.run.col.unit"),

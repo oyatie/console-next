@@ -45,11 +45,16 @@ impl PgEntityStore {
                     {
                         continue;
                     }
-                    out.push(if row.try_get("registration")? {
+                    let mut receipt = if row.try_get("registration")? {
                         registration_view(tx, id).await?
                     } else {
                         view(tx, id).await?
-                    });
+                    };
+                    if granted.is_some() {
+                        receipt.actor_name = None;
+                        receipt.actor_id = None;
+                    }
+                    out.push(receipt);
                 }
                 Ok(out)
             })

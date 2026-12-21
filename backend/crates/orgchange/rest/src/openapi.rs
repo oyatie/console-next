@@ -575,6 +575,38 @@ const PATHS: &[PathItem] = &[
         ],
     },
     PathItem {
+        path: "/api/v1/employees/bulk-jobs",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!("../openapi/paths/api__v1__employees__bulk-jobs.get.yaml"),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/employees/bulk-jobs/{job_id}",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!("../openapi/paths/api__v1__employees__bulk-jobs__job_id.get.yaml"),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/employees/bulk-jobs/{job_id}/items",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!(
+                "../openapi/paths/api__v1__employees__bulk-jobs__job_id__items.get.yaml"
+            ),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/employees/bulk-jobs/{job_id}/stop",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../openapi/paths/api__v1__employees__bulk-jobs__job_id__stop.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/employees/setup-deletes",
         operations: &[Operation {
             method: "post",
@@ -1470,6 +1502,26 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "BulkReportExitCasesResponse",
         body: include_str!("../openapi/schemas/BulkReportExitCasesResponse.yaml"),
+    },
+    NamedYaml {
+        name: "BulkJobSelection",
+        body: include_str!("../openapi/schemas/BulkJobSelection.yaml"),
+    },
+    NamedYaml {
+        name: "EmployeeBulkJob",
+        body: include_str!("../openapi/schemas/EmployeeBulkJob.yaml"),
+    },
+    NamedYaml {
+        name: "EmployeeBulkJobItem",
+        body: include_str!("../openapi/schemas/EmployeeBulkJobItem.yaml"),
+    },
+    NamedYaml {
+        name: "EmployeeBulkJobItemPage",
+        body: include_str!("../openapi/schemas/EmployeeBulkJobItemPage.yaml"),
+    },
+    NamedYaml {
+        name: "EmployeeBulkJobList",
+        body: include_str!("../openapi/schemas/EmployeeBulkJobList.yaml"),
     },
     NamedYaml {
         name: "BulkSelection",

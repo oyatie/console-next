@@ -1,28 +1,19 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { employerPremiumRows } from "../present";
+import { blockerText, employerPremiumRows } from "../present";
 import { OvertimeReceiptDownload } from "./run-overtime-receipts";
 import { Link } from "@tanstack/react-router";
-import { t } from "@console/i18n";
+import { isMessageId, t } from "@console/i18n";
 import { fmtDate, fmtNumber } from "@console/i18n/format";
 import { ExternalLink } from "lucide-react";
 import { buttonClass } from "../../../ui/button/button-class";
+import { Chip } from "../../../ui/chip";
 import { KeyValue } from "../../../ui/key-value/key-value";
 import { Ledger, type LedgerRow, type LedgerTotalRow } from "../../../ui/ledger/ledger";
 import { PaneHead } from "../../../ui/pane-grid/pane-grid";
+import { RegisterNetBox, RegisterNowrap, RegisterPreviewCols } from "../../../ui/patterns/register-totals-parts";
 import {
-  RegisterNetBox,
-  RegisterNowrap,
-  RegisterPreviewCols,
-} from "../../../ui/patterns/register-totals-parts";
-import {
-  DEDUCTION_CODES,
-  deductionAmount,
-  deductionRateBasis,
-  hasBankBlocker,
-  type DeductionCode,
-  type PayrollLineSummary,
-  type PayrollRates,
-  type PayrollRunDetail,
+  DEDUCTION_CODES, blockerCode, deductionAmount, deductionRateBasis, hasBankBlocker,
+  type DeductionCode, type PayrollLineSummary, type PayrollRates, type PayrollRunDetail,
 } from "../domain/run-register";
 
 const DEDUCTION_LABEL_KEY = {
@@ -46,7 +37,15 @@ export function RunPayslipPreview({
   const monthNum = Number(detail.run.attribution_month?.slice(5, 7) ?? 0);
   const monthText = monthNum > 0 ? t("attendanceHolidays.monthN", { n: monthNum }) : detail.run.attribution_month;
   const effectiveOn = detail.run.pay_date || detail.run.period_end;
-  const hasBreakdown = line.base_pay_won != null || line.overtime_pay_won != null || line.meal_allowance_won != null;
+  const extraLine = line as PayrollLineSummary & { retro_adjustment_won?: number | null; wage_source_kind?: string | null; provisional?: boolean };
+  const retroWon = extraLine.retro_adjustment_won;
+  const isProvisional = Boolean(extraLine.provisional);
+  // Why the line has no amounts, when the calculation stored a reason.
+  const lineBlockers = line.blockers.map(entry => blockerCode(entry)).filter(Boolean);
+  const notComputed = lineBlockers.length ? lineBlockers.map(blockerText).join(" · ") : t("payroll.employee.notComputed");
+  const wageSourceKey = extraLine.wage_source_kind ? `payroll.run.wageSource.${extraLine.wage_source_kind}` : "";
+  const wageSourceDetail = wageSourceKey && isMessageId(wageSourceKey) ? t(wageSourceKey) : undefined;
+  const hasBreakdown = line.base_pay_won != null || line.overtime_pay_won != null || line.meal_allowance_won != null || (retroWon != null && retroWon !== 0);
   const earningsRows: LedgerRow[] = hasBreakdown
     ? [
         ...(line.base_pay_won != null
@@ -54,6 +53,7 @@ export function RunPayslipPreview({
               {
                 key: "base-pay",
                 label: t("payroll.run.col.basePay"),
+                detail: wageSourceDetail,
                 amount: fmtNumber(line.base_pay_won),
                 numericValue: line.base_pay_won,
               },
@@ -81,6 +81,16 @@ export function RunPayslipPreview({
                 detail: t("payroll.run.taxExempt"),
                 amount: fmtNumber(line.meal_allowance_won),
                 numericValue: line.meal_allowance_won,
+              },
+            ]
+          : []),
+        ...(retroWon != null && retroWon !== 0
+          ? [
+              {
+                key: "retro-adjustment",
+                label: t("payroll.run.retroAdjustment"),
+                amount: fmtNumber(retroWon),
+                numericValue: retroWon,
               },
             ]
           : []),
@@ -199,10 +209,11 @@ export function RunPayslipPreview({
         middle={
           <Ledger
             title={t("payroll.run.colGroup.deductions")}
+            headerTag={isProvisional ? <Chip tone="warn">{t("payroll.run.provisionalBadge")}</Chip> : undefined}
             detailLayout="column"
             rows={deductionRows}
             totals={deductionTotals}
-            empty={t("payroll.employee.notComputed")}
+            empty={notComputed}
           />
         }
         right={
@@ -215,6 +226,9 @@ export function RunPayslipPreview({
                 readOnly
                 density="dense"
                 items={[
+                  ...(isProvisional
+                    ? [{ key: "provisional", label: t("payroll.run.provisionalBadge"), value: t("payroll.run.provisionalNotice") }]
+                    : []),
                   ...employerPremiumRows(line.employer_contributions),
                   {
                     key: "payDate",

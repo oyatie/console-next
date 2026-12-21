@@ -10,7 +10,10 @@ const KNOWN_DEDUCTION_CODES = [
   "EMPLOYMENT_INSURANCE",
   "INCOME_TAX",
   "LOCAL_INCOME_TAX",
+  "PROVISIONAL_SETTLEMENT",
 ] as const;
+// Positive recovers an underpaid provisional premium, negative refunds it: the only signed deduction.
+const SIGNED_DEDUCTION_CODES = new Set<string>(["PROVISIONAL_SETTLEMENT"]);
 
 export type KnownDeductionCode = (typeof KNOWN_DEDUCTION_CODES)[number];
 
@@ -43,6 +46,7 @@ export type PayslipPayload = {
   basePayWon: number | null;
   overtimePayWon: number | null;
   mealAllowanceWon: number | null;
+  retroAdjustmentWon: number | null;
   taxableWon: number | null;
   grossWon: number;
   deductions: PayslipDeduction[];
@@ -54,6 +58,7 @@ type EarningLine =
   | { kind: "base"; amountWon: number }
   | { kind: "overtime"; amountWon: number; overtimeHours: number | null }
   | { kind: "meal"; amountWon: number }
+  | { kind: "retro"; amountWon: number }
   | { kind: "gross_fallback"; amountWon: number };
 
 type WorkSummary = {
@@ -162,7 +167,7 @@ export function parsePayslipPayload(raw: unknown): PayslipPayload | null {
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
     const item = entry as Record<string, unknown>;
     const code = asText(item.code);
-    const amountWon = asNonNegativeInt(item.amount_won);
+    const amountWon = code && SIGNED_DEDUCTION_CODES.has(code) ? asInt(item.amount_won) : asNonNegativeInt(item.amount_won);
     if (!code || amountWon === null) continue;
     deductions.push({ code, labelKo: asText(item.label_ko), amountWon, provisional: provisionalCodes.has(code) });
   }
@@ -184,6 +189,8 @@ export function parsePayslipPayload(raw: unknown): PayslipPayload | null {
     basePayWon: asNonNegativeInt(obj.base_pay_won),
     overtimePayWon: asNonNegativeInt(obj.overtime_pay_won),
     mealAllowanceWon: asNonNegativeInt(obj.meal_allowance_won),
+    // Signed: a retro adjustment can take pay back as well as add it.
+    retroAdjustmentWon: asInt(obj.retro_adjustment_won),
     taxableWon: asNonNegativeInt(obj.taxable_won),
     grossWon,
     deductions,
@@ -211,7 +218,12 @@ export function buildEarningLines(payload: PayslipPayload): EarningLine[] {
   if (payload.mealAllowanceWon !== null) {
     lines.push({ kind: "meal", amountWon: payload.mealAllowanceWon });
   }
-  return lines.length > 0 ? lines : [{ kind: "gross_fallback", amountWon: payload.grossWon }];
+  if (payload.retroAdjustmentWon) {
+    lines.push({ kind: "retro", amountWon: payload.retroAdjustmentWon });
+  }
+  // Only what the server itemized: a breakdown that does not add up to gross shows gross alone, never a made-up line.
+  const itemized = lines.reduce((sum, line) => sum + line.amountWon, 0);
+  return lines.length > 0 && itemized === payload.grossWon ? lines : [{ kind: "gross_fallback", amountWon: payload.grossWon }];
 }
 
 export function buildWorkSummary(

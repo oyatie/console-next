@@ -80,6 +80,7 @@ pub struct TreeNode {
     pub id: Uuid,
     pub parent_id: Option<Uuid>,
     pub workplace_id: Option<Uuid>,
+    pub branch_id: Option<Uuid>,
     pub name: String,
     pub people: i64,
     pub layer: Option<LayerSummary>,

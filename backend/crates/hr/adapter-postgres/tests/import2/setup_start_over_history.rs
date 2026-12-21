@@ -10,8 +10,9 @@ use sqlx::PgPool;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::harness::{Importer, importer};
+use crate::harness::Importer;
 use crate::setup_org::{count, dry, roster};
+use crate::setup_start_over::importer;
 use crate::setup_start_over_forget::{counts_of, history, traces};
 
 const ROLLBACK_NOTE: &str = "Synthetic rollback note";

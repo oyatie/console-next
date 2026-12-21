@@ -1,0 +1,301 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+//! Formula-injection-safe CSV and XLSX formatters for wage ledger and generic
+//! bank transfer exports (zero floats; exact integer minutes and won; zero GL).
+
+use console_payroll_adapter_postgres::exports::{BankTransferBatch, WageLedgerReport};
+use console_platform_excel::umya_spreadsheet;
+
+/// A plain signed number (a clawback amount, a negative hundredths value)
+/// cannot start a formula, so it stays a number the spreadsheet can sum.
+fn is_plain_number(raw: &str) -> bool {
+    let digits = raw.strip_prefix('-').unwrap_or(raw);
+    let (whole, frac) = digits.split_once('.').unwrap_or((digits, "0"));
+    !whole.is_empty()
+        && !frac.is_empty()
+        && whole.bytes().all(|b| b.is_ascii_digit())
+        && frac.bytes().all(|b| b.is_ascii_digit())
+}
+
+fn csv_cell(raw: &str) -> String {
+    let trimmed = raw.trim_start();
+    let safe = if !is_plain_number(raw) && trimmed.starts_with(['=', '+', '-', '@', '\t', '\r']) {
+        format!("'{raw}")
+    } else {
+        raw.to_owned()
+    };
+    if safe.contains([',', '"', '\n', '\r']) {
+        format!("\"{}\"", safe.replace('"', "\"\""))
+    } else {
+        safe
+    }
+}
+
+fn encode_csv(rows: &[Vec<String>]) -> Vec<u8> {
+    let mut out = String::from("\u{FEFF}");
+    for row in rows {
+        for (idx, cell) in row.iter().enumerate() {
+            if idx > 0 {
+                out.push(',');
+            }
+            out.push_str(&csv_cell(cell));
+        }
+        out.push_str("\r\n");
+    }
+    out.into_bytes()
+}
+
+fn fmt_hundredths(v: Option<i64>) -> String {
+    let Some(n) = v else {
+        return String::new();
+    };
+    let sign = if n < 0 { "-" } else { "" };
+    let abs = n.unsigned_abs();
+    let frac = abs % 100;
+    if frac == 0 {
+        format!("{sign}{}", abs / 100)
+    } else {
+        format!("{sign}{}.{:02}", abs / 100, frac)
+    }
+}
+
+fn fmt_minutes_as_hhmm(v: Option<i64>) -> String {
+    let Some(m) = v else {
+        return String::new();
+    };
+    let sign = if m < 0 { "-" } else { "" };
+    let abs = m.unsigned_abs();
+    format!("{sign}{}:{:02}", abs / 60, abs % 60)
+}
+
+fn fmt_opt_i64(v: Option<i64>) -> String {
+    v.map(|n| n.to_string()).unwrap_or_default()
+}
+
+fn wage_ledger_table(report: &WageLedgerReport) -> Vec<Vec<String>> {
+    let mut rows = vec![vec![
+        "Employee No".into(),
+        "Name".into(),
+        "Birth Date".into(),
+        "Hire Date".into(),
+        "Department".into(),
+        "Position".into(),
+        "Work Days".into(),
+        "Regular Hours".into(),
+        "Overtime Hours".into(),
+        "Night Hours".into(),
+        "Holiday Hours".into(),
+        "Base Pay (KRW)".into(),
+        "Overtime Pay (KRW)".into(),
+        "Meal Allowance (KRW)".into(),
+        "Retro Adjustment (KRW)".into(),
+        "Other Allowance (KRW)".into(),
+        "Taxable (KRW)".into(),
+        "Gross Pay (KRW)".into(),
+        "National Pension (KRW)".into(),
+        "Health Insurance (KRW)".into(),
+        "Long-Term Care (KRW)".into(),
+        "Employment Insurance (KRW)".into(),
+        "Income Tax (KRW)".into(),
+        "Local Income Tax (KRW)".into(),
+        "Provisional Settlement (KRW)".into(),
+        "Other Deductions (KRW)".into(),
+        "Total Deductions (KRW)".into(),
+        "Net Pay (KRW)".into(),
+        "Provisional Rates".into(),
+        "Calculation Basis".into(),
+    ]];
+    for row in &report.rows {
+        // A line never calculated has no deductions to itemize: blank, not 0.
+        let item = |won: i64| {
+            row.total_deductions_won
+                .map_or_else(String::new, |_| won.to_string())
+        };
+        rows.push(vec![
+            row.employee_number.clone().unwrap_or_default(),
+            row.employee_name.clone(),
+            row.birth_date_or_masked_id.clone().unwrap_or_default(),
+            row.hire_date.clone().unwrap_or_else(|| "MISSING".into()),
+            row.department.clone().unwrap_or_default(),
+            row.position.clone().unwrap_or_default(),
+            fmt_hundredths(row.work_days_hundredths),
+            fmt_minutes_as_hhmm(row.regular_minutes),
+            fmt_minutes_as_hhmm(row.overtime_minutes),
+            fmt_minutes_as_hhmm(row.night_minutes),
+            fmt_minutes_as_hhmm(row.holiday_minutes),
+            fmt_opt_i64(row.base_pay_won),
+            fmt_opt_i64(row.overtime_pay_won),
+            fmt_opt_i64(row.meal_allowance_won),
+            fmt_opt_i64(row.retro_adjustment_won),
+            fmt_opt_i64(row.other_allowance_won),
+            fmt_opt_i64(row.taxable_won),
+            fmt_opt_i64(row.gross_won),
+            item(row.deductions.national_pension_won),
+            item(row.deductions.health_insurance_won),
+            item(row.deductions.long_term_care_won),
+            item(row.deductions.employment_insurance_won),
+            item(row.deductions.income_tax_won),
+            item(row.deductions.local_income_tax_won),
+            item(row.deductions.provisional_settlement_won),
+            item(row.deductions.other_deductions_won),
+            fmt_opt_i64(row.total_deductions_won),
+            fmt_opt_i64(row.net_won),
+            row.provisional_rate_codes.join(" "),
+            row.calculation_basis.clone(),
+        ]);
+    }
+    rows
+}
+
+pub(crate) fn wage_ledger_csv(report: &WageLedgerReport) -> Vec<u8> {
+    encode_csv(&wage_ledger_table(report))
+}
+
+pub(crate) fn wage_ledger_xlsx(report: &WageLedgerReport) -> Result<Vec<u8>, String> {
+    let mut book = umya_spreadsheet::new_file();
+    let sheet = book
+        .sheet_mut(0)
+        .map_err(|_| "workbook has no worksheet".to_owned())?;
+    sheet.set_name("WageLedger");
+    let title = format!(
+        "Wage Ledger ({}) - {}",
+        report
+            .attribution_month
+            .as_deref()
+            .unwrap_or(&report.period_end),
+        report.statutory_basis
+    );
+    sheet.cell_mut((1u32, 1u32)).set_value_string(title);
+    for (row_idx, cols) in wage_ledger_table(report).iter().enumerate() {
+        let y = u32::try_from(row_idx + 2).map_err(|_| "row limit exceeded".to_owned())?;
+        for (col_idx, value) in cols.iter().enumerate() {
+            let x = u32::try_from(col_idx + 1).map_err(|_| "column limit exceeded".to_owned())?;
+            sheet.cell_mut((x, y)).set_value_string(value);
+        }
+    }
+    let mut bytes = Vec::new();
+    umya_spreadsheet::writer::xlsx::write_writer(&book, &mut bytes)
+        .map_err(|err| format!("failed to write xlsx: {err}"))?;
+    Ok(bytes)
+}
+
+pub(crate) fn bank_transfer_csv(batch: &BankTransferBatch) -> Vec<u8> {
+    let mut rows = vec![vec![
+        "Batch Ref".into(),
+        "Employee No".into(),
+        "Employee Name".into(),
+        "Department".into(),
+        "Deposit Account Registered".into(),
+        "Currency".into(),
+        "Net Pay (KRW)".into(),
+        "Payment Memo".into(),
+    ]];
+    for item in &batch.items {
+        rows.push(vec![
+            batch.batch_reference.clone(),
+            item.employee_number.clone().unwrap_or_default(),
+            item.employee_name.clone(),
+            item.department.clone().unwrap_or_default(),
+            if item.bank_account_registered {
+                "REGISTERED".into()
+            } else {
+                "MISSING".into()
+            },
+            batch.currency.to_owned(),
+            item.net_pay_won.to_string(),
+            item.payment_memo.clone(),
+        ]);
+    }
+    encode_csv(&rows)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn formats_hundredths_and_minutes_without_floats_and_neutralizes_formulas() {
+        assert_eq!(fmt_hundredths(Some(2100)), "21");
+        assert_eq!(fmt_hundredths(Some(2050)), "20.50");
+        assert_eq!(fmt_minutes_as_hhmm(Some(930)), "15:30");
+        assert_eq!(csv_cell("=SUM(A1:A2)"), "'=SUM(A1:A2)");
+        assert_eq!(csv_cell("hello,world"), "\"hello,world\"");
+    }
+
+    #[test]
+    fn negative_amounts_stay_numbers_while_dash_led_text_is_neutralized() {
+        assert_eq!(csv_cell("-80000"), "-80000");
+        assert_eq!(csv_cell("-20.50"), "-20.50");
+        assert_eq!(csv_cell("-2+3"), "'-2+3");
+        assert_eq!(csv_cell("-cmd|' /C calc'!A0"), "'-cmd|' /C calc'!A0");
+        assert_eq!(csv_cell("-"), "'-");
+    }
+
+    #[test]
+    fn a_line_never_calculated_leaves_its_deduction_items_blank() {
+        use console_payroll_adapter_postgres::exports::{LedgerDeductions, WageLedgerRow};
+        let row = |total: Option<i64>| WageLedgerRow {
+            line_id: uuid::Uuid::nil(),
+            employee_id: None,
+            employee_number: None,
+            employee_name: "Synthetic".into(),
+            birth_date_or_masked_id: None,
+            hire_date: None,
+            department: None,
+            position: None,
+            work_days_hundredths: None,
+            regular_minutes: None,
+            overtime_minutes: None,
+            night_minutes: None,
+            holiday_minutes: None,
+            base_pay_won: None,
+            overtime_pay_won: None,
+            meal_allowance_won: None,
+            retro_adjustment_won: None,
+            other_allowance_won: None,
+            taxable_won: None,
+            gross_won: total.map(|_| 3_000_000),
+            deductions: LedgerDeductions::default(),
+            total_deductions_won: total,
+            net_won: total.map(|t| 3_000_000 - t),
+            calculation_status: "UNCALCULATED".into(),
+            calculation_basis: String::new(),
+            wage_source_kind: None,
+            tax_table_version: None,
+            provisional: false,
+            provisional_rate_codes: Vec::new(),
+        };
+        let report = |total| WageLedgerReport {
+            run_id: uuid::Uuid::nil(),
+            attribution_month: None,
+            period_start: "2026-11-01".into(),
+            period_end: "2026-11-30".into(),
+            pay_date: None,
+            run_status: "APPROVED".into(),
+            statutory_basis: String::new(),
+            employee_count: 1,
+            total_gross_won: 0,
+            total_deductions_won: 0,
+            total_net_won: 0,
+            rows: vec![row(total)],
+        };
+        let table = wage_ledger_table(&report(None));
+        let first = table[0]
+            .iter()
+            .position(|h| h == "National Pension (KRW)")
+            .unwrap();
+        let last = table[0]
+            .iter()
+            .position(|h| h == "Other Deductions (KRW)")
+            .unwrap();
+        assert!(
+            table[1][first..=last].iter().all(String::is_empty),
+            "{:?}",
+            &table[1][first..=last]
+        );
+        let table = wage_ledger_table(&report(Some(0)));
+        assert!(table[1][first..=last].iter().all(|cell| cell == "0"));
+        // A statutory field the roster lacks is marked, as the bank file marks a missing account.
+        let hire = table[0].iter().position(|h| h == "Hire Date").unwrap();
+        assert_eq!(table[1][hire], "MISSING");
+    }
+}

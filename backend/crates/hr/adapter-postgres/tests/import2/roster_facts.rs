@@ -8,7 +8,6 @@
 //! plan, and nothing of them outlives the apply or the staged-identity TTL.
 
 use console_hr_domain::import::detect::WorkbookMappingRequest;
-use console_hr_domain::import::facts::STAGED_FACTS as STAGED;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
@@ -104,7 +103,11 @@ async fn roster_facts_land_on_the_person_and_a_rollback_puts_them_back(pool: PgP
         foreign["facts"].as_array().unwrap().last().unwrap(),
         &json!({"field": "register_note", "from": null, "to": "Prefers nights"})
     );
-    assert_eq!(foreign["staged_facts"], json!(STAGED), "{foreign}");
+    assert_eq!(
+        foreign["staged_facts"],
+        json!(["address", "personal_email", "register_note"]),
+        "{foreign}"
+    );
     assert_eq!(staged(&i).await, 3, "the three staged until the apply");
     let korean = serde_json::to_value(by("F-2")).unwrap();
     assert_eq!(

@@ -19,6 +19,7 @@ console-ontology-canonical-domain = { path = "../../ontology/canonical-domain" }
 console-payroll-domain = { workspace = true }
 console-platform-db = { workspace = true }
 console-platform-request-context = { workspace = true }
+console-settings-domain = { path = "../../settings/domain" }
 # The CONSUMER-declared staging port. The layer-boundary gate forbids
 # console-workflow-runtime-adapter-postgres depending on this crate
 # (adapter → adapter), so the JOB outbox drain reaches the PayRun owner through

@@ -1,11 +1,21 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use console_payroll_domain::KR_RATE_TABLE_VERSION;
+use serde::Serialize;
 use serde_json::Value;
 use sqlx::{Postgres, Row, Transaction};
 use time::Date;
 use uuid::Uuid;
 
 use super::{LifecycleError, RunCalcSummary};
+
+/// A calculated payroll line whose employee currently has no linked user
+/// account to receive an inbox payslip.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct UnlinkedPayslipRecipient {
+    pub line_id: Uuid,
+    pub employee_id: Option<Uuid>,
+    pub employee_display_name: String,
+}
 
 /// One deliverable line for payslip issuance: the latest stored calculation
 /// joined to the employee's linked user account and draft-line attendance.
@@ -23,6 +33,7 @@ pub struct IssuanceLine {
     pub base_pay_won: Option<i64>,
     pub overtime_pay_won: Option<i64>,
     pub meal_allowance_won: Option<i64>,
+    pub retro_adjustment_won: Option<i64>,
     pub taxable_won: Option<i64>,
     pub gross_won: i64,
     pub deductions: Value,
@@ -107,6 +118,15 @@ pub async fn latest_calc_summary_in_tx(
     run_id: Uuid,
     lines_total: i64,
 ) -> Result<Option<RunCalcSummary>, LifecycleError> {
+    register_calc_summary_in_tx(tx, run_id, lines_total, None).await
+}
+
+pub(crate) async fn register_calc_summary_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    run_id: Uuid,
+    lines_total: i64,
+    sites: Option<&[Uuid]>,
+) -> Result<Option<RunCalcSummary>, LifecycleError> {
     let row = sqlx::query(
         "SELECT version, MAX(created_at) AS calculated_at, COUNT(*)::BIGINT AS calculated_lines, \
                 BOOL_AND(payable) AS payable, SUM(gross_won)::BIGINT AS gross_sum, \
@@ -114,39 +134,78 @@ pub async fn latest_calc_summary_in_tx(
                 SUM(net_won)::BIGINT AS net_sum \
          FROM payroll_current_line_calculations \
          WHERE run_id = $1 \
+         AND ($2::uuid[] IS NULL OR line_id IN (
+           SELECT line_id FROM payroll_line_placements WHERE run_id = $1
+           AND workplace_id = ANY($2) AND current_workplace_id = ANY($2)
+         ))
          GROUP BY version",
     )
     .bind(run_id)
+    .bind(sites)
     .fetch_optional(tx.as_mut())
     .await?;
     let Some(row) = row else {
         return Ok(None);
     };
-    let payable =
-        super::professional_release::status::qualified(tx, run_id, row.try_get("version")?).await?;
-    {
-        let calculated_lines: i64 = row.try_get("calculated_lines")?;
-        let all_calculated = calculated_lines == lines_total;
-        let gross_sum: Option<i64> = row.try_get("gross_sum")?;
-        let deductions_sum: Option<i64> = row.try_get("deductions_sum")?;
-        let net_sum: Option<i64> = row.try_get("net_sum")?;
-        Ok(Some(RunCalcSummary {
-            version: row.try_get("version")?,
-            calculated_at: row.try_get("calculated_at")?,
-            calculated_lines,
-            blocked_lines: (lines_total - calculated_lines).max(0),
-            payable: all_calculated && (payable || row.try_get::<bool, _>("payable")?),
-            kernel_rate_table: KR_RATE_TABLE_VERSION.to_owned(),
-            total_gross_won: if all_calculated { gross_sum } else { None },
-            total_deductions_won: if all_calculated { deductions_sum } else { None },
-            total_net_won: if all_calculated { net_sum } else { None },
-        }))
-    }
+    let payable = sites.is_none()
+        && super::professional_release::status::qualified(tx, run_id, row.try_get("version")?)
+            .await?;
+    let calculated_lines: i64 = row.try_get("calculated_lines")?;
+    let all_calculated = calculated_lines == lines_total;
+    let gross_sum: Option<i64> = row.try_get("gross_sum")?;
+    let deductions_sum: Option<i64> = row.try_get("deductions_sum")?;
+    let net_sum: Option<i64> = row.try_get("net_sum")?;
+    Ok(Some(RunCalcSummary {
+        version: row.try_get("version")?,
+        calculated_at: row.try_get("calculated_at")?,
+        calculated_lines,
+        blocked_lines: (lines_total - calculated_lines).max(0),
+        payable: sites.is_none()
+            && all_calculated
+            && (payable || row.try_get::<bool, _>("payable")?),
+        kernel_rate_table: KR_RATE_TABLE_VERSION.to_owned(),
+        total_gross_won: if all_calculated { gross_sum } else { None },
+        total_deductions_won: if all_calculated { deductions_sum } else { None },
+        total_net_won: if all_calculated { net_sum } else { None },
+    }))
 }
 
-/// Collect the latest calculation per line alongside the linked user account
-/// for a PAID run. Refuses on empty deliverable sets (issuing nothing is not
-/// issuance).
+/// Lists calculated lines in `run_id` that have not yet been delivered and have
+/// no linked user account.
+pub(super) async fn unlinked_payslip_recipients_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    run_id: Uuid,
+) -> Result<Vec<UnlinkedPayslipRecipient>, LifecycleError> {
+    let rows = sqlx::query(
+        "SELECT DISTINCT ON (c.line_id) c.line_id, l.employee_id, l.employee_display_name \
+         FROM payroll_current_line_calculations c \
+         JOIN payroll_draft_lines l ON l.org_id = c.org_id AND l.id = c.line_id \
+         LEFT JOIN users u ON u.org_id = l.org_id AND u.employee_id = l.employee_id \
+         WHERE c.run_id = $1 \
+           AND u.id IS NULL \
+           AND NOT EXISTS ( \
+               SELECT 1 FROM payroll_payslip_deliveries d \
+               WHERE d.org_id = c.org_id AND d.run_id = c.run_id AND d.line_id = c.line_id \
+           ) \
+         ORDER BY c.line_id, c.version DESC",
+    )
+    .bind(run_id)
+    .fetch_all(tx.as_mut())
+    .await?;
+    rows.iter()
+        .map(|row| {
+            Ok(UnlinkedPayslipRecipient {
+                line_id: row.try_get("line_id")?,
+                employee_id: row.try_get("employee_id")?,
+                employee_display_name: row.try_get("employee_display_name")?,
+            })
+        })
+        .collect()
+}
+
+/// Collect undelivered latest calculations with linked user accounts for a PAID
+/// or ISSUED run. Unlinked employees are skipped (and surfaced in `PayslipDeliverySummary::unlinked_employees`);
+/// an empty deliverable set is refused with [`LifecycleError::NoDeliverablePayslips`].
 pub async fn load_payslip_issuance_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
@@ -154,7 +213,7 @@ pub async fn load_payslip_issuance_in_tx(
     let Some(run) = run_head(tx, run_id, true).await? else {
         return Err(LifecycleError::NotFound);
     };
-    if run.status != "PAID" {
+    if run.status != "PAID" && run.status != "ISSUED" {
         return Err(invalid_state("issue payslips for", &run.status));
     }
     // A run staged from an import has no kind.
@@ -174,51 +233,36 @@ pub async fn load_payslip_issuance_in_tx(
         "SELECT DISTINCT ON (c.line_id) c.line_id, c.version, \
                 c.base_pay_won, c.overtime_pay_won, c.meal_allowance_won, c.taxable_won, \
                 c.gross_won, c.deductions, c.total_deductions_won, c.net_won, c.tax_table_version, \
-                c.provisional_rate_codes, l.employee_id, e.employee_number, l.employee_display_name, l.employee_company, \
+                c.provisional_rate_codes, plc.retro_adjustment_won, \
+                l.employee_id, e.employee_number, l.employee_display_name, l.employee_company, \
                 COALESCE(NULLIF(ou.attributes->>'name', ''), NULLIF(e.org_unit, '')) AS org_unit, \
                 COALESCE(NULLIF(jt.label, ''), NULLIF(e.position, '')) AS position, \
-                l.work_days::float8 AS work_days, \
-                l.paid_holiday_days::float8 AS paid_holiday_days, \
-                l.regular_hours::float8 AS regular_hours, \
-                l.overtime_hours::float8 AS overtime_hours, \
-                l.night_hours::float8 AS night_hours, \
-                l.holiday_hours::float8 AS holiday_hours, \
-                l.leave_used::float8 AS leave_used, \
-                l.leave_remaining::float8 AS leave_remaining, \
-                l.bank_account_registered, \
-                u.id AS recipient_user_id \
+                l.work_days::float8 AS work_days, l.paid_holiday_days::float8 AS paid_holiday_days, \
+                l.regular_hours::float8 AS regular_hours, l.overtime_hours::float8 AS overtime_hours, \
+                l.night_hours::float8 AS night_hours, l.holiday_hours::float8 AS holiday_hours, \
+                l.leave_used::float8 AS leave_used, l.leave_remaining::float8 AS leave_remaining, \
+                l.bank_account_registered, u.id AS recipient_user_id \
          FROM payroll_current_line_calculations c \
+         LEFT JOIN payroll_line_calculations plc ON plc.id = c.id \
          JOIN payroll_draft_lines l ON l.org_id = c.org_id AND l.id = c.line_id \
-         LEFT JOIN users u ON u.org_id = l.org_id AND u.employee_id = l.employee_id \
+         JOIN users u ON u.org_id = l.org_id AND u.employee_id = l.employee_id \
          LEFT JOIN employees e ON e.org_id = l.org_id AND e.id = l.employee_id \
          LEFT JOIN LATERAL ( \
-             SELECT r.attributes \
-             FROM org_unit_revisions r \
+             SELECT r.attributes FROM org_unit_revisions r \
              WHERE r.org_id = e.org_id AND r.org_unit_id = e.org_unit_id \
-             ORDER BY r.version DESC \
-             LIMIT 1 \
+             ORDER BY r.version DESC LIMIT 1 \
          ) ou ON e.org_unit_id IS NOT NULL \
          LEFT JOIN job_titles jt ON jt.org_id = e.org_id AND jt.id = e.job_title_id \
          WHERE c.run_id = $1 \
+           AND NOT EXISTS ( \
+               SELECT 1 FROM payroll_payslip_deliveries d \
+               WHERE d.org_id = c.org_id AND d.run_id = c.run_id AND d.line_id = c.line_id \
+           ) \
          ORDER BY c.line_id, c.version DESC",
     )
     .bind(run_id)
     .fetch_all(tx.as_mut())
     .await?;
-    let mut missing = 0;
-    for row in &rows {
-        if row
-            .try_get::<Option<Uuid>, _>("recipient_user_id")?
-            .is_none()
-        {
-            missing += 1;
-        }
-    }
-    if missing > 0 {
-        return Err(LifecycleError::InvalidState(format!(
-            "{missing} calculated payroll line(s) lack a linked recipient"
-        )));
-    }
     let lines =
         rows.iter()
             .map(|row| {
@@ -237,6 +281,7 @@ pub async fn load_payslip_issuance_in_tx(
                     base_pay_won: row.try_get("base_pay_won")?,
                     overtime_pay_won: row.try_get("overtime_pay_won")?,
                     meal_allowance_won: row.try_get("meal_allowance_won")?,
+                    retro_adjustment_won: row.try_get("retro_adjustment_won")?,
                     taxable_won: row.try_get("taxable_won")?,
                     gross_won: row.try_get("gross_won")?,
                     deductions: row.try_get("deductions")?,
@@ -257,9 +302,7 @@ pub async fn load_payslip_issuance_in_tx(
             })
             .collect::<Result<Vec<_>, LifecycleError>>()?;
     if lines.is_empty() {
-        return Err(LifecycleError::InvalidState(
-            "no calculated line with a linked user account exists to issue payslips for".to_owned(),
-        ));
+        return Err(LifecycleError::NoDeliverablePayslips);
     }
     Ok((run, lines))
 }

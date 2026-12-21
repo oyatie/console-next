@@ -1,0 +1,123 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+import { expect, test } from "@playwright/test";
+import { loadCatalog, t } from "@console/i18n";
+import { fmtNumber } from "@console/i18n/format";
+import { commitLabel } from "../../apps/web/src/ui/composer/actions";
+import { payrollScreens } from "../states/payroll";
+import { failure } from "./fixtures";
+import { retroAdjustment, mockRunSheets, sheetRunId } from "./payroll-run-sheets";
+import { mockRoute } from "./route";
+import { mockScreen } from "./screen";
+
+test.beforeAll(() => loadCatalog("ko"));
+
+test("payroll attendance close requires a successful preflight and offers retry", async ({ page }) => {
+  const fixture = await mockScreen(page, payrollScreens[0], "populated");
+  await mockRunSheets(page, { status: "READY_FOR_REVIEW", exportGrant: true });
+  let ready = false;
+  await mockRoute(page, "get", "/api/v1/payroll/runs/{id}/close-preflight", () =>
+    ready ? { status: 200, json: { checks: [], can_close: true } } : { status: 403, json: failure("forbidden") });
+  try {
+    await page.goto(`/payroll/runs/${sheetRunId}`);
+    const name = t("payrollRun.cta.closeAttendance");
+    await page.getByRole("button", { name, exact: true }).click();
+    const sheet = page.getByRole("dialog", { name });
+    const retry = sheet.getByRole("button", { name: t("common.retry"), exact: true });
+    await expect(retry).toBeVisible();
+    await expect(sheet.getByRole("checkbox")).toHaveCount(0);
+    const commit = sheet.getByRole("button", { name: commitLabel({ kind: "payrollRun", mode: "complete" }), exact: true });
+    await expect(commit).toBeDisabled();
+    ready = true;
+    await retry.click();
+    await expect(sheet.getByRole("checkbox")).toHaveCount(1);
+    await expect(commit).toBeDisabled();
+    await sheet.getByRole("checkbox").locator("xpath=ancestor::label[1]").click();
+    await expect(commit).toBeEnabled();
+    expect(fixture.unexpected).toEqual([]);
+  } finally { fixture.release(); }
+});
+
+test("record a retro adjustment for an employee found through the run's search", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const fixture = await mockScreen(page, payrollScreens[0], "populated");
+  const { people } = await mockRunSheets(page, { status: "CALCULATED", exportGrant: true });
+  const bodies: unknown[] = [];
+  await mockRoute(page, "post", "/api/v1/payroll/runs/{id}/retro-adjustments", request => {
+    bodies.push(request.postDataJSON());
+    return { status: 201, json: retroAdjustment };
+  });
+  try {
+    await page.goto(`/payroll/runs/${sheetRunId}`);
+    await page.getByRole("button", { name: t("payroll.retro.button"), exact: true }).click();
+    const sheet = page.getByRole("dialog", { name: t("payroll.retro.title") });
+    await sheet.getByRole("searchbox", { name: t("payroll.retro.employeeSearch") }).fill("Blake");
+    const person = sheet.getByLabel(t("payroll.retro.employee"), { exact: false });
+    await expect(person.locator(`option[value="${people[1].id}"]`)).toHaveCount(1);
+    await person.selectOption(people[1].id);
+    await sheet.getByLabel(t("payroll.retro.sourcePeriod"), { exact: false }).fill("2026-09");
+    await sheet.getByLabel(t("payroll.retro.reason"), { exact: false }).fill("Synthetic wage revision");
+    await sheet.getByLabel(t("payroll.retro.deltaBase"), { exact: false }).fill("100,000");
+    await sheet.getByLabel(t("payroll.retro.deltaOvertime"), { exact: false }).fill("20000");
+    await sheet.getByLabel(t("payroll.retro.deltaTaxable"), { exact: false }).fill("3000");
+    await sheet.getByLabel(t("payroll.retro.deltaNontaxable"), { exact: false }).fill("5000");
+    await expect(sheet).toContainText(t("payroll.employee.won", { amount: fmtNumber(128_000) }));
+    await sheet.getByRole("button", { name: commitLabel({ kind: "payrollRetro", mode: "record" }), exact: true }).click();
+    await expect(page.getByText(t("payroll.retro.recorded")).first()).toBeVisible();
+    expect(bodies).toEqual([{
+      employee_id: people[1].id, adjustment_kind: "RETRO", source_period: "2026-09", reason: "Synthetic wage revision",
+      delta_base_won: 100_000, delta_overtime_won: 20_000, delta_other_taxable_won: 3_000, delta_nontaxable_won: 5_000,
+    }]);
+    expect(fixture.unexpected).toEqual([]);
+  } finally { fixture.release(); }
+});
+
+test("preview the wage ledger and download it with the purpose the audit log keeps", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const fixture = await mockScreen(page, payrollScreens[0], "populated");
+  const { people } = await mockRunSheets(page, { status: "APPROVED", exportGrant: true, ledger: "provisional" });
+  const reads: Record<string, string | null>[] = [];
+  page.on("request", request => {
+    const url = new URL(request.url());
+    if (url.pathname.endsWith("/wage-ledger")) reads.push({ format: url.searchParams.get("format"), export_purpose: url.searchParams.get("export_purpose") });
+  });
+  try {
+    await page.goto(`/payroll/runs/${sheetRunId}`);
+    await page.getByRole("button", { name: t("payroll.run.export"), exact: true }).click();
+    const sheet = page.getByRole("dialog", { name: t("payroll.exports.title") });
+    await sheet.getByLabel(t("payroll.exports.purposeLabel"), { exact: false }).fill("Monthly audit");
+    await sheet.getByRole("button", { name: t("payroll.exports.loadPreview"), exact: true }).click();
+    const avery = sheet.getByRole("row").filter({ hasText: people[0].name });
+    await expect(avery).toContainText(t("payroll.run.provisionalBadge"));
+    await expect(sheet.getByRole("row").filter({ hasText: people[1].name })).not.toContainText(t("payroll.run.provisionalBadge"));
+    const download = page.waitForEvent("download");
+    await sheet.getByRole("button", { name: t("payroll.exports.downloadCsv"), exact: true }).click();
+    expect((await download).suggestedFilename()).toBe("wage-ledger-2026-10.csv");
+    await expect(sheet).toContainText(t("payroll.exports.downloaded", { filename: "wage-ledger-2026-10.csv" }));
+    expect(reads).toEqual([{ format: "json", export_purpose: "Monthly audit" }, { format: "csv", export_purpose: "Monthly audit" }]);
+    expect(fixture.unexpected).toEqual([]);
+  } finally { fixture.release(); }
+});
+
+test("print the wage ledger as its own document, not the page under the sheet", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  // Every frame records who printed: the page itself would put the clipped, scrolled sheet on paper.
+  await page.addInitScript(() => {
+    window.print = () => { ((window.top as unknown as { prints?: string[] }).prints ??= []).push(window === window.top ? "page" : "frame"); };
+  });
+  const fixture = await mockScreen(page, payrollScreens[0], "populated");
+  const { people } = await mockRunSheets(page, { status: "APPROVED", exportGrant: true });
+  try {
+    await page.goto(`/payroll/runs/${sheetRunId}`);
+    await page.getByRole("button", { name: t("payroll.run.export"), exact: true }).click();
+    const sheet = page.getByRole("dialog", { name: t("payroll.exports.title") });
+    await sheet.getByLabel(t("payroll.exports.purposeLabel"), { exact: false }).fill("Monthly audit");
+    await sheet.getByRole("button", { name: t("payroll.exports.loadPreview"), exact: true }).click();
+    await expect(sheet.getByRole("row").filter({ hasText: people[1].name })).toBeVisible();
+    await sheet.getByRole("button", { name: t("payroll.exports.printLedger"), exact: true }).click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { prints?: string[] }).prints ?? [])).toEqual(["frame"]);
+    const printed = await page.locator("iframe[srcdoc]").getAttribute("srcdoc");
+    for (const person of people) expect(printed).toContain(person.name);
+    expect(printed).toContain(t("payroll.exports.tab.wageLedger"));
+    expect(fixture.unexpected).toEqual([]);
+  } finally { fixture.release(); }
+});

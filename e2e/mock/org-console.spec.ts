@@ -9,7 +9,7 @@ import { homeSetupChecklist } from "../states/home-setup";
 import { setupConsoleSaeonPeople } from "./people-saeon";
 import { previewData } from "./onboarding";
 import { mockRoute } from "./route";
-import { failure, id, screenAccess, checklist as baseChecklist, employees as baseEmployees } from "./fixtures";
+import { failure, id, queuedJob, screenAccess, checklist as baseChecklist, employees as baseEmployees } from "./fixtures";
 import { saeonAdminUser, saeonApprovalOrgChange, saeonLegalEntities, saeonOrgStructure, saeonOrgUnits, saeonUniverse } from "./saeon";
 
 test.beforeAll(() => loadCatalog("ko"));
@@ -298,7 +298,7 @@ for (const width of [1440, 390] as const) {
   }
 }
 
-test("CloseSheet paginates >1k employees and chunks bulk exit submission <=500", async ({ page }) => {
+test("CloseSheet paginates >1k employees and reports all their exits as one job", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const { fixture, entities } = await setupConsoleOrg(page, { theme: "light" });
   const targetEntity = { ...entities.items[0]!, id: saeonUniverse.entities[0]!.id };
@@ -324,12 +324,15 @@ test("CloseSheet paginates >1k employees and chunks bulk exit submission <=500",
     const slice = staff.slice(start, start + limit);
     return { status: 200, json: { items: slice, total: staff.length, limit, offset: start, next_cursor: start + limit < staff.length ? slice[slice.length - 1]!.id : null } };
   });
-  const bulkPayloads: { sizes: number; key: string | null }[] = [];
+  const bulkPayloads: { count: number; entity: unknown; key: string | null; prefer: string | null }[] = [];
   await mockRoute(page, "post", "/api/v1/hr/exit-cases/bulk", (req) => {
-    const body = req.postDataJSON() as { items: { employee_id: string }[] };
-    bulkPayloads.push({ sizes: body.items.length, key: req.headers()["idempotency-key"] ?? null });
-    return { status: 200, json: { results: body.items.map((item) => ({ employee_id: item.employee_id, ok: true, id: item.employee_id })) } };
+    const body = req.postDataJSON() as { selection: { query: { legal_entity_id?: unknown }; expected_count: number } };
+    bulkPayloads.push({ count: body.selection.expected_count, entity: body.selection.query.legal_entity_id, key: req.headers()["idempotency-key"] ?? null, prefer: req.headers().prefer ?? null });
+    return { status: 202, json: queuedJob("exit_report", body.selection.expected_count) };
   });
+  // The close follows its own job by id: the read finds it under way, past what the submit answered.
+  const queued = queuedJob("exit_report", 1250);
+  await mockRoute(page, "get", "/api/v1/employees/bulk-jobs/{job_id}", { status: 200, json: { ...queued, state: "running", started_at: queued.created_at, done: 500, pending: 750 } });
   try {
     await page.goto(`/org/entities/${targetEntity.id}`);
     await expect(page.locator('[data-pattern="record"]')).toBeVisible();
@@ -345,8 +348,12 @@ test("CloseSheet paginates >1k employees and chunks bulk exit submission <=500",
     await dateInput.press("Tab");
     await exitsSection.getByText(t("entityRecordClose.exits.closure"), { exact: true }).click();
     await exitsSection.getByRole("button", { name: t("entityRecordClose.exits.submit", { count: 1250 }) }).click();
-    await expect.poll(() => bulkPayloads.map((b) => b.sizes)).toEqual([500, 500, 250]);
-    expect(new Set(bulkPayloads.map((b) => b.key)).size).toBe(3);
+    // One request, carrying the entity's filter bound to the 1,250 read.
+    await expect.poll(() => bulkPayloads.map((b) => b.count)).toEqual([1250]);
+    expect(bulkPayloads[0]!.entity).toBe(targetEntity.id);
+    expect(bulkPayloads[0]!.prefer).toBe("respond-async");
+    expect(bulkPayloads[0]!.key).toBeTruthy();
+    await expect(exitsSection.getByRole("status").filter({ hasText: t("crud.bulkExit.progress", { done: 500, total: 1250 }) })).toBeVisible();
     expect(fixture.unexpected).toEqual([]);
   } finally {
     await page.close();

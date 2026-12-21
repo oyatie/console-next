@@ -34,12 +34,18 @@ mod openapi;
 pub use openapi::OPENAPI_FRAGMENT;
 
 mod access;
+mod exports;
+mod exports_format;
 mod lifecycle;
+mod lifecycle_disbursement;
+mod lifecycle_step_up;
 mod pay_groups;
 mod payslip_component;
 mod payslip_draft;
 mod professional_release;
+mod provisional_settlement;
 mod reference;
+mod retro;
 mod run_calculation;
 pub use run_calculation::OVERTIME_CHECKS;
 mod run_detail;
@@ -53,7 +59,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use console_kernel_core::KernelError;
 use console_payroll_adapter_postgres::{PgPayrollError, PgPayrollStore};
-use console_platform_auth::JwtVerifier;
+use console_platform_auth::{JwtVerifier, PasskeyService};
 use console_platform_db::DbError;
 use console_platform_request_context::RequestContextError;
 pub(crate) use runs_query::list_runs_page;
@@ -84,12 +90,18 @@ pub const PAYROLL_RUN_ISSUE_PAYSLIPS_PATH_TEMPLATE: &str =
     "/api/v1/payroll/runs/{id}/issue-payslips";
 pub const PAYROLL_RUN_PAYSLIP_DELIVERY_PATH_TEMPLATE: &str =
     "/api/v1/payroll/runs/{id}/payslip-delivery";
+pub const PAYROLL_RUN_PROVISIONAL_SETTLEMENT_PATH_TEMPLATE: &str =
+    "/api/v1/payroll/runs/{id}/provisional-settlement";
 
+pub use exports::{
+    PAYROLL_RUN_BANK_TRANSFER_EXPORT_PATH_TEMPLATE, PAYROLL_RUN_WAGE_LEDGER_PATH_TEMPLATE,
+};
 pub use pay_groups::PAYROLL_PAY_GROUPS_PATH;
 pub const PAYROLL_PAY_GROUP_MEMBERSHIPS_PATH: &str = "/api/v1/payroll/pay-group-memberships";
 pub use payslip_draft::{
     PAYROLL_EMPLOYEE_CONTRACT_WAGES_PATH_TEMPLATE, PAYROLL_EMPLOYEE_PAYSLIP_DRAFT_PATH_TEMPLATE,
 };
+pub use retro::PAYROLL_RUN_RETRO_ADJUSTMENTS_PATH_TEMPLATE;
 
 pub const PAYROLL_ROUTE_PATHS: &[&str] = &[
     PAYROLL_REFERENCE_RATES_PATH,
@@ -113,6 +125,10 @@ pub const PAYROLL_ROUTE_PATHS: &[&str] = &[
     PAYROLL_RUN_DISBURSEMENT_ATTEST_PATH_TEMPLATE,
     PAYROLL_RUN_ISSUE_PAYSLIPS_PATH_TEMPLATE,
     PAYROLL_RUN_PAYSLIP_DELIVERY_PATH_TEMPLATE,
+    PAYROLL_RUN_PROVISIONAL_SETTLEMENT_PATH_TEMPLATE,
+    PAYROLL_RUN_RETRO_ADJUSTMENTS_PATH_TEMPLATE,
+    PAYROLL_RUN_WAGE_LEDGER_PATH_TEMPLATE,
+    PAYROLL_RUN_BANK_TRANSFER_EXPORT_PATH_TEMPLATE,
     PAYROLL_EMPLOYEE_PAYSLIP_DRAFT_PATH_TEMPLATE,
     PAYROLL_EMPLOYEE_CONTRACT_WAGES_PATH_TEMPLATE,
 ];
@@ -121,6 +137,8 @@ pub const PAYROLL_ROUTE_PATHS: &[&str] = &[
 pub struct PayrollRestState {
     store: PgPayrollStore,
     jwt_verifier: Option<JwtVerifier>,
+    passkey_step_up: Option<PasskeyService>,
+    release_toggles: Vec<String>,
 }
 
 impl std::fmt::Debug for PayrollRestState {
@@ -137,6 +155,8 @@ pub fn router(state: PayrollRestState) -> Router {
     let router = Router::new()
         .merge(pay_groups::router())
         .merge(professional_release::router())
+        .merge(retro::router())
+        .merge(exports::router())
         .route(PAYROLL_REFERENCE_RATES_PATH, get(reference::list))
         .route(PAYROLL_RUNS_PATH, get(runs_query::list_runs))
         .route(PAYROLL_RUN_PATH_TEMPLATE, get(run_detail::get_run))
@@ -179,11 +199,11 @@ pub fn router(state: PayrollRestState) -> Router {
         )
         .route(
             PAYROLL_RUN_SCHEDULE_DISBURSEMENT_PATH_TEMPLATE,
-            post(lifecycle::schedule_disbursement),
+            post(lifecycle_disbursement::schedule_disbursement),
         )
         .route(
             PAYROLL_RUN_DISBURSEMENT_ATTEST_PATH_TEMPLATE,
-            post(lifecycle::attest_disbursement),
+            post(lifecycle_disbursement::attest_disbursement),
         )
         .route(
             PAYROLL_RUN_ISSUE_PAYSLIPS_PATH_TEMPLATE,
@@ -192,6 +212,10 @@ pub fn router(state: PayrollRestState) -> Router {
         .route(
             PAYROLL_RUN_PAYSLIP_DELIVERY_PATH_TEMPLATE,
             get(lifecycle::get_payslip_delivery),
+        )
+        .route(
+            PAYROLL_RUN_PROVISIONAL_SETTLEMENT_PATH_TEMPLATE,
+            get(provisional_settlement::get_provisional_settlement),
         )
         .route(PAYROLL_RUN_PREVIEW_PATH, get(pay_groups::preview))
         .merge(payslip_draft::routes())

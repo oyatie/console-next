@@ -189,6 +189,11 @@ pub(crate) async fn evaluate_bulk_items(
             )
             .await
         {
+            // A guard's refusal is this person's; a server failure (a lock or statement timeout) is the request's,
+            // since it leaves the transaction unusable for everyone after it.
+            if err.status.is_server_error() {
+                return Err(err);
+            }
             results[index] = Some(fail_item(item.employee_id, &err));
             continue;
         }

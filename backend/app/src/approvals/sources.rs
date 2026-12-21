@@ -5,8 +5,14 @@ use serde_json::json;
 use std::collections::BTreeMap;
 
 #[derive(Deserialize)]
+pub(super) struct SourceLabel {
+    pub ko: String,
+}
+
+#[derive(Deserialize)]
 pub(super) struct SourceCatalog {
     pub ko: String,
+    pub payroll: SourceLabel,
 }
 
 pub(super) fn source_catalog() -> Result<SourceCatalog, KernelError> {

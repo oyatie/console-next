@@ -80,7 +80,7 @@ async fn route_first_reads_keep_the_legacy_org_boundaries(pool: PgPool) {
             let (status, body) = reader.call("GET", &format!("/api/v1{path}"), None).await;
             assert_eq!(
                 status,
-                if kind == "DEPARTMENT" {
+                if kind == "DEPARTMENT" && path != "/org-structure" {
                     FORBIDDEN
                 } else {
                     StatusCode::OK

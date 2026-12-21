@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+additionalProperties: false
+description: The "select all {n} people matching the filter" choice for a bulk job — every employee the list filters admit under
+  the caller's scope, minus exclude_employee_ids, resolved by the server at submit and frozen into the job's people.
+required: [query, expected_count]
+properties:
+  query:
+    type: object
+    description: The GET /api/v1/employees filters as JSON, each written as in the query string; paging fields are ignored.
+    additionalProperties: true
+  exclude_employee_ids:
+    type: array
+    items:
+      $ref: '#/components/schemas/Uuid'
+  expected_count:
+    type: integer
+    minimum: 1
+    maximum: 50000
+    description: The count the confirmation showed; a different resolved count is 409 bulk_selection_changed and no job is made.

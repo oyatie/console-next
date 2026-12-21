@@ -2179,6 +2179,149 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           description: Invalid evidence or reason; ops_recovery_evidence_identifier refuses resident registration numbers.
+  /api/platform/requests:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+        - identity
+      operationId: listVendorRequests
+      summary: Read submitted messages for one tenant
+      description: Lists the latest event per request, newest first. Supply request_id for its conversation. Continue with before.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: org_id
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: request_id
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: before
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Visible events
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlatformRequestPage'
+        '400':
+          description: Invalid query or body
+        '401':
+          description: Authentication required
+        '403':
+          description: Account cannot perform this action
+        '500':
+          description: Storage unavailable
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+        - identity
+      operationId: answerPlatformRequest
+      summary: Reply to or resolve a submitted request
+      description: Every accepted message appends one event and a receipt. Refresh the conversation on a revision conflict.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: org_id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlatformRequestMessage'
+      responses:
+        '200':
+          description: Stable submission receipt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlatformRequestReceipt'
+        '400':
+          description: Invalid query or body
+        '401':
+          description: Authentication required
+        '403':
+          description: Account cannot perform this action
+        '404':
+          description: Request unavailable
+        '409':
+          description: Stale revision, conflicting id or invalid transition
+        '422':
+          description: Invalid message
+        '500':
+          description: Storage unavailable
+  /api/platform/requests/waiting:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+        - identity
+      operationId: listWaitingPlatformRequests
+      summary: Find active customers awaiting a response
+      description: >
+        Platform support operators can page through outstanding receipts in queue order.
+        Follow-up messages keep the original position until a response or resolution.
+        Read a conversation separately with the selected organization and request identifiers.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: after
+          required: false
+          description: Continue from the position returned on the previous page.
+          schema:
+            type: string
+            pattern: '^[1-9][0-9]{0,18}$'
+      responses:
+        '200':
+          description: Waiting receipts, without messages or requester identities.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, after]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 25
+                    items:
+                      type: object
+                      required: [org_id, request_id, waiting_since]
+                      properties:
+                        org_id:
+                          type: string
+                          format: uuid
+                        request_id:
+                          type: string
+                          format: uuid
+                        waiting_since:
+                          type: string
+                          format: date-time
+                  after:
+                    type: [string, 'null']
+        '400':
+          description: Invalid cursor
+        '401':
+          description: Authentication required
+        '403':
+          description: Account cannot list support requests
+        '500':
+          description: Storage unavailable
   /api/platform/support-references/{reference}:
     get:
       # SPDX-License-Identifier: LicenseRef-Proprietary
@@ -8992,7 +9135,7 @@ paths:
         - employees
       operationId: listEmployeeImportRuns
       summary: Recent applied employee imports and their stored results
-      description: Requires org-wide employee_directory_manage. Counts are read from apply_summary, never the current roster. Results include only completed applies and are keyset-paged by applied_at and id, newest first.
+      description: Requires employee_directory_manage. Tenant managers receive the stored summary. Scoped grants receive counts of confirmed registrations visible both at import and today. Filtered before keyset pagination by applied_at and id, newest first.
       security:
         - bearerAuth: []
       parameters:
@@ -9028,7 +9171,7 @@ paths:
         - employees
       operationId: getEmployeeImportRun
       summary: Read an employee import's stored record
-      description: Requires org-wide employee_directory_manage. Unknown runs, other tenants' runs and non-employee runs all return import_run_not_found. Read once on open and after an import_run live frame; never poll.
+      description: Requires employee_directory_manage. Scoped grants receive only confirmed registration counts. A run with no visible registrations is indistinguishable from an unknown or foreign run. Read once on open and after an import_run live frame.
       security:
         - bearerAuth: []
       parameters:
@@ -9039,7 +9182,7 @@ paths:
             $ref: '#/components/schemas/Uuid'
       responses:
         '200':
-          description: The import's file, actor, time and immutable apply result.
+          description: The stored receipt or a scope-limited registration count.
           content:
             application/json:
               schema:
@@ -9708,6 +9851,153 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationError'
+  /api/v1/employees/bulk-jobs:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      x-console-authz: {"permission": "EmployeeDirectoryManage", "scope": "any"}
+      tags:
+        - employees
+      operationId: listMyEmployeeBulkJobs
+      summary: The caller's bulk jobs
+      description: The caller's own 20 newest bulk jobs, newest first, of one act when act is given, so a screen left while a job ran
+        finds it, its progress or its receipt again.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: act
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The jobs.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmployeeBulkJobList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /api/v1/employees/bulk-jobs/{job_id}:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      x-console-authz: {"permission": "EmployeeDirectoryManage", "scope": "any"}
+      tags:
+        - employees
+      operationId: getEmployeeBulkJob
+      summary: A bulk job's progress
+      description: >-
+        The job and its counts. Each batch it applies is announced by an audited employee.bulk_job.progress event on the
+        employee_bulk_job topic.
+        A job is readable by its submitter and by holders of employee_directory_manage tenant-wide; to anyone else it does not
+        exist (404).
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: job_id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      responses:
+        '200':
+          description: The job.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmployeeBulkJob'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/employees/bulk-jobs/{job_id}/items:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      x-console-authz: {"permission": "EmployeeDirectoryManage", "scope": "any"}
+      tags:
+        - employees
+      operationId: listEmployeeBulkJobItems
+      summary: A bulk job's people and their outcomes
+      description: >-
+        A page of the job's people in employee id order, of one state when state is given (refused lists who was refused and
+        why; pending lists who a stopped job left as they were).
+        A job is readable by its submitter and by holders of employee_directory_manage tenant-wide; to anyone else it does not
+        exist (404).
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: job_id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      - name: state
+        in: query
+        required: false
+        schema:
+          type: string
+          enum: [pending, done, refused, failed]
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 500
+          default: 100
+      responses:
+        '200':
+          description: The page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmployeeBulkJobItemPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /api/v1/employees/bulk-jobs/{job_id}/stop:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      x-console-authz: {"permission": "EmployeeDirectoryManage", "scope": "any"}
+      tags:
+        - employees
+      operationId: stopEmployeeBulkJob
+      summary: Stop a bulk job
+      description: >-
+        A queued job is cancelled at once, nobody touched. A running one finishes the batch it is in and then stops (stopping,
+        then stopped); the people it did not reach are left as they were and listed as pending. A job that already ended, or is
+        stopping, is answered as it is.
+        A job is readable by its submitter and by holders of employee_directory_manage tenant-wide; to anyone else it does not
+        exist (404).
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: job_id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      responses:
+        '200':
+          description: The job after the stop.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmployeeBulkJob'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/v1/employees/by-number/{number}:
     get:
       tags:
@@ -11507,17 +11797,37 @@ paths:
       description: >-
         Before go-live only (409 phase_not_setup), and not while an import is applying or a rollback is
         queued (409 import_applying, import_rollback_queued). Org-wide employee_directory_manage.
-        employee_ids holds at most 550 ids as sent (422); a bigger selection is sent as several
-        requests. Each person is deleted as DELETE /api/v1/employees/{id} deletes one, without a version
+        Synchronously, employee_ids holds at most 550 ids as sent (422). With Prefer respond-async and an
+        Idempotency-Key the people (up to 50,000 ids, or a selection: the roster's filter resolved under the caller's
+        scope, bound to the count the caller confirmed, 409 bulk_selection_changed) become a job, answered 202 at once
+        with the job and its Location (GET /api/v1/employees/bulk-jobs/{job_id}); the same key and body answer the same
+        job, another body is 409 idempotency_key_reused. The job cancels them in batches, each one transaction, each
+        person's outcome recorded with their change; GET /api/v1/employees/bulk-jobs/{job_id}/items lists who was
+        refused and why. Each person is deleted as DELETE /api/v1/employees/{id} deletes one, without a version
         check: voided and tombstoned, personal data destroyed and the employee number freed. A former
         person inside the worker register period is deleted too: before go-live the company's own
         register is the register of record. Everyone who can be deleted is; everyone else keeps their
         record and is answered with the refusal a single delete gives (account_linked,
         employee_merged_into, not_found for an unknown, already deleted or other tenant's id). Audited as
         employee.setup_delete per person, with register_kept_basis setup_phase, and
-        employee.setup_delete.bulk with the counts.
+        employee.setup_delete.bulk with the counts (once per request, or once per job when it ends).
       security:
       - bearerAuth: []
+      parameters:
+      - name: Prefer
+        in: header
+        required: false
+        description: respond-async makes the cancel a job (202).
+        schema:
+          type: string
+      - name: Idempotency-Key
+        in: header
+        required: false
+        description: Required with Prefer respond-async; 16..200 characters.
+        schema:
+          type: string
+          minLength: 16
+          maxLength: 200
       requestBody:
         required: true
         content:
@@ -11531,12 +11841,23 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/BulkSetupDeleteResponse'
+        '202':
+          description: Accepted as a job (Prefer respond-async); Location names it. An exact replay of the key answers the same job.
+          headers:
+            Location:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmployeeBulkJob'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
         '409':
-          description: phase_not_setup, import_applying or import_rollback_queued; nothing was deleted.
+          description: phase_not_setup, import_applying or import_rollback_queued; as a job, bulk_selection_changed or
+            idempotency_key_reused. Nothing was deleted.
           content:
             application/json:
               schema:
@@ -11693,8 +12014,10 @@ paths:
       summary: Start over during SETUP
       description: >-
         Before go-live only (409 phase_not_setup), with the doors GET /api/v1/employees/setup-start-over
-        names. The one dialog that shows the counts is the confirmation, and the body carries the counts
-        it showed: they must equal the counts that GET gives now, read after any setup write in flight
+        names. Send all five counts shown in the confirmation dialog. Legacy clients may omit the
+        entire body, in which case the server takes a snapshot at submission and cannot detect
+        changes since the dialog opened. Malformed or partial bodies are rejected. The counts
+        must equal the counts that GET gives now, read after any setup write in flight
         has finished (409 setup_start_over_counts_changed, nothing queued; read them again), and the job
         ends failed with that code, nothing changed, if they change before it runs. Queues one
         job and answers 202 with it once it has ended, or after ten seconds with it still queued; follow
@@ -11712,7 +12035,7 @@ paths:
       security:
       - bearerAuth: []
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
@@ -18820,14 +19143,28 @@ paths:
       tags:
         - hr
       operationId: bulkReportEmployeeExitCases
-      summary: Report exit cases in bulk (up to 500 items)
+      summary: Report exit cases in bulk
       description: >-
-        Creates audited employee exit cases in a single idempotent transaction for up
+        Synchronously, creates audited employee exit cases in a single idempotent transaction for up
         to 500 employees using set-based preloading, per-item scope + own-record +
-        guard evaluation, and non-aborting per-item results.
+        guard evaluation, and non-aborting per-item results. With Prefer respond-async the people (up to
+        50,000 items carrying the employee id alone, or a selection: the roster's filter resolved within the
+        caller's reach, bound to the count the caller confirmed, 409 bulk_selection_changed) become a job,
+        answered 202 at once with the job and its Location (GET /api/v1/employees/bulk-jobs/{job_id}); the same
+        key and body answer the same job. 403 when the caller's grants reach nobody for reporting exits. The job
+        reports them in batches with the same checks as one request, each person's scope read from the
+        submitter's grants as they stand at that batch; GET /api/v1/employees/bulk-jobs/{job_id}/items lists who
+        was refused and why. Audited as employee.exit.report per person, and employee.exit.bulk_report with the
+        job's counts when it ends.
       security:
       - bearerAuth: []
       parameters:
+      - name: Prefer
+        in: header
+        required: false
+        description: respond-async makes the report a job (202).
+        schema:
+          type: string
       - name: Idempotency-Key
         in: header
         required: true
@@ -18850,6 +19187,16 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/BulkReportExitCasesResponse'
+        '202':
+          description: Accepted as a job (Prefer respond-async); Location names it. An exact replay of the key answers the same job.
+          headers:
+            Location:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmployeeBulkJob'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -19375,6 +19722,7 @@ paths:
           - register_incomplete
           - nationality_missing
           - residence_missing
+          - emergency_contact_pending
         description: Filter drilldown items to employees missing the specified category.
       - name: limit
         in: query
@@ -27076,11 +27424,12 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
   /api/v1/org-structure:
     get:
-      x-console-authz: {"permission": "OrgChangeRead", "scope": "entity"}
+      x-console-authz: {"permission": "OrgChangeRead", "scope": "any"}
       tags:
       - entity
       operationId: getOrgStructure
       summary: All → legal entity → workplace → department (any depth)
+      description: Department grants return the current permitted subtree with ancestor labels and scoped counts. Historical dates, knowledge cutoffs and leadership identities require broader authority.
       security:
       - bearerAuth: []
       responses:
@@ -28744,6 +29093,23 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: workplace_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: attribution_month
+        in: query
+        required: false
+        schema:
+          type: string
+          pattern: '^\d{4}-(0[1-9]|1[0-2])$'
+      - name: sensitive_only
+        in: query
+        required: false
+        schema:
+          type: boolean
       responses:
         '200':
           description: Page of payroll draft runs, newest period first. Runs of pay groups the caller may not read are left out of the page and its total.
@@ -28755,6 +29121,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
     post:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       x-console-authz: {"permission": "pay:edit", "scope": "entity"}
@@ -28849,11 +29217,28 @@ paths:
         required: false
         schema:
           type: boolean
+      - name: attention_only
+        in: query
+        required: false
+        schema:
+          type: boolean
       - name: q
         in: query
         required: false
         schema:
           type: string
+      - name: legal_entity_id
+        in: query
+        required: false
+        description: Only lines of employees paid under this legal entity.
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      - name: workplace_id
+        in: query
+        required: false
+        description: Only lines of employees at this workplace.
+        schema:
+          $ref: '#/components/schemas/Uuid'
       responses:
         '200':
           description: The run, its legal/source-summary context, and a page of lines.
@@ -28867,6 +29252,56 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/v1/payroll/runs/{id}/bank-transfer-export:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      x-console-authz: {"permissions": ["pay:edit", "pay:export"], "all": true, "scope": "tenant"}
+      tags:
+      - payroll
+      operationId: exportPayrollRunBankTransfer
+      summary: Export bank transfer payout batch for an approved or later run, excluding HELD and blocked lines (explicit export_purpose required, audited with SHA-256 digest)
+      description: Returns 403 feature_not_released until payroll exports are released on this deployment.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      - name: format
+        in: query
+        required: false
+        schema:
+          type: string
+          enum: [json, csv]
+      - name: export_purpose
+        in: query
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 200
+      responses:
+        '200':
+          description: Bank transfer payout batch (JSON or CSV).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayrollBankTransferBatch'
+            text/csv:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
   /api/v1/payroll/runs/{id}/calculate:
     post:
       x-console-authz: {"permission": "pay:edit", "scope": "tenant"}
@@ -29004,6 +29439,8 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationError'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
   /api/v1/payroll/runs/{id}/disbursement/attest:
     post:
       x-console-authz: {"permission": "pay:edit", "scope": "tenant"}
@@ -29042,6 +29479,8 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationError'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
   /api/v1/payroll/runs/{id}/exceptions:
     get:
       x-console-authz: {"permission": "pay:view", "scope": "tenant"}
@@ -29143,6 +29582,16 @@ paths:
         required: true
         schema:
           $ref: '#/components/schemas/Uuid'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                step_up:
+                  $ref: '#/components/schemas/PasskeyStepUpAssertion'
+                  description: Fresh passkey step-up assertion when approval.step_up.payroll_run is enabled (428 passkey_step_up_required when absent).
       responses:
         '200':
           description: The delivery summary after issuance; the run moves to ISSUED.
@@ -29160,6 +29609,8 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationError'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
   /api/v1/payroll/runs/{id}/payslip-delivery:
     get:
       x-console-authz: {"permission": "pay:view", "scope": "tenant"}
@@ -29263,6 +29714,105 @@ paths:
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {description: The proposal or payroll calculation changed.}
         '422': {description: The submitted professional validation is incomplete or does not apply.}
+  /api/v1/payroll/runs/{id}/provisional-settlement:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      x-console-authz: {"permission": "pay:view", "scope": "tenant"}
+      tags:
+      - payroll
+      operationId: getPayrollProvisionalSettlement
+      summary: Compute the per-employee provisional-rate difference statement for a payroll run
+      description: Returns 403 feature_not_released until retroactive pay adjustments or payroll exports are released on this deployment.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      responses:
+        '200':
+          description: Per-employee difference statement comparing provisional deductions against confirmed statutory rates.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayrollProvisionalSettlementReport'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/payroll/runs/{id}/retro-adjustments:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      x-console-authz: {"permission": "pay:view", "scope": "tenant"}
+      tags:
+      - payroll
+      operationId: listPayrollRunRetroAdjustments
+      summary: List retroactive pay and provisional-settlement adjustments attached to a payroll run (audited read)
+      description: Returns 403 feature_not_released until retroactive pay adjustments are released on this deployment.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      responses:
+        '200':
+          description: Retroactive and provisional-settlement adjustments for the run.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayrollRetroAdjustmentList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      x-console-authz: {"permission": "pay:edit", "scope": "tenant"}
+      tags:
+      - payroll
+      operationId: createPayrollRunRetroAdjustment
+      summary: Record an append-only retroactive pay or provisional-settlement adjustment for a run line
+      description: Returns 403 feature_not_released until retroactive pay adjustments are released on this deployment.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePayrollRetroAdjustmentRequest'
+      responses:
+        '201':
+          description: Retroactive or provisional-settlement adjustment recorded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayrollRetroAdjustment'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
   /api/v1/payroll/runs/{id}/schedule-disbursement:
     post:
       x-console-authz: {"permission": "pay:edit", "scope": "tenant"}
@@ -29301,6 +29851,8 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationError'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
   /api/v1/payroll/runs/{id}/submit:
     post:
       x-console-authz: {"permission": "pay:edit", "scope": "tenant"}
@@ -29332,6 +29884,60 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+  /api/v1/payroll/runs/{id}/wage-ledger:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      x-console-authz: {"permission": "pay:export", "scope": "tenant"}
+      tags:
+      - payroll
+      operationId: exportPayrollRunWageLedger
+      summary: Export the statutory wage ledger (LSA Art. 48) for an approved or later run as JSON, CSV, or XLSX (explicit export_purpose required, audited with SHA-256 digest)
+      description: Returns 403 feature_not_released until payroll exports are released on this deployment.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      - name: format
+        in: query
+        required: false
+        schema:
+          type: string
+          enum: [json, csv, xlsx]
+      - name: export_purpose
+        in: query
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 200
+      responses:
+        '200':
+          description: Wage ledger report (JSON, CSV, or XLSX).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayrollWageLedgerReport'
+            text/csv:
+              schema:
+                type: string
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
   /api/v1/payroll/runs/{id}/wage-sources:
     get:
       # SPDX-License-Identifier: LicenseRef-Proprietary
@@ -33560,7 +34166,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/InsuranceFilingPage' }
         '403': { description: Cedar denies this scope or own-record guard }
-        '409': { description: Source event inactive or idempotency conflict }
+        '409': { description: Source event inactive, idempotency conflict, or provisional statutory rates unconfirmed }
         '422': { description: Invalid filing request }
   /api/v1/statutory/insurance-filings/{event_id}/{kind}/{insurer}:
     post:
@@ -33583,7 +34189,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/InsuranceFilingTask' }
         '403': { description: Cedar denies this record }
-        '409': { description: Stale version, reused idempotency key or inactive lifecycle event }
+        '409': { description: Stale version, reused idempotency key, inactive lifecycle event, or provisional statutory rates unconfirmed }
         '422': { description: Invalid filing date or statutory loss code }
   /api/v1/statutory/insurance-loss-codes:
     get:
@@ -34950,6 +35556,7 @@ paths:
                     type: boolean
                   active_accounts:
                     type: integer
+                    description: Tenant operators and tenant-wide account managers see the tenant count. Other readers see only their own active account.
                   hold_hours:
                     type: integer
                   code_ttl_minutes:
@@ -35022,6 +35629,80 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           description: Invalid evidence or reason; ops_recovery_evidence_identifier refuses resident registration numbers.
+  /api/v1/tenant/platform-requests:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+        - identity
+      operationId: listMyPlatformRequests
+      summary: Read my requests to Console support
+      description: Lists the latest event per request, newest first. Supply request_id for its conversation. Continue with before.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: request_id
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: before
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Visible events
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlatformRequestPage'
+        '400':
+          description: Invalid query or body
+        '401':
+          description: Authentication required
+        '403':
+          description: Account cannot perform this action
+        '500':
+          description: Storage unavailable
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+        - identity
+      operationId: sendPlatformRequest
+      summary: Request help or a feature, reply, resolve or reopen
+      description: Every accepted message appends one event and a receipt. Refresh the conversation on a revision conflict.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlatformRequestMessage'
+      responses:
+        '200':
+          description: Stable submission receipt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlatformRequestReceipt'
+        '400':
+          description: Invalid query or body
+        '401':
+          description: Authentication required
+        '403':
+          description: Account cannot perform this action
+        '404':
+          description: Request unavailable
+        '409':
+          description: Stale revision, conflicting id or invalid transition
+        '422':
+          description: Invalid message
+        '500':
+          description: Storage unavailable
   /api/v1/users:
     get:
       tags:
@@ -41580,7 +42261,7 @@ components:
       type: object
       required: [decision, status]
       properties:
-        decision: {type: string, x-extensible-enum: [APPROVED, REJECTED]}
+        decision: {type: string, x-extensible-enum: [APPROVED, REJECTED, RETURNED]}
         status: {type: string, description: The source document's status key after the decision.}
     ApprovalDecisionRequest:
       # SPDX-License-Identifier: LicenseRef-Proprietary
@@ -41747,7 +42428,7 @@ components:
           type: object
           required: [kind, id]
           properties:
-            kind: {type: string, x-extensible-enum: [org_change]}
+            kind: {type: string, x-extensible-enum: [org_change, payroll_run]}
             id: {type: string, format: uuid}
     ApprovalDocumentDetail:
       # SPDX-License-Identifier: LicenseRef-Proprietary
@@ -43506,6 +44187,7 @@ components:
         id: { $ref: '#/components/schemas/Uuid' }
         parent_id: { $ref: '#/components/schemas/Uuid', nullable: true }
         workplace_id: { $ref: '#/components/schemas/Uuid', nullable: true, description: The workplace containing this department }
+        branch_id: { type: string, format: uuid, nullable: true, description: The branch backing this workplace for attendance close and branch filters. Other nodes have no branch. }
         name: { type: string }
         people: { type: integer, description: People placed in this scope's subtree on the date }
         layer: { $ref: '#/components/schemas/AttendanceLayerSummary', nullable: true }
@@ -43626,6 +44308,9 @@ components:
         reason:
           type: string
           description: Required for FAILED (a blank reason is rejected with 422).
+        step_up:
+          $ref: '#/components/schemas/PasskeyStepUpAssertion'
+          description: Fresh passkey step-up assertion when approval.step_up.payroll_run is enabled (428 passkey_step_up_required when absent).
     AuditChainAttestation:
       type: object
       required:
@@ -44409,6 +45094,27 @@ components:
           type: string
         message:
           type: string
+    BulkJobSelection:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      description: The "select all {n} people matching the filter" choice for a bulk job — every employee the list filters admit under
+        the caller's scope, minus exclude_employee_ids, resolved by the server at submit and frozen into the job's people.
+      required: [query, expected_count]
+      properties:
+        query:
+          type: object
+          description: The GET /api/v1/employees filters as JSON, each written as in the query string; paging fields are ignored.
+          additionalProperties: true
+        exclude_employee_ids:
+          type: array
+          items:
+            $ref: '#/components/schemas/Uuid'
+        expected_count:
+          type: integer
+          minimum: 1
+          maximum: 50000
+          description: The count the confirmation showed; a different resolved count is 409 bulk_selection_changed and no job is made.
     BulkLifecycleBatchPage:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -44617,7 +45323,9 @@ components:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       additionalProperties: false
-      required: [effective_exit_date, site_manager_note, items]
+      description: The people as items or as a selection. A selection, or more than 500 items, is sent as a job (Prefer
+        respond-async), whose items carry the employee id alone.
+      required: [effective_exit_date, site_manager_note]
       properties:
         effective_exit_date:
           type: string
@@ -44631,9 +45339,12 @@ components:
         items:
           type: array
           minItems: 1
-          maxItems: 500
+          maxItems: 50000
+          description: At most 500 in one synchronous request, 50,000 as a job.
           items:
             $ref: '#/components/schemas/BulkExitCaseItemInput'
+        selection:
+          $ref: '#/components/schemas/BulkJobSelection'
     BulkReportExitCasesResponse:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -44669,15 +45380,18 @@ components:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       additionalProperties: false
-      required: [employee_ids]
+      description: Exactly one of employee_ids or selection. A selection, or more than 550 ids, is sent as a job (Prefer respond-async).
       properties:
         employee_ids:
           type: array
           minItems: 1
-          maxItems: 550
-          description: The people whose registrations are deleted; a repeated id counts once.
+          maxItems: 50000
+          description: The people whose registrations are deleted; a repeated id counts once. At most 550 in one synchronous
+            request, 50,000 as a job.
           items:
             $ref: '#/components/schemas/Uuid'
+        selection:
+          $ref: '#/components/schemas/BulkJobSelection'
     BulkSetupDeleteResponse:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -47614,6 +48328,55 @@ components:
       allOf:
       - {$ref: '#/components/schemas/PayGroupDefinition'}
       unevaluatedProperties: false
+    CreatePayrollRetroAdjustmentRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required:
+      - employee_id
+      - source_period
+      - reason
+      properties:
+        employee_id:
+          $ref: '#/components/schemas/Uuid'
+        adjustment_kind:
+          type: string
+          enum: [RETRO, PROVISIONAL_SETTLEMENT]
+          default: RETRO
+        source_period:
+          type: string
+          pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+        delta_base_won:
+          type: integer
+          format: int64
+          default: 0
+        delta_overtime_won:
+          type: integer
+          format: int64
+          default: 0
+        delta_other_taxable_won:
+          description: Taxable earnings delta other than base and overtime. The four deltas are additive; the taxable total is base + overtime + this, and gross adds the non-taxable delta.
+          type: integer
+          format: int64
+          default: 0
+        delta_nontaxable_won:
+          type: integer
+          format: int64
+          default: 0
+        source_run_id:
+          description: A provisional settlement's source run. Optional when the person has exactly one paid run for the source period. The settlement amount is derived from that run's recorded difference, less what is already settled; typed deltas, if any, must equal it.
+          anyOf:
+          - $ref: '#/components/schemas/Uuid'
+          - type: 'null'
+        withdraws_adjustment_id:
+          description: Withdraws this earlier adjustment of the same run by recording its exact reversal. Name its person, kind and source period, a reason, and no amount. An adjustment is withdrawn once.
+          anyOf:
+          - $ref: '#/components/schemas/Uuid'
+          - type: 'null'
     CreatePayrollRun:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -48687,6 +49450,15 @@ components:
         reason:
           type: string
           description: Required for REJECT (a blank reason is rejected with 422).
+        expected_step_id:
+          $ref: '#/components/schemas/Uuid'
+          description: Optional optimistic concurrency step identifier.
+        expected_version:
+          type: string
+          description: Optional optimistic concurrency version token.
+        step_up:
+          $ref: '#/components/schemas/PasskeyStepUpAssertion'
+          description: Fresh passkey step-up assertion when approval.step_up.payroll_run is enabled (428 passkey_step_up_required when absent).
     DecideWorkflowTaskRequest:
       type: object
       required:
@@ -49466,6 +50238,101 @@ components:
         offset:
           type: integer
           format: int64
+    EmployeeBulkJob:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      description: A bulk act on people run as a background job. done, refused and failed count the people with an outcome; pending counts
+        the people not reached, still to come while the job runs and left as they were once it stopped or failed.
+      required: [id, act, state, total, done, refused, failed, pending, created_at, started_at, finished_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        act:
+          type: string
+          x-extensible-enum: [setup_delete, exit_report]
+          description: What the job does to each person; setup_delete cancels a registration during setup, exit_report reports an exit.
+        state:
+          type: string
+          x-extensible-enum: [queued, running, stopping, stopped, cancelled, done, failed]
+          description: queued (waiting for the tenant's running job of the act), running, stopping (finishing its batch), stopped,
+            cancelled (stopped before it started), done or failed (error says why; the people not reached were left as they were).
+        total:
+          type: integer
+        done:
+          type: integer
+        refused:
+          type: integer
+        failed:
+          type: integer
+        pending:
+          type: integer
+        error:
+          type: object
+          description: The code and message a failed job stopped on, such as bulk_job_authority_changed or phase_not_setup.
+          required: [code, message]
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+        created_at:
+          type: string
+          format: date-time
+        started_at:
+          type: [string, 'null']
+          format: date-time
+        finished_at:
+          type: [string, 'null']
+          format: date-time
+    EmployeeBulkJobItem:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required: [employee_id, state, processed_at]
+      properties:
+        employee_id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+          description: The person's current name, for a reader of the whole roster while the record stands.
+        state:
+          type: string
+          x-extensible-enum: [pending, done, refused, failed]
+        code:
+          type: string
+          description: The refusal a single act gives this person (refused), or the failure code (failed).
+        message:
+          type: string
+        processed_at:
+          type: [string, 'null']
+          format: date-time
+    EmployeeBulkJobItemPage:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/EmployeeBulkJobItem'
+        next_cursor:
+          oneOf:
+          - $ref: '#/components/schemas/Uuid'
+          - type: 'null'
+          description: The cursor of the next page, null on the last.
+    EmployeeBulkJobList:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          description: The caller's 20 newest jobs, newest first.
+          items:
+            $ref: '#/components/schemas/EmployeeBulkJob'
     EmployeeCareer:
       type: object
       additionalProperties: false
@@ -50840,14 +51707,14 @@ components:
             record has none.
           items:
             type: string
-            x-extensible-enum: [address, personal_email, register_note]
+            x-extensible-enum: [address, personal_email, register_note, emergency_contacts]
         staged_kept:
           type: array
           description: The home address or personal email the person's record already holds, which the uploader cannot read
             - kept as it is and never compared with the file (review reason staged_fact_kept).
           items:
             type: string
-            x-extensible-enum: [address, personal_email]
+            x-extensible-enum: [address, personal_email, emergency_contacts]
         facts_unread:
           type: array
           description: Roster fact targets whose cell could not be read, that the person's record contradicts (a residence
@@ -51310,8 +52177,8 @@ components:
             and work_period_missing (the run has no pay period, so days and hours worked are left out) are non-blocking.
             phone_unstored (non-blocking) names a person on file whose phone the import does not change.
             fact_invalid (non-blocking) names the cell of a home address, personal email or note that does not read; it is
-            left out. staged_fact_kept (non-blocking) names a home address or personal email the person's record already
-            holds, kept as it is.
+            left out. staged_fact_kept (non-blocking) names a home address, personal email or emergency contact the person's
+            record already holds, kept as it is.
             A sheet that labels its legal entity and workplace once above its header holds the whole file (no row) with
             file_company_missing or file_workplace_missing (the label has nothing beside it), file_company_unknown (no
             certified legal entity of that name is set up; resolution company_map picks the one the label means),
@@ -51597,6 +52464,9 @@ components:
         - rollback
         - allowed
       properties:
+        scope_limited:
+          type: boolean
+          description: A restricted receipt counts only confirmed new registrations authorized at import and today. File name is blank, actors and notes are withheld, and no rollback actions are offered.
         id:
           $ref: '#/components/schemas/Uuid'
         source_filename:
@@ -51629,7 +52499,7 @@ components:
         apply_summary:
           type: object
           nullable: true
-          description: The unmodified apply_summary stored on the run. Optional additions from later apply versions are preserved.
+          description: The stored result for tenant managers. On a restricted receipt only confirmed visible inserts contribute to input_rows and inserted. Other outcomes are excluded.
           required: [input_rows, inserted, updated, skipped, companies]
           additionalProperties: true
           properties:
@@ -63511,6 +64381,99 @@ components:
             month_offset: {type: integer, enum: [0, 1]}
         proration: {type: string, enum: [CALENDAR_DAYS, SCHEDULED_WORKDAYS]}
         channel: {type: string, enum: [ATTESTATION_ONLY, FILE_GENERIC]}
+    PayrollBankTransferBatch:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required:
+      - run_id
+      - run_status
+      - currency
+      - batch_reference
+      - transfer_count
+      - total_transfer_won
+      - excluded_count
+      - items
+      - excluded
+      properties:
+        run_id:
+          $ref: '#/components/schemas/Uuid'
+        attribution_month:
+          type: [string, 'null']
+        pay_date:
+          type: [string, 'null']
+        run_status:
+          type: string
+        currency:
+          type: string
+        batch_reference:
+          type: string
+        transfer_count:
+          type: integer
+          format: int64
+        total_transfer_won:
+          type: integer
+          format: int64
+        excluded_count:
+          type: integer
+          format: int64
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PayrollBankTransferItem'
+        excluded:
+          type: array
+          items:
+            $ref: '#/components/schemas/PayrollBankTransferExclusion'
+    PayrollBankTransferExclusion:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required:
+      - line_id
+      - employee_name
+      - reason
+      properties:
+        line_id:
+          $ref: '#/components/schemas/Uuid'
+        employee_id:
+          type: [string, 'null']
+          format: uuid
+        employee_name:
+          type: string
+        reason:
+          type: string
+          description: OPEN_EXCEPTION, BLOCKED_OR_UNCALCULATED, MISSING_BANK_ACCOUNT_ATTESTATION or NON_POSITIVE_NET_PAY.
+        net_pay_won:
+          type: [integer, 'null']
+          format: int64
+          description: The line's calculated net, which this file does not pay; null when the line has no calculation.
+    PayrollBankTransferItem:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required:
+      - line_id
+      - employee_name
+      - bank_account_registered
+      - net_pay_won
+      - payment_memo
+      properties:
+        line_id:
+          $ref: '#/components/schemas/Uuid'
+        employee_id:
+          type: [string, 'null']
+          format: uuid
+        employee_number:
+          type: [string, 'null']
+        employee_name:
+          type: string
+        department:
+          type: [string, 'null']
+        bank_account_registered:
+          type: boolean
+        net_pay_won:
+          type: integer
+          format: int64
+        payment_memo:
+          type: string
     PayrollCalculationDeduction:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -63590,6 +64553,46 @@ components:
           $ref: '#/components/schemas/Timestamp'
         updated_at:
           $ref: '#/components/schemas/Timestamp'
+    PayrollEmployeeProvisionalSettlement:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required:
+      - employee_display_name
+      - source_period
+      - provisional_won
+      - confirmed_won
+      - delta_won
+      - net_delta_won
+      - lines
+      properties:
+        employee_id:
+          type:
+          - string
+          - 'null'
+        employee_display_name:
+          type: string
+        source_period:
+          type: string
+        provisional_won:
+          type: integer
+          format: int64
+        confirmed_won:
+          type: integer
+          format: int64
+        delta_won:
+          type: integer
+          format: int64
+        net_delta_won:
+          type: integer
+          format: int64
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/PayrollProvisionalLineDifference'
+        settled_net_won:
+          type: integer
+          format: int64
+          description: What settlements recorded against this run already settled of net_delta_won. Always sent; optional for older servers.
     PayrollEmployerContributions:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -63942,6 +64945,21 @@ components:
           - integer
           - 'null'
           format: int64
+        retro_adjustment_won:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        wage_source_kind:
+          type:
+          - string
+          - 'null'
+        provisional:
+          type: boolean
+        provisional_rate_codes:
+          type: array
+          items:
+            type: string
         taxable_won:
           type:
           - integer
@@ -63994,6 +65012,8 @@ components:
       required:
       - line_id
       - employee_id
+      - employee_display_name
+      - employee_number
       - inbox_doc_id
       - issued_at
       - acknowledged_at
@@ -64002,6 +65022,12 @@ components:
           $ref: '#/components/schemas/Uuid'
         employee_id:
           $ref: '#/components/schemas/Uuid'
+        employee_display_name:
+          type: string
+          description: The person's name as the run's register line records it.
+        employee_number:
+          type: [string, 'null']
+          description: The person's employee number, when the roster has one.
         inbox_doc_id:
           $ref: '#/components/schemas/Uuid'
         issued_at:
@@ -64035,6 +65061,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PayrollPayslipDeliveryItem'
+        unlinked_employees:
+          type: array
+          items:
+            $ref: '#/components/schemas/PayrollUnlinkedPayslipRecipient'
         total:
           type: integer
           format: int64
@@ -64317,6 +65347,7 @@ components:
               rate_table_version: {type: string}
               professionally_validated: {type: boolean}
               pay_date: {type: string, format: date}
+              assessment_date: {type: [string, "null"], format: date, description: "The month end whose premiums the case rates, as the run's period end. Without it the case is rated on the pay date and must give the same total on the run's period end."}
               monthly_gross_pay_won: {type: integer}
               pension_standard_monthly_income_won: {type: [integer, "null"]}
               expected_total_employee_deductions_won: {type: integer}
@@ -64390,6 +65421,96 @@ components:
           action: {type: string, enum: [REJECT]}
           proposal_id: {type: string, format: uuid}
           reason: {type: string, minLength: 1, maxLength: 2000}
+    PayrollProvisionalLineDifference:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required:
+      - code
+      - label_ko
+      - provisional_won
+      - confirmed_won
+      - delta_won
+      properties:
+        code:
+          type: string
+        label_ko:
+          type: string
+        provisional_won:
+          type: integer
+          format: int64
+        confirmed_won:
+          type: integer
+          format: int64
+        delta_won:
+          type: integer
+          format: int64
+    PayrollProvisionalSettlementReport:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required:
+      - run_id
+      - source_period
+      - rates_confirmed
+      - pending_provisional_rate_codes
+      - total_provisional_won
+      - total_confirmed_won
+      - total_delta_won
+      - total_net_delta_won
+      - items
+      - unavailable
+      properties:
+        run_id:
+          $ref: '#/components/schemas/Uuid'
+        source_period:
+          type: string
+        rates_confirmed:
+          type: boolean
+          description: True when no line of this run would carry a provisional mark.
+        pending_provisional_rate_codes:
+          description: Deduction codes the run's lines carry as provisional, premiums read on the period end and employment insurance on the pay date.
+          type: array
+          items:
+            type: string
+        total_provisional_won:
+          type: integer
+          format: int64
+        total_confirmed_won:
+          type: integer
+          format: int64
+        total_delta_won:
+          type: integer
+          format: int64
+        total_net_delta_won:
+          type: integer
+          format: int64
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PayrollEmployeeProvisionalSettlement'
+        unavailable:
+          description: Employees left out of the statement and the totals, because their calculation did not record its insurance inputs or could not be recomputed. Recalculate the run to include them.
+          type: array
+          items:
+            type: object
+            required:
+            - employee_id
+            - employee_display_name
+            - reason
+            properties:
+              employee_id:
+                type:
+                - string
+                - 'null'
+                format: uuid
+              employee_display_name:
+                type: string
+              reason:
+                type: string
+                x-extensible-enum: [CALCULATION_INPUTS_NOT_RECORDED, RECOMPUTE_FAILED]
+        total_settled_net_won:
+          type: integer
+          format: int64
+          description: What settlements recorded against this run already settled. Always sent; optional for older servers.
     PayrollRate:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       allOf:
@@ -64421,6 +65542,93 @@ components:
         items:
           type: array
           items: {$ref: '#/components/schemas/PayrollRate'}
+    PayrollRetroAdjustment:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required:
+      - id
+      - run_id
+      - employee_id
+      - adjustment_kind
+      - employee_display_name
+      - source_period
+      - reason
+      - delta_base_won
+      - delta_overtime_won
+      - delta_other_taxable_won
+      - delta_nontaxable_won
+      - total_gross_delta_won
+      - created_by
+      - created_at
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        run_id:
+          $ref: '#/components/schemas/Uuid'
+        employee_id:
+          $ref: '#/components/schemas/Uuid'
+        adjustment_kind:
+          type: string
+          description: Known kinds; a client must tolerate kinds it does not know.
+          x-extensible-enum: [RETRO, PROVISIONAL_SETTLEMENT]
+        employee_display_name:
+          type: string
+        employee_number:
+          type: [string, 'null']
+        source_period:
+          type: string
+        reason:
+          type: string
+        delta_base_won:
+          type: integer
+          format: int64
+        delta_overtime_won:
+          type: integer
+          format: int64
+        delta_other_taxable_won:
+          description: Taxable earnings delta other than base and overtime.
+          type: integer
+          format: int64
+        delta_nontaxable_won:
+          type: integer
+          format: int64
+        total_gross_delta_won:
+          type: integer
+          format: int64
+        source_run_id:
+          description: The run whose provisional difference a settlement settles.
+          anyOf:
+          - $ref: '#/components/schemas/Uuid'
+          - type: 'null'
+        withdraws_adjustment_id:
+          description: The adjustment this row withdraws by its exact reversal.
+          anyOf:
+          - $ref: '#/components/schemas/Uuid'
+          - type: 'null'
+        withdrawn:
+          type: boolean
+          description: A later row of this run withdrew this adjustment. Always sent; optional for older servers.
+        created_by:
+          $ref: '#/components/schemas/Uuid'
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+    PayrollRetroAdjustmentList:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required:
+      - run_id
+      - items
+      - total
+      properties:
+        run_id:
+          $ref: '#/components/schemas/Uuid'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PayrollRetroAdjustment'
+        total:
+          type: integer
+          format: int64
     PayrollRunCalcSummary:
       type: object
       required:
@@ -64483,6 +65691,9 @@ components:
       - disbursement
       - payslip_delivery
       properties:
+        scope_limited:
+          type: boolean
+          description: True when the caller sees only authorized lines and their subtotals. Whole-run actions are unavailable.
         run:
           $ref: '#/components/schemas/PayrollRunSummary'
         legal_basis:
@@ -64525,6 +65736,12 @@ components:
           - $ref: '#/components/schemas/PayrollPayslipDeliverySummary'
           - type: 'null'
           description: Unpaginated delivery summary; null until at least one payslip has been issued.
+        can_record_retro:
+          type: boolean
+          description: The run's status admits recording or withdrawing retroactive and settlement adjustments. Always sent; optional for older servers.
+        can_export:
+          type: boolean
+          description: The run's status admits the wage ledger and bank transfer exports. Always sent; optional for older servers.
     PayrollRunKind:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: string
@@ -64742,6 +65959,186 @@ components:
             date, and not the latest promulgated slice.
         url: { type: string }
         retrieved_on: { type: string, format: date }
+    PayrollUnlinkedPayslipRecipient:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required:
+      - line_id
+      - employee_display_name
+      properties:
+        line_id:
+          $ref: '#/components/schemas/Uuid'
+        employee_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        employee_display_name:
+          type: string
+    PayrollWageLedgerReport:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required:
+      - run_id
+      - period_start
+      - period_end
+      - run_status
+      - statutory_basis
+      - employee_count
+      - total_gross_won
+      - total_deductions_won
+      - total_net_won
+      - rows
+      properties:
+        run_id:
+          $ref: '#/components/schemas/Uuid'
+        attribution_month:
+          type: [string, 'null']
+        period_start:
+          type: string
+        period_end:
+          type: string
+        pay_date:
+          type: [string, 'null']
+        run_status:
+          type: string
+        statutory_basis:
+          type: string
+        employee_count:
+          type: integer
+          format: int64
+        total_gross_won:
+          type: integer
+          format: int64
+        total_deductions_won:
+          type: integer
+          format: int64
+        total_net_won:
+          type: integer
+          format: int64
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/PayrollWageLedgerRow'
+    PayrollWageLedgerRow:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required:
+      - line_id
+      - employee_name
+      - national_pension_won
+      - health_insurance_won
+      - long_term_care_won
+      - employment_insurance_won
+      - income_tax_won
+      - local_income_tax_won
+      - provisional_settlement_won
+      - other_deductions_won
+      - calculation_status
+      - calculation_basis
+      - provisional
+      - provisional_rate_codes
+      properties:
+        line_id:
+          $ref: '#/components/schemas/Uuid'
+        employee_id:
+          type: [string, 'null']
+          format: uuid
+        employee_number:
+          type: [string, 'null']
+        employee_name:
+          type: string
+        birth_date_or_masked_id:
+          type: [string, 'null']
+        hire_date:
+          type: [string, 'null']
+        department:
+          type: [string, 'null']
+        position:
+          type: [string, 'null']
+        work_days_hundredths:
+          type: [integer, 'null']
+          format: int64
+        regular_minutes:
+          type: [integer, 'null']
+          format: int64
+        overtime_minutes:
+          type: [integer, 'null']
+          format: int64
+        night_minutes:
+          type: [integer, 'null']
+          format: int64
+        holiday_minutes:
+          type: [integer, 'null']
+          format: int64
+        base_pay_won:
+          type: [integer, 'null']
+          format: int64
+        overtime_pay_won:
+          type: [integer, 'null']
+          format: int64
+        meal_allowance_won:
+          type: [integer, 'null']
+          format: int64
+        retro_adjustment_won:
+          type: [integer, 'null']
+          format: int64
+        other_allowance_won:
+          type: [integer, 'null']
+          format: int64
+        taxable_won:
+          type: [integer, 'null']
+          format: int64
+        gross_won:
+          type: [integer, 'null']
+          format: int64
+        national_pension_won:
+          type: integer
+          format: int64
+        health_insurance_won:
+          type: integer
+          format: int64
+        long_term_care_won:
+          type: integer
+          format: int64
+        employment_insurance_won:
+          type: integer
+          format: int64
+        income_tax_won:
+          type: integer
+          format: int64
+        local_income_tax_won:
+          type: integer
+          format: int64
+        provisional_settlement_won:
+          description: The provisional-rate settlement line. Positive recovers from the employee, negative refunds.
+          type: integer
+          format: int64
+        other_deductions_won:
+          description: Deductions without their own column, including any part of the stored total its lines do not itemize, so the item columns always sum to total_deductions_won.
+          type: integer
+          format: int64
+        total_deductions_won:
+          type: [integer, 'null']
+          format: int64
+        net_won:
+          type: [integer, 'null']
+          format: int64
+        calculation_status:
+          type: string
+        calculation_basis:
+          type: string
+        wage_source_kind:
+          type: [string, 'null']
+        tax_table_version:
+          type: [string, 'null']
+        provisional:
+          description: True when the stored calculation used a statutory rate still pending promulgation.
+          type: boolean
+        provisional_rate_codes:
+          type: array
+          items:
+            type: string
     PayrollWageSourceInput:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -64788,6 +66185,7 @@ components:
                 table_version: { type: string, minLength: 1, maxLength: 120 }
                 monthly_income_tax_won: { type: integer, format: int64, minimum: 0 }
                 local_income_tax_won: { type: integer, format: int64, minimum: 0 }
+                certified_taxable_won: { type: [integer, 'null'], format: int64, minimum: 0 }
 
         reconciliation:
           type: object
@@ -64963,6 +66361,11 @@ components:
             residence_missing:
               type: integer
               format: int64
+        emergency_contacts_pending:
+          type: integer
+          format: int64
+          description: People with an emergency contact a roster import recorded that the employee has not confirmed. Only
+            for a caller who manages the records; absent otherwise, and its drilldown category lists nobody.
         drilldown_items:
           type: array
           items:
@@ -66061,6 +67464,93 @@ components:
       - ACTIVE
       - SUSPENDED
       - ARCHIVED
+    PlatformRequestEvent:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [id, request_id, revision, category, action, message, vendor, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        request_id:
+          type: string
+          format: uuid
+        revision:
+          type: integer
+          minimum: 1
+        category:
+          type: string
+          enum: [SUPPORT, FEATURE]
+        action:
+          type: string
+          enum: [OPEN, REPLY, RESOLVE, REOPEN]
+        message:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        vendor:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+    PlatformRequestMessage:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      description: >-
+        An original message is visible only to its requester and authorized vendor staff.
+        To open, choose a fresh UUID for both id and request_id and set expected_revision to zero.
+        For a follow-up, send a fresh id with the previous request_id, category and current revision.
+        Repeat an identical message with the same id on an uncertain result. This never grants support access.
+      required: [id, request_id, expected_revision, category, action, message]
+      properties:
+        id:
+          type: string
+          format: uuid
+        request_id:
+          type: string
+          format: uuid
+        expected_revision:
+          type: integer
+          minimum: 0
+          maximum: 2147483646
+        category:
+          type: string
+          enum: [SUPPORT, FEATURE]
+        action:
+          type: string
+          enum: [OPEN, REPLY, RESOLVE, REOPEN]
+        message:
+          type: string
+          minLength: 1
+          maxLength: 2000
+    PlatformRequestPage:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [items, before]
+      properties:
+        items:
+          type: array
+          maxItems: 25
+          items:
+            $ref: '#/components/schemas/PlatformRequestEvent'
+        before:
+          type: [string, 'null']
+          format: uuid
+    PlatformRequestReceipt:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [id, request_id, revision]
+      properties:
+        id:
+          type: string
+          format: uuid
+        request_id:
+          type: string
+          format: uuid
+        revision:
+          type: integer
+          minimum: 1
     PlatformTenantHealth:
       type: object
       required:
@@ -70507,6 +71997,9 @@ components:
           type: string
           format: date-time
           description: RFC 3339; must be in the future.
+        step_up:
+          $ref: '#/components/schemas/PasskeyStepUpAssertion'
+          description: Fresh passkey step-up assertion when approval.step_up.payroll_run is enabled (428 passkey_step_up_required when absent).
     ScheduleRunItem:
       type: object
       required: [run_id, status, definition_id, definition_version, started_at]
@@ -70678,6 +72171,10 @@ components:
           enum: [SPOUSE, PARENT, CHILD, SIBLING, RELATIVE, OTHER]
         phone_masked:
           type: string
+        pending:
+          type: boolean
+          description: Recorded by a roster import and not yet confirmed by the employee; the employee's own save
+            confirms it.
     SelfFieldRevealed:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object

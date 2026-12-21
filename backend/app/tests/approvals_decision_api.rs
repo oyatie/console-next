@@ -10,6 +10,8 @@ mod grants;
 mod http;
 #[path = "../../test-support/person_fixtures.rs"]
 mod people;
+#[path = "approvals_decision/scoped.rs"]
+mod scoped;
 use ::http::StatusCode;
 use serde_json::{Value, json};
 use sqlx::PgPool;

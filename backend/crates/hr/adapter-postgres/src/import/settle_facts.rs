@@ -14,7 +14,7 @@
 //! apply, or one after a failure here) completes the run without doubling.
 
 use console_entity_adapter_postgres::employment_hire::hire_all_in_tx;
-use console_hr_domain::text::parse_yyyy_mm_dd;
+use console_hr_domain::{import::facts::STAGED_FACTS, text::parse_yyyy_mm_dd};
 use serde_json::{Value, json};
 use sqlx::Postgres;
 use uuid::Uuid;
@@ -202,7 +202,10 @@ async fn record_facts(
         }
         ledgered += 1;
         let item = [(field, to)];
-        if crate::register_facts::is_register_field(field) {
+        if field == "emergency_contacts" {
+            crate::personal_facts::store::write_imported_contacts(tx, org, employee, actor, to)
+                .await?;
+        } else if crate::register_facts::is_register_field(field) {
             crate::register_facts::store::write_in_tx(tx, org, employee, &item, actor, None)
                 .await?;
         } else {

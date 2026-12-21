@@ -25,15 +25,16 @@ impl PgOrgChangeStore {
                         *actor.as_uuid(),
                     )
                     .await?;
-                    if confined_people(&access)?.is_some()
-                        && !super::draft_admission::reads_request(
+                    if confined_people(&access)?.is_some() {
+                        if !super::draft_admission::reads_request(
                             &access,
                             org,
                             &detail.summary.target,
                             &detail.proposal,
-                        )?
-                    {
-                        return Err(not_found().into());
+                        )? {
+                            return Err(not_found().into());
+                        }
+                        super::detail::conceal_participants(&mut detail, actor);
                     }
                 }
                 attach_offer(tx, org, actor, id, port.as_deref(), &mut detail).await?;

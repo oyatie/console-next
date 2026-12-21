@@ -14,8 +14,9 @@ use serde_json::Value;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::harness::{Importer, decisions, importer, table};
+use crate::harness::{Importer, decisions, table};
 use crate::setup_org::{count, dry, roster};
+use crate::setup_start_over::importer;
 
 const STAGED: &[&[&str]] = &[
     &[

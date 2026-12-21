@@ -112,6 +112,7 @@ export function SelfEditableBody({
                     {profile.emergency_contacts_registered
                       ? t("account.selfEdit.registered")
                       : t("account.selfEdit.unregistered")}
+                    {profile.emergency_contacts.some((c) => c.pending) && <> <Chip tone="warn">{t("empContact.notice.unconfirmed")}</Chip></>}
                   </div>
                 )}
                 <SelfRevealError error={emergencyReveal.error} />

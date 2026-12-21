@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+tags:
+  - identity
+operationId: sendPlatformRequest
+summary: Request help or a feature, reply, resolve or reopen
+description: Every accepted message appends one event and a receipt. Refresh the conversation on a revision conflict.
+security:
+  - bearerAuth: []
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        $ref: '#/components/schemas/PlatformRequestMessage'
+responses:
+  '200':
+    description: Stable submission receipt
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/PlatformRequestReceipt'
+  '400':
+    description: Invalid query or body
+  '401':
+    description: Authentication required
+  '403':
+    description: Account cannot perform this action
+  '404':
+    description: Request unavailable
+  '409':
+    description: Stale revision, conflicting id or invalid transition
+  '422':
+    description: Invalid message
+  '500':
+    description: Storage unavailable

@@ -10,10 +10,22 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::file_place::entity;
-use crate::harness::{Importer, importer};
+use crate::harness::Importer;
 use crate::setup_org::{ENTITIES, PLACED, TEAMS, WORKPLACES, count, dry, roster};
 
 const HAND: (&str, &str, &str) = ("Synthetic Hand Co.", "000211-0006259", "000-81-00071");
+
+/// The requester needs live operator access, including on restart.
+pub(crate) async fn importer(pool: PgPool) -> Importer {
+    let i = crate::harness::importer(pool).await;
+    sqlx::query("UPDATE users SET is_tenant_ops = true WHERE org_id = $1 AND id = $2")
+        .bind(i.org())
+        .bind(i.f.principal.user_id.as_uuid())
+        .execute(&i.owner)
+        .await
+        .unwrap();
+    i
+}
 
 /// Starts over with the counts the dialog reads now: a setup this small ends within the request,
 /// which answers with how it ended.

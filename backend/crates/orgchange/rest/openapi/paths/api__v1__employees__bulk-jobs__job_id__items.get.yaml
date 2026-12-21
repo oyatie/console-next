@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+x-console-authz: {"permission": "EmployeeDirectoryManage", "scope": "any"}
+tags:
+  - employees
+operationId: listEmployeeBulkJobItems
+summary: A bulk job's people and their outcomes
+description: >-
+  A page of the job's people in employee id order, of one state when state is given (refused lists who was refused and
+  why; pending lists who a stopped job left as they were).
+  A job is readable by its submitter and by holders of employee_directory_manage tenant-wide; to anyone else it does not
+  exist (404).
+security:
+- bearerAuth: []
+parameters:
+- name: job_id
+  in: path
+  required: true
+  schema:
+    $ref: '#/components/schemas/Uuid'
+- name: state
+  in: query
+  required: false
+  schema:
+    type: string
+    enum: [pending, done, refused, failed]
+- name: cursor
+  in: query
+  required: false
+  schema:
+    $ref: '#/components/schemas/Uuid'
+- name: limit
+  in: query
+  required: false
+  schema:
+    type: integer
+    minimum: 1
+    maximum: 500
+    default: 100
+responses:
+  '200':
+    description: The page.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/EmployeeBulkJobItemPage'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '404':
+    $ref: '#/components/responses/NotFound'
+  '422':
+    $ref: '#/components/responses/ValidationError'

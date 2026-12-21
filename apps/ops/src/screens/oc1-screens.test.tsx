@@ -111,6 +111,37 @@ describe("OC1 screen invariants and Cedar refusals", () => {
     expect(html).toContain("Operational");
   });
 
+  test.each([
+    ["empty", { components: {} }, "Public status is unverified."],
+    ["failed read", { feed_ok: ok(false) }, "Public status is unverified."],
+    ["missing expiry", { expires_at: { ...ok(null), state: "Unknown" } }, "Public status is unverified."],
+    ["invalid expiry", { expires_at: ok("bad time") }, "Public status is unverified."],
+    ["stale read", { observed_at: { ...ok(TS), state: "Stale" } }, "Public status is unverified."],
+    ["future read", { observed_at: ok("2026-11-21T21:41:00Z") }, "Public status is unverified."],
+    ["future publication", { published_at: ok("2026-11-21T21:41:00Z") }, "Public status is unverified."],
+    ["expires now", { expires_at: ok(TS) }, "Public evidence has expired."],
+    ["unknown count", { unknown_components: ok(1) }, "Some public components are unknown."],
+    ["unknown sample", { components: { web: ok("Unknown") } }, "Some public components are unknown."],
+  ] as const)("HealthScreen identifies %s independently of internal SLOs", async (_, overrides, message) => {
+    const qc = new QueryClient();
+    qc.setQueryData(opsQueryKeys.health, {
+      evaluated_at: TS,
+      internal_slos: [], evidence_truth: [], textfiles: [],
+      page_load_error_rate_5m: ok(0.01), page_loads_rate_5m: ok(12.5),
+      public_status: {
+        feed_ok: ok(true), revision: ok(42), published_at: ok("2026-11-21T21:39:30Z"),
+        observed_at: ok(TS), expires_at: ok("2026-11-21T21:41:00Z"),
+        unknown_components: ok(0), components: { web: ok("Operational") }, ...overrides,
+      },
+    });
+    const html = await renderScreen(qc, ME_FULL, "/health", createElement(HealthScreen));
+    expect(html).toContain(message);
+    expect(html).toContain("Refresh evidence");
+    if (html.includes("Operational") && !message.startsWith("Some")) {
+      expect(html).toMatch(/<s[^>]*>Operational<\/s>/);
+    }
+  });
+
   test("OncallScreen, ObligationsScreen, ChangesScreen, PromoteScreen, and RecoveryScreen render domain truth and Cedar refusals", async () => {
     const qc = new QueryClient();
     qc.setQueryData(opsQueryKeys.oncall, {

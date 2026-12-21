@@ -56,6 +56,7 @@ export const koCommon: Record<keyof typeof enCommon, string> = {
   "common.page.prev": "이전 페이지",
   "common.page.next": "다음 페이지",
   "common.failed.code.stale_revision": "다른 사람이 먼저 변경해 저장하지 않았습니다. 닫고 다시 열면 바뀐 내용에서 다시 적용할 수 있습니다.",
+  "common.failed.code.provisional_rates_unconfirmed": "이 달은 아직 공포되지 않은 법정 요율을 사용합니다. 요율이 확정된 뒤 신고할 수 있습니다.",
   "common.failed.code.change_request_closed": "이미 처리되거나 철회된 요청입니다. 요청 목록에서 현재 상태를 확인하십시오.",
   "common.failed.code.snooze_past": "오늘 이후의 날짜를 선택하십시오.",
   "common.failed.code.snooze_past_legal_due": "법정 기한이 있는 항목입니다. 기한 전날까지의 날짜를 선택하십시오.",

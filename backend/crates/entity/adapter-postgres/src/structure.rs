@@ -12,6 +12,8 @@
 //! (`org_unit_positions`, `workplaces.sort_order`, `legal_entities.sort_order`),
 //! then name or creation.
 
+mod departments;
+
 use console_entity_application::{Actor, OrgStructure, OrgStructureNode, ReadOptions, ReadPoint};
 use console_orgchange_domain::{TreeEntry, sibling_cmp};
 use console_platform_db::with_org_snapshot;
@@ -20,6 +22,27 @@ use uuid::Uuid;
 use crate::{PgEntityError, PgEntityStore, Tx, read_phase};
 
 impl PgEntityStore {
+    /// Render only current department/workplace pairs permitted by Cedar,
+    /// in the same tenant snapshot in which those pairs were authorized.
+    ///
+    /// # Errors
+    /// Historical reads require separate dated authority. Database faults abort the read.
+    pub async fn department_chart_in(
+        tx: &mut Tx<'_>,
+        q: ReadOptions,
+        pairs: &[(Uuid, Uuid)],
+    ) -> Result<OrgStructure, PgEntityError> {
+        let point = ReadPoint::new(crate::today_kst(tx).await?, q);
+        if point.as_of != point.today || point.known_at.is_some() {
+            return Err(console_entity_domain::Refusal::forbidden(
+                "out_of_scope",
+                "department charts are available for the current date only",
+            )
+            .into());
+        }
+        build(tx, None, point, Some(pairs)).await
+    }
+
     /// # Errors
     /// Database faults.
     pub async fn org_structure(&self, actor: &Actor) -> Result<OrgStructure, PgEntityError> {
@@ -47,6 +70,15 @@ pub(crate) async fn compose(
     q: ReadOptions,
 ) -> Result<OrgStructure, PgEntityError> {
     let point = ReadPoint::new(crate::today_kst(tx).await?, q);
+    build(tx, granted, point, None).await
+}
+
+async fn build(
+    tx: &mut Tx<'_>,
+    granted: Option<&[Uuid]>,
+    point: ReadPoint,
+    departments: Option<&[(Uuid, Uuid)]>,
+) -> Result<OrgStructure, PgEntityError> {
     let phase = read_phase(tx, false).await?;
     let tenant_name: String = sqlx::query_scalar("SELECT name FROM organizations LIMIT 1")
         .fetch_one(tx.as_mut())
@@ -55,6 +87,9 @@ pub(crate) async fn compose(
     let mut members = crate::asof::membership::load(tx, point).await?;
     let scheduled = crate::asof::projection::apply(tx, point, &mut tree, &mut members).await?;
     let represented = crate::asof::placements::represented(tx, point).await?;
+    let workplaces = departments
+        .map(|pairs| departments::restrict(&mut tree, &mut members, &represented, pairs));
+    let granted = workplaces.as_deref().or(granted);
     let entities = crate::read::entity_records_at(tx, None, granted, false, point).await?;
     let counts = crate::asof::membership::count(
         &mut tree,
@@ -169,7 +204,11 @@ pub(crate) async fn compose(
     // only a tenant-wide scope sees them.
     let entity_unknown_headcount = granted.is_none().then_some(counts.unknown);
     for node in nodes.iter_mut().chain(unplaced.iter_mut()) {
-        crate::asof::dates::mark(node, &scheduled, &changed);
+        if departments.is_some() {
+            departments::structural_only(node);
+        } else {
+            crate::asof::dates::mark(node, &scheduled, &changed);
+        }
     }
     Ok(OrgStructure {
         read: point.stamp(),

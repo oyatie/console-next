@@ -7,6 +7,7 @@ const ACTION_KINDS = {
   evaluationEnrollment: ["evaluation.subjects", "people"],
   evaluationGrade: ["evaluation.grade", "units"],
   bulletin: ["bulletin.noun", "units"],
+  platformRequest: [null, "units"],
   deskTicket: ["desk.ticket", "units"],
   dailyWorkPlan: ["workOps.plan", "units"],
   fieldWorkOrder: ["workOps.order", "units"],
@@ -78,6 +79,7 @@ const ACTION_KINDS = {
   attendanceSubstitution: ["attendance.sub.noun", "units"],
   attendanceStandardWeek: ["attendance.firstRun.standard.noun", "units"],
   payrollRun: ["payrollRun.noun", "units"],
+  payrollRetro: ["payroll.retro.title", "units"],
   accessReview: ["accessReview.title", "units"],
   accessLogReview: ["accessLog.review.noun", "units"],
   privacyIntake: ["privacy.intake.noun", "units"],
@@ -86,6 +88,10 @@ const ACTION_KINDS = {
 
 /** Withdraw pending approval; cancel before effect; correct an applied fact; revoke an applied act. */
 const ACTION_VERBS = {
+  caseSubmit: "cases.send",
+  caseReply: "cases.reply",
+  caseResolve: "cases.resolve",
+  caseReopen: "cases.reopen",
   confirm: "reports.confirm",
   end: "composer.verb.end",
   assign: "composer.verb.assign",

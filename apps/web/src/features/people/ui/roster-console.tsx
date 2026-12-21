@@ -42,7 +42,9 @@ import { RosterIndexTotal } from "./roster-index-range";
 import { RosterSavedViews } from "./roster-saved-views";
 import { BulkRescind, BulkSheet, RosterUnitPanel } from "./roster-actions";
 import { RosterBulk } from "./roster-bulk";
-import { BulkCancelRefused } from "./bulk-cancel-refused";
+import { BulkJobStrip } from "../../../reference/bulk-job/ui/bulk-job-strip";
+import { CANCEL_JOBS, EXIT_JOBS, jobActive, jobsQuery } from "../../../reference/bulk-job/api";
+import { useSetupCancel } from "./use-setup-cancel";
 import { RosterTable } from "./roster-table";
 import { PREFETCH_ROWS } from "./use-roster";
 import { useIdlePrefetch } from "../../../lib/react/idle-prefetch";
@@ -76,7 +78,7 @@ export function RosterConsole({
     empTypes, setEmpTypes, activeChosung, setActiveChosung,
     open, openUnit, select, selectRelated,
     full, expand, restore, unitTrigger, unitItems, selectedUnit, sort, q, exitView, setExitView, sel, setSel,
-    recorded, batches, setBatches, rescinding, setRescinding, setRecorded, rescindReady, refused, r, view, setFilter,
+    recorded, batches, setBatches, rescinding, setRescinding, setRecorded, rescindReady, r, view, setFilter,
     find, reset, viewFilters, applyView, closePaste, bulkDone, openRecord, scroller, scrollRef, onRowFocus, filtered, customFilters, sameName, onRowAction,
   } = screen;
 
@@ -86,6 +88,10 @@ export function RosterConsole({
   const [expandedEntities, setExpandedEntities] = useState<Set<string>>(() => new Set());
   const findInputRef = useRef<HTMLDivElement>(null);
   const access = useQuery(myAccessQuery);
+  const cancelOffered = useSetupCancel();
+  // BulkJobStrip shares this read. Each committed batch invalidates it over the live stream.
+  const cancellations = useQuery({ ...jobsQuery(CANCEL_JOBS.act), enabled: cancelOffered, retry: false });
+  const cancelling = cancelOffered && !cancellations.error && cancellations.data?.items.some(jobActive);
   const { peopleAccess } = route.useRouteContext();
   const canUnplaced = Boolean(access.data && accessRefusal(access.data, peopleAccess.unplaced) === null);
   const entitiesQ = useQuery(entitiesRef);
@@ -106,7 +112,7 @@ export function RosterConsole({
   useEffect(() => {
     if (picking) void import("./appointments-content");
   }, [picking]);
-  const readingAhead = useIdlePrefetch(r.list, r.listRead, { loaded: r.rows.length, cap: PREFETCH_ROWS, settling: r.loading || search.export === "register", holding: picking });
+  const readingAhead = useIdlePrefetch(r.list, r.listRead, { loaded: r.rows.length, cap: PREFETCH_ROWS, settling: r.loading || search.export === "register", holding: picking || Boolean(cancelling) });
 
   if (search.export === "register") {
     return (
@@ -117,7 +123,9 @@ export function RosterConsole({
   }
 
   const voided = status === "EXITED" && exitView === "voided";
-  const firstRun = !r.loading && !r.list.error && !filtered && (r.status.totals.all ?? total) === 0 && !r.changed;
+  // Keep the rail and scope controls in place when the last batch empties
+  // the roster. During deletion no disappearing row is an actionable target.
+  const firstRun = !cancellations.data?.items.length && !r.loading && !r.list.error && !filtered && (r.status.totals.all ?? total) === 0 && !r.changed;
   const toggleEntityExpand = (id: string) => setExpandedEntities(prev => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next; });
   const activeFilterCount = (unit ? 1 : 0) + (ids.length > 0 ? 1 : 0) + empTypes.size + review.length + (inProbation ? 1 : 0) + (addressMissing ? 1 : 0) + (activeChosung ? 1 : 0);
   const registerMissingCount = r.review.totals.register ?? 0;
@@ -179,12 +187,14 @@ export function RosterConsole({
           {status === "EXITED" ? <ExitTabs view={exitView} kept={r.status.totals.EXITED} onView={setExitView} /> : null}
           {notice ? <div className={s.notes}><bdi className="muted t-xs" role="note">{notice}</bdi></div> : null}
           {sameName > 1 ? <RecordBannerBand tone="warn"><bdi role="note">{t("roster.sameName", { count: sameName, name: r.rows[0]!.name })}</bdi></RecordBannerBand> : null}
-          {recorded ? <div className={s.notes}><Receipt state="recorded" message={recorded} actions={batches.length && manage && rescindReady ? <Button variant="ghost" onClick={() => setRescinding(true)}>{t("bulk.rescind.open", { count: batches.reduce((n, b) => n + b.count, 0) })}</Button> : undefined} />{refused.length ? <BulkCancelRefused refused={refused} /> : null}</div> : null}
+          {recorded ? <div className={s.notes}><Receipt state="recorded" message={recorded} actions={batches.length && manage && rescindReady ? <Button variant="ghost" onClick={() => setRescinding(true)}>{t("bulk.rescind.open", { count: batches.reduce((n, b) => n + b.count, 0) })}</Button> : undefined} /></div> : null}
+          <BulkJobStrip of={CANCEL_JOBS} offered={cancelOffered} className={s.notes} />
+          <BulkJobStrip of={EXIT_JOBS} offered={access.data?.phase !== undefined && access.data.phase !== "SETUP"} className={s.notes} />
           {rescinding && batches.length ? <Suspense fallback={null}><BulkRescind batches={batches} onClose={() => setRescinding(false)} onDone={n => { setRescinding(false); setBatches([]); setRecorded(t("bulk.rescind.done", { count: n })); }} /></Suspense> : null}
         </>
       }
       list={
-        voided ? <VoidedList /> : firstRun ? <RosterFirstRun /> : (
+        voided ? <VoidedList /> : cancelling ? <ReadSkeleton /> : firstRun ? <RosterFirstRun /> : (
           <div className={s.tableWrap}>
             <RosterTable
               consoleMode
@@ -216,7 +226,7 @@ export function RosterConsole({
               {...(manage && {
                 selection: sel, onSelectionChange: setSel,
                 countUnit: "person" as const,
-                selectionActions: <RosterBulk sel={sel} rows={displayedRows} total={total} query={r.query} onClear={setSel} onDone={bulkDone} setup={access.data?.phase === "SETUP"} />,
+                selectionActions: <RosterBulk sel={sel} rows={displayedRows} total={total} query={r.query} onClear={setSel} setup={access.data?.phase === "SETUP"} />,
               })}
             />
           </div>
@@ -230,7 +240,7 @@ export function RosterConsole({
       record={!voided && !firstRun && open ? { id: open, label: t("people.panel"), title: openPerson?.name ?? t("people.panel.cardTitle"), openInTab: openPerson ? { href: `/people/${open}`, label: openPerson.name } : undefined, closeLabel: t("roster.panel.close"), onClose: () => select(undefined), returnFocus: () => rowById(scroller.current, open), children: <Suspense fallback={<ReadSkeleton layout="record" />}><RosterConsolePanel id={open} today={today} unitTriggerRef={unitTrigger} onOpenUnit={selectRelated} /></Suspense> } : null}
       related={!voided && !firstRun && open && openUnit ? { id: openUnit, label: t("roster.panel.unit"), title: selectedUnit?.name ?? t("roster.panel.unit"), meta: selectedUnit ? unitPath(unitItems, selectedUnit) : undefined, actions: <Link className={buttonClass("secondary", { size: "sm" })} to="/org" search={{ sel: openUnit, focus: openUnit }}>{t("roster.panel.openOrg")}</Link>, onClose: () => selectRelated(undefined), returnFocus: () => unitTrigger.current, children: <Suspense fallback={<ReadSkeleton layout="record" />}><RosterUnitPanel unitId={openUnit} units={unitsQ.data?.items ?? unitItems} /></Suspense> } : null}
       foot={
-        !voided && !firstRun && displayedRows.length > 0 ? (
+        !voided && !firstRun && !cancelling && displayedRows.length > 0 ? (
           <ListSummaryFooter
             start={
               <>

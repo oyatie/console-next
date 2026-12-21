@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, type Page } from "@playwright/test";
+import type { components } from "@console/api";
 import { loadCatalog, t } from "@console/i18n";
-import { BULK_EXIT_LIMIT, CHANGE_SET_MAX } from "../../apps/web/src/features/people/api/bulk-chunks";
+import { CHANGE_SET_MAX } from "../../apps/web/src/features/people/api/bulk-chunks";
 import { LIFECYCLE_EVENT, label } from "../../apps/web/src/lib/labels";
 import { commitLabel } from "../../apps/web/src/ui/composer/actions";
 import { expectAxe, fits } from "../a11y";
 import { test } from "../locale-fixture";
-import { failure } from "./fixtures";
+import { failure, queuedJob } from "./fixtures";
 import { setupConsoleSaeonPeople } from "./people-saeon";
 import { mockRoute } from "./route";
 import { saeonFilterEmployees } from "./saeon";
@@ -37,24 +38,27 @@ async function selectWholeFilter(page: Page) {
   await expect(status).toBeVisible();
   const total = Number((await status.textContent())!.match(selected)![1]!.replaceAll(",", ""));
   // Two whole requests of the largest size any command sends, and more after them.
-  expect(total).toBeGreaterThan(2 * Math.max(BULK_EXIT_LIMIT, CHANGE_SET_MAX));
+  expect(total).toBeGreaterThan(2 * CHANGE_SET_MAX);
   return total;
 }
 
-// The owner's roster refused a select-all of 1,029 people for any bulk command. Every command now takes the whole filter
-// and sends it in requests of the size the client sizes for it (at most the server's cap); a request with no answer stops
-// the rest until it is checked, and the check sends that same request again under its key before the people after it.
-for (const width of [1440, 390] as const) test(`a bulk exit of the whole filter goes in requests of ${BULK_EXIT_LIMIT}, and one with no answer is checked under its key (${width}px)`, async ({ page }) => {
-  const n = BULK_EXIT_LIMIT;
+// The owner's roster refused a select-all of 1,029 people for any bulk command. A bulk exit now goes to the server once,
+// as a job that takes the filter itself, bound to the count the dialog showed; the dialog closes and the roster follows
+// the job, here or after leaving and coming back.
+for (const width of [1440, 390] as const) test(`a bulk exit of the whole filter is one job the roster follows (${width}px)`, async ({ page }) => {
   await page.setViewportSize({ width, height: 900 });
   const fixture = await setupConsoleSaeonPeople(page, { canManage: true });
   await mockRoute(page, "get", "/api/v1/employees", (req) => ({ status: 200, json: fromFirst(req.url()) }));
-  const sent: { size: number; key: string | undefined }[] = [];
+  const sent: { prefer: string | undefined; key: string | undefined; body: { items?: unknown[]; selection?: { query: object; exclude_employee_ids?: string[]; expected_count: number } } }[] = [];
+  let jobs: components["schemas"]["EmployeeBulkJob"][] = [];
+  await mockRoute(page, "get", "/api/v1/employees/bulk-jobs", (req) =>
+    ({ status: 200, json: { items: new URL(req.url()).searchParams.get("act") === "exit_report" ? jobs : [] } }));
   await mockRoute(page, "post", "/api/v1/hr/exit-cases/bulk", (req) => {
-    const body = req.postDataJSON() as { items: { employee_id: string }[] };
-    sent.push({ size: body.items.length, key: req.headers()["idempotency-key"] });
-    if (sent.length === 2) return { status: 503, json: failure("unavailable") };
-    return { status: 200, json: { results: body.items.map((item) => ({ employee_id: item.employee_id, ok: true })) } };
+    const body = req.postDataJSON() as (typeof sent)[number]["body"];
+    sent.push({ prefer: req.headers().prefer, key: req.headers()["idempotency-key"], body });
+    const job = queuedJob("exit_report", body.selection?.expected_count ?? 0);
+    jobs = [{ ...job, state: "running", started_at: job.created_at, done: 400, refused: 20, pending: job.total - 420 }];
+    return { status: 202, json: job };
   });
   try {
     const total = await selectWholeFilter(page);
@@ -65,19 +69,21 @@ for (const width of [1440, 390] as const) test(`a bulk exit of the whole filter 
     await dialog.getByRole("textbox").last().fill("Batch resignation report");
     await page.locator("#crud-bulk-exit").click();
 
-    const stopped = dialog.getByRole("alert").filter({ hasText: t("bulk.chunks.unknown", { done: n, unknown: n, unsent: total - 2 * n }) });
-    await expect(stopped).toBeVisible();
-    expect(sent.map((s) => s.size)).toEqual([n, n]);
-    await fits(page, `bulk exit stopped part way ${width}`);
-    await expectAxe(page, `bulk exit stopped part way ${width}`);
-
-    await stopped.getByRole("button", { name: t("bulk.chunks.resume", { count: total - n }) }).click();
-    await expect(dialog.getByRole("status").filter({ hasText: t("crud.bulkExit.done", { ok: total, refused: 0 }) })).toBeVisible();
-    const sizes = Array.from({ length: Math.ceil((total - n) / n) }, (_, i) => Math.min(n, total - n - i * n));
-    expect(sent.slice(2).map((s) => s.size)).toEqual(sizes);
-    expect(sent[2]!.key).toBe(sent[1]!.key);
-    expect(new Set(sent.map((s) => s.key)).size).toBe(1 + sizes.length);
-    await expect(stopped).toBeHidden();
+    await expect(dialog).toBeHidden();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.prefer).toBe("respond-async");
+    expect(sent[0]!.key).toBeTruthy();
+    expect(sent[0]!.body.items).toBeUndefined();
+    expect(sent[0]!.body.selection).toMatchObject({ query: {}, exclude_employee_ids: [], expected_count: total });
+    const progress = page.getByRole("status").filter({ hasText: t("crud.bulkExit.progress", { done: 420, total }) });
+    await expect(progress).toBeVisible();
+    await expect(page.getByRole("button", { name: t("crud.bulkExit.stop") })).toBeVisible();
+    // Coming back to the roster finds the job again.
+    await page.reload();
+    await expect(progress).toBeVisible();
+    expect(sent).toHaveLength(1);
+    await fits(page, `bulk exit job running ${width}`);
+    await expectAxe(page, `bulk exit job running ${width}`);
     expect(fixture.unexpected).toEqual([]);
   } finally {
     await page.close();

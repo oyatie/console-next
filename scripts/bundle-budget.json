@@ -118,6 +118,7 @@
       "src/features/people/ui/unplaced-roster.tsx",
       "src/features/periods/ui/period-lock-page.tsx",
       "src/features/platform/Tenants.tsx",
+      "src/features/platform-requests/ui/requests.tsx",
       "src/features/settings/ui/overtime-work-rule.tsx",
       "src/features/benefits/ui/benefits-page.tsx",
       "src/features/settings/ui/settings-hub.tsx",
@@ -137,8 +138,11 @@
     "deferred": [
       "src/features/access/ui/policy-draft-page.tsx",
       "src/features/approvals/ui/approval-print.tsx",
+      "src/features/payroll/ui/run-exports-sheet.tsx",
+      "src/features/payroll/ui/run-ledger-print.tsx",
       "src/features/payroll/ui/run-lifecycle-pane.tsx",
       "src/features/payroll/ui/run-lifecycle-sheets.tsx",
+      "src/features/payroll/ui/run-retro-sheet.tsx",
       "src/ui/external-url-host.tsx"
     ],
     "routes": [

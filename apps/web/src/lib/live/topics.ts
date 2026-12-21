@@ -39,6 +39,11 @@ export const TOPICS: Readonly<Record<string, Topic>> = {
   exit_case: { detail: "/api/v1/hr/exit-cases", paths: [...EMPLOYEE_READS, "/api/v1/org-structure", "/api/v1/legal-entities", "/api/v1/workplaces", "/api/v1/employee-import-runs"] },
   change_request: { paths: ["/api/v1/change-requests", ...EMPLOYEE_READS, "/api/v1/employee-import-runs"] },
   import_run: { paths: [...EMPLOYEE_READS, "/api/v1/employee-import-runs", "/api/v1/org-units", "/api/v1/onboarding"] },
+  // A bulk job's batch: its progress, the caller's list of jobs the roster follows it by, and the people it changed (their
+  // own employee events land inside the submitting tab's echo window while the job's do not).
+  bulk_job: { detail: "/api/v1/employees/bulk-jobs", paths: [...EMPLOYEE_READS, "/api/v1/org-structure", "/api/v1/legal-entities", "/api/v1/workplaces"] },
+  // The same changes for the job's submitter, keyed by their account: a submitter whose grants cover part of the tenant.
+  bulk_job_own: { paths: [...EMPLOYEE_READS, "/api/v1/org-structure", "/api/v1/legal-entities", "/api/v1/workplaces"] },
   console_rollout: { paths: ["/api/v1/console/rollout", "/api/v1/me/workspace"] },
   workspace: { paths: ["/api/v1/me/workspace"] },
   // Tenant-wide policy (settings, module enrollment, go-live) reaches every session: it re-reads its own access, both the

@@ -7,11 +7,10 @@ use std::net::{IpAddr, SocketAddr};
 
 use axum::extract::{ConnectInfo, Request};
 use console_kernel_core::{AuditRequestContext, TraceContext};
-use console_platform_auth::JwtVerifier;
 use http::HeaderMap;
 use uuid::Uuid;
 
-use super::{RequestAuditContext, TrustedClientIp, bearer_token};
+use super::{RequestAuditContext, TrustedClientIp};
 
 pub(crate) fn request_audit_context(
     request: &Request,
@@ -28,20 +27,6 @@ pub(crate) fn request_audit_context(
         },
         session_id,
     }
-}
-
-/// The refresh-token family the bearer was minted from: the acting account's
-/// own family, or the home family of a delegated (group admin) session.
-// verifies the bearer a second time after resolve_principal; return
-// the family from resolve_principal if the extra verify ever shows in profiles.
-pub(crate) fn session_family_id(verifier: &JwtVerifier, headers: &HeaderMap) -> Option<Uuid> {
-    let claims = verifier
-        .verify_access_token(bearer_token(headers).ok()?)
-        .ok()?;
-    claims
-        .actor_session
-        .map(|session| session.family_id)
-        .or(claims.session_family_id)
 }
 
 pub(crate) fn trusted_or_direct_client_ip(request: &Request) -> Option<IpAddr> {

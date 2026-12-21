@@ -81,6 +81,49 @@ test.each(["ko", "en"] as const)("returned status and head-resolved role keys lo
   ]);
 });
 
+test.each(["ko", "en"] as const)("payroll source and payroll facts localize in %s", async locale => {
+  await loadCatalog(locale);
+  const document = {
+    id: "payroll_run:run-7",
+    box: "pending",
+    source: { key: "payroll", label: "Payroll" },
+    status: { key: "SUBMITTED" },
+    due_at: "2026-12-15T09:00:00Z",
+    facts: [
+      { key: "pay_period", label: "pay_period", value: "2026-12-01 ~ 2026-12-31" },
+      { key: "pay_date", label: "pay_date", value: "2026-12-25" },
+      { key: "net_total", label: "net_total", value: "1234567" },
+      { key: "provisional_lines", label: "Provisional lines", value: "1200" },
+      { key: "payroll_status", label: "Payroll status", value: "SUBMITTED" },
+    ],
+    effective_date: "2026-12-25",
+    route: [{ id: "step-1", role_key: "payroll_run_manage", state: "current" }],
+  };
+  vi.stubGlobal(
+    "fetch",
+    async () =>
+      new Response(
+        JSON.stringify({
+          items: [document],
+          sources: [{ key: "payroll", label: "Payroll", count: 1 }],
+          counts: {},
+          next_cursor: null,
+        }),
+        { headers: { "content-type": "application/json" } },
+      ),
+  );
+  const result = await approvalPages({ box: "pending" }).queryFn({ pageParam: undefined });
+  expect(result.items[0]?.source.label).toBe(t("approvals.source.payroll"));
+  expect(result.items[0]?.facts).toEqual([
+    { key: "pay_period", label: t("approvals.payrollFact.pay_period"), value: "2026-12-01 ~ 2026-12-31" },
+    { key: "pay_date", label: t("approvals.payrollFact.pay_date"), value: fmtDate("2026-12-25") },
+    { key: "net_total", label: t("approvals.payrollFact.net_total"), value: "1,234,567" },
+    { key: "provisional_lines", label: t("approvals.payrollFact.provisional_lines"), value: "1,200" },
+    { key: "payroll_status", label: t("approvals.payrollFact.payroll_status"), value: t("payroll.run.SUBMITTED") },
+  ]);
+  expect(result.sources).toEqual([{ key: "payroll", label: t("approvals.source.payroll"), count: 1 }]);
+});
+
 test("bulkDecideApprovals sends idempotency key and returns per-item results", async () => {
   let capturedUrl = "";
   let capturedKey = "";

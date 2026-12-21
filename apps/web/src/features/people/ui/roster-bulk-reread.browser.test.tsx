@@ -82,57 +82,35 @@ const cancelButton = () => page.getByRole("button", { name: t("crud.bulkCancel.o
 const sheetOf = (count: number) => page.getByRole("dialog", { name: t("crud.bulkCancel.title", { count }), exact: true });
 afterAll(async () => { await browser?.close(); await server?.close(); });
 
-// A select-all's sheet keeps the people it opened with: a later re-read of the filter (a focus, another tab's change) must
-// not close the open sheet and drop what was in it.
-test("an open bulk cancel sheet stays open while the filter is read again", async () => {
-  let release = () => {};
+// A registration cancel or an exit goes to the server as one job that takes the filter itself: its sheet opens on the
+// count shown, with no read of the filter, and a later re-read (a focus, another tab's change) leaves it open as it was.
+test("a select-all's job sheet opens on the filter itself and stays open while the filter is read again", async () => {
   answer = async () => everyone(TOTAL);
   await open();
   await cancelButton().click();
   const sheet = sheetOf(TOTAL);
   await dom(sheet).toBeVisible();
-  // The re-read is held until the sheet has been checked while it runs.
-  answer = () => new Promise(done => (release = () => done(everyone(TOTAL + 5))));
+  expect(reads).toBe(0);
   await page.evaluate(() => void (window as unknown as { rereadFilter: () => Promise<void> }).rereadFilter());
-  await expect.poll(() => reads).toBe(2);
-  expect(await sheet.isVisible()).toBe(true);
-  const landed = page.waitForResponse(response => response.url().includes("/api/v1/employees?"));
-  release();
-  await landed;
   await page.waitForTimeout(300);
   expect(await sheet.isVisible()).toBe(true);
-  expect(await sheetOf(TOTAL + 5).count()).toBe(0);
+  expect(reads).toBe(0);
+  await page.keyboard.press("Escape");
+  await dom(sheet).toBeHidden();
 }, 60_000);
 
-// Each open reads the filter afresh: neither a list cached by an earlier open nor one kept after a failed re-read becomes
-// the people a sheet cancels.
-test("a select-all opened again uses only a read made for that open", async () => {
-  answer = async () => everyone(TOTAL);
-  await open();
-  await cancelButton().click();
-  await dom(sheetOf(TOTAL)).toBeVisible();
-  await page.keyboard.press("Escape");
-  await dom(sheetOf(TOTAL)).toBeHidden();
-  // Within the read's fresh time the filter has grown: the next open shows the grown list, not the cached one.
-  answer = async () => everyone(TOTAL + 5);
-  await cancelButton().click();
-  await dom(sheetOf(TOTAL + 5)).toBeVisible();
-  await page.keyboard.press("Escape");
-  await dom(sheetOf(TOTAL + 5)).toBeHidden();
-  // The selection bar mounts afresh and the filter has grown again: the next open reads it, not the earlier mount's list.
-  answer = async () => everyone(TOTAL + 7);
-  await page.evaluate(() => (window as unknown as { remount: () => void }).remount());
-  await cancelButton().click();
-  await dom(sheetOf(TOTAL + 7)).toBeVisible();
-  await page.keyboard.press("Escape");
-  await dom(sheetOf(TOTAL + 7)).toBeHidden();
-  // The next read fails: no sheet opens on the list read before it.
+// A workspace takes the people as ids, read for this open: when that read fails, no workspace opens on an earlier list.
+test("a select-all whose read fails opens no workspace", async () => {
   answer = async () => ({ status: 500, json: { code: "internal", message: "failed" } });
-  const before = reads;
-  await page.getByRole("button", { name: t("crud.bulkCancel.open", { count: TOTAL }), exact: true }).click();
-  await expect.poll(() => reads).toBeGreaterThan(before);
+  await open();
+  const navigations = () => page.evaluate(() => (window as unknown as { navigations: number }).navigations);
+  const grid = page.getByRole("button", { name: t("bulkGrid.open", { count: TOTAL }), exact: true });
+  await dom(grid).toBeVisible();
+  const before = await navigations();
+  await grid.click();
+  await expect.poll(() => reads).toBeGreaterThan(0);
   await page.waitForTimeout(300);
-  expect(await page.getByRole("dialog").count()).toBe(0);
+  expect(await navigations()).toBe(before);
 }, 60_000);
 
 // The bar's other buttons keep their words while a select-all is read for the one pressed: a label that changed back
@@ -143,13 +121,11 @@ test("pressing one bulk command leaves the other buttons' words as they were whi
   await open();
   const assign = page.getByRole("button", { name: t("people.bulk.open", { count: TOTAL }), exact: true });
   await dom(assign).toBeVisible();
-  await cancelButton().click();
+  await page.getByRole("button", { name: t("bulkGrid.open", { count: TOTAL }), exact: true }).click();
   await expect.poll(() => reads).toBe(1);
   await dom(assign).toBeVisible();
   release();
-  await dom(sheetOf(TOTAL)).toBeVisible();
-  await page.keyboard.press("Escape");
-  await dom(sheetOf(TOTAL)).toBeHidden();
+  await dom(page.getByText("bulk grid workspace", { exact: true })).toBeVisible();
 }, 60_000);
 
 // Its own press reads the select-all before the workspace opens: its busy words stay until the bar goes with the

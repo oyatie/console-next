@@ -9,6 +9,10 @@ use time::Date;
 pub struct LineCalculationInput {
     pub pay_date: Date,
     pub gross_won: i64,
+    /// Remuneration subject to statutory 4-insurance calculation (excluding
+    /// tax-exempt allowances such as capped meal allowance). When `None`,
+    /// defaults to `gross_won`.
+    pub taxable_won: Option<i64>,
     pub pension_standard_monthly_income_won: Option<i64>,
     pub tax_row: VerifiedNtsTaxRow,
 }
@@ -55,11 +59,25 @@ pub fn build_line_calculation_for_assessment(
             "NTS tax table version must be supplied with the verified source row",
         ));
     }
+    let insurance_basis_won = match input.taxable_won {
+        Some(taxable) if taxable < 0 => {
+            return Err(KernelError::validation(
+                "taxable remuneration must be non-negative",
+            ));
+        }
+        Some(taxable) if taxable > input.gross_won => {
+            return Err(KernelError::validation(
+                "taxable remuneration must not exceed gross wage",
+            ));
+        }
+        Some(taxable) => taxable,
+        None => input.gross_won,
+    };
 
     let lines = employee_deduction_lines(
         input.pay_date,
         assessment_date,
-        input.gross_won,
+        insurance_basis_won,
         input.pension_standard_monthly_income_won,
         input.tax_row.monthly_income_tax_won,
         input.tax_row.local_income_tax_won,
@@ -74,4 +92,18 @@ pub fn build_line_calculation_for_assessment(
         net_won,
         tax_table_version: input.tax_row.table_version,
     })
+}
+
+impl crate::DeductionCode {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::NationalPension => "NATIONAL_PENSION",
+            Self::HealthInsurance => "HEALTH_INSURANCE",
+            Self::LongTermCare => "LONG_TERM_CARE",
+            Self::EmploymentInsurance => "EMPLOYMENT_INSURANCE",
+            Self::IncomeTax => "INCOME_TAX",
+            Self::LocalIncomeTax => "LOCAL_INCOME_TAX",
+        }
+    }
 }

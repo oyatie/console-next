@@ -29,6 +29,8 @@ pub struct Withholding {
     pub table_version: String,
     pub monthly_income_tax_won: i64,
     pub local_income_tax_won: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub certified_taxable_won: Option<i64>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -66,6 +68,7 @@ impl WageFigures {
                     (1..=120).contains(&row.table_version.trim().chars().count())
                         && row.monthly_income_tax_won >= 0
                         && row.local_income_tax_won >= 0
+                        && row.certified_taxable_won.is_none_or(|n| n >= 0)
                 }
                 (None, Some(facts)) => {
                     (0..=self.taxable_won.unwrap_or(gross)).contains(&facts.withholding_wage_won)
@@ -151,6 +154,7 @@ pub async fn record_wage_sources_in_tx(
                 table_version: tax.table_version,
                 monthly_income_tax_won: tax.monthly_income_tax_won,
                 local_income_tax_won: tax.local_income_tax_won,
+                certified_taxable_won: None,
             });
         }
         if let Some(input) = &input.reconciliation {
@@ -224,7 +228,6 @@ pub async fn record_wage_sources_in_tx(
             )
             .await?;
         }
-        // A confirmation or hold described the old source. Reopen it for review at the new revision.
         sqlx::query("UPDATE payroll_run_exceptions SET status='OPEN',resolved_by=NULL,resolved_at=NULL,resolved_reason=NULL,
            updated_at=now() WHERE run_id=$1 AND employee_id=$2 AND line_id IS NOT NULL AND kind='OVERTIME_ALLOWANCE' AND status IN ('CONFIRMED','HELD')")
           .bind(run_id).bind(employee).execute(tx.as_mut()).await?;
@@ -246,10 +249,14 @@ pub async fn confirm_calculated_in_tx(
     run_id: Uuid,
     employees: &[Uuid],
 ) -> Result<(), LifecycleError> {
-    let blocked: Option<(Uuid,serde_json::Value)> = sqlx::query_as(
+    let blocked: Option<(Uuid, serde_json::Value)> = sqlx::query_as(
         "SELECT employee_id,blockers FROM payroll_draft_lines WHERE run_id=$1 AND employee_id=ANY($2)
-         AND calculation_status NOT IN ('READY_FOR_REVIEW','VOID') ORDER BY employee_id LIMIT 1"
-    ).bind(run_id).bind(employees).fetch_optional(tx.as_mut()).await?;
+         AND calculation_status NOT IN ('READY_FOR_REVIEW','VOID') ORDER BY employee_id LIMIT 1",
+    )
+    .bind(run_id)
+    .bind(employees)
+    .fetch_optional(tx.as_mut())
+    .await?;
     if let Some((employee, reasons)) = blocked {
         return Err(LifecycleError::Validation(format!(
             "payroll source refused for employee {employee}: {reasons}"

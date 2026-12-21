@@ -105,6 +105,10 @@ const EXEMPT: &[(&str, &str)] = &[
     ),
     ("attendance_exceptions", "codes, minutes and dates"),
     (
+        "employee_bulk_job_items",
+        "ids and the server's fixed outcome codes and messages of a bulk act",
+    ),
+    (
         "employee_contract_wages",
         "append-only wage terms; the source note is not cleared yet (its guard has no destroy exception)",
     ),
@@ -135,6 +139,10 @@ const EXEMPT: &[(&str, &str)] = &[
     (
         "payroll_draft_lines",
         "payroll runs are refused in setup; after go-live the lines are payroll working records",
+    ),
+    (
+        "payroll_retro_adjustments",
+        "append-only adjustment evidence belongs to a payroll run, which cannot be created in setup",
     ),
     ("payroll_overtime_settlements", "amounts and dates"),
     (

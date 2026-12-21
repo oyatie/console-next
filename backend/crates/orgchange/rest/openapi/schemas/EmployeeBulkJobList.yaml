@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+additionalProperties: false
+required: [items]
+properties:
+  items:
+    type: array
+    description: The caller's 20 newest jobs, newest first.
+    items:
+      $ref: '#/components/schemas/EmployeeBulkJob'

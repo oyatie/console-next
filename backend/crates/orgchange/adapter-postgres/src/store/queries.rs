@@ -91,7 +91,11 @@ impl PgOrgChangeStore {
                 let now = OffsetDateTime::now_utc();
                 let at = apply_time_in_tx(tx, org, now).await?;
                 for row in &rows {
-                    items.push(summary_from_row(tx, row, at, now).await?);
+                    let mut summary = summary_from_row(tx, row, at, now).await?;
+                    if access.is_some() {
+                        summary.drafted_by_name = None;
+                    }
+                    items.push(summary);
                 }
                 Ok(OrgChangePage { items, total })
             })

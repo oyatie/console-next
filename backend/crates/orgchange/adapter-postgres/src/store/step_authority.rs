@@ -6,6 +6,7 @@
 //! approver. A named decider who can no longer approve (grant revoked, account deactivated)
 //! drops out, and a step left with no named decider falls to every approver instead of
 //! sticking. A step may also require an Access grant, which the deciding authority holds.
+use super::draft_admission::RequestNodes;
 use crate::*;
 use console_platform_authz::{
     access::{NodeKind, NodeRef},
@@ -13,32 +14,67 @@ use console_platform_authz::{
 };
 use std::collections::HashMap;
 
-// shortcut: approval authority is tenant-wide `org_change_approve`, so a head with a
-// scoped grant only cannot decide and their step falls to every approver; check the
-// grant against the request's scope when scoped approval is wanted.
 const APPROVE: &str = "org_change_approve";
+const READ: &str = "org_change_read";
 
-/// Holds tenant-wide approval and, when named, the required grant. A grant key the
-/// catalog does not know denies.
-pub(crate) fn holds(facts: &DecisionFacts, org: OrgId, grant: Option<&str>) -> bool {
-    let node = NodeRef {
-        kind: NodeKind::Tenant,
-        id: *org.as_uuid(),
-    };
-    facts.authorize(APPROVE, node).unwrap_or(false)
-        && grant.is_none_or(|g| facts.authorize(g, node).unwrap_or(false))
+// Reviewing a node does not authorize a directory lookup on its participants.
+pub(super) fn reads_tenant(facts: &DecisionFacts, org: OrgId) -> bool {
+    facts
+        .authorize(
+            READ,
+            NodeRef {
+                kind: NodeKind::Tenant,
+                id: *org.as_uuid(),
+            },
+        )
+        .unwrap_or(false)
 }
 
-/// Whether `user` can approve at all now. An account whose facts do not load (inactive,
-/// missing) cannot.
-pub(crate) async fn can_approve_in_tx(
+/// One immutable account snapshot per read or decision. A queue may contain
+/// many requests for the same department. Never reuse a verdict on a different node.
+struct Reviewer<F> {
+    facts: F,
+    decisions: HashMap<String, HashMap<NodeRef, bool>>,
+}
+
+impl<F: std::borrow::Borrow<DecisionFacts>> Reviewer<F> {
+    fn new(facts: F) -> Self {
+        Self {
+            facts,
+            decisions: HashMap::new(),
+        }
+    }
+
+    fn permits(&mut self, action: &str, nodes: &RequestNodes) -> bool {
+        let decisions = self.decisions.entry(action.to_owned()).or_default();
+        !nodes.is_empty()
+            && nodes.iter().all(|node| {
+                *decisions.entry(*node).or_insert_with(|| {
+                    self.facts
+                        .borrow()
+                        .authorize(action, *node)
+                        .unwrap_or(false)
+                })
+            })
+    }
+
+    fn holds(&mut self, nodes: &RequestNodes, grant: Option<&str>) -> bool {
+        self.permits(READ, nodes)
+            && self.permits(APPROVE, nodes)
+            && grant.is_none_or(|g| self.permits(g, nodes))
+    }
+}
+
+/// Whether a named reviewer still has authority over the whole request.
+pub(super) async fn can_approve_in_tx(
     tx: Tx<'_, '_>,
     org: OrgId,
     user: Uuid,
+    nodes: &RequestNodes,
 ) -> Result<bool, PgOrgChangeError> {
     Ok(load_facts(tx, org, user)
         .await
-        .is_ok_and(|f| holds(&f, org, None)))
+        .is_ok_and(|f| Reviewer::new(f).holds(nodes, None)))
 }
 
 /// The pending step's named deciders and required grant, as planned.
@@ -62,85 +98,85 @@ impl StepGate {
     }
 }
 
-/// One account's delegated authority, loaded once per call, and which named deciders
-/// can still decide.
-pub(crate) struct Authority {
+/// Cache live account facts for this batch. Each step still has its own
+/// named reviewers, additional grant and complete set of affected nodes.
+pub(super) struct Authority<'a> {
     org: OrgId,
     actor: Uuid,
-    delegators: Option<Vec<(Uuid, DecisionFacts)>>,
-    able: HashMap<Uuid, bool>,
+    own: Reviewer<&'a DecisionFacts>,
+    delegators: Option<Vec<Uuid>>,
+    others: HashMap<Uuid, Option<Reviewer<DecisionFacts>>>,
 }
 
-impl Authority {
-    pub(crate) fn new(org: OrgId, actor: UserId) -> Self {
+impl<'a> Authority<'a> {
+    pub(super) fn new(org: OrgId, actor: UserId, own: &'a DecisionFacts) -> Self {
         Self {
             org,
             actor: *actor.as_uuid(),
+            own: Reviewer::new(own),
             delegators: None,
-            able: HashMap::new(),
+            others: HashMap::new(),
         }
     }
 
-    /// Active delegators who can approve themselves, newest delegation first.
-    pub(crate) async fn delegators(
-        &mut self,
-        tx: Tx<'_, '_>,
-    ) -> Result<&[(Uuid, DecisionFacts)], PgOrgChangeError> {
-        if self.delegators.is_none() {
-            let mut loaded = Vec::new();
-            let actor = UserId::from_uuid(self.actor);
-            for d in super::approval_policy::active_delegators_in_tx(tx, self.org, actor).await? {
-                if let Ok(facts) = load_facts(tx, self.org, d).await
-                    && holds(&facts, self.org, None)
-                {
-                    loaded.push((d, facts));
-                }
-            }
-            self.delegators = Some(loaded);
-        }
-        Ok(self.delegators.as_deref().unwrap_or_default())
+    pub(super) fn reads(&mut self, nodes: &RequestNodes) -> bool {
+        self.own.permits(READ, nodes)
     }
 
-    async fn deciders(
+    async fn holds(
         &mut self,
         tx: Tx<'_, '_>,
-        gate: &StepGate,
-    ) -> Result<Vec<Uuid>, PgOrgChangeError> {
-        let mut out = Vec::new();
-        for holder in &gate.holders {
-            let able = match self.able.get(holder) {
-                Some(able) => *able,
-                None => {
-                    let able = can_approve_in_tx(tx, self.org, *holder).await?;
-                    self.able.insert(*holder, able);
-                    able
-                }
-            };
-            if able {
-                out.push(*holder);
-            }
+        user: Uuid,
+        nodes: &RequestNodes,
+        grant: Option<&str>,
+    ) -> bool {
+        if user == self.actor {
+            return self.own.holds(nodes, grant);
         }
-        Ok(out)
+        if let std::collections::hash_map::Entry::Vacant(entry) = self.others.entry(user) {
+            entry.insert(load_facts(tx, self.org, user).await.ok().map(Reviewer::new));
+        }
+        self.others
+            .get_mut(&user)
+            .and_then(Option::as_mut)
+            .is_some_and(|reviewer| reviewer.holds(nodes, grant))
     }
 
-    /// The authorities that let the actor decide `gate`'s step: `[None]` when their own
-    /// does, otherwise each delegator `d` whose does, as `Some(d)`.
-    pub(crate) async fn admitting(
+    /// A delegate must have one authority that covers the entire proposal.
+    /// Combining partial grants from different delegators would widen access.
+    pub(super) async fn admitting(
         &mut self,
         tx: Tx<'_, '_>,
-        own: &DecisionFacts,
+        nodes: &RequestNodes,
         gate: &StepGate,
     ) -> Result<Vec<Option<Uuid>>, PgOrgChangeError> {
-        let deciders = self.deciders(tx, gate).await?;
+        let mut deciders = Vec::new();
+        for &holder in &gate.holders {
+            if self.holds(tx, holder, nodes, None).await {
+                deciders.push(holder);
+            }
+        }
         let named = |id: Uuid| deciders.is_empty() || deciders.contains(&id);
-        let (org, actor, grant) = (self.org, self.actor, gate.grant.as_deref());
-        if named(actor) && holds(own, org, grant) {
+        let grant = gate.grant.as_deref();
+        if named(self.actor) && self.own.holds(nodes, grant) {
             return Ok(vec![None]);
         }
+        if self.delegators.is_none() {
+            self.delegators = Some(
+                super::approval_policy::active_delegators_in_tx(
+                    tx,
+                    self.org,
+                    UserId::from_uuid(self.actor),
+                )
+                .await?,
+            );
+        }
         let mut out = Vec::new();
-        for (delegator, facts) in self.delegators(tx).await? {
-            if (named(actor) || named(*delegator)) && holds(facts, org, grant) {
-                out.push(Some(*delegator));
+        for delegator in self.delegators.clone().unwrap_or_default() {
+            if (named(self.actor) || named(delegator))
+                && self.holds(tx, delegator, nodes, grant).await
+            {
+                out.push(Some(delegator));
             }
         }
         Ok(out)
@@ -155,15 +191,17 @@ pub(crate) async fn decision_authority_in_tx(
     org: OrgId,
     actor: UserId,
     request: (Uuid, i16, Uuid),
+    nodes: &RequestNodes,
     gate: &StepGate,
-) -> Result<Option<Uuid>, PgOrgChangeError> {
+) -> Result<(Option<Uuid>, bool), PgOrgChangeError> {
     let (request_id, round, drafted_by) = request;
     let own = load_facts(tx, org, *actor.as_uuid()).await?;
-    let mut authority = Authority::new(org, actor);
+    let tenant_read = reads_tenant(&own, org);
+    let mut authority = Authority::new(org, actor, &own);
     let mut sod: Option<&'static str> = None;
-    for candidate in authority.admitting(tx, &own, gate).await? {
+    for candidate in authority.admitting(tx, nodes, gate).await? {
         let Some(delegator) = candidate else {
-            return Ok(None);
+            return Ok((None, tenant_read));
         };
         match super::approval_policy::delegator_violates_sod_in_tx(
             tx, org, request_id, round, drafted_by, delegator,
@@ -173,7 +211,7 @@ pub(crate) async fn decision_authority_in_tx(
             Some(reason) => {
                 sod.get_or_insert(reason);
             }
-            None => return Ok(Some(delegator)),
+            None => return Ok((Some(delegator), tenant_read)),
         }
     }
     Err(match sod {
@@ -197,11 +235,12 @@ pub(crate) async fn refuse_undecidable_in_tx(
     tx: Tx<'_, '_>,
     org: OrgId,
     drafted_by: Uuid,
+    nodes: &RequestNodes,
     steps: &[super::approval_policy::PlannedStep],
 ) -> Result<(), PgOrgChangeError> {
     let drafter = UserId::from_uuid(drafted_by);
     let approvers = super::sole_holder::approval_candidates_in_tx(tx, org, drafter).await?;
-    let mut facts: HashMap<Uuid, Option<DecisionFacts>> = HashMap::new();
+    let mut facts: HashMap<Uuid, Option<Reviewer<DecisionFacts>>> = HashMap::new();
     for step in steps {
         let grant = step.required_grant.as_deref();
         let gate = StepGate::new(step.assigned_user_id, step.eligible_user_ids.clone(), None);
@@ -213,9 +252,16 @@ pub(crate) async fn refuse_undecidable_in_tx(
                 continue;
             }
             if !facts.contains_key(user) {
-                facts.insert(*user, load_facts(tx, org, *user).await.ok());
+                facts.insert(
+                    *user,
+                    load_facts(tx, org, *user).await.ok().map(Reviewer::new),
+                );
             }
-            if facts[user].as_ref().is_some_and(|f| holds(f, org, grant)) {
+            if facts
+                .get_mut(user)
+                .and_then(Option::as_mut)
+                .is_some_and(|r| r.holds(nodes, grant))
+            {
                 decidable = true;
                 break;
             }
@@ -224,7 +270,7 @@ pub(crate) async fn refuse_undecidable_in_tx(
             || (!named
                 && load_facts(tx, org, drafted_by)
                     .await
-                    .is_ok_and(|f| holds(&f, org, grant))
+                    .is_ok_and(|f| Reviewer::new(f).holds(nodes, grant))
                 && super::sole_holder::sole_holder_allowed_in_tx(tx, org).await?)
         {
             continue;

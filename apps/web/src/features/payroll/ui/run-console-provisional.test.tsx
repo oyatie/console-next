@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+import { renderToStaticMarkup } from "react-dom/server";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { beforeAll, expect, test, vi } from "vitest";
+import { loadCatalog, t } from "@console/i18n";
+import type { PayrollLineSummary, PayrollRunDetail } from "../domain/run-register";
+import { RunRegisterTable } from "./run-console-columns";
+import { RunPayslipPreview } from "./run-console-preview";
+
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({ children }: { children: unknown }) => <span>{children as never}</span>,
+  useRouter: () => undefined,
+}));
+
+beforeAll(() => loadCatalog("en"));
+
+const line = (id: string, name: string, provisional: boolean) => ({
+  id, employee_id: `e-${id}`, employee_display_name: name, employee_company: "Entity A",
+  work_days: 22, overtime_hours: 0, leave_used: 0, gross_pay_source_present: true, net_pay_source_present: true,
+  bank_account_registered: true, nts_tax_row_status: "VERIFIED_SOURCE_ROW", calculation_status: "READY_FOR_REVIEW", blockers: [],
+  base_pay_won: 3_000_000, gross_won: 3_000_000, deductions: [], total_deductions_won: 0, net_won: 3_000_000,
+  provisional, provisional_rate_codes: provisional ? ["LONG_TERM_CARE"] : [],
+}) as unknown as PayrollLineSummary;
+
+const detail: PayrollRunDetail = {
+  run: {
+    id: "00000000-0000-4000-8600-000000000011", legal_entity_id: "00000000-0000-4000-8100-000000000001",
+    pay_group_id: "00000000-0000-4000-8500-000000000001", kind: "REGULAR", attribution_month: "2027-01",
+    pay_date: "2027-02-25", period_start: "2027-01-01", period_end: "2027-01-31", variable_period_start: "2026-12-16",
+    variable_period_end: "2027-01-15", source_label: "2027-01", status: "CALCULATED", calculation_enabled: true,
+    created_at: "2027-02-10T09:00:00Z", updated_at: "2027-02-10T09:00:00Z",
+  },
+  legal_basis: {}, source_summary: {}, lines: [], lines_total: 2, lines_limit: 50, lines_offset: 0,
+  exceptions_open: 0, exceptions_total: 0, missing_bank_account_count: 0, disbursement: null, payslip_delivery: null,
+  calculation: { version: 1, calculated_at: "2027-02-10T09:00:00Z", calculated_lines: 2, blocked_lines: 0, payable: false, kernel_rate_table: "kr-2027", total_net_won: null },
+};
+
+test("a register row calculated on a provisional rate carries the provisional chip and its neighbour does not", () => {
+  const html = renderToStaticMarkup(
+    <RunRegisterTable
+      lines={[line("l1", "Kim Alpha", true), line("l2", "Lee Beta", false)]}
+      linesTotal={2}
+      onSelect={() => {}}
+      checkedIds={new Set()}
+      onToggleRow={() => {}}
+      onToggleAll={() => {}}
+    />,
+  );
+  const rows = html.split("</tr>");
+  expect(rows.find((row) => row.includes("Kim Alpha"))).toContain(t("payroll.run.provisionalBadge"));
+  expect(rows.find((row) => row.includes("Lee Beta"))).not.toContain(t("payroll.run.provisionalBadge"));
+});
+
+test("a provisional line shows its provisional tag, and no professional review tag holds the preview", () => {
+  const html = renderToStaticMarkup(
+    <QueryClientProvider client={new QueryClient()}>
+      <RunPayslipPreview detail={detail} line={line("l1", "Kim Alpha", true)} />
+    </QueryClientProvider>,
+  );
+  expect(html).toContain(t("payroll.run.provisionalBadge"));
+  expect(html).not.toContain(t("payroll.run.unreviewedPreviewTag"));
+});
+
+test("a line whose settlement refund outruns its deductions names that blocker in the preview", () => {
+  const blocked = {
+    ...line("l3", "Park Gamma", false), base_pay_won: null, gross_won: null, total_deductions_won: null, net_won: null,
+    calculation_status: "READY_FOR_REVIEW", blockers: ["PROVISIONAL_SETTLEMENT_EXCEEDS_DEDUCTIONS"],
+  } as unknown as PayrollLineSummary;
+  const html = renderToStaticMarkup(
+    <QueryClientProvider client={new QueryClient()}>
+      <RunPayslipPreview detail={detail} line={blocked} />
+    </QueryClientProvider>,
+  );
+  expect(html).toContain(t("payroll.employee.settlementExceedsDeductions"));
+  expect(html).not.toContain("PROVISIONAL_SETTLEMENT_EXCEEDS_DEDUCTIONS");
+});

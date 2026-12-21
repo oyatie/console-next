@@ -66,8 +66,18 @@ pub(crate) fn allow_draft(p: &Principal) -> Result<(), RestError> {
     )
 }
 
+/// A reviewer may hold an approval grant with no branch membership.
+/// Only the locked request check can admit a particular decision.
+#[must_use]
+pub fn scoped_approver(p: &Principal) -> bool {
+    p.support.is_none() && p.scopes_for(Feature::OrgChangeApprove).next().is_some()
+}
+
 /// `org_change_approve` (EXECUTIVE, SUPER_ADMIN).
 pub(crate) fn allow_approve(p: &Principal) -> Result<(), RestError> {
+    if scoped_approver(p) {
+        return Ok(());
+    }
     feature_floor(
         p,
         Feature::OrgChangeApprove,
