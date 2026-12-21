@@ -190,3 +190,25 @@ mod tests {
         }
     }
 }
+
+/// A disbursement attestation's run: held as for any run command, and a severance run goes to the
+/// bank only on figures computed from the inputs on record now.
+pub(crate) async fn require_run_to_disburse_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+    actor: UserId,
+    run_id: Uuid,
+    status: &str,
+) -> Result<(), RestError> {
+    require_run_in_tx(tx, org, actor, Feature::PayrollRunManage, run_id).await?;
+    if status == "SUBMITTED_TO_BANK" {
+        console_hr_adapter_postgres::exits::payment_run::require_current_severance_inputs(
+            tx,
+            *org.as_uuid(),
+            run_id,
+        )
+        .await
+        .map_err(|error| RestError::new(error.status, error.code, error.message))?;
+    }
+    Ok(())
+}
