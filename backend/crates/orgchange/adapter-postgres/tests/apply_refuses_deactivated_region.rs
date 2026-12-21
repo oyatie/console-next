@@ -17,6 +17,7 @@ use console_orgchange_domain::{
     BRANCH_BACKS_WORKPLACE, OrgChangeStatus, OrgProposalOp, OrgUnitKind, REGION_BRANCH_RETIRED,
     SITE_NEEDS_WORKPLACE,
 };
+use console_platform_test_support::runtime_role_pool;
 use sqlx::{PgPool, Row};
 use time::{Date, OffsetDateTime, macros::offset};
 use uuid::Uuid;
@@ -39,7 +40,7 @@ async fn effectuate_refuses_ops_retired_by_decisions_18(pool: PgPool) {
         let actor = seed_user(&pool, org, "EXECUTIVE").await;
         let region = seed_region(&pool, org, "활성권역").await;
         let branch = seed_branch(&pool, org, region, "실지점").await;
-        let store = PgOrgChangeStore::new(pool.clone());
+        let store = PgOrgChangeStore::new(runtime_role_pool(&pool).await);
         let cases = [
             (
                 "r18-retired-create-branch-0001",
@@ -104,7 +105,7 @@ async fn a_branch_that_backs_a_workplace_closes_only_with_it(pool: PgPool) {
         let backing = seed_branch(&pool, org, region, "공장지점").await;
         let orphan = seed_branch(&pool, org, region, "옛지점").await;
         seed_workplace(&pool, org, backing).await;
-        let store = PgOrgChangeStore::new(pool.clone());
+        let store = PgOrgChangeStore::new(runtime_role_pool(&pool).await);
 
         let refused = seed_approved(
             &pool,
