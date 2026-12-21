@@ -125,6 +125,56 @@ async fn the_apply_doors_need_the_apply_grant_at_every_node_of_the_change(pool: 
     let uri = format!("/api/v1/org-changes/{due}/effectuate");
     let (status, applied) = tenant.call("POST", &uri, None).await;
     assert_eq!(status, StatusCode::OK, "{applied}");
+
+    // A built-in role with no grant rows still applies where the tenant routes no approval.
+    let fresh = entity_change(&w, "OC-2026-0093", "APPROVED").await;
+    let legacy = support::add_user(&w.pool, w.org, &["ADMIN"]).await;
+    let legacy = support::ctx(&w.pool, w.org, legacy, &["ADMIN"], None).await;
+    let uri = format!("/api/v1/org-changes/{fresh}/effectuate");
+    let (status, applied) = legacy.call("POST", &uri, None).await;
+    assert_eq!(status, StatusCode::OK, "{applied}");
+}
+
+/// Cancelling needs the draft or apply grant at every unit a change touches: a holder that
+/// reads the whole tenant but edits one workplace cancels a move inside it, not one out of it.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn cancelling_needs_the_grant_at_every_unit_the_change_touches(pool: PgPool) {
+    let mut w = world::world_with_lines(pool, org_lines()).await;
+    let (x, y, b) = (w.dept_x.clone(), w.dept_y.clone(), w.dept_b.clone());
+    let leaving = json!([{ "op": "MOVE_ORG_UNIT", "orgUnitId": x, "parentId": b }]);
+    let leaving = stored_change(&w, "OC-2025-0087", "APPROVED", &x, leaving).await;
+    let staying = json!([{ "op": "MOVE_ORG_UNIT", "orgUnitId": x, "parentId": y }]);
+    let staying = stored_change(&w, "OC-2025-0088", "APPROVED", &x, staying).await;
+    let user = support::add_user(&w.pool, w.org, &[]).await;
+    let view = json!([{ "domain": "org", "levels": ["view"] }]);
+    let view = w.role("조직 조회", view).await;
+    let edit = w.role("조직 편집", org_lines()).await;
+    let wp_a = w.wp_a.clone();
+    w.grant(user, &view, "TENANT", None).await;
+    w.grant(user, &edit, "WORKPLACE", Some(&wp_a)).await;
+    let holder = support::ctx(&w.pool, w.org, user, &[], None).await;
+
+    let mut answers = Vec::new();
+    for id in [&leaving, &staying] {
+        let uri = format!("/api/v1/org-changes/{id}/cancel");
+        let reason = Some(json!({ "reason": "Plan changed" }));
+        let (status, answer) = holder.call("POST", &uri, reason).await;
+        answers.push(json!([status.as_u16(), answer["error"]["code"]]));
+    }
+    let after: Vec<String> = sqlx::query_scalar(
+        "SELECT status FROM org_change_requests WHERE id::text = ANY($1) ORDER BY code",
+    )
+    .bind(vec![leaving, staying])
+    .fetch_all(&w.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        json!({ "answers": answers, "after": after }),
+        json!({
+            "answers": [[404, "org_change.refuse.missing_grant"], [200, null]],
+            "after": ["APPROVED", "CANCELLED"],
+        })
+    );
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -197,6 +247,10 @@ async fn one_unreadable_stored_request_hides_only_itself(pool: PgPool) {
         .call("GET", &format!("/api/v1/org-changes/{unreadable}"), None)
         .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+    // A tenant-wide list leaves it out the same way.
+    let (status, list) = w.ops.call("GET", "/api/v1/org-changes", None).await;
+    assert_eq!(status, StatusCode::OK, "{list}");
+    assert!(!list.to_string().contains(&unreadable), "{list}");
 }
 
 /// Counts the audit rows the runtime role reads, so a test can see how many requests a
