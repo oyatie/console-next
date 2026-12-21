@@ -366,3 +366,50 @@ async fn founder_and_an_admin_invited_in_setup_set_up_without_hurdles_until_go_l
         );
     }
 }
+
+/// 인사 is open from the start: with no legal entity, workplace or department a person is
+/// registered from a name and a hire date and lands unplaced, in setup and again after go-live;
+/// placement is asked for where it is needed.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_person_is_registered_unplaced_with_no_structure_before_and_after_go_live(pool: PgPool) {
+    let (org, ops) = tenant(&pool, &["SUPER_ADMIN"]).await;
+    let owner = ctx(&pool, org, ops, &["SUPER_ADMIN"], None).await;
+    let (status, modules) = owner.call("GET", "/api/v1/onboarding/modules", None).await;
+    assert_eq!(status, StatusCode::OK, "{modules}");
+    let people = modules
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["key"] == "people")
+        .unwrap_or_else(|| panic!("{modules}"));
+    assert_eq!(
+        (&people["ready"], &people["unblock"]),
+        (&json!(true), &Value::Null)
+    );
+    for (number, operating) in [("U-001", false), ("U-002", true)] {
+        if operating {
+            // rls-arming: ok owner moves the fixture tenant to operations; the hire runs as console_rt.
+            sqlx::query("UPDATE tenant_phase SET phase = 'OPERATING' WHERE org_id = $1")
+                .bind(org)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+        let body = json!({
+            "employee_number": number, "name": format!("미배치{number}"),
+            "hire_date": today_kst(), "idempotency_key": format!("unplaced-{number}"),
+        });
+        let (status, created) = owner.call("POST", "/api/v1/employees", Some(body)).await;
+        assert_eq!(status, StatusCode::CREATED, "{created}");
+        let employee = Uuid::parse_str(created["employee"]["id"].as_str().unwrap()).unwrap();
+        // rls-arming: ok owner reads back that nothing placed the person.
+        let placed: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM employment_assignments WHERE employee_id = $1 AND superseded_at IS NULL",
+        )
+        .bind(employee)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(placed, 0, "{created}");
+    }
+}

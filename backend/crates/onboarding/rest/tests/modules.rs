@@ -88,7 +88,7 @@ async fn no_grant_account_reads_readiness_without_counts(owner: PgPool) {
             .filter(|m| m["ready"] == true)
             .map(|m| m["key"].as_str().unwrap())
             .collect::<Vec<_>>(),
-        ["home", "org", "access", "payroll"]
+        ["home", "org", "access", "people", "payroll"]
     );
     for module in modules {
         assert_eq!(module.as_object().unwrap().len(), 3);
@@ -104,7 +104,7 @@ async fn no_grant_account_reads_readiness_without_counts(owner: PgPool) {
 async fn token_always_reads_its_own_tenant(owner: PgPool) {
     let a = harness(&owner, true).await;
     let b = harness(&owner, false).await;
-    // rls-arming: ok owner seeds a distinct tenant fact to expose an isolation failure.
+    // rls-arming: ok owner seeds a distinct tenant fact to expose an isolation failure; attendance still reads it.
     sqlx::query("INSERT INTO legal_entities (org_id, id, needs_confirmation, created_change_mode) VALUES ($1, $2, true, 'MIGRATION')").bind(a.actor.org.as_uuid()).bind(uuid::Uuid::new_v4()).execute(&owner).await.unwrap();
     let (status, data) = send(
         &b,
@@ -118,7 +118,7 @@ async fn token_always_reads_its_own_tenant(owner: PgPool) {
         data.as_array()
             .unwrap()
             .iter()
-            .any(|m| m["key"] == "people" && m["unblock"] == "create_legal_entity")
+            .any(|m| m["key"] == "attendance" && m["unblock"] == "create_legal_entity")
     );
     let (status, data) = send(&a, "GET", PATH, json!(null)).await;
     assert_eq!(status, StatusCode::OK, "{data}");
@@ -126,7 +126,7 @@ async fn token_always_reads_its_own_tenant(owner: PgPool) {
         data.as_array()
             .unwrap()
             .iter()
-            .any(|m| m["key"] == "people" && m["unblock"] == "create_workplace")
+            .any(|m| m["key"] == "attendance" && m["unblock"] == "create_workplace")
     );
 }
 

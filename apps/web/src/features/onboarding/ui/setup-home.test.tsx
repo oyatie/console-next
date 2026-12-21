@@ -47,12 +47,14 @@ const ordered = () => [
 test("the steps are one table in the server's order, each with its area, state and owner, under one named progress", () => {
   const steps = ordered();
   steps[0]!.state = "attention";
+  steps[3]!.state = "done";
   const html = render(checklist(steps));
   const rows = rowsOf(html);
   expect(rows.map((row) => row.match(/<strong>([^<]+)/)![1])).toEqual([
     "법인 등록", "사업장 등록", "조직 구성", "보안 연락처 · 핵심 인원", "다른 기기에 패스키 하나 더", "직원 등록", "역할 · 담당자 초대", "운영 시작",
   ]);
-  expect(rows.map((row) => row.match(/data-state="([a-z]+)"/)![1])).toEqual(["attention", "todo", "todo", "todo", "todo", "todo", "todo", "todo"]);
+  expect(rows.map((row) => row.match(/data-state="([a-z]+)"/)![1])).toEqual(["attention", "todo", "todo", "done", "todo", "todo", "todo", "todo"]);
+  // Progress counts real completion: the step with something to look at is not counted.
   expect(rows[5]).toContain(">직원<");
   expect(html).toContain('role="progressbar"');
   expect(html).toContain('aria-valuenow="1"');

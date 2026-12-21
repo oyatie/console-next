@@ -270,10 +270,8 @@ pub fn checklist(f: &SetupFacts) -> Checklist {
     }
     steps.push(golive);
 
-    let done = steps
-        .iter()
-        .filter(|s| matches!(s.state, Done | Attention))
-        .count();
+    // Progress counts real completion: a step with something to look at is not done.
+    let done = steps.iter().filter(|s| s.state == Done).count();
     let total = steps.len();
     let counts = Counts {
         entities: f.entities,
