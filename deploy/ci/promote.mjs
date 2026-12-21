@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { cpSync, lstatSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { load } from 'js-yaml';
 import { retryOutages, signatureRefusal } from './cosign-retry.mjs';
 import { readEnvironment } from './environment.mjs';
@@ -388,6 +389,8 @@ export async function publishEnvironment({github, proof, environment, predicate,
     assert.ok(statement.predicate.runner.url.startsWith(`https://github.com/${proof.repository}/actions/runs/`),
       'PROMOTE_GATES: attestation must belong to this repository');
   }
+  assert.ok(statements.some(s => isDeepStrictEqual(s.predicate, attested)),
+    'PROMOTE_GATES: this run’s exact attestation must be visible before tagging');
   execute('flux', ['tag', 'artifact', `oci://${artifact}`, `--tag=${channel}`]);
   const summary = [`${environment}: ${artifact}`,
     'Verified promotion signature, gates attestation and identity negative controls.',

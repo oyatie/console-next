@@ -564,6 +564,7 @@ async function publishingFixture(options = {}) {
         // What this attempt attested, or what an earlier attempt attested for the environment.
         const value = structuredClone(attestedPredicate ?? environmentPredicate(predicate(), environment, acceptedRuns));
         if (options.failedAttestation) value.gates[0].result = 'fail';
+        if (options.staleAttestation) value.runner.url = value.runner.url.replace(/runs\/\d+/, 'runs/999901');
         if (options.wrongAttestationRepo) value.runner.url = value.runner.url.replace('/example/console/', '/other/console/');
         return JSON.stringify({payload:Buffer.from(JSON.stringify({
           predicateType:options.wrongType ? 'other' : 'https://cosskorea.com/attestations/console-gates/v1',
@@ -988,7 +989,7 @@ test('publisher moves production and returns the accepted suite runs', async () 
   } finally { rmSync(fixture.directory, {recursive:true, force:true}); }
 });
 
-for (const reason of ['unsigned', 'wrongIdentity', 'failedGate', 'missingPredicate', 'registryError', 'unrelated404', 'signFailure', 'attestFailure', 'failedAttestation', 'missingAttestation', 'emptyAttestation', 'malformedAttestation', 'wrongType', 'wrongSubject', 'wrongAttestationRepo', 'badDigest', 'invalidImage', 'shadowSha', 'current']) {
+for (const reason of ['unsigned', 'wrongIdentity', 'failedGate', 'missingPredicate', 'registryError', 'unrelated404', 'signFailure', 'attestFailure', 'failedAttestation', 'missingAttestation', 'emptyAttestation', 'malformedAttestation', 'wrongType', 'wrongSubject', 'wrongAttestationRepo', 'staleAttestation', 'badDigest', 'invalidImage', 'shadowSha', 'current']) {
   test(`publisher refuses ${reason} without moving a channel`, async () => {
     const value = reason === 'current' ? 'f'.repeat(40) : reason === 'shadowSha' ? previous : true;
     const fixture = await publishingFixture({[reason]:value});
@@ -999,7 +1000,7 @@ for (const reason of ['unsigned', 'wrongIdentity', 'failedGate', 'missingPredica
         signFailure:'OIDC unavailable', attestFailure:'attestation upload failed',
         failedAttestation:'PROMOTE_GATES', missingAttestation:'PROMOTE_GATES', emptyAttestation:'PROMOTE_GATES',
         malformedAttestation:'PROMOTE_GATES', wrongType:'PROMOTE_GATES', wrongSubject:'PROMOTE_GATES',
-        wrongAttestationRepo:'PROMOTE_GATES', badDigest:'PROMOTE_ARTIFACT', invalidImage:'PROMOTE_ARTIFACT',
+        wrongAttestationRepo:'PROMOTE_GATES', staleAttestation:'PROMOTE_GATES', badDigest:'PROMOTE_ARTIFACT', invalidImage:'PROMOTE_ARTIFACT',
         shadowSha:'PROMOTE_NOT_GREEN', current:'PROMOTE_NOT_DESCENDANT',
       };
       await assert.rejects(fixture.publish, new RegExp(refusal[reason]));
