@@ -4,7 +4,7 @@ import { focusSoon } from "../../../lib/react/announce";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { Button } from "../../../ui/button/button";
-import { acknowledgeSoleHolderReview } from "../api";
+import { acknowledgeSoleHolderReview } from "../review-api";
 
 /** A second person's review of a payroll run its only approver approved alone; the item stays until one records it. */
 export function SoleHolderReview({ documentId }: { documentId: string }) {

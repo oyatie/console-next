@@ -208,10 +208,6 @@ export type SoleHolderOffer = NonNullable<ApprovalDocument["my_actions"]["sole_h
  * Approves as the only holder: a passkey bound to the offer (on the source record), the acknowledgement, and the
  * fingerprint of the document read. The server recomputes the offer in its write and refuses one that moved.
  */
-/** Records that a second person reviewed a payroll run approved by its only approver. */
-export const acknowledgeSoleHolderReview = (documentId: string) =>
-  unwrap(api.POST("/api/v1/approvals/{id}/sole-holder-review", { params: { path: { id: documentId } } }));
-
 export const decideAsSoleHolder = async (d: ApprovalDocument, offer: SoleHolderOffer, key: string) => {
   const source = d.id.slice(d.id.indexOf(":") + 1);
   const step_up = await assertBoundPasskeyHash("EXCEPTION_DECIDE", source, offer.payload_hash);

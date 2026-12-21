@@ -3,9 +3,9 @@ import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from "@tanstack/react-router";
-import { configure } from "@console/api";
 import { loadCatalog, t } from "@console/i18n";
 import { bindAnnouncer } from "../../../lib/react/announce";
+import { stubPasskey } from "../../../lib/stub-passkey.browser-fixture";
 import { QueryState } from "../../../lib/react/query-state";
 import { Field, TextInput } from "../../../ui/field/field";
 import { approvalDocumentQuery } from "../api";
@@ -17,9 +17,7 @@ await loadCatalog("ko");
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 const host = new URLSearchParams(location.search).get("host") ?? "page";
 // A passkey that always answers, for a decision bound to one: the test's server never checks it.
-if (new URLSearchParams(location.search).has("passkey")) {
-  configure({ baseUrl: "", refresh: { kind: "cookie" }, passkeys: { get: async () => ({ id: "test-passkey" }), create: async () => null } });
-}
+if (new URLSearchParams(location.search).has("passkey")) stubPasskey();
 // The shell's live region is not drawn here: what it is given last is kept on the body for the test to read.
 bindAnnouncer(text => { document.body.dataset.announced = text; });
 
