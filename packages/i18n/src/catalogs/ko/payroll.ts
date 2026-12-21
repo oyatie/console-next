@@ -189,7 +189,7 @@ export const koPayroll: Record<keyof typeof enPayroll, string> = {
   "payroll.employee.hourlyFloor": "법정 시간급 하한",
   "payroll.employee.monthlyFloor": "월 환산액 (209시간)",
   "payroll.employee.effectiveHourly": "환산 시간급",
-  "payroll.employee.standardHours.workingDay": "{hours}시간 (계약의 근무 일정 기준, 시간 단위 반올림)",
+  "payroll.employee.standardHours.workingDay": "{hours}시간 (계약의 근무 일정 기준. 시간 단위로 표시하며, 확인은 정확한 시간으로 나눕니다)",
   "payroll.employee.standardHours.contractWage": "{hours}시간 (계약 임금 기록 기준)",
   "payroll.employee.standardHours.differLabel": "시간 차이",
   "payroll.employee.standardHours.differ": "계약 임금에는 {stored}시간으로 기록되어 있습니다. 최저임금 확인은 계약의 근무 일정에 따른 시간(약 {hours}시간)을 씁니다",

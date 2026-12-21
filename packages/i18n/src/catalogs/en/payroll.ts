@@ -188,7 +188,7 @@ export const enPayroll = {
   "payroll.employee.hourlyFloor": "Statutory hourly floor",
   "payroll.employee.monthlyFloor": "Monthly floor (209 hours)",
   "payroll.employee.effectiveHourly": "Effective hourly wage",
-  "payroll.employee.standardHours.workingDay": "{hours} h, from the contract's working day, rounded to the hour",
+  "payroll.employee.standardHours.workingDay": "{hours} h from the contract's working day (shown to the hour; the check divides by the exact hours)",
   "payroll.employee.standardHours.contractWage": "{hours} h, from the contract wage",
   "payroll.employee.standardHours.differLabel": "Hours differ",
   "payroll.employee.standardHours.differ": "The contract wage records {stored} h; the check uses the contract's working day, about {hours} h",
