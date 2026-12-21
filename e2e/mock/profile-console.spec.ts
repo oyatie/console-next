@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { createHash } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import type { components } from "@console/api";
 import { loadCatalog, t } from "@console/i18n";
@@ -83,15 +84,25 @@ async function setupHeroProfile(page: Page, theme: "light" | "dark" = "light") {
     }
     if (body.bank_account) {
       // The server answers with the bank and last four digits; this mock keeps nothing else either, and refuses what
-      // the server refuses: a confirmation with no account on file, an entry missing a field.
-      const b = body.bank_account;
-      if (b.confirm) {
+      // the server refuses, in its order: any shape but confirm alone, report alone or all four fields; a write
+      // without a passkey bound to this person's account; a confirmation or report with no account on file.
+      const { confirm, report, bank_code, bank_name, account_number, holder_name, step_up } = body.bank_account;
+      const fields = [bank_code, bank_name, account_number, holder_name];
+      const shape = confirm && !report && fields.every(f => f === undefined) ? "confirm"
+        : report && !confirm && fields.every(f => f === undefined) ? "report"
+        : !confirm && !report && fields.every(Boolean) ? "enter" : null;
+      if (!shape) return { status: 422, json: failure("validation") };
+      if (!step_up) return { status: 401, json: failure("step_up_required") };
+      const binding = step_up.binding;
+      const hash = createHash("sha256").update(`BANK_ACCOUNT:${profile.employee_id}`).digest("hex");
+      if (binding.action_kind !== "PII_RECORD" || binding.object_id !== profile.employee_id || binding.payload_hash !== hash) {
+        return { status: 401, json: failure("passkey_step_up_failed") };
+      }
+      if (shape !== "enter") {
         if (!profile.bank_account) return { status: 422, json: failure("bank_account_missing") };
-        bankWrites.push("confirm");
-        profile = { ...profile, bank_account: { ...profile.bank_account, confirmed: true } };
-      } else {
-        const { bank_code, bank_name, account_number, holder_name } = b;
-        if (!bank_code || !bank_name || !account_number || !holder_name) return { status: 422, json: failure("validation") };
+        bankWrites.push(shape);
+        profile = { ...profile, bank_account: { ...profile.bank_account, confirmed: shape === "confirm" } };
+      } else if (bank_code && bank_name && account_number && holder_name) {
         bankWrites.push("enter");
         const account_last4 = account_number.replace(/\D/g, "").slice(-4);
         profile = { ...profile, bank_account: { bank_code, bank_name, account_last4, holder_name, source: "SELF", confirmed: true } };
@@ -512,14 +523,17 @@ test("Console /account supports self-service edits, step-up PII reveal, change r
     await emergencyDialog.getByRole("button", { name: t("account.selfEdit.phoneEdit"), exact: true }).click();
     await expect(emergencyDialog).toHaveCount(0);
 
-    // 4. The employee confirms the salary account HR entered, then enters their own: both apply at once through the
-    // profile write, which answers with the bank and last four digits only; no change request carries either.
+    // 4. The employee confirms the salary account HR entered, reports it, then enters their own: each applies at once
+    // through the profile write with a passkey, which answers with the bank and last four digits only; no change
+    // request carries any of them.
     setProfile(saeonHeroProfile({ bank_account: { bank_code: "004", bank_name: "Synthetic Bank", account_last4: "1234", holder_name: "Kim Synthetic", source: "HR", confirmed: false } }));
     await page.reload();
     await expect(hub).toContainText("Synthetic Bank ••••1234 · Kim Synthetic");
     await expect(hub).toContainText(t("account.selfEdit.bankUnconfirmed"));
     await selfSection.getByRole("button", { name: t("account.selfEdit.bankConfirm"), exact: true }).click();
     await expect(hub).not.toContainText(t("account.selfEdit.bankUnconfirmed"));
+    await selfSection.getByRole("button", { name: t("account.selfEdit.bankReport"), exact: true }).click();
+    await expect(hub).toContainText(t("account.selfEdit.bankUnconfirmed"));
     await editButtons.nth(2).click();
     const bankDialog = page.getByRole("dialog", { name: t("account.selfEdit.bankEditTitle"), exact: true });
     await bankDialog.getByRole("textbox", { name: new RegExp(`^${t("account.selfEdit.bankName")}\\s`) }).fill("Synthetic Bank");
@@ -530,7 +544,8 @@ test("Console /account supports self-service edits, step-up PII reveal, change r
     await expect(bankDialog).toHaveCount(0);
     await expect(hub).toContainText("Synthetic Bank ••••6789 · Kim Synthetic");
     await expect(hub).not.toContainText("456789");
-    expect(bankWrites).toEqual(["confirm", "enter"]);
+    await expect(hub).not.toContainText(t("account.selfEdit.bankUnconfirmed"));
+    expect(bankWrites).toEqual(["confirm", "report", "enter"]);
     expect(changeRequests).toEqual([]);
 
     // 5. Address change request when no open address request exists.
