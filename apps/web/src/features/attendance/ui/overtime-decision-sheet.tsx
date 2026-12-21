@@ -20,7 +20,7 @@ import { overtimeDecisionsQuery, recordOvertimeDecision, refusalCode, type Overt
 import s from "./attendance-console.module.css";
 
 // Needed only after a refusal for an unlinked account: kept out of the page's own chunk.
-const LinkMyRecord = lazy(() => chunk(import("../../people/ui/link-my-record")).then((m) => ({ default: m.LinkMyRecord })));
+const LinkMyRecord = lazy(() => chunk(import("../../../reference/person/ui/link-my-record")).then((m) => ({ default: m.LinkMyRecord })));
 
 const actions = ["PRIOR_APPROVED", "PRIOR_REJECTED", "POST_APPROVED", "NOT_WORK", "CANCEL"] as const;
 const label = (action: OvertimeDecisionInput["action"]) => t(`attendance.overtime.decision.${action}`);

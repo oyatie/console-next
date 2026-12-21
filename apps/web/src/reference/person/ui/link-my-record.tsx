@@ -3,14 +3,14 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
-import { meQuery } from "../../account/api";
 import { useCommand } from "../../../lib/react/command";
 import { PasskeyError } from "../../../lib/react/passkey-error";
 import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
 import { Card } from "../../../ui/card/card";
 import { Field, TextInput } from "../../../ui/field/field";
-import { createOwnRecord, ownRecordOffer } from "../api/self-binding";
+import { createOwnRecord, ownRecordOffer } from "../api";
+import { useEmployeeLink } from "./use-employee-link";
 
 /**
  * A decision refused because the account is linked to no person offers the link where the decision is. Someone on the
@@ -26,7 +26,7 @@ export function LinkMyRecord({ onLinked, collapsed = false }: { onLinked?: () =>
 
 function LinkMyRecordCard({ onLinked }: { onLinked?: () => void }) {
   const offer = useQuery({ ...ownRecordOffer, retry: false });
-  const me = useQuery(meQuery);
+  const { me } = useEmployeeLink();
   const [name, setName] = useState<string>();
   const shown = name ?? me.data?.display_name ?? "";
   const link = useCommand({

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { LinkMyRecord } from "../../people/ui/link-my-record";
+import { LinkMyRecord } from "../../../reference/person/ui/link-my-record";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
