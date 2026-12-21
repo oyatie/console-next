@@ -99,7 +99,7 @@ export function FilterRail({ label, toggleLabel, activeCount = 0, phoneTools, or
                     )}
                     <div className={s.checkWrap}>
                       <Check checked={node.checked} onChange={node.onChange} count={node.count}>
-                        {node.label}
+                        <bdi title={typeof node.label === "string" ? node.label : undefined}>{node.label}</bdi>
                       </Check>
                     </div>
                   </div>
@@ -108,7 +108,7 @@ export function FilterRail({ label, toggleLabel, activeCount = 0, phoneTools, or
                       {node.children.map(child => (
                         <li key={child.id} className={s.childRow}>
                           <Check checked={child.checked} onChange={child.onChange} count={child.count}>
-                            {child.label}
+                            <bdi title={typeof child.label === "string" ? child.label : undefined}>{child.label}</bdi>
                           </Check>
                         </li>
                       ))}

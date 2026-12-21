@@ -44,14 +44,14 @@ export function NodeContent({ box, counts, badge, quiet = false }: {
     if (box.lod !== "full")
       return (
         <>
-          <NodeRow name={<EntityName name={n.name} alias={n.alias} />} count={people(n.headcount)} small>{badge}</NodeRow>
+          <NodeRow name={<EntityName name={n.name} alias={n.alias} />} title={n.alias && n.alias !== n.name ? `${n.name} · ${n.alias}` : n.name} count={people(n.headcount)} small>{badge}</NodeRow>
           <NodeFoot>{t("structure.node.entityCounts", { sites, depts: deptCount(n) })}{unplaced(n)}{chipsOf(n).includes("closed") && <Chip tone="neutral">{t("structure.chip.closedEntity")}</Chip>}</NodeFoot>
         </>
       );
     return (
       <>
         <NodeKicker icon={<Building2 size={14} aria-hidden />}>{n.brn ? t("structure.node.entityKicker", { brn: n.brn }) : t("structure.level.entity")}</NodeKicker>
-        <NodeRow name={<EntityName name={n.name} alias={n.alias} />} count={people(n.headcount)} />
+        <NodeRow name={<EntityName name={n.name} alias={n.alias} />} title={n.alias && n.alias !== n.name ? `${n.name} · ${n.alias}` : n.name} count={people(n.headcount)} />
         <NodeLine>{n.reps ? t("structure.node.reps", { name: n.reps.first, more: n.reps.more }) : " "}</NodeLine>
         <NodeFoot>{t("structure.node.entityCounts", { sites, depts: deptCount(n) })}</NodeFoot>
         {(chipsOf(n).length > 0 || n.unplaced != null) && <NodeChips>{unplaced(n)}{chips(n)}</NodeChips>}

@@ -1,4 +1,5 @@
 import { EntityName } from "../../../reference/entity/ui/entity-name";
+import { entityNames } from "../../../reference/entity/domain/names";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle } from "lucide-react";
 import type { components } from "@console/api/schema";
@@ -44,6 +45,8 @@ function Next({ e, today, soonDays }: { e: Employee; today: string; soonDays?: n
 
 /** A catalog label as sent; nothing at all when there is none, so a mostly empty position-kind column stays quiet. */
 const Label = ({ value }: { value?: string | null }) => (value ? <bdi title={value}>{value}</bdi> : null);
+/** The legal name and its secondary names as EntityName draws them, for the cell's tooltip. */
+const wholeName = (e: Parameters<typeof entityNames>[0]) => { const v = entityNames(e); return [v.name, ...v.aliases].filter(Boolean).join(" · ") || undefined; };
 
 /** The one look for a value not recorded: muted, as every empty cell. */
 const Empty = ({ text = "—" }: { text?: string }) => <bdi className={s.steel}>{text}</bdi>;
@@ -142,7 +145,7 @@ function useColumns(
       // With no entity decided (an import's usual setup state) the company text the person came with is the one state,
       // quietly, not "unconfirmed" beside it; with no text either, a dash.
       cell: (e) => entity(e) || e.legal_entity_id
-        ? <EntityName entity={entity(e)} alias={entity(e) ? undefined : e.company} />
+        ? <bdi title={entity(e) ? wholeName(entity(e)) : e.company ?? undefined}><EntityName entity={entity(e)} alias={entity(e) ? undefined : e.company} /></bdi>
         : <bdi className={s.steel} title={e.company ?? undefined}>{e.company || "—"}</bdi>,
       // Bounded: a long legal name ends in an ellipsis (whole in its title) and leaves the room to the placement.
       width: 120,
