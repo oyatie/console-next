@@ -4913,6 +4913,34 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorBody'}
+  /api/v1/approvals/{id}/sole-holder-review:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags: [org]
+      operationId: reviewSoleHolderApproval
+      summary: Record the review a decision taken alone on a sole-holder exception is due
+      security: [{bearerAuth: []}]
+      description: >-
+        For a payroll run approved by its only approver. Anyone who could decide the run may record the review; the approver
+        may only while nobody else could. A caller with no say, or a run without such an approval, answers 404 not_found.
+        The approver, once someone else could review, answers 403 approvals.refuse.sole_holder_review_own. A repeat records nothing
+        more and answers the same.
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: string}, description: Canonical source-prefixed document ID (payroll_run:<uuid>).}
+      responses:
+        '200':
+          description: The review is recorded.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, status]
+                properties:
+                  id: {type: string, format: uuid, description: The governed exception reviewed.}
+                  status: {type: string, x-extensible-enum: [REVIEWED]}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
   /api/v1/attendance/batches/import:
     post:
       # SPDX-License-Identifier: LicenseRef-Proprietary
@@ -41615,6 +41643,7 @@ components:
           - grant_notice
           - account_security
           - account_binding_review
+          - payroll_sole_holder_review
           - setup_entity
           - setup_workplace
           - setup_org
@@ -42714,12 +42743,25 @@ components:
                   Offered to the only holder of the decision when nobody else could decide it (they submitted it, or
                   decided an earlier step): approve only, with an acknowledgement and a passkey step-up bound to
                   payload_hash. The approval records a governed exception that is due for review at review_due_at, and
-                  notice_count people are told.
+                  notice_count people are told. With self_receipt, nobody else can read the notice yet and the one
+                  notice is the approver's own copy.
                 required: [payload_hash, notice_count, review_due_at]
                 properties:
                   payload_hash: {type: string}
                   notice_count: {type: integer, minimum: 0}
                   review_due_at: {type: string, format: date}
+                  self_receipt: {type: boolean}
+              link_requests:
+                type: array
+                description: >-
+                  With kind none: holders who could decide once their accounts are linked to their person records. The
+                  viewer, who could otherwise decide alone, is not offered the sole-holder approval while any is named.
+                items:
+                  type: object
+                  required: [id, name]
+                  properties:
+                    id: {type: string, format: uuid}
+                    name: {type: string}
     ApprovalDocumentPage:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object

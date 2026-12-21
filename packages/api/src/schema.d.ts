@@ -1995,6 +1995,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/approvals/{id}/sole-holder-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record the review a decision taken alone on a sole-holder exception is due
+         * @description For a payroll run approved by its only approver. Anyone who could decide the run may record the review; the approver may only while nobody else could. A caller with no say, or a run without such an approval, answers 404 not_found. The approver, once someone else could review, answers 403 approvals.refuse.sole_holder_review_own. A repeat records nothing more and answers the same.
+         */
+        post: operations["reviewSoleHolderApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/attendance/batches/import": {
         parameters: {
             query?: never;
@@ -18401,13 +18421,20 @@ export interface components {
                     consequence: string;
                     reason_domain: string;
                 };
-                /** @description Offered to the only holder of the decision when nobody else could decide it (they submitted it, or decided an earlier step): approve only, with an acknowledgement and a passkey step-up bound to payload_hash. The approval records a governed exception that is due for review at review_due_at, and notice_count people are told. */
+                /** @description Offered to the only holder of the decision when nobody else could decide it (they submitted it, or decided an earlier step): approve only, with an acknowledgement and a passkey step-up bound to payload_hash. The approval records a governed exception that is due for review at review_due_at, and notice_count people are told. With self_receipt, nobody else can read the notice yet and the one notice is the approver's own copy. */
                 sole_holder?: {
                     payload_hash: string;
                     notice_count: number;
                     /** Format: date */
                     review_due_at: string;
+                    self_receipt?: boolean;
                 };
+                /** @description With kind none: holders who could decide once their accounts are linked to their person records. The viewer, who could otherwise decide alone, is not offered the sole-holder approval while any is named. */
+                link_requests?: {
+                    /** Format: uuid */
+                    id: string;
+                    name: string;
+                }[];
             };
         };
         ApprovalDocumentPage: {
@@ -41181,6 +41208,39 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+        };
+    };
+    reviewSoleHolderApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Canonical source-prefixed document ID (payroll_run:<uuid>). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The review is recorded. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description The governed exception reviewed.
+                         */
+                        id: string;
+                        status: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     importAttendancePunchBatch: {
