@@ -189,7 +189,19 @@ pub async fn load_bank_transfer_batch_in_tx(
                COALESCE(NULLIF(ou.attributes->>'name', ''), NULLIF(e.org_unit, '')) AS department,
                -- The sealed store decides, as it stands now: an account entered after the roster
                -- was taken counts, and the roster's boolean does not.
-               b.bank_name, b.account_last4, b.confirmed_at IS NOT NULL AS account_confirmed,
+               b.bank_name, b.account_last4,
+               -- A leaver's settlement destination, reviewed by HR, confirms the account on file
+               -- when HR settled it (a leaver often cannot sign in), and only that leaver's: an
+               -- account entered after the settlement was not the one HR reviewed.
+               (b.confirmed_at IS NOT NULL OR EXISTS (
+                   SELECT 1 FROM payroll_exit_payment_statements s
+                   JOIN employee_exit_cases x ON x.org_id = s.org_id AND x.id = s.case_id
+                   JOIN payroll_draft_runs r ON r.org_id = s.org_id AND r.id = s.run_id
+                   JOIN docs_evidence_objects d ON d.org_id = s.org_id AND d.id = s.destination_evidence_id
+                   WHERE s.org_id = l.org_id AND s.run_id = l.run_id AND s.superseded_at IS NULL
+                     AND x.employee_id = l.employee_id AND b.recorded_at <= r.created_at
+                     AND d.admissibility_status = 'ADMISSIBLE' AND d.disposed_at IS NULL
+               )) AS account_confirmed,
                l.calculation_status,
                c.net_won,
                EXISTS (
