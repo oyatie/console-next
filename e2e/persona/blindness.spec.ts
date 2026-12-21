@@ -120,9 +120,15 @@ for (const who of ["B", "Bdept"] as const) {
         path = path.replace(`{${param.name}}`, encodeURIComponent(value));
       }
       const query = new URLSearchParams();
+      const siteOnly = read && direction === "out-sibling" && !op.path_params.length &&
+        !op.query.some(param => {
+          const kind = fieldKind(param.name);
+          return kind && !["workplace", "branch", "entity"].includes(kind);
+        });
       for (const param of op.query) {
         const kind = fieldKind(param.name);
-        const value = kind && (direction !== "in" || param.required) ? scope.pick(kind, direction) : undefined;
+        const value = siteOnly && (kind === "workplace" || kind === "branch") ? scope.foreignSite[kind]
+          : kind && (direction !== "in" || param.required) ? scope.pick(kind, direction) : undefined;
         if (value) {
           query.set(param.name, value);
           if (target === "none" && direction !== "in") target = "kind";

@@ -30,6 +30,16 @@ test.each(["attendance", "payroll"] as const)("%s reconciles distinct people bef
   if (kind === "payroll") expect(judge(answered({ ...scoped.json as object, can_export: true }))).toBe("leak");
 });
 
+test("a shared workplace has exactly the one seeded run", () => {
+  const control = { kind: "register-list", run: "seed" } as const;
+  const only = answered({ items: [{ id: "seed" }], total: 1 });
+  const wrong = answered({ items: [{ id: "sibling" }], total: 1 });
+  expect(judgeControl(control, only, only, []).verdict).toBe("pass");
+  expect(judgeControl(control, only, wrong, []).verdict).toBe("leak");
+  expect(judgeControl(control, only, answered({ items: [], total: 0 }), []).verdict).toBe("inconclusive");
+  expect(judgeControl(control, wrong, only, []).verdict).toBe("inconclusive");
+});
+
 test("the department chart requires the seeded unit, confined ancestors and recomputed totals", () => {
   const control = { kind: "department-chart", entity: "co", workplace: "wp", department: "unit", count: 10 } as const;
   const team = { id: "unit", headcount: 10 };
