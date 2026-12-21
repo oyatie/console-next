@@ -43,10 +43,12 @@ async fn ensure_in_tx(
     .map_err(|e| RestError::from_lifecycle(crate::run_calculation::attendance_error(e)))
 }
 
-/// The months of the run's attendance period whose close has no current snapshot yet: the
-/// close takes those, and a read names them instead.
+/// The snapshots the close would take for the run's attendance period, taken in the read's own
+/// transaction, which rolls back; returns their months.
 async fn pending_in_tx(
     tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+    actor: UserId,
     run_id: Uuid,
 ) -> Result<Vec<Date>, RestError> {
     let period: Option<(Date, Date)> = sqlx::query_as(
@@ -60,13 +62,19 @@ async fn pending_in_tx(
     let Some((first, last)) = period else {
         return Ok(Vec::new());
     };
-    console_attendance_adapter_postgres::close_snapshots_pending(tx, first, last)
-        .await
-        .map_err(|e| RestError::from_lifecycle(crate::run_calculation::attendance_error(e)))
+    console_attendance_adapter_postgres::preview_close_snapshots(
+        tx,
+        *org.as_uuid(),
+        first,
+        last,
+        *actor.as_uuid(),
+    )
+    .await
+    .map_err(|e| RestError::from_lifecycle(crate::run_calculation::attendance_error(e)))
 }
 
-/// The close verdict as the close would reach it, read without taking a snapshot or a month
-/// lock. Its transaction always rolls back: a read writes no roster.
+/// The close verdict as the close would reach it, without taking a month lock. Its
+/// transaction always rolls back: a read keeps no snapshot and no roster.
 pub(crate) async fn preflight(
     pool: &PgPool,
     org: OrgId,
@@ -76,7 +84,7 @@ pub(crate) async fn preflight(
     with_org_rollback::<_, Option<ClosePreflight>, RestError>(pool, org, move |tx| {
         Box::pin(async move {
             require_run_in_tx(tx, org, actor, Feature::PayrollRunRead, run_id).await?;
-            let pending = pending_in_tx(tx, run_id).await?;
+            let pending = pending_in_tx(tx, org, actor, run_id).await?;
             lifecycle::close_preflight_pending_in_tx(tx, run_id, &pending)
                 .await
                 .map_err(RestError::from_lifecycle)

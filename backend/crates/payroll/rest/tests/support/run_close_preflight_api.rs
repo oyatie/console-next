@@ -135,3 +135,108 @@ async fn close_preflight_persists_no_verdict_only_its_read_audit(pool: PgPool) {
         "preflight must not stash a verdict on the run: {receipt:?}"
     );
 }
+
+async fn current_snapshots(pool: &PgPool) -> i64 {
+    sqlx::query_scalar(
+        "SELECT count(*) FROM attendance_close_snapshots WHERE superseded_at IS NULL",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+/// The read judges a month closed before snapshots existed on the snapshot the close would
+/// take, so its verdict is the close's: refused while someone has nothing for the month, and
+/// closeable, naming the month, once everyone has. The read keeps no snapshot; the close does.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn the_close_check_and_the_close_agree_on_a_month_awaiting_its_snapshot(pool: PgPool) {
+    let keys = Keys::generate();
+    let rt = runtime_role_pool(&pool).await;
+    let org = OrgId::one();
+    seed_org(&pool, org).await;
+    let executive = seed_user(&pool, org, "EXECUTIVE", None).await;
+    pay_view::grant_manage(&pool, org, executive, None).await;
+    let token = keys.token(&pool, executive, org, "EXECUTIVE").await;
+    let run = seed_run(&pool, org, executive).await;
+    let import_row = seed_verified_import_row(&pool, org).await;
+    let alice = seed_employee(&pool, org, "Alice").await;
+    seed_calculable_line(&pool, org, run, alice, import_row).await;
+    // Bob has no imported attendance, and no placement the attendance close would cover.
+    let bob = seed_employee(&pool, org, "Bob").await;
+    seed_calculable_line(&pool, org, run, bob, import_row).await;
+    let material = |rows: i32| {
+        sqlx::query("UPDATE payroll_draft_lines SET attendance_source_row_count = $2 WHERE employee_id = $1")
+            .bind(bob)
+            .bind(rows)
+            .execute(&pool)
+    };
+    material(0).await.unwrap();
+    seed_period_lock(&pool, org).await;
+    sqlx::query(
+        "INSERT INTO attendance_month_closes (org_id, month, checks, attested_by, period_lock_id) \
+         SELECT org_id, period_start, '{}'::jsonb, $2, id FROM period_locks WHERE org_id = $1",
+    )
+    .bind(*org.as_uuid())
+    .bind(*executive.as_uuid())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let check_path = format!("/api/v1/payroll/runs/{run}/close-preflight");
+    let close_path = format!("/api/v1/payroll/runs/{run}/close-attendance");
+    let read = || send(&rt, &keys, "GET", &check_path, &token, None);
+    let close = || {
+        send(
+            &rt,
+            &keys,
+            "POST",
+            &close_path,
+            &token,
+            Some(json!({"attest": true})),
+        )
+    };
+
+    let (status, verdict) = read().await;
+    assert_eq!(
+        (status, &verdict["can_close"]),
+        (StatusCode::OK, &json!(false)),
+        "{verdict}"
+    );
+    assert_eq!(
+        current_snapshots(&pool).await,
+        0,
+        "a read keeps no snapshot"
+    );
+    let (status, refused) = close().await;
+    assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+    assert_eq!(refused["error"]["code"], "preflight_blocked");
+    assert_eq!(refused["error"]["details"]["checks"], verdict["checks"]);
+    assert_eq!(
+        current_snapshots(&pool).await,
+        0,
+        "a refused close keeps no snapshot"
+    );
+
+    material(1).await.unwrap();
+    let (status, verdict) = read().await;
+    assert_eq!(
+        (status, &verdict["can_close"]),
+        (StatusCode::OK, &json!(true)),
+        "{verdict}"
+    );
+    assert_eq!(
+        verdict["checks"][0]["note"], "snapshot_pending:2026-06",
+        "{verdict}"
+    );
+    assert_eq!(
+        current_snapshots(&pool).await,
+        0,
+        "a read keeps no snapshot"
+    );
+    let (status, closed) = close().await;
+    assert_eq!(status, StatusCode::OK, "{closed}");
+    assert_eq!(
+        current_snapshots(&pool).await,
+        1,
+        "the close keeps the snapshot it judged on"
+    );
+}
