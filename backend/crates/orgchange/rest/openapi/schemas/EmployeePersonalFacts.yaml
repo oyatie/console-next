@@ -95,3 +95,9 @@ properties:
     type: [string, 'null']
     format: date
     description: Severance interim-settlement date.
+  bank_account_registered:
+    type: boolean
+    description: >-
+      Whether a salary bank account is on file for payroll. HR with directory manage records it on the person
+      (PATCH /api/v1/employees/{id}, field bank_account_registered), and the employee is told and can confirm or correct
+      it from their account; the employee may also file it. No account number is stored.

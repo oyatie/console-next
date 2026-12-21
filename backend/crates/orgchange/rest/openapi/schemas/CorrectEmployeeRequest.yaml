@@ -18,6 +18,11 @@ properties:
         format: date
       phone:
         type: string
+      bank_account_registered:
+        type: boolean
+        description: >-
+          Whether a salary bank account is on file for payroll; no number is taken. Applies at once; the employee is
+          notified and can confirm or correct it from their account.
       employment_type:
         type: string
         enum: [REGULAR, CONTRACT, PART_TIME, INTERN, DAILY, EXECUTIVE, DISPATCHED_IN, OUTSOURCED_ON_SITE, FREELANCE]
