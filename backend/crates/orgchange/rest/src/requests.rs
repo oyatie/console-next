@@ -8,6 +8,10 @@ pub(crate) async fn create(
 ) -> Result<(StatusCode, Json<serde_json::Value>), RestError> {
     let p = principal(&s, &h).await?;
     let key = idem_header(&h)?;
+    // A revision of a request beyond the caller's read grants is refused as a missing one.
+    if let Some(prior) = b.supersedes_id {
+        reveal(&s, &p, prior).await?;
+    }
     let fingerprint_input = serde_json::to_value(&b)
         .map_err(|_| RestError::kernel(KernelError::validation("request body is not canonical")))?;
     let (detail, replayed) = s
@@ -269,7 +273,7 @@ pub(crate) async fn cancel(
     let p = principal(&s, &h).await?;
     respond(
         &s.store
-            .cancel(p.user_id, id, b.reason)
+            .cancel(p.user_id, id, b.reason, confined(&p))
             .await
             .map_err(RestError::store)?,
     )

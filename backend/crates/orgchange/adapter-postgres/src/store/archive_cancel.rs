@@ -93,6 +93,7 @@ impl PgOrgChangeStore {
         actor: UserId,
         id: Uuid,
         reason: String,
+        confined: bool,
     ) -> Result<OrgChangeDetail, PgOrgChangeError> {
         if reason.trim().is_empty() {
             return Err(
@@ -106,7 +107,7 @@ impl PgOrgChangeStore {
         with_audits(&self.pool, org, |tx| {
             Box::pin(async move {
                 let (request, access) = super::draft_admission::lock(tx, org, actor, id).await?;
-                super::cancel_admission::admit(tx, org, actor, &request, &access).await?;
+                super::cancel_admission::admit(tx, org, actor, &request, &access, confined).await?;
                 request
                     .status
                     .can_transition_to(OrgChangeStatus::Cancelled)?;

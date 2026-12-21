@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! Applying, settling and archiving a change act on every unit it touches, so they need the
-//! actor's authority at each of those units, not only somewhere in the tenant.
+//! Applying, settling, archiving and cancelling a change act on every unit it touches, so
+//! they need the actor's authority at each of those units, not only somewhere in the tenant.
 use crate::*;
 use console_platform_authz::{
-    Feature, PermissionLevel, Role,
+    Feature,
     access::{NodeKind, NodeRef},
-    cedar_pbac::visible::{DecisionFacts, load_facts},
-    permission_for,
+    cedar_pbac::{
+        actions::org_change_draft,
+        visible::{DecisionFacts, EmployeePlacement, load_facts},
+    },
 };
-use std::str::FromStr;
 
-/// Whether `feature` reaches the change's target and every unit its proposal names. A
-/// built-in role holding the feature and a grant over the whole tenant reach every unit.
+/// Whether `feature` reaches the change's target and every unit its proposal names: the
+/// nodes the read rule judges, a unit judged where it is placed, or was last placed once
+/// dissolved. A grant over the whole tenant reaches every unit; built-in roles keep the
+/// role compatibility the draft decision gives them.
 pub(super) fn reaches(
     access: &DecisionFacts,
     org: OrgId,
@@ -20,21 +23,39 @@ pub(super) fn reaches(
     target: &OrgChangeTarget,
     proposal: &[OrgProposalOp],
 ) -> bool {
-    let by_role = access
-        .roles()
-        .iter()
-        .filter_map(|role| Role::from_str(role).ok())
-        .any(|role| permission_for(role, feature) == PermissionLevel::Allow);
     let tenant = NodeRef {
         kind: NodeKind::Tenant,
         id: *org.as_uuid(),
     };
-    // A unit the access engine cannot place or decide is one the actor does not reach.
-    by_role
-        || access.authorize(feature.as_str(), tenant).unwrap_or(false)
-        || (super::draft_admission::allows(access, org, actor, feature, target).unwrap_or(false)
-            && super::draft_admission::proposal_allows(access, org, actor, feature, proposal)
-                .unwrap_or(false))
+    if access.authorize(feature.as_str(), tenant).unwrap_or(false) {
+        return true;
+    }
+    let Ok(target) = super::draft_admission::target_node(org, target) else {
+        return false;
+    };
+    let mut nodes = vec![target];
+    for op in proposal {
+        let Ok(resources) = super::draft_admission::proposal_resources(org, op) else {
+            return false;
+        };
+        nodes.extend(resources.into_iter().flatten());
+    }
+    let (actor, org_id) = (actor.to_string(), org.to_string());
+    nodes.into_iter().all(|node| {
+        let node = if node.kind == NodeKind::Department {
+            EmployeePlacement {
+                org_unit_id: Some(node.id),
+                workplace_id: None,
+                legal_entity_id: None,
+            }
+            .node(org, access)
+        } else {
+            node
+        };
+        // A unit the access engine cannot decide is one the actor does not reach.
+        let holds = access.authorize(feature.as_str(), node).unwrap_or(false);
+        org_change_draft::allowed(feature, &actor, &org_id, access.roles(), holds)
+    })
 }
 
 /// Refuses `actor`, inside the transaction that holds the change's lock, unless `feature`
@@ -57,10 +78,16 @@ pub(super) async fn require(
     ) {
         Ok(())
     } else {
-        Err(
-            KernelError::forbidden("role is not allowed to apply org changes")
-                .with_code("org_change.refuse.missing_grant")
-                .into(),
-        )
+        Err(refusal(feature).into())
     }
+}
+
+/// The missing-grant refusal, worded for the authority the door needs.
+fn refusal(feature: Feature) -> KernelError {
+    let message = if feature == Feature::OrgChangeApply {
+        "role is not allowed to apply org changes"
+    } else {
+        "role is not allowed to draft org changes"
+    };
+    KernelError::forbidden(message).with_code("org_change.refuse.missing_grant")
 }

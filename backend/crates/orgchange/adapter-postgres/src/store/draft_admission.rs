@@ -57,7 +57,10 @@ pub(super) fn reads_request(
     Ok(true)
 }
 
-fn target_node(org: OrgId, target: &OrgChangeTarget) -> Result<NodeRef, PgOrgChangeError> {
+pub(super) fn target_node(
+    org: OrgId,
+    target: &OrgChangeTarget,
+) -> Result<NodeRef, PgOrgChangeError> {
     Ok(match target.kind {
         TargetKind::OrgUnit | TargetKind::Site | TargetKind::Entity => {
             let id = Uuid::parse_str(&target.target_ref).map_err(|_| concealed())?;
@@ -116,7 +119,7 @@ pub(super) fn proposal_allows(
     Ok(true)
 }
 
-fn proposal_resources(
+pub(super) fn proposal_resources(
     org: OrgId,
     op: &OrgProposalOp,
 ) -> Result<[Option<NodeRef>; 2], PgOrgChangeError> {
