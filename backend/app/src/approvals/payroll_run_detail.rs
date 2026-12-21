@@ -159,7 +159,8 @@ pub(super) fn build_projected_item(
         "title": title,
         "summary": summary,
         "document_no": doc_no,
-        "decision_refusal": (box_name == "pending").then_some(refusal).flatten(),
+        // The requester sees it too: an unlinked submitter who is the only holder links first, then approves alone.
+        "decision_refusal": matches!(box_name, "pending" | "requested").then_some(refusal).flatten(),
         "source": { "key": "payroll", "label": source_label_ko },
         "status": { "key": mapped_status },
         "requester": { "id": submitted_by, "name": submitter_name },
