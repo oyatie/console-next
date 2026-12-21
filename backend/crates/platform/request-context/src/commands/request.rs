@@ -10,11 +10,26 @@ pub fn fingerprint(bytes: &[u8]) -> Vec<u8> {
     let Ok(mut body) = serde_json::from_slice::<Value>(bytes) else {
         return bytes.to_vec();
     };
-    if let Some(object) = body.as_object_mut() {
-        object.remove("step_up");
-    }
+    redact(&mut body);
     body.sort_all_objects();
     serde_json::to_vec(&body).unwrap_or_else(|_| bytes.to_vec())
+}
+
+/// Drop every passkey proof, and keep only the last four digits of an account number: the stored
+/// fingerprint is an unkeyed digest, and the clear last four leave too few digits unknown.
+fn redact(value: &mut Value) {
+    match value {
+        Value::Object(object) => {
+            object.remove("step_up");
+            if let Some(Value::String(number)) = object.get_mut("account_number") {
+                let digits: Vec<char> = number.chars().filter(char::is_ascii_digit).collect();
+                *number = digits[digits.len().saturating_sub(4)..].iter().collect();
+            }
+            object.values_mut().for_each(redact);
+        }
+        Value::Array(items) => items.iter_mut().for_each(redact),
+        _ => {}
+    }
 }
 pub(super) fn target(path: &str) -> Option<(String, String, Option<Uuid>)> {
     let parts: Vec<_> = path.split('/').filter(|s| !s.is_empty()).collect();
