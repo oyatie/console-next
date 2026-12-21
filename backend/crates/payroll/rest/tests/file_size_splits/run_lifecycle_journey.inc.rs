@@ -51,39 +51,8 @@ async fn full_lifecycle(pool: PgPool, itemized: bool) {
     }
     run_detail_assertions::assert_uncalculated_run_detail(&rt, &keys, run, &submitter_token).await;
 
-    // ---- Close preflight: fail-closed while the payroll period lock is
-    // missing; the check names itself and close 409s with the receipt.
-    let (status, preflight) = send(
-        &rt,
-        &keys,
-        "GET",
-        &format!("/api/v1/payroll/runs/{run}/close-preflight"),
-        &submitter_token,
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{preflight}");
-    assert_eq!(preflight["can_close"], false);
-    let lock_check = preflight["checks"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|check| check["key"] == "period_lock")
-        .expect("period_lock check present");
-    assert_eq!(lock_check["ok"], false);
-
-    let (status, blocked) = send(
-        &rt,
-        &keys,
-        "POST",
-        &format!("/api/v1/payroll/runs/{run}/close-attendance"),
-        &submitter_token,
-        Some(json!({"attest": true})),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CONFLICT, "{blocked}");
-    assert_eq!(blocked["error"]["code"], "preflight_blocked");
-    assert_eq!(blocked["error"]["details"]["can_close"], false);
+    run_detail_assertions::assert_missing_lock_blocks_close(&rt, &keys, run, &submitter_token)
+        .await;
 
     seed_period_lock(&pool, org).await;
 

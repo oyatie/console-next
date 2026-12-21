@@ -52,22 +52,7 @@ pub async fn calculate_run_with_options_in_tx(
     .await?;
 
     let retro_by_employee = retro_totals_by_employee_in_tx(tx, run_id).await?;
-    let lines = sqlx::query(
-        "SELECT l.id, employee_id, employee_display_name, gross_pay_source_present, \
-                nts_tax_row_status, \
-                ROUND(overtime_hours * 10)::bigint AS overtime_tenths, \
-                ROUND(overtime_hours * 60)::bigint AS overtime_minutes, \
-                source_data_import_row_ids, \
-                coalesce(l.employer_assessment_entity_id=l.legal_entity_id AND l.employer_assessment_workplace_id=l.workplace_id \
-                  AND l.employer_assessment_month=coalesce(r.attribution_month,date_trunc('month',r.period_end)::date),false) AS matches_insurance, \
-                (SELECT w.figures FROM payroll_wage_sources w WHERE w.org_id=l.org_id \
-                 AND w.run_id=l.run_id AND w.employee_id=l.employee_id ORDER BY revision DESC LIMIT 1) AS wage_source \
-         FROM payroll_draft_lines l JOIN payroll_draft_runs r ON r.id=l.run_id AND r.org_id=l.org_id WHERE l.run_id = $1 AND calculation_status <> 'VOID' \
-         ORDER BY employee_company, employee_display_name, id FOR UPDATE",
-    )
-    .bind(run_id)
-    .fetch_all(tx.as_mut())
-    .await?;
+    let lines = helpers::lock_calculation_lines(tx, run_id).await?;
 
     let mut calculated: i64 = 0;
     let mut blocked: i64 = 0;
