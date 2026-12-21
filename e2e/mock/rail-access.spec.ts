@@ -32,12 +32,10 @@ for (const destination of ["/", "/org"]) for (const revoked of [false, true]) {
     const held = Promise.withResolvers<void>();
     const requested = Promise.withResolvers<void>();
     let changed = false;
-    const limited = screenAccess("/people");
-    for (const entry of limited.entries) entry.scope.kind = "DEPARTMENT";
-    // Both pages remain admitted; only the attendance and statutory links change.
-    const org = screenAccess("/org");
-    limited.entries.push(...org.entries);
-    limited.decisions = { ...limited.decisions, ...org.decisions };
+    // Directory readers now also have scoped attendance. Both navigation
+    // endpoints must stay open without granting hr_basic to the limited user.
+    const origin = destination === "/" ? "/org" : "/";
+    const limited = screenAccess("/org");
     const widened = { ...limited, entries: [...limited.entries, ...screenAccess("/attendance").entries, ...screenAccess("/statutory").entries],
       decisions: { ...limited.decisions, ...screenAccess("/attendance").decisions, ...screenAccess("/statutory").decisions } };
     await mockRoute(page, "get", "/api/v1/access/me", async () => {
@@ -45,9 +43,9 @@ for (const destination of ["/", "/org"]) for (const revoked of [false, true]) {
       return { status: 200, json: changed !== revoked ? widened : limited };
     });
     try {
-      await go(page, "/people");
+      await go(page, origin);
       const rail = page.getByRole("navigation", { name: t("shell.nav") });
-      await expect(rail.getByRole("link", { name: t("shell.link.people"), exact: true })).toBeVisible();
+      await expect(rail.getByRole("link", { name: t("shell.link.org"), exact: true })).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
       changed = true;
       await page.evaluate(() => window.dispatchEvent(new Event("access-change")));
@@ -72,7 +70,7 @@ for (const destination of ["/", "/org"]) for (const revoked of [false, true]) {
       for (const label of ["shell.link.attendance", "shell.link.statutory"] as const) {
         await expect(rail.getByRole("link", { name: t(label), exact: true })).toHaveCount(revoked ? 1 : 0);
       }
-      await go(page, "/people");
+      await go(page, origin);
       await openNav(page);
       for (const label of ["shell.link.attendance", "shell.link.statutory"] as const) {
         await expect(rail.getByRole("link", { name: t(label), exact: true })).toHaveCount(revoked ? 0 : 1);
