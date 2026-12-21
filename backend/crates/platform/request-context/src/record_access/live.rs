@@ -37,6 +37,23 @@ pub async fn tenant_wide_now(pool: &PgPool, principal: &Principal, feature: Feat
     .unwrap_or(false)
 }
 
+/// Each bulk-job act and the key whose tenant-wide holders read its jobs, as their REST reads admit them.
+const BULK_JOB_KEYS: [(&str, Feature); 2] = [
+    ("setup_delete", Feature::EmployeeDirectoryManage),
+    ("exit_report", Feature::ExitCaseReport),
+];
+
+/// The acts whose jobs the account reads through its live tenant-wide grants: a stream's doors to their progress.
+pub async fn bulk_job_acts(pool: &PgPool, principal: &Principal) -> Vec<&'static str> {
+    let mut acts = Vec::new();
+    for (act, feature) in BULK_JOB_KEYS {
+        if tenant_wide_now(pool, principal, feature).await {
+            acts.push(act);
+        }
+    }
+    acts
+}
+
 /// A bulk job's receipt reaches its submitter and a holder of its act's key over the whole tenant, as its REST reads
 /// admit them.
 pub(super) async fn bulk_job(pool: &PgPool, principal: &Principal, id: &str) -> bool {
@@ -56,10 +73,11 @@ pub(super) async fn bulk_job(pool: &PgPool, principal: &Principal, id: &str) -> 
         })
     })
     .await;
-    let key = |act: &str| match act {
-        "setup_delete" => Some(Feature::EmployeeDirectoryManage),
-        "exit_report" => Some(Feature::ExitCaseReport),
-        _ => None,
+    let key = |act: &str| {
+        BULK_JOB_KEYS
+            .iter()
+            .find(|(known, _)| *known == act)
+            .map(|&(_, feature)| feature)
     };
     match submitter {
         Ok(Some((by, _))) if by == *principal.user_id.as_uuid() => true,

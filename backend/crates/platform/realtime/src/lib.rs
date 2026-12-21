@@ -22,7 +22,7 @@ mod notifier;
 mod payload;
 mod reader;
 mod replay;
-pub use reader::ChangeReader;
+pub use reader::{ChangeReader, LiveDoors};
 pub mod sse;
 pub mod status;
 mod stream;
