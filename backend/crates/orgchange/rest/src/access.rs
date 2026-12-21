@@ -28,7 +28,8 @@ fn by_role(p: &Principal, feature: Feature) -> bool {
 
 /// Whether `p` reads org units only as far as its own grants reach. A support
 /// session, the ops account and a built-in role read the whole tree.
-pub(crate) fn confined(p: &Principal) -> bool {
+#[must_use]
+pub fn confined(p: &Principal) -> bool {
     p.support.is_none() && !p.is_tenant_ops && !by_role(p, Feature::OrgChangeRead)
 }
 

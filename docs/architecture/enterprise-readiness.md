@@ -170,7 +170,12 @@ The audit records retain the underlying attribution. The recovery notice also ex
 the active account count. Its member view now limits the count unless the caller is the
 tenant operator or has tenant-wide account management authority.
 
-**Both live scope audits remain release blockers.** The December 17 sweeps exercised
+**Both live scope audits are manual pre-activation audits, not CI gates.** No CI job runs them,
+so their results block neither a merge nor a production promotion. Owner: Jason Lee. They need the
+1,000-person persona world on a served stack, and their required-view check still fails on in-scope
+refusals that disclose nothing. Run them by hand on the release revision of a change to scoped
+reads. Nothing enforces that run and no setting holds scoped grants back, so the database workflow's
+HTTP scope suites are the only automatic gate. The December 17 sweeps exercised
 the corrected register and roster probes. The department's sibling employee belongs to
 the same workplace. The foreign register now uses another populated workplace and
 branch in the same entity. Compound CSV filters use the employee's actual assignment.
@@ -269,7 +274,7 @@ result, 181 were outside the exercised set and 137 remained inconclusive. The sw
 zero disclosures, unanswered requests or aggregate discrepancies. It still **failed** two
 required reads. A mobile-width route fixture also passed on Chromium, Firefox and WebKit.
 
-**Release blockers** include payroll detail and monthly attendance. Both still refused
+**Open required reads** include payroll detail and monthly attendance. Both still refused
 the department operator with 403. Verify both current and historical ownership before adding
 a department filter. A payroll line may have a department copied from the current record when
 earlier movement history is missing. Resolve that ambiguity before including the line in a

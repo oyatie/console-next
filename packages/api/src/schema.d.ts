@@ -12761,7 +12761,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List payroll draft runs (tenant pay:view, audited read) */
+        /**
+         * List payroll draft runs (pay:view, audited read)
+         * @description pay:view over the tenant lists every run. pay:view over a legal entity or a workplace lists only the runs with a line in the workplaces it covers, counted in the total the same way, and each run carries only what its register shows.
+         */
         get: operations["listPayrollRuns"];
         put?: never;
         /** Create the next payroll run derived from pay-group rules */
@@ -12797,8 +12800,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get one payroll draft run and its per-employee readiness lines (tenant pay:view)
-         * @description A run of a pay group the caller may not read answers 404, as a run that does not exist.
+         * Get one payroll draft run and its per-employee readiness lines (pay:view)
+         * @description pay:view over the tenant reads the whole run. pay:view over a legal entity or a workplace reads only the lines of the workplaces it covers, with their subtotals, and scope_limited is true; whole-run actions are unavailable to it. A run of a pay group the caller may not read, or with no line in the caller's workplaces, answers 404, as a run that does not exist.
          */
         get: operations["getPayrollRun"];
         put?: never;

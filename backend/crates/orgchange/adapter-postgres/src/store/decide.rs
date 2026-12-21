@@ -106,8 +106,7 @@ impl PgOrgChangeStore {
                     tx,
                     org,
                     actor,
-                    (id, latest_round, request.drafted_by),
-                    &request.nodes(org)?,
+                    (id, latest_round, &request),
                     &gate,
                 )
                 .await?;

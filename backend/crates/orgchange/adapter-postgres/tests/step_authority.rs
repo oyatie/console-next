@@ -7,6 +7,8 @@
 mod scoped;
 #[path = "step_authority/support.rs"]
 mod support;
+#[path = "step_authority/tenant.rs"]
+mod tenant;
 
 use console_orgchange_adapter_postgres::{
     PgOrgChangeStore, StepDecisionScope, step_decision_facts_in_tx,

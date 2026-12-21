@@ -22,6 +22,16 @@ pub(crate) struct ChangeWake {
     pub(crate) tx: String,
 }
 
+/// The act of the job a `bulk_job` row names, so the row's door is decided without another read. The CASE keeps
+/// other rows' ids from being read as UUIDs.
+macro_rules! bulk_job_act {
+    () => {
+        " LEFT JOIN LATERAL (SELECT j.act AS bulk_job_act FROM employee_bulk_jobs j \
+         WHERE j.org_id = c.org_id \
+           AND j.id = CASE WHEN c.resource_type = 'bulk_job' THEN c.resource_id::uuid END) j ON true "
+    };
+}
+
 fn change_row(row: &PgRow) -> Result<ChangeRow, sqlx::Error> {
     Ok(ChangeRow {
         seq: row.try_get("seq")?,
@@ -29,6 +39,7 @@ fn change_row(row: &PgRow) -> Result<ChangeRow, sqlx::Error> {
         resource_id: row.try_get("resource_id")?,
         branch_id: row.try_get("branch_id")?,
         ver: row.try_get("ver")?,
+        bulk_job_act: row.try_get("bulk_job_act")?,
     })
 }
 
@@ -46,8 +57,11 @@ pub(crate) async fn transaction_rows(
         .execute(&mut *listener)
         .await?;
     let rows = sqlx::query(
-        "SELECT seq, resource_type, resource_id, branch_id, ver FROM resource_changes \
-         WHERE org_id = $1::uuid AND tx_id = $2::xid8 ORDER BY seq",
+        concat!(
+            "SELECT seq, resource_type, resource_id, branch_id, ver, bulk_job_act FROM resource_changes c",
+            bulk_job_act!(),
+            "WHERE org_id = $1::uuid AND tx_id = $2::xid8 ORDER BY seq"
+        ),
     )
     .bind(&org)
     .bind(&wake.tx)
@@ -132,11 +146,12 @@ pub(crate) async fn replay_page(
     let org_uuid = *org.as_uuid();
     let rows = with_org_conn::<_, _, RealtimeError>(pool, org, move |tx| {
         Box::pin(async move {
-            Ok(sqlx::query(
-                "SELECT created_at, seq, resource_type, resource_id, branch_id, ver \
-                 FROM resource_changes WHERE org_id = $1 AND (created_at, seq) > ($2, $3) \
-                 ORDER BY created_at, seq LIMIT $4",
-            )
+            Ok(sqlx::query(concat!(
+                "SELECT created_at, seq, resource_type, resource_id, branch_id, ver, bulk_job_act \
+                 FROM resource_changes c",
+                bulk_job_act!(),
+                "WHERE org_id = $1 AND (created_at, seq) > ($2, $3) ORDER BY created_at, seq LIMIT $4"
+            ))
             .bind(org_uuid)
             .bind(after.0)
             .bind(after.1)

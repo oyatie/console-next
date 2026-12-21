@@ -78,7 +78,8 @@ async fn read_org_change(
     id: Uuid,
     returns_released: bool,
 ) -> Result<Option<Loaded>, KernelError> {
-    let membership = org_change::visible(tx, p).await?;
+    let membership =
+        org_change::visible(tx, p, org_change::StepDecisionScope::Document(id)).await?;
     let matched = membership.into_iter().find(|row| row.id == id);
     let org = p.org_id.to_string();
     if !approval_document_read::decide(&p.user_id.to_string(), &org, &org, matched.is_some())
@@ -123,6 +124,7 @@ async fn read_org_change(
     .map_err(db)?;
     document["proposal_names"] = names;
     let mut facts = document.clone();
+    conceal_participants(&mut facts, Uuid::nil(), false);
     facts["box"] = Value::Null;
     facts["decision_refusal"] = Value::Null;
     facts["delegated_from"] = Value::Null;
@@ -134,9 +136,7 @@ async fn read_org_change(
     document["revision"] = json!(revision);
     document["fingerprint"] = json!(fingerprint);
     // The concurrency token must be identical for every viewer.
-    if !tenant_read {
-        conceal_participants(&mut document);
-    }
+    conceal_participants(&mut document, *p.user_id.as_uuid(), !tenant_read);
 
     let step_up_required = document["step_up_required"].as_bool().unwrap_or(false);
     let route = document["route"].as_array().cloned().unwrap_or_default();
@@ -201,12 +201,27 @@ pub(super) fn missing() -> KernelError {
     KernelError::not_found("approval document not found")
 }
 
-pub(super) fn conceal_participants(document: &mut Value) {
-    document["requester"] = json!({"id": Uuid::nil(), "name": ""});
-    document["delegated_from"] = Value::Null;
+/// Drops the per-viewer step marks and, when `conceal`, the participants a viewer without
+/// tenant-wide read may not look up. What names the viewer stays: their own request, their
+/// own delegator (`delegated_from`) and the steps they hold or decided.
+pub(super) fn conceal_participants(document: &mut Value, viewer: Uuid, conceal: bool) {
+    let viewer_id = json!(viewer);
+    if conceal && document["requester"]["id"] != viewer_id {
+        document["requester"] = json!({"id": Uuid::nil(), "name": ""});
+    }
     for step in document["route"].as_array_mut().into_iter().flatten() {
-        if let Some(fields) = step.as_object_mut() {
-            fields.insert("assignee".to_owned(), json!(""));
+        let Some(fields) = step.as_object_mut() else {
+            continue;
+        };
+        let own = fields.remove("viewer_step").is_some();
+        if !conceal || own {
+            continue;
+        }
+        fields.insert("assignee".to_owned(), json!(""));
+        if fields
+            .get("acted_as_delegate_for")
+            .is_some_and(|by| by["id"] != viewer_id)
+        {
             fields.remove("acted_as_delegate_for");
         }
     }

@@ -21,8 +21,7 @@ const r15 = {"domain":"hr_basic","level":"edit","tenant":true,"scopes":["TENANT"
 const r16 = {"domain":"exceptions","level":"edit","tenant":true,"scopes":["TENANT"]} as const satisfies Requirement;
 const r17 = {"domain":"pay","level":"edit","tenant":true,"scopes":["TENANT"]} as const satisfies Requirement;
 const r18 = {"domain":"pay","level":"view","scopes":["TENANT","LEGAL_ENTITY","WORKPLACE"]} as const satisfies Requirement;
-const r19 = {"domain":"pay","level":"view","tenant":true,"scopes":["TENANT"]} as const satisfies Requirement;
-const r20 = {"domain":"pay","level":"edit","scopes":["TENANT","LEGAL_ENTITY","WORKPLACE"]} as const satisfies Requirement;
+const r19 = {"domain":"pay","level":"edit","scopes":["TENANT","LEGAL_ENTITY","WORKPLACE"]} as const satisfies Requirement;
 
 export const overtimeReadAccess = {"destinations":[{"domain":"settings","level":"view"},{"domain":"attendance","level":"view"}]} as const satisfies AccessRequirement;
 
@@ -78,11 +77,11 @@ export const routeAccess = {
   "/people/exits": r5,
   "/people/period-locks": r16,
   "/payroll/employees/$employeeId": r17,
-  "/payroll": { allOf: [r18, r19] },
-  "/payroll/setup": { allOf: [r18, r20] },
-  "/payroll/setup/members": { allOf: [r18, r20] },
-  "/payroll/runs/new": { allOf: [r18, r20] },
-  "/payroll/runs/$id": { allOf: [r19, r18] },
+  "/payroll": r18,
+  "/payroll/setup": { allOf: [r18, r19] },
+  "/payroll/setup/members": { allOf: [r18, r19] },
+  "/payroll/runs/new": { allOf: [r18, r19] },
+  "/payroll/runs/$id": r18,
   "/payroll/reference": r18,
   "/statutory": r13,
 } as const satisfies Record<string, AccessRequirement>;

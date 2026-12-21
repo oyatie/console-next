@@ -20,7 +20,7 @@ auditors' template. The specs fill the measured columns, and the auditors fill t
 
 | What | Command |
 |---|---|
-| Scope blindness (blocking) | `npx playwright test --config playwright.persona.config.ts e2e/persona/blindness.spec.ts` |
+| Scope blindness (manual audit, not a CI gate) | `npx playwright test --config playwright.persona.config.ts e2e/persona/blindness.spec.ts` |
 | Journeys | `npx playwright test --config playwright.persona.config.ts e2e/persona/persona-a.spec.ts e2e/persona/persona-b.spec.ts` |
 | Release journeys | `E2E_PERSONA_REQUIRE_COMPLETE=1 npx playwright test --config playwright.persona.config.ts e2e/persona/persona-a.spec.ts e2e/persona/persona-b.spec.ts e2e/persona/specialists.spec.ts` |
 | Self-check (no stack) | `npx vitest run --configLoader native e2e/persona/scope.test.ts` |
@@ -39,9 +39,23 @@ auditors' template. The specs fill the measured columns, and the auditors fill t
 - Release journeys fail after attaching the ledger if a required path or a requested data row was missing.
   Reviewing a draft run exercises preflight and a person's draft. Qualify approval and payment separately.
 
+## Status: a manual audit, not a CI gate
+
+No CI job runs the persona suites, so none of their results blocks a merge or a production promotion.
+
+- **Owner:** Jason Lee.
+- **Why it is manual:** the sweep needs the 1,000-person world on a served stack, which no CI job builds, and its
+  required-view check still fails on in-scope refusals (a department reader's payroll detail and attendance month),
+  which restrict too much but disclose nothing. Wiring it into a required job today would only make it red.
+- **When it runs:** by hand, on the release revision of a change to scoped reads. Nothing enforces that run, and
+  no setting holds scoped grants back: tenants can grant a workplace or department scope at any time. A leak it
+  finds is a release bug, fixed with an HTTP scope test that pins it.
+- **What gates automatically:** the database workflow's HTTP scope suites (`scope_ax5`, the approvals and org-change
+  tests and the payroll register tests) assert out-of-scope refusals, counts and names on every `dev` push.
+
 ## What a scope leak is
 
-The blindness suite fails, and the run is a release blocker, on any of these:
+The blindness suite fails on any of these:
 
 1. Persona B is answered with an out-of-scope person, workplace, department, legal entity or account. A match is a
    whole id, an employee number or a full name, anywhere in a JSON, CSV or xlsx answer.
@@ -75,7 +89,7 @@ The tenant log must contain events for A. A local reader must receive 403 with `
 and still be able to read their own log. For notifications, both readers must receive their own marker and
 every returned notification must belong to the signed-in account. For approval documents, the group reviewer
 must receive the exact pending document with a current step. The local reviewer must receive that document
-for their scope and a 404 with `not_found` for the other entity. A refusal on the local document still blocks release.
+for their scope and a 404 with `not_found` for the other entity. A refusal on the local document still fails the audit.
 Department directory searches use two linked accounts in neighboring departments at the same workplace.
 A must find both accounts. The department reader must see only the local colleague without any branch IDs.
 

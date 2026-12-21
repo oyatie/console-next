@@ -30,6 +30,8 @@ function Directory({ nodes }: { nodes: OrgStructureNode[] }) {
   const roots = matching(nodes, search.trim().toLowerCase());
   // Search narrows labels, never the server's authorized headcounts.
   const count = (node: OrgStructureNode) => t("structure.selection.people", { people: node.headcount });
+  // The server names no ancestor outside the reader's grant.
+  const label = (node: OrgStructureNode) => node.name || t("structure.department.outside");
   return (
     <section className={s.panel} aria-label={t("structure.tab.chart")}>
       <p className="muted">{t("structure.department.readOnly")}</p>
@@ -42,8 +44,8 @@ function Directory({ nodes }: { nodes: OrgStructureNode[] }) {
         label={t("structure.tab.chart")}
         roots={roots}
         childrenOf={node => node.children}
-        textValue={node => node.name + " " + count(node)}
-        row={node => <><bdi className={s.name}>{node.name}</bdi><span className={`muted ${s.count}`}>{count(node)}</span></>}
+        textValue={node => label(node) + " " + count(node)}
+        row={node => <><bdi className={s.name}>{label(node)}</bdi><span className={`muted ${s.count}`}>{count(node)}</span></>}
         selected={selected}
         onSelect={select}
         expanded={expanded ?? new Set(branches(roots))}
