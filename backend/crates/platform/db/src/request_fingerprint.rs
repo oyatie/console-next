@@ -74,10 +74,18 @@ fn context(org: Uuid, table: &'static str) -> BlindIndexContext<'static> {
 /// # Errors
 /// When no keyring is installed.
 pub fn keyed(org: Uuid, table: &'static str, input: &[u8]) -> Result<(String, i16), DbError> {
-    let (version, digest) = keyring()?
-        .compute_active(context(org, table), input)
-        .map_err(|_| DbError::Sqlx(sqlx::Error::Protocol("request fingerprint failed".into())))?;
-    Ok((hex::encode(digest), version))
+    keyed_in(keyring()?, org, table, input)
+        .ok_or_else(|| DbError::Sqlx(sqlx::Error::Protocol("request fingerprint failed".into())))
+}
+
+fn keyed_in(
+    keyring: &BlindIndexKeyring,
+    org: Uuid,
+    table: &'static str,
+    input: &[u8],
+) -> Option<(String, i16)> {
+    let (version, digest) = keyring.compute_active(context(org, table), input).ok()?;
+    Some((hex::encode(digest), version))
 }
 
 /// Whether `stored` was taken from `input`: under its own key version, or, with no version, as the
@@ -94,19 +102,39 @@ pub fn matches(
     version: Option<i16>,
     created_at: OffsetDateTime,
 ) -> Result<bool, DbError> {
+    Ok(matches_in(
+        keyring()?,
+        org,
+        table,
+        input,
+        stored,
+        version,
+        created_at,
+    ))
+}
+
+fn matches_in(
+    keyring: &BlindIndexKeyring,
+    org: Uuid,
+    table: &'static str,
+    input: &[u8],
+    stored: &str,
+    version: Option<i16>,
+    created_at: OffsetDateTime,
+) -> bool {
     let expected = match version {
         Some(version) if version >= 2 => {
-            match keyring()?.compute_for_version(version, context(org, table), input) {
+            match keyring.compute_for_version(version, context(org, table), input) {
                 Ok(digest) => hex::encode(digest),
-                Err(_) => return Ok(false),
+                Err(_) => return false,
             }
         }
         None if OffsetDateTime::now_utc() - created_at < LEGACY_WINDOW => {
             hex::encode(Sha256::digest(input))
         }
-        _ => return Ok(false),
+        _ => return false,
     };
-    Ok(verify_slices_are_equal(expected.as_bytes(), stored.as_bytes()).is_ok())
+    verify_slices_are_equal(expected.as_bytes(), stored.as_bytes()).is_ok()
 }
 
 /// Removes passkey step-up envelopes (`step_up` or `*_step_up` objects) at any depth: proof that
