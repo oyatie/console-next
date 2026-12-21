@@ -201,7 +201,14 @@ async fn preflight_for(
     //    line but no lock covers some days (workplace closes make none), a pay-group run's
     //    close locks them for its pay group.
     let gap = close_lock::uncovered(tx, run.pay_group_id, (first, last)).await?;
-    let locked_at_close = gap.is_some() && run.pay_group_id.is_some() && attendance.ok;
+    let locked_at_close = match gap {
+        Some(span) => {
+            run.pay_group_id.is_some()
+                && attendance.ok
+                && close_lock::closed(tx, run.id, span).await?
+        }
+        None => false,
+    };
     let period_lock = PreflightCheck {
         key: "period_lock",
         label_ko: "급여 기간 동결",

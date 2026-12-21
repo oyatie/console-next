@@ -45,6 +45,25 @@ pub(super) async fn uncovered(
     Ok(start.zip(end))
 }
 
+/// Whether attendance closes, of the company or of workplaces, hold every month of `span`: a
+/// lock is made only over attendance that was closed, never over imported figures alone.
+pub(super) async fn closed(
+    tx: &mut Transaction<'_, Postgres>,
+    run_id: Uuid,
+    (start, end): (Date, Date),
+) -> Result<bool, LifecycleError> {
+    Ok(sqlx::query_scalar(
+        "SELECT NOT EXISTS (SELECT 1 FROM generate_series(date_trunc('month', $2::date), $3::date, interval '1 month') m \
+         WHERE NOT EXISTS (SELECT 1 FROM attendance_month_closes c JOIN payroll_draft_runs r ON r.org_id = c.org_id \
+           WHERE r.id = $1 AND c.month = m::date))",
+    )
+    .bind(run_id)
+    .bind(start)
+    .bind(end)
+    .fetch_one(tx.as_mut())
+    .await?)
+}
+
 /// Locks the span of the attendance period nothing locks yet, for the run's pay group.
 pub(super) async fn lock_uncovered_in_tx(
     tx: &mut Transaction<'_, Postgres>,

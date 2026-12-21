@@ -22,6 +22,24 @@ async fn status(pool: &PgPool, run: Uuid, to: &str) {
         .unwrap();
 }
 
+/// The calculation as the runtime role runs it, committed when it succeeds.
+async fn calculate_as_runtime(
+    pool: &PgPool,
+    org: Uuid,
+    run: Uuid,
+) -> Result<(), console_payroll_adapter_postgres::lifecycle::LifecycleError> {
+    let rt = console_platform_test_support::runtime_role_pool(pool).await;
+    let mut tx = rt.begin().await.unwrap();
+    sqlx::query("SELECT set_config('app.current_org', $1, true)")
+        .bind(org.to_string())
+        .execute(tx.as_mut())
+        .await
+        .unwrap();
+    calculate_run_in_tx(&mut tx, run).await?;
+    tx.commit().await.unwrap();
+    Ok(())
+}
+
 async fn overtime_minutes(pool: &PgPool, run: Uuid, employee: Uuid) -> Option<i64> {
     sqlx::query_scalar(
         "SELECT overtime_minutes FROM payroll_draft_lines WHERE run_id = $1 AND employee_id = $2",
@@ -89,9 +107,7 @@ async fn a_month_closed_again_is_taken_on_the_next_calculation_and_refused_while
         .execute(&pool)
         .await
         .unwrap();
-    let mut tx = pool.begin().await.unwrap();
-    let refused = calculate_run_in_tx(&mut tx, f.run).await;
-    drop(tx);
+    let refused = calculate_as_runtime(&pool, f.org, f.run).await;
     assert!(
         format!("{refused:?}").contains("attendance_changed"),
         "{refused:?}"
@@ -113,9 +129,7 @@ async fn a_month_closed_again_is_taken_on_the_next_calculation_and_refused_while
     closed_days(&pool, f.org, second, person, JUNE).await;
     sqlx::query("UPDATE attendance_close_snapshot_days SET overtime = 60 WHERE snapshot_id = $1 AND work_date = $2")
         .bind(second).bind(date!(2026 - 06 - 03)).execute(&pool).await.unwrap();
-    let mut tx = pool.begin().await.unwrap();
-    calculate_run_in_tx(&mut tx, f.run).await.unwrap();
-    tx.commit().await.unwrap();
+    calculate_as_runtime(&pool, f.org, f.run).await.unwrap();
     assert_eq!(overtime_minutes(&pool, f.run, person).await, Some(60));
 }
 
@@ -234,4 +248,24 @@ async fn a_read_counts_a_month_whose_snapshot_the_close_takes_and_takes_none(poo
             .await
             .unwrap();
     assert_eq!(taken, 0);
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn imported_figures_alone_never_make_their_own_lock(pool: PgPool) {
+    use crate::exact_time::REGULAR;
+    let (f, le, site) = single_group_run(&pool, "REGULAR").await;
+    member(&pool, &f, "emp-1", (le, site)).await;
+    let row = serde_json::json!({ REGULAR: "160" });
+    crate::seed::seed_import(&pool, f.org, "APPLIED", "CANDIDATE", JUNE, "emp-1", row).await;
+    materialise_for(&pool, &f, JUNE).await;
+    let verdict = preflight(&pool, &f).await;
+    let lock = verdict
+        .checks
+        .iter()
+        .find(|c| c.key == "period_lock")
+        .unwrap();
+    assert_eq!(
+        (verdict.can_close, lock.ok, lock.warn),
+        (false, false, false)
+    );
 }

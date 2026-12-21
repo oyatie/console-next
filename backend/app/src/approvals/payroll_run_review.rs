@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! The review a payroll run approved by its only approver is due: an inbox item for those who
-//! could decide the run, until one of them who is not the approver records it. Alone, the
-//! approver may record it themselves; once anyone else could, only they can.
+//! The review a payroll run approved by its only approver is due: an inbox item for everyone
+//! else who could decide the run, until one of them records it. The approver never clears it,
+//! alone or not: it waits for a second person.
 use super::*;
 use console_action_inbox_application::{ActionInboxLink, ActionInboxSourceItem};
 use console_kernel_core::{AuditAction, AuditEvent, OrgId, TraceContext};
@@ -48,6 +48,27 @@ macro_rules! unreviewed {
          AND e.consumed_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM audit_events a WHERE a.org_id=e.org_id \
            AND a.target_type='governed_exception' AND a.target_id=e.id::text AND a.action='exception.review')"
     };
+}
+
+/// Whether `actor` is the approver: their account, or another account of the same person.
+async fn is_approver(
+    tx: &mut Tx<'_>,
+    org: OrgId,
+    actor: Uuid,
+    (requester, person): (Uuid, Option<Uuid>),
+) -> Result<bool, KernelError> {
+    if actor == requester {
+        return Ok(true);
+    }
+    let mine: Option<Uuid> =
+        sqlx::query_scalar("SELECT person_id FROM users WHERE org_id = $1 AND id = $2")
+            .bind(org.as_uuid())
+            .bind(actor)
+            .fetch_optional(tx.as_mut())
+            .await
+            .map_err(|_| KernelError::internal("payroll reviewers unavailable"))?
+            .flatten();
+    Ok(person.is_some() && mine == person)
 }
 
 /// Those who could decide `run` now, each with their natural person.
@@ -103,11 +124,12 @@ pub(crate) async fn items(
     .map_err(|_| KernelError::internal("payroll reviews unavailable"))?;
     let mut items = Vec::new();
     for (id, run, requester, person, due, consumed, name, label) in rows {
-        if !reviewers(tx, principal.org_id, run).await?.allows(
-            *principal.user_id.as_uuid(),
-            requester,
-            person,
-        )? {
+        let actor = *principal.user_id.as_uuid();
+        if is_approver(tx, principal.org_id, actor, (requester, person)).await?
+            || !reviewers(tx, principal.org_id, run)
+                .await?
+                .allows(actor, requester, person)?
+        {
             continue;
         }
         items.push(ActionInboxSourceItem {
@@ -122,8 +144,8 @@ pub(crate) async fn items(
             submitted: Some(consumed),
             created_at: consumed,
             links: vec![ActionInboxLink {
-                kind: "approval_run".into(),
-                id: format!("payroll_run:{run}"),
+                kind: "pay_run".into(),
+                id: run.to_string(),
                 label: None,
             }],
             context: None,
@@ -166,7 +188,9 @@ pub(super) async fn acknowledge(
             else {
                 return Err(super::document::missing().into());
             };
-            if !reviewers.allows(*actor.as_uuid(), requester, person)? {
+            if is_approver(tx, org, *actor.as_uuid(), (requester, person)).await?
+                || !reviewers.allows(*actor.as_uuid(), requester, person)?
+            {
                 return Err(KernelError::forbidden("another payroll approver must review this approval")
                     .with_code("approvals.refuse.sole_holder_review_own")
                     .into());

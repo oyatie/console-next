@@ -67,7 +67,13 @@ async fn reviews(ctx: &http::Ctx) -> Vec<String> {
         .unwrap()
         .iter()
         .filter(|item| item["kind"] == "payroll_sole_holder_review")
-        .map(|item| item["links"][0]["id"].as_str().unwrap().to_owned())
+        .map(|item| {
+            format!(
+                "{}:{}",
+                item["links"][0]["kind"].as_str().unwrap(),
+                item["links"][0]["id"].as_str().unwrap()
+            )
+        })
         .collect()
 }
 
@@ -90,7 +96,7 @@ async fn a_solo_payroll_approval_waits_for_someone_else_who_alone_can_clear_it(p
     let reviewer = fixtures::ctx(&pool, org, other, &["EXECUTIVE"], None).await;
     let approver = fixtures::ctx(&pool, org, maker, &["SUPER_ADMIN"], None).await;
 
-    assert_eq!(reviews(&reviewer).await, vec![format!("payroll_run:{run}")]);
+    assert_eq!(reviews(&reviewer).await, vec![format!("pay_run:{run}")]);
     assert_eq!(reviews(&approver).await, Vec::<String>::new());
     let (status, refused) = review(&approver, run).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{refused}");
@@ -113,4 +119,23 @@ async fn a_solo_payroll_approval_waits_for_someone_else_who_alone_can_clear_it(p
     .unwrap();
     assert_eq!(recorded, 1);
     assert_eq!(reviews(&reviewer).await, Vec::<String>::new());
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn an_approver_alone_never_clears_their_own_review(pool: PgPool) {
+    let (org, maker, _) = fixtures::setup(&pool).await;
+    pay_view::grant_manage(&pool, OrgId::from_uuid(org), maker, None).await;
+    let run = approved_alone(&pool, org, *maker.as_uuid()).await;
+    let approver = fixtures::ctx(&pool, org, maker, &["SUPER_ADMIN"], None).await;
+    assert_eq!(reviews(&approver).await, Vec::<String>::new());
+    let (status, refused) = review(&approver, run).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{refused}");
+    let recorded: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit_events WHERE org_id = $1 AND action = 'exception.review'",
+    )
+    .bind(org)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(recorded, 0);
 }

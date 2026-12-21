@@ -9,6 +9,8 @@ export const koCommon: Record<keyof typeof enCommon, string> = {
   "common.failed.code.retro_source_period_other_year": "다른 해의 소급분은 그해 급여에 속합니다. 그해 급여를 결재에 상신하기 전에 그 급여에 기록하십시오. 그해 급여가 모두 상신된 뒤에는 여기에서 기록할 수 없습니다.",
   "common.failed.code.retro_covered_months_required": "소급 급여는 마지막 귀속월을 입력해야 합니다.",
   "common.failed.code.retro_covered_months_order": "마지막 귀속월은 원 귀속월보다 앞설 수 없습니다.",
+  "common.failed.code.attendance_changed": "이 급여가 읽은 마감 근태가 변경되었습니다. 해당 월을 다시 마감한 뒤 급여를 다시 계산하십시오. 결재 대기 중이면 먼저 회수하십시오.",
+  "common.failed.code.month_closed": "마감된 달의 근태입니다. 변경하려면 기간 잠금 해제를 요청하십시오.",
   "common.failed.code.bank_transfer_file_changed": "은행에 제출한 이체 파일이 이 급여의 승인된 실지급액과 일치하지 않아 지급 완료로 확인할 수 없습니다. 은행이 지급한 내역을 내려받은 파일과 대조하십시오.",
   "common.failed.code.contract_terms_date_lost": "계약 이력에서 대체 계약의 적용일이 대체되는 계약보다 앞서 있습니다. 계약 이력을 정정한 뒤 다시 계산하십시오.",
   "common.failed.code.contract_schedule_invalid": "계약의 근무 일정이 한 주에 맞지 않거나 주휴 등 유급시간이 주 소정근로시간을 넘습니다. 1일 소정근로시간, 주 소정근로일수, 주휴 등 유급시간을 정정한 뒤 다시 시도하십시오.",
