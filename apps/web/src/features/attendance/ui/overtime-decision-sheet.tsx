@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { LinkMyRecord } from "../../people/ui/link-my-record";
-import { useState } from "react";
+import { Suspense, lazy, useState } from "react";
+import { chunk } from "../../../lib/chunk-guard";
 import { DateInput } from "../../../ui/date/date-input";
 import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
@@ -18,6 +18,9 @@ import { SelectInput } from "../../../ui/field/select-input";
 import { isDate } from "../../../ui/date/days";
 import { overtimeDecisionsQuery, recordOvertimeDecision, refusalCode, type OvertimeDecisionInput } from "../api";
 import s from "./attendance-console.module.css";
+
+// Needed only after a refusal for an unlinked account: kept out of the page's own chunk.
+const LinkMyRecord = lazy(() => chunk(import("../../people/ui/link-my-record")).then((m) => ({ default: m.LinkMyRecord })));
 
 const actions = ["PRIOR_APPROVED", "PRIOR_REJECTED", "POST_APPROVED", "NOT_WORK", "CANCEL"] as const;
 const label = (action: OvertimeDecisionInput["action"]) => t(`attendance.overtime.decision.${action}`);
@@ -67,7 +70,7 @@ export function OvertimeDecisionSheet({ employee, initialDate, onClose }: { empl
     action={{ kind: "attendanceOvertimeDecision", mode: "record" }} onClose={onClose}
     error={command.error} notice={<>
       <CommandError error={command.error} own={refusalText} />
-      {refusalCode(command.error) === "overtime_approver_employee_required" && <LinkMyRecord onLinked={() => command.reset()} />}
+      {refusalCode(command.error) === "overtime_approver_employee_required" && <Suspense fallback={null}><LinkMyRecord onLinked={() => command.reset()} /></Suspense>}
     </>} pending={command.isPending}
     dirty={Boolean(reason || from || to || target || evidence || notice)}
     blocked={invalidDate || !isDate(date) || !decisions.isSuccess || !valid || !reason.trim() || (nonWork && (invalidNotice || !entryId || !evidence.trim() || !isDate(notice) || notice < date)) ? { reason: t("attendance.overtime.decision.required") } : undefined}
