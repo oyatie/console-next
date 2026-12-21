@@ -43,6 +43,18 @@ async fn scheduled(pool: &PgPool, slug: &str) -> (Fixture, Uuid) {
     (f, run)
 }
 
+/// The bank transfer CSV downloaded for the bank: what the export handler records.
+async fn download(f: &Fixture, run: Uuid) {
+    with_org_conn::<_, _, PgPayrollError>(&f.runtime, f.org, move |tx| {
+        Box::pin(async move {
+            let batch = exports::load_bank_transfer_batch_in_tx(tx, run).await?;
+            Ok(exports::record_bank_transfer_file_in_tx(tx, &batch).await?)
+        })
+    })
+    .await
+    .unwrap();
+}
+
 /// Final pay submitted to the bank, whose file then loses the person's bank account
 /// attestation.
 async fn submitted_then_changed(pool: &PgPool, slug: &str) -> (Fixture, Uuid) {
@@ -79,14 +91,7 @@ async fn recorded(pool: &PgPool, run: Uuid) -> (Option<serde_json::Value>, Optio
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn paid_attests_the_transfer_file_downloaded_for_the_bank(pool: PgPool) {
     let (f, run) = scheduled(&pool, "exit-paid-file").await;
-    with_org_conn::<_, _, PgPayrollError>(&f.runtime, f.org, move |tx| {
-        Box::pin(async move {
-            let batch = exports::load_bank_transfer_batch_in_tx(tx, run).await?;
-            Ok(exports::record_bank_transfer_file_in_tx(tx, &batch).await?)
-        })
-    })
-    .await
-    .unwrap();
+    download(&f, run).await;
     account(&pool, run, false).await;
     let unpaid = with_org_conn::<_, _, PgPayrollError>(&f.runtime, f.org, move |tx| {
         Box::pin(async move {
@@ -122,14 +127,18 @@ async fn paid_attests_the_transfer_file_downloaded_for_the_bank(pool: PgPool) {
     assert_eq!(outstanding, Some(0));
 }
 
-/// A file the bank refused: the submission is attested FAILED, rescheduled and the current
-/// file submitted, which is then attested paid, recording the net it left unpaid. That
-/// person's payslip is held: it never states pay the bank file did not make.
+/// A file the bank refused: the submission is attested FAILED, rescheduled, and the current
+/// file downloaded and submitted, which is then attested paid, recording the net it left
+/// unpaid. That person's payslip is held: it never states pay the bank file did not make.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_refused_file_is_rescheduled_and_resubmitted_and_its_unpaid_payslip_held(pool: PgPool) {
     let (f, run) = submitted_then_changed(&pool, "exit-resubmit").await;
     assert!(attest(&f, run, "PAID").await.is_err());
-    for status in ["FAILED", "SCHEDULED", "SUBMITTED_TO_BANK", "PAID"] {
+    for status in ["FAILED", "SCHEDULED"] {
+        attest(&f, run, status).await.unwrap();
+    }
+    download(&f, run).await;
+    for status in ["SUBMITTED_TO_BANK", "PAID"] {
         attest(&f, run, status).await.unwrap();
     }
     let (file, outstanding) = recorded(&pool, run).await;
