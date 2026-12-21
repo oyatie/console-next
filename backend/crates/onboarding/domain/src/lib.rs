@@ -99,23 +99,6 @@ impl SetupFacts {
         }
     }
 
-    /// Every active entity has a registration; none await confirmation.
-    #[must_use]
-    pub fn entities_ready(&self) -> bool {
-        self.entities > 0
-            && self.entities_needing_confirmation == 0
-            && self.entities_without_registration == 0
-            && self.registrations_needing_confirmation == 0
-    }
-
-    /// Every entity has a complete primary workplace. Registration answers are optional.
-    #[must_use]
-    pub fn primary_workplaces_ready(&self) -> bool {
-        self.workplaces > 0
-            && self.entities_without_primary_workplace == 0
-            && self.workplaces_incomplete == 0
-    }
-
     /// An org change after go-live can complete: it needs no approval
     /// (`approval.policy.org_structure = none`), or someone can decide it
     /// (the actor counts; see the preview's second-person warning).

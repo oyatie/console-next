@@ -241,3 +241,69 @@ async fn after_go_live_a_confirmed_workplace_still_needs_its_address(owner: PgPo
         matches!(refused, PgEntityError::Refused(r) if r.fields.iter().any(|f| f.field == "address"))
     );
 }
+
+/// Go-live no longer waits for a drafted legal entity, and it locks every legal entity's identity:
+/// a draft still missing its kind is completed after go-live through the governed number
+/// correction, which the plain revise refuses and names.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn after_go_live_a_drafted_legal_entity_is_completed_through_the_identifier_correction(
+    owner: PgPool,
+) {
+    use console_kernel_core::TraceContext;
+    use console_onboarding_adapter_postgres::{OnboardingActor, PgOnboardingStore};
+    sqlx::query("TRUNCATE terms_documents CASCADE")
+        .execute(&owner)
+        .await
+        .unwrap();
+    let (store, actor) = tenant(&owner, ORG_A, "A").await;
+    // rls-arming: ok test fixture makes the founder the tenant's sole ops holder.
+    sqlx::query("UPDATE users SET is_tenant_ops = true WHERE id = $1")
+        .bind(actor.user.as_uuid())
+        .execute(&owner)
+        .await
+        .unwrap();
+    let (entity, _) = drafted(&owner, &actor).await[0];
+    let rt = console_platform_test_support::runtime_role_pool(&owner).await;
+    let onboarding = PgOnboardingStore::new(rt);
+    let founder = OnboardingActor {
+        org: actor.org,
+        user: actor.user,
+        roles: vec!["SUPER_ADMIN".into()],
+        trace: TraceContext::generate(),
+    };
+    let terms: String = sqlx::query_scalar(
+        "INSERT INTO terms_documents (version, body, published_at) \
+         VALUES ('draft-go-live', 'Test terms', now() - interval '1 day') RETURNING sha256",
+    )
+    .fetch_one(&owner)
+    .await
+    .unwrap();
+    onboarding
+        .accept_terms(&founder, "draft-go-live".into(), terms)
+        .await
+        .unwrap();
+    let preview = onboarding.preview(&founder).await.unwrap();
+    assert!(preview.blockers.is_empty(), "{:?}", preview.blockers);
+    onboarding
+        .go_live(&founder, preview.digest, true, true)
+        .await
+        .unwrap();
+    assert!(
+        pending(&owner, ENTITY, entity).await,
+        "the draft is left to complete"
+    );
+    let mut full = corporation("Synthetic 0 Co.", "000211-0006241");
+    full.representatives = vec!["Sample Person".into()];
+    let refused = revise_entity(&owner, &store, &actor, entity, full)
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(&refused, PgEntityError::Refused(r)
+            if r.code == "identifier_locked" && r.remedy == Some("request_identifier_correction")),
+        "{refused:?}"
+    );
+    assert!(
+        pending(&owner, ENTITY, entity).await,
+        "a refusal writes nothing"
+    );
+}

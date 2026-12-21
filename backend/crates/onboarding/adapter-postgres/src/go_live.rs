@@ -91,8 +91,8 @@ impl PgOnboardingStore {
                 .bind(json!(f))
                 .fetch_one(tx.as_mut())
                 .await?;
-                // Go-live confirms what setup drafted (the import's legal entities and workplaces):
-                // the preview blocked on anything still missing, so nothing else is asked.
+                // Go-live confirms what setup drafted (the import's legal entities and workplaces) where it is
+                // complete; a draft still missing its kind or branch stays to confirm after go-live.
                 sqlx::query("UPDATE legal_entities SET needs_confirmation = false WHERE needs_confirmation AND voided_at IS NULL AND biz_kind IS NOT NULL")
                     .execute(tx.as_mut())
                     .await?;
@@ -147,9 +147,6 @@ fn go_live_facts(
     tenant_go_live::GoLiveFacts {
         phase_is_setup: f.phase_is_setup,
         step_up: step_up_verified,
-        entities_ready: f.entities_ready(),
-        primary_workplaces_ready: f.primary_workplaces_ready(),
-        departments_ready: f.org_units > 0,
         org_change_route_resolvable: f.org_change_route_resolvable(),
         org_change_routed: f.org_change_routed,
         other_eligible_holders: f.other_eligible_holders,
@@ -195,51 +192,33 @@ fn require_ready(
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// Structure is asked for where it is used, never to start (owner): both engines allow a
+    /// tenant with no legal entity, registration, workplace or department, or with people
+    /// placed under none.
     #[test]
-    fn cedar_refuses_an_entity_without_registration_even_if_the_backstop_is_bypassed() {
-        let mut f = console_onboarding_domain::SetupFacts {
+    fn both_engines_allow_go_live_with_no_structure() {
+        let bare = console_onboarding_domain::SetupFacts {
             phase_is_setup: true,
+            terms_accepted: true,
+            access_admin_holders: 1,
+            ..Default::default()
+        };
+        let partial = console_onboarding_domain::SetupFacts {
             entities: 2,
-            workplaces: 2,
-            org_units: 1,
-            terms_accepted: true,
             entities_without_registration: 1,
-            ..Default::default()
+            entities_needing_confirmation: 1,
+            registrations_needing_confirmation: 1,
+            entity_unknown_people: 3,
+            ..bare
         };
-        for (missing, allowed) in [(1, false), (0, true)] {
-            f.entities_without_registration = missing;
-            let facts = go_live_facts(&f, true, true, true);
-            assert_eq!(facts.entities_ready, allowed);
-            assert_eq!(
-                tenant_go_live::decide("actor", "tenant", &["SUPER_ADMIN"], facts),
-                Ok(allowed)
-            );
-        }
-    }
-
-    #[test]
-    fn cedar_reads_department_readiness_from_the_transaction_facts() {
-        let mut f = console_onboarding_domain::SetupFacts {
-            phase_is_setup: true,
-            entities: 1,
-            workplaces: 1,
-            org_units: 1,
-            terms_accepted: true,
-            ..Default::default()
-        };
-        // People without a department are a reminder at go-live, never a refusal.
-        for (units, missing, allowed) in [(1, 0, true), (0, 0, false), (1, 2, true)] {
-            f.org_units = units;
-            f.people_without_department = missing;
-            let facts = go_live_facts(&f, true, true, true);
-            assert_eq!(facts.departments_ready, allowed);
-            let cedar = tenant_go_live::decide("actor", "tenant", &["SUPER_ADMIN"], facts);
+        for f in [bare, partial] {
             let current = preview(&f, &Default::default());
-            assert_eq!(
-                require_ready(&current, vec![], cedar).is_ok(),
-                allowed,
-                "Cedar must independently refuse even when the backstop allows"
-            );
+            assert!(current.blockers.is_empty(), "{:?}", current.blockers);
+            let failing = backstop(&f, true, true, false, true);
+            let facts = go_live_facts(&f, true, false, true);
+            let cedar = tenant_go_live::decide("actor", "tenant", &["SUPER_ADMIN"], facts);
+            assert_eq!(cedar, Ok(true), "{f:?}");
+            assert!(require_ready(&current, failing, cedar).is_ok(), "{f:?}");
         }
     }
 

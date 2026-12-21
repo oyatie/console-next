@@ -47,6 +47,24 @@ async fn roster(pool: &PgPool, run: Uuid) -> Vec<Line> {
     lines
 }
 
+/// People with no legal entity belong to no pay group, so a run leaves them out; its preview
+/// says how many, before the run is created, so they can be placed first.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn the_preview_counts_the_people_a_run_leaves_out_for_having_no_legal_entity(pool: PgPool) {
+    let (service, token, group, _, _) = setup(&pool).await;
+    let le = group_entity(&pool, group).await;
+    let site = workplace(&pool, le).await;
+    let before = get(service.clone(), &uri(group, "REGULAR"), &token).await;
+    assert_eq!(before.status, StatusCode::OK, "{}", before.json);
+    assert_eq!(before.json["people_without_legal_entity"], 0);
+    employee(&pool, Some((le, site)), None).await;
+    employee(&pool, None, None).await;
+    employee(&pool, None, None).await;
+    let after = get(service, &uri(group, "REGULAR"), &token).await;
+    assert_eq!(after.status, StatusCode::OK, "{}", after.json);
+    assert_eq!(after.json["people_without_legal_entity"], 2);
+}
+
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn creating_a_regular_run_writes_its_roster_in_the_same_transaction(pool: PgPool) {
     let (service, token, group, _, _) = setup(&pool).await;

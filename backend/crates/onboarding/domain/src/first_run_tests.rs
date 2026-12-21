@@ -22,7 +22,7 @@ fn roles_can_be_prepared_or_skipped_and_counts_add_up_at_two_thousand_people() {
     assert_eq!(employees.paths, ["one", "paste", "import"]);
     assert_eq!(employees.state, StepState::Attention);
     for (grant, skip, expected) in [
-        (0, false, StepState::Todo),
+        (0, false, StepState::Attention),
         (1, false, StepState::Done),
         (0, true, StepState::Done),
     ] {
