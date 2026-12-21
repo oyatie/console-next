@@ -44,9 +44,17 @@ async function load(page: Page, mode: "paste" | "import", rows: string[][]) {
   await page.getByRole("button", { name: t("setup.entityBulk.review") }).click();
 }
 
-async function preview(page: Page) {
-  const response = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/v1/entity-setup/batches", { timeout: 60_000 });
-  await page.getByRole("button", { name: t("setup.entityBulk.preview") }).click();
+async function submitBatch(page: Page, action: "preview" | "undo" | number) {
+  const undo = action === "undo";
+  const name = typeof action === "number" ? t("setup.entityBulk.apply", { count: action })
+    : undo ? t("orgBulk.undo") : t("setup.entityBulk.preview");
+  const response = page.waitForResponse((r) => {
+    const path = new URL(r.url()).pathname;
+    return r.request().method() === "POST" && (undo
+      ? /^\/api\/v1\/entity-setup\/batches\/[^/]+\/undo$/.test(path)
+      : path === "/api/v1/entity-setup/batches");
+  }, { timeout: 60_000 });
+  await page.getByRole("button", { name, exact: true }).click();
   expect((await response).status()).toBe(200);
 }
 
@@ -63,14 +71,14 @@ test("entity paste: only entity columns, incomplete row blocked, create, receipt
   await expect(page.locator("output#entity-bulk-hold")).toHaveText(t("setup.entityBulk.missing", { count: 3 }));
   const before = (await entities()).items.map((e) => e.id);
   await load(page, "paste", [headers.slice(0, 3), ["신설단체", "ID_NUMBER_ORG", "김대표"]]);
-  await preview(page);
-  await page.getByRole("button", { name: t("setup.entityBulk.apply", { count: 1 }) }).click();
+  await submitBatch(page, "preview");
+  await submitBatch(page, 1);
   const receipt = page.getByRole("status").filter({ hasText: t("uiReceipt.recorded") });
   await expect(receipt).toContainText(t("setup.entityBulk.done", { count: 1 }));
   const added = (await entities()).items.filter((e) => !before.includes(e.id));
   expect(added.map((e) => e.current?.name)).toEqual(["신설단체"]);
-  await page.getByRole("button", { name: t("uiReceipt.undoApplied"), exact: true }).click();
-  await expect(receipt).toContainText(t("orgHistory.undone"));
+  await submitBatch(page, "undo");
+  await expect(receipt).toContainText(t("orgBulk.undone"));
   expect((await entities()).items.map((e) => e.id)).toEqual(before);
 });
 
@@ -91,7 +99,7 @@ test("entity import: refusal, full-state revisions, create, receipt and undo @or
   await load(page, "import", [headers, [...revised.slice(0, -1), "999"]]);
   await fillDate(page.getByRole("main"), kstDate(), t("workplaceRegChange.from"));
   await page.getByRole("textbox", { name: t("workplaceRegChange.reason") }).fill("Update office name");
-  await preview(page);
+  await submitBatch(page, "preview");
   await expect(page.getByRole("alert").filter({ hasText: "다른 사람이 먼저 변경" })).toBeVisible();
   await expect(page.getByRole("button", { name: /기록 .*건 반영/ })).toHaveCount(0);
   await load(page, "import", rows);
@@ -101,10 +109,10 @@ test("entity import: refusal, full-state revisions, create, receipt and undo @or
   await expect(nameRow.getByRole("textbox", { name: t("setup.entityBulk.field.workplaceName") })).toHaveValue("수정 본사");
   await fillDate(page.getByRole("main"), kstDate(), t("workplaceRegChange.from"));
   await page.getByRole("textbox", { name: t("workplaceRegChange.reason") }).fill("Update office name");
-  await preview(page);
+  await submitBatch(page, "preview");
   await expect(page.getByRole("button", { name: t("setup.entityBulk.apply", { count: 3 }) })).toBeVisible();
   await expect(nameRow).toContainText("본사 → 수정 본사");
-  await page.getByRole("button", { name: t("setup.entityBulk.apply", { count: 3 }) }).click();
+  await submitBatch(page, 3);
   await expect(page.getByRole("status").filter({ hasText: t("uiReceipt.recorded") })).toContainText(t("setup.entityBulk.done", { count: 3 }));
   const observer = await page.context().newPage();
   const applied = await readEntity(observer, id);
@@ -116,8 +124,8 @@ test("entity import: refusal, full-state revisions, create, receipt and undo @or
   expect(applied.current?.representatives).toEqual(before.current?.representatives);
   expect(applied.current?.incorporated_on).toEqual(before.current?.incorporated_on);
   await observer.close();
-  await page.getByRole("button", { name: t("uiReceipt.undoApplied"), exact: true }).click();
-  await expect(page.getByRole("status").filter({ hasText: t("uiReceipt.recorded") })).toContainText(t("orgHistory.undone"));
+  await submitBatch(page, "undo");
+  await expect(page.getByRole("status").filter({ hasText: t("uiReceipt.recorded") })).toContainText(t("orgBulk.undone"));
   const after = await readEntity(page, id);
   expect(after.current?.capital_won).toEqual(before.current?.capital_won);
   expect(after.current?.representatives).toEqual(before.current?.representatives);
@@ -134,20 +142,27 @@ test("registration change: unchanged hold, unlink through the dated sheet @org",
   await go(page, `/org/entities/${id}?wp=${workplace.id}`);
   const registrationAction = t("uiRecordActions.of", { field: t("workplace.field.regMode"), verb: t("uiRecordActions.edit") });
   await page.getByRole("button", { name: registrationAction, exact: true }).click();
-  const sheet = page.getByRole("dialog", { name: "본사 사업자등록 변경" });
-  await expect(sheet.getByRole("button", { name: "등록 변경", exact: true })).toHaveAttribute("aria-disabled", "true");
-  await option(page, "변경할 사업자등록", "등록증 연결 안 함").click();
-  await sheet.getByRole("textbox", { name: "변경 사유" }).fill("연결 해제");
+  const sheet = page.getByRole("dialog", { name: t("workplaceRegChange.title", { name: "본사" }) });
+  await expect(sheet.getByRole("button", { name: t("workplaceRegChange.save"), exact: true })).toHaveAttribute("aria-disabled", "true");
+  await option(page, t("workplaceRegChange.target"), t("workplaceRegChange.none")).click();
+  await sheet.getByRole("textbox", { name: t("workplaceRegChange.reason") }).fill("연결 해제");
   const other = await page.context().newPage();
   await go(other, `/org/entities/${id}?wp=${workplace.id}`);
   await other.getByRole("button", { name: registrationAction, exact: true }).click();
-  const otherSheet = other.getByRole("dialog", { name: "본사 사업자등록 변경" });
-  await option(other, "변경할 사업자등록", "등록증 연결 안 함").click();
-  await otherSheet.getByRole("textbox", { name: "변경 사유" }).fill("연결 해제");
-  await otherSheet.getByRole("button", { name: "등록 변경", exact: true }).click();
-  await expect(otherSheet).toBeHidden();
-  await sheet.getByRole("button", { name: "등록 변경", exact: true }).click();
-  await expect(sheet.getByRole("alert")).toContainText("지금 연결된 사업자등록과 같습니다");
+  const otherSheet = other.getByRole("dialog", { name: t("workplaceRegChange.title", { name: "본사" }) });
+  await option(other, t("workplaceRegChange.target"), t("workplaceRegChange.none")).click();
+  await otherSheet.getByRole("textbox", { name: t("workplaceRegChange.reason") }).fill("연결 해제");
+  const waitForChange = (tab: Page) => tab.waitForResponse((response) =>
+    response.request().method() === "POST" && new URL(response.url()).pathname === `/api/v1/workplaces/${workplace.id}/registration-changes`,
+  { timeout: 60_000 });
+  const applied = waitForChange(other);
+  await otherSheet.getByRole("button", { name: t("workplaceRegChange.save"), exact: true }).click();
+  expect((await applied).status()).toBe(200);
+  await expect(otherSheet).toBeHidden({ timeout: 30_000 });
+  const conflict = waitForChange(page);
+  await sheet.getByRole("button", { name: t("workplaceRegChange.save"), exact: true }).click();
+  expect((await conflict).status()).toBe(422);
+  await expect(sheet.getByRole("alert")).toContainText(t("entity.refusal.registration_unchanged"));
   await other.close();
   const after = await readEntity(page, id);
   expect(after.workplaces.find((w) => w.id === workplace.id)?.registration_id).toBeNull();
