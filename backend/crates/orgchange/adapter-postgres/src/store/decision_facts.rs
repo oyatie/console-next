@@ -172,7 +172,9 @@ pub async fn step_decision_facts_with_access_in_tx(
             participant: row.participant,
             completed: row.completed,
             tenant_read,
-            read: authority.reads(&nodes) || delegated,
+            // Its drafter and those who decided it keep the record, whatever later
+            // happens to the units it names.
+            read: authority.reads(&nodes) || delegated || row.requester || row.participant,
             delegated,
             decision: Facts {
                 holds_permission: !admitting.is_empty(),

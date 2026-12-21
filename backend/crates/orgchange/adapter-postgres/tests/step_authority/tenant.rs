@@ -152,3 +152,66 @@ async fn an_unreadable_stored_request_is_skipped_and_the_others_still_list(pool:
     assert_eq!(boxed(&w, local, "pending").await, vec![ids[2]]);
     decide_all(&w, approver, ids[1]).await;
 }
+
+/// Void a workplace, as a mistaken setup record is voided.
+async fn void(w: &World, workplace: Uuid) {
+    sqlx::query("UPDATE workplaces SET voided_at=now(), void_reason_code='DUPLICATE' WHERE org_id=$1 AND id=$2")
+        .bind(w.org.as_uuid())
+        .bind(workplace)
+        .execute(&w.pool)
+        .await
+        .unwrap();
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn the_local_drafter_and_approver_keep_a_dissolution_once_it_applies(pool: PgPool) {
+    let w = world(&pool, "local-dissolve", RELEASED).await;
+    let (maker, _) = person(&w, "maker", DRAFTS).await;
+    let (head, _) = person(&w, "head", APPROVES).await;
+    let (outsider, _) = person(&w, "outsider", APPROVES).await;
+    let department = unit(&w, None, None).await;
+    let elsewhere = unit(&w, None, None).await;
+    for (actor, at) in [
+        (maker, department),
+        (head, department),
+        (outsider, elsewhere),
+    ] {
+        org_change_scope::narrow(&pool, w.admin, actor, at, false).await;
+    }
+    policy(&w, &[("GRANT_HOLDER", Some("org::approve"), None)]).await;
+    let id = draft(&w, maker, Some(department)).await;
+    scope_org(w.org, w.store.submit(maker, id)).await.unwrap();
+    decide_all(&w, head, id).await;
+    dissolve(&w, department).await;
+    // The people who made the change keep its record; a reviewer of another unit never had it.
+    for actor in [maker, head] {
+        assert_eq!(boxed(&w, actor, "completed").await, vec![id], "{actor}");
+    }
+    assert!(boxed(&w, outsider, "completed").await.is_empty());
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_tenant_wide_reviewer_keeps_requests_under_a_voided_workplace(pool: PgPool) {
+    let w = world(&pool, "voided", RELEASED).await;
+    let (maker, _) = person(&w, "maker", DRAFTS).await;
+    let (approver, _) = person(&w, "approver", APPROVES).await;
+    policy(&w, &[("GRANT_HOLDER", Some("org::approve"), None)]).await;
+    let (placed, workplace) = org_change_scope::department(&pool, *w.org.as_uuid(), w.admin).await;
+    let on_unit = draft(&w, maker, Some(placed)).await;
+    let on_site = draft(&w, maker, Some(placed)).await;
+    sqlx::query("UPDATE org_change_requests SET target_kind='SITE',target_ref=$2 WHERE id=$1")
+        .bind(on_site)
+        .bind(workplace.to_string())
+        .execute(&pool)
+        .await
+        .unwrap();
+    for id in [on_unit, on_site] {
+        scope_org(w.org, w.store.submit(maker, id)).await.unwrap();
+    }
+    void(&w, workplace).await;
+    for id in [on_unit, on_site] {
+        let held = facts(&w, approver, id).await;
+        assert!(held.read && held.decision.holds_permission, "{id}");
+        decide_all(&w, approver, id).await;
+    }
+}
