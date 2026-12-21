@@ -28,6 +28,14 @@ const HANDLED: &[(&str, &str)] = &[
         "employee_bank_account_attestations",
         "old value and note cleared",
     ),
+    (
+        "employee_bank_account_history",
+        "rows deleted by trigger with the personal data",
+    ),
+    (
+        "employee_bank_accounts",
+        "sealed account deleted by trigger with the personal data",
+    ),
     ("employee_careers", "rows deleted"),
     (
         "employee_corrections",

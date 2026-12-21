@@ -8821,6 +8821,14 @@ const IDENTITY_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../../identity/rest/openapi/schemas/SelfEmergencyContactInput.yaml"),
     },
     NamedYaml {
+        name: "SelfBankAccount",
+        body: include_str!("../../identity/rest/openapi/schemas/SelfBankAccount.yaml"),
+    },
+    NamedYaml {
+        name: "SelfBankAccountChange",
+        body: include_str!("../../identity/rest/openapi/schemas/SelfBankAccountChange.yaml"),
+    },
+    NamedYaml {
         name: "SelfEmergencyContactSummary",
         body: include_str!("../../identity/rest/openapi/schemas/SelfEmergencyContactSummary.yaml"),
     },
@@ -12027,6 +12035,23 @@ const ORGCHANGE_FRAGMENT_PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/employees/{id}/bank-account",
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!(
+                    "../../orgchange/rest/openapi/paths/api__v1__employees__id__bank-account.get.yaml"
+                ),
+            },
+            Operation {
+                method: "put",
+                body: include_str!(
+                    "../../orgchange/rest/openapi/paths/api__v1__employees__id__bank-account.put.yaml"
+                ),
+            },
+        ],
+    },
+    PathItem {
         path: "/api/v1/employees/{id}/reveal",
         operations: &[Operation {
             method: "post",
@@ -13291,6 +13316,18 @@ const ORGCHANGE_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "EmployeeRrnStatus",
         body: include_str!("../../orgchange/rest/openapi/schemas/EmployeeRrnStatus.yaml"),
+    },
+    NamedYaml {
+        name: "EmployeeBankAccountInput",
+        body: include_str!("../../orgchange/rest/openapi/schemas/EmployeeBankAccountInput.yaml"),
+    },
+    NamedYaml {
+        name: "EmployeeBankAccountStatus",
+        body: include_str!("../../orgchange/rest/openapi/schemas/EmployeeBankAccountStatus.yaml"),
+    },
+    NamedYaml {
+        name: "MaskedBankAccount",
+        body: include_str!("../../orgchange/rest/openapi/schemas/MaskedBankAccount.yaml"),
     },
     NamedYaml {
         name: "EmployeeUnitPosition",

@@ -38,6 +38,8 @@ type ExportTab = "wageLedger" | "bankTransfer" | "registerCsv";
 const EXPORT_READY_STATUSES = new Set(["APPROVED", "DISBURSEMENT_SCHEDULED", "PAID", "ISSUED"]);
 const LEDGER_NEED = operationAccess["GET /api/v1/payroll/runs/{id}/wage-ledger"];
 const BANK_NEED = operationAccess["GET /api/v1/payroll/runs/{id}/bank-transfer-export"];
+// The file carries account numbers: the bank export grant on top of what the masked preview needs.
+const BANK_FILE_NEED = { allOf: [...BANK_NEED.allOf, { domain: "bank", level: "export", tenant: true, scopes: ["TENANT"] }] } as const;
 
 export function RunExportsSheet({
   detail,
@@ -124,6 +126,7 @@ export function RunExportsSheet({
   const purposeBlock = !hasPurpose ? t("payroll.exports.purposeRequired") : null;
   const ledgerBlock = serverBlock(LEDGER_NEED) ?? (!exportReady ? t("payroll.exports.ledger.approvedOnly") : purposeBlock);
   const bankBlock = serverBlock(BANK_NEED) ?? (!exportReady ? t("payroll.exports.bank.approvedOnly") : purposeBlock);
+  const bankFileBlock = serverBlock(BANK_FILE_NEED) ?? bankBlock;
 
   return (
     <Sheet
@@ -186,7 +189,7 @@ export function RunExportsSheet({
                   {!exportReady && <Banner tone="warn">{t("payroll.exports.bank.approvedOnly")}</Banner>}
                   <div className="row">
                     {guardedButton(t("payroll.exports.loadPreview"), "secondary", bankBlock, () => void runPreview("bankTransfer"))}
-                    {guardedButton(t("payroll.exports.downloadCsv"), "primary", bankBlock, () => void runDownload("bankCsv"))}
+                    {guardedButton(t("payroll.exports.downloadCsv"), "primary", bankFileBlock, () => void runDownload("bankCsv"))}
                   </div>
                   {bankBatch && <BankTransferPreview batch={bankBatch} />}
                 </RegisterSheetStack>

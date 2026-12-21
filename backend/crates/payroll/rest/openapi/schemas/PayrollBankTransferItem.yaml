@@ -20,6 +20,12 @@ properties:
     type: [string, 'null']
   bank_account_registered:
     type: boolean
+  bank_name:
+    type: string
+    description: The receiving account's bank, from the account store.
+  account_last4:
+    type: string
+    description: The receiving account's last four digits; the number itself is only in the CSV file.
   net_pay_won:
     type: integer
     format: int64

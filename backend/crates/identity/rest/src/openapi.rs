@@ -2433,6 +2433,14 @@ const SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../openapi/schemas/SelfEmergencyContactInput.yaml"),
     },
     NamedYaml {
+        name: "SelfBankAccount",
+        body: include_str!("../openapi/schemas/SelfBankAccount.yaml"),
+    },
+    NamedYaml {
+        name: "SelfBankAccountChange",
+        body: include_str!("../openapi/schemas/SelfBankAccountChange.yaml"),
+    },
+    NamedYaml {
         name: "SelfEmergencyContactSummary",
         body: include_str!("../openapi/schemas/SelfEmergencyContactSummary.yaml"),
     },

@@ -271,6 +271,7 @@ pub fn validate_group_service_start(start: Date, hire: Option<Date>) -> Result<(
     Ok(())
 }
 
+pub mod bank_account;
 mod roster;
 pub use roster::*;
 

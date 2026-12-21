@@ -14,7 +14,11 @@ properties:
     type: string
   reason:
     type: string
-    description: OPEN_EXCEPTION, BLOCKED_OR_UNCALCULATED, MISSING_BANK_ACCOUNT_ATTESTATION or NON_POSITIVE_NET_PAY.
+    description: >-
+      OPEN_EXCEPTION, BLOCKED_OR_UNCALCULATED, NON_POSITIVE_NET_PAY, MISSING_BANK_ACCOUNT (no salary account
+      in the sealed store) or UNCONFIRMED_BANK_ACCOUNT (the tenant requires confirmation of an account HR entered,
+      and it has none). MISSING_BANK_ACCOUNT_ATTESTATION is no longer returned: the sealed account, not the
+      registered flag, decides.
   net_pay_won:
     type: [integer, 'null']
     format: int64

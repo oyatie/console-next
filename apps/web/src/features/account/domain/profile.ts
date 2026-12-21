@@ -104,6 +104,7 @@ export function formatRevealedValue(
   if (field === "ADDRESS") {
     return formatRevealedAddress(value);
   }
+  if (field === "BANK_ACCOUNT") return typeof value === "string" ? value : "";
   const contacts = parseRevealedEmergencyContacts(value);
   return contacts
     .map((c) => `${c.name} (${relationLabel(c.relation)}) · ${phoneDisplay(c.phone) || c.phone}`)

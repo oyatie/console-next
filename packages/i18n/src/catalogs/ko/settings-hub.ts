@@ -52,6 +52,7 @@ export const koSettingsHub: Record<keyof typeof enSettingsHub, string> = {
   "settingsHub.code.SEMIANNUAL": "반기별",
   "settingsHub.code.queue": "수동 배정 대기",
   "settingsHub.code.assign_by_rule": "규칙에 따라 자동 배정",
+  "settingsHub.code.GENERIC_CSV": "범용 CSV (은행코드·계좌번호·예금주·금액)",
   "settingsHub.code.Asia/Seoul": "Asia/Seoul (한국 표준시)",
   "settingsHub.code.true": "필요",
   "settingsHub.code.false": "불필요",

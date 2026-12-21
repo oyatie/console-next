@@ -181,9 +181,11 @@ async fn the_employees_save_confirms_an_imported_contact_and_holds_the_rollback(
         .update_me_profile(
             i.f.principal.clone(),
             UpdateMeProfileRequest {
+                bank_account: None,
                 phone: None,
                 emergency_contacts: Some(vec![confirm]),
             },
+            None,
         )
         .await
         .unwrap();

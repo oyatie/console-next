@@ -59,6 +59,7 @@ pub const IDENTITY_ROUTE_PATHS: &[&str] = &[
     RENUMBER_PREVIEW_PATH,
     RENUMBER_APPLY_PATH,
     RENUMBER_UNDO_PATH,
+    crate::bank_account::BANK_ACCOUNT_PATH,
 ];
 
 #[derive(Clone)]
@@ -91,8 +92,9 @@ pub fn router(
         .with_state(IdentityState {
             hr: hr.clone(),
             vault,
-            passkeys,
+            passkeys: passkeys.clone(),
         })
+        .merge(crate::bank_account::router(hr.clone(), passkeys))
         .merge(crate::person_binding::router(hr))
 }
 

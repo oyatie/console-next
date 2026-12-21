@@ -110,15 +110,15 @@ async fn data_health_enforces_tenant_cedar_branch_zero_pii_and_category_parity(p
     )
     .await;
 
-    sqlx::query(
-        "INSERT INTO employee_personal_facts (org_id, employee_id, bank_account_registered) \
-         VALUES ($1, $2, true)",
+    // An account on file is a sealed salary account; the registered flag only mirrors it.
+    console_platform_test_support::bank_account::seed_bank_account(
+        &pool,
+        *org_a.as_uuid(),
+        e1,
+        *super_a.as_uuid(),
+        true,
     )
-    .bind(org_a.as_uuid())
-    .bind(e1)
-    .execute(&pool)
-    .await
-    .unwrap();
+    .await;
 
     // Seed an import run so latest_import verifies EmployeeDirectoryManage gating
     sqlx::query(

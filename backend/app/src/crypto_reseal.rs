@@ -26,6 +26,7 @@ pub struct RrnResealReport {
     pub configured: bool,
     pub employee_rrn_updated: usize,
     pub staged_identities_updated: usize,
+    pub bank_accounts_updated: usize,
 }
 
 /// Non-PII summary of one webmail credential re-seal pass.
@@ -97,6 +98,7 @@ pub(crate) async fn run_worker_tick(
             Ok(stats) => tracing::info!(
                 employee_rrn = stats.employee_rrn_updated,
                 staged_identities = stats.staged_identities_updated,
+                bank_accounts = stats.bank_accounts_updated,
                 "RRN envelopes re-sealed"
             ),
             Err(error) => tracing::warn!(
@@ -143,6 +145,7 @@ pub async fn execute_reseal(
             configured: true,
             employee_rrn_updated: stats.employee_rrn_updated,
             staged_identities_updated: stats.staged_identities_updated,
+            bank_accounts_updated: stats.bank_accounts_updated,
         }
     } else {
         RrnResealReport::default()

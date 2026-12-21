@@ -19,6 +19,8 @@ export const enSettingLabels = {
   "settingsHub.key.approval.step_up.import_rollback": "Passkey verification · Import rollbacks",
   "settingsHub.key.approval.step_up.registration_void": "Passkey verification · Registration cancellations",
   "settingsHub.key.approval.step_up.payroll_run": "Passkey verification · Payroll runs",
+  "settingsHub.key.payroll.bank_transfer.require_confirmation": "Employee confirms salary account · Bank transfer",
+  "settingsHub.key.payroll.bank_transfer.format": "Bank transfer file layout",
   "settingsHub.key.approval.overdue.escalate_after_business_days": "Overdue approval escalation",
   "settingsHub.key.approval.delegation.max_days": "Maximum approval delegation period",
   "settingsHub.key.approval.returned.reminder_days": "Returned approval reminder",

@@ -65,6 +65,15 @@ async fn leaver(pool: &PgPool, slug: &str, site: Option<Uuid>) -> Fixture {
     sqlx::query("INSERT INTO docs_evidence_copies(org_id,evidence_object_id,copy_kind,storage_provider,storage_object_id,digest_sha256,content_type,size_bytes,created_by)
         VALUES($1,$2,'ORIGINAL','secure','worksheet',repeat('a',64),'application/pdf',500,$3)")
         .bind(org.as_uuid()).bind(evidence).bind(verifier.as_uuid()).execute(pool).await.unwrap();
+    // The settlement is paid into the salary account on file, which the bank file carries.
+    console_platform_test_support::bank_account::seed_bank_account(
+        pool,
+        *org.as_uuid(),
+        employee,
+        *verifier.as_uuid(),
+        true,
+    )
+    .await;
     Fixture {
         org,
         verifier,

@@ -86,8 +86,9 @@ pub async fn validate_release(
     }
 }
 
-/// Record the native payment receipt on its open lifecycle item. The receipt
-/// remains on the disbursement even when an exit was cancelled after bank submission.
+/// Record the native payment receipt on its open lifecycle item, for a person the submitted
+/// file paid; one it left out stays owed. The receipt remains on the disbursement even when
+/// an exit was cancelled after bank submission.
 pub async fn observe_paid(
     tx: &mut Transaction<'_, Postgres>,
     run: Uuid,
@@ -100,6 +101,11 @@ pub async fn observe_paid(
         FROM payroll_exit_payment_statements s,lifecycle_cases c WHERE s.run_id=$1 AND s.superseded_at IS NULL
             AND i.org_id=s.org_id AND i.case_id=s.case_id AND c.org_id=i.org_id AND c.id=i.case_id AND c.state='OPEN'
             AND i.item_key=CASE WHEN s.component='FINAL_PAY' THEN 'X6' ELSE 'X7' END AND i.status='OPEN'
+            -- Paid only where the file submitted to the bank carried the person's line; a file
+            -- submitted before the file was recorded is checked against nothing.
+            AND EXISTS (SELECT 1 FROM payroll_disbursements d JOIN payroll_draft_lines l ON l.org_id=d.org_id AND l.run_id=d.run_id
+                WHERE d.org_id=s.org_id AND d.run_id=s.run_id AND l.employee_id=c.employee_id
+                  AND (d.submitted_transfer IS NULL OR d.submitted_transfer @> jsonb_build_array(jsonb_build_object('line_id',l.id))))
         RETURNING i.org_id,i.case_id)
         UPDATE lifecycle_cases c SET version=version+1 FROM finished f WHERE c.org_id=f.org_id AND c.id=f.case_id")
         .bind(run).bind(receipt).bind(actor).execute(tx.as_mut()).await?;

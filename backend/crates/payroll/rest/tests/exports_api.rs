@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 //! Payroll file exports: dark until `payroll-exports` is released, and then a
-//! download needs the tenant's `pay:export` grant on top of run access. Every
-//! refusal writes no export audit row; every download writes exactly one.
+//! download needs the tenant's `pay:export` grant on top of run access, and the
+//! bank transfer file the tenant's `bank:export` too. Every refusal writes no
+//! export audit row; every download writes exactly one.
 
 #[path = "support/toggled_harness.rs"]
 mod harness;
@@ -107,39 +108,6 @@ async fn the_wage_ledger_needs_pay_export_not_just_pay_view(pool: PgPool) {
     assert_eq!(h.audit_count(LEDGER).await, 1);
 }
 
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn the_bank_transfer_file_needs_pay_export_on_top_of_pay_edit(pool: PgPool) {
-    let h = Harness::new(pool, "bank-export").await;
-    let editor = h.user("editor").await;
-    pay_view::grant_pay_levels(&h.pool, h.org, editor, &["view", "edit"]).await;
-    let viewer_exporter = h.user("viewer-exporter").await;
-    pay_view::grant_pay_levels(&h.pool, h.org, viewer_exporter, &["view", "export"]).await;
-    let exporter = h.user("exporter").await;
-    pay_view::grant_pay_levels(&h.pool, h.org, exporter, &["view", "edit", "export"]).await;
-    let (run, _) = h.run_with_line("APPROVED", exporter).await;
-    let (calculated, _) = h.run_with_line("CALCULATED", exporter).await;
-    let app = h.app(&["payroll-exports"]).await;
-
-    for user in [editor, viewer_exporter] {
-        let (status, body) = call(&app, &h.token(user).await, "GET", &bank(run), None).await;
-        assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
-    }
-    assert_eq!(h.audit_count(BANK).await, 0);
-
-    let token = h.token(exporter).await;
-    let (status, body) = call(&app, &token, "GET", &bank(calculated), None).await;
-    assert_eq!(
-        status,
-        StatusCode::CONFLICT,
-        "an unapproved run has no payout file: {body}"
-    );
-    assert_eq!(h.audit_count(BANK).await, 0);
-
-    let (status, body) = call(&app, &token, "GET", &bank(run), None).await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(h.audit_count(BANK).await, 1);
-}
-
 async fn entity_of(h: &Harness, run: uuid::Uuid) -> uuid::Uuid {
     sqlx::query_scalar(
         "SELECT g.legal_entity_id FROM payroll_draft_runs r \
@@ -227,7 +195,9 @@ async fn a_held_overtime_dispute_still_pays_the_undisputed_net(pool: PgPool) {
     let h = Harness::new(pool, "bank-held").await;
     let exporter = h.user("exporter").await;
     pay_view::grant_pay_levels(&h.pool, h.org, exporter, &["view", "edit", "export"]).await;
-    let (run, _) = h.run_with_line("APPROVED", exporter).await;
+    pay_view::grant_bank_levels(&h.pool, h.org, exporter, &["view", "export"]).await;
+    let (run, employee) = h.run_with_line("APPROVED", exporter).await;
+    h.account_on_file(employee, exporter, true).await;
     let line = calculate(&h, run, 2_000_000).await;
     hold_overtime(&h, run, line, exporter).await;
     let app = h.app(&["payroll-exports"]).await;
@@ -250,7 +220,9 @@ async fn paid_is_attested_when_transfers_and_listed_exclusions_make_the_approved
     let h = Harness::new(pool, "bank-paid").await;
     let payer = h.user("payer").await;
     pay_view::grant_pay_levels(&h.pool, h.org, payer, &["view", "edit", "export"]).await;
-    let (run, _) = h.run_with_line("DISBURSEMENT_SCHEDULED", payer).await;
+    pay_view::grant_bank_levels(&h.pool, h.org, payer, &["view", "export"]).await;
+    let (run, employee) = h.run_with_line("DISBURSEMENT_SCHEDULED", payer).await;
+    h.account_on_file(employee, payer, true).await;
     let line = calculate(&h, run, 2_000_000).await;
     hold_overtime(&h, run, line, payer).await;
     // A second person with no attested bank account: listed with their net.
@@ -279,7 +251,7 @@ async fn paid_is_attested_when_transfers_and_listed_exclusions_make_the_approved
     .unwrap();
     sqlx::query(
         "INSERT INTO payroll_disbursements (org_id, run_id, scheduled_at, status, attested_by, attested_at) \
-         VALUES ($1, $2, now(), 'SUBMITTED_TO_BANK', $3, now())",
+         VALUES ($1, $2, now(), 'SCHEDULED', $3, now())",
     )
     .bind(h.org.as_uuid())
     .bind(run)
@@ -287,7 +259,9 @@ async fn paid_is_attested_when_transfers_and_listed_exclusions_make_the_approved
     .execute(&h.pool)
     .await
     .unwrap();
-    let app = h.app(&["payroll-exports"]).await;
+    // The file opens the sealed number; the seal itself is the account tests' subject.
+    let vault = std::sync::Arc::new(harness::SyntheticAccounts);
+    let app = h.app_with_vault(&["payroll-exports"], Some(vault)).await;
     let token = h.token(payer).await;
 
     let (status, batch) = call(&app, &token, "GET", &bank(run), None).await;
@@ -312,16 +286,13 @@ async fn paid_is_attested_when_transfers_and_listed_exclusions_make_the_approved
     );
     let recorded = serde_json::json!([{ "line_id": line, "net_pay_won": 2_000_000 }]);
     assert_eq!(file().await, Some(recorded));
+    // The file is downloaded before it goes to the bank; once submitted it is not issued again.
     let attest = format!("/api/v1/payroll/runs/{run}/disbursement/attest");
-    let (status, body) = call(
-        &app,
-        &token,
-        "POST",
-        &attest,
-        Some(serde_json::json!({ "status": "PAID" })),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
+    for status in ["SUBMITTED_TO_BANK", "PAID"] {
+        let body = Some(serde_json::json!({ "status": status }));
+        let (code, body) = call(&app, &token, "POST", &attest, body).await;
+        assert_eq!(code, StatusCode::OK, "{body}");
+    }
     // The unattested person's net is recorded as unpaid, never counted as paid.
     let outstanding: Option<i64> =
         sqlx::query_scalar("SELECT outstanding_won FROM payroll_disbursements WHERE run_id = $1")

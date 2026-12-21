@@ -4,8 +4,8 @@
 //! Excludes open-exception, blocked, uncalculated, zero-net and
 //! missing-bank-attestation lines, each listed with its reason and net. A HELD
 //! exception moves only its disputed amount to a later run, and the stored net
-//! already leaves that amount out, so the rest of the line is paid. Never
-//! fabricates or stores raw bank account numbers.
+//! already leaves that amount out, so the rest of the line is paid. Holds no
+//! account number: the transfer file opens the sealed accounts at generation.
 
 use serde::Serialize;
 use sqlx::{Postgres, Row, Transaction};
@@ -22,6 +22,11 @@ pub struct BankTransferItem {
     pub employee_name: String,
     pub department: Option<String>,
     pub bank_account_registered: bool,
+    /// The account's bank and last four digits, filled from the account store at export.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bank_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub account_last4: Option<String>,
     pub net_pay_won: i64,
     pub payment_memo: String,
 }
@@ -121,13 +126,38 @@ pub async fn record_bank_transfer_file_in_tx(
     Ok(())
 }
 
+/// Whether the tenant pays an HR-entered account only once it is confirmed
+/// (`payroll.bank_transfer.require_confirmation`).
+async fn confirmation_required_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
+) -> Result<bool, LifecycleError> {
+    use console_platform_db::settings_read::{SettingKey, SettingValue, resolve_in_tx};
+    let now: time::OffsetDateTime = sqlx::query_scalar("SELECT now()")
+        .fetch_one(tx.as_mut())
+        .await?;
+    let key = SettingKey::PayrollBankTransferRequireConfirmation;
+    let org = console_kernel_core::OrgId::from_uuid(org);
+    let resolved = resolve_in_tx(tx.as_mut(), org, &[key], None, now)
+        .await
+        .map_err(|err| {
+            LifecycleError::InvalidState(format!("bank transfer policy is unavailable: {err}"))
+        })?;
+    match resolved.get(&key) {
+        Some(Ok(v)) => Ok(matches!(v.value, SettingValue::Bool(true))),
+        _ => Err(LifecycleError::InvalidState(
+            "bank transfer policy did not resolve".to_owned(),
+        )),
+    }
+}
+
 pub async fn load_bank_transfer_batch_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
 ) -> Result<BankTransferBatch, LifecycleError> {
     let run = sqlx::query(
         r#"
-        SELECT id, to_char(attribution_month, 'YYYY-MM') AS attribution_month,
+        SELECT id, org_id, to_char(attribution_month, 'YYYY-MM') AS attribution_month,
                pay_date, period_end, status
         FROM payroll_draft_runs
         WHERE id = $1
@@ -150,13 +180,16 @@ pub async fn load_bank_transfer_batch_in_tx(
     let month_tag = attribution_month
         .clone()
         .unwrap_or_else(|| format!("{}-{:02}", period_end.year(), u8::from(period_end.month())));
+    let confirmation_required = confirmation_required_in_tx(tx, run.try_get("org_id")?).await?;
 
     let rows = sqlx::query(
         r#"
         SELECT l.id AS line_id, l.employee_id, e.employee_number,
                l.employee_display_name AS employee_name,
                COALESCE(NULLIF(ou.attributes->>'name', ''), NULLIF(e.org_unit, '')) AS department,
-               l.bank_account_registered,
+               -- The sealed store decides, as it stands now: an account entered after the roster
+               -- was taken counts, and the roster's boolean does not.
+               b.bank_name, b.account_last4, b.confirmed_at IS NOT NULL AS account_confirmed,
                l.calculation_status,
                c.net_won,
                EXISTS (
@@ -174,6 +207,7 @@ pub async fn load_bank_transfer_batch_in_tx(
             ORDER BY r.version DESC
             LIMIT 1
         ) ou ON e.org_unit_id IS NOT NULL
+        LEFT JOIN employee_bank_accounts b ON b.org_id = l.org_id AND b.employee_id = l.employee_id
         LEFT JOIN payroll_current_line_calculations c
           ON (c.org_id, c.run_id, c.line_id) = (l.org_id, l.run_id, l.id)
         WHERE l.run_id = $1 AND l.calculation_status <> 'VOID'
@@ -193,7 +227,8 @@ pub async fn load_bank_transfer_batch_in_tx(
         let employee_id: Option<Uuid> = row.try_get("employee_id")?;
         let employee_name: String = row.try_get("employee_name")?;
         let calc_status: String = row.try_get("calculation_status")?;
-        let bank_registered: bool = row.try_get("bank_account_registered")?;
+        let bank_name: Option<String> = row.try_get("bank_name")?;
+        let account_confirmed: bool = row.try_get("account_confirmed")?;
         let has_open_exception: bool = row.try_get("has_open_exception")?;
         let net_won: Option<i64> = row.try_get("net_won")?;
         let exclude = |reason| BankTransferExclusion {
@@ -212,8 +247,12 @@ pub async fn load_bank_transfer_batch_in_tx(
             excluded.push(exclude("BLOCKED_OR_UNCALCULATED"));
             continue;
         }
-        if !bank_registered {
-            excluded.push(exclude("MISSING_BANK_ACCOUNT_ATTESTATION"));
+        if bank_name.is_none() {
+            excluded.push(exclude("MISSING_BANK_ACCOUNT"));
+            continue;
+        }
+        if confirmation_required && !account_confirmed {
+            excluded.push(exclude("UNCONFIRMED_BANK_ACCOUNT"));
             continue;
         }
         let net_pay_won = net_won.unwrap_or(0);
@@ -230,6 +269,8 @@ pub async fn load_bank_transfer_batch_in_tx(
             employee_name,
             department: row.try_get("department")?,
             bank_account_registered: true,
+            bank_name,
+            account_last4: row.try_get("account_last4")?,
             net_pay_won,
             payment_memo: format!("PAYROLL-{month_tag}"),
         });
@@ -276,6 +317,8 @@ mod tests {
                     employee_name: "Kim".into(),
                     department: None,
                     bank_account_registered: true,
+                    bank_name: None,
+                    account_last4: None,
                     net_pay_won,
                     payment_memo: "PAYROLL".into(),
                 })
@@ -286,7 +329,7 @@ mod tests {
                     line_id: id,
                     employee_id: None,
                     employee_name: "Lee".into(),
-                    reason: "MISSING_BANK_ACCOUNT_ATTESTATION",
+                    reason: "MISSING_BANK_ACCOUNT",
                     net_pay_won,
                 })
                 .collect(),

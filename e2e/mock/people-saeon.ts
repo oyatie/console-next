@@ -341,6 +341,11 @@ export async function setupConsoleSaeonPeople(page: Page, options: SetupSaeonPeo
       ? { status: 200, json: saeonRrnStatus(employeeIdFromPath(req.url(), 1)) }
       : { status: 403, json: failure("forbidden") },
   );
+  await mockRoute(page, "get", "/api/v1/employees/{id}/bank-account", req =>
+    canManage
+      ? { status: 200, json: { employee_id: employeeIdFromPath(req.url(), 1), account: null, can_edit: true } }
+      : { status: 403, json: failure("out_of_scope") },
+  );
   await mockRoute(page, "put", "/api/v1/employees/{id}/rrn", req => {
     if (!canManage || passkeyStepUpMode === "refused") return { status: 403, json: failure("forbidden") };
     if (passkeyStepUpMode === "step_up_required") return { status: 401, json: failure("step_up_required") };

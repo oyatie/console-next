@@ -181,10 +181,10 @@ WITH scope AS (
         e.name AS employee_display_name,
         e.leave_used,
         e.leave_remaining,
-        COALESCE(epf.bank_account_registered, FALSE) AS bank_account_registered
+        -- The sealed salary account decides; the personal-facts boolean only mirrors it.
+        EXISTS (SELECT 1 FROM employee_bank_accounts b
+                 WHERE b.org_id = e.org_id AND b.employee_id = e.id) AS bank_account_registered
     FROM person_employees_current e
-    LEFT JOIN employee_personal_facts epf
-      ON epf.org_id = e.org_id AND epf.employee_id = e.id
     WHERE e.org_id = $1
 ), employee_metrics AS (
     SELECT

@@ -55,8 +55,7 @@ async fn download(f: &Fixture, run: Uuid) {
     .unwrap();
 }
 
-/// Final pay submitted to the bank, whose file then loses the person's bank account
-/// attestation.
+/// Final pay submitted to the bank, whose file then loses the person's salary account.
 async fn submitted_then_changed(pool: &PgPool, slug: &str) -> (Fixture, Uuid) {
     let (f, run) = scheduled(pool, slug).await;
     attest(&f, run, "SUBMITTED_TO_BANK").await.unwrap();
@@ -64,14 +63,27 @@ async fn submitted_then_changed(pool: &PgPool, slug: &str) -> (Fixture, Uuid) {
     (f, run)
 }
 
-async fn account(pool: &PgPool, run: Uuid, registered: bool) {
-    // rls-arming: ok owner changes the bank attestation behind the submitted file.
-    sqlx::query("UPDATE payroll_draft_lines SET bank_account_registered = $2 WHERE run_id = $1")
-        .bind(run)
-        .bind(registered)
-        .execute(pool)
-        .await
-        .unwrap();
+/// Put the run's people's salary accounts on file, confirmed, or take them off: the sealed
+/// store is what the transfer file reads.
+async fn account(pool: &PgPool, run: Uuid, on_file: bool) {
+    // rls-arming: ok owner changes the salary accounts behind the submitted file.
+    let sql = if on_file {
+        "INSERT INTO employee_bank_accounts (org_id, employee_id, bank_code, bank_name, account_last4, \
+           holder_name, ciphertext, nonce, dek_wrapped, dek_nonce, key_version, alg_id, kek_id, msg_id, \
+           commitment_tag, source, recorded_by, confirmed_by, confirmed_at) \
+         SELECT l.org_id, l.employee_id, '088', 'Synthetic Bank', '6789', 'Kim Synthetic', \
+                decode(repeat('ab', 32), 'hex'), decode(repeat('01', 12), 'hex'), \
+                decode(repeat('02', 40), 'hex'), ''::bytea, 3, 'aws-esdk-v2-aes256-gcm-hkdf-sha256-kwp', \
+                'test-kek', decode(repeat('03', 32), 'hex'), decode(repeat('04', 32), 'hex'), 'HR', \
+                u.id, u.id, now() \
+           FROM payroll_draft_lines l \
+           CROSS JOIN LATERAL (SELECT id FROM users WHERE org_id = l.org_id ORDER BY id LIMIT 1) u \
+          WHERE l.run_id = $1 AND l.employee_id IS NOT NULL ON CONFLICT DO NOTHING"
+    } else {
+        "DELETE FROM employee_bank_accounts b USING payroll_draft_lines l \
+          WHERE l.run_id = $1 AND b.org_id = l.org_id AND b.employee_id = l.employee_id"
+    };
+    sqlx::query(sql).bind(run).execute(pool).await.unwrap();
 }
 
 async fn recorded(pool: &PgPool, run: Uuid) -> (Option<serde_json::Value>, Option<i64>) {
@@ -105,7 +117,7 @@ async fn paid_attests_the_transfer_file_downloaded_for_the_bank(pool: PgPool) {
     .unwrap();
     assert_eq!(
         (unpaid.outstanding_won, unpaid.unpaid[0].reason),
-        (4900, "MISSING_BANK_ACCOUNT_ATTESTATION")
+        (4900, "MISSING_BANK_ACCOUNT")
     );
     attest(&f, run, "SUBMITTED_TO_BANK").await.unwrap();
     let PgPayrollError::Domain(refused) = attest(&f, run, "PAID").await.unwrap_err() else {
@@ -154,6 +166,15 @@ async fn a_refused_file_is_rescheduled_and_resubmitted_and_its_unpaid_payslip_he
     .await
     .unwrap();
     assert_eq!(held.len(), 1, "{held:?}");
+    // The file paid nobody, so the leaver's final pay is still owed: PAID observes nothing.
+    let x6: String = sqlx::query_scalar(
+        "SELECT status FROM lifecycle_case_items WHERE case_id = $1 AND item_key = 'X6'",
+    )
+    .bind(f.case)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(x6, "OPEN");
 }
 
 /// A scoped approver decides a run only while every line of it is within their reach: once

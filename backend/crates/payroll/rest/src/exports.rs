@@ -9,10 +9,7 @@ use axum::http::header::{CACHE_CONTROL, CONTENT_DISPOSITION, CONTENT_TYPE};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
-use console_payroll_adapter_postgres::exports::{
-    load_bank_transfer_batch_in_tx, load_wage_ledger_in_tx, record_bank_transfer_file_in_tx,
-    sha256_hex,
-};
+use console_payroll_adapter_postgres::exports::{load_wage_ledger_in_tx, sha256_hex};
 use console_platform_authz::Feature;
 use console_platform_db::with_audits;
 use serde::Deserialize;
@@ -20,7 +17,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::access::{require_pay_export_in_tx, require_run_in_tx};
-use crate::exports_format::{bank_transfer_csv, wage_ledger_csv, wage_ledger_xlsx};
+use crate::exports_format::{wage_ledger_csv, wage_ledger_xlsx};
 use crate::lifecycle::audit_event;
 use crate::{PayrollRestState, RestError, principal_from_headers};
 
@@ -30,15 +27,17 @@ pub const PAYROLL_RUN_BANK_TRANSFER_EXPORT_PATH_TEMPLATE: &str =
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct ExportQuery {
-    format: Option<String>,
-    export_purpose: Option<String>,
+pub(crate) struct ExportQuery {
+    pub(crate) format: Option<String>,
+    pub(crate) export_purpose: Option<String>,
+    /// A bank file downloaded again after submission, for reference only.
+    pub(crate) duplicate: Option<bool>,
 }
 
-struct ExportPayload {
-    bytes: Vec<u8>,
-    content_type: &'static str,
-    filename: Option<String>,
+pub(crate) struct ExportPayload {
+    pub(crate) bytes: Vec<u8>,
+    pub(crate) content_type: &'static str,
+    pub(crate) filename: Option<String>,
 }
 
 pub(crate) fn router() -> Router<PayrollRestState> {
@@ -46,11 +45,11 @@ pub(crate) fn router() -> Router<PayrollRestState> {
         .route(PAYROLL_RUN_WAGE_LEDGER_PATH_TEMPLATE, get(wage_ledger))
         .route(
             PAYROLL_RUN_BANK_TRANSFER_EXPORT_PATH_TEMPLATE,
-            get(bank_transfer_export),
+            get(crate::exports_bank::bank_transfer_export),
         )
 }
 
-fn require_exports_toggle(state: &PayrollRestState) -> Result<(), RestError> {
+pub(crate) fn require_exports_toggle(state: &PayrollRestState) -> Result<(), RestError> {
     if !state.is_released("payroll-exports") {
         return Err(RestError::new(
             StatusCode::FORBIDDEN,
@@ -62,7 +61,7 @@ fn require_exports_toggle(state: &PayrollRestState) -> Result<(), RestError> {
 }
 
 /// Requires an explicit non-empty purpose on every export format (no default).
-fn parse_purpose(raw: Option<String>) -> Result<String, RestError> {
+pub(crate) fn parse_purpose(raw: Option<String>) -> Result<String, RestError> {
     let trimmed = raw.unwrap_or_default().trim().to_owned();
     if trimmed.is_empty() {
         return Err(RestError::new(
@@ -81,7 +80,7 @@ fn parse_purpose(raw: Option<String>) -> Result<String, RestError> {
     Ok(trimmed)
 }
 
-fn build_response(payload: ExportPayload) -> Response {
+pub(crate) fn build_response(payload: ExportPayload) -> Response {
     let mut headers = HeaderMap::new();
     headers.insert(CONTENT_TYPE, HeaderValue::from_static(payload.content_type));
     headers.insert(CACHE_CONTROL, HeaderValue::from_static("private, no-store"));
@@ -173,104 +172,6 @@ async fn wage_ledger(
                     "export_purpose": purpose,
                     "row_count": report.employee_count,
                     "employee_count": report.employee_count,
-                    "subject_employee_ids": subject_employee_ids,
-                    "subject_line_ids": subject_line_ids,
-                    "payload_sha256": payload_sha256,
-                })),
-            )?;
-            Ok((payload, vec![event]))
-        })
-    })
-    .await?;
-
-    Ok(build_response(payload))
-}
-
-async fn bank_transfer_export(
-    State(state): State<PayrollRestState>,
-    headers: HeaderMap,
-    Path(run_id): Path<Uuid>,
-    Query(query): Query<ExportQuery>,
-) -> Result<Response, RestError> {
-    require_exports_toggle(&state)?;
-    let principal = principal_from_headers(&state, &headers).await?;
-    let format = query
-        .format
-        .as_deref()
-        .unwrap_or("json")
-        .trim()
-        .to_ascii_lowercase();
-    if !matches!(format.as_str(), "json" | "csv") {
-        return Err(RestError::new(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "validation",
-            "format must be json or csv",
-        ));
-    }
-    let purpose = parse_purpose(query.export_purpose)?;
-    let (org, actor) = (principal.org_id, principal.user_id);
-    let pool = state.store.pool().clone();
-    let payload = with_audits::<_, ExportPayload, RestError>(&pool, org, move |tx| {
-        Box::pin(async move {
-            require_run_in_tx(tx, org, actor, Feature::PayrollRunManage, run_id).await?;
-            require_pay_export_in_tx(tx, org, actor).await?;
-            let batch = load_bank_transfer_batch_in_tx(tx, run_id)
-                .await
-                .map_err(RestError::from_lifecycle)?;
-            let payload = if format == "csv" {
-                // The CSV is the file that goes to the bank: its submission attests this file.
-                record_bank_transfer_file_in_tx(tx, &batch)
-                    .await
-                    .map_err(RestError::from_lifecycle)?;
-                ExportPayload {
-                    bytes: bank_transfer_csv(&batch),
-                    content_type: "text/csv; charset=utf-8",
-                    filename: Some(format!(
-                        "{}.csv",
-                        batch.batch_reference.to_ascii_lowercase()
-                    )),
-                }
-            } else {
-                ExportPayload {
-                    bytes: serde_json::to_vec(&batch).map_err(|err| {
-                        RestError::new(
-                            StatusCode::INTERNAL_SERVER_ERROR,
-                            "internal",
-                            format!("failed to serialize bank transfer batch: {err}"),
-                        )
-                    })?,
-                    content_type: "application/json",
-                    filename: None,
-                }
-            };
-            // The JSON batch also names the excluded people; the CSV holds transfers only.
-            let excluded = (format != "csv").then_some(&batch.excluded);
-            let subject_employee_ids: Vec<Uuid> = batch
-                .items
-                .iter()
-                .filter_map(|i| i.employee_id)
-                .chain(excluded.into_iter().flatten().filter_map(|e| e.employee_id))
-                .collect();
-            let subject_line_ids: Vec<Uuid> = batch
-                .items
-                .iter()
-                .map(|i| i.line_id)
-                .chain(excluded.into_iter().flatten().map(|e| e.line_id))
-                .collect();
-            let payload_sha256 = sha256_hex(&payload.bytes);
-            let event = audit_event(
-                actor,
-                org,
-                "payroll_run.bank_transfer.export",
-                "payroll_draft_run",
-                run_id,
-                Some(json!({
-                    "format": format,
-                    "export_purpose": purpose,
-                    "row_count": batch.transfer_count,
-                    "transfer_count": batch.transfer_count,
-                    "excluded_count": batch.excluded_count,
-                    "total_transfer_won": batch.total_transfer_won,
                     "subject_employee_ids": subject_employee_ids,
                     "subject_line_ids": subject_line_ids,
                     "payload_sha256": payload_sha256,

@@ -28,6 +28,8 @@ export const koNotificationCenter = {
   "notificationCenter.muteSource": "이 항목 알림 끄기",
   "notificationCenter.everything": "모든 알림",
   "notificationCenter.object": "{kind} · {id}",
+  "notificationCenter.template.employee.bank_account.changed_by_hr.v1": "인사 담당자가 급여 계좌를 변경했습니다. 예상하지 못한 변경이면 내 정보에서 신고하거나 정정하십시오.",
+  "notificationCenter.template.employee.bank_account.changed_by_self.v1": "본인 계정에서 급여 계좌가 변경되었습니다. 본인이 한 변경이 아니면 내 정보에서 신고하십시오.",
   "notificationCenter.bellLabel": "알림",
   "notificationCenter.template.payroll_run.sole_holder.recorded.v1": "단독 결재 권한자가 본인 확인 후 급여 실행을 단독 예외로 승인했습니다. 사후 검토가 필요합니다.",
   "notificationCenter.template.payroll_run.sole_holder.self_receipt.v1": "본인 사본: 급여 실행을 단독 예외로 승인했습니다. 아직 이 알림을 볼 다른 사람이 없으며, 두 번째 결재자가 생기면 사후 검토됩니다.",

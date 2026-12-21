@@ -75,6 +75,14 @@ export const voidedQuery = get("/api/v1/employees/voided");
 export const errorCode = (e: unknown) => (e instanceof ApiError ? e.code : undefined);
 /** The resident registration number as stored: masked, or that none is (decision #25; each read is logged). */
 export const rrnStatusQuery = (id: string) => get("/api/v1/employees/{id}/rrn", { params: { path: { id } } });
+/** The salary account, masked: the bank and last four digits; refused outside the reader's Bank grant. */
+export const bankAccountQuery = (id: string) => get("/api/v1/employees/{id}/bank-account", { params: { path: { id } } });
+export type BankAccountInput = components["schemas"]["EmployeeBankAccountInput"];
+/** Enters or replaces the account with a passkey bound to it; the server seals the number and answers with the mask only. */
+export const recordBankAccount = async (id: string, body: Omit<BankAccountInput, "step_up">) => {
+  const step_up = await assertBoundPasskeyHash("PII_RECORD", id, await sha256Hex(`BANK_ACCOUNT:${id}`));
+  return unwrap(api.PUT("/api/v1/employees/{id}/bank-account", { params: { path: { id } }, body: { ...body, step_up } }));
+};
 export type RecordableIdType = "RRN" | "ARC" | "DOMESTIC_RESIDENCE";
 /** Bind only the employee id: a number-derived hash would expose a brute-forceable secret. */
 export const recordRrn = async (id: string, rrn: string, idType?: RecordableIdType, correction?: { reason_code?: string }) => {

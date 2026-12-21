@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! Self-service profile read, immediate update (`phone`, `emergency_contacts`),
+//! Self-service profile read, immediate update (`phone`, `emergency_contacts`, the salary account),
 //! passkey-step-up reveal, and approval-gated change-request filing (`address`,
 //! boolean `bank_account_registered`) gated by Cedar `employee_self_read`.
 
@@ -55,6 +55,7 @@ pub struct MeProfileResponse {
     pub emergency_contacts: Vec<SelfEmergencyContactSummary>,
     pub address_masked: Option<String>,
     pub bank_account_registered: bool,
+    pub bank_account: Option<crate::bank_account::SelfBankAccount>,
     pub open_change_requests: Vec<SelfChangeRequestSummary>,
 }
 
@@ -65,6 +66,8 @@ pub struct UpdateMeProfileRequest {
     pub phone: Option<Option<String>>,
     #[serde(default)]
     pub emergency_contacts: Option<Vec<EmergencyContactInput>>,
+    #[serde(default)]
+    pub bank_account: Option<crate::bank_account::SelfBankAccountChange>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -128,14 +131,14 @@ pub(super) async fn load_profile_in_tx(
                     THEN NULLIF(btrim(console_employee_facts(e.org_id, e.id)->>'phone'), '')
                     ELSE COALESCE(NULLIF(btrim(p.phone_e164), ''), NULLIF(btrim(u.phone), ''))
                END AS raw_phone,
-               COALESCE(epf.bank_account_registered, FALSE) AS bank_account_registered,
+               EXISTS (SELECT 1 FROM employee_bank_accounts b
+                        WHERE b.org_id = e.org_id AND b.employee_id = e.id) AS bank_account_registered,
                a.si_nm,
                a.sgg_nm,
                a.emd_nm
         FROM person_employees_current e
         LEFT JOIN users u ON u.org_id = e.org_id AND u.id = $3
         LEFT JOIN employee_employment_profiles p ON p.org_id = e.org_id AND p.employee_id = e.id
-        LEFT JOIN employee_personal_facts epf ON epf.org_id = e.org_id AND epf.employee_id = e.id
         LEFT JOIN employee_register_facts erf ON erf.org_id = e.org_id AND erf.employee_id = e.id
         LEFT JOIN employee_addresses a ON a.org_id = erf.org_id AND a.id = erf.address_id
         LEFT JOIN LATERAL (
@@ -257,6 +260,7 @@ pub(super) async fn load_profile_in_tx(
         emergency_contacts,
         address_masked,
         bank_account_registered: row.try_get("bank_account_registered")?,
+        bank_account: crate::bank_account::load_own(tx, org_id, employee_id).await?,
         open_change_requests,
     })
 }

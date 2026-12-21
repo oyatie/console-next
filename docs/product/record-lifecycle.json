@@ -2436,7 +2436,9 @@
    "tables": [
     "employees",
     "employee_register_facts",
-    "employee_personal_facts"
+    "employee_personal_facts",
+    "employee_bank_accounts",
+    "employee_bank_account_history"
    ],
    "effective_dated": false,
    "ops": {

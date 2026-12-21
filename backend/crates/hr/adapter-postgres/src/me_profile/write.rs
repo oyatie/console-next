@@ -13,7 +13,7 @@ use super::{
     load_profile_in_tx, self_audit,
 };
 use crate::certificates::self_service::require_self_employee;
-use crate::corrections::{lock_employee, normalize_value};
+use crate::corrections::lock_employee;
 use crate::directory::normalize::normalize_phone_e164;
 use crate::requests::ChangeRequestResponse;
 use crate::requests::create::{NewChangeRequest, insert_change_request_in_tx};
@@ -25,7 +25,10 @@ impl HrService {
         &self,
         principal: Principal,
         body: UpdateMeProfileRequest,
+        // A salary account change is verified against it.
+        passkeys: Option<&console_platform_auth::PasskeyService>,
     ) -> Result<MeProfileResponse, HrError> {
+        let passkeys = passkeys.cloned();
         if principal.support.is_some() {
             return Err(refused(
                 StatusCode::FORBIDDEN,
@@ -33,11 +36,13 @@ impl HrService {
                 "support sessions cannot modify self-service profile fields",
             ));
         }
-        if body.phone.is_none() && body.emergency_contacts.is_none() {
+        if body.phone.is_none() && body.emergency_contacts.is_none() && body.bank_account.is_none()
+        {
             return Err(HrError::validation(
-                "provide at least one of phone or emergency_contacts to update",
+                "provide at least one of phone, emergency_contacts or bank_account to update",
             ));
         }
+        let (bank_change, vault) = (body.bank_account, self.rrn_vault.clone());
         let next_phone: Option<Option<String>> = match body.phone {
             None => None,
             Some(None) => Some(None),
@@ -149,6 +154,12 @@ impl HrService {
                     .await?;
                     updated_fields.push("emergency_contacts");
                 }
+                let mut events = Vec::new();
+                if let Some(change) = bank_change {
+                    let own = (&principal, employee_id, passkeys.as_ref());
+                    events.push(crate::bank_account::apply_own(tx, vault.as_ref(), own, change).await?);
+                    updated_fields.push("bank_account");
+                }
 
                 let profile = load_profile_in_tx(tx, org_uuid, user_uuid, employee_id).await?;
                 let event = self_audit(
@@ -160,7 +171,8 @@ impl HrService {
                         "fields": updated_fields,
                     }),
                 )?;
-                Ok((profile, vec![event]))
+                events.push(event);
+                Ok((profile, events))
             })
         })
         .await
@@ -196,17 +208,15 @@ impl HrService {
                 serde_json::from_str::<Value>(&normalized)
                     .map_err(|_| HrError::validation("address must be a valid address object"))?
             }
+            // The sealed salary account is the one record of an account on file: the employee
+            // enters or confirms it through the profile write, and the flag follows it.
             SelfChangeRequestField::BankAccountRegistered => {
-                if body.address.is_some() {
-                    return Err(HrError::validation(
-                        "address must not be sent for a bank_account_registered request",
-                    ));
-                }
-                let flag = body.bank_account_registered.ok_or_else(|| {
-                    HrError::validation("bank_account_registered boolean is required")
-                })?;
-                normalize_value("bank_account_registered", &json!(flag))?;
-                json!(flag)
+                return Err(HrError::from_kernel(
+                    console_kernel_core::KernelError::validation(
+                        "enter or confirm the salary account itself; the flag follows it",
+                    )
+                    .with_code("bank_account_registered_retired"),
+                ));
             }
         };
         let note = body

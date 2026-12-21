@@ -13,6 +13,7 @@ import type { Card } from "./use-card";
 import type { Quick } from "./use-quick";
 import s from "./card.module.css";
 import { RrnField } from "./rrn-field";
+import { BankAccountField } from "./bank-account-field";
 import { EmergencyContacts } from "./emergency-contacts";
 import { PhotoRow } from "./photo-row";
 import { Muted } from "../../../ui/muted/muted";
@@ -71,6 +72,7 @@ export function SecPersonal({ c, quick, onFix }: { c: Card; quick: Quick; onFix:
       <RrnField employeeId={e.id} employeeStatus={e.status} idType={f?.id_type} who={who} q={rrnRead} readable={c.readable} editable={c.editable}>
         {c.readable && <Link className={s.link} to="/people/$id/identifiers" params={{ id: e.id }}>{t("empCard.rrn.open")}</Link>}
       </RrnField>
+      <BankAccountField employeeId={e.id} who={who} />
       <FieldRow id="f-address" no="4" label={t("empCard.f.address")} mark={c.editable && <FieldMark kind="rc" field={t("empCard.f.address")} onPress={() => onFix("address")} />}>
         {r?.address ? <FieldValue employeeId={e.id} allowed={c.readable} fieldCode="ADDRESS" masked={r.address} field={t("empCard.f.address")} who={who} /> : <span className={s.warn}>{t("empCard.missing")}</span>}
       </FieldRow>

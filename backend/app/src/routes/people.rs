@@ -164,6 +164,9 @@ pub(super) fn mount_payroll(router: Router, deps: &TenantDeps<'_>) -> Router {
             deps.state.jwt_verifier.clone(),
         )
         .with_passkey_step_up(deps.state.policy_step_up.clone())
-        .with_release_toggles(deps.state.config.release_toggles.clone()),
+        .with_release_toggles(deps.state.config.release_toggles.clone())
+        .with_account_vault(crate::rrn_vault_tenant::from_env_logged_for_pool(
+            deps.pool.clone(),
+        )),
     ))
 }

@@ -49,11 +49,11 @@ const sampleDetail: PayrollRunDetail = {
   can_record_retro: true,
 };
 
-const grant = (level: "view" | "edit" | "export") => ({
-  grant_id: `grant-${level}`, role_name_ko: "synthetic", domain: "pay", level, enforcement: "ENFORCED", scope: { kind: "TENANT" },
+const grant = (level: "view" | "edit" | "export", domain = "pay") => ({
+  grant_id: `grant-${domain}-${level}`, role_name_ko: "synthetic", domain, level, enforcement: "ENFORCED", scope: { kind: "TENANT" },
 });
-const renderExports = (levels: ("view" | "edit" | "export")[] | null) => {
-  if (levels) reads.set("/api/v1/access/me", { is_ops: false, entries: levels.map(grant) });
+const renderExports = (levels: ("view" | "edit" | "export")[] | null, bankExport = false) => {
+  if (levels) reads.set("/api/v1/access/me", { is_ops: false, entries: [...levels.map((l) => grant(l)), ...(bankExport ? [grant("export", "bank")] : [])] });
   const approved = { ...sampleDetail, run: { ...sampleDetail.run, status: "APPROVED" as const } };
   const html = wrap(<RunExportsSheet detail={approved} entityLabel="Entity A" visibleLines={[]} onClose={() => {}} />);
   reads.clear();
@@ -182,9 +182,21 @@ test("statutory and bank downloads name the export grant the account lacks", () 
   expect(exportOnly).not.toContain(ledgerNeed);
   expect(exportOnly).toContain(bankNeed);
 
-  const full = renderExports(["view", "edit", "export"]);
+  // The masked preview needs the pay grants; the payout file carries account numbers and needs the bank export too.
+  const bankPath = operationAccess["GET /api/v1/payroll/runs/{id}/bank-transfer-export"];
+  const bankFileNeed = t("payroll.exports.needAccess", {
+    requirement: requirementText({ allOf: [...bankPath.allOf, { domain: "bank", level: "export", tenant: true, scopes: ["TENANT"] }] }),
+  }).replaceAll("&", "&amp;");
+  const payOnly = renderExports(["view", "edit", "export"]);
+  expect(payOnly).not.toContain(ledgerNeed);
+  expect(payOnly).not.toContain(bankNeed);
+  expect(payOnly).toContain(bankFileNeed);
+  expect(bankFileNeed).toContain(t("accessCodes.domain.bank"));
+
+  const full = renderExports(["view", "edit", "export"], true);
   expect(full).not.toContain(ledgerNeed);
   expect(full).not.toContain(bankNeed);
+  expect(full).not.toContain(bankFileNeed);
   // Access still loading leaves the server downloads open; only the browser-built register file waits, and it says
   // it is checking rather than flashing a refusal at an account that may hold the grant.
   const unknown = renderExports(null);
@@ -202,7 +214,7 @@ test("the register file built in the browser waits for the export grant on both 
   const footBlocked = (html: string) => html.includes(need) && !html.includes(`>${label}</button>`);
   const offered = (html: string) => new RegExp(`<button(?![^>]*aria-disabled)[^>]*>${label}</button>`).test(html);
   const sheets = (levels: ("view" | "export")[] | null) => {
-    if (levels) reads.set("/api/v1/access/me", { is_ops: false, entries: levels.map(grant) });
+    if (levels) reads.set("/api/v1/access/me", { is_ops: false, entries: levels.map((l) => grant(l)) });
     const approved = { ...sampleDetail, run: { ...sampleDetail.run, status: "APPROVED" as const } };
     const html = [
       wrap(<RunExportsSheet detail={approved} entityLabel="Entity A" visibleLines={[]} onClose={() => {}} />),
