@@ -5,7 +5,7 @@ use super::org_change_home::{approved, home, org_lines, org_rows, set};
 use super::*;
 
 /// An approved change by ops that targets legal entity A itself, in `status`.
-async fn entity_change(w: &World, code: &str, status: &str) -> Uuid {
+pub(super) async fn entity_change(w: &World, code: &str, status: &str) -> Uuid {
     sqlx::query_scalar(
         "INSERT INTO org_change_requests (org_id, code, kind, status, target_kind, target_ref, \
          target_label, effective_date, reason, proposal, drafted_by, idempotency_key, \
@@ -26,7 +26,7 @@ async fn entity_change(w: &World, code: &str, status: &str) -> Uuid {
 
 /// A holder who reads org changes over legal entity A and applies them over its
 /// workplace only, so it reads a change to the entity node but may not apply it.
-async fn split_holder(w: &mut World) -> Ctx {
+pub(super) async fn split_holder(w: &mut World) -> Ctx {
     let user = support::add_user(&w.pool, w.org, &[]).await;
     let view = w
         .role(
