@@ -154,12 +154,18 @@ export function recordShifts() {
         // Only a list's own rows moved (rows closing up as others leave): a spec of a job that removes rows may set these
         // aside with dropRowShifts, and still be charged for anything else that moved, the list itself included.
         // A virtual list moves the positioned box that holds a row, so a box whose own child is a row counts as one. Rows
-        // closing up only move straight up: a row that moved sideways or down (a column resizing) is not set aside.
-        rows: moved.every(({ previousRect: a, currentRect: b }, i) => {
-          const el = els[i];
-          const row = !!el && (!!el.closest('[role="row"][data-row-id]') || !!el.querySelector(':scope > [role="row"][data-row-id]'));
-          return row && Math.abs(b.x - a.x) < 1 && b.y < a.y;
-        }),
+        // closing up only move straight up: a row that moved sideways or down (a column resizing) is not set aside. The
+        // same frame may nudge a count's text beside them (its digits narrowing); anything else that moved, a control
+        // or anything moved 8 px or more, keeps the entry.
+        rows: (() => {
+          const up = moved.map(({ previousRect: a, currentRect: b }, i) => {
+            const el = els[i];
+            const row = !!el && (!!el.closest('[role="row"][data-row-id]') || !!el.querySelector(':scope > [role="row"][data-row-id]'));
+            return row && Math.abs(b.x - a.x) < 1 && b.y < a.y;
+          });
+          return up.some(Boolean) && moved.every(({ previousRect: a, currentRect: b }, i) => up[i] ||
+            (!!els[i] && !els[i]!.matches(CONTROL) && !els[i]!.querySelector(CONTROL) && Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) < NEAR));
+        })(),
       };
       if (!attended) shifts.push(record);
       else {
