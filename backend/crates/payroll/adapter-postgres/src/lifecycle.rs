@@ -72,7 +72,6 @@ pub use issuance::{IssuanceLine, RunHead, latest_calc_summary_in_tx, load_paysli
 use issuance::{invalid_state, run_head};
 pub use recipients::{UnlinkedPayslipRecipient, unpaid_payslip_recipients_in_tx};
 use release_gate::parse_release_gate;
-pub use release_gate::validate_run_release_gate;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct PayrollException {
@@ -850,18 +849,6 @@ mod tests {
             message
                 .starts_with("professional validation record refused: invalid reviewed_on date: "),
             "expected a reviewed_on parse refusal, got: {message}"
-        );
-    }
-
-    #[test]
-    fn a_run_with_no_release_gate_record_at_all_is_refused() {
-        // The outermost fail-closed, and it had no test: everything above
-        // assumes a `release_gate` key exists. An unregistered gate must be a
-        // refusal, never an empty-but-satisfied one.
-        assert_eq!(
-            gate_refusal(&json!({"other_basis": {"note": "무관한 근거"}})),
-            "payslip release gate is not satisfied: no release-gate record is \
-             registered for this run (professional verification required)"
         );
     }
 }

@@ -1,8 +1,9 @@
 // Display formats are fixed to the app language and Korean business time, never the browser locale.
-import { i18n, t, type DateStyle, type Locale } from "./index";
+import { i18n, INTL_LOCALE, t, type DateStyle, type Locale } from "./index";
+
+export { fmtNumber } from "./index";
 
 const TZ = "Asia/Seoul";
-const INTL_LOCALE: Record<Locale, string> = { ko: "ko-KR", en: "en-US" };
 type Formatters = {
   date: Intl.DateTimeFormat;
   weekdayShort: Intl.DateTimeFormat;
@@ -12,7 +13,6 @@ type Formatters = {
   month: Intl.DateTimeFormat;
   monthShort: Intl.DateTimeFormat;
   monthName: Intl.DateTimeFormat;
-  number: Intl.NumberFormat;
 };
 const cache = new Map<Locale, Formatters>();
 const fmt = () => {
@@ -31,7 +31,6 @@ const fmt = () => {
         month: new Intl.DateTimeFormat(tag, { timeZone: "UTC", year: "numeric", month: "long" }),
         monthShort: new Intl.DateTimeFormat(tag, { timeZone: "UTC", year: "numeric", month: "short" }),
         monthName: new Intl.DateTimeFormat(tag, { timeZone: "UTC", month: "long" }),
-        number: new Intl.NumberFormat(tag),
       }),
     );
   }
@@ -127,7 +126,6 @@ export const fmtDateTimeShort = fmtDateTime;
 /** Full record timestamp with the business time zone visible (fmtDateTime already carries KST). */
 export const fmtZonedDateTime = fmtDateTime;
 
-export const fmtNumber = (n: number) => fmt().number.format(n);
 /** A duration of whole minutes as hours and minutes ("36 h 40 min"); never a decimal hour. */
 export const fmtMinutes = (minutes: number | null | undefined) =>
   minutes == null || !Number.isSafeInteger(minutes) || minutes < 0
