@@ -13,6 +13,8 @@ mod detail;
 mod draft;
 mod draft_admission;
 mod effectuate;
+mod inbox_scope;
+pub use inbox_scope::{InboxScope, inbox_scope_in_tx};
 mod org_unit_reads;
 mod queries;
 mod schedule;

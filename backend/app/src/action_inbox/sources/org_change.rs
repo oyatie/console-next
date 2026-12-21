@@ -25,14 +25,18 @@ struct Change {
     kind: String,
     waiting_role: Option<String>,
     created_at: OffsetDateTime,
+    drafted_by: Uuid,
     drafted_by_name: Option<String>,
     command_id: Option<Uuid>,
 }
 
-// Keep membership identical for the exact count and keyset page.
+// Keep membership identical for the exact count and keyset page. A caller confined to
+// its grants meets only the requests the change list shows it ($10) and applies only
+// those whose every node it may apply ($11); approval rows are admitted by the step
+// authority instead.
 macro_rules! eligible {
     () => {
-        "WITH classified AS (SELECT r.id, r.code, r.target_label, r.effective_date, r.created_at, \
+        "WITH classified AS (SELECT r.id, r.code, r.target_label, r.effective_date, r.created_at, r.drafted_by, \
          ((r.effective_date + 1)::timestamp AT TIME ZONE 'Asia/Seoul') - interval '1 microsecond' AS inbox_due, \
          (SELECT u.display_name FROM person_accounts_current u WHERE u.org_id = r.org_id AND u.id = r.drafted_by) AS drafted_by_name, \
          (SELECT e.command_id FROM ordinary_audit_events e WHERE e.org_id = r.org_id \
@@ -51,9 +55,9 @@ macro_rules! eligible {
            AND NOT EXISTS (SELECT 1 FROM org_change_requests n WHERE n.org_id = r.org_id AND n.supersedes_id = r.id) \
            THEN 'org_change_rejected' \
           WHEN r.drafted_by = $2 AND r.status = 'SETTLING' AND $7 THEN 'org_change_settle' \
-          WHEN r.status = 'APPROVED' AND (r.drafted_by = $2 OR $8) AND r.effective_date > $4 \
+          WHEN r.status = 'APPROVED' AND (r.drafted_by = $2 OR ($8 AND ($11::uuid[] IS NULL OR r.id = ANY($11)))) AND r.effective_date > $4 \
            THEN 'org_change_scheduled' \
-          WHEN r.status = 'APPROVED' AND (r.drafted_by = $2 OR $8) AND r.effective_date <= $4 AND $7 \
+          WHEN r.status = 'APPROVED' AND (r.drafted_by = $2 OR ($8 AND ($11::uuid[] IS NULL OR r.id = ANY($11)))) AND r.effective_date <= $4 AND $7 \
            THEN 'org_change_apply' \
           WHEN r.drafted_by = $2 AND r.status IN ('IN_APPROVAL','APPROVED') THEN 'org_change_waiting' \
           WHEN r.status = 'IN_APPROVAL' AND r.id = ANY($6::uuid[]) \
@@ -64,6 +68,7 @@ macro_rules! eligible {
          END AS kind \
          FROM org_change_requests r WHERE r.org_id = $1 AND r.created_at <= $3), \
          eligible AS (SELECT * FROM classified WHERE kind IS NOT NULL \
+         AND (kind = 'org_change_approve' OR $10::uuid[] IS NULL OR id = ANY($10)) \
          AND ($9 = 'all' OR ($9 = 'turn' AND kind NOT IN ('org_change_waiting','org_change_scheduled')) \
            OR ($9 = 'waiting' AND kind = 'org_change_waiting') \
            OR ($9 = 'scheduled' AND kind = 'org_change_scheduled') OR $9 = 'deadlines')) "
@@ -92,6 +97,8 @@ pub(crate) async fn page(
     let principal = principal.clone();
     let authorization = authorization.clone();
     let org = principal.org_id;
+    let me = *principal.user_id.as_uuid();
+    let confined = console_orgchange_rest::confined(&principal);
     let draft = holds(&principal, Feature::OrgChangeDraft);
     let apply_others = holds(&principal, Feature::OrgChangeApply);
     let filter = match query.filter {
@@ -101,7 +108,7 @@ pub(crate) async fn page(
         console_action_inbox_application::InboxFilter::Deadlines => "deadlines",
         _ => "all",
     };
-    let (rows, total, decisions) = with_org_conn::<_, _, AppError>(pool, org, move |tx| {
+    let (rows, total, decisions, conceal) = with_org_conn::<_, _, AppError>(pool, org, move |tx| {
         Box::pin(async move {
             let access = authorization.get_in(tx, org, *principal.user_id.as_uuid()).await.map_err(|e| AppError::Internal(e.to_string()))?;
             let facts: HashMap<_, _> = console_orgchange_adapter_postgres::step_decision_facts_with_access_in_tx(
@@ -114,6 +121,13 @@ pub(crate) async fn page(
                         &principal.user_id.to_string(), &org.to_string(), &org.to_string(), row.approval_list_facts(), "pending",
                     ).unwrap_or(false).then_some(*id)
                 }).collect();
+            let (readable, applicable) = if confined {
+                let scope = console_orgchange_adapter_postgres::inbox_scope_in_tx(tx, org, principal.user_id, &access)
+                    .await.map_err(|e| AppError::Internal(e.to_string()))?;
+                (scope.readable, Some(scope.applicable))
+            } else {
+                (None, None)
+            };
             let apply = apply_others || (draft && policy.is_none_or(|policy| !policy.routed));
             let today = query.now.to_offset(offset!(+9)).date();
             let count: i64 =
@@ -127,13 +141,15 @@ pub(crate) async fn page(
                     .bind(apply)
                     .bind(apply_others)
                     .bind(filter)
+                    .bind(&readable)
+                    .bind(&applicable)
                     .fetch_one(tx.as_mut())
                     .await?;
             let rows = sqlx::query_as::<_, Change>(concat!(
                 eligible!(),
-                "SELECT * FROM eligible WHERE ($11::text IS NULL \
-                 OR inbox_due > $10 OR (inbox_due = $10 AND (created_at, ('org_change:' || id::text)) > ($12, $11))) \
-                 ORDER BY inbox_due ASC NULLS LAST, created_at, id LIMIT $13"
+                "SELECT * FROM eligible WHERE ($13::text IS NULL \
+                 OR inbox_due > $12 OR (inbox_due = $12 AND (created_at, ('org_change:' || id::text)) > ($14, $13))) \
+                 ORDER BY inbox_due ASC NULLS LAST, created_at, id LIMIT $15"
             ))
             .bind(org.as_uuid())
             .bind(principal.user_id.as_uuid())
@@ -144,6 +160,8 @@ pub(crate) async fn page(
             .bind(apply)
             .bind(apply_others)
             .bind(filter)
+            .bind(&readable)
+            .bind(&applicable)
             .bind(query.after.as_ref().and_then(|p| p.due))
             .bind(query.after.as_ref().map(|p| p.id.clone()))
             .bind(query.after.as_ref().map(|p| p.created_at))
@@ -154,7 +172,7 @@ pub(crate) async fn page(
                 .filter(|row| matches!(row.kind.as_str(), "org_change_approve" | "org_change_waiting"))
                 .map(|row| row.id).collect();
             let decisions = super::super::decisions::load(tx, &principal, ids, facts.into_iter().map(|(id, row)| (id, row.decision)).collect(), policy, &access).await?;
-            Ok((rows, count, decisions))
+            Ok((rows, count, decisions, readable.is_some()))
         })
     })
     .await
@@ -165,7 +183,9 @@ pub(crate) async fn page(
             .into_iter()
             .take(query.limit)
             .map(|row| {
-                let mut context = serde_json::json!({"command": match row.kind.as_str() { "org_change_approve" => Some("approve"), "org_change_apply" => Some("effectuate"), _ => None }, "drafter": row.drafted_by_name.unwrap_or_default(), "command_id": row.command_id });
+                // Who drafted another's change is for readers of the whole tenant.
+                let drafter = if conceal && row.drafted_by != me { None } else { row.drafted_by_name };
+                let mut context = serde_json::json!({"command": match row.kind.as_str() { "org_change_approve" => Some("approve"), "org_change_apply" => Some("effectuate"), _ => None }, "drafter": drafter.unwrap_or_default(), "command_id": row.command_id });
                 if let Some(fields) = decisions.get(&row.id) {
                     context["decision"] = fields.clone();
                 }

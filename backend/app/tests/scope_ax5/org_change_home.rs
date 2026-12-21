@@ -206,3 +206,53 @@ async fn a_workplace_org_holder_cannot_list_read_or_apply_another_workplaces_cha
         })
     );
 }
+
+/// Home offers to apply another's change only when the holder may apply it at every node
+/// it touches, not merely read it.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn home_offers_to_apply_only_where_the_apply_grant_reaches(pool: PgPool) {
+    let mut w = world::world_with_lines(pool, org_lines()).await;
+    let x = w.dept_x.clone();
+    let inside = approved(&w, &x, "Inside due", 0).await;
+    let entity: Uuid = sqlx::query_scalar(
+        "INSERT INTO org_change_requests (org_id, code, kind, status, target_kind, target_ref, \
+         target_label, effective_date, reason, proposal, drafted_by, idempotency_key, \
+         request_fingerprint) VALUES ($1, 'OC-2026-0090', 'REORG', 'APPROVED', 'ENTITY', $2, \
+         'Entity change', (now() AT TIME ZONE 'Asia/Seoul')::date, 'Review', '[]', $3, $4, \
+         repeat('a', 64)) RETURNING id",
+    )
+    .bind(w.org)
+    .bind(&w.le_a)
+    .bind(w.ops.user.as_uuid())
+    .bind(Uuid::new_v4().to_string())
+    .fetch_one(&w.pool)
+    .await
+    .unwrap();
+    // Reads org changes over legal entity A, applies them over its workplace only.
+    let user = support::add_user(&w.pool, w.org, &[]).await;
+    let view = w
+        .role(
+            "조직 조회",
+            json!([{ "domain": "org", "levels": ["view"] }]),
+        )
+        .await;
+    let edit = w
+        .role(
+            "조직 편집",
+            json!([{ "domain": "org", "levels": ["edit"] }]),
+        )
+        .await;
+    let (le_a, wp_a) = (w.le_a.clone(), w.wp_a.clone());
+    w.grant(user, &view, "LEGAL_ENTITY", Some(&le_a)).await;
+    w.grant(user, &edit, "WORKPLACE", Some(&wp_a)).await;
+    let holder = support::ctx(&w.pool, w.org, user, &[], None).await;
+
+    let (status, list) = holder.call("GET", "/api/v1/org-changes", None).await;
+    assert_eq!(status, StatusCode::OK, "{list}");
+    assert_eq!(list["total"], 2, "both changes are readable: {list}");
+    let (page, ids) = home(&holder, "all").await;
+    assert_eq!(ids, set([&inside]), "{page}");
+    let row = org_rows(&page).next().unwrap();
+    assert_eq!(row["kind"], "org_change_apply", "{row}");
+    assert!(!page.to_string().contains(&entity.to_string()), "{page}");
+}
