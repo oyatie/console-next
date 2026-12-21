@@ -15,9 +15,7 @@ impl HrService {
     ///
     /// # Errors
     /// Only the tenant listing itself.
-    // console-gate: audit-exempt import_staged_ttl_purge
-    // Retention maintenance: it erases staged values the TTL setting already condemned, as the preview's own
-    // purge does; nothing a person decided changes, so no audit row is written.
+    // Retention maintenance, as the preview's own purge: nothing a person decided changes, so no audit row.
     pub async fn purge_expired_import_stages(&self) -> Result<(), String> {
         let orgs: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM platform_list_organizations()")
             // rls-arming: ok platform_list_organizations() is the SECURITY DEFINER id-only tenant discovery; each purge below runs under with_org_conn

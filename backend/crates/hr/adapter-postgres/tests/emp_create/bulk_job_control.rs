@@ -11,9 +11,20 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::bulk_job::{ACT, by_ids, consistent, fixture, forgotten, submit};
+use crate::bulk_job::{ACT, by_ids, consistent, fixture, submit};
 use crate::registration_hires::hires;
 use crate::void::{register, visible};
+
+/// An ended job keeps its counts and outcome, never what it applied (a note about the people) or whom it acted as.
+pub(crate) async fn forgotten(pool: &PgPool, job: Uuid) -> bool {
+    sqlx::query_scalar(
+        "SELECT params = '{}'::jsonb AND principal = '{}'::jsonb FROM employee_bulk_jobs WHERE id = $1",
+    )
+    .bind(job)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_stop_finishes_the_batch_and_leaves_the_rest_as_they_were(pool: PgPool) {
