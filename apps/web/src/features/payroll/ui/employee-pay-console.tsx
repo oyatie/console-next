@@ -234,10 +234,13 @@ export function EmployeePayConsole() {
                 {
                   key: "hourly",
                   label: t("payroll.employee.effectiveHourly"),
+                  // The server divides by the exact hours and drops the fraction of a won; the comparison with the whole-won floor is the same either way.
                   value:
                     minimum.effective_hourly_won === null
                       ? t("payroll.employee.unavailable")
-                      : amount(minimum.effective_hourly_won, minimumCited),
+                      : minimumCited && Number.isSafeInteger(minimum.effective_hourly_won)
+                        ? t("payroll.employee.wonFloor", { amount: fmtNumber(minimum.effective_hourly_won) })
+                        : t("payroll.reference.held"),
                 },
                 ...(hours ? [{ key: "hours", label: t("payroll.employee.hours"), value: hours.hours }] : []),
                 ...(hours?.differ ? [{ key: "hoursDiffer", label: t("payroll.employee.standardHours.differLabel"), value: hours.differ }] : []),

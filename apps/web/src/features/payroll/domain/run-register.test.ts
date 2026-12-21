@@ -173,6 +173,20 @@ describe("run-register domain helpers", () => {
     expect(deductionRateBasis("INCOME_TAX", makeLine({ tax_table_version: undefined }), undefined, "2026-11-25")).toBeNull();
   });
 
+  test("deductionRateBasis states a rate exactly or not at all, never rounded", () => {
+    const citation = {
+      effective_from: "2026-01-01", effective_to_exclusive: null, floor_won: null, cap_won: null, instrument_ko: "Statute", article_ko: "Art 1",
+      promulgation_ko: "No 1", enforced_on: "2026-01-01", source_url: "https://example.com", retrieved_on: "2026-10-01", provenance_ko: "Verified", status: "ACTIVE" as const,
+    };
+    const rates: PayrollRates = { country_code: "KR", adopted: true, items: [
+      { ...citation, code: "HEALTH_INSURANCE_TOTAL", name: "NHIS", value: "7191/100000", rate_num: 7191, rate_den: 100_000, basis: "MONTHLY_REMUNERATION", bearer: "HALF_EACH" },
+      { ...citation, code: "NATIONAL_PENSION_EMPLOYEE", name: "NPS", value: "1/3", rate_num: 1, rate_den: 3, basis: "PENSION_STANDARD_INCOME", bearer: "EMPLOYEE_WHOLE" },
+    ] };
+    const line = makeLine();
+    expect(deductionRateBasis("HEALTH_INSURANCE", line, rates, "2026-11-25")).toEqual({ kind: "taxable", rate: "3.5955" });
+    expect(deductionRateBasis("NATIONAL_PENSION", line, rates, "2026-11-25")).toBeNull();
+  });
+
   test("buildCompactRunStages maps all run statuses and shortMonthDay formats pay dates", () => {
     expect(buildCompactRunStages("STAGED")).toEqual([
       { key: "calc", state: "current" },

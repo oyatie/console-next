@@ -5,6 +5,7 @@ import { fmtNumber } from "@console/i18n/format";
 import { legacyPayrollBlockers } from "@console/i18n/payroll-blockers";
 import type { PayGroup, PayrollRate, PayrollRates, PayrollRun } from "./api";
 import {
+  exactPercent,
   type PayrollLineSummary,
   type PayrollRunDetail,
 } from "./domain/run-register";
@@ -24,7 +25,12 @@ export function cited(rate: Pick<PayrollRate, "instrument_ko" | "article_ko" | "
     return [rate.instrument_ko, rate.article_ko, rate.promulgation_ko, rate.enforced_on, rate.retrieved_on, rate.provenance_ko].every(v => !!v.trim()) && new URL(rate.source_url).protocol === "https:";
   } catch { return false; }
 }
-export const rateValue = (rate: PayrollRate) => cited(rate) && rate.status !== "HELD" && rate.value !== null ? rate.value : t("payroll.reference.held");
+/** The stored quantity as shown; a contribution ratio reads as its exact percent, and one with no finite decimal stays a ratio. */
+export function rateValue(rate: PayrollRate) {
+  if (!cited(rate) || rate.status === "HELD" || rate.value === null) return t("payroll.reference.held");
+  const percent = rate.rate_num !== null && rate.rate_den !== null && rate.value === `${rate.rate_num}/${rate.rate_den}` ? exactPercent(rate.rate_num, rate.rate_den) : null;
+  return percent === null ? rate.value : `${percent}%`;
+}
 export const referenceStatus = (rates: PayrollRates) => !rates.adopted ? t("payroll.reference.noPack") : rates.items.length ? null : t("payroll.reference.empty");
 
 const stages = ["attendance", "calculate", "exceptions", "approval", "payment", "delivery"] as const;
@@ -69,7 +75,8 @@ export function insuranceCited(data: PayslipDraft) {
 type MinimumWageBlocker = "MINIMUM_WAGE_BELOW_FLOOR" | "MINIMUM_WAGE_NOT_COMPARABLE";
 export function draftBlockers(data: PayslipDraft): string[] {
   // Preserve minimum-wage findings from older servers that still send prose.
-  const codes = data.blockers.map(code => { const key = code.split(":")[0]!; return Object.hasOwn(legacyPayrollBlockers, key) ? legacyPayrollBlockers[key as keyof typeof legacyPayrollBlockers] : code; });
+  // A blocker is its code: the server's diagnostics after the colon are for logs, not for the reader.
+  const codes = data.blockers.map(code => { const key = code.split(":")[0]!.trim(); return Object.hasOwn(legacyPayrollBlockers, key) ? legacyPayrollBlockers[key as keyof typeof legacyPayrollBlockers] : key; });
   const check = data.minimum_wage_check;
   const minimum: MinimumWageBlocker | null = check?.passes === false ? "MINIMUM_WAGE_BELOW_FLOOR" : check?.passes === null ? "MINIMUM_WAGE_NOT_COMPARABLE" : null;
   return [...new Set([...codes, ...(minimum ? [minimum] : [])])];
@@ -78,7 +85,7 @@ export function draftBlockers(data: PayslipDraft): string[] {
 const blockerLabels = { MINIMUM_WAGE_BELOW_FLOOR: "payroll.employee.minimumBelow", MINIMUM_WAGE_NOT_COMPARABLE: "payroll.employee.minimumIncomparable", ATTENDANCE_INCOMPLETE: "payroll.employee.attendanceIncomplete", WITHHOLDING_NOT_COMPUTED: "payroll.employee.withholdingMissing", CONTRACT_WAGE_NOT_IN_FORCE: "payroll.employee.noContract", HOURLY_WAGE_NOT_SUPPORTED_IN_THIS_SLICE: "payroll.employee.hourlyUnsupported", PROVISIONAL_SETTLEMENT_EXCEEDS_DEDUCTIONS: "payroll.employee.settlementExceedsDeductions" } as const;
 export function blockerText(code: string) {
   const key = code.split(":")[0]!;
-  return Object.hasOwn(blockerLabels, key) ? t(blockerLabels[key as keyof typeof blockerLabels]) : t("payroll.employee.blocker", { code });
+  return Object.hasOwn(blockerLabels, key) ? t(blockerLabels[key as keyof typeof blockerLabels]) : t("payroll.employee.blocker", { code: key.trim() });
 }
 
 const RUN_CSV_HEADERS = [

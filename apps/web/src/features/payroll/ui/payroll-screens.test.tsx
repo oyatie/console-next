@@ -51,19 +51,29 @@ const provisional: PayrollRate = { ...rate, code: "EMPLOYMENT_INSURANCE_EMPLOYEE
 const confirmed: PayrollRate = { ...rate, code: "NATIONAL_PENSION_EMPLOYEE", name: "Rate Beta", provisional: false };
 const rowOf = (html: string, name: string) => html.split(/<\/tr>|role="row"/).find((row) => row.includes(name)) ?? "";
 
-test("the reference console marks a provisional rate and gives its provenance", () => {
+const lawUrl = "https://www.law.go.kr/%EB%B2%95%EB%A0%B9/%EA%B3%A0%EC%9A%A9%EB%B3%B4%ED%97%98%EB%B2%95";
+const health: PayrollRate = { ...rate, code: "HEALTH_INSURANCE_TOTAL", name: "Rate Gamma", value: "719/10000", rate_num: 719, rate_den: 10000, source_url: lawUrl };
+
+test("the reference console marks a provisional rate, reads a ratio as a percent and names its source without the address", () => {
   reads.set("/api/v1/payroll/pay-groups", { legal_entities: [{ id: "ent-1", name: "Entity A" }], items: [], manageable_group_ids: [] });
-  reads.set("/api/v1/payroll/reference/rates", { adopted: true, country_code: "KR", items: [provisional, confirmed] });
+  reads.set("/api/v1/payroll/reference/rates", { adopted: true, country_code: "KR", items: [provisional, confirmed, health] });
   const html = renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}><PayrollReferenceConsole /></QueryClientProvider>);
   expect(rowOf(html, "Rate Alpha")).toContain(t("payroll.reference.provisional"));
   expect(rowOf(html, "Rate Beta")).not.toContain(t("payroll.reference.provisional"));
+  expect(rowOf(html, "Rate Gamma")).toContain("7.19%");
+  expect(rowOf(html, "Rate Gamma")).toContain(health.instrument_ko);
+  expect(html).not.toContain("719/10000");
+  expect(html).not.toContain("law.go.kr");
+  expect(html).not.toContain(provenance);
 });
 
-test("the reference register marks a provisional rate and shows why it is provisional", () => {
-  const html = renderToStaticMarkup(<ReferenceRegister data={{ adopted: true, country_code: "KR", items: [provisional, confirmed] }} />);
+test("the reference register marks a provisional rate without the register's research notes or the address", () => {
+  const html = renderToStaticMarkup(<ReferenceRegister data={{ adopted: true, country_code: "KR", items: [provisional, confirmed, health] }} />);
   expect(rowOf(html, "Rate Alpha")).toContain(t("payroll.reference.provisional"));
-  expect(rowOf(html, "Rate Alpha")).toContain(provenance);
   expect(rowOf(html, "Rate Beta")).not.toContain(t("payroll.reference.provisional"));
+  expect(rowOf(html, "Rate Gamma")).toContain("7.19%");
+  expect(html).not.toContain(provenance);
+  expect(html).not.toContain("law.go.kr");
 });
 
 const runId = "00000000-0000-4000-8600-000000000011";
