@@ -306,6 +306,17 @@
   }
 }
 
+/* Give actions room with wide system fonts. Share the text budget only when a reason is present. */
+@container list-table (width > 960px) {
+  :global([data-font-fallback]) :global(table):has(.clampReason) .clampSubject {
+    max-width: min(calc(var(--space-6) * 11), 28cqi);
+  }
+
+  :global([data-font-fallback]) .clampReason {
+    max-width: min(calc(var(--space-6) * 5.5), 10cqi);
+  }
+}
+
 @container list-table (481px <= width <= 960px) {
   :global([data-compact-rows]) :global(.wide-only) {
     display: none;
