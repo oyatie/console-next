@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
-import { go, unique, vendorPage } from "./flows";
+import { go, unique, vendorPage, vendorStepUp } from "./flows";
 import { accountEntry } from "./shell";
 import { openTenant } from "./helpers/tenant";
 
@@ -79,8 +79,10 @@ test("an operator can ask Console support, receive a resolution, reopen and sugg
       // Staff remove a customer's text only with their passkey and a stated reason.
       await queue.getByRole("button", { name: t("cases.redact") }).click();
       await queue.locator("select").selectOption("ERASURE_REQUEST");
-      await queue.getByRole("button", { name: t("composer.verb.remove") }).click();
-      await expect(queue.getByText(t("cases.redacted")).first()).toBeVisible();
+      await vendorStepUp(async () => {
+        await queue.getByRole("button", { name: t("composer.verb.remove") }).click();
+        await expect(queue.getByText(t("cases.redacted")).first()).toBeVisible();
+      });
       await expect(queue.getByText("Does this also change the language on my phone?")).toHaveCount(0);
     }
   }
