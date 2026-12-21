@@ -27368,11 +27368,12 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
   /api/v1/org-structure:
     get:
-      x-console-authz: {"permission": "OrgChangeRead", "scope": "entity"}
+      x-console-authz: {"permission": "OrgChangeRead", "scope": "any"}
       tags:
       - entity
       operationId: getOrgStructure
       summary: All → legal entity → workplace → department (any depth)
+      description: Department grants return the current permitted subtree with ancestor labels and scoped counts. Historical dates, knowledge cutoffs and leadership identities require broader authority.
       security:
       - bearerAuth: []
       responses:

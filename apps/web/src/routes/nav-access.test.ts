@@ -227,8 +227,8 @@ test("tenant-only links and unenforced entries do not appear", () => {
   expect(links(access("exceptions", "edit", "DEPARTMENT"), false, "/settings")).not.toContain("/people/period-locks");
   expect(links(access("exceptions", "edit"), false, "/settings")).toContain("/settings");
   expect(links(access("org", "view", "TENANT", "REVOKED"))).not.toContain("/org");
-  expect(links(access("org", "view", "DEPARTMENT"))).not.toContain("/org");
-  for (const kind of ["TENANT", "LEGAL_ENTITY", "WORKPLACE"]) expect(links(access("org", "view", kind))).toContain("/org");
+  expect(links(access("org", "view", "DEPARTMENT", "REVOKED"))).not.toContain("/org");
+  for (const kind of ["TENANT", "LEGAL_ENTITY", "WORKPLACE", "DEPARTMENT"]) expect(links(access("org", "view", kind))).toContain("/org");
 });
 
 test.each([false, true])("every permitted rail module is reachable for each role fixture (future routes: %s)", future => {

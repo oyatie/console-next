@@ -12203,7 +12203,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** All → legal entity → workplace → department (any depth) */
+        /**
+         * All → legal entity → workplace → department (any depth)
+         * @description Department grants return the current permitted subtree with ancestor labels and scoped counts. Historical dates, knowledge cutoffs and leadership identities require broader authority.
+         */
         get: operations["getOrgStructure"];
         put?: never;
         post?: never;

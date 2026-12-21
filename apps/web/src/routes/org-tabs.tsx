@@ -3,6 +3,7 @@ import { lazy, Suspense, useContext, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { createLazyRoute, getRouteApi, lazyRouteComponent, useRouter } from "@tanstack/react-router";
 import { t } from "@console/i18n";
+import { DepartmentChart } from "../features/structure/ui/department-chart";
 import { OrgHeadSlotContext } from "../features/structure/ui/use-org-head-slot";
 import { chunk } from "../lib/chunk-guard";
 import { screen } from "../lib/fonts";
@@ -12,6 +13,8 @@ import { PageHeadingLevel, PageScope } from "../ui/page/page-scope";
 import { PageTabs } from "../ui/tabs/page-tabs";
 import { ToggleButton } from "../ui/button/button";
 import { ReadSkeleton } from "../ui/skeleton/skeleton";
+import { myAccessQuery } from "../reference/authz/api";
+import { accessRefusal } from "../reference/authz/domain/access";
 import { AccessGate } from "../reference/authz/ui/access-gate";
 import { readRequirement } from "./route-reads";
 import { ORG_TABS, orgTab } from "./org-tab-search";
@@ -59,7 +62,7 @@ function OrgTabsContent({ current }: { current: string }) {
   );
 }
 
-function OrgTabsConsole({ tabs, current }: { tabs: ReactNode; current: string }) {
+function OrgTabsConsole({ tabs, current, chartOnly }: { tabs: ReactNode; current: string; chartOnly: boolean }) {
   const scope = useContext(PageScope);
   const level = useContext(PageHeadingLevel);
   const secondary = scope.embedded || level === 2;
@@ -79,7 +82,7 @@ function OrgTabsConsole({ tabs, current }: { tabs: ReactNode; current: string })
       <PageScope value={{ landmark: true, embedded: true }}>
         <PageHeadingLevel value={2}>
           <OrgHeadSlotContext.Provider value={headSlot}>
-            <OrgTabsContent current={current} />
+            {chartOnly ? <DepartmentChart /> : <OrgTabsContent current={current} />}
           </OrgHeadSlotContext.Provider>
         </PageHeadingLevel>
       </PageScope>
@@ -101,5 +104,9 @@ export function OrgTabs() {
     onSelect={id => void navigate({ search: search(id), replace: true, resetScroll: false })}>
     {() => null}
   </PageTabs>;
-  return <OrgTabsConsole tabs={tabs} current={current} />;
+  const access = useQuery(myAccessQuery);
+  const chartOnly = current === ORG_TABS[0] && !!access.data &&
+    accessRefusal(access.data, readRequirement("/org")) === null &&
+    accessRefusal(access.data, readRequirement("/org/entities")) !== null;
+  return <OrgTabsConsole tabs={chartOnly ? null : tabs} current={current} chartOnly={chartOnly} />;
 }

@@ -1,0 +1,24 @@
+/* SPDX-License-Identifier: LicenseRef-Proprietary */
+.panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+.name {
+  overflow-wrap: anywhere;
+}
+
+.count {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  margin-inline-start: auto;
+  color: var(--steel);
+}
+
+@media (max-width: 640px) {
+  .panel :global(.tree__row) {
+    min-height: 44px;
+  }
+}

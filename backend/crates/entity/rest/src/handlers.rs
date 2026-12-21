@@ -230,11 +230,7 @@ pub(crate) async fn org_structure(
     h: HeaderMap,
     Query(q): Query<AsOfQuery>,
 ) -> Result<Response> {
-    let (a, _, gate) = read_gate(&s, &h, Need::Read, Target::Tenant).await?;
-    let tree = s
-        .store
-        .org_structure_at(&a, crate::asof::validated(&s, &a, q.parse()).await?)
-        .await?;
+    let (reader, tree) = crate::department_chart::read(&s, &h, q).await?;
     let mut nodes: Vec<_> = tree.entities.iter().chain(&tree.unplaced).collect();
     let mut subjects = Vec::new();
     while let Some(node) = nodes.pop() {
@@ -243,7 +239,7 @@ pub(crate) async fn org_structure(
     }
     console_platform_request_context::audit_context::access_log::record_person_access(
         s.store.pool(),
-        &gate.principal,
+        &reader,
         console_platform_request_context::audit_context::access_log::AccessRecord {
             action: "org_structure.read",
             target_type: "org_structure",

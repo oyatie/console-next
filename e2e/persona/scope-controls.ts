@@ -4,6 +4,7 @@ import type { Verdict } from "./scope";
 type Reply = { status: number; json: unknown };
 export type Control =
   | { kind: "tenant-log" }
+  | { kind: "department-chart"; entity: string; workplace: string; department: string; count: number }
   | { kind: "notifications"; admin: string; local: string }
   | { kind: "directory"; account: string; employee: string; outside: boolean }
   | { kind: "approval"; id: string; outside: boolean };
@@ -39,6 +40,25 @@ export function judgeControl(control: Control, admin: Reply, local: Reply, leake
   const code = fields(body.error).code;
   const answered = local.status >= 200 && local.status < 300;
   switch (control.kind) {
+    case "department-chart": {
+      const company = list(fields(admin.json).entities).find(row => row.id === control.entity);
+      const workplace = list(company?.children).find(row => row.id === control.workplace);
+      const unit = list(workplace?.children).find(row => row.id === control.department);
+      if (admin.status !== 200 || unit?.headcount !== control.count || !control.count)
+        return missing("admin chart does not confirm the seeded department count");
+      if (local.status !== 200) return missing(`department chart refused (HTTP ${local.status})`);
+      if (list(body.unplaced).length || body.entity_unknown_headcount != null) return leak("unplaced staff in department chart");
+      let rows = list(body.entities);
+      for (const id of [control.entity, control.workplace, control.department]) {
+        if (rows.length > 1) return leak("sibling in department chart");
+        const node = rows[0];
+        if (!node || node.id !== id) return missing("missing department or ancestor");
+        if (node.head != null || list(node.heads).length) return leak("leadership in structural chart");
+        if (node.headcount !== control.count) return missing("chart total differs from the scoped roster");
+        rows = list(node.children);
+      }
+      return rows.length ? leak("unexpected descendants") : pass("department and both parent totals match the scoped roster");
+    }
     case "tenant-log":
       if (answered || "items" in body || "totals" in body) return leak("tenant-wide access log returned to a local account");
       if (admin.status !== 200 || !list(fields(admin.json).items).some(row => row.event_id)) return missing("no tenant access event in the control");

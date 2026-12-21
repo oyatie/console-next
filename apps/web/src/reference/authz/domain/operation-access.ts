@@ -66,7 +66,7 @@ export const operationAccess = {
   "GET /api/v1/onboarding/go-live/preview": {"domain":"tenant","level":"approve","tenant":true,"scopes":[]},
   "GET /api/v1/org-changes": {"domain":"org","level":"view","scopes":["TENANT","LEGAL_ENTITY","WORKPLACE"]},
   "POST /api/v1/org-changes": {"domain":"org","level":"edit","scopes":["TENANT","LEGAL_ENTITY","WORKPLACE"]},
-  "GET /api/v1/org-structure": {"domain":"org","level":"view","scopes":["TENANT","LEGAL_ENTITY","WORKPLACE"]},
+  "GET /api/v1/org-structure": {"domain":"org","level":"view"},
   "GET /api/v1/org-structure/batches": {"domain":"org","level":"view","scopes":["TENANT","LEGAL_ENTITY","WORKPLACE"]},
   "POST /api/v1/org-structure/batches": {"domain":"org","level":"edit","scopes":["TENANT","LEGAL_ENTITY","WORKPLACE"]},
   "GET /api/v1/org-units": {"domain":"org","level":"view","scopes":["TENANT","LEGAL_ENTITY","WORKPLACE"]},

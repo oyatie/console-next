@@ -69,7 +69,9 @@ export function scopeOf(world: World, who: "B" | "Bdept") {
     { name: "worker register export, another workplace", url: register(outPlace.id), out: true },
     { name: "out-of-scope person by id", url: `/api/v1/employees/${target["out-sibling"].id}`, out: true, record: true },
     { name: "out-of-scope person in another entity by id", url: `/api/v1/employees/${target["out-other"].id}`, out: true, record: true },
-    { name: "org chart", url: "/api/v1/org-structure" },
+    { name: "org chart", url: "/api/v1/org-structure", control: who === "Bdept" ? {
+      kind: "department-chart", entity: workplace.entity, workplace: workplace.id, department: unit.id, count: inPeople.length,
+    } : undefined },
     { name: "tenant access log", url: `/api/v1/access/access-log?period=${world.month}`, control: { kind: "tenant-log" } },
     { name: "own access log", url: "/api/v1/me/access-log" },
     { name: "notifications", url: "/api/v1/me/notifications", control: { kind: "notifications", admin: world.accounts.A, local: world.accounts[who] } },

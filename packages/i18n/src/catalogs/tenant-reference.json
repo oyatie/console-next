@@ -49,6 +49,20 @@
       ]
     ],
     [
+      "department-chart",
+      "/org",
+      [
+        "부서별 조직도와 인원 확인",
+        "조직 조회 권한이 있는 회사 계정으로 조직 구조를 여세요. 부서 범위의 조회 화면에서 법인, 사업장 또는 부서 이름을 검색하고 하위 부서를 펼치세요.",
+        "상위 조직 숫자에도 오늘 조회할 수 있는 부서만 포함됩니다. 검색은 이름만 걸러 내며 인원수를 바꾸지 않습니다. 부서장 정보가 보이지 않아도 공석이라는 뜻은 아닙니다. 발령 후 인원수가 예상과 다르면 배치와 권한을 확인하세요."
+      ],
+      [
+        "Check a department chart and its headcount",
+        "With permission to view your department, open Organization structure and search for a company, workplace or department. Expand a row to see its children.",
+        "In the department view, parent totals include only the departments you may see today. Search filters labels without changing those totals. A hidden leader does not establish a vacancy. After a transfer, check both assignment and access if the count looks wrong."
+      ]
+    ],
+    [
       "import",
       "/people/import",
       [

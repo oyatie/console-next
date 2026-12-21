@@ -250,12 +250,30 @@ attendance month. Unexercised and inconclusive operations remain unverified.
 The database and HTTP suites cover a real decision, mixed proposals, live
 revocation, unchanged fingerprints and refusal without a write.
 
-The department refusals need separate work. The chart checks branch capability
-before building the tree. The payroll register and attendance board use workplace
-placements. Keep the historical and current placement checks when adding a
-department filter. A payroll line may have a department copied from the current
-record when earlier movement history is missing. Establish the historical owner
-before including such a line in a departmental total.
+### Department chart follow-up on December 21
+
+The [current chart](../../backend/crates/entity/rest/src/department_chart.rs) now evaluates
+department and workplace pairs under Cedar in the same tenant snapshot as the chart read.
+The projection keeps the path to each permitted department, removes other branches, and
+restricts membership before counting. A parent label grants no access to the corresponding
+workplace record. Department-only readers see structural names and current totals. Leadership
+identities, change details, historical dates and recording cutoffs remain unavailable. The
+[Console view](../../apps/web/src/features/structure/ui/department-chart.tsx) searches this
+projection without fetching the legal entity register, workplace details or change history.
+
+The real HTTP regression first returned 403 for a department without a branch. It now
+passes for the permitted unit, both parent totals, sibling exclusions, dated refusals and
+revocation. The 1,000-person department sweep confirmed a 200 response and matched all three
+levels against the independently seeded roster. Of 545 relevant operations, 227 had a conclusive
+result, 181 were outside the exercised set and 137 remained inconclusive. The sweep recorded
+zero disclosures, unanswered requests or aggregate discrepancies. It still **failed** two
+required reads. A mobile-width route fixture also passed on Chromium, Firefox and WebKit.
+
+**Release blockers** include payroll detail and monthly attendance. Both still refused
+the department operator with 403. Verify both current and historical ownership before adding
+a department filter. A payroll line may have a department copied from the current record when
+earlier movement history is missing. Resolve that ambiguity before including the line in a
+department total. Recheck the entire workforce sweep after each authorization change.
 
 ### Original release checks
 

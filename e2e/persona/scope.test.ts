@@ -8,6 +8,21 @@ const doc = loadDoc();
 const answered = (json: unknown) => ({ status: 200, json });
 const refused = (status: number, code: string) => ({ status, json: { error: { code } } });
 
+test("the department chart requires the seeded unit, confined ancestors and recomputed totals", () => {
+  const control = { kind: "department-chart", entity: "co", workplace: "wp", department: "unit", count: 10 } as const;
+  const team = { id: "unit", headcount: 10 };
+  const tree = (count: number, ...units: object[]) => answered({
+    entities: [{ id: "co", headcount: count, children: [{ id: "wp", headcount: count, children: units }] }],
+  });
+  const full = tree(20, team, { id: "other", headcount: 10 });
+  const verdict = (local: ReturnType<typeof answered>) => judgeControl(control, full, local, []).verdict;
+  expect(verdict(tree(10, team))).toBe("pass");
+  expect(verdict(answered({ entities: [] }))).toBe("inconclusive");
+  expect(verdict(tree(20, team))).toBe("inconclusive");
+  expect(verdict(tree(10, team, { id: "other" }))).toBe("leak");
+  expect(verdict(tree(10, { ...team, head: { name: "Outside" } }))).toBe("leak");
+});
+
 test("the tenant-only log requires an event for A and an exact refusal for B", () => {
   const control = { kind: "tenant-log" } as const;
   const admin = answered({ items: [{ event_id: "event" }] });

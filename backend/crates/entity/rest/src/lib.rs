@@ -21,6 +21,7 @@ mod auth;
 mod close_plan;
 mod closure_filings;
 mod corrections;
+mod department_chart;
 mod docs;
 // --- lane: CRUD ---
 mod check_inbox;

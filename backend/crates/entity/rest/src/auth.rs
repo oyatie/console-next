@@ -133,7 +133,15 @@ pub(crate) async fn read_gate(
     need: Need,
     target: Target,
 ) -> Result<(Actor, bool, Gate)> {
-    let principal = principal(s, headers).await?;
+    read_gate_for(s, principal(s, headers).await?, need, target).await
+}
+
+pub(crate) async fn read_gate_for(
+    s: &EntityRestState,
+    principal: Principal,
+    need: Need,
+    target: Target,
+) -> Result<(Actor, bool, Gate)> {
     let feature = match need {
         Need::Read => Feature::OrgChangeRead,
         Need::Structure => Feature::OrgChangeApply,
