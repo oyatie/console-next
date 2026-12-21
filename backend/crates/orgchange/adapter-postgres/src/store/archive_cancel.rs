@@ -13,6 +13,8 @@ impl PgOrgChangeStore {
         let outcome = with_audits(&self.pool, org, move |tx| {
             Box::pin(async move {
                 let request = lock_request(tx, id).await?;
+                let apply = console_platform_authz::Feature::OrgChangeApply;
+                super::apply_reach::require(tx, org, actor, apply, &request).await?;
                 if request.status != OrgChangeStatus::Settling {
                     return Err(
                         KernelError::conflict("only a SETTLING request can be archived").into(),

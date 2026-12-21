@@ -49,23 +49,15 @@ pub async fn inbox_scope_in_tx(
         {
             readable.push(id);
         }
-        // A node the engine cannot place is one the caller cannot apply.
-        let applies = |op: Result<bool, PgOrgChangeError>| op.unwrap_or(false);
         if status == "APPROVED"
-            && applies(super::draft_admission::allows(
+            && super::apply_reach::reaches(
                 access,
                 org,
                 actor,
                 Feature::OrgChangeApply,
                 &target,
-            ))
-            && applies(super::draft_admission::proposal_allows(
-                access,
-                org,
-                actor,
-                Feature::OrgChangeApply,
                 &proposal,
-            ))
+            )
         {
             scope.applicable.push(id);
         }
