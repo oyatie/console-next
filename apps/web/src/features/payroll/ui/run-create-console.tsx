@@ -121,6 +121,10 @@ export function PayrollRunCreateConsole() {
                     ...(facts.attendance_cutoff_date
                       ? [{ key: "cutoff", label: t("payroll.cutoffDate"), value: fmtDate(facts.attendance_cutoff_date) }]
                       : []),
+                    // People with no legal entity are in no pay group: the run leaves them out and says where to place them.
+                    ...(facts.people_without_legal_entity
+                      ? [{ key: "leftOut", label: t("payroll.create.leftOut"), value: <Link to="/people/unplaced">{t("payroll.create.leftOutCount", { count: facts.people_without_legal_entity })}</Link> }]
+                      : []),
                   ]}
                 />
               )}

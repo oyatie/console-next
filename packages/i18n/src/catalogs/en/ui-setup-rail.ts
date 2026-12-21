@@ -10,7 +10,6 @@ export const enUiSetupRail = {
   "uiSetupRail.col.state": "Status",
   "uiSetupRail.col.detail": "Details",
   "uiSetupRail.col.owner": "Owner",
-  "uiSetupRail.fact.why": "Basis",
   "uiSetupRail.progress.step": "{n, number} {step} · {state}",
   "uiSetupRail.status.selected": "Selected {n, number} {step}",
   "uiSetupRail.status.remaining": "{locked, plural, =0 {{count, number} left} other {{count, number} left · {locked, number} locked}}",

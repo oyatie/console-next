@@ -116,7 +116,7 @@ test("BL-016: setup and seven-day operating bands persist across routes in a key
   const later = (await openStep(admin, "roles")).getByRole("button", { name: "담당자는 나중에" });
   await expect(later).toBeEnabled();
   await keyboardActivate(later);
-  await expect(setupRail(admin)).toContainText("운영 시작 후에도 운영 계정 혼자 처리합니다");
+  await expect(setupRail(admin).locator('[data-step][data-id="roles"]')).toHaveAttribute("data-state", "done");
   await admin.screenshot({ path: info.outputPath("setup-band.png"), fullPage: true });
   await startOperations(admin, false, keyboard);
   await expect(admin.locator('[data-phase-band="started"]').getByText(ko["setup.receipt.started.detail"], { exact: true })).toBeVisible();

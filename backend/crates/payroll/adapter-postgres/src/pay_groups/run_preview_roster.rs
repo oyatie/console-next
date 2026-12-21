@@ -23,6 +23,35 @@ pub(crate) fn expected_month<'de, D: serde::Deserializer<'de>>(
     Ok(Some(month))
 }
 
+/// People employed in `[period_start, period_end]`, as a run's roster counts them, with no legal entity in it.
+/// No pay group can hold them, so every pay-group run leaves them out until they are placed.
+pub(crate) async fn people_without_legal_entity_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    org_id: Uuid,
+    period_start: Date,
+    period_end: Date,
+) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT count(*) FROM employees em
+         WHERE em.org_id = $1
+           AND em.merged_into_employee_id IS NULL AND em.employment_status <> 'VOIDED'
+           AND (em.hire_on IS NULL OR em.hire_on <= LEAST($3, entity_today()))
+           AND (em.exit_on IS NULL OR em.exit_on >= $2)
+           AND NOT (em.employment_status = 'EXITED' AND em.exit_on IS NULL)
+           AND NOT EXISTS (
+               SELECT 1 FROM employment_assignments ea
+               WHERE ea.org_id = em.org_id AND ea.employee_id = em.id AND ea.superseded_at IS NULL
+                 AND ea.legal_entity_id IS NOT NULL
+                 AND ea.valid_from <= $3 AND (ea.valid_to IS NULL OR ea.valid_to > $2)
+           )",
+    )
+    .bind(org_id)
+    .bind(period_start)
+    .bind(period_end)
+    .fetch_one(tx.as_mut())
+    .await
+}
+
 /// Returns `true` when `legal_entity_id` has more than one pay group in `org_id`
 /// AND at least one active employee of that entity overlapping `[period_start, period_end]`
 /// lacks an active `employee_pay_group_assignments` row (or zero assignments exist in the entity).

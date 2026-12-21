@@ -13,3 +13,8 @@ properties:
   variable_period_start: {type: string, format: date}
   variable_period_end: {type: string, format: date}
   attendance_cutoff_date: {type: [string, 'null'], format: date}
+  people_without_legal_entity:
+    type: integer
+    format: int64
+    minimum: 0
+    description: People employed in the period with no legal entity. No pay group holds them, so the run leaves them out until they are placed.

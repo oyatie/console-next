@@ -14,8 +14,10 @@ fn regression_bl013_roles_follow_employees_and_entity_action_names_registration(
     assert!(c.steps[at + 1].skippable);
 }
 
+/// Structure is asked for where it is used, never required to start (owner): an empty tenant
+/// sees the legal entity, workplace and department steps as attention, each with its fix.
 #[test]
-fn an_empty_tenant_starts_at_the_certificate_and_blocks_downstream_with_fixes() {
+fn an_empty_tenant_sees_structure_as_attention_with_fixes_and_nothing_required() {
     let f = SetupFacts {
         phase_is_setup: true,
         org_change_approvers: 1,
@@ -24,21 +26,32 @@ fn an_empty_tenant_starts_at_the_certificate_and_blocks_downstream_with_fixes() 
     };
     let c = checklist(&f);
     let states: Vec<_> = c.steps.iter().map(|s| (s.key, s.state, s.remedy)).collect();
-    assert_eq!(states[0], ("entity", StepState::Todo, None));
+    assert_eq!(states[0], ("entity", StepState::Attention, None));
+    assert_eq!(c.steps[0].action, "register_legal_entity");
     assert_eq!(
         states[1],
-        ("workplace", StepState::Blocked, Some("create_legal_entity"))
+        (
+            "workplace",
+            StepState::Attention,
+            Some("create_legal_entity")
+        )
+    );
+    assert_eq!(
+        states[2],
+        ("org", StepState::Attention, Some("create_workplace"))
     );
     // A roster import creates the workplaces it names: the step opens on it.
     assert_eq!(states[5], ("employees", StepState::Todo, None));
     assert_eq!(c.steps[5].action, "import_roster");
     assert_eq!(states[4], ("passkey", StepState::Todo, None));
-    assert!(
-        c.steps
-            .iter()
-            .filter(|s| s.state == StepState::Blocked)
-            .all(|s| s.remedy.is_some())
-    );
+    // Only go-live itself is held, by the terms and the access admin.
+    let held: Vec<_> = c
+        .steps
+        .iter()
+        .filter(|s| s.state == StepState::Blocked)
+        .map(|s| (s.key, s.remedy))
+        .collect();
+    assert_eq!(held, [("golive", Some("accept_terms"))]);
 }
 
 #[test]
@@ -174,7 +187,7 @@ fn regression_governance_07_a_security_contact_that_cannot_be_recorded_is_never_
 }
 
 #[test]
-fn department_is_required_at_go_live_both_ways() {
+fn a_missing_department_is_attention_and_never_holds_go_live() {
     for org_step_skipped in [false, true] {
         let base = SetupFacts {
             phase_is_setup: true,
@@ -189,46 +202,30 @@ fn department_is_required_at_go_live_both_ways() {
             ..SetupFacts::default()
         };
 
-        // When org_units == 0: org is required (not skippable), and blocks go-live
         let zero_org = checklist(&SetupFacts {
             org_units: 0,
             ..base
         });
         let org_step = zero_org.steps.iter().find(|s| s.key == "org").unwrap();
-        assert!(!org_step.skippable, "부서 item is required, not skippable");
-        assert_ne!(
-            org_step.state,
-            StepState::Done,
-            "부서 is not done when 0 units"
+        assert_eq!(
+            (org_step.state, org_step.action, org_step.remedy),
+            (StepState::Attention, "add_department", None)
         );
         let golive_step = zero_org.steps.iter().find(|s| s.key == "golive").unwrap();
         assert_eq!(
-            golive_step.state,
-            StepState::Blocked,
-            "0 부서 blocks go-live"
+            (golive_step.state, golive_step.remedy),
+            (StepState::Todo, None)
         );
-        assert_eq!(
-            golive_step.remedy,
-            Some("add_department"),
-            "remedy directs to adding a department"
-        );
-        assert_eq!(golive_step.count, Some(1));
 
-        // When org_units > 0: org is done, and does not block go-live
         let with_org = checklist(&SetupFacts {
             org_units: 2,
             ..base
         });
         let org_step_ok = with_org.steps.iter().find(|s| s.key == "org").unwrap();
-        assert!(!org_step_ok.skippable, "부서 item is required");
         assert_eq!(org_step_ok.state, StepState::Done);
         assert_eq!(org_step_ok.count, Some(2));
         let golive_ok = with_org.steps.iter().find(|s| s.key == "golive").unwrap();
-        assert_eq!(
-            golive_ok.state,
-            StepState::Todo,
-            "positive 부서 allows go-live preview"
-        );
+        assert_eq!(golive_ok.state, StepState::Todo);
     }
 }
 #[test]
@@ -310,6 +307,6 @@ fn department_step_names_the_staffed_gap_even_with_an_existing_department() {
     let missing = org(&f);
     assert_eq!(
         (missing.state, missing.action, missing.remedy),
-        (StepState::Todo, "add_department", None)
+        (StepState::Attention, "add_department", None)
     );
 }

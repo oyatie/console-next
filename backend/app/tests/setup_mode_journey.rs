@@ -262,7 +262,7 @@ async fn founder_and_an_admin_invited_in_setup_set_up_without_hurdles_until_go_l
             .unwrap();
     assert_eq!(requests, 0);
 
-    // Someone hired with no legal entity blocks go-live; one call places them from their hire date.
+    // Someone hired with no legal entity is listed at go-live, never held; one call places them from their hire date.
     let mut unplaced = employee_body("S-002", &branch, &dept);
     unplaced["hire_date"] = json!("2026-02-01");
     // No department: nothing places them on the way in.
@@ -275,13 +275,14 @@ async fn founder_and_an_admin_invited_in_setup_set_up_without_hurdles_until_go_l
         .call("GET", "/api/v1/onboarding/go-live/preview", None)
         .await;
     assert_eq!(status, StatusCode::OK, "{preview}");
-    let blocker = preview["blockers"]
+    let line = preview["warnings"]
         .as_array()
         .unwrap()
         .iter()
         .find(|b| b["code"] == "entity_unknown_people")
         .unwrap_or_else(|| panic!("{preview}"));
-    assert_eq!(blocker["count"], 1, "{preview}");
+    assert_eq!(line["count"], 1, "{preview}");
+    assert_eq!(preview["blockers"], json!([]), "{preview}");
     let (status, placed) = admin
         .call(
             "POST",

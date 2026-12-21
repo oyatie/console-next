@@ -53,7 +53,7 @@ fn workplace(id: &str, name: &str) -> Record {
 }
 
 #[test]
-fn department_is_required_by_preview_and_backstop_even_after_a_legacy_skip() {
+fn a_missing_department_is_a_go_live_warning_and_never_refuses_it() {
     for org_change_routed in [false, true] {
         for org_step_skipped in [false, true] {
             let mut f = SetupFacts {
@@ -63,17 +63,17 @@ fn department_is_required_by_preview_and_backstop_even_after_a_legacy_skip() {
                 ..ready()
             };
             let missing = preview(&f, &Records::new());
-            assert_eq!(
-                missing.blockers,
-                vec![item("no_department", 0, "add_department")]
+            assert!(missing.blockers.is_empty(), "{:?}", missing.blockers);
+            assert!(
+                missing
+                    .warnings
+                    .contains(&item("no_department", 0, "add_department"))
             );
-            assert!(!missing.warnings.iter().any(|w| w.code == "no_department"));
-            assert_eq!(backstop(&f, true, true, true, true), vec!["org_units"]);
+            assert!(backstop(&f, true, true, true, true).is_empty());
 
             f.org_units = 1;
             let present = preview(&f, &Records::new());
-            assert!(present.blockers.is_empty());
-            assert!(backstop(&f, true, true, true, true).is_empty());
+            assert!(!present.warnings.iter().any(|w| w.code == "no_department"));
             assert_ne!(missing.digest, present.digest);
         }
     }
@@ -107,7 +107,12 @@ fn regression_company_53_each_line_carries_its_records_and_they_are_in_the_diges
         vec![workplace("w4", "오송공장")],
     );
     let p = preview(&f, &r);
-    assert_eq!(p.blockers[0].records, vec![workplace("w4", "오송공장")]);
+    let incomplete = p
+        .warnings
+        .iter()
+        .find(|w| w.code == "workplace_incomplete")
+        .unwrap();
+    assert_eq!(incomplete.records, vec![workplace("w4", "오송공장")]);
     let ins = p
         .warnings
         .iter()
@@ -190,8 +195,6 @@ fn every_blocker_names_its_fix_and_changes_the_digest() {
         vec![
             "terms_not_accepted",
             "no_access_admin",
-            "no_legal_entity",
-            "no_department",
             "no_org_change_approver"
         ]
     );
@@ -207,7 +210,6 @@ fn every_blocker_names_its_fix_and_changes_the_digest() {
             .iter()
             .any(|item| item.code.contains("without_registration"))
     );
-    assert!(staffed.primary_workplaces_ready());
     // Empty and staffed workplaces share the same optional registration answer.
     let empty_wp = SetupFacts {
         empty_workplaces_without_registration: 1,
@@ -263,10 +265,9 @@ fn staffed_people_without_department_are_a_go_live_reminder_not_a_blocker() {
                 .any(|w| w.code == "people_without_department")
         );
         f.org_units = 0;
-        assert_eq!(
-            preview(&f, &Records::new()).blockers[0].code,
-            "no_department"
-        );
+        let empty = preview(&f, &Records::new());
+        assert!(empty.blockers.is_empty(), "{:?}", empty.blockers);
+        assert!(empty.warnings.iter().any(|w| w.code == "no_department"));
     }
 }
 
