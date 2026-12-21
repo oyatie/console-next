@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: LicenseRef-Proprietary
-x-console-authz: {"permissions": ["pay:edit", "pay:export", "bank:export"], "all": true, "scope": "tenant"}
+x-console-authz: {"permissions": ["pay:edit", "pay:export"], "all": true, "scope": "tenant"}
 tags:
 - payroll
 operationId: exportPayrollRunBankTransfer
 summary: Export bank transfer payout batch for an approved or later run, excluding HELD and blocked lines (explicit export_purpose required, audited with SHA-256 digest)
 description: >-
-  Returns 403 feature_not_released until payroll exports are released on this deployment. Needs bank:export on top of
-  the pay grants. The JSON preview shows each transfer's bank and last four digits. The CSV is the file for the bank
+  Returns 403 feature_not_released until payroll exports are released on this deployment. The JSON preview needs the
+  pay grants and shows each transfer's bank and last four digits. The CSV needs bank:export too: it is the file for the bank
   (layout from payroll.bank_transfer.format; GENERIC_CSV is Bank Code, Account Number, Account Holder, Amount (KRW),
   Recipient Memo, Employee No, Employee Name, Batch Ref): it opens the sealed account numbers while it is written,
   and every generation is audited without them. A person with no account on file, or with one they have not

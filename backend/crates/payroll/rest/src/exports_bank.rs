@@ -34,7 +34,8 @@ use crate::exports_format::bank_transfer_csv;
 use crate::lifecycle::audit_event;
 use crate::{PayrollRestState, RestError, principal_from_headers};
 
-/// The file holds account numbers: the tenant's `bank:export` on top of the pay grants.
+/// The file holds account numbers: the tenant's `bank:export` on top of the pay grants. The masked
+/// preview needs the pay grants only.
 async fn require_bank_export_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     org: OrgId,
@@ -171,13 +172,14 @@ pub(crate) async fn bank_transfer_export(
         Box::pin(async move {
             require_run_in_tx(tx, org, actor, Feature::PayrollRunManage, run_id).await?;
             require_pay_export_in_tx(tx, org, actor).await?;
-            require_bank_export_in_tx(tx, org, actor).await?;
             let mut batch = load_bank_transfer_batch_in_tx(tx, run_id)
                 .await
                 .map_err(RestError::from_lifecycle)?;
             let (required, layout) = transfer_policy(tx, org).await?;
             apply_accounts(tx, org, &mut batch, required).await?;
             let payload = if format == "csv" {
+                // The file carries the numbers: the bank export grant on top of the pay grants.
+                require_bank_export_in_tx(tx, org, actor).await?;
                 if layout != "GENERIC_CSV" {
                     return Err(RestError::unavailable(
                         "this bank transfer file layout is not supported",

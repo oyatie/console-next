@@ -12308,7 +12308,7 @@ paths:
       tags: [employees]
       operationId: recordEmployeeBankAccount
       summary: Enter or replace an employee's salary bank account
-      description: 'Needs the Bank edit grant at the person''s place. The number is sealed before it is stored; a replaced account stays in history as its bank and last four digits. The account stands unconfirmed and the employee is notified to confirm or correct it. No number enters the audit, the notice or the response.'
+      description: 'Needs the Bank edit grant at the person''s place and a fresh passkey bound to the person''s salary account; capped per hour for the writer and for the person. The number is sealed before it is stored; a replaced account stays in history as its bank and last four digits. The account stands unconfirmed and the employee is notified to confirm or correct it. No number enters the audit, the notice or the response.'
       security:
         - bearerAuth: []
       parameters:
@@ -12331,11 +12331,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/EmployeeBankAccountStatus'
         '401':
-          $ref: '#/components/responses/Unauthorized'
+          description: step_up_required or passkey_step_up_failed.
         '403':
           $ref: '#/components/responses/Forbidden'
         '422':
           $ref: '#/components/responses/ValidationError'
+        '429':
+          description: bank_account_rate_limited — the writer or the person has reached the hourly cap.
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
   /api/v1/employees/{id}/contracts:
@@ -24280,11 +24282,12 @@ paths:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       tags: [me]
       operationId: updateMyProfile
-      summary: Update immediate self-service profile fields (phone, emergency_contacts)
+      summary: Update immediate self-service profile fields (phone, emergency_contacts, the salary account)
       description: >
-        Updates the caller's immediate-apply self-service fields (phone and/or
-        emergency_contacts) on their own linked employee record. Address and bank
-        account status require approval via POST /api/v1/me/profile/change-requests.
+        Updates the caller's immediate-apply self-service fields (phone, emergency_contacts
+        and the salary bank account) on their own linked employee record. A salary account
+        change needs a fresh passkey (step_up) and is capped per hour. Address and the
+        boolean account status require approval via POST /api/v1/me/profile/change-requests.
       security:
       - bearerAuth: []
       requestBody:
@@ -24314,6 +24317,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+        '429':
+          description: bank_account_rate_limited — the hourly cap on salary account writes.
   /api/v1/me/profile/change-requests:
     post:
       # SPDX-License-Identifier: LicenseRef-Proprietary
@@ -29318,14 +29323,14 @@ paths:
   /api/v1/payroll/runs/{id}/bank-transfer-export:
     get:
       # SPDX-License-Identifier: LicenseRef-Proprietary
-      x-console-authz: {"permissions": ["pay:edit", "pay:export", "bank:export"], "all": true, "scope": "tenant"}
+      x-console-authz: {"permissions": ["pay:edit", "pay:export"], "all": true, "scope": "tenant"}
       tags:
       - payroll
       operationId: exportPayrollRunBankTransfer
       summary: Export bank transfer payout batch for an approved or later run, excluding HELD and blocked lines (explicit export_purpose required, audited with SHA-256 digest)
       description: >-
-        Returns 403 feature_not_released until payroll exports are released on this deployment. Needs bank:export on top of
-        the pay grants. The JSON preview shows each transfer's bank and last four digits. The CSV is the file for the bank
+        Returns 403 feature_not_released until payroll exports are released on this deployment. The JSON preview needs the
+        pay grants and shows each transfer's bank and last four digits. The CSV needs bank:export too: it is the file for the bank
         (layout from payroll.bank_transfer.format; GENERIC_CSV is Bank Code, Account Number, Account Holder, Amount (KRW),
         Recipient Memo, Employee No, Employee Name, Batch Ref): it opens the sealed account numbers while it is written,
         and every generation is audited without them. A person with no account on file, or with one they have not
@@ -50325,6 +50330,9 @@ components:
         holder_name:
           type: string
           maxLength: 100
+        step_up:
+          $ref: '#/components/schemas/MobilePasskeyStepUpEnvelope'
+          description: A fresh passkey bound to this person's salary account (PII_RECORD, the employee, sha256 of "BANK_ACCOUNT:" and the employee id).
     EmployeeBankAccountStatus:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -72213,11 +72221,19 @@ components:
       type: object
       additionalProperties: false
       description: >-
-        Either confirm the account HR recorded as it stands (confirm true, nothing else), or replace it with the four
-        account fields, which seals the new number and confirms it at once. Applies immediately; no number is returned.
+        Confirm the account HR recorded as it stands (confirm true), report a change the employee did not make (report true,
+        which takes the confirmation back so payroll holds the pay where confirmation is required), or replace it with the
+        four account fields, which seals the new number and confirms it at once. Each needs step_up, a fresh passkey bound to
+        the employee's salary account (PII_RECORD, the employee, sha256 of "BANK_ACCOUNT:" and the employee id), and is
+        capped per hour for the writer and for the person (429 bank_account_rate_limited). Applies immediately; the employee's
+        accounts are told of a replacement; no number is returned.
       properties:
         confirm:
           type: boolean
+        report:
+          type: boolean
+        step_up:
+          $ref: '#/components/schemas/MobilePasskeyStepUpEnvelope'
         bank_code:
           type: string
         bank_name:
@@ -72375,7 +72391,7 @@ components:
           $ref: '#/components/schemas/Uuid'
         field:
           type: string
-          enum: [PHONE, ADDRESS, EMERGENCY_CONTACTS]
+          enum: [PHONE, ADDRESS, EMERGENCY_CONTACTS, BANK_ACCOUNT]
         value: {}
         display_seconds:
           type: integer
@@ -72498,7 +72514,7 @@ components:
       properties:
         field:
           type: string
-          enum: [PHONE, ADDRESS, EMERGENCY_CONTACTS]
+          enum: [PHONE, ADDRESS, EMERGENCY_CONTACTS, BANK_ACCOUNT]
         step_up:
           anyOf:
           - $ref: '#/components/schemas/MobilePasskeyStepUpEnvelope'

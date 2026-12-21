@@ -7,7 +7,7 @@ SET LOCAL lock_timeout = '2s';
 INSERT INTO setting_definitions
     (key, kind, min_value, max_value, default_ordinal, looser_when, governance, codes)
 VALUES
-('payroll.bank_transfer.require_confirmation', 'bool', NULL::BIGINT, NULL::BIGINT, 0::BIGINT, 'lower', 'tenant', NULL::TEXT[]),
+('payroll.bank_transfer.require_confirmation', 'bool', NULL::BIGINT, NULL::BIGINT, 1::BIGINT, 'lower', 'tenant', NULL::TEXT[]),
 ('payroll.bank_transfer.format', 'code', NULL::BIGINT, NULL::BIGINT, 0::BIGINT, 'neutral', 'tenant', ARRAY['GENERIC_CSV']::TEXT[])
 ON CONFLICT (key) DO UPDATE SET
     kind = EXCLUDED.kind, min_value = EXCLUDED.min_value, max_value = EXCLUDED.max_value,

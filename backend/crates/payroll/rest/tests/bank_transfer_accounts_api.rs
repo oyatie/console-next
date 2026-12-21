@@ -2,7 +2,7 @@
 #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 //! The bank transfer file reads the salary account store: the preview shows each transfer's bank
 //! and last four digits, a person with no account on file is left out with their net, and an
-//! account the employee has not confirmed is left out only where the tenant requires confirmation.
+//! account the employee has not confirmed is left out unless the tenant turned confirmation off.
 
 #[path = "support/toggled_harness.rs"]
 mod harness;
@@ -34,20 +34,40 @@ async fn calculate(h: &Harness, run: uuid::Uuid, net: i64) {
     .unwrap();
 }
 
-/// The tenant requires the employee's confirmation before payroll pays an HR-entered account.
+/// The tenant turns off the employee's confirmation before payroll pays an HR-entered account.
+/// Turning it off now waits the loosening delay, so the setting is placed as if set a day ago.
 // rls-arming: ok owner sets the tenant policy before requests use console_rt.
-async fn require_confirmation(h: &Harness, by: UserId) {
-    sqlx::query(
-        "INSERT INTO tenant_setting_overrides \
-         (org_id, key, value, effective_from, set_by, reason_code, direction, onboarding_exempt) \
-         VALUES ($1, 'payroll.bank_transfer.require_confirmation', to_jsonb(true), now(), $2, \
-                 'policy_update', 'tighten', true)",
-    )
-    .bind(h.org.as_uuid())
-    .bind(by.as_uuid())
-    .execute(&h.pool)
-    .await
-    .unwrap();
+async fn pay_unconfirmed(h: &Harness, by: UserId) {
+    let insert = |from: &'static str| {
+        format!(
+            "INSERT INTO tenant_setting_overrides \
+             (org_id, key, value, effective_from, set_by, reason_code, direction) \
+             VALUES ($1, 'payroll.bank_transfer.require_confirmation', to_jsonb(false), {from}, $2, \
+                     'policy_update', 'loosen')"
+        )
+    };
+    let refused = sqlx::query(sqlx::AssertSqlSafe(insert("now()")))
+        .bind(h.org.as_uuid())
+        .bind(by.as_uuid())
+        .execute(&h.pool)
+        .await
+        .unwrap_err();
+    assert!(
+        refused.to_string().contains("setting_loosening_delay"),
+        "{refused}"
+    );
+    let mut tx = h.pool.begin().await.unwrap();
+    sqlx::query("SET LOCAL session_replication_role = replica")
+        .execute(tx.as_mut())
+        .await
+        .unwrap();
+    sqlx::query(sqlx::AssertSqlSafe(insert("now() - interval '1 day'")))
+        .bind(h.org.as_uuid())
+        .bind(by.as_uuid())
+        .execute(tx.as_mut())
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -57,7 +77,7 @@ async fn the_preview_shows_only_the_bank_and_last_four_and_lists_who_has_no_acco
     pay_view::grant_pay_levels(&h.pool, h.org, exporter, &["view", "edit", "export"]).await;
     pay_view::grant_bank_levels(&h.pool, h.org, exporter, &["view", "export"]).await;
     let (with_account, employee) = h.run_with_line("APPROVED", exporter).await;
-    h.account_on_file(employee, exporter, false).await;
+    h.account_on_file(employee, exporter, true).await;
     calculate(&h, with_account, 2_000_000).await;
     let (without, _) = h.run_with_line("APPROVED", exporter).await;
     calculate(&h, without, 1_500_000).await;
@@ -95,7 +115,7 @@ async fn the_preview_shows_only_the_bank_and_last_four_and_lists_who_has_no_acco
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn an_unconfirmed_account_is_paid_unless_the_tenant_requires_confirmation(pool: PgPool) {
+async fn an_unconfirmed_account_is_left_out_unless_the_tenant_turns_confirmation_off(pool: PgPool) {
     let h = Harness::new(pool, "bank-confirm").await;
     let exporter = h.user("exporter").await;
     pay_view::grant_pay_levels(&h.pool, h.org, exporter, &["view", "edit", "export"]).await;
@@ -106,14 +126,7 @@ async fn an_unconfirmed_account_is_paid_unless_the_tenant_requires_confirmation(
     let app = h.app(&["payroll-exports"]).await;
     let token = h.token(exporter).await;
 
-    let (status, batch) = call(&app, &token, "GET", &bank(run), None).await;
-    assert_eq!(
-        (status, batch["transfer_count"].as_i64()),
-        (StatusCode::OK, Some(1)),
-        "{batch}"
-    );
-
-    require_confirmation(&h, exporter).await;
+    // By default an account HR entered waits for the employee's confirmation.
     let (status, batch) = call(&app, &token, "GET", &bank(run), None).await;
     assert_eq!(status, StatusCode::OK, "{batch}");
     assert_eq!(
@@ -122,6 +135,14 @@ async fn an_unconfirmed_account_is_paid_unless_the_tenant_requires_confirmation(
             batch["excluded"][0]["reason"].as_str()
         ),
         (Some(0), Some("UNCONFIRMED_BANK_ACCOUNT")),
+        "{batch}"
+    );
+
+    pay_unconfirmed(&h, exporter).await;
+    let (status, batch) = call(&app, &token, "GET", &bank(run), None).await;
+    assert_eq!(
+        (status, batch["transfer_count"].as_i64()),
+        (StatusCode::OK, Some(1)),
         "{batch}"
     );
 }
@@ -139,7 +160,7 @@ async fn an_account_entered_after_the_roster_was_taken_is_paid(pool: PgPool) {
         .execute(&h.pool)
         .await
         .unwrap();
-    h.account_on_file(employee, exporter, false).await;
+    h.account_on_file(employee, exporter, true).await;
     calculate(&h, run, 2_000_000).await;
     let app = h.app(&["payroll-exports"]).await;
 

@@ -109,7 +109,7 @@ async fn the_wage_ledger_needs_pay_export_not_just_pay_view(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn the_bank_transfer_file_needs_pay_export_and_bank_export_on_top_of_pay_edit(pool: PgPool) {
+async fn the_bank_preview_needs_pay_export_and_the_file_with_numbers_bank_export_too(pool: PgPool) {
     let h = Harness::new(pool, "bank-export").await;
     let editor = h.user("editor").await;
     pay_view::grant_pay_levels(&h.pool, h.org, editor, &["view", "edit"]).await;
@@ -125,12 +125,25 @@ async fn the_bank_transfer_file_needs_pay_export_and_bank_export_on_top_of_pay_e
     let (run, _) = h.run_with_line("APPROVED", exporter).await;
     let (calculated, _) = h.run_with_line("CALCULATED", exporter).await;
     let app = h.app(&["payroll-exports"]).await;
+    let csv = |run| format!("{}&format=csv", bank(run));
 
-    for user in [editor, viewer_exporter, pay_only] {
+    for user in [editor, viewer_exporter] {
         let (status, body) = call(&app, &h.token(user).await, "GET", &bank(run), None).await;
         assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     }
     assert_eq!(h.audit_count(BANK).await, 0);
+
+    // The pay grants open the masked preview; the file with the numbers needs bank:export as well.
+    let pay_token = h.token(pay_only).await;
+    let (status, body) = call(&app, &pay_token, "GET", &bank(run), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = call(&app, &pay_token, "GET", &csv(run), None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(
+        h.audit_count(BANK).await,
+        1,
+        "a refused file writes no audit row"
+    );
 
     let token = h.token(exporter).await;
     let (status, body) = call(&app, &token, "GET", &bank(calculated), None).await;
@@ -139,11 +152,19 @@ async fn the_bank_transfer_file_needs_pay_export_and_bank_export_on_top_of_pay_e
         StatusCode::CONFLICT,
         "an unapproved run has no payout file: {body}"
     );
-    assert_eq!(h.audit_count(BANK).await, 0);
+    assert_eq!(h.audit_count(BANK).await, 1);
 
+    // Past both grants, a server with no account vault opens no number and writes no file.
+    let (status, body) = call(&app, &token, "GET", &csv(run), None).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
+    assert_eq!(
+        body["error"]["code"], "bank_account_vault_unavailable",
+        "{body}"
+    );
+    assert_eq!(h.audit_count(BANK).await, 1);
     let (status, body) = call(&app, &token, "GET", &bank(run), None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(h.audit_count(BANK).await, 1);
+    assert_eq!(h.audit_count(BANK).await, 2);
 }
 
 async fn entity_of(h: &Harness, run: uuid::Uuid) -> uuid::Uuid {
@@ -235,7 +256,7 @@ async fn a_held_overtime_dispute_still_pays_the_undisputed_net(pool: PgPool) {
     pay_view::grant_pay_levels(&h.pool, h.org, exporter, &["view", "edit", "export"]).await;
     pay_view::grant_bank_levels(&h.pool, h.org, exporter, &["view", "export"]).await;
     let (run, employee) = h.run_with_line("APPROVED", exporter).await;
-    h.account_on_file(employee, exporter, false).await;
+    h.account_on_file(employee, exporter, true).await;
     let line = calculate(&h, run, 2_000_000).await;
     hold_overtime(&h, run, line, exporter).await;
     let app = h.app(&["payroll-exports"]).await;
@@ -260,7 +281,7 @@ async fn paid_is_attested_when_transfers_and_listed_exclusions_make_the_approved
     pay_view::grant_pay_levels(&h.pool, h.org, payer, &["view", "edit", "export"]).await;
     pay_view::grant_bank_levels(&h.pool, h.org, payer, &["view", "export"]).await;
     let (run, employee) = h.run_with_line("DISBURSEMENT_SCHEDULED", payer).await;
-    h.account_on_file(employee, payer, false).await;
+    h.account_on_file(employee, payer, true).await;
     let line = calculate(&h, run, 2_000_000).await;
     hold_overtime(&h, run, line, payer).await;
     // A second person with no attested bank account: listed with their net.
