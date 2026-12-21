@@ -169,3 +169,119 @@ fn promotion_uses_complete_gates_and_the_current_spool_verdicts() -> TestResult 
     assert_eq!(state()?, Some(Promotion::Blocked));
     Ok(())
 }
+
+#[test]
+fn production_requires_a_matching_admission_and_all_first_attempt_suites() -> TestResult {
+    let tmp = Temp::new();
+    let digest = format!("sha256:{}", "a".repeat(64));
+    let dir = tmp.0.join(&digest);
+    fs::create_dir_all(&dir)?;
+    let store = FsReleasesStore::new(&tmp.0);
+    let revision = "c".repeat(40);
+    let artifact = "b".repeat(64);
+    let repo = "ghcr.io/oyatie/console-next/console";
+    let image = format!("{repo}@{digest}");
+    let admission = json!({"image":image,"artifact":format!("oci://{repo}-deploy@sha256:{artifact}"),
+        "revision":revision,"bake":"normal"});
+    let gates = [
+        "api-compat",
+        "code-gates",
+        "codeql",
+        "db-tests",
+        "e2e-live",
+        "route-load",
+        "sbom",
+        "scan",
+        "smoke",
+    ]
+    .map(|name| json!({"name":name,"result":"pass"}));
+    let suites = ["db-tests.yml", "e2e-live.yml", "route-load.yml"]
+        .map(|workflow| json!({"workflow":workflow,"id":123,"run_attempt":1}));
+    let statement = json!({
+        "_type":"https://in-toto.io/Statement/v1",
+        "predicateType":"https://cosskorea.com/attestations/console-gates/v1",
+        "subject":[{"name":format!("{repo}-deploy"),"digest":{"sha256":artifact}}],
+        "predicate":{"inputs":{"backend":revision,"web":revision},"gates":gates,"suites":suites,
+            "runner":{"kind":"gha","url":"https://github.com/oyatie/console-next/actions/runs/22/attempts/1"},
+            "bake":"normal","approver":null,"issued_at":1797548400}
+    });
+    fs::write(dir.join("gates.json"), statement.to_string())?;
+    assert!(store.get_gates(&digest).is_err());
+    for key in ["image", "revision", "artifact", "bake"] {
+        let mut invalid = admission.clone();
+        invalid[key] = json!("unrelated");
+        fs::write(dir.join("admission.json"), invalid.to_string())?;
+        assert!(store.get_gates(&digest).is_err());
+    }
+    fs::write(dir.join("admission.json"), admission.to_string())?;
+    let valid = store.get_gates(&digest)?.ok_or("missing gates")?;
+    assert_eq!(valid.release_image(&digest), Some(image.clone()));
+    assert!(valid.promotion_gates_pass());
+    assert_eq!(valid.subject[0].digest["sha256"], artifact);
+    use console_ops_adapter_fs::SpoolSet;
+    use console_ops_application::promote::{PromoteError, PromoteService};
+    use console_ops_application::snapshot::SourceKind;
+    use console_ops_application::sources_status::SourceSlot;
+    use console_ops_application::victoriametrics::{
+        InstantSample, QUERY_PREVIEW_DIGEST_INFO, QUERY_PRODUCTION_HOLD, VictoriaMetricsSnapshot,
+    };
+    let spools = SpoolSet::open_resilient(&tmp.0);
+    let service = PromoteService {
+        releases: Some(&store),
+        promotions: &*spools.promotions,
+        feedback: &*spools.feedback,
+        actions: &*spools.actions,
+    };
+    let now = OffsetDateTime::from_unix_timestamp(1797548410)?;
+    let context = Context {
+        at: now,
+        operator: Operator {
+            person: "reviewer".into(),
+            method: "access-jwt".into(),
+        },
+        support_ref: "test".into(),
+    };
+    let sample = InstantSample {
+        metric: [("digest".into(), digest.clone())].into(),
+        timestamp_s: 1797548410.0,
+        value: 1.0,
+    };
+    let mut vm = SourceSlot::new(
+        "vm",
+        SourceKind::VictoriaMetrics,
+        "vm".into(),
+        std::num::NonZeroU64::MIN,
+    );
+    vm.begin_read(now);
+    vm.finish_ok(VictoriaMetricsSnapshot {
+        series: [
+            (QUERY_PRODUCTION_HOLD.into(), vec![sample.clone()]),
+            (QUERY_PREVIEW_DIGEST_INFO.into(), vec![sample]),
+        ]
+        .into(),
+        targets: vec![],
+    });
+    let view = service.build_view(&vm, now).map_err(|e| format!("{e:?}"))?;
+    assert_eq!(
+        view.state.reason(),
+        Some("Production OCI channel is on hold")
+    );
+    assert_eq!(view.release_image, Some(image));
+    assert!(matches!(
+        service.request_promote(&digest, "normal", &vm, &context),
+        Err(PromoteError::EvidenceUnavailable)
+    ));
+
+    for path in [
+        "/predicate/suites/0/run_attempt",
+        "/predicate/gates/2/result",
+        "/predicate/inputs/web",
+        "/subject/0/digest/sha256",
+    ] {
+        let mut invalid = statement.clone();
+        *invalid.pointer_mut(path).ok_or("bad fixture")? = json!(2);
+        fs::write(dir.join("gates.json"), invalid.to_string())?;
+        assert!(store.get_gates(&digest).is_err());
+    }
+    Ok(())
+}

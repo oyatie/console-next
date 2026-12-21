@@ -34,6 +34,7 @@ pub const QUERY_ROLLOUT_WEIGHT_PERCENT: &str = "console_rollout_weight_percent";
 pub const QUERY_ROLLOUT_CANARY_PERCENT: &str = "console_rollout_canary_percent";
 pub const QUERY_APP_COLOUR_RUNNING: &str = "console_app_colour_running";
 pub const QUERY_FREEZE: &str = "console_freeze";
+pub const QUERY_PRODUCTION_HOLD: &str = "console_production_hold";
 pub const QUERY_CONFIG_BUNDLE_INFO: &str = "console_config_bundle_info";
 pub const QUERY_PGBACKREST_LAST_BACKUP_STOP: &str = "pgbackrest_last_backup_stop_timestamp_seconds";
 pub const QUERY_PGBACKREST_ARCHIVE_MAX_WAL_AGE: &str = "pgbackrest_archive_max_wal_age_seconds";
@@ -124,6 +125,7 @@ pub const ALL_QUERIES: &[&str] = &[
     QUERY_ROLLOUT_CANARY_PERCENT,
     QUERY_APP_COLOUR_RUNNING,
     QUERY_FREEZE,
+    QUERY_PRODUCTION_HOLD,
     QUERY_CONFIG_BUNDLE_INFO,
     QUERY_PGBACKREST_LAST_BACKUP_STOP,
     QUERY_PGBACKREST_ARCHIVE_MAX_WAL_AGE,
@@ -205,17 +207,21 @@ pub struct VictoriaMetricsSnapshot {
 
 impl crate::sources_status::SourceSlot<VictoriaMetricsSnapshot> {
     pub fn deployment_freeze(&self, now: OffsetDateTime) -> console_ops_domain::Observed<bool> {
+        self.deployment_flag(QUERY_FREEZE, now)
+    }
+
+    pub(crate) fn deployment_flag(
+        &self,
+        query: &str,
+        now: OffsetDateTime,
+    ) -> console_ops_domain::Observed<bool> {
         let unknown = || {
             console_ops_domain::Observed::unknown(
                 self.producer.clone(),
                 "deployment freeze status unavailable".to_owned(),
             )
         };
-        let Some(samples) = self
-            .current
-            .as_ref()
-            .and_then(|s| s.series.get(QUERY_FREEZE))
-        else {
+        let Some(samples) = self.current.as_ref().and_then(|s| s.series.get(query)) else {
             return unknown();
         };
         let mut oldest = None;
