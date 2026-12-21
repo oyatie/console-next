@@ -25,12 +25,14 @@ pub fn parse_markers(files: &[PathBuf]) -> Vec<Marker> {
             let Some(marker) = read_marker(statement, file) else {
                 continue;
             };
-            // A later migration may refresh prose while retaining the exact classification.
+            // An explicit forward-only correction may protect previously unclassified
+            // data. Keep every downgrade, duplicate and unannounced change visible.
             if let Some(previous) = markers.iter_mut().find(|previous| {
                 previous.table == marker.table
                     && previous.column == marker.column
-                    && previous.tokens == marker.tokens
                     && previous.file != marker.file
+                    && (previous.tokens == marker.tokens
+                        || upgrades_to_personal(previous, &marker, &content))
             }) {
                 *previous = marker;
             } else {
@@ -39,6 +41,21 @@ pub fn parse_markers(files: &[PathBuf]) -> Vec<Marker> {
         }
     }
     markers
+}
+
+fn upgrades_to_personal(previous: &Marker, next: &Marker, sql: &str) -> bool {
+    if previous.tokens != ["none"]
+        || next.tokens != ["personal"]
+        || previous.file.parent() != next.file.parent()
+        || previous.file >= next.file
+    {
+        return false;
+    }
+    let directive = format!(
+        "-- pd-upgrade: {}.{} none -> personal",
+        next.table, next.column
+    );
+    sql.lines().any(|line| line.trim() == directive)
 }
 
 fn read_marker(statement: &[Tok], file: &Path) -> Option<Marker> {
@@ -125,6 +142,33 @@ mod tests {
         assert_eq!(markers.len(), 1);
         assert!(markers[0].note.contains("WORK_INJURY"));
         assert_eq!(markers[0].file, files[1]);
+        Ok(())
+    }
+    #[test]
+    fn only_a_named_later_correction_can_upgrade_none_to_personal() -> std::io::Result<()> {
+        let change = "COMMENT ON COLUMN events.leave_type IS 'pd:personal — employee choice';";
+        let files = files(change, false)?;
+        fs::write(
+            &files[0],
+            "COMMENT ON COLUMN events.leave_type IS 'pd:none — code';",
+        )?;
+        assert_eq!(parse_markers(&files).len(), 2);
+        fs::write(
+            &files[1],
+            format!("-- pd-upgrade: events.other none -> personal\n{change}"),
+        )?;
+        assert_eq!(parse_markers(&files).len(), 2);
+        fs::write(
+            &files[1],
+            format!("-- pd-upgrade: events.leave_type none -> personal\n{change}"),
+        )?;
+        let markers = parse_markers(&files);
+        assert_eq!(markers.len(), 1);
+        assert_eq!(markers[0].tokens, ["personal"]);
+        assert_eq!(
+            parse_markers(&[files[1].clone(), files[0].clone()]).len(),
+            2
+        );
         Ok(())
     }
     #[test]

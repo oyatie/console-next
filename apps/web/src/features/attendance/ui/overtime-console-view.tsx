@@ -18,6 +18,7 @@ import { useAttendancePhaseLine } from "./use-attendance-phase-line";
 import { OvertimeDecisions } from "./overtime-decisions";
 import { OvertimeAckBar } from "./overtime-ack-bar";
 import { PeriodStepper } from "./period-stepper";
+import { useAttendanceBranch } from "./use-attendance-branch";
 import { ScopePicker } from "./scope-picker";
 import s from "./attendance-console.module.css";
 
@@ -31,11 +32,12 @@ export function OvertimeConsoleView() {
   const search = route.useSearch();
   const navigate = route.useNavigate();
   const date = search.date ?? todayKst();
-  const board = useQuery(week52Query(date, search.wp));
+  const scope = useAttendanceBranch(search.wp);
+  const board = useQuery({ ...week52Query(date, scope.branch), enabled: scope.enabled });
   const [selectedId, setSelectedId] = useState<string>();
   const go = (patch: Record<string, unknown>) => void navigate({ search: prev => ({ ...prev, ...patch }) });
 
-  const items = board.data?.items ?? [];
+  const items = scope.enabled ? board.data?.items ?? [] : [];
   const selectedRow = items.find(r => r.employee_id === selectedId);
   const ack = useCommand({
     run: (row: Week52Row) => acknowledgeWeek52(row.employee_id, row.week_start),
@@ -56,7 +58,7 @@ export function OvertimeConsoleView() {
   const phaseLine = useAttendancePhaseLine();
   return (
     <ListRecord
-      q={board}
+      q={scope.read(board)}
       tabs={<AttendanceTabNav tab="overtime" />}
       head={{
         title: t("attendance.title"),
@@ -66,7 +68,7 @@ export function OvertimeConsoleView() {
       filters={
         <div className={s.filterPair}>
           <PeriodStepper unit="week" variant="boxed" value={date} onChange={nextDate => go({ date: nextDate })} />
-          <ScopePicker compact value={search.wp} onChange={wp => go({ wp, unit: undefined })} />
+          <ScopePicker compact value={scope.picker} onChange={wp => go({ wp, unit: undefined })} />
         </div>
       }
       stats={
@@ -101,7 +103,7 @@ export function OvertimeConsoleView() {
             mobileLayout="compact"
             activeRowId={selectedRow?.employee_id}
             onRowAction={id => setSelectedId(id)}
-            empty={t("attendance.overtime.empty")}
+            empty={t(scope.unavailable ? "attendanceRecords.scope.unavailable" : "attendance.overtime.empty")}
             columns={[
               { id: "person", type: "text", header: t("attendance.col.person"), card: "title", rowHeader: true, cell: row => row.name },
               { id: "current", type: "duration", header: t("attendance.week.hours"), card: "fact", cell: row => hoursLabel(row.current_hours) },
@@ -179,7 +181,7 @@ export function OvertimeConsoleView() {
           : null
       }
       statusSegments={
-        board.data
+        scope.enabled && board.data
           ? [
               {
                 id: "summary",

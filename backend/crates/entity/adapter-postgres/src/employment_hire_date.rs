@@ -19,7 +19,8 @@ fn internal(error: sqlx::Error) -> KernelError {
 /// Moves the first placement of the current employment from `old` to `new`: the live assignment
 /// that started on the old hire date (or on its workplace's opening, when later), or with no old
 /// hire date the earliest live one (an import without a hire date placed it on its apply day). It
-/// is superseded and copied from `new` (its workplace's opening, when later), keeping its end.
+/// is superseded and copied from `new` (or the first day its workplace admits a placement, when
+/// later: during setup only an opening a person entered), keeping its end.
 /// A superseded row is history and never moves; no such row is a no-op.
 ///
 /// # Errors
@@ -41,7 +42,7 @@ pub async fn follow_hire_date_in_tx(
                AND o.employee_id = a.employee_id AND o.superseded_at IS NULL AND o.id <> a.id \
                AND daterange(o.valid_from, o.valid_to) && daterange(s.start, a.valid_to)) END, false) \
          FROM employment_assignments a \
-         CROSS JOIN LATERAL (SELECT GREATEST($4::date, entity_workplace_opens_on(a.workplace_id)) AS start) s \
+         CROSS JOIN LATERAL (SELECT GREATEST($4::date, entity_workplace_admits_from(a.workplace_id)) AS start) s \
          WHERE a.org_id = $1 AND a.employee_id = $2 AND a.superseded_at IS NULL \
            AND ($3::date IS NULL OR a.valid_from = GREATEST($3::date, entity_workplace_opens_on(a.workplace_id))) \
          ORDER BY a.valid_from LIMIT 1 FOR UPDATE OF a",

@@ -113,6 +113,21 @@ properties:
     - integer
     - 'null'
     format: int64
+  retro_adjustment_won:
+    type:
+    - integer
+    - 'null'
+    format: int64
+  wage_source_kind:
+    type:
+    - string
+    - 'null'
+  provisional:
+    type: boolean
+  provisional_rate_codes:
+    type: array
+    items:
+      type: string
   taxable_won:
     type:
     - integer

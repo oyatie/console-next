@@ -72,6 +72,31 @@ pub async fn schedule_disbursement_in_tx(
     disbursement_from_row(&row)
 }
 
+/// Refuses to attest PAID while the bank transfer file and the exclusions it
+/// lists, each with its reason and net, do not add up to the approved net.
+async fn transfers_account_for_approved_net_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    run_id: Uuid,
+) -> Result<(), LifecycleError> {
+    let approved_net: i64 = sqlx::query_scalar(
+        "SELECT COALESCE(SUM(net_won), 0)::BIGINT FROM payroll_current_line_calculations \
+         WHERE run_id = $1",
+    )
+    .bind(run_id)
+    .fetch_one(tx.as_mut())
+    .await?;
+    let batch = crate::exports::load_bank_transfer_batch_in_tx(tx, run_id).await?;
+    let unaccounted = batch.unaccounted_won(approved_net);
+    if unaccounted != 0 {
+        return Err(LifecycleError::InvalidState(format!(
+            "the bank transfer file pays {} won and lists exclusions, which leave {unaccounted} won \
+             of the approved net {approved_net} won unaccounted; it cannot be attested paid",
+            batch.total_transfer_won
+        )));
+    }
+    Ok(())
+}
+
 pub async fn attest_disbursement_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
@@ -121,6 +146,12 @@ pub async fn attest_disbursement_in_tx(
             current.status
         )));
     }
+    if new_status == "PAID" {
+        if run.status != "DISBURSEMENT_SCHEDULED" {
+            return Err(invalid_state("mark paid", &run.status));
+        }
+        transfers_account_for_approved_net_in_tx(tx, run_id).await?;
+    }
     if new_status == "FAILED" && reason.is_none_or(|r| r.trim().is_empty()) {
         return Err(LifecycleError::Validation(
             "a reason is required to attest a failed disbursement".to_owned(),
@@ -141,9 +172,6 @@ pub async fn attest_disbursement_in_tx(
     .fetch_one(tx.as_mut())
     .await?;
     if new_status == "PAID" {
-        if run.status != "DISBURSEMENT_SCHEDULED" {
-            return Err(invalid_state("mark paid", &run.status));
-        }
         sqlx::query(
             "UPDATE payroll_draft_runs SET status = 'PAID', updated_at = now() WHERE id = $1",
         )

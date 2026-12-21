@@ -48,7 +48,8 @@ export function deductionAmount(line: PayrollLineSummary, code: DeductionCode): 
   return hit.amount_won;
 }
 
-function blockerCode(entry: unknown): string {
+/** A stored line blocker's code, whether the server kept it as a string or as an object. */
+export function blockerCode(entry: unknown): string {
   if (typeof entry === "string") return entry;
   if (entry && typeof entry === "object") {
     const rec = entry as Record<string, unknown>;

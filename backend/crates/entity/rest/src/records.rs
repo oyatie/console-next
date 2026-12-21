@@ -46,11 +46,18 @@ async fn history(
 ) -> Result<Response> {
     let result: Result<_> = async {
         let (a, personal, gate) = read_gate(s, h, Need::Read, target).await?;
-        let items = match target {
+        let mut items = match target {
             Target::Entity(_) => s.store.entity_history(&a, id, personal).await?,
             Target::Workplace(_) => s.store.workplace_history(&a, id, personal).await?,
             _ => s.store.registration_history(&a, id, personal).await?,
         };
+        // Preserve the internal audit subjects. A location grant on the
+        // revision does not imply directory access to its author.
+        if a.scope.granted().is_some() {
+            for item in &mut items {
+                item.actor_name = None;
+            }
+        }
         Ok((items, gate))
     }
     .await;

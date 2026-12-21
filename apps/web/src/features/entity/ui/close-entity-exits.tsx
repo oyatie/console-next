@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
@@ -7,13 +7,13 @@ import { retirementDate } from "../../../lib/pure/employment";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { todayKst } from "../../../lib/pure/today";
-import { refusalText } from "../../../reference/crud/present";
 import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
 import { ChoiceField } from "../../../ui/choice/choice-field";
 import { DateField } from "../../../ui/date/date-field";
 import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
-import { CLOSE_READS, entityEndQuery, entityPeopleQuery, reportCloseExits } from "../../../reference/close/api";
+import { CLOSE_READS, entityEndQuery, entityPeopleQuery, submitCloseExits } from "../../../reference/close/api";
+import { jobRefusalText, jobText, untilEnded, type BulkJob } from "../../../reference/bulk-job/api";
 import { settleBy } from "../../../reference/close/domain/plan";
 import css from "../../../reference/org/ui/structure.module.css";
 
@@ -26,17 +26,25 @@ export function EntityExits({ entityId, count }: { entityId: string; count: numb
   const q = useQuery(entityPeopleQuery(entityId));
   const [date, setDate] = useState("");
   const [reason, setReason] = useState<string | null>(null);
-  const keys = useRef(new Map<string, string>());
   const people = (q.data?.items ?? []).map((e) => ({ id: e.id, name: e.name }));
+  // One job for everyone, any number. The close goes on once everyone is reached, so the command lasts until the job
+  // ends and then re-reads what the close shows; the line follows the job meanwhile.
+  const [seen, setSeen] = useState<BulkJob | null>(null);
   const run = useCommand({
-    run: () => reportCloseExits(people, { date, reason: reason!, note: t("entityRecordClose.exits.note") }, keys.current),
+    run: async (_: void, key: string) => {
+      // Once sent, the job is everyone's: pressing again follows the same job, never reports the same people twice.
+      if (seen) return untilEnded(seen, setSeen);
+      const job = await submitCloseExits(entityId, people.length, { date, reason: reason!, note: t("entityRecordClose.exits.note") }, key);
+      setSeen(job);
+      return untilEnded(job, setSeen);
+    },
     invalidates: CLOSE_READS,
   });
+  const job = run.data ?? seen;
   // Drawn at once with the count the record already holds, so the people read landing moves nothing (layout shift).
   if (q.isSuccess && !people.length) return null;
   const ready = Boolean(date && reason && q.isSuccess);
   const label = t("entityRecordClose.exits.submit", { count: q.isSuccess ? people.length : count });
-  const rows = run.data;
   return (
     <section className={css.stack} aria-label={t("entityRecordClose.peopleFix")}>
       <DateField label={t("entityRecordClose.exits.lastDay")} required value={date} onChange={setDate} today={todayKst()} />
@@ -55,13 +63,11 @@ export function EntityExits({ entityId, count }: { entityId: string; count: numb
           <DisabledReason control={(p) => <Button {...p}>{label}</Button>} reason={t("entityRecordClose.exits.need")} />
         )}
       </div>
-      <CommandError error={run.error} />
-      {rows && (
-        <div role="status" className={css.stack}>
-          <span>{t("entityRecordClose.exits.done", { ok: rows.filter((r) => !r.code).length, refused: rows.filter((r) => r.code).length })}</span>
-          <ul className={css.list}>
-            {rows.filter((r) => r.code).map((r) => <li key={r.id}>{t("entityRecordClose.exits.refused", { name: r.name, why: refusalText(r.code) ?? r.code ?? "" })}</li>)}
-          </ul>
+      <CommandError error={run.error} own={(code) => jobRefusalText("crud.bulkExit", code)} />
+      {job && (
+        // The job's progress, then its counts; who was refused, and why, is on the roster's line for the same job.
+        <div className={css.stack}>
+          <span role="status">{jobText(job, "crud.bulkExit")}</span>
           <Link to="/people/exits" search={{ status: "open" }} className={buttonClass("ghost", { size: "sm" })}>{t("entityRecordClose.exits.list")}</Link>
         </div>
       )}

@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+additionalProperties: false
+description: A bulk act on people run as a background job. done, refused and failed count the people with an outcome; pending counts
+  the people not reached, still to come while the job runs and left as they were once it stopped or failed.
+required: [id, act, state, total, done, refused, failed, pending, created_at, started_at, finished_at]
+properties:
+  id:
+    $ref: '#/components/schemas/Uuid'
+  act:
+    type: string
+    x-extensible-enum: [setup_delete, exit_report]
+    description: What the job does to each person; setup_delete cancels a registration during setup, exit_report reports an exit.
+  state:
+    type: string
+    x-extensible-enum: [queued, running, stopping, stopped, cancelled, done, failed]
+    description: queued (waiting for the tenant's running job of the act), running, stopping (finishing its batch), stopped,
+      cancelled (stopped before it started), done or failed (error says why; the people not reached were left as they were).
+  total:
+    type: integer
+  done:
+    type: integer
+  refused:
+    type: integer
+  failed:
+    type: integer
+  pending:
+    type: integer
+  error:
+    type: object
+    description: The code and message a failed job stopped on, such as bulk_job_authority_changed or phase_not_setup.
+    required: [code, message]
+    properties:
+      code:
+        type: string
+      message:
+        type: string
+  created_at:
+    type: string
+    format: date-time
+  started_at:
+    type: [string, 'null']
+    format: date-time
+  finished_at:
+    type: [string, 'null']
+    format: date-time

@@ -490,9 +490,9 @@ impl PgAttendanceStore {
         month: Date,
     ) -> Result<Vec<MonthCloseRead>, AttendanceStoreError> {
         app::ensure_scope(caller, branch_id)?;
-        let org = OrgId::from_uuid(caller.org_id);
+        let (org, org_wide) = (OrgId::from_uuid(caller.org_id), caller.org_wide);
         with_org_conn::<_, _, AttendanceStoreError>(&self.pool, org, move |tx| Box::pin(async move {
-            let rows = sqlx::query("SELECT id,month,branch_id,checks,attested_by,attested_at,period_lock_id,closed_at FROM attendance_month_closes WHERE (branch_id IS NULL OR branch_id=$1) AND month=$2 ORDER BY month DESC").bind(branch_id).bind(month).fetch_all(tx.as_mut()).await?;
+            let rows = sqlx::query("SELECT id,month,branch_id,checks,attested_by,attested_at,period_lock_id,closed_at FROM attendance_month_closes WHERE (($3 AND branch_id IS NULL) OR branch_id=$1) AND month=$2 ORDER BY month DESC").bind(branch_id).bind(month).bind(org_wide).fetch_all(tx.as_mut()).await?;
             let mut result=Vec::with_capacity(rows.len()); for row in &rows { result.push(close_read(tx,row).await?); } Ok(result)
         })).await
     }

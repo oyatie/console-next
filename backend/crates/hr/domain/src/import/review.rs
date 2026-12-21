@@ -9,10 +9,12 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
+use super::facts::STAGED_FACTS;
 use super::names::{NameCandidate, answer_key};
 use super::normalize::employment_type_choices;
 use super::plan::{ImportRow, PlannedRow};
 use super::plan_group::{ReviewGroup, review_groups};
+pub use super::review_note::Note;
 use super::review_values::{EMPLOYMENT_TYPE, LEAVE, STATUS, UNIT, ValueMap, WORKPLACE};
 
 /// What resolves an item: set `decisions[decision][key]` to one of
@@ -66,17 +68,6 @@ pub struct ReviewQueue {
     /// W05: one answer (`group_exclusions`) for each row-level reason that
     /// covers two or more rows.
     pub groups: Vec<ReviewGroup>,
-}
-
-/// A sheet-level item (`sheet_needs_mapping`, `rrn_unavailable`) or a cell
-/// the parse could not keep (`rrn_invalid`).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Note {
-    pub reason: &'static str,
-    pub blocking: bool,
-    pub sheet: String,
-    pub row: Option<i32>,
-    pub cell: Option<String>,
 }
 
 fn resolution(decision: &'static str, key: &str, choices: Vec<String>) -> Option<Resolution> {
@@ -303,6 +294,13 @@ pub fn review_queue(
         // (changed on their card). Said per person, never blocking.
         if row.has_phone && matches!(plan.outcome, "update" | "unchanged") {
             b.row(plan, "phone_unstored", false, Some("phone"), None);
+        }
+        // A value the record holds and the uploader cannot read is kept: said per field, no value.
+        for field in STAGED_FACTS
+            .into_iter()
+            .filter(|f| plan.staged_kept.iter().any(|k| k == f))
+        {
+            b.row(plan, "staged_fact_kept", false, Some(field), None);
         }
         // Never blocking: the person comes in, and the date can be filled in here or later.
         if plan

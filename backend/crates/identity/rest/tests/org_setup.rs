@@ -235,7 +235,7 @@ async fn admin_manages_users_and_reads_applied_org_structure(pool: PgPool) {
     let harness = Harness::new(pool.clone()).await;
     let admin_branch = seed_branch(&pool).await;
     let admin_branch_id = admin_branch.to_string();
-    let admin = seed_user(&pool, "Ops Admin", &["SUPER_ADMIN"], None).await;
+    let admin = seed_user(&pool, "Ops Admin", &["SUPER_ADMIN"], Some(admin_branch)).await;
     let token = harness.token(admin, &["SUPER_ADMIN"], vec![]).await;
 
     // Invite an account: no role, no branch (governance-01).

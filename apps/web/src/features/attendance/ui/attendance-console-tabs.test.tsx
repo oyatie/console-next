@@ -101,6 +101,7 @@ vi.mock("@tanstack/react-query", async original => {
           error: null,
           refetch: vi.fn(),
           data: {
+            month: "2026-11",
             items: [
               {
                 branch_scope: "wp-1",

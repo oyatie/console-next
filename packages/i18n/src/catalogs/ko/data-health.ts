@@ -48,6 +48,7 @@ export const koDataHealth: Record<keyof typeof enDataHealth, string> = {
   "dataHealth.field.failed_action": "인사 조치 반영 실패",
   "dataHealth.field.register_incomplete": "근로자 명부 미완료",
   "dataHealth.field.nationality_missing": "국적 (외국인)",
+  "dataHealth.field.emergency_contact_pending": "비상연락처 (미확인)",
   "dataHealth.field.residence_missing": "비자분류 (외국인)",
   "dataHealth.worklist.title": "보완 대상 목록 (비식별)",
   "dataHealth.worklist.col.employee": "식별 번호",

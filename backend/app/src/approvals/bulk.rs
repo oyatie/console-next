@@ -195,6 +195,41 @@ async fn precheck_item(
                 });
             }
         }
+        SourceKey::PayrollRun(_) => {
+            let resolved = resolve_in_tx(
+                tx.as_mut(),
+                principal.org_id,
+                &[
+                    SettingKey::ApprovalBulkPayrollRun,
+                    SettingKey::ApprovalStepUpPayrollRun,
+                ],
+                None,
+                now,
+            )
+            .await
+            .map_err(db)?;
+            let bulk_enabled = matches!(
+                resolved.get(&SettingKey::ApprovalBulkPayrollRun),
+                Some(Ok(v)) if matches!(v.value, SettingValue::Bool(true))
+            );
+            if !bulk_enabled {
+                return Ok(Precheck::Refused {
+                    code: "bulk_decision_disabled".into(),
+                    message: "bulk approval is disabled by tenant policy".into(),
+                });
+            }
+            let step_up = matches!(
+                resolved.get(&SettingKey::ApprovalStepUpPayrollRun),
+                Some(Ok(v)) if matches!(v.value, SettingValue::Bool(true))
+            );
+            if step_up {
+                return Ok(Precheck::Refused {
+                    code: "step_up_required".into(),
+                    message: "step-up verification is required; decide this document individually"
+                        .into(),
+                });
+            }
+        }
     }
 
     let Some(loaded) = read(tx, principal, target, returns_released).await? else {

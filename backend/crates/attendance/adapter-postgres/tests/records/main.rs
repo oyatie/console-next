@@ -26,6 +26,7 @@ mod overtime;
 mod overtime_holds;
 mod overtime_source;
 mod punch_import;
+mod reach;
 mod recognition_reads;
 mod save;
 mod scheduled_leave;

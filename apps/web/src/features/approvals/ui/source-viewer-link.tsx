@@ -10,6 +10,7 @@ export function SourceViewerLink({ viewer, size = "md" }: { viewer?: ApprovalVie
   const text = t("approvals.openSource");
   const cls = buttonClass("secondary", { size });
   if (viewer.kind === "org_change") return <Link className={cls} to="/org/changes/$id" params={{ id: viewer.id }}>{text}</Link>;
+  if (viewer.kind === "payroll_run") return <Link className={cls} to="/payroll/runs/$id" params={{ id: viewer.id }}>{text}</Link>;
   if (viewer.kind === "employee") return <Link className={cls} to="/people/$id" params={{ id: viewer.id }} search={{}}>{text}</Link>;
   if (viewer.kind === "exit_case") return <Link className={cls} to="/people/exits/$id" params={{ id: viewer.id }} search={{}}>{text}</Link>;
   if (viewer.kind === "support_session") return <Link className={cls} to="/audit/support-access" search={{ review: viewer.id }}>{text}</Link>;

@@ -24,12 +24,14 @@ use uuid::Uuid;
 use crate::HrError;
 use crate::lifecycle::guards::RecordGuards;
 use crate::lifecycle::normalize::normalize_unexplained_lifecycle_transition;
-use crate::lifecycle::requests::{CreateEmployeeLifecycleEventRequest, MAX_BULK_EMPLOYEES};
+use crate::lifecycle::requests::CreateEmployeeLifecycleEventRequest;
 use crate::lifecycle::types::EmployeeLifecycleEventResponse;
 
-/// The lines a set may hold: the bulk endpoint's ceiling, since a commit is one
-/// bulk batch.
-pub const MAX_CHANGE_SET_LINES: usize = MAX_BULK_EMPLOYEES;
+/// The lines a set may hold, so the people one commit records: a third of the 30 s request
+/// deadline at the measured 16.65 ms a line (debug build, a 500-line commit beside 100
+/// colleagues), rounded down to 50: floor(10,000 / 16.65 / 50) * 50 = 600. Clients chunk larger
+/// selections into several sets.
+pub const MAX_CHANGE_SET_LINES: usize = 600;
 
 /// Body of `POST /api/v1/change-sets`: opens the caller's draft for `intent`,
 /// or returns the one already open.

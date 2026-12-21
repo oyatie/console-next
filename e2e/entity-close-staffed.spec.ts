@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { loadCatalog, t } from "@console/i18n";
 import { expectAccessible } from "./a11y";
 import { go, kstDate, option } from "./flows";
 import { hire } from "./helpers/close";
@@ -11,6 +12,8 @@ import { leaveScreen } from "./structure-flows";
 // exist); the remedy opens this 법인's own people's exits right in the sheet (one last working day, 폐업 · 도산) instead
 // of the unfiltered roster; and every exit still open is listed with its 금품청산 deadline, linked.
 // regression: on the parent the remedy was a bare link to /people and the copy sent people to 전적.
+
+test.beforeAll(() => loadCatalog("ko"));
 
 test("regression: a staffed 법인's close opens its people's exits in place and lists the open ones (company-18, company-52)", { tag: ["@regression", "@org"] }, async ({ browser }) => {
   const { admin } = await tenantInSetup(browser, "entclose", "종료회사", false, "본사");
@@ -31,8 +34,17 @@ test("regression: a staffed 법인's close opens its people's exits in place and
   await s.getByRole("textbox", { name: /^마지막 근무일/ }).fill(kstDate());
   await option(admin, "퇴직 사유", "폐업").click();
   await expectAccessible(admin, "entity close: people's exits in place");
+  let submits = 0;
+  admin.on("request", (r) => { if (r.method() === "POST" && new URL(r.url()).pathname === "/api/v1/hr/exit-cases/bulk") submits++; });
   await open.click();
-  await expect(s.getByRole("status").filter({ hasText: "1명의 퇴직 처리를 열었습니다" })).toBeVisible();
+  // One job for everyone at the entity: its line follows it to its counts.
+  await expect(s.getByRole("status").filter({ hasText: t("crud.bulkExit.done", { ok: 1, refused: 0 }) })).toBeVisible({ timeout: 60_000 });
+  // Pressed again, the close follows the job it sent: nobody is reported twice.
+  await open.click();
+  await admin.waitForTimeout(1_000);
+  await expect(open).toBeEnabled();
+  expect(submits).toBe(1);
+  await expect(s.getByRole("status").filter({ hasText: t("crud.bulkExit.done", { ok: 1, refused: 0 }) })).toBeVisible();
   // company-52: the exit now in flight is listed with its 금품청산 deadline, linked to the case.
   await expect(s.getByRole("link", { name: /^최직원 · 퇴직일 .+ · 금품청산 .+까지$/ })).toBeVisible();
   const shots = process.env.ENDS_SHOTS;

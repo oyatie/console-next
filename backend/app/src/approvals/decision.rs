@@ -44,12 +44,24 @@ enum Admitted {
         command: StepDecisionCommand,
         step_up_required: bool,
     },
+    PayrollRun {
+        run_id: Uuid,
+        decision_str: &'static str,
+        reason_code: Option<String>,
+        comment: Option<String>,
+        expected_step_id: Option<Uuid>,
+        expected_version: String,
+        step_up_required: bool,
+    },
 }
 
 impl Admitted {
     const fn step_up_required(&self) -> bool {
         match self {
             Self::OrgChange {
+                step_up_required, ..
+            }
+            | Self::PayrollRun {
                 step_up_required, ..
             } => *step_up_required,
         }
@@ -104,6 +116,13 @@ async fn decide(
     let step_up = body.step_up.take();
     let reader = principal.clone();
     let returns = state.org_changes.releases().returns;
+    if body.decision == Decision::Return && !returns {
+        return Err(DecisionErr::Http {
+            status: axum::http::StatusCode::FORBIDDEN,
+            code: crate::RELEASE_GATE_CODE,
+            message: "returning a document is not released on this deployment".to_owned(),
+        });
+    }
     // Admit first so hidden/absent/stale documents return 404/409/422 before 428.
     let admitted = console_platform_db::with_org_locking_snapshot::<_, _, crate::error::AppError>(
         &state.pool,
@@ -154,6 +173,27 @@ async fn decide(
                 "status": detail.summary.status.as_db(),
             }))
         }
+        Admitted::PayrollRun {
+            run_id,
+            decision_str,
+            reason_code,
+            comment,
+            expected_step_id,
+            expected_version,
+            ..
+        } => payroll_run_decide::execute_decision(
+            &state.pool,
+            principal,
+            run_id,
+            decision_str,
+            reason_code,
+            comment,
+            expected_step_id,
+            expected_version,
+            verified,
+        )
+        .await
+        .map_err(DecisionErr::Kernel),
     }
 }
 
@@ -235,6 +275,22 @@ async fn admit(
                 ..StepDecisionCommand::default()
             },
         }),
+        SourceKey::PayrollRun(run_id) => {
+            let decision_str = match body.decision {
+                Decision::Approve => "APPROVE",
+                Decision::Reject => "REJECT",
+                Decision::Return => "RETURN",
+            };
+            Ok(Admitted::PayrollRun {
+                run_id,
+                decision_str,
+                reason_code: reason.map(|r| r.code),
+                comment: combined_memo,
+                expected_step_id: loaded.expected_step_id,
+                expected_version: loaded.version,
+                step_up_required: body.decision == Decision::Approve && loaded.step_up_required,
+            })
+        }
     }
 }
 

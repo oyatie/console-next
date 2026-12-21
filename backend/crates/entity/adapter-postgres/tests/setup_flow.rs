@@ -7,6 +7,8 @@
 mod assign_count;
 #[path = "setup_flow/assign_entity.rs"]
 mod assign_entity;
+#[path = "setup_flow/assign_opening.rs"]
+mod assign_opening;
 mod common;
 #[path = "setup_flow/draft_revise.rs"]
 mod draft_revise;

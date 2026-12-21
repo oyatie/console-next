@@ -21,7 +21,7 @@ const router = createRouter({ routeTree: createRootRoute(), history: createMemor
 createRoot(document.getElementById('root')).render(
   createElement(RouterContextProvider, { router },
     createElement(QueryClientProvider, { client: new QueryClient({ defaultOptions: { queries: { retry: false } } }) },
-      createElement(DoneStep, { runId: new URLSearchParams(location.search).get('run') }))),
+      createElement(DoneStep, { runId: new URLSearchParams(location.search).get('run'), shellActions: new URLSearchParams(location.search).has('shell') }))),
 );
 `;
 
@@ -73,4 +73,29 @@ test("a finished run's result lets this browser's kept job of it go", async () =
   await h.page.evaluate(() => localStorage.setItem("console.import.applyJob", JSON.stringify({ runId: "run-kept", digest: "d" })));
   await open("run-kept", 0);
   await expect.poll(() => h.page.evaluate(() => localStorage.getItem("console.import.applyJob"))).toBeNull();
+}, 60_000);
+
+test("a scoped import shows its visible count without reading the full job or related records", async () => {
+  const id = "scoped";
+  const otherReads: string[] = [];
+  // Unmount the previous run before watching requests. Its query retries
+  // belong to that page even if they arrive during this test's setup.
+  await h.page.goto("about:blank");
+  await h.page.unrouteAll({ behavior: "wait" });
+  await h.page.route("**/api/v1/**", (route) => {
+    otherReads.push(new URL(route.request().url()).pathname);
+    return route.fulfill({ status: 403, json: {} });
+  });
+  await h.page.route(`**/api/v1/employee-import-runs/${id}`, (route) =>
+    route.fulfill({ json: { ...run(id, 0), scope_limited: true } }));
+  await openBrowserTestPage(h.page, `${h.url}?run=${id}`, h.page.locator("#import-done"));
+  await expect(h.page.getByText(t("importRollback.runs.visible", { count: 3 }))).toBeVisible();
+  await expect(h.page.getByText("synthetic.xlsx")).toHaveCount(0);
+  await expect(h.page.getByRole("button")).toHaveCount(0);
+  const roster = h.page.getByRole("link", { name: t("import.viewEmployees"), exact: true });
+  await expect(roster).toBeVisible();
+  await openBrowserTestPage(h.page, `${h.url}?run=${id}&shell`, h.page.locator("#import-done"));
+  await expect(roster).toHaveCount(0);
+  await expect(h.page.getByText(t("importRollback.runs.visible", { count: 3 }))).toBeVisible();
+  expect(otherReads).toEqual([]);
 }, 60_000);

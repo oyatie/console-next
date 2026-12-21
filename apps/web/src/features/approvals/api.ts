@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { api, ApiError, assertPasskey, unwrap } from "@console/api";
 import { t, type MessageId } from "@console/i18n";
-import { fmtDate } from "@console/i18n/format";
+import { fmtDate, fmtNumber } from "@console/i18n/format";
 import { describeOp } from "../../reference/org/present";
+import { codeText } from "../../lib/code-text";
 import { read } from "../../lib/query";
 import { APPROVAL_ROLE, ORG_CHANGE_STATUS, label, labeled } from "../../lib/labels";
 import type { components } from "@console/api/schema";
@@ -12,12 +13,14 @@ import type {
   ApprovalItem as BaseApprovalItem,
   ApprovalPage as BaseApprovalPage,
   ApprovalQuery,
-  ApprovalViewer,
+  ApprovalViewer as BaseApprovalViewer,
 } from "@console/api/pending";
 
-export type { ApprovalDecision, ApprovalQuery, ApprovalViewer } from "@console/api/pending";
+export type { ApprovalDecision, ApprovalQuery } from "@console/api/pending";
 
 type ApprovalDelegateRef = { id: string; name: string };
+
+export type ApprovalViewer = BaseApprovalViewer | { kind: "payroll_run"; id: string };
 
 export type ApprovalRouteStep = BaseApprovalItem["route"][number] & {
   step_kind?: string | null;
@@ -71,14 +74,41 @@ type BulkApprovalDecisionResponse = {
 
 const SOURCE_LABELS: Record<string, MessageId> = {
   org_change: "approvals.source.orgChange",
+  payroll: "approvals.source.payroll",
   leave: "approvals.source.leave",
   attendance: "approvals.source.attendance",
   personnel: "approvals.source.personnel",
   certificate: "approvals.source.certificate",
 };
 
+const PAYROLL_FACT_LABELS: Record<string, MessageId> = {
+  pay_period: "approvals.payrollFact.pay_period",
+  pay_date: "approvals.payrollFact.pay_date",
+  headcount: "approvals.payrollFact.headcount",
+  gross_total: "approvals.payrollFact.gross_total",
+  deductions_total: "approvals.payrollFact.deductions_total",
+  net_total: "approvals.payrollFact.net_total",
+  payroll_status: "approvals.payrollFact.payroll_status",
+  provisional_lines: "approvals.payrollFact.provisional_lines",
+};
+
 const sourceLabel = (source: { key: string; label?: string }) =>
   Object.hasOwn(SOURCE_LABELS, source.key) ? t(SOURCE_LABELS[source.key]!) : source.label ?? source.key;
+
+const presentFact = (fact: { key: string; label: string; value: string }) => {
+  if (!Object.hasOwn(PAYROLL_FACT_LABELS, fact.key)) return fact;
+  const localizedLabel = t(PAYROLL_FACT_LABELS[fact.key]!);
+  if (fact.key === "pay_date") return { ...fact, label: localizedLabel, value: fmtDate(fact.value) };
+  // The run's own status code, named as the payroll screens name it.
+  if (fact.key === "payroll_status") return { ...fact, label: localizedLabel, value: codeText(`payroll.run.${fact.value}`, fact.value) };
+  if (["gross_total", "deductions_total", "net_total", "headcount", "provisional_lines"].includes(fact.key)) {
+    const parsed = Number(fact.value);
+    if (Number.isFinite(parsed)) {
+      return { ...fact, label: localizedLabel, value: fmtNumber(parsed) };
+    }
+  }
+  return { ...fact, label: localizedLabel };
+};
 
 type WireApprovalDocument = components["schemas"]["ApprovalDocument"] & {
   due_at?: string | null;
@@ -102,22 +132,27 @@ const presentStatus = (key: string): ApprovalItem["status"] => {
   return { key, label: status.label, tone: status.tone ?? "neutral" };
 };
 
-const present = (raw: WireApprovalDocument): ApprovalItem => ({
-  ...raw,
-  source: { ...raw.source, label: sourceLabel(raw.source) },
-  facts: [
-    ...raw.facts,
-    ...(raw.effective_date
-      ? [{ key: "effective_date", label: t("approvals.field.effectiveDate"), value: fmtDate(raw.effective_date) }]
-      : []),
-  ],
-  status: presentStatus(raw.status.key),
-  route: raw.route.map(step => ({
-    ...step,
-    label: label(APPROVAL_ROLE, step.role_key),
-  })),
-  viewer: raw.viewer ?? null,
-});
+const present = (raw: WireApprovalDocument): ApprovalItem => {
+  const isPayroll = raw.source.key === "payroll";
+  const baseFacts = isPayroll ? raw.facts.map(presentFact) : raw.facts;
+  const hasPayDate = baseFacts.some(f => f.key === "pay_date");
+  return {
+    ...raw,
+    source: { ...raw.source, label: sourceLabel(raw.source) },
+    facts: [
+      ...baseFacts,
+      ...(raw.effective_date && !hasPayDate
+        ? [{ key: "effective_date", label: t("approvals.field.effectiveDate"), value: fmtDate(raw.effective_date) }]
+        : []),
+    ],
+    status: presentStatus(raw.status.key),
+    route: raw.route.map(step => ({
+      ...step,
+      label: label(APPROVAL_ROLE, step.role_key),
+    })),
+    viewer: raw.viewer ?? null,
+  };
+};
 
 const page = async (query: ApprovalQuery, signal?: AbortSignal): Promise<ApprovalPage> => {
   const result = await unwrap(api.GET("/api/v1/approvals", { params: { query }, signal }));
@@ -143,12 +178,13 @@ const fetchApprovalDocument = async (id: string, signal?: AbortSignal): Promise<
   const document = await unwrap(api.GET("/api/v1/approvals/{id}", { params: { path: { id } }, signal }));
   const name = (unitId?: string | null) => (unitId ? document.proposal_names?.[unitId] : undefined);
   const presented = present(document as unknown as WireApprovalDocument);
+  const isPayroll = document.source.key === "payroll";
   return {
     ...document,
     ...presented,
     viewer: presented.viewer,
     body: [
-      ...document.body,
+      ...(isPayroll ? document.body.map(presentFact) : document.body),
       ...(document.proposal ?? []).map((op, index) => ({
         key: `proposal-${index}`,
         label: t("approvals.field.proposal"),

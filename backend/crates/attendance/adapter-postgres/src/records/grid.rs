@@ -19,7 +19,7 @@ use super::entries::history;
 use super::grid_summary::{load_positions, summarize_month_grid, summarize_work_patterns};
 use super::roster::{load_members, own_employee};
 use super::thresholds::RecordSettings;
-use super::{BoardAccessFuture, BoardReadTarget, RECORDS_PAGE_LIMIT};
+use super::{BoardAccessFuture, BoardReadTarget, RECORDS_PAGE_LIMIT, once_per_target};
 use crate::PgAttendanceStore;
 use crate::schedule::org::load_org;
 use crate::schedule::preview::branch_of;
@@ -74,7 +74,7 @@ impl PgAttendanceStore {
                     let today = today_kst();
                     let org = load_org(tx).await?;
                     let u = Universe::load(tx, org, (first.year(), first.year())).await?;
-                    let access = load_access(tx).await?;
+                    let access = once_per_target(load_access(tx).await?);
                     super::authorize_filters(
                         &u,
                         q.legal_entity_id,
@@ -102,7 +102,10 @@ impl PgAttendanceStore {
                         .map(|i| first + Duration::days(i))
                         .collect();
                     let mut members = Vec::new();
-                    for member in load_members(tx, first, last, None).await? {
+                    for mut member in load_members(tx, first, last, None).await? {
+                        if !member.restrict_to_grants(&access, false)? {
+                            continue;
+                        }
                         let mut visible = false;
                         for day in &days {
                             if let Some(person) = member.on(*day)
@@ -219,11 +222,17 @@ impl PgAttendanceStore {
                     let today = today_kst();
                     let org = load_org(tx).await?;
                     let u = Universe::load(tx, org, (first.year(), first.year())).await?;
-                    let access = load_access(tx).await?;
-                    let m = load_members(tx, first, last, Some(&[employee]))
+                    let access = once_per_target(load_access(tx).await?);
+                    let mut m = load_members(tx, first, last, Some(&[employee]))
                         .await?
                         .pop()
                         .ok_or(ScheduleStoreError::NotFound(codes::SCOPE_NOT_FOUND))?;
+                    if !m.restrict_to_grants(&access, true)? {
+                        return Err(ScheduleStoreError::Forbidden);
+                    }
+                    // A grant over the employee's time does not extend to the
+                    // operator who entered it, possibly from a different site.
+                    let show_operators = access(BoardReadTarget::Person { workplace: None })?;
                     let mut days = Vec::new();
                     let mut totals = GridTotals::default();
                     let mut branches = Vec::new();
@@ -240,7 +249,10 @@ impl PgAttendanceStore {
                                 return Err(ScheduleStoreError::Forbidden);
                             }
                             branches.push(branch_of(&u, &p));
-                            let entry = records.entries.remove(&(employee, d));
+                            let mut entry = records.entries.remove(&(employee, d));
+                            if !show_operators && let Some(entry) = &mut entry {
+                                entry.created_by_name.clear();
+                            }
                             let e = evaluate_day(
                                 &u,
                                 &p,
@@ -259,7 +271,7 @@ impl PgAttendanceStore {
                     // Each version shows as the day does: a filled break only while unscheduled.
                     let kinds: HashMap<Date, DayKind> =
                         days.iter().map(|d| (d.date, d.plan.kind)).collect();
-                    let history = history(tx, employee, first, last)
+                    let mut history: Vec<_> = history(tx, employee, first, last)
                         .await?
                         .into_iter()
                         .map(|(date, entry)| HistoryRow {
@@ -270,6 +282,11 @@ impl PgAttendanceStore {
                             },
                         })
                         .collect();
+                    if !show_operators {
+                        for item in &mut history {
+                            item.entry.created_by_name.clear();
+                        }
+                    }
                     Ok(PersonMonth {
                         employee_id: employee,
                         employee_number: m.number.clone(),

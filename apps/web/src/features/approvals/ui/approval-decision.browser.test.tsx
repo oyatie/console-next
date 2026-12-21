@@ -39,7 +39,7 @@ const other = { ...served, id: "approval-2", title: "Purchase request", document
 const RECORDED = {
   APPROVE: { answer: { decision: "APPROVED", status: "APPROVED" }, receipt: "approvals.receipt.approvedFinal" },
   REJECT: { answer: { decision: "REJECTED", status: "REJECTED" }, receipt: "approvals.receipt.rejected" },
-  RETURN: { answer: { decision: "RETURNED", status: "DRAFT" }, receipt: "approvals.receipt.returned" },
+  RETURN: { answer: { decision: "RETURNED", status: "RETURNED" }, receipt: "approvals.receipt.returned" },
 } as const;
 type Decision = keyof typeof RECORDED;
 /**

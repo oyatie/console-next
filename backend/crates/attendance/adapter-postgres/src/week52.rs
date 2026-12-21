@@ -212,7 +212,7 @@ impl PgAttendanceStore {
         let week_start_at = week52_boundary(week_start)?;
         let week_end_at = week52_boundary(end)?;
         with_org_snapshot::<_, _, AttendanceStoreError>(&self.pool, org, move |tx| Box::pin(async move {
-            let access = load_access(tx).await?;
+            let access = crate::records::once_per_target(load_access(tx).await?);
             let limits = load_limits(tx.as_mut(), org, week_start).await?;
             let org_model = schedule::org::load_org(tx).await?;
             if let Some(branch) = branch_id {
@@ -234,6 +234,7 @@ impl PgAttendanceStore {
             for employee in active_employees {
                 let member = members.get(&employee.0);
                 let mut workplaces: BTreeSet<_> = (0..7).filter_map(|offset| member.and_then(|m| m.on(week_start + Duration::days(offset)))).map(|p| p.workplace_id).collect();
+                workplaces.insert(member.and_then(|m| m.current_workplace));
                 if workplaces.is_empty() { workplaces.insert(None); }
                 let mut allowed = true;
                 for workplace in workplaces {

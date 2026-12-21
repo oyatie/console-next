@@ -18,6 +18,7 @@ import { dateText } from "../present";
 import { AttendanceTabNav } from "./attendance-head";
 import { useAttendancePhaseLine } from "./use-attendance-phase-line";
 import { PeriodStepper } from "./period-stepper";
+import { useAttendanceBranch } from "./use-attendance-branch";
 import { ScopePicker } from "./scope-picker";
 import s from "./attendance-console.module.css";
 
@@ -30,14 +31,15 @@ export function IssuesConsoleView() {
   const search = route.useSearch();
   const navigate = route.useNavigate();
   const month = search.month ?? (search.date ?? todayKst()).slice(0, 7);
-  const query = useInfiniteQuery(exceptionsQuery(month, search.wp));
+  const scope = useAttendanceBranch(search.wp);
+  const query = useInfiniteQuery({ ...exceptionsQuery(month, scope.branch), enabled: scope.enabled });
   const [selectedId, setSelectedId] = useState<string>();
   const [sheet, setSheet] = useState<"raise" | "resolve" | null>(null);
   const detailQuery = useQuery({ ...exceptionDetailQuery(selectedId ?? ""), enabled: Boolean(selectedId), retry: false });
   const go = (patch: Record<string, unknown>) => void navigate({ search: prev => ({ ...prev, ...patch }) });
 
-  const rows = query.data?.pages.flatMap(page => page.items) ?? [];
-  const total = query.data?.pages[0]?.total ?? rows.length;
+  const rows = scope.enabled ? query.data?.pages.flatMap(page => page.items) ?? [] : [];
+  const total = scope.enabled ? query.data?.pages[0]?.total ?? rows.length : 0;
   const selectedRow = rows.find(r => r.id === selectedId);
   const countKind = (kind: "LATE" | "NO_SHOW" | "UNAPPROVED_OVERTIME" | "EARLY_LEAVE") =>
     rows.filter(r => r.kind === kind).length;
@@ -45,7 +47,7 @@ export function IssuesConsoleView() {
   const phaseLine = useAttendancePhaseLine();
   return (
     <ListRecord
-      q={query}
+      q={scope.read(query)}
       tabs={<AttendanceTabNav tab="issues" />}
       head={{
         title: t("attendance.title"),
@@ -60,7 +62,7 @@ export function IssuesConsoleView() {
       filters={
         <div className={s.filterPair}>
           <PeriodStepper unit="month" variant="boxed" value={month} onChange={nextMonth => go({ month: nextMonth })} />
-          <ScopePicker compact value={search.wp} onChange={wp => go({ wp, unit: undefined })} />
+          <ScopePicker compact value={scope.picker} onChange={wp => go({ wp, unit: undefined })} />
         </div>
       }
       stats={
@@ -90,7 +92,7 @@ export function IssuesConsoleView() {
             mobileLayout="compact"
             activeRowId={selectedRow?.id}
             onRowAction={id => setSelectedId(id)}
-            empty={t("attendance.issues.empty")}
+            empty={t(scope.unavailable ? "attendanceRecords.scope.unavailable" : "attendance.issues.empty")}
             columns={[
               {
                 id: "person",
@@ -100,7 +102,7 @@ export function IssuesConsoleView() {
                 cell: row => (
                   <Link
                     to="/attendance"
-                    search={{ tab: "day", date: row.work_date, month: search.month ?? row.work_date.slice(0, 7), wp: row.branch_id ?? search.wp, person: undefined }}
+                    search={{ tab: "day", date: row.work_date, month: search.month ?? row.work_date.slice(0, 7), wp: row.branch_id ? scope.workplaceId(row.branch_id) : search.wp, person: undefined }}
                     className="link"
                   >
                     {row.employee_name}
@@ -174,7 +176,7 @@ export function IssuesConsoleView() {
                         )}
                         <Link
                           to="/attendance"
-                          search={{ tab: "day", date: exc.work_date, wp: exc.branch_id ?? search.wp, person: undefined }}
+                          search={{ tab: "day", date: exc.work_date, wp: exc.branch_id ? scope.workplaceId(exc.branch_id) : search.wp, person: undefined }}
                           className={buttonClass("secondary", { size: "sm", className: s.nowrap })}
                         >
                           {t("attendance.issues.pane.openDay")}
@@ -191,7 +193,7 @@ export function IssuesConsoleView() {
         sheet ? (
           <Suspense fallback={null}>
             {sheet === "raise" ? (
-              <RaiseExceptionSheet defaultBranchId={search.wp} onClose={() => setSheet(null)} />
+              <RaiseExceptionSheet defaultBranchId={scope.branch} onClose={() => setSheet(null)} />
             ) : detailQuery.data ? (
               <ResolveExceptionSheet exception={detailQuery.data} onClose={() => setSheet(null)} />
             ) : null}
@@ -199,7 +201,7 @@ export function IssuesConsoleView() {
         ) : undefined
       }
       statusSegments={
-        query.data
+        scope.enabled && query.data
           ? [
               { id: "count", content: t("attendance.monthConsole.status.issues", { count: total }) },
               ...(selectedRow ? [{ id: "selected", tone: "strong" as const, content: `${selectedRow.employee_name} · ${dateText(selectedRow.work_date)}` }] : []),

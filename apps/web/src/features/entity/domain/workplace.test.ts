@@ -127,3 +127,8 @@ test("abstract state is ignored after leaving NOT_REQUIRED mode", () => {
   });
 });
 
+// A blank opening date is left out of the request: during setup the server records it as not entered.
+test("a blank opening date is not sent", () => {
+  expect(planWorkplace(base({ openedOn: "" }), { corp: true, registrationId: null, headOffice: null }).opened_on).toBeUndefined();
+  expect(planWorkplace(base({ openedOn: "2019-03-04" }), { corp: true, registrationId: null, headOffice: null }).opened_on).toBe("2019-03-04");
+});

@@ -33,6 +33,29 @@ async fn grant_level(
     grant_domain(pool, org, actor, entity, "pay", level).await
 }
 
+/// A pay role line with exactly `levels`, held in one legal entity only.
+#[allow(dead_code)] // Only the export suites need an entity-scoped level list.
+pub(crate) async fn grant_pay_levels_in(
+    pool: &PgPool,
+    org: OrgId,
+    actor: UserId,
+    entity: Uuid,
+    levels: &[&str],
+) -> Uuid {
+    grant_lines(pool, org, actor, Some(entity), "pay", levels).await
+}
+
+/// A tenant-wide pay role line with exactly `levels`, such as view + export.
+#[allow(dead_code)] // Only the export suites need explicit level lists.
+pub(crate) async fn grant_pay_levels(
+    pool: &PgPool,
+    org: OrgId,
+    actor: UserId,
+    levels: &[&str],
+) -> Uuid {
+    grant_lines(pool, org, actor, None, "pay", levels).await
+}
+
 #[allow(dead_code)] // Some consumers only exercise ordinary payroll access.
 pub(crate) async fn grant_sensitive(
     pool: &PgPool,
@@ -52,6 +75,22 @@ async fn grant_domain(
     domain: &str,
     level: &str,
 ) -> Uuid {
+    let levels: &[&str] = if level == "edit" {
+        &["view", "edit"]
+    } else {
+        &["view"]
+    };
+    grant_lines(pool, org, actor, entity, domain, levels).await
+}
+
+async fn grant_lines(
+    pool: &PgPool,
+    org: OrgId,
+    actor: UserId,
+    entity: Option<Uuid>,
+    domain: &str,
+    levels: &[&str],
+) -> Uuid {
     let role = Uuid::new_v4();
     let name = format!("급여 조회 {role}");
     let maker = console_platform_test_support::seed_active_user(
@@ -69,7 +108,7 @@ async fn grant_domain(
         .bind(org.as_uuid()).bind(role).bind(actor.as_uuid()).bind(&name).execute(pool).await.unwrap();
     // rls-arming: ok owner seeds the explicit domain line, without legacy permissions.
     sqlx::query("INSERT INTO access_role_lines (org_id,role_id,version,domain,levels) VALUES ($1,$2,1,$4,$3::text[])")
-        .bind(org.as_uuid()).bind(role).bind(if level == "edit" { vec!["view", "edit"] } else { vec!["view"] }).bind(domain).execute(pool).await.unwrap();
+        .bind(org.as_uuid()).bind(role).bind(levels).bind(domain).execute(pool).await.unwrap();
     // rls-arming: ok owner creates the explicit effective tenant grant for this fixture.
     sqlx::query_scalar("INSERT INTO access_grants (org_id,account_id,role_id,scope_kind,legal_entity_id,valid_from,effective_in_setup,change_mode,reason_code,granted_by) VALUES ($1,$2,$3,$4,$5,now()-interval '1 day',true,'SETUP','TEST',$6) RETURNING id")
         .bind(org.as_uuid()).bind(actor.as_uuid()).bind(role)

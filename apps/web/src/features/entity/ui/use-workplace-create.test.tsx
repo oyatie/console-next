@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
 import type { LegalEntity } from "@console/api/pending";
 import { useWorkplaceCreate, type WorkplaceCreate } from "./use-workplace-create";
+import { todayKst } from "../../../lib/pure/today";
 
 const seen = vi.hoisted(() => ({ run: undefined as undefined | ((another: boolean, key: string) => Promise<unknown>), create: vi.fn() }));
 vi.mock("../../../lib/react/command", () => ({ useCommand: (o: { run: typeof seen.run }) => { seen.run = o.run; return { isPending: false }; } }));
@@ -22,12 +23,19 @@ const hook = (setup: boolean) => {
 };
 
 // The owner's setup rule: a 사업장 is made from its name; kind, address, withholding and insurance are filled in before go-live.
+// A blank opening date is sent as none: the server then knows nobody entered it.
 test("in setup a workplace with only its name is ready and is saved as its name alone", async () => {
   expect(hook(true).ready).toBe(true);
   await seen.run!(false, "key");
-  expect(seen.create).toHaveBeenCalledWith(expect.any(String), "entity", { name: "Plant", opened_on: "2026-12-15" });
+  expect(seen.create).toHaveBeenCalledWith(expect.any(String), "entity", { name: "Plant" });
 });
 
 test("after go-live a name alone is not enough", () => {
   expect(hook(false).ready).toBe(false);
+});
+
+// After go-live the opening date is asked for, with today shown in the field rather than sent unseen; in setup it may stay blank.
+test("after go-live the opening date starts as today in the field, and blank in setup", () => {
+  expect(hook(false).w.openedOn).toBe(todayKst());
+  expect(hook(true).w.openedOn).toBe("");
 });

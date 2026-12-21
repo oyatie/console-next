@@ -116,6 +116,16 @@ async fn repeated_contact_import_is_unchanged(pool: PgPool) {
             .await
             .unwrap()
             .emergency_contacts;
+    // HR recorded it: no employee confirmation.
+    let recorded: (Option<String>, bool) = sqlx::query_as(
+        "SELECT source, confirmed_at IS NULL FROM employee_emergency_contacts \
+         WHERE employee_id = $1 AND voided_at IS NULL",
+    )
+    .bind(w.in_a)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(recorded, (Some("HR".into()), true));
     let result =
         w.hr.bulk_correct_register_facts(w.hr(w.hr_one), bulk(false, rows))
             .await

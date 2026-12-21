@@ -67,9 +67,26 @@ async fn a_scheduled_workplace_closes_while_an_unscheduled_one_still_blocks_the_
     let w = scheduled(owner).await;
     // A month still ahead has no missing record, so only the schedule decides.
     let month = future().to_string()[..7].to_owned();
+    let tree = w.store.schedule_tree(&w.hr(), None).await.unwrap();
+    let node = tree.nodes.iter().find(|n| n.id == w.workplaces[0]).unwrap();
+    assert_ne!(node.id, w.branches[0]);
+    assert_eq!(node.branch_id, Some(w.branches[0]));
+    let wrong_id = CloseMonth {
+        month: month.clone(),
+        branch_scope: Some(node.id),
+        attest: true,
+    };
+    assert!(matches!(
+        w.store.close_checks(&w.hr(), &wrong_id).await,
+        Err(AttendanceStoreError::NotFound)
+    ));
+    assert!(matches!(
+        w.store.close_month(&w.hr(), wrong_id).await,
+        Err(AttendanceStoreError::NotFound)
+    ));
     let pyeongtaek = CloseMonth {
         month: month.clone(),
-        branch_scope: Some(w.branches[0]),
+        branch_scope: node.branch_id,
         attest: true,
     };
     let preflight = w.store.close_checks(&w.hr(), &pyeongtaek).await.unwrap();

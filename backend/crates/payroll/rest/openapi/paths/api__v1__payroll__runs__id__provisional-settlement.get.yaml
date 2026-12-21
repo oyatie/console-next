@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+x-console-authz: {"permission": "pay:view", "scope": "tenant"}
+tags:
+- payroll
+operationId: getPayrollProvisionalSettlement
+summary: Compute the per-employee provisional-rate difference statement for a payroll run
+description: Returns 403 feature_not_released until retroactive pay adjustments or payroll exports are released on this deployment.
+security:
+- bearerAuth: []
+parameters:
+- name: id
+  in: path
+  required: true
+  schema:
+    $ref: '#/components/schemas/Uuid'
+responses:
+  '200':
+    description: Per-employee difference statement comparing provisional deductions against confirmed statutory rates.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/PayrollProvisionalSettlementReport'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'
+  '404':
+    $ref: '#/components/responses/NotFound'

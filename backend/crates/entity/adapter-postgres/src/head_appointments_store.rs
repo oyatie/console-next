@@ -249,7 +249,7 @@ impl PgEntityStore {
 /// The target exists and is within `granted` (`None`: the whole tenant). A department is
 /// reached through the workplace it sits under, as the chart places it; one under no
 /// workplace belongs to no legal entity, so only a tenant-wide reach sees it.
-async fn ensure_target_in_reach(
+pub(crate) async fn ensure_target_in_reach(
     tx: &mut crate::Tx<'_>,
     org: OrgId,
     target_kind: HeadTargetKind,
@@ -282,4 +282,19 @@ async fn ensure_target_in_reach(
         return Err(Refusal::not_found(missing).into());
     }
     Ok(())
+}
+
+/// Whether department `unit` lies inside `granted`, by [`ensure_target_in_reach`]'s rule; a unit
+/// that no longer exists lies outside.
+pub(crate) async fn unit_reached(
+    tx: &mut crate::Tx<'_>,
+    org: OrgId,
+    unit: Uuid,
+    granted: &[Uuid],
+) -> Result<bool, PgEntityError> {
+    match ensure_target_in_reach(tx, org, HeadTargetKind::OrgUnit, unit, Some(granted)).await {
+        Ok(()) => Ok(true),
+        Err(PgEntityError::Refused(_)) => Ok(false),
+        Err(error) => Err(error),
+    }
 }

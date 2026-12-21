@@ -20,6 +20,10 @@ properties:
     type: array
     items:
       $ref: '#/components/schemas/PayrollPayslipDeliveryItem'
+  unlinked_employees:
+    type: array
+    items:
+      $ref: '#/components/schemas/PayrollUnlinkedPayslipRecipient'
   total:
     type: integer
     format: int64

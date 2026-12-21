@@ -5,7 +5,7 @@ import type { components } from "@console/api";
 import { EXPERIENCE_KEY } from "../../apps/web/src/lib/prefs";
 import { screens } from "../states/registry";
 import { contractWindowSettings } from "./directory";
-import { authz, failure, screenAccess } from "./fixtures";
+import { authz, failure, queuedJob, screenAccess } from "./fixtures";
 import { mockRoute } from "./route";
 import { maskRrn, rrnChecksumValid } from "./saeon-ids";
 import {
@@ -187,7 +187,6 @@ export async function setupConsoleSaeonPeople(page: Page, options: SetupSaeonPeo
     const domain = new URL(req.url()).searchParams.get("domain") ?? "";
     return { status: 200, json: { domain, items: saeonReasonCodes(domain).map(x => ({ ...x, system: false })) } };
   });
-  // Register {id} BEFORE literal 4-segment paths (/facets, /voided) because Playwright resolves routes LIFO.
   await mockRoute(page, "get", "/api/v1/employees/{id}", req => ({
     status: 200,
     json: saeonEmployeeDetail(employeeIdFromPath(req.url())),
@@ -402,7 +401,6 @@ export async function setupConsoleSaeonPeople(page: Page, options: SetupSaeonPeo
     return { status: 200, json: { employee_id: empId, field, ...saeonFieldReveal(empId, field) } as never };
   });
 
-  // Parameterized {id} MUST be registered before literal /precondition (Playwright resolves LIFO).
   await mockRoute(page, "get", "/api/v1/hr/certificates/{id}", req =>
     canManage
       ? { status: 200, json: saeonCertificateDetail(employeeIdFromPath(req.url())) }
@@ -448,7 +446,6 @@ export async function setupConsoleSaeonPeople(page: Page, options: SetupSaeonPeo
       ? { status: 200, json: saeonRegisterFactsBatch(req.postDataJSON() as S["RegisterFactsQueryRequest"] | null) }
       : { status: 403, json: failure("forbidden") },
   );
-  // Register {id} before literal /counts and /bulk (Playwright resolves LIFO).
   await mockRoute(page, "get", "/api/v1/hr/exit-cases/{id}", req =>
     canManage
       ? { status: 200, json: saeonExitCaseDetail(employeeIdFromPath(req.url())) }
@@ -461,8 +458,8 @@ export async function setupConsoleSaeonPeople(page: Page, options: SetupSaeonPeo
   );
   await mockRoute(page, "post", "/api/v1/hr/exit-cases/bulk", req => {
     if (!canManage) return { status: 403, json: failure("forbidden") };
-    const body = req.postDataJSON() as { items?: { employee_id: string }[] } | null;
-    return { status: 200, json: { results: (body?.items ?? []).map(item => ({ employee_id: item.employee_id, ok: true })) } };
+    const body = req.postDataJSON() as { items?: unknown[]; selection?: { expected_count: number } } | null;
+    return { status: 202, json: queuedJob("exit_report", body?.selection?.expected_count ?? body?.items?.length ?? 0) };
   });
   await mockRoute(page, "get", "/api/v1/hr/exit-cases", req => {
     if (!canManage) return { status: 200, json: { items: [], total: 0, limit: 100, offset: 0 } };
@@ -495,7 +492,6 @@ export async function setupConsoleSaeonPeople(page: Page, options: SetupSaeonPeo
     status: 200,
     json: { protected_periods: [], notice_required: false, refusal_code: null, notice_pay: null, protection_rules: [] },
   });
-  // Register {id} before literal /candidates (Playwright resolves LIFO).
   await mockRoute(page, "get", "/api/v1/appointment-notices/{id}", req =>
     canManage
       ? { status: 200, json: saeonNoticeDetail(employeeIdFromPath(req.url())) }

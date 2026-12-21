@@ -66,6 +66,7 @@ impl HrService {
         let preview = with_audit::<_, _, HrError>(&self.pool, event, |tx| {
             let identities = parsed.identities.clone();
             let phones = parsed.phones.clone();
+            let staged_facts = parsed.staged_facts.clone();
             let remembered = parsed.remembered.clone();
             let rows = parsed.rows.clone();
             let columns = parsed.columns.clone();
@@ -139,6 +140,7 @@ impl HrService {
                 identities::purge_expired(tx, org_uuid).await?;
                 identities::stage(tx, org_uuid, run_id, &identities).await?;
                 crate::import::phones::stage(tx, org_uuid, run_id, &phones).await?;
+                crate::import::staged_facts::stage(tx, org_uuid, run_id, &staged_facts).await?;
                 remember_columns(tx, org_uuid, *actor.as_uuid(), &remembered).await?;
 
                 Ok(EmployeeImportPreviewResponse::from_rows(

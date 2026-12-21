@@ -105,6 +105,7 @@ export const enSetup = {
   "setup.golive.item.company_names_to_map": "{count, plural, one {# company name} other {# company names}} not yet mapped",
   "setup.golive.item.insurance_not_established_with_people": "{count, plural, one {# staffed workplace} other {# staffed workplaces}} without social insurance",
   "setup.golive.item.insurance_numbers_pending": "{count, plural, one {# workplace} other {# workplaces}} without social insurance numbers",
+  "setup.golive.item.workplace_opening_not_entered": "{count, plural, one {# workplace} other {# workplaces}} without an opening date",
   "setup.golive.item.org_changes_waiting_for_approval": "{count, plural, one {# org change} other {# org changes}} waiting for approval",
   "setup.golive.item.no_employees_yet": "No employees registered yet",
   "setup.golive.becomes.org_structure_changes_need_approval": "Org changes take effect after approval",

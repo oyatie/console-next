@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { beforeAll, expect, test } from "vitest";
-import { loadCatalog, t } from "@console/i18n";
 import { ApiError } from "@console/api";
+import { isMessageId, loadCatalog, t, type MessageId } from "@console/i18n";
 import { failureText } from "../../lib/refusal";
+import { payrollErrorMessageKey } from "./domain/run-lifecycle";
 import { payDateRule, payrollLifecycleError, periodRule, rateValue, referenceStatus, standardHoursText } from "./present";
 import { rate } from "../../../../../e2e/mock/payroll";
 beforeAll(() => loadCatalog("ko"));
@@ -27,6 +28,18 @@ test("held rates hide the figure even with a complete citation", () => {
 });
 test("unknown quantities remain held even with a complete active citation", () => {
   expect(rateValue({ ...rate, value: null })).toBe("근거 확인 필요");
+});
+test.each(["ko", "en"] as const)("every payroll lifecycle refusal and the provisional-rate refusal read from the %s catalog", async (locale) => {
+  await loadCatalog(locale);
+  for (const code of ["no_deliverable_payslips", "stale_version", "approval_head_unresolved", "approval_delegation_sod_violation"]) {
+    const key = payrollErrorMessageKey(code);
+    expect(key, code).not.toBeNull();
+    expect(isMessageId(key!), code).toBe(true);
+    expect(payrollLifecycleError(code), code).toBe(t(key as MessageId));
+  }
+  const filing = new ApiError(409, "provisional_rates_unconfirmed", "rates for 2027 are not yet promulgated");
+  expect(isMessageId("common.failed.code.provisional_rates_unconfirmed")).toBe(true);
+  expect(failureText(filing)).toBe(t("common.failed.code.provisional_rates_unconfirmed" as MessageId));
 });
 test("a year-split refusal is worded from its code, not the server's English", () => {
   const refusal = new ApiError(422, "assessment_year_split", "ASSESSMENT_YEAR_SPLIT: the base period ends 2026-12-31 but the attribution month is 2027-01.");

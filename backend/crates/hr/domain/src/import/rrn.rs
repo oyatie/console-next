@@ -7,16 +7,28 @@ use super::rrn_value::Rrn;
 /// Every spelling the vault accepts, plus embedded RRN shapes even when the
 /// birth date is invalid. Used for cells, headers, names and stored text.
 pub fn is_rrn_value(text: &str) -> bool {
-    // Spaces stay as separators so embedded numbers keep their boundaries.
-    let normalized: String = half_width(text)
+    // Every spelling holds 11 digits at least (a 2000s number Excel stripped of its zeros); most
+    // cells hold fewer, and every cell of a mapped column is read.
+    if text
         .chars()
-        .map(|c| match c {
-            '\u{2010}'..='\u{2015}' | '\u{2212}' | '\u{fe63}' | '\u{ff0d}' => '-',
-            c if c.is_whitespace() => ' ',
-            _ => c,
-        })
-        .collect();
-    contains_rrn_shaped(&normalized) || Rrn::parse(text).is_ok()
+        .filter(|c| c.is_ascii_digit() || ('\u{ff10}'..='\u{ff19}').contains(c))
+        .count()
+        < 11
+    {
+        return false;
+    }
+    // Any run of non-alphanumerics reads as one dash, so a number typed with dots, slashes,
+    // underscores or spaces is caught as the dashed one is; a list of separators is how one slips
+    // through. The Hangul letter, long vowel mark and ideograph that look like a dash are named.
+    let mut normalized = String::with_capacity(text.len());
+    for c in half_width(text).chars() {
+        if c.is_alphanumeric() && !matches!(u32::from(c), 0x3161 | 0x30fc | 0x4e00) {
+            normalized.push(c);
+        } else if !normalized.ends_with('-') {
+            normalized.push('-');
+        }
+    }
+    contains_rrn_shaped(&normalized) || Rrn::parse(text).is_ok() || Rrn::parse(&normalized).is_ok()
 }
 
 /// Thirteen digits, with optional spaces and a dash after the birth date,

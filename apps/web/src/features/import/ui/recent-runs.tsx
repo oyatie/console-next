@@ -24,10 +24,15 @@ export function RecentRuns() {
               rows={d.items}
               rowId={(r) => r.id}
               columns={[
-                { header: t("importRollback.runs.col.file"), cell: (r) => <Link to="/people/import" search={{ run: r.id }}>{r.source_filename}</Link> },
+                { header: t("importRollback.runs.col.file"), cell: (r) => <Link to="/people/import" search={{ run: r.id }}>{r.scope_limited ? t("importRollback.runs.scoped") : r.source_filename}</Link> },
                 { header: t("importRollback.runs.col.status"), cell: (r) => <EnumValue e={IMPORT_RUN_STATUS} value={r.status} />, fit: true },
                 { header: t("importRollback.runs.col.applied"), cell: (r) => r.applied_at ? <time className="num" dateTime={r.applied_at}>{fmtZonedDateTime(r.applied_at)}</time> : "—", fit: true },
-                { header: t("importRollback.runs.col.counts"), cell: (r) => r.apply_summary ? t("import.summary", { inserted: r.apply_summary.inserted, updated: r.apply_summary.updated, skipped: r.apply_summary.skipped }) : "—", fit: true, wide: true },
+                { header: t("importRollback.runs.col.counts"), cell: (r) => {
+                  const summary = r.apply_summary;
+                  if (!summary) return "—";
+                  return r.scope_limited ? t("importRollback.runs.visible", { count: summary.inserted })
+                    : t("import.summary", { inserted: summary.inserted, updated: summary.updated, skipped: summary.skipped });
+                }, fit: true, wide: true },
               ]}
             />
         )}

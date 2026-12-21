@@ -216,14 +216,20 @@ async fn write_contacts(
     .bind(&plan)
     .execute(tx.as_mut())
     .await?;
+    // The employee's own save confirms what it records; anyone else's is HR's.
     sqlx::query(
         "INSERT INTO employee_emergency_contacts (org_id, employee_id, seq, name, relation, \
-         phone_e164, created_by, basis, contact_notified) \
+         phone_e164, created_by, basis, contact_notified, source, confirmed_at) \
          SELECT $1, $2, r.n, r.v->'contact'->>'name', r.v->'contact'->>'relation', \
          r.v->'contact'->>'phone', $4, \
          CASE WHEN (r.v->'contact'->>'contact_notified')::boolean THEN $5 END, \
-         (r.v->'contact'->>'contact_notified')::boolean \
-         FROM jsonb_array_elements($3::jsonb) WITH ORDINALITY AS r(v, n) \
+         (r.v->'contact'->>'contact_notified')::boolean, w.source, \
+         CASE WHEN w.source = 'EMPLOYEE' AND (r.v->'contact'->>'contact_notified')::boolean \
+              THEN now() END \
+         FROM jsonb_array_elements($3::jsonb) WITH ORDINALITY AS r(v, n), \
+              (SELECT CASE WHEN EXISTS (SELECT 1 FROM users u WHERE u.org_id = $1 AND u.id = $4 \
+                                          AND u.employee_id = $2) \
+                           THEN 'EMPLOYEE' ELSE 'HR' END AS source) w \
          WHERE r.v->>'id' IS NULL",
     )
     .bind(org)
@@ -231,6 +237,48 @@ async fn write_contacts(
     .bind(&plan)
     .bind(actor)
     .bind(EMERGENCY_CONTACT_BASIS)
+    .execute(tx.as_mut())
+    .await?;
+    sqlx::query(
+        "UPDATE employee_personal_facts SET updated_at = now() WHERE org_id = $1 AND employee_id = $2",
+    )
+    .bind(org)
+    .bind(employee_id)
+    .execute(tx.as_mut())
+    .await?;
+    Ok(())
+}
+
+/// A roster's emergency contacts, recorded as ones the employee has not confirmed (source
+/// IMPORT, no notice evidence), and only while the person has no live contact.
+pub(crate) async fn write_imported_contacts(
+    tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
+    employee_id: Uuid,
+    actor: Uuid,
+    json: Option<&str>,
+) -> Result<(), HrError> {
+    // The record's contacts are read through the personal facts row.
+    sqlx::query(
+        "INSERT INTO employee_personal_facts (org_id, employee_id) VALUES ($1, $2) \
+         ON CONFLICT (org_id, employee_id) DO NOTHING",
+    )
+    .bind(org)
+    .bind(employee_id)
+    .execute(tx.as_mut())
+    .await?;
+    sqlx::query(
+        "INSERT INTO employee_emergency_contacts (org_id, employee_id, seq, name, relation, \
+         phone_e164, created_by, contact_notified, source) \
+         SELECT $1, $2, r.n, r.v->>'name', r.v->>'relation', r.v->>'phone', $4, false, 'IMPORT' \
+         FROM jsonb_array_elements(COALESCE($3, '[]')::jsonb) WITH ORDINALITY AS r(v, n) \
+         WHERE NOT EXISTS (SELECT 1 FROM employee_emergency_contacts c WHERE c.org_id = $1 \
+                             AND c.employee_id = $2 AND c.voided_at IS NULL)",
+    )
+    .bind(org)
+    .bind(employee_id)
+    .bind(json)
+    .bind(actor)
     .execute(tx.as_mut())
     .await?;
     sqlx::query(

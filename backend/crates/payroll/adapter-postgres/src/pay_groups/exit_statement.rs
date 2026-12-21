@@ -178,6 +178,14 @@ pub async fn submit_in_tx(
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)")
         .bind(org.as_uuid()).bind(subject.case).bind(statement.kind.as_str()).bind(id).bind(statement.statement_evidence_id)
         .bind(statement.destination_evidence_id).bind(subject.certified_digest).bind(data).bind(actor.as_uuid()).execute(tx.as_mut()).await?;
+    crate::approval_steps::seed_steps_for_exit_run_in_tx(
+        tx,
+        *org.as_uuid(),
+        id,
+        Some(subject.pay_date),
+        *actor.as_uuid(),
+    )
+    .await?;
     Ok((id, true))
 }
 

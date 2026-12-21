@@ -116,7 +116,7 @@ fn withholding_follows_statute_for_a_corporation() {
     assert_eq!(
         withholding_target(facts),
         WithholdingTarget::Workplace {
-            workplace_id: head,
+            workplace_id: Some(head),
             basis: "income_tax_act_7_1_3"
         }
     );

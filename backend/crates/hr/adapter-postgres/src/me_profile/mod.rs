@@ -26,6 +26,8 @@ pub struct SelfEmergencyContactSummary {
     pub name: String,
     pub relation: String,
     pub phone_masked: String,
+    /// Recorded by a roster import and not yet confirmed by the employee.
+    pub pending: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -168,7 +170,9 @@ pub(super) async fn load_profile_in_tx(
         .map(|v| RevealField::Phone.masked(v));
 
     let contact_rows = sqlx::query(
-        "SELECT name, relation, phone_e164 FROM employee_emergency_contacts \
+        "SELECT name, relation, phone_e164, \
+                (source = 'IMPORT' AND NOT contact_notified) IS TRUE AS pending \
+         FROM employee_emergency_contacts \
          WHERE org_id = $1 AND employee_id = $2 AND voided_at IS NULL ORDER BY seq",
     )
     .bind(org_id)
@@ -184,6 +188,7 @@ pub(super) async fn load_profile_in_tx(
                 name: c.try_get("name")?,
                 relation: c.try_get("relation")?,
                 phone_masked: RevealField::Phone.masked(&phone_e164),
+                pending: c.try_get("pending")?,
             })
         })
         .collect::<Result<Vec<_>, sqlx::Error>>()?;

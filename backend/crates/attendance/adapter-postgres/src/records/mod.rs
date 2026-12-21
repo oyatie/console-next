@@ -33,6 +33,7 @@ mod save;
 mod save_rules;
 pub(crate) mod thresholds;
 
+pub(crate) use board::once_per_target;
 pub use board::{BoardAccessFuture, BoardQuery, BoardReadAccess, BoardReadTarget};
 pub use grid::GridQuery;
 

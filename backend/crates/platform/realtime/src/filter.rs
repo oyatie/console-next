@@ -67,7 +67,8 @@ fn door(resource_type: &str) -> Option<Door> {
 }
 
 pub(crate) fn may_read(principal: &Principal, row: &ChangeRow) -> bool {
-    if row.resource_type == "workspace" {
+    // Keyed by the account it is for: a workspace's owner, a bulk job's submitter.
+    if matches!(row.resource_type.as_str(), "workspace" | "bulk_job_own") {
         return row
             .resource_id
             .as_deref()

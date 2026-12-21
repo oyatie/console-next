@@ -28,6 +28,8 @@ pub(crate) fn build(run_id: Uuid, run: &RunHead, line: &IssuanceLine) -> Value {
         "base_pay_won": line.base_pay_won,
         "overtime_pay_won": line.overtime_pay_won,
         "meal_allowance_won": line.meal_allowance_won,
+        // Retroactive pay is its own earnings item (Labor Standards Act §48②), apart from the period's base pay.
+        "retro_adjustment_won": line.retro_adjustment_won,
         "taxable_won": line.taxable_won,
         "gross_won": line.gross_won,
         "deductions": line.deductions,
@@ -37,4 +39,74 @@ pub(crate) fn build(run_id: Uuid, run: &RunHead, line: &IssuanceLine) -> Value {
         "provisional_rate_codes": line.provisional_rate_codes,
         "calculation_version": line.version,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+    use serde_json::json;
+    use time::macros::date;
+
+    #[test]
+    fn the_payslip_itemizes_retro_pay_so_its_earnings_add_up_to_gross() {
+        let run = RunHead {
+            id: Uuid::nil(),
+            org_id: Uuid::nil(),
+            pay_group_id: None,
+            attribution_month: Some("2026-11".into()),
+            period_start: date!(2026 - 11 - 01),
+            period_end: date!(2026 - 11 - 30),
+            variable_period_end: None,
+            pay_date: Some(date!(2026 - 12 - 10)),
+            source_label: "November payroll".into(),
+            status: "PAID".into(),
+            created_by: None,
+            submitted_by: None,
+            close_receipt: None,
+            legal_basis: json!({}),
+        };
+        let line = IssuanceLine {
+            line_id: Uuid::nil(),
+            employee_id: Uuid::nil(),
+            employee_number: None,
+            employee_display_name: "Kim Synthetic".into(),
+            employee_company: "Synthetic Co.".into(),
+            org_unit: None,
+            position: None,
+            recipient_user_id: Uuid::nil(),
+            version: 1,
+            base_pay_won: Some(3_000_000),
+            overtime_pay_won: Some(0),
+            meal_allowance_won: Some(200_000),
+            retro_adjustment_won: Some(500_000),
+            taxable_won: Some(3_500_000),
+            gross_won: 3_700_000,
+            deductions: json!([]),
+            total_deductions_won: 0,
+            net_won: 3_700_000,
+            tax_table_version: "NTS-2026".into(),
+            provisional_rate_codes: Vec::new(),
+            work_days: None,
+            paid_holiday_days: None,
+            regular_hours: None,
+            overtime_hours: None,
+            night_hours: None,
+            holiday_hours: None,
+            leave_used: None,
+            leave_remaining: None,
+            bank_account_registered: true,
+        };
+        let payload = build(Uuid::nil(), &run, &line);
+        let items: i64 = [
+            "base_pay_won",
+            "overtime_pay_won",
+            "meal_allowance_won",
+            "retro_adjustment_won",
+        ]
+        .iter()
+        .map(|key| payload[key].as_i64().unwrap())
+        .sum();
+        assert_eq!(items, payload["gross_won"].as_i64().unwrap());
+    }
 }

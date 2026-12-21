@@ -61,6 +61,7 @@ function makeHealth(status: "PREVIEWED" | "FAILED" | "APPLIED"): PeopleDataHealt
     },
     placement_summary: { placed: 2054, unplaced: 1, department_missing: 1 },
     bank_account: { registered: 2055, missing: 1 },
+    emergency_contacts_pending: 1,
     identity_review: { needs_review: 1 },
     failed_actions: { count: 1 },
     foreign_worker: { nationality_missing: 1, residence_missing: 1 },

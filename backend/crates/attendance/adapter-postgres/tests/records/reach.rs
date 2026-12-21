@@ -1,0 +1,147 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+//! A scoped reader's month, day and person reads decide access once per workplace in reach,
+//! however many people the tenant holds, and still show exactly the people in reach.
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use console_attendance_adapter_postgres::{
+    BoardQuery, BoardReadAccess, BoardReadTarget, GridQuery, ScheduleStoreError,
+};
+use sqlx::{PgPool, Postgres, Transaction};
+use time::macros::date;
+use uuid::Uuid;
+
+use super::support::{TestAccessFuture, seed, world};
+
+/// Seoul-only access that counts every decision it is asked for.
+fn seoul_only(
+    seoul: Uuid,
+    asked: Arc<AtomicUsize>,
+) -> impl for<'a> FnOnce(&'a mut Transaction<'_, Postgres>) -> TestAccessFuture<'a> + Send + 'static
+{
+    move |_| {
+        Box::pin(async move {
+            let access: BoardReadAccess = Box::new(move |target| {
+                asked.fetch_add(1, Ordering::Relaxed);
+                Ok(match target {
+                    BoardReadTarget::Scope(_, id) => id == seoul,
+                    BoardReadTarget::Person { workplace } => workplace == Some(seoul),
+                })
+            });
+            Ok(access)
+        })
+    }
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_scoped_reader_decides_each_workplace_once_however_many_people_the_tenant_holds(
+    owner: PgPool,
+) {
+    let w = world(owner).await;
+    let [pyeongtaek, seoul] = w.workplaces;
+    let mover = Uuid::new_v4();
+    seed(&w.owner, format!(
+        "WITH added AS (INSERT INTO employees (id, org_id, company, name, position, source_filename, source_sheet, source_row, source_key, hire_date, hire_on, employee_number, employment_status) \
+         SELECT gen_random_uuid(), '{org}', 'Co', 'Pyeongtaek' || n, 'Staff', 'console', 'console', n, 'reach-' || n, '2020-01-02', '2020-01-02', 'P-' || n, 'ACTIVE' FROM generate_series(1, 400) n RETURNING id) \
+         INSERT INTO employment_assignments (org_id, employee_id, legal_entity_id, workplace_id, valid_from, cause, actor_id, command_id) \
+         SELECT '{org}', id, '{entity}', '{pyeongtaek}', '2020-01-02', 'HIRE', '{actor}', gen_random_uuid() FROM added; \
+         INSERT INTO employees (id, org_id, company, name, position, source_filename, source_sheet, source_row, source_key, hire_date, hire_on, employee_number, employment_status) \
+         VALUES ('{mover}', '{org}', 'Co', 'Mover', 'Staff', 'console', 'console', 1, 'reach-mover', '2020-01-02', '2020-01-02', 'M-1', 'ACTIVE'); \
+         INSERT INTO employment_assignments (org_id, employee_id, legal_entity_id, workplace_id, valid_from, valid_to, cause, actor_id, command_id) VALUES \
+         ('{org}', '{mover}', '{entity}', '{pyeongtaek}', '2020-01-02', '2026-11-16', 'HIRE', '{actor}', gen_random_uuid()), \
+         ('{org}', '{mover}', '{entity}', '{seoul}', '2026-11-16', NULL, 'TRANSFER', '{actor}', gen_random_uuid());",
+        org = w.org, entity = w.entity, actor = w.admin,
+    )).await;
+    // Even when every historical day was in reach, the old workplace alone
+    // cannot read the employee after a transfer.
+    let old_reader = w
+        .store
+        .person_month_with_access(
+            &w.hr(),
+            mover,
+            "2026-10".to_owned(),
+            seoul_only(pyeongtaek, Arc::new(AtomicUsize::new(0))),
+        )
+        .await;
+    assert!(matches!(old_reader, Err(ScheduleStoreError::Forbidden)));
+    let caller = w.seoul_hr();
+    let bound = w.workplaces.len();
+
+    let asked = Arc::new(AtomicUsize::new(0));
+    let month = w
+        .store
+        .month_grid_with_access(
+            &caller,
+            GridQuery {
+                month: "2026-11".to_owned(),
+                limit: 100,
+                ..Default::default()
+            },
+            seoul_only(seoul, asked.clone()),
+        )
+        .await
+        .unwrap();
+    let mut rows: Vec<Uuid> = month.rows.iter().map(|r| r.employee_id).collect();
+    rows.sort();
+    let mut expected = vec![w.people[2], mover];
+    expected.sort();
+    assert_eq!(
+        rows, expected,
+        "Seoul's person and the mid-month mover, nobody else"
+    );
+    assert_eq!(month.people_total, 2);
+    let moved = month.rows.iter().find(|r| r.employee_id == mover).unwrap();
+    assert_eq!(
+        moved.cells.len(),
+        15,
+        "the mover's Pyeongtaek half must not contribute cells or totals"
+    );
+    assert!(
+        moved
+            .cells
+            .iter()
+            .all(|cell| cell.date >= date!(2026 - 11 - 16))
+    );
+    let decisions = asked.load(Ordering::Relaxed);
+    assert!(decisions <= bound, "month: {decisions} access decisions");
+
+    for (day, people) in [(date!(2026 - 11 - 10), 1), (date!(2026 - 11 - 20), 2)] {
+        let asked = Arc::new(AtomicUsize::new(0));
+        let board = w
+            .store
+            .day_board_with_access(
+                &caller,
+                BoardQuery {
+                    date: Some(day),
+                    ..Default::default()
+                },
+                seoul_only(seoul, asked.clone()),
+            )
+            .await
+            .unwrap();
+        assert_eq!(board.ledger.people, people, "{day}");
+        let decisions = asked.load(Ordering::Relaxed);
+        assert!(decisions <= bound, "{day}: {decisions} access decisions");
+    }
+
+    let asked = Arc::new(AtomicUsize::new(0));
+    let refused = w
+        .store
+        .person_month_with_access(
+            &caller,
+            mover,
+            "2026-11".to_owned(),
+            seoul_only(seoul, asked.clone()),
+        )
+        .await;
+    assert!(
+        matches!(refused, Err(ScheduleStoreError::Forbidden)),
+        "half the mover's month is outside the reader's reach"
+    );
+    let decisions = asked.load(Ordering::Relaxed);
+    assert!(
+        decisions <= bound,
+        "person month: {decisions} access decisions"
+    );
+}

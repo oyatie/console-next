@@ -417,12 +417,6 @@
     },
     {
       "model": "BranchScope",
-      "file": "backend/crates/inbox/rest/src/lib.rs",
-      "kind": "reference",
-      "count": 1
-    },
-    {
-      "model": "BranchScope",
       "file": "backend/crates/inspection/adapter-postgres/src/lib.rs",
       "kind": "reference",
       "count": 1

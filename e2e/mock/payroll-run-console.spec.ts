@@ -3,6 +3,7 @@ import { expect, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { fmtDateInput, fmtMonth, fmtNumber } from "@console/i18n/format";
 import { EXPERIENCE_KEY } from "../../apps/web/src/lib/prefs";
+import { commitLabel } from "../../apps/web/src/ui/composer/actions";
 import { expectAxe, fits } from "../a11y";
 import { test } from "../locale-fixture";
 import { shot, withFullPage } from "../shots";
@@ -12,6 +13,7 @@ import { mockRoute } from "./route";
 import {
   saeonAdminToken,
   saeonAdminUser,
+  saeonOrgStructure,
   saeonPayGroups,
   saeonPayrollRates,
   saeonPayrollRunDetail,
@@ -76,8 +78,9 @@ async function setupSaeonPayrollRun(page: Page, theme: "light" | "dark" = "light
     const offset = Number(query.get("offset") ?? 0);
     const limit = Number(query.get("limit") ?? 50);
     const missing_bank_only = query.get("missing_bank_only") === "true";
+    const attention_only = query.get("attention_only") === "true";
     const q = query.get("q") ?? undefined;
-    return { status: 200, json: saeonPayrollRunDetail({ offset, limit, missing_bank_only, q }) };
+    return { status: 200, json: saeonPayrollRunDetail({ offset, limit, missing_bank_only, attention_only, q }) };
   });
 
   return { fixture, runId, initialDetail, groups };
@@ -505,12 +508,13 @@ test("Console /payroll/runs/$id avoids noMatch flicker and keeps preview visible
     const offset = Number(query.get("offset") ?? 0);
     const limit = Number(query.get("limit") ?? 50);
     const missing_bank_only = query.get("missing_bank_only") === "true";
+    const attention_only = query.get("attention_only") === "true";
     const q = query.get("q") ?? undefined;
-    if (delayNextFilter && (q || missing_bank_only)) {
+    if (delayNextFilter && (q || missing_bank_only || attention_only)) {
       await new Promise(resolve => setTimeout(resolve, 180));
     }
     if (page.isClosed()) return;
-    return route.fulfill({ json: saeonPayrollRunDetail({ offset, limit, missing_bank_only, q }) });
+    return route.fulfill({ json: saeonPayrollRunDetail({ offset, limit, missing_bank_only, attention_only, q }) });
   });
 
   try {
@@ -806,5 +810,82 @@ test("download the selected employee's overtime settlement receipts", async ({ p
     expect(csv).toContain("prior_won,adjustment_won,due_won");
     expect(csv).toContain("PAY-JUNE-A,2");
     expect(queries).toEqual([initialDetail.lines[0]!.employee_id]);
+  } finally { fixture.release(); }
+});
+
+test("narrow the register to one of the run's own workplaces, starting from the payroll home's workplace, with provisional lines marked", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { fixture, runId } = await setupSaeonPayrollRun(page);
+  const [first] = saeonUniverse.entities;
+  const site = first!.workplaces[1]!;
+  const asked: { workplace_id: string | null; legal_entity_id: string | null }[] = [];
+  // The register's workplace filter ships dark until its board is approved.
+  await mockRoute(page, "get", "/api/v1/release-toggles", { status: 200, json: { enabled: ["payroll-register-filters"] } });
+  await mockRoute(page, "get", "/api/v1/org-structure", { status: 200, json: saeonOrgStructure() });
+  await mockRoute(page, "get", "/api/v1/payroll/runs/{id}", request => {
+    const query = new URL(request.url()).searchParams;
+    const narrowed = { workplace_id: query.get("workplace_id"), legal_entity_id: query.get("legal_entity_id") };
+    const detail = saeonPayrollRunDetail({ offset: 0, limit: 50 });
+    // The one-line read for the run's own headcount is not a register read.
+    if (query.get("limit") === "1") return { status: 200, json: detail };
+    asked.push(narrowed);
+    const lines = (narrowed.workplace_id ? detail.lines.slice(0, 2) : detail.lines)
+      .map((line, index) => ({ ...line, provisional: index === 0, provisional_rate_codes: index === 0 ? ["LONG_TERM_CARE"] : [] }));
+    return { status: 200, json: { ...detail, lines, lines_total: lines.length === 2 ? 2 : detail.lines_total } };
+  });
+  try {
+    await page.goto(`/payroll/runs/${runId}?workplace=${site.id}`);
+    const root = page.locator('[data-pattern="register-totals"]');
+    const rows = root.getByRole("grid", { name: t("payroll.run.registerLabel"), exact: true }).locator("tbody tr[data-id]");
+    await expect(rows).toHaveCount(2);
+    expect(asked.at(-1)).toEqual({ workplace_id: site.id, legal_entity_id: null });
+    await expect(rows.first()).toContainText(t("payroll.run.provisionalBadge"));
+    await expect(rows.nth(1)).not.toContainText(t("payroll.run.provisionalBadge"));
+    await expect(root.getByText(t("payroll.run.wholeRunNote"))).toBeVisible();
+
+    await expect(root.getByRole("button", { name: new RegExp(`${t("payroll.entity")}$`) })).toHaveCount(0);
+    const workplace = root.getByRole("button", { name: new RegExp(`${t("payroll.home.filter.workplace")}$`) });
+    await workplace.click();
+    const options = page.getByRole("listbox", { name: t("payroll.home.filter.workplace") }).getByRole("option");
+    await expect(options).toHaveText([t("payroll.home.filter.allWorkplaces"), ...first!.workplaces.map(wp => wp.name)]);
+    await page.getByRole("option", { name: first!.workplaces[0]!.name, exact: true }).click();
+    await expect.poll(() => asked.at(-1)).toEqual({ workplace_id: first!.workplaces[0]!.id, legal_entity_id: null });
+    await expect(page).toHaveURL(new RegExp(`workplace=${first!.workplaces[0]!.id}`));
+
+    await workplace.click();
+    await page.getByRole("listbox", { name: t("payroll.home.filter.workplace") }).getByRole("option", { name: t("payroll.home.filter.allWorkplaces"), exact: true }).click();
+    await expect(rows).toHaveCount(10);
+    expect(asked.at(-1)).toEqual({ workplace_id: null, legal_entity_id: null });
+    await expect(page).not.toHaveURL(/workplace=/);
+    await expect(root.getByText(t("payroll.run.wholeRunNote"))).toHaveCount(0);
+    expect(fixture.unexpected).toEqual([]);
+  } finally { fixture.release(); }
+});
+
+test("issue payslips and see who waits for an account link, in the receipt and the delivery pane", async ({ page }) => {
+  const { fixture, runId, initialDetail } = await setupSaeonPayrollRun(page);
+  const [linked, waiting] = initialDetail.lines;
+  const summary = {
+    run_id: runId, issued: 1, acknowledged: 0, total: 1, limit: 50, offset: 0,
+    items: [{ line_id: linked!.id, employee_id: linked!.employee_id ?? id(72), employee_display_name: linked!.employee_display_name, employee_number: null, inbox_doc_id: id(71), issued_at: "2026-11-25T01:00:00Z", acknowledged_at: null }],
+    unlinked_employees: [{ line_id: waiting!.id, employee_id: waiting!.employee_id, employee_display_name: waiting!.employee_display_name }],
+  };
+  let issued = false;
+  await mockRoute(page, "get", "/api/v1/payroll/runs/{id}", () => ({
+    status: 200, json: { ...initialDetail, run: { ...initialDetail.run, status: issued ? "ISSUED" as const : "PAID" as const } },
+  }));
+  await mockRoute(page, "post", "/api/v1/payroll/runs/{id}/issue-payslips", () => { issued = true; return { status: 200, json: summary }; });
+  await mockRoute(page, "get", "/api/v1/payroll/runs/{id}/payslip-delivery", { status: 200, json: summary });
+  await mockRoute(page, "get", "/api/v1/payroll/runs/{id}/professional-validation", { status: 200, json: { pay_date: "2026-11-25", calculation_version: null, rate_table_version: "reviewed", legacy_record: false, latest: null } });
+  try {
+    await page.goto(`/payroll/runs/${runId}`);
+    await page.getByRole("button", { name: t("payrollRun.cta.issuePayslips"), exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: commitLabel({ kind: "payrollRun", mode: "issue" }), exact: true }).click();
+    await expect(page.getByText(t("payrollRun.issuePayslips.doneWaiting", { issued: 1, waiting: 1 })).first()).toBeVisible();
+    await page.getByRole("button", { name: t("payrollRun.tool.delivery"), exact: true }).first().click();
+    const unlinked = page.getByRole("region", { name: t("payrollRun.delivery.unlinkedTitle", { count: 1 }), exact: true });
+    await expect(unlinked).toContainText(t("payrollRun.delivery.unlinkedTag"));
+    await expect(unlinked).toContainText(waiting!.employee_display_name);
+    expect(fixture.unexpected).toEqual([]);
   } finally { fixture.release(); }
 });

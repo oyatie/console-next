@@ -43,28 +43,6 @@ pub fn canonical_address(json: &str) -> Option<String> {
     serde_json::to_string(&fields).ok()
 }
 
-/// A run row's facts finished where the record's own checks live: a one-line address goes
-/// through the register's address check, and one it refuses is held.
-pub fn finish_facts(
-    facts: &mut std::collections::BTreeMap<String, String>,
-    unread: &mut Vec<String>,
-) {
-    let Some(input) = facts.remove("address") else {
-        return;
-    };
-    match crate::register_facts::normalize("address", &serde_json::Value::String(input)) {
-        Ok(Some(checked)) => {
-            if let Some(address) = canonical_address(&checked) {
-                facts.insert("address".to_owned(), address);
-            }
-        }
-        _ => {
-            unread.push("address".to_owned());
-            unread.sort();
-        }
-    }
-}
-
 /// A person's recorded facts in the stored form the correction path writes: a date as its
 /// day, a list as compact JSON, an address as [`canonical_address`] reads it.
 #[must_use]

@@ -49,6 +49,7 @@ export function DayConsoleView() {
   const treeNodes = Array.isArray(tree.data?.nodes) ? tree.data.nodes : [];
   const entityNodes = treeNodes.filter(n => n.kind === "LEGAL_ENTITY");
   const workplaceNodes = treeNodes.filter(n => n.kind === "WORKPLACE");
+  const branch = workplaceNodes.find(node => node.id === search.wp)?.branch_id ?? undefined;
   const selectedEntity = entityId
     ? entityNodes.find(n => n.id === entityId)
     : search.wp
@@ -177,7 +178,7 @@ export function DayConsoleView() {
                 {t("attendance.punchImport.openButton")}
               </Button>
             ) : null}
-            <Button size="sm" variant="secondary" className={s.nowrap} onClick={() => setSubsOpen(true)}>
+            <Button size="sm" variant="secondary" className={s.nowrap} disabled={Boolean(search.wp && !branch)} onClick={() => setSubsOpen(true)}>
               {t("attendance.sub.openButton")}
             </Button>
             <Button size="sm" variant="secondary" className={s.nowrap} onClick={() => window.print()}>
@@ -195,7 +196,7 @@ export function DayConsoleView() {
           />
         ) : subsOpen ? (
           <Suspense fallback={null}>
-            <SubstitutionsSheet date={date} branchId={search.wp} onClose={() => setSubsOpen(false)} />
+            <SubstitutionsSheet date={date} branchId={branch} onClose={() => setSubsOpen(false)} />
           </Suspense>
         ) : punchImportEnabled && punchOpen ? (
           <Suspense fallback={null}>

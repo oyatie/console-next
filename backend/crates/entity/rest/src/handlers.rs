@@ -5,17 +5,16 @@ use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use console_entity_application::{
-    AsOfQuery, AssignEntity, BindAssignment, CloseCorrection, CloseLegalEntity, CloseWithdrawal,
-    CreateWorkplace, EntityRoles, LegalEntityRevision, LegalEntityView, MapCompanyText,
-    RegistrationRevision, RegistrationStatusInput, SettleNameReview, Target, VoidRecord,
-    WorkplaceRevision,
+    AsOfQuery, CloseCorrection, CloseLegalEntity, CloseWithdrawal, CreateWorkplace, EntityRoles,
+    LegalEntityRevision, LegalEntityView, RegistrationRevision, RegistrationStatusInput,
+    SettleNameReview, Target, VoidRecord, WorkplaceRevision,
 };
 use serde::Deserialize;
 use serde_json::json;
 use uuid::Uuid;
 
 use crate::EntityRestState;
-use crate::auth::{Gate, Need, actor, manager, read_gate, tenant_people_writer, writer};
+use crate::auth::{Gate, Need, manager, read_gate};
 use crate::error::RestError;
 use crate::org_setup::port;
 
@@ -266,74 +265,8 @@ pub(crate) async fn org_structure(
     Ok(Json(tree).into_response())
 }
 
-pub(crate) async fn bind_assignment(
-    State(s): State<EntityRestState>,
-    h: HeaderMap,
-    Json(b): Json<BindAssignment>,
-) -> Result<Response> {
-    let a = writer(&s, &h, Need::People).await?;
-    Ok(created(s.store.bind_assignment(&a, b).await?))
-}
-
-#[derive(Debug, serde::Deserialize)]
-pub(crate) struct AssignmentsQuery {
-    employee_id: Uuid,
-}
-
-pub(crate) async fn list_assignments(
-    State(s): State<EntityRestState>,
-    h: HeaderMap,
-    axum::extract::Query(q): axum::extract::Query<AssignmentsQuery>,
-) -> Result<Response> {
-    // Two ids and dates, nothing personal: readable by whoever reads the entities.
-    let (a, _) = actor(&s, &h, Need::Read, Target::Tenant).await?;
-    Ok(
-        Json(json!({ "items": s.store.list_assignments(&a, q.employee_id).await? }))
-            .into_response(),
-    )
-}
-
-pub(crate) async fn unmapped_companies(
-    State(s): State<EntityRestState>,
-    h: HeaderMap,
-) -> Result<Response> {
-    let (a, _) = actor(&s, &h, Need::People, Target::Tenant).await?;
-    Ok(Json(json!({ "items": s.store.unmapped_companies(&a).await? })).into_response())
-}
-
-#[derive(Debug, serde::Deserialize)]
-pub(crate) struct AssignEntityCountQuery {
-    legal_entity_id: Option<Uuid>,
-}
-
-/// How many the one-click assign would place now: what its button promises.
-pub(crate) async fn assign_entity_count(
-    State(s): State<EntityRestState>,
-    h: HeaderMap,
-    Query(q): Query<AssignEntityCountQuery>,
-) -> Result<Response> {
-    let a = crate::auth::tenant_people(&s, &h).await?;
-    let placed = s.store.assign_entity_count(&a, q.legal_entity_id).await?;
-    Ok(Json(json!({ "placed": placed })).into_response())
-}
-
-pub(crate) async fn assign_entity(
-    State(s): State<EntityRestState>,
-    h: HeaderMap,
-    Json(b): Json<AssignEntity>,
-) -> Result<Response> {
-    let a = tenant_people_writer(&s, &h).await?;
-    Ok(Json(json!({ "placed": s.store.assign_entity(&a, b).await? })).into_response())
-}
-
-pub(crate) async fn map_company(
-    State(s): State<EntityRestState>,
-    h: HeaderMap,
-    Json(b): Json<MapCompanyText>,
-) -> Result<Response> {
-    let a = writer(&s, &h, Need::People).await?;
-    Ok(Json(json!({ "mapped": s.store.map_company_text(&a, b).await? })).into_response())
-}
+#[path = "assignments.rs"]
+pub(crate) mod assignments;
 
 #[path = "workplace_reference.rs"]
 mod workplace_reference;

@@ -76,8 +76,8 @@ pub fn header() -> Vec<(u32, String, Option<&'static str>)> {
         (13, alias("leave_base_date", 0), Some("leave_base_date")),
         (14, alias("exit_date", 0), Some("exit_date")),
         (15, alias("phone", 7), Some("phone")),
-        // A bare address header is a home address: restricted, no field.
-        (16, rules_word("pii2AddrFragmentKo"), None),
+        // A bare address header is the home address field: restricted, staged apart.
+        (16, rules_word("pii2AddrFragmentKo"), Some("address")),
         (17, word(10), None),
         (18, word(11), None),
         (19, "Account holder".into(), None),

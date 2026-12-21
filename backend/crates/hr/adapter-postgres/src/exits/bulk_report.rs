@@ -25,6 +25,9 @@ use crate::idempotency::idempotency_key_reused;
 use crate::own_record::record_break_glass;
 use crate::{HrError, HrService};
 
+/// The most people one bulk exit request takes. Measured at 42.50 ms a person (debug build), a third
+/// of the 30 s deadline holds 200, which is what the web sends per request; the server keeps
+/// accepting the 500 released clients send.
 pub const MAX_BULK_EXIT_ITEMS: usize = 500;
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -44,7 +47,12 @@ pub struct BulkReportExitCasesRequest {
     pub site_manager_note: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exit_reason_code: Option<String>,
+    /// The people, each by id; empty when `selection` names them instead (a job only).
+    #[serde(default)]
     pub items: Vec<BulkExitCaseItemInput>,
+    /// "Every person the roster filter matches", resolved at submit: a job only (`Prefer: respond-async`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub selection: Option<crate::lifecycle::bulk_selection::BulkSelection>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -81,6 +89,11 @@ impl HrService {
         idempotency_key: String,
         body: BulkReportExitCasesRequest,
     ) -> Result<(StatusCode, Value), HrError> {
+        if body.selection.is_some() {
+            return Err(HrError::validation(
+                "a roster filter is taken only as a job (Prefer: respond-async)",
+            ));
+        }
         if body.items.is_empty() || body.items.len() > MAX_BULK_EXIT_ITEMS {
             return Err(HrError::validation(
                 "items must contain between 1 and 500 entries",
@@ -95,9 +108,7 @@ impl HrService {
         let exit_date_parsed = parse_yyyy_mm_dd(&effective_exit_date)?;
         let site_manager_note =
             normalize_limited_text(body.site_manager_note, 1000, "site_manager_note")?;
-        let actor = principal.user_id;
         let org = principal.org_id;
-        let org_uuid = *org.as_uuid();
         let items = body.items;
         let exit_reason_code_req = body.exit_reason_code;
 
@@ -111,47 +122,14 @@ impl HrService {
                     IdempotencyClaim::Mismatch => return Err(idempotency_key_reused()),
                     IdempotencyClaim::Fresh => {}
                 }
-
-                let exit_reason = checked_exit_reason(
-                    tx,
-                    org,
-                    exit_reason_code_req.as_deref(),
-                    &site_manager_note,
-                )
-                .await?;
-                let exit_reason_code = exit_reason.as_ref().map(|r| r.code.clone());
-                let preload = load_bulk_preload(tx, &principal, org, actor, &items).await?;
-                let (mut results, admitted) = evaluate_bulk_items(
-                    tx,
-                    &principal,
-                    org,
-                    &items,
-                    &effective_exit_date,
-                    exit_date_parsed,
-                    exit_reason.as_ref(),
-                    &preload,
-                )
-                .await?;
-
-                let mut events = Vec::with_capacity(admitted.len());
-                if !admitted.is_empty() {
-                    persist_admitted(
-                        tx,
-                        org,
-                        org_uuid,
-                        actor,
-                        &effective_exit_date,
-                        &site_manager_note,
-                        exit_reason_code.as_deref(),
-                        admitted,
-                        &mut results,
-                        &mut events,
-                    )
-                    .await?;
-                }
-
-                let final_results: Vec<BulkExitCaseItemResult> =
-                    results.into_iter().flatten().collect();
+                let exit = ExitFields {
+                    date: &effective_exit_date,
+                    parsed: exit_date_parsed,
+                    note: &site_manager_note,
+                    reason_code: exit_reason_code_req.as_deref(),
+                };
+                let (final_results, events) =
+                    report_items(tx, &principal, &items, &exit, false).await?;
                 let response = serde_json::to_value(BulkReportExitCasesResponse {
                     results: final_results,
                 })
@@ -162,6 +140,58 @@ impl HrService {
         })
         .await
     }
+}
+
+/// One exit's fields, the same for everyone a report names.
+pub(crate) struct ExitFields<'a> {
+    pub(crate) date: &'a str,
+    pub(crate) parsed: time::Date,
+    pub(crate) note: &'a str,
+    pub(crate) reason_code: Option<&'a str>,
+}
+
+/// Every check and write of one report of `items`, in the caller's transaction: each person's answer, in their order,
+/// and the events to write. With `live`, each person's scope is read from the account's grants as they stand now, as
+/// a job that outlives its request reads them.
+pub(crate) async fn report_items(
+    tx: &mut sqlx::Transaction<'_, Postgres>,
+    principal: &Principal,
+    items: &[BulkExitCaseItemInput],
+    exit: &ExitFields<'_>,
+    live: bool,
+) -> Result<(Vec<BulkExitCaseItemResult>, Vec<AuditEvent>), HrError> {
+    let (org, actor) = (principal.org_id, principal.user_id);
+    let exit_reason = checked_exit_reason(tx, org, exit.reason_code, exit.note).await?;
+    let exit_reason_code = exit_reason.as_ref().map(|r| r.code.clone());
+    let preload = load_bulk_preload(tx, principal, org, actor, items, live).await?;
+    let (mut results, admitted) = evaluate_bulk_items(
+        tx,
+        principal,
+        org,
+        items,
+        exit.date,
+        exit.parsed,
+        exit_reason.as_ref(),
+        &preload,
+    )
+    .await?;
+    let mut events = Vec::with_capacity(admitted.len());
+    if !admitted.is_empty() {
+        persist_admitted(
+            tx,
+            org,
+            *org.as_uuid(),
+            actor,
+            exit.date,
+            exit.note,
+            exit_reason_code.as_deref(),
+            admitted,
+            &mut results,
+            &mut events,
+        )
+        .await?;
+    }
+    Ok((results.into_iter().flatten().collect(), events))
 }
 
 #[allow(clippy::too_many_arguments)]

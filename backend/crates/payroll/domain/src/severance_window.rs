@@ -10,7 +10,12 @@ use console_kernel_core::KernelError;
 use time::{Date, Month};
 
 mod exclusion;
+mod weekly_hours;
 pub use exclusion::{ExclusionPeriod, ExclusionReason};
+pub use weekly_hours::{
+    FOUR_WEEK_WINDOW, MINUTES_PER_HOUR, ServiceWeeklyHours, evaluate_service_weekly_minutes,
+    meets_weekly_minutes_threshold, min_weekly_minutes, window_meets_weekly_threshold,
+};
 
 /// The derived average-wage calculation period. `start..=end`, both inclusive.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

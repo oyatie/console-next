@@ -11,6 +11,7 @@ import { useIsDesktop } from "../../../lib/react/use-desktop";
 import { failureText } from "../../../lib/refusal";
 import { useReleaseToggle } from "../../../lib/release-toggles";
 import { AuditTabs } from "../../../reference/audit/ui/audit-tabs";
+import { Banner } from "../../../ui/banner/banner";
 import { Button } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
 import { EmptyState } from "../../../ui/empty-state";
@@ -113,7 +114,13 @@ export function AuditPage() {
     setApplied({});
   };
 
-  const attestationBanner = attestation.data ? <AuditAttestationBanner attestation={attestation.data} /> : undefined;
+  // Reserve the same banner row while the independent integrity check runs.
+  const attestationBanner = attestation.isError ? (
+    <Banner tone="warn" title={failureText(attestation.error)}
+      actions={<Button size="sm" onClick={() => void attestation.refetch()}>{t("common.retry")}</Button>} />
+  ) : attestation.data ? (
+    <AuditAttestationBanner attestation={attestation.data} />
+  ) : <Banner title={t("common.loading")} />;
 
   return (
     <ListRecord
@@ -161,14 +168,12 @@ export function AuditPage() {
         </div>
       }
       notes={
-        attestationBanner || (auditExportEnabled && exportCmd.error) ? (
-          <>
-            {attestationBanner}
-            {auditExportEnabled && exportCmd.error && (
-              <div role="alert" className="t-sm">{failureText(exportCmd.error)}</div>
-            )}
-          </>
-        ) : undefined
+        <>
+          {attestationBanner}
+          {auditExportEnabled && exportCmd.error && (
+            <div role="alert" className="t-sm">{failureText(exportCmd.error)}</div>
+          )}
+        </>
       }
       stats={
         <StatRow

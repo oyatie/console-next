@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { koPayrollEnterprise } from "../payroll-enterprise/ko";
 import type { enPayroll } from "../en/payroll";
 export const koPayroll: Record<keyof typeof enPayroll, string> = {
+  ...koPayrollEnterprise,
   "payroll.refuse.employee_exited_read_only": "퇴직한 직원의 계약 임금은 등록할 수 없습니다. 인사카드에서 정정을 요청하십시오.",
   "payroll.refuse.contract_wage_exists": "같은 적용 시작일의 계약 임금이 이미 있어 등록하지 않았습니다. 등록된 계약 임금은 변경할 수 없습니다. 새 계약 조건은 근로계약서의 실제 적용 시작일로 등록하십시오.",
   "payroll.refuse.identity_unbound": "요청자 또는 결정자의 본인 정보를 확인할 수 없어 거부했습니다. 계정 관리 권한이 있는 담당자에게 계정을 인사카드에 연결하거나 동일인 확인을 완료해 달라고 요청하십시오.",
@@ -75,6 +77,7 @@ export const koPayroll: Record<keyof typeof enPayroll, string> = {
   "payroll.reference.ACTIVE": "적용 중",
   "payroll.reference.HELD": "근거 확인 필요",
   "payroll.reference.SCHEDULED": "적용 예정",
+  "payroll.reference.provisional": "잠정",
   "payroll.run.STAGED": "준비",
   "payroll.run.BLOCKED_LEGAL_GATE": "법정 기준 확인 필요",
   "payroll.run.READY_FOR_REVIEW": "확인 대기",
@@ -118,6 +121,7 @@ export const koPayroll: Record<keyof typeof enPayroll, string> = {
   "payroll.members.search": "이름 또는 사번",
   "payroll.members.people": "직원",
   "payroll.members.chooseFirst": "급여 그룹과 적용일을 먼저 선택하십시오.",
+  "payroll.members.chooseEmployee": "배정할 직원을 찾아 선택하십시오.",
   "payroll.members.none": "조건에 맞는 직원이 없습니다.",
   "payroll.members.unassigned": "미배정",
   "payroll.members.change": "{name} · {from} → {to} · {date} 적용",
@@ -168,6 +172,7 @@ export const koPayroll: Record<keyof typeof enPayroll, string> = {
   "payroll.employee.attendanceIncomplete": "근태 기록이 충분하지 않습니다.",
   "payroll.employee.withholdingMissing": "급여 실행에서 월별 신고 자료 또는 검증된 세액을 입력하여 원천징수액을 계산하십시오.",
   "payroll.employee.hourlyUnsupported": "시급제 계약의 초안 계산을 지원하지 않습니다.",
+  "payroll.employee.settlementExceedsDeductions": "잠정 요율 차액 환급액이 이 직원의 공제액보다 큽니다. 초과분은 별도 지급으로 처리하십시오.",
   "payroll.employee.wage": "계약 임금",
   "payroll.employee.earnings": "지급 초안과 근거",
   "payroll.employee.earningsNote": "산정 근거",

@@ -194,7 +194,7 @@ test("Item 23 /attendance close preflight, overtime ack, and import", async ({ p
   await page.route("**/api/v1/attendance/closes/preflight*", route =>
     route.fulfill({
       json: {
-        can_close: false,
+        month: "2026-10-01", branch_scope: "org", can_close: false,
         checks: [{ key: "pending_leave", ok: false, warn: false, note: "1 pending" }],
       },
     }),
@@ -289,7 +289,7 @@ test("Item 24 /payroll/runs/$id lifecycle actions, SoD refusal, and exceptions p
   await page.goto(`/payroll/runs/${runId}`);
   await page.getByRole("button", { name: t("payrollRun.tool.exceptions"), exact: true }).first().click();
   await page.getByRole("button", { name: t("payrollRun.exceptions.confirm"), exact: true }).click();
-  await expect(page.getByText("CONFIRMED", { exact: true })).toBeVisible();
+  await expect(page.getByText(t("payrollRun.exceptions.status.CONFIRMED"), { exact: true })).toBeVisible();
   await page.getByRole("button", { name: t("payroll.run.requestApproval"), exact: true }).click();
   await page.getByRole("dialog").locator('button[type="submit"]').click();
   await page.getByRole("button", { name: t("payrollRun.cta.decide"), exact: true }).click();

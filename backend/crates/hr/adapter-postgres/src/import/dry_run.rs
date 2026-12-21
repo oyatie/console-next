@@ -26,7 +26,7 @@ use console_hr_domain::import::summary::{
 };
 use console_hr_domain::profile::enums::EmploymentType;
 use console_kernel_core::{KernelError, OrgId};
-use console_platform_authz::Principal;
+use console_platform_authz::{Feature, Principal};
 use console_platform_db::with_audits;
 use console_settings_adapter_postgres::validate_reason_in_tx;
 use console_settings_domain::code_lists::ReasonDomain;
@@ -253,6 +253,13 @@ impl HrService {
                 .bind(json!(&summary.decisions))
                 .execute(tx.as_mut())
                 .await?;
+                // After the store: the changed note goes to a caller who reads it on the record.
+                if crate::authz::authorize_hr_org_wide(&principal, Feature::EmployeeDirectoryManage)
+                    .is_ok()
+                {
+                    crate::import::plan_staged::show_notes(tx, org_uuid, run_id, &mut summary.rows)
+                        .await?;
+                }
                 let event = import_dry_run_event(&principal, run_id, &summary.rows)?;
                 Ok((summary, vec![event]))
             })

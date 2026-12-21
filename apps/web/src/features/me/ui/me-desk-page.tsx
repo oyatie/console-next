@@ -55,7 +55,16 @@ export function MeDeskPage() {
   const exceptions = useQuery({ ...myAttendanceExceptionsQuery(month), enabled: isLinked, retry: false });
   const schedule = useQuery({ ...myAttendanceScheduleQuery(month), enabled: isLinked, retry: false });
 
-  const primary = readGroup([me]);
+  // Settle the visible desk panels together on first entry. A slow profile
+  // must not push clock or request controls away while someone is using them.
+  // Each panel retains its own refusal/retry state and background refreshes.
+  const panels = [
+    ...(view === "overview" || view === "documents" ? [profile, payslips] : []),
+    ...(view === "overview" || view === "attendance" ? [records, exceptions, schedule] : []),
+    ...(view === "overview" || view === "requests" ? [leave, changes] : []),
+  ];
+  const waiting = isLinked && panels.some(panel => panel.isPending && panel.fetchStatus === "fetching");
+  const primary = waiting ? { ...readGroup([me]), isPending: true, data: undefined } : readGroup([me]);
   const availableWeek52 = week52.data?.status === "available" ? week52.data.projection : undefined;
 
   const summary = isLinked ? (

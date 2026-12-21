@@ -96,6 +96,18 @@ async fn organization_close_prevents_a_second_close_for_any_workplace(pool: PgPo
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].id, receipt.id);
         assert_eq!(rows[0].branch_id, None);
+        let local = CallerScope {
+            org_wide: false,
+            branch_ids: vec![*branch.as_uuid()],
+            ..caller.clone()
+        };
+        assert!(store.list_closes(&local, Some(*branch.as_uuid()), receipt.month)
+            .await.unwrap().is_empty(), "the organization receipt carries other workplaces' counts and actors");
+        assert!(!store.close_checks(&local, &CloseMonth {
+            month: "2026-07".into(),
+            branch_scope: Some(*branch.as_uuid()),
+            attest: false,
+        }).await.unwrap().can_close);
         let count: i64 =
             sqlx::query_scalar("SELECT count(*) FROM attendance_month_closes WHERE org_id=$1")
                 .bind(caller.org_id)

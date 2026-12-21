@@ -205,13 +205,15 @@ pub(super) fn existing(
         })
         .collect();
     PlannedRow {
-        outcome: if diff.is_empty() && fact_changes.is_empty() {
+        // The run's plan weighs a staged fact against the record at the uploader's read level.
+        outcome: if diff.is_empty() && fact_changes.is_empty() && row.staged_facts.is_empty() {
             "unchanged"
         } else {
             "update"
         },
         facts: fact_changes,
         facts_unread: unread,
+        staged_facts: row.staged_facts.clone(),
         employee_id: Some(person.id),
         employee_number: person.employee_number.clone(),
         observed: Some(person.observed.clone()),

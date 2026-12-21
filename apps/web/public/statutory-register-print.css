@@ -1,7 +1,8 @@
-:root { --register-page-margin: 10mm; --register-cell-padding: 4px; }
+:root { --register-page-margin: 10mm; --register-cell-padding: 4px; --register-title: 14pt; --register-title-gap: 4mm; --register-title-weight: 700; }
 @page { size: A3 landscape; margin: var(--register-page-margin); }
 body { font: 10pt sans-serif; }
 table { border-collapse: collapse; width: 100%; }
 th, td { border: 1px solid; padding: var(--register-cell-padding); overflow-wrap: anywhere; }
 thead { display: table-header-group; }
 tr { break-inside: avoid; }
+.print-title { margin: 0 0 var(--register-title-gap); font-size: var(--register-title); font-weight: var(--register-title-weight); }

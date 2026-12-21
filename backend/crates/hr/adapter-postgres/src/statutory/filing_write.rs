@@ -219,6 +219,7 @@ async fn write(
         resolution::validate_not_applicable(rule, &anchors, &facts, reason).map_err(from_rule)?;
     }
     if complete {
+        super::ensure_rates_confirmed_for_filing(kind, on)?;
         let completed = parse_yyyy_mm_dd(body.completed_on.as_deref().unwrap_or_default())?;
         let opens = task
             .opens_on

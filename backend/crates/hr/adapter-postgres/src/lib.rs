@@ -8,6 +8,7 @@ pub use error::{FieldError, HrError};
 mod service;
 pub use service::HrService;
 pub mod authz;
+pub mod bulk_job;
 pub mod clock;
 pub mod digest;
 pub mod directory;

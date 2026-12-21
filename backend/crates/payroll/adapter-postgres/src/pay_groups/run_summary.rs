@@ -44,3 +44,18 @@ pub struct PayrollRunSummary {
     #[serde(with = "time::serde::rfc3339")]
     pub updated_at: OffsetDateTime,
 }
+
+impl PayrollRunSummary {
+    /// Run-level free text, identities and receipts can refer to hidden lines.
+    pub(crate) fn restrict_to_register(&mut self) {
+        self.source_label.clear();
+        self.created_by = None;
+        self.approved_by = None;
+        self.close_receipt = None;
+        self.submitted_by = None;
+        self.decided_by = None;
+        self.decision_reason = None;
+        self.approval_ref = None;
+        self.calculation_enabled = false;
+    }
+}

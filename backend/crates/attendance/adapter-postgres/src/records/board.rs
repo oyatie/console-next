@@ -42,6 +42,7 @@ pub struct BoardQuery {
 }
 
 /// Authorization port: the REST face loads Cedar facts inside this read transaction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum BoardReadTarget {
     Scope(Level, Uuid),
     Person { workplace: Option<Uuid> },
@@ -50,6 +51,29 @@ pub type BoardReadAccess =
     Box<dyn Fn(BoardReadTarget) -> Result<bool, ScheduleStoreError> + Send + Sync>;
 pub type BoardAccessFuture<'a> =
     Pin<Box<dyn Future<Output = Result<BoardReadAccess, ScheduleStoreError>> + Send + 'a>>;
+
+/// Decides each distinct target once. A read asks per person and per day, and the answer (a
+/// Cedar evaluation in the REST face) is the same for every row that shares a target, so the
+/// cost follows the workplaces in reach rather than the tenant's people.
+pub(crate) fn once_per_target(access: BoardReadAccess) -> BoardReadAccess {
+    let decided = std::sync::Mutex::new(std::collections::HashMap::new());
+    Box::new(move |target| {
+        let known = decided
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(&target)
+            .copied();
+        if let Some(allowed) = known {
+            return Ok(allowed);
+        }
+        let allowed = access(target)?;
+        decided
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(target, allowed);
+        Ok(allowed)
+    })
+}
 
 pub(crate) fn group_name(org: &OrgModel, p: &Person) -> String {
     let site = p
@@ -100,7 +124,7 @@ impl PgAttendanceStore {
                     let date = q.date.unwrap_or(today - time::Duration::days(1));
                     let org = load_org(tx).await?;
                     let u = Universe::load(tx, org, (date.year(), date.year())).await?;
-                    let access = load_access(tx).await?;
+                    let access = once_per_target(load_access(tx).await?);
                     super::authorize_filters(
                         &u,
                         q.legal_entity_id,
@@ -112,7 +136,12 @@ impl PgAttendanceStore {
                     let first = date
                         .replace_day(1)
                         .map_err(|_| ScheduleStoreError::Corrupt("board month"))?;
-                    let members = load_members(tx, first, date, None).await?;
+                    let mut members = Vec::new();
+                    for mut member in load_members(tx, first, date, None).await? {
+                        if member.restrict_to_grants(&access, false)? {
+                            members.push(member);
+                        }
+                    }
                     let permitted = |p: &Person| -> Result<bool, ScheduleStoreError> {
                         if !(q
                             .legal_entity_id
@@ -160,7 +189,12 @@ impl PgAttendanceStore {
                         BoardGroup,
                     > = BTreeMap::new();
                     for p in &people {
-                        let entry = records.entries.remove(&(p.id, date));
+                        let mut entry = records.entries.remove(&(p.id, date));
+                        if let Some(entry) = &mut entry
+                            && !access(BoardReadTarget::Person { workplace: None })?
+                        {
+                            entry.created_by_name.clear();
+                        }
                         let e = evaluate_day(
                             &u,
                             p,

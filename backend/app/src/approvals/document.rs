@@ -14,6 +14,7 @@ pub(super) const OPINION_MAX: usize = 2000 - NOTE_MAX_CHARS - 2;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum SourceKey {
     OrgChange(Uuid),
+    PayrollRun(Uuid),
 }
 
 /// A document as its viewer reads it, with what a decision on it needs.
@@ -23,15 +24,21 @@ pub(super) struct Loaded {
     pub version: String,
     /// The step awaiting a decision, only where the viewer is offered one.
     pub step: Option<Uuid>,
+    /// Real persisted step id to bind optimistically on decision (`None` for fallback synthetic steps).
+    pub expected_step_id: Option<Uuid>,
     /// Whether approving this document requires a fresh passkey step-up assertion.
     pub step_up_required: bool,
 }
 
-/// The source record an approval id names (`org_change:<uuid>`).
+/// The source record an approval id names (`org_change:<uuid>` or `payroll_run:<uuid>`).
 pub(super) fn source_key(key: &str) -> Option<SourceKey> {
-    key.strip_prefix("org_change:")
-        .and_then(|raw| Uuid::parse_str(raw).ok())
-        .map(SourceKey::OrgChange)
+    if let Some(raw) = key.strip_prefix("org_change:") {
+        return Uuid::parse_str(raw).ok().map(SourceKey::OrgChange);
+    }
+    if let Some(raw) = key.strip_prefix("payroll_run:") {
+        return Uuid::parse_str(raw).ok().map(SourceKey::PayrollRun);
+    }
+    None
 }
 
 pub(super) async fn get(
@@ -61,6 +68,7 @@ pub(super) async fn read(
 ) -> Result<Option<Loaded>, KernelError> {
     match target {
         SourceKey::OrgChange(id) => read_org_change(tx, p, id, returns_released).await,
+        SourceKey::PayrollRun(id) => payroll_run_detail::read(tx, p, id, returns_released).await,
     }
 }
 
@@ -179,6 +187,7 @@ async fn read_org_change(
         document,
         version: console_orgchange_domain::decision_version(changed, None),
         step,
+        expected_step_id: step,
         step_up_required,
     }))
 }

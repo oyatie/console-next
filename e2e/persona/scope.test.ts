@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+import { expect, test } from "vitest";
+import { aggregateSuspects, classifyOut, countMismatches, counts, fieldKind, isEmpty, listOf, loadDoc, operations, pathKind, relevant, sample, scanner } from "./scope";
+
+const doc = loadDoc();
+
+test("the suite enumerates the contract's people, org, payroll, attendance, approval, audit and notification operations", () => {
+  const ops = operations(doc), picked = ops.filter(relevant);
+  expect(ops.length).toBeGreaterThan(900);
+  for (const key of ["GET /api/v1/employees", "GET /api/v1/employees/{id}", "GET /api/v1/org-structure", "GET /api/v1/me/action-inbox", "GET /api/v1/attendance/month"]) {
+    expect(picked.map((op) => op.key), key).toContain(key);
+  }
+  expect(picked.some((op) => op.path.startsWith("/api/platform/") || op.path.startsWith("/api/v1/auth/") || op.path.startsWith("/api/v1/equipment"))).toBe(false);
+});
+
+test("a leak is found as a whole id or a whole word, never inside a longer one", () => {
+  const scan = scanner([
+    { value: "0b7e2c1a-1111-4a2b-9c3d-123456789abc", label: "person:out" },
+    { value: "Ari Kang", label: "name:out" },
+    { value: "PX2-0012", label: "number:out" },
+  ]);
+  expect(scan(`{"id":"0B7E2C1A-1111-4A2B-9C3D-123456789ABC"}`)).toEqual(["person:out"]);
+  expect(scan(`{"name":"Ari Kangsan","n":"PX2-00123"}`)).toEqual([]);
+  expect(scan(`"Ari Kang, PX2-0012"`)).toEqual(["name:out", "number:out"]);
+});
+
+test("counts are compared by path, buckets by their key, and a bucket B omits is not a mismatch", () => {
+  const b = counts({ total: 20, facets: { status: [{ key: "ACTIVE", count: 19 }, { key: "ON_LEAVE", count: 1 }] }, limit: 100 });
+  expect(b).toEqual({ total: 20, "facets.status[ACTIVE].count": 19, "facets.status[ON_LEAVE].count": 1 });
+  const a = counts({ total: 20, facets: { status: [{ key: "EXITED", count: 3 }, { key: "ACTIVE", count: 19 }, { key: "ON_LEAVE", count: 2 }] } });
+  expect(countMismatches(b, a)).toEqual(["facets.status[ON_LEAVE].count: B 1, A filtered 2"]);
+});
+
+test("targets are named by path and by field", () => {
+  expect(pathKind("/api/v1/employees/{id}/records", "id")).toBe("person");
+  expect(pathKind("/api/v1/workplaces/{workplaceId}", "workplaceId")).toBe("workplace");
+  expect(pathKind("/api/v1/payroll/runs/{id}", "id")).toBeUndefined();
+  expect(fieldKind("employee_ids")).toBe("person");
+  expect(fieldKind("org_unit_id")).toBe("unit");
+  const body = sample(doc, { type: "object", required: ["reason"], properties: { reason: { type: "string" }, employee_ids: { type: "array", items: { type: "string", format: "uuid" } }, note: { type: "string" } } },
+    (kind) => (kind === "person" ? "target" : undefined));
+  expect(body).toEqual({ reason: "persona-probe", employee_ids: ["target"] });
+  expect(listOf("/api/v1/hr/exit-cases/{id}", "/api/v1/hr/exit-cases/{id}", "id")).toBe("/api/v1/hr/exit-cases");
+});
+
+test("an out-of-scope read passes only where A is answered and B refused, and leaks when B gets A's answer", () => {
+  const a = { status: 200, body: { items: [{ id: "x", amount_won: 3000000 }], total: 1 } };
+  expect(classifyOut(a, { status: 404, body: null, leaked: [] }, true).verdict).toBe("pass");
+  expect(classifyOut({ status: 404, body: null }, { status: 404, body: null, leaked: [] }, true).verdict).toBe("inconclusive");
+  expect(classifyOut(a, { status: 200, body: { items: [{ id: "x", amount_won: 3000000 }], total: 1, generated_at: "t" }, leaked: [] }, false).verdict).toBe("leak");
+  expect(classifyOut(a, { status: 200, body: { items: [], total: 0 }, leaked: [] }, false).verdict).toBe("inconclusive");
+  expect(classifyOut(a, { status: 200, body: { name: "x" }, leaked: [] }, true).verdict).toBe("leak");
+  expect(classifyOut(a, { status: 403, body: null, leaked: ["name:PA0001"] }, true).verdict).toBe("leak");
+  expect(classifyOut(a, { status: 422, body: null, leaked: [] }, false).verdict).toBe("inconclusive");
+  expect(classifyOut(a, { status: 200, body: { items: [], total: 0 }, leaked: [] }, false, true).verdict).toBe("pass");
+  expect(isEmpty({ items: [], total: 0, limit: 50 })).toBe(true);
+  expect(isEmpty({ id: "x" })).toBe(false);
+  expect(aggregateSuspects({ "summary.headcount": 1000, total: 20 }, { "summary.headcount": 1000, total: 1000 }, 20)).toEqual(["summary.headcount = 1000 (scope holds 20)"]);
+});
+
+test("a bulk answer is judged by its rows: all refused is a refusal, any row through is a write", async () => {
+  const { bulkRows } = await import("./scope");
+  expect(bulkRows({ results: [{ employee_id: "x", ok: false, code: "out_of_scope" }] })).toBe("refused");
+  expect(bulkRows({ results: [{ ok: false, code: "out_of_scope" }, { ok: true }] })).toBe("accepted");
+  expect(bulkRows({ id: "x" })).toBeNull();
+});

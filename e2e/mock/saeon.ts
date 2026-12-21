@@ -1106,13 +1106,14 @@ function toLineSummary(
 
 /** OpenAPI-typed `PayrollRunDetail` matching the boarded 2026-10 Saeon payroll run and window rows. */
 export function saeonPayrollRunDetail(
-  options: { offset?: number; limit?: number; missing_bank_only?: boolean; q?: string } = {},
+  options: { offset?: number; limit?: number; missing_bank_only?: boolean; attention_only?: boolean; q?: string } = {},
 ): S["PayrollRunDetail"] {
   const { payrollRun, attendanceMonth } = saeonUniverse;
   const entity = saeonUniverse.entities[payrollRun.entityIndex]!;
   const offset = Math.max(0, options.offset ?? 0);
   const limit = Math.max(1, options.limit ?? 50);
   const missingBankOnly = Boolean(options.missing_bank_only);
+  const attentionOnly = Boolean(options.attention_only);
   const needle = options.q?.trim().toLowerCase() ?? "";
   const paidHolidayDays = attendanceMonth.weekdayHolidays;
   const roster = generateSaeonRoster();
@@ -1164,6 +1165,14 @@ export function saeonPayrollRunDetail(
   const allLines = [...headLines, ...tailLines];
   const filtered = allLines.filter(line => {
     if (missingBankOnly && line.bank_account_registered) return false;
+    if (
+      attentionOnly &&
+      line.bank_account_registered &&
+      line.blockers.length === 0 &&
+      line.calculation_status !== "BLOCKED_LEGAL_GATE"
+    ) {
+      return false;
+    }
     if (!needle) return true;
     return (
       line.employee_display_name.toLowerCase().includes(needle) ||
@@ -1173,7 +1182,7 @@ export function saeonPayrollRunDetail(
     );
   });
 
-  const isInitialBoardWindow = !missingBankOnly && !needle && offset === 0;
+  const isInitialBoardWindow = !missingBankOnly && !attentionOnly && !needle && offset === 0;
   const lines = isInitialBoardWindow
     ? filtered.slice(0, Math.min(headLines.length, limit))
     : filtered.slice(offset, offset + limit);

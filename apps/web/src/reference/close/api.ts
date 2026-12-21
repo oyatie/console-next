@@ -1,10 +1,9 @@
 // The workplace close job (UX-R2 ENDS): what a close must plan for, the plan itself and its withdrawal.
 import { api, ApiError, assertPasskey, unwrap } from "@console/api";
-import { hrWaterfallApi } from "@console/api/hr-waterfall";
 import type { components } from "@console/api/schema";
 import { get, read, type PathPrefix } from "../../lib/query";
 import type { ClosePlanRequest } from "./domain/plan";
-import { sendInChunks } from "../../lib/pure/send-in-chunks";
+import { submitExitJob } from "../bulk-job/api";
 
 export type { CloseJob, ClosePerson, ClosePlanRequest, ClosePlanView, CloseUnit } from "./domain/plan";
 
@@ -31,8 +30,6 @@ export const refusalsOf = (e: unknown): { employee_id?: string; org_unit_id?: st
 export const entityEndQuery = (entityId: string) => get("/api/v1/legal-entities/{entityId}/end-options", { params: { path: { entityId } } });
 const CLOSE_PEOPLE_STATUSES: ("ACTIVE" | "ON_LEAVE" | "UNKNOWN" | "PRE_HIRE")[] = ["ACTIVE", "ON_LEAVE", "UNKNOWN", "PRE_HIRE"];
 const CLOSE_PEOPLE_LIMIT = 1000;
-/** `MAX_BULK_EXIT_ITEMS`: the most people one bulk exit request takes. */
-const BULK_EXIT_LIMIT = 500;
 
 /** Who is still employed at the legal entity (not exited): the people its close must see leave first. */
 export const entityPeopleQuery = (entityId: string) =>
@@ -69,21 +66,15 @@ export const entityPeopleQuery = (entityId: string) =>
   );
 
 /**
- * Bulk exit reports in requests of up to the server's cap, each carrying a deterministic signature idempotency key; a
- * failed request fails the run, and sending the same people again replays every request under its key.
+ * Everyone still employed at the entity reported as leaving, with one last day and reason, as one job on the server for
+ * any number of people: the filter that read them, bound to the count read, so the request stays small. The same key
+ * answers the same job.
  */
-export async function reportCloseExits(people: readonly { id: string; name: string }[], body: { date: string; reason: string; note: string }, keys: Map<string, string>) {
-  const names = new Map(people.map((p) => [p.id, p.name]));
-  const waterfall = hrWaterfallApi(api);
-  const run = await sendInChunks(people, BULK_EXIT_LIMIT, (chunk) => {
-    const sig = JSON.stringify([body.date, body.reason, body.note, chunk.map((p) => p.id)]);
-    const key = keys.get(sig) ?? crypto.randomUUID();
-    keys.set(sig, key);
-    return waterfall.bulkReportExitCases({ effective_exit_date: body.date, site_manager_note: body.note, exit_reason_code: body.reason, items: chunk.map((p) => ({ employee_id: p.id })) }, key);
-  });
-  if (run.failed) throw run.failed.error;
-  return run.answers.flatMap((res) => res.results.map((item) => ({ id: item.employee_id, name: names.get(item.employee_id) ?? "", code: item.ok ? undefined : (item.code || "failed") })));
-}
+export const submitCloseExits = (entityId: string, count: number, body: { date: string; reason: string; note: string }, key: string) =>
+  submitExitJob({
+    effective_exit_date: body.date, site_manager_note: body.note, exit_reason_code: body.reason,
+    selection: { query: { legal_entity_id: entityId, status: CLOSE_PEOPLE_STATUSES.join(",") }, exclude_employee_ids: [], expected_count: count },
+  }, key);
 
 /**
  * The live grants a close ends with it (access-model §5.2, UX-R3 company-13/14), held as `{ items }` under the key the

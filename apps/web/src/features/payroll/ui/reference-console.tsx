@@ -119,6 +119,7 @@ export function PayrollReferenceConsole() {
                       <Chip tone={rateTone(rate)}>
                         {t(`payroll.reference.${cited(rate) ? rate.status : "HELD"}`)}
                       </Chip>
+                      {rate.provisional && <> <Chip tone="warn">{t("payroll.reference.provisional")}</Chip></>}
                     </bdi>
                   ),
                 },
@@ -220,6 +221,10 @@ export function PayrollReferenceConsole() {
                         ),
                       },
                       { key: "value", label: t("payroll.reference.value"), value: rateValue(selectedRate) },
+                      // A rate carried forward before its decree: the register says on what basis.
+                      ...(selectedRate.provisional
+                        ? [{ key: "provisional", label: t("payroll.reference.provisional"), value: <bdi>{selectedRate.provenance_ko}</bdi> }]
+                        : []),
                       {
                         key: "period",
                         label: t("payroll.reference.periodLabel"),

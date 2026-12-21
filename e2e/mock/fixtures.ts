@@ -5,6 +5,10 @@ import { readRequirement, routeReads } from "../../apps/web/src/routes/route-rea
 type S = components["schemas"];
 export const AT = "2026-10-26T09:00:00Z";
 export const id = (n: number) => `00000000-0000-4000-8000-${n.toString().padStart(12, "0")}`;
+/** A bulk job as the server answers its submit (202): queued, nobody reached yet. */
+export const queuedJob = (act: "setup_delete" | "exit_report", total: number): S["EmployeeBulkJob"] => ({
+  id: id(8700), act, state: "queued", total, done: 0, refused: 0, failed: 0, pending: total, created_at: AT, started_at: null, finished_at: null,
+});
 export const LONG_NAME = "한국정밀서비스 전국사업운영지원본부 인사조직관리 담당";
 export const failure = (code: string): S["ErrorBody"] => ({ error: { code, message: "요청을 처리하지 못했습니다.", operation_id: id(99) } });
 

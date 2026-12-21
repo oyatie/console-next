@@ -2,7 +2,6 @@
 import { expect, test } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { commitLabel } from "../apps/web/src/ui/composer/actions";
-import { SETUP_DELETES_PER_REQUEST } from "../apps/web/src/features/people/api/bulk-cancel";
 import { expectAccessible } from "./a11y";
 import { clearShifts } from "./stability";
 import { bearerOf } from "./helpers/api";
@@ -28,9 +27,8 @@ test("in setup, three picked people have their registrations cancelled at once a
   const sent = admin.waitForResponse((r) => new URL(r.url()).pathname === "/api/v1/employees/setup-deletes" && r.request().method() === "POST");
   await dialog.getByRole("button", { name: commitLabel({ kind: "registration", mode: "cancel", count: 3 }), exact: true }).click();
   const answer = await sent;
-  expect(answer.status()).toBe(200);
-  const { results } = await answer.json() as { results: { ok: boolean }[] };
-  expect(results.map((r) => r.ok)).toEqual([true, true, true]);
+  expect(answer.status()).toBe(202);
+  expect((await answer.json() as { total: number }).total).toBe(3);
 
   await expect(dialog).toBeHidden();
   await expect(admin.getByRole("status").filter({ hasText: t("crud.bulkCancel.done", { ok: 3, refused: 0 }) })).toBeVisible();
@@ -39,9 +37,10 @@ test("in setup, three picked people have their registrations cancelled at once a
   await expectAccessible(admin, "roster after a bulk registration cancel");
 });
 
-// The owner's roster, more people than one request takes: select-all takes the whole filter (two list pages), the
-// people go in sequential requests of the server's size, and the roster shows one receipt for all of them.
-test("in setup, select-all cancels 1,029 registrations in sequential requests with one receipt", { tag: ["@hr"] }, async ({ browser }) => {
+// The owner's roster, more people than one request ever took: select-all sends the filter itself in one request, the
+// server cancels everyone as a background job in batches of its own size, and the roster follows the job to one
+// receipt, also after leaving the roster and coming back.
+test("in setup, select-all cancels 1,029 registrations as one background job with one receipt", { tag: ["@hr"] }, async ({ browser }) => {
   test.setTimeout(600_000);
   const { admin } = await tenantInSetup(browser, "bulkcancelall", "Bulk Cancel All Example", false, "Bulk Cancel All Workplace", "none");
   // The bearer is the one the page sends: read one from a page load before the first call. Not the roster's: its empty
@@ -65,12 +64,16 @@ test("in setup, select-all cancels 1,029 registrations in sequential requests wi
   await admin.waitForTimeout(500);
   await admin.evaluate(clearShifts);
   await pickAll.click();
-  await admin.getByRole("button", { name: t("uiLongTable.selection.selectAll", { total, unit: "person" }), exact: true }).click();
-  // Each request's answer, by how many people it answered (the transport re-wraps the request, so its body is not observable).
-  const answered: Promise<number>[] = [];
+  const all = admin.getByRole("button", { name: t("uiLongTable.selection.selectAll", { total, unit: "person" }), exact: true });
+  const everyone = admin.getByRole("button", { name: t("crud.bulkCancel.open", { count: total }), exact: true });
+  await expect(all.or(everyone).first()).toBeVisible();
+  if (!await everyone.isVisible()) await all.click();
+  await expect(everyone).toBeEnabled();
+  // Each submit's answer (the transport re-wraps the request, so its body is not observable; the job it made is).
+  const submits: Promise<{ status: number; job: { id?: string; total?: number } }>[] = [];
   admin.on("response", (r) => {
     if (new URL(r.url()).pathname === "/api/v1/employees/setup-deletes" && r.request().method() === "POST") {
-      answered.push(r.json().then((body: { results?: unknown[] }) => body.results?.length ?? -r.status(), () => -r.status()));
+      submits.push(r.json().then((job: { id?: string; total?: number }) => ({ status: r.status(), job }), () => ({ status: r.status(), job: {} })));
     }
   });
   await admin.getByRole("button", { name: t("crud.bulkCancel.open", { count: total }), exact: true }).click();
@@ -78,10 +81,24 @@ test("in setup, select-all cancels 1,029 registrations in sequential requests wi
   await expect(dialog).toContainText(t("crud.bulkCancel.consequence", { count: total }));
   await expectAccessible(admin, "select-all bulk registration cancel dialog");
   await dialog.getByRole("button", { name: commitLabel({ kind: "registration", mode: "cancel", count: total }), exact: true }).click();
-  await expect(dialog).toBeHidden({ timeout: 300_000 });
-  await expect(admin.getByRole("status").filter({ hasText: t("crud.bulkCancel.done", { ok: total, refused: 0 }) })).toBeVisible();
-  const sizes = await Promise.all(answered);
-  expect(sizes).toHaveLength(Math.ceil(total / SETUP_DELETES_PER_REQUEST));
-  expect(sizes.reduce((a, b) => a + b, 0)).toBe(total);
+  await expect(dialog).toBeHidden({ timeout: 30_000 });
+  // One request, carrying the filter bound to the count the dialog showed, answered at once with the job of everyone.
+  expect(submits).toHaveLength(1);
+  expect(await submits[0]).toMatchObject({ status: 202, job: { total } });
+  // Leaving the roster while the job runs and coming back: the roster finds the job again and follows it to its receipt.
+  await go(admin, "/account");
+  await go(admin, "/people");
+  await expect(admin.getByRole("status").filter({ hasText: t("crud.bulkCancel.done", { ok: total, refused: 0 }) })).toBeVisible({ timeout: 300_000 });
+  expect(submits).toHaveLength(1);
+  // Each batch's live event takes its people off the roster while the job runs: that is the data changing, not the
+  // layout. The settled roster, receipt shown and everyone gone, is what holds still.
+  await expect(admin.getByText(/^Synthetic Person \d+$/)).toHaveCount(0, { timeout: 60_000 });
+  await admin.evaluate(clearShifts);
   await expectAccessible(admin, "roster after a select-all registration cancel");
+  // The job's own clock, from its start to its end, for the cost of one person on this host.
+  const { job } = await submits[0]!;
+  const read = await admin.request.get(`/api/v1/employees/bulk-jobs/${job.id}`, { headers: { authorization: bearer() } });
+  expect(read.ok()).toBe(true);
+  const { started_at, finished_at } = (await read.json()) as { started_at: string; finished_at: string };
+  console.log(`BULK_CANCEL_TIMING people=${total} per_person_ms=${((Date.parse(finished_at) - Date.parse(started_at)) / total).toFixed(1)}`);
 });

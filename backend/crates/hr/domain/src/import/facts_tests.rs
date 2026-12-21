@@ -125,8 +125,8 @@ fn every_fact_label_maps_to_its_field_and_is_kept() {
 }
 
 /// A value the reveal governs (home address, personal email) and free text (the note)
-/// never become import facts: their cells would sit in clear in the append-only import
-/// staging, and an equal value planned as unchanged would confirm a guess.
+/// never become canonical import facts: their cells would sit in clear in the
+/// append-only import staging. They are staged facts instead, restricted like a phone.
 #[test]
 fn reveal_governed_and_free_text_fields_are_not_import_facts() {
     for target in FACT_TARGETS {
@@ -140,3 +140,152 @@ fn reveal_governed_and_free_text_fields_are_not_import_facts() {
         assert!(label_target(kept_out).is_none(), "{kept_out}");
     }
 }
+
+/// The staged facts read like the record form reads them, and their headers are
+/// restricted: only their own field takes them, and their cells never reach the stored row.
+#[test]
+fn staged_facts_read_like_the_record_and_are_restricted() {
+    use crate::import::classification::{
+        allowed_restricted_target, employee_import_column_classification,
+    };
+    assert_eq!(
+        read_staged("personal_email", " Avery@Example.COM ").as_deref(),
+        Some("Avery@example.com")
+    );
+    assert_eq!(read_staged("personal_email", "not an email"), None);
+    let address: serde_json::Value =
+        serde_json::from_str(&read_staged("address", "Seoul  Gangnam-gu Teheran-ro 1").unwrap())
+            .unwrap();
+    assert_eq!(
+        address,
+        serde_json::json!({"source": "MANUAL_UNVERIFIED", "road_addr_part1": "Seoul Gangnam-gu Teheran-ro 1",
+                           "si_nm": "Seoul", "sgg_nm": "Gangnam-gu"})
+    );
+    assert_eq!(read_staged("address", "Somewhere without a district"), None);
+    for zipped in [
+        "(06236) Seoul Gangnam-gu Teheran-ro 1",
+        "[135-080] Seoul Gangnam-gu Teheran-ro 1",
+    ] {
+        let read: serde_json::Value =
+            serde_json::from_str(&read_staged("address", zipped).unwrap()).unwrap();
+        assert_eq!(
+            (&read["si_nm"], &read["road_addr_part1"]),
+            (
+                &serde_json::json!("Seoul"),
+                &serde_json::json!("Seoul Gangnam-gu Teheran-ro 1")
+            )
+        );
+    }
+    assert_eq!(
+        read_staged("register_note", " prefers nights ").as_deref(),
+        Some("prefers nights")
+    );
+    assert_eq!(
+        read_staged("register_note", &"x".repeat(501)),
+        None,
+        "held, never cut short"
+    );
+    assert_eq!(read_staged("nationality", "VN"), None, "not a staged fact");
+    assert_eq!(
+        read_staged("register_note", "ref 900101-1234567"),
+        None,
+        "a registration number"
+    );
+    for target in STAGED_FACTS {
+        assert!(!FACT_TARGETS.contains(&target));
+        assert_eq!(
+            employee_import_column_classification(target, Some(target)),
+            "restricted"
+        );
+        assert_eq!(allowed_restricted_target(target), Some(target));
+    }
+}
+
+/// A column mapped to a staged fact shows no samples, whatever its header says.
+#[test]
+fn a_staged_fact_column_shows_no_samples() {
+    use crate::import::samples::sample_text;
+    for target in STAGED_FACTS {
+        let shown = sample_text("Memo", Some(target), "Prefers nights").unwrap_or_default();
+        assert!(!shown.contains("Prefers"), "{target}: {shown}");
+    }
+    assert_eq!(
+        sample_text("Memo", None, "Prefers nights").as_deref(),
+        Some("Prefers nights")
+    );
+}
+
+/// Sejong has no city, county or district: its province stands for its district too, as the
+/// record form keeps a manual address.
+#[test]
+fn a_sejong_address_reads_with_its_province_as_its_district() {
+    let read: serde_json::Value =
+        serde_json::from_str(&read_staged("address", "Sejong-si Hannuri-daero 2130").unwrap())
+            .unwrap();
+    assert_eq!(
+        (&read["si_nm"], &read["sgg_nm"]),
+        (
+            &serde_json::json!("Sejong-si"),
+            &serde_json::json!("Sejong-si")
+        )
+    );
+    let sejong: String = [0xC138_u32, 0xC885, 0xD2B9, 0xBCC4, 0xC790, 0xCE58, 0xC2DC]
+        .into_iter()
+        .filter_map(char::from_u32)
+        .collect();
+    let read: serde_json::Value = serde_json::from_str(
+        &read_staged("address", &format!("{sejong} Hannuri-daero 2130")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(read["sgg_nm"], serde_json::json!(sejong));
+    assert_eq!(
+        read_staged("address", "Somewhere Hannuri-daero 2130"),
+        None,
+        "no district, not Sejong"
+    );
+    assert_eq!(
+        read_staged("address", "Sejong-daero 209"),
+        None,
+        "a road named for Sejong is no province"
+    );
+}
+
+/// The shared header rules' home-address headers (the web reads the same list) map to the
+/// home address alone.
+#[test]
+fn the_home_address_headers_map_to_the_address_only() {
+    let rules: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../../../packages/i18n/src/catalogs/import-restricted-headers.json"
+    ))
+    .unwrap();
+    let aliases = rules["addressAliases"].as_array().unwrap();
+    // The catalogue's own home-address headers beyond the key are the shared list, no more.
+    let catalogue: Vec<&str> =
+        crate::import::classification::employee_import_field_for_target("address")
+            .unwrap()
+            .aliases
+            .iter()
+            .copied()
+            .filter(|alias| *alias != "address")
+            .collect();
+    assert_eq!(
+        catalogue,
+        aliases
+            .iter()
+            .map(|a| a.as_str().unwrap())
+            .collect::<Vec<_>>()
+    );
+    for alias in aliases {
+        let alias = alias.as_str().unwrap();
+        assert_eq!(
+            crate::import::classification::restricted_header_target(alias),
+            (true, Some("address")),
+            "{alias}"
+        );
+    }
+}
+
+/// An emergency contact cell reads as one contact the employee has not confirmed: a name,
+/// a relation in the roster's words (an unknown or missing word reads as OTHER) and a phone.
+#[path = "facts_emergency_tests.rs"]
+mod emergency;

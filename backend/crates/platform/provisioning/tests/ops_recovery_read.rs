@@ -10,6 +10,48 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn the_member_notice_counts_only_the_viewers_own_account(pool: PgPool) {
+    let h = Harness::new(pool, true, true).await;
+    let account = console_platform_test_support::seed_active_user(
+        &h.owner,
+        *h.org.as_uuid(),
+        "MEMBER",
+        "notice-reader",
+    )
+    .await;
+    let now = OffsetDateTime::now_utc();
+    let viewer = |id| {
+        console_platform_authz::Principal::new(
+            id,
+            h.org,
+            Default::default(),
+            console_kernel_core::BranchScope::All,
+        )
+    };
+    let tenant =
+        h.p.read_ops_recovery(&h.runtime, h.org, false, now)
+            .await
+            .unwrap();
+    let own =
+        h.p.read_member_recovery(&h.runtime, &viewer(account), now)
+            .await
+            .unwrap();
+    assert!(tenant.active_accounts > 1);
+    assert_eq!(own.active_accounts, 1);
+    assert_eq!(own.ops_enrolled, tenant.ops_enrolled);
+    let foreign =
+        h.p.read_member_recovery(&h.runtime, &viewer(h.a), now)
+            .await
+            .unwrap();
+    assert_eq!(foreign.active_accounts, 0);
+    let ops =
+        h.p.read_member_recovery(&h.runtime, &viewer(h.ops).with_tenant_ops(true), now)
+            .await
+            .unwrap();
+    assert_eq!(ops.active_accounts, tenant.active_accounts);
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn ops_recovery_events_and_actor_names_follow_each_committed_step(pool: PgPool) {
     let h = Harness::new(pool, true, true).await;
     let id = h.approved().await;

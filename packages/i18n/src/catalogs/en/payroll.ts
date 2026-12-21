@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { enPayrollEnterprise } from "../payroll-enterprise/en";
 export const enPayroll = {
+  ...enPayrollEnterprise,
   "payroll.refuse.employee_exited_read_only": "A former employee’s contract wage cannot be recorded. Request a correction from the personnel record.",
   "payroll.refuse.contract_wage_exists": "A contract wage with this effective date already exists, so it was not recorded. A recorded contract wage cannot be changed; record a new term with its actual effective date from the employment contract.",
   "payroll.refuse.identity_unbound": "The requester or decider identity could not be verified. Ask someone with account management permission to link the account to its personnel record or complete its identity review.",
@@ -74,6 +76,7 @@ export const enPayroll = {
   "payroll.reference.ACTIVE": "Active",
   "payroll.reference.HELD": "Source verification needed",
   "payroll.reference.SCHEDULED": "Scheduled",
+  "payroll.reference.provisional": "Provisional",
   "payroll.run.STAGED": "Staged",
   "payroll.run.BLOCKED_LEGAL_GATE": "Legal review required",
   "payroll.run.READY_FOR_REVIEW": "Ready for review",
@@ -117,6 +120,7 @@ export const enPayroll = {
   "payroll.members.search": "Employee name or number",
   "payroll.members.people": "Employees",
   "payroll.members.chooseFirst": "Choose a group and effective date first.",
+  "payroll.members.chooseEmployee": "Find and choose an employee to assign.",
   "payroll.members.none": "No eligible employee matches this search.",
   "payroll.members.unassigned": "Unassigned",
   "payroll.members.change": "{name} · {from} → {to} · effective {date}",
@@ -167,6 +171,7 @@ export const enPayroll = {
   "payroll.employee.attendanceIncomplete": "Attendance records are incomplete.",
   "payroll.employee.withholdingMissing": "Calculate withholding in the payroll run using the employee’s monthly declaration or verified tax amounts.",
   "payroll.employee.hourlyUnsupported": "Draft calculation is unavailable for hourly contracts.",
+  "payroll.employee.settlementExceedsDeductions": "The provisional settlement refund is larger than this line’s deductions. Record the excess as a separate payment.",
   "payroll.employee.wage": "Contract wage",
   "payroll.employee.earnings": "Draft earnings and source",
   "payroll.employee.earningsNote": "Calculation basis",

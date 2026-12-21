@@ -11,8 +11,12 @@ use time::Duration;
 use uuid::Uuid;
 
 pub async fn hires(f: &super::fixture::Fixture, people: usize) -> Vec<Uuid> {
+    hire_batch(f, 0, people).await
+}
+
+pub async fn hire_batch(f: &super::fixture::Fixture, start: usize, people: usize) -> Vec<Uuid> {
     let hire_on = today_kst() - Duration::days(1);
-    let requests: Vec<_> = (0..people)
+    let requests: Vec<_> = (start..start + people)
         .map(|n| {
             let mut body = f.body(&format!("lifecycle-scale-{n}"), "REGULAR");
             body.name = format!("Synthetic employee {n}");

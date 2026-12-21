@@ -137,8 +137,11 @@
     "deferred": [
       "src/features/access/ui/policy-draft-page.tsx",
       "src/features/approvals/ui/approval-print.tsx",
+      "src/features/payroll/ui/run-exports-sheet.tsx",
+      "src/features/payroll/ui/run-ledger-print.tsx",
       "src/features/payroll/ui/run-lifecycle-pane.tsx",
       "src/features/payroll/ui/run-lifecycle-sheets.tsx",
+      "src/features/payroll/ui/run-retro-sheet.tsx",
       "src/ui/external-url-host.tsx"
     ],
     "routes": [

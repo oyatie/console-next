@@ -265,9 +265,11 @@ pub fn validate_workplace_resolved(
 pub enum WithholdingTarget {
     /// This workplace is its own unit.
     SelfUnit { basis: &'static str },
-    /// Filed through another workplace (the head office).
+    /// Filed through another workplace (the head office). Its id is left out for a reader whose
+    /// grants do not reach that workplace.
     Workplace {
-        workplace_id: Uuid,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        workplace_id: Option<Uuid>,
         basis: &'static str,
     },
     /// The head office is an office with no workplace record.
@@ -298,7 +300,7 @@ pub fn withholding_target(f: WithholdingFacts) -> WithholdingTarget {
     let to_head = |basis| match (f.head_office_workplace, f.head_office_has_no_workplace) {
         (Some(id), _) if id == f.this_workplace => WithholdingTarget::SelfUnit { basis },
         (Some(id), _) => WithholdingTarget::Workplace {
-            workplace_id: id,
+            workplace_id: Some(id),
             basis,
         },
         (None, true) => WithholdingTarget::EntityHeadOffice { basis },

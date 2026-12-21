@@ -14,7 +14,7 @@
 //! apply, or one after a failure here) completes the run without doubling.
 
 use console_entity_adapter_postgres::employment_hire::hire_all_in_tx;
-use console_hr_domain::text::parse_yyyy_mm_dd;
+use console_hr_domain::{import::facts::STAGED_FACTS, text::parse_yyyy_mm_dd};
 use serde_json::{Value, json};
 use sqlx::Postgres;
 use uuid::Uuid;
@@ -177,17 +177,20 @@ async fn record_facts(
     tx: &mut sqlx::Transaction<'_, Postgres>,
     (org, actor, run): (Uuid, Uuid, Uuid),
     employee: Uuid,
-    facts: &[Value],
+    facts: &[Recordable],
 ) -> Result<usize, HrError> {
-    // The plan shows a governed value as its mask: the ledger's old value is the record's own.
+    // The ledger's old value is the record's own, read here.
     let personal = crate::personal_facts::store::load_in_tx(tx, org, employee).await?;
     let register = crate::register_facts::store::load_in_tx(tx, org, employee).await?;
     let mut ledgered = 0;
-    for fact in facts {
-        let (Some(field), to) = (fact["field"].as_str(), fact["to"].as_str()) else {
-            continue;
-        };
+    for (field, to, staged) in facts {
+        let (field, to) = (field.as_str(), to.as_deref());
         let old = register.stored(field).or_else(|| personal.stored(field));
+        // An address or email the uploader cannot read is never overwritten: one recorded
+        // since the plan stays as it is.
+        if *staged && field != "register_note" && old.is_some() {
+            continue;
+        }
         let change = json!({
             "field": field,
             "from": crate::corrections::ledger_value(field, old),
@@ -198,7 +201,10 @@ async fn record_facts(
         }
         ledgered += 1;
         let item = [(field, to)];
-        if crate::register_facts::is_register_field(field) {
+        if field == "emergency_contacts" {
+            crate::personal_facts::store::write_imported_contacts(tx, org, employee, actor, to)
+                .await?;
+        } else if crate::register_facts::is_register_field(field) {
             crate::register_facts::store::write_in_tx(tx, org, employee, &item, actor, None)
                 .await?;
         } else {
@@ -206,6 +212,34 @@ async fn record_facts(
         }
     }
     Ok(ledgered)
+}
+
+/// A fact to record: its field, its stored form, and whether its value came from the stage.
+type Recordable = (String, Option<String>, bool);
+
+/// A planned row's facts to record: the plan's own, and the staged ones it names with their
+/// values from the stage (one already taken, or never staged, records nothing).
+fn recordable(
+    row: &Value,
+    source_key: &str,
+    staged: &std::collections::BTreeMap<(String, String), String>,
+) -> Vec<Recordable> {
+    let planned = (row["facts"].as_array().into_iter().flatten()).filter_map(|fact| {
+        let field = fact["field"].as_str()?;
+        (!STAGED_FACTS.contains(&field)).then(|| {
+            (
+                field.to_owned(),
+                fact["to"].as_str().map(str::to_owned),
+                false,
+            )
+        })
+    });
+    let named = row["staged_facts"].as_array().into_iter().flatten();
+    let from_stage = named.filter_map(Value::as_str).filter_map(|field| {
+        let value = staged.get(&(source_key.to_owned(), field.to_owned()))?;
+        Some((field.to_owned(), Some(value.clone()), true))
+    });
+    planned.chain(from_stage).collect()
 }
 
 /// The first assignment of each current person the plan placed who has none
@@ -260,6 +294,9 @@ pub async fn record_import_facts(
     .await?;
     // W12: the staged mobile phones of these rows, taken (deleted) as they are stored.
     let phones = crate::import::phones::take(tx, org, run, keys).await?;
+    // The staged home address, personal email and note of these rows, taken (deleted) as
+    // they are recorded; a held or refused row's are taken and never written.
+    let staged = crate::import::staged_facts::take(tx, org, run, keys).await?;
     let mut recorded = Recorded::default();
     let mut placing = Vec::new();
     let mut sexes = Vec::new();
@@ -268,7 +305,8 @@ pub async fn record_import_facts(
         let phone = phones.get(source_key).map(String::as_str);
         let who = (org, actor, *employee);
         let key = format!("import:{run}:{source_key}");
-        if let Some(facts) = row["facts"].as_array().filter(|f| !f.is_empty()) {
+        let facts = recordable(row, source_key, &staged);
+        if !facts.is_empty() {
             with_facts.push((*employee, facts));
         }
         if outcome == "INSERTED" {
@@ -310,7 +348,7 @@ pub async fn record_import_facts(
     recorded.ledgered += first_sexes(tx, (org, actor, run), &sexes).await?;
     // After the first register records: a fact write creates the register row the sex insert keys on.
     for (employee, facts) in with_facts {
-        recorded.ledgered += record_facts(tx, (org, actor, run), employee, facts).await?;
+        recorded.ledgered += record_facts(tx, (org, actor, run), employee, &facts).await?;
     }
     recorded.placed = place(tx, (org, actor, run), &placing).await?;
     Ok(recorded)

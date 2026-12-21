@@ -132,7 +132,7 @@ export const koWorkplace: Record<keyof typeof enWorkplace, string> = {
   "workplace.create.todo.registration": "사업자등록 여부 확인",
   "workplace.create.todo.addressVerify": "주소 검증",
   "workplace.create.todo.numbers": "4대보험 관리번호",
-  "workplace.create.todo.opened": "개설일 (오늘 {date}로 기록)",
+  "workplace.create.todo.opened": "개설일",
   "workplace.create.named": "지금은 이름만 저장합니다. 종류·소재지·원천징수·4대보험은 운영 시작 전에 채웁니다.",
   "workplace.create.undoable": "설정 단계라 되돌릴 수 있습니다.",
   "workplace.create.another": "추가하고 하나 더",

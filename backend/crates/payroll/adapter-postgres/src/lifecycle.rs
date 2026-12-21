@@ -24,17 +24,16 @@
 //!   record registered in `payroll_draft_runs.legal_basis.release_gate`;
 //!   an unregistered gate is a 409, never a fake payslip.
 
-use console_payroll_domain::{
-    DeductionCode, GoldenPayrollCase, LineCalculationInput, PayrollReleaseGateInput,
-    ProfessionalReviewerKind, ProfessionalValidation, VerifiedNtsTaxRow, validate_release_gate,
-};
+#[cfg(test)]
+use console_payroll_domain::ProfessionalReviewerKind;
+use console_payroll_domain::{DeductionCode, LineCalculationInput};
 #[path = "lifecycle_amounts.rs"]
 mod amounts;
 use amounts::{SourceAmounts, insert_line_calculation_in_tx, select_source_amounts};
 use serde::Serialize;
 use serde_json::{Value, json};
 use sqlx::{Postgres, Row, Transaction};
-use time::{Date, OffsetDateTime, format_description::well_known::Iso8601};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 const DEFAULT_LIMIT: i64 = 100;
@@ -67,9 +66,16 @@ mod issuance;
 pub mod overtime;
 pub mod overtime_holds;
 pub mod professional_release;
+mod release_gate;
 pub mod wage_sources;
-pub use issuance::{IssuanceLine, RunHead, latest_calc_summary_in_tx, load_payslip_issuance_in_tx};
-use issuance::{invalid_state, run_head};
+pub(crate) use issuance::register_calc_summary_in_tx;
+pub use issuance::{
+    IssuanceLine, RunHead, UnlinkedPayslipRecipient, latest_calc_summary_in_tx,
+    load_payslip_issuance_in_tx,
+};
+use issuance::{invalid_state, run_head, unlinked_payslip_recipients_in_tx};
+use release_gate::parse_release_gate;
+pub use release_gate::validate_run_release_gate;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct PayrollException {
@@ -124,6 +130,9 @@ pub struct Disbursement {
 pub struct PayslipDeliveryItem {
     pub line_id: Uuid,
     pub employee_id: Uuid,
+    /// The name and number the run's register line shows, under the same run read.
+    pub employee_display_name: String,
+    pub employee_number: Option<String>,
     pub inbox_doc_id: Uuid,
     #[serde(with = "console_kernel_core::timestamp")]
     pub issued_at: OffsetDateTime,
@@ -141,6 +150,7 @@ pub struct PayslipDeliverySummary {
     pub issued: i64,
     pub acknowledged: i64,
     pub items: Vec<PayslipDeliveryItem>,
+    pub unlinked_employees: Vec<UnlinkedPayslipRecipient>,
     pub total: i64,
     pub limit: i64,
     pub offset: i64,
@@ -173,20 +183,11 @@ fn json_internal(err: serde_json::Error) -> LifecycleError {
 // Calculation
 // ---------------------------------------------------------------------------
 
-const fn deduction_code_str(code: DeductionCode) -> &'static str {
-    match code {
-        DeductionCode::NationalPension => "NATIONAL_PENSION",
-        DeductionCode::HealthInsurance => "HEALTH_INSURANCE",
-        DeductionCode::LongTermCare => "LONG_TERM_CARE",
-        DeductionCode::EmploymentInsurance => "EMPLOYMENT_INSURANCE",
-        DeductionCode::IncomeTax => "INCOME_TAX",
-        DeductionCode::LocalIncomeTax => "LOCAL_INCOME_TAX",
-    }
-}
-
 #[path = "run_calculation.rs"]
 mod run_calculation;
-pub use run_calculation::calculate_run_in_tx;
+pub use run_calculation::{
+    CalculateRunOptions, calculate_run_in_tx, calculate_run_with_options_in_tx,
+};
 
 // ---------------------------------------------------------------------------
 // Exceptions
@@ -366,166 +367,9 @@ pub use disbursement::{
 // Payslip issuance (release-gated) + delivery readback
 // ---------------------------------------------------------------------------
 
-/// Parse the release-gate record registered at
-/// `payroll_draft_runs.legal_basis.release_gate` and validate it with the
-/// domain kernel. An absent or invalid record is a [`LifecycleError::LegalGate`].
-pub fn validate_run_release_gate(legal_basis: &Value) -> Result<(), LifecycleError> {
-    let Some(gate) = legal_basis.get("release_gate") else {
-        return Err(LifecycleError::LegalGate(
-            "no release-gate record is registered for this run (노무사/세무사 검증 필요)"
-                .to_owned(),
-        ));
-    };
-    let input = parse_release_gate(gate)?;
-    validate_release_gate(&input).map_err(|err| LifecycleError::LegalGate(err.message))
-}
-
-fn gate_str(gate: &Value, key: &str) -> Result<String, LifecycleError> {
-    gate.get(key)
-        .and_then(Value::as_str)
-        .map(str::to_owned)
-        .ok_or_else(|| LifecycleError::LegalGate(format!("release-gate record is missing {key}")))
-}
-
-/// The i64 twin of [`gate_str`]. `Value::as_i64` is `None` for a JSON float and
-/// for a numeric string, so this refuses `373300.0` and `"373300"` — not merely
-/// an absent key. A key-presence check would leave that hole open.
-fn gate_i64(gate: &Value, key: &str) -> Result<i64, LifecycleError> {
-    gate.get(key)
-        .and_then(Value::as_i64)
-        .ok_or_else(|| LifecycleError::LegalGate(format!("release-gate record is missing {key}")))
-}
-
-fn gate_bool(gate: &Value, key: &str) -> Result<bool, LifecycleError> {
-    gate.get(key)
-        .and_then(Value::as_bool)
-        .ok_or_else(|| LifecycleError::LegalGate(format!("release-gate record is missing {key}")))
-}
-
-fn parse_release_gate(gate: &Value) -> Result<PayrollReleaseGateInput, LifecycleError> {
-    let rate_table_version = gate_str(gate, "rate_table_version")?;
-    // ARGUED, not done quietly: this was `.filter_map(Value::as_str)`, the last
-    // silent coercion left in this parser. A mixed list SHRANK instead of
-    // failing — `["https://…", 12345]` parsed as one source, so a record that
-    // declared two official sources satisfied the domain's "at least one" check
-    // while the second silently did not exist. Strictly stricter: a non-string
-    // entry is now refused by name, and nothing that used to be refused is now
-    // accepted.
-    let official_source_urls = gate
-        .get("official_source_urls")
-        .and_then(Value::as_array)
-        .map(|urls| {
-            urls.iter()
-                .map(|url| {
-                    url.as_str().map(str::to_owned).ok_or_else(|| {
-                        LifecycleError::LegalGate(
-                            "release-gate record has a non-string official_source_urls entry"
-                                .to_owned(),
-                        )
-                    })
-                })
-                .collect::<Result<Vec<_>, LifecycleError>>()
-        })
-        .transpose()?
-        .unwrap_or_default();
-    let golden_cases = gate
-        .get("golden_cases")
-        .and_then(Value::as_array)
-        .map(|cases| {
-            cases
-                .iter()
-                .map(|case| {
-                    let tax = case.get("nts_tax_row").ok_or_else(|| {
-                        LifecycleError::LegalGate(
-                            "release-gate record is missing nts_tax_row".to_owned(),
-                        )
-                    })?;
-                    // The one OPTIONAL kernel input, because the kernel itself
-                    // treats it as optional: absent means "use the gross".
-                    // Present-but-wrong-typed is still refused.
-                    let pension_key = "pension_standard_monthly_income_won";
-                    let pension_standard_monthly_income_won = match case.get(pension_key) {
-                        None | Some(Value::Null) => None,
-                        Some(_) => Some(gate_i64(case, pension_key)?),
-                    };
-                    Ok(GoldenPayrollCase {
-                        case_id: gate_str(case, "case_id")?,
-                        rate_table_version: gate_str(case, "rate_table_version")?,
-                        // ARGUED, not done quietly: this was `.unwrap_or(false)`.
-                        // Leaving one silent default beside the one being deleted
-                        // below is the exact defect this change exists to kill — a
-                        // typo'd key became a silent `false` that then failed
-                        // downstream for the WRONG reason. Strictly stricter: a
-                        // record that used to be accepted-then-refused is now
-                        // refused by name, and none that used to be refused is
-                        // now accepted.
-                        professionally_validated: gate_bool(case, "professionally_validated")?,
-                        // The stored case now carries the facts needed to
-                        // RE-EXECUTE it. Every field is required: a case that
-                        // cannot be recomputed must never read as satisfied.
-                        inputs: LineCalculationInput {
-                            pay_date: Date::parse(&gate_str(case, "pay_date")?, &Iso8601::DEFAULT)
-                                .map_err(|err| {
-                                    LifecycleError::LegalGate(format!(
-                                        "invalid golden case pay_date: {err}"
-                                    ))
-                                })?,
-                            gross_won: gate_i64(case, "monthly_gross_pay_won")?,
-                            pension_standard_monthly_income_won,
-                            tax_row: VerifiedNtsTaxRow {
-                                table_version: gate_str(tax, "table_version")?,
-                                monthly_income_tax_won: gate_i64(tax, "monthly_income_tax_won")?,
-                                local_income_tax_won: gate_i64(tax, "local_income_tax_won")?,
-                            },
-                        },
-                        // THE SILENT ZERO. Was `.unwrap_or(0)` — a stored case
-                        // with no expectation read as "expects 0" and, before
-                        // this slice, nothing ever compared it to anything.
-                        expected_total_employee_deductions_won: gate_i64(
-                            case,
-                            "expected_total_employee_deductions_won",
-                        )?,
-                    })
-                })
-                .collect::<Result<Vec<_>, LifecycleError>>()
-        })
-        .transpose()?
-        .unwrap_or_default();
-    let professional_validation = gate
-        .get("professional_validation")
-        .map(|validation| {
-            let reviewer_kind = match gate_str(validation, "reviewer_kind")?.as_str() {
-                "labor_attorney" => ProfessionalReviewerKind::LaborAttorney,
-                "tax_accountant" => ProfessionalReviewerKind::TaxAccountant,
-                other => {
-                    return Err(LifecycleError::LegalGate(format!(
-                        "unknown professional reviewer kind: {other}"
-                    )));
-                }
-            };
-            let reviewed_on = Date::parse(&gate_str(validation, "reviewed_on")?, &Iso8601::DEFAULT)
-                .map_err(|err| {
-                    LifecycleError::LegalGate(format!("invalid reviewed_on date: {err}"))
-                })?;
-            Ok(ProfessionalValidation {
-                reviewer_kind,
-                reviewed_on,
-                artifact_sha256: gate_str(validation, "artifact_sha256")?,
-                reviewer_reference: gate_str(validation, "reviewer_reference")?,
-            })
-        })
-        .transpose()?;
-    Ok(PayrollReleaseGateInput {
-        rate_table_version,
-        official_source_urls,
-        golden_cases,
-        professional_validation,
-    })
-}
-
 /// Record the delivered inbox docs and flip the run to ISSUED. Idempotent:
-/// links insert `ON CONFLICT DO NOTHING`, so an interrupted issuance can be
-/// re-driven to completion.
+/// links insert `ON CONFLICT DO NOTHING`, and re-issuance on an already-ISSUED
+/// run delivers any newly linked employees without duplicating prior deliveries.
 pub async fn record_payslip_deliveries_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
@@ -534,8 +378,11 @@ pub async fn record_payslip_deliveries_in_tx(
     let Some(run) = run_head(tx, run_id, true).await? else {
         return Err(LifecycleError::NotFound);
     };
-    if run.status != "PAID" {
+    if run.status != "PAID" && run.status != "ISSUED" {
         return Err(invalid_state("record payslip deliveries for", &run.status));
+    }
+    if deliveries.is_empty() {
+        return Err(LifecycleError::NoDeliverablePayslips);
     }
     for (line_id, employee_id, inbox_doc_id) in deliveries {
         sqlx::query(
@@ -551,12 +398,14 @@ pub async fn record_payslip_deliveries_in_tx(
         .execute(tx.as_mut())
         .await?;
     }
-    sqlx::query(
-        "UPDATE payroll_draft_runs SET status = 'ISSUED', updated_at = now() WHERE id = $1",
-    )
-    .bind(run_id)
-    .execute(tx.as_mut())
-    .await?;
+    if run.status == "PAID" {
+        sqlx::query(
+            "UPDATE payroll_draft_runs SET status = 'ISSUED', updated_at = now() WHERE id = $1",
+        )
+        .bind(run_id)
+        .execute(tx.as_mut())
+        .await?;
+    }
     Ok(())
 }
 
@@ -584,8 +433,11 @@ pub async fn payslip_delivery_in_tx(
     let issued: i64 = counts.try_get("issued")?;
     let acknowledged: i64 = counts.try_get("acknowledged")?;
     let rows = sqlx::query(
-        "SELECT d.line_id, d.employee_id, d.inbox_doc_id, d.issued_at, i.confirmed_at \
+        "SELECT d.line_id, d.employee_id, d.inbox_doc_id, d.issued_at, i.confirmed_at, \
+                l.employee_display_name, e.employee_number \
          FROM payroll_payslip_deliveries d \
+         JOIN payroll_draft_lines l ON l.org_id = d.org_id AND l.id = d.line_id \
+         LEFT JOIN employees e ON e.org_id = l.org_id AND e.id = l.employee_id \
          LEFT JOIN inbox_docs i ON i.id = d.inbox_doc_id \
          WHERE d.run_id = $1 \
          ORDER BY d.issued_at, d.line_id \
@@ -602,17 +454,21 @@ pub async fn payslip_delivery_in_tx(
             Ok(PayslipDeliveryItem {
                 line_id: row.try_get("line_id")?,
                 employee_id: row.try_get("employee_id")?,
+                employee_display_name: row.try_get("employee_display_name")?,
+                employee_number: row.try_get("employee_number")?,
                 inbox_doc_id: row.try_get("inbox_doc_id")?,
                 issued_at: row.try_get("issued_at")?,
                 acknowledged_at: row.try_get("confirmed_at")?,
             })
         })
         .collect::<Result<Vec<_>, LifecycleError>>()?;
+    let unlinked_employees = unlinked_payslip_recipients_in_tx(tx, run_id).await?;
     Ok(Some(PayslipDeliverySummary {
         run_id,
         issued,
         acknowledged,
         items,
+        unlinked_employees,
         total: issued,
         limit,
         offset,
@@ -660,6 +516,13 @@ mod tests {
         assert_pg_kind(
             LifecycleError::LegalGate("missing reviewed_on".into()),
             ErrorKind::Conflict,
+        );
+        assert_pg_kind(LifecycleError::NoDeliverablePayslips, ErrorKind::Conflict);
+        assert_eq!(
+            LifecycleError::NoDeliverablePayslips
+                .into_kernel_error()
+                .code,
+            Some("no_deliverable_payslips")
         );
         assert_pg_kind(
             LifecycleError::Db(DbError::Sqlx(sqlx::Error::RowNotFound)),
@@ -1049,7 +912,7 @@ mod tests {
         assert_eq!(
             gate_refusal(&json!({"other_basis": {"note": "무관한 근거"}})),
             "payslip release gate is not satisfied: no release-gate record is \
-             registered for this run (노무사/세무사 검증 필요)"
+             registered for this run (professional verification required)"
         );
     }
 }

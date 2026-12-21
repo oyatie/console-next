@@ -1,0 +1,232 @@
+<!-- SPDX-License-Identifier: LicenseRef-Proprietary -->
+# Design D enterprise qualification
+
+**Hold customer activation.** The local evidence below covers synthetic tenants. A reconciled
+production payroll cycle, representative usability trials and capacity on the deployment
+budget are still required. No statutory rates, authority credentials or customer data are
+supplied by this work.
+
+## Integration and coverage
+
+The baseline is `public/dev` at `c08b472eb1503ffaab55f20c5172cb3d4f4a304a`.
+The enterprise draft (#999, `043ea9644e`) predates changes already on that baseline.
+The candidate incorporates individual domain changes, including payroll work at
+`d4ad7f0c56`, with release-9 as a reference for conflicts. It preserves the current precision,
+professional review and step-up requirements. The migrations add storage and projections.
+Existing migration checksums remain unchanged. Missing historical severance coverage
+holds the exit for review. Copying a later rate into an unverified historical period
+would change the result.
+
+| Surface | Local inventory | What the check establishes |
+| --- | --- | --- |
+| Design D | 13 patterns, 203 screens, 5,925 text blocks | Pattern inventory and standing text limits |
+| Navigation | 58 route access entries, 58 read mappings plus one alternative, 114 operation requirements | Generated feature requirements and route guards |
+| Default application | 77 configured surfaces, 656 paths, 25 private HTTP probes | Inventory and authentication at selected mounted routes |
+| OpenAPI | 880 paths, 1,037 operations, 8,724 resolved references | Broader contract, including feature-gated routes |
+| Access inventory | 1,185 REST references, 723 reads, 234 web references, 2,539 model references | Four existing static findings remain |
+| Web build | 141.1 KB gzip initial load, 145.211 KB budget | Local production bundle size |
+
+The reach check retains 52 existing gaps and 66 uncalled release operations. The request
+body census resolves 277 of 514 entries and lists 237 exceptions. A passing inventory
+cannot establish that a role can complete a task or that all responses are safe.
+
+## Behavior to preserve
+
+- The attendance workplace, month, readiness response and receipt must agree. Changing
+  selection invalidates the prior check. A refused payroll close check must offer a retry
+  and prevent confirmation. The live fixture separates attendance operators from their
+  own rows and approval requesters from decision makers.
+- Attendance and payroll register visibility intersect current and historical placements.
+  A partial payroll view recalculates totals before pagination, removes whole-run details
+  and withholds decisions and exports. Changing a grant must take effect on the next
+  request. The inbox uses the current request's verified identity for consent, audit
+  and recipient binding. Legal receipt confirmation still requires a fresh passkey.
+- Roster imports retain staged facts, contact provenance and reversal information.
+  Scoped history includes only confirmed inserts with both original and current
+  placement evidence. The server filters before keyset pagination and withholds
+  filenames, actors, free text, rollback actions and outcomes without a proven owner.
+  The full receipt remains available to tenant managers.
+  Setup cancellation and exit reports accept a server-resolved selection, persist item
+  outcomes, check live authority at batch boundaries and replay the original submission.
+  See [bulk jobs](bulk-jobs.md) for progress, retries and cancellation.
+- A whole-tenant setup reset rechecks the requester's active tenant grants when reading
+  the preview, queuing and executing the job. Execution verifies the saved actor against
+  the job owner. The current dialog submits all five counts. The service compares them
+  after taking the lock and again before removing records. For compatibility with
+  `public/dev`, a zero-byte POST takes its snapshot at submission. It cannot detect a
+  change between an older dialog opening and the operator submitting it. Empty JSON
+  objects, null, malformed or untyped nonempty bodies cannot select this fallback.
+- Retroactive adjustments, provisional settlement, payroll approval steps, wage ledger
+  and bank handoff have separate controls. A preview, a generated export and a decision
+  in the approval inbox do not establish external acceptance or payment.
+
+## Local measurements
+
+The database was disposable PostgreSQL 18. The tests use synthetic employees, real
+database operations and the restricted serving role for HTTP reads. Setup time is
+excluded from the following measurements.
+
+| Workload | Observation | Interpretation |
+| --- | --- | --- |
+| 2,000 employees, served production web build, three visits per screen | Home first rows took 324.6, 340.2 and 269.4 ms. Inbox reads took 198.3, 193.0 and 178.1 ms during the four-request burst. Directory first rows took 401.3, 422.5 and 432.8 ms. | Both Chromium checks passed. These measure first rows from navigation response and inbox request duration. They do not establish the 99.5% largest contentful paint target. |
+| 50,000 registrations across 50 entities and 550 workplaces | One setup cancellation snapshot accepted in 401.57 ms. Execution took 316.39 s. The 1,264 concurrent progress reads had p99 of 4.77 ms. | All 50,000 outcomes matched. Replay returned the original job. This measures a background cancellation, separate from the five-minute open or clock target. |
+| 1,000 concurrent recipients opening 50 unique payslips each, debug build with other tests running | 50,000 valid responses in 47.49 s, p99 of 1,992 ms | Latency failed. |
+| Same debug build without overlapping test runs | 50,000 valid responses in 23.48 s, p50 of 460.50 ms, p99 of 538.01 ms | Throughput passed and latency failed. |
+| Optimized build with four connections while other test and build work ran | 50,000 valid responses in 31.33 s, p99 of 792.65 ms | Latency failed under contention. |
+| Optimized build, four connections | 50,000 valid responses in 18.95 s, p50 of 370.48 ms, p99 of 452.57 ms | No idle connection in 896 of 948 samples. |
+| Optimized build, 14 connections | 50,000 valid responses in 11.37 s, p50 of 225.21 ms, p99 of 280.48 ms | No idle connection in 518 of 569 samples. |
+| Optimized build, 14 connections while a 50,000-person setup cancellation ran | 50,000 valid responses in 11.93 s, p99 of 295.99 ms. The snapshot took 291.05 ms and the job ran for 268.45 s. The 1,073 progress reads had p99 of 0.89 ms. | All outcomes matched. The two workloads shared PostgreSQL and used separate SQLx databases. |
+| Restore into an empty database | 50,000 documents, 1,000 recipients, matching document and migration digests | Row security remained enabled and forced. An unscoped runtime connection saw zero documents. |
+
+The payslip test exercises the in-process Axum router with four executor threads and
+1,000 distinct sessions. Each recipient opens 50 unique documents. It checks each
+response and rejects a foreign document. The 14-connection comparison uses one API
+process's share in `registry_defaults_size_the_a1_box`. No deployment limits changed.
+Samples every 20 ms found the four-connection pool full most of the time. Increasing
+the pool to 14 reduced p99 in the sequential comparison. These samples cannot separate
+query time from wait time. Measure both on the target configuration with the production
+connection reset, network and ingress. A local restore and the legacy
+writer migration tests cover only part of a blue-green rollback rehearsal.
+
+The six timing tests are opt-in. They carry the repository's required review metadata.
+The HR workload and three batch timing probes come up for review on January 18–21,
+2027. The inbox comparisons come up for review on January 22 and 25. Run them in
+isolation so that a concurrent build cannot determine a capacity decision.
+
+## Reproduction
+
+Use an isolated test database configured for the repository's SQLx harness. Run the
+large tests separately. The payslip test fails at p99 of 500 ms or above, or when the
+batch takes longer than five minutes.
+
+```sh
+cd backend
+cargo test --locked -p console-app --test mvp_build_surface -- --nocapture
+cargo test --locked -p console-app --features full --test openapi_drift
+cargo test --locked -p console-platform-db --test enterprise_expand_upgrade
+cargo test --locked -p console-hr-adapter-postgres --test import2 mixed_import_receipt
+cargo test --locked -p console-hr-adapter-postgres --test import2 setup_start_over
+cargo test --locked -p console-hr-rest --test setup_start_over_http
+cargo test --locked -p console-payroll-domain -p console-payroll-adapter-postgres -p console-payroll-rest --tests
+cargo test --release --locked -p console-hr-adapter-postgres --test emp_create enterprise_workforce_snapshot_and_live_progress -- --ignored --nocapture
+cargo test --release --locked -p console-inbox-rest --test api enterprise_issued_payslip_opens -- --ignored --nocapture
+cargo test --release --locked -p console-inbox-rest --test api enterprise_api_pool_payslip_opens -- --ignored --nocapture
+```
+
+For the overlapping case, prebuild both binaries with `--no-run`. Start the workforce
+test first. When it reports snapshot acceptance, start the 14-connection test in a
+second terminal and verify that it finishes before the workforce job.
+
+From the repository root, use the isolated persona stack described in the
+[persona rubric](../../e2e/persona/RUBRIC.md). Require completion so that a logged
+refusal or missing step fails the run.
+
+```sh
+E2E_PERSONA_REQUIRE_COMPLETE=1 E2E_WORKERS=1 node_modules/.bin/playwright test \
+  --config playwright.persona.config.ts e2e/persona/persona-a.spec.ts e2e/persona/specialists.spec.ts \
+  --reporter=html
+node_modules/.bin/playwright test --config playwright.persona.config.ts e2e/persona/blindness.spec.ts --reporter=html
+E2E_SERVED=1 E2E_WORKERS=1 node_modules/.bin/playwright test --project=parallel e2e/performance
+```
+
+## Verification limits
+
+With a fresh lockfile install, all 1,096 web test files passed with 9,146 tests
+passing and two skipped. The separate Node suite passed 243 with one skip.
+The shared installation resolved minimatch 11.0.1 for the mutation runner where
+the lockfile specifies 11.0.10. The shared dependencies were left untouched.
+After the last change to the import receipt, the 40 targeted tests passed again.
+The targeted browser
+checks passed 126 Chromium, 56 Firefox and 25 mobile WebKit cases.
+They cover selected attendance and payroll workflows, including workplace handoff in
+both themes. The live group administrator and specialist tests use a synthetic
+1,000-person tenant. The payroll test reviews a draft. It cannot certify a payment.
+
+The strict live Chromium run passed 13 of 14 journeys. After import, a scripted
+history change to the roster moved the Access and Settings controls by 45 px.
+The corrected journey clicked the receipt's roster link, reached the grid and
+confirmed all 1,000 employees through the API. It passed on rerun. The original
+history change remains a separate navigation case to investigate. Across the 14
+latest passing results, 33 steps produced 198 captures at 1440, 1280 and 390 px
+in both themes. The largest recorded step shift was 0.0113, with zero recorded
+control shifts. The close board took **2,891 ms** to show its first row. This
+timing includes the journey step and differs from largest contentful paint.
+Automated walkthroughs do not measure unassisted completion by real users.
+
+The initial workplace sweep found the name of the same out-of-scope operator in seven
+responses. The second sweep found none of those names after scoped projections removed
+them from schedule, time entry, setup receipt, revision and change-request responses.
+The audit records retain the underlying attribution. The recovery notice also exposed
+the active account count. Its member view now limits the count unless the caller is the
+tenant operator or has tenant-wide account management authority.
+
+**Both live scope audits remain release blockers.** The most recent sweeps exercised
+the corrected register and roster probes. The department's sibling employee belongs to
+the same workplace. The foreign register now uses another populated workplace and
+branch in the same entity. Compound CSV filters use the employee's actual assignment.
+Combining an unrelated workplace with that employee previously produced identical
+header-only exports for both roles. Both scoped roles now receive 200 for their own
+register, 403 for the other workplace and a filtered result for the mixed import.
+
+| Local role | Conclusive operations | Required views without a verdict |
+| --- | --- | --- |
+| Workplace administrator | 230 of 543 | Tenant-wide access log (403), disabled notifications (403), expected approval document (404) |
+| Department administrator | 212 of 543 | The same three plus directory search, organization chart, payroll detail and attendance month (all 403) |
+
+Neither sweep detected a confirmed disclosure or an unanswered request after retries.
+The 41 workplace count warnings were 20 recognized-minute totals, 20 planned-minute
+totals and one scheduled-day count compared with a headcount. Both sweeps retain the
+rubric's explicit exceptions for grantor names and the caller's own access log.
+Dedicated HTTP tests confirm inbox membership is required for an approval document,
+notifications are recipient-scoped when enabled and managers are restricted by branch.
+Confirm the intended entitlement for every refused surface. Exercise positive controls
+with a routed approval and enabled notifications. Do not grant tenant-wide access
+to make a local persona pass. The sweep preceded the roster name projection and the
+last web changes, so it must be repeated on the release revision.
+
+The PostgreSQL and HTTP checks included 398 payroll tests, 235 import tests, 20 bulk
+job tests, 91 attendance tests and 41 tests for access, reviews, approvals, replay,
+notifications and scoped records. The separately timed workforce job is excluded
+from the bulk job count. The local deployment harness passed 86 tests for admission,
+source verification, restore, prior release selection, canary analysis and rollout
+deadlines. The database-backed schema checks included an older migrator on a newer
+ledger and rejection of checksum drift. No production traffic was switched.
+
+The local checks passed the default application release build, both web builds, TypeScript,
+lint, Rust formatting, selected Clippy checks, 13 backend gates, 24 OpenAPI drift tests
+and 26 API compatibility tests. The pinned comparator found no breaking change from
+`public/dev` for the main or operations contract. Making the reset body mandatory had
+failed this comparison. The HTTP test now covers both versions and malformed bodies.
+The local Rust advisory database dated 2026-12-15 reported no vulnerabilities among
+825 locked dependencies. The local secret scans covered the candidate changes and
+both built applications.
+
+Checks ran across successive revisions during integration. Repeat the complete matrix
+on one immutable release revision, including the full browser and security suites. The
+unregistered legacy script `scripts/check-payroll-release-gate.mjs` imports a missing
+`scripts/lib/text-gate.mjs` on the baseline. It did not run successfully. The local
+checks do not certify the remote code-scanning check or deployment.
+
+## Remaining release gates
+
+1. Exercise all critical journeys across roles and devices, including state restoration,
+   keyboard and Korean input, 44 px touch targets and WCAG 2.2 AA. Measure unassisted
+   completion against 95%, mistakes, recovery and elapsed time. Require zero lost
+   selections or incorrect commits and layout shift at or below 0.02.
+2. Complete visual policy conditions and exceptions, independent review, simulation,
+   impact comparison and rollback. Verify mixed import and audit records, exports,
+   notifications, searches, delegated access and background jobs across transfers
+   and revocations. Resolve every disclosure before rollout.
+3. Extend the selection and recovery model to remaining operations and partition
+   parent submissions by entity and pay group with independent approvals and reconciliation.
+4. Qualify Stage 1 against independently reviewed payroll examples, effective policies,
+   statutory sources, reconciled payment and filing outputs, receipts and corrections.
+   Native year-end settlement and direct filing require their own implementation and
+   qualification. Keep direct submission disabled until each authority is verified.
+5. Pass all release checks including code scanning on one revision. Demonstrate p99
+   below 500 ms, 99.5% availability and 99.5% of page loads within two seconds with
+   simultaneous background work on the actual budget.
+6. Rehearse previous-version traffic, restore and blue-green rollback. Verify preview
+   and the production test tenant before any designated customer or wider activation.
+   Watch authorization errors, latency, payroll differences and backlogs, prove automatic
+   rollback and complete one reconciled production payroll cycle.
