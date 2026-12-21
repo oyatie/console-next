@@ -50,6 +50,7 @@ async fn contract_base_needs_the_whole_period_employed_and_converts_annual_pay(p
         ("E-41", "MONTHLY", 3_000_000),
         ("E-42", "MONTHLY", 3_000_000),
         ("E-43", "ANNUAL", 40_000_000),
+        ("E-44", "MONTHLY", 3_000_000),
     ] {
         let emp = seed_employee(&pool, ctx.org, number, number).await;
         seed_contract(
@@ -79,13 +80,25 @@ async fn contract_base_needs_the_whole_period_employed_and_converts_annual_pay(p
         (leaver, leaver_line),
         (on_leave, leave_line),
         (annual, annual_line),
+        (rehired, rehired_line),
     ] = lines[..]
     else {
         unreachable!()
     };
-    for emp in [full, on_leave, annual] {
+    for emp in [full, on_leave, annual, rehired] {
         employed_all_june(&pool, &ctx, emp).await;
     }
+    // A rehire's exit from an earlier employment says nothing about June.
+    sqlx::query(
+        "INSERT INTO employee_exit_cases (org_id, employee_id, effective_exit_date, site_manager_note, reported_by, status) \
+         VALUES ($1, $2, '2024-03-31', 'earlier exit', $3, 'HQ_CONFIRMED')",
+    )
+    .bind(ctx.org.as_uuid())
+    .bind(rehired)
+    .bind(ctx.actor)
+    .execute(&pool)
+    .await
+    .unwrap();
     // The last day was 2026-06-10: the exit closed the assignment the day after.
     sqlx::query(
         "INSERT INTO employment_assignments (org_id, employee_id, valid_from, valid_to, cause, command_id) \
@@ -129,6 +142,7 @@ async fn contract_base_needs_the_whole_period_employed_and_converts_annual_pay(p
             for (line, base) in [
                 (full_line, Some(3_000_000_i64)),
                 (annual_line, Some(3_333_333)),
+                (rehired_line, Some(3_000_000)),
             ] {
                 let stored: Option<i64> = sqlx::query_scalar(
                     "SELECT plc.base_pay_won FROM payroll_current_line_calculations c \

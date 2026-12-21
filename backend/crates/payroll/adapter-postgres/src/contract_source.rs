@@ -75,7 +75,7 @@ pub fn annual_remainder_won(
 
 /// Whether the person was employed, and on no leave of absence, on every day of
 /// `[period_start, period_end]`: assignments cover the whole period, no exit's last
-/// day falls before its end, and no leave of absence is in effect in it. A contract
+/// day falls inside it before its end, and no leave of absence is in effect in it. A contract
 /// never ends at an exit, so without this a leaver would be paid a full month.
 async fn employed_whole_period_in_tx(
     tx: &mut Transaction<'_, Postgres>,
@@ -91,9 +91,11 @@ async fn employed_whole_period_in_tx(
                  WHERE a.employee_id = $1 AND a.superseded_at IS NULL
                ) @> daterange($2, $3, '[]'), false)
            AND NOT EXISTS (
+                 -- An exit inside the period; an earlier employment's exit is the
+                 -- assignments' business, so a rehire is not blocked by it.
                  SELECT 1 FROM employee_exit_cases c
                  WHERE c.employee_id = $1 AND c.status NOT IN ('CANCELLED', 'REJECTED')
-                   AND c.effective_exit_date < $3)
+                   AND c.effective_exit_date >= $2 AND c.effective_exit_date < $3)
            AND NOT EXISTS (
                  -- A leave in effect from its start until the first return after it; an
                  -- unreadable date counts as in effect.

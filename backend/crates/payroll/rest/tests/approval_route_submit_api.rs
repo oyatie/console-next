@@ -269,3 +269,43 @@ async fn a_named_entity_approver_decides_a_run_with_a_leaver(pool: PgPool) {
         "{options:?}"
     );
 }
+
+/// The run decision route admits only tenant-wide pay authority, which reaches every line: an
+/// approver scoped to the run's legal entity cannot approve a run here at all (scoped approvers
+/// decide through the approvals inbox, whose write re-checks every line).
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_scoped_approver_cannot_approve_a_run_with_a_line_out_of_reach(pool: PgPool) {
+    let h = Harness::new(pool, "route-reach").await;
+    let submitter = h.user("submitter").await;
+    pay_view::grant_pay_levels(&h.pool, h.org, submitter, &["view", "edit"]).await;
+    let approver = h.user("approver").await;
+    for user in [submitter, approver] {
+        person_fixtures::bind_user_to_distinct_person(&h.pool, user).await;
+    }
+    let run = calculated_run(&h, submitter).await;
+    let entity: Uuid = sqlx::query_scalar(
+        "SELECT g.legal_entity_id FROM payroll_draft_runs r JOIN pay_groups g ON g.id = r.pay_group_id WHERE r.id = $1",
+    )
+    .bind(run)
+    .fetch_one(&h.pool)
+    .await
+    .unwrap();
+    pay_view::grant_pay_levels_in(
+        &h.pool,
+        h.org,
+        approver,
+        entity,
+        &["view", "edit", "approve"],
+    )
+    .await;
+    let app = h.app(&[]).await;
+    let submit = format!("/api/v1/payroll/runs/{run}/submit");
+    let (status, body) = call(&app, &h.token(submitter).await, "POST", &submit, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    // The run's only line has no workplace placement: nothing scoped reaches it.
+    let decide = format!("/api/v1/payroll/runs/{run}/decision");
+    let approve = Some(serde_json::json!({ "decision": "APPROVE" }));
+    let (status, body) = call(&app, &h.token(approver).await, "POST", &decide, approve).await;
+    assert_ne!(status, StatusCode::OK, "{body}");
+    assert_eq!(run_state(&h, run).await.0, "SUBMITTED");
+}
