@@ -253,11 +253,13 @@ async fn statements_in_tx(
             unavailable.push(refuse("CALCULATION_INPUTS_NOT_RECORDED"));
             continue;
         };
-        // Income tax is excluded below, so any valid row stands in for it.
+        // Income tax is excluded below, so any valid row stands in for it. Premiums were
+        // rated on the pre-retro pay, which a retro recovery leaves above the folded
+        // gross; gross only bounds the basis here, so it is taken as at least the basis.
         let recalc = console_payroll_domain::build_line_calculation_for_assessment(
             LineCalculationInput {
                 pay_date,
-                gross_won,
+                gross_won: gross_won.max(insurance_basis_won),
                 taxable_won: Some(insurance_basis_won),
                 pension_standard_monthly_income_won: pension,
                 tax_row: VerifiedNtsTaxRow {
