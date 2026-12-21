@@ -201,7 +201,8 @@ pub async fn create_retro_adjustment_in_tx(
     {
         return Err(LifecycleError::Refused(
             console_kernel_core::KernelError::validation(format!(
-                "retroactive pay for {source_period} belongs to that year's wages; this run pays {run_year} wages"
+                "retroactive pay for {source_period} belongs to that year's wages; this run pays \
+                 {run_year} wages. Record it on a correction run attributed to that year"
             ))
             .with_code("retro_source_period_other_year")
             .with_field("source_period"),
