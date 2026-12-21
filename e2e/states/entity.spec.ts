@@ -60,7 +60,7 @@ for (const kind of ["CORPORATION", "INDIVIDUAL"] as const) for (const width of [
         await opened.fill("2020-03-02");
         await page.getByLabel(t("entityCreate.field.ownerName")).fill("김대표");
       }
-      await typeAddress(page, t("entityCreate.field.businessAddress"), "검증로 123", "06236");
+      await typeAddress(page, t("entityCreate.field.businessAddress"), "서울특별시 강남구 검증로 123", "06236");
       await page.getByRole("radiogroup", { name: t("entityCreate.field.taxType") }).locator("label").first().click();
       await sector.fill("정보통신업");
       await item.fill("소프트웨어 개발");

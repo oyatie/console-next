@@ -1,19 +1,25 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test } from "@playwright/test";
+import type { components } from "@console/api";
 import { loadCatalog, t } from "@console/i18n";
+import { fmtMonth } from "@console/i18n/format";
 import { fits } from "../a11y";
 import { clearShifts, expectStable, recordShifts } from "../stability";
 import { screens } from "../states/registry";
 import { attendanceBoardScreens } from "../states/attendance";
+import { payrollScreens } from "../states/payroll";
 import { lifecycleSheetScreens } from "../states/lifecycle-sheets";
 import { openGradeFix } from "../helpers/grade-fix";
 import { commitLabel } from "../../apps/web/src/ui/composer/actions";
-import { AT, failure, id, screenAccess, structure, user } from "./fixtures";
+import { AT, failure, id, modules as moduleFixtures, screenAccess, structure, user } from "./fixtures";
 import { previewData } from "./onboarding";
 import { mockRoute } from "./route";
 import { mockScreen } from "./screen";
-import { moveDetail } from "./lifecycle-sheets";
+import { mockPeopleImport } from "./people-import";
+import { mockLifecycleSheets, moveDetail } from "./lifecycle-sheets";
 import { attendancePerson } from "./attendance-board";
+import { saeonPayGroups, saeonPayrollRates, saeonPayrollRunDetail } from "./saeon";
+import { draft, mockEmployeePay } from "./employee-pay";
 
 test.beforeAll(() => loadCatalog("ko"));
 test.beforeEach(async ({ page }) => {
@@ -67,6 +73,10 @@ for (const width of [1440, 390]) {
       await page.evaluate(clearShifts);
       await page.getByRole("button", { name: t("setup.terms.accept"), exact: true }).click();
       await expect(page.getByRole("main")).toContainText(t("setup.golive.resolved"));
+      // The resolved row says what is now true, never the problem it had.
+      const resolved = page.locator('[data-blocker-row="terms_not_accepted"]');
+      await expect(resolved).toContainText(t("setup.golive.cleared.terms_not_accepted"));
+      await expect(resolved).not.toContainText(t("setup.golive.item.terms_not_accepted"));
       await expectStable(page, "go-live resolved terms");
       expect(fixture.unexpected).toEqual([]);
     } finally { held.resolve(); fixture.release(); }
@@ -99,6 +109,142 @@ for (const width of [1440, 390]) {
       await expectStable(page, "long-record preview");
       expect(fixture.unexpected).toEqual([]);
     } finally { held.resolve(); fixture.release(); }
+  });
+
+  test(`people: the registration sheet opens and closes over the roster without moving its status bar at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const fixture = await mockScreen(page, screens[1], "populated");
+    await mockLifecycleSheets(page, lifecycleSheetScreens[0]);
+    await mockRoute(page, "get", "/api/v1/access/me", { status: 200, json: { account_id: user.id, is_ops: true, phase: "OPERATING", as_of: AT, entries: [] } });
+    try {
+      await page.goto("/people");
+      const roster = page.getByRole("main").getByRole("grid", { name: "직원", exact: true });
+      await expect(roster).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      // The roster stays the same element throughout: a remount would draw it again (and its status bar with it), which a
+      // shift score counts as appearing, not moving.
+      await roster.evaluate(grid => grid.setAttribute("data-kept", "1"));
+      const kept = page.getByRole("main").locator('[role="grid"][data-kept="1"]');
+      await page.evaluate(clearShifts);
+      await page.getByRole("main").getByRole("link", { name: t("people.register") }).first().click();
+      const sheet = page.getByRole("dialog", { name: t("register.title"), exact: true });
+      await expect(sheet).toBeVisible();
+      await expect(kept).toHaveCount(1);
+      await expectStable(page, "registration sheet over the roster");
+      await sheet.getByRole("button", { name: t("uiSheet.close"), exact: true }).click();
+      await expect(sheet).toHaveCount(0);
+      await expect(roster).toBeVisible();
+      await expect(kept).toHaveCount(1);
+      await expectStable(page, "roster after the registration sheet");
+      expect(fixture.unexpected).toEqual([]);
+    } finally { fixture.release(); }
+  });
+
+  test(`import: a sheet's mapping lands without moving the sheets above which it was made at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const fixture = await mockPeopleImport(page, "empty");
+    const name = "Synthetic staff";
+    const held = Promise.withResolvers<void>();
+    const headers = ["Badge", "Worker", "Start", "Team", "Role", "Birth", "Status", "Leave", "Return", "Number"];
+    const targets = ["employee_number", "name", "hire_date", "org_unit", "position", "birth_date", "status", "leave_type", "leave_start", "rrn"];
+    let requests = 0;
+    await mockRoute(page, "post", "/api/v1/employees/import/preview", async () => {
+      const mapped = ++requests > 1;
+      if (mapped) await held.promise;
+      const letters = headers.map((_, i) => String.fromCharCode(65 + i));
+      return { status: 200, json: {
+        run_id: id(mapped ? 4002 : 4001), entity_type: "employee_hr", source_filename: "synthetic.csv", source_sha256: "a".repeat(64),
+        input_rows: 3, candidate_rows: mapped ? 3 : 0, preserved_rows: 0, sealed_identities: 0,
+        columns: mapped ? headers.map((h, i) => ({ column: letters[i], source_header: h, normalized_header: h.toLowerCase(), target: targets[i], classification: "canonical" as const, preview_allowed: true, hidden: false })) : [],
+        sample_rows: mapped ? [1, 2, 3].map(row => ({ source_sheet: name, source_row: row + 1, row_status: "CANDIDATE" as const, values: Object.fromEntries(headers.map(h => [h.toLowerCase(), `${h} ${row}`])) })) : [],
+        mapping_profile: {}, sheets_needing_mapping: mapped ? 0 : 1, available_targets: targets,
+        sheets: [{ name, status: mapped ? "mapped" as const : "needs_mapping" as const, needs_confirmation: !mapped, rows: 3, header_row: 1,
+          columns: headers.map((label, i) => ({ column: letters[i]!, label, target: targets[i], source: "catalog" as const })),
+          header_candidates: [{ row: 1, cells: headers.map((label, i) => ({ column: letters[i]!, label })) }] }],
+      } satisfies components["schemas"]["EmployeeImportPreviewResponse"] };
+    });
+    try {
+      await page.goto("/people/import");
+      const chooser = page.waitForEvent("filechooser");
+      await page.getByRole("button", { name: t("uiFileDrop.pick"), exact: true }).click();
+      await (await chooser).setFiles({ name: "synthetic.csv", mimeType: "text/csv", buffer: Buffer.from(`${headers.join(",")}\r\n`) });
+      await page.getByRole("button", { name: t("import.preview"), exact: true }).click();
+      const sheet = page.getByRole("region", { name: t("importSheet.sheet", { name }), exact: true });
+      const map = sheet.getByRole("button", { name: t("importSheet.map", { name }), exact: true });
+      if (await map.getAttribute("aria-expanded") === "false") await map.click();
+      // Where the sheets sit under the page's title, so a scroll the result asks for does not count as a move.
+      const sheets = () => page.locator("#import-sheets").evaluate(el => {
+        const r = el.getBoundingClientRect();
+        return { x: r.x, y: r.y - document.getElementById("import-title")!.getBoundingClientRect().y, width: r.width };
+      });
+      await page.evaluate(() => document.fonts.ready);
+      const before = await sheets();
+      await sheet.getByRole("button", { name: t("importSheet.map.save", { name }), exact: true }).click();
+      held.resolve();
+      await expect(sheet.getByRole("button", { name: t("importSheet.remap", { name }), exact: true })).toBeVisible();
+      await expect(page.getByRole("table", { name: t("import.samples"), exact: true })).toBeVisible();
+      expect(await sheets()).toEqual(before);
+      expect(fixture.unexpected).toEqual([]);
+    } finally { held.resolve(); fixture.release(); }
+  });
+
+  test(`payroll run: the pay group's name lands without moving the head's actions at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const fixture = await mockScreen(page, payrollScreens[0], "populated");
+    const detail = saeonPayrollRunDetail({ offset: 0, limit: 50 });
+    const held = Promise.withResolvers<void>();
+    const access = ["/payroll/runs/" + detail.run.id, "/people", "/org"].map(path => screenAccess(path));
+    await mockRoute(page, "get", "/api/v1/access/me", { status: 200, json: { ...access[0]!, entries: access.flatMap(a => a.entries) } });
+    await mockRoute(page, "get", "/api/v1/onboarding/modules", { status: 200, json: [...moduleFixtures.ready, { key: "payroll", ready: true, unblock: null }] });
+    await mockRoute(page, "get", "/api/v1/payroll/reference/rates", { status: 200, json: saeonPayrollRates() });
+    await mockRoute(page, "get", "/api/v1/payroll/runs/{id}", request => {
+      const query = new URL(request.url()).searchParams;
+      return { status: 200, json: saeonPayrollRunDetail({ offset: Number(query.get("offset") ?? 0), limit: Number(query.get("limit") ?? 50) }) };
+    });
+    await mockRoute(page, "get", "/api/v1/payroll/pay-groups", async () => {
+      await held.promise;
+      return { status: 200, json: saeonPayGroups() };
+    });
+    try {
+      const read = page.waitForResponse(r => new URL(r.url()).pathname === `/api/v1/payroll/runs/${detail.run.id}`);
+      await page.goto(`/payroll/runs/${detail.run.id}`);
+      const root = page.locator('[data-pattern="register-totals"]');
+      await expect(root.getByRole("heading", { level: 1 })).toHaveText(t("payroll.title"));
+      // The run is read; only the pay groups' names are still out.
+      await read;
+      await page.evaluate(() => document.fonts.ready);
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      await page.evaluate(clearShifts);
+      held.resolve();
+      const action = root.getByRole("button", { name: t("payroll.run.requestApproval"), exact: true });
+      await expect(action).toBeVisible();
+      await expect(root).toContainText(fmtMonth("2026-10"));
+      // The names have landed in the head before its stability is judged.
+      const group = saeonPayGroups().items.find(g => g.id === detail.run.pay_group_id)!;
+      await expect(root).toContainText(group.name);
+      await expectStable(page, "payroll run head");
+      expect(fixture.unexpected).toEqual([]);
+    } finally { held.resolve(); fixture.release(); }
+  });
+
+  test(`employee pay: a draft asked for without a pay date says why below the controls, not above them at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const fixture = await mockScreen(page, payrollScreens[0], "populated");
+    await mockEmployeePay(page, "populated", Promise.resolve());
+    try {
+      await page.goto(`/payroll/employees/${draft.employee_id}`);
+      const form = page.getByRole("form", { name: t("payroll.employee.preview"), exact: true });
+      const ask = form.getByRole("button", { name: t("payroll.employee.preview"), exact: true });
+      await expect(ask).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      const before = await Promise.all([ask.boundingBox(), form.getByRole("textbox").first().boundingBox()]);
+      await page.evaluate(clearShifts);
+      await ask.click();
+      await expect(page.getByRole("alert")).toContainText(t("payroll.setup.day"));
+      expect(await Promise.all([ask.boundingBox(), form.getByRole("textbox").first().boundingBox()])).toEqual(before);
+      await expectStable(page, "employee pay refusal");
+      expect(fixture.unexpected).toEqual([]);
+    } finally { fixture.release(); }
   });
 
   test(`org: structure loads without moving toolbar controls at ${width}px`, async ({ page }) => {
@@ -260,3 +406,73 @@ for (const width of [1440, 390]) {
     } finally { held.resolve(); fixture.release(); }
   });
 }
+
+test(`nav: a module that turns ready opens in its place, moving no link after it at 1440px`, async ({ page }) => {
+  // The phone has no top bar to move.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const fixture = await mockScreen(page, screens[2], "populated");
+  let ready = false;
+  await mockRoute(page, "get", "/api/v1/access/me", { status: 200, json: { ...screenAccess("/org"), is_ops: true } });
+  await mockRoute(page, "get", "/api/v1/onboarding/modules", () => ({ status: 200, json: moduleFixtures.ready.map(module =>
+    module.key === "attendance" && !ready ? { ...module, ready: false, unblock: "register_employee" as const } : module) }));
+  // Another session registers the first employee: the live stream re-reads readiness with no input here.
+  await page.addInitScript(at => {
+    const fetch = window.fetch;
+    window.fetch = (input, init) => {
+      const request = input instanceof Request ? input : new Request(input, init);
+      if (new URL(request.url).pathname !== "/api/v1/events") return fetch(input, init);
+      return Promise.resolve(new Response(new ReadableStream({ start(controller) {
+        controller.enqueue(new TextEncoder().encode(": connected\n\n"));
+        const emit = () => controller.enqueue(new TextEncoder().encode(`event: change\ndata: ${JSON.stringify({ type: "employee", id: "00000000-0000-4000-8000-000000000999", at })}\n\n`));
+        window.addEventListener("record-change", emit);
+        request.signal.addEventListener("abort", () => { window.removeEventListener("record-change", emit); controller.close(); }, { once: true });
+      } }), { headers: { "content-type": "text/event-stream" } }));
+    };
+  }, AT);
+  try {
+    await page.goto("/org");
+    const rail = page.getByRole("navigation", { name: t("shell.nav"), exact: true });
+    const settings = rail.getByRole("link", { name: t("shell.link.settings"), exact: true });
+    await expect(settings).toBeVisible();
+    await expect(page.getByRole("tree")).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const before = await settings.boundingBox();
+    ready = true;
+    const reread = page.waitForResponse(r => new URL(r.url()).pathname === "/api/v1/onboarding/modules");
+    await page.evaluate(() => window.dispatchEvent(new Event("record-change")));
+    await reread;
+    await rail.getByRole("link", { name: new RegExp(`^${t("shell.link.todo")}`) }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(rail.getByRole("link", { name: t("shell.link.attendance"), exact: true })).toHaveAttribute("href", "/attendance");
+    // A locked entry and the link it opens into differ by a fraction of a pixel, not a move.
+    const after = await settings.boundingBox();
+    expect(after!.x).toBeCloseTo(before!.x, 0);
+    expect(after!.y).toBe(before!.y);
+    expect(fixture.unexpected).toEqual([]);
+  } finally { fixture.release(); }
+});
+
+test(`nav: in setup the bar is drawn once with the setup checklist, so a late checklist read moves no link at 1440px`, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const fixture = await mockScreen(page, screens[2], "populated");
+  const held = Promise.withResolvers<void>();
+  const requested = Promise.withResolvers<void>();
+  await mockRoute(page, "get", "/api/v1/users/me", { status: 200, json: { ...user, is_tenant_ops: true, tenant: { name: "Synthetic Co.", phase: "SETUP", go_live_at: null } } });
+  await mockRoute(page, "get", "/api/v1/access/me", { status: 200, json: { ...screenAccess("/org", "SETUP"), is_ops: true } });
+  await page.route("**/api/v1/onboarding/checklist", async route => {
+    requested.resolve();
+    await held.promise;
+    await route.fallback();
+  });
+  try {
+    await page.goto("/org");
+    await requested.promise;
+    await page.evaluate(clearShifts);
+    held.resolve();
+    const rail = page.getByRole("navigation", { name: t("shell.nav"), exact: true });
+    await expect(rail.getByRole("link", { name: t("shell.link.attendance"), exact: true })).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    await expectStable(page, "setup bar after a late checklist read");
+    expect(fixture.unexpected).toEqual([]);
+  } finally { held.resolve(); fixture.release(); }
+});
