@@ -75,6 +75,14 @@ test("an operator can ask Console support, receive a resolution, reopen and sugg
     await queue.locator("textarea").fill("Recorded for the product team.");
     await queue.getByRole("button", { name: t("cases.resolve") }).click();
     await expect(queue.getByText(t("cases.received"))).toBeVisible();
+    if (left === 2) {
+      // Staff remove a customer's text only with their passkey and a stated reason.
+      await queue.getByRole("button", { name: t("cases.redact") }).click();
+      await queue.locator("select").selectOption("ERASURE_REQUEST");
+      await queue.getByRole("button", { name: t("composer.verb.remove") }).click();
+      await expect(queue.getByText(t("cases.redacted")).first()).toBeVisible();
+      await expect(queue.getByText("Does this also change the language on my phone?")).toHaveCount(0);
+    }
   }
   await backToWorklist(queue);
   await expect(pending).toHaveCount(0);
