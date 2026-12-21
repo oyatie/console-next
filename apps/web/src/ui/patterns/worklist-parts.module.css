@@ -306,6 +306,13 @@
   }
 }
 
+/* Let the reason ellipsize before wider system fonts push actions out of view. */
+@container list-table (width > 960px) {
+  :global([data-font-fallback]) .clampReason {
+    max-width: min(calc(var(--space-6) * 5.5), 10cqi);
+  }
+}
+
 @container list-table (481px <= width <= 960px) {
   :global([data-compact-rows]) :global(.wide-only) {
     display: none;
