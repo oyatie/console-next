@@ -48,11 +48,10 @@
   gap: var(--space-3);
   padding-block: var(--space-3);
   overflow-wrap: anywhere;
-  border-block-end: 1px solid var(--border);
 }
 
 .annual summary {
-  min-height: 44px;
+  min-height: var(--target-touch);
   padding-block: var(--space-3);
   cursor: pointer;
 }
