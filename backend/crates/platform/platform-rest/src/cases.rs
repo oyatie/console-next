@@ -211,12 +211,23 @@ async fn redact_mine(
     Extension(p): Extension<Principal>,
     Query(c): Query<Conversation>,
 ) -> Result<Json<Value>, PlatformError> {
-    redact::conversation(&state, Viewer::account(&p)?, c.request_id).await
+    redact::conversation(&state, Viewer::account(&p)?, c.request_id, None).await
 }
+/// Staff erase a customer's words for good: a fresh passkey assertion and a stated reason.
 async fn redact_queued(
     State(state): State<PlatformRestState>,
     Extension(p): Extension<PlatformPrincipal>,
     Query(c): Query<QueuedConversation>,
+    Json(body): Json<redact::StaffRedaction>,
 ) -> Result<Json<Value>, PlatformError> {
-    redact::conversation(&state, Viewer::operator(&p, c.org_id)?, c.request_id).await
+    let viewer = Viewer::operator(&p, c.org_id)?;
+    crate::step_up::require_platform_step_up(
+        &state,
+        &p,
+        body.step_up,
+        "enroll a passkey before removing a customer's text",
+        "removing a customer's text requires a step-up assertion of your passkey",
+    )
+    .await?;
+    redact::conversation(&state, viewer, c.request_id, Some(body.reason_code)).await
 }

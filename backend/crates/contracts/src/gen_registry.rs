@@ -8543,6 +8543,12 @@ const IDENTITY_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../../identity/rest/openapi/schemas/PlatformRequestRedaction.yaml"),
     },
     NamedYaml {
+        name: "PlatformRequestStaffRedaction",
+        body: include_str!(
+            "../../identity/rest/openapi/schemas/PlatformRequestStaffRedaction.yaml"
+        ),
+    },
+    NamedYaml {
         name: "PlatformTenantHealth",
         body: include_str!("../../identity/rest/openapi/schemas/PlatformTenantHealth.yaml"),
     },

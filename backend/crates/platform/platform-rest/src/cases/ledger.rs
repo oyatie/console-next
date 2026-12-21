@@ -7,8 +7,10 @@ use serde_json::json;
 use time::OffsetDateTime;
 
 const PAGE_SIZE: usize = 25;
-/// New conversations one account may open in a rolling day. Replies and replays do not count.
+/// New conversations one account may open in a rolling day, and messages of any kind it may
+/// send. A replay of an accepted message counts once.
 const OPENS_PER_DAY: i64 = 10;
+const MESSAGES_PER_DAY: i64 = 200;
 
 pub(super) async fn list(
     state: &PlatformRestState,
@@ -106,17 +108,12 @@ pub(super) async fn write(
     let mut tx = viewer.begin(state).await?;
     let org = viewer.org.as_uuid();
     let actor = viewer.actor.as_uuid();
-    // Inspect the exact predecessor. The unique revision constraint serializes
-    // concurrent replies, including a retry after a successful commit.
-    let requester = if body.action == PlatformRequestAction::Open {
-        if viewer.vendor || body.request_id != body.id || revision != 1 {
-            return Err(PlatformError::forbidden("only a requester can open a case"));
-        }
-        // A replay of the same receipt is not a new conversation. Concurrent opens may pass
-        // the count together; the cap bounds a flood, not an exact number.
-        let opened: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM platform_request_events WHERE org_id=$1 AND requester_id=$2
-             AND action='OPEN' AND id<>$3 AND created_at > clock_timestamp() - interval '24 hours'",
+    if !viewer.vendor {
+        // Concurrent writes may pass the count together; the caps bound a flood, not an exact number.
+        let (opened, sent): (i64, i64) = sqlx::query_as(
+            "SELECT count(*) FILTER (WHERE action='OPEN'), count(*) FROM platform_request_events
+             WHERE org_id=$1 AND requester_id=$2 AND NOT vendor AND id<>$3
+               AND created_at > clock_timestamp() - interval '24 hours'",
         )
         .bind(org)
         .bind(actor)
@@ -124,12 +121,21 @@ pub(super) async fn write(
         .fetch_one(tx.as_mut())
         .await
         .map_err(SupportError::from)?;
-        if opened >= OPENS_PER_DAY {
+        if sent >= MESSAGES_PER_DAY
+            || (body.action == PlatformRequestAction::Open && opened >= OPENS_PER_DAY)
+        {
             return Err(PlatformError::new(
                 StatusCode::TOO_MANY_REQUESTS,
                 "too_many_requests",
-                "too many new requests today; continue an open one or retry tomorrow",
+                "too many requests from this account today; retry tomorrow",
             ));
+        }
+    }
+    // Inspect the exact predecessor. The unique revision constraint serializes
+    // concurrent replies, including a retry after a successful commit.
+    let requester = if body.action == PlatformRequestAction::Open {
+        if viewer.vendor || body.request_id != body.id || revision != 1 {
+            return Err(PlatformError::forbidden("only a requester can open a case"));
         }
         *actor
     } else {

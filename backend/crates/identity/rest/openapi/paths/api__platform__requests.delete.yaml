@@ -5,8 +5,9 @@ operationId: redactPlatformRequest
 summary: Remove the text of a customer's request
 description: >
   For an erasure request or text that should not have been shared. Replaces every message of the
-  conversation with a fixed placeholder and marks it redacted; receipts, order and the audit trail stay.
-  Repeating it changes nothing.
+  conversation, the customer's and staff's, with a fixed placeholder and marks it redacted; receipts,
+  order and the audit trail stay. It cannot be undone, so it needs a fresh assertion of the caller's
+  passkey and a reason, which the customer's audit trail records. Repeating it changes nothing.
 security:
   - bearerAuth: []
 parameters:
@@ -22,6 +23,12 @@ parameters:
     schema:
       type: string
       format: uuid
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        $ref: '#/components/schemas/PlatformRequestStaffRedaction'
 responses:
   '200':
     description: Messages whose text was removed by this call
@@ -32,10 +39,12 @@ responses:
   '400':
     description: Invalid query
   '401':
-    description: Authentication required
+    description: Authentication required, or the passkey step-up is missing or failed
   '403':
     description: Account cannot perform this action
   '404':
     description: Request unavailable
+  '422':
+    description: Missing or unknown reason
   '500':
     description: Storage unavailable

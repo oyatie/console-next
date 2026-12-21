@@ -2188,8 +2188,9 @@ paths:
       summary: Remove the text of a customer's request
       description: >
         For an erasure request or text that should not have been shared. Replaces every message of the
-        conversation with a fixed placeholder and marks it redacted; receipts, order and the audit trail stay.
-        Repeating it changes nothing.
+        conversation, the customer's and staff's, with a fixed placeholder and marks it redacted; receipts,
+        order and the audit trail stay. It cannot be undone, so it needs a fresh assertion of the caller's
+        passkey and a reason, which the customer's audit trail records. Repeating it changes nothing.
       security:
         - bearerAuth: []
       parameters:
@@ -2205,6 +2206,12 @@ paths:
           schema:
             type: string
             format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlatformRequestStaffRedaction'
       responses:
         '200':
           description: Messages whose text was removed by this call
@@ -2215,11 +2222,13 @@ paths:
         '400':
           description: Invalid query
         '401':
-          description: Authentication required
+          description: Authentication required, or the passkey step-up is missing or failed
         '403':
           description: Account cannot perform this action
         '404':
           description: Request unavailable
+        '422':
+          description: Missing or unknown reason
         '500':
           description: Storage unavailable
     get:
@@ -2318,7 +2327,8 @@ paths:
       description: >
         Platform support operators can page through outstanding receipts. Every customer's longest-waiting
         conversation comes first, oldest first, before any customer's second, so one customer cannot push the
-        others back. Follow-up messages keep the original wait until a response or resolution. Suspended
+        others back; a conversation waiting more than 24 hours joins the first turn, ordered by its wait.
+        Follow-up messages keep the original wait until a response or resolution. Suspended
         customers stay listed; archived ones do not.
         Read a conversation separately with the selected organization and request identifiers.
       security:
@@ -35677,7 +35687,7 @@ paths:
       operationId: redactMyPlatformRequest
       summary: Remove the text of one of my requests
       description: >
-        Replaces every message of the conversation with a fixed placeholder and marks it redacted.
+        Replaces every message of the conversation, staff replies included, with a fixed placeholder and marks it redacted.
         Receipts, order and the audit trail stay, and the conversation can continue. Repeating it changes nothing.
       security:
         - bearerAuth: []
@@ -35777,7 +35787,7 @@ paths:
         '422':
           description: Invalid message
         '429':
-          description: Too many new requests from this account in a day (too_many_requests); continue an open one
+          description: Too many new requests (10) or messages (200) from this account in a day (too_many_requests)
         '500':
           description: Storage unavailable
   /api/v1/users:
@@ -67631,6 +67641,17 @@ components:
         redacted:
           type: integer
           minimum: 0
+    PlatformRequestStaffRedaction:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [step_up, reason_code]
+      properties:
+        step_up:
+          $ref: '#/components/schemas/PasskeyStepUpAssertion'
+        reason_code:
+          type: string
+          enum: [ERASURE_REQUEST, SHARED_IN_ERROR]
+          description: ERASURE_REQUEST = the person or the customer asked for it; SHARED_IN_ERROR = personal data shared by mistake.
     PlatformTenantHealth:
       type: object
       required:

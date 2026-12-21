@@ -178,3 +178,68 @@ async fn a_previous_writer_keeps_working_and_the_rebuild_matches_the_current_wri
     rebuild(&owner).await;
     assert_eq!(worklist(&owner).await, by_wait, "the rebuild is idempotent");
 }
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn an_answer_during_the_rebuild_never_leaves_its_conversation_waiting(owner: PgPool) {
+    let h = Support::new(owner.clone()).await;
+    let asked = Uuid::new_v4();
+    assert_eq!(
+        h.send("POST", MINE, message(asked, 0, "OPEN"), &h.reader)
+            .await
+            .0,
+        StatusCode::OK
+    );
+    // Staff answer, written and synced but not yet committed when the rebuild starts.
+    let mut answer = h.rt.begin().await.unwrap();
+    let reply = Uuid::new_v4();
+    sqlx::query("SELECT set_config('app.current_org',$1,true)")
+        .bind(h.org.to_string())
+        .execute(answer.as_mut())
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO platform_request_events
+         (org_id,id,request_id,revision,requester_id,actor_id,vendor,category,action,message)
+         SELECT $1,$2,$3,2,requester_id,$4,true,'FEATURE','REPLY','Here is how'
+         FROM platform_request_events WHERE org_id=$1 AND id=$3",
+    )
+    .bind(h.org)
+    .bind(reply)
+    .bind(asked)
+    .bind(h.a.id.as_uuid())
+    .execute(answer.as_mut())
+    .await
+    .unwrap();
+    sqlx::query("SELECT platform_request_waiting_sync($1,$2)")
+        .bind(h.org)
+        .bind(reply)
+        .execute(answer.as_mut())
+        .await
+        .unwrap();
+    let rebuilding = tokio::spawn({
+        let owner = owner.clone();
+        async move { rebuild(&owner).await }
+    });
+    // The rebuild waits for the answer rather than reading around it.
+    let mut waiting = false;
+    for _ in 0..200 {
+        waiting = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM pg_stat_activity
+             WHERE wait_event_type='Lock' AND query LIKE '%platform_request_waiting_rebuild%')",
+        )
+        .fetch_one(&owner)
+        .await
+        .unwrap();
+        if waiting {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert!(waiting, "the rebuild never waited for the answer in flight");
+    answer.commit().await.unwrap();
+    rebuilding.await.unwrap();
+    assert!(
+        worklist(&owner).await.iter().all(|row| row.1 != asked),
+        "an answered conversation is listed as waiting"
+    );
+}

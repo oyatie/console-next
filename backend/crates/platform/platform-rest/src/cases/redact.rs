@@ -2,12 +2,29 @@
 //! Removing a conversation's text, for a requester who shared too much or a person's erasure
 //! request: every message becomes the tombstone, while receipts, order and audit stay.
 use super::*;
+use crate::step_up::PlatformStepUpAssertion;
 use serde_json::json;
+
+/// Why staff remove a customer's text; recorded with the removal.
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub(super) enum RedactionReason {
+    ErasureRequest,
+    SharedInError,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct StaffRedaction {
+    pub(super) step_up: Option<PlatformStepUpAssertion>,
+    pub(super) reason_code: RedactionReason,
+}
 
 pub(super) async fn conversation(
     state: &PlatformRestState,
     viewer: Viewer,
     request: Uuid,
+    reason: Option<RedactionReason>,
 ) -> Result<Json<Value>, PlatformError> {
     let mut tx = viewer.begin(state).await?;
     let org = viewer.org.as_uuid();
@@ -47,7 +64,7 @@ pub(super) async fn conversation(
         .map_err(SupportError::from)?;
     // Repeating it changes nothing and records nothing.
     if removed > 0 {
-        let snapshot = json!({ "messages": removed });
+        let snapshot = json!({ "messages": removed, "reason_code": reason });
         let target = request.to_string();
         ledger::audit(
             &mut tx,

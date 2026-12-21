@@ -6,7 +6,10 @@ SET LOCAL lock_timeout = '2s';
 
 -- For each conversation, the first customer message after the last response or resolution,
 -- which is the row platform_request_waiting_sync keeps. Every tenant is read first and the
--- rows are numbered once, oldest wait first, so queue positions follow waiting time.
+-- rows are numbered once, oldest wait first, so queue positions follow waiting time. New
+-- messages wait for the rebuild (and it for messages in flight), so an answer that lands
+-- meanwhile can never leave its conversation listed as waiting.
+LOCK TABLE platform_request_events IN SHARE MODE;
 DO $$
 DECLARE
     tenant UUID;

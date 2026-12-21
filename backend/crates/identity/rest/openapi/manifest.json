@@ -694,6 +694,7 @@
     "PlatformRequestPage",
     "PlatformRequestReceipt",
     "PlatformRequestRedaction",
+    "PlatformRequestStaffRedaction",
     "PlatformTenantHealth",
     "PlatformTenantRole",
     "PolicyAssignmentPreviewResponse",

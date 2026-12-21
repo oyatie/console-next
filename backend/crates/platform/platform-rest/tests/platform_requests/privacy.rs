@@ -60,7 +60,7 @@ async fn staff_reads_of_customer_messages_are_audited_to_the_customer(owner: PgP
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_requester_or_staff_can_remove_a_conversations_text(owner: PgPool) {
-    let h = Support::new(owner).await;
+    let mut h = Support::new(owner).await;
     let id = open(&h, &h.reader).await;
     let customer = format!("/api/platform/requests?org_id={}", h.org);
     assert_eq!(
@@ -150,8 +150,10 @@ async fn a_requester_or_staff_can_remove_a_conversations_text(owner: PgPool) {
         Some("23514")
     );
     let staff = format!("{customer}&request_id={id}");
+    let proof =
+        json!({"step_up": h.a.key.step_up(&h.owner).await, "reason_code": "ERASURE_REQUEST"});
     assert_eq!(
-        h.send("DELETE", &staff, Value::Null, &h.a.token).await.1["redacted"],
+        h.send("DELETE", &staff, proof, &h.a.token).await.1["redacted"],
         1
     );
     let trail = audits(&h, "platform.request.redact").await;
@@ -164,6 +166,7 @@ async fn a_requester_or_staff_can_remove_a_conversations_text(owner: PgPool) {
             .unwrap();
     assert_eq!(trail[0].1, Some(reader));
     assert_eq!(trail[1].1, Some(*h.a.id.as_uuid()));
+    assert_eq!(trail[1].3["reason_code"], "ERASURE_REQUEST");
     assert!(
         trail
             .iter()

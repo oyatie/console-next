@@ -6,7 +6,8 @@ summary: Find customers awaiting a response
 description: >
   Platform support operators can page through outstanding receipts. Every customer's longest-waiting
   conversation comes first, oldest first, before any customer's second, so one customer cannot push the
-  others back. Follow-up messages keep the original wait until a response or resolution. Suspended
+  others back; a conversation waiting more than 24 hours joins the first turn, ordered by its wait.
+  Follow-up messages keep the original wait until a response or resolution. Suspended
   customers stay listed; archived ones do not.
   Read a conversation separately with the selected organization and request identifiers.
 security:
