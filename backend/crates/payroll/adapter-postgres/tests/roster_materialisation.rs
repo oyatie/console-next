@@ -35,6 +35,8 @@ mod places;
 mod preflight_race;
 #[path = "roster_materialisation/seed.rs"]
 mod seed;
+#[path = "roster_materialisation/time_notice.rs"]
+mod time_notice;
 
 use seed::{
     PERIOD_END, PERIOD_START, attendance_row, materialise, roster, seed_employee, seed_import,

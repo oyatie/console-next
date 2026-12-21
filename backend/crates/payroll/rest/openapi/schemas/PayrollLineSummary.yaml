@@ -86,6 +86,10 @@ properties:
   blockers:
     type: array
     items: {}
+  notices:
+    type: array
+    description: Source cells that could not be read, as SOURCE_TIME_UNREADABLE:<field>. They never hold the line.
+    items: { type: string }
   wage_source_revision:
     type: [integer, 'null']
     description: Current verified payroll input revision. Use zero for the first input.

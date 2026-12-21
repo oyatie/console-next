@@ -82,6 +82,8 @@ pub struct PayrollLineSummary {
     pub nts_tax_row_status: String,
     pub calculation_status: String,
     pub blockers: Value,
+    /// Source cells that could not be read: noted, never holding the line.
+    pub notices: Value,
     pub calculation_version: Option<i32>,
     pub wage_source_revision: Option<i32>,
     pub wage_source_ref: Option<String>,
