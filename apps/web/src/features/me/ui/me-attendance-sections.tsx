@@ -120,6 +120,11 @@ export function MeAttendanceSections({
   preview?: number;
 }) {
   const shown = <T,>(rows: readonly T[]) => rows.slice(0, preview ?? rows.length);
+  // A full list is as tall as its rows, so the sections under it are drawn once its read has answered (each in turn):
+  // a read that lands late appends at the end instead of pushing down what is already drawn. A preview's held box
+  // already fits it, so the overview draws all three at once.
+  const afterRecords = Boolean(preview) || !recordsQuery.isPending;
+  const afterExceptions = afterRecords && (Boolean(preview) || !exceptionsQuery?.isPending);
   // A preview that leaves rows out says how many there are, by the read's own total; the full lists are on the
   // attendance screen.
   const more = (page?: { items: readonly unknown[]; total?: number }) => {
@@ -232,7 +237,7 @@ export function MeAttendanceSections({
         </div>
       </RecordSection>
 
-      <RecordSection id="me-att-exceptions" title={t("me.attendance.exceptions.title")} meta={more(exceptionsQuery?.data ?? { items: exceptions })}>
+      {afterRecords && <RecordSection id="me-att-exceptions" title={t("me.attendance.exceptions.title")} meta={more(exceptionsQuery?.data ?? { items: exceptions })}>
         <div className={s.reserve}>{exceptionsQuery ? (
           <QueryState q={exceptionsQuery} compact>
             {data => (
@@ -260,9 +265,9 @@ export function MeAttendanceSections({
             columns={exceptionCols}
           />
         )}</div>
-      </RecordSection>
+      </RecordSection>}
 
-      <RecordSection
+      {afterExceptions && <RecordSection
         id="me-att-schedule"
         title={t("me.attendance.schedule.title")}
         tools={
@@ -301,7 +306,7 @@ export function MeAttendanceSections({
             );
           }}
         </QueryState></div>
-      </RecordSection>
+      </RecordSection>}
     </div>
   );
 }

@@ -157,8 +157,9 @@ export function MeDeskPage() {
   // The overview ends with my requests and my payslips, each only when it has something. They wait for both reads so
   // neither lands above the other once drawn; nothing follows them, so their arrival moves nothing.
   const tailKnown = !changes.isPending && !payslips.isPending;
+  // On the requests view the leave list is full length, so my requests are drawn once it has answered.
   const showChanges =
-    view === "requests" ||
+    (view === "requests" && !leave.isPending) ||
     (view === "overview" && tailKnown && (changes.isError || (changes.data?.items.length ?? 0) > 0));
   const showPayslips =
     view === "documents" ||
