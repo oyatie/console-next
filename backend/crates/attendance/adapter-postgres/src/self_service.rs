@@ -121,19 +121,19 @@ impl PgAttendanceStore {
                 .bind(week_start)
                 .fetch_optional(tx.as_mut())
                 .await?;
-                let current_hours = hours.get(&employee_id).copied().unwrap_or(0.0);
+                let current_seconds = hours.get(&employee_id).copied().unwrap_or(0);
                 let input = app::Week52Input {
                     employee_id,
                     week_start,
-                    current_hours,
-                    projected_hours: current_hours,
+                    current_seconds,
+                    projected_seconds: current_seconds,
                     acknowledged_at,
                 };
                 Ok(Some(OwnWeek52Read {
                     employee_id,
                     week_start,
-                    current_hours,
-                    projected_hours: current_hours,
+                    current_minutes: current_seconds / 60,
+                    projected_minutes: current_seconds / 60,
                     tone: limits.map_or(app::Week52Tone::Unknown, |limits| {
                         app::week52_tone(&input, limits)
                     }),

@@ -233,8 +233,8 @@ pub fn in_force(rows: &[ContractRow], day: Date) -> Option<&ContractRow> {
 
 mod dated;
 pub use dated::{
-    MonthlyStandardHours, OrdinaryDay, correction_terms, monthly_standard_hours, ordinary_day,
-    terms_on,
+    CONVENTION_209, MonthlyStandardHours, OrdinaryDay, correction_terms, monthly_standard_hours,
+    ordinary_day, terms_on,
 };
 
 #[cfg(test)]

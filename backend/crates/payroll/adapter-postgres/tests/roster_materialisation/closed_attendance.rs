@@ -11,6 +11,9 @@ use time::Date;
 use time::macros::date;
 use uuid::Uuid;
 
+#[path = "closed_attendance_source.rs"]
+mod source;
+
 /// Regular, overtime, night, holiday and holiday-overtime minutes of a line, and their snapshots.
 type LineMinutes = (
     Option<i64>,

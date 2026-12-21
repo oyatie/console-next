@@ -6,7 +6,8 @@ pub mod ledger_deductions;
 pub mod wage_ledger;
 
 pub use bank_transfer::{
-    BankTransferBatch, BankTransferExclusion, BankTransferItem, load_bank_transfer_batch_in_tx,
+    BankTransferBatch, BankTransferExclusion, BankTransferItem, BankTransferSummary,
+    load_bank_transfer_batch_in_tx, record_bank_transfer_file_in_tx,
 };
 pub use ledger_deductions::{LedgerDeductions, itemize_ledger_deductions};
 pub use wage_ledger::{

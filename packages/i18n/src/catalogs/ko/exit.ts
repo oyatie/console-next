@@ -178,6 +178,7 @@ export const koExit: Record<keyof typeof enExit, string> = {
   "exit.settlement.serviceDays": "근속 일수",
   "exit.settlement.days": "{days, number}일",
   "exit.settlement.severance": "퇴직금 산정액",
+  "exit.settlement.wonValue": "{won}원",
   "exit.settlement.averageDaily": "평균임금 (1일)",
   "exit.settlement.ordinaryDaily": "통상임금 (1일)",
   "exit.settlement.standardWeekAssumed": "계약에 근무 일정이 기록되지 않아 주 40시간 근무를 가정한 일급입니다",

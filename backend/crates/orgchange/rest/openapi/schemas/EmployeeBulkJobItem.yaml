@@ -8,6 +8,9 @@ properties:
   name:
     type: string
     description: The person's current name, for a reader of the whole roster while the record stands.
+  employee_number:
+    type: string
+    description: The person's employee number, for the same readers as name, so two people of one name can be told apart.
   state:
     type: string
     x-extensible-enum: [pending, done, refused, failed]

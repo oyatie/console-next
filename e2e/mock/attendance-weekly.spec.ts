@@ -22,7 +22,7 @@ for (const width of [1440, 390]) test(`weekly unknown explains its reason at ${w
     const tones = week === "2026-10-26" ? ["UNKNOWN", "DANGER", "WARN", "OK"] : ["DANGER", "WARN", "OK"];
     return { status: 200, json: { week_start: week, items: tones.map((tone, i) => ({
       employee_id: id(100 + i), name: `주간직원 ${i + 1}`, week_start: week,
-      current_hours: 45, projected_hours: 45, tone: tone as "UNKNOWN" | "DANGER" | "WARN" | "OK", acked: false,
+      current_minutes: 2700, projected_minutes: 2700, current_hours: 45, projected_hours: 45, tone: tone as "UNKNOWN" | "DANGER" | "WARN" | "OK", acked: false,
     })) } };
   });
   await page.goto("/attendance?tab=week&date=2026-10-28");
@@ -50,14 +50,14 @@ for (const width of [1440, 390]) for (const font of ["default", "serif"]) test(`
   await mockRoute(page, "get", "/api/v1/attendance/week52", { status: 200, json: {
     week_start: "2026-10-26", items: Array.from({ length: 2000 }, (_, i) => ({
       employee_id: id(100 + i), name: i === 1999 ? "박하늘별님구름햇님보다사랑스러우리" : `주간직원 ${i + 1}`, week_start: "2026-10-26",
-      current_hours: 45.5, projected_hours: 45.5, tone: "OK" as const, acked: false,
+      current_minutes: 2730, projected_minutes: 2730, current_hours: 45.5, projected_hours: 45.5, tone: "OK" as const, acked: false,
     })),
   } });
   await page.goto("/attendance?tab=week&date=2026-10-26");
   if (font === "serif") await page.addStyleTag({ content: '[role="grid"] { font-family: serif; }' });
   const table = page.getByRole("grid", { name: "연장근로", exact: true });
   await expect(table).toHaveAttribute("aria-rowcount", "2001");
-  await expect(table.getByText("45.5시간", { exact: true }).first()).toBeVisible();
+  await expect(table.getByText("45시간 30분", { exact: true }).first()).toBeVisible();
   await table.evaluate(el => { el.scrollTop = el.scrollHeight; });
   const name = table.getByText("박하늘별님구름햇님보다사랑스러우리", { exact: true });
   await expect(name).toBeVisible();

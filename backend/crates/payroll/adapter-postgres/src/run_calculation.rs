@@ -55,8 +55,9 @@ pub async fn calculate_run_with_options_in_tx(
     let lines = sqlx::query(
         "SELECT l.id, employee_id, employee_display_name, gross_pay_source_present, \
                 nts_tax_row_status, \
-                ROUND(overtime_hours * 10)::bigint AS overtime_tenths, \
-                ROUND(overtime_hours * 60)::bigint AS overtime_minutes, \
+                ROUND(COALESCE(l.overtime_minutes::numeric, l.overtime_hours * 60) / 6)::bigint AS overtime_tenths, \
+                COALESCE(l.overtime_minutes, ROUND(l.overtime_hours * 60)::bigint) AS overtime_minutes, \
+                (COALESCE(l.overtime_minutes::numeric, l.overtime_hours * 60, 0) > 0 OR COALESCE(l.notices ? 'SOURCE_TIME_UNREADABLE:overtime_hours', false)) AS overtime_review, \
                 source_data_import_row_ids, \
                 coalesce(l.employer_assessment_entity_id=l.legal_entity_id AND l.employer_assessment_workplace_id=l.workplace_id \
                   AND l.employer_assessment_month=coalesce(r.attribution_month,date_trunc('month',r.period_end)::date),false) AS matches_insurance, \
@@ -127,13 +128,15 @@ pub async fn calculate_run_with_options_in_tx(
             .is_some_and(|source| source.get("reconciliation").is_some());
 
         let mut amounts: Option<SourceAmounts> = None;
-        let mut wage_source_kind: &'static str = "IMPORT";
+        // Never "IMPORT": that is the column's default, which readers show as unrecorded
+        // because rows written before the column existed, or by an older release, carry it.
+        let mut wage_source_kind: &'static str = "IMPORT_LEDGER";
         if blockers.is_empty() {
             let source_result: Result<(Vec<Value>, &'static str), &'static str> =
                 if let Some(figures) = verified {
                     Ok((vec![json!({ "payroll": figures })], "WAGE_SOURCE_OVERRIDE"))
                 } else if import_row_ids.is_empty() {
-                    Ok((Vec::new(), "IMPORT"))
+                    Ok((Vec::new(), "IMPORT_LEDGER"))
                 } else {
                     let raw_rows: Vec<Value> = sqlx::query_scalar(
                         "SELECT canonical_row FROM data_import_rows WHERE id = ANY($1)",
@@ -284,7 +287,8 @@ pub async fn calculate_run_with_options_in_tx(
             write_line_blockers(tx, line_id, &blockers).await?;
         }
 
-        if overtime_tenths.unwrap_or(0) > 0 || overtime_minutes.unwrap_or(0) > 0 || flat_overtime {
+        // An overtime cell nobody could read still opens the review, its hours unknown.
+        if row.try_get::<bool, _>("overtime_review")? || flat_overtime {
             exceptions_created += record_overtime_exception_in_tx(
                 tx,
                 line_id,

@@ -62,6 +62,8 @@ export const TOPICS: Readonly<Record<string, Topic>> = {
 };
 
 const under = (prefix: string, path: string) => path === prefix || path.startsWith(prefix + "/");
+// A bulk job's people and their outcomes: they change only with that job's own frames (matched by its id below).
+const JOB_ITEMS = "/api/v1/employees/bulk-jobs/{job_id}/items";
 const pathValues = (params: unknown) => Object.values((params as { path?: Record<string, unknown> } | null)?.path ?? {});
 
 /** Every read: an unmapped topic (or `me`, a changed grant) re-reads what is shown rather than leave it stale. */
@@ -73,6 +75,7 @@ export function matchChange(type: string, id: string | null): Match {
   if (!topic) return ALL;
   return (path, params) => {
     if (!topic.paths.some((p) => under(p, path))) return false;
+    if (path === JOB_ITEMS && type !== "bulk_job") return false;
     if (id === null || !topic.detail || !path.startsWith(topic.detail + "/{")) return true;
     return pathValues(params).includes(id);
   };

@@ -16,6 +16,7 @@ import { koPayrollRun } from "./ko/payroll-run";
 import { koPayslip } from "./ko/payslip";
 import { koUiShiftBar } from "./ko/ui-shift-bar";
 import { koNts } from "./ko/nts";
+import { koCases } from "./ko/cases";
 import { koSupport } from "./ko/support";
 import { koSupportAccess } from "./ko/support-access";
 import { koCommon } from "./ko/common";
@@ -291,8 +292,7 @@ export const ko: Record<ScreenMessageId, string> = {
   ...koOpsRecovery,
   ...koNts, ...koPayroll, ...koPayrollRun, ...koPayslip,
   ...koCommon,
-  ...koSupport,
-  ...koSupportAccess,
+  ...koCases, ...koSupport, ...koSupportAccess,
   ...koPrivacyRefusals,
   ...koDirectoryViews,
   ...koUiWorklist,

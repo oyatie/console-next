@@ -32,10 +32,11 @@ test("department readers can search their current chart without a legal entity o
   const { page } = h;
   try {
     const seen: string[] = [];
-    const unit = (name: string, kind: string, headcount: number, children: object[] = []) =>
-      ({ id: name, name, kind, headcount, children, direct_headcount: children.length ? 0 : headcount, dispatched_headcount: 0, chips: [] });
-    const tree = unit("Company", "LEGAL_ENTITY", 11, [unit("Main", "WORKPLACE", 11, [
-      unit("Accounting", "DEPARTMENT", 7), unit("Planning", "DEPARTMENT", 4),
+    const unit = (id: string, name: string, kind: string, headcount: number, children: object[] = []) =>
+      ({ id, name, kind, headcount, children, direct_headcount: children.length ? 0 : headcount, dispatched_headcount: 0, chips: [] });
+    // Ancestors outside the grant arrive without a name.
+    const tree = unit("company", "", "LEGAL_ENTITY", 11, [unit("main", "", "WORKPLACE", 11, [
+      unit("accounting", "Accounting", "DEPARTMENT", 7), unit("planning", "Planning", "DEPARTMENT", 4),
     ])]);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.route("**/api/v1/**", route => {
@@ -53,6 +54,7 @@ test("department readers can search their current chart without a legal entity o
     const search = page.getByRole("searchbox");
     await expect(search).toBeVisible({ timeout: 15000 });
     await expect(page.getByText("Planning")).toBeVisible();
+    await expect(page.getByText(t("structure.department.outside"))).toHaveCount(2);
     await search.fill("acc");
     await expect(page.getByText("Accounting")).toBeVisible();
     await expect(page.getByText("Planning")).toHaveCount(0);

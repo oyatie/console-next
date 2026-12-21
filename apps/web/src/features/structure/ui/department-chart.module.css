@@ -1,24 +1,11 @@
 /* SPDX-License-Identifier: LicenseRef-Proprietary */
-.panel {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-3);
-  padding: var(--space-4);
-}
-
+/* The name takes the row's free width, so the count sits at its end (the tree row is already a flex row). */
 .name {
+  flex: 1;
+  min-width: 0;
   overflow-wrap: anywhere;
 }
 
 .count {
   white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-  margin-inline-start: auto;
-  color: var(--steel);
-}
-
-@media (max-width: 640px) {
-  .panel :global(.tree__row) {
-    min-height: 44px;
-  }
 }

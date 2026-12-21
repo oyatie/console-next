@@ -42,11 +42,15 @@ export type PayslipPayload = {
   workDays: number | null;
   paidHolidayDays: number | null;
   overtimeHours: number | null;
+  /** Exact overtime in whole minutes; null on payslips issued before it was stated. */
+  overtimeMinutes: number | null;
   leaveUsed: number | null;
   basePayWon: number | null;
   overtimePayWon: number | null;
   mealAllowanceWon: number | null;
   retroAdjustmentWon: number | null;
+  /** Gross less the itemized earnings, when the server sent it. */
+  otherAllowanceWon: number | null;
   taxableWon: number | null;
   grossWon: number;
   deductions: PayslipDeduction[];
@@ -56,9 +60,10 @@ export type PayslipPayload = {
 
 type EarningLine =
   | { kind: "base"; amountWon: number }
-  | { kind: "overtime"; amountWon: number; overtimeHours: number | null }
+  | { kind: "overtime"; amountWon: number; overtimeHours: number | null; overtimeMinutes?: number | null }
   | { kind: "meal"; amountWon: number }
   | { kind: "retro"; amountWon: number }
+  | { kind: "other"; amountWon: number }
   | { kind: "gross_fallback"; amountWon: number };
 
 type WorkSummary = {
@@ -185,12 +190,14 @@ export function parsePayslipPayload(raw: unknown): PayslipPayload | null {
     workDays: asNonNegativeNumber(obj.work_days),
     paidHolidayDays: asNonNegativeNumber(obj.paid_holiday_days),
     overtimeHours: asNonNegativeNumber(obj.overtime_hours),
+    overtimeMinutes: asNonNegativeInt(obj.overtime_minutes),
     leaveUsed: asNonNegativeNumber(obj.leave_used),
     basePayWon: asNonNegativeInt(obj.base_pay_won),
     overtimePayWon: asNonNegativeInt(obj.overtime_pay_won),
     mealAllowanceWon: asNonNegativeInt(obj.meal_allowance_won),
     // Signed: a retro adjustment can take pay back as well as add it.
     retroAdjustmentWon: asInt(obj.retro_adjustment_won),
+    otherAllowanceWon: asNonNegativeInt(obj.other_allowance_won),
     taxableWon: asNonNegativeInt(obj.taxable_won),
     grossWon,
     deductions,
@@ -213,7 +220,12 @@ export function buildEarningLines(payload: PayslipPayload): EarningLine[] {
     payload.overtimePayWon !== null &&
     (payload.overtimePayWon > 0 || (payload.overtimeHours !== null && payload.overtimeHours > 0))
   ) {
-    lines.push({ kind: "overtime", amountWon: payload.overtimePayWon, overtimeHours: payload.overtimeHours });
+    lines.push({
+      kind: "overtime",
+      amountWon: payload.overtimePayWon,
+      overtimeHours: payload.overtimeHours,
+      ...(payload.overtimeMinutes !== null ? { overtimeMinutes: payload.overtimeMinutes } : {}),
+    });
   }
   if (payload.mealAllowanceWon !== null) {
     lines.push({ kind: "meal", amountWon: payload.mealAllowanceWon });
@@ -221,9 +233,12 @@ export function buildEarningLines(payload: PayslipPayload): EarningLine[] {
   if (payload.retroAdjustmentWon) {
     lines.push({ kind: "retro", amountWon: payload.retroAdjustmentWon });
   }
-  // Only what the server itemized: a breakdown that does not add up to gross shows gross alone, never a made-up line.
-  const itemized = lines.reduce((sum, line) => sum + line.amountWon, 0);
-  return lines.length > 0 && itemized === payload.grossWon ? lines : [{ kind: "gross_fallback", amountWon: payload.grossWon }];
+  // The rest of gross is pay the server did not itemize; items above gross, or a sent remainder that disagrees, show gross alone.
+  const other = payload.grossWon - lines.reduce((sum, line) => sum + line.amountWon, 0);
+  if (other < 0 || (payload.otherAllowanceWon !== null && payload.otherAllowanceWon !== other)) {
+    return [{ kind: "gross_fallback", amountWon: payload.grossWon }];
+  }
+  return other > 0 ? [...lines, { kind: "other", amountWon: other }] : lines;
 }
 
 export function buildWorkSummary(

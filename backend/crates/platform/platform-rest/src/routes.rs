@@ -100,6 +100,10 @@ pub const PLATFORM_ROUTE_OPERATIONS: &[PlatformRouteOperation] = &[
         path: crate::cases::TENANT,
     },
     PlatformRouteOperation {
+        method: "DELETE",
+        path: crate::cases::TENANT,
+    },
+    PlatformRouteOperation {
         method: "GET",
         path: crate::cases::WAITING,
     },
@@ -109,6 +113,10 @@ pub const PLATFORM_ROUTE_OPERATIONS: &[PlatformRouteOperation] = &[
     },
     PlatformRouteOperation {
         method: "POST",
+        path: crate::cases::PLATFORM,
+    },
+    PlatformRouteOperation {
+        method: "DELETE",
         path: crate::cases::PLATFORM,
     },
     PlatformRouteOperation {

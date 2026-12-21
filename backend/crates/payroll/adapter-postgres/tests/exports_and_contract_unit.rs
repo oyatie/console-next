@@ -2,7 +2,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use console_payroll_adapter_postgres::contract_source::{
-    ActiveContractTerms, apply_contract_terms_to_canonical_rows, monthly_base_from_contract,
+    ActiveContractTerms, annual_remainder_won, apply_contract_terms_to_canonical_rows,
+    monthly_base_from_contract,
 };
 use console_payroll_adapter_postgres::exports::{compute_other_allowance_won, mask_birth_date};
 use serde_json::{Value, json};
@@ -84,7 +85,7 @@ fn other_allowance_handles_none_breakdown_exact_identity_and_fail_closed_overflo
 }
 
 #[test]
-fn monthly_and_exact_annual_contracts_convert_without_floats() {
+fn monthly_and_annual_contracts_convert_without_floats() {
     assert_eq!(
         monthly_base_from_contract("MONTHLY", 3_500_000),
         Some(3_500_000)
@@ -93,7 +94,36 @@ fn monthly_and_exact_annual_contracts_convert_without_floats() {
         monthly_base_from_contract("ANNUAL", 48_000_000),
         Some(4_000_000)
     );
-    assert_eq!(monthly_base_from_contract("ANNUAL", 40_000_000), None);
+    // 40,000,000 / 12 = 3,333,333.33…: ⌊A / 12⌋ a month, and the 4 won left over once a
+    // contract year, in the period holding its last day, so the year pays exactly A.
+    assert_eq!(
+        monthly_base_from_contract("ANNUAL", 40_000_000),
+        Some(3_333_333)
+    );
+    let start = time::macros::date!(2026 - 03 - 15);
+    let month = |m: u8| {
+        let first =
+            time::Date::from_calendar_date(2027, time::Month::try_from(m).unwrap(), 1).unwrap();
+        let next = time::Date::from_calendar_date(
+            if m == 12 { 2028 } else { 2027 },
+            time::Month::try_from(m % 12 + 1).unwrap(),
+            1,
+        )
+        .unwrap();
+        annual_remainder_won(40_000_000, start, first, next.previous_day().unwrap())
+    };
+    assert_eq!(
+        (1..=12).map(month).collect::<Vec<_>>(),
+        [0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    );
+    let year: i64 = (0..12).map(|_| 3_333_333).sum::<i64>() + 4;
+    assert_eq!(year, 40_000_000);
+    let leap = time::macros::date!(2028 - 02 - 29);
+    let feb = (
+        time::macros::date!(2029 - 02 - 01),
+        time::macros::date!(2029 - 02 - 28),
+    );
+    assert_eq!(annual_remainder_won(40_000_000, leap, feb.0, feb.1), 4);
     assert_eq!(monthly_base_from_contract("HOURLY", 15_000), None);
 }
 

@@ -26,6 +26,18 @@ pub fn today_kst() -> Date {
         .date()
 }
 
+/// Whether `user` holds payroll authority to decide the whole run now: tenant-wide, or over
+/// its pay group and every line of it. The decision write re-checks this in its own
+/// transaction, since a line can move out of a scoped approver's reach after admission.
+pub async fn decides_run_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    org_id: Uuid,
+    run_id: Uuid,
+    user: Uuid,
+) -> Result<bool, LifecycleError> {
+    delegation::decides_in_tx(tx, org_id, run_id, user, None).await
+}
+
 /// The grant a step's role key names, when it names one.
 #[must_use]
 pub fn step_required_grant(role_key: &str) -> Option<&str> {
@@ -295,21 +307,14 @@ async fn decide_in_tx(
             )));
         }
     };
-    sqlx::query(
-        "UPDATE payroll_run_approval_steps \
-         SET decision = $2, decided_by = $3, acted_as_delegate_for = $4, \
-             decided_at = now(), reason_code = $5, comment = $6, sole_holder_exception_id = $7 \
-         WHERE id = $1",
-    )
-    .bind(step_id)
-    .bind(step_decision)
-    .bind(input.actor)
-    .bind(delegate_for)
-    .bind(reason_code)
-    .bind(input.comment)
-    .bind(sole_holder)
-    .execute(tx.as_mut())
-    .await?;
+    let decided = (
+        step_decision,
+        input.actor,
+        delegate_for,
+        reason_code,
+        input.comment,
+    );
+    sole_holder::write_step_decision(tx, step_id, decided, sole_holder).await?;
     Ok(PayrollStepDecisionOutcome {
         step_id,
         decision: step_decision.to_owned(),

@@ -97,6 +97,50 @@ pub async fn decide_as_sole_holder_in_tx(
     super::decide_in_tx(tx, input, Some(exception)).await
 }
 
+/// A step's decision: what was decided, by whom, on behalf of whom, why, and the note.
+pub(super) type StepDecision<'a> = (
+    &'a str,
+    Uuid,
+    Option<Uuid>,
+    Option<&'a str>,
+    Option<&'a str>,
+);
+
+/// Writes a step's decision. The receipt column is named only on the exception path: the
+/// runtime role may update it, but an ordinary decision has no reason to touch it.
+pub(super) async fn write_step_decision(
+    tx: &mut Transaction<'_, Postgres>,
+    step_id: Uuid,
+    (decision, actor, delegate_for, reason_code, comment): StepDecision<'_>,
+    sole_holder: Option<Uuid>,
+) -> Result<(), LifecycleError> {
+    let sql = if sole_holder.is_some() {
+        "UPDATE payroll_run_approval_steps \
+         SET decision = $2, decided_by = $3, acted_as_delegate_for = $4, \
+             decided_at = now(), reason_code = $5, comment = $6, sole_holder_exception_id = $7 \
+         WHERE id = $1"
+    } else {
+        "UPDATE payroll_run_approval_steps \
+         SET decision = $2, decided_by = $3, acted_as_delegate_for = $4, \
+             decided_at = now(), reason_code = $5, comment = $6 \
+         WHERE id = $1"
+    };
+    let query = sqlx::query(sql)
+        .bind(step_id)
+        .bind(decision)
+        .bind(actor)
+        .bind(delegate_for)
+        .bind(reason_code)
+        .bind(comment);
+    match sole_holder {
+        Some(exception_id) => query.bind(exception_id),
+        None => query,
+    }
+    .execute(tx.as_mut())
+    .await?;
+    Ok(())
+}
+
 async fn decided_in_round(
     tx: &mut Transaction<'_, Postgres>,
     org: Uuid,

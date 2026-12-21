@@ -1,4 +1,11 @@
 type: object
 additionalProperties: false
-required: [week_start, current_hours, projected_hours, tone]
-properties: { week_start: { type: string, format: date }, current_hours: { type: number }, projected_hours: { type: number }, tone: { type: string, enum: [OK, WARN, DANGER, UNKNOWN], description: "UNKNOWN: cannot be determined — no statutory working-hours register on file" }, acknowledged_at: { type: string, format: date-time, nullable: true } }
+required: [week_start, current_minutes, projected_minutes, current_hours, projected_hours, tone]
+properties:
+  week_start: { type: string, format: date }
+  current_minutes: { type: integer, format: int64, description: "Clocked time this week in whole minutes, rounded down from seconds. The tone is decided on the exact seconds." }
+  projected_minutes: { type: integer, format: int64, description: "Projected time this week in whole minutes, rounded down from seconds." }
+  current_hours: { type: number, deprecated: true, description: "current_minutes in hours; use current_minutes." }
+  projected_hours: { type: number, deprecated: true, description: "projected_minutes in hours; use projected_minutes." }
+  tone: { type: string, enum: [OK, WARN, DANGER, UNKNOWN], description: "UNKNOWN: cannot be determined — no statutory working-hours register on file" }
+  acknowledged_at: { type: string, format: date-time, nullable: true }

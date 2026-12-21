@@ -8,6 +8,8 @@ mod fixtures;
 mod grants;
 #[path = "support/http.rs"]
 mod http;
+#[path = "approvals_decision/participants.rs"]
+mod participants;
 #[path = "../../test-support/person_fixtures.rs"]
 mod people;
 #[path = "approvals_decision/scoped.rs"]

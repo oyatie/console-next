@@ -39,6 +39,8 @@ pub struct PayrollRunDetail {
     pub exceptions_total: i64,
     pub calculation: Option<lifecycle::RunCalcSummary>,
     pub disbursement: Option<lifecycle::Disbursement>,
+    /// What the bank transfer file pays and leaves unpaid, once the run is approved.
+    pub bank_transfer: Option<crate::exports::BankTransferSummary>,
     pub payslip_delivery: Option<lifecycle::PayslipDeliverySummary>,
     /// The run's status admits recording or withdrawing adjustments.
     pub can_record_retro: bool,
@@ -70,10 +72,17 @@ pub struct PayrollLineSummary {
     pub position: Option<String>,
     pub work_days: Option<f64>,
     pub paid_holiday_days: Option<f64>,
+    /// Rounded to two decimals; kept for older readers. Use the `*_minutes` fields.
     pub regular_hours: Option<f64>,
     pub overtime_hours: Option<f64>,
     pub night_hours: Option<f64>,
     pub holiday_hours: Option<f64>,
+    pub regular_minutes: Option<i64>,
+    pub overtime_minutes: Option<i64>,
+    pub night_minutes: Option<i64>,
+    pub holiday_minutes: Option<i64>,
+    /// Where the line's time came from: `CLOSED_ATTENDANCE`, which wins, or `IMPORT`.
+    pub time_source: String,
     pub leave_used: Option<f64>,
     pub leave_remaining: Option<f64>,
     pub gross_pay_source_present: bool,
@@ -82,6 +91,8 @@ pub struct PayrollLineSummary {
     pub nts_tax_row_status: String,
     pub calculation_status: String,
     pub blockers: Value,
+    /// Source cells that could not be read: noted, never holding the line.
+    pub notices: Value,
     pub calculation_version: Option<i32>,
     pub wage_source_revision: Option<i32>,
     pub wage_source_ref: Option<String>,
@@ -228,6 +239,12 @@ pub async fn get_run_with_filter_in_tx(
 
     let can_record_retro = crate::retro::RETRO_EDITABLE_STATUSES.contains(&run.status.as_str());
     let can_export = crate::exports::EXPORTABLE_STATUSES.contains(&run.status.as_str());
+    let bank_transfer = if can_export && !scoped {
+        let batch = crate::exports::load_bank_transfer_batch_in_tx(tx, run_id).await?;
+        Some(batch.summary()?)
+    } else {
+        None
+    };
     Ok(Some(PayrollRunDetail {
         scope_limited: scoped,
         run,
@@ -246,6 +263,7 @@ pub async fn get_run_with_filter_in_tx(
         exceptions_total,
         calculation,
         disbursement,
+        bank_transfer,
         payslip_delivery,
         can_record_retro: !scoped && can_record_retro,
         can_export: !scoped && can_export,

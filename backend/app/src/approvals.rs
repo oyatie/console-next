@@ -107,22 +107,22 @@ async fn list(
         principal.org_id,
         move |tx| {
             Box::pin(async move {
-                let visible = org_change::visible(tx, &principal)
-                    .await
-                    .map_err(|e| crate::error::AppError::Internal(e.to_string()))?;
+                let visible =
+                    org_change::visible(tx, &principal, org_change::StepDecisionScope::Submitted)
+                        .await
+                        .map_err(|e| crate::error::AppError::Internal(e.to_string()))?;
                 let tenant_read = visible.first().is_some_and(|row| row.tenant_read);
                 let mut org_page = org_change::page(tx, &principal, &q, after, visible)
                     .await
                     .map_err(|e| crate::error::AppError::Internal(e.to_string()))?;
-                if !tenant_read {
-                    for doc in org_page
-                        .items
-                        .iter_mut()
-                        .map(|item| &mut item.document)
-                        .chain(org_page.focused.iter_mut())
-                    {
-                        document::conceal_participants(doc);
-                    }
+                let viewer = *principal.user_id.as_uuid();
+                for doc in org_page
+                    .items
+                    .iter_mut()
+                    .map(|item| &mut item.document)
+                    .chain(org_page.focused.iter_mut())
+                {
+                    document::conceal_participants(doc, viewer, !tenant_read);
                 }
                 let pay_page = payroll_run::page(tx, &principal, &q, after)
                     .await

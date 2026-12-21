@@ -142,6 +142,8 @@ pub async fn difference_by_code_in_tx(
 }
 
 /// What settlements recorded against `run_id` already settled for the person, per premium code.
+/// One recorded on a run still open counts, so it cannot be recorded twice; one whose run went
+/// past submission with a calculation that left it out paid nothing and does not count.
 pub async fn settled_by_code_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
@@ -151,7 +153,17 @@ pub async fn settled_by_code_in_tx(
         "SELECT c.key, SUM(c.value::bigint)::BIGINT \
          FROM payroll_retro_adjustments r CROSS JOIN LATERAL jsonb_each_text(r.settled_codes) c \
          WHERE r.source_run_id = $1 AND r.employee_id = $2 \
-           AND r.adjustment_kind = 'PROVISIONAL_SETTLEMENT' GROUP BY c.key",
+           AND r.adjustment_kind = 'PROVISIONAL_SETTLEMENT' \
+           AND NOT EXISTS ( \
+             SELECT 1 FROM payroll_draft_runs t \
+             WHERE t.org_id = r.org_id AND t.id = r.run_id \
+               AND t.status IN ('SUBMITTED', 'APPROVED', 'DISBURSEMENT_SCHEDULED', 'PAID', 'ISSUED') \
+               AND NOT EXISTS ( \
+                 SELECT 1 FROM payroll_current_line_calculations k \
+                 JOIN payroll_draft_lines l ON (l.org_id, l.run_id, l.id) = (k.org_id, k.run_id, k.line_id) \
+                 WHERE k.org_id = t.org_id AND k.run_id = t.id AND l.employee_id = r.employee_id \
+                   AND k.deductions @> '[{\"code\": \"PROVISIONAL_SETTLEMENT\"}]')) \
+         GROUP BY c.key",
     )
     .bind(run_id)
     .bind(employee_id)
@@ -241,11 +253,13 @@ async fn statements_in_tx(
             unavailable.push(refuse("CALCULATION_INPUTS_NOT_RECORDED"));
             continue;
         };
-        // Income tax is excluded below, so any valid row stands in for it.
+        // Income tax is excluded below, so any valid row stands in for it. Premiums were
+        // rated on the pre-retro pay, which a retro recovery leaves above the folded
+        // gross; gross only bounds the basis here, so it is taken as at least the basis.
         let recalc = console_payroll_domain::build_line_calculation_for_assessment(
             LineCalculationInput {
                 pay_date,
-                gross_won,
+                gross_won: gross_won.max(insurance_basis_won),
                 taxable_won: Some(insurance_basis_won),
                 pension_standard_monthly_income_won: pension,
                 tax_row: VerifiedNtsTaxRow {

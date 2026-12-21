@@ -132,6 +132,9 @@ pub struct EmployeeBulkJob {
 
 const JOB_COLUMNS: &str = "id, act, state, total, done, refused, failed, error, created_at, started_at, \
      finished_at, requested_by, stopped_by";
+/// What an ended job forgets: what it applied (a note about the people) and the grants it acted with. Replay keys on
+/// the request fingerprint, and nothing drives an ended job.
+const FORGET: &str = "params = '{}', principal = '{}'";
 
 fn job_from_row(row: &sqlx::postgres::PgRow) -> Result<EmployeeBulkJob, HrError> {
     let (total, done, refused, failed): (i32, i32, i32, i32) = (
@@ -259,5 +262,22 @@ mod tests {
         );
         assert_eq!(BulkAct::from_code("exit_report"), Some(BulkAct::Exit));
         assert_eq!(BulkAct::from_code("exit"), None);
+    }
+}
+
+#[cfg(test)]
+mod live_door_tests {
+    use super::BulkAct;
+    use console_platform_request_context::record_access::live::BULK_JOB_KEYS;
+
+    /// A live stream decides a job's door from its own copy of the act table; both must name the same acts and
+    /// keys, or a new act's progress silently reaches nobody but its submitter.
+    #[test]
+    fn the_live_doors_name_every_act_with_the_key_its_rest_read_uses() {
+        let rest: Vec<_> = BulkAct::ALL
+            .iter()
+            .map(|act| (act.code(), act.feature()))
+            .collect();
+        assert_eq!(BULK_JOB_KEYS.to_vec(), rest);
     }
 }

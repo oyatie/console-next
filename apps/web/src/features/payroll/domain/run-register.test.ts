@@ -169,6 +169,13 @@ describe("run-register domain helpers", () => {
     expect(deductionRateBasis("INCOME_TAX", line, rates, "2026-11-25")).toEqual({ kind: "simplifiedTax" });
     expect(deductionRateBasis("LOCAL_INCOME_TAX", line, rates, "2026-11-25")).toEqual({ kind: "localIncomeTax", rate: "10" });
 
+    // Exact from the integer ratio, rounded half up at 3 places: 345/1,000,000 is 0.0345%, which a float path shows as 0.034.
+    const exact = (rate_num: number, bearer: "EMPLOYEE_WHOLE" | "HALF_EACH"): PayrollRates => ({
+      ...rates, items: [{ ...rates.items[4]!, rate_num, rate_den: 1_000_000, bearer }],
+    });
+    expect(deductionRateBasis("EMPLOYMENT_INSURANCE", line, exact(345, "EMPLOYEE_WHOLE"), "2026-11-25")).toEqual({ kind: "taxable", rate: "0.035" });
+    expect(deductionRateBasis("EMPLOYMENT_INSURANCE", line, exact(690, "HALF_EACH"), "2026-11-25")).toEqual({ kind: "taxable", rate: "0.035" });
+
     expect(deductionRateBasis("NATIONAL_PENSION", line, undefined, "2026-11-25")).toBeNull();
     expect(deductionRateBasis("INCOME_TAX", makeLine({ tax_table_version: undefined }), undefined, "2026-11-25")).toBeNull();
   });
@@ -211,6 +218,11 @@ describe("run-register domain helpers", () => {
     expect(matrix[0]).toEqual([
       "Employee One",
       "Plant 1 / Team 1",
+      3_100_000,
+      267_000,
+      200_000,
+      "",
+      "",
       3_567_000,
       151_515,
       119_360,
@@ -218,11 +230,44 @@ describe("run-register domain helpers", () => {
       30_303,
       98_740,
       9_870,
+      "",
       425_245,
       3_141_755,
       22,
       0,
     ]);
     expect(matrix[1]![1]).toBe("Saeon Precision");
+  });
+
+  test("a provisional settlement refund, retro pay and unitemized pay keep the register's columns adding up to its totals", () => {
+    // A 2,950 refund is stored as a signed deduction; retro and an unitemized allowance raise gross.
+    const settled = makeLine({
+      retro_adjustment_won: 500_000,
+      gross_won: 4_167_000,
+      deductions: [
+        ...makeLine().deductions!,
+        { code: "PROVISIONAL_SETTLEMENT", label_ko: "PROVISIONAL_SETTLEMENT", amount_won: -2_950, source_url: "" },
+      ],
+      total_deductions_won: 422_295,
+      net_won: 3_744_705,
+    });
+    const sum = (cells: readonly (string | number)[]) => cells.reduce<number>((total, cell) => total + (typeof cell === "number" ? cell : 0), 0);
+    const [row] = buildRunCsvMatrix([settled]);
+    // Earnings: base, overtime, meal, retro, other, then gross.
+    expect(row!.slice(2, 7)).toEqual([3_100_000, 267_000, 200_000, 500_000, 100_000]);
+    expect(sum(row!.slice(2, 7))).toBe(row![7]);
+    // Deductions: six statutory codes and the settlement, then their total.
+    expect(row![14]).toBe(-2_950);
+    expect(sum(row!.slice(8, 15))).toBe(row![15]);
+
+    const subtotals = computePageSubtotals([settled, makeLine()]);
+    expect(subtotals.deductions.PROVISIONAL_SETTLEMENT).toBe(-2_950);
+    expect(sum(Object.values(subtotals.deductions).map(won => won ?? 0))).toBe(subtotals.totalDeductionsWon);
+    expect(subtotals.retroAdjustmentWon).toBe(500_000);
+    expect(subtotals.otherPayWon).toBe(100_000);
+    expect(
+      (subtotals.basePayWon ?? 0) + (subtotals.overtimePayWon ?? 0) + (subtotals.mealAllowanceWon ?? 0)
+        + (subtotals.retroAdjustmentWon ?? 0) + (subtotals.otherPayWon ?? 0),
+    ).toBe(subtotals.grossWon);
   });
 });

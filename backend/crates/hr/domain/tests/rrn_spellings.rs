@@ -137,3 +137,36 @@ fn ids_written_with_any_separator_between_their_parts_are_restricted() {
         assert!(!is_rrn_value(cell), "{cell:?} must stay intact");
     }
 }
+
+/// Excel keeps a number cell without its leading zeros, so a 2000-01..2000-09 birth loses three
+/// and leaves 10 digits. A free-text fact never stages one. The same shape is also an employee
+/// number (2024000123) or a mobile number Excel stripped (010-1345-6789), so outside free text it
+/// is not read as a registration number, and a phone column keeps its numbers.
+#[test]
+fn ten_digit_stripped_rrns_are_never_staged_as_free_text() {
+    use console_hr_domain::import::facts::read_staged;
+    use console_hr_domain::import::roster_cells::import_phone;
+    // 000115-4123456, and 000101-3456789 (also a stripped 010-1345-6789).
+    for cell in [
+        "1154123456",
+        "1154123456.0",
+        " 1013456789 ",
+        "１１５４１２３４５６",
+    ] {
+        for target in [
+            "register_note",
+            "address",
+            "personal_email",
+            "emergency_contacts",
+        ] {
+            assert_eq!(read_staged(target, cell), None, "{target} {cell:?}");
+        }
+    }
+    // A note that is a number of another shape is kept, and so is a contact's stripped mobile.
+    assert!(read_staged("register_note", "1012345678").is_some());
+    let contact = read_staged("emergency_contacts", "Avery/1013456789").unwrap();
+    assert!(contact.contains("+821013456789"), "{contact}");
+    assert!(!is_rrn_value("1013456789"));
+    assert!(!is_rrn_value("2024000123"));
+    assert_eq!(import_phone("1013456789").as_deref(), Some("+821013456789"));
+}

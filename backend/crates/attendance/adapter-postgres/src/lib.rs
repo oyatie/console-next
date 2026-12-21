@@ -519,14 +519,10 @@ fn week52_hours(
     events: &[StrictDurationEvent],
     week_start: OffsetDateTime,
     week_end: OffsetDateTime,
-) -> Result<BTreeMap<Uuid, f64>, AttendanceStoreError> {
+) -> Result<BTreeMap<Uuid, i64>, AttendanceStoreError> {
     let window = StrictDurationWindow::new(week_start, week_end)
         .map_err(|_| AttendanceStoreError::Conflict)?;
-    Ok(strict_pair_seconds(events, window)
-        .map_err(|_| AttendanceStoreError::Conflict)?
-        .into_iter()
-        .map(|(employee, seconds)| (employee, seconds as f64 / 3600.0))
-        .collect())
+    strict_pair_seconds(events, window).map_err(|_| AttendanceStoreError::Conflict)
 }
 
 fn strict_duration_event_kind(kind: &str) -> StrictDurationEventKind {
@@ -1192,7 +1188,7 @@ mod tests {
             OffsetDateTime::UNIX_EPOCH + Duration::days(7),
         )
         .unwrap();
-        assert_eq!(hours.get(&employee), Some(&9.0));
+        assert_eq!(hours.get(&employee), Some(&(9 * 3600)));
     }
     #[test]
     fn week52_fails_closed_for_repeated_or_missing_clock_pairs() {
@@ -1243,7 +1239,7 @@ mod tests {
             end,
         )
         .unwrap();
-        assert_eq!(hours.get(&employee), Some(&6.0));
+        assert_eq!(hours.get(&employee), Some(&(6 * 3600)));
     }
     #[test]
     fn week52_pairs_persisted_events_by_timestamp_not_input_order() {
@@ -1259,7 +1255,7 @@ mod tests {
             end,
         )
         .unwrap();
-        assert_eq!(hours.get(&employee), Some(&9.0));
+        assert_eq!(hours.get(&employee), Some(&(9 * 3600)));
     }
     #[test]
     fn week52_includes_authorized_active_employee_with_zero_hours_and_stable_ack() {
@@ -1277,7 +1273,7 @@ mod tests {
         assert_eq!(inputs[0].employee_id, employee);
         assert_eq!(inputs[0].name, "Kim");
         assert_eq!(inputs[0].team.as_deref(), Some("Operations"));
-        assert_eq!(inputs[0].current_hours, 0.0);
+        assert_eq!(inputs[0].current_minutes, 0);
         assert_eq!(inputs[0].acknowledged_at, Some(acknowledged_at));
 
         let replay = week52_inputs_for_active(

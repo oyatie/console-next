@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { configure } from "@console/api";
-import { fmtDate } from "@console/i18n/format";
+import { fmtDate, fmtKrw } from "@console/i18n/format";
 import { loadCatalog, t } from "@console/i18n";
 import { approvalPages, approvalDocumentQuery, bulkDecideApprovals, decideApproval } from "./api";
 
@@ -92,6 +92,7 @@ test.each(["ko", "en"] as const)("payroll source and payroll facts localize in %
     facts: [
       { key: "pay_period", label: "pay_period", value: "2026-12-01 ~ 2026-12-31" },
       { key: "pay_date", label: "pay_date", value: "2026-12-25" },
+      { key: "gross_total", label: "gross_total", value: "9007199254740993" },
       { key: "net_total", label: "net_total", value: "1234567" },
       { key: "provisional_lines", label: "Provisional lines", value: "1200" },
       { key: "payroll_status", label: "Payroll status", value: "SUBMITTED" },
@@ -117,7 +118,9 @@ test.each(["ko", "en"] as const)("payroll source and payroll facts localize in %
   expect(result.items[0]?.facts).toEqual([
     { key: "pay_period", label: t("approvals.payrollFact.pay_period"), value: "2026-12-01 ~ 2026-12-31" },
     { key: "pay_date", label: t("approvals.payrollFact.pay_date"), value: fmtDate("2026-12-25") },
-    { key: "net_total", label: t("approvals.payrollFact.net_total"), value: "1,234,567" },
+    // Money is the stored whole-won string, shown exactly (past 2^53 too) and in won; counts stay bare numbers.
+    { key: "gross_total", label: t("approvals.payrollFact.gross_total"), value: fmtKrw("9007199254740993") },
+    { key: "net_total", label: t("approvals.payrollFact.net_total"), value: fmtKrw("1234567") },
     { key: "provisional_lines", label: t("approvals.payrollFact.provisional_lines"), value: "1,200" },
     { key: "payroll_status", label: t("approvals.payrollFact.payroll_status"), value: t("payroll.run.SUBMITTED") },
   ]);

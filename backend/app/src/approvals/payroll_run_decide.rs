@@ -28,39 +28,23 @@ async fn verify_pay_group_authority_in_tx(
     actor: Uuid,
     delegator: Option<Uuid>,
 ) -> Result<(), PayrollDecideTxError> {
-    use console_payroll_adapter_postgres::pay_groups::{RlsPayGroupFacts, run_pay_group_in_tx};
-    use console_platform_authz::Feature;
+    // Read in the transaction that writes, so a revoked grant, or a line moved out of a
+    // scoped approver's workplaces since admission, refuses the decision: authority over
+    // the pay group alone would approve the out-of-scope line with the rest.
     let authority_user = delegator.unwrap_or(actor);
-    let facts = console_platform_authz::cedar_pbac::visible::load_facts(tx, org, authority_user)
-        .await
-        .map_err(PayrollDecideTxError::Kernel)?;
-    let Some(Some(group_id)) = run_pay_group_in_tx(tx, run_id)
-        .await
-        .map_err(|e| PayrollDecideTxError::Kernel(KernelError::from(e)))?
-    else {
-        // A run outside any pay group needs tenant authority, read in the
-        // transaction that writes so a revoked grant is seen.
-        let tenant = console_platform_authz::access::NodeRef {
-            kind: console_platform_authz::access::NodeKind::Tenant,
-            id: *org.as_uuid(),
-        };
-        return if facts
-            .authorize("payroll_run_manage", tenant)
-            .unwrap_or(false)
-        {
-            Ok(())
-        } else {
-            Err(PayrollDecideTxError::Kernel(super::document::missing()))
-        };
-    };
-    let visible = facts
-        .visible_pay_groups(tx, Feature::PayrollRunManage, &RlsPayGroupFacts)
-        .await
-        .map_err(PayrollDecideTxError::Kernel)?;
-    if !visible.contains(&group_id) {
-        return Err(PayrollDecideTxError::Kernel(super::document::missing()));
+    let decides = console_payroll_adapter_postgres::approval_steps::decides_run_in_tx(
+        tx,
+        *org.as_uuid(),
+        run_id,
+        authority_user,
+    )
+    .await
+    .map_err(|e| PayrollDecideTxError::Kernel(e.into_kernel_error()))?;
+    if decides {
+        Ok(())
+    } else {
+        Err(PayrollDecideTxError::Kernel(super::document::missing()))
     }
-    Ok(())
 }
 
 #[cfg(feature = "payroll")]

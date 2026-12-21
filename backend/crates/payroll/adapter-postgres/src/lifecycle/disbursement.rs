@@ -15,6 +15,7 @@ fn disbursement_from_row(row: &sqlx::postgres::PgRow) -> Result<Disbursement, Li
         reason: row.try_get("reason")?,
         created_at: row.try_get("created_at")?,
         updated_at: row.try_get("updated_at")?,
+        outstanding_won: row.try_get("outstanding_won")?,
     })
 }
 
@@ -24,7 +25,7 @@ pub async fn get_disbursement_in_tx(
 ) -> Result<Option<Disbursement>, LifecycleError> {
     let row = sqlx::query(
         "SELECT id, run_id, scheduled_at, status, attested_by, attested_at, reason, \
-                created_at, updated_at \
+                created_at, updated_at, outstanding_won \
          FROM payroll_disbursements WHERE run_id = $1",
     )
     .bind(run_id)
@@ -51,7 +52,7 @@ pub async fn schedule_disbursement_in_tx(
          SELECT r.org_id, r.id, $2 FROM payroll_draft_runs r WHERE r.id = $1 \
          ON CONFLICT (run_id) DO NOTHING \
          RETURNING id, run_id, scheduled_at, status, attested_by, attested_at, reason, \
-                   created_at, updated_at",
+                   created_at, updated_at, outstanding_won",
     )
     .bind(run_id)
     .bind(scheduled_at)
@@ -72,29 +73,47 @@ pub async fn schedule_disbursement_in_tx(
     disbursement_from_row(&row)
 }
 
-/// Refuses to attest PAID while the bank transfer file and the exclusions it
-/// lists, each with its reason and net, do not add up to the approved net.
-async fn transfers_account_for_approved_net_in_tx(
+/// What a bank submission records, and the PAID check against it. The file that reaches
+/// the bank is the one last downloaded for it, so a submission records that file; a run
+/// whose file was never downloaded records the file as it stands. PAID attests that file,
+/// line by line and won by won, and records the approved net it leaves unpaid (lines left
+/// out for a missing bank account, an open exception and the like) as outstanding.
+async fn transfer_file_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
-) -> Result<(), LifecycleError> {
-    let approved_net: i64 = sqlx::query_scalar(
-        "SELECT COALESCE(SUM(net_won), 0)::BIGINT FROM payroll_current_line_calculations \
-         WHERE run_id = $1",
+    new_status: &str,
+) -> Result<(Option<serde_json::Value>, Option<i64>), LifecycleError> {
+    if !matches!(new_status, "SUBMITTED_TO_BANK" | "PAID") {
+        return Ok((None, None));
+    }
+    let batch = crate::exports::load_bank_transfer_batch_in_tx(tx, run_id).await?;
+    let record = batch.transfer_record();
+    if new_status == "SUBMITTED_TO_BANK" {
+        let downloaded: Option<serde_json::Value> =
+            sqlx::query_scalar("SELECT bank_transfer_file FROM payroll_draft_runs WHERE id = $1")
+                .bind(run_id)
+                .fetch_one(tx.as_mut())
+                .await?;
+        return Ok((Some(downloaded.unwrap_or(record)), None));
+    }
+    let submitted: Option<serde_json::Value> = sqlx::query_scalar(
+        "SELECT submitted_transfer FROM payroll_disbursements WHERE run_id = $1",
     )
     .bind(run_id)
     .fetch_one(tx.as_mut())
     .await?;
-    let batch = crate::exports::load_bank_transfer_batch_in_tx(tx, run_id).await?;
-    let unaccounted = batch.unaccounted_won(approved_net);
-    if unaccounted != 0 {
-        return Err(LifecycleError::InvalidState(format!(
-            "the bank transfer file pays {} won and lists exclusions, which leave {unaccounted} won \
-             of the approved net {approved_net} won unaccounted; it cannot be attested paid",
-            batch.total_transfer_won
-        )));
+    if submitted.is_some_and(|file| file != record) {
+        return Err(LifecycleError::Refused(
+            console_kernel_core::KernelError::conflict(
+                "the bank transfer file submitted to the bank does not match this run's \
+                 approved net pay; it cannot be attested paid",
+            )
+            .with_code("bank_transfer_file_changed"),
+        ));
     }
-    Ok(())
+    let outstanding = i64::try_from(batch.outstanding_won())
+        .map_err(|_| LifecycleError::InvalidState("outstanding net pay overflow".to_owned()))?;
+    Ok((None, Some(outstanding)))
 }
 
 pub async fn attest_disbursement_in_tx(
@@ -109,7 +128,7 @@ pub async fn attest_disbursement_in_tx(
     };
     let row = sqlx::query(
         "SELECT id, run_id, scheduled_at, status, attested_by, attested_at, reason, \
-                created_at, updated_at \
+                created_at, updated_at, outstanding_won \
          FROM payroll_disbursements WHERE run_id = $1 FOR UPDATE",
     )
     .bind(run_id)
@@ -142,29 +161,31 @@ pub async fn attest_disbursement_in_tx(
             current.status
         )));
     }
-    if new_status == "PAID" {
-        if run.status != "DISBURSEMENT_SCHEDULED" {
-            return Err(invalid_state("mark paid", &run.status));
-        }
-        transfers_account_for_approved_net_in_tx(tx, run_id).await?;
+    if new_status == "PAID" && run.status != "DISBURSEMENT_SCHEDULED" {
+        return Err(invalid_state("mark paid", &run.status));
     }
     if new_status == "FAILED" && reason.is_none_or(|r| r.trim().is_empty()) {
         return Err(LifecycleError::Validation(
             "a reason is required to attest a failed disbursement".to_owned(),
         ));
     }
+    let (submitted_transfer, outstanding_won) = transfer_file_in_tx(tx, run_id, new_status).await?;
     let row = sqlx::query(
         "UPDATE payroll_disbursements \
          SET status = $2, attested_by = $3, attested_at = now(), \
-             reason = CASE WHEN $2 = 'FAILED' THEN $4 ELSE NULL END, updated_at = now() \
+             reason = CASE WHEN $2 = 'FAILED' THEN $4 ELSE NULL END, updated_at = now(), \
+             submitted_transfer = COALESCE($5, submitted_transfer), \
+             outstanding_won = COALESCE($6, outstanding_won) \
          WHERE run_id = $1 \
          RETURNING id, run_id, scheduled_at, status, attested_by, attested_at, reason, \
-                   created_at, updated_at",
+                   created_at, updated_at, outstanding_won",
     )
     .bind(run_id)
     .bind(new_status)
     .bind(actor)
     .bind(reason)
+    .bind(submitted_transfer)
+    .bind(outstanding_won)
     .fetch_one(tx.as_mut())
     .await?;
     if new_status == "PAID" {

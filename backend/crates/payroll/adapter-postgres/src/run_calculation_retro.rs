@@ -45,6 +45,18 @@ pub(super) fn compute_line_with_retro(
     )
     .map_err(|err| format!("CALCULATION_REJECTED: {}", err.message))?;
     let folded_taxable_won = folded.taxable_won.unwrap_or(folded.gross_won);
+    // Pay for several months is not one month's wage: looking the simplified table up on
+    // this month's wage plus all of it over-withholds. Without the per-period computation
+    // for such pay, only a tax row certified for the folded taxable pay is used. A retro
+    // larger than a whole month's base cannot be one month's difference, whatever its row says.
+    let one_month_base = amounts.base_pay_won.unwrap_or(pre_retro_taxable_won);
+    if retro.delta_taxable_won != 0
+        && (adjustments.taxable_source_months > 1
+            || retro.delta_taxable_won.unsigned_abs() > one_month_base.unsigned_abs())
+        && amounts.certified_taxable_won != Some(folded_taxable_won)
+    {
+        return Err("NTS_WITHHOLDING_RETRO_SPANS_MONTHS".to_owned());
+    }
     let (resolved_tax_row, resolved_annex_url) = resolve_withholding_for_retro(
         pay_date,
         pre_retro_taxable_won,
@@ -62,17 +74,21 @@ pub(super) fn compute_line_with_retro(
             format!("NTS_WITHHOLDING_LOOKUP_FAILED: {msg}")
         }
     })?;
+    // Premiums are rated on this month's remuneration, before retro pay: the insurers
+    // settle retro pay in the annual remuneration total, so rating it here as well would
+    // collect it twice. The deductions are worked out on the pre-retro pay and then taken
+    // from the folded gross, which carries the retro pay.
     let effective_taxable = if use_taxable_basis {
-        folded.taxable_won
+        amounts.taxable_won
     } else {
         None
     };
-    let insurance_basis_won = effective_taxable.unwrap_or(folded.gross_won);
+    let insurance_basis_won = effective_taxable.unwrap_or(amounts.gross_won);
     let pension_standard_monthly_income_won = amounts.pension_standard_monthly_income_won;
-    let calc = build_line_calculation_for_assessment(
+    let rated = build_line_calculation_for_assessment(
         LineCalculationInput {
             pay_date,
-            gross_won: folded.gross_won,
+            gross_won: amounts.gross_won,
             taxable_won: effective_taxable,
             pension_standard_monthly_income_won,
             tax_row: resolved_tax_row,
@@ -80,6 +96,16 @@ pub(super) fn compute_line_with_retro(
         period_end,
     )
     .map_err(|err| format!("CALCULATION_REJECTED: {}", err.message))?;
+    let net_won = folded
+        .gross_won
+        .checked_sub(rated.total_employee_deductions_won)
+        .filter(|net| *net >= 0)
+        .ok_or_else(|| "CALCULATION_REJECTED: deductions exceed gross wage".to_owned())?;
+    let calc = LineCalculation {
+        gross_won: folded.gross_won,
+        net_won,
+        ..rated
+    };
 
     // Apply provisional-rate difference settlement strictly post-insurance.
     let settlement_won = adjustments.provisional_settlement_won;
@@ -155,6 +181,7 @@ mod tests {
         let none = EmployeeRunAdjustments {
             retro: RetroTotals::default(),
             provisional_settlement_won: 0,
+            taxable_source_months: 0,
         };
         let line = |on: bool| {
             compute_line_with_retro(
@@ -207,6 +234,7 @@ mod tests {
                 total_gross_delta_won: 500_000,
             },
             provisional_settlement_won: 0,
+            taxable_source_months: 1,
         };
 
         let stale = compute_line_with_retro(
@@ -267,6 +295,44 @@ mod tests {
         assert_eq!(certified.resolved_annex_url, None);
     }
 
+    /// Retro pay in either direction leaves this month's premiums alone: a 300,000 recovery
+    /// lowers gross and net, never the 3,000,000 the premiums are rated on.
+    #[test]
+    fn retro_pay_either_way_keeps_premiums_on_this_months_pay() {
+        let pay_date = date!(2026 - 06 - 25);
+        let period_end = date!(2026 - 06 - 30);
+        let line = |won: i64| {
+            let adjustments = EmployeeRunAdjustments {
+                retro: RetroTotals {
+                    delta_base_won: won,
+                    delta_overtime_won: 0,
+                    delta_taxable_won: won,
+                    delta_nontaxable_won: 0,
+                    total_gross_delta_won: won,
+                },
+                provisional_settlement_won: 0,
+                taxable_source_months: usize::from(won != 0),
+            };
+            let certified = Some(3_000_000 + won);
+            compute_line_with_retro(
+                pay_date,
+                period_end,
+                base_amounts(None, certified),
+                &adjustments,
+                true,
+            )
+            .unwrap()
+        };
+        let (flat, raised, recovered) = (line(0), line(500_000), line(-300_000));
+        for computed in [&raised, &recovered] {
+            assert_eq!(computed.insurance_basis_won, 3_000_000);
+            assert_eq!(computed.calc.lines, flat.calc.lines);
+        }
+        assert_eq!(raised.calc.gross_won, 3_700_000);
+        assert_eq!(recovered.calc.gross_won, 2_900_000);
+        assert_eq!(recovered.net_won, 2_900_000 - flat.total_deductions_won);
+    }
+
     #[test]
     fn a_refund_larger_than_the_line_deductions_blocks_the_line() {
         let pay_date = date!(2026 - 06 - 25);
@@ -282,6 +348,7 @@ mod tests {
         let refund = |won| EmployeeRunAdjustments {
             retro: RetroTotals::default(),
             provisional_settlement_won: won,
+            taxable_source_months: 0,
         };
         let all = baseline.total_deductions_won;
         let exact = compute_line_with_retro(
@@ -326,6 +393,7 @@ mod tests {
             &EmployeeRunAdjustments {
                 retro: RetroTotals::default(),
                 provisional_settlement_won: -2_950,
+                taxable_source_months: 0,
             },
             true,
         )

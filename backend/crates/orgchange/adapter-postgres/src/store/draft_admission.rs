@@ -26,7 +26,7 @@ pub(super) fn allows(
         org,
         actor,
         feature,
-        target_node(org, target.kind, &target.target_ref)?,
+        target_node(access, org, target.kind, &target.target_ref)?,
     )
 }
 
@@ -38,7 +38,7 @@ pub(super) fn reads_request(
     target: &OrgChangeTarget,
     proposal: &[OrgProposalOp],
 ) -> Result<bool, PgOrgChangeError> {
-    let Ok(nodes) = request_nodes(org, target.kind, &target.target_ref, proposal) else {
+    let Ok(nodes) = request_nodes(access, org, target.kind, &target.target_ref, proposal) else {
         return Ok(false);
     };
     for node in nodes {
@@ -60,13 +60,15 @@ pub(super) type RequestNodes = std::collections::BTreeSet<NodeRef>;
 
 /// A request always has a target, including when the proposal is empty. Both
 /// endpoints of a move and the parent of a new unit are separate resources.
+/// `tree` is any snapshot of the tenant: it tells a workplace from a unit.
 pub(super) fn request_nodes(
+    tree: &DecisionFacts,
     org: OrgId,
     kind: TargetKind,
     target_ref: &str,
     proposal: &[OrgProposalOp],
 ) -> Result<RequestNodes, PgOrgChangeError> {
-    let mut nodes = RequestNodes::from([target_node(org, kind, target_ref)?]);
+    let mut nodes = RequestNodes::from([target_node(tree, org, kind, target_ref)?]);
     for op in proposal {
         nodes.extend(proposal_resources(org, op)?.into_iter().flatten());
     }
@@ -74,8 +76,13 @@ pub(super) fn request_nodes(
 }
 
 impl RequestRow {
-    pub(super) fn nodes(&self, org: OrgId) -> Result<RequestNodes, PgOrgChangeError> {
+    pub(super) fn nodes(
+        &self,
+        tree: &DecisionFacts,
+        org: OrgId,
+    ) -> Result<RequestNodes, PgOrgChangeError> {
         request_nodes(
+            tree,
             org,
             self.target.kind,
             &self.target.target_ref,
@@ -85,6 +92,7 @@ impl RequestRow {
 }
 
 fn target_node(
+    tree: &DecisionFacts,
     org: OrgId,
     kind: TargetKind,
     target_ref: &str,
@@ -92,11 +100,18 @@ fn target_node(
     Ok(match kind {
         TargetKind::OrgUnit | TargetKind::Site | TargetKind::Entity => {
             let id = Uuid::parse_str(target_ref).map_err(|_| concealed())?;
+            let workplace = NodeRef {
+                kind: NodeKind::Workplace,
+                id,
+            };
             NodeRef {
                 kind: if kind == TargetKind::Entity {
                     NodeKind::LegalEntity
                 } else if kind == TargetKind::OrgUnit && id == *org.as_uuid() {
                     NodeKind::Tenant
+                } else if kind == TargetKind::Site && tree.knows(workplace) {
+                    // A SITE target may name the workplace itself rather than its unit.
+                    NodeKind::Workplace
                 } else {
                     NodeKind::Department
                 },

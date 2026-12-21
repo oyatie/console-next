@@ -14,8 +14,8 @@ pub enum ChangeReader {
 /// built-in role on the session opens none of them.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LiveDoors {
-    /// The directory's manage key over the whole tenant: a bulk job's progress (`bulk_job`).
-    pub bulk_jobs: bool,
+    /// The bulk-job acts whose key the account holds over the whole tenant: those jobs' progress (`bulk_job`).
+    pub bulk_job_acts: Vec<&'static str>,
 }
 
 impl From<Principal> for ChangeReader {
@@ -46,7 +46,10 @@ impl ChangeReader {
         match self {
             Self::Tenant(p, live) => {
                 if row.resource_type == "bulk_job" {
-                    return live.bulk_jobs;
+                    return row
+                        .bulk_job_act
+                        .as_deref()
+                        .is_some_and(|act| live.bulk_job_acts.contains(&act));
                 }
                 matches!(
                     row.resource_type.as_str(),
@@ -77,16 +80,27 @@ mod tests {
             [console_platform_authz::Role::SuperAdmin].into(),
             BranchScope::All,
         );
-        let row = ChangeRow {
+        let job = |act: &str| ChangeRow {
             seq: 1,
             resource_type: "bulk_job".into(),
             resource_id: Some(uuid::Uuid::new_v4().to_string()),
             branch_id: None,
             ver: None,
+            bulk_job_act: Some(act.into()),
         };
+        let row = job("setup_delete");
         assert!(!ChangeReader::from(role_only.clone()).may_read(&row));
-        let live = LiveDoors { bulk_jobs: true };
-        assert!(ChangeReader::Tenant(Box::new(role_only), live).may_read(&row));
+        let live = LiveDoors {
+            bulk_job_acts: vec!["setup_delete"],
+        };
+        let reader = ChangeReader::Tenant(Box::new(role_only), live);
+        assert!(reader.may_read(&row));
+        // Each job reaches the holders of its own act's key: a directory manager never hears of an exit job.
+        assert!(!reader.may_read(&job("exit_report")));
+        assert!(!reader.may_read(&ChangeRow {
+            bulk_job_act: None,
+            ..row
+        }));
     }
     #[test]
     fn tenant_without_roles_receives_recovery_hints_only() {
@@ -107,6 +121,7 @@ mod tests {
                 resource_id: None,
                 branch_id: None,
                 ver: None,
+                bulk_job_act: None,
             };
             assert_eq!(reader.may_read(&row), allowed, "{kind}");
         }
@@ -140,6 +155,7 @@ mod tests {
                 resource_id: id,
                 branch_id: None,
                 ver: None,
+                bulk_job_act: None,
             };
             assert_eq!(reader.may_read(&row), allowed);
         }
@@ -161,6 +177,7 @@ mod tests {
                 resource_id: None,
                 branch_id: None,
                 ver: None,
+                bulk_job_act: None,
             };
             assert_eq!(reader.may_read(&row), allowed);
         }
@@ -185,6 +202,7 @@ mod tests {
                     resource_id: None,
                     branch_id: None,
                     ver: None,
+                    bulk_job_act: None,
                 };
                 assert_eq!(reader.may_read(&row), kind == "tenant_erase" && expected);
             }

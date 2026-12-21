@@ -15,7 +15,7 @@ import { RunRetroSheet } from "./run-retro-sheet";
 const reads = vi.hoisted(() => new Map<string, unknown>());
 vi.mock("@tanstack/react-query", async (original) => ({
   ...(await original<typeof import("@tanstack/react-query")>()),
-  useQuery: (await import("../../../lib/read-harness")).answerReads(reads),
+  useQuery: (await import("../../../lib/read-test-helpers")).answerReads(reads),
 }));
 vi.mock("@tanstack/react-router", () => ({ useRouter: () => undefined }));
 vi.mock("../../../ui/sheet/sheet", () => ({

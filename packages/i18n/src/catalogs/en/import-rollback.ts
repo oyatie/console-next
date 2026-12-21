@@ -4,7 +4,7 @@ export const enImportRollback = {
   "importRollback.branchUnset": "Unassigned",
   "importRollback.runs.title": "Recent imports",
   "importRollback.runs.scoped": "Registrations in your scope",
-  "importRollback.runs.visible": "{count} new employees visible to you at import and today",
+  "importRollback.runs.visible": "{count, plural, one {# new employee} other {# new employees}} visible to you at import and today",
   "importRollback.runs.col.file": "File",
   "importRollback.runs.col.status": "Status",
   "importRollback.runs.col.applied": "Applied",

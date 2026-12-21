@@ -143,3 +143,162 @@ async fn a_scoped_delegators_delegation_counts_only_inside_the_delegators_scope(
         "the authority used is the scoped delegator's"
     );
 }
+
+/// The inbox checks whole-run coverage only for the runs it lists, and still for every one
+/// of them: a scoped holder's decided run stays in their completed box, and a completed run
+/// of another entity never appears there or opens.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_scoped_holders_completed_box_keeps_its_own_runs_only(pool: PgPool) {
+    let (org, maker, holder) = fixtures::setup(&pool).await;
+    pay_view::grant_manage(&pool, OrgId::from_uuid(org), maker, None).await;
+    let (inside, outside) = runs_in_two_entities(&pool, org, *maker.as_uuid()).await;
+    let entity = fixtures::run_entity(&pool, inside).await;
+    pay_view::grant_manage(&pool, OrgId::from_uuid(org), holder, Some(entity)).await;
+    let ctx = fixtures::ctx(&pool, org, holder, &["EXECUTIVE"], None).await;
+    let (status, decided) = fixtures::approve_in_inbox(&ctx, inside).await;
+    assert_eq!(status, StatusCode::OK, "{decided}");
+    sqlx::query("UPDATE payroll_draft_runs SET status = 'APPROVED' WHERE id = $1")
+        .bind(outside)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (status, body) = ctx
+        .call(
+            "GET",
+            "/api/v1/approvals?box=completed&source=payroll",
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let ids: Vec<&str> = body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, vec![format!("payroll_run:{inside}")], "{body}");
+    expect_outside_unseen(&ctx, outside).await;
+}
+
+/// A legal entity with one workplace.
+async fn site(pool: &PgPool, org: Uuid, entity: Option<Uuid>) -> (Uuid, Uuid) {
+    sqlx::query_as(
+        "WITH e AS (INSERT INTO legal_entities (org_id, id, needs_confirmation, created_change_mode) \
+         SELECT $1, gen_random_uuid(), true, 'MIGRATION' WHERE $2::uuid IS NULL RETURNING id), \
+         le AS (SELECT id FROM e UNION ALL SELECT $2 WHERE $2 IS NOT NULL) \
+         INSERT INTO workplaces (org_id, id, legal_entity_id, needs_confirmation, created_change_mode) \
+         SELECT $1, gen_random_uuid(), id, true, 'MIGRATION' FROM le RETURNING legal_entity_id, id",
+    )
+    .bind(org)
+    .bind(entity)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+/// The decision write re-reads whole-run reach in its own transaction. The person is moved to
+/// another entity's workplace inside that transaction, after the request was admitted, by a
+/// trigger on the step write: the decision is refused exactly as for a document that does not
+/// exist, and the step stays open.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_line_moved_out_of_reach_after_admission_refuses_the_decision_write(pool: PgPool) {
+    let (org, maker, holder) = fixtures::setup(&pool).await;
+    pay_view::grant_manage(&pool, OrgId::from_uuid(org), maker, None).await;
+    let run = fixtures::payroll_run(&pool, org, *maker.as_uuid(), "SUBMITTED", "Moved").await;
+    fixtures::payroll_step(&pool, org, run, None).await;
+    let entity = fixtures::run_entity(&pool, run).await;
+    pay_view::grant_manage(&pool, OrgId::from_uuid(org), holder, Some(entity)).await;
+    let (_, inside) = site(&pool, org, Some(entity)).await;
+    site(&pool, org, None).await;
+    let employee: Uuid = sqlx::query_scalar(
+        "INSERT INTO employees (org_id, company, name, source_filename, source_sheet, source_row, \
+         source_key) VALUES ($1, 'ACME', 'Moved Synthetic', 'moved.xlsx', 'People', 1, 'moved') \
+         RETURNING id",
+    )
+    .bind(org)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    // rls-arming: ok owner seeds the placement before requests use console_rt.
+    sqlx::query(
+        "INSERT INTO employment_assignments (org_id, employee_id, legal_entity_id, workplace_id, \
+         valid_from, cause, actor_id, command_id) \
+         VALUES ($1, $2, $3, $4, '2020-01-02', 'HIRE', $5, gen_random_uuid())",
+    )
+    .bind(org)
+    .bind(employee)
+    .bind(entity)
+    .bind(inside)
+    .bind(maker.as_uuid())
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO payroll_draft_lines (org_id, run_id, employee_id, employee_source_key, \
+         employee_display_name, employee_company, gross_pay_source_present, net_pay_source_present, \
+         bank_account_registered, nts_tax_row_status, calculation_status, legal_entity_id, workplace_id) \
+         VALUES ($1, $2, $3, 'moved', 'Moved Synthetic', 'Synthetic Co.', true, true, true, \
+                 'VERIFIED_SOURCE_ROW', 'READY_FOR_REVIEW', $4, $5)",
+    )
+    .bind(org)
+    .bind(run)
+    .bind(employee)
+    .bind(entity)
+    .bind(inside)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let ctx = fixtures::ctx(&pool, org, holder, &["EXECUTIVE"], None).await;
+    assert_eq!(
+        fixtures::pending_payroll(&ctx).await,
+        vec![format!("payroll_run:{run}")],
+        "the holder reaches every line before the move"
+    );
+    // The move runs inside the decision's own write, after admission: the step update fires it.
+    // Every person on the run moves to a workplace of another entity of the tenant.
+    sqlx::query(
+        "CREATE FUNCTION move_out_after_admission() RETURNS trigger SECURITY DEFINER \
+         LANGUAGE plpgsql AS $$ BEGIN \
+           UPDATE employment_assignments a SET valid_to = entity_today() FROM payroll_draft_lines l \
+            WHERE l.run_id = NEW.run_id AND a.employee_id = l.employee_id AND a.valid_to IS NULL; \
+           INSERT INTO employment_assignments (org_id, employee_id, legal_entity_id, workplace_id, \
+             valid_from, cause, actor_id, command_id) \
+           SELECT l.org_id, l.employee_id, w.legal_entity_id, w.id, entity_today(), 'TRANSFER', \
+                  r.submitted_by, gen_random_uuid() \
+           FROM payroll_draft_lines l JOIN payroll_draft_runs r ON r.id = l.run_id \
+           JOIN workplaces w ON w.org_id = l.org_id AND w.legal_entity_id <> l.legal_entity_id \
+           WHERE l.run_id = NEW.run_id; \
+           RETURN NEW; END $$",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "CREATE TRIGGER move_out_after_admission BEFORE UPDATE ON payroll_run_approval_steps \
+         FOR EACH ROW EXECUTE FUNCTION move_out_after_admission()",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, body) = fixtures::approve_in_inbox(&ctx, run).await;
+    let random = format!("/api/v1/approvals/payroll_run:{}/decision", Uuid::new_v4());
+    let approve =
+        serde_json::json!({ "decision": "APPROVE", "seen_fingerprint": "x", "opinion": "" });
+    let (absent, absent_body) = ctx.call("POST", &random, Some(approve)).await;
+    assert_eq!(
+        (status, &body["error"]["code"], &body["title"]),
+        (absent, &absent_body["error"]["code"], &absent_body["title"]),
+        "{body} / {absent_body}"
+    );
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    let step: String =
+        sqlx::query_scalar("SELECT decision FROM payroll_run_approval_steps WHERE run_id = $1")
+            .bind(run)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        (step.as_str(), decided_for(&pool, run).await.0.as_str()),
+        ("PENDING", "SUBMITTED")
+    );
+}

@@ -163,6 +163,8 @@ pub async fn submit_in_tx(
     let line: Uuid = sqlx::query_scalar("INSERT INTO payroll_draft_lines(org_id,run_id,employee_id,employee_source_key,employee_display_name,employee_company,gross_pay_source_present,net_pay_source_present,bank_account_registered,calculation_status)
         SELECT org_id,$2,id,id::text,name,company,true,true,true,'READY_FOR_REVIEW' FROM person_employees_current WHERE org_id=$1 AND id=$3 RETURNING id")
         .bind(org.as_uuid()).bind(id).bind(subject.employee).fetch_one(tx.as_mut()).await?;
+    // Placed as of the last day, like any run line, so a scoped approver can decide it.
+    crate::roster::place_lines_in_tx(tx, *org.as_uuid(), id).await?;
     let deductions = if statement.deductions_won == 0 {
         json!([])
     } else {

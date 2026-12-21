@@ -101,16 +101,13 @@ COMMENT ON COLUMN attendance_close_snapshot_days.early_minutes IS 'pd:personal �
 COMMENT ON COLUMN attendance_close_snapshot_days.away_minutes IS 'pd:personal — contractual minutes missed while away';
 COMMENT ON COLUMN attendance_close_snapshot_days.excess_open_minutes IS 'pd:personal — minutes outside the schedule that no decision covers';
 
--- Closed attendance on a payroll line, in exact minutes; the older hour columns keep only imported figures.
-ALTER TABLE payroll_draft_lines ADD COLUMN regular_minutes BIGINT NULL CHECK (regular_minutes IS NULL OR (regular_minutes >= 0));
-ALTER TABLE payroll_draft_lines ADD COLUMN overtime_minutes BIGINT NULL CHECK (overtime_minutes IS NULL OR (overtime_minutes >= 0));
-ALTER TABLE payroll_draft_lines ADD COLUMN night_minutes BIGINT NULL CHECK (night_minutes IS NULL OR (night_minutes >= 0));
-ALTER TABLE payroll_draft_lines ADD COLUMN holiday_minutes BIGINT NULL CHECK (holiday_minutes IS NULL OR (holiday_minutes >= 0));
+-- Closed attendance on a payroll line. The line's time columns (work_days*, *_hours,
+-- *_minutes) hold one meaning whatever their source: night overlaps the other categories,
+-- and holiday is all holiday work. time_source names where they came from; closed
+-- attendance wins over imported cells.
 ALTER TABLE payroll_draft_lines ADD COLUMN holiday_overtime_minutes BIGINT NULL CHECK (holiday_overtime_minutes IS NULL OR (holiday_overtime_minutes >= 0));
 ALTER TABLE payroll_draft_lines ADD COLUMN attendance_snapshot_ids UUID[] NULL;
-COMMENT ON COLUMN payroll_draft_lines.regular_minutes IS 'pd:personal — closed regular minutes in the attendance period (night included)';
-COMMENT ON COLUMN payroll_draft_lines.overtime_minutes IS 'pd:personal — closed overtime minutes in the attendance period (night included)';
-COMMENT ON COLUMN payroll_draft_lines.night_minutes IS 'pd:personal — closed night minutes in the attendance period, whatever else they are';
-COMMENT ON COLUMN payroll_draft_lines.holiday_minutes IS 'pd:personal — closed holiday minutes within 8 hours a day in the attendance period';
-COMMENT ON COLUMN payroll_draft_lines.holiday_overtime_minutes IS 'pd:personal — closed holiday minutes past 8 hours a day in the attendance period';
-COMMENT ON COLUMN payroll_draft_lines.attendance_snapshot_ids IS 'pd:none — the attendance close snapshots the minutes came from';
+ALTER TABLE payroll_draft_lines ADD COLUMN time_source TEXT NULL CHECK (time_source IS NULL OR (time_source IN ('CLOSED_ATTENDANCE', 'IMPORT')));
+COMMENT ON COLUMN payroll_draft_lines.holiday_overtime_minutes IS 'pd:personal — the part of holiday_minutes past 8 hours a day; closed attendance only';
+COMMENT ON COLUMN payroll_draft_lines.attendance_snapshot_ids IS 'pd:none — the attendance close snapshots the time came from';
+COMMENT ON COLUMN payroll_draft_lines.time_source IS 'pd:none — where the line''s time came from: CLOSED_ATTENDANCE or IMPORT; NULL on a row an earlier release wrote, which is an import';

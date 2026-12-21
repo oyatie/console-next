@@ -39,14 +39,17 @@ test("regression: a staffed 법인's close opens its people's exits in place and
   await open.click();
   // One job for everyone at the entity: its line follows it to its counts.
   await expect(s.getByRole("status").filter({ hasText: t("crud.bulkExit.done", { ok: 1, refused: 0 }) })).toBeVisible({ timeout: 60_000 });
-  // Pressed again, the close follows the job it sent: nobody is reported twice.
-  await open.click();
-  await admin.waitForTimeout(1_000);
+  // The exit now in flight is listed with its 금품청산 deadline, linked to the case. Only the first press's
+  // re-read draws it, so once it shows that re-read has landed and the one awaited below can only be the second's.
+  await expect(s.getByRole("link", { name: /^최직원 · 퇴직일 .+ · 금품청산 .+까지$/ })).toBeVisible();
+  // Pressed again, the close follows the job it sent: nobody is reported twice. The press's command re-reads the close
+  // only after its send would have gone, so once that re-read is on its way a second report would already be counted.
   await expect(open).toBeEnabled();
+  const reread = admin.waitForRequest((r) => r.method() === "GET" && /\/end-options$/.test(new URL(r.url()).pathname));
+  await open.click();
+  await reread;
   expect(submits).toBe(1);
   await expect(s.getByRole("status").filter({ hasText: t("crud.bulkExit.done", { ok: 1, refused: 0 }) })).toBeVisible();
-  // company-52: the exit now in flight is listed with its 금품청산 deadline, linked to the case.
-  await expect(s.getByRole("link", { name: /^최직원 · 퇴직일 .+ · 금품청산 .+까지$/ })).toBeVisible();
   const shots = process.env.ENDS_SHOTS;
   if (shots) await admin.screenshot({ path: `${shots}/after-08-entity-close.png`, fullPage: true });
 });

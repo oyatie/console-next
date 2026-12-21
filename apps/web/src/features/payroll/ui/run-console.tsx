@@ -227,7 +227,12 @@ export function RunConsole({ id, scope }: { id: string; scope?: { workplaceId?: 
       }
       preview={
         c.showPreview && effectiveDetail && effectiveRun && c.activeLine ? (
-          <RunPayslipPreview detail={effectiveDetail} line={c.activeLine} rates={c.ratesData} />
+          <RunPayslipPreview
+            detail={effectiveDetail}
+            line={c.activeLine}
+            rates={c.ratesData}
+            onRecordPay={!limited && ["ATTENDANCE_CLOSED", "CALCULATED"].includes(effectiveRun.status) ? () => c.setLifecycleSheet("calculate") : undefined}
+          />
         ) : null
       }
       record={

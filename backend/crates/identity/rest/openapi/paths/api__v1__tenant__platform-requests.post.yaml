@@ -31,5 +31,7 @@ responses:
     description: Stale revision, conflicting id or invalid transition
   '422':
     description: Invalid message
+  '429':
+    description: Too many new requests (10) or messages (200) from this account in a day (too_many_requests)
   '500':
     description: Storage unavailable

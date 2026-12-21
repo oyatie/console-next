@@ -159,8 +159,12 @@ pub fn read_fact(target: &str, raw: &str, catalogs: &FactCatalogs) -> Option<Str
 #[must_use]
 pub fn read_staged(target: &str, raw: &str) -> Option<String> {
     let text = raw.trim();
-    // A registration number is never kept as a note, an address or an email.
-    if text.is_empty() || super::rrn::is_rrn_value(text) {
+    // A registration number is never kept as a note, an address or an email, nor a whole
+    // number that may be one Excel stripped of its zeros.
+    if text.is_empty()
+        || super::rrn::is_rrn_value(text)
+        || super::pii::may_be_stripped_zero_rrn(&super::rrn_value::number_text(text))
+    {
         return None;
     }
     match target {

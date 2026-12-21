@@ -39,7 +39,10 @@ async fn verify_submit_calculation_parity_in_tx(
                l.calculation_status,
                (l.blockers ? 'RETRO_ADJUSTMENT_RECALCULATION_REQUIRED') AS has_retro_blocker,
                c.id AS calc_id,
-               COALESCE(plc.retro_adjustment_won, 0) AS calc_retro_won
+               COALESCE(plc.retro_adjustment_won, 0) AS calc_retro_won,
+               -- Stored signed: a refund is a negative deduction.
+               -COALESCE((SELECT SUM((d->>'amount_won')::bigint) FROM jsonb_array_elements(plc.deductions) d
+                          WHERE d->>'code' = 'PROVISIONAL_SETTLEMENT'), 0)::bigint AS calc_settlement_won
         FROM payroll_draft_lines l
         LEFT JOIN payroll_current_line_calculations c
           ON (c.org_id, c.run_id, c.line_id) = (l.org_id, l.run_id, l.id)
@@ -114,15 +117,20 @@ async fn verify_submit_calculation_parity_in_tx(
     for row in &line_rows {
         let employee_id: Option<Uuid> = row.try_get("employee_id")?;
         let calc_retro_won: i64 = row.try_get("calc_retro_won")?;
-        let expected_retro_won = match employee_id {
-            Some(emp_id) => {
-                seen_employees.insert(emp_id);
-                retro_by_employee
-                    .get(&emp_id)
-                    .map_or(0, |adj| adj.retro.total_gross_delta_won)
-            }
-            None => 0,
-        };
+        let calc_settlement_won: i64 = row.try_get("calc_settlement_won")?;
+        let expected = employee_id.and_then(|emp_id| {
+            seen_employees.insert(emp_id);
+            retro_by_employee.get(&emp_id)
+        });
+        let expected_retro_won = expected.map_or(0, |adj| adj.retro.total_gross_delta_won);
+        // A calculation by a release that did not apply settlements would pay without the refund.
+        let expected_settlement_won = expected.map_or(0, |adj| adj.provisional_settlement_won);
+        if calc_settlement_won != expected_settlement_won {
+            return Err(LifecycleError::InvalidState(
+                "calculated provisional settlement does not match the recorded settlements; recalculate before submission"
+                    .into(),
+            ));
+        }
         if calc_retro_won != expected_retro_won {
             return Err(LifecycleError::InvalidState(
                 "calculated retroactive adjustment does not match persisted retroactive adjustments; recalculate before submission"

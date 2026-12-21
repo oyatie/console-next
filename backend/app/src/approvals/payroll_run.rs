@@ -124,7 +124,7 @@ pub(super) async fn page(
     if q.source.as_deref().is_some_and(|s| s != "payroll") {
         return Ok(SourcePage::empty("payroll", labels.payroll.ko));
     }
-    let perm = resolve_access(tx, p).await?;
+    let perm = resolve_access(tx, p, None).await?;
     if !perm.read {
         return Ok(SourcePage::empty("payroll", labels.payroll.ko));
     }
@@ -250,7 +250,7 @@ pub(super) async fn read_one(
     p: &Principal,
     id: Uuid,
 ) -> Result<Option<(ProjectedItem, bool)>, KernelError> {
-    let perm = resolve_access(tx, p).await?;
+    let perm = resolve_access(tx, p, Some(id)).await?;
     if !perm.read {
         return Ok(None);
     }

@@ -197,3 +197,26 @@ async fn another_linked_holder_ends_the_offer_and_an_unlinked_actor_has_none(poo
             .is_none()
     );
 }
+
+/// The runtime role writes only the step columns it is granted: an ordinary decision names
+/// none of the exception columns, and one on a receipt names the receipt's.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn an_ordinary_decision_by_another_holder_is_written_by_the_runtime_role(pool: PgPool) {
+    let w = world(&pool).await;
+    let rt = runtime_role_pool(&pool).await;
+    let checker = seed_active_user(&pool, *w.org.as_uuid(), "ADMIN", "checker").await;
+    person_fixtures::bind_user_to_distinct_person(&pool, checker).await;
+    pay_view::grant_manage(&pool, w.org, checker, None).await;
+    let mut t = tx(&rt, w.org).await;
+    let done = decide_payroll_approval_step_in_tx(&mut t, approve(&w, checker))
+        .await
+        .unwrap();
+    t.commit().await.unwrap();
+    assert_eq!(
+        (done.run_status.as_str(), run_row(&pool, w.run).await),
+        (
+            "APPROVED",
+            ("APPROVED".into(), Some(*checker.as_uuid()), None, None)
+        )
+    );
+}

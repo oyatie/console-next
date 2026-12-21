@@ -2,7 +2,7 @@ import { lazy, Suspense, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
-import { fmtDate, fmtNumber } from "@console/i18n/format";
+import { fmtDate, fmtMinutes, fmtNumber } from "@console/i18n/format";
 import { CONTRACT_KIND, PAY_UNIT, label } from "../../../lib/labels";
 import { QueryState } from "../../../lib/react/query-state";
 import { Button } from "../../../ui/button/button";
@@ -67,7 +67,7 @@ function Row({ c, onCorrect }: { c: Contract; onCorrect?: () => void }) {
       {c.superseded_by && <Chip tone="neutral">{t("facts.contracts.superseded")}</Chip>}
       <span className="num muted">{t("facts.contracts.period", { start: fmtDate(c.start_date), end })}</span>
       <span className="num">{t("facts.contracts.wage", { unit: label(PAY_UNIT, c.pay_unit), amount: fmtNumber(c.wage_won) })}</span>
-      {c.weekly_minutes != null && <span className="num muted">{t("facts.contracts.weekly", { hours: c.weekly_minutes / 60 })} · {workingDayText(c)}</span>}
+      {c.weekly_minutes != null && <span className="num muted">{t("facts.contracts.weekly", { hours: fmtMinutes(c.weekly_minutes) })} · {workingDayText(c)}</span>}
       {onCorrect && <Button variant="ghost" onClick={onCorrect}>{t("facts.contracts.correct")}</Button>}
     </li>
   );

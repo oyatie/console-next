@@ -114,7 +114,7 @@ async fn a_department_managers_exit_job_reaches_their_department_and_they_follow
     let refused =
         serde_json::from_value::<BulkJobItemsQuery>(json!({ "state": "refused" })).unwrap();
     let page = f.hr.bulk_job_items(&me, job.id, refused).await.unwrap();
-    let seen: Vec<(Uuid, Option<&str>, Option<&str>)> = page
+    let seen: Vec<(Uuid, Option<&str>, Option<&str>, Option<&str>)> = page
         .items
         .iter()
         .map(|i| {
@@ -122,12 +122,18 @@ async fn a_department_managers_exit_job_reaches_their_department_and_they_follow
                 i.employee_id,
                 i.code.as_deref(),
                 i.name.as_deref().map(|_| "named"),
+                i.employee_number.as_deref().map(|_| "numbered"),
             )
         })
         .collect();
     let mut expected = vec![
-        (people[1], Some("exit_case_open"), Some("named")),
-        (people[2], Some("out_of_scope"), None),
+        (
+            people[1],
+            Some("exit_case_open"),
+            Some("named"),
+            Some("numbered"),
+        ),
+        (people[2], Some("out_of_scope"), None, None),
     ];
     expected.sort();
     assert_eq!(seen, expected);
