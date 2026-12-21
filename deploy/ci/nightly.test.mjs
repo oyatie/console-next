@@ -657,8 +657,16 @@ for (const [reason, change, expected] of [
   ['a dispatched platform run was re-run', fixture => fixture.platformRuns.push({...fixture.platform, id:44, event:'workflow_dispatch', run_attempt:2}),
     `platform run 44 at ${sha} is a re-run`],
   // Production reads the release gates only from first attempts, so a flaky gate re-run to green refuses the commit.
-  ...['ci.yml', 'api-compat.yml'].map(workflow => [`its ${workflow} push run was re-run to green`,
+  ...['ci.yml', 'api-compat.yml', 'codeql.yml'].map(workflow => [`its ${workflow} push run was re-run to green`,
     fixture => fixture.gateRun(workflow, {run_attempt:2}), `${workflow} run 50 at ${sha} is a re-run`]),
+  ['a newer scan hides an earlier re-run', fixture => {
+    fixture.gateRun('codeql.yml', {run_attempt:2});
+    fixture.gateRun('codeql.yml');
+  }, `codeql.yml run 50 at ${sha} is a re-run`],
+  ['a newer scan hides an earlier failure', fixture => {
+    fixture.gateRun('codeql.yml', {conclusion:'failure'});
+    fixture.gateRun('codeql.yml');
+  }, `codeql.yml run 50 at ${sha} is failure`],
   // Only a known first attempt counts.
   ...[0, undefined].map(attempt => [`its ci.yml push run reports attempt ${attempt}`,
     fixture => fixture.gateRun('ci.yml', {run_attempt:attempt}), `ci.yml run 50 at ${sha} is a re-run`]),

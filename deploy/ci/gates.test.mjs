@@ -208,10 +208,10 @@ function ciFixture() {
   };
   const runs = Object.fromEntries(Object.keys(definitions).map((file, index) => [file, {
     id:index + 1, head_sha:sha, event:'push', head_branch:'dev', path:`.github/workflows/${file}`,
-    run_attempt:2, check_suite_id:index + 10,
+    run_attempt:2, check_suite_id:index + 10, status:'completed', conclusion:'success',
   }]));
   const jobs = Object.fromEntries(Object.entries(definitions).map(([file, entries]) => [runs[file].id, entries.map(([name, step]) => ({
-    id:++id, name, head_sha:sha, status:'completed', conclusion:'success',
+    id:++id, name, run_id:runs[file].id, run_attempt:runs[file].run_attempt, head_sha:sha, status:'completed', conclusion:'success',
     check_run_url:`https://api.github.com/repos/oyatie/console-next/check-runs/${id}`,
     steps:step ? [{name:step, status:'completed', conclusion:'success'}] : [],
   }))]));
@@ -290,7 +290,7 @@ printf 'apps/web/src/features/auth/login.ts\\0docs/login.ts\\0'
   }
 });
 
-for (const reason of ['missing', 'skipped', 'cancelled', 'failed step', 'duplicate step', 'wrong suite', 'wrong SHA', 'wrong event', 'wrong branch', 'wrong workflow', 'wrong job SHA', 'missing arch', 'duplicate job', 'old attempt']) {
+for (const reason of ['missing', 'skipped', 'cancelled', 'failed step', 'duplicate step', 'wrong suite', 'wrong SHA', 'wrong event', 'wrong branch', 'wrong workflow', 'wrong job SHA', 'wrong job run', 'wrong job attempt', 'failed scan workflow', 'incomplete scan workflow', 'missing arch', 'duplicate job', 'old attempt']) {
   test(`CI collector fails closed for ${reason}`, async () => {
     const {github, runs, jobs, checks} = ciFixture();
     if (reason === 'missing') checks.splice(0, 1);
@@ -304,6 +304,10 @@ for (const reason of ['missing', 'skipped', 'cancelled', 'failed step', 'duplica
     if (reason === 'wrong branch') runs['ci.yml'].head_branch = 'other';
     if (reason === 'wrong workflow') runs['ci.yml'].path = '.github/workflows/other.yml';
     if (reason === 'wrong job SHA') jobs[1][0].head_sha = 'c'.repeat(40);
+    if (reason === 'wrong job run') jobs[runs['codeql.yml'].id][0].run_id++;
+    if (reason === 'wrong job attempt') jobs[runs['codeql.yml'].id][0].run_attempt--;
+    if (reason === 'failed scan workflow') runs['codeql.yml'].conclusion = 'failure';
+    if (reason === 'incomplete scan workflow') runs['codeql.yml'].status = 'in_progress';
     if (reason === 'missing arch') jobs[runs["platform.yml"].id].pop();
     if (reason === 'duplicate job') jobs[1].push(jobs[1][0]);
     if (reason === 'old attempt') jobs[1][0].check_run_url += '0';
