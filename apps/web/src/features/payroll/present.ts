@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { isMessageId, t } from "@console/i18n";
 import { payrollErrorMessageKey } from "./domain/run-lifecycle";
-import { fmtNumber } from "@console/i18n/format";
+import { fmtDate, fmtNumber } from "@console/i18n/format";
 import { codeText } from "../../lib/code-text";
 import { legacyPayrollBlockers } from "@console/i18n/payroll-blockers";
 import type { PayGroup, PayrollRate, PayrollRates, PayrollRun } from "./api";
@@ -217,7 +217,14 @@ export function preflightNote(note: string | null | undefined) {
   if (code === "snapshot_pending") return t("payrollRun.preflight.snapshotPending", { months: months(first) });
   if (code === "pay_group_lock_at_close") return t("payrollRun.preflight.payGroupLock");
   if (code === "unclosed_workplaces") return t("payrollRun.preflight.unclosedWorkplaces", { count: Number(first), months: months(second) });
+  if (code === "period_uncovered") return t("payrollRun.preflight.periodUncovered", { from: fmtDate(first), to: fmtDate(second) });
   return undefined;
+}
+
+/** The days a lock check found no payroll lock over (`period_uncovered:{start}:{end}`), for the one-press lock. */
+export function uncoveredSpan(note: string | null | undefined) {
+  const [code, start, end] = (note ?? "").split(":");
+  return code === "period_uncovered" && start && end ? { start, end } : undefined;
 }
 
 export function payrollLifecycleError(code: string) {

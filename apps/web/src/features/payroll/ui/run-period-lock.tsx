@@ -8,15 +8,22 @@ import { Button } from "../../../ui/button/button-base";
 import { buttonClass } from "../../../ui/button/button-class";
 import { commitLabel } from "../../../ui/composer/actions";
 import type { PayrollRunDetail } from "../domain/run-register";
+import { uncoveredSpan } from "../present";
 
 /**
- * Locks the run's own pay period from its close check: the lock that check asks for (payroll, the run's pay group, its
- * dates) for the monthly payroll close, in one press. The period lock page stays for any other period or reason.
+ * Locks, from the run's close check, the days that check found no lock over (the run's attendance period, which in
+ * arrears is not its pay period): payroll, the run's pay group, for the monthly payroll close, in one press. The
+ * period lock page stays for any other period or reason.
  */
-export function LockRunPeriod({ run }: { run: PayrollRunDetail["run"] }) {
+export function LockRunPeriod({ run, check }: { run: PayrollRunDetail["run"]; check: { note?: string | null } }) {
+  const span = uncoveredSpan(check.note);
+  return span ? <LockSpan run={run} span={span} /> : null;
+}
+
+function LockSpan({ run, span }: { run: PayrollRunDetail["run"]; span: { start: string; end: string } }) {
   const lock = useCommand({
     run: (_: void, key: string) =>
-      lockPeriod({ domain: "payroll", payGroupId: run.pay_group_id ?? undefined, periodStart: run.period_start, periodEnd: run.period_end, reasonCode: "MONTHLY_PAYROLL_CLOSE" }, key),
+      lockPeriod({ domain: "payroll", payGroupId: run.pay_group_id ?? undefined, periodStart: span.start, periodEnd: span.end, reasonCode: "MONTHLY_PAYROLL_CLOSE" }, key),
     invalidates: [...LOCK_READS, "/api/v1/payroll"],
     awaitFirstRead: true,
     announce: () => t("payrollRun.lock.done"),

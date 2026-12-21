@@ -253,7 +253,7 @@ export function RunLifecycleSheet({
                         {t("attendance.tab.close")}
                       </Link>
                     )}
-                    {c.key === "period_lock" && !c.ok && <LockRunPeriod run={detail.run} />}
+                    {c.key === "period_lock" && !c.ok && <LockRunPeriod run={detail.run} check={c} />}
                   </div>
                 ),
               }))}

@@ -34,6 +34,7 @@ export const enPayrollRun = {
   "payrollRun.preflight.snapshotPending": "{months} snapshot is taken when you close",
   "payrollRun.preflight.payGroupLock": "Locked for this pay group when you close",
   "payrollRun.preflight.unclosedWorkplaces": "{count, plural, one {# workplace} other {# workplaces}} not closed for {months}",
+  "payrollRun.preflight.periodUncovered": "Not locked: {from} – {to}",
   "payrollRun.tool.exceptions": "Exceptions",
   "payrollRun.tool.delivery": "Payment & payslip issue",
   "payrollRun.tool.statutory": "Social insurance & register",

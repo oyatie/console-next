@@ -233,7 +233,7 @@ async fn preflight_for(
         note: if locked_at_close {
             Some("pay_group_lock_at_close".to_owned())
         } else {
-            gap.map(|_| "급여 동결창(기간 잠금) 미설정".to_owned())
+            gap.map(|(start, end)| format!("period_uncovered:{start}:{end}"))
         },
         blocking_refs: Vec::new(),
     };
