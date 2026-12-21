@@ -12362,7 +12362,7 @@ paths:
       tags: [employees]
       operationId: recordEmployeeBankAccount
       summary: Enter or replace an employee's salary bank account
-      description: 'Needs the Bank edit grant at the person''s place and a fresh passkey bound to the person''s salary account; capped per hour for the writer and for the person. The number is sealed before it is stored; a replaced account stays in history as its bank and last four digits. The account stands unconfirmed and the employee is notified to confirm or correct it. No number enters the audit, the notice or the response.'
+      description: 'Needs the Bank edit grant at the person''s place and a fresh passkey bound to the person''s salary account; capped per hour for the writer and for the person. The number is sealed before it is stored; a replaced account stays in history as its bank and last four digits. The entry names the version it replaces (expected_recorded_at, null for none). The account stands unconfirmed and the employee is notified to confirm or correct it; the approvers and Bank holders of any run not yet paid that the employee is on are told. No number enters the audit, the notice or the response.'
       security:
         - bearerAuth: []
       parameters:
@@ -12388,6 +12388,12 @@ paths:
           description: step_up_required or passkey_step_up_failed.
         '403':
           $ref: '#/components/responses/Forbidden'
+        '409':
+          description: bank_account_changed — the account on file is not the version named in expected_recorded_at (null for none).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
         '422':
           $ref: '#/components/responses/ValidationError'
         '429':
@@ -12429,6 +12435,10 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '409':
           description: bank_account_changed (the account is not the one seen) or bank_account_confirm_by_employee.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
         '422':
           $ref: '#/components/responses/ValidationError'
         '429':
@@ -24402,6 +24412,12 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           description: Forbidden for unlinked users or read-only support sessions.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          description: bank_account_changed — the salary account on file is not the version named in expected_recorded_at.
           content:
             application/json:
               schema:

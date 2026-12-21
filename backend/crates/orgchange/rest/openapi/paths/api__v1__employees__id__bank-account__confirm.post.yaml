@@ -31,6 +31,10 @@ responses:
     $ref: '#/components/responses/Forbidden'
   '409':
     description: bank_account_changed (the account is not the one seen) or bank_account_confirm_by_employee.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'
   '422':
     $ref: '#/components/responses/ValidationError'
   '429':
