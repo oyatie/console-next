@@ -193,6 +193,7 @@ export const enExit = {
   "exit.deadline.basis": "{instrument} {article}",
   "exit.group.cancel": "Cancel the group transfer in the history",
   "exit.group.rescind": "Rescind the group transfer in the history",
+  "exit.settlement.wonValue": "₩{won}",
   "exit.settlement.averageDaily": "Average wage (per day)",
   "exit.settlement.ordinaryDaily": "Ordinary wage (per day)",
   "exit.settlement.standardWeekAssumed": "Daily wage assumes a standard 40-hour week because the contract has no recorded schedule",

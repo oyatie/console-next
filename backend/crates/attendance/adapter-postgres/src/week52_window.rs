@@ -309,7 +309,7 @@ mod tests {
         let full_hours = week52_hours(&full_timeline, week_start, week_end).unwrap();
         let bounded_hours = week52_hours(&bounded, week_start, week_end).unwrap();
         assert_eq!(bounded_hours, full_hours);
-        assert_eq!(bounded_hours.get(&emp), Some(&17.0));
+        assert_eq!(bounded_hours.get(&emp), Some(&(17 * 3600)));
     }
 
     #[test]
@@ -328,7 +328,7 @@ mod tests {
         let full_hours = week52_hours(&full_timeline, week_start, week_end).unwrap();
         let bounded_hours = week52_hours(&bounded, week_start, week_end).unwrap();
         assert_eq!(bounded_hours, full_hours);
-        assert_eq!(bounded_hours.get(&emp), Some(&6.0));
+        assert_eq!(bounded_hours.get(&emp), Some(&(6 * 3600)));
     }
 
     #[test]

@@ -239,12 +239,12 @@ impl PatternSpec {
             return Err(ScheduleRefusal::WeeklyHolidayMissing);
         }
         let total: u32 = cycle.iter().map(|d| d.minutes()).sum();
-        let weekly = total * 7 / len;
-        if weekly > 2400 {
+        // Exact: compare total x 7 with 40 hours x days; the floored average is only shown.
+        if u64::from(total) * 7 > 2400 * u64::from(len) {
             return Err(ScheduleRefusal::WeeklyHoursOver40);
         }
         Ok(Derived {
-            weekly_minutes: weekly,
+            weekly_minutes: total * 7 / len,
             cycle_days: u16::try_from(len).unwrap_or(u16::MAX),
             night_work: cycle.iter().any(|d| d.night()),
         })

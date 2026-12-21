@@ -2,7 +2,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
-import { fmtDate, fmtMonth } from "@console/i18n/format";
+import { fmtDate, fmtMonth, fmtMinutes } from "@console/i18n/format";
 import { CHANGE_REQUEST_STATUS, EMPLOYEE_STATUS, codeText, labeled } from "../../../lib/labels";
 import { todayKst } from "../../../lib/pure/today";
 import { QueryState } from "../../../lib/react/query-state";
@@ -26,6 +26,7 @@ import {
   myPayslipsQuery,
   myProfileQuery,
 } from "../api";
+import { leaveDaysText } from "../../../lib/pure/leave-days";
 import { isoMondayOf } from "../domain/week";
 import { MeAttendanceSections } from "./me-attendance-sections";
 import s from "./me.module.css";
@@ -77,14 +78,14 @@ export function MeDeskPage() {
           key: "leave",
           label: t("me.desk.stat.leave"),
           value: leave.data?.balance?.remaining_units != null
-            ? t("me.desk.stat.leaveValue", { days: Number(leave.data.balance.remaining_units) })
+            ? t("me.desk.stat.leaveValue", { days: leaveDaysText(leave.data.balance.remaining_units) ?? "—" })
             : "—",
         },
         {
           key: "week52",
           label: t("me.attendance.week52.current"),
           value: availableWeek52
-            ? t("me.attendance.week52.hours", { hours: availableWeek52.current_hours })
+            ? fmtMinutes(availableWeek52.current_minutes)
             : t("me.attendance.week52.notAvailable"),
           tone: availableWeek52 ? undefined : "muted",
         },

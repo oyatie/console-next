@@ -106,8 +106,8 @@ pub struct OwnWeek52Read {
     #[serde(skip)]
     pub employee_id: Uuid,
     pub week_start: Date,
-    pub current_hours: f64,
-    pub projected_hours: f64,
+    pub current_minutes: i64,
+    pub projected_minutes: i64,
     pub tone: Week52Tone,
     pub acknowledged_at: Option<OffsetDateTime>,
 }

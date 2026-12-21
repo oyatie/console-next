@@ -15,7 +15,6 @@ export const enMe = {
   "me.attendance.week52.current": "Week hours",
   "me.attendance.week52.projected": "Week projected",
   "me.attendance.week52.notAvailable": "Not provided",
-  "me.attendance.week52.hours": "{hours, number}h",
   "me.attendance.schedule.days": "Scheduled workdays",
   "me.attendance.schedule.daysValue": "{count, number}d",
   "me.attendance.schedule.unplaced": "Unplaced",

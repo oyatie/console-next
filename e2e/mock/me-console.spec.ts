@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
+import { fmtMinutes } from "@console/i18n/format";
 import { expectAxe, fits } from "../a11y";
 import { test } from "../locale-fixture";
 import { accountReads } from "./account";
@@ -87,7 +88,7 @@ for (const width of [1440, 390] as const) {
       try {
         await page.goto("/me/attendance");
         await expect(page.getByRole("heading", { level: 1, name: t("me.attendance.title"), exact: true })).toBeVisible();
-        await expect(page.getByText(t("me.attendance.week52.hours", { hours: 34.5 }), { exact: false })).toBeVisible();
+        await expect(page.getByText(fmtMinutes(2070), { exact: false })).toBeVisible();
         await fits(page, `me-attendance ${width} ${theme}`);
         await expectAxe(page, `me-attendance ${width} ${theme}`);
         await captureBuiltConsoleShot(page, width, "me-attendance", theme);

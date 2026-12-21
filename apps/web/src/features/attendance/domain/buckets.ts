@@ -78,6 +78,12 @@ export const durationOf = (raw: string) => {
   return a && a.night === null ? a.minutes : null;
 };
 
+/** Approved overtime as typed ("1:20", "1.5", "80m"): whole minutes, or null when it is not a positive duration. */
+export const overtimeMinutesOf = (raw: string) => {
+  const a = amountOf(raw);
+  return a && a.night === null && a.minutes > 0 ? a.minutes : null;
+};
+
 /** The lines as buckets; blank lines count for nothing; null while a line is unreadable. */
 export function bucketsOf(lines: readonly Line[]): Buckets | null {
   const out: Buckets = {};

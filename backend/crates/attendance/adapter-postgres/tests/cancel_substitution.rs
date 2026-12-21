@@ -694,27 +694,27 @@ async fn overtime_resolution_round_trips_numeric_hours(owner_pool: PgPool) {
                     action: ResolutionAction::ApproveOvertime,
                     reason: "verified work order".to_owned(),
                     linked_work_ref: Some("WO-ATTENDANCE-001".to_owned()),
-                    overtime_minutes: Some(90),
+                    overtime_minutes: Some(80),
                 },
             )
             .await
-            .expect("approved overtime must round-trip the persisted NUMERIC hours");
+            .expect("approved overtime must keep its exact minutes");
 
         assert_eq!(
             resolved
                 .resolution
                 .as_ref()
                 .and_then(|resolution| resolution.ot_hours.as_deref()),
-            Some("1.50"),
+            Some("1.33"),
         );
-        let persisted: String = sqlx::query_scalar(
-            "SELECT ot_hours::text FROM attendance_exception_resolutions WHERE exception_id=$1",
+        let persisted: (String, Option<i32>) = sqlx::query_as(
+            "SELECT ot_hours::text, ot_minutes FROM attendance_exception_resolutions WHERE exception_id=$1",
         )
         .bind(exception_id)
         .fetch_one(&owner_pool)
         .await
         .unwrap();
-        assert_eq!(persisted, "1.50");
+        assert_eq!(persisted, ("1.33".to_owned(), Some(80)));
     })
     .await;
 }
