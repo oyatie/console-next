@@ -126,6 +126,27 @@ fixture!(
 );
 
 fixture!(
+    new_table_partial_unique_index,
+    true,
+    "CREATE TABLE sample (code text, valid_to date); CREATE UNIQUE INDEX sample_current ON sample(code) WHERE valid_to IS NULL;"
+);
+fixture!(
+    new_table_trigger,
+    true,
+    "CREATE TABLE sample (id int); CREATE TRIGGER sample_append_only BEFORE UPDATE OR DELETE ON sample FOR EACH ROW EXECUTE FUNCTION existing_guard();"
+);
+fixture!(
+    new_table_seed,
+    true,
+    "CREATE TABLE public.sample (code text); INSERT INTO public.sample (code) VALUES ('a'), ('b');"
+);
+fixture!(
+    new_table_with_its_rls_indexes_triggers_and_seed,
+    true,
+    "CREATE TABLE sample (org_id uuid, code text, valid_to date); ALTER TABLE sample ENABLE ROW LEVEL SECURITY; ALTER TABLE sample FORCE ROW LEVEL SECURITY; CREATE POLICY org_isolation ON sample USING (org_id = current_setting('app.org_id')::uuid); REVOKE ALL ON sample FROM PUBLIC, console_rt; GRANT SELECT, INSERT ON sample TO console_rt; CREATE UNIQUE INDEX sample_current ON sample(org_id, code) WHERE valid_to IS NULL; CREATE TRIGGER sample_append_only BEFORE UPDATE OR DELETE ON sample FOR EACH ROW EXECUTE FUNCTION existing_guard(); INSERT INTO sample (org_id, code) SELECT id, 'default' FROM organizations; COMMENT ON TABLE sample IS 'catalog';"
+);
+
+fixture!(
     plain_unique_index,
     false,
     "CREATE UNIQUE INDEX u ON sample (note);"
@@ -134,6 +155,31 @@ fixture!(
     unique_constraint,
     false,
     "ALTER TABLE sample ADD CONSTRAINT u UNIQUE (note);"
+);
+fixture!(
+    partial_unique_index,
+    false,
+    "CREATE UNIQUE INDEX u ON sample (note) WHERE note IS NOT NULL;"
+);
+fixture!(
+    existing_trigger,
+    false,
+    "CREATE TRIGGER t BEFORE UPDATE ON sample FOR EACH ROW EXECUTE FUNCTION guard();"
+);
+fixture!(
+    trigger_on_an_existing_table_beside_a_new_one,
+    false,
+    "CREATE TABLE fresh (id int); CREATE TRIGGER t AFTER INSERT ON sample FOR EACH ROW EXECUTE FUNCTION fresh_log();"
+);
+fixture!(
+    existing_insert,
+    false,
+    "INSERT INTO sample (code) VALUES ('a');"
+);
+fixture!(
+    changed_check,
+    false,
+    "ALTER TABLE sample DROP CONSTRAINT sample_status_check; ALTER TABLE sample ADD CONSTRAINT sample_status_check CHECK (status IN ('A', 'B'));"
 );
 fixture!(
     existing_policy,

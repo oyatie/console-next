@@ -196,19 +196,122 @@ fn independent_directories_and_non_migration_sql_are_not_compared() -> TestResul
 }
 
 #[test]
-fn changing_existing_files_and_running_without_a_base_pass() -> TestResult {
+fn a_migration_on_the_base_is_immutable() -> TestResult {
+    for (change, refusal) in [
+        ("edit", "was edited"),
+        ("rename", "was deleted or renamed"),
+        ("delete", "was deleted or renamed"),
+    ] {
+        let repo = Repository::new()?;
+        repo.write("backend/migrations/20261022000000000_old.sql", "SELECT 1;")?;
+        repo.write(
+            "backend/migrations/20261024000000000_latest.sql",
+            "SELECT 1;",
+        )?;
+        let base = repo.commit()?;
+        match change {
+            "edit" => repo.write("backend/migrations/20261022000000000_old.sql", "SELECT 2;")?,
+            "rename" => {
+                repo.git(&[
+                    "mv",
+                    "backend/migrations/20261022000000000_old.sql",
+                    "backend/migrations/20261025000000000_old.sql",
+                ])?;
+            }
+            _ => {
+                repo.git(&[
+                    "rm",
+                    "--quiet",
+                    "backend/migrations/20261022000000000_old.sql",
+                ])?;
+            }
+        }
+        repo.commit()?;
+        let output = repo.gate(Some(&base))?;
+        let message = output_text(&output);
+        assert!(!output.status.success(), "{change}: {message}");
+        assert!(
+            message.contains("20261022000000000_old.sql") && message.contains(refusal),
+            "{change}: {message}"
+        );
+        // A plain local run has no base to compare with, and skips the check.
+        for base in [None, Some("")] {
+            let output = repo.gate(base)?;
+            assert!(
+                output.status.success(),
+                "{change}: {}",
+                output_text(&output)
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn two_branches_adding_the_same_version_are_refused_once_joined() -> TestResult {
     let repo = Repository::new()?;
     repo.write("backend/migrations/20261022000000000_old.sql", "SELECT 1;")?;
+    let fork = repo.commit()?;
     repo.write(
-        "backend/migrations/20261024000000000_latest.sql",
+        "backend/migrations/20261023000000000_first.sql",
         "SELECT 1;",
     )?;
-    let base = repo.commit()?;
-    repo.write("backend/migrations/20261022000000000_old.sql", "SELECT 2;")?;
+    let first = repo.commit()?;
+    repo.git(&["checkout", "--quiet", "--detach", &fork])?;
+    repo.write(
+        "backend/migrations/20261023000000000_second.sql",
+        "SELECT 2;",
+    )?;
     repo.commit()?;
-    for base in [Some(base.as_str()), None, Some("")] {
+    repo.git(&["merge", "--quiet", "--no-edit", &first])?;
+    for base in [Some(fork.as_str()), None] {
         let output = repo.gate(base)?;
-        assert!(output.status.success(), "{}", output_text(&output));
+        let message = output_text(&output);
+        assert!(!output.status.success(), "{message}");
+        assert!(message.contains("DuplicateMigrationVersion"), "{message}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_contract_names_an_expand_already_on_the_base() -> TestResult {
+    let repo = Repository::new()?;
+    repo.write(
+        "backend/migrations/20261022000000000_expand.sql",
+        "SELECT 1;",
+    )?;
+    repo.write("backend/migrations/0001_legacy.sql", "SELECT 1;")?;
+    let base = repo.commit()?;
+    repo.write(
+        "backend/migrations/20261023000000000_new_expand.sql",
+        "SELECT 1;",
+    )?;
+    // The expand added beside it has not shipped, so its contract waits for a later change.
+    repo.write(
+        "backend/migrations/20261024000000000_contract.sql",
+        "-- contract-of: 20261023000000000\nSELECT 1;",
+    )?;
+    repo.commit()?;
+    let output = repo.gate(Some(&base))?;
+    let message = output_text(&output);
+    assert!(!output.status.success(), "{message}");
+    assert!(
+        message.contains("20261024000000000_contract.sql")
+            && message.contains("contract-of 20261023000000000"),
+        "{message}"
+    );
+    for expand in ["20261022000000000", "0001"] {
+        repo.write(
+            "backend/migrations/20261024000000000_contract.sql",
+            &format!("-- contract-of: {expand}\nSELECT 1;"),
+        )?;
+        repo.commit()?;
+        let output = repo.gate(Some(&base))?;
+        assert!(
+            output.status.success(),
+            "{expand}: {}",
+            output_text(&output)
+        );
     }
     Ok(())
 }
