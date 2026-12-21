@@ -11,6 +11,16 @@ use time::Date;
 use time::macros::date;
 use uuid::Uuid;
 
+/// Regular, overtime, night, holiday and holiday-overtime minutes of a line, and their snapshots.
+type LineMinutes = (
+    Option<i64>,
+    Option<i64>,
+    Option<i64>,
+    Option<i64>,
+    Option<i64>,
+    Option<Vec<Uuid>>,
+);
+
 /// An org-wide close of `month` with its lock, and one current snapshot of it; returns the snapshot.
 async fn closed_month(pool: &PgPool, org: Uuid, month: Date, last: Date) -> Uuid {
     let actor = user(pool, org).await;
@@ -121,7 +131,7 @@ async fn closed_attendance_passes_the_close_and_its_minutes_reach_the_line(pool:
     let verdict = preflight(&pool, &f).await;
     assert!(verdict.can_close, "{:?}", verdict.checks);
     assert_eq!(close(&pool, &f).await, Ok(()));
-    let minutes: (Option<i64>, Option<i64>, Option<i64>, Option<i64>, Option<i64>, Option<Vec<Uuid>>) = sqlx::query_as(
+    let minutes: LineMinutes = sqlx::query_as(
         "SELECT regular_minutes, overtime_minutes, night_minutes, holiday_minutes, holiday_overtime_minutes, attendance_snapshot_ids \
          FROM payroll_draft_lines WHERE run_id = $1 AND employee_id = $2",
     )

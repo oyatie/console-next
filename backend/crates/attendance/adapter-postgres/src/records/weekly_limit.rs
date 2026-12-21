@@ -88,6 +88,9 @@ pub(crate) fn apply<T>(
     }
 }
 
+/// One evaluated day of a person: the date, where they were placed, the evaluation, the entry.
+pub(crate) type PersonDay = (Date, Person, Evaluated, Option<EntryRead>);
+
 /// One person's days from `lead` to `last`, evaluated as every reader evaluates them, with
 /// the weekly limit applied to the days `weekly` admits. Takes each day's entry out of
 /// `records`. `lead` is the Monday before the first day the caller shows.
@@ -101,7 +104,7 @@ pub(crate) fn person_days(
     settings: &RecordSettings,
     today: Date,
     weekly: impl Fn(Date) -> bool,
-) -> Result<Vec<(Date, Person, Evaluated, Option<EntryRead>)>, ScheduleStoreError> {
+) -> Result<Vec<PersonDay>, ScheduleStoreError> {
     let mut days = Vec::new();
     let mut d = lead;
     while d <= last {
