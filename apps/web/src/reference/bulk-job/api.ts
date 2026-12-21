@@ -63,6 +63,19 @@ export const refusedPages = (id: string) =>
   cursorRead(REFUSED, { job_id: id, state: "refused", limit: REFUSED_PAGE }, (cursor, signal) =>
     unwrap(api.GET(REFUSED, { params: { path: { job_id: id }, query: { state: "refused", limit: REFUSED_PAGE, cursor } }, signal })));
 
+/** Everyone a job refused, every page of the server's cursor at its largest page size: the refused list's file. */
+export async function allRefused(id: string) {
+  const items: components["schemas"]["EmployeeBulkJobItem"][] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await unwrap(api.GET(REFUSED, { params: { path: { job_id: id }, query: { state: "refused", limit: 500, cursor } } }));
+    items.push(...page.items);
+    // A cursor that does not move would read the same page for ever.
+    cursor = page.next_cursor && page.next_cursor !== cursor ? page.next_cursor : undefined;
+  } while (cursor);
+  return items;
+}
+
 /** Finishes the batch in hand and stops (a job not started yet is cancelled). */
 export const stopJob = (id: string) => unwrap(api.POST("/api/v1/employees/bulk-jobs/{job_id}/stop", { params: { path: { job_id: id } } }));
 

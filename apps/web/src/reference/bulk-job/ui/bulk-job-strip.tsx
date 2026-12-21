@@ -6,7 +6,8 @@ import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { Button } from "../../../ui/button/button";
 import { Receipt } from "../../../ui/receipt/receipt";
-import { JOB_WORDS, jobActive, jobsQuery, jobText, refusedPages, stopJob, type JobAct } from "../api";
+import { downloadCsv } from "../../../lib/csv-download";
+import { allRefused, JOB_WORDS, jobActive, jobRefusalText, jobsQuery, jobText, refusedPages, stopJob, type JobAct } from "../api";
 import { BulkJobRefused } from "./bulk-job-refused";
 
 /** Receipts put away in this tab; a reload shows the last one again until it is a day old. */
@@ -26,6 +27,19 @@ export function BulkJobStrip({ of, offered, className }: { of: JobAct; offered: 
   const shown = !!job && !dismissed.has(job.id) && (active || openedAt - Date.parse(job.finished_at ?? job.created_at) < DAY_MS);
   const refused = useInfiniteQuery({ ...refusedPages(job?.id ?? ""), enabled: shown && !active && job.refused > 0, retry: false });
   const stop = useCommand({ run: (id: string) => stopJob(id), invalidates: ["/api/v1/employees/bulk-jobs"] });
+  // The whole refused list as a file, read at the server's largest page, so thousands never take a press per page.
+  const [file, setFile] = useState<{ busy: boolean; error?: unknown }>({ busy: false });
+  const saveRefused = async (id: string) => {
+    setFile({ busy: true });
+    try {
+      const people = await allRefused(id);
+      downloadCsv(`${of.act}-refused-${id.slice(0, 8)}.csv`, [t("people.col.name"), t("crud.bulkJob.refusedWhy")],
+        people.map((item) => [item.name ?? "", jobRefusalText(of.copy, item.code) ?? item.message ?? t("crud.refused.unknown")]));
+      setFile({ busy: false });
+    } catch (error) {
+      setFile({ busy: false, error });
+    }
+  };
   if (!shown) return null;
   if (active) {
     return (
@@ -42,12 +56,20 @@ export function BulkJobStrip({ of, offered, className }: { of: JobAct; offered: 
     <div className={className}>
       <Receipt state="recorded" message={jobText(job, of.copy)} actions={<Button variant="ghost" onClick={() => (dismissed.add(job.id), redraw())}>{t("uiReceipt.dismiss")}</Button>} />
       {people.length ? <BulkJobRefused refused={people} total={job.refused} copy={of.copy} /> : null}
-      {refused.hasNextPage ? (
-        <Button variant="ghost" aria-disabled={refused.isFetchingNextPage || undefined} onClick={() => { if (!refused.isFetchingNextPage) void refused.fetchNextPage(); }}>
-          {t("crud.bulkJob.refusedMore", { shown: people.length, total: job.refused })}
-        </Button>
+      {people.length ? (
+        <div className="row">
+          {refused.hasNextPage ? (
+            <Button variant="ghost" aria-disabled={refused.isFetchingNextPage || undefined} onClick={() => { if (!refused.isFetchingNextPage) void refused.fetchNextPage(); }}>
+              {t("crud.bulkJob.refusedMore", { shown: people.length, total: job.refused })}
+            </Button>
+          ) : null}
+          <Button variant="ghost" aria-disabled={file.busy || undefined} onClick={() => { if (!file.busy) void saveRefused(job.id); }}>
+            {t("crud.bulkJob.refusedCsv", { count: job.refused })}
+          </Button>
+        </div>
       ) : null}
       {refused.error ? <CommandError read error={refused.error} /> : null}
+      {file.error ? <CommandError read error={file.error} /> : null}
     </div>
   );
 }

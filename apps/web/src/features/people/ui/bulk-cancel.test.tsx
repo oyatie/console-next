@@ -115,6 +115,7 @@ test("a receipt with more refused people than one page counts them all and offer
   expect(html).toContain(`aria-label="${t("crud.bulkCancel.refused", { count: 3_000 })}"`);
   expect(html).toContain("Blair Park");
   expect(html).toContain(`>${t("crud.bulkJob.refusedMore", { shown: 1, total: 3_000 })}</button>`);
+  expect(html).toContain(`>${t("crud.bulkJob.refusedCsv", { count: 3_000 })}</button>`);
   const last = await strip([done], undefined, page, null);
   expect(last.html).not.toContain(t("crud.bulkJob.refusedMore", { shown: 1, total: 3_000 }));
 });
