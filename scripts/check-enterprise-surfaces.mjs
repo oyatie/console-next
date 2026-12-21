@@ -21,6 +21,7 @@ export function statusEvidence(data, now) {
 export function activeEvidence(data, now) {
   if (data?.schema !== 1 || !recent(data.evidence_at, now) ||
       !(Date.parse(data.evidence_expires_at) > now) ||
+      // Absent and null both mean no publication deadline of its own; Console reads it the same way.
       (data.publication_expires_at != null && !(Date.parse(data.publication_expires_at) > now))) {
     return "missing or expired evidence";
   }

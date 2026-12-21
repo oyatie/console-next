@@ -11,8 +11,7 @@ use console_platform_auth::JwtVerifier;
 use console_platform_request_context::RequestContextError;
 use serde::Serialize;
 
-use console_platform_authz::Feature;
-use console_platform_request_context::record_access::live::tenant_wide_now;
+use console_platform_request_context::record_access::live::bulk_job_acts;
 
 use crate::reader::LiveDoors;
 use crate::{ChangeReader, PgRealtimeHub, RealtimePrincipal};
@@ -117,7 +116,7 @@ pub(crate) async fn reader_from_token(
     .await
     .map_err(realtime_error_from_request_context)?;
     let live = LiveDoors {
-        bulk_jobs: tenant_wide_now(pool, &principal, Feature::EmployeeDirectoryManage).await,
+        bulk_job_acts: bulk_job_acts(pool, &principal).await,
     };
     Ok(ChangeReader::Tenant(Box::new(principal), live))
 }

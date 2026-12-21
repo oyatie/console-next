@@ -1,0 +1,189 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+//! A final-pay run's release: the authority that decides it and the file attested paid.
+use super::*;
+use console_payroll_adapter_postgres::{PgPayrollError, exports};
+use serde_json::json;
+
+async fn attest(
+    f: &Fixture,
+    run: Uuid,
+    status: &'static str,
+) -> Result<lifecycle::Disbursement, console_payroll_adapter_postgres::PgPayrollError> {
+    let reviewer = *f.reviewer.as_uuid();
+    with_org_conn(&f.runtime, f.org, move |tx| {
+        Box::pin(async move {
+            Ok(lifecycle::attest_disbursement_in_tx(
+                tx,
+                run,
+                reviewer,
+                status,
+                Some("bank refused"),
+            )
+            .await?)
+        })
+    })
+    .await
+}
+
+/// Final pay approved and scheduled for the bank.
+async fn scheduled(pool: &PgPool, slug: &str) -> (Fixture, Uuid) {
+    let f = leaver(pool, slug, None).await;
+    let (run, _) = submit_final_pay(&f, 4900).await.unwrap();
+    let reviewer = *f.reviewer.as_uuid();
+    with_org_conn::<_, _, PgPayrollError>(&f.runtime, f.org, move |tx| {
+        Box::pin(async move {
+            lifecycle::decide_run_in_tx(tx, run, reviewer, "APPROVE", None).await?;
+            lifecycle::schedule_disbursement_in_tx(tx, run, datetime!(2026-11-04 01:00 UTC))
+                .await?;
+            Ok(())
+        })
+    })
+    .await
+    .unwrap();
+    (f, run)
+}
+
+/// Final pay submitted to the bank, whose file then loses the person's bank account
+/// attestation.
+async fn submitted_then_changed(pool: &PgPool, slug: &str) -> (Fixture, Uuid) {
+    let (f, run) = scheduled(pool, slug).await;
+    attest(&f, run, "SUBMITTED_TO_BANK").await.unwrap();
+    account(pool, run, false).await;
+    (f, run)
+}
+
+async fn account(pool: &PgPool, run: Uuid, registered: bool) {
+    // rls-arming: ok owner changes the bank attestation behind the submitted file.
+    sqlx::query("UPDATE payroll_draft_lines SET bank_account_registered = $2 WHERE run_id = $1")
+        .bind(run)
+        .bind(registered)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+async fn recorded(pool: &PgPool, run: Uuid) -> (Option<serde_json::Value>, Option<i64>) {
+    sqlx::query_as(
+        "SELECT submitted_transfer, outstanding_won FROM payroll_disbursements WHERE run_id = $1",
+    )
+    .bind(run)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+/// The file that reaches the bank is the one downloaded for it. A submission records that
+/// file, not the file worked out again, so pay that changed after the download is never
+/// attested paid; the refusal names the mismatch and advises nothing. The run detail shows
+/// whom the file leaves unpaid before anyone attests it.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn paid_attests_the_transfer_file_downloaded_for_the_bank(pool: PgPool) {
+    let (f, run) = scheduled(&pool, "exit-paid-file").await;
+    with_org_conn::<_, _, PgPayrollError>(&f.runtime, f.org, move |tx| {
+        Box::pin(async move {
+            let batch = exports::load_bank_transfer_batch_in_tx(tx, run).await?;
+            Ok(exports::record_bank_transfer_file_in_tx(tx, &batch).await?)
+        })
+    })
+    .await
+    .unwrap();
+    account(&pool, run, false).await;
+    let unpaid = with_org_conn::<_, _, PgPayrollError>(&f.runtime, f.org, move |tx| {
+        Box::pin(async move {
+            let detail =
+                console_payroll_adapter_postgres::get_run_in_tx(tx, run, None, None).await?;
+            Ok(detail.and_then(|d| d.bank_transfer))
+        })
+    })
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(
+        (unpaid.outstanding_won, unpaid.unpaid[0].reason),
+        (4900, "MISSING_BANK_ACCOUNT_ATTESTATION")
+    );
+    attest(&f, run, "SUBMITTED_TO_BANK").await.unwrap();
+    let PgPayrollError::Domain(refused) = attest(&f, run, "PAID").await.unwrap_err() else {
+        panic!("a domain refusal");
+    };
+    assert_eq!(
+        refused.code,
+        Some("bank_transfer_file_changed"),
+        "{refused:?}"
+    );
+    assert!(!refused.message.contains("FAILED") && !refused.message.contains("submit the"));
+    account(&pool, run, true).await;
+    attest(&f, run, "PAID").await.unwrap();
+    let (file, outstanding) = recorded(&pool, run).await;
+    assert_eq!(
+        file.map(|file| file[0]["net_pay_won"].clone()),
+        Some(json!(4900))
+    );
+    assert_eq!(outstanding, Some(0));
+}
+
+/// A file the bank refused: the submission is attested FAILED, rescheduled and the current
+/// file submitted, which is then attested paid, recording the net it left unpaid. That
+/// person's payslip is held: it never states pay the bank file did not make.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_refused_file_is_rescheduled_and_resubmitted_and_its_unpaid_payslip_held(pool: PgPool) {
+    let (f, run) = submitted_then_changed(&pool, "exit-resubmit").await;
+    assert!(attest(&f, run, "PAID").await.is_err());
+    for status in ["FAILED", "SCHEDULED", "SUBMITTED_TO_BANK", "PAID"] {
+        attest(&f, run, status).await.unwrap();
+    }
+    let (file, outstanding) = recorded(&pool, run).await;
+    assert_eq!(file, Some(json!([])), "the resubmitted file pays nobody");
+    assert_eq!(
+        outstanding,
+        Some(4900),
+        "the unpaid net is recorded, not counted as paid"
+    );
+    let held = with_org_conn::<_, _, PgPayrollError>(&f.runtime, f.org, move |tx| {
+        Box::pin(async move { Ok(lifecycle::unpaid_payslip_recipients_in_tx(tx, run).await?) })
+    })
+    .await
+    .unwrap();
+    assert_eq!(held.len(), 1, "{held:?}");
+}
+
+/// A scoped approver decides a run only while every line of it is within their reach: once
+/// the person is placed in another legal entity's workplace, the write refuses them.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_scoped_approver_decides_only_while_every_line_is_in_reach(pool: PgPool) {
+    let site = Uuid::new_v4();
+    let f = leaver(&pool, "exit-reach", Some(site)).await;
+    let approver = seed_active_user(&pool, *f.org.as_uuid(), "MEMBER", "entity-approver").await;
+    pay_access::grant_manage(&pool, f.org, approver, Some(f.entity)).await;
+    let (run, _) = submit_final_pay(&f, 4900).await.unwrap();
+    let decides =
+        || {
+            let runtime = f.runtime.clone();
+            async move {
+                with_org_conn::<_, bool, console_payroll_adapter_postgres::PgPayrollError>(
+                    &runtime,
+                    f.org,
+                    move |tx| {
+                        Box::pin(async move {
+                            Ok(console_payroll_adapter_postgres::approval_steps::decides_run_in_tx(
+                        tx,
+                        *f.org.as_uuid(),
+                        run,
+                        *approver.as_uuid(),
+                    )
+                    .await?)
+                        })
+                    },
+                )
+                .await
+                .unwrap()
+            }
+        };
+    assert!(decides().await);
+    let (other, other_site) = (entity(&pool, f.org).await, Uuid::new_v4());
+    sqlx::query("INSERT INTO workplaces(org_id,id,legal_entity_id,needs_confirmation,created_change_mode) VALUES($1,$2,$3,true,'MIGRATION')")
+        .bind(f.org.as_uuid()).bind(other_site).bind(other).execute(&pool).await.unwrap();
+    sqlx::query("INSERT INTO employment_assignments(org_id,employee_id,legal_entity_id,workplace_id,valid_from,cause,actor_id,command_id) VALUES($1,$2,$3,$4,'2026-12-01','HIRE',$5,gen_random_uuid())")
+        .bind(f.org.as_uuid()).bind(f.employee).bind(other).bind(other_site).bind(f.verifier.as_uuid()).execute(&pool).await.unwrap();
+    assert!(!decides().await);
+}

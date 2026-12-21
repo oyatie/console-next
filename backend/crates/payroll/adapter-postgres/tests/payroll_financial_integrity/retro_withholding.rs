@@ -57,6 +57,7 @@ async fn withholding_revalidates_on_taxable_retro_and_wage_ledger_separates_peri
                         employee_id: emp,
                         adjustment_kind: RetroAdjustmentKind::Retro,
                         source_period: "2026-05".into(),
+                        source_period_end: Some("2026-05".into()),
                         reason: "Base salary increase".into(),
                         delta_base_won: 500_000,
                         delta_overtime_won: 0,

@@ -93,6 +93,7 @@ async fn retro_invalidates_calculated_run_and_submit_enforces_parity_guards(pool
                     employee_id: emp,
                     adjustment_kind: RetroAdjustmentKind::Retro,
                     source_period: "2026-05".into(),
+                    source_period_end: Some("2026-05".into()),
                     reason: "Prior meal allowance correction".into(),
                     delta_base_won: 0,
                     delta_overtime_won: 0,
@@ -166,5 +167,9 @@ async fn retro_invalidates_calculated_run_and_submit_enforces_parity_guards(pool
     .unwrap();
 }
 
+#[path = "retro_covered.rs"]
+mod covered;
+#[path = "retro_spans.rs"]
+mod spans;
 #[path = "retro_withholding.rs"]
 mod withholding;

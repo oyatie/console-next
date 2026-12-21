@@ -203,6 +203,7 @@ test("a retro request sends every taxable component as entered and its gross del
     employeeId: "00000000-0000-4000-8700-000000000001",
     kind: "RETRO" as const,
     sourcePeriod: " 2026-09 ",
+    sourcePeriodEnd: "2026-10",
     reason: " Backdated raise ",
     base: "200,000",
     overtime: "50000",
@@ -215,6 +216,7 @@ test("a retro request sends every taxable component as entered and its gross del
       employee_id: draft.employeeId,
       adjustment_kind: "RETRO",
       source_period: "2026-09",
+      source_period_end: "2026-10",
       reason: "Backdated raise",
       delta_base_won: 200_000,
       delta_overtime_won: 50_000,
@@ -223,6 +225,9 @@ test("a retro request sends every taxable component as entered and its gross del
     },
   });
   expect(retroRequest({ ...draft, employeeId: "" })).toEqual({ grossWon: 270_000, body: null });
+  // Retro pay states the months it covers, last no earlier than first.
+  expect(retroRequest({ ...draft, sourcePeriodEnd: "" }).body).toBeNull();
+  expect(retroRequest({ ...draft, sourcePeriodEnd: "2026-08" }).body).toBeNull();
   expect(retroRequest({ ...draft, base: "2O0" })).toEqual({ grossWon: null, body: null });
   expect(retroRequest({ ...draft, base: "0", overtime: "", otherTaxable: "0", nontaxable: "0" })).toEqual({ grossWon: 0, body: null });
   // A settlement's amount is the server's: the request carries a zero delta whatever was typed.

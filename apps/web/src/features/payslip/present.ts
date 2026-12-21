@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { t, type MessageId } from "@console/i18n";
-import { fmtNumber } from "@console/i18n/format";
+import { fmtMinutes, fmtNumber } from "@console/i18n/format";
 import {
   buildEarningLines,
   buildWorkSummary,
@@ -48,10 +48,13 @@ export function presentEarningRows(payload: PayslipPayload): PresentedLedgerRow[
       return {
         key: "overtime",
         label: t("payslip.item.overtimePay"),
+        // Minutes as stated; a payslip issued before they were carried keeps its hours.
         detail:
-          line.overtimeHours != null && line.overtimeHours > 0
-            ? t("payslip.item.overtimeHours", { hours: fmtNumber(line.overtimeHours) })
-            : undefined,
+          line.overtimeMinutes != null && line.overtimeMinutes > 0
+            ? t("payslip.item.overtimeTime", { time: fmtMinutes(line.overtimeMinutes) })
+            : line.overtimeHours != null && line.overtimeHours > 0
+              ? t("payslip.item.overtimeHours", { hours: fmtNumber(line.overtimeHours) })
+              : undefined,
         amount: fmtNumber(line.amountWon),
         numericValue: line.amountWon,
       };
@@ -60,6 +63,14 @@ export function presentEarningRows(payload: PayslipPayload): PresentedLedgerRow[
       return {
         key: "retro",
         label: t("payslip.item.retroAdjustment"),
+        amount: fmtNumber(line.amountWon),
+        numericValue: line.amountWon,
+      };
+    }
+    if (line.kind === "other") {
+      return {
+        key: "other",
+        label: t("payslip.item.otherAllowance"),
         amount: fmtNumber(line.amountWon),
         numericValue: line.amountWon,
       };

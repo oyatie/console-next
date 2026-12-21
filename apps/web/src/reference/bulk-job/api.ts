@@ -2,7 +2,7 @@
 import { api, unwrap } from "@console/api";
 import type { components } from "@console/api/schema";
 import { isMessageId, t } from "@console/i18n";
-import { get } from "../../lib/query";
+import { cursorRead, get } from "../../lib/query";
 import { refusalText } from "../crud/present";
 
 export type BulkJob = components["schemas"]["EmployeeBulkJob"];
@@ -56,9 +56,41 @@ export async function untilEnded(job: BulkJob, seen: (job: BulkJob) => void, wai
   return job;
 }
 
-/** Everyone a job refused, with why (a page of the server's largest). */
-export const refusedQuery = (id: string) =>
-  get("/api/v1/employees/bulk-jobs/{job_id}/items", { params: { path: { job_id: id }, query: { state: "refused", limit: 500 } } });
+const REFUSED_PAGE = 50;
+const REFUSED = "/api/v1/employees/bulk-jobs/{job_id}/items";
+/** Everyone a job refused, with why, a page at a time in the server's order; keyed by the job, so two jobs never share pages. */
+export const refusedPages = (id: string) =>
+  cursorRead(REFUSED, { job_id: id, state: "refused", limit: REFUSED_PAGE }, (cursor, signal) =>
+    unwrap(api.GET(REFUSED, { params: { path: { job_id: id }, query: { state: "refused", limit: REFUSED_PAGE, cursor } }, signal })));
+
+/** Everyone a job refused, every page of the server's cursor at its largest page size: the refused list's file. */
+export async function allRefused(id: string) {
+  const items: components["schemas"]["EmployeeBulkJobItem"][] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await unwrap(api.GET(REFUSED, { params: { path: { job_id: id }, query: { state: "refused", limit: 500, cursor } } }));
+    items.push(...page.items);
+    // A cursor that does not move would read the same page for ever.
+    cursor = page.next_cursor && page.next_cursor !== cursor ? page.next_cursor : undefined;
+  } while (cursor);
+  return items;
+}
+
+/**
+ * The refused list's file rows: employee number, name and why for each person the reader may see, then one line per
+ * reason counting those whose name is not shown (outside the reader's grants, or no longer on file).
+ */
+export function refusedCsvRows(items: readonly components["schemas"]["EmployeeBulkJobItem"][], copy: JobAct["copy"]) {
+  const why = (item: (typeof items)[number]) => jobRefusalText(copy, item.code) ?? item.message ?? t("crud.refused.unknown");
+  const unnamed = new Map<string, number>();
+  const rows: string[][] = [];
+  for (const item of items) {
+    if (item.name) rows.push([item.employee_number ?? "", item.name, why(item)]);
+    else unnamed.set(why(item), (unnamed.get(why(item)) ?? 0) + 1);
+  }
+  for (const [reason, count] of unnamed) rows.push(["", t("crud.bulkJob.csvUnnamed", { count }), reason]);
+  return rows;
+}
 
 /** Finishes the batch in hand and stops (a job not started yet is cancelled). */
 export const stopJob = (id: string) => unwrap(api.POST("/api/v1/employees/bulk-jobs/{job_id}/stop", { params: { path: { job_id: id } } }));

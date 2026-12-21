@@ -161,3 +161,18 @@ test.each(["org_unit", "org_change"])("%s refreshes each open unit's scheduled t
 test.each(["legal_entity", "workplace", "entity_setup_batch"])("%s refreshes registration rows in open organization history", (topic) => {
   expect(matchChange(topic, "record")("/api/v1/entity-setup/batches", null)).toBe(true);
 });
+
+// A job's people and their outcomes change only with that job's own frames: an expanded refused list of thousands is
+// not read again page by page on every employee change in the tenant.
+test("a bulk job's people are re-read by that job's own frames only", () => {
+  const items = "/api/v1/employees/bulk-jobs/{job_id}/items";
+  const of = (job: string) => ({ path: { job_id: job }, query: { state: "refused" } });
+  for (const type of ["employee", "exit_case", "change_request", "import_run", "bulk_job_own"]) {
+    expect(matchChange(type, "e1")(items, of("job-1")), type).toBe(false);
+    expect(matchChange(type, null)(items, of("job-1")), type).toBe(false);
+  }
+  expect(matchChange("bulk_job", "job-1")(items, of("job-1"))).toBe(true);
+  expect(matchChange("bulk_job", "job-2")(items, of("job-1"))).toBe(false);
+  // The caller's list of jobs still follows every batch.
+  expect(matchChange("bulk_job_own", null)("/api/v1/employees/bulk-jobs", null)).toBe(true);
+});

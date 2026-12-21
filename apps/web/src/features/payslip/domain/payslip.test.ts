@@ -201,7 +201,7 @@ describe("payslip domain", () => {
     ]);
   });
 
-  test("a retro item is itemized, and earnings the server did not itemize show as gross alone, never a line the browser made", () => {
+  test("a retro item is itemized, the unitemized rest of gross is its own other-allowance line, and items above gross show gross alone", () => {
     const parsed = parsePayslipPayload({
       gross_won: 3_700_000, total_deductions_won: 0, net_won: 3_700_000, deductions: [],
       base_pay_won: 3_000_000, overtime_pay_won: 0, meal_allowance_won: 200_000, retro_adjustment_won: 500_000,
@@ -212,11 +212,26 @@ describe("payslip domain", () => {
       { kind: "retro", amountWon: 500_000 },
     ]);
 
-    // An imported gross the items do not explain, above or below them: gross alone, not an invented 기타 수당.
-    for (const grossWon of [3_500_000, 2_800_000]) {
-      const partial = parsePayslipPayload({ gross_won: grossWon, total_deductions_won: 0, net_won: grossWon, deductions: [], base_pay_won: 3_000_000 });
-      expect(buildEarningLines(partial!)).toEqual([{ kind: "gross_fallback", amountWon: grossWon }]);
-    }
+    // Gross above the items: the rest is other pay the server did not itemize, and the lines still add up to gross.
+    const withOther = parsePayslipPayload({
+      gross_won: 3_500_000, total_deductions_won: 0, net_won: 3_500_000, deductions: [],
+      base_pay_won: 3_000_000, meal_allowance_won: 200_000,
+    });
+    expect(buildEarningLines(withOther!)).toEqual([
+      { kind: "base", amountWon: 3_000_000 },
+      { kind: "meal", amountWon: 200_000 },
+      { kind: "other", amountWon: 300_000 },
+    ]);
+    // A server-sent remainder is used only when it is that same remainder.
+    const sent = (other: number) => parsePayslipPayload({
+      gross_won: 3_500_000, total_deductions_won: 0, net_won: 3_500_000, deductions: [],
+      base_pay_won: 3_000_000, meal_allowance_won: 200_000, other_allowance_won: other,
+    });
+    expect(buildEarningLines(sent(300_000)!)).toEqual(buildEarningLines(withOther!));
+    expect(buildEarningLines(sent(250_000)!)).toEqual([{ kind: "gross_fallback", amountWon: 3_500_000 }]);
+    // Items above gross explain nothing: gross alone.
+    const over = parsePayslipPayload({ gross_won: 2_800_000, total_deductions_won: 0, net_won: 2_800_000, deductions: [], base_pay_won: 3_000_000 });
+    expect(buildEarningLines(over!)).toEqual([{ kind: "gross_fallback", amountWon: 2_800_000 }]);
 
     const reduced = parsePayslipPayload({
       gross_won: 2_900_000, total_deductions_won: 0, net_won: 2_900_000, deductions: [],

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import type { components } from "@console/api/schema";
+import { MICRO_PER_DAY } from "../../../lib/pure/leave-days";
 import { addDays, daysBetween, isDate, shiftMonth, utc } from "../../../ui/date/days";
 
 type AttendanceScheduleDay = components["schemas"]["AttendanceScheduleDay"];
@@ -20,18 +21,8 @@ const NON_WORKING_DAY_KINDS: ReadonlySet<AttendanceScheduleDay["kind"]> = new Se
   "CONTRACTUAL_HOLIDAY",
 ]);
 
-/** Parses a 6-decimal backend leave unit string without coercing null or blank strings to zero. */
-export function parseLeaveUnits(raw: string | null | undefined): number | null {
-  if (raw == null || raw.trim() === "") return null;
-  const parsed = Number(raw);
-  return Number.isFinite(parsed) ? parsed : null;
-}
-
-/** Formats leave days concisely (`15`, `5.5`, `8.5`). */
-export function formatLeaveDays(value: number): string {
-  const rounded = Math.round(value * 100) / 100;
-  return Number.isInteger(rounded) ? String(rounded) : String(rounded);
-}
+// Balances and requests are micro-days (exact integers); see lib/pure/leave-days.
+export { formatLeaveDays, parseLeaveUnits } from "../../../lib/pure/leave-days";
 
 /** Validates start and end dates against the backend `<= 366` calendar-day limit. */
 export function validateLeaveDates(startDate: string, endDate: string): LeaveDateProblem | null {
@@ -75,7 +66,7 @@ export function collectLoadedSchedules(
 
 /**
  * Estimates requested leave days from the user's selected dates and optional self-service work schedule.
- * Half-day requests always equal `0.5`; multi-day annual requests skip explicit holidays/rest days in loaded months
+Requested micro-days. Half-day requests always equal 0.5 day; multi-day annual requests skip explicit holidays/rest days in loaded months
  * and exclude Saturday/Sunday for any covered month whose schedule failed to load.
  */
 export function computeRequestedDays({
@@ -91,11 +82,11 @@ export function computeRequestedDays({
   scheduleByDate?: ReadonlyMap<string, AttendanceScheduleDay["kind"]>;
   loadedMonths?: ReadonlySet<string>;
 }): number {
-  if (kind === "half_am" || kind === "half_pm") return 0.5;
+  if (kind === "half_am" || kind === "half_pm") return MICRO_PER_DAY / 2;
   if (!isDate(startDate) || !isDate(endDate) || endDate < startDate) return 0;
   const calendarDays = daysBetween(startDate, endDate) + 1;
   if (calendarDays > MAX_RANGE_DAYS) return 0;
-  if (!loadedMonths && (!scheduleByDate || scheduleByDate.size === 0)) return calendarDays;
+  if (!loadedMonths && (!scheduleByDate || scheduleByDate.size === 0)) return calendarDays * MICRO_PER_DAY;
   let count = 0;
   for (let i = 0; i < calendarDays; i++) {
     const date = addDays(startDate, i);
@@ -112,7 +103,7 @@ export function computeRequestedDays({
       }
     }
   }
-  return count;
+  return count * MICRO_PER_DAY;
 }
 
 /** Builds a `LeaveCreateRequest` payload conforming strictly to OpenAPI (never sending `reason`). */

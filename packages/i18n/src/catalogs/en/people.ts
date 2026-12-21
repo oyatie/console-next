@@ -219,7 +219,7 @@ export const enPeople = {
   "people.panel.certsCount": "{count, number} certificates",
   "people.panel.summary.monthAtt": "{month} attendance",
   "people.panel.summary.monthPay": "{month} payroll",
-  "people.panel.summary.attDetail": "{work, number} work days · {ot, number}h approved OT",
+  "people.panel.summary.attDetail": "{work, number} work days · {ot} approved OT",
   "people.panel.summary.payDetail": "Gross {gross} · Insurance {ded}",
   "people.panel.account.linked": "Linked",
   "people.panel.account.unlinked": "Not linked",

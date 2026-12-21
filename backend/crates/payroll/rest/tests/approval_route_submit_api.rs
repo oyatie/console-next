@@ -189,3 +189,123 @@ async fn a_step_open_to_a_grant_is_decided_only_by_its_holders(pool: PgPool) {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(run_state(&h, run).await.0, "APPROVED");
 }
+
+/// A run paid after someone left still names that person's line. A named
+/// approver scoped to the legal entity they left from keeps the step.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_named_entity_approver_decides_a_run_with_a_leaver(pool: PgPool) {
+    let h = Harness::new(pool, "route-leaver").await;
+    let submitter = h.user("submitter").await;
+    pay_view::grant_pay_levels(&h.pool, h.org, submitter, &["view", "edit"]).await;
+    let approver = h.user("approver").await;
+    let run = calculated_run(&h, submitter).await;
+    let (entity, employee): (Uuid, Uuid) = sqlx::query_as(
+        "SELECT g.legal_entity_id, l.employee_id FROM payroll_draft_runs r \
+         JOIN pay_groups g ON g.id = r.pay_group_id JOIN payroll_draft_lines l ON l.run_id = r.id \
+         WHERE r.id = $1",
+    )
+    .bind(run)
+    .fetch_one(&h.pool)
+    .await
+    .unwrap();
+    pay_view::grant_manage(&h.pool, h.org, approver, Some(entity)).await;
+    let site = Uuid::new_v4();
+    // rls-arming: ok owner places the leaver before requests use console_rt.
+    sqlx::query(
+        "INSERT INTO workplaces (org_id, id, legal_entity_id, needs_confirmation, created_change_mode) \
+         VALUES ($1, $2, $3, true, 'MIGRATION')",
+    )
+    .bind(h.org.as_uuid())
+    .bind(site)
+    .bind(entity)
+    .execute(&h.pool)
+    .await
+    .unwrap();
+    // The last day was 2026-11-15: the exit closed the assignment the day after.
+    sqlx::query(
+        "INSERT INTO employment_assignments (org_id, employee_id, legal_entity_id, workplace_id, \
+         valid_from, valid_to, cause, actor_id, command_id) \
+         VALUES ($1, $2, $3, $4, '2020-01-02', '2026-11-16', 'HIRE', $5, gen_random_uuid())",
+    )
+    .bind(h.org.as_uuid())
+    .bind(employee)
+    .bind(entity)
+    .bind(site)
+    .bind(submitter.as_uuid())
+    .execute(&h.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE payroll_draft_lines SET legal_entity_id = $2, workplace_id = $3 WHERE run_id = $1",
+    )
+    .bind(run)
+    .bind(entity)
+    .bind(site)
+    .execute(&h.pool)
+    .await
+    .unwrap();
+    named_step_policy(&h, 1, approver).await;
+    let app = h.app(&[]).await;
+    let submit = format!("/api/v1/payroll/runs/{run}/submit");
+    let (status, body) = call(&app, &h.token(submitter).await, "POST", &submit, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let assigned: Option<Uuid> = sqlx::query_scalar(
+        "SELECT assigned_user_id FROM payroll_run_approval_steps WHERE run_id = $1",
+    )
+    .bind(run)
+    .fetch_one(&h.pool)
+    .await
+    .unwrap();
+    assert_eq!(assigned, Some(*approver.as_uuid()));
+    // The view still reads under the caller's row-level security.
+    let options: Vec<String> = sqlx::query_scalar(
+        "SELECT unnest(reloptions) FROM pg_class WHERE relname = 'payroll_line_placements'",
+    )
+    .fetch_all(&h.pool)
+    .await
+    .unwrap();
+    assert!(
+        options.contains(&"security_invoker=true".to_owned()),
+        "{options:?}"
+    );
+}
+
+/// The run decision route admits only tenant-wide pay authority, which reaches every line: an
+/// approver scoped to the run's legal entity cannot approve a run here at all (scoped approvers
+/// decide through the approvals inbox, whose write re-checks every line).
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_scoped_approver_cannot_approve_a_run_with_a_line_out_of_reach(pool: PgPool) {
+    let h = Harness::new(pool, "route-reach").await;
+    let submitter = h.user("submitter").await;
+    pay_view::grant_pay_levels(&h.pool, h.org, submitter, &["view", "edit"]).await;
+    let approver = h.user("approver").await;
+    for user in [submitter, approver] {
+        person_fixtures::bind_user_to_distinct_person(&h.pool, user).await;
+    }
+    let run = calculated_run(&h, submitter).await;
+    let entity: Uuid = sqlx::query_scalar(
+        "SELECT g.legal_entity_id FROM payroll_draft_runs r JOIN pay_groups g ON g.id = r.pay_group_id WHERE r.id = $1",
+    )
+    .bind(run)
+    .fetch_one(&h.pool)
+    .await
+    .unwrap();
+    pay_view::grant_pay_levels_in(
+        &h.pool,
+        h.org,
+        approver,
+        entity,
+        &["view", "edit", "approve"],
+    )
+    .await;
+    let app = h.app(&[]).await;
+    let submit = format!("/api/v1/payroll/runs/{run}/submit");
+    let (status, body) = call(&app, &h.token(submitter).await, "POST", &submit, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    // The run's only line has no workplace placement: nothing scoped reaches it.
+    let decide = format!("/api/v1/payroll/runs/{run}/decision");
+    let approve = Some(serde_json::json!({ "decision": "APPROVE" }));
+    let (status, body) = call(&app, &h.token(approver).await, "POST", &decide, approve).await;
+    assert_ne!(status, StatusCode::OK, "{body}");
+    assert_eq!(run_state(&h, run).await.0, "SUBMITTED");
+}

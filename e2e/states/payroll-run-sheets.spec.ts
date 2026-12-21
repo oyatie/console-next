@@ -40,7 +40,7 @@ for (const width of [1440, 390] as const) {
           } else {
             await sheet.getByLabel(t("payroll.exports.purposeLabel"), { exact: false }).fill("Monthly audit");
             await sheet.getByRole("button", { name: t("payroll.exports.loadPreview"), exact: true }).click();
-            await expect(sheet).toContainText(t("payroll.exports.ledger.statutoryBasis"));
+            await expect(sheet).toContainText(t("payroll.exports.ledger.rows"));
             const row = sheet.getByText("Avery Synthetic", { exact: false });
             await (state === "empty" ? expect(row).toHaveCount(0) : expect(row.first()).toBeVisible());
             await expect(sheet.getByText(t("payroll.run.provisionalBadge"), { exact: true })).toHaveCount(state === "provisional" ? 1 : 0);

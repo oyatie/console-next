@@ -75,7 +75,9 @@ export function draftBlockers(data: PayslipDraft): string[] {
   return [...new Set([...codes, ...(minimum ? [minimum] : [])])];
 }
 
-const blockerLabels = { MINIMUM_WAGE_BELOW_FLOOR: "payroll.employee.minimumBelow", MINIMUM_WAGE_NOT_COMPARABLE: "payroll.employee.minimumIncomparable", ATTENDANCE_INCOMPLETE: "payroll.employee.attendanceIncomplete", WITHHOLDING_NOT_COMPUTED: "payroll.employee.withholdingMissing", CONTRACT_WAGE_NOT_IN_FORCE: "payroll.employee.noContract", HOURLY_WAGE_NOT_SUPPORTED_IN_THIS_SLICE: "payroll.employee.hourlyUnsupported", PROVISIONAL_SETTLEMENT_EXCEEDS_DEDUCTIONS: "payroll.employee.settlementExceedsDeductions" } as const;
+const blockerLabels = { MINIMUM_WAGE_BELOW_FLOOR: "payroll.employee.minimumBelow", MINIMUM_WAGE_NOT_COMPARABLE: "payroll.employee.minimumIncomparable", ATTENDANCE_INCOMPLETE: "payroll.employee.attendanceIncomplete", WITHHOLDING_NOT_COMPUTED: "payroll.employee.withholdingMissing", CONTRACT_WAGE_NOT_IN_FORCE: "payroll.employee.noContract", HOURLY_WAGE_NOT_SUPPORTED_IN_THIS_SLICE: "payroll.employee.hourlyUnsupported", PROVISIONAL_SETTLEMENT_EXCEEDS_DEDUCTIONS: "payroll.employee.settlementExceedsDeductions", SOURCE_TIME_UNREADABLE: "payroll.employee.sourceTimeUnreadable", NTS_WITHHOLDING_RETRO_SPANS_MONTHS: "payroll.employee.retroSpansMonths", CONTRACT_TERMS_REQUIRES_PRORATION: "payroll.employee.contractProration" } as const;
+/** Blockers the person's verified pay, recorded in the run's calculation, fixes. */
+export const RECORD_PAY_FIXES: ReadonlySet<string> = new Set(["NTS_WITHHOLDING_RETRO_SPANS_MONTHS", "CONTRACT_TERMS_REQUIRES_PRORATION"]);
 export function blockerText(code: string) {
   const key = code.split(":")[0]!;
   return Object.hasOwn(blockerLabels, key) ? t(blockerLabels[key as keyof typeof blockerLabels]) : t("payroll.employee.blocker", { code });
@@ -84,6 +86,11 @@ export function blockerText(code: string) {
 const RUN_CSV_HEADERS = [
   "payroll.run.col.name",
   "payroll.run.col.unit",
+  "payroll.run.col.basePay",
+  "payroll.run.col.overtimePay",
+  "payroll.run.col.mealAllowance",
+  "payroll.run.retroAdjustment",
+  "payslip.item.otherAllowance",
   "payroll.run.col.grossTotal",
   "enum.insurer.NPS",
   "enum.insurer.NHIS",
@@ -91,6 +98,7 @@ const RUN_CSV_HEADERS = [
   "enum.insurer.EI",
   "payroll.run.col.incomeTax",
   "payroll.run.col.localIncomeTax",
+  "payslip.deduction.PROVISIONAL_SETTLEMENT",
   "payroll.run.col.deductionsTotal",
   "payroll.run.col.netPay",
   "payroll.run.col.workDays",

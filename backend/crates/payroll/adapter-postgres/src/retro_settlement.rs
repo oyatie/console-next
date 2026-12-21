@@ -44,13 +44,23 @@ pub(super) async fn derive_in_tx(
     source_period: &str,
     source_run_id: Option<Uuid>,
 ) -> Result<Derived, LifecycleError> {
-    // A run calculated for the person in the source month, other than this one.
-    let candidates: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT DISTINCT r.id FROM payroll_draft_runs r \
-         JOIN payroll_draft_lines l ON l.org_id = r.org_id AND l.run_id = r.id \
-         JOIN payroll_current_line_calculations c ON (c.org_id, c.run_id, c.line_id) = (l.org_id, l.run_id, l.id) \
+    // A run calculated for the person in the source month, other than this one, and
+    // whether the same legal entity employed them there: a line's own legal entity, or
+    // its run's pay group's when it was never placed.
+    let candidates: Vec<(Uuid, bool)> = sqlx::query_as(
+        "WITH employer AS ( \
+           SELECT r.id AS run_id, l.employee_id, l.calculation_status, \
+                  COALESCE(l.legal_entity_id, g.legal_entity_id) AS legal_entity_id, l.id AS line_id, r.org_id \
+           FROM payroll_draft_runs r \
+           JOIN payroll_draft_lines l ON l.org_id = r.org_id AND l.run_id = r.id \
+           LEFT JOIN pay_groups g ON g.org_id = r.org_id AND g.id = r.pay_group_id \
+           WHERE l.employee_id = $2 AND l.calculation_status <> 'VOID') \
+         SELECT DISTINCT r.id, s.legal_entity_id IS NOT DISTINCT FROM \
+                (SELECT t.legal_entity_id FROM employer t WHERE t.run_id = $1 LIMIT 1) \
+         FROM payroll_draft_runs r \
+         JOIN employer s ON s.run_id = r.id \
+         JOIN payroll_current_line_calculations c ON (c.org_id, c.run_id, c.line_id) = (s.org_id, s.run_id, s.line_id) \
          WHERE r.id <> $1 AND r.status IN ('PAID', 'ISSUED') \
-           AND l.employee_id = $2 AND l.calculation_status <> 'VOID' \
            AND COALESCE(to_char(r.attribution_month, 'YYYY-MM'), to_char(r.period_end, 'YYYY-MM')) = $3 \
            AND ($4::uuid IS NULL OR r.id = $4)",
     )
@@ -60,7 +70,18 @@ pub(super) async fn derive_in_tx(
     .bind(source_run_id)
     .fetch_all(tx.as_mut())
     .await?;
-    let source = match candidates.as_slice() {
+    // The employer who paid the premium settles it: another legal entity's run is refused.
+    let same: Vec<Uuid> = candidates
+        .iter()
+        .filter(|(_, same)| *same)
+        .map(|(id, _)| *id)
+        .collect();
+    if same.is_empty() && !candidates.is_empty() {
+        return Err(LifecycleError::Validation(format!(
+            "this person's paid run for {source_period} belongs to another legal entity, which settles it"
+        )));
+    }
+    let source = match same.as_slice() {
         [only] => *only,
         [] => {
             return Err(LifecycleError::Validation(format!(

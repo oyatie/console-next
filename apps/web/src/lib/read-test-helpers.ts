@@ -3,7 +3,7 @@
 type Read = { enabled?: boolean } & Record<string, unknown>;
 
 /**
- * Test harness for `useQuery`: answers each read from `answers` by its API path (the first entry of its key), so a
+ * Test-only stand-in for `useQuery`: answers each read from `answers` by its API path (the first entry of its key), so a
  * render test states what the server said without writing into a query cache. A read with no answer, or a disabled
  * one, stays pending.
  */

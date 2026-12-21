@@ -51,19 +51,74 @@ pub struct BankTransferBatch {
     pub excluded: Vec<BankTransferExclusion>,
 }
 
+/// What the run's bank transfer file pays and what it leaves unpaid, for the run detail.
+#[derive(Debug, Clone, Serialize)]
+pub struct BankTransferSummary {
+    pub transfer_count: usize,
+    pub total_transfer_won: i64,
+    /// The approved net pay the file leaves unpaid.
+    pub outstanding_won: i64,
+    /// The lines left out with approved net pay, each with its reason.
+    pub unpaid: Vec<BankTransferExclusion>,
+}
+
 impl BankTransferBatch {
-    /// What of `approved_net_won` neither a transfer nor a listed exclusion accounts for.
+    /// The file's totals and the people it leaves unpaid.
+    pub fn summary(self) -> Result<BankTransferSummary, LifecycleError> {
+        let outstanding_won = i64::try_from(self.outstanding_won())
+            .map_err(|_| LifecycleError::InvalidState("outstanding net pay overflow".to_owned()))?;
+        Ok(BankTransferSummary {
+            transfer_count: self.transfer_count,
+            total_transfer_won: self.total_transfer_won,
+            outstanding_won,
+            unpaid: self
+                .excluded
+                .into_iter()
+                .filter(|e| e.net_pay_won.is_some_and(|net| net > 0))
+                .collect(),
+        })
+    }
+
+    /// The lines and nets this file pays, in line order: what a bank submission records.
     #[must_use]
-    pub fn unaccounted_won(&self, approved_net_won: i64) -> i128 {
-        let listed: i128 = self
-            .excluded
+    pub fn transfer_record(&self) -> serde_json::Value {
+        let mut lines: Vec<(Uuid, i64)> = self
+            .items
+            .iter()
+            .map(|i| (i.line_id, i.net_pay_won))
+            .collect();
+        lines.sort_unstable();
+        serde_json::Value::Array(
+            lines
+                .into_iter()
+                .map(|(line_id, net)| serde_json::json!({ "line_id": line_id, "net_pay_won": net }))
+                .collect(),
+        )
+    }
+
+    /// The approved net pay this file leaves unpaid: every excluded line's positive net.
+    #[must_use]
+    pub fn outstanding_won(&self) -> i128 {
+        self.excluded
             .iter()
             .filter_map(|e| e.net_pay_won)
+            .filter(|net| *net > 0)
             .map(i128::from)
-            .sum();
-        let transferred: i128 = self.items.iter().map(|i| i128::from(i.net_pay_won)).sum();
-        i128::from(approved_net_won) - transferred - listed
+            .sum()
     }
+}
+
+/// Records `batch` as the file downloaded for the bank: what a bank submission then attests.
+pub async fn record_bank_transfer_file_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    batch: &BankTransferBatch,
+) -> Result<(), LifecycleError> {
+    sqlx::query("UPDATE payroll_draft_runs SET bank_transfer_file = $2 WHERE id = $1")
+        .bind(batch.run_id)
+        .bind(batch.transfer_record())
+        .execute(tx.as_mut())
+        .await?;
+    Ok(())
 }
 
 pub async fn load_bank_transfer_batch_in_tx(
@@ -239,11 +294,16 @@ mod tests {
     }
 
     #[test]
-    fn transfers_and_listed_exclusions_account_for_the_approved_net() {
-        let paid = batch(&[2_000_000], &[Some(500_000), None]);
-        assert_eq!(paid.unaccounted_won(2_500_000), 0);
-        // A line dropped without being listed leaves its net unaccounted.
-        assert_eq!(batch(&[2_000_000], &[]).unaccounted_won(2_500_000), 500_000);
-        assert_eq!(batch(&[], &[Some(-10_000)]).unaccounted_won(-10_000), 0);
+    fn a_file_records_what_it_pays_and_what_it_leaves_unpaid() {
+        let paid = batch(&[2_000_000], &[Some(500_000), None, Some(-10_000)]);
+        assert_eq!(paid.outstanding_won(), 500_000);
+        assert_eq!(
+            paid.transfer_record(),
+            serde_json::json!([{ "line_id": Uuid::nil(), "net_pay_won": 2_000_000 }])
+        );
+        assert_ne!(
+            paid.transfer_record(),
+            batch(&[1_999_999], &[]).transfer_record()
+        );
     }
 }

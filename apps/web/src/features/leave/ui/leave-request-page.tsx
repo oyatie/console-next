@@ -146,7 +146,7 @@ export function LeaveRequestPage() {
         : undefined;
 
   const requestedDays = computeRequestedDays({ kind, startDate, endDate, scheduleByDate, loadedMonths });
-  const remainingAfter = remaining != null ? Math.round((remaining - requestedDays) * 100) / 100 : null;
+  const remainingAfter = remaining != null ? remaining - requestedDays : null;
   const datesValid = isDate(startDate) && isDate(endDate) && dateProblem === null;
   const effectiveEndDate = kind === "annual" ? endDate : startDate;
   const overlapQ = useQuery({

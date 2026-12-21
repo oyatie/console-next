@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
-import { go, unique, vendorPage } from "./flows";
+import { go, unique, vendorPage, vendorStepUp } from "./flows";
 import { accountEntry } from "./shell";
 import { openTenant } from "./helpers/tenant";
 
@@ -14,6 +14,12 @@ async function inbox(page: Page, vendor = false) {
   const dialog = page.getByRole("dialog", { name });
   await expect(dialog).toBeVisible();
   return dialog;
+}
+
+/** Returns to the worklist and waits until its receipts have been read, not only its heading. */
+async function backToWorklist(queue: Locator) {
+  await queue.getByRole("button", { name: t("cases.waiting") }).click();
+  await expect(queue.getByRole("article").first().or(queue.getByText(t("cases.noneWaiting")))).toBeVisible();
 }
 
 test("an operator can ask Console support, receive a resolution, reopen and suggest a feature", async ({ browser }) => {
@@ -40,8 +46,7 @@ test("an operator can ask Console support, receive a resolution, reopen and sugg
   await queue.getByRole("button", { name: t("cases.resolve") }).click();
   await expect(queue.getByText(t("cases.received"))).toBeVisible();
 
-  await queue.getByRole("button", { name: t("cases.waiting") }).click();
-  await expect(queue.getByText(t("cases.waiting"), { exact: true })).toBeVisible();
+  await backToWorklist(queue);
   await expect(pending).toHaveCount(0);
   await mine.getByRole("button", { name: t("cases.refresh") }).click();
   await expect(mine.getByText("Use the language selector in your account menu.")).toBeVisible();
@@ -60,4 +65,35 @@ test("an operator can ask Console support, receive a resolution, reopen and sugg
   await queue.getByRole("button", { name: t("cases.list") }).click();
   await expect(queue.getByText("Remember the language on each device.")).toBeVisible();
   await expect(queue.getByText("Does this also change the language on my phone?")).toBeVisible();
+
+  // Answer both, so a later run on the same database still finds its customer on the first page.
+  for (const left of [2, 1]) {
+    await backToWorklist(queue);
+    await expect(pending).toHaveCount(left);
+    await pending.first().getByRole("button", { name: t("cases.view") }).click();
+    await queue.locator("select").selectOption("RESOLVE");
+    await queue.locator("textarea").fill("Recorded for the product team.");
+    await queue.getByRole("button", { name: t("cases.resolve") }).click();
+    await expect(queue.getByText(t("cases.received"))).toBeVisible();
+    if (left === 2) {
+      // Staff remove a customer's text only with their passkey and a stated reason.
+      await queue.getByRole("button", { name: t("cases.redact") }).click();
+      await queue.locator("select").selectOption("ERASURE_REQUEST");
+      await vendorStepUp(async () => {
+        await queue.getByRole("button", { name: t("composer.verb.remove") }).click();
+        await expect(queue.getByText(t("cases.redacted")).first()).toBeVisible();
+      });
+      await expect(queue.getByText("Does this also change the language on my phone?")).toHaveCount(0);
+    }
+  }
+  await backToWorklist(queue);
+  await expect(pending).toHaveCount(0);
+
+  // The requester takes back what they wrote; the record of the request stays.
+  await mine.getByRole("button", { name: t("cases.refresh") }).click();
+  await mine.getByRole("button", { name: t("cases.redact") }).click();
+  await mine.getByRole("button", { name: t("composer.verb.remove") }).click();
+  await expect(mine.getByText(t("cases.redacted")).first()).toBeVisible();
+  await expect(mine.getByText("Remember the language on each device.")).toHaveCount(0);
+  await expect(mine.getByRole("button", { name: t("cases.redact") })).toHaveCount(0);
 });

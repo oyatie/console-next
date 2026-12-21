@@ -8,6 +8,7 @@ import { fmtColon, formatBudgetPercent, formatBurn, formatCount, formatDuration,
 import { useOpsContext } from "../lib/ops-context";
 import { Badge } from "../ui/badge";
 import { CompactTable, type TableColumn } from "../ui/compact-table";
+import { InlineError } from "../ui/inline-error";
 import { KeyValue } from "../ui/key-value";
 import { O0State } from "../ui/o0-state";
 import { ObservedValue } from "../ui/observed-value";
@@ -63,7 +64,8 @@ export function HealthScreen() {
     );
   }
 
-  if (query.isError || !query.data) {
+  // A failed refresh keeps the last reported values; the error shows above them.
+  if (!query.data) {
     return <O0State model={classifyOpsError(query.error)} onRetry={() => void query.refetch()} />;
   }
 
@@ -192,6 +194,8 @@ export function HealthScreen() {
         meta={<span className={s.metaText}>{fmtColon(COPY.status.evaluatedAt, formatUtcTimestamp(data.evaluated_at))}</span>}
         tabs={buildNowTabs("health")}
       />
+
+      {query.isError ? <InlineError error={query.error} /> : null}
 
       <StatRow
         items={[

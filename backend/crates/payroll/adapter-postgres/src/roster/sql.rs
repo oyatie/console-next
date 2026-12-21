@@ -145,23 +145,29 @@ WITH scope AS (
         CASE WHEN ir.reads_typed THEN ir.typed->>'leave_remaining' ELSE ir.raw_row->>'잔여연차' END AS leave_remaining_text
     FROM import_rows ir
 ), row_metrics AS (
+    -- Exact minutes and six-decimal days, leave balances signed; a non-blank cell
+    -- that is not one is unreadable: noted on the line, never rounded, and its sum
+    -- is unknown (see payroll_cell_*).
     SELECT
         rv.*,
-        CASE WHEN btrim(COALESCE(rv.work_days_text, '')) ~ '^-?[0-9]+([.]?[0-9]+)?$'
-             THEN btrim(rv.work_days_text)::numeric END AS work_days_value,
-        CASE WHEN btrim(COALESCE(rv.regular_hours_text, '')) ~ '^-?[0-9]+([.]?[0-9]+)?$'
-             THEN btrim(rv.regular_hours_text)::numeric END AS regular_hours_value,
-        CASE WHEN btrim(COALESCE(rv.overtime_hours_text, '')) ~ '^-?[0-9]+([.]?[0-9]+)?$'
-             THEN btrim(rv.overtime_hours_text)::numeric END AS overtime_hours_value,
-        CASE WHEN btrim(COALESCE(rv.night_hours_text, '')) ~ '^-?[0-9]+([.]?[0-9]+)?$'
-             THEN btrim(rv.night_hours_text)::numeric END AS night_hours_value,
-        CASE WHEN btrim(COALESCE(rv.holiday_hours_text, '')) ~ '^-?[0-9]+([.]?[0-9]+)?$'
-             THEN btrim(rv.holiday_hours_text)::numeric END AS holiday_hours_value,
-        CASE WHEN btrim(COALESCE(rv.leave_used_text, '')) ~ '^-?[0-9]+([.]?[0-9]+)?$'
-             THEN btrim(rv.leave_used_text)::numeric END AS leave_used_value,
-        CASE WHEN btrim(COALESCE(rv.leave_remaining_text, '')) ~ '^-?[0-9]+([.]?[0-9]+)?$'
-             THEN btrim(rv.leave_remaining_text)::numeric END AS leave_remaining_value
+        payroll_cell_days(rv.work_days_text) AS work_days_value,
+        payroll_cell_minutes(rv.regular_hours_text) AS regular_minutes_value,
+        payroll_cell_minutes(rv.overtime_hours_text) AS overtime_minutes_value,
+        payroll_cell_minutes(rv.night_hours_text) AS night_minutes_value,
+        payroll_cell_minutes(rv.holiday_hours_text) AS holiday_minutes_value,
+        payroll_cell_signed_days(rv.leave_used_text) AS leave_used_value,
+        payroll_cell_signed_days(rv.leave_remaining_text) AS leave_remaining_value
     FROM row_values rv
+), row_checks AS (
+    SELECT rm.*,
+        btrim(COALESCE(rm.work_days_text, '')) <> '' AND rm.work_days_value IS NULL AS work_days_bad,
+        btrim(COALESCE(rm.regular_hours_text, '')) <> '' AND rm.regular_minutes_value IS NULL AS regular_bad,
+        btrim(COALESCE(rm.overtime_hours_text, '')) <> '' AND rm.overtime_minutes_value IS NULL AS overtime_bad,
+        btrim(COALESCE(rm.night_hours_text, '')) <> '' AND rm.night_minutes_value IS NULL AS night_bad,
+        btrim(COALESCE(rm.holiday_hours_text, '')) <> '' AND rm.holiday_minutes_value IS NULL AS holiday_bad,
+        btrim(COALESCE(rm.leave_used_text, '')) <> '' AND rm.leave_used_value IS NULL AS leave_used_bad,
+        btrim(COALESCE(rm.leave_remaining_text, '')) <> '' AND rm.leave_remaining_value IS NULL AS leave_remaining_bad
+    FROM row_metrics rm
 ), employee_basis AS (
     SELECT
         e.org_id,
@@ -184,19 +190,24 @@ WITH scope AS (
         eb.bank_account_registered,
         count(rm.id) FILTER (WHERE rm.is_payroll_source) AS payroll_source_row_count,
         count(rm.id) FILTER (WHERE rm.is_attendance_source) AS attendance_source_row_count,
-        COALESCE(sum(rm.work_days_value), 0) AS work_days,
-        COALESCE(sum(rm.regular_hours_value), 0) AS regular_hours,
-        COALESCE(sum(rm.overtime_hours_value), 0) AS overtime_hours,
-        COALESCE(sum(rm.night_hours_value), 0) AS night_hours,
-        COALESCE(sum(rm.holiday_hours_value), 0) AS holiday_hours,
-        COALESCE(max(rm.leave_used_value), eb.leave_used) AS leave_used,
-        COALESCE(max(rm.leave_remaining_value), eb.leave_remaining) AS leave_remaining,
+        CASE WHEN bool_or(rm.work_days_bad) THEN NULL ELSE COALESCE(sum(rm.work_days_value), 0) END AS work_days,
+        CASE WHEN bool_or(rm.regular_bad) THEN NULL ELSE COALESCE(sum(rm.regular_minutes_value), 0) END AS regular_minutes,
+        CASE WHEN bool_or(rm.overtime_bad) THEN NULL ELSE COALESCE(sum(rm.overtime_minutes_value), 0) END AS overtime_minutes,
+        CASE WHEN bool_or(rm.night_bad) THEN NULL ELSE COALESCE(sum(rm.night_minutes_value), 0) END AS night_minutes,
+        CASE WHEN bool_or(rm.holiday_bad) THEN NULL ELSE COALESCE(sum(rm.holiday_minutes_value), 0) END AS holiday_minutes,
+        CASE WHEN bool_or(rm.leave_used_bad) THEN NULL ELSE COALESCE(max(rm.leave_used_value), eb.leave_used) END AS leave_used,
+        CASE WHEN bool_or(rm.leave_remaining_bad) THEN NULL ELSE COALESCE(max(rm.leave_remaining_value), eb.leave_remaining) END AS leave_remaining,
+        to_jsonb(ARRAY(SELECT 'SOURCE_TIME_UNREADABLE:' || f FROM unnest(
+            ARRAY['work_days', 'regular_hours', 'overtime_hours', 'night_hours', 'holiday_hours', 'leave_used', 'leave_remaining'],
+            ARRAY[bool_or(rm.work_days_bad), bool_or(rm.regular_bad), bool_or(rm.overtime_bad), bool_or(rm.night_bad),
+                  bool_or(rm.holiday_bad), bool_or(rm.leave_used_bad), bool_or(rm.leave_remaining_bad)]
+        ) AS c(f, bad) WHERE bad)) AS notices,
         bool_or(COALESCE(rm.has_gross_pay_source, FALSE)) AS gross_pay_source_present,
         bool_or(COALESCE(rm.has_net_pay_source, FALSE)) AS net_pay_source_present,
         COALESCE(array_agg(rm.id ORDER BY rm.source_filename, rm.source_sheet, rm.source_row)
                  FILTER (WHERE rm.id IS NOT NULL), ARRAY[]::uuid[]) AS source_data_import_row_ids
     FROM employee_basis eb
-    LEFT JOIN row_metrics rm
+    LEFT JOIN row_checks rm
       ON rm.org_id = eb.org_id
      AND rm.canonical_source_key = eb.employee_source_key
     GROUP BY
@@ -208,17 +219,20 @@ INSERT INTO payroll_draft_lines (
     org_id, run_id, employee_id, employee_source_key, employee_display_name,
     employee_company, payroll_source_row_count, attendance_source_row_count,
     attendance_event_count, work_days, regular_hours, overtime_hours, night_hours,
-    holiday_hours, leave_used, leave_remaining, gross_pay_source_present,
+    holiday_hours, leave_used, leave_remaining, work_days_exact, regular_minutes,
+    overtime_minutes, night_minutes, holiday_minutes, leave_used_exact, leave_remaining_exact,
+    gross_pay_source_present,
     net_pay_source_present, bank_account_registered, nts_tax_row_status, calculation_status, blockers,
-    source_data_import_row_ids
+    notices, source_data_import_row_ids
 )
 SELECT
     em.org_id, $2, em.employee_id, em.employee_source_key, em.employee_display_name,
     'UNKNOWN_COMPANY', em.payroll_source_row_count::integer,
     em.attendance_source_row_count::integer,
     0,
-    em.work_days, em.regular_hours, em.overtime_hours, em.night_hours,
-    em.holiday_hours, em.leave_used, em.leave_remaining,
+    em.work_days, em.regular_minutes / 60.0, em.overtime_minutes / 60.0, em.night_minutes / 60.0,
+    em.holiday_minutes / 60.0, em.leave_used, em.leave_remaining, em.work_days, em.regular_minutes,
+    em.overtime_minutes, em.night_minutes, em.holiday_minutes, em.leave_used, em.leave_remaining,
     em.gross_pay_source_present, em.net_pay_source_present,
     em.bank_account_registered,
     'REQUIRED_NOT_SUPPLIED',
@@ -228,7 +242,7 @@ SELECT
         'HR must review source rows, leave balances, employment status, and statutory insurance applicability before approval',
         'Wage-statement issuance requires approved payroll run, passkey step-up, and immutable audit evidence'
     ),
-    em.source_data_import_row_ids
+    em.notices, em.source_data_import_row_ids
 FROM employee_metrics em
 CROSS JOIN scope s
 WHERE CASE WHEN s.pay_group_id IS NULL
@@ -247,12 +261,20 @@ ON CONFLICT (org_id, run_id, employee_source_key) DO UPDATE SET
     holiday_hours = EXCLUDED.holiday_hours,
     leave_used = EXCLUDED.leave_used,
     leave_remaining = EXCLUDED.leave_remaining,
+    work_days_exact = EXCLUDED.work_days_exact,
+    regular_minutes = EXCLUDED.regular_minutes,
+    overtime_minutes = EXCLUDED.overtime_minutes,
+    night_minutes = EXCLUDED.night_minutes,
+    holiday_minutes = EXCLUDED.holiday_minutes,
+    leave_used_exact = EXCLUDED.leave_used_exact,
+    leave_remaining_exact = EXCLUDED.leave_remaining_exact,
     gross_pay_source_present = EXCLUDED.gross_pay_source_present,
     net_pay_source_present = EXCLUDED.net_pay_source_present,
     bank_account_registered = EXCLUDED.bank_account_registered,
     nts_tax_row_status = 'REQUIRED_NOT_SUPPLIED',
     calculation_status = 'BLOCKED_LEGAL_GATE',
     blockers = EXCLUDED.blockers,
+    notices = EXCLUDED.notices,
     source_data_import_row_ids = EXCLUDED.source_data_import_row_ids
 RETURNING id
 ), retracted AS (

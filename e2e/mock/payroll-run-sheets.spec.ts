@@ -55,6 +55,7 @@ test("record a retro adjustment for an employee found through the run's search",
     await expect(person.locator(`option[value="${people[1].id}"]`)).toHaveCount(1);
     await person.selectOption(people[1].id);
     await sheet.getByLabel(t("payroll.retro.sourcePeriod"), { exact: false }).fill("2026-09");
+    await sheet.getByLabel(t("payroll.retro.sourcePeriodEnd"), { exact: false }).fill("2026-09");
     await sheet.getByLabel(t("payroll.retro.reason"), { exact: false }).fill("Synthetic wage revision");
     await sheet.getByLabel(t("payroll.retro.deltaBase"), { exact: false }).fill("100,000");
     await sheet.getByLabel(t("payroll.retro.deltaOvertime"), { exact: false }).fill("20000");
@@ -64,7 +65,7 @@ test("record a retro adjustment for an employee found through the run's search",
     await sheet.getByRole("button", { name: commitLabel({ kind: "payrollRetro", mode: "record" }), exact: true }).click();
     await expect(page.getByText(t("payroll.retro.recorded")).first()).toBeVisible();
     expect(bodies).toEqual([{
-      employee_id: people[1].id, adjustment_kind: "RETRO", source_period: "2026-09", reason: "Synthetic wage revision",
+      employee_id: people[1].id, adjustment_kind: "RETRO", source_period: "2026-09", source_period_end: "2026-09", reason: "Synthetic wage revision",
       delta_base_won: 100_000, delta_overtime_won: 20_000, delta_other_taxable_won: 3_000, delta_nontaxable_won: 5_000,
     }]);
     expect(fixture.unexpected).toEqual([]);

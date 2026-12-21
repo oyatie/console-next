@@ -12,6 +12,10 @@ test("formats ICU plurals and numbers per locale, falling back to Korean", () =>
   expect(t("app.name")).toBe("콘솔");
   i18n.set("en");
   expect(t("app.name")).toBe("Console");
+  expect(t("importRollback.runs.visible", { count: 1 })).toBe("1 new employee visible to you at import and today");
+  expect(t("importRollback.runs.visible", { count: 1234 })).toBe("1,234 new employees visible to you at import and today");
+  i18n.set("ko");
+  expect(t("importRollback.runs.visible", { count: 1234 })).toContain("1,234");
 });
 
 test("every Korean id has an English translation", () => {

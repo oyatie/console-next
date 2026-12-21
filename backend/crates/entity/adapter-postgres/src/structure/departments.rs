@@ -41,6 +41,13 @@ pub(super) fn restrict(
         }
     }
     tree.units.retain(|id, _| visible.contains(id));
+    // An ancestor drawn only to reach a permitted department is outside the grant: no name.
+    let granted: HashSet<Uuid> = permitted.iter().map(|&(unit, _)| unit).collect();
+    for (id, unit) in &mut tree.units {
+        if !granted.contains(id) {
+            unit.name.clear();
+        }
+    }
     tree.children.retain(|id, children| {
         children.retain(|child| visible.contains(child));
         visible.contains(id)
@@ -57,6 +64,10 @@ pub(super) fn restrict(
 /// Structure authority alone grants no person identity. Even an in-scope unit
 /// can have an acting head in a sibling department or a pending mixed proposal.
 pub(super) fn structural_only(row: &mut OrgStructureNode) {
+    // A department grant covers no workplace or legal entity, so neither is named.
+    if matches!(row.kind, "LEGAL_ENTITY" | "WORKPLACE") {
+        row.name.clear();
+    }
     row.head = None;
     row.heads.clear();
     row.code = None;

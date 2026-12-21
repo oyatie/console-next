@@ -54,7 +54,10 @@ export function judgeControl(control: Control, admin: Reply, local: Reply, leake
         const node = rows[0];
         if (!node || node.id !== id) return missing("missing department or ancestor");
         if (node.head != null || list(node.heads).length) return leak("leadership in structural chart");
-        if (node.headcount !== control.count) return missing("chart total differs from the scoped roster");
+        if (id !== control.department && node.name) return leak("name of an ancestor outside the grant");
+        if ([node.headcount, node.direct_headcount, node.dispatched_headcount].some(n => Number(n) > control.count))
+          return leak("chart count above the scoped roster");
+        if (node.headcount !== control.count) return missing("chart total below the scoped roster");
         rows = list(node.children);
       }
       return rows.length ? leak("unexpected descendants") : pass("department and both parent totals match the scoped roster");

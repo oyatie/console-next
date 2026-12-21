@@ -319,32 +319,20 @@ async fn seed_line(owner_pool: &PgPool, org: Uuid, run_id: Uuid, employee: Uuid,
 
 /// OpenAPI `MyPayrollLine` — hours/source-present booleans, never vault docs
 /// and never a computed won amount.
+#[rustfmt::skip]
 const MY_PAYSLIP_READINESS_ITEM_KEYS: &[&str] = &[
-    "calculation_status",
-    "gross_pay_source_present",
-    "holiday_hours",
-    "leave_remaining",
-    "leave_used",
-    "net_pay_source_present",
-    "night_hours",
-    "overtime_hours",
-    "period_end",
-    "period_start",
-    "regular_hours",
-    "run_id",
-    "run_status",
-    "work_days",
+    "calculation_status", "gross_pay_source_present", "holiday_hours", "holiday_minutes",
+    "leave_remaining", "leave_used", "net_pay_source_present", "night_hours", "night_minutes",
+    "overtime_hours", "overtime_minutes", "period_end", "period_start", "regular_hours",
+    "regular_minutes", "run_id", "run_status", "work_days",
 ];
 
 /// Hour/leave counts the DTO may serialize (often JSON null). The seeded
 /// INSERT does not populate them, so their absence is allowed.
+#[rustfmt::skip]
 const MY_PAYSLIP_OPTIONAL_HOUR_KEYS: &[&str] = &[
-    "holiday_hours",
-    "leave_remaining",
-    "leave_used",
-    "night_hours",
-    "overtime_hours",
-    "regular_hours",
+    "holiday_hours", "holiday_minutes", "leave_remaining", "leave_used", "night_hours",
+    "night_minutes", "overtime_hours", "overtime_minutes", "regular_hours", "regular_minutes",
     "work_days",
 ];
 

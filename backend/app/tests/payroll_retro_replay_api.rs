@@ -78,6 +78,7 @@ async fn a_replayed_retro_adjustment_is_recorded_once(pool: PgPool) {
     let body = json!({
         "employee_id": employee,
         "source_period": "2026-10",
+        "source_period_end": "2026-10",
         "reason": "Backdated raise",
         "delta_base_won": 3_000_000,
     });

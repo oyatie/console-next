@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 #[path = "../../../test-support/org_change_scope.rs"]
-mod local;
+pub(super) mod local;
 use super::*;
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

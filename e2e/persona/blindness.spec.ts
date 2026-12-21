@@ -268,7 +268,7 @@ for (const who of ["B", "Bdept"] as const) {
     for (const s of suspects) info.annotations.push({ type: "aggregate-suspect", description: s });
     expect.soft(unexercised, `persona ${who}: surfaces the audit names that this run could not judge`).toEqual([]);
     expect.soft(summary.no_verdict, `persona ${who}: unanswered calls after retries`).toEqual([]);
-    expect(leaks, `persona ${who} saw or changed out-of-scope data (release blocker)`).toEqual([]);
+    expect(leaks, `persona ${who} saw or changed out-of-scope data (a scope leak)`).toEqual([]);
   });
 }
 

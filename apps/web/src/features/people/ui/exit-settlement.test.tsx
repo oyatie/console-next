@@ -221,3 +221,13 @@ test("a package that needs wage figures names each one it lists", () => {
   expect(html).toContain(t("exit.settlement.sources.threeMonths"));
   expect(html).not.toContain("pre_exit_three_month_wage_sources");
 });
+
+test("the average daily wage shows the kernel's figure to the 0.001 won it is floored to, never re-rounded", () => {
+  const p = pkg();
+  p.statutory_basis = { severance_eligibility: { outcome: "ELIGIBLE" } };
+  // 114,832.535 won: rounding half up to the won would show 114,833.
+  p.average_daily_wage_milliwon = 114_832_535; p.ordinary_daily_wage_won = 114_832;
+  const html = renderToStaticMarkup(<SettlementFigures pkg={p} />);
+  expect(html).toContain("114,832.535");
+  expect(html).not.toContain("114,833");
+});

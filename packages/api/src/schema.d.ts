@@ -898,7 +898,7 @@ export interface paths {
         };
         /**
          * Read submitted messages for one tenant
-         * @description Lists the latest event per request, newest first. Supply request_id for its conversation. Continue with before.
+         * @description Lists the latest event per request, newest first. Supply request_id for its conversation. Continue with before. Each read is audited to the customer.
          */
         get: operations["listVendorRequests"];
         put?: never;
@@ -907,7 +907,11 @@ export interface paths {
          * @description Every accepted message appends one event and a receipt. Refresh the conversation on a revision conflict.
          */
         post: operations["answerPlatformRequest"];
-        delete?: never;
+        /**
+         * Remove the text of a customer's request
+         * @description For an erasure request or text that should not have been shared. Replaces every message of the conversation, the customer's and staff's, with a fixed placeholder and marks it redacted; receipts, order and the audit trail stay. It cannot be undone, so it needs a fresh assertion of the caller's passkey and a reason, which the customer's audit trail records. Repeating it changes nothing.
+         */
+        delete: operations["redactPlatformRequest"];
         options?: never;
         head?: never;
         patch?: never;
@@ -921,8 +925,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Find active customers awaiting a response
-         * @description Platform support operators can page through outstanding receipts in queue order. Follow-up messages keep the original position until a response or resolution. Read a conversation separately with the selected organization and request identifiers.
+         * Find customers awaiting a response
+         * @description Platform support operators can page through outstanding receipts. Every customer's longest-waiting conversation comes first, oldest first, before any customer's second, so one customer cannot push the others back; a conversation waiting more than 24 hours joins the first turn, ordered by its wait. Follow-up messages keep the original wait until a response or resolution. Suspended customers stay listed; archived ones do not. Read a conversation separately with the selected organization and request identifiers.
          */
         get: operations["listWaitingPlatformRequests"];
         put?: never;
@@ -12757,7 +12761,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List payroll draft runs (tenant pay:view, audited read) */
+        /**
+         * List payroll draft runs (pay:view, audited read)
+         * @description pay:view over the tenant lists every run. pay:view over a legal entity or a workplace lists only the runs with a line in the workplaces it covers, counted in the total the same way, and each run carries only what its register shows.
+         */
         get: operations["listPayrollRuns"];
         put?: never;
         /** Create the next payroll run derived from pay-group rules */
@@ -12793,8 +12800,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get one payroll draft run and its per-employee readiness lines (tenant pay:view)
-         * @description A run of a pay group the caller may not read answers 404, as a run that does not exist.
+         * Get one payroll draft run and its per-employee readiness lines (pay:view)
+         * @description pay:view over the tenant reads the whole run. pay:view over a legal entity or a workplace reads only the lines of the workplaces it covers, with their subtotals, and scope_limited is true; whole-run actions are unavailable to it. A run of a pay group the caller may not read, or with no line in the caller's workplaces, answers 404, as a run that does not exist.
          */
         get: operations["getPayrollRun"];
         put?: never;
@@ -15683,7 +15690,11 @@ export interface paths {
          * @description Every accepted message appends one event and a receipt. Refresh the conversation on a revision conflict.
          */
         post: operations["sendPlatformRequest"];
-        delete?: never;
+        /**
+         * Remove the text of one of my requests
+         * @description Replaces every message of the conversation, staff replies included, with a fixed placeholder and marks it redacted. Receipts, order and the audit trail stay, and the conversation can continue. Repeating it changes nothing.
+         */
+        delete: operations["redactMyPlatformRequest"];
         options?: never;
         head?: never;
         patch?: never;
@@ -19852,11 +19863,45 @@ export interface components {
             team?: string | null;
             /** Format: date */
             week_start: string;
+            /**
+             * Format: int64
+             * @description Clocked time this week in whole minutes, rounded down from seconds. The tone is decided on the exact seconds.
+             */
+            current_minutes: number;
+            /**
+             * Format: int64
+             * @description Projected time this week in whole minutes, rounded down from seconds.
+             */
+            projected_minutes: number;
+            /**
+             * Format: int64
+             * @description Sum of grid-recognized worked minutes, regardless of approval. Null when there are no live entries, or a live entry is incomplete, unplaced or lacks a schedule. Missing days are not included.
+             */
+            recognized_minutes?: number | null;
+            /**
+             * Format: int64
+             * @description Sum of worked minutes outside the schedule, regardless of approval. Null under the same conditions as recognized_minutes.
+             */
+            overtime_minutes?: number | null;
+            /**
+             * @deprecated
+             * @description current_minutes in hours; use current_minutes.
+             */
             current_hours: number;
+            /**
+             * @deprecated
+             * @description projected_minutes in hours; use projected_minutes.
+             */
             projected_hours: number;
-            /** @description Sum of grid-recognized worked minutes in hours, regardless of approval. Null when there are no live entries, or a live entry is incomplete, unplaced or lacks a schedule. Missing days are not included. */
+            /**
+             * @deprecated
+             * @description recognized_minutes in hours; use recognized_minutes.
+             */
             recognized_hours?: number | null;
-            /** @description Sum of worked minutes outside the schedule in hours, regardless of approval. Null under the same conditions as recognized_hours. */
+            /**
+             * @deprecated
+             * @description overtime_minutes in hours; use overtime_minutes.
+             */
             overtime_hours?: number | null;
             /**
              * @description UNKNOWN: cannot be determined — no statutory working-hours register on file
@@ -22026,6 +22071,8 @@ export interface components {
              */
             adjustment_kind: "RETRO" | "PROVISIONAL_SETTLEMENT";
             source_period: string;
+            /** @description The last month retro pay covers, from source_period, in the run's year. Required for RETRO, which withholds pay for several months apart from one month's wage. A withdrawal covers its original's months and may leave it out. */
+            source_period_end?: string | null;
             reason: string;
             /**
              * Format: int64
@@ -23000,6 +23047,8 @@ export interface components {
             employee_id: components["schemas"]["Uuid"];
             /** @description The person's current name, for a reader of the whole roster while the record stands. */
             name?: string;
+            /** @description The person's employee number, for the same readers as name, so two people of one name can be told apart. */
+            employee_number?: string;
             state: string;
             /** @description The refusal a single act gives this person (refused), or the failure code (failed). */
             code?: string;
@@ -28461,10 +28510,46 @@ export interface components {
             /** @enum {string} */
             calculation_status: "BLOCKED_LEGAL_GATE" | "READY_FOR_REVIEW" | "APPROVED" | "ISSUED" | "VOID";
             work_days?: number | null;
+            /**
+             * @deprecated
+             * @description Rounded to two decimals; read regular_minutes.
+             */
             regular_hours?: number | null;
+            /**
+             * @deprecated
+             * @description Rounded to two decimals; read overtime_minutes.
+             */
             overtime_hours?: number | null;
+            /**
+             * @deprecated
+             * @description Rounded to two decimals; read night_minutes.
+             */
             night_hours?: number | null;
+            /**
+             * @deprecated
+             * @description Rounded to two decimals; read holiday_minutes.
+             */
             holiday_hours?: number | null;
+            /**
+             * Format: int64
+             * @description Regular working time in whole minutes, exactly as the source stated; null when it was not readable or was written by an older release.
+             */
+            regular_minutes?: number | null;
+            /**
+             * Format: int64
+             * @description Overtime in whole minutes, exactly as the source stated; null when it was not readable or was written by an older release.
+             */
+            overtime_minutes?: number | null;
+            /**
+             * Format: int64
+             * @description Night work in whole minutes, exactly as the source stated; null when it was not readable or was written by an older release.
+             */
+            night_minutes?: number | null;
+            /**
+             * Format: int64
+             * @description Holiday work in whole minutes, exactly as the source stated; null when it was not readable or was written by an older release.
+             */
+            holiday_minutes?: number | null;
             leave_used?: number | null;
             leave_remaining?: number | null;
             gross_pay_source_present: boolean;
@@ -29711,7 +29796,25 @@ export interface components {
         OwnAttendanceWeek52: {
             /** Format: date */
             week_start: string;
+            /**
+             * Format: int64
+             * @description Clocked time this week in whole minutes, rounded down from seconds. The tone is decided on the exact seconds.
+             */
+            current_minutes: number;
+            /**
+             * Format: int64
+             * @description Projected time this week in whole minutes, rounded down from seconds.
+             */
+            projected_minutes: number;
+            /**
+             * @deprecated
+             * @description current_minutes in hours; use current_minutes.
+             */
             current_hours: number;
+            /**
+             * @deprecated
+             * @description projected_minutes in hours; use projected_minutes.
+             */
             projected_hours: number;
             /**
              * @description UNKNOWN: cannot be determined — no statutory working-hours register on file
@@ -30178,10 +30281,46 @@ export interface components {
             position?: string | null;
             work_days?: number | null;
             paid_holiday_days?: number | null;
+            /**
+             * @deprecated
+             * @description Rounded to two decimals; read regular_minutes.
+             */
             regular_hours?: number | null;
+            /**
+             * @deprecated
+             * @description Rounded to two decimals; read overtime_minutes.
+             */
             overtime_hours?: number | null;
+            /**
+             * @deprecated
+             * @description Rounded to two decimals; read night_minutes.
+             */
             night_hours?: number | null;
+            /**
+             * @deprecated
+             * @description Rounded to two decimals; read holiday_minutes.
+             */
             holiday_hours?: number | null;
+            /**
+             * Format: int64
+             * @description Regular working time in whole minutes, exactly as the source stated; null when it was not readable or was written by an older release.
+             */
+            regular_minutes?: number | null;
+            /**
+             * Format: int64
+             * @description Overtime in whole minutes, exactly as the source stated; null when it was not readable or was written by an older release.
+             */
+            overtime_minutes?: number | null;
+            /**
+             * Format: int64
+             * @description Night work in whole minutes, exactly as the source stated; null when it was not readable or was written by an older release.
+             */
+            night_minutes?: number | null;
+            /**
+             * Format: int64
+             * @description Holiday work in whole minutes, exactly as the source stated; null when it was not readable or was written by an older release.
+             */
+            holiday_minutes?: number | null;
             leave_used?: number | null;
             leave_remaining?: number | null;
             gross_pay_source_present: boolean;
@@ -30192,6 +30331,8 @@ export interface components {
             /** @enum {string} */
             calculation_status: "BLOCKED_LEGAL_GATE" | "READY_FOR_REVIEW" | "APPROVED" | "ISSUED" | "VOID";
             blockers: unknown[];
+            /** @description Source cells that could not be read, as SOURCE_TIME_UNREADABLE:<field>. They never hold the line. */
+            notices?: string[];
             /** @description Current verified payroll input revision. Use zero for the first input. */
             wage_source_revision?: number | null;
             overtime_reconciled?: boolean;
@@ -30565,6 +30706,8 @@ export interface components {
             employee_display_name: string;
             employee_number?: string | null;
             source_period: string;
+            /** @description The last month covered; null is the one month source_period. */
+            source_period_end?: string | null;
             reason: string;
             /** Format: int64 */
             delta_base_won: number;
@@ -30818,8 +30961,16 @@ export interface components {
             hire_date?: string | null;
             department?: string | null;
             position?: string | null;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Days worked in hundredths, rounded half up. work_days_micro is exact.
+             */
             work_days_hundredths?: number | null;
+            /**
+             * Format: int64
+             * @description Days worked in millionths of a day, exact.
+             */
+            work_days_micro?: number | null;
             /** Format: int64 */
             regular_minutes?: number | null;
             /** Format: int64 */
@@ -31571,10 +31722,13 @@ export interface components {
             category: "SUPPORT" | "FEATURE";
             /** @enum {string} */
             action: "OPEN" | "REPLY" | "RESOLVE" | "REOPEN";
+            /** @description The text as sent, or a fixed placeholder once redacted. */
             message: string;
             vendor: boolean;
             /** Format: date-time */
             created_at: string;
+            /** @description The conversation's text was removed; show that instead of message. */
+            redacted: boolean;
         };
         /** @description An original message is visible only to its requester and authorized vendor staff. To open, choose a fresh UUID for both id and request_id and set expected_revision to zero. For a follow-up, send a fresh id with the previous request_id, category and current revision. Repeat an identical message with the same id on an uncertain result. This never grants support access. */
         PlatformRequestMessage: {
@@ -31600,6 +31754,19 @@ export interface components {
             /** Format: uuid */
             request_id: string;
             revision: number;
+        };
+        PlatformRequestRedaction: {
+            /** Format: uuid */
+            request_id: string;
+            redacted: number;
+        };
+        PlatformRequestStaffRedaction: {
+            step_up: components["schemas"]["PasskeyStepUpAssertion"];
+            /**
+             * @description ERASURE_REQUEST = the person or the customer asked for it; SHARED_IN_ERROR = personal data shared by mistake.
+             * @enum {string}
+             */
+            reason_code: "ERASURE_REQUEST" | "SHARED_IN_ERROR";
         };
         PlatformTenantHealth: {
             id: components["schemas"]["Uuid"];
@@ -33312,6 +33479,15 @@ export interface components {
             action: string;
             reason: string;
             linked_work_ref?: string | null;
+            /**
+             * Format: int32
+             * @description Approved overtime in whole minutes.
+             */
+            ot_minutes?: number | null;
+            /**
+             * @deprecated
+             * @description Approved overtime in hours, taken only when it makes whole minutes; use ot_minutes.
+             */
             ot_hours?: number | null;
         };
         ResolveEmployeeIdentityRequest: {
@@ -38513,10 +38689,79 @@ export interface operations {
             };
         };
     };
+    redactPlatformRequest: {
+        parameters: {
+            query: {
+                org_id: string;
+                request_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlatformRequestStaffRedaction"];
+            };
+        };
+        responses: {
+            /** @description Messages whose text was removed by this call */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformRequestRedaction"];
+                };
+            };
+            /** @description Invalid query */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required, or the passkey step-up is missing or failed */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Account cannot perform this action */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or unknown reason */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Storage unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     listWaitingPlatformRequests: {
         parameters: {
             query?: {
-                /** @description Continue from the position returned on the previous page. */
+                /** @description Continue from the cursor returned on the previous page. */
                 after?: string;
             };
             header?: never;
@@ -70499,6 +70744,70 @@ export interface operations {
             };
             /** @description Invalid message */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many new requests (10) or messages (200) from this account in a day (too_many_requests) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Storage unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    redactMyPlatformRequest: {
+        parameters: {
+            query: {
+                request_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Messages whose text was removed by this call */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformRequestRedaction"];
+                };
+            };
+            /** @description Invalid query */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Account cannot perform this action */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request unavailable */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
