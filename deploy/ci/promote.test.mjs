@@ -27,7 +27,17 @@ for (const file of ['nightly.yml', 'db-tests.yml', 'e2e-live.yml', 'route-load.y
 const commit = message => git('-c', 'user.name=ci', '-c', 'user.email=ci@example.invalid',
   'commit', '--quiet', '--allow-empty', '--no-gpg-sign', '-m', message);
 commit('initial platform workflow');
+// Production before an expand migration, production with it, and the candidate that adds its contract.
+const beforeExpand = git('rev-parse', 'HEAD');
+const migrations = join(historyRoot, 'backend/crates/platform/db/migrations');
+mkdirSync(migrations, {recursive:true});
+writeFileSync(join(migrations, '20261201000000000_expand.sql'), '-- migration-class: expand\nALTER TABLE sample ADD COLUMN code text;\n');
+git('add', 'backend');
+commit('expand');
 const previous = git('rev-parse', 'HEAD');
+writeFileSync(join(migrations, '20261202000000000_contract.sql'),
+  '-- migration-class: contract — the previous column goes\n-- contract-of: 20261201000000000\nALTER TABLE sample DROP COLUMN id;\n');
+git('add', 'backend');
 commit('candidate');
 const sha = git('rev-parse', 'HEAD');
 const image = `example.invalid/console@sha256:${'a'.repeat(64)}`;
@@ -962,6 +972,44 @@ test('a suite without an accepted run is attested as failed, and production refu
     const value = environmentPredicate(predicate(), 'production', acceptedRuns.filter(run => run.workflow !== workflow));
     assert.deepEqual(value.gates.filter(gate => gate.result !== 'pass'), [{name:workflow.replace(/\.yml$/, ''), result:'fail'}]);
     assert.throws(() => validatePredicate(value, sha, runUrl, 'production'), /PROMOTE_GATES/);
+  }
+});
+
+// The release production runs is the previous binary a contract migration must not break: production publishes a contract
+// only once it carries the expand the contract names, unless the contract is listed as safe to ship beside it.
+test('production refuses a contract migration whose expand it does not carry yet, before signing anything', async () => {
+  const {contractsWithExpand} = await api();
+  const refusal = {published:false, code:'PROMOTE_CONTRACT',
+    summary:'production not published: migration 20261202000000000 is the contract of 20261201000000000, which production does not carry yet'};
+  for (const [environment, current, refused] of [
+    ['production', beforeExpand, true], ['production', previous, false], ['preview', beforeExpand, false],
+    // With nothing published there is no previous release to break.
+    ['production', undefined, false],
+  ]) {
+    const fixture = await publishingFixture({environment, current});
+    try {
+      const result = await fixture.publish();
+      const row = JSON.stringify([environment, current]);
+      if (refused) {
+        assert.deepEqual(result, refusal, row);
+        assert.equal(fixture.calls.some(([bin, command]) => bin === 'cosign' && ['sign', 'attest'].includes(command) || bin === 'flux' && command !== 'pull'), false, row);
+      } else assert.equal(result.published, true, row);
+    } finally { rmSync(fixture.directory, {recursive:true, force:true}); }
+  }
+  contractsWithExpand.push({version:'20261202000000000', reason:'the column was never read'});
+  const fixture = await publishingFixture({current:beforeExpand});
+  try { assert.equal((await fixture.publish()).published, true); }
+  finally { contractsWithExpand.pop(); rmSync(fixture.directory, {recursive:true, force:true}); }
+});
+
+test('each contract listed as safe beside its expand is a migration that names one, with a reason', async () => {
+  const {contractsWithExpand} = await api();
+  const directory = join(root, 'backend/crates/platform/db/migrations');
+  for (const {version, reason} of contractsWithExpand) {
+    const files = readdirSync(directory).filter(file => file.startsWith(`${version}_`));
+    assert.equal(files.length, 1, version);
+    assert.match(readFileSync(join(directory, files[0]), 'utf8'), /^-- contract-of: \d+$/m, version);
+    assert.ok(typeof reason === 'string' && reason.trim().length > 0, version);
   }
 });
 

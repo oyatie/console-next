@@ -129,13 +129,21 @@ because released clients do not send the field. A response enum that may gain va
 
 ## Database migrations
 
-- Add a new file under `backend/crates/platform/db/migrations/`, named `YYYYMMDDHHMMSS[mmm]_name.sql`;
-  never edit one that has merged. Its header declares `-- migration-class: expand` or
-  `-- migration-class: contract — <reason>`.
+- Add a new file under `backend/crates/platform/db/migrations/`, named `YYYYMMDDHHMMSS[mmm]_name.sql`.
+  A migration on `dev` is immutable: the gate refuses editing, renaming or deleting one, because databases
+  record each applied version with its checksum. Its header declares `-- migration-class: expand` or
+  `-- migration-class: contract — <reason>`. A new table with its row-level security, policies, grants,
+  indexes, triggers and seed rows is expand.
+- A contract names its expand with `-- contract-of: <version>`. The gate refuses a contract whose expand is not
+  already on `dev`, and production promotion refuses one whose expand production does not carry yet
+  (`PROMOTE_CONTRACT`): the release production runs must keep working on the contracted schema. Land the
+  contract only after its expand has shipped. A contract that landed too early is on every later `dev` tip, so
+  production holds until the owner lists it in `contractsWithExpand` in `deploy/ci/promote.mjs`, with why the
+  running release is safe on the contracted schema.
 - The name is a UTC timestamp later than the newest migration on `dev`, and not in the future. CI compares
   against the tip of `dev`, so when `dev` gains a newer migration first, rename yours after merging `dev`.
-- The migration-safety gate checks that order only when `MIGRATION_BASE` names the base. CI sets it; a
-  plain local run skips the check and still passes. After fetching, run it in `backend/` as
+- The migration-safety gate checks that order, immutability and `contract-of` only when `MIGRATION_BASE`
+  names the base. CI sets it; a plain local run skips the check and still passes. After fetching, run it in `backend/` as
   `MIGRATION_BASE=<remote>/dev cargo run -q --locked -p console-gate-migration-safety`.
 - A table that holds tenant data has row-level security, forced. The gates under `backend/ci/gates` check
   this, tenant isolation, personal-data classification and migration safety; run them after writing one.

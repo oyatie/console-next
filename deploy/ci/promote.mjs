@@ -255,6 +255,34 @@ export async function nightlyProof(github, repository, runId, root = '.') {
   return headPlatformProof(github, repository, run.head_sha, root);
 }
 
+// Contract migrations that may ship in the same production release as the expand they name, each with why. Listing one is
+// the owner's word that the release production runs works on the contracted schema.
+export const contractsWithExpand = [
+  {version:'20261214150100000', reason:'a new table with its own triggers, which no earlier release reads or writes'},
+];
+
+// The release production runs is the previous binary a contract must not break, so each migration the candidate adds that
+// names `-- contract-of: <version>` needs that version in the tree production was published from.
+export function unshippedContracts(root, released, candidate) {
+  const git = args => execFileSync('git', args, {cwd:root, encoding:'utf8', maxBuffer:64 * 1024 * 1024});
+  const migrations = revision => new Map(git(['ls-tree', '-r', '--name-only', '-z', revision]).split('\0')
+    .filter(path => path.endsWith('.sql') && path.split('/').includes('migrations'))
+    .map(path => [path, path.split('/').at(-1).split('_')[0]]));
+  const shipped = migrations(released);
+  // 17-digit versions pass Number's exact range; `0198` and `198` name one version.
+  const versions = new Set([...shipped.values()].map(BigInt));
+  return [...migrations(candidate)].filter(([path, version]) => !shipped.has(path) &&
+    !contractsWithExpand.some(entry => entry.version === version)).flatMap(([path, version]) => {
+    // Headers are the comment lines before the first statement, as the migration gate reads them.
+    const lines = git(['show', `${candidate}:${path}`]).split('\n').map(line => line.trim());
+    const end = lines.findIndex(line => line && !line.startsWith('--'));
+    const expand = lines.slice(0, end < 0 ? lines.length : end).find(line => line.startsWith('-- contract-of:'))
+      ?.slice('-- contract-of:'.length).trim();
+    return expand === undefined || versions.has(BigInt(expand)) ? []
+      : [`migration ${version} is the contract of ${expand}, which production does not carry yet`];
+  });
+}
+
 const executeTool = (bin, args, options = {}) => execFileSync(bin, args, {
   encoding:'utf8', maxBuffer:64 * 1024 * 1024, ...options,
 });
@@ -332,6 +360,9 @@ export async function publishEnvironment({github, proof, environment, predicate,
     }
   }
   assertPromotion({...proof, currentRevision}, root);
+  // With nothing published there is no previous release to break.
+  const early = environment === 'production' && currentRevision ? unshippedContracts(root, currentRevision, proof.sha) : [];
+  if (early.length) return {published:false, code:'PROMOTE_CONTRACT', summary:`production not published: ${early.join(', ')}`};
   const immutableTag = `${channel}-${proof.sha}`;
   let artifact = resolve(immutableTag, true);
   const shadow = resolve(`shadow-${proof.sha}`);
