@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-//! A payroll run approved by its only approver waits in the inbox of anyone else who could
-//! decide it, until one of them records the review. The approver cannot clear it while
-//! someone else could.
+//! A payroll approval step its maker approved alone waits, by its exception, in the inbox of
+//! anyone else who could decide that step, until one of them records the review with a
+//! passkey step-up. The approver never clears it, and neither does an account not linked to
+//! its person or a run manager the step's grant leaves out.
 #[path = "support/approvals.rs"]
 mod fixtures;
 #[path = "../../test-support/org_change_fixtures.rs"]
@@ -15,16 +16,20 @@ mod pay_view;
 mod people;
 
 use ::http::StatusCode;
-use console_kernel_core::OrgId;
-use serde_json::Value;
+use console_kernel_core::{OrgId, UserId};
+use console_platform_auth::{MobilePasskeyStepUpBinding, MobileStepUpActionKind};
+use console_platform_test_support::soft_passkey::{SoftKey, passkey_service};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-/// A run its maker approved alone on a spent sole-holder exception.
-async fn approved_alone(pool: &PgPool, org: Uuid, maker: Uuid) -> Uuid {
-    let run = fixtures::payroll_run(pool, org, maker, "SUBMITTED", "December payroll").await;
-    fixtures::payroll_step(pool, org, run, None).await;
-    let exception: Uuid = sqlx::query_scalar(
+/// What a reviewer's passkey signs, bound to the exception it reviews.
+const REVIEW_PAYLOAD: &str = r#"{"acknowledged":true}"#;
+
+/// A consumed sole-holder exception `maker` recorded on `run`.
+async fn exception(pool: &PgPool, org: Uuid, run: Uuid, maker: Uuid) -> Uuid {
+    sqlx::query_scalar(
         "INSERT INTO governed_exceptions (org_id,rule_code,risk,subject_type,subject_id,reason_code,fingerprint, \
            settings_snapshot,requested_by,step_up_assertion_id,status,fallback_kind,review_due_at,expires_at,consumed_at) \
          VALUES ($1,'PAYROLL_RUN_SOLE_HOLDER','HIGH','PAYROLL_RUN',$2,'SOLE_HOLDER',repeat('a',64),'{}'::jsonb,$3, \
@@ -35,30 +40,40 @@ async fn approved_alone(pool: &PgPool, org: Uuid, maker: Uuid) -> Uuid {
     .bind(maker)
     .fetch_one(pool)
     .await
-    .unwrap();
-    sqlx::query(
-        "UPDATE payroll_run_approval_steps SET decision='APPROVED', decided_by=$2, decided_at=now(), \
-         sole_holder_exception_id=$3 WHERE run_id=$1",
-    )
-    .bind(run)
-    .bind(maker)
-    .bind(exception)
-    .execute(pool)
-    .await
-    .unwrap();
-    sqlx::query(
-        "UPDATE payroll_draft_runs SET status='APPROVED', decided_by=$2, decided_at=now(), \
-         sole_holder_exception_id=$3 WHERE id=$1",
-    )
-    .bind(run)
-    .bind(maker)
-    .bind(exception)
-    .execute(pool)
-    .await
-    .unwrap();
-    run
+    .unwrap()
 }
 
+/// A run whose steps (role keys in order) were decided: the first by `maker` alone on an
+/// exception, the rest by `others`. Returns the exception.
+async fn approved(pool: &PgPool, org: Uuid, maker: UserId, roles: &[&str], others: UserId) -> Uuid {
+    let maker = *maker.as_uuid();
+    let run = fixtures::payroll_run(pool, org, maker, "APPROVED", "December payroll").await;
+    let solo = exception(pool, org, run, maker).await;
+    for (order, role) in roles.iter().enumerate() {
+        let (decider, receipt) = if order == 0 {
+            (maker, Some(solo))
+        } else {
+            (*others.as_uuid(), None)
+        };
+        sqlx::query(
+            "INSERT INTO payroll_run_approval_steps \
+             (org_id, run_id, round, step_order, step_kind, role_key, decision, decided_by, decided_at, sole_holder_exception_id) \
+             VALUES ($1, $2, 1, $3, 'APPROVE', $4, 'APPROVED', $5, now(), $6)",
+        )
+        .bind(org)
+        .bind(run)
+        .bind(i16::try_from(order + 1).unwrap())
+        .bind(*role)
+        .bind(decider)
+        .bind(receipt)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+    solo
+}
+
+/// The review items `ctx` is offered, by item id.
 async fn reviews(ctx: &http::Ctx) -> Vec<String> {
     let (status, inbox) = ctx.call("GET", "/api/v1/me/action-inbox", None).await;
     assert_eq!(status, StatusCode::OK, "{inbox}");
@@ -67,75 +82,138 @@ async fn reviews(ctx: &http::Ctx) -> Vec<String> {
         .unwrap()
         .iter()
         .filter(|item| item["kind"] == "payroll_sole_holder_review")
-        .map(|item| {
-            format!(
-                "{}:{}",
-                item["links"][0]["kind"].as_str().unwrap(),
-                item["links"][0]["id"].as_str().unwrap()
-            )
-        })
+        .map(|item| item["id"].as_str().unwrap().to_owned())
         .collect()
 }
 
-async fn review(ctx: &http::Ctx, run: Uuid) -> (StatusCode, Value) {
-    ctx.call(
-        "POST",
-        &format!("/api/v1/approvals/payroll_run:{run}/sole-holder-review"),
-        None,
-    )
-    .await
+/// A passkey step-up `user` signs over `object`'s review.
+async fn step_up(pool: &PgPool, user: UserId, key: &mut SoftKey, object: Uuid) -> Value {
+    let hash = hex::encode(Sha256::digest(REVIEW_PAYLOAD.as_bytes()));
+    let binding =
+        MobilePasskeyStepUpBinding::bound(MobileStepUpActionKind::ExceptionDecide, object, hash);
+    let start = passkey_service()
+        .start_mobile_step_up(pool, *user.as_uuid(), binding.clone())
+        .await
+        .unwrap();
+    let mut challenge = serde_json::to_value(start.challenge).unwrap();
+    challenge["publicKey"]["allowCredentials"] =
+        json!([{"type": "public-key", "id": key.credential_id()}]);
+    let credential = key.assert(&challenge).unwrap();
+    json!({"binding": binding, "assertion": {"ceremony_id": start.ceremony_id, "credential": credential}})
 }
 
+async fn review(ctx: &http::Ctx, item: &str, step_up: Option<Value>) -> (StatusCode, Value) {
+    let body = step_up.map_or_else(|| json!({}), |step_up| json!({ "step_up": step_up }));
+    let path = format!("/api/v1/approvals/{item}/sole-holder-review");
+    ctx.call("POST", &path, Some(body)).await
+}
+
+async fn recorded(pool: &PgPool, org: Uuid) -> i64 {
+    sqlx::query_scalar(
+        "SELECT count(*) FROM audit_events WHERE org_id = $1 AND action = 'exception.review' \
+           AND target_type = 'governed_exception'",
+    )
+    .bind(org)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+async fn pay_levels(pool: &PgPool, org: Uuid, user: UserId, levels: &[&str]) {
+    pay_view::grant_pay_levels(pool, OrgId::from_uuid(org), user, levels).await;
+}
+
+/// The review of an earlier step's solo approval is found and recorded by its exception, as
+/// the inbox names it; the run's own decision recorded none.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_solo_payroll_approval_waits_for_someone_else_who_alone_can_clear_it(pool: PgPool) {
+async fn an_earlier_steps_solo_approval_is_reviewed_by_its_exception(pool: PgPool) {
     let (org, maker, other) = fixtures::setup(&pool).await;
     for user in [maker, other] {
         pay_view::grant_manage(&pool, OrgId::from_uuid(org), user, None).await;
     }
-    let run = approved_alone(&pool, org, *maker.as_uuid()).await;
+    let roles = ["payroll_run_manage", "payroll_run_manage"];
+    let solo = approved(&pool, org, maker, &roles, other).await;
+    let item = format!("sole_holder_review:{solo}");
     let reviewer = fixtures::ctx(&pool, org, other, &["EXECUTIVE"], None).await;
-    let approver = fixtures::ctx(&pool, org, maker, &["SUPER_ADMIN"], None).await;
+    let mut key = SoftKey::enroll(&pool, OrgId::from_uuid(org), other).await;
+    assert_eq!(reviews(&reviewer).await, std::slice::from_ref(&item));
 
-    assert_eq!(reviews(&reviewer).await, vec![format!("pay_run:{run}")]);
-    assert_eq!(reviews(&approver).await, Vec::<String>::new());
-    let (status, refused) = review(&approver, run).await;
-    assert_eq!(status, StatusCode::FORBIDDEN, "{refused}");
-
-    let (status, done) = review(&reviewer, run).await;
+    let proof = step_up(&pool, other, &mut key, solo).await;
+    let (status, done) = review(&reviewer, &item, Some(proof.clone())).await;
     assert_eq!(
         (status, done["status"].as_str()),
         (StatusCode::OK, Some("REVIEWED")),
         "{done}"
     );
-    let (status, again) = review(&reviewer, run).await;
-    assert_eq!(status, StatusCode::OK, "{again}");
-    let recorded: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM audit_events WHERE org_id = $1 AND action = 'exception.review' \
-           AND target_type = 'governed_exception'",
-    )
-    .bind(org)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    assert_eq!(recorded, 1);
+    // A repeat answers as done, without spending another passkey ceremony.
+    let (status, again) = review(&reviewer, &item, Some(proof)).await;
+    assert_eq!(
+        (status, &again["status"]),
+        (StatusCode::OK, &json!("REVIEWED")),
+        "{again}"
+    );
+    assert_eq!(recorded(&pool, org).await, 1);
     assert_eq!(reviews(&reviewer).await, Vec::<String>::new());
 }
 
+/// Only someone who could decide the step, as a person other than its approver, may review
+/// it, and only with a passkey step-up bound to the exception.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn an_approver_alone_never_clears_their_own_review(pool: PgPool) {
-    let (org, maker, _) = fixtures::setup(&pool).await;
-    pay_view::grant_manage(&pool, OrgId::from_uuid(org), maker, None).await;
-    let run = approved_alone(&pool, org, *maker.as_uuid()).await;
+async fn only_an_independent_holder_of_the_steps_grant_reviews_it(pool: PgPool) {
+    let (org, maker, reviewer_user) = fixtures::setup(&pool).await;
+    let unlinked = http::add_user(&pool, org, &["EXECUTIVE"]).await;
+    let manager = http::add_user(&pool, org, &["EXECUTIVE"]).await;
+    people::bind_user_to_distinct_person(&pool, manager).await;
+    for user in [maker, reviewer_user, unlinked] {
+        pay_levels(&pool, org, user, &["view", "edit", "approve"]).await;
+    }
+    pay_levels(&pool, org, manager, &["view", "edit"]).await;
+    let solo = approved(&pool, org, maker, &["pay::approve"], reviewer_user).await;
+    let item = format!("sole_holder_review:{solo}");
     let approver = fixtures::ctx(&pool, org, maker, &["SUPER_ADMIN"], None).await;
-    assert_eq!(reviews(&approver).await, Vec::<String>::new());
-    let (status, refused) = review(&approver, run).await;
-    assert_eq!(status, StatusCode::FORBIDDEN, "{refused}");
-    let recorded: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM audit_events WHERE org_id = $1 AND action = 'exception.review'",
-    )
-    .bind(org)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    assert_eq!(recorded, 0);
+    let second_account = fixtures::ctx(&pool, org, unlinked, &["EXECUTIVE"], None).await;
+    let run_manager = fixtures::ctx(&pool, org, manager, &["EXECUTIVE"], None).await;
+    let reviewer = fixtures::ctx(&pool, org, reviewer_user, &["EXECUTIVE"], None).await;
+    let mut key = SoftKey::enroll(&pool, OrgId::from_uuid(org), reviewer_user).await;
+
+    for refused in [&approver, &second_account, &run_manager] {
+        assert_eq!(reviews(refused).await, Vec::<String>::new());
+    }
+    assert_eq!(reviews(&reviewer).await, std::slice::from_ref(&item));
+
+    let (status, own) = review(&approver, &item, None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{own}");
+    assert_eq!(
+        own["error"]["code"],
+        "approvals.refuse.sole_holder_review_own"
+    );
+    let (status, unbound) = review(&second_account, &item, None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{unbound}");
+    assert_eq!(unbound["error"]["code"], "payroll.refuse.identity_unbound");
+    // No say over the step: answered as if there were nothing to review.
+    let (status, unseen) = review(&run_manager, &item, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{unseen}");
+    let unknown = format!("sole_holder_review:{}", Uuid::new_v4());
+    for missing in [unknown, format!("payroll_run:{solo}")] {
+        let (status, body) = review(&reviewer, &missing, None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{missing}: {body}");
+    }
+
+    let (status, unproved) = review(&reviewer, &item, None).await;
+    assert_eq!(status, StatusCode::PRECONDITION_REQUIRED, "{unproved}");
+    assert_eq!(unproved["error"]["code"], "passkey_step_up_required");
+    let elsewhere = step_up(&pool, reviewer_user, &mut key, Uuid::new_v4()).await;
+    let (status, misbound) = review(&reviewer, &item, Some(elsewhere)).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{misbound}");
+    assert_eq!(misbound["error"]["code"], "step_up_failed");
+    assert_eq!(recorded(&pool, org).await, 0);
+
+    let proof = step_up(&pool, reviewer_user, &mut key, solo).await;
+    let (status, done) = review(&reviewer, &item, Some(proof)).await;
+    assert_eq!(
+        (status, &done["status"]),
+        (StatusCode::OK, &json!("REVIEWED")),
+        "{done}"
+    );
+    assert_eq!(recorded(&pool, org).await, 1);
 }

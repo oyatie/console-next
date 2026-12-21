@@ -92,19 +92,16 @@ pub async fn sole_holder_step_in_tx(
     }))
 }
 
-/// Everyone who could decide `run_id` now, as its approval decision checks it.
-pub async fn run_deciders_in_tx(
+/// Whether `user` could decide a step of `run_id` with role key `role_key` now, as the step's
+/// decision checks it: the grant the key names over the run, and the run's own authority.
+pub async fn decides_step_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     org: Uuid,
     run_id: Uuid,
-) -> Result<Vec<Uuid>, LifecycleError> {
-    let mut deciders = Vec::new();
-    for user in candidates_in_tx(tx, org, Uuid::nil()).await? {
-        if super::decides_run_in_tx(tx, org, run_id, user).await? {
-            deciders.push(user);
-        }
-    }
-    Ok(deciders)
+    user: Uuid,
+    role_key: &str,
+) -> Result<bool, LifecycleError> {
+    decides_in_tx(tx, org, run_id, user, required_grant(role_key)).await
 }
 
 /// Decides the step on the recorded exception `exception`, which must be this run's

@@ -1,15 +1,30 @@
 # SPDX-License-Identifier: LicenseRef-Proprietary
 tags: [org]
 operationId: reviewSoleHolderApproval
-summary: Record the review a decision taken alone on a sole-holder exception is due
+summary: Record the review a payroll approval step decided alone on a sole-holder exception is due
 security: [{bearerAuth: []}]
 description: >-
-  For a payroll run approved by its only approver. Anyone who could decide the run may record the review; the approver
-  may only while nobody else could. A caller with no say, or a run without such an approval, answers 404 not_found.
-  The approver, once someone else could review, answers 403 approvals.refuse.sole_holder_review_own. A repeat records nothing
-  more and answers the same.
+  For a payroll approval step its only holder approved on a governed exception, named by its inbox item
+  (sole_holder_review:<exception uuid>). Only someone who could decide that step (its grant over the run), as a person
+  other than the approver, may record the review; the approver never may. A caller with no say over the step, an
+  unknown exception or another id answers 404 not_found. The approver answers 403 approvals.refuse.sole_holder_review_own,
+  and an account not linked to its person 403 payroll.refuse.identity_unbound. Recording needs a passkey step-up bound
+  to the exception (EXCEPTION_DECIDE, object_id the exception, payload_hash the SHA-256 of {"acknowledged":true}):
+  missing answers 428 passkey_step_up_required, and one that fails or binds anything else 403 step_up_failed. Once
+  recorded, a repeat records nothing more and answers the same without a step-up.
 parameters:
-- {name: id, in: path, required: true, schema: {type: string}, description: Canonical source-prefixed document ID (payroll_run:<uuid>).}
+- {name: id, in: path, required: true, schema: {type: string}, description: 'The inbox item id: sole_holder_review:<exception uuid>.'}
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        type: object
+        additionalProperties: false
+        properties:
+          step_up:
+            $ref: '#/components/schemas/MobilePasskeyStepUpEnvelope'
+            description: The reviewer's passkey step-up bound to the exception; not needed once the review is recorded.
 responses:
   '200':
     description: The review is recorded.
@@ -24,3 +39,8 @@ responses:
   '401': {$ref: '#/components/responses/Unauthorized'}
   '403': {$ref: '#/components/responses/Forbidden'}
   '404': {$ref: '#/components/responses/NotFound'}
+  '428':
+    description: A passkey step-up bound to the exception is required (passkey_step_up_required).
+    content:
+      application/json:
+        schema: {$ref: '#/components/schemas/ErrorBody'}
