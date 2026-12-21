@@ -7,8 +7,9 @@
 }
 
 .event {
-  padding-block: var(--space-3);
-  border-block-end: 1px solid var(--border);
+  display: grid;
+  gap: var(--space-2);
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .reference,
