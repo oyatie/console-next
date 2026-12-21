@@ -52,6 +52,17 @@
   min-width: 0;
 }
 
+/* A list holds its empty table's height from the first frame (loading, failed, empty or a preview's few rows all fit
+   it), so a read that lands never moves the sections under it. */
+.reserve {
+  min-height: calc(var(--row-h) * 6 + 1px);
+}
+
+/* A week of shifts: its heading row and seven days. */
+.reserveWeek {
+  min-height: calc(var(--row-h) * 8 + 1px);
+}
+
 .baselineWrap {
   display: flex;
   flex-direction: column;

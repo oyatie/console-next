@@ -20,6 +20,7 @@ const state = vi.hoisted(() => ({
   meFails: false,
   experience: "console" as "console" | "baseline",
   enabled: {} as Record<string, unknown>,
+  pending: [] as string[],
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -42,6 +43,7 @@ vi.mock("@tanstack/react-query", async original => {
       const path = String(first?.[0] ?? "");
       state.enabled[path] = opts.enabled;
       if (opts.enabled === false) return { isPending: false, error: null, data: undefined, refetch: vi.fn() };
+      if (state.pending.some(held => path.includes(held))) return { isPending: true, fetchStatus: "fetching", error: null, data: undefined, refetch: vi.fn() };
       if (path.includes("/api/v1/attendance/me/schedule")) {
         if (state.schedule403) {
           return {
@@ -52,41 +54,16 @@ vi.mock("@tanstack/react-query", async original => {
           };
         }
         return {
-          isPending: false,
-          error: null,
-          data: {
-            month: "2026-11",
-            work_days: 20,
-            days: [
-              {
-                date: "2026-11-16",
-                kind: "WORK",
-                shift: { start: 540, end: 1080 },
-                holiday_name: null,
-              },
-            ],
-          },
-          refetch: vi.fn(),
+          isPending: false, error: null, refetch: vi.fn(),
+          data: { month: "2026-11", work_days: 20, days: [{ date: "2026-11-16", kind: "WORK", shift: { start: 540, end: 1080 }, holiday_name: null }] },
         };
       }
       if (path.includes("/api/v1/attendance/me/week52")) {
         return {
-          isPending: false,
-          error: null,
-          data:
-            state.week52Status === "not_available"
-              ? { status: "not_available", week_start: "2026-11-16", reason: "no_schedule" }
-              : {
-                  status: "available",
-                  week_start: "2026-11-16",
-                  projection: {
-                    current_hours: 34,
-                    projected_hours: 40,
-                    limit_hours: 52,
-                    tone: "OK",
-                  },
-                },
-          refetch: vi.fn(),
+          isPending: false, error: null, refetch: vi.fn(),
+          data: state.week52Status === "not_available"
+            ? { status: "not_available", week_start: "2026-11-16", reason: "no_schedule" }
+            : { status: "available", week_start: "2026-11-16", projection: { current_hours: 34, projected_hours: 40, limit_hours: 52, tone: "OK" } },
         };
       }
       if (path.includes("/api/v1/attendance/me/exceptions")) {
@@ -209,6 +186,7 @@ beforeEach(() => {
   state.meFails = false;
   state.experience = "console";
   state.enabled = {};
+  state.pending = [];
 });
 
 const attendanceReads = () => Object.entries(state.enabled).filter(([path]) => path.includes("attendance"));
@@ -317,4 +295,16 @@ test("a failed users/me is the attendance page's failed read, and no attendance 
   expect(html).not.toContain(t("account.status.unlinked"));
   expect(attendanceReads().length).toBe(4);
   expect(attendanceReads().every(([, enabled]) => enabled === false)).toBe(true);
+});
+
+// A slow read holds back only its own panel: the clock action, the records and the leave request link draw at once,
+// and the profile keeps its rows (its own values still on their way) so nothing under it moves when they land.
+test("the desk draws every panel whose read has landed while a slow profile and payslip read are still on their way", () => {
+  state.pending = ["/api/v1/me/profile", "/api/v1/me/inbox-docs"];
+  const html = render(<MeDeskPage />);
+  expect(html).toContain(`>${t("me.attendance.records.clockOut")}<`);
+  expect(html).toContain(t("me.attendance.records.title"));
+  expect(html).toContain(t("me.desk.leave.title"));
+  expect(html).toContain(t("account.selfEdit.phone"));
+  expect(html).not.toContain(t("me.desk.payslips.title"));
 });
