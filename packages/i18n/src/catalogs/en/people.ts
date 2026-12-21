@@ -9,7 +9,7 @@ export const enPeople = {
   "people.account.ownLinked": "Your account has been linked",
   "people.linkMine.title": "Link your account to a person",
   "people.linkMine.name": "Your name",
-  "people.linkMine.create": "Record me as an administrator and link",
+  "people.linkMine.create": "Create my person record and link it",
   "people.linkMine.find": "Find my employee record",
   "people.account.selfAttested": "Self-attested · awaiting review",
   "people.account.withdrawOwn": "Withdraw my account link",

@@ -112,7 +112,8 @@ test("one administrator pays a month from closed attendance to issued payslips",
     await go(admin, `/approvals/${encodeURIComponent(`payroll_run:${run}`)}`);
     // Linked to no one: the document says why it cannot be decided, and offers the link in place.
     await admin.getByRole("button", { name: t("people.linkMine.title"), exact: true }).click();
-    const linked = admin.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/v1/users/me/employee-link");
+    // One command creates the person record and links the account: nothing else is written.
+    const linked = admin.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/v1/users/me/own-record");
     await admin.getByRole("button", { name: t("uiOverrideSheet.stepUp", { action: t("people.linkMine.create") }), exact: true }).click();
     expect((await linked).status()).toBe(201);
     await admin.getByRole("button", { name: t("approvals.sole.open"), exact: true }).click();

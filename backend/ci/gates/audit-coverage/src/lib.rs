@@ -485,6 +485,8 @@ fn has_audit_emission(body: &str) -> bool {
     // `consent_audit_event`, where the literal type never appears in the body.
     executable.contains("with_audit")
         || executable.contains("with_audits")
+        // The phase-locking form of `with_audits`: the same audit rows, the same transaction.
+        || executable.contains("with_phase_audits")
         || executable.contains("insert_audit_event")
 }
 
