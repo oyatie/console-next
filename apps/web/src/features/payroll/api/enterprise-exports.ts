@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { api, unwrap } from "@console/api";
 import type { components } from "@console/api/schema";
+import { isMessageId, t } from "@console/i18n";
 import { get } from "../../../lib/query";
 
 type S = components["schemas"];
@@ -13,6 +14,12 @@ export type PayrollBankTransferItem = S["PayrollBankTransferItem"];
 export type PayrollBankTransferExclusion = S["PayrollBankTransferExclusion"];
 export type PayrollBankTransferBatch = S["PayrollBankTransferBatch"];
 export type PayrollProvisionalSettlementReport = S["PayrollProvisionalSettlementReport"];
+
+/** What a refused export says, for the refusals the exports name themselves. */
+export const exportRefusal = (code: string) => {
+  const key = `payroll.exports.error.${code}`;
+  return isMessageId(key) ? t(key) : undefined;
+};
 
 function filenameFrom(headers: Headers, fallback: string): string {
   const disposition = headers.get("content-disposition") ?? "";
@@ -72,14 +79,16 @@ export const fetchPayrollBankTransfer = (
     }),
   ) as Promise<PayrollBankTransferBatch>;
 
-export async function downloadPayrollBankTransferCsv(
+/** The bank file with the real numbers: CSV for direct upload, or xlsx whose code and number cells keep every digit. */
+export async function downloadPayrollBankTransfer(
   runId: string,
+  format: "csv" | "xlsx",
   exportPurpose: string,
 ): Promise<{ blob: Blob; filename: string }> {
   const res = await api.GET("/api/v1/payroll/runs/{id}/bank-transfer-export", {
-    params: { path: { id: runId }, query: { format: "csv", export_purpose: exportPurpose } },
+    params: { path: { id: runId }, query: { format, export_purpose: exportPurpose } },
     parseAs: "blob",
   });
   const blob = await unwrap(Promise.resolve(res as { data?: Blob; error?: unknown; response: Response }));
-  return { blob, filename: filenameFrom(res.response.headers, "bank-transfer-batch.csv") };
+  return { blob, filename: filenameFrom(res.response.headers, `bank-transfer-batch.${format}`) };
 }

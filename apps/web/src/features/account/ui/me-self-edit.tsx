@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { Clock } from "lucide-react";
 import { t } from "@console/i18n";
-import { maskedAccount } from "../../people/domain/card";
+import { maskedAccount } from "../../../reference/person/present";
 import { QueryState } from "../../../lib/react/query-state";
 import { ReadReference } from "../../../lib/react/read-reference";
 import { buttonClass } from "../../../ui/button/button-class";
@@ -224,9 +224,9 @@ export function SelfEditableBody({
                   onHide={bankReveal.hide}
                   onKeyDown={bankReveal.onKeyDown}
                 />
-                {bank && !bank.confirmed && <BankAccountConfirmButton employeeId={employeeId} />}
-                {bank && <BankAccountReportButton employeeId={employeeId} />}
-                <BankAccountChangeButton employeeId={employeeId} />
+                {bank && !bank.confirmed && <BankAccountConfirmButton employeeId={employeeId} seen={bank.recorded_at} />}
+                {bank && <BankAccountReportButton employeeId={employeeId} seen={bank.recorded_at} />}
+                <BankAccountChangeButton employeeId={employeeId} seen={bank?.recorded_at ?? null} />
               </div>
             </li>
           </ul>

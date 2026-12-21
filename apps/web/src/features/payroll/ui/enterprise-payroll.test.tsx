@@ -6,8 +6,9 @@ import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import {
   createPayrollRetroAdjustment,
-  downloadPayrollBankTransferCsv,
+  downloadPayrollBankTransfer,
   downloadPayrollWageLedger,
+  exportRefusal,
   fetchPayrollBankTransfer,
   fetchPayrollWageLedger,
   payrollProvisionalSettlementQuery,
@@ -123,12 +124,20 @@ test("retro and statutory export API helpers target expected endpoints and expor
     params: { path: { id: runId }, query: { format: "json", export_purpose: "Bank upload" } },
   });
 
-  getMock.mockResolvedValueOnce({ data: new Blob(["csv"]), response: new Response() });
-  await downloadPayrollBankTransferCsv(runId, "Bank upload");
-  expect(getMock).toHaveBeenLastCalledWith("/api/v1/payroll/runs/{id}/bank-transfer-export", {
-    params: { path: { id: runId }, query: { format: "csv", export_purpose: "Bank upload" } },
-    parseAs: "blob",
-  });
+  for (const format of ["csv", "xlsx"] as const) {
+    getMock.mockResolvedValueOnce({ data: new Blob([format]), response: new Response() });
+    const file = await downloadPayrollBankTransfer(runId, format, "Bank upload");
+    expect(getMock).toHaveBeenLastCalledWith("/api/v1/payroll/runs/{id}/bank-transfer-export", {
+      params: { path: { id: runId }, query: { format, export_purpose: "Bank upload" } },
+      parseAs: "blob",
+    });
+    expect(file.filename).toBe(`bank-transfer-batch.${format}`);
+  }
+});
+
+test("a second bank file for a run already sent to the bank is refused in words; other refusals fall through", () => {
+  expect(exportRefusal("bank_transfer_already_submitted")).toBe(t("payroll.exports.error.bank_transfer_already_submitted"));
+  expect(exportRefusal("forbidden")).toBeUndefined();
 });
 
 test("RunExportsSheet, RunRetroSheet, RunActionSheets gating, and RunPayslipPreview render cleanly", () => {

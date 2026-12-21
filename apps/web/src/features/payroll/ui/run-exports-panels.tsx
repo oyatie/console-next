@@ -2,7 +2,7 @@
 import { t, type MessageId } from "@console/i18n";
 import { fmtNumber } from "@console/i18n/format";
 import { Banner } from "../../../ui/banner/banner";
-import { maskedAccount } from "../../people/domain/card";
+import { maskedAccount } from "../../../reference/person/present";
 import { Chip } from "../../../ui/chip";
 import { StatRow } from "../../../ui/key-value/key-value";
 import { Table } from "../../../ui/table";
