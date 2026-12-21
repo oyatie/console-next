@@ -30105,7 +30105,7 @@ export interface components {
             /** Format: uuid */
             employee_id?: string | null;
             employee_name: string;
-            /** @description OPEN_EXCEPTION, BLOCKED_OR_UNCALCULATED, MISSING_BANK_ACCOUNT_ATTESTATION, NON_POSITIVE_NET_PAY, MISSING_BANK_ACCOUNT (no salary account on file) or UNCONFIRMED_BANK_ACCOUNT (the tenant requires the employee to confirm the account HR entered, and they have not). */
+            /** @description OPEN_EXCEPTION, BLOCKED_OR_UNCALCULATED, NON_POSITIVE_NET_PAY, MISSING_BANK_ACCOUNT (no salary account in the sealed store) or UNCONFIRMED_BANK_ACCOUNT (the tenant requires confirmation of an account HR entered, and it has none). MISSING_BANK_ACCOUNT_ATTESTATION is no longer returned: the sealed account, not the registered flag, decides. */
             reason: string;
             /**
              * Format: int64
