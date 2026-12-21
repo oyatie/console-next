@@ -16,6 +16,9 @@ use crate::bulk_job_exit::{EXIT, department, exits, move_into};
 use crate::fixture::Fixture;
 use crate::registration_hires::hires;
 
+/// A refused row: the person, its refusal code, and whether a name and a number were shown.
+type Seen<'a> = (Uuid, Option<&'a str>, Option<&'a str>, Option<&'a str>);
+
 /// The account's grants (exit and the directory's read) now cover `unit` alone.
 async fn narrow_all_to(pool: &PgPool, f: &Fixture, unit: Uuid) {
     let ended: Vec<Uuid> = sqlx::query_scalar(
@@ -114,7 +117,7 @@ async fn a_department_managers_exit_job_reaches_their_department_and_they_follow
     let refused =
         serde_json::from_value::<BulkJobItemsQuery>(json!({ "state": "refused" })).unwrap();
     let page = f.hr.bulk_job_items(&me, job.id, refused).await.unwrap();
-    let seen: Vec<(Uuid, Option<&str>, Option<&str>, Option<&str>)> = page
+    let seen: Vec<Seen<'_>> = page
         .items
         .iter()
         .map(|i| {

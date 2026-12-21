@@ -302,5 +302,8 @@ async fn verified_exit_component_submits_once_and_preserves_its_actual_disbursem
     assert!(bank(7000).await.is_ok());
 }
 
+#[path = "exit_payment_route.rs"]
+mod route;
+
 #[path = "exit_payment_release.rs"]
 mod release;
