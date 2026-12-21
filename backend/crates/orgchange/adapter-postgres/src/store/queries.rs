@@ -112,7 +112,15 @@ impl PgOrgChangeStore {
                 let now = OffsetDateTime::now_utc();
                 let at = apply_time_in_tx(tx, org, now).await?;
                 for row in &rows {
-                    items.push(summary_from_row(tx, row, at, now).await?);
+                    match summary_from_row(tx, row, at, now).await {
+                        Ok(item) => items.push(item),
+                        // A stored request this release cannot parse is left out, as the scope read leaves it.
+                        Err(PgOrgChangeError::Domain(error)) => {
+                            let id: Option<Uuid> = row.try_get("id").ok();
+                            tracing::warn!(request = ?id, error = %error, "org-change request skipped: its stored form does not parse");
+                        }
+                        Err(error) => return Err(error),
+                    }
                 }
                 Ok(OrgChangePage { items, total })
             })
