@@ -44,7 +44,7 @@ async fn account_writes_are_capped_per_writer_and_per_person(pool: PgPool) {
         hr.record_bank_account(
             principal(h.org, hr_user),
             employee,
-            input(proof),
+            input(proof, entered::seen(&h, employee).await),
             Some(&passkeys),
         )
         .await
@@ -59,7 +59,7 @@ async fn account_writes_are_capped_per_writer_and_per_person(pool: PgPool) {
             .record_bank_account(
                 principal(h.org, writer),
                 employee,
-                input(proof),
+                input(proof, entered::seen(&h, employee).await),
                 Some(&passkeys),
             )
             .await

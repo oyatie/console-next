@@ -30,6 +30,9 @@ pub struct SelfBankAccount {
     pub holder_name: String,
     /// `HR`, `SELF` or `IMPORT`.
     pub source: String,
+    /// The version a confirmation or replacement names as `expected_recorded_at`.
+    #[serde(with = "time::serde::rfc3339")]
+    pub recorded_at: time::OffsetDateTime,
     /// The employee confirmed it, or entered it themselves.
     pub confirmed: bool,
 }
@@ -53,6 +56,9 @@ pub struct SelfBankAccountChange {
     pub holder_name: Option<String>,
     #[serde(default)]
     pub step_up: Option<MobilePasskeyStepUpEnvelope>,
+    /// The `recorded_at` of the account the employee saw; absent or null when they saw none.
+    #[serde(default, with = "time::serde::rfc3339::option")]
+    pub expected_recorded_at: Option<time::OffsetDateTime>,
 }
 
 impl std::fmt::Debug for SelfBankAccountChange {
@@ -79,6 +85,7 @@ pub(crate) async fn load(
             holder_name: a.holder_name,
             source: a.source,
             confirmed: a.confirmed_at.is_some(),
+            recorded_at: a.recorded_at,
         }))
 }
 
@@ -122,6 +129,7 @@ fn act(change: SelfBankAccountChange) -> Result<Act, HrError> {
             account_number,
             holder_name,
             step_up: None,
+            expected_recorded_at: None,
         }))),
         _ => Err(HrError::validation(
             "send confirm or report alone, or bank_code, bank_name, account_number and holder_name together",
@@ -129,7 +137,7 @@ fn act(change: SelfBankAccountChange) -> Result<Act, HrError> {
     }
 }
 
-fn missing() -> HrError {
+pub(super) fn missing() -> HrError {
     HrError::from_kernel(
         KernelError::validation("no salary account is recorded").with_code("bank_account_missing"),
     )
@@ -146,9 +154,12 @@ pub(crate) async fn apply(
     let (principal, employee, passkeys) = own;
     let (org, actor) = (*principal.org_id.as_uuid(), *principal.user_id.as_uuid());
     let step_up = change.step_up.take();
+    let expected = change.expected_recorded_at;
     let act = act(change)?;
     guard_write(tx, principal, employee, step_up, passkeys).await?;
-    let on_file = store::masked(tx, org, employee).await?.is_some();
+    let on_file = store::expect_version(tx, org, employee, expected)
+        .await?
+        .is_some();
     let writer = Writer {
         org,
         employee,
@@ -185,6 +196,7 @@ pub(crate) async fn apply(
             let sealed = seal(vault, org, employee, &account).await?;
             store::replace(tx, &writer, &account, &sealed).await?;
             store::notify_employee(tx, &writer).await?;
+            super::payroll_notice::notify_open_runs(tx, &writer).await?;
             "self_replace"
         }
     };

@@ -26,3 +26,7 @@ properties:
   holder_name:
     type: string
     maxLength: 100
+  expected_recorded_at:
+    type: [string, 'null']
+    format: date-time
+    description: The recorded_at of the account the employee saw (required to confirm or report); absent or null when they saw none. 409 bank_account_changed when it was replaced since.

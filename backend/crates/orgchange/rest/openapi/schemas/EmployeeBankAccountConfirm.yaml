@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+additionalProperties: false
+required: [expected_recorded_at, step_up]
+properties:
+  expected_recorded_at:
+    type: string
+    format: date-time
+    description: The recorded_at of the account the confirmer saw.
+  step_up:
+    $ref: '#/components/schemas/MobilePasskeyStepUpEnvelope'

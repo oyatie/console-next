@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+x-console-authz: {"permission": "bank:edit", "scope": "hr"}
+tags: [employees]
+operationId: confirmEmployeeBankAccount
+summary: Confirm, as the second person, an account HR entered for an employee with no account of their own
+description: 'For an employee with no active account to confirm their salary account with, another holder of the Bank edit grant at the person''s place confirms the account HR entered, with a fresh passkey bound to the person''s salary account and the recorded_at of the account they saw. Never the person who entered it (403 bank_account_second_person_required); an employee with their own account confirms it themselves (409 bank_account_confirm_by_employee). Audited; capped per hour like every account write.'
+security:
+  - bearerAuth: []
+parameters:
+  - name: id
+    in: path
+    required: true
+    schema:
+      $ref: '#/components/schemas/Uuid'
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        $ref: '#/components/schemas/EmployeeBankAccountConfirm'
+responses:
+  '200':
+    description: The masked account, confirmed; never cached.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/EmployeeBankAccountStatus'
+  '401':
+    description: step_up_required or passkey_step_up_failed.
+  '403':
+    $ref: '#/components/responses/Forbidden'
+  '409':
+    description: bank_account_changed (the account is not the one seen) or bank_account_confirm_by_employee.
+  '422':
+    $ref: '#/components/responses/ValidationError'
+  '429':
+    description: bank_account_rate_limited — the writer or the person has reached the hourly cap.

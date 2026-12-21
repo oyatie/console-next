@@ -287,7 +287,10 @@ async fn hr_enters_the_employee_confirms_and_only_the_transfer_file_carries_the_
 
     // The employee confirms it as it stands, over HTTP.
     let me_routes = console_hr_rest::me_profile::router(hr.clone(), Some(passkeys.clone()));
-    let confirm = json!({"bank_account": {"confirm": true, "step_up": keys.write(&h.pool, h.org, me, employee).await}});
+    let seen = entered["account"]["recorded_at"].clone();
+    let proof = keys.write(&h.pool, h.org, me, employee).await;
+    let confirm =
+        json!({"bank_account": {"confirm": true, "step_up": proof, "expected_recorded_at": seen}});
     let (status, body) = as_principal(
         me_routes,
         principal(h.org, me, Role::Member),

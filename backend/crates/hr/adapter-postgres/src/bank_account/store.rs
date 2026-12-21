@@ -2,7 +2,9 @@
 //! The account rows. A replacement moves the old account's bank and last four digits to history
 //! and updates the sealed row in place; the readiness flag payroll reads follows the account.
 use console_hr_domain::personal::bank_account::SealedAccount;
+use console_kernel_core::KernelError;
 use sqlx::{Postgres, Row, Transaction};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::{CheckedAccount, MaskedAccount};
@@ -188,4 +190,53 @@ pub(super) async fn notify_employee(
     .execute(tx.as_mut())
     .await?;
     Ok(())
+}
+
+/// The account on file as this transaction locks it: who recorded it and whether it is confirmed.
+pub(super) struct Current {
+    pub recorded_by: Uuid,
+    pub confirmed: bool,
+}
+
+/// Lock the account and check it is the one the writer saw (`expected` is its `recorded_at`, or
+/// none); 409 `bank_account_changed` when it was replaced since.
+pub(super) async fn expect_version(
+    tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
+    employee: Uuid,
+    expected: Option<OffsetDateTime>,
+) -> Result<Option<Current>, HrError> {
+    let row: Option<(OffsetDateTime, Uuid, Option<OffsetDateTime>)> = sqlx::query_as(
+        "SELECT recorded_at, recorded_by, confirmed_at FROM employee_bank_accounts \
+          WHERE org_id = $1 AND employee_id = $2 FOR UPDATE",
+    )
+    .bind(org)
+    .bind(employee)
+    .fetch_optional(tx.as_mut())
+    .await?;
+    if row.as_ref().map(|r| r.0) != expected {
+        return Err(HrError::from_kernel(
+            KernelError::conflict("the salary account changed since it was read; reload it")
+                .with_code("bank_account_changed"),
+        ));
+    }
+    Ok(row.map(|(_, recorded_by, confirmed_at)| Current {
+        recorded_by,
+        confirmed: confirmed_at.is_some(),
+    }))
+}
+
+/// The employee has an active account of their own, so confirming is theirs to do.
+pub(super) async fn linked(
+    tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
+    employee: Uuid,
+) -> Result<bool, HrError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM users WHERE org_id = $1 AND employee_id = $2 AND is_active)",
+    )
+    .bind(org)
+    .bind(employee)
+    .fetch_one(tx.as_mut())
+    .await?)
 }

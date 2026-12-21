@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! The Bank grant at a person's place: a grant over their department, workplace, legal entity or
 //! the whole tenant reaches them; any other person, or none at all, is out of scope alike.
+use console_kernel_core::OrgId;
 use console_platform_authz::{
     Principal,
     access::{Domain, Level, action_group},
@@ -18,7 +19,24 @@ pub(crate) async fn bank_level_at(
     employee: Uuid,
     level: Level,
 ) -> Result<bool, HrError> {
-    let org = principal.org_id;
+    bank_level_for(
+        tx,
+        principal.org_id,
+        *principal.user_id.as_uuid(),
+        employee,
+        level,
+    )
+    .await
+}
+
+/// Whether the account `user` holds `bank::<level>` over `employee`'s current place.
+pub(crate) async fn bank_level_for(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+    user: Uuid,
+    employee: Uuid,
+    level: Level,
+) -> Result<bool, HrError> {
     let placement: Option<Json<EmployeePlacement>> = sqlx::query_scalar(
         "SELECT jsonb_build_object('org_unit_id',e.org_unit_id,'workplace_id',ea.workplace_id,'legal_entity_id',ea.legal_entity_id) \
          FROM person_employees_current e LEFT JOIN employment_resolved_assignments ea ON ea.org_id=e.org_id AND ea.employee_id=e.id \
@@ -31,7 +49,7 @@ pub(crate) async fn bank_level_at(
     let Some(Json(placement)) = placement else {
         return Ok(false);
     };
-    let facts = load_facts(tx, org, *principal.user_id.as_uuid())
+    let facts = load_facts(tx, org, user)
         .await
         .map_err(HrError::from_kernel)?;
     facts

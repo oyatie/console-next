@@ -59,7 +59,7 @@ pub async fn entered(h: &Harness, vault: Arc<dyn RrnVault>) -> (HrService, UserI
     hr.record_bank_account(
         principal(h.org, hr_user),
         employee,
-        input(proof),
+        input(proof, json!(null)),
         Some(&passkey_service()),
     )
     .await
@@ -67,10 +67,26 @@ pub async fn entered(h: &Harness, vault: Arc<dyn RrnVault>) -> (HrService, UserI
     (hr, hr_user, employee)
 }
 
-pub fn input(step_up: serde_json::Value) -> BankAccountInput {
+/// An entry with a passkey, naming the version of the account the writer saw (`seen`).
+pub fn input(step_up: serde_json::Value, seen: serde_json::Value) -> BankAccountInput {
     serde_json::from_value(json!({
         "bank_code": "088", "bank_name": "Synthetic Bank", "account_number": "110-123-456789", "holder_name": "Kim Synthetic",
-        "step_up": step_up,
+        "step_up": step_up, "expected_recorded_at": seen,
     }))
     .unwrap()
+}
+
+/// The version of `employee`'s account on file, as a writer names it: its `recorded_at`, or null.
+// rls-arming: ok owner reads the version the writer saw.
+pub async fn seen(h: &Harness, employee: uuid::Uuid) -> serde_json::Value {
+    let at: Option<time::OffsetDateTime> =
+        sqlx::query_scalar("SELECT recorded_at FROM employee_bank_accounts WHERE employee_id = $1")
+            .bind(employee)
+            .fetch_optional(&h.pool)
+            .await
+            .unwrap();
+    json!(at.map(|at| {
+        at.format(&time::format_description::well_known::Rfc3339)
+            .unwrap()
+    }))
 }
