@@ -21,6 +21,10 @@ test("a successful status HTTP response needs current observations and a usable 
   expect(statusEvidence({ ...feed, generated_at: stamp(-301) }, now)).toBeTruthy();
   expect(statusEvidence({ ...feed, evidence: { samples: [] } }, now)).toBeTruthy();
   expect(activeEvidence(active, now)).toBeUndefined();
+  // Console reads an absent or null publication deadline the same way (active-status.ts).
+  for (const publication_expires_at of [null, stamp(60)]) {
+    expect(activeEvidence({ ...active, publication_expires_at }, now)).toBeUndefined();
+  }
   for (const patch of [{ evidence_at: null }, { publication_expires_at: stamp(-1) },
     { evidence_expires_at: stamp() }, { incidents: [{ stage: "investigating" }] },
     { components: { ...active.components, auth: { status: "unknown" } } }]) {
