@@ -171,26 +171,6 @@ impl PayrollRestState {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use console_platform_authz::access::AccessEngineError;
-
-    #[test]
-    fn cedar_engine_errors_are_unavailable_not_permission_denials() {
-        for error in [
-            AccessEngineError::Schema("invalid schema".into()),
-            AccessEngineError::Compile("invalid policy".into()),
-            AccessEngineError::Evaluation("engine failed".into()),
-            AccessEngineError::FactMissing("missing fact".into()),
-        ] {
-            let response = cedar_error(error);
-            assert_eq!(response.status, axum::http::StatusCode::SERVICE_UNAVAILABLE);
-            assert_eq!(response.code, "unavailable");
-        }
-    }
-}
-
 /// A disbursement attestation's run: held as for any run command, and a severance run goes to the
 /// bank only on figures computed from the inputs on record now.
 pub(crate) async fn require_run_to_disburse_in_tx(
@@ -211,4 +191,24 @@ pub(crate) async fn require_run_to_disburse_in_tx(
         .map_err(|error| RestError::new(error.status, error.code, error.message))?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use console_platform_authz::access::AccessEngineError;
+
+    #[test]
+    fn cedar_engine_errors_are_unavailable_not_permission_denials() {
+        for error in [
+            AccessEngineError::Schema("invalid schema".into()),
+            AccessEngineError::Compile("invalid policy".into()),
+            AccessEngineError::Evaluation("engine failed".into()),
+            AccessEngineError::FactMissing("missing fact".into()),
+        ] {
+            let response = cedar_error(error);
+            assert_eq!(response.status, axum::http::StatusCode::SERVICE_UNAVAILABLE);
+            assert_eq!(response.code, "unavailable");
+        }
+    }
 }
