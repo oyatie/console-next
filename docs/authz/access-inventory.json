@@ -89,7 +89,7 @@
       "model": "BranchScope",
       "file": "backend/crates/attendance/adapter-postgres/src/lib.rs",
       "kind": "reference",
-      "count": 3
+      "count": 2
     },
     {
       "model": "BranchScope",

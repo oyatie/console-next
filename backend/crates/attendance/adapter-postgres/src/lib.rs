@@ -90,6 +90,15 @@ pub struct PgAttendanceStore {
     /// Hours without clock times are written (`attendance-declared-hours` release toggle).
     declared_hours: bool,
 }
+/// The workplace a month close names, once the caller may act on it.
+fn close_branch(
+    caller: &CallerScope,
+    close: &CloseMonth,
+) -> Result<Option<Uuid>, AttendanceStoreError> {
+    app::ensure_scope(caller, close.branch_scope)?;
+    Ok(close.branch_scope)
+}
+
 impl PgAttendanceStore {
     #[must_use]
     pub fn pool(&self) -> &PgPool {
@@ -382,30 +391,6 @@ impl PgAttendanceStore {
         .await
     }
 
-    pub async fn close_checks(
-        &self,
-        caller: &CallerScope,
-        close: &CloseMonth,
-    ) -> Result<ClosePreflightRead, AttendanceStoreError> {
-        app::ensure_scope(caller, close.branch_scope)?;
-        let range = AttendanceDateRange::selected_month_with_buffer(&close.month)
-            .map_err(app::AttendanceApplicationError::from)?;
-        let branch_scope = close.branch_scope;
-        let caller_org = caller.org_id;
-        let org = OrgId::from_uuid(caller_org);
-        with_org_conn::<_, _, AttendanceStoreError>(&self.pool, org, move |tx| {
-            Box::pin(async move {
-                let checks = close_checks(tx, caller_org, range.from, branch_scope).await?;
-                Ok(ClosePreflightRead {
-                    month: range.from,
-                    branch_id: branch_scope,
-                    checks: checks.read(),
-                    can_close: checks.ready(),
-                })
-            })
-        })
-        .await
-    }
     pub async fn list_closes(
         &self,
         caller: &CallerScope,

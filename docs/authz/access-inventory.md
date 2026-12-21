@@ -30,7 +30,7 @@ Detector fixtures retain historical defects after the product fixes them.
 | BranchScope | backend/app/src/wiring/dispatch.rs | reference | 1 |
 | BranchScope | backend/app/src/workbench_native.rs | reference | 5 |
 | BranchScope | backend/app/src/workbench.rs | reference | 9 |
-| BranchScope | backend/crates/attendance/adapter-postgres/src/lib.rs | reference | 3 |
+| BranchScope | backend/crates/attendance/adapter-postgres/src/lib.rs | reference | 2 |
 | BranchScope | backend/crates/attendance/rest/src/lib.rs | reference | 16 |
 | BranchScope | backend/crates/attendance/rest/src/schedule/mod.rs | reference | 4 |
 | BranchScope | backend/crates/benefit/adapter-postgres/src/lib.rs | reference | 20 |
