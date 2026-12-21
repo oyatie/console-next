@@ -2,7 +2,8 @@
 //! import rows. Staged at the preview (`data_import_row_identities`, never in
 //! a raw row), read as keyed hashes by the plan, and moved to `employee_rrn`
 //! when the run is applied. A run never applied loses them after
-//! `import.staged_identity.ttl_days` (purged at the tenant's next preview).
+//! `import.staged_identity.ttl_days` (purged by the schedule loop's daily
+//! pass, and at the tenant's next preview).
 
 use std::collections::BTreeMap;
 

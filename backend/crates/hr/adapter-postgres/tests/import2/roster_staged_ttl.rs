@@ -31,6 +31,29 @@ async fn an_abandoned_run_keeps_its_staged_facts_only_until_the_ttl(pool: PgPool
     assert_eq!(staged(&i).await, 2, "the fresh run's own values stay");
 }
 
+/// The schedule loop's pass drops an abandoned run's staged values at the TTL though the tenant
+/// never previews again, and leaves a fresh run's.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn the_schedule_pass_drops_an_abandoned_runs_staged_facts_at_the_ttl(pool: PgPool) {
+    let i = importer(pool).await;
+    let rows: &[&str] = &["T-1|Tess Park|2024-03-04|||||||||Old note||tess@example.com||"];
+    let (abandoned, _) = run(&i, rows).await;
+    let (_, _) = run(&i, rows).await;
+    assert_eq!(staged(&i).await, 4);
+    sqlx::query("UPDATE data_import_row_facts SET created_at = now() - interval '400 days' WHERE run_id = $1")
+        .bind(abandoned)
+        .execute(&i.owner)
+        .await
+        .unwrap();
+    i.f.hr.purge_expired_import_stages().await.unwrap();
+    assert_eq!(
+        i.count(&format!("SELECT count(*) FROM data_import_row_facts WHERE org_id = $1 AND run_id = '{abandoned}'"))
+            .await,
+        0
+    );
+    assert_eq!(staged(&i).await, 2, "the fresh run's own values stay");
+}
+
 /// A person on file takes a home address and email the uploader cannot read only while the
 /// record has none; one it holds is kept, named in the review, never compared or written.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
