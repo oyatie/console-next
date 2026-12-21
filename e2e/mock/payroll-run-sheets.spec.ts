@@ -85,6 +85,37 @@ test("the close sheet says in words what a check's coded note means", async ({ p
   } finally { fixture.release(); }
 });
 
+test("a check that only warns reads as a warning, and only missing attendance links to the run's attendance close", async ({ page }) => {
+  const fixture = await mockScreen(page, payrollScreens[0], "populated");
+  await mockRunSheets(page, { status: "READY_FOR_REVIEW", exportGrant: true });
+  const checks = [
+    { key: "workplace_attendance_close", label_ko: "Workplaces", ok: true, warn: true, note: "unclosed_workplaces:2:2026-10", blocking_refs: [] },
+    { key: "attendance_material", label_ko: "Attendance material", ok: false, warn: false, note: "attendance_missing:3", blocking_refs: [] },
+    { key: "attendance_material", label_ko: "Roster", ok: false, warn: false, note: "roster_empty", blocking_refs: [] },
+  ];
+  await mockRoute(page, "get", "/api/v1/payroll/runs/{id}/close-preflight", () => ({ status: 200, json: { checks, can_close: false } }));
+  try {
+    await page.goto(`/payroll/runs/${sheetRunId}`);
+    const name = t("payrollRun.cta.closeAttendance");
+    await page.getByRole("button", { name, exact: true }).click();
+    const sheet = page.getByRole("dialog", { name });
+    const row = (label: string) => sheet.locator("dt", { hasText: label }).locator("xpath=following-sibling::dd[1]");
+    const workplaces = row(t("payroll.preflight.workplaceClose"));
+    await expect(workplaces.getByText(t("payrollRun.preflight.unclosedWorkplaces", { count: 2, months: "2026-10" }), { exact: true })).toBeVisible();
+    await expect(workplaces.getByText(t("attendance.close.warningChip"), { exact: true })).toBeVisible();
+    await expect(workplaces.getByText(t("enum.checklistState.DONE"), { exact: true })).toHaveCount(0);
+    // Paid in arrears: the run's attendance starts in September, so the close opens there.
+    const missing = row("Attendance material");
+    await expect(missing.getByText(t("payrollRun.preflight.attendanceMissing", { count: 3 }), { exact: true })).toBeVisible();
+    await expect(missing.getByRole("link", { name: t("attendance.tab.close"), exact: true })).toHaveAttribute("href", /\/attendance\?(?=.*month=2026-09)(?=.*tab=close)/);
+    // An empty roster is not fixed by closing attendance.
+    const roster = row("Roster");
+    await expect(roster.getByText(t("payrollRun.preflight.rosterEmpty"), { exact: true })).toBeVisible();
+    await expect(roster.getByRole("link")).toHaveCount(0);
+    expect(fixture.unexpected).toEqual([]);
+  } finally { fixture.release(); }
+});
+
 test("record a retro adjustment for an employee found through the run's search", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const fixture = await mockScreen(page, payrollScreens[0], "populated");

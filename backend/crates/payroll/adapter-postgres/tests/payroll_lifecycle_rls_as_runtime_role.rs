@@ -480,7 +480,7 @@ async fn an_empty_roster_cannot_satisfy_the_attendance_gate(pool: PgPool) {
     );
     assert_eq!(
         attendance.note.as_deref(),
-        Some("명세 대상 없음(로스터 0명)"),
+        Some("roster_empty"),
         "the note must say the roster is empty, not that 0 people lack material"
     );
     drop(tx);

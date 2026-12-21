@@ -194,9 +194,9 @@ async fn preflight_for(
             // different problem from someone lacking attendance, and an attestor
             // reading "attendance source missing: 0 people" would reasonably
             // read it as clean.
-            Some("명세 대상 없음(로스터 0명)".to_owned())
+            Some("roster_empty".to_owned())
         } else {
-            (missing_total > 0).then(|| format!("근태 원천 누락 {missing_total}명"))
+            (missing_total > 0).then(|| format!("attendance_missing:{missing_total}"))
         },
         // No line is the fix while membership itself is unknown.
         blocking_refs: if undefined { Vec::new() } else { missing_refs },
@@ -255,7 +255,7 @@ async fn preflight_for(
         label_ko: "미결 휴가 신청",
         ok: true,
         warn: !pending_leave.is_empty(),
-        note: (!pending_leave.is_empty()).then(|| format!("미결 휴가 {}건", pending_leave.len())),
+        note: (!pending_leave.is_empty()).then(|| format!("leave_pending:{}", pending_leave.len())),
         blocking_refs: pending_leave,
     };
 

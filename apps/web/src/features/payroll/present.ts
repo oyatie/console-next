@@ -218,6 +218,10 @@ export function preflightNote(note: string | null | undefined) {
   if (code === "pay_group_lock_at_close") return t("payrollRun.preflight.payGroupLock");
   if (code === "unclosed_workplaces") return t("payrollRun.preflight.unclosedWorkplaces", { count: Number(first), months: months(second) });
   if (code === "period_uncovered") return t("payrollRun.preflight.periodUncovered", { from: fmtDate(first), to: fmtDate(second) });
+  if (code === "attendance_missing") return t("payrollRun.preflight.attendanceMissing", { count: Number(first) });
+  if (code === "leave_pending") return t("payrollRun.preflight.leavePending", { count: Number(first) });
+  if (code === "roster_empty") return t("payrollRun.preflight.rosterEmpty");
+  if (code === "pay_group_roster_ambiguous") return t("common.failed.code.pay_group_roster_ambiguous");
   return undefined;
 }
 
