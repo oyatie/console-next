@@ -44287,8 +44287,23 @@ components:
       properties: { week_start: { type: string, format: date }, items: { type: array, items: { $ref: '#/components/schemas/AttendanceWeek52Row' } } }
     AttendanceWeek52Row:
       type: object
-      required: [employee_id, name, week_start, current_hours, projected_hours, tone, acked]
-      properties: { employee_id: { $ref: '#/components/schemas/Uuid' }, name: { type: string }, team: { type: string, nullable: true }, week_start: { type: string, format: date }, current_hours: { type: number }, projected_hours: { type: number }, recognized_hours: { type: number, nullable: true, description: "Sum of grid-recognized worked minutes in hours, regardless of approval. Null when there are no live entries, or a live entry is incomplete, unplaced or lacks a schedule. Missing days are not included." }, overtime_hours: { type: number, nullable: true, description: "Sum of worked minutes outside the schedule in hours, regardless of approval. Null under the same conditions as recognized_hours." }, tone: { type: string, enum: [OK, WARN, DANGER, UNKNOWN], description: "UNKNOWN: cannot be determined — no statutory working-hours register on file" }, acked: { type: boolean }, acked_at: { type: string, format: date-time, nullable: true } }
+      required: [employee_id, name, week_start, current_minutes, projected_minutes, current_hours, projected_hours, tone, acked]
+      properties:
+        employee_id: { $ref: '#/components/schemas/Uuid' }
+        name: { type: string }
+        team: { type: string, nullable: true }
+        week_start: { type: string, format: date }
+        current_minutes: { type: integer, format: int64, description: "Clocked time this week in whole minutes, rounded down from seconds. The tone is decided on the exact seconds." }
+        projected_minutes: { type: integer, format: int64, description: "Projected time this week in whole minutes, rounded down from seconds." }
+        recognized_minutes: { type: integer, format: int64, nullable: true, description: "Sum of grid-recognized worked minutes, regardless of approval. Null when there are no live entries, or a live entry is incomplete, unplaced or lacks a schedule. Missing days are not included." }
+        overtime_minutes: { type: integer, format: int64, nullable: true, description: "Sum of worked minutes outside the schedule, regardless of approval. Null under the same conditions as recognized_minutes." }
+        current_hours: { type: number, deprecated: true, description: "current_minutes in hours; use current_minutes." }
+        projected_hours: { type: number, deprecated: true, description: "projected_minutes in hours; use projected_minutes." }
+        recognized_hours: { type: number, nullable: true, deprecated: true, description: "recognized_minutes in hours; use recognized_minutes." }
+        overtime_hours: { type: number, nullable: true, deprecated: true, description: "overtime_minutes in hours; use overtime_minutes." }
+        tone: { type: string, enum: [OK, WARN, DANGER, UNKNOWN], description: "UNKNOWN: cannot be determined — no statutory working-hours register on file" }
+        acked: { type: boolean }
+        acked_at: { type: string, format: date-time, nullable: true }
     AttendanceWindow:
       type: object
       required: [start, end]
@@ -63924,8 +63939,15 @@ components:
     OwnAttendanceWeek52:
       type: object
       additionalProperties: false
-      required: [week_start, current_hours, projected_hours, tone]
-      properties: { week_start: { type: string, format: date }, current_hours: { type: number }, projected_hours: { type: number }, tone: { type: string, enum: [OK, WARN, DANGER, UNKNOWN], description: "UNKNOWN: cannot be determined — no statutory working-hours register on file" }, acknowledged_at: { type: string, format: date-time, nullable: true } }
+      required: [week_start, current_minutes, projected_minutes, current_hours, projected_hours, tone]
+      properties:
+        week_start: { type: string, format: date }
+        current_minutes: { type: integer, format: int64, description: "Clocked time this week in whole minutes, rounded down from seconds. The tone is decided on the exact seconds." }
+        projected_minutes: { type: integer, format: int64, description: "Projected time this week in whole minutes, rounded down from seconds." }
+        current_hours: { type: number, deprecated: true, description: "current_minutes in hours; use current_minutes." }
+        projected_hours: { type: number, deprecated: true, description: "projected_minutes in hours; use projected_minutes." }
+        tone: { type: string, enum: [OK, WARN, DANGER, UNKNOWN], description: "UNKNOWN: cannot be determined — no statutory working-hours register on file" }
+        acknowledged_at: { type: string, format: date-time, nullable: true }
     OwnAttendanceWeek52Response:
       type: object
       additionalProperties: false
@@ -66043,6 +66065,11 @@ components:
         work_days_hundredths:
           type: [integer, 'null']
           format: int64
+          description: Days worked in hundredths, rounded half up. work_days_micro is exact.
+        work_days_micro:
+          type: [integer, 'null']
+          format: int64
+          description: Days worked in millionths of a day, exact.
         regular_minutes:
           type: [integer, 'null']
           format: int64
@@ -71472,7 +71499,21 @@ components:
       type: object
       additionalProperties: false
       required: [action, reason]
-      properties: { action: { type: string }, reason: { type: string }, linked_work_ref: { type: string, nullable: true }, ot_hours: { type: number, nullable: true } }
+      properties:
+        action: { type: string }
+        reason: { type: string }
+        linked_work_ref: { type: string, nullable: true }
+        ot_minutes:
+          type: integer
+          format: int32
+          minimum: 1
+          nullable: true
+          description: Approved overtime in whole minutes.
+        ot_hours:
+          type: number
+          nullable: true
+          deprecated: true
+          description: Approved overtime in hours, taken only when it makes whole minutes; use ot_minutes.
     ResolveEmployeeIdentityRequest:
       type: object
       additionalProperties: false
