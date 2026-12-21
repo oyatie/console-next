@@ -63,21 +63,10 @@ vi.mock("@tanstack/react-query", async original => {
       }
       if (path.includes("/api/v1/attendance/me/week52")) {
         return {
-          isPending: false,
-          error: null,
-          data:
-            state.week52Status === "not_available"
-              ? { status: "not_available", week_start: "2026-11-16", reason: "no_schedule" }
-              : {
-                  status: "available",
-                  week_start: "2026-11-16",
-                  projection: {
-                    current_minutes: 2060, projected_minutes: 2400,
-                    limit_hours: 52,
-                    tone: "OK",
-                  },
-                },
-          refetch: vi.fn(),
+          isPending: false, error: null, refetch: vi.fn(),
+          data: state.week52Status === "not_available"
+            ? { status: "not_available", week_start: "2026-11-16", reason: "no_schedule" }
+            : { status: "available", week_start: "2026-11-16", projection: { current_minutes: 2060, projected_minutes: 2400, limit_hours: 52, tone: "OK" } },
         };
       }
       if (path.includes("/api/v1/attendance/me/exceptions")) {
