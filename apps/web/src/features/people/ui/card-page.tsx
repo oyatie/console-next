@@ -10,6 +10,7 @@ import { useReleaseToggle, useReleaseTogglesReady } from "../../../lib/release-t
 import { assignmentsRef, entitiesRef } from "../../../reference/entity/api";
 import { unitsQuery } from "../../../reference/org/api";
 import { authzApplies, authzQuery, granted } from "../../../reference/authz/api";
+import { useBankReadable } from "./bank-account-field";
 import { directorySearch } from "./use-linked-account";
 import { CardConsole } from "./card-console";
 
@@ -40,8 +41,9 @@ export function EmployeeCard() {
   const users = can("user_manage");
   // Contracts and end-options change the height of sections and the action row: read them before exposing controls.
   const rrn = freshOnOpen(useQuery({ ...rrnStatusQuery(id), enabled: manage, retry: false, refetchOnMount: "always" }));
-  // The salary account row answers on its own grant (refused without it); it settles before the sections draw.
-  const bank = freshOnOpen(useQuery({ ...bankAccountQuery(id), retry: false, refetchOnMount: "always" }));
+  // The salary account row answers on its own grant, asked for only by a reader holding it; it settles before the sections draw.
+  const bankRead = useBankReadable();
+  const bank = freshOnOpen(useQuery({ ...bankAccountQuery(id), enabled: bankRead.readable, retry: false, refetchOnMount: "always" }));
   const contracts = freshOnOpen(useQuery({ ...contractsQuery(id), enabled: manage, refetchOnMount: "always" }));
   const ends = freshOnOpen(useQuery({ ...endOptionsQuery(id), enabled: manage, refetchOnMount: "always" }));
   // The key becomes known after the employee read; a cached key must fetch even when this observer was already mounted.
@@ -57,7 +59,7 @@ export function EmployeeCard() {
   const facts = useQuery({ ...factsQuery(id), enabled: manage, retry: false });
   // Only until each first answers: a read the reader may not make (403) retries behind the card, never behind the skeleton.
   const first = (q: { isPending: boolean; failureCount: number }) => q.isPending && q.failureCount === 0;
-  const loading = (authzApplies() && authz.isPending) || !togglesReady || first(events) || (correctionsEnabled && first(corrections)) || first(placed) || first(entities) || first(units) || first(bank) || (manage && (first(contracts) || first(ends) || first(exits) || first(rrn) || first(binding) || first(personal) || first(register) || first(facts))) || (users && !!detail.data && first(account));
+  const loading = (authzApplies() && authz.isPending) || !togglesReady || first(events) || (correctionsEnabled && first(corrections)) || first(placed) || first(entities) || first(units) || first(bankRead.access) || (bankRead.readable && first(bank)) || (manage && (first(contracts) || first(ends) || first(exits) || first(rrn) || first(binding) || first(personal) || first(register) || first(facts))) || (users && !!detail.data && first(account));
   if (detail.isSuccess && !loading && opened !== id) setOpened(id);
 
   return <CardConsole id={id} detail={detail} loading={loading} opened={opened} />;

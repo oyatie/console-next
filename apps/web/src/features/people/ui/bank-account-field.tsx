@@ -14,22 +14,35 @@ import { Chip } from "../../../ui/chip";
 import { Field, TextInput } from "../../../ui/field/field";
 import { KeyValue } from "../../../ui/key-value/key-value";
 import { Composer } from "../../../ui/composer/composer";
+import { ApiError, myAccessQuery } from "../../../reference/authz/api";
+import { accessRefusal } from "../../../reference/authz/domain/access";
+import { operationAccess } from "../../../reference/authz/domain/operation-access";
 import { bankAccountQuery, confirmBankAccount, recordBankAccount } from "../api/record";
 import { FieldValue } from "./field-value";
 
 
-/** The salary account on the person record: masked, revealed through the governed reveal, entered by a Bank edit holder. */
-export function BankAccountField({ employeeId, who }: { employeeId: string; who: string }) {
-  const q = useQuery({ ...bankAccountQuery(employeeId), retry: false });
-  return <BankAccountRow employeeId={employeeId} who={who} q={q} />;
+/** Whether the reader holds Bank view anywhere: without it the account is never asked for. */
+export function useBankReadable() {
+  const access = useQuery(myAccessQuery);
+  const readable = !!access.data && accessRefusal(access.data, operationAccess["GET /api/v1/employees/{id}/bank-account"]) !== "access_denied";
+  return { access, readable };
 }
 
-export function BankAccountRow({ employeeId, who, q }: { employeeId: string; who: string; q: ReadState<components["schemas"]["EmployeeBankAccountStatus"]> }) {
+/** The salary account on the person record: masked, revealed through the governed reveal, entered by a Bank edit holder. */
+export function BankAccountField({ employeeId, who }: { employeeId: string; who: string }) {
+  const { readable } = useBankReadable();
+  const q = useQuery({ ...bankAccountQuery(employeeId), enabled: readable, retry: false });
+  return <BankAccountRow employeeId={employeeId} who={who} q={q} readable={readable} />;
+}
+
+export function BankAccountRow({ employeeId, who, q, readable = true }: { employeeId: string; who: string; q: ReadState<components["schemas"]["EmployeeBankAccountStatus"]>; readable?: boolean }) {
   const field = t("identifiers.bank.field");
+  // Outside the reader's Bank grant the row is closed like any restricted field: there is nothing to retry.
+  const closed = !readable || (q.error instanceof ApiError && q.error.status === 403);
   return <KeyValue items={[{
     key: "bank_account",
     label: field,
-    value: <QueryState q={q} inline>
+    value: closed ? t("people.field.restricted") : <QueryState q={q} inline>
       {(status) => status.account ? <>
         <FieldValue employeeId={employeeId} allowed fieldCode="BANK_ACCOUNT" masked={maskedAccount(status.account.bank_name, status.account.account_last4)} field={field} who={who} />
         {!status.account.confirmed_at && <> <Chip tone="warn">{t("identifiers.bank.unconfirmed")}</Chip></>}

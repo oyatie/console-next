@@ -3,7 +3,8 @@ import { beforeAll, expect, test } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { loadCatalog, t } from "@console/i18n";
-import { BankAccountRow } from "./bank-account-field";
+import { ApiError, myAccessQuery, type AccessEffective } from "../../../reference/authz/api";
+import { BankAccountField, BankAccountRow } from "./bank-account-field";
 
 beforeAll(() => loadCatalog("ko"));
 
@@ -44,4 +45,22 @@ test("none on file says so and offers the entry to an edit holder", () => {
 test("a second Bank holder is offered the confirmation of HR's entry; whoever entered it is not", () => {
   expect(row({ account, can_edit: true, can_confirm: true })).toContain(t("identifiers.bank.secondConfirm"));
   expect(row({ account, can_edit: true })).not.toContain(t("identifiers.bank.secondConfirm"));
+});
+
+test("a reader refused the account at this person sees the row closed, with nothing to retry", () => {
+  const client = new QueryClient();
+  const refused = new ApiError(403, "out_of_scope", "outside the grant");
+  const html = renderToStaticMarkup(<QueryClientProvider client={client}>
+    <BankAccountRow employeeId="person" who="Kim Synthetic" q={{ isPending: false, error: refused, data: undefined, refetch: () => {} }} />
+  </QueryClientProvider>).replace(/<[^>]+>/g, " ");
+  expect(html).toContain(t("people.field.restricted"));
+  expect(html).not.toContain(t("common.retry"));
+});
+
+test("a reader with no Bank grant anywhere is not asked for the account: the row is closed", () => {
+  const client = new QueryClient();
+  client.setQueryData(myAccessQuery.queryKey, { is_ops: false, entries: [] } as unknown as AccessEffective);
+  const html = renderToStaticMarkup(<QueryClientProvider client={client}><BankAccountField employeeId="person" who="Kim Synthetic" /></QueryClientProvider>);
+  expect(html.replace(/<[^>]+>/g, " ")).toContain(t("people.field.restricted"));
+  expect(client.getQueryCache().findAll({ queryKey: ["/api/v1/employees/{id}/bank-account"], exact: false }).every((q) => q.state.fetchStatus === "idle")).toBe(true);
 });
