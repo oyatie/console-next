@@ -35,9 +35,14 @@ function sheetDetail(status: RunStatus, q?: string): S["PayrollRunDetail"] {
     },
     legal_basis: {}, source_summary: {}, lines, lines_total: lines.length, lines_limit: 50, lines_offset: 0,
     exceptions_open: 0, exceptions_total: 0, missing_bank_account_count: 0,
+    // The run's figures ignore the search; only lines_calculation follows it.
     calculation: {
-      version: 1, calculated_at: AT, calculated_lines: lines.length, blocked_lines: 0, payable: true, kernel_rate_table: "2026-KR",
-      total_gross_won: 3_000_000 * lines.length, total_deductions_won: 300_000 * lines.length, total_net_won: 2_700_000 * lines.length,
+      version: 1, calculated_at: AT, calculated_lines: people.length, blocked_lines: 0, payable: true, kernel_rate_table: "2026-KR",
+      total_gross_won: 3_000_000 * people.length, total_deductions_won: 300_000 * people.length, total_net_won: 2_700_000 * people.length,
+    },
+    lines_calculation: {
+      calculated_lines: lines.length, blocked_lines: 0,
+      total_gross_won: 3_000_000 * lines.length || null, total_deductions_won: 300_000 * lines.length || null, total_net_won: 2_700_000 * lines.length || null,
     },
     disbursement: null, payslip_delivery: null,
     // What the server derives from the status.
