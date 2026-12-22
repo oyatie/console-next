@@ -41,7 +41,8 @@ async fn directory_only(pool: &PgPool, org: OrgId, actor: UserId) {
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn home_matches_confirm_and_preflight_for_every_placement_and_legacy_role(pool: PgPool) {
     let runtime = runtime_role_pool(&pool).await;
-    // The conflicting placement kills either ordering of the old department/workplace CASE.
+    // A live assignment decides over a department at another site, so one left on the record after a transfer
+    // reaches nobody. Both sides of each conflict are here to catch either order.
     for (label, kind, choice, unit, assignment, allowed) in [
         (
             "department",
@@ -68,44 +69,52 @@ async fn home_matches_confirm_and_preflight_for_every_placement_and_legacy_role(
             true,
         ),
         (
-            "assignment cannot override department workplace",
+            "assignment overrides a department at another workplace",
             Some(NodeKind::Workplace),
             0,
-            Some(2),
-            Some((0, Some(0))),
-            false,
-        ),
-        (
-            "department workplace overrides assignment",
-            Some(NodeKind::Workplace),
-            1,
             Some(2),
             Some((0, Some(0))),
             true,
         ),
         (
-            "assignment cannot override department entity",
-            Some(NodeKind::LegalEntity),
-            0,
+            "stale department's workplace",
+            Some(NodeKind::Workplace),
+            1,
             Some(2),
             Some((0, Some(0))),
             false,
         ),
         (
-            "department entity overrides assignment",
+            "assignment overrides a department at another entity",
             Some(NodeKind::LegalEntity),
-            1,
+            0,
             Some(2),
             Some((0, Some(0))),
             true,
         ),
         (
-            "department subtree despite other assignment",
+            "stale department's entity",
+            Some(NodeKind::LegalEntity),
+            1,
+            Some(2),
+            Some((0, Some(0))),
+            false,
+        ),
+        (
+            "department subtree at its own workplace",
+            Some(NodeKind::Department),
+            0,
+            Some(1),
+            Some((0, Some(0))),
+            true,
+        ),
+        (
+            "department left behind by a transfer",
             Some(NodeKind::Department),
             0,
             Some(1),
             Some((1, Some(1))),
-            true,
+            false,
         ),
         (
             "legacy role without Cedar exit lines",
