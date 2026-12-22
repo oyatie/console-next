@@ -64,7 +64,7 @@ pub async fn sole_holder_step_in_tx(
     let needs_exception = match refusal_in_tx(tx.as_mut(), submitted_by, actor).await {
         Some(Refusal::IdentityUnbound) => return Ok(None),
         Some(Refusal::SamePerson) => true,
-        None => decided_in_round(tx, org, run_id, round, actor).await?,
+        None => say_in_round(tx, (org, run_id, round), None, actor).await?.0,
     };
     if !needs_exception
         || !allowed_in_tx(tx, org).await?
@@ -76,7 +76,7 @@ pub async fn sole_holder_step_in_tx(
     for user in candidates_in_tx(tx, org, actor).await? {
         let refusal = refusal_in_tx(tx.as_mut(), submitted_by, user).await;
         if matches!(refusal, None | Some(Refusal::IdentityUnbound))
-            && !decided_in_round(tx, org, run_id, round, user).await?
+            && !say_in_round(tx, (org, run_id, round), None, user).await?.0
             && decides_in_tx(tx, org, run_id, user, grant).await?
         {
             if refusal.is_none() {
@@ -171,26 +171,52 @@ pub(super) async fn write_step_decision(
     Ok(())
 }
 
-async fn decided_in_round(
+/// Whether `user`, on any of their accounts, decided a step of the round or had one decided for
+/// them, and whether that is unknown for some step because its decider's, or the delegator's,
+/// account is not linked to its person. `before` limits it to the steps ahead of that one.
+pub(super) async fn say_in_round(
     tx: &mut Transaction<'_, Postgres>,
-    org: Uuid,
-    run_id: Uuid,
-    round: i16,
+    (org, run_id, round): (Uuid, Uuid, i16),
+    before: Option<i32>,
     user: Uuid,
-) -> Result<bool, LifecycleError> {
-    Ok(sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM payroll_run_approval_steps s \
-           CROSS JOIN LATERAL public.console_decision_people($1, s.decided_by, $4) h \
-           WHERE s.org_id = $1 AND s.run_id = $2 AND s.round = $3 AND s.decision <> 'PENDING' \
-             AND (s.decided_by = $4 OR s.acted_as_delegate_for = $4 \
-                  OR (h.maker_person IS NOT NULL AND h.maker_person = h.checker_person)))",
+) -> Result<(bool, bool), sqlx::Error> {
+    sqlx::query_as(
+        "SELECT COALESCE(bool_or(s.decided_by = $4 OR s.acted_as_delegate_for = $4 \
+                  OR h.maker_person = h.checker_person OR d.maker_person = d.checker_person), false), \
+                COALESCE(bool_or((s.decided_by IS NOT NULL AND h.maker_person IS NULL) \
+                  OR (s.acted_as_delegate_for IS NOT NULL AND d.maker_person IS NULL)), false) \
+         FROM payroll_run_approval_steps s \
+         LEFT JOIN LATERAL public.console_decision_people($1, s.decided_by, $4) h ON true \
+         LEFT JOIN LATERAL public.console_decision_people($1, s.acted_as_delegate_for, $4) d \
+           ON s.acted_as_delegate_for IS NOT NULL \
+         WHERE s.org_id = $1 AND s.run_id = $2 AND s.round = $3 AND s.decision <> 'PENDING' \
+           AND ($5::int IS NULL OR s.step_order < $5)",
     )
     .bind(org)
     .bind(run_id)
     .bind(round)
     .bind(user)
+    .bind(before)
     .fetch_one(tx.as_mut())
-    .await?)
+    .await
+}
+
+/// [`say_in_round`] over the steps of `step`'s round ahead of it.
+///
+/// # Errors
+/// Database errors, and no such step.
+pub async fn say_before_step_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    step: Uuid,
+    user: Uuid,
+) -> Result<(bool, bool), sqlx::Error> {
+    let (org, run, round, order): (Uuid, Uuid, i16, i32) = sqlx::query_as(
+        "SELECT org_id, run_id, round, step_order FROM payroll_run_approval_steps WHERE id = $1",
+    )
+    .bind(step)
+    .fetch_one(tx.as_mut())
+    .await?;
+    say_in_round(tx, (org, run, round), Some(order), user).await
 }
 
 /// Whether the tenant lets a sole holder decide alone, with a step-up and a notice.

@@ -23,6 +23,8 @@ mod pay_group_ambiguous;
 mod pay_group_close;
 #[path = "roster_materialisation/pay_group_period.rs"]
 mod pay_group_period;
+#[path = "roster_materialisation/pay_group_settled.rs"]
+mod pay_group_settled;
 #[path = "roster_materialisation/pay_group_transfer.rs"]
 mod pay_group_transfer;
 #[path = "roster_materialisation/payslip_labels.rs"]

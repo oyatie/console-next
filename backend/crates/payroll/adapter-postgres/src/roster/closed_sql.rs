@@ -18,8 +18,9 @@ macro_rules! closed_attendance_ctes {
     ORDER BY sd.employee_id, sd.work_date, cs.taken_at DESC
 ), closed AS (
     -- A person's closed time, used only when current snapshots hold every day of the
-    -- attendance period within their employment: the coverage the close accepts. Partly
-    -- closed attendance leaves the line to its imported cells.
+    -- attendance period within their employment, which GREATEST and LEAST leave open where
+    -- the hire or exit date is NULL: the coverage the close accepts. Partly closed
+    -- attendance leaves the line to its imported cells.
     SELECT cd.employee_id,
            sum(plain + night)::bigint AS regular_minutes,
            sum(overtime + overtime_night)::bigint AS overtime_minutes,
@@ -35,10 +36,10 @@ macro_rules! closed_attendance_ctes {
     GROUP BY cd.employee_id, pr.period_start, pr.period_end, pr.variable_period_start,
              pr.variable_period_end, e.hire_on, e.exit_on
     HAVING count(*) FILTER (WHERE cd.work_date BETWEEN
-               GREATEST(COALESCE(pr.variable_period_start, pr.period_start), COALESCE(e.hire_on, pr.period_start))
-               AND LEAST(COALESCE(pr.variable_period_end, pr.period_end), COALESCE(e.exit_on, pr.period_end)))
-         >= LEAST(COALESCE(pr.variable_period_end, pr.period_end), COALESCE(e.exit_on, pr.period_end))
-          - GREATEST(COALESCE(pr.variable_period_start, pr.period_start), COALESCE(e.hire_on, pr.period_start)) + 1
+               GREATEST(COALESCE(pr.variable_period_start, pr.period_start), e.hire_on)
+               AND LEAST(COALESCE(pr.variable_period_end, pr.period_end), e.exit_on))
+         >= LEAST(COALESCE(pr.variable_period_end, pr.period_end), e.exit_on)
+          - GREATEST(COALESCE(pr.variable_period_start, pr.period_start), e.hire_on) + 1
 "#
     };
 }
@@ -80,9 +81,110 @@ macro_rules! stale_closed_lines {
     };
 }
 
-/// Whether some line of the run reads closed attendance that has changed since.
-pub(in crate::roster) const ATTENDANCE_CHANGED_SQL: &str =
-    concat!("SELECT EXISTS (", stale_closed_lines!(), ")");
+/// Whether the person of line `x` is on the roster of its run `r`: employed in its pay period
+/// and assigned over it (in the pay group's legal entity, for a group run).
+macro_rules! on_roster {
+    () => {
+        "EXISTS (SELECT 1 FROM employees e JOIN employment_assignments a \
+         ON a.org_id = e.org_id AND a.employee_id = e.id AND a.superseded_at IS NULL \
+        AND a.valid_from <= r.period_end AND (a.valid_to IS NULL OR a.valid_to > r.period_start) \
+        AND (r.pay_group_id IS NULL OR a.legal_entity_id = (SELECT g.legal_entity_id FROM pay_groups g \
+             WHERE g.org_id = r.org_id AND g.id = r.pay_group_id)) \
+       WHERE e.org_id = x.org_id AND e.id = x.employee_id \
+         AND e.merged_into_employee_id IS NULL AND e.employment_status <> 'VOIDED' \
+         AND NOT (e.employment_status = 'EXITED' AND e.exit_on IS NULL) \
+         AND (e.hire_on IS NULL OR e.hire_on <= r.period_end) \
+         AND (e.exit_on IS NULL OR e.exit_on >= r.period_start))"
+    };
+}
+
+/// The run's lines `x` a changed close took out, by the reason recorded on them, whose person is
+/// on the roster of run `r` again, in the pay group the roster pays them in, and has no other
+/// line on it. `$1` is the run.
+macro_rules! returned_lines {
+    () => {
+        concat!(
+            "SELECT x.id FROM payroll_draft_lines x \
+             JOIN payroll_draft_runs r ON r.org_id = x.org_id AND r.id = x.run_id \
+             WHERE x.run_id = $1 AND x.calculation_status = 'VOID' \
+               AND x.blockers ? 'LEFT_ROSTER_AFTER_CLOSE' AND ",
+            on_roster!(),
+            " AND NOT EXISTS (SELECT 1 FROM payroll_draft_lines o WHERE o.org_id = x.org_id \
+                AND o.run_id = x.run_id AND o.employee_id = x.employee_id AND o.calculation_status <> 'VOID') \
+              AND (r.pay_group_id IS NULL OR r.pay_group_id = COALESCE(( \
+                SELECT m.pay_group_id FROM employee_pay_group_assignments m \
+                JOIN pay_groups g ON g.org_id = m.org_id AND g.id = m.pay_group_id \
+                JOIN pay_groups own ON own.org_id = g.org_id AND own.legal_entity_id = g.legal_entity_id \
+                JOIN employees e ON e.org_id = m.org_id AND e.id = m.employee_id \
+                WHERE m.org_id = x.org_id AND m.employee_id = x.employee_id AND own.id = r.pay_group_id \
+                  AND m.superseded_at IS NULL AND m.effective_from <= LEAST(r.period_end, e.exit_on) \
+                  AND (m.effective_to_exclusive IS NULL \
+                       OR m.effective_to_exclusive > GREATEST(r.period_start, e.hire_on)) \
+                ORDER BY m.effective_from, m.id LIMIT 1), r.pay_group_id))"
+        )
+    };
+}
+
+/// Whether a settlement pays, or has paid, the remaining wages of `$employee`, whose last day was
+/// in `$start`..`$end`: their own settlement of the current employment, by the same legal entity.
+/// Severance is no wage, and one whose exit was withdrawn never reaches the bank.
+macro_rules! final_pay_settled {
+    ($org:literal, $employee:literal, $entity:literal, $start:literal, $end:literal) => {
+        concat!(
+            "EXISTS (SELECT 1 FROM payroll_draft_runs f \
+               JOIN payroll_draft_lines fl ON fl.org_id = f.org_id AND fl.run_id = f.id \
+               JOIN employees fe ON fe.org_id = fl.org_id AND fe.id = fl.employee_id \
+               JOIN pay_groups fg ON fg.org_id = f.org_id AND fg.id = f.pay_group_id \
+               LEFT JOIN payroll_exit_payment_statements t ON t.org_id = f.org_id AND t.run_id = f.id \
+               LEFT JOIN employee_exit_cases c ON c.org_id = t.org_id AND c.id = t.case_id \
+               WHERE f.org_id = ", $org, " AND f.kind = 'EXIT_SETTLEMENT' AND f.status NOT IN ('VOID', 'REJECTED') \
+                 AND fl.employee_id = ", $employee, " AND fl.calculation_status <> 'VOID' \
+                 AND f.period_end BETWEEN ", $start, " AND ", $end, " \
+                 AND (fe.hire_on IS NULL OR fe.hire_on <= f.period_end) \
+                 AND (fg.legal_entity_id = ", $entity, ") IS NOT FALSE \
+                 AND t.component IS DISTINCT FROM 'SEVERANCE_PAY' \
+                 AND (c.status IS NULL OR c.status NOT IN ('REJECTED', 'CANCELLED') \
+                      OR EXISTS (SELECT 1 FROM payroll_disbursements d WHERE d.org_id = f.org_id \
+                                 AND d.run_id = f.id AND d.status IN ('SUBMITTED_TO_BANK', 'PAID'))))"
+        )
+    };
+}
+
+/// Whether another run already pays the person of line `x` for days of its run `r`: a regular
+/// run of the same legal entity that was closed, or a settlement of the remaining pay.
+macro_rules! paid_elsewhere {
+    () => {
+        concat!(
+            "(EXISTS (SELECT 1 FROM payroll_draft_lines o \
+               JOIN payroll_draft_runs p ON p.org_id = o.org_id AND p.id = o.run_id \
+               WHERE o.org_id = x.org_id AND o.employee_id = x.employee_id AND o.run_id <> x.run_id \
+                 AND o.calculation_status <> 'VOID' AND COALESCE(p.kind, 'REGULAR') = 'REGULAR' \
+                 AND p.period_start <= r.period_end AND p.period_end >= r.period_start \
+                 AND p.status NOT IN ('STAGED', 'BLOCKED_LEGAL_GATE', 'READY_FOR_REVIEW', 'VOID') \
+                 AND NOT EXISTS (SELECT 1 FROM pay_groups a JOIN pay_groups b ON b.org_id = a.org_id \
+                   WHERE a.org_id = r.org_id AND a.id = r.pay_group_id AND b.id = p.pay_group_id \
+                     AND a.legal_entity_id <> b.legal_entity_id)) OR ",
+            final_pay_settled!(
+                "x.org_id", "x.employee_id",
+                "(SELECT g.legal_entity_id FROM pay_groups g WHERE g.org_id = r.org_id AND g.id = r.pay_group_id)",
+                "r.period_start", "r.period_end"
+            ),
+            ")"
+        )
+    };
+}
+
+/// Whether some line of the run reads closed attendance that has changed since, or one a
+/// changed close took out belongs on it again.
+pub(in crate::roster) const ATTENDANCE_CHANGED_SQL: &str = concat!(
+    "SELECT EXISTS (",
+    stale_closed_lines!(),
+    ") OR EXISTS (",
+    returned_lines!(),
+    " AND NOT ",
+    paid_elsewhere!(),
+    ")"
+);
 
 /// The run's lines that read closed attendance that has changed since.
 pub(in crate::roster) const CHANGED_LINES_SQL: &str = concat!(
@@ -104,22 +206,29 @@ pub(in crate::roster) const MONTH_OPEN_SQL: &str = concat!(
 /// Of the changed lines `$1`, those of someone no longer on the run's roster: not employed in
 /// its pay period, or with no assignment over it (in the pay group's legal entity, for a group
 /// run), even where the new close still holds them. The line leaves the run as the roster
-/// retracts a leaver. Someone still on the roster stays, even with no day to work in an arrears
-/// attendance period. Returns the lines it takes out.
-pub(in crate::roster) const RETRACT_LEAVERS_SQL: &str = "UPDATE payroll_draft_lines x SET calculation_status = 'VOID', blockers = '[]'::jsonb, updated_at = now() \
+/// retracts a leaver, and keeps the reason, the record [`returned_lines`] reads. Someone still on
+/// the roster stays, even with no day to work in an arrears attendance period. Returns the lines
+/// it takes out.
+pub(in crate::roster) const RETRACT_LEAVERS_SQL: &str = concat!(
+    "UPDATE payroll_draft_lines x SET calculation_status = 'VOID', \
+       blockers = '[\"LEFT_ROSTER_AFTER_CLOSE\"]'::jsonb, updated_at = now() \
      FROM payroll_draft_runs r \
      WHERE r.org_id = x.org_id AND r.id = x.run_id AND x.id = ANY($1) AND x.calculation_status <> 'VOID' \
-       AND NOT EXISTS (SELECT 1 FROM employees e JOIN employment_assignments a \
-         ON a.org_id = e.org_id AND a.employee_id = e.id AND a.superseded_at IS NULL \
-        AND a.valid_from <= r.period_end AND (a.valid_to IS NULL OR a.valid_to > r.period_start) \
-        AND (r.pay_group_id IS NULL OR a.legal_entity_id = (SELECT g.legal_entity_id FROM pay_groups g \
-             WHERE g.org_id = r.org_id AND g.id = r.pay_group_id)) \
-       WHERE e.org_id = x.org_id AND e.id = x.employee_id \
-         AND e.merged_into_employee_id IS NULL AND e.employment_status <> 'VOIDED' \
-         AND NOT (e.employment_status = 'EXITED' AND e.exit_on IS NULL) \
-         AND (e.hire_on IS NULL OR e.hire_on <= r.period_end) \
-         AND (e.exit_on IS NULL OR e.exit_on >= r.period_start)) \
-     RETURNING x.id";
+       AND NOT ",
+    on_roster!(),
+    " RETURNING x.id"
+);
+
+/// The lines a changed close took out whose person belongs on the run again, and whether another
+/// run pays them.
+pub(in crate::roster) const RETURNED_LINES_SQL: &str = concat!(
+    "SELECT x.id, ",
+    paid_elsewhere!(),
+    " FROM payroll_draft_lines x \
+      JOIN payroll_draft_runs r ON r.org_id = x.org_id AND r.id = x.run_id WHERE x.id IN (",
+    returned_lines!(),
+    ") ORDER BY x.id"
+);
 
 /// A changed line of someone on the roster who is not employed on any day of the attendance
 /// period, which the new close so holds for no day: their attendance time is none, read from
@@ -138,18 +247,22 @@ pub(in crate::roster) const NO_ATTENDANCE_DAYS_SQL: &str = concat!(
      WHERE r.org_id = x.org_id AND r.id = x.run_id AND e.org_id = x.org_id AND e.id = x.employee_id \
        AND x.id IN (",
     stale_closed_lines!(),
-    ") AND GREATEST(COALESCE(r.variable_period_start, r.period_start), COALESCE(e.hire_on, r.period_start)) \
-         > LEAST(COALESCE(r.variable_period_end, r.period_end), COALESCE(e.exit_on, r.period_end))"
+    ") AND GREATEST(COALESCE(r.variable_period_start, r.period_start), e.hire_on) \
+         > LEAST(COALESCE(r.variable_period_end, r.period_end), e.exit_on)"
 );
 
 /// Rewrites the time of a run's stale closed-attendance lines from the current snapshots,
-/// where those hold the line's whole attendance period; `$1` is the org and `$2` the run.
+/// where those hold the line's whole attendance period; `$1` is the org and `$2` the run. Someone
+/// no longer on the roster keeps the old close: the current one may hold their days only up to a
+/// wrong exit date, and the line, put back, would pass for one that read it whole.
 pub(in crate::roster) const REFRESH_CLOSED_TIME_SQL: &str = concat!(
     "WITH stale AS (",
-    "SELECT l.id FROM payroll_draft_lines l CROSS JOIN LATERAL unnest(l.attendance_snapshot_ids) sid \
-     JOIN attendance_close_snapshots s ON s.org_id = l.org_id AND s.id = sid \
-     WHERE l.org_id = $1 AND l.run_id = $2 AND l.calculation_status <> 'VOID' \
-       AND l.time_source = 'CLOSED_ATTENDANCE' AND s.superseded_at IS NOT NULL",
+    "SELECT x.id FROM payroll_draft_lines x JOIN payroll_draft_runs r ON r.org_id = x.org_id AND r.id = x.run_id \
+     CROSS JOIN LATERAL unnest(x.attendance_snapshot_ids) sid \
+     JOIN attendance_close_snapshots s ON s.org_id = x.org_id AND s.id = sid \
+     WHERE x.org_id = $1 AND x.run_id = $2 AND x.calculation_status <> 'VOID' \
+       AND x.time_source = 'CLOSED_ATTENDANCE' AND s.superseded_at IS NOT NULL AND ",
+    on_roster!(),
     closed_attendance_ctes!(),
     ") UPDATE payroll_draft_lines l SET work_days = c.work_days, work_days_exact = c.work_days, \
        regular_hours = c.regular_minutes / 60.0, regular_minutes = c.regular_minutes, \

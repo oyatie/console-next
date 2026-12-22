@@ -12,6 +12,13 @@ use time::Date;
 use time::macros::date;
 use uuid::Uuid;
 
+#[path = "closed_attendance_open_dates.rs"]
+mod open_dates;
+#[path = "closed_attendance_overtime.rs"]
+mod overtime;
+#[path = "closed_attendance_returned.rs"]
+mod returned;
+
 struct Dropped {
     f: Fixture,
     kept: Uuid,
@@ -45,9 +52,9 @@ async fn closed_again(pool: &PgPool, org: Uuid, first: Uuid) -> Uuid {
     let actor = user(pool, org).await;
     sqlx::query_scalar(
         "WITH retired AS (UPDATE attendance_close_snapshots SET superseded_at = now() WHERE id = $1 \
-           RETURNING org_id, close_id, month) \
+           RETURNING org_id, close_id, month, generation) \
          INSERT INTO attendance_close_snapshots (org_id, close_id, month, generation, rule_version, backfill, taken_by) \
-         SELECT org_id, close_id, month, 2, 'ATTENDANCE_RECOGNITION_V2', false, $2 FROM retired RETURNING id",
+         SELECT org_id, close_id, month, generation + 1, 'ATTENDANCE_RECOGNITION_V2', false, $2 FROM retired RETURNING id",
     )
     .bind(first)
     .bind(actor)
@@ -58,7 +65,7 @@ async fn closed_again(pool: &PgPool, org: Uuid, first: Uuid) -> Uuid {
 
 /// Supersedes the employee's assignments with one at `place` from `from`.
 async fn reassign(pool: &PgPool, org: Uuid, employee: Uuid, place: (Uuid, Uuid), from: Date) {
-    sqlx::query("UPDATE employment_assignments SET superseded_at = now() WHERE employee_id = $1")
+    sqlx::query("UPDATE employment_assignments SET superseded_at = now() WHERE employee_id = $1 AND superseded_at IS NULL")
         .bind(employee)
         .execute(pool)
         .await
@@ -101,7 +108,10 @@ async fn a_person_no_longer_employed_in_the_period_leaves_the_run(pool: PgPool) 
     .unwrap();
     assert_eq!(calculate(&pool, d.f.run).await, Ok(()));
     let (status, blockers, _) = line(&pool, d.f.run, d.dropped).await;
-    assert_eq!((status.as_str(), blockers), ("VOID", serde_json::json!([])));
+    assert_eq!(
+        (status.as_str(), blockers),
+        ("VOID", serde_json::json!(["LEFT_ROSTER_AFTER_CLOSE"]))
+    );
     assert_eq!(line(&pool, d.f.run, d.kept).await.2, vec![d.second]);
 }
 
@@ -225,4 +235,64 @@ async fn an_arrears_joiner_hired_after_the_attendance_period_stays_on_the_run(po
     .unwrap();
     assert_eq!(time, (Some(0), Some("CLOSED_ATTENDANCE".to_owned())));
     assert_eq!(line(&pool, f.run, mover).await.0, "VOID");
+}
+
+/// The next run takes over what this one held, except for someone whose line left this one and
+/// who is not on the next: nobody there could act on it. Once they are, it is taken over too.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_hold_of_a_line_off_the_run_follows_only_a_person_on_the_next(pool: PgPool) {
+    let d = closed_again_without_one(&pool).await;
+    let actor = user(&pool, d.f.org).await;
+    sqlx::query(
+        "INSERT INTO payroll_run_exceptions (org_id, run_id, line_id, employee_id, employee_display_name, kind, \
+           severity, summary_ko, status, resolved_by, resolved_at, resolved_reason) \
+         SELECT org_id, run_id, id, employee_id, employee_source_key, 'RETRO_ADJUSTMENT', 'warn', 'amount pending', \
+           'HELD', $2, now(), 'next payroll' FROM payroll_draft_lines WHERE run_id = $1",
+    )
+    .bind(d.f.run)
+    .bind(actor)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE payroll_draft_lines SET calculation_status = 'VOID' WHERE run_id = $1 AND employee_id = $2")
+        .bind(d.f.run)
+        .bind(d.dropped)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let next: Uuid = sqlx::query_scalar(
+        "INSERT INTO payroll_draft_runs (org_id, pay_group_id, kind, attribution_month, pay_date, period_start, \
+           period_end, variable_period_start, variable_period_end, source_label, status) \
+         SELECT org_id, pay_group_id, kind, '2026-07-01', '2026-07-31', '2026-07-01', '2026-07-31', '2026-07-01', \
+           '2026-07-31', 'next', 'ATTENDANCE_CLOSED' FROM payroll_draft_runs WHERE id = $1 RETURNING id",
+    )
+    .bind(d.f.run)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    for (joins, carried) in [
+        (d.kept, vec!["kept".to_owned()]),
+        (d.dropped, vec!["dropped".to_owned(), "kept".to_owned()]),
+    ] {
+        sqlx::query(
+            "INSERT INTO payroll_draft_lines (org_id, run_id, employee_id, employee_source_key, employee_display_name, \
+               employee_company, calculation_status) \
+             VALUES ($1, $2, $3, $3::text, 'member', 'SAE', 'BLOCKED_LEGAL_GATE')",
+        )
+        .bind(d.f.org)
+        .bind(next)
+        .bind(joins)
+        .execute(&pool)
+        .await
+        .unwrap();
+        assert_eq!(calculate(&pool, next).await, Ok(()));
+        let names: Vec<String> = sqlx::query_scalar(
+            "SELECT employee_display_name FROM payroll_run_exceptions WHERE run_id = $1 AND status = 'OPEN' ORDER BY 1",
+        )
+        .bind(next)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        assert_eq!(names, carried);
+    }
 }

@@ -4,6 +4,8 @@
 //! anyone else who could decide that step, until one of them records the review with a
 //! passkey step-up. The approver never clears it, and neither does an account not linked to
 //! its person or a run manager the step's grant leaves out.
+#[path = "support/payroll_review_earlier_step.rs"]
+mod earlier_step;
 #[path = "support/approvals.rs"]
 mod fixtures;
 #[path = "../../test-support/org_change_fixtures.rs"]
@@ -224,24 +226,4 @@ async fn an_approver_no_longer_linked_leaves_the_review_waiting_for_their_link(p
     let code = "approvals.refuse.sole_holder_review_unbound";
     assert_eq!(refused["error"]["code"], code);
     assert_eq!(recorded(&pool, org).await, 0);
-}
-
-/// Whoever decided an earlier step of the round could not decide the step approved alone, so
-/// has no say over its review; someone who could still records it.
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn an_earlier_steps_decider_never_reviews_a_later_solo_approval(pool: PgPool) {
-    let (org, maker, earlier) = fixtures::setup(&pool).await;
-    let reviewer_user = http::add_user(&pool, org, &["EXECUTIVE"]).await;
-    people::bind_user_to_distinct_person(&pool, reviewer_user).await;
-    for user in [maker, earlier, reviewer_user] {
-        pay_view::grant_manage(&pool, OrgId::from_uuid(org), user, None).await;
-    }
-    let roles = ["payroll_run_manage", "payroll_run_manage"];
-    let solo = approved(&pool, org, (maker, earlier), &roles, 1).await;
-    let item = format!("sole_holder_review:{solo}");
-    let party = fixtures::ctx(&pool, org, earlier, &["EXECUTIVE"], None).await;
-    assert_eq!(reviews(&party).await, Vec::<String>::new());
-    assert_eq!(review(&party, &item, None).await.0, StatusCode::NOT_FOUND);
-    let reviewer = fixtures::ctx(&pool, org, reviewer_user, &["EXECUTIVE"], None).await;
-    assert_eq!(reviews(&reviewer).await, std::slice::from_ref(&item));
 }

@@ -166,7 +166,7 @@ pub async fn submit_in_tx(
         FROM person_employees_current WHERE org_id=$1 AND id=$3 RETURNING id")
         .bind(org.as_uuid()).bind(id).bind(subject.employee).fetch_one(tx.as_mut()).await?;
     // Placed as of the last day, like any run line, so a scoped approver can decide it.
-    crate::roster::place_lines_in_tx(tx, *org.as_uuid(), id).await?;
+    crate::roster::place_lines_in_tx(tx, *org.as_uuid(), id, None).await?;
     let deductions = if statement.deductions_won == 0 {
         json!([])
     } else {

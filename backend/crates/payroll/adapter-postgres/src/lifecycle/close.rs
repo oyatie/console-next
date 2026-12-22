@@ -32,8 +32,8 @@ const MISSING_ATTENDANCE_SQL: &str = "SELECT l.id \
                FROM unnest($7::uuid[], $8::date[]) AS p(employee_id, work_date) GROUP BY p.employee_id) pv \
       ON pv.employee_id = l.employee_id \
     WHERE EXISTS (SELECT 1 FROM generate_series( \
-            GREATEST(COALESCE(r.variable_period_start, r.period_start), COALESCE(e.hire_on, r.period_start - 366)), \
-            LEAST(COALESCE(r.variable_period_end, r.period_end), COALESCE(e.exit_on, r.period_end + 366)), \
+            GREATEST(COALESCE(r.variable_period_start, r.period_start), e.hire_on), \
+            LEAST(COALESCE(r.variable_period_end, r.period_end), e.exit_on), \
             interval '1 day') d \
           WHERE NOT (d::date = ANY(COALESCE(pv.dates, '{}'::date[]))) \
             AND NOT EXISTS (SELECT 1 FROM attendance_close_snapshot_days sd \
@@ -288,16 +288,7 @@ pub async fn close_attendance_in_tx(
     if !CLOSEABLE.contains(&run.status.as_str()) {
         return Err(invalid_state("close attendance for", &run.status));
     }
-    // Different regular runs for one entity and month must see each other's committed
-    // rosters before freezing. Import runs and off-cycle runs have independent rosters.
-    sqlx::query(
-        "SELECT pg_advisory_xact_lock(hashtextextended('payroll-roster:' || pg.legal_entity_id::text || ':' || r.attribution_month::text, 0))
-         FROM payroll_draft_runs r JOIN pay_groups pg ON pg.org_id = r.org_id AND pg.id = r.pay_group_id
-         WHERE r.id = $1 AND r.kind = 'REGULAR'",
-    )
-    .bind(run_id)
-    .execute(tx.as_mut())
-    .await?;
+    crate::roster::lock_entity_month_in_tx(tx, run_id).await?;
     let saved = saved_lines(tx, run_id).await?;
     // The last write to the lines: from ATTENDANCE_CLOSED on nothing rewrites them.
     refresh_in_tx(tx, run_id).await?;

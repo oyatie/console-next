@@ -2053,7 +2053,7 @@ export interface paths {
         put?: never;
         /**
          * Record the review a decision taken alone on a sole-holder exception is due
-         * @description For a decision taken alone on a governed exception, named by its inbox item: a payroll approval step its only holder approved (sole_holder_review:<exception uuid>), or a salary account its only Bank holder confirmed (bank_account_confirm:<exception uuid>, from the inbox item's bank_account_confirm link). Only a holder of the grant the decision needed, as a person other than the one who took it, may record the review: for a payroll step its grant over the run, and never the run's submitter for that approval or anyone who decided an earlier step of its round; for a salary account Bank edit at the person's place. A caller without that grant, that submitter or earlier decider, an unknown exception or another id answers 404 not_found. Whoever decided, on any of their accounts, answers 403 approvals.refuse.sole_holder_review_own (payroll) or approvals.refuse.bank_sole_holder_review_own (salary account), and an account not linked to its person 403 payroll.refuse.identity_unbound (payroll) or approvals.refuse.identity_unbound (salary account). For a payroll step, any other caller while the approver's or submitter's account is not linked answers 403 approvals.refuse.sole_holder_review_unbound (the item stays in their inbox). Recording needs a passkey step-up bound to the exception (EXCEPTION_DECIDE, object_id the exception, payload_hash the SHA-256 of {"acknowledged":true}): missing answers 428 passkey_step_up_required, and one that fails or binds anything else 403 step_up_failed. Once recorded, a repeat records nothing more and answers the same without a step-up.
+         * @description For a decision taken alone on a governed exception, named by its inbox item: a payroll approval step its only holder approved (sole_holder_review:<exception uuid>), or a salary account its only Bank holder confirmed (bank_account_confirm:<exception uuid>, from the inbox item's bank_account_confirm link). Only a holder of the grant the decision needed, as a person other than the one who took it, may record the review: for a payroll step its grant over the run, and never the run's submitter for that approval or anyone who decided an earlier step of its round or had one decided for them; for a salary account Bank edit at the person's place. A caller without that grant, that submitter or earlier decider, an unknown exception or another id answers 404 not_found. Whoever decided, on any of their accounts, answers 403 approvals.refuse.sole_holder_review_own (payroll) or approvals.refuse.bank_sole_holder_review_own (salary account), and an account not linked to its person 403 payroll.refuse.identity_unbound (payroll) or approvals.refuse.identity_unbound (salary account). For a payroll step, any other caller while the account of the approver, the submitter, or anyone who decided an earlier step of its round or had one decided for them is not linked answers 403 approvals.refuse.sole_holder_review_unbound (the item stays in their inbox). Recording needs a passkey step-up bound to the exception (EXCEPTION_DECIDE, object_id the exception, payload_hash the SHA-256 of {"acknowledged":true}): missing answers 428 passkey_step_up_required, and one that fails or binds anything else 403 step_up_failed. Once recorded, a repeat records nothing more and answers the same without a step-up.
          */
         post: operations["reviewSoleHolderApproval"];
         delete?: never;
@@ -12954,7 +12954,7 @@ export interface paths {
         put?: never;
         /**
          * Per-line draft calculation (ATTENDANCE_CLOSED only); a line without a verified gross + NTS source row stays blocked with truthful blockers, income tax is never estimated
-         * @description Refused with 422 assessment_year_split when the run's base period ends in another year than its attribution month (error.details.period_end, error.details.attribution_month). A run on closed attendance takes the snapshots of a month reopened and locked again; it answers 409 attendance_changed while a month it reads is open again. Someone the new snapshot no longer holds leaves the run when they are no longer employed in the attendance period; anyone else's line stays blocked with ATTENDANCE_NOT_CLOSED until a close holds them.
+         * @description Refused with 422 assessment_year_split when the run's base period ends in another year than its attribution month (error.details.period_end, error.details.attribution_month). A run on closed attendance takes the snapshots of a month reopened and locked again; it answers 409 attendance_changed while a month it reads is open again. Someone the new snapshot no longer holds leaves the run when they are no longer employed in the attendance period; anyone else's line stays blocked with ATTENDANCE_NOT_CLOSED until a close holds them. Someone who left that way returns once they belong on the run again, unless another run already pays them for the period.
          */
         post: operations["calculatePayrollRun"];
         delete?: never;
@@ -13008,7 +13008,7 @@ export interface paths {
         put?: never;
         /**
          * APPROVE or REJECT a SUBMITTED run under maker-checker separation of duties (the decider must not be the submitter)
-         * @description An approval answers 409 attendance_changed when the closed attendance the run's lines read has changed since, by a reopened month or a close that no longer holds a line's person; close it again and recalculate.
+         * @description An approval answers 409 attendance_changed when the closed attendance the run's lines read has changed since, by a reopened month or a close that no longer holds a line's person, or someone that close took off the run belongs on it again; close it again and recalculate.
          */
         post: operations["decidePayrollRun"];
         delete?: never;
@@ -13200,7 +13200,7 @@ export interface paths {
         put?: never;
         /**
          * Submit a CALCULATED run for approval; fail-closed while any exception is still OPEN (409 carries the open count in error.details.open)
-         * @description Refused with 409 nothing_calculated when no line of the run has a calculation, since there is no pay to approve, and with 409 attendance_changed when the closed attendance its lines read has changed since, by a reopened month or a close that no longer holds a line's person; close it again and recalculate.
+         * @description Refused with 409 nothing_calculated when no line of the run has a calculation, since there is no pay to approve, and with 409 attendance_changed when the closed attendance its lines read has changed since, by a reopened month or a close that no longer holds a line's person, or someone that close took off the run belongs on it again; close it again and recalculate.
          */
         post: operations["submitPayrollRun"];
         delete?: never;

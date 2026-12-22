@@ -317,6 +317,6 @@ pub async fn calculate_run_with_options_in_tx(
         calculated_lines: calculated,
         blocked_lines: blocked,
         exceptions_created,
-        retracted_lines: changed.retracted,
+        attendance: changed,
     })
 }
