@@ -25,7 +25,6 @@ async fn department_payroll_requires_current_and_recorded_owner_in_the_same_snap
     let viewer = h.user("department-pay").await;
     let (run, employee) = h.run_with_line("CALCULATED", viewer).await;
     let (outside, sibling) = h.run_with_line("CALCULATED", viewer).await;
-    h.account_on_file(employee, viewer, true).await;
     let grant = pay_view::grant_view(&h.pool, h.org, viewer, None).await;
     let org = *h.org.as_uuid();
     let actor = *viewer.as_uuid();
