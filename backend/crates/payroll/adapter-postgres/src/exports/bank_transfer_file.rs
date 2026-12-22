@@ -165,9 +165,10 @@ pub async fn hold_for_bank_file_in_tx(
 
 /// Records `batch` as the file downloaded for the bank: what a bank submission then attests. A
 /// different file already recorded stays unless `replace` says the earlier one never reached the
-/// bank, or the submission could attest a file the bank never received. After the bank refused a
-/// submission it did not reach the bank, so a new download replaces it; one not downloaded again
-/// is resubmitted, and attested, as it was.
+/// bank, or the submission could attest a file the bank never received. The file of a
+/// submission the bank refused paid nothing, so the first download after the refusal replaces it
+/// and is then the one a different file is refused for; one not downloaded again is resubmitted,
+/// and attested, as it was.
 ///
 /// # Errors
 /// 409 `bank_transfer_file_recorded` for a different file already recorded; database errors.
@@ -183,13 +184,17 @@ pub async fn record_bank_transfer_file_in_tx(
     .bind(batch.run_id)
     .fetch_one(tx.as_mut())
     .await?;
-    let refused: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM payroll_disbursements WHERE run_id = $1 \
-           AND (status = 'FAILED' OR (status = 'SCHEDULED' AND submitted_transfer IS NOT NULL)))",
+    // A refused submission frees one download, even one that pays exactly what it did: this
+    // download takes it, so the next different file asks.
+    let refused = sqlx::query(
+        "UPDATE payroll_disbursements SET submitted_transfer = NULL, updated_at = now() \
+         WHERE run_id = $1 AND status IN ('FAILED', 'SCHEDULED') AND submitted_transfer IS NOT NULL",
     )
     .bind(batch.run_id)
-    .fetch_one(tx.as_mut())
-    .await?;
+    .execute(tx.as_mut())
+    .await?
+    .rows_affected()
+        > 0;
     if !replace && !refused && recorded.is_some_and(|file| !same_transfer(&file, &record)) {
         return Err(LifecycleError::Refused(
             KernelError::conflict(

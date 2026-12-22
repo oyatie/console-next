@@ -10,6 +10,8 @@ mod bank_file;
 mod harness;
 #[path = "fixtures/pay_view.rs"]
 mod pay_view;
+#[path = "support/bank_transfer_refused.rs"]
+mod refused;
 
 use bank_file::{bank, calculate, download, last_export};
 use harness::{Harness, call};
