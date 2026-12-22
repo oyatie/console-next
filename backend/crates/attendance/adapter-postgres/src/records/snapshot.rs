@@ -7,6 +7,7 @@ use console_attendance_domain::records::{EntryKind, RECOGNITION_RULE_V2};
 use console_platform_db::{PeriodLockDomain, await_period_lock_key};
 use serde_json::{Value, json};
 use sqlx::{Postgres, Transaction};
+use std::collections::BTreeSet;
 use time::{Date, Duration};
 use uuid::Uuid;
 
@@ -115,17 +116,44 @@ async fn evaluate(
     Ok(out)
 }
 
-/// Takes the close's next snapshot generation under `rule` and marks the one it replaces.
+/// Takes each close's next snapshot generation under its rule.
 pub(crate) async fn take(
+    tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
+    closes: Vec<(CloseRef, &'static str)>,
+    actor: Uuid,
+    backfill: bool,
+) -> Result<(), ScheduleStoreError> {
+    let mut taken = Vec::with_capacity(closes.len());
+    for (close, rule) in closes {
+        taken.push((close, rule, evaluate(tx, org, close, rule).await?));
+    }
+    // The snapshots refer to these people. Lock them once for all closes, in the order a change
+    // of many people locks them, and only now: an HR change of one waits until the commit.
+    let people: BTreeSet<Uuid> = taken
+        .iter()
+        .flat_map(|(_, _, days)| days.employee.iter().copied())
+        .collect();
+    sqlx::query("SELECT 1 FROM employees WHERE id = ANY($1) ORDER BY id FOR KEY SHARE")
+        .bind(people.into_iter().collect::<Vec<_>>())
+        .execute(tx.as_mut())
+        .await?;
+    for (close, rule, days) in taken {
+        write(tx, org, close, actor, rule, backfill, &days).await?;
+    }
+    Ok(())
+}
+
+/// Writes the close's next snapshot generation and marks the one it replaces.
+async fn write(
     tx: &mut Transaction<'_, Postgres>,
     org: Uuid,
     close: CloseRef,
     actor: Uuid,
     rule: &'static str,
     backfill: bool,
-) -> Result<Uuid, ScheduleStoreError> {
-    let first = close.month;
-    let out = evaluate(tx, org, close, rule).await?;
+    out: &Columns,
+) -> Result<(), ScheduleStoreError> {
     supersede(tx, close.id).await?;
     let id: Uuid = sqlx::query_scalar(
         "INSERT INTO attendance_close_snapshots \
@@ -136,13 +164,12 @@ pub(crate) async fn take(
     )
     .bind(org)
     .bind(close.id)
-    .bind(first)
+    .bind(close.month)
     .bind(rule)
     .bind(backfill)
     .bind(actor)
     .fetch_one(tx.as_mut())
     .await?;
-    // Refers to the people in the order a change of many of them locks their rows.
     let mut insert = sqlx::query(
         "INSERT INTO attendance_close_snapshot_days (org_id, snapshot_id, employee_id, work_date, \
            day_kind, entry_kind, off_work, plain, night, overtime, overtime_night, holiday, \
@@ -150,8 +177,7 @@ pub(crate) async fn take(
            early_minutes, away_minutes, excess_open_minutes) \
          SELECT $1, $2, * FROM UNNEST($3::uuid[], $4::date[], $5::text[], $6::text[], $7::text[], \
            $8::int[], $9::int[], $10::int[], $11::int[], $12::int[], $13::int[], $14::int[], \
-           $15::int[], $16::int[], $17::int[], $18::int[], $19::int[], $20::int[]) AS day(employee_id) \
-         ORDER BY employee_id",
+           $15::int[], $16::int[], $17::int[], $18::int[], $19::int[], $20::int[])",
     )
     .bind(org)
     .bind(id)
@@ -164,7 +190,7 @@ pub(crate) async fn take(
         insert = insert.bind(column);
     }
     insert.execute(tx.as_mut()).await?;
-    Ok(id)
+    Ok(())
 }
 
 async fn supersede(tx: &mut Transaction<'_, Postgres>, close: Uuid) -> Result<(), sqlx::Error> {
@@ -246,19 +272,20 @@ async fn take_stale(
     (first, last): (Date, Date),
     actor: Uuid,
 ) -> Result<(), ScheduleStoreError> {
-    let stale = stale(tx, first, last).await?;
-    // A schedule or HR change takes only the key. One that found a month open just before its
-    // window ended may still be in progress; one that gets the key from here on is refused.
-    if stale.iter().any(|(_, rule)| rule.is_some()) {
-        await_period_lock_key(tx, PeriodLockDomain::Payroll, org).await?;
-    }
-    for (close, rule) in stale {
+    let mut closed = Vec::new();
+    for (close, rule) in stale(tx, first, last).await? {
         match rule {
-            Some(rule) => drop(take(tx, org, close, actor, rule, true).await?),
+            Some(rule) => closed.push((close, rule)),
             None => supersede(tx, close.id).await?,
         }
     }
-    Ok(())
+    if closed.is_empty() {
+        return Ok(());
+    }
+    // A schedule or HR change takes only the key. One that found a month open just before its
+    // window ended may still be in progress; one that gets the key from here on is refused.
+    await_period_lock_key(tx, PeriodLockDomain::Payroll, org).await?;
+    take(tx, org, closed, actor, true).await
 }
 
 /// Each close of `first..=last`'s months whose snapshot is not current: with the rule to take
