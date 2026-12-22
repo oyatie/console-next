@@ -93,7 +93,7 @@ export const koPayrollEnterprise: Record<keyof typeof enPayrollEnterprise, strin
   "payroll.exports.bank.reason.MISSING_BANK_ACCOUNT_ATTESTATION": "확인된 계좌 없음",
   "payroll.exports.bank.account": "입금 계좌",
   "payroll.exports.bank.reason.MISSING_BANK_ACCOUNT": "급여 계좌 없음",
-  "payroll.exports.bank.reason.UNCONFIRMED_BANK_ACCOUNT": "본인 확인 전 계좌",
+  "payroll.exports.bank.reason.UNCONFIRMED_BANK_ACCOUNT": "확인 전 계좌",
   "payroll.exports.bank.reason.NON_POSITIVE_NET_PAY": "실지급액 0원 이하",
   "payroll.exports.bank.department": "부서",
   "payroll.run.retroAdjustment": "소급 급여 조정",

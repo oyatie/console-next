@@ -145,6 +145,7 @@ export const enHome = {
   "home.inbox.source.support": "Support",
   "home.inbox.source.workOrder": "Work orders",
   "home.inbox.source.governance": "Governance",
+  "home.inbox.source.soleHolderReview": "Decisions taken alone, due for review",
   "home.worklist.statutoryOnly": "Statutory deadlines only",
   "home.worklist.statutoryBadge": "Statutory",
   "home.worklist.find": "Search To-dos",

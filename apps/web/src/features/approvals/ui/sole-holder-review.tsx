@@ -6,7 +6,7 @@ import { CommandError } from "../../../lib/react/command-error";
 import { Button } from "../../../ui/button/button";
 import { acknowledgeSoleHolderReview } from "../api/review";
 
-/** A second person's review of a payroll run its only approver approved alone; the item stays until one records it. */
+/** A second person's review of a decision taken alone (a payroll run's approval, a salary account's confirmation); the item stays until one records it. */
 export function SoleHolderReview({ documentId }: { documentId: string }) {
   const review = useCommand({
     run: () => acknowledgeSoleHolderReview(documentId),

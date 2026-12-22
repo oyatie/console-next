@@ -91,7 +91,7 @@ export const enPayrollEnterprise = {
   "payroll.exports.bank.reason.MISSING_BANK_ACCOUNT_ATTESTATION": "No confirmed bank account",
   "payroll.exports.bank.account": "Receiving account",
   "payroll.exports.bank.reason.MISSING_BANK_ACCOUNT": "No salary account on file",
-  "payroll.exports.bank.reason.UNCONFIRMED_BANK_ACCOUNT": "Account not confirmed by the employee",
+  "payroll.exports.bank.reason.UNCONFIRMED_BANK_ACCOUNT": "Account not confirmed",
   "payroll.exports.bank.reason.NON_POSITIVE_NET_PAY": "Net pay is zero or less",
   "payroll.exports.bank.department": "Department",
   "payroll.run.retroAdjustment": "Retroactive adjustment",

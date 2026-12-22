@@ -11,7 +11,7 @@ const account = {
   bank_code: "088", bank_name: "Synthetic Bank", account_last4: "6789", holder_name: "Kim Synthetic",
   source: "HR", recorded_at: "2026-12-01T00:00:00Z", confirmed_at: null as string | null,
 };
-const row = (data: { account: typeof account | null; can_edit: boolean; can_confirm?: boolean }) => {
+const row = (data: { account: typeof account | null; can_edit: boolean; can_confirm?: boolean; sole_holder?: { payload_hash: string; notice_count: number; self_receipt: boolean; review_due_at: string } }) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const html = renderToStaticMarkup(<QueryClientProvider client={client}>
     <BankAccountRow employeeId="person" who="Kim Synthetic" q={{ isPending: false, error: null, data: { employee_id: "person", can_confirm: false, ...data }, refetch: () => {} }} />
@@ -44,4 +44,11 @@ test("none on file says so and offers the entry to an edit holder", () => {
 test("a second Bank holder is offered the confirmation of HR's entry; whoever entered it is not", () => {
   expect(row({ account, can_edit: true, can_confirm: true })).toContain(t("identifiers.bank.secondConfirm"));
   expect(row({ account, can_edit: true })).not.toContain(t("identifiers.bank.secondConfirm"));
+});
+
+test("the only Bank holder is offered the confirmation alone only when the server offers it", () => {
+  const sole_holder = { payload_hash: "a".repeat(64), notice_count: 1, self_receipt: true, review_due_at: "2027-01-05" };
+  expect(row({ account, can_edit: true, sole_holder })).toContain(t("identifiers.bank.soleConfirm"));
+  expect(row({ account, can_edit: true })).not.toContain(t("identifiers.bank.soleConfirm"));
+  expect(row({ account, can_edit: false, sole_holder })).not.toContain(t("identifiers.bank.soleConfirm"));
 });

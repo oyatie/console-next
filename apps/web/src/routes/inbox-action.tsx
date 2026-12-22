@@ -32,6 +32,8 @@ export const inboxAction: RowAction = (item, focusAfter = "inbox-title") => {
   }
   if (link?.kind === "period_lock" && item.context?.unlock?.exceptionId) return <UnlockReview lockId={link.id} exceptionId={item.context.unlock.exceptionId} />;
   if (item.kind === "payroll_sole_holder_review" && link?.kind === "pay_run") return <SoleHolderReview documentId={`payroll_run:${link.id}`} />;
+  const confirmation = item.kind === "bank_account_sole_holder_review" ? item.links?.find(l => l.kind === "bank_account_confirm") : undefined;
+  if (confirmation) return <SoleHolderReview documentId={`bank_account_confirm:${confirmation.id}`} />;
   return null;
 };
 

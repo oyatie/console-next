@@ -2006,7 +2006,7 @@ export interface paths {
         put?: never;
         /**
          * Record the review a decision taken alone on a sole-holder exception is due
-         * @description For a payroll run approved by its only approver. Anyone who could decide the run may record the review; the approver may only while nobody else could. A caller with no say, or a run without such an approval, answers 404 not_found. The approver, once someone else could review, answers 403 approvals.refuse.sole_holder_review_own. A repeat records nothing more and answers the same.
+         * @description For a payroll run approved by its only approver (payroll_run:<run uuid>): anyone who could decide the run may record the review, never the approver (403 approvals.refuse.sole_holder_review_own). For a salary account confirmed by its only Bank holder (bank_account_confirm:<exception uuid>, from the inbox item's bank_account_confirm link): any Bank edit holder at the person's place may record it, never the confirmer (403 approvals.refuse.bank_sole_holder_review_own). A caller with no say, or a document without such a decision, answers 404 not_found. A repeat records nothing more and answers the same.
          */
         post: operations["reviewSoleHolderApproval"];
         delete?: never;
@@ -5683,8 +5683,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Confirm, as the second person, an account HR entered for an employee with no account of their own
-         * @description For an employee with no active account to confirm their salary account with, another holder of the Bank edit grant at the person's place confirms the account HR entered, with a fresh passkey bound to the person's salary account and the recorded_at of the account they saw. Never the person who entered it (403 bank_account_second_person_required); an employee with their own account confirms it themselves (409 bank_account_confirm_by_employee). Audited; capped per hour like every account write.
+         * Confirm an account HR entered for an employee with no account of their own, as the second person or as its only Bank holder
+         * @description For an employee with no active account to confirm their salary account with, another holder of the Bank edit grant at the person's place confirms the account HR entered, with a fresh passkey bound to the person's salary account and the recorded_at of the account they saw. Never the person who entered it (403 bank_account_second_person_required); an employee with their own account confirms it themselves (409 bank_account_confirm_by_employee). When nobody else holds the Bank edit grant at the place, the status offers the one who entered it a confirmation alone (sole_holder): they send sole_holder_acknowledged and a passkey bound to EXCEPTION_DECIDE over its payload_hash instead of step_up. The consent is recomputed when the confirmation is written; a changed one answers 409 lifecycle.refuse.stale_version. Without the acknowledgement it answers 422 acknowledge_sole_holder; a passkey that does not match the offer, 403 step_up_failed. The confirmation is recorded as a governed exception, its notices go to the Bank readers there (or the confirmer's own copy), and a second Bank holder reviews it once one exists. Audited; capped per hour like every account write.
          */
         post: operations["confirmEmployeeBankAccount"];
         delete?: never;
@@ -23156,7 +23156,12 @@ export interface components {
              * @description The recorded_at of the account the confirmer saw.
              */
             expected_recorded_at: string;
-            step_up: components["schemas"]["MobilePasskeyStepUpEnvelope"];
+            /** @description The second person's passkey, bound to the person's salary account. Required unless confirming alone. */
+            step_up?: components["schemas"]["MobilePasskeyStepUpEnvelope"];
+            /** @description The only Bank holder acknowledges that they confirm alone on a recorded exception, reviewed later. */
+            sole_holder_acknowledged?: boolean;
+            /** @description Confirming alone: a passkey bound to EXCEPTION_DECIDE over the status's sole_holder.payload_hash, sent in place of step_up. */
+            sole_holder_step_up?: components["schemas"]["MobilePasskeyStepUpEnvelope"];
         };
         EmployeeBankAccountInput: {
             /** @description The bank's standard three-digit code. */
@@ -23180,6 +23185,20 @@ export interface components {
             can_edit: boolean;
             /** @description The reader may confirm the unconfirmed account as the second person (POST .../bank-account/confirm) — the employee has no account of their own and the reader did not enter it. */
             can_confirm: boolean;
+            /** @description Present only when the reader entered this unconfirmed account, the employee has no account of their own, and nobody else holds the Bank edit grant at the person's place: the reader may confirm it alone on a recorded exception (POST .../bank-account/confirm with sole_holder_acknowledged and a passkey bound to EXCEPTION_DECIDE over payload_hash). The consent names the account by its bank and last four digits, never its number. */
+            sole_holder?: {
+                /** @description SHA-256 of the consent the passkey binds; the server recomputes it when the confirmation is written. */
+                payload_hash: string;
+                /** @description How many notices the confirmation sends. */
+                notice_count: number;
+                /** @description Nobody else can read the account yet, so the only notice is the confirmer's own copy. */
+                self_receipt: boolean;
+                /**
+                 * Format: date
+                 * @description When a second Bank holder's review of the confirmation falls due.
+                 */
+                review_due_at: string;
+            };
         };
         /** @description A bulk act on people run as a background job. done, refused and failed count the people with an outcome; pending counts the people not reached, still to come while the job runs and left as they were once it stopped or failed. */
         EmployeeBulkJob: {
@@ -41344,7 +41363,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Canonical source-prefixed document ID (payroll_run:<uuid>). */
+                /** @description Canonical source-prefixed document ID (payroll_run:<uuid> or bank_account_confirm:<uuid>). */
                 id: string;
             };
             cookie?: never;
@@ -48440,7 +48459,7 @@ export interface operations {
                 content?: never;
             };
             403: components["responses"]["Forbidden"];
-            /** @description bank_account_changed (the account is not the one seen) or bank_account_confirm_by_employee. */
+            /** @description bank_account_changed (the account is not the one seen), bank_account_confirm_by_employee, or lifecycle.refuse.stale_version (the sole-holder consent changed). */
             409: {
                 headers: {
                     [name: string]: unknown;
