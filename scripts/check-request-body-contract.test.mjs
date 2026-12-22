@@ -2472,7 +2472,7 @@ describe("live request body census", () => {
       assert.deepEqual(report.resolvedBody.filter(b => b.operation === operation).map(b => b.body_struct), ["Message"]);
       assert.deepEqual(report.resolvedEnum.filter(e => e.operation === operation)
         .map(e => [e.wire_field, e.enum_type]).sort(), [
-        ["action", "PlatformRequestAction"], ["category", "PlatformRequestCategory"],
+        ["action", "PlatformRequestAction"], ["category", "PlatformRequestCategory"], ["disposition", "FeatureDisposition"],
       ]);
     }
     const redaction = "DELETE /api/platform/requests";

@@ -2,8 +2,9 @@
 -- migration-class: expand
 SET LOCAL lock_timeout = '2s';
 
--- A vendor reply leaves its requester a notice, so removing an empty tenant also removes its
--- notices, before the accounts they reference. The body is otherwise the current one.
+-- A vendor reply leaves its requester a notice they may mute, so removing an empty tenant also
+-- removes its notices and mute settings, before the accounts they reference. The body is
+-- otherwise the current one.
 CREATE OR REPLACE FUNCTION platform_remove_organization(p_id UUID)
 RETURNS TEXT
 LANGUAGE plpgsql
@@ -59,6 +60,7 @@ BEGIN
 
     DELETE FROM platform_request_events WHERE org_id = p_id;
     DELETE FROM notifications WHERE org_id = p_id;
+    DELETE FROM notification_policies WHERE org_id = p_id;
     DELETE FROM users    WHERE org_id = p_id;
     DELETE FROM branches WHERE org_id = p_id;
     DELETE FROM regions  WHERE org_id = p_id;

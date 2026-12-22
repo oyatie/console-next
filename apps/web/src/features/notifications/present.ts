@@ -1,5 +1,30 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { t } from "@console/i18n";
+import { t, type MessageId } from "@console/i18n";
 
-export const categoryLabel = (category: string) =>
-  category === "platform.request.update" ? t("cases.title") : category;
+/** Words for the codes a notice stores (its category, or the kind or screen it links to); the longer prefix first. */
+const labels: readonly (readonly [prefix: string, label: MessageId])[] = [
+  ["platform.request", "cases.title"],
+  ["platform-requests", "cases.title"],
+  ["tenant.ops_recovery", "opsRecovery.title"],
+  ["tenant.domain", "shellRoutes.companyDomain"],
+  ["settings/company-domain", "shellRoutes.companyDomain"],
+  ["tenant.go_live", "shellRoutes.setupGoLive"],
+  ["settings/audit", "shellRoutes.auditLog"],
+  ["org_change", "shellRoutes.orgChanges"],
+  ["payroll.bank_account", "account.selfEdit.bankAccount"],
+  ["payroll_run", "shellRoutes.payrollRun"],
+  ["employee.bank_account", "account.selfEdit.bankAccount"],
+  ["employee_bank_account", "account.selfEdit.bankAccount"],
+  ["employee", "shellRoutes.peopleCard"],
+  ["period_lock", "shellRoutes.peoplePeriodLocks"],
+  ["account_link", "shellRoutes.peopleAccounts"],
+  ["account", "shell.account"],
+  ["workflow_run", "shell.link.approvals"],
+  ["notice", "bulletin.noun"],
+];
+
+/** A stored code in words: its label, "Other" for one this build does not know. Text the server wrote is kept. */
+export const categoryLabel = (code: string) => {
+  const label = labels.find(([prefix]) => code.startsWith(prefix))?.[1];
+  return label ? t(label) : /^[a-z0-9]+([._/-][a-z0-9]+)*$/.test(code) ? t("notificationCenter.otherCategory") : code;
+};

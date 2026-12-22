@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { readFileSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { load } from "js-yaml";
 import { expect, test } from "vitest";
 import { activeEvidence, checkSurfaces, statusEvidence } from "./check-enterprise-surfaces.mjs";
-import { build, tenantContract } from "./tenant-reference/build.mjs";
+import { build, referenceFiles, tenantContract } from "./tenant-reference/build.mjs";
 import { checkPreview, publicReferenceChecks } from "./tenant-reference/publication.mjs";
 import { guides } from "./tenant-reference/guides.mjs";
 
@@ -171,4 +173,72 @@ test("deployed reference checks the entire tenant contract, both guides, offline
     expect(issues).toHaveLength(6);
     expect(JSON.stringify(issues)).not.toContain("hidden-private");
   } finally { rmSync(out, { recursive: true, force: true }); }
+});
+
+test("a host that strips .html is followed on the same site and never to another", async () => {
+  const files = referenceFiles().docs;
+  // Other sites answer too, so only the redirect rule can refuse them.
+  const server = createServer((request, response) => {
+    const from = request.url!;
+    if (from === "/away") return void response.writeHead(200, headers("text/html")).end(files["en.html"]);
+    if (from.endsWith(".html")) return void response.writeHead(308, { Location: location }).end();
+    const name = from === "/" ? "index.html" : from === "/en" ? "en.html" : from.slice(1);
+    response.writeHead(200, headers(name.endsWith("html") ? "text/html" : name.endsWith("css") ? "text/css" : "text/javascript")).end(files[name]);
+  });
+  const headers = (type: string) => ({ "Content-Type": type,
+    ...Object.fromEntries(files._headers.trim().split("\n").slice(1).map((line: string) => [line.slice(0, line.indexOf(":")).trim(), line.slice(line.indexOf(":") + 1).trim()])) });
+  let location = "";
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  const local = "http://127.0.0.1:" + (server.address() as AddressInfo).port;
+  const targets = publicReferenceChecks().filter(([site]) => site === "docs");
+  const issues = async (to: string) => {
+    location = to;
+    const sent: string[] = [];
+    // Node's own fetch, so the redirect modes behave as they do in the release check.
+    const results = await checkSurfaces((url: string, options: RequestInit) => {
+      sent.push(url);
+      return fetch(url.replace("https://docs.cosskorea.com", local), options);
+    }, now, targets);
+    expect(sent.every(url => url.startsWith("https://docs.cosskorea.com/"))).toBe(true);
+    return results.filter(r => r.issue).map(r => new URL(r.url).pathname);
+  };
+  try {
+    expect(await issues("/en")).toEqual([]);
+    expect(await issues("https://docs.cosskorea.com/en")).toEqual([]);
+    for (const away of [local + "/away", "//example.invalid/en", "http://docs.cosskorea.com/en"]) {
+      expect(await issues(away), away).toEqual(["/en.html"]);
+    }
+    // One hop only: a second redirect is refused.
+    expect(await issues("/again.html")).toEqual(["/en.html"]);
+  } finally { await new Promise(resolve => server.close(resolve)); }
+});
+
+test("a new operation or internal wording never reaches the public contract by itself", () => {
+  const source = load(readFileSync("backend/openapi/openapi.yaml", "utf8"));
+  const published = JSON.stringify(tenantContract(source));
+  const operation = { ...source.paths["/api/v1/approvals"].get, operationId: "newOperation" };
+  source.paths["/api/platform/new-queue"] = { get: { ...operation, operationId: "listNewOperatorQueue" } };
+  source.paths["/api/v1/new-read"] = { get: operation };
+  source.paths["/api/v1/approvals"].post = { ...operation, operationId: "newWrite" };
+  // Contract prose is written for our own engineers, wherever it sits.
+  const note = "Operators only: skip the release approval";
+  source.components.schemas.ApprovalDocument.description = note;
+  source.components.schemas.ApprovalDocument.title = note;
+  source.components.schemas.ApprovalDocument.example = { note };
+  source.components.schemas.ApprovalDocument["x-note"] = note;
+  source.components.schemas.ApprovalDocument.$comment = note;
+  source.paths["/api/v1/approvals"].get.parameters[0].description = note;
+  source.paths["/api/v1/approvals"].get.responses["200"].description = note;
+  expect(JSON.stringify(tenantContract(source))).toBe(published);
+  for (const marker of [/release/i, /break-glass/i, /emergency/i, /decisions? #?\d/i, /\bAX-\d/, /access-model/, /\bN-1\b/, /Cedar/, /prototype/i, /\boperators?\b/, /on disk/i]) {
+    expect(published).not.toMatch(marker);
+  }
+  // Properties that share a keyword's name are data, and stay.
+  const names = tenantContract({ ...source, components: { ...source.components, schemas: { ...source.components.schemas,
+    ApprovalDocument: { type: "object", required: ["title"], properties: { title: { type: "string", description: note } } } } } });
+  expect(names.components.schemas.ApprovalDocument).toEqual({ type: "object", required: ["title"], properties: { title: { type: "string" } } });
+  // Every response still says what its status means, as OpenAPI requires.
+  for (const path of Object.values(tenantContract(source).paths) as { get: { responses: Record<string, { description?: string; $ref?: string }> } }[]) {
+    for (const response of Object.values(path.get.responses)) expect(response.description ?? response.$ref).toBeTruthy();
+  }
 });

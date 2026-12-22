@@ -69,7 +69,7 @@ test("an operator can ask Console support, receive a resolution, reopen and sugg
   expect(response.status()).toBe(200);
   const alerts = (await response.json()).items.filter((row: { category: string }) => row.category === "platform.request.update");
   expect(alerts).toHaveLength(1);
-  expect(alerts[0].link).toEqual({ type: "screen", screen: "account" });
+  expect(alerts[0].link).toEqual({ type: "screen", screen: "platform-requests" });
   expect(JSON.stringify(alerts)).not.toContain("Use the language selector");
   expect(JSON.stringify(alerts)).not.toContain("Where do I change");
 

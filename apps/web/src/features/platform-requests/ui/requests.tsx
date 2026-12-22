@@ -55,20 +55,28 @@ function WaitingCustomers({ onClose, select, worklist, update, returnTo }: Props
   const setPages = (next: string[]) => update({ pages: next, filters });
   const restore = useRef(returnTo);
   const target = useRef<HTMLButtonElement>(null);
-  const refreshButton = useRef<HTMLButtonElement>(null);
+  const heading = useRef<HTMLElement>(null);
+  const used = useRef<HTMLElement>(undefined);
   const accounts = useQuery({ ...customers, refetchOnMount: "always" });
   const receipts = useQuery({
     ...waitingForReply(pages.at(-1), filters), gcTime: 0, refetchOnMount: "always", placeholderData: undefined,
   });
   const loaded = !receipts.isFetching && !accounts.isFetching && receipts.isSuccess && accounts.isSuccess;
+  // Colleagues can answer a later page's rows while it is open: step back to the last page that has any.
+  const emptied = loaded && pages.length > 0 && !receipts.data.items.length;
   useEffect(() => {
-    if (!loaded || !restore.current) return;
+    if (emptied) update({ pages: pages.slice(0, -1), filters });
+  });
+  useEffect(() => {
+    if (!loaded || emptied) return;
     const frame = requestAnimationFrame(() => {
-      (target.current ?? refreshButton.current)?.focus();
+      // Paging or a claim can remove the control just used, and the dialog then focuses its Close button.
+      if (restore.current) (target.current ?? heading.current)?.focus();
+      else if (used.current?.isConnected === false) heading.current?.focus();
       restore.current = undefined;
     });
     return () => cancelAnimationFrame(frame);
-  }, [loaded]);
+  }, [loaded, emptied]);
   const refresh = () => {
     void accounts.refetch();
     if (pages.length) setPages([]);
@@ -80,14 +88,14 @@ function WaitingCustomers({ onClose, select, worklist, update, returnTo }: Props
       <QueryState q={accounts}>{rows => {
         const active = rows.filter(served);
         const byId = new Map(active.map(org => [org.id, org]));
-        return <div className="form">
+        return <div className="form" onFocus={e => { used.current = e.target; }} onBlur={() => { used.current = undefined; }}>
           <div className="row">
-            <strong>{t("cases.waiting")}</strong>
-            <Button ref={refreshButton} size="sm" disabled={receipts.isFetching || accounts.isFetching} onClick={refresh}>{t("cases.refresh")}</Button>
+            <strong ref={heading} role="heading" aria-level={3} tabIndex={-1}>{t("cases.waiting")}</strong>
+            <Button size="sm" pending={receipts.isFetching || accounts.isFetching} onClick={refresh}>{t("cases.refresh")}</Button>
           </div>
           <TriageFilters filters={filters} change={next => update({ filters: next, pages: [] })} />
           <QueryState q={receipts} compact>{data => <>
-            {!data.items.length && <p>{filters.assignment || filters.min_wait_minutes
+            {!data.items.length && !pages.length && <p>{filters.assignment || filters.min_wait_minutes
               ? t("cases.noMatches") : t("cases.noneWaiting")}</p>}
             {data.items.map(row => {
               const customer = byId.get(row.org_id);
@@ -166,10 +174,10 @@ function Conversation({ org, onClose, change }: Props & { org?: Customer; change
   });
   const busy = save.isPending || removal.isPending;
   const removable = !!thread && !pages.length && !!history.data?.items.some(event => !event.redacted);
-  const canDecide = !!org && latest?.category === "FEATURE" && latest.disposition !== undefined && !closed;
+  const canDecide = !!org && latest?.category === "FEATURE" && latest.disposition !== undefined;
   const dirty = message.length > 0 || disposition !== undefined;
   const stale = dirty && revision !== undefined && latest?.revision !== revision;
-  const ready = !busy && !stale && (!disposition || canDecide) && !!message.trim() && (creating || (!!latest && !history.isFetching));
+  const ready = !busy && !stale && (!disposition || canDecide) && !!message.trim() && (creating || (!!latest && !history.isFetching && (!org || !closed || !!disposition)));
   const send = (action: Draft["action"]) => {
     if (ready) save.mutate({ category: latest?.category ?? category, message: message.trim(), action, latest, disposition });
   };
@@ -186,9 +194,10 @@ function Conversation({ org, onClose, change }: Props & { org?: Customer; change
     save.reset();
     removal.reset();
   }
-  const canCompose = creating || (latest && (!closed || !org));
-  const mode = redacting ? "remove" : creating ? "caseSubmit" : closed ? "caseReopen" : resolving ? "caseResolve" : "caseReply";
-  const respond = canCompose ? () => send(creating ? "OPEN" : closed ? "REOPEN" : resolving ? "RESOLVE" : "REPLY") : undefined;
+  // A closed request stays closed to staff, except to record a later decision on a feature.
+  const canCompose = creating || (latest && (!closed || !org || canDecide));
+  const mode = redacting ? "remove" : creating ? "caseSubmit" : closed && !org ? "caseReopen" : resolving ? "caseResolve" : "caseReply";
+  const respond = canCompose ? () => send(creating ? "OPEN" : closed ? org ? "RESOLVE" : "REOPEN" : resolving ? "RESOLVE" : "REPLY") : undefined;
   // Staff name a reason before the passkey prompt; a requester removes their own text.
   const removeText = () => {
     if (!thread || busy || (org && !reason)) return false;
@@ -252,7 +261,7 @@ function Conversation({ org, onClose, change }: Props & { org?: Customer; change
             <option value="RESOLVE">{t("cases.resolve")}</option>
           </SelectInput>}
         </Field>}
-        {!redacting && (canDecide || disposition) && <DecisionField value={disposition} disabled={busy} onChange={value => {
+        {!redacting && (canDecide || disposition) && <DecisionField required={closed} value={disposition} disabled={busy} onChange={value => {
           if (!dirty) setRevision(latest?.revision);
           setDisposition(value);
           setReceipt(undefined);

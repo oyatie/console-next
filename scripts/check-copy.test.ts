@@ -484,6 +484,17 @@ test("CLI scans backend display strings, excluding comments and test fixtures", 
   expect(cli().stderr).toContain("error_i18n/employees.rs: term.퇴직:");
 });
 
+test("CLI holds the operator guide to the catalog's Korean rules", () => {
+  const guide = readFileSync(new URL("../packages/i18n/src/catalogs/tenant-reference.json", import.meta.url), "utf8");
+  const file = "packages/i18n/src/catalogs/tenant-reference.json";
+  const { cli, dir } = runtimeCli({ [file]: guide });
+  expect(cli().status).toBe(0);
+  writeFileSync(path.join(dir, file), guide.replaceAll("\uC2ED\uC2DC\uC624", "\uC138\uC694"));
+  const result = cli();
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain(`${file} guides.0.2.1: register.`);
+});
+
 test.each(["cases.rs", "attest.rs"])("CLI refuses a served refusal in %s missing catalog copy", (file) => {
   const { cli, dir } = runtimeCli();
   const folder = path.join(dir, "backend/crates/hr/rest/src");

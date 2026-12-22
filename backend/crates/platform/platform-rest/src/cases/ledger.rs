@@ -79,11 +79,14 @@ pub(super) async fn audit(
 ) -> Result<(), SupportError> {
     let mut context = AuditCommandContext::for_actor(Some(viewer.actor));
     context.org_id = Some(viewer.org);
-    context.actor_kind = if viewer.vendor {
-        ActorKind::SupportOperator
-    } else {
-        ActorKind::TenantUser
-    };
+    context.actor_kind = ActorKind::TenantUser;
+    if viewer.vendor {
+        context.actor_kind = ActorKind::SupportOperator;
+        // Staff have no account in the customer, whose audit would otherwise show a bare id.
+        let name = support_store::label(tx, OrgId::platform(), *viewer.actor.as_uuid(), true);
+        context.actor_display = Some(name.await?);
+        support::arm(tx, viewer.org).await?;
+    }
     let event = AuditEvent::new(
         Some(viewer.actor),
         AuditAction::new(action).map_err(|_| SupportError::Refused("internal"))?,
@@ -176,7 +179,9 @@ pub(super) async fn write(
         .map_err(SupportError::from)?
         .ok_or(SupportError::Refused("not_found"))?;
         let permitted = match body.action {
-            PlatformRequestAction::Reply | PlatformRequestAction::Resolve => prior != "RESOLVE",
+            PlatformRequestAction::Reply => prior != "RESOLVE",
+            // A resolved feature request still moves from planned to delivered.
+            PlatformRequestAction::Resolve => prior != "RESOLVE" || body.disposition.is_some(),
             PlatformRequestAction::Reopen => prior == "RESOLVE" && !viewer.vendor,
             PlatformRequestAction::Open => false,
         };
@@ -226,13 +231,14 @@ pub(super) async fn write(
         audit(&mut tx, &viewer, "platform.request.event", target, snapshot).await?;
         if viewer.vendor {
             // The case owner comes from the authorized predecessor. Keep private content,
-            // receipt IDs and support staff identities out of the notification stream.
+            // receipt IDs and support staff identities out of the notification stream. The link is
+            // this source's own, so muting it never reaches the account security notices.
             sqlx::query(
                 "INSERT INTO notifications
                    (org_id,recipient_user_id,category,body,link,dedup_key)
                  SELECT org_id,id,'platform.request.update',
                    'platform_request.updated.v1',
-                   jsonb_build_object('type','screen','screen','account'),
+                   jsonb_build_object('type','screen','screen','platform-requests'),
                    'platform.request.update:' || $3::uuid::text
                  FROM users WHERE org_id=$1 AND id=$2 AND is_active",
             )

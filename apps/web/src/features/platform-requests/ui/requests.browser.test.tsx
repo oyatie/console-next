@@ -15,6 +15,30 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(async () => { await h?.close(); });
 
+const accessPath = "/api/v1/access/me";
+test("the guide offers each account the topics it can open, each with its screen", async () => {
+  const { page } = h;
+  const copy = (key: string) => catalog.guides.find(([topic]) => topic === key)!;
+  const topic = (key: string) => page.getByRole("button", { name: (copy(key)[2] as string[])[0]!, exact: true });
+  const grant = (domain: string) => ({ domain, level: "view", enforcement: "ENFORCED", grant_id: domain, scope: { kind: "DEPARTMENT" } });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.route("**" + accessPath, route => route.fulfill({ json: { is_ops: false, entries: [grant("hr_basic")] } }));
+  try {
+    await openBrowserTestPage(page, h.url, page.locator("#account"));
+    await page.locator("#account").click();
+    await page.getByRole("button", { name: t("cases.guide") }).click();
+    await expect(topic("department-attendance")).toBeVisible();
+    await expect(topic("annual-withholding")).toBeVisible();
+    for (const key of ["payroll", "department-register", "itemized-earnings", "policy-author", "access", "import"]) await expect(topic(key)).toHaveCount(0);
+    await topic("department-attendance").click();
+    await page.getByRole("link", { name: catalog.headings.ko.open }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => (window as never as { path: () => string }).path())).toBe("/attendance");
+  } finally {
+    await page.unrouteAll();
+  }
+}, 45_000);
+
 test.each(["ko", "en"] as const)("a tenant can find transfer guidance without public Docs and open a private request in %s", async locale => {
   await loadCatalog(locale);
   i18n.set(locale);
@@ -29,7 +53,7 @@ test.each(["ko", "en"] as const)("a tenant can find transfer guidance without pu
   const service = (url: URL) => url.pathname.startsWith("/api/");
   await page.route(service, route => {
     reads.push(route.request().method() + " " + route.request().url());
-    return route.fulfill({ json: { items: [], before: null } });
+    return route.fulfill({ json: route.request().url().endsWith(accessPath) ? { is_ops: true, entries: [] } : { items: [], before: null } });
   });
   try {
     await openBrowserTestPage(page, h.url + suffix, page.locator("#account"));
@@ -48,11 +72,12 @@ test.each(["ko", "en"] as const)("a tenant can find transfer guidance without pu
     await search.fill(query.normalize("NFD"));
     await page.getByRole("button", { name: title }).click();
     await expect(page.getByText(text, { exact: false })).toBeVisible();
-    expect(reads).toEqual([]);
+    // The guide itself is bundled: only the account's own access is read, to choose its topics.
+    expect(reads.every(read => read.endsWith(accessPath))).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.getByRole("button", { name: ask }).click();
     await expect(page.getByRole("button", { name: create })).toBeVisible();
-    expect(reads.length).toBeGreaterThan(0);
+    expect(reads.some(read => !read.endsWith(accessPath))).toBe(true);
     for (const read of reads) {
       expect(read).toMatch(/^GET /);
       expect(decodeURIComponent(read).normalize()).not.toContain(query);
@@ -210,7 +235,7 @@ test("the mobile worklist pages without fetching case content and opens only the
     { ...target, expected_version: 1, claim: false },
   ]);
   await button(t("cases.claim")).click();
-  await expect(page.getByText(t("cases.taken"))).toBeVisible();
+  await expect(page.getByRole("article").getByText(t("cases.another"))).toBeVisible();
   await expect(button(t("cases.claim"))).toHaveCount(0);
   await expect(button(t("cases.release"))).toHaveCount(0);
   await expect(page.getByText("A private feature request")).toHaveCount(0);

@@ -21,7 +21,8 @@ function policyTarget(policy: Policy) {
   if (policy.scope === "all") return t("notificationCenter.everything");
   if (policy.scope === "category") return policy.category && categoryLabel(policy.category);
   const link = policy.link;
-  return link?.type === "screen" ? link.screen : link && t("notificationCenter.object", { kind: link.kind, id: link.id });
+  return link?.type === "screen" ? categoryLabel(link.screen)
+    : link && t("notificationCenter.object", { kind: categoryLabel(link.kind), id: link.id });
 }
 
 export function NotificationCenter() {
@@ -74,8 +75,9 @@ export function NotificationCenter() {
           <Button disabled={pending || policies.data?.items.some(p=>p.scope==="all")} onClick={()=>act({kind:"mute",policy:{scope:"all"}})}>{t("notificationCenter.muteAll")}</Button>
           {row && <><Button disabled={pending || policies.data?.items.some(p=>p.scope==="category" && p.category===row.category)}
             onClick={()=>act({kind:"mute",policy:{scope:"category",category:row.category}})}>{t("notificationCenter.muteCategory",{category:categoryLabel(row.category)})}</Button>
-            <Button disabled={pending || policies.data?.items.some(p=>p.scope==="object" && p.link?.type===row.link.type &&
+            {/* Account recovery and other security notices share this source, so it cannot be muted as one. */}
+            {!(row.link.type==="screen" && row.link.screen==="account") && <Button disabled={pending || policies.data?.items.some(p=>p.scope==="object" && p.link?.type===row.link.type &&
               (p.link.type==="screen" ? row.link.type==="screen" && p.link.screen===row.link.screen : row.link.type==="object" && p.link.id===row.link.id && p.link.kind===row.link.kind))}
-              onClick={()=>act({kind:"mute",policy:{scope:"object",link:row.link}})}>{t("notificationCenter.muteSource")}</Button></>}
+              onClick={()=>act({kind:"mute",policy:{scope:"object",link:row.link}})}>{t("notificationCenter.muteSource")}</Button>}</>}
         </>}</QueryState><CommandError error={command.error}/><Button disabled={pending} onClick={closePolicies}>{t("notificationCenter.close")}</Button></Dialog>}</>} />;
 }

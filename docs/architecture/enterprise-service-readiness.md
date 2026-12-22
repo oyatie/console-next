@@ -111,8 +111,8 @@ Use **Minimum wait** to select at least one, four or 24 elapsed hours. These are
 filters, independent of customer response terms. The server applies both before
 the 25-row limit and computes elapsed minutes at read time. Returning from a
 conversation preserves the filters and page. Focus returns to the receipt if it
-still matches, otherwise to **Refresh**. Use **Previous page** if the current
-page has emptied. **Refresh** restarts from the first matching page and updates
+still matches, otherwise to the list heading. A later page that has emptied goes back
+to the last page with receipts. **Refresh** restarts from the first matching page and updates
 ages. **Clear filters** restores the full queue. The filters apply before the fair order.
 
 A claim can remove a receipt from an unassigned view. If a response is lost,
@@ -135,7 +135,9 @@ In **Customer requests → Awaiting a reply**, choose **Assign to me** before pr
 an answer. **Assigned to you** confirms the claim. Use **Release assignment** to
 return it to the queue. Another operator sees that someone is handling the reply,
 without the staff account or message text. Coordinate a handoff before answering
-a claimed request. An authorized colleague can still help if the owner is unavailable.
+a claimed request. An authorized colleague can still answer if the owner is unavailable.
+When the owner's account is disabled or loses its operator role, the reply returns to the
+unassigned view. The next claim is audited with the previous owner.
 Assignment gives no access to tenant records and sends no customer notification.
 
 A customer follow-up preserves ownership and waiting time. A reply or resolution
@@ -154,13 +156,13 @@ operator, receipt, customer identifier, position, version and action, with no me
 or sender name.
 
 A platform reply or resolution creates a generic in-app notification in the same transaction
-as the case event for an active requester. The notice points to the account menu. No message,
-receipt number or staff identity is copied. The tenant needs the notification UI enabled to
+as the case event for an active requester. The notice has its own source, so muting it leaves account
+security notices on. No message, receipt number or staff identity is copied. The tenant needs the notification UI enabled to
 see it, and normal mute rules still apply. The private request history stays available without
 that UI. Opening a case, a requester reply, reopening and idempotent replays produce no notice.
 The operator worklist still requires refresh. No email or external ticket is created.
 The served test followed the operator guide to the request form and checked the real
-notification inbox after resolution. It received one unread account link without either
+notification inbox after resolution. It received one unread notice without either
 message. PostgreSQL tests also verified competing replies and an idempotent replay.
 
 For a feature request, an authorized vendor operator can select **Feature decision**
@@ -168,7 +170,8 @@ when sending a reply or resolution. Choose **Under review**, **Planned**, **Deli
 or **Not planned**, and explain the decision in the message. Use **Leave unchanged**
 for a follow-up. Only report delivery after verifying that the feature is available
 to the customer. The status of the conversation is independent of that decision.
-Closing a ticket alone makes no delivery claim.
+Closing a ticket alone makes no delivery claim. A resolved feature request still takes a
+later decision, for example from planned to delivered. It stays resolved.
 
 The original requester sees the most recent decision on the list and conversation.
 Each earlier decision remains attached to its original message. A follow-up or
@@ -268,8 +271,9 @@ Serve the generated `.cache/tenant-reference/docs` and `.cache/tenant-reference/
 read operations and their reachable definitions. The preview covers approvals, inbox,
 notifications, organization structure, directory, attendance and payroll. The generator
 checks the permission declarations, authentication scheme, example parameters and local
-schema references. It excludes platform operations and write commands. Review the generated document including
-descriptions and examples before any public promotion. Do not publish the repository, the
+schema references. It excludes platform operations and write commands. Descriptions, examples
+and extensions in the full contract are left out: only text reviewed in the generator is
+published. Review the generated document before any public promotion. Do not publish the repository, the
 full backend contract, Ops schema, credentials, customer examples or build logs.
 
 Build from the exact release checkout with the locked dependencies available. Start
@@ -282,7 +286,8 @@ The last command reads the live sites without authentication or writes. For Docs
 API it checks eight public paths against the same reviewed bytes, including both guide
 languages, scripts, styles and the complete tenant OpenAPI document. It checks media
 types and the configured content security, caching, referrer and content sniffing
-headers. Disable transformations that change the payload. To verify rollback, run from
+headers. A page address that the host redirects is followed once, on the same site only.
+Disable transformations that change the payload. To verify rollback, run from
 the previous release checkout. These checks cannot discover arbitrary unlinked files
 on an origin. Keep the two publication roots isolated and upload only the verified files.
 
