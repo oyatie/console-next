@@ -207,5 +207,27 @@ async fn a_leaver_the_month_closed_again_no_longer_holds_leaves_the_run(pool: Pg
     .await
     .unwrap();
     assert_eq!(retracted, vec![json!([]), json!([eve_line])]);
+    // Her line held disputed overtime, which nobody could resolve off the run: it is neither
+    // listed nor counted, and holds nothing.
+    sqlx::query(
+        "UPDATE payroll_run_exceptions SET status = 'OPEN', resolved_at = NULL, resolved_by = NULL, \
+           detail = detail || '{\"attendance_holds\": [{}]}'::jsonb WHERE line_id = $1",
+    )
+    .bind(eve_line)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let path = format!("/api/v1/payroll/runs/{}/exceptions", w.run);
+    let (_, listed) = send(&w.rt, &w.keys, "GET", &path, &w.token, None).await;
+    assert_eq!(
+        (
+            &listed["total"],
+            &listed["open"],
+            listed["items"].as_array().map(Vec::len)
+        ),
+        (&json!(1), &json!(1), Some(1)),
+        "{listed}"
+    );
+    assert_eq!(listed["items"][0]["employee_id"], json!(w.dana));
     w.approve().await;
 }

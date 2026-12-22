@@ -224,14 +224,15 @@ pub async fn get_run_with_filter_in_tx(
     {
         run.restrict_to_register();
         source_summary = serde_json::json!({});
-        let counts = sqlx::query_as::<_, (i64, i64)>(
+        let counts = sqlx::query_as::<_, (i64, i64)>(concat!(
                 "SELECT COUNT(*) FILTER (WHERE ex.status = 'OPEN'), COUNT(*)
                  FROM payroll_run_exceptions ex WHERE ex.run_id = $1 AND EXISTS (
                    SELECT 1 FROM payroll_line_placements p WHERE p.run_id = $1
                      AND p.workplace_id = ANY($2) AND p.current_workplace_id = ANY($2)
                      AND (ex.line_id = p.line_id OR (ex.line_id IS NULL AND ex.employee_id = p.employee_id))
-                 )",
-            ).bind(run_id).bind(sites).fetch_one(tx.as_mut()).await?;
+                 ) AND ",
+                lifecycle::of_a_line_on_the_run!(),
+            )).bind(run_id).bind(sites).fetch_one(tx.as_mut()).await?;
         (counts, None, None)
     } else {
         (

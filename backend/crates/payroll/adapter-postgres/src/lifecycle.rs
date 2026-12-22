@@ -207,6 +207,16 @@ fn exception_from_row(row: &sqlx::postgres::PgRow) -> Result<PayrollException, L
     })
 }
 
+/// An exception row that still counts: nobody can resolve one whose line left the run, and it
+/// counts again if the line returns. One carried from another run names no line and stays.
+macro_rules! of_a_line_on_the_run {
+    () => {
+        "NOT EXISTS (SELECT 1 FROM payroll_draft_lines off \
+           WHERE off.id = line_id AND off.calculation_status = 'VOID')"
+    };
+}
+pub(crate) use of_a_line_on_the_run;
+
 /// Unresolved rows first (the single sort point the design mandates), then
 /// severity danger→warn→info, then age.
 pub async fn list_exceptions_in_tx(
@@ -220,27 +230,18 @@ pub async fn list_exceptions_in_tx(
     }
     let limit = limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
     let offset = offset.unwrap_or(0).max(0);
-    let total: i64 =
-        sqlx::query_scalar("SELECT COUNT(*) FROM payroll_run_exceptions WHERE run_id = $1")
-            .bind(run_id)
-            .fetch_one(tx.as_mut())
-            .await?;
-    let open: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM payroll_run_exceptions WHERE run_id = $1 AND status = 'OPEN'",
-    )
-    .bind(run_id)
-    .fetch_one(tx.as_mut())
-    .await?;
-    let rows = sqlx::query(
+    let (open, total) = exception_counts_in_tx(tx, run_id).await?;
+    let rows = sqlx::query(concat!(
         "SELECT id, run_id, line_id, employee_id, employee_display_name, kind, severity, \
                 amount_delta_won, summary_ko, detail, linked_refs, status, resolved_by, \
                 resolved_at, resolved_reason, carried_from_run_id, created_at \
-         FROM payroll_run_exceptions WHERE run_id = $1 \
-         ORDER BY (status <> 'OPEN'), \
+         FROM payroll_run_exceptions WHERE run_id = $1 AND ",
+        of_a_line_on_the_run!(),
+        " ORDER BY (status <> 'OPEN'), \
                   CASE severity WHEN 'danger' THEN 0 WHEN 'warn' THEN 1 ELSE 2 END, \
                   created_at, id \
          LIMIT $2 OFFSET $3",
-    )
+    ))
     .bind(run_id)
     .bind(limit)
     .bind(offset)
@@ -325,11 +326,12 @@ pub async fn exception_counts_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
 ) -> Result<(i64, i64), LifecycleError> {
-    let row = sqlx::query(
+    let row = sqlx::query(concat!(
         "SELECT COUNT(*)::BIGINT AS total, \
                 COUNT(*) FILTER (WHERE status = 'OPEN')::BIGINT AS open \
-         FROM payroll_run_exceptions WHERE run_id = $1",
-    )
+         FROM payroll_run_exceptions WHERE run_id = $1 AND ",
+        of_a_line_on_the_run!(),
+    ))
     .bind(run_id)
     .fetch_one(tx.as_mut())
     .await?;
