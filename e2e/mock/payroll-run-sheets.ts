@@ -51,7 +51,7 @@ export function runWithLine(blake: S["PayrollLineSummary"]): S["PayrollRunDetail
     calculated_lines: lines.length - held, blocked_lines: held,
     total_gross_won: total(row => row.gross_won), total_deductions_won: total(row => row.total_deductions_won), total_net_won: total(row => row.net_won),
   };
-  return { ...detail, lines, calculation: { ...detail.calculation!, ...figures }, lines_calculation: figures };
+  return { ...detail, lines, calculation: { ...detail.calculation!, ...figures, payable: !held }, lines_calculation: figures };
 }
 
 /** Blake's line held because its calculated totals differ from the reviewed register: the server sends no amounts. */

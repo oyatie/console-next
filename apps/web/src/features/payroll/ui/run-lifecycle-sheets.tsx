@@ -125,7 +125,8 @@ export function RunLifecycleSheet({
 
   const refused = refusedSource(cmd.error);
   // A line the calculation held: the server refuses the submission for it, as it does for an open exception.
-  const heldLines = detail.calculation?.blocked_lines ?? 0;
+  // With every line held it sends no calculation, though the run stays calculated.
+  const heldLines = detail.calculation?.blocked_lines ?? (detail.run.status === "CALCULATED" ? runHeadcount : 0);
   const attention = Math.max(detail.exceptions_open, heldLines);
   const title = (() => {
     switch (kind) {
