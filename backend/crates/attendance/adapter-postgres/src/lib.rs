@@ -38,7 +38,7 @@ mod records;
 mod resolve_exception;
 mod store;
 pub use records::{
-    BoardQuery, BoardReadAccess, BoardReadTarget, GridQuery, RECORDS_PAGE_LIMIT,
+    BoardQuery, BoardReadAccess, BoardReadTarget, ClosePreview, GridQuery, RECORDS_PAGE_LIMIT,
     ensure_close_snapshots, preview_close_snapshots,
 };
 pub use records::{

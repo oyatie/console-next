@@ -13,6 +13,8 @@ use uuid::Uuid;
 
 #[path = "closed_attendance_close.rs"]
 mod close;
+#[path = "closed_attendance_dropped.rs"]
+mod dropped;
 #[path = "closed_attendance_source.rs"]
 mod source;
 

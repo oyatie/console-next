@@ -6,11 +6,20 @@ use sqlx::{Postgres, Transaction};
 use time::Date;
 use uuid::Uuid;
 
+#[macro_use]
+mod closed_sql;
+#[macro_use]
 mod placement;
+#[macro_use]
 mod sql;
+mod projection;
+use closed_sql::{
+    ATTENDANCE_CHANGED_SQL, CHANGED_LINES_SQL, MONTH_OPEN_SQL, REFRESH_CLOSED_TIME_SQL,
+    RETRACT_LEAVERS_SQL,
+};
 pub(crate) use placement::place_lines_in_tx;
+pub(crate) use projection::{RosterLine, live_lines_in_tx, projected_lines_in_tx};
 use sql::MATERIALISE_ROSTER_SQL;
-use sql::closed_sql::{ATTENDANCE_CHANGED_SQL, REFRESH_CLOSED_TIME_SQL};
 
 /// Whether a line of the run reads closed attendance that was replaced, or reopened, since.
 pub(crate) async fn attendance_changed_in_tx(
@@ -23,34 +32,39 @@ pub(crate) async fn attendance_changed_in_tx(
         .await
 }
 
-/// Takes a calculated run's lines up to the closed attendance as it now stands; `true` when
-/// some line still reads attendance that is no longer closed.
-pub(crate) async fn refresh_closed_time_in_tx(
+/// A month reopened and closed again since the run read it: each line takes the new close. The
+/// calculation waits with `attendance_changed` while a month it read is open. Someone the new
+/// close no longer holds because they are no longer employed in the attendance period leaves
+/// the run, as the roster retracts a leaver; the lines it returns, of people it still does not
+/// hold, the calculation refuses one by one until a close holds them.
+pub(crate) async fn take_changed_attendance_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     org_id: Uuid,
     run_id: Uuid,
-) -> Result<bool, sqlx::Error> {
+) -> Result<Vec<Uuid>, crate::lifecycle::LifecycleError> {
+    if !attendance_changed_in_tx(tx, run_id).await? {
+        return Ok(Vec::new());
+    }
     sqlx::query(REFRESH_CLOSED_TIME_SQL)
         .bind(org_id)
         .bind(run_id)
         .execute(tx.as_mut())
         .await?;
-    attendance_changed_in_tx(tx, run_id).await
-}
-
-/// A month reopened and closed again since the run read it: the lines take the new close,
-/// or the calculation waits for it with `attendance_changed`.
-pub(crate) async fn take_changed_attendance_in_tx(
-    tx: &mut Transaction<'_, Postgres>,
-    org_id: Uuid,
-    run_id: Uuid,
-) -> Result<(), crate::lifecycle::LifecycleError> {
-    if attendance_changed_in_tx(tx, run_id).await?
-        && refresh_closed_time_in_tx(tx, org_id, run_id).await?
-    {
+    let open: bool = sqlx::query_scalar(MONTH_OPEN_SQL)
+        .bind(run_id)
+        .fetch_one(tx.as_mut())
+        .await?;
+    if open {
         return Err(attendance_changed());
     }
-    Ok(())
+    sqlx::query(RETRACT_LEAVERS_SQL)
+        .bind(run_id)
+        .execute(tx.as_mut())
+        .await?;
+    Ok(sqlx::query_scalar(CHANGED_LINES_SQL)
+        .bind(run_id)
+        .fetch_all(tx.as_mut())
+        .await?)
 }
 
 /// The refusal while a run reads closed attendance that changed: calculate again once the

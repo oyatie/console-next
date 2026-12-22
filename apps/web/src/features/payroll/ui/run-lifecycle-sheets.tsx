@@ -244,16 +244,16 @@ export function RunLifecycleSheet({
                   : c.key === "period_lock" ? t("attendance.close.periodLock") : (c.label_ko ?? c.key),
                 value: (
                   <div className={s.headActions}>
-                    <Chip tone={c.ok ? "ok" : c.warn ? "warn" : "danger"}>
-                      {c.ok ? t("enum.checklistState.DONE") : c.warn ? t("attendance.close.warningChip") : t("attendance.close.blockerChip")}
+                    <Chip tone={c.ok && !c.warn ? "ok" : c.warn ? "warn" : "danger"}>
+                      {c.ok && !c.warn ? t("enum.checklistState.DONE") : c.warn ? t("attendance.close.warningChip") : t("attendance.close.blockerChip")}
                     </Chip>
                     {preflightNote(c.note) && <span>{preflightNote(c.note)}</span>}
-                    {c.key === "attendance_material" && !c.ok && (
-                      <Link to="/attendance" search={{ tab: "close" }} className={buttonClass("secondary", { size: "sm", className: s.nowrap })}>
+                    {c.key === "attendance_material" && c.note?.startsWith("attendance_missing:") && (
+                      <Link to="/attendance" search={{ tab: "close", month: (detail.run.variable_period_start ?? detail.run.period_start).slice(0, 7) }} className={buttonClass("secondary", { size: "sm", className: s.nowrap })}>
                         {t("attendance.tab.close")}
                       </Link>
                     )}
-                    {c.key === "period_lock" && !c.ok && <LockRunPeriod run={detail.run} />}
+                    {c.key === "period_lock" && !c.ok && <LockRunPeriod run={detail.run} check={c} />}
                   </div>
                 ),
               }))}

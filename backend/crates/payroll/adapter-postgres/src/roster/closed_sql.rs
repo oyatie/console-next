@@ -2,7 +2,7 @@
 //! The closed attendance a roster line takes its time from.
 
 /// `closed_days` and `closed`, as `WITH` items that follow `employee_metrics` in
-/// [`super::MATERIALISE_ROSTER_SQL`]; `$1` is the org and `$2` the run.
+/// [`super::sql::MATERIALISE_ROSTER_SQL`]; `$1` is the org and `$2` the run.
 macro_rules! closed_attendance_ctes {
     () => {
         r#"), closed_days AS (
@@ -43,24 +43,81 @@ macro_rules! closed_attendance_ctes {
     };
 }
 
-/// A snapshot a closed line read that is no longer current: replaced by a later generation, or
-/// its month reopened since it was taken. `$1` is the run.
+/// Whether snapshot `$s` is no longer current: replaced by a later generation, or its month
+/// reopened since it was taken.
+macro_rules! snapshot_changed {
+    ($s:literal) => {
+        concat!(
+            "(",
+            $s,
+            ".superseded_at IS NOT NULL OR EXISTS (SELECT 1 FROM period_locks pl \
+             WHERE pl.org_id = ",
+            $s,
+            ".org_id AND pl.domain = 'payroll' AND pl.pay_group_id IS NULL \
+               AND pl.period_start <= (",
+            $s,
+            ".month + interval '1 month' - interval '1 day')::date \
+               AND pl.period_end >= ",
+            $s,
+            ".month AND pl.unlocked_at > ",
+            $s,
+            ".taken_at))"
+        )
+    };
+}
+
+/// A closed line's snapshot `s` that has changed since the line read it. `$1` is the run.
 macro_rules! stale_closed_lines {
     () => {
-        "SELECT l.id FROM payroll_draft_lines l \
-         CROSS JOIN LATERAL unnest(l.attendance_snapshot_ids) sid \
-         JOIN attendance_close_snapshots s ON s.org_id = l.org_id AND s.id = sid \
-         WHERE l.run_id = $1 AND l.calculation_status <> 'VOID' AND l.time_source = 'CLOSED_ATTENDANCE' \
-           AND (s.superseded_at IS NOT NULL OR EXISTS (SELECT 1 FROM period_locks pl \
-             WHERE pl.org_id = s.org_id AND pl.domain = 'payroll' AND pl.pay_group_id IS NULL \
-               AND pl.period_start <= (s.month + interval '1 month' - interval '1 day')::date \
-               AND pl.period_end >= s.month AND pl.unlocked_at > s.taken_at))"
+        concat!(
+            "SELECT l.id FROM payroll_draft_lines l \
+             CROSS JOIN LATERAL unnest(l.attendance_snapshot_ids) sid \
+             JOIN attendance_close_snapshots s ON s.org_id = l.org_id AND s.id = sid \
+             WHERE l.run_id = $1 AND l.calculation_status <> 'VOID' AND l.time_source = 'CLOSED_ATTENDANCE' \
+               AND ",
+            snapshot_changed!("s")
+        )
     };
 }
 
 /// Whether some line of the run reads closed attendance that has changed since.
 pub(in crate::roster) const ATTENDANCE_CHANGED_SQL: &str =
     concat!("SELECT EXISTS (", stale_closed_lines!(), ")");
+
+/// The run's lines that read closed attendance that has changed since.
+pub(in crate::roster) const CHANGED_LINES_SQL: &str = concat!(
+    "SELECT DISTINCT id FROM (",
+    stale_closed_lines!(),
+    ") changed"
+);
+
+/// Whether a line reads a close that has no current snapshot again: its month is open.
+pub(in crate::roster) const MONTH_OPEN_SQL: &str = concat!(
+    "SELECT EXISTS (",
+    stale_closed_lines!(),
+    " AND NOT EXISTS (SELECT 1 FROM attendance_close_snapshots n \
+       WHERE n.org_id = s.org_id AND n.close_id = s.close_id AND NOT ",
+    snapshot_changed!("n"),
+    "))"
+);
+
+/// A changed line of someone no longer employed in the run's attendance period, with an
+/// assignment over it, as the attendance close counts its people: the line leaves the run as
+/// the roster retracts a leaver.
+pub(in crate::roster) const RETRACT_LEAVERS_SQL: &str = concat!(
+    "UPDATE payroll_draft_lines x SET calculation_status = 'VOID', blockers = '[]'::jsonb, updated_at = now() \
+     FROM payroll_draft_runs r \
+     WHERE r.org_id = x.org_id AND r.id = x.run_id AND x.id IN (",
+    stale_closed_lines!(),
+    ") AND NOT EXISTS (SELECT 1 FROM employees e JOIN employment_assignments a \
+         ON a.org_id = e.org_id AND a.employee_id = e.id AND a.superseded_at IS NULL \
+        AND a.valid_from <= COALESCE(r.variable_period_end, r.period_end) \
+        AND (a.valid_to IS NULL OR a.valid_to > COALESCE(r.variable_period_start, r.period_start)) \
+       WHERE e.org_id = x.org_id AND e.id = x.employee_id \
+         AND e.merged_into_employee_id IS NULL AND e.employment_status <> 'VOIDED' \
+         AND (e.hire_on IS NULL OR e.hire_on <= COALESCE(r.variable_period_end, r.period_end)) \
+         AND (e.exit_on IS NULL OR e.exit_on >= COALESCE(r.variable_period_start, r.period_start)))"
+);
 
 /// Rewrites the time of a run's stale closed-attendance lines from the current snapshots,
 /// where those hold the line's whole attendance period; `$1` is the org and `$2` the run.

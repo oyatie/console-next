@@ -7,7 +7,7 @@ import { Chip } from "../../../ui/chip";
 import { EmptyState } from "../../../ui/empty-state";
 import { KeyValue } from "../../../ui/key-value/key-value";
 import { Table } from "../../../ui/table";
-import { blockerText, contractCited, deductionCited, deductionSourcesCited, insuranceCited, draftBlockers, instrumentCited, type Instrument, type PayslipDraft } from "../present";
+import { blockerText, contractCited, fmtWon, deductionCited, deductionSourcesCited, insuranceCited, draftBlockers, instrumentCited, type Instrument, type PayslipDraft } from "../present";
 const won = (amount: number) => t("payroll.employee.won", { amount: fmtNumber(amount) });
 /** `provenance`: the register's note, required for the source to count as cited but never shown (it is research notes). */
 function Source({ instrument, provenance }: { instrument: Instrument; provenance?: string }) {
@@ -58,7 +58,7 @@ export function PayslipDraftView({ data }: { data: PayslipDraft }) {
       <KeyValue readOnly items={[
         { key: "floor", label: t("payroll.employee.hourlyFloor"), value: amount(minimum.hourly_floor_won, minimumCited) },
         { key: "monthlyFloor", label: t("payroll.employee.monthlyFloor"), value: amount(minimum.monthly_209h_floor_won, minimumCited) },
-        { key: "hourly", label: t("payroll.employee.effectiveHourly"), value: minimum.effective_hourly_won === null ? t("payroll.employee.unavailable") : minimumCited && Number.isSafeInteger(minimum.effective_hourly_won) ? t("payroll.employee.wonFloor", { amount: fmtNumber(minimum.effective_hourly_won) }) : t("payroll.reference.held") },
+        { key: "hourly", label: t("payroll.employee.effectiveHourly"), value: minimum.effective_hourly_won === null ? t("payroll.employee.unavailable") : minimumCited && Number.isSafeInteger(minimum.effective_hourly_won) ? fmtWon(minimum.effective_hourly_won) : t("payroll.reference.held") },
       ]} />
       <Source instrument={minimum.instrument} />
     </Card>}

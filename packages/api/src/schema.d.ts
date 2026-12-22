@@ -2005,8 +2005,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Record the review a decision taken alone on a sole-holder exception is due
-         * @description For a payroll run approved by its only approver. Anyone who could decide the run may record the review; the approver may only while nobody else could. A caller with no say, or a run without such an approval, answers 404 not_found. The approver, once someone else could review, answers 403 approvals.refuse.sole_holder_review_own. A repeat records nothing more and answers the same.
+         * Record the review a payroll approval step decided alone on a sole-holder exception is due
+         * @description For a payroll approval step its only holder approved on a governed exception, named by its inbox item (sole_holder_review:<exception uuid>). Only someone who could decide that step (its grant over the run), as a person other than the approver, may record the review; the approver never may. A caller with no say over the step, an unknown exception or another id answers 404 not_found. The approver answers 403 approvals.refuse.sole_holder_review_own, and an account not linked to its person 403 payroll.refuse.identity_unbound. Recording needs a passkey step-up bound to the exception (EXCEPTION_DECIDE, object_id the exception, payload_hash the SHA-256 of {"acknowledged":true}): missing answers 428 passkey_step_up_required, and one that fails or binds anything else 403 step_up_failed. Once recorded, a repeat records nothing more and answers the same without a step-up.
          */
         post: operations["reviewSoleHolderApproval"];
         delete?: never;
@@ -5684,7 +5684,7 @@ export interface paths {
         put?: never;
         /**
          * Confirm, as the second person, an account HR entered for an employee with no account of their own
-         * @description For an employee with no active account to confirm their salary account with, another holder of the Bank edit grant at the person's place confirms the account HR entered, with a fresh passkey bound to the person's salary account and the recorded_at of the account they saw. Never the person who entered it (403 bank_account_second_person_required); an employee with their own account confirms it themselves (409 bank_account_confirm_by_employee). Audited; capped per hour like every account write.
+         * @description For an employee with no active account to confirm their salary account with, another holder of the Bank edit grant at the person's place confirms the account HR entered, with a fresh passkey bound to the person's salary account and the recorded_at of the account they saw. Never the person who entered it (403 bank_account_second_person_required), nor an account not linked to its own person record (403 bank_account_identity_unbound); an employee with their own account confirms it themselves (409 bank_account_confirm_by_employee). Audited; capped per hour like every account write.
          */
         post: operations["confirmEmployeeBankAccount"];
         delete?: never;
@@ -12907,7 +12907,7 @@ export interface paths {
         put?: never;
         /**
          * Per-line draft calculation (ATTENDANCE_CLOSED only); a line without a verified gross + NTS source row stays blocked with truthful blockers, income tax is never estimated
-         * @description Refused with 422 assessment_year_split when the run's base period ends in another year than its attribution month (error.details.period_end, error.details.attribution_month).
+         * @description Refused with 422 assessment_year_split when the run's base period ends in another year than its attribution month (error.details.period_end, error.details.attribution_month). A run on closed attendance takes the snapshots of a month reopened and locked again; it answers 409 attendance_changed while a month it reads is open again. Someone the new snapshot no longer holds leaves the run when they are no longer employed in the attendance period; anyone else's line stays blocked with ATTENDANCE_NOT_CLOSED until a close holds them.
          */
         post: operations["calculatePayrollRun"];
         delete?: never;
@@ -12959,7 +12959,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** APPROVE or REJECT a SUBMITTED run under maker-checker separation of duties (the decider must not be the submitter) */
+        /**
+         * APPROVE or REJECT a SUBMITTED run under maker-checker separation of duties (the decider must not be the submitter)
+         * @description An approval answers 409 attendance_changed when the closed attendance the run's lines read has changed since, by a reopened month or a close that no longer holds a line's person; close it again and recalculate.
+         */
         post: operations["decidePayrollRun"];
         delete?: never;
         options?: never;
@@ -13150,7 +13153,7 @@ export interface paths {
         put?: never;
         /**
          * Submit a CALCULATED run for approval; fail-closed while any exception is still OPEN (409 carries the open count in error.details.open)
-         * @description Refused with 409 nothing_calculated when no line of the run has a calculation, since there is no pay to approve.
+         * @description Refused with 409 nothing_calculated when no line of the run has a calculation, since there is no pay to approve, and with 409 attendance_changed when the closed attendance its lines read has changed since, by a reopened month or a close that no longer holds a line's person; close it again and recalculate.
          */
         post: operations["submitPayrollRun"];
         delete?: never;
@@ -18344,10 +18347,8 @@ export interface components {
             step_up?: components["schemas"]["PasskeyStepUpAssertion"];
             /** @description Approving as the only holder (my_actions.sole_holder) records a governed exception; the approval is refused with 422 acknowledge_sole_holder until this is true. */
             sole_holder_acknowledged?: boolean;
-            /** @description Approving as the only holder: the passkey step-up envelope bound to my_actions.sole_holder.payload_hash (EXCEPTION_DECIDE on the source record). Missing returns 428 passkey_step_up_required; a ceremony that fails or binds another offer returns 403 step_up_failed or 409 approval_document_changed. */
-            sole_holder_step_up?: {
-                [key: string]: unknown;
-            };
+            /** @description Approving as the only holder: the passkey step-up bound to my_actions.sole_holder.payload_hash (EXCEPTION_DECIDE on the source record). Missing returns 428 passkey_step_up_required; a ceremony that fails or binds another record returns 403 step_up_failed; one over another offer, or over an offer that has since moved, 409 lifecycle.refuse.stale_version. Rejecting or returning as the only holder answers 409 approval_decision_unavailable. */
+            sole_holder_step_up?: components["schemas"]["MobilePasskeyStepUpEnvelope"];
         };
         ApprovalDelegation: {
             id: components["schemas"]["Uuid"];
@@ -30777,7 +30778,7 @@ export interface components {
             ok: boolean;
             /** @description Soft signal only; can_close is the AND of the hard checks (attendance_material, period_lock). */
             warn: boolean;
-            /** @description On attendance_material, pay_group_roster_ambiguous when the run's legal entity has more than one pay group, so its roster is not known and the run cannot close. */
+            /** @description A coded note; a client words it and shows a code it does not know as nothing. Months are YYYY-MM, days YYYY-MM-DD, lists comma-separated. On attendance_material: pay_group_roster_ambiguous (the run's legal entity has more than one pay group, so its roster is not known and the run cannot close), roster_empty (nobody to pay), attendance_missing:<people> (lines without closed attendance), or, with warn, snapshot_pending:<months> (the close takes those months' attendance snapshots). On period_lock: period_uncovered:<first day>:<last day> (the attendance days no payroll lock covers), or, with warn, pay_group_lock_at_close (the close locks them for its pay group). On pending_leave: leave_pending:<requests>. On workplace_attendance_close, with warn: unclosed_workplaces:<workplaces>:<months>. */
             note: string | null;
             /** @description Up to 50 fix-link ids (draft lines missing attendance material, or pending leave requests); the note carries the full count. */
             blocking_refs: components["schemas"]["Uuid"][];
@@ -41350,12 +41351,19 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Canonical source-prefixed document ID (payroll_run:<uuid>). */
+                /** @description The inbox item id: sole_holder_review:<exception uuid>. */
                 id: string;
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The reviewer's passkey step-up bound to the exception; not needed once the review is recorded. */
+                    step_up?: components["schemas"]["MobilePasskeyStepUpEnvelope"];
+                };
+            };
+        };
         responses: {
             /** @description The review is recorded. */
             200: {
@@ -41376,6 +41384,15 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            /** @description A passkey step-up bound to the exception is required (passkey_step_up_required). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
         };
     };
     importAttendancePunchBatch: {

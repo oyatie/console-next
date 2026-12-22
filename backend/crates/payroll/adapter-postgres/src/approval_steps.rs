@@ -16,7 +16,7 @@ mod sole_holder;
 
 pub use delegation::holds_grant;
 pub use sole_holder::{
-    SoleHolderOffer, SoleHolderStep, decide_as_sole_holder_in_tx, run_deciders_in_tx,
+    SoleHolderOffer, SoleHolderStep, decide_as_sole_holder_in_tx, decides_step_in_tx,
     sole_holder_step_in_tx,
 };
 

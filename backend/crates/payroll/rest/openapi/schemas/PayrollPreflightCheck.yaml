@@ -21,7 +21,15 @@ properties:
     type:
     - string
     - 'null'
-    description: On attendance_material, pay_group_roster_ambiguous when the run's legal entity has more than one pay group, so its roster is not known and the run cannot close.
+    description: >-
+      A coded note; a client words it and shows a code it does not know as nothing. Months are YYYY-MM, days
+      YYYY-MM-DD, lists comma-separated. On attendance_material: pay_group_roster_ambiguous (the run's legal entity has
+      more than one pay group, so its roster is not known and the run cannot close), roster_empty (nobody to pay),
+      attendance_missing:<people> (lines without closed attendance), or, with warn, snapshot_pending:<months> (the
+      close takes those months' attendance snapshots). On period_lock: period_uncovered:<first day>:<last day> (the
+      attendance days no payroll lock covers), or, with warn, pay_group_lock_at_close (the close locks them for its
+      pay group). On pending_leave: leave_pending:<requests>. On workplace_attendance_close, with warn:
+      unclosed_workplaces:<workplaces>:<months>.
   blocking_refs:
     type: array
     description: Up to 50 fix-link ids (draft lines missing attendance material, or pending leave requests); the note carries the full count.

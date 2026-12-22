@@ -18,6 +18,13 @@ test("formats ICU plurals and numbers per locale, falling back to Korean", () =>
   expect(t("importRollback.runs.visible", { count: 1234 })).toContain("1,234");
 });
 
+test("a count of one notice reads in the singular", () => {
+  i18n.set("en");
+  expect(t("approvals.sole.review", { count: 1, at: "2027-01-21" })).toBe("1 notice recorded · review due 2027-01-21");
+  expect(t("approvals.sole.acknowledge", { count: 1 })).toContain(", 1 notice is sent,");
+  expect(t("approvals.sole.acknowledge", { count: 2 })).toContain(", 2 notices are sent,");
+});
+
 test("every Korean id has an English translation", () => {
   expect(Object.keys(ko).filter((id) => !(id in en))).toEqual([]);
   expect(Object.keys(bootKo).filter((id) => !(id in bootEn))).toEqual([]);

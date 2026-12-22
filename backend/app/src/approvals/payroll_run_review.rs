@@ -1,20 +1,30 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! The review a payroll run approved by its only approver is due: an inbox item for everyone
-//! else who could decide the run, until one of them records it. The approver never clears it,
-//! alone or not: it waits for a second person.
+//! The review a payroll approval step decided by its only holder is due: an inbox item, by the
+//! step's exception, for everyone else who could decide that step, until one of them records
+//! it with a passkey step-up. The approver never clears it, nor does an account not linked to
+//! its person: it waits for a second person.
 use super::*;
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
 use console_action_inbox_application::{ActionInboxLink, ActionInboxSourceItem};
 use console_kernel_core::{AuditAction, AuditEvent, OrgId, TraceContext};
-use console_platform_authz::cedar_pbac::actions::period_unlock_review::Reviewers;
+use console_payroll_adapter_postgres::approval_steps::decides_step_in_tx;
+use console_platform_auth::{MobilePasskeyStepUpBinding, MobileStepUpActionKind};
+use console_platform_authz::cedar_pbac::actions::independent_people::{Refusal, refusal_in_tx};
 use serde_json::json;
+use sha2::{Digest, Sha256};
 use sqlx::{Postgres, Transaction};
 
 type Tx<'a> = Transaction<'a, Postgres>;
+
+/// What a reviewer's passkey signs, bound to the exception it reviews.
+const REVIEW_PAYLOAD: &str = r#"{"acknowledged":true}"#;
 
 /// A refusal with its own status, or the database failing under it.
 pub(crate) enum ReviewError {
     Kernel(KernelError),
     Db(console_platform_db::DbError),
+    Http(StatusCode, &'static str, &'static str),
 }
 
 impl From<KernelError> for ReviewError {
@@ -37,6 +47,18 @@ impl From<ReviewError> for KernelError {
                 tracing::error!(%error, "payroll review failed");
                 KernelError::internal("payroll review unavailable")
             }
+            ReviewError::Http(_, _, message) => KernelError::internal(message),
+        }
+    }
+}
+
+impl IntoResponse for ReviewError {
+    fn into_response(self) -> Response {
+        match self {
+            Self::Http(status, code, message) => {
+                crate::http::error::error_response(status, code, message.to_owned(), None)
+            }
+            other => InboxError::from(KernelError::from(other)).into_response(),
         }
     }
 }
@@ -50,45 +72,16 @@ macro_rules! unreviewed {
     };
 }
 
-/// Whether `actor` is the approver: their account, or another account of the same person.
-async fn is_approver(
+/// Whether `actor` could decide the step of `run` keyed `role_key` that the exception decided.
+async fn may_review(
     tx: &mut Tx<'_>,
     org: OrgId,
     actor: Uuid,
-    (requester, person): (Uuid, Option<Uuid>),
+    (run, role_key): (Uuid, &str),
 ) -> Result<bool, KernelError> {
-    if actor == requester {
-        return Ok(true);
-    }
-    let mine: Option<Uuid> =
-        sqlx::query_scalar("SELECT person_id FROM users WHERE org_id = $1 AND id = $2")
-            .bind(org.as_uuid())
-            .bind(actor)
-            .fetch_optional(tx.as_mut())
-            .await
-            .map_err(|_| KernelError::internal("payroll reviewers unavailable"))?
-            .flatten();
-    Ok(person.is_some() && mine == person)
-}
-
-/// Those who could decide `run` now, each with their natural person.
-async fn reviewers(tx: &mut Tx<'_>, org: OrgId, run: Uuid) -> Result<Reviewers, KernelError> {
-    let deciders = console_payroll_adapter_postgres::approval_steps::run_deciders_in_tx(
-        tx,
-        *org.as_uuid(),
-        run,
-    )
-    .await
-    .map_err(|e| e.into_kernel_error())?;
-    let people: Vec<(Uuid, Uuid)> = sqlx::query_as(
-        "SELECT id, COALESCE(person_id, id) FROM users WHERE org_id = $1 AND id = ANY($2)",
-    )
-    .bind(org.as_uuid())
-    .bind(deciders)
-    .fetch_all(tx.as_mut())
-    .await
-    .map_err(|_| KernelError::internal("payroll reviewers unavailable"))?;
-    Ok(Reviewers::new(org, people.into_iter().collect()))
+    decides_step_in_tx(tx, *org.as_uuid(), run, actor, role_key)
+        .await
+        .map_err(|e| e.into_kernel_error())
 }
 
 /// The inbox items `principal` may review, consumed by `as_of`.
@@ -101,16 +94,17 @@ pub(crate) async fn items(
         Uuid,
         Uuid,
         Uuid,
-        Option<Uuid>,
+        String,
         Option<OffsetDateTime>,
         OffsetDateTime,
         String,
         String,
     );
     let rows: Vec<Row> = sqlx::query_as(concat!(
-        "SELECT e.id, e.subject_id, e.requested_by, u.person_id, e.review_due_at, e.consumed_at, \
+        "SELECT e.id, e.subject_id, e.requested_by, s.role_key, e.review_due_at, e.consumed_at, \
                 COALESCE(u.display_name, ''), r.source_label \
          FROM governed_exceptions e \
+         JOIN payroll_run_approval_steps s ON s.org_id = e.org_id AND s.sole_holder_exception_id = e.id \
          JOIN payroll_draft_runs r ON r.org_id = e.org_id AND r.id = e.subject_id \
          LEFT JOIN person_accounts_current u ON u.org_id = e.org_id AND u.id = e.requested_by \
          WHERE e.org_id = $1 AND e.consumed_at <= $2 AND ",
@@ -122,13 +116,13 @@ pub(crate) async fn items(
     .fetch_all(tx.as_mut())
     .await
     .map_err(|_| KernelError::internal("payroll reviews unavailable"))?;
+    let actor = *principal.user_id.as_uuid();
     let mut items = Vec::new();
-    for (id, run, requester, person, due, consumed, name, label) in rows {
-        let actor = *principal.user_id.as_uuid();
-        if is_approver(tx, principal.org_id, actor, (requester, person)).await?
-            || !reviewers(tx, principal.org_id, run)
-                .await?
-                .allows(actor, requester, person)?
+    for (id, run, requester, role_key, due, consumed, name, label) in rows {
+        if refusal_in_tx(tx.as_mut(), Some(requester), actor)
+            .await
+            .is_some()
+            || !may_review(tx, principal.org_id, actor, (run, &role_key)).await?
         {
             continue;
         }
@@ -155,46 +149,59 @@ pub(crate) async fn items(
 }
 
 // console-gate: state-changing-handler
-/// Records the review of the run's sole-holder exception, once; a repeat changes nothing.
+/// Records the review of a step's sole-holder exception, named by its inbox item
+/// (`sole_holder_review:{exception}`), once; a repeat answers as done.
 pub(super) async fn acknowledge(
     State(state): State<Approvals>,
     Extension(principal): Extension<Principal>,
     Path(key): Path<String>,
-) -> Result<Json<Value>, InboxError> {
-    let Some(run) = key
-        .strip_prefix("payroll_run:")
+    Json(body): Json<SoleHolderReviewBody>,
+) -> Result<Json<Value>, ReviewError> {
+    let Some(exception) = key
+        .strip_prefix("sole_holder_review:")
         .and_then(|raw| Uuid::parse_str(raw).ok())
     else {
-        return Err(super::document::missing().into());
+        return Err(ReviewError::Kernel(super::document::missing()));
     };
     let (org, actor) = (principal.org_id, principal.user_id);
+    let passkeys = state.passkey_step_up.clone();
     let response = console_platform_db::with_audits::<_, _, ReviewError>(&state.pool, org, move |tx| {
         Box::pin(async move {
-            let record: Option<(Uuid, Uuid, Option<Uuid>)> = sqlx::query_as(
-                "SELECT e.id, e.requested_by, u.person_id FROM payroll_draft_runs r \
-                 JOIN governed_exceptions e ON e.org_id = r.org_id AND e.id = r.sole_holder_exception_id \
-                 JOIN users u ON u.org_id = e.org_id AND u.id = e.requested_by \
-                 WHERE r.org_id = $1 AND r.id = $2 AND e.consumed_at IS NOT NULL FOR UPDATE OF e"
+            let record: Option<(Uuid, Uuid, String)> = sqlx::query_as(
+                "SELECT e.subject_id, e.requested_by, s.role_key FROM governed_exceptions e \
+                 JOIN payroll_run_approval_steps s ON s.org_id = e.org_id AND s.sole_holder_exception_id = e.id \
+                 WHERE e.org_id = $1 AND e.id = $2 AND e.rule_code = 'PAYROLL_RUN_SOLE_HOLDER' \
+                   AND e.subject_type = 'PAYROLL_RUN' AND e.fallback_kind = 'SOLE_HOLDER' \
+                   AND e.consumed_at IS NOT NULL FOR UPDATE OF e",
             )
             .bind(org.as_uuid())
-            .bind(run)
+            .bind(exception)
             .fetch_optional(tx.as_mut())
             .await
             .map_err(|_| KernelError::internal("payroll review unavailable"))?;
-            let reviewers = reviewers(tx, org, run).await?;
-            // Refuse a caller with no say before telling them whether a review exists.
-            let Some((exception, requester, person)) =
-                record.filter(|_| reviewers.allows(*actor.as_uuid(), Uuid::nil(), None).unwrap_or(false))
-            else {
+            // A caller with no say over the step learns nothing of whether a review exists.
+            let Some((run, requester, role_key)) = record else {
                 return Err(super::document::missing().into());
             };
-            if is_approver(tx, org, *actor.as_uuid(), (requester, person)).await?
-                || !reviewers.allows(*actor.as_uuid(), requester, person)?
-            {
-                return Err(KernelError::forbidden("another payroll approver must review this approval")
-                    .with_code("approvals.refuse.sole_holder_review_own")
-                    .into());
+            if !may_review(tx, org, *actor.as_uuid(), (run, &role_key)).await? {
+                return Err(super::document::missing().into());
             }
+            match refusal_in_tx(tx.as_mut(), Some(requester), *actor.as_uuid()).await {
+                Some(Refusal::SamePerson) => {
+                    return Err(KernelError::forbidden("another payroll approver must review this approval")
+                        .with_code("approvals.refuse.sole_holder_review_own")
+                        .into());
+                }
+                Some(Refusal::IdentityUnbound) => {
+                    return Err(KernelError::forbidden(
+                        "the reviewer's account must be linked to its person to review an approval",
+                    )
+                    .with_code("payroll.refuse.identity_unbound")
+                    .into());
+                }
+                None => {}
+            }
+            let done = json!({"id": exception, "status": "REVIEWED"});
             let reviewed: bool = sqlx::query_scalar(
                 "SELECT EXISTS (SELECT 1 FROM audit_events WHERE org_id = $1 AND target_type = 'governed_exception' \
                    AND target_id = $2 AND action = 'exception.review')",
@@ -204,18 +211,36 @@ pub(super) async fn acknowledge(
             .fetch_one(tx.as_mut())
             .await
             .map_err(|_| KernelError::internal("payroll review unavailable"))?;
-            let events = if reviewed {
-                Vec::new()
-            } else {
-                vec![AuditEvent::new(Some(actor), AuditAction::new("exception.review")?, "governed_exception",
-                    exception.to_string(), TraceContext::generate(), OffsetDateTime::now_utc())
-                    .with_org(org)
-                    .with_snapshots(None, Some(json!({"runId": run, "acknowledged": true})))]
-            };
-            Ok((json!({"id": exception, "status": "REVIEWED"}), events))
+            // Done already: a retry needs no second passkey ceremony.
+            if reviewed {
+                return Ok((done, Vec::new()));
+            }
+            let envelope = body.step_up.ok_or(ReviewError::Http(
+                StatusCode::PRECONDITION_REQUIRED,
+                "passkey_step_up_required",
+                "reviewing a sole-holder approval requires a passkey step-up bound to it",
+            ))?;
+            let passkeys = passkeys.ok_or(ReviewError::Http(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "unavailable",
+                "passkey step-up is not configured for approvals",
+            ))?;
+            let binding = MobilePasskeyStepUpBinding::bound(
+                MobileStepUpActionKind::ExceptionDecide,
+                exception,
+                hex::encode(Sha256::digest(REVIEW_PAYLOAD.as_bytes())),
+            );
+            let assertion = passkeys
+                .verify_and_record_step_up_in_tx(tx, envelope, *actor.as_uuid(), &binding)
+                .await
+                .map_err(|_| KernelError::forbidden("step_up_failed").with_code("step_up_failed"))?;
+            let event = AuditEvent::new(Some(actor), AuditAction::new("exception.review")?, "governed_exception",
+                exception.to_string(), TraceContext::generate(), OffsetDateTime::now_utc())
+                .with_org(org)
+                .with_snapshots(None, Some(json!({"runId": run, "acknowledged": true, "stepUpAssertionId": assertion})));
+            Ok((done, vec![event]))
         })
     })
-    .await
-    .map_err(|e| InboxError::from(KernelError::from(e)))?;
+    .await?;
     Ok(Json(response))
 }

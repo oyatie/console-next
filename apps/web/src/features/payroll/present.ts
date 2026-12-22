@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { isMessageId, t } from "@console/i18n";
 import { payrollErrorMessageKey } from "./domain/run-lifecycle";
-import { fmtNumber } from "@console/i18n/format";
+import { fmtDate, fmtNumber } from "@console/i18n/format";
 import { codeText } from "../../lib/code-text";
 import { legacyPayrollBlockers } from "@console/i18n/payroll-blockers";
 import type { PayGroup, PayrollRate, PayrollRates, PayrollRun } from "./api";
@@ -34,10 +34,10 @@ export function rateValue(rate: PayrollRate) {
 }
 /**
  * The hourly wage the minimum-wage check used, in whole won with the fraction dropped as the server does (the floor is whole
- * won, so the comparison is the same), and that rounding said; held while its source is not cited.
+ * won, so the comparison is the same); held while its source is not cited.
  */
 export const hourlyWage = (won: number | null, cited: boolean) =>
-  won === null ? t("payroll.employee.unavailable") : cited && Number.isSafeInteger(won) ? t("payroll.employee.wonFloor", { amount: fmtNumber(won) }) : t("payroll.reference.held");
+  won === null ? t("payroll.employee.unavailable") : cited && Number.isSafeInteger(won) ? fmtWon(won) : t("payroll.reference.held");
 export const referenceStatus = (rates: PayrollRates) => !rates.adopted ? t("payroll.reference.noPack") : rates.items.length ? null : t("payroll.reference.empty");
 
 const stages = ["attendance", "calculate", "exceptions", "approval", "payment", "delivery"] as const;
@@ -89,7 +89,7 @@ export function draftBlockers(data: PayslipDraft): string[] {
   return [...new Set([...codes, ...(minimum ? [minimum] : [])])];
 }
 
-const blockerLabels = { MINIMUM_WAGE_BELOW_FLOOR: "payroll.employee.minimumBelow", MINIMUM_WAGE_NOT_COMPARABLE: "payroll.employee.minimumIncomparable", ATTENDANCE_INCOMPLETE: "payroll.employee.attendanceIncomplete", WITHHOLDING_NOT_COMPUTED: "payroll.employee.withholdingMissing", CONTRACT_WAGE_NOT_IN_FORCE: "payroll.employee.noContract", HOURLY_WAGE_NOT_SUPPORTED_IN_THIS_SLICE: "payroll.employee.hourlyUnsupported", PROVISIONAL_SETTLEMENT_EXCEEDS_DEDUCTIONS: "payroll.employee.settlementExceedsDeductions", SOURCE_TIME_UNREADABLE: "payroll.employee.sourceTimeUnreadable", NTS_WITHHOLDING_RETRO_SPANS_MONTHS: "payroll.employee.retroSpansMonths", CONTRACT_TERMS_REQUIRES_PRORATION: "payroll.employee.contractProration" } as const;
+const blockerLabels = { MINIMUM_WAGE_BELOW_FLOOR: "payroll.employee.minimumBelow", MINIMUM_WAGE_NOT_COMPARABLE: "payroll.employee.minimumIncomparable", ATTENDANCE_INCOMPLETE: "payroll.employee.attendanceIncomplete", ATTENDANCE_NOT_CLOSED: "payroll.employee.attendanceNotClosed", WITHHOLDING_NOT_COMPUTED: "payroll.employee.withholdingMissing", CONTRACT_WAGE_NOT_IN_FORCE: "payroll.employee.noContract", HOURLY_WAGE_NOT_SUPPORTED_IN_THIS_SLICE: "payroll.employee.hourlyUnsupported", PROVISIONAL_SETTLEMENT_EXCEEDS_DEDUCTIONS: "payroll.employee.settlementExceedsDeductions", SOURCE_TIME_UNREADABLE: "payroll.employee.sourceTimeUnreadable", NTS_WITHHOLDING_RETRO_SPANS_MONTHS: "payroll.employee.retroSpansMonths", CONTRACT_TERMS_REQUIRES_PRORATION: "payroll.employee.contractProration" } as const;
 /** Blockers the person's verified pay, recorded in the run's calculation, fixes. */
 export const RECORD_PAY_FIXES: ReadonlySet<string> = new Set(["NTS_WITHHOLDING_RETRO_SPANS_MONTHS", "CONTRACT_TERMS_REQUIRES_PRORATION"]);
 export function blockerText(code: string) {
@@ -217,7 +217,18 @@ export function preflightNote(note: string | null | undefined) {
   if (code === "snapshot_pending") return t("payrollRun.preflight.snapshotPending", { months: months(first) });
   if (code === "pay_group_lock_at_close") return t("payrollRun.preflight.payGroupLock");
   if (code === "unclosed_workplaces") return t("payrollRun.preflight.unclosedWorkplaces", { count: Number(first), months: months(second) });
+  if (code === "period_uncovered") return t("payrollRun.preflight.periodUncovered", { from: fmtDate(first), to: fmtDate(second) });
+  if (code === "attendance_missing") return t("payrollRun.preflight.attendanceMissing", { count: Number(first) });
+  if (code === "leave_pending") return t("payrollRun.preflight.leavePending", { count: Number(first) });
+  if (code === "roster_empty") return t("payrollRun.preflight.rosterEmpty");
+  if (code === "pay_group_roster_ambiguous") return t("common.failed.code.pay_group_roster_ambiguous");
   return undefined;
+}
+
+/** The days a lock check found no payroll lock over (`period_uncovered:{start}:{end}`), for the one-press lock. */
+export function uncoveredSpan(note: string | null | undefined) {
+  const [code, start, end] = (note ?? "").split(":");
+  return code === "period_uncovered" && start && end ? { start, end } : undefined;
 }
 
 export function payrollLifecycleError(code: string) {

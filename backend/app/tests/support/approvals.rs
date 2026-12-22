@@ -104,6 +104,13 @@ pub async fn released(
         ("CONSOLE_JWT_ISSUER", "console-platform-auth".into()),
         ("CONSOLE_JWT_AUDIENCE", "console-api".into()),
         ("CONSOLE_RELEASE_TOGGLES", toggles.into()),
+        // Passkeys at the soft keys' relying party, so a step-up a test signs verifies.
+        ("CONSOLE_JWT_PRIVATE_KEY_PEM", keys.0.clone()),
+        ("CONSOLE_WEBAUTHN_RP_ID", "example.com".into()),
+        (
+            "CONSOLE_WEBAUTHN_RP_ORIGIN",
+            "https://auth.example.com".into(),
+        ),
     ])
     .unwrap();
     ctx.token = http::token(pool, &keys, org, user, roles).await;

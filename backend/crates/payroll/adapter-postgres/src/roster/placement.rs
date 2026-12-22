@@ -4,22 +4,16 @@
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
-/// One UPDATE over a run's lines. The placement is the assignment in force at the
-/// period end, or the last one held before it, so a leaver keeps the legal entity
-/// and workplace they left from; a pay-group run looks only at its own legal
-/// entity. A line never placed keeps the company it was written with; a placed
-/// line names its legal entity.
-const PLACE_LINES_SQL: &str = r#"
-UPDATE payroll_draft_lines l
-   SET legal_entity_id = p.legal_entity_id, workplace_id = p.workplace_id,
-       org_unit_id = p.org_unit_id, employee_company = p.company, updated_at = now()
-  FROM (
+/// The placement of each line of `$lines` (a relation with the line columns `id`, `org_id`,
+/// `run_id`, `employee_id`, `legal_entity_id` and `employee_company`) in run `$2` of org `$1`.
+macro_rules! placement_rows {
+    ($lines:literal) => { concat!(r#"
     SELECT dl.id, a.legal_entity_id, a.workplace_id,
            COALESCE(mv.from_org_unit_id, e.org_unit_id) AS org_unit_id,
            CASE WHEN a.legal_entity_id IS NOT NULL THEN COALESCE(certificate.name, 'UNKNOWN_COMPANY')
                 WHEN dl.legal_entity_id IS NULL THEN dl.employee_company
                 ELSE 'UNKNOWN_COMPANY' END AS company
-    FROM payroll_draft_lines dl
+    FROM "#, $lines, r#" dl
     JOIN payroll_draft_runs r ON r.org_id = dl.org_id AND r.id = dl.run_id
     LEFT JOIN pay_groups g ON g.org_id = r.org_id AND g.id = r.pay_group_id
     JOIN employees e ON e.org_id = dl.org_id AND e.id = dl.employee_id
@@ -63,12 +57,27 @@ UPDATE payroll_draft_lines l
           )
         ORDER BY x.effective_from DESC, x.version DESC LIMIT 1
     ) certificate ON TRUE
-    WHERE dl.org_id = $1 AND dl.run_id = $2
-  ) p
+    WHERE dl.org_id = $1 AND dl.run_id = $2"#) };
+}
+
+/// One UPDATE over a run's lines. The placement is the assignment in force at the
+/// period end, or the last one held before it, so a leaver keeps the legal entity
+/// and workplace they left from; a pay-group run looks only at its own legal
+/// entity. A line never placed keeps the company it was written with; a placed
+/// line names its legal entity.
+const PLACE_LINES_SQL: &str = concat!(
+    r#"
+UPDATE payroll_draft_lines l
+   SET legal_entity_id = p.legal_entity_id, workplace_id = p.workplace_id,
+       org_unit_id = p.org_unit_id, employee_company = p.company, updated_at = now()
+  FROM ("#,
+    placement_rows!("payroll_draft_lines"),
+    r#") p
  WHERE l.id = p.id
    AND (l.legal_entity_id, l.workplace_id, l.org_unit_id, l.employee_company)
        IS DISTINCT FROM (p.legal_entity_id, p.workplace_id, p.org_unit_id, p.company)
-"#;
+"#
+);
 
 pub(crate) async fn place_lines_in_tx(
     tx: &mut Transaction<'_, Postgres>,

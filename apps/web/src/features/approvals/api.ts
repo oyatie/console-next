@@ -213,7 +213,7 @@ export const decideAsSoleHolder = async (d: ApprovalDocument, offer: SoleHolderO
   const step_up = await assertBoundPasskeyHash("EXCEPTION_DECIDE", source, offer.payload_hash);
   return unwrap(api.POST("/api/v1/approvals/{id}/decision", {
     params: { path: { id: d.id }, header: { "Idempotency-Key": key } },
-    body: { decision: "APPROVE", seen_fingerprint: d.fingerprint, sole_holder_acknowledged: true, sole_holder_step_up: step_up as unknown as Record<string, unknown> },
+    body: { decision: "APPROVE", seen_fingerprint: d.fingerprint, sole_holder_acknowledged: true, sole_holder_step_up: step_up },
   }));
 };
 

@@ -114,6 +114,16 @@ pub(super) async fn carry_held_exceptions_in_tx(
     Ok(i64::try_from(carried.rows_affected()).unwrap_or(0))
 }
 
+/// A line starts blocked when a month was closed again without its person: none of their time
+/// in it is closed.
+pub(super) fn attendance_blockers(unheld: &[Uuid], line: Uuid) -> Vec<String> {
+    if unheld.contains(&line) {
+        vec!["ATTENDANCE_NOT_CLOSED".to_owned()]
+    } else {
+        Vec::new()
+    }
+}
+
 pub(super) async fn write_line_blockers(
     tx: &mut Transaction<'_, Postgres>,
     line_id: Uuid,

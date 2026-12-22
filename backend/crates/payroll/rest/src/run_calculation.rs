@@ -53,6 +53,9 @@ async fn calculate(
     let detail = with_audits::<_, PayrollRunDetail, RestError>(&pool, org, move |tx| {
         Box::pin(async move {
             require_run_in_tx(tx, org, actor, Feature::PayrollRunManage, run_id).await?;
+            // A month reopened and locked again since the run read it gets its new snapshot
+            // here, under the month locks and before the run's, as a close takes them.
+            crate::closed_attendance::ensure_in_tx(tx, org, actor, run_id).await?;
             let verified: Vec<Uuid> = if let Some(input) = body {
                 let mut claims: Vec<_> = input
                     .wage_sources

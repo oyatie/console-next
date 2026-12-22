@@ -94,7 +94,7 @@ export function RunLifecyclePane({
                         {c.ok && !c.warn ? t("enum.checklistState.DONE") : c.warn ? t("attendance.close.warningChip") : t("attendance.close.blockerChip")}
                       </Chip>
                       {preflightNote(c.note) && <span>{preflightNote(c.note)}</span>}
-                      {c.key === "period_lock" && !c.ok && <LockRunPeriod run={detail.run} />}
+                      {c.key === "period_lock" && !c.ok && <LockRunPeriod run={detail.run} check={c} />}
                     </div>
                   ),
                 }))}

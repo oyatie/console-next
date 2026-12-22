@@ -172,7 +172,7 @@ pub use error::LifecycleError;
 // Close preflight + close
 // ---------------------------------------------------------------------------
 
-mod close;
+pub mod close;
 pub use close::{close_attendance_in_tx, close_preflight_in_tx, close_preflight_pending_in_tx};
 
 fn json_internal(err: serde_json::Error) -> LifecycleError {
