@@ -59,7 +59,7 @@ test("the close check locks the attendance days it found unlocked in one press, 
     const name = t("payrollRun.cta.closeAttendance");
     await page.getByRole("button", { name, exact: true }).click();
     const sheet = page.getByRole("dialog", { name });
-    await expect(sheet.getByText(t("payrollRun.preflight.periodUncovered", { from: fmtDate("2026-09-26", { style: "iso" }), to: fmtDate("2026-10-25", { style: "iso" }) }), { exact: true })).toBeVisible();
+    await expect(sheet.getByText(t("payrollRun.preflight.periodUncovered", { ranges: t("payrollRun.preflight.periodRange", { from: fmtDate("2026-09-26", { style: "iso" }), to: fmtDate("2026-10-25", { style: "iso" }) }) }), { exact: true })).toBeVisible();
     await sheet.getByRole("button", { name: commitLabel({ kind: "periodLock", mode: "apply" }), exact: true }).click();
     // Locked from the close check itself: the sheet stays, the check turns done, and the close can be attested.
     await expect(sheet.getByRole("checkbox")).toHaveCount(1);

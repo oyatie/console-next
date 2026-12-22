@@ -2053,7 +2053,7 @@ export interface paths {
         put?: never;
         /**
          * Record the review a decision taken alone on a sole-holder exception is due
-         * @description For a payroll approval step its only holder approved on a governed exception, named by its inbox item (sole_holder_review:<exception uuid>). Only someone who could decide that step (its grant over the run), as a person other than the approver, may record the review; the approver never may. A caller with no say over the step, an unknown exception or another id answers 404 not_found. The approver answers 403 approvals.refuse.sole_holder_review_own, and an account not linked to its person 403 payroll.refuse.identity_unbound. Recording needs a passkey step-up bound to the exception (EXCEPTION_DECIDE, object_id the exception, payload_hash the SHA-256 of {"acknowledged":true}): missing answers 428 passkey_step_up_required, and one that fails or binds anything else 403 step_up_failed. Once recorded, a repeat records nothing more and answers the same without a step-up. For a salary account confirmed by its only Bank holder (bank_account_confirm:<exception uuid>, from the inbox item's bank_account_confirm link), sent without a body: any Bank edit holder at the person's place may record it, never the confirmer (403 approvals.refuse.bank_sole_holder_review_own); a caller with no say or no such confirmation answers 404 not_found.
+         * @description For a payroll approval step its only holder approved on a governed exception, named by its inbox item (sole_holder_review:<exception uuid>). Only someone who could decide that step (its grant over the run), as a person other than the approver and the run's submitter for that approval, may record the review; neither of them ever may. A caller with no say over the step, the submitter, an unknown exception or another id answers 404 not_found. The approver answers 403 approvals.refuse.sole_holder_review_own, a caller whose account is not linked to its person 403 payroll.refuse.identity_unbound, and any other caller while the approver's or submitter's account is not linked 403 approvals.refuse.sole_holder_review_unbound (the item stays in their inbox). Recording needs a passkey step-up bound to the exception (EXCEPTION_DECIDE, object_id the exception, payload_hash the SHA-256 of {"acknowledged":true}): missing answers 428 passkey_step_up_required, and one that fails or binds anything else 403 step_up_failed. Once recorded, a repeat records nothing more and answers the same without a step-up. For a salary account confirmed by its only Bank holder (bank_account_confirm:<exception uuid>, from the inbox item's bank_account_confirm link), sent without a body: any Bank edit holder at the person's place may record it, never the confirmer (403 approvals.refuse.bank_sole_holder_review_own); a caller with no say or no such confirmation answers 404 not_found.
          */
         post: operations["reviewSoleHolderApproval"];
         delete?: never;
@@ -13259,7 +13259,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Withdraw a REJECTED run back to CALCULATED, clearing the submit/decide columns so a fresh maker-checker pair is admissible */
+        /** Withdraw a REJECTED run, or a SUBMITTED run whose closed attendance changed since, back to CALCULATED, clearing the submit/decide columns so a fresh maker-checker pair is admissible */
         post: operations["withdrawPayrollRun"];
         delete?: never;
         options?: never;
@@ -30844,7 +30844,7 @@ export interface components {
             ok: boolean;
             /** @description Soft signal only; can_close is the AND of the hard checks (attendance_material, period_lock). */
             warn: boolean;
-            /** @description A coded note; a client words it and shows a code it does not know as nothing. Months are YYYY-MM, days YYYY-MM-DD, lists comma-separated. On attendance_material: pay_group_roster_ambiguous (the run's legal entity has more than one pay group, so its roster is not known and the run cannot close), roster_empty (nobody to pay), attendance_missing:<people> (lines without closed attendance), or, with warn, snapshot_pending:<months> (the close takes those months' attendance snapshots). On period_lock: period_uncovered:<first day>:<last day> (the attendance days no payroll lock covers), or, with warn, pay_group_lock_at_close (the close locks them for its pay group). On pending_leave: leave_pending:<requests>. On workplace_attendance_close, with warn: unclosed_workplaces:<workplaces>:<months>. */
+            /** @description A coded note; a client words it and shows a code it does not know as nothing. Months are YYYY-MM, days YYYY-MM-DD, lists comma-separated. On attendance_material: pay_group_roster_ambiguous (the run's legal entity has more than one pay group, so its roster is not known and the run cannot close), roster_empty (nobody to pay), attendance_missing:<people> (lines without closed attendance), or, with warn, snapshot_pending:<months> (the close takes those months' attendance snapshots). On period_lock: period_uncovered:<first day>:<last day>, repeated as :<first day>:<last day> for each further run of days (the attendance days no payroll lock covers), or, with warn, pay_group_lock_at_close (the close locks them for its pay group). On pending_leave: leave_pending:<requests>. On workplace_attendance_close, with warn: unclosed_workplaces:<workplaces>:<months>. */
             note: string | null;
             /** @description Up to 50 fix-link ids (draft lines missing attendance material, or pending leave requests); the note carries the full count. */
             blocking_refs: components["schemas"]["Uuid"][];
@@ -31085,6 +31085,8 @@ export interface components {
             can_record_retro?: boolean;
             /** @description The run's status admits the wage ledger and bank transfer exports. Always sent; optional for older servers. */
             can_export?: boolean;
+            /** @description The run goes back to calculation (withdrawPayrollRun) - REJECTED, or SUBMITTED on closed attendance that changed since, which nobody can approve; never a settlement statement's run. Always sent; optional for older servers. */
+            can_withdraw?: boolean;
         };
         /** @enum {string} */
         PayrollRunKind: "REGULAR" | "OFF_CYCLE" | "CORRECTION" | "EXIT_SETTLEMENT";

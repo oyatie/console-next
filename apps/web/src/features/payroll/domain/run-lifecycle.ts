@@ -19,11 +19,13 @@ type RunStageAction =
   | { kind: "pane"; pane: "delivery"; labelKey: string };
 
 /** `approvalsReleased`: the approvals document serves the decision only where that feature is released (the server
- *  answers 404 otherwise), so a submitted run is decided in its own sheet until then. */
+ *  answers 404 otherwise), so a submitted run is decided in its own sheet until then. `canWithdraw`: the server lets a
+ *  submitted run go back to calculation, because nobody can approve it on the closed attendance it read. */
 export function resolveRunStageAction(
   status: PayrollRun["status"],
-  { approvalsReleased = false }: { approvalsReleased?: boolean } = {},
+  { approvalsReleased = false, canWithdraw = false }: { approvalsReleased?: boolean; canWithdraw?: boolean } = {},
 ): RunStageAction | null {
+  if (status === "SUBMITTED" && canWithdraw) return { kind: "sheet", sheet: "withdraw", labelKey: "payrollRun.cta.withdraw" };
   switch (status) {
     case "STAGED":
     case "BLOCKED_LEGAL_GATE":

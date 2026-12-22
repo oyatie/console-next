@@ -21,6 +21,14 @@ describe("resolveRunStageAction", () => {
     expect(resolveRunStageAction("SUBMITTED", { approvalsReleased: false })).toEqual({ kind: "sheet", sheet: "decide", labelKey: "payrollRun.cta.decide" });
     expect(resolveRunStageAction("SUBMITTED")).toEqual({ kind: "sheet", sheet: "decide", labelKey: "payrollRun.cta.decide" });
   });
+
+  // Nobody can approve it on the closed attendance it read, which has changed since: it goes back to calculation.
+  test("a submitted run the server lets withdraw offers the withdrawal instead of the decision", () => {
+    const withdraw = { kind: "sheet", sheet: "withdraw", labelKey: "payrollRun.cta.withdraw" };
+    expect(resolveRunStageAction("SUBMITTED", { approvalsReleased: true, canWithdraw: true })).toEqual(withdraw);
+    expect(resolveRunStageAction("SUBMITTED", { canWithdraw: true })).toEqual(withdraw);
+    expect(resolveRunStageAction("SUBMITTED", { approvalsReleased: true, canWithdraw: false })).toEqual({ kind: "approval", labelKey: "payrollRun.cta.decide" });
+  });
 });
 
 describe("payrollErrorMessageKey", () => {

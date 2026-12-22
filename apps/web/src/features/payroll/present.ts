@@ -217,7 +217,7 @@ export function preflightNote(note: string | null | undefined) {
   if (code === "snapshot_pending") return t("payrollRun.preflight.snapshotPending", { months: months(first) });
   if (code === "pay_group_lock_at_close") return t("payrollRun.preflight.payGroupLock");
   if (code === "unclosed_workplaces") return t("payrollRun.preflight.unclosedWorkplaces", { count: Number(first), months: months(second) });
-  if (code === "period_uncovered") return t("payrollRun.preflight.periodUncovered", { from: fmtDate(first), to: fmtDate(second) });
+  if (code === "period_uncovered") return t("payrollRun.preflight.periodUncovered", { ranges: dayRanges(note ?? "") });
   if (code === "attendance_missing") return t("payrollRun.preflight.attendanceMissing", { count: Number(first) });
   if (code === "leave_pending") return t("payrollRun.preflight.leavePending", { count: Number(first) });
   if (code === "roster_empty") return t("payrollRun.preflight.rosterEmpty");
@@ -225,7 +225,16 @@ export function preflightNote(note: string | null | undefined) {
   return undefined;
 }
 
-/** The days a lock check found no payroll lock over (`period_uncovered:{start}:{end}`), for the one-press lock. */
+/** `period_uncovered:{start}:{end}[:{start}:{end}…]`'s runs of days, in words. */
+function dayRanges(note: string) {
+  const days = note.split(":").slice(1);
+  const ranges = [];
+  for (let i = 0; i + 1 < days.length; i += 2) ranges.push(t("payrollRun.preflight.periodRange", { from: fmtDate(days[i]!), to: fmtDate(days[i + 1]!) }));
+  return ranges.join(", ");
+}
+
+/** The first run of days a lock check found no payroll lock over (`period_uncovered:{start}:{end}…`), for the one-press
+ *  lock; the check then names the next. */
 export function uncoveredSpan(note: string | null | undefined) {
   const [code, start, end] = (note ?? "").split(":");
   return code === "period_uncovered" && start && end ? { start, end } : undefined;
