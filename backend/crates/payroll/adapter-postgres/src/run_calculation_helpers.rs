@@ -96,11 +96,13 @@ pub(super) async fn record_overtime_exception_in_tx(
     Ok(i64::try_from(inserted.rows_affected()).unwrap_or(0))
 }
 
+/// Takes over what the group's previous run held. A hold of a line that left that run comes only
+/// with its person: on a run without them nobody could act on it.
 pub(super) async fn carry_held_exceptions_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
 ) -> Result<i64, LifecycleError> {
-    let carried = sqlx::query(
+    let carried = sqlx::query(concat!(
         r"WITH previous AS (
             SELECT p.id FROM payroll_draft_runs r JOIN payroll_draft_runs p
               ON p.org_id = r.org_id AND p.period_end < r.period_start
@@ -116,13 +118,17 @@ pub(super) async fn carry_held_exceptions_in_tx(
                e.amount_delta_won, e.summary_ko,
                e.detail || jsonb_build_object('carried_from_exception_id', e.id), e.linked_refs, e.run_id
         FROM payroll_run_exceptions e JOIN previous ON previous.id = e.run_id
-        WHERE e.status = 'HELD' AND NOT EXISTS (
+        WHERE e.status = 'HELD' AND (",
+        crate::lifecycle::of_a_line_on_the_run!(),
+        r" OR EXISTS (SELECT 1 FROM payroll_draft_lines l
+              WHERE l.run_id = $1 AND l.employee_id = e.employee_id AND l.calculation_status <> 'VOID'))
+          AND NOT EXISTS (
             SELECT 1 FROM payroll_run_exceptions x WHERE x.run_id = $1 AND x.carried_from_run_id = e.run_id
               AND (x.detail->>'carried_from_exception_id' = e.id::text
                    OR (NOT x.detail ? 'carried_from_exception_id' AND x.kind = e.kind
                        AND x.employee_id IS NOT DISTINCT FROM e.employee_id))
         )",
-    )
+    ))
     .bind(run_id)
     .execute(tx.as_mut())
     .await?;
