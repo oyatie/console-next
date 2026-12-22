@@ -31,6 +31,17 @@ async fn overtime_on(pool: &PgPool, snapshot: Uuid, minutes: i64) {
     .unwrap();
 }
 
+/// A closed June run of one member with `minutes` of overtime, and the snapshot it read.
+async fn overtime_run(pool: &PgPool, minutes: i64) -> (Fixture, Uuid, Uuid) {
+    let (f, le, site) = single_group_run(pool, "REGULAR").await;
+    let person = member(pool, &f, "member", (le, site)).await;
+    let first = closed_month(pool, f.org, JUNE.0, JUNE.1).await;
+    closed_days(pool, f.org, first, person, JUNE).await;
+    overtime_on(pool, first, minutes).await;
+    assert_eq!(close(pool, &f).await, Ok(()));
+    (f, person, first)
+}
+
 /// Recalculates: the exceptions it raised, and the review's status, minutes and summary.
 async fn review(pool: &PgPool, run: Uuid) -> (i64, String, Option<i64>, String) {
     let mut tx = pool.begin().await.unwrap();
@@ -66,12 +77,7 @@ async fn confirm(pool: &PgPool, f: &Fixture) {
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_confirmed_overtime_review_opens_again_only_when_its_hours_change(pool: PgPool) {
-    let (f, le, site) = single_group_run(&pool, "REGULAR").await;
-    let person = member(&pool, &f, "member", (le, site)).await;
-    let first = closed_month(&pool, f.org, JUNE.0, JUNE.1).await;
-    closed_days(&pool, f.org, first, person, JUNE).await;
-    overtime_on(&pool, first, 600).await;
-    assert_eq!(close(&pool, &f).await, Ok(()));
+    let (f, person, first) = overtime_run(&pool, 600).await;
     let (raised, status, minutes, summary) = review(&pool, f.run).await;
     assert_eq!((raised, status.as_str(), minutes), (1, "OPEN", Some(600)));
     assert!(summary.ends_with("(10.0 h)"), "{summary}");
@@ -90,24 +96,74 @@ async fn a_confirmed_overtime_review_opens_again_only_when_its_hours_change(pool
     assert_eq!((raised, status.as_str(), minutes), (1, "OPEN", Some(1800)));
     assert!(summary.ends_with("(30.0 h)"), "{summary}");
     confirm(&pool, &f).await;
-    let last = overtime_close(&pool, &f, person, more, 1802).await;
+    overtime_close(&pool, &f, person, more, 1802).await;
     let (raised, status, minutes, _) = review(&pool, f.run).await;
     assert_eq!((raised, status.as_str(), minutes), (1, "OPEN", Some(1802)));
+}
 
-    // Detail an older release wrote without these keys is filled in, and still confirmed; the
-    // next change of hours is then seen.
-    confirm(&pool, &f).await;
-    sqlx::query("UPDATE payroll_run_exceptions SET detail = '{}' WHERE run_id = $1")
-        .bind(f.run)
-        .execute(&pool)
-        .await
-        .unwrap();
-    let (raised, status, minutes, _) = review(&pool, f.run).await;
-    assert_eq!(
-        (raised, status.as_str(), minutes),
-        (0, "CONFIRMED", Some(1802))
-    );
-    overtime_close(&pool, &f, person, last, 600).await;
-    let (raised, status, minutes, _) = review(&pool, f.run).await;
-    assert_eq!((raised, status.as_str(), minutes), (1, "OPEN", Some(600)));
+/// Replaces the review's detail, and settles it as `status`.
+async fn decided(pool: &PgPool, f: &Fixture, detail: serde_json::Value, status: &str) {
+    let actor = user(pool, f.org).await;
+    sqlx::query(
+        "UPDATE payroll_run_exceptions SET detail = $2, status = $3, summary_ko = 'decided', resolved_by = $4, \
+           resolved_at = now(), resolved_reason = 'Agreed' WHERE run_id = $1",
+    )
+    .bind(f.run)
+    .bind(detail)
+    .bind(status)
+    .bind(actor)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// The previous release recorded the hours alone, to the two decimals the line keeps. A review
+/// decided there stays decided at the same hours, and opens again at others.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_review_the_previous_release_recorded_opens_again_only_when_its_hours_changed(
+    pool: PgPool,
+) {
+    let (f, person, mut snapshot) = overtime_run(&pool, 600).await;
+    review(&pool, f.run).await;
+    // 620 minutes are 10.33 hours there, and 10.3 in tenths.
+    for (minutes, hours, expected) in [
+        (600, "10.0", (0, "CONFIRMED")),
+        (620, "10.33", (0, "CONFIRMED")),
+        (1800, "10.0", (1, "OPEN")),
+    ] {
+        snapshot = overtime_close(&pool, &f, person, snapshot, minutes).await;
+        let old = format!(r#"{{"overtime_hours": {hours}, "requires_itemization": false}}"#);
+        decided(&pool, &f, serde_json::from_str(&old).unwrap(), "CONFIRMED").await;
+        let (raised, status, recorded, summary) = review(&pool, f.run).await;
+        assert_eq!((raised, status.as_str()), expected, "{minutes}");
+        assert_eq!(recorded, Some(minutes));
+        if status == "OPEN" {
+            assert!(summary.ends_with("(30.0 h)"), "{summary}");
+        }
+        assert_eq!(review(&pool, f.run).await.0, 0);
+    }
+}
+
+/// A review raised for disputed time alone, or whose dispute was since settled, was decided on
+/// no hours: overtime on the line opens it.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_review_decided_on_no_hours_opens_when_the_line_has_overtime(pool: PgPool) {
+    let (f, ..) = overtime_run(&pool, 1800).await;
+    review(&pool, f.run).await;
+    for detail in [
+        serde_json::json!({ "attendance_holds": [{ "entry_id": "held" }] }),
+        serde_json::json!({ "declared_holds": [{ "entry_id": "held" }] }),
+        serde_json::json!({}),
+    ] {
+        for status in ["CONFIRMED", "HELD"] {
+            decided(&pool, &f, detail.clone(), status).await;
+            let (raised, now, minutes, summary) = review(&pool, f.run).await;
+            assert_eq!(
+                (raised, now.as_str(), minutes),
+                (1, "OPEN", Some(1800)),
+                "{detail} {status}"
+            );
+            assert!(summary.ends_with("(30.0 h)"), "{summary}");
+        }
+    }
 }

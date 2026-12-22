@@ -36,8 +36,8 @@ pub(super) fn tenths_json_number(tenths: Option<i64>) -> Value {
 }
 
 /// Raises the line's overtime review, or opens it again when the hours it was decided on, or the
-/// need to itemize them, changed. Hours an older release did not record are filled in first, so
-/// that their absence alone opens nothing.
+/// need to itemize them, changed. The previous release recorded the line's hours alone: where they
+/// are still the line's, the exact time is filled in first, so that its absence alone opens nothing.
 pub(super) async fn record_overtime_exception_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     line_id: Uuid,
@@ -61,9 +61,11 @@ pub(super) async fn record_overtime_exception_in_tx(
         "overtime_minutes": overtime_minutes,
     });
     sqlx::query(
-        "UPDATE payroll_run_exceptions SET detail = $2 || detail, updated_at = now() \
-         WHERE line_id = $1 AND kind = 'OVERTIME_ALLOWANCE' \
-           AND NOT detail ?& array['overtime_hours', 'overtime_tenths', 'overtime_minutes']",
+        "UPDATE payroll_run_exceptions e SET detail = e.detail || $2, updated_at = now() \
+         FROM payroll_draft_lines l \
+         WHERE e.line_id = $1 AND l.id = e.line_id AND e.kind = 'OVERTIME_ALLOWANCE' \
+           AND e.detail ? 'overtime_hours' AND NOT e.detail ? 'overtime_minutes' \
+           AND (e.detail->>'overtime_hours')::numeric IS NOT DISTINCT FROM l.overtime_hours",
     )
     .bind(line_id)
     .bind(&hours)
