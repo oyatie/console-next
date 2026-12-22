@@ -95,7 +95,9 @@ async function setupHeroProfile(page: Page, theme: "light" | "dark" = "light") {
       if (!shape) return { status: 422, json: failure("validation") };
       if (!step_up) return { status: 401, json: failure("step_up_required") };
       const binding = step_up.binding;
-      const hash = createHash("sha256").update(`BANK_ACCOUNT:${profile.employee_id}`).digest("hex");
+      // The server binds the operation and the person; an entry adds its bank code and the number's last four digits.
+      const operation = shape === "enter" ? `RECORD:${bank_code!.trim()}:${account_number!.normalize("NFKC").replace(/\D/g, "").slice(-4)}` : shape.toUpperCase();
+      const hash = createHash("sha256").update(`BANK_ACCOUNT:${operation}:${profile.employee_id}`).digest("hex");
       if (binding.action_kind !== "PII_RECORD" || binding.object_id !== profile.employee_id || binding.payload_hash !== hash) {
         return { status: 401, json: failure("passkey_step_up_failed") };
       }
@@ -544,7 +546,7 @@ test("Console /account supports self-service edits, step-up PII reveal, change r
     await bankDialog.getByLabel(t("account.selfEdit.bankCode")).fill("088");
     await bankDialog.getByLabel(t("account.selfEdit.bankNumber")).fill("110-123-456789");
     await bankDialog.getByLabel(t("account.selfEdit.bankHolder")).fill("Kim Synthetic");
-    await bankDialog.getByRole("button", { name: t("account.selfEdit.addressSubmit"), exact: true }).click();
+    await bankDialog.getByRole("button", { name: t("account.selfEdit.bankSave"), exact: true }).click();
     await expect(bankDialog).toHaveCount(0);
     await expect(hub).toContainText("Synthetic Bank ••••6789 · Kim Synthetic");
     await expect(hub).not.toContainText("456789");

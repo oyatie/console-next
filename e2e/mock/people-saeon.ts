@@ -127,7 +127,10 @@ export async function setupConsoleSaeonPeople(page: Page, options: SetupSaeonPeo
         "/payroll",
       ]
     : ["/people", "/people/$id", "/people/data-health"];
-  const accessEntries: S["AccessEffectiveEntry"][] = accessPaths.flatMap(path => screenAccess(path).entries);
+  // The salary account row is asked for only by a Bank holder, and its number opens only with Bank export: a manager
+  // holds all three across the tenant.
+  const bank = (level: "view" | "edit" | "export"): S["AccessEffectiveEntry"] => ({ ...screenAccess("/people").entries[0]!, domain: "bank", level, scope: { kind: "TENANT", include_descendants: true } });
+  const accessEntries: S["AccessEffectiveEntry"][] = [...accessPaths.flatMap(path => screenAccess(path).entries), ...(canManage ? [bank("view"), bank("edit"), bank("export")] : [])];
   const dedupedEntries = accessEntries.filter(
     (entry, idx) =>
       accessEntries.findIndex(
@@ -360,11 +363,12 @@ export async function setupConsoleSaeonPeople(page: Page, options: SetupSaeonPeo
     can_edit: true,
     can_confirm: !!bankAccount && !bankAccount.confirmed_at && !enteredHere && !linked.has(employee_id),
   });
-  const bankRefusal = (employeeId: string, body: { step_up?: S["MobilePasskeyStepUpEnvelope"] | null; expected_recorded_at?: string | null } | null) => {
+  // The server binds the passkey to the operation and the person; an entry adds its bank code and last four digits.
+  const bankRefusal = (employeeId: string, operation: string, body: { step_up?: S["MobilePasskeyStepUpEnvelope"] | null; expected_recorded_at?: string | null } | null) => {
     if (!canManage) return { status: 403 as const, json: failure("out_of_scope") };
     const binding = body?.step_up?.binding;
     if (!binding) return { status: 401 as const, json: failure("step_up_required") };
-    const hash = createHash("sha256").update(`BANK_ACCOUNT:${employeeId}`).digest("hex");
+    const hash = createHash("sha256").update(`BANK_ACCOUNT:${operation}:${employeeId}`).digest("hex");
     if (binding.action_kind !== "PII_RECORD" || binding.object_id !== employeeId || binding.payload_hash !== hash) {
       return { status: 401 as const, json: failure("passkey_step_up_failed") };
     }
@@ -377,7 +381,7 @@ export async function setupConsoleSaeonPeople(page: Page, options: SetupSaeonPeo
   await mockRoute(page, "put", "/api/v1/employees/{id}/bank-account", req => {
     const employeeId = employeeIdFromPath(req.url(), 1);
     const body = req.postDataJSON() as S["EmployeeBankAccountInput"] | null;
-    const refused = bankRefusal(employeeId, body);
+    const refused = bankRefusal(employeeId, `RECORD:${body?.bank_code.trim()}:${body?.account_number.normalize("NFKC").replace(/\D/g, "").slice(-4)}`, body);
     if (refused) return refused;
     const { bank_code, bank_name, account_number, holder_name } = body!;
     // The server's field rules: hyphens and spaces are the only separators a number may carry.
@@ -399,7 +403,7 @@ export async function setupConsoleSaeonPeople(page: Page, options: SetupSaeonPeo
     const body = req.postDataJSON() as S["EmployeeBankAccountConfirm"] | null;
     // The version confirmed is required; with none on file, any version named is stale.
     if (typeof body?.expected_recorded_at !== "string") return { status: 422 as const, json: failure("validation") };
-    const refused = bankRefusal(employeeId, body);
+    const refused = bankRefusal(employeeId, "CONFIRM", body);
     if (refused) return refused;
     if (!bankAccount) return { status: 409 as const, json: failure("bank_account_changed") };
     if (linked.has(employeeId)) return { status: 409 as const, json: failure("bank_account_confirm_by_employee") };
