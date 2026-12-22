@@ -523,6 +523,7 @@ test("Wave 3 access review cycle, Cedar policy studio, and access check render c
       review_status: "review_pending",
       reviewer_id: null,
       created_by: id(100),
+      updated_by: id(100),
       created_at: AT,
       updated_at: AT,
     };
@@ -543,7 +544,8 @@ test("Wave 3 access review cycle, Cedar policy studio, and access check render c
     await mockRoute(page, "get", "/api/v1/policy/drafts/{draft_id}", {
       status: 200, json: { ...draft, current_user_contributed: true },
     });
-    await mockRoute(page, "put", "/api/v1/policy/drafts/{draft_id}", { status: 200, json: draft });
+    // Saving takes a draft out of review.
+    await mockRoute(page, "put", "/api/v1/policy/drafts/{draft_id}", { status: 200, json: { ...draft, review_status: "draft", updated_at: "2026-12-01T10:00:00Z" } });
     await mockRoute(page, "post", "/api/v1/policy/simulate", {
       status: 200,
       json: {
@@ -591,10 +593,10 @@ test("Wave 3 access review cycle, Cedar policy studio, and access check render c
     await expect(page.getByRole("button", { name: t("accessPolicies.draft.approve"), exact: true })).toBeEnabled();
     await page.getByRole("textbox", { name: t("accessPolicies.sim.resourceId") }).fill("sample-employee");
     await page.getByRole("button", { name: t("accessPolicies.draft.simulate"), exact: true }).click();
-    await expect(page.getByText(t("accessPolicies.sim.current"), { exact: true })).toBeVisible();
-    await expect(page.getByText(t("accessPolicies.sim.proposed"), { exact: true })).toBeVisible();
-    await expect(page.getByText(t("accessPolicies.sim.result", { effect: t("accessCheck.effect.allow") }))).toBeVisible();
-    await expect(page.getByText(t("accessPolicies.sim.result", { effect: t("accessCheck.effect.deny") }))).toBeVisible();
+    for (const [side, effect] of [["current", "deny"], ["proposed", "allow"]] as const) {
+      const decision = page.getByText(t(`accessPolicies.sim.${side}`), { exact: true }).locator("xpath=..");
+      await expect(decision.getByText(t("accessPolicies.sim.result", { effect: t(`accessCheck.effect.${effect}`) }))).toBeVisible();
+    }
     await fits(page, "access-policy-draft/1440");
     await expectAxe(page, "access-policy-draft/1440");
     await page.getByRole("button", { name: t("accessPolicies.condition.add") }).click();

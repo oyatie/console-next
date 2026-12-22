@@ -112,7 +112,7 @@ test("an operator can ask Console support, receive a resolution, reopen and sugg
     await backToWorklist(queue);
     await expect(pending).toHaveCount(left);
     await pending.first().getByRole("button", { name: t("cases.view") }).click();
-    await queue.getByLabel(t("cases.action"), { exact: true }).selectOption("RESOLVE");
+    await queue.getByLabel(t("cases.action")).selectOption("RESOLVE");
     await queue.locator("textarea").fill("Recorded for the product team.");
     await queue.getByRole("button", { name: t("cases.resolve") }).click();
     await expect(queue.getByText(t("cases.received"))).toBeVisible();
