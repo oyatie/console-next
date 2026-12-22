@@ -489,7 +489,9 @@ test("CLI holds the operator guide to the catalog's Korean rules", () => {
   const file = "packages/i18n/src/catalogs/tenant-reference.json";
   const { cli, dir } = runtimeCli({ [file]: guide });
   expect(cli().status).toBe(0);
-  writeFileSync(path.join(dir, file), guide.replaceAll("\uC2ED\uC2DC\uC624", "\uC138\uC694"));
+  // The rule's own first ending, put at the end of every sentence.
+  const casual = TERM_RULES.find(({ rule }) => rule.startsWith("register."))!.re.source.match(/\((.+?)\|/)![1]!;
+  writeFileSync(path.join(dir, file), guide.replace(/\p{Script=Hangul}{3}(?=\.)/gu, casual));
   const result = cli();
   expect(result.status).toBe(1);
   expect(result.stderr).toContain(`${file} guides.0.2.1: register.`);
