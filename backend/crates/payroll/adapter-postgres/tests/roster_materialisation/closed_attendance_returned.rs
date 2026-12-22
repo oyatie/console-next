@@ -211,6 +211,7 @@ async fn someone_paid_elsewhere_for_the_period_stays_off(pool: PgPool) {
     other_run(&pool, &d, le, ("REGULAR", "PAID", july)).await;
     other_run(&pool, &d, le, ("REGULAR", "READY_FOR_REVIEW", JUNE)).await;
     other_run(&pool, &d, le, ("EXIT_SETTLEMENT", "REJECTED", last)).await;
+    other_run(&pool, &d, elsewhere, ("EXIT_SETTLEMENT", "PAID", last)).await;
     let severance = other_run(&pool, &d, le, ("EXIT_SETTLEMENT", "PAID", last)).await;
     let mut tx = pool.begin().await.unwrap();
     // The statement alone decides here: its case and evidence rows are left out.

@@ -93,7 +93,7 @@ WITH scope AS (
               LIMIT 1
           )
       )
-    "#, $member_lock, r#"
+      AND NOT "#, final_pay_settled!("m.org_id", "m.id", "s.legal_entity_id", "$3", "$4"), " ", $member_lock, r#"
 ), import_rows AS (
     SELECT
         r.id,

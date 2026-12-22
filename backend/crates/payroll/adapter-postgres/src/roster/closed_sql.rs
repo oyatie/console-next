@@ -125,25 +125,52 @@ macro_rules! returned_lines {
     };
 }
 
+/// Whether a settlement pays, or has paid, the remaining wages of `$employee`, whose last day was
+/// in `$start`..`$end`: their own settlement of the current employment, by the same legal entity.
+/// Severance is no wage, and one whose exit was withdrawn never reaches the bank.
+macro_rules! final_pay_settled {
+    ($org:literal, $employee:literal, $entity:literal, $start:literal, $end:literal) => {
+        concat!(
+            "EXISTS (SELECT 1 FROM payroll_draft_runs f \
+               JOIN payroll_draft_lines fl ON fl.org_id = f.org_id AND fl.run_id = f.id \
+               JOIN employees fe ON fe.org_id = fl.org_id AND fe.id = fl.employee_id \
+               JOIN pay_groups fg ON fg.org_id = f.org_id AND fg.id = f.pay_group_id \
+               LEFT JOIN payroll_exit_payment_statements t ON t.org_id = f.org_id AND t.run_id = f.id \
+               LEFT JOIN employee_exit_cases c ON c.org_id = t.org_id AND c.id = t.case_id \
+               WHERE f.org_id = ", $org, " AND f.kind = 'EXIT_SETTLEMENT' AND f.status NOT IN ('VOID', 'REJECTED') \
+                 AND fl.employee_id = ", $employee, " AND fl.calculation_status <> 'VOID' \
+                 AND f.period_end BETWEEN ", $start, " AND ", $end, " \
+                 AND (fe.hire_on IS NULL OR fe.hire_on <= f.period_end) \
+                 AND (fg.legal_entity_id = ", $entity, ") IS NOT FALSE \
+                 AND t.component IS DISTINCT FROM 'SEVERANCE_PAY' \
+                 AND (c.status IS NULL OR c.status NOT IN ('REJECTED', 'CANCELLED') \
+                      OR EXISTS (SELECT 1 FROM payroll_disbursements d WHERE d.org_id = f.org_id \
+                                 AND d.run_id = f.id AND d.status IN ('SUBMITTED_TO_BANK', 'PAID'))))"
+        )
+    };
+}
+
 /// Whether another run already pays the person of line `x` for days of its run `r`: a regular
-/// run of the same legal entity that was closed, or a settlement of the remaining pay. Severance
-/// pays no wages.
+/// run of the same legal entity that was closed, or a settlement of the remaining pay.
 macro_rules! paid_elsewhere {
     () => {
-        "EXISTS (SELECT 1 FROM payroll_draft_lines o \
-           JOIN payroll_draft_runs p ON p.org_id = o.org_id AND p.id = o.run_id \
-           WHERE o.org_id = x.org_id AND o.employee_id = x.employee_id AND o.run_id <> x.run_id \
-             AND o.calculation_status <> 'VOID' \
-             AND p.period_start <= r.period_end AND p.period_end >= r.period_start \
-             AND CASE COALESCE(p.kind, 'REGULAR') \
-               WHEN 'REGULAR' THEN p.status NOT IN ('STAGED', 'BLOCKED_LEGAL_GATE', 'READY_FOR_REVIEW', 'VOID') \
+        concat!(
+            "(EXISTS (SELECT 1 FROM payroll_draft_lines o \
+               JOIN payroll_draft_runs p ON p.org_id = o.org_id AND p.id = o.run_id \
+               WHERE o.org_id = x.org_id AND o.employee_id = x.employee_id AND o.run_id <> x.run_id \
+                 AND o.calculation_status <> 'VOID' AND COALESCE(p.kind, 'REGULAR') = 'REGULAR' \
+                 AND p.period_start <= r.period_end AND p.period_end >= r.period_start \
+                 AND p.status NOT IN ('STAGED', 'BLOCKED_LEGAL_GATE', 'READY_FOR_REVIEW', 'VOID') \
                  AND NOT EXISTS (SELECT 1 FROM pay_groups a JOIN pay_groups b ON b.org_id = a.org_id \
                    WHERE a.org_id = r.org_id AND a.id = r.pay_group_id AND b.id = p.pay_group_id \
-                     AND a.legal_entity_id <> b.legal_entity_id) \
-               WHEN 'EXIT_SETTLEMENT' THEN p.status NOT IN ('VOID', 'REJECTED') \
-                 AND NOT EXISTS (SELECT 1 FROM payroll_exit_payment_statements t \
-                   WHERE t.org_id = p.org_id AND t.run_id = p.id AND t.component = 'SEVERANCE_PAY') \
-               ELSE false END)"
+                     AND a.legal_entity_id <> b.legal_entity_id)) OR ",
+            final_pay_settled!(
+                "x.org_id", "x.employee_id",
+                "(SELECT g.legal_entity_id FROM pay_groups g WHERE g.org_id = r.org_id AND g.id = r.pay_group_id)",
+                "r.period_start", "r.period_end"
+            ),
+            ")"
+        )
     };
 }
 
