@@ -159,6 +159,26 @@ async fn a_snapshot_waits_for_a_schedule_still_being_written(owner: sqlx::PgPool
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_save_the_window_ends_on_is_refused_as_a_closed_month(owner: sqlx::PgPool) {
+    let w = scheduled(owner).await;
+    reopened_september(&w).await;
+    let (hr, key) = (w.hr(), key());
+    // Stops the save where it refers to its author, after it found the month open.
+    let mut held = w.owner.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM users WHERE id = $1 FOR UPDATE")
+        .bind(hr.user_id)
+        .execute(held.as_mut())
+        .await
+        .unwrap();
+    let write = w
+        .store
+        .save_entries(&hr, &key, save(vec![cell(&w, 0, DAY, "9-18")]));
+    let beside = overlap(&w.owner, held, write, end_window(&w)).await;
+    assert!(beside.overlapped && beside.meanwhile);
+    assert_eq!(code(beside.first), "entry_month_closed");
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_schedule_that_gets_the_key_after_the_window_is_refused(owner: sqlx::PgPool) {
     let w = scheduled(owner).await;
     let (pattern, _) = w

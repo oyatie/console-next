@@ -53,6 +53,17 @@ pub(crate) fn tally(judged: &[Judged]) -> (i64, i64) {
     )
 }
 
+/// The table refuses an entry of a closed month itself: an unlock window can end after the
+/// cells were judged.
+fn month_closed(error: sqlx::Error) -> ScheduleStoreError {
+    match error.as_database_error() {
+        Some(refused) if refused.message() == codes::ENTRY_MONTH_CLOSED => {
+            ScheduleStoreError::Conflict(codes::ENTRY_MONTH_CLOSED)
+        }
+        _ => error.into(),
+    }
+}
+
 /// Writes one batch with the judged cells that change something.
 pub(crate) async fn write_batch(
     tx: &mut Transaction<'_, Postgres>,
@@ -112,7 +123,8 @@ pub(crate) async fn write_batch(
         .bind(declared)
         .bind(break_minutes.map(i16::try_from).transpose().map_err(|_| ScheduleStoreError::Corrupt("break_minutes"))?)
         .execute(tx.as_mut())
-        .await?;
+        .await
+        .map_err(month_closed)?;
     }
     let days: Vec<_> = writes
         .iter()
