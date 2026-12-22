@@ -109,7 +109,8 @@ fn a_contract_names_an_expand_already_on_the_base() -> TestResult {
     assert!(!output.status.success(), "{message}");
     assert!(
         message.contains("20261024000000000_contract.sql")
-            && message.contains("contract-of 20261023000000000"),
+            && message.contains("contract-of 20261023000000000")
+            && message.contains("already in production"),
         "{message}"
     );
     for expand in ["20261022000000000", "0001"] {
@@ -123,6 +124,40 @@ fn a_contract_names_an_expand_already_on_the_base() -> TestResult {
             output.status.success(),
             "{expand}: {}",
             output_text(&output)
+        );
+    }
+    Ok(())
+}
+
+/// The class check reads the header only on a contract that alters or drops, so any other contract is refused here.
+#[test]
+fn a_contract_names_one_expand_by_its_version() -> TestResult {
+    let repo = Repository::new()?;
+    repo.write(
+        "backend/migrations/20261022000000000_expand.sql",
+        "SELECT 1;",
+    )?;
+    let base = repo.commit()?;
+    for header in [
+        "-- contract-of:",
+        "-- contract-of: the expand",
+        "-- contract-of: +20261022000000000",
+        "-- contract-of: 20261022000000000\n-- contract-of: 20261022000000000",
+        "-- contract-of: 20261022000000000\n-- contract-of: 20261023000000000",
+    ] {
+        repo.write(
+            "backend/migrations/20261024000000000_contract.sql",
+            &format!("{header}\nSELECT 1;"),
+        )?;
+        repo.commit()?;
+        let output = repo.gate(Some(&base))?;
+        let message = output_text(&output);
+        assert!(!output.status.success(), "{header}: {message}");
+        assert!(
+            message.contains(
+                "20261024000000000_contract.sql: declare one -- contract-of: <expand version>"
+            ),
+            "{header}: {message}"
         );
     }
     Ok(())

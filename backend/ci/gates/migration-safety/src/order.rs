@@ -57,16 +57,26 @@ pub fn check(workspace_dir: &Path) -> Result<(), String> {
         }
         // A contract added with its expand would ship before the expand has run under the previous release.
         let content = committed(workspace_dir, "HEAD", file)?;
-        if let [expand] = header(&content, "-- contract-of:").as_slice()
-            && !expand
-                .parse::<i64>()
-                .is_ok_and(|expand| shipped.contains(&expand))
-        {
-            violations.push(format!(
-                "{}: contract-of {expand} must name a migration already on {base}; land the contract \
-                 after its expand has shipped",
+        match header(&content, "-- contract-of:").as_slice() {
+            [] => {}
+            [expand]
+                if !expand.is_empty() && expand.bytes().all(|digit| digit.is_ascii_digit()) =>
+            {
+                if !expand
+                    .parse()
+                    .is_ok_and(|expand: i64| shipped.contains(&expand))
+                {
+                    violations.push(format!(
+                        "{}: contract-of {expand} must name a migration already in production, and {base} \
+                         does not carry it; land the contract in a later release than its expand",
+                        file.display()
+                    ));
+                }
+            }
+            _ => violations.push(format!(
+                "{}: declare one -- contract-of: <expand version>, digits only",
                 file.display()
-            ));
+            )),
         }
     }
     if violations.is_empty() {

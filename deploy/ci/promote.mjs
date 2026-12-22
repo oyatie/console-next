@@ -275,9 +275,12 @@ export function unshippedContracts(root, released, candidate) {
     // Headers are the comment lines before the first statement, as the migration gate reads them.
     const lines = git(['show', `${candidate}:${path}`]).split('\n').map(line => line.trim());
     const end = lines.findIndex(line => line && !line.startsWith('--'));
-    const expand = lines.slice(0, end < 0 ? lines.length : end).find(line => line.startsWith('-- contract-of:'))
-      ?.slice('-- contract-of:'.length).trim();
-    return expand === undefined || versions.has(BigInt(expand)) ? []
+    const expands = lines.slice(0, end < 0 ? lines.length : end).filter(line => line.startsWith('-- contract-of:'))
+      .map(line => line.slice('-- contract-of:'.length).trim());
+    if (!expands.length) return [];
+    const [expand] = expands;
+    if (expands.length > 1 || !/^\d+$/.test(expand)) return [`migration ${version} must declare one \`-- contract-of: <expand version>\`, digits only`];
+    return versions.has(BigInt(expand)) ? []
       : [`migration ${version} is the contract of ${expand}, which production does not carry yet`];
   });
 }

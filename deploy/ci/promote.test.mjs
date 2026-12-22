@@ -1004,6 +1004,24 @@ test('production refuses a contract migration whose expand it does not carry yet
   finally { contractsWithExpand.pop(); rmSync(fixture.directory, {recursive:true, force:true}); }
 });
 
+test('production refuses a contract migration that does not name one expand by its version', async () => {
+  const {unshippedContracts} = await api();
+  const file = join(migrations, '20261203000000000_contract.sql');
+  for (const header of ['-- contract-of:', '-- contract-of: the expand', '-- contract-of: -1',
+    '-- contract-of: 20261201000000000\n-- contract-of: 20261201000000000', '-- contract-of: 20261201000000000\n-- contract-of: 20261205000000000']) {
+    let malformed;
+    git('checkout', '--quiet', '--detach', previous);
+    try {
+      writeFileSync(file, `-- migration-class: contract — a trigger\n${header}\nCREATE TRIGGER t BEFORE UPDATE ON sample FOR EACH ROW EXECUTE FUNCTION guard();\n`);
+      git('add', 'backend');
+      commit('malformed contract');
+      malformed = git('rev-parse', 'HEAD');
+    } finally { git('checkout', '--quiet', '-'); }
+    assert.deepEqual(unshippedContracts(historyRoot, previous, malformed),
+      ['migration 20261203000000000 must declare one `-- contract-of: <expand version>`, digits only'], header);
+  }
+});
+
 test('each contract listed as safe beside its expand is a migration that names one, with a reason', async () => {
   const {contractsWithExpand} = await api();
   const directory = join(root, 'backend/crates/platform/db/migrations');
