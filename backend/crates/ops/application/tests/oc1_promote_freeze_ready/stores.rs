@@ -96,7 +96,8 @@ impl ReleasesStore for AllGatesPass {
                     {"name": "api-compat", "result": "pass"},
                     {"name": "sbom", "result": "pass"},
                     {"name": "scan", "result": "pass"},
-                    {"name": "smoke", "result": "pass"}
+                    {"name": "smoke", "result": "pass"},
+                    {"name": "codeql", "result": "pass"}
                 ],
                 "runner": {"kind": "gha", "url": null},
                 "approver": null,

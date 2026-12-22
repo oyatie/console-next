@@ -754,14 +754,16 @@ for (const locale of ["en", "ko"] as const) {
       expect(fit900.scrollerFitsMain).toBe(true);
       expect(fit900.tableFitsScroller).toBe(true);
 
-      for (const width of [1024, 1120, 1440] as const) {
+      for (const [width, fallback] of [[1024, false], [1120, false], [1440, false], [1440, true]] as const) {
         await page.setViewportSize({ width, height: 900 });
+        if (fallback) await page.route("**/*.woff2", route => route.abort());
         await page.goto("/?sel=OC-2026-0418");
         const worklist = page.locator('[data-pattern="worklist"]');
         const queueTable = worklist.getByRole("grid", { name: t("home.inbox.title"), exact: true });
         const recordPane = page.locator('aside[data-pane="record"]');
         await expect(queueTable).toBeVisible();
         await expect(recordPane).toBeVisible();
+        if (fallback) await expect(page.locator("html")).toHaveAttribute("data-font-fallback", "");
         await fits(page, `Console Home ${locale} ${width} /?sel=OC-2026-0418`);
 
         const scroller = queueTable.locator("xpath=..");
@@ -773,19 +775,21 @@ for (const locale of ["en", "ko"] as const) {
         const fitSplit = await queueTable.evaluate(el => {
           const s = el.parentElement!;
           return {
-            tableFits: el.scrollWidth <= s.clientWidth + 1,
+            tableWidth: el.scrollWidth,
+            available: s.clientWidth,
             overflowX: getComputedStyle(s).overflowX,
           };
         });
+        const tableFits = fitSplit.tableWidth <= fitSplit.available + 1;
         if (locale === "ko" && width === 1440) {
-          expect(fitSplit.tableFits).toBe(true);
+          expect(fitSplit.tableWidth).toBeLessThanOrEqual(fitSplit.available + 1);
         } else {
-          expect(fitSplit.tableFits || fitSplit.overflowX === "auto").toBe(true);
+          expect(tableFits || fitSplit.overflowX === "auto").toBe(true);
         }
 
         const orgRow = queueTable.locator('tbody tr[data-id="OC-2026-0418"]');
         const approveBtn = orgRow.getByRole("button", { name: t("uiWorklist.approve"), exact: true });
-        if (!fitSplit.tableFits) {
+        if (!tableFits) {
           await scroller.evaluate(el => {
             el.scrollLeft = el.scrollWidth;
           });

@@ -9,6 +9,10 @@ pub const PLATFORM_TENANT_ERASE_PATH: &str = "/api/platform/orgs/{id}/erase";
 pub const PLATFORM_TENANT_ERASE_APPROVE_PATH: &str = "/api/platform/orgs/{id}/erase/{rid}/approve";
 pub const PLATFORM_TENANT_ERASE_CANCEL_PATH: &str = "/api/platform/orgs/{id}/erase/{rid}/cancel";
 
+pub const PLATFORM_CLOCK_RECOVERY_PATH: &str = "/api/platform/orgs/{id}/clock-recovery/{rid}";
+pub const PLATFORM_CLOCK_RECOVERY_APPROVE_PATH: &str =
+    "/api/platform/orgs/{id}/clock-recovery/{rid}/approve";
+
 pub const PLATFORM_OPS_RECOVERY_PATH: &str = "/api/platform/orgs/{id}/ops-recovery";
 pub const PLATFORM_OPS_RECOVERY_APPROVE_PATH: &str =
     "/api/platform/orgs/{id}/ops-recovery/{rid}/approve";
@@ -53,6 +57,8 @@ pub const PLATFORM_ROUTE_PATHS: &[&str] = &[
     PLATFORM_TENANT_ERASE_PATH,
     PLATFORM_TENANT_ERASE_APPROVE_PATH,
     PLATFORM_TENANT_ERASE_CANCEL_PATH,
+    PLATFORM_CLOCK_RECOVERY_PATH,
+    PLATFORM_CLOCK_RECOVERY_APPROVE_PATH,
     PLATFORM_OPS_RECOVERY_PATH,
     PLATFORM_OPS_RECOVERY_APPROVE_PATH,
     PLATFORM_OPS_RECOVERY_ISSUE_PATH,
@@ -138,6 +144,18 @@ pub const PLATFORM_ROUTE_OPERATIONS: &[PlatformRouteOperation] = &[
     PlatformRouteOperation {
         method: "GET",
         path: PLATFORM_SUPPORT_SESSIONS_PATH,
+    },
+    PlatformRouteOperation {
+        method: "GET",
+        path: PLATFORM_CLOCK_RECOVERY_PATH,
+    },
+    PlatformRouteOperation {
+        method: "POST",
+        path: PLATFORM_CLOCK_RECOVERY_PATH,
+    },
+    PlatformRouteOperation {
+        method: "POST",
+        path: PLATFORM_CLOCK_RECOVERY_APPROVE_PATH,
     },
     PlatformRouteOperation {
         method: "GET",

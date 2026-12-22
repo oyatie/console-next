@@ -52,13 +52,16 @@ test("roster: first run, counts that add up, 3-year retention, a void in setup a
   await a.getByRole("complementary").getByRole("button", { name: "직원 상세 닫기" }).click();
   await expect(a.getByRole("complementary")).toHaveCount(0);
 
-  // E9 for someone who has left, in setup: CRUD's 등록 취소 sheet (the ⋯ menu opens it) follows the server's end-options —
-  // a setup delete asks nothing about the worker register, even for an exited person inside the 명부 period (the refusal
-  // of a used record after go-live is crud-people.spec's).
+  // Even within the retention period, setup records the original register's custody automatically.
+  // The sheet must follow the server's end options for this exited person.
   await a.getByRole("rowheader", { name: "최도현" }).click();
+  const options = a.waitForResponse((r) => r.request().method() === "GET" && new URL(r.url()).pathname.endsWith("/end-options"));
   await a.getByRole("complementary").getByRole("link", { name: "등록 취소", exact: true }).click();
-  await expect(sheet(a)).toBeVisible();
-  await expect(sheet(a).getByRole("checkbox", { name: "원본 근로자 명부를 따로 보관하고 있습니다" })).toHaveCount(0);
+  const response = await options;
+  expect(response.status()).toBe(200);
+  expect(await response.json()).toMatchObject({ cancel_route: "DELETE", register_confirmation_required: false });
+  await expect(sheet(a).getByRole("button", { name: "직원 등록 1명 삭제", exact: true })).toBeEnabled();
+  await expect(sheet(a).getByRole("checkbox")).toHaveCount(0);
   await a.keyboard.press("Escape");
 
   // E9-void in setup: a pre-hire registered by mistake goes in ≤ 6 clicks (spec §5) through CRUD's sheet (the setup delete),
@@ -72,6 +75,7 @@ test("roster: first run, counts that add up, 3-year retention, a void in setup a
   await expect(commit).toBeVisible();
   // A setup delete asks no reason: the server records its own.
   await expect(voiding.getByRole("radiogroup", { name: /취소하는 이유/ })).toHaveCount(0);
+  await expect(voiding.getByRole("checkbox")).toHaveCount(0);
   await expectAccessible(a, "E9 void sheet");
   await c.click(commit);
   await expect(voiding).toBeHidden();

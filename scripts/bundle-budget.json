@@ -50,6 +50,7 @@
       "src/features/attendance/ui/import-console-view.tsx",
       "src/features/attendance/ui/issues-console-sheets.tsx",
       "src/features/attendance/ui/leave-console-view.tsx",
+      "src/features/attendance/ui/overtime-decision-sheet.tsx",
       "src/features/attendance/ui/punch-import-sheet.tsx",
       "src/features/attendance/ui/substitutions-sheet.tsx",
       "src/features/entity/ui/entity-record.tsx",

@@ -103,11 +103,17 @@ test("roster facts import onto the record and edit in setup without a reason", {
   await main.getByRole("button", { name: t("uiRecord.markOf", { field: qualifications, mark: t("uiRecord.edit") }), exact: true }).click();
   const input = main.getByRole("textbox", { name: qualifications, exact: true });
   await input.fill("Forklift operator, Welder, Electrician");
-  const saved = admin.waitForResponse((r) => r.request().method() === "PATCH" && new URL(r.url()).pathname === `/api/v1/employees/${id}`);
+  // Intercept the write unchanged so Chromium includes its body in the request event.
+  const path = `/api/v1/employees/${id}`;
+  await admin.route(path, (route) => route.continue(), { times: 1 });
+  const saved = admin.waitForResponse((r) => r.request().method() === "PATCH" && new URL(r.url()).pathname === path);
   await input.press("Enter");
   const response = await saved;
   expect(response.status(), await response.text()).toBe(200);
-  expect(JSON.parse(response.request().postData() ?? "{}").reason_code).toBeUndefined();
+  // The user enters no reason. The quick editor records its fixed ledger code.
+  const correction = response.request().postDataJSON();
+  expect(correction).toMatchObject({ reason_code: "QUICK_EDIT" });
+  expect(correction.note).toBeUndefined();
   await expect(main.getByText("Forklift operator, Welder, Electrician", { exact: true })).toBeVisible();
   const after = await call<{ qualifications: string[] }>(`/api/v1/employees/${id}/personal-facts`, {}, "get");
   expect(after.qualifications).toEqual(["Forklift operator", "Welder", "Electrician"]);

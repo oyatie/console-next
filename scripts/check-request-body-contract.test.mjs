@@ -26,8 +26,8 @@ const fixtureRoots = [];
 // and source-derived re-export/Option resolution. Any route, body, or accepted enum value change fails
 // until this snapshot is deliberately re-derived.
 const LIVE_CENSUS = Object.freeze({
-  population: 522,
-  resolved: 285,
+  population: 524,
+  resolved: 287,
   skipped: 237,
   enumCandidates: 131,
   enumResolved: 116,
@@ -2462,6 +2462,10 @@ describe("live request body census", () => {
     assert.equal(report.enumResolved, LIVE_CENSUS.enumResolved);
     assert.equal(report.enumSkipped, LIVE_CENSUS.enumSkipped);
     assert.equal(report.resolvedBody.length, LIVE_CENSUS.resolved);
+    for (const suffix of ["", "/approve"]) {
+      const path = "POST /api/platform/orgs/{id}/clock-recovery/{rid}" + suffix;
+      assert.ok(report.resolvedBody.some(({ operation }) => operation === path), path);
+    }
     assert.equal(report.resolvedEnum.length, LIVE_CENSUS.enumResolved);
     assert.equal(report.enumResolved + report.enumSkipped, report.enumCandidates);
     for (const operation of ["POST /api/v1/tenant/platform-requests", "POST /api/platform/requests"]) {

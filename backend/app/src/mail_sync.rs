@@ -308,7 +308,11 @@ async fn sync_one_account(
         let release_store = store.clone();
         // Owned values satisfy the SyncService bounds directly; the cipher is
         // shared via the Arc blanket `CredentialCipher` impl.
-        let service = SyncService::new(store, AsyncImapClient::new(), attachments, cipher);
+        let service = SyncService::new(store, AsyncImapClient::new(), attachments, cipher)
+            .with_skip_observer(|reason| {
+                metrics::counter!("console_mail_sync_skipped_total", "reason" => reason)
+                    .increment(1);
+            });
         // BOUND the pass below the claim lease: a hung/slow sync is aborted before
         // another worker could reclaim the account at lease expiry (overlapping
         // sync). On timeout the pass's own lifecycle stamp never ran, so release
@@ -342,6 +346,9 @@ async fn sync_one_account(
                 folders = outcome.folders_synced,
                 upserted = outcome.messages_upserted,
                 duplicates = outcome.messages_skipped_duplicate,
+                oversized = outcome.messages_oversized,
+                malformed = outcome.messages_malformed,
+                vanished = outcome.messages_vanished,
                 "mail sync pass complete"
             );
         }

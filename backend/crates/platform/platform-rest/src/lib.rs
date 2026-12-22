@@ -14,6 +14,7 @@
 //! shows in both the platform and the tenant's audit trail).
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+mod clock_recovery;
 mod company_domain;
 mod dto;
 mod error;
@@ -76,6 +77,7 @@ use step_up::{PlatformStepUpAssertion, require_platform_passkey, require_platfor
 use tenant_delete::delete_org;
 
 pub use routes::{
+    PLATFORM_CLOCK_RECOVERY_APPROVE_PATH, PLATFORM_CLOCK_RECOVERY_PATH,
     PLATFORM_COMPANY_DOMAIN_PATH, PLATFORM_GROUP_ACCOUNT_ROLE_PATH_TEMPLATE,
     PLATFORM_GROUP_ACCOUNTS_PATH_TEMPLATE, PLATFORM_GROUP_INVITATION_PATH_TEMPLATE,
     PLATFORM_GROUP_INVITATIONS_PATH_TEMPLATE, PLATFORM_GROUP_ORG_PATH_TEMPLATE,
@@ -198,6 +200,7 @@ pub fn router(state: PlatformRestState) -> Router {
         verifier.clone(),
         pool.clone(),
     );
+    let router = clock_recovery::routes(router);
     let router = operators::routes(tenant_erase::routes(support::routes(
         cases::operator_routes(router),
     )))
