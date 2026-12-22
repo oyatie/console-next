@@ -6,6 +6,7 @@ import { get } from "../../../lib/query";
 import { Button } from "../../../ui/button/button";
 import { NO_SELECTION, selectionCount, type Selection } from "../../../ui/long-table/selection";
 import { CommandError } from "../../../lib/react/command-error";
+import { LocalRefusal } from "../../../lib/refusal";
 import { useNavigate } from "@tanstack/react-router";
 import { bulkSelection } from "./use-bulk-selection";
 import { chunk } from "../../../lib/chunk-guard";
@@ -60,13 +61,14 @@ export function RosterBulk({ sel, rows, total, query, onClear, setup = false }: 
     ...get("/api/v1/employees", { params: { query: { ...query, limit: 1, with_roster_stamp: true } } }),
     enabled: false, retry: false, gcTime: 0,
   });
-  const [changed, setChanged] = useState(false);
+  const [changed, setChanged] = useState<LocalRefusal | null>(null);
   const intent = useRef(0);
   const filters = JSON.stringify(selectionQuery(query));
   useLayoutEffect(() => {
-    // Also invalidate when a pending read outlives the selection that requested it.
+    // Also invalidate when a pending read outlives the selection that requested it. A total that moves meanwhile is
+    // the stamp read's to report: the count it answers no longer matches the one pressed.
     return () => { intent.current += 1; };
-  }, [sel, filters, total]);
+  }, [sel, filters]);
   const matching = useMatching(query, total, resolving && sel.kind === "all", opened);
   const excluded = sel.kind === "all" ? sel.excluded : null;
   const fresh = freshMatching(matching);
@@ -84,7 +86,7 @@ export function RosterBulk({ sel, rows, total, query, onClear, setup = false }: 
   const openDialog = async (act: Act = "/people/bulk") => {
     if (act === "cancel" || act === "exit") {
       if (preview.isFetching) return;
-      setChanged(false);
+      setChanged(null);
       if (sel.kind === "ids") return setJob({ act, count, people: { employee_ids: [...sel.ids] } });
       // Freeze the stamp with the dialog. A later live refresh must never change the pending command.
       const pending = ++intent.current;
@@ -92,7 +94,7 @@ export function RosterBulk({ sel, rows, total, query, onClear, setup = false }: 
       if (intent.current !== pending) return;
       if (!result.isSuccess || result.isPlaceholderData) return;
       const stamp = result.data.roster_stamp;
-      if (!stamp || result.data.total !== count + sel.excluded.size) return setChanged(true);
+      if (!stamp || result.data.total !== count + sel.excluded.size) return setChanged(new LocalRefusal(t("common.failed.code.bulk_selection_changed")));
       const selection = { query: selectionQuery(query), exclude_employee_ids: [...sel.excluded],
         expected_count: count, expected_roster_stamp: stamp };
       return setJob({ act, count, people: { selection } });
@@ -130,9 +132,8 @@ export function RosterBulk({ sel, rows, total, query, onClear, setup = false }: 
             move everything after them. */}
         {resolving && mode === "/people/bulk" && !matching.isError ? t("roster.bulk.resolving") : t("people.bulk.open", { count })}
       </Button>
-      {preview.isFetching && <span role="status">{t("roster.bulk.resolving")}</span>}
       {preview.isError && <CommandError error={preview.error} />}
-      {changed && <span role="alert">{t("common.failed.code.bulk_selection_changed")}</span>}
+      <CommandError error={changed} />
       {resolving && matching.isError && <CommandError error={matching.error} />}
       {job?.act === "exit" && <Suspense fallback={null}><BulkExitSheet count={job.count} people={job.people} onClose={() => setJob(null)} onStarted={started} /></Suspense>}
       {job?.act === "cancel" && <Suspense fallback={null}><BulkCancelSheet count={job.count} body={job.people} onClose={() => setJob(null)} onStarted={started} /></Suspense>}

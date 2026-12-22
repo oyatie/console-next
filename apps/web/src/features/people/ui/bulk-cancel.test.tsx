@@ -10,8 +10,10 @@ import { CANCEL_JOBS, jobsQuery, jobText, refusedPages } from "../../../referenc
 import { cancelRefusalText } from "../api/bulk-cancel";
 import { allMatchingEmployees, freshMatching } from "../api/matching";
 import { BulkJobStrip } from "../../../reference/bulk-job/ui/bulk-job-strip";
+import { queryPath } from "../../../lib/query";
 import { RosterBulk } from "./roster-bulk";
 
+const jobsRead = (options: object) => String(queryPath(options as Parameters<typeof queryPath>[0])).includes("/bulk-jobs");
 // SSR has no mount cycle. Exercise both the pre-mount cache and a completed server read.
 const jobRead = vi.hoisted(() => ({ completed: true, placeholder: false, denied: false, refusals: true }));
 vi.mock("@tanstack/react-query", async (original) => {
@@ -20,13 +22,13 @@ vi.mock("@tanstack/react-query", async (original) => {
     ...actual,
     useQuery: (options: Parameters<typeof actual.useQuery>[0]) => {
       const result = actual.useQuery(options);
-      if (!String(options.queryKey[0]).includes("/bulk-jobs")) return result;
+      if (!jobsRead(options)) return result;
       return { ...result, isFetchedAfterMount: jobRead.completed, isPlaceholderData: jobRead.placeholder,
         isSuccess: result.isSuccess && !jobRead.denied, isFetching: !jobRead.completed };
     },
     useInfiniteQuery: (options: Parameters<typeof actual.useInfiniteQuery>[0]) => {
       const result = actual.useInfiniteQuery(options);
-      if (!String(options.queryKey[0]).includes("/bulk-jobs")) return result;
+      if (!jobsRead(options)) return result;
       return { ...result, isFetchedAfterMount: jobRead.refusals, isFetching: !jobRead.refusals };
     },
   };

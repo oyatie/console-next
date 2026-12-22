@@ -6,6 +6,7 @@ import { fmtDate } from "@console/i18n/format";
 import { retirementDate } from "../../../lib/pure/employment";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
+import { LocalRefusal } from "../../../lib/refusal";
 import { todayKst } from "../../../lib/pure/today";
 import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
@@ -31,7 +32,8 @@ export function EntityExits({ entityId, count }: { entityId: string; count: numb
   // ends and then re-reads what the close shows; the line follows the job meanwhile.
   const [reviewed, setReviewed] = useState<string>();
   const stamp = q.data?.roster_stamp;
-  const remember = () => setReviewed((current) => current ?? stamp);
+  // The roster the first choice was made on; a choice made before the people read landed takes the roster it shows.
+  if (!reviewed && stamp && (date || reason)) setReviewed(stamp);
   const changed = !!people && (!stamp || people.length !== q.data?.total || (!!reviewed && stamp !== reviewed));
   const [seen, setSeen] = useState<BulkJob | null>(null);
   const run = useCommand({
@@ -62,26 +64,24 @@ export function EntityExits({ entityId, count }: { entityId: string; count: numb
   return (
     <section className={css.stack} aria-label={t("entityRecordClose.peopleFix")}>
       {(!job && !run.isPending) && <>
-      <DateField label={t("entityRecordClose.exits.lastDay")} required value={date} onChange={(value) => { remember(); setDate(value); }} today={todayKst()} />
+      <DateField label={t("entityRecordClose.exits.lastDay")} required value={date} onChange={setDate} today={todayKst()} />
       <ChoiceField
         label={t("entityRecordClose.exits.reason")}
         required
         options={[{ value: "CLOSURE", label: t("entityRecordClose.exits.closure") }, { value: "INSOLVENCY", label: t("entityRecordClose.exits.insolvency") }]}
         value={reason}
-        onChange={(value) => { remember(); setReason(value); }}
+        onChange={setReason}
       />
       </>}
       <CommandError error={q.error} />
-      {changed && !job && <span role="alert">{t("common.failed.code.bulk_selection_changed")}</span>}
+      <CommandError error={changed && !job ? new LocalRefusal(t("common.failed.code.bulk_selection_changed")) : null} />
       {/* A row keeps the canonical button its own width (company-14: the stack stretched it to a full-width bar). */}
       <div className="row">
         {(job ? incompleteJob(job) : changed) ? (
           <Button variant="secondary" onClick={startOver} disabled={run.isPending || q.isFetching}>{t("entityRecordClose.exits.restart")}</Button>
-        ) : resume ? (
-          <Button onClick={() => run.mutate(undefined)} disabled={run.isPending}>{t("entityRecordClose.exits.resume")}</Button>
-        ) : job ? null : ready ? (
-          <Button onClick={() => run.mutate(undefined)} disabled={run.isPending}>{label}</Button>
-        ) : (
+        ) : resume || (!job && ready) ? (
+          <Button onClick={() => run.mutate(undefined)} disabled={run.isPending}>{resume ? t("entityRecordClose.exits.resume") : label}</Button>
+        ) : job ? null : (
           <DisabledReason control={(p) => <Button {...p}>{label}</Button>} reason={t("entityRecordClose.exits.need")} />
         )}
       </div>
