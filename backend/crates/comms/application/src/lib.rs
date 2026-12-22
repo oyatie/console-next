@@ -1170,7 +1170,7 @@ mod imap;
 pub use imap::{
     FetchedAttachment, FetchedMessage, ImapClient, ImapFetch, ImapFolder, ImapSelect, ImapSession,
     ImapTransportConfig, MAX_INBOUND_ATTACHMENT_BYTES, MAX_INBOUND_MESSAGE_BYTES, SYNC_BATCH_LIMIT,
-    SYNC_FETCH_ITEMS,
+    SYNC_FETCH_ITEMS, SkippedMessage, SyncOutcome,
 };
 
 /// Object-storage port for inbound attachments. Mirrors the evidence
@@ -1292,18 +1292,6 @@ pub struct StoredAttachment {
     pub content_id: Option<String>,
     pub is_inline: bool,
     pub sort_order: i16,
-}
-
-/// The outcome of one account sync pass — a small, non-secret summary for logs
-/// and the worker's cadence accounting.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct SyncOutcome {
-    pub folders_synced: u32,
-    pub messages_upserted: u32,
-    pub messages_skipped_duplicate: u32,
-    pub messages_oversized: u32,
-    pub messages_malformed: u32,
-    pub messages_vanished: u32,
 }
 
 /// An account that is due for a sync pass, as the owner-conn enumeration reports
@@ -1475,7 +1463,7 @@ pub struct SyncService<R, I, A, C> {
     imap: I,
     attachments: std::sync::Arc<A>,
     cipher: C,
-    on_skip: fn(&'static str),
+    on_skip: fn(SkippedMessage),
 }
 
 impl<R, I, A, C> SyncService<R, I, A, C>
@@ -1496,7 +1484,7 @@ where
     }
 
     /// Report committed skips even if a later fetch or logout aborts the pass.
-    pub fn with_skip_observer(mut self, observe: fn(&'static str)) -> Self {
+    pub fn with_skip_observer(mut self, observe: fn(SkippedMessage)) -> Self {
         self.on_skip = observe;
         self
     }
@@ -1606,13 +1594,19 @@ where
                         continue;
                     }
                     ImapFetch::Oversized => ("oversized", &mut outcome.messages_oversized),
+                    ImapFetch::NoBody => ("no_body", &mut outcome.messages_no_body),
                     ImapFetch::Malformed => ("malformed", &mut outcome.messages_malformed),
                     ImapFetch::Vanished => ("vanished", &mut outcome.messages_vanished),
                 };
                 self.store
                     .advance_skipped_uid(account.org_id, cursor.folder_id, validity, uid)
                     .await?;
-                (self.on_skip)(reason);
+                (self.on_skip)(SkippedMessage {
+                    reason,
+                    account_id: account.id,
+                    folder_id: cursor.folder_id,
+                    uid,
+                });
                 *count += 1;
             }
         }
@@ -2151,6 +2145,7 @@ mod tests {
                         return Err(MailServiceError::Transport { code: "offline" });
                     }
                     Some(m) if m.subject == "too large" => ImapFetch::Oversized,
+                    Some(m) if m.subject == "no body" => ImapFetch::NoBody,
                     Some(m) if m.subject == "bad MIME" => ImapFetch::Malformed,
                     Some(m) => ImapFetch::Message(Box::new(m)),
                 })
@@ -2391,8 +2386,8 @@ mod tests {
         let service = |subject: &str| {
             let messages = vec![fetched(1, "too large"), fetched(2, subject)];
             SyncService::new(&store, FakeImap { messages }, NoopAttachments, FakeCipher)
-                .with_skip_observer(|reason| {
-                    assert_eq!(reason, "oversized");
+                .with_skip_observer(|skip| {
+                    assert_eq!(skip.reason, "oversized");
                     SKIPPED.fetch_add(1, Ordering::Relaxed);
                 })
         };
@@ -2409,6 +2404,35 @@ mod tests {
             .unwrap();
         assert_eq!(retry.messages_upserted, 1);
         assert_eq!(SKIPPED.load(Ordering::Relaxed), 1);
+    }
+
+    #[tokio::test]
+    async fn a_message_without_a_body_is_reported_by_its_ids() {
+        static SKIPPED: Mutex<Vec<SkippedMessage>> = Mutex::new(Vec::new());
+        let store = FakeStore::default();
+        let account = sample_stored();
+        let imap = FakeImap {
+            messages: vec![fetched(1, "no body"), fetched(2, "ok")],
+        };
+        let outcome = SyncService::new(&store, imap, NoopAttachments, FakeCipher)
+            .with_skip_observer(|skip| SKIPPED.lock().unwrap().push(skip))
+            .sync_account(&account, uuid::Uuid::new_v4())
+            .await
+            .unwrap();
+        assert_eq!(
+            (outcome.messages_no_body, outcome.messages_upserted),
+            (1, 1)
+        );
+        assert_eq!(outcome.messages_malformed, 0);
+        assert_eq!(
+            *SKIPPED.lock().unwrap(),
+            [SkippedMessage {
+                reason: "no_body",
+                account_id: account.id,
+                folder_id: uuid::Uuid::nil(),
+                uid: 1,
+            }]
+        );
     }
 
     #[tokio::test]
