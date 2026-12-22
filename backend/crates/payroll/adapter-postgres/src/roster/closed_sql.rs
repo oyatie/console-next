@@ -18,8 +18,9 @@ macro_rules! closed_attendance_ctes {
     ORDER BY sd.employee_id, sd.work_date, cs.taken_at DESC
 ), closed AS (
     -- A person's closed time, used only when current snapshots hold every day of the
-    -- attendance period within their employment: the coverage the close accepts. Partly
-    -- closed attendance leaves the line to its imported cells.
+    -- attendance period within their employment, which GREATEST and LEAST leave open where
+    -- the hire or exit date is NULL: the coverage the close accepts. Partly closed
+    -- attendance leaves the line to its imported cells.
     SELECT cd.employee_id,
            sum(plain + night)::bigint AS regular_minutes,
            sum(overtime + overtime_night)::bigint AS overtime_minutes,
@@ -35,10 +36,10 @@ macro_rules! closed_attendance_ctes {
     GROUP BY cd.employee_id, pr.period_start, pr.period_end, pr.variable_period_start,
              pr.variable_period_end, e.hire_on, e.exit_on
     HAVING count(*) FILTER (WHERE cd.work_date BETWEEN
-               GREATEST(COALESCE(pr.variable_period_start, pr.period_start), COALESCE(e.hire_on, pr.period_start))
-               AND LEAST(COALESCE(pr.variable_period_end, pr.period_end), COALESCE(e.exit_on, pr.period_end)))
-         >= LEAST(COALESCE(pr.variable_period_end, pr.period_end), COALESCE(e.exit_on, pr.period_end))
-          - GREATEST(COALESCE(pr.variable_period_start, pr.period_start), COALESCE(e.hire_on, pr.period_start)) + 1
+               GREATEST(COALESCE(pr.variable_period_start, pr.period_start), e.hire_on)
+               AND LEAST(COALESCE(pr.variable_period_end, pr.period_end), e.exit_on))
+         >= LEAST(COALESCE(pr.variable_period_end, pr.period_end), e.exit_on)
+          - GREATEST(COALESCE(pr.variable_period_start, pr.period_start), e.hire_on) + 1
 "#
     };
 }
@@ -138,8 +139,8 @@ pub(in crate::roster) const NO_ATTENDANCE_DAYS_SQL: &str = concat!(
      WHERE r.org_id = x.org_id AND r.id = x.run_id AND e.org_id = x.org_id AND e.id = x.employee_id \
        AND x.id IN (",
     stale_closed_lines!(),
-    ") AND GREATEST(COALESCE(r.variable_period_start, r.period_start), COALESCE(e.hire_on, r.period_start)) \
-         > LEAST(COALESCE(r.variable_period_end, r.period_end), COALESCE(e.exit_on, r.period_end))"
+    ") AND GREATEST(COALESCE(r.variable_period_start, r.period_start), e.hire_on) \
+         > LEAST(COALESCE(r.variable_period_end, r.period_end), e.exit_on)"
 );
 
 /// Rewrites the time of a run's stale closed-attendance lines from the current snapshots,

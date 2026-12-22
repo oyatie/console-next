@@ -12,6 +12,9 @@ use time::Date;
 use time::macros::date;
 use uuid::Uuid;
 
+#[path = "closed_attendance_open_dates.rs"]
+mod open_dates;
+
 struct Dropped {
     f: Fixture,
     kept: Uuid,

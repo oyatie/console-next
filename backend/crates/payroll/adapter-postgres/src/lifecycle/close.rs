@@ -32,8 +32,8 @@ const MISSING_ATTENDANCE_SQL: &str = "SELECT l.id \
                FROM unnest($7::uuid[], $8::date[]) AS p(employee_id, work_date) GROUP BY p.employee_id) pv \
       ON pv.employee_id = l.employee_id \
     WHERE EXISTS (SELECT 1 FROM generate_series( \
-            GREATEST(COALESCE(r.variable_period_start, r.period_start), COALESCE(e.hire_on, r.period_start - 366)), \
-            LEAST(COALESCE(r.variable_period_end, r.period_end), COALESCE(e.exit_on, r.period_end + 366)), \
+            GREATEST(COALESCE(r.variable_period_start, r.period_start), e.hire_on), \
+            LEAST(COALESCE(r.variable_period_end, r.period_end), e.exit_on), \
             interval '1 day') d \
           WHERE NOT (d::date = ANY(COALESCE(pv.dates, '{}'::date[]))) \
             AND NOT EXISTS (SELECT 1 FROM attendance_close_snapshot_days sd \
