@@ -584,18 +584,17 @@ async fn send(
     token: &str,
     body: Option<Value>,
 ) -> (StatusCode, Value) {
-    let request = Request::builder()
+    let mut request = Request::builder()
         .method(method)
         .uri(uri)
         .header(header::AUTHORIZATION, format!("Bearer {token}"));
     // As the web client does: only a request with a body names its type.
-    let request = match body {
-        Some(body) => request
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::from(serde_json::to_vec(&body).unwrap())),
-        None => request.body(Body::empty()),
+    if body.is_some() {
+        request = request.header(header::CONTENT_TYPE, "application/json");
     }
-    .unwrap();
+    let request = request
+        .body(body.map_or_else(Body::empty, |v| Body::from(v.to_string())))
+        .unwrap();
     let response = app(pool.clone(), &keys.public_pem)
         .oneshot(request)
         .await
