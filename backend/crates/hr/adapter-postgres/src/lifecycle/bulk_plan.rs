@@ -141,6 +141,16 @@ pub(super) fn bulk_input(body: BulkEmployeeLifecycleEventRequest) -> Result<Bulk
     })
 }
 
+/// A personnel order's selection as the caller's roster showed it, bound to the stamp they confirmed.
+pub(super) async fn resolve_confirmed(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    selection: &BulkSelection,
+    principal: &console_platform_authz::Principal,
+) -> Result<Vec<Uuid>, HrError> {
+    let reach = HrReach::from(&principal.branch_scope);
+    resolve_selection_in(tx, selection, reach, Some(principal)).await
+}
+
 /// Resolves and locks (id order, deadlock-free against a concurrent batch)
 /// every employee and validates each one; a client refusal is the
 /// employee's, a server fault the request's.
@@ -156,11 +166,7 @@ pub(super) async fn plan_bulk(
     let mut batch = input.transition.clone();
     setup_note(tx, org_uuid, &mut batch).await?;
     let employee_ids = match &input.selection {
-        // As the roster showed the caller, bound to its stamp.
-        Some(selection) => {
-            let reach = HrReach::from(&principal.branch_scope);
-            resolve_selection_in(tx, selection, reach, Some(principal)).await?
-        }
+        Some(selection) => resolve_confirmed(tx, selection, principal).await?,
         None if !input.lines.is_empty() => {
             input.lines.iter().map(|line| line.employee_id).collect()
         }

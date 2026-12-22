@@ -8,11 +8,10 @@ use serde_json::Value;
 use sqlx::Row;
 
 use super::{BulkLifecycleJob, JOB_COLUMNS, job_from_row, progress_audit};
-use crate::authz::HrReach;
 use crate::idempotency::idempotency_key_reused;
-use crate::lifecycle::bulk_selection::resolve_selection_in;
+use crate::lifecycle::bulk_plan::{bulk_input, resolve_confirmed};
 use crate::lifecycle::requests::BulkEmployeeLifecycleEventRequest;
-use crate::lifecycle::{action_refusals, bulk_plan::bulk_input, normalize::setup_note};
+use crate::lifecycle::{action_refusals, normalize::setup_note};
 use crate::{HrError, HrService};
 
 impl HrService {
@@ -52,8 +51,7 @@ impl HrService {
                     // A selection that no longer matches what the caller confirmed is refused here, so the
                     // refusal rolls the new job back instead of leaving a job that can only fail.
                     if let Some(selection) = &input.selection {
-                        let reach = HrReach::from(&principal.branch_scope);
-                        resolve_selection_in(tx, selection, reach, Some(&principal)).await?;
+                        resolve_confirmed(tx, selection, &principal).await?;
                     }
                     let job = job_from_row(&row)?;
                     let audit = progress_audit(org, actor, &job)?;
