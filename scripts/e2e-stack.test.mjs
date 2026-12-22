@@ -319,7 +319,8 @@ test("Home CI runs the served scale probe with the selected release artifact", (
 
 test("WebKit PR coverage shares Home without adding a job or extending its timeout", () => {
   const { jobs } = yaml.load(readFileSync(path.join(root, ".github/workflows/ci.yml"), "utf8"));
-  assert.equal(Object.keys(jobs).length, 16);
+  const webkitJobs = Object.keys(jobs).filter(id => /webkit/i.test(id) || /webkit/i.test(JSON.stringify(jobs[id])));
+  assert.deepEqual(webkitJobs, ["home"]);
   const home = jobs.home;
   assert.equal(home["timeout-minutes"], 45);
   assert.match(home.if, /github.event_name != 'push'/);
