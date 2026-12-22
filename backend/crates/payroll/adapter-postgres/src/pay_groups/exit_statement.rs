@@ -178,13 +178,10 @@ pub async fn submit_in_tx(
     sqlx::query("INSERT INTO payroll_line_calculations(org_id,run_id,line_id,version,gross_won,deductions,total_deductions_won,net_won,tax_table_version) VALUES ($1,$2,$3,1,$4,$5,$6,$7,$8)")
         .bind(org.as_uuid()).bind(id).bind(line).bind(remaining).bind(deductions).bind(statement.deductions_won)
         .bind(statement.net_won).bind(&statement.statutory_ref).execute(tx.as_mut()).await?;
-    // A record of the salary account on file when the settlement was verified; it confirms none.
-    sqlx::query("INSERT INTO payroll_exit_payment_statements(org_id,case_id,component,run_id,statement_evidence_id,destination_evidence_id,package_digest,statement,verified_by,account_recorded_at,account_last4)
-        SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,b.recorded_at,b.account_last4
-          FROM (SELECT 1) one LEFT JOIN employee_bank_accounts b ON b.org_id=$1 AND b.employee_id=$10")
+    sqlx::query("INSERT INTO payroll_exit_payment_statements(org_id,case_id,component,run_id,statement_evidence_id,destination_evidence_id,package_digest,statement,verified_by)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)")
         .bind(org.as_uuid()).bind(subject.case).bind(statement.kind.as_str()).bind(id).bind(statement.statement_evidence_id)
-        .bind(statement.destination_evidence_id).bind(subject.package_digest).bind(data).bind(actor.as_uuid())
-        .bind(subject.employee).execute(tx.as_mut()).await?;
+        .bind(statement.destination_evidence_id).bind(subject.package_digest).bind(data).bind(actor.as_uuid()).execute(tx.as_mut()).await?;
     crate::approval_steps::seed_steps_for_exit_run_in_tx(
         tx,
         *org.as_uuid(),
