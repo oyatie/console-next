@@ -29,6 +29,8 @@ export const koNotificationCenter = {
   "notificationCenter.everything": "모든 알림",
   "notificationCenter.object": "{kind} · {id}",
   "notificationCenter.template.payroll.bank_account.changed_in_open_run.v1": "지급 전인 급여 정산에 포함된 직원의 급여 계좌가 변경되었습니다. 이체 파일을 내려받기 전에 계좌를 확인하십시오.",
+  "notificationCenter.template.employee.bank_account.reported.v1": "직원이 본인이 하지 않은 급여 계좌 변경을 알렸습니다. 계좌를 다시 입력하거나 직원이 확인할 때까지 그 계좌로 급여를 지급하지 않습니다.",
+  "notificationCenter.template.payroll.bank_account.reported_in_open_run.v1": "지급 전인 급여 정산에 포함된 직원이 본인이 하지 않은 급여 계좌 변경을 알렸습니다. 계좌를 다시 입력하거나 직원이 확인할 때까지 이체 파일에서 제외됩니다.",
   "notificationCenter.template.employee.bank_account.changed_by_hr.v1": "인사 담당자가 급여 계좌를 변경했습니다. 예상하지 못한 변경이면 내 정보에서 알리거나 정정하십시오.",
   "notificationCenter.template.employee.bank_account.changed_by_self.v1": "본인 계정에서 급여 계좌가 변경되었습니다. 본인이 한 변경이 아니면 내 정보에서 알리십시오.",
   "notificationCenter.bellLabel": "알림",

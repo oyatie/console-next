@@ -17,29 +17,10 @@ use console_hr_adapter_postgres::rrn::reveal_binding;
 use console_kernel_core::{BranchScope, UserId};
 use console_platform_authz::{Principal, Role};
 use console_platform_test_support::soft_passkey::passkey_service;
-use entered::{entered, keyring, vault};
+use entered::{employee_user, entered, keyring, vault};
 use harness::Harness;
 use serde_json::json;
 use sqlx::PgPool;
-
-/// The employee's own account, linked to the employee record.
-// rls-arming: ok owner links the employee's account before requests use console_rt.
-async fn employee_user(h: &Harness, employee: uuid::Uuid) -> UserId {
-    let user = console_platform_test_support::seed_active_user(
-        &h.pool,
-        *h.org.as_uuid(),
-        "MEMBER",
-        "Kim Synthetic",
-    )
-    .await;
-    sqlx::query("UPDATE users SET employee_id = $2 WHERE id = $1")
-        .bind(user.as_uuid())
-        .bind(employee)
-        .execute(&h.pool)
-        .await
-        .unwrap();
-    user
-}
 
 async fn notices(h: &Harness, user: UserId, body: &str) -> i64 {
     sqlx::query_scalar(

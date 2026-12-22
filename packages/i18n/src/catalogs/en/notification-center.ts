@@ -29,6 +29,8 @@ export const enNotificationCenter = {
   "notificationCenter.everything": "All notifications",
   "notificationCenter.object": "{kind} · {id}",
   "notificationCenter.template.payroll.bank_account.changed_in_open_run.v1": "A salary account changed for someone on a payroll run that is not paid yet. Check the account before downloading the bank file.",
+  "notificationCenter.template.employee.bank_account.reported.v1": "An employee reported a salary account change they did not make. No pay goes to that account until it is entered again or the employee confirms it.",
+  "notificationCenter.template.payroll.bank_account.reported_in_open_run.v1": "Someone on a payroll run that is not paid yet reported a salary account change they did not make. The bank file leaves them out until the account is entered again or they confirm it.",
   "notificationCenter.template.employee.bank_account.changed_by_hr.v1": "HR changed your salary bank account. If you did not expect this, report the change or correct it on your account page.",
   "notificationCenter.template.employee.bank_account.changed_by_self.v1": "Your salary bank account was changed from your own account. If this was not you, report it on your account page.",
   "notificationCenter.bellLabel": "Notifications",

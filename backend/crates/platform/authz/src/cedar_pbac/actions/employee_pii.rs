@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! SEC-01: separate reveal and record acts, using facts computed in the use-case transaction.
 //! A salary bank account is held under the Bank grant, not the directory one: its reveal needs
-//! that grant at the person's place.
+//! Bank export, the grant the transfer file needs, at the person's place.
 use super::{ActionBundle, Fact};
 use std::sync::OnceLock;
 

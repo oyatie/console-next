@@ -12364,7 +12364,7 @@ paths:
       tags: [employees]
       operationId: getEmployeeBankAccount
       summary: An employee's salary bank account, masked
-      description: 'The bank and the last four digits, with who recorded it and whether the employee confirmed it. Needs the Bank view grant at the person''s place; a person outside it and no such person are refused alike (403 out_of_scope). Each read leaves an access record. The full number opens only through POST /api/v1/employees/{id}/reveal with field BANK_ACCOUNT.'
+      description: 'The bank and the last four digits, with who recorded it and whether the employee confirmed it. Needs the Bank view grant at the person''s place; a person outside it and no such person are refused alike (403 out_of_scope). Each read leaves an access record. The full number opens only through POST /api/v1/employees/{id}/reveal with field BANK_ACCOUNT, for a holder of the Bank export grant at the person''s place.'
       security:
         - bearerAuth: []
       parameters:
@@ -51553,7 +51553,7 @@ components:
         field:
           type: string
           enum: [RRN, BIRTH_DATE, ADDRESS, PHONE, PERSONAL_EMAIL, BANK_ACCOUNT]
-          description: BANK_ACCOUNT needs the Bank view grant at the person's place instead of directory manage.
+          description: BANK_ACCOUNT needs the Bank export grant at the person's place instead of directory manage.
         reason_code:
           type: string
           description: A reason from rrn_reveal.

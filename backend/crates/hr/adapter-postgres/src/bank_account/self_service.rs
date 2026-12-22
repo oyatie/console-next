@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! The employee's own salary account in their profile: what HR entered, shown masked. The employee
 //! confirms it as it stands, corrects it (which seals the new number and confirms it at once), or
-//! reports a change they did not make, which takes the confirmation back so payroll holds the pay
-//! where confirmation is required. Each is a write: a fresh passkey, the hourly caps, an access
-//! record, and a notice to every account of the employee.
+//! reports a change they did not make, which no transfer file pays until the account is entered
+//! again or the employee confirms it. Each is a write: a fresh passkey, the hourly caps and an
+//! access record. A correction tells the employee's accounts and the people paying their open
+//! runs; a report tells the Bank edit holders over them and the approvers of their open runs.
 use console_kernel_core::{AuditEvent, KernelError};
 use console_platform_auth::{MobilePasskeyStepUpEnvelope, PasskeyService};
 use console_platform_authz::Principal;
@@ -187,6 +188,7 @@ pub(crate) async fn apply(
             .bind(employee)
             .execute(tx.as_mut())
             .await?;
+            super::payroll_notice::notify_report(tx, &writer).await?;
             "self_report"
         }
         Act::Replace(input) => {

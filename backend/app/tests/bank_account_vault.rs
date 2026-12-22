@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-//! The sealed salary account opens for a Bank view holder only through the governed reveal with
+//! The sealed salary account opens for a Bank export holder only through the governed reveal with
 //! a bound passkey, whose access record names the field and never the number; every write needs a
-//! passkey and is capped per hour for the writer and for the person; and a key rotation re-seals it
-//! in place under the active key without changing what it opens to.
+//! passkey and is capped per hour for the writer and for the person, and two first entries for one
+//! person do not both land; and a key rotation re-seals it in place under the active key without
+//! changing what it opens to.
 #[path = "support/bank_entered.rs"]
 mod entered;
 #[path = "../../crates/payroll/rest/tests/support/toggled_harness.rs"]
@@ -253,24 +254,134 @@ async fn account_writes_are_capped_per_writer_and_per_person(pool: PgPool) {
     );
 }
 
+/// A writer's hour is their own: one who filled it across five people is refused a sixth, while
+/// another writer still enters that person's account.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_bank_view_holder_opens_the_number_with_a_bound_passkey_and_the_record_names_only_the_field(
+async fn a_writer_is_capped_across_people(pool: PgPool) {
+    let h = Harness::new(pool, "bank-rate-writer").await;
+    let (hr, hr_user, _) = entered(&h, vault(keyring("k1", &[("k1", 0x51)]))).await;
+    // rls-arming: ok owner lowers the tenant's hourly cap before requests use console_rt.
+    sqlx::query(
+        "INSERT INTO tenant_setting_overrides (org_id, key, value, effective_from, set_by, reason_code, direction, onboarding_exempt) \
+         VALUES ($1, 'privacy.reveal_rate_per_hour', to_jsonb(5), now(), $2, 'policy_update', 'tighten', true)",
+    )
+    .bind(h.org.as_uuid())
+    .bind(hr_user.as_uuid())
+    .execute(&h.pool)
+    .await
+    .unwrap();
+    let other = h.user("bank-hr-2").await;
+    pay_view::grant_bank_levels(&h.pool, h.org, other, &["view", "edit"]).await;
+    let mut keys = step_up::Keys::new();
+    let passkeys = passkey_service();
+    let mut people = Vec::new();
+    for _ in 0..5 {
+        people.push(h.run_with_line("APPROVED", hr_user).await.1);
+    }
+    let mut first_entry = async |writer: UserId, employee: uuid::Uuid| {
+        let proof = keys.write(&h.pool, h.org, writer, employee).await;
+        hr.record_bank_account(
+            principal(h.org, writer),
+            employee,
+            input(proof, json!(null)),
+            Some(&passkeys),
+        )
+        .await
+    };
+    // The entry `entered` made, and four more, fill the writer's hour of five.
+    for &employee in &people[..4] {
+        first_entry(hr_user, employee).await.unwrap();
+    }
+    let refused = first_entry(hr_user, people[4]).await.unwrap_err();
+    assert_eq!(
+        (refused.status.as_u16(), refused.code),
+        (429, "bank_account_rate_limited")
+    );
+    first_entry(other, people[4]).await.unwrap();
+}
+
+/// Two writers' first entries for one person at once: the second waits for the first and is
+/// refused as stale, rather than replacing an account its writer never saw.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn two_first_entries_for_one_person_do_not_both_land(pool: PgPool) {
+    let h = Harness::new(pool, "bank-first-race").await;
+    let (hr, hr_user, entered_for) = entered(&h, vault(keyring("k1", &[("k1", 0x51)]))).await;
+    let (_, employee) = h.run_with_line("APPROVED", hr_user).await;
+    // The second writer is another person: one writer's own requests already run in turn.
+    let second_writer = h.user("bank-hr-2").await;
+    pay_view::grant_bank_levels(&h.pool, h.org, second_writer, &["view", "edit"]).await;
+    // rls-arming: ok owner makes the first entry as HR's does: the person's row, then the account.
+    let mut first = h.pool.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM employees WHERE id = $1 FOR UPDATE")
+        .bind(employee)
+        .execute(&mut *first)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO employee_bank_accounts \
+         SELECT (jsonb_populate_record(NULL::employee_bank_accounts, \
+                   to_jsonb(b) || jsonb_build_object('employee_id', $2::uuid))).* \
+           FROM employee_bank_accounts b WHERE b.employee_id = $1",
+    )
+    .bind(entered_for)
+    .bind(employee)
+    .execute(&mut *first)
+    .await
+    .unwrap();
+    let proof = step_up::Keys::new()
+        .write(&h.pool, h.org, second_writer, employee)
+        .await;
+    let second = tokio::spawn(async move {
+        hr.record_bank_account(
+            principal(h.org, second_writer),
+            employee,
+            input(proof, json!(null)),
+            Some(&passkey_service()),
+        )
+        .await
+    });
+    let mut waited = false;
+    for _ in 0..100 {
+        // rls-arming: ok owner watches the server's activity.
+        let waiting: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM pg_stat_activity \
+              WHERE datname = current_database() AND wait_event_type = 'Lock'",
+        )
+        .fetch_one(&h.pool)
+        .await
+        .unwrap();
+        if waiting > 0 {
+            waited = true;
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    first.commit().await.unwrap();
+    assert!(waited, "the second entry waits for the first");
+    let refused = second.await.unwrap().unwrap_err();
+    assert_eq!(
+        (refused.status.as_u16(), refused.code),
+        (409, "bank_account_changed")
+    );
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_bank_export_holder_opens_the_number_with_a_bound_passkey_and_the_record_names_only_the_field(
     pool: PgPool,
 ) {
     let h = Harness::new(pool, "bank-reveal").await;
     let vault = vault(keyring("k1", &[("k1", 0x51)]));
     let (hr, hr_user, employee) = entered(&h, vault.clone()).await;
     let passkeys = passkey_service();
-    let binding = reveal_binding(
-        employee,
-        RevealField::BankAccount.as_str(),
-        "IDENTITY_VERIFICATION",
-    );
-    let proof = step_up::Keys::new()
-        .assert(&h.pool, h.org, hr_user, binding)
-        .await;
-    let revealed = hr
-        .reveal_field(
+    let mut keys = step_up::Keys::new();
+    let mut reveal = async || {
+        let binding = reveal_binding(
+            employee,
+            RevealField::BankAccount.as_str(),
+            "IDENTITY_VERIFICATION",
+        );
+        let proof = keys.assert(&h.pool, h.org, hr_user, binding).await;
+        hr.reveal_field(
             principal(h.org, hr_user),
             employee,
             FieldRevealRequest {
@@ -283,7 +394,12 @@ async fn a_bank_view_holder_opens_the_number_with_a_bound_passkey_and_the_record
             Some(&passkeys),
         )
         .await
-        .unwrap();
+    };
+    // Viewing and entering the account is not taking its number away: that is what the file needs.
+    let refused = reveal().await.unwrap_err();
+    assert_eq!(refused.status.as_u16(), 403, "{refused:?}");
+    pay_view::grant_bank_levels(&h.pool, h.org, hr_user, &["export"]).await;
+    let revealed = reveal().await.unwrap();
     assert_eq!(revealed.value, json!("110123456789"));
     let record: serde_json::Value = sqlx::query_scalar(
         "SELECT after_snap FROM audit_events WHERE org_id = $1 AND action = 'employee.field_reveal'",

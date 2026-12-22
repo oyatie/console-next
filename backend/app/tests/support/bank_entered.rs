@@ -90,3 +90,22 @@ pub async fn seen(h: &Harness, employee: uuid::Uuid) -> serde_json::Value {
             .unwrap()
     }))
 }
+
+/// The employee's own account, linked to the employee record.
+// rls-arming: ok owner links the employee's account before requests use console_rt.
+pub async fn employee_user(h: &Harness, employee: uuid::Uuid) -> UserId {
+    let user = console_platform_test_support::seed_active_user(
+        &h.pool,
+        *h.org.as_uuid(),
+        "MEMBER",
+        "Kim Synthetic",
+    )
+    .await;
+    sqlx::query("UPDATE users SET employee_id = $2 WHERE id = $1")
+        .bind(user.as_uuid())
+        .bind(employee)
+        .execute(&h.pool)
+        .await
+        .unwrap();
+    user
+}
