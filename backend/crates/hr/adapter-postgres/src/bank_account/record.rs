@@ -2,9 +2,6 @@
 //! HR enters or replaces an employee's salary account: the Bank edit grant at the person's place,
 //! the number sealed before it reaches the database, the write, its access record and the notice
 //! to the employee in one transaction.
-use std::sync::Arc;
-
-use console_hr_domain::import::rrn_value::RrnVault;
 use console_hr_domain::personal::bank_account::SealedAccount;
 use console_platform_auth::PasskeyService;
 use console_platform_authz::{Principal, access::Level};
@@ -15,6 +12,7 @@ use uuid::Uuid;
 use super::guard::guard_write;
 use super::second;
 use super::store::{self, Writer};
+use super::transfer::TenantVault;
 use super::{
     BankAccountInput, BankAccountStatus, CheckedAccount, bank_level_at, out_of_scope, unavailable,
 };
@@ -22,19 +20,13 @@ use crate::directory::access_log::{DirectoryAccess, access_event, actor_employee
 use crate::{HrError, HrService};
 
 /// Seal `account` for `employee` with the tenant's keys.
-pub(super) async fn seal(
-    vault: Option<&Arc<dyn RrnVault>>,
+pub(super) fn seal(
+    vault: Option<&TenantVault>,
     org: Uuid,
     employee: Uuid,
     account: &CheckedAccount,
 ) -> Result<SealedAccount, HrError> {
-    let vault = vault.ok_or_else(unavailable)?;
-    let scoped = vault.scoped_for_org(org).await.map_err(|_| unavailable())?;
-    scoped
-        .as_ref()
-        .unwrap_or(vault)
-        .accounts()
-        .ok_or_else(unavailable)?
+    TenantVault::accounts(vault)?
         .seal_account(org, employee, &account.number)
         .map_err(|_| unavailable())
 }
@@ -57,7 +49,7 @@ impl HrService {
         passkeys: Option<&PasskeyService>,
     ) -> Result<BankAccountStatus, HrError> {
         let org = principal.org_id;
-        let vault = self.rrn_vault.clone();
+        let vault = TenantVault::resolve(self.rrn_vault.as_ref(), *org.as_uuid()).await;
         let passkeys = passkeys.cloned();
         with_audits::<_, _, HrError>(&self.pool, org, move |tx| {
             Box::pin(async move {
@@ -69,7 +61,7 @@ impl HrService {
                 let org_uuid = *org.as_uuid();
                 store::expect_version(tx, org_uuid, employee, input.expected_recorded_at).await?;
                 let account = input.check()?;
-                let sealed = seal(vault.as_ref(), org_uuid, employee, &account).await?;
+                let sealed = seal(vault.as_ref(), org_uuid, employee, &account)?;
                 let writer = Writer {
                     org: org_uuid,
                     employee,

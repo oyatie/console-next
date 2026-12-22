@@ -4,9 +4,6 @@
 //! reports a change they did not make, which takes the confirmation back so payroll holds the pay
 //! where confirmation is required. Each is a write: a fresh passkey, the hourly caps, an access
 //! record, and a notice to every account of the employee.
-use std::sync::Arc;
-
-use console_hr_domain::import::rrn_value::RrnVault;
 use console_kernel_core::{AuditEvent, KernelError};
 use console_platform_auth::{MobilePasskeyStepUpEnvelope, PasskeyService};
 use console_platform_authz::Principal;
@@ -17,6 +14,7 @@ use uuid::Uuid;
 
 use super::guard::guard_write;
 use super::store::{self, Writer};
+use super::transfer::TenantVault;
 use super::{BankAccountInput, record::seal};
 use crate::HrError;
 use crate::directory::access_log::{DirectoryAccess, access_event};
@@ -147,7 +145,7 @@ pub(super) fn missing() -> HrError {
 /// access record.
 pub(crate) async fn apply(
     tx: &mut Transaction<'_, Postgres>,
-    vault: Option<&Arc<dyn RrnVault>>,
+    vault: Option<&TenantVault>,
     own: (&Principal, Uuid, Option<&PasskeyService>),
     mut change: SelfBankAccountChange,
 ) -> Result<AuditEvent, HrError> {
@@ -193,7 +191,7 @@ pub(crate) async fn apply(
         }
         Act::Replace(input) => {
             let account = input.check()?;
-            let sealed = seal(vault, org, employee, &account).await?;
+            let sealed = seal(vault, org, employee, &account)?;
             store::replace(tx, &writer, &account, &sealed).await?;
             store::notify_employee(tx, &writer).await?;
             super::payroll_notice::notify_open_runs(tx, &writer).await?;

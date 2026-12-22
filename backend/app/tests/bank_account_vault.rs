@@ -13,13 +13,132 @@ mod pay_view;
 #[path = "support/bank_step_up.rs"]
 mod step_up;
 
+use std::collections::BTreeSet;
+use std::sync::Arc;
+
+use base64::Engine as _;
 use console_hr_adapter_postgres::HrService;
+use console_hr_adapter_postgres::bank_account::transfer;
 use console_hr_adapter_postgres::rrn::{FieldRevealRequest, RevealField, reveal_binding};
+use console_hr_domain::import::rrn_value::RrnVault;
+use console_kernel_core::{AuditCommandContext, BranchScope, OrgId, UserId};
+use console_platform_authz::{Principal, Role};
+use console_platform_crypto::TenantDekMode;
+use console_platform_db::tenant_keys::PgTenantKeyStore;
+use console_platform_db::{command_context, command_outcomes};
 use console_platform_test_support::soft_passkey::passkey_service;
 use entered::{entered, input, keyring, principal, vault};
 use harness::Harness;
 use serde_json::json;
 use sqlx::PgPool;
+
+/// The vault the server runs: sealing under the tenant's own data key, provisioned on first use.
+fn tenant_vault(rt: &PgPool) -> Arc<dyn RrnVault> {
+    let hmac = base64::engine::general_purpose::STANDARD.encode([9u8; 32]);
+    let ring = keyring("k1", &[("k1", 0x51)]);
+    let vault = console_app::EnvRrnVault::from_owned_values(Some(ring), None, None, Some(hmac))
+        .unwrap()
+        .unwrap();
+    let keys = Arc::new(PgTenantKeyStore::new(TenantDekMode::Active));
+    Arc::new(vault.with_tenant_keys(rt.clone(), keys))
+}
+
+/// `work` as a served request runs it: one admitted command and its claimed attempt, whose ledger
+/// row every audited transaction of the request locks. Bounded, so a request that waits on itself fails here.
+async fn in_command<T>(
+    rt: &PgPool,
+    org: OrgId,
+    actor: UserId,
+    work: impl std::future::Future<Output = T>,
+) -> T {
+    let key = uuid::Uuid::new_v4().to_string();
+    let reserved = command_outcomes::reserve(
+        rt,
+        org,
+        actor,
+        key,
+        "PUT /bank-account".into(),
+        b"fixture".to_vec(),
+        json!({}),
+    )
+    .await
+    .unwrap();
+    let command_outcomes::Reservation::Fresh(id) = reserved else {
+        panic!("a fresh command");
+    };
+    let token = command_outcomes::execution::claim(rt, org, id)
+        .await
+        .unwrap();
+    let mut context = AuditCommandContext::for_actor(Some(actor));
+    context.command_id = Some(id);
+    context.org_id = Some(org);
+    let bounded = tokio::time::timeout(std::time::Duration::from_secs(20), work);
+    command_context::scope_execution(context, token, bounded)
+        .await
+        .expect("the request waited on its own command")
+}
+
+// rls-arming: ok owner counts the tenant's data keys.
+async fn data_keys(h: &Harness) -> i64 {
+    sqlx::query_scalar("SELECT count(*) FROM tenant_encryption_keys WHERE org_id = $1")
+        .bind(h.org.as_uuid())
+        .fetch_one(&h.pool)
+        .await
+        .unwrap()
+}
+
+/// A tenant's first salary account, entered by HR or by the employee, provisions the tenant's data
+/// key on the way: that key is resolved before the write's transaction takes the command, or the
+/// request waits on itself until the server gives up.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn the_first_account_of_a_tenant_with_no_data_key_is_written_within_its_request(
+    pool: PgPool,
+) {
+    let rt = console_platform_test_support::runtime_role_pool(&pool).await;
+    // HR enters the account.
+    let h = Harness::new(pool.clone(), "bank-first-hr").await;
+    assert_eq!(data_keys(&h).await, 0);
+    let hr_user = h.user("bank-hr").await;
+    pay_view::grant_bank_levels(&h.pool, h.org, hr_user, &["view", "edit"]).await;
+    let (_, employee) = h.run_with_line("APPROVED", hr_user).await;
+    let passkeys = passkey_service();
+    let hr = HrService::new(rt.clone()).with_rrn_vault(Some(tenant_vault(&rt)));
+    let proof = step_up::Keys::new()
+        .write(&h.pool, h.org, hr_user, employee)
+        .await;
+    let entry = hr.record_bank_account(
+        principal(h.org, hr_user),
+        employee,
+        input(proof, json!(null)),
+        Some(&passkeys),
+    );
+    in_command(&rt, h.org, hr_user, entry).await.unwrap();
+    assert!(data_keys(&h).await > 0, "the tenant's data key sealed it");
+
+    // The employee enters their own.
+    let h = Harness::new(pool, "bank-first-self").await;
+    let (_, employee) = h.run_with_line("APPROVED", h.user("bank-run").await).await;
+    let me = h.user("bank-self").await;
+    // rls-arming: ok owner links the employee's account before requests use console_rt.
+    sqlx::query("UPDATE users SET employee_id = $2 WHERE id = $1")
+        .bind(me.as_uuid())
+        .bind(employee)
+        .execute(&h.pool)
+        .await
+        .unwrap();
+    let hr = HrService::new(rt.clone()).with_rrn_vault(Some(tenant_vault(&rt)));
+    let proof = step_up::Keys::new()
+        .write(&h.pool, h.org, me, employee)
+        .await;
+    let own = Principal::new(me, h.org, BTreeSet::from([Role::Member]), BranchScope::All);
+    let change = serde_json::from_value(json!({ "bank_account": {
+        "bank_code": "088", "bank_name": "Synthetic Bank", "account_number": "110-123-456789",
+        "holder_name": "Kim Synthetic", "step_up": proof } }))
+    .unwrap();
+    let entry = hr.update_me_profile(own, change, Some(&passkeys));
+    in_command(&rt, h.org, me, entry).await.unwrap();
+    assert!(data_keys(&h).await > 0, "the tenant's data key sealed it");
+}
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn account_writes_are_capped_per_writer_and_per_person(pool: PgPool) {
@@ -155,25 +274,13 @@ async fn a_key_rotation_reseals_the_account_in_place_and_it_opens_the_same(pool:
         &rt,
         h.org,
         move |tx| {
-            Box::pin(async move {
-                console_hr_adapter_postgres::bank_account::transfer::sealed_for(
-                    tx,
-                    *h.org.as_uuid(),
-                    &[employee],
-                )
-                .await
-            })
+            Box::pin(async move { transfer::sealed_for(tx, *h.org.as_uuid(), &[employee]).await })
         },
     )
     .await
     .unwrap();
-    let opened = console_hr_adapter_postgres::bank_account::transfer::open_all(
-        Some(&rotated),
-        *h.org.as_uuid(),
-        opened,
-    )
-    .await
-    .unwrap();
+    let tenant = transfer::TenantVault::resolve(Some(&rotated), *h.org.as_uuid()).await;
+    let opened = transfer::open_all(tenant.as_ref(), *h.org.as_uuid(), opened).unwrap();
     assert_eq!(opened[0].number.digits(), "110123456789");
     let again = hr
         .reseal_rrn_envelopes_in_org(h.org, rotated, 10, 5)

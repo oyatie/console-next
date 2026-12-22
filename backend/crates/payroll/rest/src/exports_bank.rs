@@ -4,13 +4,11 @@
 //! while it is written and audited with it. A person with no account on file, or with one the
 //! employee has not confirmed where the tenant requires that, is left out with the reason.
 use std::collections::HashMap;
-use std::sync::Arc;
 
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
-use console_hr_adapter_postgres::bank_account::transfer::{open_all, sealed_for};
-use console_hr_domain::import::rrn_value::RrnVault;
+use console_hr_adapter_postgres::bank_account::transfer::{TenantVault, open_all, sealed_for};
 use console_kernel_core::{KernelError, OrgId, UserId};
 use console_payroll_adapter_postgres::exports::{
     load_bank_transfer_batch_in_tx, record_bank_transfer_file_in_tx, sha256_hex,
@@ -121,7 +119,11 @@ pub(crate) async fn bank_transfer_export(
     let purpose = parse_purpose(query.export_purpose)?;
     let (org, actor) = (principal.org_id, principal.user_id);
     let pool = state.store.pool().clone();
-    let vault: Option<Arc<dyn RrnVault>> = state.account_vault.clone();
+    // The file's numbers open with the tenant's keys, resolved before the transaction opens.
+    let vault = match format.as_str() {
+        "json" => None,
+        _ => TenantVault::resolve(state.account_vault.as_ref(), *org.as_uuid()).await,
+    };
     let payload = with_audits::<_, ExportPayload, RestError>(&pool, org, move |tx| {
         Box::pin(async move {
             require_run_in_tx(tx, org, actor, Feature::PayrollRunManage, run_id).await?;
@@ -159,7 +161,6 @@ pub(crate) async fn bank_transfer_export(
                     .await
                     .map_err(|e| RestError::new(e.status, e.code, e.message))?;
                 let opened: HashMap<_, _> = open_all(vault.as_ref(), *org.as_uuid(), sealed)
-                    .await
                     .map_err(|e| RestError::new(e.status, e.code, e.message))?
                     .into_iter()
                     .map(|a| (a.employee_id, a))
