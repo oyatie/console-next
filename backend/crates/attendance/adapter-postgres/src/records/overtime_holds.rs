@@ -36,8 +36,9 @@ pub async fn payroll_overtime_holds_for_employees(
 }
 
 /// Locks the months of a payroll period and of `days`, in order, until the caller commits: each
-/// change of an entry, a decision or a close takes its month too. A schedule or a placement
-/// cannot change in a locked period, and elsewhere a change counts from the next check.
+/// change of an entry, a decision or a close takes its month too. A change of a schedule or a
+/// placement takes none, so one can commit beside the caller's check, which then does not see it.
+/// No check of attendance follows the last approval.
 ///
 /// A payroll check does not take the payroll key as a write of attendance does. It would hold the
 /// key to its commit, and every clock-in asks for it; and an HR change asks for it with the
