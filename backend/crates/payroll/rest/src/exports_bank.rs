@@ -16,7 +16,7 @@ use console_payroll_adapter_postgres::exports::{
 use console_platform_authz::Feature;
 use console_platform_authz::access::{Domain, Level, NodeKind, NodeRef, action_group};
 use console_platform_authz::cedar_pbac::visible::load_facts;
-use console_platform_db::with_audits;
+use console_platform_db::{with_audits, with_org_conn};
 use console_settings_adapter_postgres::resolve_in_tx;
 use console_settings_domain::{SettingKey, SettingValue};
 use serde_json::json;
@@ -119,10 +119,18 @@ pub(crate) async fn bank_transfer_export(
     let purpose = parse_purpose(query.export_purpose)?;
     let (org, actor) = (principal.org_id, principal.user_id);
     let pool = state.store.pool().clone();
-    // The file's numbers open with the tenant's keys, resolved before the transaction opens.
+    // The file's numbers open with the tenant's keys, resolved before the transaction opens and
+    // only for a holder of the bank export grant: resolving may provision the tenant's data key.
+    // The grant is checked again inside the transaction, which stays the authority.
     let vault = match format.as_str() {
         "json" => None,
-        _ => TenantVault::resolve(state.account_vault.as_ref(), *org.as_uuid()).await,
+        _ => {
+            with_org_conn::<_, _, RestError>(&pool, org, move |tx| {
+                Box::pin(async move { require_bank_export_in_tx(tx, org, actor).await })
+            })
+            .await?;
+            TenantVault::resolve(state.account_vault.as_ref(), *org.as_uuid()).await
+        }
     };
     let payload = with_audits::<_, ExportPayload, RestError>(&pool, org, move |tx| {
         Box::pin(async move {

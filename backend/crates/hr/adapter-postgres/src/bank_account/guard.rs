@@ -5,9 +5,10 @@
 use console_platform_auth::{
     MobilePasskeyStepUpBinding, MobilePasskeyStepUpEnvelope, MobileStepUpActionKind, PasskeyService,
 };
-use console_platform_authz::Principal;
+use console_platform_authz::{Principal, access::Level};
+use console_platform_db::with_org_conn;
 use console_settings_domain::SettingKey;
-use sqlx::{Postgres, Transaction};
+use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
 use crate::HrError;
@@ -59,6 +60,36 @@ async fn person_within_rate(
     .fetch_one(tx.as_mut())
     .await?;
     Ok(count < limit)
+}
+
+/// Refuses, before the tenant's keys are resolved, a number write its transaction would refuse
+/// anyway: resolving them may provision the tenant's data key, an audited write of its own. HR's
+/// entry needs Bank edit over the person (`over`), the employee's own a linked employee; both need
+/// a passkey. A read outside the write's transaction; the checks inside it stay the authority.
+pub(crate) async fn precheck_seal(
+    pool: &PgPool,
+    principal: &Principal,
+    over: Option<Uuid>,
+    proof: bool,
+) -> Result<(), HrError> {
+    let caller = principal.clone();
+    with_org_conn::<_, _, HrError>(pool, principal.org_id, move |tx| {
+        Box::pin(async move {
+            match over {
+                Some(employee) => {
+                    if !super::bank_level_at(tx, &caller, employee, Level::Edit).await? {
+                        return Err(super::out_of_scope());
+                    }
+                }
+                None => {
+                    crate::certificates::self_service::require_self_employee(tx, &caller).await?;
+                }
+            }
+            Ok(())
+        })
+    })
+    .await?;
+    if proof { Ok(()) } else { Err(required()) }
 }
 
 /// Refuses a write without a fresh bound passkey or over either hourly cap; the caller has

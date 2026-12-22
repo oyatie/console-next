@@ -9,7 +9,7 @@ use console_platform_db::with_audits;
 use serde_json::json;
 use uuid::Uuid;
 
-use super::guard::guard_write;
+use super::guard::{guard_write, precheck_seal};
 use super::second;
 use super::store::{self, Writer};
 use super::transfer::TenantVault;
@@ -49,6 +49,8 @@ impl HrService {
         passkeys: Option<&PasskeyService>,
     ) -> Result<BankAccountStatus, HrError> {
         let org = principal.org_id;
+        let proof = input.step_up.is_some() && passkeys.is_some();
+        precheck_seal(&self.pool, &principal, Some(employee), proof).await?;
         let vault = TenantVault::resolve(self.rrn_vault.as_ref(), *org.as_uuid()).await;
         let passkeys = passkeys.cloned();
         with_audits::<_, _, HrError>(&self.pool, org, move |tx| {

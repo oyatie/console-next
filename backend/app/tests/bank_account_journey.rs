@@ -55,13 +55,18 @@ impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for LogSink {
     }
 }
 
-fn vault() -> Arc<dyn RrnVault> {
+/// The vault the server runs: each tenant's numbers sealed under its own data key, provisioned
+/// on the tenant's first account.
+fn vault(rt: &PgPool) -> Arc<dyn RrnVault> {
     let key = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
-    Arc::new(
-        console_app::EnvRrnVault::from_owned_values(None, Some(key.clone()), None, Some(key))
-            .unwrap()
-            .unwrap(),
-    )
+    let ring = format!(r#"{{"active":"k1","keys":{{"k1":"{key}"}}}}"#);
+    let vault = console_app::EnvRrnVault::from_owned_values(Some(ring), None, None, Some(key))
+        .unwrap()
+        .unwrap();
+    let keys = Arc::new(console_platform_db::tenant_keys::PgTenantKeyStore::new(
+        console_platform_crypto::TenantDekMode::Active,
+    ));
+    Arc::new(vault.with_tenant_keys(rt.clone(), keys))
 }
 
 fn principal(org: OrgId, user: UserId, role: Role) -> Principal {
@@ -192,8 +197,8 @@ async fn hr_enters_the_employee_confirms_and_only_the_transfer_file_carries_the_
     let (run, employee) = h.run_with_line("APPROVED", hr_user).await;
     calculate(&h, run, 2_000_000).await;
     let me = employee_user(&h, employee).await;
-    let vault = vault();
     let rt = console_platform_test_support::runtime_role_pool(&h.pool).await;
+    let vault = vault(&rt);
     let hr = HrService::new(rt).with_rrn_vault(Some(vault.clone()));
     let sink = LogSink::default();
     let _logs = tracing::subscriber::set_default(
@@ -374,7 +379,7 @@ async fn a_malformed_number_is_refused_with_its_field_and_never_echoed(pool: PgP
     pay_view::grant_bank_levels(&h.pool, h.org, hr_user, &["view", "edit"]).await;
     let (_, employee) = h.run_with_line("APPROVED", hr_user).await;
     let rt = console_platform_test_support::runtime_role_pool(&h.pool).await;
-    let hr = HrService::new(rt).with_rrn_vault(Some(vault()));
+    let hr = HrService::new(rt.clone()).with_rrn_vault(Some(vault(&rt)));
     let mut keys = step_up::Keys::new();
     let passkeys = console_platform_test_support::soft_passkey::passkey_service();
     for bad in ["1101234567890123456", "110-123-45678x", "1.10123456789E+11"] {
@@ -482,7 +487,7 @@ async fn a_department_holder_never_reads_writes_or_reveals_an_account_outside_it
     let scoped = h.user("sales-bank").await;
     bank_grant_in(&h, scoped, sales, owner).await;
     let rt = console_platform_test_support::runtime_role_pool(&h.pool).await;
-    let hr = HrService::new(rt).with_rrn_vault(Some(vault()));
+    let hr = HrService::new(rt.clone()).with_rrn_vault(Some(vault(&rt)));
     let tenant = principal(h.org, owner, Role::Executive);
     let mine = || principal(h.org, scoped, Role::Executive);
     let mut keys = step_up::Keys::new();

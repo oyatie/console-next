@@ -46,6 +46,8 @@ impl HrService {
         // A new number is sealed with the tenant's keys, resolved before the write's transaction.
         let vault = match &bank_change {
             Some(change) if change.account_number.is_some() => {
+                let proof = change.step_up.is_some() && passkeys.is_some();
+                crate::bank_account::precheck_seal(&self.pool, &principal, None, proof).await?;
                 let org = *principal.org_id.as_uuid();
                 crate::bank_account::transfer::TenantVault::resolve(self.rrn_vault.as_ref(), org)
                     .await

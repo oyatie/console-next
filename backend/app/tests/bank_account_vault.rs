@@ -87,6 +87,58 @@ async fn data_keys(h: &Harness) -> i64 {
         .unwrap()
 }
 
+// rls-arming: ok owner counts the tenant's key provisioning records.
+async fn provisioned(h: &Harness) -> i64 {
+    sqlx::query_scalar(
+        "SELECT count(*) FROM audit_events WHERE org_id = $1 AND action = 'platform.tenant_key.provision'",
+    )
+        .bind(h.org.as_uuid())
+        .fetch_one(&h.pool)
+        .await
+        .unwrap()
+}
+
+/// Resolving the tenant's keys may provision its data key, an audited write: a caller the write
+/// refuses anyway, without the Bank grant or with no employee of their own, never gets that far.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_refused_account_write_provisions_no_data_key(pool: PgPool) {
+    let rt = console_platform_test_support::runtime_role_pool(&pool).await;
+    let h = Harness::new(pool, "bank-refused-key").await;
+    let outsider = h.user("no-bank-grant").await;
+    let (_, employee) = h.run_with_line("APPROVED", outsider).await;
+    let passkeys = passkey_service();
+    let hr = HrService::new(rt.clone()).with_rrn_vault(Some(tenant_vault(&rt)));
+    let proof = step_up::Keys::new()
+        .write(&h.pool, h.org, outsider, employee)
+        .await;
+    let entry = hr.record_bank_account(
+        principal(h.org, outsider),
+        employee,
+        input(proof, json!(null)),
+        Some(&passkeys),
+    );
+    let refused = in_command(&rt, h.org, outsider, entry).await.unwrap_err();
+    assert_eq!(refused.status, http::StatusCode::FORBIDDEN, "{refused:?}");
+    let own = Principal::new(
+        outsider,
+        h.org,
+        BTreeSet::from([Role::Member]),
+        BranchScope::All,
+    );
+    let change = serde_json::from_value(json!({ "bank_account": {
+        "bank_code": "088", "bank_name": "Synthetic Bank", "account_number": "110-123-456789",
+        "holder_name": "Kim Synthetic", "step_up": null } }))
+    .unwrap();
+    let entry = hr.update_me_profile(own, change, Some(&passkeys));
+    let refused = in_command(&rt, h.org, outsider, entry).await.unwrap_err();
+    assert_eq!(refused.status, http::StatusCode::FORBIDDEN, "{refused:?}");
+    assert_eq!(
+        (data_keys(&h).await, provisioned(&h).await),
+        (0, 0),
+        "no data key and no provisioning record"
+    );
+}
+
 /// A tenant's first salary account, entered by HR or by the employee, provisions the tenant's data
 /// key on the way: that key is resolved before the write's transaction takes the command, or the
 /// request waits on itself until the server gives up.

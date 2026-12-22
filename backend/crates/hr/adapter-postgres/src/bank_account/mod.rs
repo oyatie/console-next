@@ -23,6 +23,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 pub(crate) use access::{bank_level_at, out_of_scope};
+pub(crate) use guard::precheck_seal;
 pub use guard::write_binding;
 pub use second::SecondConfirm;
 pub use self_service::{SelfBankAccount, SelfBankAccountChange};
