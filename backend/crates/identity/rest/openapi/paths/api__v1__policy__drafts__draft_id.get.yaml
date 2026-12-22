@@ -22,7 +22,9 @@ responses:
           properties:
             current_user_contributed:
               type: boolean
-              description: True when the authenticated user created, edited or submitted this draft on any revision and cannot review it.
+              description: >-
+                True when the authenticated user cannot review this draft: the same person created, edited or submitted it on
+                any account or revision, or one of the accounts is not linked to a person.
   '401':
     $ref: '#/components/responses/Unauthorized'
   '403':

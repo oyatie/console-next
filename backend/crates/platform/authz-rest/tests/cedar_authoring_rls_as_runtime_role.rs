@@ -33,8 +33,15 @@ use support::{
     seed_catalog_entry, seed_org, seed_user, view_request,
 };
 
+#[path = "support/http.rs"]
+mod http;
+#[path = "../../../../test-support/person_fixtures.rs"]
+mod person_fixtures;
+
 #[path = "cedar_authoring/review.rs"]
 mod review;
+#[path = "cedar_authoring/review_people.rs"]
+mod review_people;
 #[path = "cedar_authoring/simulation.rs"]
 mod simulation;
 
@@ -172,6 +179,9 @@ async fn draft_fields_outside_the_table_rules_are_validation(pool: PgPool) {
 
     // The reviewer's note is the reviewer's input to correct, on the same table.
     let reviewer = seed_user(&pool, ORG_A, "Reviewer").await;
+    for user in [author, reviewer] {
+        person_fixtures::bind_user_to_distinct_person(&pool, user).await;
+    }
     scope_org(
         OrgId::from_uuid(ORG_A),
         store.submit_draft(author, limits.id),
