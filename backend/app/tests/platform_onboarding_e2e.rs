@@ -19,7 +19,7 @@ mod consent;
 mod removal;
 
 use axum::body::{Body, to_bytes};
-use console_app::{AppConfig, AppRole, AppState, DatabaseDependency, build_router};
+use console_app::build_router;
 use console_kernel_core::{BranchId, OrgId, UserId};
 use console_platform_auth::{
     AccessTokenInput, JwtIssuer, JwtSettings, PasskeyRegistrationStart, PasskeyService,
@@ -47,7 +47,7 @@ const TEST_ORIGIN: &str = "https://auth.example.com";
 
 #[path = "platform_onboarding/fixture.rs"]
 mod fixture;
-use fixture::{Keys, gen_keys};
+use fixture::{Keys, app_state, gen_keys};
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn platform_onboards_tenant_and_rls_isolates(super_pool: PgPool) {
@@ -554,26 +554,6 @@ async fn seed_platform_admin(pool: &PgPool, admin_id: UserId) -> PlatformKey {
         authenticator,
         credential_id: stored.credential_id,
     }
-}
-
-fn app_state(pool: PgPool, keys: &Keys) -> AppState {
-    let config = AppConfig::from_pairs([
-        ("CONSOLE_APP_ROLE", AppRole::Api.to_string()),
-        ("CONSOLE_HTTP_ADDR", "127.0.0.1:0".to_owned()),
-        ("CONSOLE_JWT_ISSUER", TEST_ISSUER.to_owned()),
-        ("CONSOLE_JWT_AUDIENCE", TEST_AUDIENCE.to_owned()),
-        ("CONSOLE_JWT_PRIVATE_KEY_PEM", keys.private_pem.clone()),
-        ("CONSOLE_JWT_PUBLIC_KEY_PEM", keys.public_pem.clone()),
-        ("CONSOLE_WEBAUTHN_RP_ID", TEST_RP_ID.to_owned()),
-        ("CONSOLE_WEBAUTHN_RP_ORIGIN", TEST_ORIGIN.to_owned()),
-        ("CONSOLE_WEBAUTHN_RP_NAME", "Console".to_owned()),
-        (
-            "CONSOLE_RELEASE_TOGGLES",
-            "notification-center,setup-step-owners".to_owned(),
-        ),
-    ])
-    .unwrap();
-    AppState::new(config, DatabaseDependency::Postgres(pool)).unwrap()
 }
 
 async fn issue_token(
