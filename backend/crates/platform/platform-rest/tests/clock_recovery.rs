@@ -99,11 +99,15 @@ async fn clock_recovery_binds_both_operators_and_exposes_only_counts(owner: PgPo
         .execute(tx.as_mut())
         .await
         .unwrap();
+    // The host's apply may run for minutes, so the row must not carry the transaction's start:
+    // the audit chain may already have sealed past it.
+    outlast_start(&mut tx).await;
     sqlx::query(APPLY)
         .bind(rid)
         .execute(tx.as_mut())
         .await
         .unwrap();
+    assert_eq!(stamped_when_written(&mut tx, rid, "apply").await, [true]);
     tx.commit().await.unwrap();
     assert_eq!(
         tenant_audit(&r.h.owner, r.org, rid).await,

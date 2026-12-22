@@ -13,6 +13,7 @@ mod operator_proof;
 mod recovery;
 
 use clock::*;
+use console_platform_test_support::governed_erase;
 use http::StatusCode;
 use serde_json::Value;
 use sqlx::PgPool;
@@ -62,6 +63,76 @@ async fn an_unapplied_request_expires_after_24_hours_and_is_purged(owner: PgPool
     assert_eq!(
         platform_audit(&r.h.owner, fresh).await,
         ["platform.clock_recovery.open"]
+    );
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn an_erased_tenant_does_not_stop_the_purge(owner: PgPool) {
+    let mut r = Recovery::new(owner).await;
+    let (orphan, other) = (Uuid::new_v4(), Uuid::new_v4());
+    assert_eq!(r.open(orphan, r.employee).await.0, StatusCode::NO_CONTENT);
+    let erased = r.org;
+    r.org = r.h.onboard("clock-recovery-kept").await;
+    r.employee = employee(&r.h, r.org, "clock-test-kept").await;
+    assert_eq!(r.open(other, r.employee).await.0, StatusCode::NO_CONTENT);
+    // The erased tenant's request is the older one, so it is purged first.
+    backdate(&r.h, orphan, true, "25 hours").await;
+    backdate(&r.h, other, true, "24 hours").await;
+
+    sqlx::query("UPDATE organizations SET status='ARCHIVED' WHERE id=$1")
+        .bind(erased)
+        .execute(&r.h.owner)
+        .await
+        .unwrap();
+    governed_erase::due(&r.h.owner, erased, *r.b.id.as_uuid()).await;
+    let mut tx = r.h.owner.begin().await.unwrap();
+    sqlx::query("SET LOCAL ROLE console_platform_force_cmd")
+        .execute(tx.as_mut())
+        .await
+        .unwrap();
+    let erases: i64 = sqlx::query_scalar("SELECT platform_run_due_tenant_erases()")
+        .fetch_one(tx.as_mut())
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(erases, 1);
+    assert_eq!(r.scope(orphan).await, (None, None));
+
+    let mut tx = r.h.owner.begin().await.unwrap();
+    outlast_start(&mut tx).await;
+    let purged: i64 = sqlx::query_scalar("SELECT purge_expired_clock_recovery_requests()")
+        .fetch_one(tx.as_mut())
+        .await
+        .unwrap();
+    assert_eq!(purged, 2);
+    // The platform's row is always written; the tenant's needs a tenant.
+    assert_eq!(
+        stamped_when_written(&mut tx, orphan, "expire").await,
+        [true]
+    );
+    assert_eq!(
+        stamped_when_written(&mut tx, other, "expire").await,
+        [true, true]
+    );
+    tx.commit().await.unwrap();
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM clock_recovery_requests")
+        .fetch_one(&r.h.owner)
+        .await
+        .unwrap();
+    assert_eq!(left, 0);
+    for rid in [orphan, other] {
+        let trail = platform_audit(&r.h.owner, rid).await;
+        assert_eq!(
+            trail.last().map(String::as_str),
+            Some("platform.clock_recovery.expire")
+        );
+    }
+    assert_eq!(
+        tenant_audit(&r.h.owner, r.org, other).await,
+        [
+            row("open", Some(&r.a), "API", None),
+            row("expire", None, "SCHEDULER", None)
+        ]
     );
 }
 
