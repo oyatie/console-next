@@ -111,3 +111,36 @@ async fn an_expired_unlock_window_locks_again_and_names_the_lock(owner_pool: PgP
         refused.message
     );
 }
+
+/// A write waits for the period lock key inside its transaction, and the window may end meanwhile.
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn a_window_that_ends_during_a_transaction_locks_the_rest_of_it(owner_pool: PgPool) {
+    let org = *OrgId::one().as_uuid();
+    sqlx::query(
+        "INSERT INTO organizations (id, slug, name) VALUES ($1, 'org-a', 'Org A') \
+         ON CONFLICT (id) DO NOTHING",
+    )
+    .bind(org)
+    .execute(&owner_pool)
+    .await
+    .unwrap();
+    let mut write = owner_pool.begin().await.unwrap();
+    sqlx::query("SELECT now()")
+        .execute(write.as_mut())
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO period_locks (org_id, domain, period_start, period_end, reason_code, \
+                                   locked_at, unlocked_at, unlock_reason_code, relock_at) \
+         VALUES ($1, 'payroll', DATE '2026-06-01', DATE '2026-06-30', 'MONTHLY_PAYROLL_CLOSE', \
+                 now() - interval '1 day', now() - interval '2 hours', 'PAYROLL_ERROR', clock_timestamp())",
+    )
+    .bind(org)
+    .execute(&owner_pool)
+    .await
+    .unwrap();
+    let refused = assert_period_open(&mut write, PeriodLockDomain::Payroll, date!(2026 - 06 - 15))
+        .await
+        .expect_err("the window ended after the write began");
+    assert_eq!(refused.code, Some(PERIOD_LOCKED));
+}
