@@ -232,11 +232,13 @@ export const validatePolicyDraft = async (draftId: string): Promise<PolicyDraftR
     ),
   );
 
-export const submitPolicyDraft = async (draftId: string): Promise<PolicyDraftRecord> =>
+/** An API from before the version check ignores the body and submits the draft as it stands. */
+export const submitPolicyDraft = async (draftId: string, expected_updated_at: string): Promise<PolicyDraftRecord> =>
   parseDraftRecord(
     await unwrap(
       api.POST("/api/v1/policy/drafts/{draft_id}/submit", {
         params: { path: { draft_id: draftId } },
+        body: { expected_updated_at },
       }),
     ),
   );

@@ -111,8 +111,10 @@ function PolicyDraftWorkspace({ draftId }: { draftId: string }) {
   });
 
   const submitCmd = useCommand({
-    run: () => submitPolicyDraft(draftId),
+    run: () => submitPolicyDraft(draftId, version()),
     invalidates: POLICY_READS,
+    settle: true,
+    onSuccess: () => setSnapshot(undefined),
     announce: () => t("accessPolicies.draft.submitted"),
   });
 
@@ -221,7 +223,7 @@ function PolicyDraftWorkspace({ draftId }: { draftId: string }) {
                 <Button variant="secondary" disabled={blocked || dirty} pending={validateCmd.isPending} onClick={() => validateCmd.mutate(undefined)}>
                   {t("accessPolicies.draft.validate")}
                 </Button>
-                <Button variant="primary" disabled={blocked || dirty || !actions.canSubmit} pending={submitCmd.isPending} onClick={() => submitCmd.mutate(undefined)}>
+                <Button variant="primary" disabled={blocked || dirty || !actions.canSubmit} pending={submitCmd.isPending} onClick={() => { capture(); submitCmd.mutate(undefined); }}>
                   {t("accessPolicies.draft.submit")}
                 </Button>
                 {lifecycleEnabled && actions.canReopen && (
@@ -230,10 +232,10 @@ function PolicyDraftWorkspace({ draftId }: { draftId: string }) {
                   </Button>
                 )}
               </div>
-              {(snapshot || saveCmd.error || reviewCmd.error) && (
+              {(snapshot || saveCmd.error || reviewCmd.error) && !submitCmd.isPending && (
                 <div>
                   <Button variant="ghost" disabled={saveCmd.isPending || reviewCmd.isPending}
-                    onClick={() => { clearChanges(); saveCmd.reset(); reviewCmd.reset(); void q.refetch(); }}>
+                    onClick={() => { clearChanges(); saveCmd.reset(); submitCmd.reset(); reviewCmd.reset(); void q.refetch(); }}>
                     {t("accessPolicies.condition.reload")}
                   </Button>
                 </div>
