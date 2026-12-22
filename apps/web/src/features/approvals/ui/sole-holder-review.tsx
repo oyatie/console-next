@@ -2,7 +2,7 @@
 import { t } from "@console/i18n";
 import { focusSoon } from "../../../lib/react/announce";
 import { useCommand } from "../../../lib/react/command";
-import { CommandError } from "../../../lib/react/command-error";
+import { PasskeyError } from "../../../lib/react/passkey-error";
 import { Button } from "../../../ui/button/button";
 import { acknowledgeSoleHolderReview } from "../api/review";
 
@@ -16,6 +16,6 @@ export function SoleHolderReview({ id }: { id: string }) {
   });
   return <div>
     <Button size="sm" disabled={review.isPending} onClick={() => review.mutate(undefined)}>{t("periodLocks.review.acknowledge")}</Button>
-    <CommandError error={review.error} />
+    <PasskeyError error={review.error} own={code => code === "step_up_failed" ? t("accounts.code.step_up_failed") : undefined} />
   </div>;
 }
