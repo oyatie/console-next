@@ -56,7 +56,7 @@ pub struct ClosePreflight {
 }
 
 mod dto;
-pub use dto::RunCalcSummary;
+pub use dto::{CalculationOutcome, RunCalcSummary};
 mod delivery;
 mod employer_source;
 pub mod issuance;
@@ -154,14 +154,6 @@ pub struct PayslipDeliverySummary {
     pub total: i64,
     pub limit: i64,
     pub offset: i64,
-}
-
-#[derive(Debug, Clone)]
-pub struct CalculationOutcome {
-    pub version: i32,
-    pub calculated_lines: i64,
-    pub blocked_lines: i64,
-    pub exceptions_created: i64,
 }
 
 #[path = "lifecycle_error.rs"]

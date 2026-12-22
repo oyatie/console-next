@@ -14,8 +14,8 @@ mod placement;
 mod sql;
 mod projection;
 use closed_sql::{
-    ATTENDANCE_CHANGED_SQL, CHANGED_LINES_SQL, MONTH_OPEN_SQL, REFRESH_CLOSED_TIME_SQL,
-    RETRACT_LEAVERS_SQL,
+    ATTENDANCE_CHANGED_SQL, CHANGED_LINES_SQL, MONTH_OPEN_SQL, NO_ATTENDANCE_DAYS_SQL,
+    REFRESH_CLOSED_TIME_SQL, RETRACT_LEAVERS_SQL,
 };
 pub(crate) use placement::place_lines_in_tx;
 pub(crate) use projection::{RosterLine, live_lines_in_tx, projected_lines_in_tx};
@@ -32,19 +32,33 @@ pub(crate) async fn attendance_changed_in_tx(
         .await
 }
 
+/// The lines a changed close leaves: those it does not hold, which the calculation refuses one
+/// by one until a close holds them, and those it took out of the run.
+pub(crate) struct ChangedAttendance {
+    pub unheld: Vec<Uuid>,
+    pub retracted: Vec<Uuid>,
+}
+
 /// A month reopened and closed again since the run read it: each line takes the new close. The
-/// calculation waits with `attendance_changed` while a month it read is open. Someone the new
-/// close no longer holds because they are no longer employed in the attendance period leaves
-/// the run, as the roster retracts a leaver; the lines it returns, of people it still does not
-/// hold, the calculation refuses one by one until a close holds them.
+/// calculation waits with `attendance_changed` while a month it read is open. Someone no longer
+/// on the run's roster leaves it, as the roster retracts a leaver; someone on it with no day of
+/// employment in the attendance period has no attendance time.
 pub(crate) async fn take_changed_attendance_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     org_id: Uuid,
     run_id: Uuid,
-) -> Result<Vec<Uuid>, crate::lifecycle::LifecycleError> {
+) -> Result<ChangedAttendance, crate::lifecycle::LifecycleError> {
     if !attendance_changed_in_tx(tx, run_id).await? {
-        return Ok(Vec::new());
+        return Ok(ChangedAttendance {
+            unheld: Vec::new(),
+            retracted: Vec::new(),
+        });
     }
+    // Taken before the refresh, which makes a line the new close holds current again.
+    let changed: Vec<Uuid> = sqlx::query_scalar(CHANGED_LINES_SQL)
+        .bind(run_id)
+        .fetch_all(tx.as_mut())
+        .await?;
     sqlx::query(REFRESH_CLOSED_TIME_SQL)
         .bind(org_id)
         .bind(run_id)
@@ -57,14 +71,20 @@ pub(crate) async fn take_changed_attendance_in_tx(
     if open {
         return Err(attendance_changed());
     }
-    sqlx::query(RETRACT_LEAVERS_SQL)
+    let mut retracted: Vec<Uuid> = sqlx::query_scalar(RETRACT_LEAVERS_SQL)
+        .bind(&changed)
+        .fetch_all(tx.as_mut())
+        .await?;
+    retracted.sort_unstable();
+    sqlx::query(NO_ATTENDANCE_DAYS_SQL)
         .bind(run_id)
         .execute(tx.as_mut())
         .await?;
-    Ok(sqlx::query_scalar(CHANGED_LINES_SQL)
+    let unheld = sqlx::query_scalar(CHANGED_LINES_SQL)
         .bind(run_id)
         .fetch_all(tx.as_mut())
-        .await?)
+        .await?;
+    Ok(ChangedAttendance { unheld, retracted })
 }
 
 /// The refusal while a run reads closed attendance that changed: calculate again once the

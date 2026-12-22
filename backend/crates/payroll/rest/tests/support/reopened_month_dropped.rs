@@ -189,5 +189,23 @@ async fn a_leaver_the_month_closed_again_no_longer_holds_leaves_the_run(pool: Pg
             (eve, "VOID".to_owned(), lines[1].2.clone()),
         ]
     );
+    // The calculation that took her line out names it in its audit record.
+    let retracted: Vec<Value> = sqlx::query_scalar(
+        "SELECT after_snap->'retracted_lines' FROM audit_events \
+         WHERE action = 'payroll_run.calculate' AND target_id = $1::text ORDER BY occurred_at",
+    )
+    .bind(w.run)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let eve_line: Uuid = sqlx::query_scalar(
+        "SELECT id FROM payroll_draft_lines WHERE run_id = $1 AND employee_id = $2",
+    )
+    .bind(w.run)
+    .bind(eve)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(retracted, vec![json!([]), json!([eve_line])]);
     w.approve().await;
 }
