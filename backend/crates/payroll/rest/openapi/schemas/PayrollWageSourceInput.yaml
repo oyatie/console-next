@@ -10,7 +10,10 @@ properties:
   payroll:
     type: object
     additionalProperties: false
-    required: [monthly_gross_pay_won]
+    allOf:
+      - anyOf:
+          - required: [monthly_gross_pay_won]
+          - required: [earnings]
     oneOf:
       - required: [nts_tax_row]
       - required: [resident_monthly_annex]
@@ -21,6 +24,63 @@ properties:
       meal_allowance_won: { type: [integer, 'null'], format: int64, minimum: 0 }
       taxable_won: { type: [integer, 'null'], format: int64, minimum: 0 }
       pension_standard_monthly_income_won: { type: [integer, 'null'], format: int64, minimum: 0 }
+      expected_register:
+        description: Optional final register controls including retroactive adjustments. A difference rejects the entire calculation. Supply integer won only.
+        type: object
+        additionalProperties: false
+        required: [gross_won, deductions_won, net_won]
+        properties:
+          gross_won: { type: integer, minimum: 0, maximum: 9007199254740991 }
+          deductions_won: { type: integer, minimum: 0, maximum: 9007199254740991 }
+          net_won: { type: integer, minimum: -9007199254740991, maximum: 9007199254740991 }
+          deductions:
+            description: Optional complete split by wage ledger column. Enter explicit zeros and signed whole won for refunds. Every column must match the calculation and add to deductions_won.
+            type: object
+            additionalProperties: false
+            required: [national_pension_won, health_insurance_won, long_term_care_won, employment_insurance_won, income_tax_won, local_income_tax_won, provisional_settlement_won, other_deductions_won]
+            properties:
+              national_pension_won: { type: integer, minimum: -9007199254740991, maximum: 9007199254740991 }
+              health_insurance_won: { type: integer, minimum: -9007199254740991, maximum: 9007199254740991 }
+              long_term_care_won: { type: integer, minimum: -9007199254740991, maximum: 9007199254740991 }
+              employment_insurance_won: { type: integer, minimum: -9007199254740991, maximum: 9007199254740991 }
+              income_tax_won: { type: integer, minimum: -9007199254740991, maximum: 9007199254740991 }
+              local_income_tax_won: { type: integer, minimum: -9007199254740991, maximum: 9007199254740991 }
+              provisional_settlement_won: { type: integer, minimum: -9007199254740991, maximum: 9007199254740991 }
+              other_deductions_won: { type: integer, minimum: -9007199254740991, maximum: 9007199254740991 }
+      earnings:
+        description: Wage items with nonnegative inputs. Compute (rate_won + supplement_won / divisor) × units_micros / 1000000 / units_divisor × factor_bps / 10000. Round each item first and then each bucket. EXACT carries fractions at item level and requires whole won at subtotal level. Half ties round up. Supplied wage totals must match. Premium pay still requires the existing overtime checks.
+        type: object
+        additionalProperties: false
+        required: [subtotal_rounding, items]
+        properties:
+          subtotal_rounding: { type: string, enum: [EXACT, NEAREST_WON, UP_WON, DOWN_WON, NEAREST_TEN, UP_TEN, DOWN_TEN] }
+          items:
+            type: array
+            minItems: 1
+            maxItems: 100
+            items:
+              type: object
+              additionalProperties: false
+              required: [code, bucket, rate_won, supplement_won, divisor, units_micros, factor_bps, rounding]
+              properties:
+                code: { type: string, minLength: 1, maxLength: 64 }
+                time_offset_for:
+                  description: An approved base time adjustment names the original BASE code on this employee's source. Supply BASE, factor 10000 and positive time. Subtract the rounded magnitude from that item only. The combined adjustment must be covered by that item. All base items must settle in whole won and subtotal rounding must preserve their sum. Supply base_pay_won after adjustments.
+                  type: string
+                  minLength: 1
+                  maxLength: 64
+                bucket: { type: string, enum: [BASE, PREMIUM, MEAL, ALLOWANCE] }
+                rate_won: { type: integer, minimum: 0, maximum: 9007199254740991 }
+                supplement_won: { type: integer, minimum: 0, maximum: 9007199254740991 }
+                divisor: { type: integer, minimum: 1, maximum: 4294967295 }
+                units_micros: { type: integer, minimum: 0, maximum: 9007199254740991 }
+                units_divisor:
+                  description: Optional quantity divisor. Use 60 for minutes on an hourly rate. Use an agreed period length for prorated pay.
+                  type: integer
+                  minimum: 1
+                  maximum: 4294967295
+                factor_bps: { type: integer, minimum: 1, maximum: 4294967295 }
+                rounding: { type: string, enum: [EXACT, NEAREST_WON, UP_WON, DOWN_WON, NEAREST_TEN, UP_TEN, DOWN_TEN] }
       employer_insurance:
         $ref: '#/components/schemas/PayrollEmployerInsuranceInput'
       resident_monthly_annex:

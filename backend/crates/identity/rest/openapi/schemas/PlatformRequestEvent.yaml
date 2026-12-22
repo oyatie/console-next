@@ -30,3 +30,11 @@ properties:
   redacted:
     type: boolean
     description: The conversation's text was removed; show that instead of message.
+  disposition:
+    description: Product decision recorded on this vendor response. Absent on older servers and on support requests.
+    type: [string, 'null']
+    enum: [IN_REVIEW, PLANNED, DELIVERED, NOT_PLANNED, null]
+  last_disposition:
+    description: Most recent vendor decision as of this revision. Independent of whether the conversation is resolved.
+    type: [string, 'null']
+    enum: [IN_REVIEW, PLANNED, DELIVERED, NOT_PLANNED, null]

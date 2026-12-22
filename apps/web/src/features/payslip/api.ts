@@ -13,3 +13,6 @@ export const myPayslipsListQuery = get("/api/v1/me/inbox-docs", {
 /** Single issued payslip detail with itemized breakdown payload. */
 export const myPayslipDetailQuery = (id: string) =>
   get("/api/v1/me/inbox-docs/{id}", { params: { path: { id } } });
+
+export const myAnnualWithholdingQuery = (year: number) =>
+  get("/api/v1/payroll/payslips/me/annual", { params: { query: { year } } });

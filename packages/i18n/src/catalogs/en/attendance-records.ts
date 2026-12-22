@@ -57,6 +57,8 @@ export const enAttendanceRecords = {
   "attendanceRecords.grammar.hoursHint": "Hours without clock times: 8h · 8h30m · 8+2 (2 hours overtime) · +2 (the schedule plus 2 hours) · 8h 휴일 (holiday work) · 8h 야간 2h (2 of them at night)",
   "attendanceRecords.grid.label": "Month timesheet",
   "attendanceRecords.grid.number": "Employee no.",
+  "attendanceRecords.scope.readOnly": "You can review hours for people in your scope on the dates you are allowed to see. Totals include only those dates.",
+  "attendanceRecords.scope.workDate": "Work date",
   "attendanceRecords.grid.name": "Name",
   "attendanceRecords.grid.ownTag": "You",
   "attendanceRecords.grid.ownRow": "You cannot save your own row · another HR worker records it",

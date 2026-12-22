@@ -5,6 +5,9 @@ use crate::{
     PLATFORM_SUPPORT_START_PATH, TENANT_DOMAIN_REQUEST_PATH,
 };
 
+mod groups;
+pub use groups::*;
+
 pub const PLATFORM_TENANT_ERASE_PATH: &str = "/api/platform/orgs/{id}/erase";
 pub const PLATFORM_TENANT_ERASE_APPROVE_PATH: &str = "/api/platform/orgs/{id}/erase/{rid}/approve";
 pub const PLATFORM_TENANT_ERASE_CANCEL_PATH: &str = "/api/platform/orgs/{id}/erase/{rid}/cancel";
@@ -27,21 +30,6 @@ pub const PLATFORM_COMPANY_DOMAIN_PATH: &str = "/api/platform/company-domain";
 pub const PLATFORM_ORGS_PATH: &str = "/api/platform/orgs";
 pub const PLATFORM_ORG_PATH_TEMPLATE: &str = "/api/platform/orgs/{id}";
 pub const PLATFORM_ORG_ADMIN_OTP_PATH_TEMPLATE: &str = "/api/platform/orgs/{id}/admin-otp";
-pub const PLATFORM_GROUPS_PATH: &str = "/api/platform/groups";
-pub const PLATFORM_GROUP_PATH_TEMPLATE: &str = "/api/platform/groups/{id}";
-pub const PLATFORM_GROUP_ACCOUNTS_PATH_TEMPLATE: &str = "/api/platform/groups/{id}/accounts";
-pub const PLATFORM_GROUP_ACCOUNT_ROLE_PATH_TEMPLATE: &str =
-    "/api/platform/groups/{id}/accounts/{user_id}/roles/{group_role}";
-pub const PLATFORM_GROUP_ORG_PATH_TEMPLATE: &str =
-    "/api/platform/groups/{id}/organizations/{org_id}";
-pub const PLATFORM_GROUP_INVITATIONS_PATH_TEMPLATE: &str = "/api/platform/groups/{id}/invitations";
-pub const PLATFORM_GROUP_INVITATION_PATH_TEMPLATE: &str =
-    "/api/platform/groups/{id}/invitations/{invitation_id}";
-pub const TENANT_GROUP_INVITATIONS_PATH: &str = "/api/v1/tenant/group-invitations";
-pub const TENANT_GROUP_INVITATION_ACCEPT_PATH: &str =
-    "/api/v1/tenant/group-invitations/{invitation_id}/accept";
-pub const TENANT_GROUP_INVITATION_DECLINE_PATH: &str =
-    "/api/v1/tenant/group-invitations/{invitation_id}/decline";
 pub const PLATFORM_OPS_PATH: &str = "/api/platform/ops";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -111,6 +99,10 @@ pub const PLATFORM_ROUTE_OPERATIONS: &[PlatformRouteOperation] = &[
     },
     PlatformRouteOperation {
         method: "GET",
+        path: crate::cases::WAITING,
+    },
+    PlatformRouteOperation {
+        method: "PUT",
         path: crate::cases::WAITING,
     },
     PlatformRouteOperation {

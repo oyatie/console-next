@@ -2,7 +2,7 @@
 //! Per-item deduction columns of the statutory wage ledger, reconciled to the
 //! line's stored total so the printed items always add up.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::lifecycle::LifecycleError;
@@ -10,7 +10,8 @@ use crate::lifecycle::LifecycleError;
 /// Deduction columns of one ledger row. `provisional_settlement_won` is the
 /// stored settlement line: positive recovers from the employee, negative
 /// refunds. `other_deductions_won` holds any code without its own column.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct LedgerDeductions {
     pub national_pension_won: i64,
     pub health_insurance_won: i64,
@@ -30,9 +31,22 @@ pub fn itemize_ledger_deductions(
     deductions: Option<&Value>,
     total_deductions_won: Option<i64>,
 ) -> Result<LedgerDeductions, LifecycleError> {
+    itemize_lines(
+        deductions
+            .and_then(Value::as_array)
+            .map(Vec::as_slice)
+            .unwrap_or_default(),
+        total_deductions_won,
+    )
+}
+
+pub(crate) fn itemize_lines(
+    deductions: &[Value],
+    total_deductions_won: Option<i64>,
+) -> Result<LedgerDeductions, LifecycleError> {
     let mut out = LedgerDeductions::default();
     let mut sum = 0_i128;
-    for item in deductions.and_then(Value::as_array).into_iter().flatten() {
+    for item in deductions {
         let amount = item
             .get("amount_won")
             .and_then(Value::as_i64)

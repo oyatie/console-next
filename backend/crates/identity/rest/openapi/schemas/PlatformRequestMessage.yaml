@@ -28,3 +28,7 @@ properties:
     type: string
     minLength: 1
     maxLength: 2000
+  disposition:
+    description: Only a platform operator replying to or resolving a feature request may set a product decision. Omit to leave it unchanged.
+    type: string
+    enum: [IN_REVIEW, PLANNED, DELIVERED, NOT_PLANNED]

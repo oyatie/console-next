@@ -118,3 +118,19 @@ pub struct AppState {
     /// start: `/readyz` then answers 503 without saying why (the reason is logged).
     pub(crate) rrn_vault_ready: bool,
 }
+
+#[cfg(feature = "test-postgres")]
+impl AppState {
+    /// Sample just the API runtime pool. The dispatch queue and realtime
+    /// listener can use the same login outside this pool.
+    pub fn serving_pool_counts(&self) -> Option<(u32, u32, usize)> {
+        match &self.database {
+            DatabaseDependency::Postgres(pool) => Some((
+                pool.options().get_max_connections(),
+                pool.size(),
+                pool.num_idle(),
+            )),
+            DatabaseDependency::NotConfigured => None,
+        }
+    }
+}

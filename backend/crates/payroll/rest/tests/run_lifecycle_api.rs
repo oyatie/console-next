@@ -688,7 +688,7 @@ async fn seed_verified_import_row(pool: &PgPool, org: OrgId) -> Uuid {
         "payroll": {
             "monthly_gross_pay_won": 3_000_000,
             "nts_tax_row": {
-                "table_version": "NTS-간이세액표-fixture-row-v1",
+                "table_version": run_detail_assertions::FIXTURE_TAX_TABLE,
                 "monthly_income_tax_won": 74_350,
                 "local_income_tax_won": 7_430,
             },

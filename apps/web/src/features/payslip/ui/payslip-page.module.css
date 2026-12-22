@@ -42,3 +42,16 @@
   gap: var(--space-2);
   flex-wrap: wrap;
 }
+
+.annual {
+  display: grid;
+  gap: var(--space-3);
+  padding-block: var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+.annual summary {
+  min-height: var(--target-touch);
+  padding-block: var(--space-3);
+  cursor: pointer;
+}

@@ -13,7 +13,7 @@ use sqlx::{Acquire, PgPool, Postgres, Row, Transaction};
 use crate::audit_write::insert_audit_event_tx;
 use crate::error::DbError;
 
-pub use crate::audit_batch_tx::{with_audits, with_phase_audits};
+pub use crate::audit_batch_tx::{with_audited_snapshot, with_audits, with_phase_audits};
 
 /// Bind the tenant to the transaction-local `app.current_org` GUC.
 ///

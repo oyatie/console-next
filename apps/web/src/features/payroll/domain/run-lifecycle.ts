@@ -60,6 +60,9 @@ export function payrollErrorMessageKey(code: string): string | null {
     case "exceptions_open":
     case "nothing_calculated":
     case "preflight_blocked":
+    case "payroll_register_deductions_mismatch":
+    case "payroll_register_mismatch":
+    case "payroll_earnings_mismatch":
     case "assessment_year_split":
     case "employer_insurance_year_unsupported":
     case "payroll.refuse.identity_unbound":

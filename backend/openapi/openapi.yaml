@@ -2436,6 +2436,8 @@ paths:
         others back; a conversation waiting more than 24 hours joins the first turn, ordered by its wait.
         Follow-up messages keep the original wait until a response or resolution. Suspended
         customers stay listed; archived ones do not.
+        Both filters apply before the order and the page. Wait time is measured at the read and is independent
+        of a response commitment. Restart at the first page after changing a filter.
         Read a conversation separately with the selected organization and request identifiers.
       security:
         - bearerAuth: []
@@ -2447,6 +2449,21 @@ paths:
           schema:
             type: string
             pattern: '^[1-9][0-9]{0,18}\.[0-9]{1,19}\.[1-9][0-9]{0,18}$'
+        - in: query
+          name: assignment
+          required: false
+          description: Select unclaimed, self-assigned or other assigned waits relative to this operator.
+          schema:
+            type: string
+            enum: [AVAILABLE, MINE, TAKEN]
+        - in: query
+          name: min_wait_minutes
+          required: false
+          description: Include waits at least this many elapsed minutes old.
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 65535
       responses:
         '200':
           description: Waiting receipts, without messages or requester identities.
@@ -2469,17 +2486,98 @@ paths:
                         request_id:
                           type: string
                           format: uuid
+                        position:
+                          type: string
+                          pattern: '^[1-9][0-9]{0,18}$'
+                          description: Identifier for this uninterrupted waiting interval.
+                        assignment_version:
+                          type: integer
+                          format: int32
+                          minimum: 0
+                        assignment:
+                          type: string
+                          enum: [AVAILABLE, MINE, TAKEN]
+                          description: Relative to the authenticated operator. No operator identity is included.
+                        wait_minutes:
+                          type: integer
+                          minimum: 0
+                          description: Whole minutes since the first unanswered customer message, at read time.
                         waiting_since:
                           type: string
                           format: date-time
                   after:
                     type: [string, 'null']
         '400':
-          description: Invalid cursor
+          description: Invalid cursor or filter
         '401':
           description: Authentication required
         '403':
           description: Account cannot list support requests
+        '500':
+          description: Storage unavailable
+    put:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+        - identity
+      operationId: assignWaitingPlatformRequest
+      summary: Claim or release a customer reply
+      description: >
+        An active support operator can claim an available receipt or release their own claim.
+        Supply the waiting position and version from the current list. Send the same values on
+        retry. A reply or resolution ends the assignment and a later wait has a new position.
+        Assignment grants no access to a customer workspace and does not restrict who can reply.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [org_id, request_id, position, expected_version, claim]
+              properties:
+                org_id:
+                  type: string
+                  format: uuid
+                request_id:
+                  type: string
+                  format: uuid
+                position:
+                  type: string
+                  pattern: '^[1-9][0-9]{0,18}$'
+                expected_version:
+                  type: integer
+                  format: int32
+                  minimum: 0
+                claim:
+                  type: boolean
+      responses:
+        '200':
+          description: New assignment state or an exact replay of the latest change.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [position, assignment_version, claimed]
+                properties:
+                  position:
+                    type: string
+                  assignment_version:
+                    type: integer
+                    format: int32
+                  claimed:
+                    type: boolean
+        '400':
+          description: Invalid assignment
+        '401':
+          description: Authentication required
+        '403':
+          description: Account cannot handle support requests
+        '409':
+          description: The receipt is no longer waiting, has changed or belongs to another operator. Refresh the waiting list.
+        '422':
+          description: Unexpected or malformed fields
         '500':
           description: Storage unavailable
   /api/platform/support-references/{reference}:
@@ -5236,11 +5334,11 @@ paths:
         '422': { $ref: '#/components/responses/ValidationError' }
   /api/v1/attendance/days:
     get:
-      x-console-authz: {"permission": "EmployeeDirectoryRead", "scope": "entity", "engine": "cedar"}
+      x-console-authz: {"permission": "EmployeeDirectoryRead", "scope": "any", "engine": "cedar"}
       tags: [attendance]
       operationId: readAttendanceDayBoard
       summary: One day's board (daily · compact) — the partition ledger, then workplace › department groups with issue rows first
-      description: Cedar EmployeeDirectoryRead on the tenant, legal entity or workplace admits this read; department-only grants do not. Explicit filters and each person's dated workplace are authorized in the same fact snapshot.
+      description: Cedar EmployeeDirectoryRead must cover the current assignment and the owner on each date. A department grant is bound to its workplace. The board, issue dates and totals use the permitted days in the same snapshot.
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: date, in: query, required: true, schema: { type: string, format: date } }
@@ -5486,11 +5584,11 @@ paths:
         '500': { description: Weekly policy read unavailable, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorBody' } } } }
   /api/v1/attendance/month:
     get:
-      x-console-authz: {"permission": "EmployeeDirectoryRead", "scope": "entity", "engine": "cedar"}
+      x-console-authz: {"permission": "EmployeeDirectoryRead", "scope": "any", "engine": "cedar"}
       tags: [attendance]
       operationId: readAttendanceMonthGrid
       summary: The monthly roster — people × days, 100 people a page by keyset, with the four totals per row
-      description: Cedar EmployeeDirectoryRead on the tenant, legal entity or workplace admits this read; department-only grants do not. Explicit filters and every person's dated workplace use one fact snapshot.
+      description: Cedar EmployeeDirectoryRead must cover the current assignment and the owner on each date. A department grant requires dated membership in the matching workplace. People, days and totals are restricted before pagination.
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: month, in: query, required: true, schema: { type: string, pattern: '^\d{4}-\d{2}$' } }
@@ -5568,11 +5666,11 @@ paths:
         '422': { $ref: '#/components/responses/ValidationError' }
   /api/v1/attendance/people/{employee_id}/month:
     get:
-      x-console-authz: {"permission": "EmployeeDirectoryRead", "scope": "entity", "engine": "cedar"}
+      x-console-authz: {"permission": "EmployeeDirectoryRead", "scope": "any", "engine": "cedar"}
       tags: [attendance]
       operationId: readAttendancePersonMonth
       summary: One person's month (personal attendance card) — every day with its plan, entry, recognition and marks, and the entry history (provisional until closed)
-      description: Cedar EmployeeDirectoryRead authorizes every dated workplace in the requested month from one fact snapshot.
+      description: Cedar EmployeeDirectoryRead must cover the current assignment and all dated assignments for the month. A partial month returns 403. The monthly grid can still show the permitted days.
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: employee_id, in: path, required: true, schema: { $ref: '#/components/schemas/Uuid' } }
@@ -29385,6 +29483,87 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/payroll/payslips/me/annual:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+        - payroll
+      operationId: reviewMyAnnualWithholding
+      summary: Review my issued payroll withholding by employer and attribution year
+      description: >
+        Only the original recipient with a current employee link and Cedar self-read can read this
+        summary. It covers reconciled issued receipts in Console. It excludes drafts and does not
+        determine annual tax liability. A missing attribution month is counted as unresolved for
+        the period-end year. When unresolved_count is positive, employers is empty and
+        all annual amounts are withheld. Ask payroll to check the issued records.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: year
+          in: query
+          required: true
+          schema:
+            type: integer
+            minimum: 1000
+            maximum: 9998
+      responses:
+        '200':
+          description: Issued receipts grouped by legal entity. Amounts are exact integer won.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [year, employers, unresolved_count]
+                properties:
+                  year:
+                    type: integer
+                  unresolved_count:
+                    type: integer
+                    minimum: 0
+                  employers:
+                    type: array
+                    items:
+                      type: object
+                      required: [legal_entity_id, company, amounts, receipts]
+                      properties:
+                        legal_entity_id:
+                          type: string
+                          format: uuid
+                        company:
+                          type: string
+                        amounts:
+                          $ref: '#/components/schemas/IssuedWithholdingAmounts'
+                        receipts:
+                          type: array
+                          items:
+                            type: object
+                            required: [document_id, month, calculation_version, amounts]
+                            properties:
+                              document_id:
+                                type: string
+                                format: uuid
+                              month:
+                                type: string
+                                pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'
+                              calculation_version:
+                                type: integer
+                                minimum: 1
+                              amounts:
+                                $ref: '#/components/schemas/IssuedWithholdingAmounts'
+        '400':
+          description: Malformed query or unexpected field
+        '401':
+          description: Sign-in required
+        '403':
+          description: No active employee link or self-service authority
+        '409':
+          description: Total outside the exact supported range
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          description: Storage error
+        '503':
+          description: Authorization unavailable
   /api/v1/payroll/reference/rates:
     get:
       # SPDX-License-Identifier: LicenseRef-Proprietary
@@ -29409,14 +29588,14 @@ paths:
   /api/v1/payroll/runs:
     get:
       # SPDX-License-Identifier: LicenseRef-Proprietary
-      x-console-authz: {"permission": "pay:view", "scope": "entity"}
+      x-console-authz: {"permission": "pay:view", "scope": "any"}
       tags:
       - payroll
       operationId: listPayrollRuns
       summary: List payroll draft runs (pay:view, audited read)
       description: >-
-        pay:view over the tenant lists every run. pay:view over a legal entity or a workplace lists only the
-        runs with a line in the workplaces it covers, counted in the total the same way, and each run carries
+        pay:view over the tenant lists every run. pay:view over a legal entity, a workplace or a department
+        lists only the runs with a line it covers, counted in the total the same way, and each run carries
         only what its register shows.
       security:
       - bearerAuth: []
@@ -29538,16 +29717,17 @@ paths:
   /api/v1/payroll/runs/{id}:
     get:
       # SPDX-License-Identifier: LicenseRef-Proprietary
-      x-console-authz: {"permission": "pay:view", "scope": "entity"}
+      x-console-authz: {"permission": "pay:view", "scope": "any"}
       tags:
       - payroll
       operationId: getPayrollRun
       summary: Get one payroll draft run and its per-employee readiness lines (pay:view)
       description: >-
-        pay:view over the tenant reads the whole run. pay:view over a legal entity or a workplace reads only
-        the lines of the workplaces it covers, with their subtotals, and scope_limited is true; whole-run
-        actions are unavailable to it. A run of a pay group the caller may not read, or with no line in the
-        caller's workplaces, answers 404, as a run that does not exist.
+        pay:view over the tenant reads the whole run. pay:view over a legal entity, a workplace or a
+        department reads only the lines it covers, with their subtotals, and scope_limited is true; whole-run
+        actions are unavailable to it. A scoped reader needs the employee's current assignment and the line's
+        owner at period end, and a department needs verified history. A run of a pay group the caller may not
+        read, or with no line the caller covers, answers 404, as a run that does not exist.
       security:
       - bearerAuth: []
       parameters:
@@ -31053,6 +31233,10 @@ paths:
               schema:
                 type: object
                 additionalProperties: true
+                properties:
+                  current_user_contributed:
+                    type: boolean
+                    description: True when the authenticated user created, edited or submitted this draft on any revision and cannot review it.
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -31506,10 +31690,21 @@ paths:
               schema:
                 type: object
                 additionalProperties: true
+                properties:
+                  outcome:
+                    $ref: '#/components/schemas/SimulationOutcome'
+                  current_outcome:
+                    description: For draft comparisons, the decision on the same catalog snapshot before applying the draft.
+                    $ref: '#/components/schemas/SimulationOutcome'
+                  draft_updated_at:
+                    description: Timestamp of the draft evaluated for this comparison. Omitted for requests without a draft.
+                    $ref: '#/components/schemas/Timestamp'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/ValidationError'
         '503':
@@ -58776,6 +58971,26 @@ components:
           type: string
           minLength: 1
           maxLength: 200
+    IssuedWithholdingAmounts:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [gross_won, income_tax_won, local_income_tax_won]
+      properties:
+        gross_won:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9007199254740991
+        income_tax_won:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9007199254740991
+        local_income_tax_won:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9007199254740991
     JobTitleKind:
       type: string
       enum: [GRADE, TITLE, POSITION, JOB, JOB_FAMILY]
@@ -67084,7 +67299,10 @@ components:
         payroll:
           type: object
           additionalProperties: false
-          required: [monthly_gross_pay_won]
+          allOf:
+            - anyOf:
+                - required: [monthly_gross_pay_won]
+                - required: [earnings]
           oneOf:
             - required: [nts_tax_row]
             - required: [resident_monthly_annex]
@@ -67095,6 +67313,63 @@ components:
             meal_allowance_won: { type: [integer, 'null'], format: int64, minimum: 0 }
             taxable_won: { type: [integer, 'null'], format: int64, minimum: 0 }
             pension_standard_monthly_income_won: { type: [integer, 'null'], format: int64, minimum: 0 }
+            expected_register:
+              description: Optional final register controls including retroactive adjustments. A difference rejects the entire calculation. Supply integer won only.
+              type: object
+              additionalProperties: false
+              required: [gross_won, deductions_won, net_won]
+              properties:
+                gross_won: { type: integer, minimum: 0, maximum: 9007199254740991 }
+                deductions_won: { type: integer, minimum: 0, maximum: 9007199254740991 }
+                net_won: { type: integer, minimum: -9007199254740991, maximum: 9007199254740991 }
+                deductions:
+                  description: Optional complete split by wage ledger column. Enter explicit zeros and signed whole won for refunds. Every column must match the calculation and add to deductions_won.
+                  type: object
+                  additionalProperties: false
+                  required: [national_pension_won, health_insurance_won, long_term_care_won, employment_insurance_won, income_tax_won, local_income_tax_won, provisional_settlement_won, other_deductions_won]
+                  properties:
+                    national_pension_won: { type: integer, minimum: -9007199254740991, maximum: 9007199254740991 }
+                    health_insurance_won: { type: integer, minimum: -9007199254740991, maximum: 9007199254740991 }
+                    long_term_care_won: { type: integer, minimum: -9007199254740991, maximum: 9007199254740991 }
+                    employment_insurance_won: { type: integer, minimum: -9007199254740991, maximum: 9007199254740991 }
+                    income_tax_won: { type: integer, minimum: -9007199254740991, maximum: 9007199254740991 }
+                    local_income_tax_won: { type: integer, minimum: -9007199254740991, maximum: 9007199254740991 }
+                    provisional_settlement_won: { type: integer, minimum: -9007199254740991, maximum: 9007199254740991 }
+                    other_deductions_won: { type: integer, minimum: -9007199254740991, maximum: 9007199254740991 }
+            earnings:
+              description: Wage items with nonnegative inputs. Compute (rate_won + supplement_won / divisor) × units_micros / 1000000 / units_divisor × factor_bps / 10000. Round each item first and then each bucket. EXACT carries fractions at item level and requires whole won at subtotal level. Half ties round up. Supplied wage totals must match. Premium pay still requires the existing overtime checks.
+              type: object
+              additionalProperties: false
+              required: [subtotal_rounding, items]
+              properties:
+                subtotal_rounding: { type: string, enum: [EXACT, NEAREST_WON, UP_WON, DOWN_WON, NEAREST_TEN, UP_TEN, DOWN_TEN] }
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [code, bucket, rate_won, supplement_won, divisor, units_micros, factor_bps, rounding]
+                    properties:
+                      code: { type: string, minLength: 1, maxLength: 64 }
+                      time_offset_for:
+                        description: An approved base time adjustment names the original BASE code on this employee's source. Supply BASE, factor 10000 and positive time. Subtract the rounded magnitude from that item only. The combined adjustment must be covered by that item. All base items must settle in whole won and subtotal rounding must preserve their sum. Supply base_pay_won after adjustments.
+                        type: string
+                        minLength: 1
+                        maxLength: 64
+                      bucket: { type: string, enum: [BASE, PREMIUM, MEAL, ALLOWANCE] }
+                      rate_won: { type: integer, minimum: 0, maximum: 9007199254740991 }
+                      supplement_won: { type: integer, minimum: 0, maximum: 9007199254740991 }
+                      divisor: { type: integer, minimum: 1, maximum: 4294967295 }
+                      units_micros: { type: integer, minimum: 0, maximum: 9007199254740991 }
+                      units_divisor:
+                        description: Optional quantity divisor. Use 60 for minutes on an hourly rate. Use an agreed period length for prorated pay.
+                        type: integer
+                        minimum: 1
+                        maximum: 4294967295
+                      factor_bps: { type: integer, minimum: 1, maximum: 4294967295 }
+                      rounding: { type: string, enum: [EXACT, NEAREST_WON, UP_WON, DOWN_WON, NEAREST_TEN, UP_TEN, DOWN_TEN] }
             employer_insurance:
               $ref: '#/components/schemas/PayrollEmployerInsuranceInput'
             resident_monthly_annex:
@@ -68429,6 +68704,14 @@ components:
         redacted:
           type: boolean
           description: The conversation's text was removed; show that instead of message.
+        disposition:
+          description: Product decision recorded on this vendor response. Absent on older servers and on support requests.
+          type: [string, 'null']
+          enum: [IN_REVIEW, PLANNED, DELIVERED, NOT_PLANNED, null]
+        last_disposition:
+          description: Most recent vendor decision as of this revision. Independent of whether the conversation is resolved.
+          type: [string, 'null']
+          enum: [IN_REVIEW, PLANNED, DELIVERED, NOT_PLANNED, null]
     PlatformRequestMessage:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -68460,6 +68743,10 @@ components:
           type: string
           minLength: 1
           maxLength: 2000
+        disposition:
+          description: Only a platform operator replying to or resolving a feature request may set a product decision. Omit to leave it unchanged.
+          type: string
+          enum: [IN_REVIEW, PLANNED, DELIVERED, NOT_PLANNED]
     PlatformRequestPage:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -68902,6 +69189,8 @@ components:
       required:
       - decision
       properties:
+        expected_updated_at:
+          $ref: '#/components/schemas/Timestamp'
         decision:
           type: string
           enum:
@@ -69242,6 +69531,8 @@ components:
       required:
       - blocks
       properties:
+        expected_updated_at:
+          $ref: '#/components/schemas/Timestamp'
         title:
           type: string
         author_note:

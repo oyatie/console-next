@@ -33,6 +33,11 @@ use support::{
     seed_catalog_entry, seed_org, seed_user, view_request,
 };
 
+#[path = "cedar_authoring/review.rs"]
+mod review;
+#[path = "cedar_authoring/simulation.rs"]
+mod simulation;
+
 // (a) A no-code draft is always a reviewable draft, never an enforced/shadow row.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn draft_cannot_create_enforced_row(pool: PgPool) {
@@ -150,6 +155,7 @@ async fn draft_fields_outside_the_table_rules_are_validation(pool: PgPool) {
         ("long note", None, Some("é".repeat(513))),
     ] {
         let edit = UpdateDraftCommand {
+            expected_updated_at: None,
             actor: author,
             draft_id: limits.id,
             title,
@@ -173,6 +179,7 @@ async fn draft_fields_outside_the_table_rules_are_validation(pool: PgPool) {
     .await
     .unwrap();
     let review = |note: String| ReviewDraftCommand {
+        expected_updated_at: None,
         reviewer,
         draft_id: limits.id,
         decision: ReviewDecision::Reject,

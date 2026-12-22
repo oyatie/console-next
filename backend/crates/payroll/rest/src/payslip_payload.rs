@@ -8,7 +8,7 @@ use uuid::Uuid;
 /// The payslip of `line`, issued now; its unit and title are as of `labels_as_of`, the period
 /// end the calculation resolved them for.
 pub(crate) fn build(run_id: Uuid, run: &RunHead, line: &IssuanceLine) -> Value {
-    json!({
+    let mut payload = json!({
         "run_id": run_id,
         "line_id": line.line_id,
         "attribution_month": run.attribution_month,
@@ -50,7 +50,11 @@ pub(crate) fn build(run_id: Uuid, run: &RunHead, line: &IssuanceLine) -> Value {
         "tax_table_version": line.tax_table_version,
         "provisional_rate_codes": line.provisional_rate_codes,
         "calculation_version": line.version,
-    })
+    });
+    if let Some(items) = &line.earning_items {
+        payload["earning_items"] = json!(items);
+    }
+    payload
 }
 
 #[cfg(test)]
@@ -90,6 +94,7 @@ mod tests {
             labels_as_of: date!(2026 - 11 - 30),
             recipient_user_id: Uuid::nil(),
             version: 1,
+            earning_items: None,
             base_pay_won: Some(3_000_000),
             overtime_pay_won: Some(0),
             meal_allowance_won: Some(200_000),
@@ -131,6 +136,31 @@ mod tests {
             (&payload["regular_minutes"], &payload["overtime_minutes"]),
             (&json!(510), &json!(80))
         );
+        assert!(payload.get("earning_items").is_none());
+        let mut line = line;
+        use console_payroll_domain::earnings::{Bucket, StatementItem};
+        line.earning_items = Some(vec![
+            StatementItem {
+                time_offset_for: None,
+                bucket: Bucket::Base,
+                codes: vec!["regular".into()],
+                amount_won: 3_000_000,
+            },
+            StatementItem {
+                time_offset_for: None,
+                bucket: Bucket::Meal,
+                codes: vec!["meal".into()],
+                amount_won: 200_000,
+            },
+        ]);
+        let payload = build(Uuid::nil(), &run, &line);
+        assert_eq!(
+            payload["earning_items"],
+            json!([
+                {"bucket":"BASE","codes":["regular"],"amount_won":3000000},
+                {"bucket":"MEAL","codes":["meal"],"amount_won":200000}
+            ])
+        );
     }
 
     fn line(company: &str) -> IssuanceLine {
@@ -145,6 +175,7 @@ mod tests {
             labels_as_of: date!(2026 - 11 - 30),
             recipient_user_id: Uuid::nil(),
             version: 1,
+            earning_items: None,
             base_pay_won: None,
             overtime_pay_won: None,
             meal_allowance_won: None,
@@ -197,5 +228,17 @@ mod tests {
         assert_eq!(unknown["employee_company"], Value::Null);
         let named = build(Uuid::nil(), &run, &line("Synthetic Co."));
         assert_eq!(named["employee_company"], "Synthetic Co.");
+    }
+
+    #[test]
+    fn null_offset_cannot_turn_an_adjustment_into_an_earning() {
+        use console_payroll_domain::earnings::{Item, StatementItem};
+        let row = json!({"bucket":"BASE","code":"time","rate_won":10000,"supplement_won":0,
+            "divisor":1,"units_micros":1000000,"factor_bps":10000,"rounding":"EXACT",
+            "time_offset_for":null});
+        assert!(serde_json::from_value::<Item>(row).is_err());
+        let issued =
+            json!({"bucket":"BASE","codes":["time"],"amount_won":100,"time_offset_for":null});
+        assert!(serde_json::from_value::<StatementItem>(issued).is_err());
     }
 }

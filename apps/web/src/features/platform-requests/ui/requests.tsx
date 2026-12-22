@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
-import { fmtDateTime } from "@console/i18n/format";
+import { fmtDateTime, fmtNumber } from "@console/i18n/format";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { QueryState } from "../../../lib/react/query-state";
@@ -11,8 +11,11 @@ import { Field } from "../../../ui/field/field";
 import { SelectInput } from "../../../ui/field/select-input";
 import { TextArea } from "../../../ui/field/text-area";
 import { SelectField } from "../../../ui/select/select-field";
+import { DecisionField, FeatureDecision } from "./feature-decision";
+import { TriageFilters } from "./waiting-filters";
+import { ReplyAssignment } from "./reply-assignment";
 import { Composer } from "../../../ui/composer/composer";
-import { customers, conversation, personal, queue, redact, submit, verify, waitingForReply, type Draft, type RedactionReason, type RequestEvent } from "../api";
+import { customers, conversation, personal, queue, redact, submit, verify, waitingForReply, type Draft, type RedactionReason, type RequestEvent, type WaitingFilters } from "../api";
 import s from "./requests.module.css";
 
 type Category = Draft["category"];
@@ -30,17 +33,42 @@ const customerLabel = (org: Org) =>
   org.name + " (" + org.slug + ")" + (org.status === "SUSPENDED" ? " · " + t("enum.tenantStatus.SUSPENDED") : "");
 const tooMany = (code: string) => code === "too_many_requests" ? t("cases.tooMany") : undefined;
 
+type Worklist = { pages: string[]; filters: WaitingFilters };
+
 export function PlatformRequests({ operator, onClose }: Props & { operator: boolean }) {
   const [selected, select] = useState<Customer>();
+  const [worklist, setWorklist] = useState<Worklist>({ pages: [], filters: {} });
+  const [returnTo, setReturnTo] = useState<Customer>();
   if (!operator) return <Conversation onClose={onClose} />;
-  if (selected) return <Conversation key={selected.id} org={selected} onClose={onClose} change={() => select(undefined)} />;
-  return <WaitingCustomers onClose={onClose} select={select} />;
+  if (selected) return <Conversation key={selected.id} org={selected} onClose={onClose}
+    change={() => { setReturnTo(selected); select(undefined); }} />;
+  return <WaitingCustomers onClose={onClose} select={select} worklist={worklist} update={setWorklist} returnTo={returnTo} />;
 }
 
-function WaitingCustomers({ onClose, select }: Props & { select: (customer: Customer) => void }) {
-  const [pages, setPages] = useState<string[]>([]);
+function WaitingCustomers({ onClose, select, worklist, update, returnTo }: Props & {
+  select: (customer: Customer) => void;
+  worklist: Worklist;
+  update: (next: Worklist) => void;
+  returnTo?: Customer;
+}) {
+  const { pages, filters } = worklist;
+  const setPages = (next: string[]) => update({ pages: next, filters });
+  const restore = useRef(returnTo);
+  const target = useRef<HTMLButtonElement>(null);
+  const refreshButton = useRef<HTMLButtonElement>(null);
   const accounts = useQuery({ ...customers, refetchOnMount: "always" });
-  const receipts = useQuery({ ...waitingForReply(pages.at(-1)), gcTime: 0, refetchOnMount: "always" });
+  const receipts = useQuery({
+    ...waitingForReply(pages.at(-1), filters), gcTime: 0, refetchOnMount: "always", placeholderData: undefined,
+  });
+  const loaded = !receipts.isFetching && !accounts.isFetching && receipts.isSuccess && accounts.isSuccess;
+  useEffect(() => {
+    if (!loaded || !restore.current) return;
+    const frame = requestAnimationFrame(() => {
+      (target.current ?? refreshButton.current)?.focus();
+      restore.current = undefined;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [loaded]);
   const refresh = () => {
     void accounts.refetch();
     if (pages.length) setPages([]);
@@ -55,18 +83,27 @@ function WaitingCustomers({ onClose, select }: Props & { select: (customer: Cust
         return <div className="form">
           <div className="row">
             <strong>{t("cases.waiting")}</strong>
-            <Button size="sm" disabled={receipts.isFetching || accounts.isFetching} onClick={refresh}>{t("cases.refresh")}</Button>
+            <Button ref={refreshButton} size="sm" disabled={receipts.isFetching || accounts.isFetching} onClick={refresh}>{t("cases.refresh")}</Button>
           </div>
+          <TriageFilters filters={filters} change={next => update({ filters: next, pages: [] })} />
           <QueryState q={receipts} compact>{data => <>
-            {!data.items.length && <p>{t("cases.noneWaiting")}</p>}
+            {!data.items.length && <p>{filters.assignment || filters.min_wait_minutes
+              ? t("cases.noMatches") : t("cases.noneWaiting")}</p>}
             {data.items.map(row => {
               const customer = byId.get(row.org_id);
               return <article className={s.event} key={row.org_id + row.request_id}>
                 {customer ? <>
                   <strong className={s.reference}>{customerLabel(customer)}</strong>
-                  <div className="muted t-sm">{t("cases.waitingSince")} · {fmtDateTime(row.waiting_since)}</div>
+                  <div className="muted t-sm">
+                    {t("cases.waitingSince")} · {fmtDateTime(row.waiting_since)}
+                    {row.wait_minutes != null && <div className="num">{t("cases.elapsed", {
+                      hours: fmtNumber(Math.floor(row.wait_minutes / 60)), minutes: fmtNumber(row.wait_minutes % 60),
+                    })}</div>}
+                  </div>
                   <bdi className={s.reference}>{row.request_id}</bdi>
-                  <div><Button size="sm" onClick={() => select({ ...customer, requestId: row.request_id })}>
+                  <ReplyAssignment row={row} refreshing={receipts.isFetching} />
+                  <div><Button size="sm" ref={returnTo?.id === row.org_id && returnTo.requestId === row.request_id ? target : undefined}
+                    onClick={() => select({ ...customer, requestId: row.request_id })}>
                     {t("cases.view")}
                   </Button></div>
                 </> : <p>{t("cases.missingCustomer")}</p>}
@@ -92,6 +129,7 @@ function Conversation({ org, onClose, change }: Props & { org?: Customer; change
   const [category, setCategory] = useState<Category>("SUPPORT");
   const [message, setMessage] = useState("");
   const [resolving, setResolving] = useState(false);
+  const [disposition, setDisposition] = useState<Draft["disposition"]>();
   const [revision, setRevision] = useState<number>();
   const [pages, setPages] = useState<string[]>([]);
   const [receipt, setReceipt] = useState<string>();
@@ -113,6 +151,7 @@ function Conversation({ org, onClose, change }: Props & { org?: Customer; change
       setMessage("");
       setRevision(undefined);
       setResolving(false);
+      setDisposition(undefined);
       setReceipt(result.request_id);
       setCreating(false);
       setPages([]);
@@ -127,15 +166,17 @@ function Conversation({ org, onClose, change }: Props & { org?: Customer; change
   });
   const busy = save.isPending || removal.isPending;
   const removable = !!thread && !pages.length && !!history.data?.items.some(event => !event.redacted);
-  const dirty = message.length > 0;
+  const canDecide = !!org && latest?.category === "FEATURE" && latest.disposition !== undefined && !closed;
+  const dirty = message.length > 0 || disposition !== undefined;
   const stale = dirty && revision !== undefined && latest?.revision !== revision;
-  const ready = !busy && !stale && !!message.trim() && (creating || (!!latest && !history.isFetching));
+  const ready = !busy && !stale && (!disposition || canDecide) && !!message.trim() && (creating || (!!latest && !history.isFetching));
   const send = (action: Draft["action"]) => {
-    if (ready) save.mutate({ category: latest?.category ?? category, message: message.trim(), action, latest });
+    if (ready) save.mutate({ category: latest?.category ?? category, message: message.trim(), action, latest, disposition });
   };
   function open(requestId?: string) {
     setReceipt(undefined);
     setResolving(false);
+    setDisposition(undefined);
     setRevision(undefined);
     setCreating(false);
     setPages([]);
@@ -182,6 +223,7 @@ function Conversation({ org, onClose, change }: Props & { org?: Customer; change
             {data.items.map(event => <article className={s.event} key={event.id}>
               <strong>{categoryName(event.category)} · {actionName(event.action)}</strong>
               <div className="muted t-sm">{event.vendor ? t("cases.vendor") : t("cases.sender")} · {fmtDateTime(event.created_at)}</div>
+              <FeatureDecision event={event} latest={!thread || event.id === latest?.id} />
               {event.redacted ? <p className="muted">{t("cases.redacted")}</p> : <p dir="auto">{event.message}</p>}
               {!thread && <Button size="sm" onClick={() => open(event.request_id)}>{t("cases.view")}</Button>}
             </article>)}
@@ -210,12 +252,17 @@ function Conversation({ org, onClose, change }: Props & { org?: Customer; change
             <option value="RESOLVE">{t("cases.resolve")}</option>
           </SelectInput>}
         </Field>}
+        {!redacting && (canDecide || disposition) && <DecisionField value={disposition} disabled={busy} onChange={value => {
+          if (!dirty) setRevision(latest?.revision);
+          setDisposition(value);
+          setReceipt(undefined);
+        }} />}
         {stale && !redacting && <div role="alert">{t("cases.changed")}
           {latest && canCompose && <Button disabled={busy} onClick={() => setRevision(latest.revision)}>{t("cases.reviewed")}</Button>}
         </div>}
         {(canCompose || dirty) && !redacting && <Field label={t("cases.message")} required>{props =>
           <TextArea {...props} disabled={busy} value={message} onChange={e => {
-              if (!message) setRevision(latest?.revision);
+              if (!dirty) setRevision(latest?.revision);
               setMessage(e.target.value);
               setReceipt(undefined);
             }}

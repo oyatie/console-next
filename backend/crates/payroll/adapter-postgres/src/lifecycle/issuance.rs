@@ -27,6 +27,7 @@ pub struct IssuanceLine {
     pub labels_as_of: Date,
     pub recipient_user_id: Uuid,
     pub version: i32,
+    pub earning_items: Option<Vec<console_payroll_domain::earnings::StatementItem>>,
     pub base_pay_won: Option<i64>,
     pub overtime_pay_won: Option<i64>,
     pub meal_allowance_won: Option<i64>,
@@ -127,7 +128,7 @@ pub(crate) async fn register_calc_summary_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
     lines_total: i64,
-    sites: Option<&[Uuid]>,
+    scope: Option<&crate::RegisterScope>,
 ) -> Result<Option<RunCalcSummary>, LifecycleError> {
     let row = sqlx::query(
         "SELECT version, MAX(created_at) AS calculated_at, COUNT(*)::BIGINT AS calculated_lines, \
@@ -136,20 +137,19 @@ pub(crate) async fn register_calc_summary_in_tx(
                 SUM(net_won)::BIGINT AS net_sum \
          FROM payroll_current_line_calculations \
          WHERE run_id = $1 \
-         AND ($2::uuid[] IS NULL OR line_id IN (
-           SELECT line_id FROM payroll_line_placements WHERE run_id = $1
-           AND workplace_id = ANY($2) AND current_workplace_id = ANY($2)
+         AND ($2::jsonb IS NULL OR line_id IN (
+           SELECT line_id FROM payroll_register_lines($1,$2)
          ))
          GROUP BY version",
     )
     .bind(run_id)
-    .bind(sites)
+    .bind(scope.map(sqlx::types::Json))
     .fetch_optional(tx.as_mut())
     .await?;
     let Some(row) = row else {
         return Ok(None);
     };
-    let payable = sites.is_none()
+    let payable = scope.is_none()
         && super::professional_release::status::qualified(tx, run_id, row.try_get("version")?)
             .await?;
     let calculated_lines: i64 = row.try_get("calculated_lines")?;
@@ -162,7 +162,7 @@ pub(crate) async fn register_calc_summary_in_tx(
         calculated_at: row.try_get("calculated_at")?,
         calculated_lines,
         blocked_lines: (lines_total - calculated_lines).max(0),
-        payable: sites.is_none()
+        payable: scope.is_none()
             && all_calculated
             && (payable || row.try_get::<bool, _>("payable")?),
         kernel_rate_table: KR_RATE_TABLE_VERSION.to_owned(),
@@ -208,7 +208,7 @@ pub async fn load_payslip_issuance_in_tx(
         "SELECT DISTINCT ON (c.line_id) c.line_id, c.version, \
                 c.base_pay_won, c.overtime_pay_won, c.meal_allowance_won, c.taxable_won, \
                 c.gross_won, c.deductions, c.total_deductions_won, c.net_won, c.tax_table_version, \
-                c.provisional_rate_codes, plc.retro_adjustment_won, \
+                c.provisional_rate_codes, plc.retro_adjustment_won, plc.earning_items, \
                 l.employee_id, e.employee_number, l.employee_display_name, l.employee_company, \
                 CASE WHEN plc.labels_as_of IS NULL THEN COALESCE(NULLIF(ou.attributes->>'name', ''), NULLIF(e.org_unit, '')) \
                      ELSE plc.org_unit_label END AS org_unit, \
@@ -259,6 +259,11 @@ pub async fn load_payslip_issuance_in_tx(
                     labels_as_of: row.try_get("labels_as_of")?,
                     recipient_user_id: row.try_get("recipient_user_id")?,
                     version: row.try_get("version")?,
+                    earning_items: row
+                        .try_get::<Option<
+                            sqlx::types::Json<Vec<console_payroll_domain::earnings::StatementItem>>,
+                        >, _>("earning_items")?
+                        .map(|items| items.0),
                     base_pay_won: row.try_get("base_pay_won")?,
                     overtime_pay_won: row.try_get("overtime_pay_won")?,
                     meal_allowance_won: row.try_get("meal_allowance_won")?,
@@ -286,6 +291,24 @@ pub async fn load_payslip_issuance_in_tx(
                 })
             })
             .collect::<Result<Vec<_>, LifecycleError>>()?;
+    for line in &lines {
+        if let Some(items) = &line.earning_items
+            && !line.retro_adjustment_won.is_some_and(|retro| {
+                console_payroll_domain::earnings::StatementItem::matches_calculation(
+                    items,
+                    line.base_pay_won,
+                    line.overtime_pay_won,
+                    line.meal_allowance_won,
+                    retro,
+                    line.gross_won,
+                )
+            })
+        {
+            return Err(LifecycleError::Validation(
+                "reconcile earning items against the calculated revision before issuance".into(),
+            ));
+        }
+    }
     if lines.is_empty() {
         return Err(LifecycleError::NoDeliverablePayslips);
     }

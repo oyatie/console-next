@@ -33,6 +33,7 @@ export const koNotificationCenter = {
   "notificationCenter.template.payroll.bank_account.reported_in_open_run.v1": "지급 전인 급여 정산에 포함된 직원이 본인이 하지 않은 급여 계좌 변경을 알렸습니다. 계좌를 다시 입력하거나 직원이 확인할 때까지 이체 파일에서 제외됩니다.",
   "notificationCenter.template.employee.bank_account.changed_by_hr.v1": "인사 담당자가 급여 계좌를 변경했습니다. 예상하지 못한 변경이면 내 정보에서 알리거나 정정하십시오.",
   "notificationCenter.template.employee.bank_account.changed_by_self.v1": "본인 계정에서 급여 계좌가 변경되었습니다. 본인이 한 변경이 아니면 내 정보에서 알리십시오.",
+  "notificationCenter.template.platform_request.updated.v1": "요청에 새 소식이 있습니다. 계정 메뉴에서 도움 요청 및 기능 제안을 열어 확인하십시오.",
   "notificationCenter.bellLabel": "알림",
   "notificationCenter.template.payroll_run.sole_holder.recorded.v1": "단독 결재 권한자가 본인 확인 후 급여 실행을 단독 예외로 승인했습니다. 사후 검토가 필요합니다.",
   "notificationCenter.template.payroll_run.sole_holder.self_receipt.v1": "본인 사본: 급여 실행을 단독 예외로 승인했습니다. 아직 이 알림을 볼 다른 사람이 없으며, 두 번째 결재자가 생기면 사후 검토됩니다.",

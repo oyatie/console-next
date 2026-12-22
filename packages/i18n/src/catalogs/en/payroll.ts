@@ -8,6 +8,8 @@ export const enPayroll = {
   "payroll.refuse.contract_wage_exists": "A contract wage with this effective date already exists, so it was not recorded. A recorded contract wage cannot be changed; record a new term with its actual effective date from the employment contract.",
   "payroll.refuse.identity_unbound": "The requester or decider identity could not be verified. Ask someone with account management permission to link the account to its personnel record or complete its identity review.",
   "payroll.accessInactive": "Payroll is not enabled, so pay and sensitive pay-group grants cannot be used on payroll screens.",
+  "payroll.scope.register": "This register is read-only. The totals include all lines you can see across all pages.",
+  "payroll.scope.runs": "Only payroll runs with lines you can see are listed.",
   "payroll.title": "Payroll",
   "payroll.group": "Pay group",
   "payroll.stages.title": "Payroll stages",

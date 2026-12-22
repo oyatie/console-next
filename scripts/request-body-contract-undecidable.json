@@ -1569,7 +1569,7 @@
       "body_type": "ReviewBody",
       "body_struct_file": "backend/crates/platform/authz-rest/src/request_bodies.rs",
       "body_struct": "ReviewBody",
-      "schema_sha256": "11d503acafe9bcbc43089129525c3fc590d98d1028dfa7838ea5b8d4ae411160",
+      "schema_sha256": "0b95bc3f95d525164dccfcb14d501ecd54442abb566cb1213fe7ee8f46e35c08",
       "status": "resolved"
     },
     {

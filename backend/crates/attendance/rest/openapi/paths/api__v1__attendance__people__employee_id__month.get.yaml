@@ -1,8 +1,8 @@
-x-console-authz: {"permission": "EmployeeDirectoryRead", "scope": "entity", "engine": "cedar"}
+x-console-authz: {"permission": "EmployeeDirectoryRead", "scope": "any", "engine": "cedar"}
 tags: [attendance]
 operationId: readAttendancePersonMonth
 summary: One person's month (personal attendance card) — every day with its plan, entry, recognition and marks, and the entry history (provisional until closed)
-description: Cedar EmployeeDirectoryRead authorizes every dated workplace in the requested month from one fact snapshot.
+description: Cedar EmployeeDirectoryRead must cover the current assignment and all dated assignments for the month. A partial month returns 403. The monthly grid can still show the permitted days.
 security: [{ bearerAuth: [] }]
 parameters:
   - { name: employee_id, in: path, required: true, schema: { $ref: '#/components/schemas/Uuid' } }

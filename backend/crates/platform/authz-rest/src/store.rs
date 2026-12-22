@@ -24,7 +24,7 @@ use console_platform_authz::cedar_pbac::authoring::{
 use console_platform_db::{DbError, with_audit, with_org_conn};
 use console_platform_request_context::current_org;
 use sha2::{Digest, Sha256};
-use sqlx::{PgConnection, PgPool, Row};
+use sqlx::{PgPool, Row};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -86,6 +86,7 @@ pub struct DraftRecord {
     pub review_status: String,
     pub reviewer_id: Option<Uuid>,
     pub created_by: Uuid,
+    pub updated_by: Uuid,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: time::OffsetDateTime,
     #[serde(with = "time::serde::rfc3339")]
@@ -93,7 +94,14 @@ pub struct DraftRecord {
 }
 
 mod draft_commands;
+mod draft_rows;
+mod simulation;
+pub use self::{draft_rows::DraftDetail, simulation::PolicySimulation};
 pub use draft_commands::{CreateDraftCommand, ReviewDraftCommand, UpdateDraftCommand};
+use draft_rows::{
+    DRAFT_SELECT_ALL, blocks_json, draft_for_transition, draft_from_row, draft_row_conn,
+    require_version,
+};
 
 /// One org-authored object policy, on its way to becoming an enforced catalog
 /// row plus the attachment that binds it to an object-type version.
@@ -144,7 +152,7 @@ fn audit_event(
     ))
 }
 
-/// The audit `target_type` for the four Cedar draft verbs.
+/// The audit `target_type` shared by Cedar draft mutations.
 const DRAFT_TARGET_TYPE: &str = "cedar_policy_draft";
 
 impl PgCedarPolicyStore {
@@ -365,6 +373,10 @@ impl PgCedarPolicyStore {
 
         with_audit::<_, DraftRecord, PgCedarError>(&self.pool, event, move |tx| {
             Box::pin(async move {
+                if let Some(version) = command.expected_updated_at {
+                    let current = draft_for_transition(tx.as_mut(), draft_id).await?;
+                    require_version(&current, version)?;
+                }
                 let updated = sqlx::query(
                     r#"
                     UPDATE cedar_policy_drafts
@@ -478,7 +490,7 @@ impl PgCedarPolicyStore {
             audit_event("cedar.draft.submit", DRAFT_TARGET_TYPE, actor, draft_id)?.with_org(org);
         with_audit::<_, DraftRecord, PgCedarError>(&self.pool, event, move |tx| {
             Box::pin(async move {
-                let current = draft_row_conn(tx.as_mut(), draft_id).await?;
+                let current = draft_for_transition(tx.as_mut(), draft_id).await?;
                 let status = ReviewStatus::from_db_str(&current.review_status)?;
                 let valid = current.validation_status == "valid";
                 let next = authoring::submit_draft(status, valid)?;
@@ -496,7 +508,7 @@ impl PgCedarPolicyStore {
     }
 
     /// Four-eyes review. Guarded by [`authoring::review_draft`] — the reviewer
-    /// MUST differ from the draft author, and the draft must be `review_pending`.
+    /// cannot be its creator, an editor or a submitter, even on a previous revision.
     /// Approval yields `approved_for_promotion`, never a live/shadow row.
     pub async fn review_draft(
         &self,
@@ -518,8 +530,17 @@ impl PgCedarPolicyStore {
 
         with_audit::<_, DraftRecord, PgCedarError>(&self.pool, event, move |tx| {
             Box::pin(async move {
-                let current = draft_row_conn(tx.as_mut(), draft_id).await?;
+                let current = draft_for_transition(tx.as_mut(), draft_id).await?;
                 let status = ReviewStatus::from_db_str(&current.review_status)?;
+                if draft_rows::contributed(tx.as_mut(), org, &current, reviewer).await? {
+                    return Err(KernelError::forbidden(
+                        "a contributor cannot review this policy draft",
+                    )
+                    .into());
+                }
+                if let Some(version) = command.expected_updated_at {
+                    require_version(&current, version)?;
+                }
                 let author = UserId::from_uuid(current.created_by);
                 let next = authoring::review_draft(status, decision, author, reviewer)?;
                 sqlx::query(
@@ -674,23 +695,7 @@ impl PgCedarPolicyStore {
     pub async fn load_enforced_policies(&self) -> Result<Vec<AuthoredPolicy>, PgCedarError> {
         let org = current_org().map_err(KernelError::from)?;
         with_org_conn::<_, _, PgCedarError>(&self.pool, org, move |tx| {
-            Box::pin(async move {
-                let rows = sqlx::query(
-                    r#"
-                    SELECT c.id, c.generated_policy_text
-                    FROM cedar_policy_catalog_entries c
-                    WHERE c.status = 'enforced'
-                      AND c.generated_policy_text IS NOT NULL
-                      AND NOT EXISTS (
-                          SELECT 1 FROM ont_object_policies a
-                          WHERE a.cedar_policy_id = c.id AND a.org_id = c.org_id
-                      )
-                    "#,
-                )
-                .fetch_all(tx.as_mut())
-                .await?;
-                Ok(rows.iter().map(authored_from_row).collect())
-            })
+            Box::pin(async move { simulation::enforced_policies(tx.as_mut()).await })
         })
         .await
     }
@@ -864,55 +869,6 @@ const PROPERTY_POLICY_SELECT: &str = r#"
     WHERE a.property_def_id = $1 AND c.generated_policy_text IS NOT NULL
 "#;
 
-const DRAFT_SELECT_BY_ID: &str = r#"
-    SELECT id, draft_key, title, normalized_row, generated_policy_text,
-           validation_status, validation_errors, review_status, reviewer_id,
-           created_by, created_at, updated_at
-    FROM cedar_policy_drafts WHERE id = $1
-"#;
-
-const DRAFT_SELECT_ALL: &str = r#"
-    SELECT id, draft_key, title, normalized_row, generated_policy_text,
-           validation_status, validation_errors, review_status, reviewer_id,
-           created_by, created_at, updated_at
-    FROM cedar_policy_drafts ORDER BY updated_at DESC
-"#;
-
-async fn draft_row_conn(conn: &mut PgConnection, id: Uuid) -> Result<DraftRecord, PgCedarError> {
-    let row = sqlx::query(DRAFT_SELECT_BY_ID)
-        .bind(id)
-        .fetch_optional(conn)
-        .await?
-        .ok_or_else(|| KernelError::not_found("draft was not found"))?;
-    draft_from_row(&row)
-}
-
-async fn blocks_json(conn: &mut PgConnection, id: Uuid) -> Result<serde_json::Value, PgCedarError> {
-    let row = sqlx::query("SELECT blocks FROM cedar_policy_drafts WHERE id = $1")
-        .bind(id)
-        .fetch_optional(conn)
-        .await?
-        .ok_or_else(|| KernelError::not_found("draft was not found"))?;
-    Ok(row.try_get("blocks")?)
-}
-
-fn draft_from_row(row: &sqlx::postgres::PgRow) -> Result<DraftRecord, PgCedarError> {
-    Ok(DraftRecord {
-        id: row.try_get("id")?,
-        draft_key: row.try_get("draft_key")?,
-        title: row.try_get("title")?,
-        normalized_row: row.try_get("normalized_row")?,
-        generated_policy_text: row.try_get("generated_policy_text")?,
-        validation_status: row.try_get("validation_status")?,
-        validation_errors: row.try_get("validation_errors")?,
-        review_status: row.try_get("review_status")?,
-        reviewer_id: row.try_get("reviewer_id")?,
-        created_by: row.try_get("created_by")?,
-        created_at: row.try_get("created_at")?,
-        updated_at: row.try_get("updated_at")?,
-    })
-}
-
 fn catalog_from_row(row: &sqlx::postgres::PgRow) -> CatalogEntry {
     CatalogEntry {
         id: row.get("id"),
@@ -987,6 +943,7 @@ mod serde_tests {
             review_status: "draft".into(),
             reviewer_id: None,
             created_by: Uuid::nil(),
+            updated_by: Uuid::nil(),
             created_at: now,
             updated_at: now,
         };

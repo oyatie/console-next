@@ -87,7 +87,8 @@
       "post"
     ],
     "/api/platform/requests/waiting": [
-      "get"
+      "get",
+      "put"
     ],
     "/api/platform/support-references/{reference}": [
       "get"

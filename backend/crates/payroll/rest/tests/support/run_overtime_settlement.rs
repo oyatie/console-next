@@ -91,18 +91,34 @@ async fn recorded_day(w: &attendance::World, employee: Uuid, date: time::Date) -
         .id
 }
 
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn imported_and_approved_overtime_settle_once_and_arrears_link_to_paid_line(pool: PgPool) {
-    let org = OrgId::one();
-    seed_org(&pool, org).await;
+pub(super) async fn approved_hour(pool: &PgPool) -> (Uuid, Uuid, Uuid) {
     let w = attendance::world(pool.clone()).await;
     let employee = w.people[0];
+    // Payslips must print the registered employer at period end.
+    sqlx::query(
+        "INSERT INTO business_registrations (org_id,id,legal_entity_id,brn,created_change_mode)
+         VALUES ($1,gen_random_uuid(),$2,$3,'MIGRATION')",
+    )
+    .bind(w.org)
+    .bind(w.entity)
+    .bind(console_kernel_core::kr::synthetic::brn(81, 2).replace('-', ""))
+    .execute(pool)
+    .await
+    .unwrap();
     let date = date!(2026 - 06 - 02);
     let entry = recorded_day(&w, employee, date).await;
     let evidence:Uuid=sqlx::query_scalar("INSERT INTO attendance_overtime_approvals
         (org_id,employee_id,approver_employee_id,work_date,from_minutes,to_minutes,method_code,evidence,recorded_by)
         VALUES ($1,$2,$3,$4,1080,1140,'IN_APP','[]',$5) RETURNING id")
-        .bind(w.org).bind(employee).bind(w.people[1]).bind(date).bind(w.admin).fetch_one(&pool).await.unwrap();
+        .bind(w.org).bind(employee).bind(w.people[1]).bind(date).bind(w.admin).fetch_one(pool).await.unwrap();
+    (employee, entry, evidence)
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn imported_and_approved_overtime_settle_once_and_arrears_link_to_paid_line(pool: PgPool) {
+    let org = OrgId::one();
+    seed_org(&pool, org).await;
+    let (employee, entry, evidence) = approved_hour(&pool).await;
     let keys = Keys::generate();
     let rt = runtime_role_pool(&pool).await;
     let actor = seed_user(&pool, org, "EXECUTIVE", None).await;

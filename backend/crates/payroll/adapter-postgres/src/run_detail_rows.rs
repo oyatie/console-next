@@ -60,9 +60,8 @@ pub(super) async fn count_filtered_lines_in_tx(
           )
           AND ($5::uuid IS NULL OR l.legal_entity_id = $5)
           AND ($6::uuid IS NULL OR l.workplace_id = $6)
-          AND ($7::uuid[] IS NULL OR l.id IN (
-            SELECT line_id FROM payroll_line_placements WHERE run_id = $1
-            AND workplace_id = ANY($7) AND current_workplace_id = ANY($7)
+          AND ($7::jsonb IS NULL OR l.id IN (
+            SELECT line_id FROM payroll_register_lines($1,$7)
           ))
           AND (
               $4::text IS NULL
@@ -79,7 +78,7 @@ pub(super) async fn count_filtered_lines_in_tx(
     .bind(search_pattern)
     .bind(filter.legal_entity_id)
     .bind(filter.workplace_id)
-    .bind(filter.permitted_workplaces)
+    .bind(filter.scope.map(sqlx::types::Json))
     .fetch_one(tx.as_mut())
     .await?)
 }
@@ -163,9 +162,8 @@ pub(super) async fn fetch_filtered_lines_in_tx(
           )
           AND ($7::uuid IS NULL OR l.legal_entity_id = $7)
           AND ($8::uuid IS NULL OR l.workplace_id = $8)
-          AND ($9::uuid[] IS NULL OR l.id IN (
-            SELECT line_id FROM payroll_line_placements WHERE run_id = $1
-            AND workplace_id = ANY($9) AND current_workplace_id = ANY($9)
+          AND ($9::jsonb IS NULL OR l.id IN (
+            SELECT line_id FROM payroll_register_lines($1,$9)
           ))
           AND (
               $6::text IS NULL
@@ -186,7 +184,7 @@ pub(super) async fn fetch_filtered_lines_in_tx(
     .bind(search_pattern)
     .bind(filter.legal_entity_id)
     .bind(filter.workplace_id)
-    .bind(filter.permitted_workplaces)
+    .bind(filter.scope.map(sqlx::types::Json))
     .fetch_all(tx.as_mut())
     .await?;
     line_rows.iter().map(line_summary_from_row).collect()

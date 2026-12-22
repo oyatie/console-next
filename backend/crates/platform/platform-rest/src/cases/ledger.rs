@@ -20,10 +20,20 @@ pub(super) async fn list(
     let mut tx = viewer.begin(state).await?;
     // Select only the latest revision per case unless the viewer requests a conversation.
     // Keep the cursor under the same account boundary as the actual messages.
+    // Use the optional column only when present during a rolling expansion.
+    // Each event shows the decision at that revision, never a future change.
     let mut rows: Vec<Value> = sqlx::query_scalar(
         "SELECT jsonb_build_object('id',e.id,'request_id',e.request_id,'revision',e.revision,
           'category',e.category,'action',e.action,'vendor',e.vendor,'message',e.message,'created_at',e.created_at,
           'redacted',e.redacted_at IS NOT NULL)
+          || CASE WHEN e.category='FEATURE' AND to_jsonb(e) ? 'disposition' THEN
+             jsonb_build_object('disposition',to_jsonb(e)->>'disposition','last_disposition',(
+               SELECT to_jsonb(d)->>'disposition' FROM platform_request_events d
+               WHERE (d.org_id,d.request_id,d.requester_id)=(e.org_id,e.request_id,e.requester_id)
+                 AND d.revision<=e.revision AND d.vendor AND d.category='FEATURE'
+                 AND to_jsonb(d)->>'disposition' IS NOT NULL
+               ORDER BY d.revision DESC LIMIT 1))
+             ELSE '{}'::jsonb END
          FROM platform_request_events e
          WHERE e.org_id=$1 AND ($2::uuid IS NULL OR e.requester_id=$2)
            AND CASE WHEN $3::uuid IS NOT NULL THEN e.request_id=$3 ELSE NOT EXISTS (
@@ -94,6 +104,18 @@ pub(super) async fn write(
     viewer: Viewer,
     body: Message,
 ) -> Result<Json<Value>, PlatformError> {
+    if body.disposition.is_some()
+        && !(viewer.vendor
+            && matches!(body.category, PlatformRequestCategory::Feature)
+            && matches!(
+                body.action,
+                PlatformRequestAction::Reply | PlatformRequestAction::Resolve
+            ))
+    {
+        return Err(PlatformError::validation(
+            "only a vendor feature response can set a decision",
+        ));
+    }
     let text = body.message.trim();
     if body.id.is_nil()
         || body.request_id.is_nil()
@@ -163,11 +185,16 @@ pub(super) async fn write(
         }
         owner
     };
-    let inserted = sqlx::query(
+    // Keep the ordinary insert usable on either side of the additive migration.
+    let insert = sqlx::query(if body.disposition.is_some() {
+        "INSERT INTO platform_request_events
+         (org_id,id,request_id,revision,requester_id,actor_id,vendor,category,action,message,disposition)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT DO NOTHING"
+    } else {
         "INSERT INTO platform_request_events
          (org_id,id,request_id,revision,requester_id,actor_id,vendor,category,action,message)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT DO NOTHING",
-    )
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT DO NOTHING"
+    })
     .bind(org)
     .bind(body.id)
     .bind(body.request_id)
@@ -177,7 +204,11 @@ pub(super) async fn write(
     .bind(viewer.vendor)
     .bind(body.category.as_str())
     .bind(body.action.as_str())
-    .bind(text)
+    .bind(text);
+    let inserted = match body.disposition {
+        Some(decision) => insert.bind(decision.as_str()),
+        None => insert,
+    }
     .execute(tx.as_mut())
     .await
     .map_err(SupportError::from)?
@@ -189,16 +220,37 @@ pub(super) async fn write(
             .execute(tx.as_mut())
             .await
             .map_err(SupportError::from)?;
-        let snapshot =
-            json!({"id":body.id,"revision":revision,"action":body.action,"category":body.category});
+        let snapshot = json!({"id":body.id,"revision":revision,"action":body.action,"category":body.category,
+                   "disposition":body.disposition});
         let target = body.request_id.to_string();
         audit(&mut tx, &viewer, "platform.request.event", target, snapshot).await?;
+        if viewer.vendor {
+            // The case owner comes from the authorized predecessor. Keep private content,
+            // receipt IDs and support staff identities out of the notification stream.
+            sqlx::query(
+                "INSERT INTO notifications
+                   (org_id,recipient_user_id,category,body,link,dedup_key)
+                 SELECT org_id,id,'platform.request.update',
+                   'platform_request.updated.v1',
+                   jsonb_build_object('type','screen','screen','account'),
+                   'platform.request.update:' || $3::uuid::text
+                 FROM users WHERE org_id=$1 AND id=$2 AND is_active",
+            )
+            .bind(org)
+            .bind(requester)
+            .bind(body.id)
+            .execute(tx.as_mut())
+            .await
+            .map_err(SupportError::from)?;
+        }
     } else {
         let same: bool = sqlx::query_scalar(
-            "SELECT EXISTS(SELECT 1 FROM platform_request_events WHERE org_id=$1 AND id=$2
-             AND actor_id=$3 AND request_id=$4 AND revision=$5 AND category=$6 AND action=$7 AND message=$8 AND vendor=$9)")
+            "SELECT EXISTS(SELECT 1 FROM platform_request_events e WHERE org_id=$1 AND id=$2
+             AND actor_id=$3 AND request_id=$4 AND revision=$5 AND category=$6 AND action=$7 AND message=$8 AND vendor=$9
+             AND (to_jsonb(e)->>'disposition') IS NOT DISTINCT FROM $10::text)")
             .bind(org).bind(body.id).bind(actor).bind(body.request_id).bind(revision).bind(body.category.as_str())
             .bind(body.action.as_str()).bind(text).bind(viewer.vendor)
+            .bind(body.disposition.map(FeatureDisposition::as_str))
             .fetch_one(tx.as_mut()).await.map_err(SupportError::from)?;
         if !same {
             return Err(conflict());

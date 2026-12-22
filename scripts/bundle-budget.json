@@ -8,7 +8,8 @@
       "src/features/notifications/ui/bell-drawer.tsx",
       "src/lib/react/crash-console-extras.tsx",
       "src/lib/react/crash-details.tsx",
-      "src/routes/not-found.tsx"
+      "src/routes/not-found.tsx",
+      "src/shell/console/operator-guide.tsx"
     ],
     "routes": [
       "src/auth/IdleGuard.tsx",
@@ -82,6 +83,7 @@
       "src/features/account/ui/privacy-page.tsx",
       "src/features/approvals/ui/approvals-page.tsx",
       "src/features/attendance/ui/attendance-page.tsx",
+      "src/features/attendance/ui/scoped-month.tsx",
       "src/features/audit/ui/audit-page.tsx",
       "src/features/audit/ui/evidence-vault.tsx",
       "src/features/audit/ui/findings.tsx",
@@ -127,6 +129,7 @@
       "src/features/structure/ui/structure-console.tsx",
       "src/features/support-access/ui/support-access.tsx",
       "src/features/team/ui/team-page.tsx",
+      "src/routes/attendance-screen.ts",
       "src/routes/home-screen.tsx",
       "src/routes/inbox-screen.tsx",
       "src/routes/org-screen.tsx",

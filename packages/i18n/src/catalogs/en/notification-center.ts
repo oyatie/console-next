@@ -33,6 +33,7 @@ export const enNotificationCenter = {
   "notificationCenter.template.payroll.bank_account.reported_in_open_run.v1": "Someone on a payroll run that is not paid yet reported a salary account change they did not make. The bank file leaves them out until the account is entered again or they confirm it.",
   "notificationCenter.template.employee.bank_account.changed_by_hr.v1": "HR changed your salary bank account. If you did not expect this, report the change or correct it on your account page.",
   "notificationCenter.template.employee.bank_account.changed_by_self.v1": "Your salary bank account was changed from your own account. If this was not you, report it on your account page.",
+  "notificationCenter.template.platform_request.updated.v1": "Your request has an update. Open Help and feature requests in the account menu.",
   "notificationCenter.bellLabel": "Notifications",
   "notificationCenter.template.payroll_run.sole_holder.recorded.v1": "The only approver approved a payroll run on a recorded exception after confirming with a passkey. It is due for review.",
   "notificationCenter.template.payroll_run.sole_holder.self_receipt.v1": "Your own copy: you approved a payroll run alone on a recorded exception. Nobody else can read this notice yet; it is reviewed once a second approver exists.",

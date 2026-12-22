@@ -284,6 +284,7 @@ export function RunConsole({ id, scope }: { id: string; scope?: { workplaceId?: 
           {c.lifecycleSheet && effectiveDetail && effectiveRun && (
             <Suspense fallback={null}>
               <RunLifecycleSheet
+                key={effectiveDetail.run.id + "/" + c.lifecycleSheet}
                 kind={c.lifecycleSheet}
                 detail={effectiveDetail}
                 runHeadcount={c.runHeadcount}

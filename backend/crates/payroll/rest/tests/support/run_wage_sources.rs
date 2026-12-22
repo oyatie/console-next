@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use super::*;
 
+#[path = "earnings.rs"]
+mod earnings;
+
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn verified_sources_are_run_scoped_revisioned_and_atomic(pool: PgPool) {
     let keys = Keys::generate();

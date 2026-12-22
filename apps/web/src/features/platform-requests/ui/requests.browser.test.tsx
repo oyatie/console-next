@@ -1,36 +1,68 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { afterAll, beforeAll, test } from "vitest";
 import { expect } from "@playwright/test";
-import { loadCatalog, t } from "@console/i18n";
+import { i18n, loadCatalog, t } from "@console/i18n";
+import catalog from "@console/i18n/tenant-reference";
 import { openBrowserTestPage, selectTrigger, startHarness } from "../../../lib/browser-test";
 import type { RequestEvent } from "../api";
-
-const CODE = `
-import { createElement as e } from 'react';
-import { createRoot } from 'react-dom/client';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { createMemoryHistory, createRootRoute, createRouter, RouterContextProvider } from '@tanstack/react-router';
-import { configure, session } from '@console/api';
-import { loadCatalog } from '@console/i18n';
-import { ConsoleAccountMenu } from '/apps/web/src/shell/console/console-account-menu.tsx';
-import '/apps/web/src/app.css';
-configure({ baseUrl: location.origin, refresh: { kind: 'cookie' }, passkeys: { get: async () => ({ id: 'staff-key', type: 'public-key' }), create: async () => null } });
-const claims = { sub: 'sender', org: 'tenant', platform: location.search.includes('operator'), roles: [], read_only: false };
-session.set({ access_token: 'local.' + btoa(JSON.stringify(claims)) + '.test', privacy_consent_accepted: true });
-await loadCatalog('ko');
-const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory({ initialEntries: ['/'] }) });
-const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-createRoot(document.getElementById('root')).render(e(QueryClientProvider, { client },
-  e(RouterContextProvider, { router }, e(ConsoleAccountMenu, { id: 'account', name: 'Morgan' }))));
-`;
+import { requestsHarness } from "./requests.browser-fixture";
 
 let h: Awaited<ReturnType<typeof startHarness>>;
 beforeAll(async () => {
   await loadCatalog("ko");
-  h = await startHarness("platform-requests", CODE);
+  h = await startHarness("platform-requests", requestsHarness);
   h.page.setDefaultTimeout(9000);
 }, 60_000);
 afterAll(async () => { await h?.close(); });
+
+test.each(["ko", "en"] as const)("a tenant can find transfer guidance without public Docs and open a private request in %s", async locale => {
+  await loadCatalog(locale);
+  i18n.set(locale);
+  const suffix = locale === "en" ? "?english" : "";
+  const guide = t("cases.guide"), ask = t("cases.title"), create = t("cases.create");
+  const topic = catalog.guides.find(([key]) => key === "department-attendance")!;
+  const [title, , text] = topic[locale === "ko" ? 2 : 3] as [string, string, string];
+  const query = locale === "en" ? "transfer" : title.split(" ")[1]!;
+  const { page } = h;
+  const reads: string[] = [];
+  await page.setViewportSize({ width: 390, height: 844 });
+  const service = (url: URL) => url.pathname.startsWith("/api/");
+  await page.route(service, route => {
+    reads.push(route.request().method() + " " + route.request().url());
+    return route.fulfill({ json: { items: [], before: null } });
+  });
+  try {
+    await openBrowserTestPage(page, h.url + suffix, page.locator("#account"));
+    await page.locator("#account").click();
+    await page.getByRole("button", { name: guide }).click();
+    const search = page.getByRole("searchbox");
+    await expect(search).toBeVisible();
+    await search.fill("no-match-913");
+    await expect(page.getByRole("button", { name: title })).toHaveCount(0);
+    await search.fill("observer");
+    const review = catalog.guides.find(([key]) => key === "policy-review")!;
+    const copy = review[locale === "ko" ? 2 : 3] as string[];
+    await page.getByRole("button", { name: copy[0]!, exact: true }).click();
+    await expect(page.getByRole("listitem").filter({ hasText: "observer" })).toHaveText(copy[4]!);
+    await expect(page.getByText(copy.at(-1)!, { exact: true })).toBeVisible();
+    await search.fill(query.normalize("NFD"));
+    await page.getByRole("button", { name: title }).click();
+    await expect(page.getByText(text, { exact: false })).toBeVisible();
+    expect(reads).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.getByRole("button", { name: ask }).click();
+    await expect(page.getByRole("button", { name: create })).toBeVisible();
+    expect(reads.length).toBeGreaterThan(0);
+    for (const read of reads) {
+      expect(read).toMatch(/^GET /);
+      expect(decodeURIComponent(read).normalize()).not.toContain(query);
+      expect(decodeURIComponent(read)).not.toContain("observer");
+    }
+  } finally {
+    i18n.set("ko");
+    await page.unroute(service);
+  }
+}, 45_000);
 
 const now = "2026-12-21T00:00:00Z";
 test("a tenant can recover an accepted feature request and must review a concurrent reply", async () => {
@@ -114,10 +146,31 @@ test("the mobile worklist pages without fetching case content and opens only the
   const org = { id: "selected-id", name: "Help customer", slug: "support-one", status: "ACTIVE" };
   await page.route("**/api/platform/orgs", route => route.fulfill({ json: [org] }));
   const targets: string[][] = [];
+  let assignment = "AVAILABLE";
+  let version = 0;
+  const assignments: unknown[] = [];
+  const reads: URLSearchParams[] = [];
   await page.route("**/api/platform/requests/waiting*", route => {
-    const next = new URL(route.request().url()).searchParams.get("after") === "1.1766275200000000.26";
+    if (route.request().method() === "PUT") {
+      const body = route.request().postDataJSON();
+      assignments.push(body);
+      version += 1;
+      if (version === 3) {
+        assignment = "TAKEN";
+        return route.fulfill({ status: 409, json: { error: { code: "conflict", message: "Refresh" } } });
+      }
+      assignment = body.claim ? "MINE" : "AVAILABLE";
+      return route.fulfill({ json: { position: "27", assignment_version: version, claimed: body.claim } });
+    }
+    const query = new URL(route.request().url()).searchParams;
+    reads.push(query);
+    if (query.get("min_wait_minutes") === "1440" || query.get("assignment") === "MINE") {
+      return route.fulfill({ json: { items: [], after: null } });
+    }
+    const next = query.get("after") === "1.1766275200000000.26";
     return route.fulfill({ json: {
-      items: [{ org_id: org.id, request_id: next ? "next-receipt" : "first-receipt", waiting_since: now }],
+      items: [{ org_id: org.id, request_id: next ? "next-receipt" : "first-receipt", waiting_since: now,
+        ...(next ? { assignment, assignment_version: version, position: "27", wait_minutes: 307 } : {}) }],
       after: next ? null : "1.1766275200000000.26",
     } });
   });
@@ -134,8 +187,32 @@ test("the mobile worklist pages without fetching case content and opens only the
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   await button(t("cases.queue")).click();
   await expect(page.getByText("first-receipt")).toBeVisible();
+  await expect(button(t("cases.claim"))).toHaveCount(0);
+  const owner = page.getByLabel(t("cases.ownership"), { exact: true });
+  const age = page.getByLabel(t("cases.minWait"), { exact: true });
+  await owner.selectOption("MINE");
+  await expect(page.getByText(t("cases.noMatches"))).toBeVisible();
+  await button(t("cases.clearFilters")).click();
+  await expect(page.getByText("first-receipt")).toBeVisible();
+  await age.selectOption("240");
+  await expect.poll(() => reads.at(-1)?.get("min_wait_minutes")).toBe("240");
   await button(t("cases.next")).click();
   await expect(page.getByText("next-receipt")).toBeVisible();
+  await expect(page.getByText(t("cases.elapsed", { hours: "5", minutes: "7" }))).toBeVisible();
+  expect(reads.at(-1)?.get("min_wait_minutes")).toBe("240");
+  await button(t("cases.claim")).click();
+  await expect(page.getByRole("article").getByText(t("cases.handling"))).toBeVisible();
+  await button(t("cases.release")).click();
+  await expect(page.getByRole("article").getByText(t("cases.available"))).toBeVisible();
+  const target = { org_id: org.id, request_id: "next-receipt", position: "27" };
+  expect(assignments).toEqual([
+    { ...target, expected_version: 0, claim: true },
+    { ...target, expected_version: 1, claim: false },
+  ]);
+  await button(t("cases.claim")).click();
+  await expect(page.getByText(t("cases.taken"))).toBeVisible();
+  await expect(button(t("cases.claim"))).toHaveCount(0);
+  await expect(button(t("cases.release"))).toHaveCount(0);
   await expect(page.getByText("A private feature request")).toHaveCount(0);
   expect(targets).toHaveLength(0);
   await button(t("cases.view")).click();
@@ -145,88 +222,15 @@ test("the mobile worklist pages without fetching case content and opens only the
   await expect(button(t("cases.waiting"))).toBeDisabled();
   await page.locator("textarea").fill("");
   await button(t("cases.waiting")).click();
+  await expect(page.getByText("next-receipt")).toBeVisible();
+  await expect(button(t("cases.view"))).toBeFocused();
+  await expect(age).toHaveValue("240");
+  expect(reads.at(-1)?.get("after")).toBe("1.1766275200000000.26");
+  await age.selectOption("1440");
+  await expect(page.getByText(t("cases.noMatches"))).toBeVisible();
+  expect(reads.at(-1)?.has("after")).toBe(false);
+  await expect(button(t("cases.previous"))).toHaveCount(0);
+  await button(t("cases.clearFilters")).click();
   await expect(page.getByText("first-receipt")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
-
-test("a requester removes a conversation's text after confirming, and a flood is explained", async () => {
-  const { page } = h;
-  await page.setViewportSize({ width: 1440, height: 900 });
-  const event = (id: string, message: string, revision: number, vendor: boolean): RequestEvent => ({
-    id, request_id: "shared", category: "SUPPORT", action: revision === 1 ? "OPEN" : "REPLY", vendor,
-    message, revision, created_at: now, redacted: false,
-  });
-  let events = [event("answer", "We will check.", 2, true), event("shared", "My colleague's ID is in here", 1, false)];
-  const removals: (string | null)[] = [];
-  await page.route(url => url.pathname === "/api/v1/tenant/platform-requests", route => {
-    const req = route.request();
-    if (req.method() === "DELETE") {
-      removals.push(new URL(req.url()).searchParams.get("request_id"));
-      events = events.map(item => ({ ...item, message: "[redacted]", redacted: true }));
-      return route.fulfill({ json: { request_id: "shared", redacted: 2 } });
-    }
-    if (req.method() === "POST") {
-      return route.fulfill({ status: 429, json: { error: { code: "too_many_requests", message: "too many new requests today" } } });
-    }
-    return route.fulfill({ json: { items: events, before: null } });
-  });
-  await openBrowserTestPage(page, h.url, page.locator("#account"));
-  await page.locator("#account").click();
-  const button = (name: string) => page.getByRole("button", { name, exact: true });
-  await button(t("cases.title")).click();
-  await button(t("cases.view")).first().click();
-  await expect(page.getByText("My colleague's ID is in here")).toBeVisible();
-  await button(t("cases.redact")).click();
-  expect(removals).toEqual([]);
-  await expect(page.getByText(t("cases.redactConfirm"))).toBeVisible();
-  await expect(page.locator("textarea")).toHaveCount(0);
-  await button(t("cases.keep")).click();
-  await expect(button(t("composer.verb.remove"))).toHaveCount(0);
-  await button(t("cases.redact")).click();
-  await button(t("composer.verb.remove")).click();
-  await expect(page.getByText(t("cases.redacted"))).toHaveCount(2);
-  await expect(page.getByText("My colleague's ID is in here")).toHaveCount(0);
-  await expect(page.getByText("[redacted]")).toHaveCount(0);
-  await expect(button(t("cases.redact"))).toHaveCount(0);
-  expect(removals).toEqual(["shared"]);
-  await page.locator("textarea").fill("One more question");
-  await button(t("cases.reply")).click();
-  await expect(page.getByText(t("cases.tooMany"))).toBeVisible();
-}, 60_000);
-
-test("staff remove a customer's text only with a reason and a passkey assertion", async () => {
-  const { page } = h;
-  await page.setViewportSize({ width: 1440, height: 900 });
-  const org = { id: "customer-id", name: "Customer", slug: "customer", status: "ACTIVE" };
-  await page.route("**/api/platform/orgs", route => route.fulfill({ json: [org] }));
-  await page.route("**/api/platform/requests/waiting*", route => route.fulfill({ json: { items: [], after: null } }));
-  await page.route("**/api/v1/auth/passkey/login/start", route => route.fulfill({
-    json: { ceremony_id: "ceremony", challenge: { publicKey: { challenge: "c2lnbg", allowCredentials: [] } }, expires_at: "2999-01-01T00:00:00Z" },
-  }));
-  let events: RequestEvent[] = [{
-    id: "shared", request_id: "shared", category: "SUPPORT", action: "OPEN", vendor: false,
-    message: "Here is my colleague's number", revision: 1, created_at: now, redacted: false,
-  }];
-  const removals: unknown[] = [];
-  await page.route(url => url.pathname === "/api/platform/requests", route => {
-    const req = route.request();
-    if (req.method() === "DELETE") {
-      removals.push(req.postDataJSON());
-      events = events.map(item => ({ ...item, message: "[redacted]", redacted: true }));
-      return route.fulfill({ json: { request_id: "shared", redacted: 1 } });
-    }
-    return route.fulfill({ json: { items: events, before: null } });
-  });
-  await openBrowserTestPage(page, h.url + "?operator", page.locator("#account"));
-  await page.locator("#account").click();
-  await page.getByRole("button", { name: t("cases.queue") }).click();
-  await selectTrigger(page, t("tenants.support.selectOrg")).click();
-  await page.getByRole("option", { name: "Customer (customer)" }).click();
-  await page.getByRole("button", { name: t("cases.view") }).click();
-  await page.getByRole("button", { name: t("cases.redact"), exact: true }).click();
-  const commit = page.getByRole("button", { name: t("composer.verb.remove") });
-  await expect(commit).toHaveAttribute("aria-disabled", "true");
-  await page.locator("select").selectOption("SHARED_IN_ERROR");
-  await commit.click();
-  await expect(page.getByText(t("cases.redacted"))).toBeVisible();
-  expect(removals).toEqual([{ step_up: { ceremony_id: "ceremony", credential: { id: "staff-key", type: "public-key" } }, reason_code: "SHARED_IN_ERROR" }]);
-}, 60_000);

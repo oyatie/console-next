@@ -973,10 +973,14 @@ export interface paths {
         };
         /**
          * Find customers awaiting a response
-         * @description Platform support operators can page through outstanding receipts. Every customer's longest-waiting conversation comes first, oldest first, before any customer's second, so one customer cannot push the others back; a conversation waiting more than 24 hours joins the first turn, ordered by its wait. Follow-up messages keep the original wait until a response or resolution. Suspended customers stay listed; archived ones do not. Read a conversation separately with the selected organization and request identifiers.
+         * @description Platform support operators can page through outstanding receipts. Every customer's longest-waiting conversation comes first, oldest first, before any customer's second, so one customer cannot push the others back; a conversation waiting more than 24 hours joins the first turn, ordered by its wait. Follow-up messages keep the original wait until a response or resolution. Suspended customers stay listed; archived ones do not. Both filters apply before the order and the page. Wait time is measured at the read and is independent of a response commitment. Restart at the first page after changing a filter. Read a conversation separately with the selected organization and request identifiers.
          */
         get: operations["listWaitingPlatformRequests"];
-        put?: never;
+        /**
+         * Claim or release a customer reply
+         * @description An active support operator can claim an available receipt or release their own claim. Supply the waiting position and version from the current list. Send the same values on retry. A reply or resolution ends the assignment and a later wait has a new position. Assignment grants no access to a customer workspace and does not restrict who can reply.
+         */
+        put: operations["assignWaitingPlatformRequest"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2192,7 +2196,7 @@ export interface paths {
         };
         /**
          * One day's board (daily · compact) — the partition ledger, then workplace › department groups with issue rows first
-         * @description Cedar EmployeeDirectoryRead on the tenant, legal entity or workplace admits this read; department-only grants do not. Explicit filters and each person's dated workplace are authorized in the same fact snapshot.
+         * @description Cedar EmployeeDirectoryRead must cover the current assignment and the owner on each date. A department grant is bound to its workplace. The board, issue dates and totals use the permitted days in the same snapshot.
          */
         get: operations["readAttendanceDayBoard"];
         put?: never;
@@ -2435,7 +2439,7 @@ export interface paths {
         };
         /**
          * The monthly roster — people × days, 100 people a page by keyset, with the four totals per row
-         * @description Cedar EmployeeDirectoryRead on the tenant, legal entity or workplace admits this read; department-only grants do not. Explicit filters and every person's dated workplace use one fact snapshot.
+         * @description Cedar EmployeeDirectoryRead must cover the current assignment and the owner on each date. A department grant requires dated membership in the matching workplace. People, days and totals are restricted before pagination.
          */
         get: operations["readAttendanceMonthGrid"];
         put?: never;
@@ -2507,7 +2511,7 @@ export interface paths {
         };
         /**
          * One person's month (personal attendance card) — every day with its plan, entry, recognition and marks, and the entry history (provisional until closed)
-         * @description Cedar EmployeeDirectoryRead authorizes every dated workplace in the requested month from one fact snapshot.
+         * @description Cedar EmployeeDirectoryRead must cover the current assignment and all dated assignments for the month. A partial month returns 403. The monthly grid can still show the permitted days.
          */
         get: operations["readAttendancePersonMonth"];
         put?: never;
@@ -12848,6 +12852,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll/payslips/me/annual": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Review my issued payroll withholding by employer and attribution year
+         * @description Only the original recipient with a current employee link and Cedar self-read can read this summary. It covers reconciled issued receipts in Console. It excludes drafts and does not determine annual tax liability. A missing attribution month is counted as unresolved for the period-end year. When unresolved_count is positive, employers is empty and all annual amounts are withheld. Ask payroll to check the issued records.
+         */
+        get: operations["reviewMyAnnualWithholding"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll/reference/rates": {
         parameters: {
             query?: never;
@@ -12874,7 +12898,7 @@ export interface paths {
         };
         /**
          * List payroll draft runs (pay:view, audited read)
-         * @description pay:view over the tenant lists every run. pay:view over a legal entity or a workplace lists only the runs with a line in the workplaces it covers, counted in the total the same way, and each run carries only what its register shows.
+         * @description pay:view over the tenant lists every run. pay:view over a legal entity, a workplace or a department lists only the runs with a line it covers, counted in the total the same way, and each run carries only what its register shows.
          */
         get: operations["listPayrollRuns"];
         put?: never;
@@ -12912,7 +12936,7 @@ export interface paths {
         };
         /**
          * Get one payroll draft run and its per-employee readiness lines (pay:view)
-         * @description pay:view over the tenant reads the whole run. pay:view over a legal entity or a workplace reads only the lines of the workplaces it covers, with their subtotals, and scope_limited is true; whole-run actions are unavailable to it. A run of a pay group the caller may not read, or with no line in the caller's workplaces, answers 404, as a run that does not exist.
+         * @description pay:view over the tenant reads the whole run. pay:view over a legal entity, a workplace or a department reads only the lines it covers, with their subtotals, and scope_limited is true; whole-run actions are unavailable to it. A scoped reader needs the employee's current assignment and the line's owner at period end, and a department needs verified history. A run of a pay group the caller may not read, or with no line the caller covers, answers 404, as a run that does not exist.
          */
         get: operations["getPayrollRun"];
         put?: never;
@@ -27314,6 +27338,14 @@ export interface components {
             items: ("period" | "duty" | "position" | "wage" | "birth")[];
             purpose: string;
         };
+        IssuedWithholdingAmounts: {
+            /** Format: int64 */
+            gross_won: number;
+            /** Format: int64 */
+            income_tax_won: number;
+            /** Format: int64 */
+            local_income_tax_won: number;
+        };
         /**
          * @description MR-25 catalog kind - GRADE, TITLE, POSITION, JOB, JOB_FAMILY.
          * @enum {string}
@@ -31328,9 +31360,9 @@ export interface components {
             employee_number?: string | null;
             expected_revision: number;
             source_ref: string;
-            payroll: {
+            payroll: ({
                 /** Format: int64 */
-                monthly_gross_pay_won: number;
+                monthly_gross_pay_won?: number;
                 /** Format: int64 */
                 base_pay_won?: number | null;
                 /** Format: int64 */
@@ -31341,6 +31373,44 @@ export interface components {
                 taxable_won?: number | null;
                 /** Format: int64 */
                 pension_standard_monthly_income_won?: number | null;
+                /** @description Optional final register controls including retroactive adjustments. A difference rejects the entire calculation. Supply integer won only. */
+                expected_register?: {
+                    gross_won: number;
+                    deductions_won: number;
+                    net_won: number;
+                    /** @description Optional complete split by wage ledger column. Enter explicit zeros and signed whole won for refunds. Every column must match the calculation and add to deductions_won. */
+                    deductions?: {
+                        national_pension_won: number;
+                        health_insurance_won: number;
+                        long_term_care_won: number;
+                        employment_insurance_won: number;
+                        income_tax_won: number;
+                        local_income_tax_won: number;
+                        provisional_settlement_won: number;
+                        other_deductions_won: number;
+                    };
+                };
+                /** @description Wage items with nonnegative inputs. Compute (rate_won + supplement_won / divisor) × units_micros / 1000000 / units_divisor × factor_bps / 10000. Round each item first and then each bucket. EXACT carries fractions at item level and requires whole won at subtotal level. Half ties round up. Supplied wage totals must match. Premium pay still requires the existing overtime checks. */
+                earnings?: {
+                    /** @enum {string} */
+                    subtotal_rounding: "EXACT" | "NEAREST_WON" | "UP_WON" | "DOWN_WON" | "NEAREST_TEN" | "UP_TEN" | "DOWN_TEN";
+                    items: {
+                        code: string;
+                        /** @description An approved base time adjustment names the original BASE code on this employee's source. Supply BASE, factor 10000 and positive time. Subtract the rounded magnitude from that item only. The combined adjustment must be covered by that item. All base items must settle in whole won and subtotal rounding must preserve their sum. Supply base_pay_won after adjustments. */
+                        time_offset_for?: string;
+                        /** @enum {string} */
+                        bucket: "BASE" | "PREMIUM" | "MEAL" | "ALLOWANCE";
+                        rate_won: number;
+                        supplement_won: number;
+                        divisor: number;
+                        units_micros: number;
+                        /** @description Optional quantity divisor. Use 60 for minutes on an hourly rate. Use an agreed period length for prorated pay. */
+                        units_divisor?: number;
+                        factor_bps: number;
+                        /** @enum {string} */
+                        rounding: "EXACT" | "NEAREST_WON" | "UP_WON" | "DOWN_WON" | "NEAREST_TEN" | "UP_TEN" | "DOWN_TEN";
+                    }[];
+                };
                 employer_insurance?: components["schemas"]["PayrollEmployerInsuranceInput"];
                 /** @description Verified declarations for resident regular monthly wages subject to Annex 2, with applicable exclusions reflected in withholding_wage_won. Use verified tax amounts for other income, special tax treatment or bonus periods. */
                 resident_monthly_annex?: {
@@ -31362,7 +31432,7 @@ export interface components {
                     /** Format: int64 */
                     certified_taxable_won?: number | null;
                 };
-            } & (unknown | unknown);
+            } & (unknown | unknown)) & (unknown | unknown);
             reconciliation?: {
                 /** Format: int64 */
                 imported_gross_won: number;
@@ -32024,6 +32094,16 @@ export interface components {
             created_at: string;
             /** @description The conversation's text was removed; show that instead of message. */
             redacted: boolean;
+            /**
+             * @description Product decision recorded on this vendor response. Absent on older servers and on support requests.
+             * @enum {string|null}
+             */
+            disposition?: "IN_REVIEW" | "PLANNED" | "DELIVERED" | "NOT_PLANNED" | null;
+            /**
+             * @description Most recent vendor decision as of this revision. Independent of whether the conversation is resolved.
+             * @enum {string|null}
+             */
+            last_disposition?: "IN_REVIEW" | "PLANNED" | "DELIVERED" | "NOT_PLANNED" | null;
         };
         /** @description An original message is visible only to its requester and authorized vendor staff. To open, choose a fresh UUID for both id and request_id and set expected_revision to zero. For a follow-up, send a fresh id with the previous request_id, category and current revision. Repeat an identical message with the same id on an uncertain result. This never grants support access. */
         PlatformRequestMessage: {
@@ -32037,6 +32117,11 @@ export interface components {
             /** @enum {string} */
             action: "OPEN" | "REPLY" | "RESOLVE" | "REOPEN";
             message: string;
+            /**
+             * @description Only a platform operator replying to or resolving a feature request may set a product decision. Omit to leave it unchanged.
+             * @enum {string}
+             */
+            disposition?: "IN_REVIEW" | "PLANNED" | "DELIVERED" | "NOT_PLANNED";
         };
         PlatformRequestPage: {
             items: components["schemas"]["PlatformRequestEvent"][];
@@ -32196,6 +32281,7 @@ export interface components {
             permission_level: "deny" | "request_only" | "limited" | "allow";
         };
         PolicyReviewRequest: {
+            expected_updated_at?: components["schemas"]["Timestamp"];
             /** @enum {string} */
             decision: "approve" | "reject";
             note?: string;
@@ -32309,6 +32395,7 @@ export interface components {
             include_draft_id?: components["schemas"]["Uuid"];
         };
         PolicyUpdateDraftRequest: {
+            expected_updated_at?: components["schemas"]["Timestamp"];
             title?: string;
             author_note?: string;
             blocks: components["schemas"]["PolicyNoCodeBlocks"];
@@ -39235,6 +39322,10 @@ export interface operations {
             query?: {
                 /** @description Continue from the cursor returned on the previous page. */
                 after?: string;
+                /** @description Select unclaimed, self-assigned or other assigned waits relative to this operator. */
+                assignment?: "AVAILABLE" | "MINE" | "TAKEN";
+                /** @description Include waits at least this many elapsed minutes old. */
+                min_wait_minutes?: number;
             };
             header?: never;
             path?: never;
@@ -39254,6 +39345,17 @@ export interface operations {
                             org_id: string;
                             /** Format: uuid */
                             request_id: string;
+                            /** @description Identifier for this uninterrupted waiting interval. */
+                            position?: string;
+                            /** Format: int32 */
+                            assignment_version?: number;
+                            /**
+                             * @description Relative to the authenticated operator. No operator identity is included.
+                             * @enum {string}
+                             */
+                            assignment?: "AVAILABLE" | "MINE" | "TAKEN";
+                            /** @description Whole minutes since the first unanswered customer message, at read time. */
+                            wait_minutes?: number;
                             /** Format: date-time */
                             waiting_since: string;
                         }[];
@@ -39261,7 +39363,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Invalid cursor */
+            /** @description Invalid cursor or filter */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -39277,6 +39379,86 @@ export interface operations {
             };
             /** @description Account cannot list support requests */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Storage unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    assignWaitingPlatformRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    org_id: string;
+                    /** Format: uuid */
+                    request_id: string;
+                    position: string;
+                    /** Format: int32 */
+                    expected_version: number;
+                    claim: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description New assignment state or an exact replay of the latest change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        position: string;
+                        /** Format: int32 */
+                        assignment_version: number;
+                        claimed: boolean;
+                    };
+                };
+            };
+            /** @description Invalid assignment */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Account cannot handle support requests */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The receipt is no longer waiting, has changed or belongs to another operator. Refresh the waiting list. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unexpected or malformed fields */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -65084,6 +65266,87 @@ export interface operations {
             };
         };
     };
+    reviewMyAnnualWithholding: {
+        parameters: {
+            query: {
+                year: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Issued receipts grouped by legal entity. Amounts are exact integer won. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        year: number;
+                        unresolved_count: number;
+                        employers: {
+                            /** Format: uuid */
+                            legal_entity_id: string;
+                            company: string;
+                            amounts: components["schemas"]["IssuedWithholdingAmounts"];
+                            receipts: {
+                                /** Format: uuid */
+                                document_id: string;
+                                month: string;
+                                calculation_version: number;
+                                amounts: components["schemas"]["IssuedWithholdingAmounts"];
+                            }[];
+                        }[];
+                    };
+                };
+            };
+            /** @description Malformed query or unexpected field */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No active employee link or self-service authority */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Total outside the exact supported range */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationError"];
+            /** @description Storage error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authorization unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     listPayrollReferenceRates: {
         parameters: {
             query: {
@@ -66502,6 +66765,9 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /** @description True when the authenticated user created, edited or submitted this draft on any revision and cannot review it. */
+                        current_user_contributed?: boolean;
+                    } & {
                         [key: string]: unknown;
                     };
                 };
@@ -66923,12 +67189,19 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        outcome?: components["schemas"]["SimulationOutcome"];
+                        /** @description For draft comparisons, the decision on the same catalog snapshot before applying the draft. */
+                        current_outcome?: components["schemas"]["SimulationOutcome"];
+                        /** @description Timestamp of the draft evaluated for this comparison. Omitted for requests without a draft. */
+                        draft_updated_at?: components["schemas"]["Timestamp"];
+                    } & {
                         [key: string]: unknown;
                     };
                 };
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             422: components["responses"]["ValidationError"];
             503: components["responses"]["ServiceUnavailable"];
         };

@@ -30,6 +30,17 @@ async fn place_people(pool: &PgPool, f: &Fixture, n: usize) {
         FROM sites s JOIN numbered e ON e.n=1+(s.n-1)%50 RETURNING id",
     ).bind(org).bind(f.branch).fetch_all(tx.as_mut()).await.unwrap();
     assert_eq!(sites.len(), 550);
+    // Populate each entity once before assigning its second workplace. The
+    // smaller comparison then covers 50 employers in 100 workplaces.
+    let sites: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM workplaces WHERE org_id=$1 AND id=ANY($2)
+         ORDER BY row_number() OVER (PARTITION BY legal_entity_id ORDER BY id),legal_entity_id",
+    )
+    .bind(org)
+    .bind(sites)
+    .fetch_all(tx.as_mut())
+    .await
+    .unwrap();
     sqlx::query(
         "WITH people AS (SELECT id,hire_on,row_number() OVER (ORDER BY id) AS n FROM employees WHERE org_id=$1)
          INSERT INTO employment_assignments (org_id,employee_id,legal_entity_id,workplace_id,valid_from,cause,actor_id,command_id)
@@ -40,44 +51,64 @@ async fn place_people(pool: &PgPool, f: &Fixture, n: usize) {
         "SELECT count(DISTINCT employee_id),count(DISTINCT legal_entity_id),count(DISTINCT workplace_id)
          FROM employment_assignments WHERE org_id=$1 AND superseded_at IS NULL",
     ).bind(org).fetch_one(tx.as_mut()).await.unwrap();
-    assert_eq!(shape, (i64::try_from(n).unwrap(), 50, 550));
+    let count = i64::try_from(n).unwrap();
+    assert_eq!(shape, (count, 50, count.min(550)));
     tx.commit().await.unwrap();
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 #[ignore = "owner=hr; reason=isolated 50000-person load test; expires=2027-01-18"]
 async fn enterprise_workforce_snapshot_and_live_progress(pool: PgPool) {
-    const PEOPLE: usize = 50_000;
+    qualify(pool, 50_000).await;
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+#[ignore = "owner=hr; reason=isolated 100-person comparison; expires=2027-01-28"]
+async fn setup_cancellation_comparison_100(pool: PgPool) {
+    qualify(pool, 100).await;
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+#[ignore = "owner=hr; reason=isolated 1000-person comparison; expires=2027-01-29"]
+async fn setup_cancellation_comparison_1000(pool: PgPool) {
+    qualify(pool, 1_000).await;
+}
+
+async fn qualify(pool: PgPool, people: usize) {
     const BATCH: usize = 1_000;
     let f = fixture(pool.clone()).await;
     let seed = Instant::now();
-    for start in (0..PEOPLE).step_by(BATCH) {
-        hire_batch(&f, start, BATCH).await;
+    for start in (0..people).step_by(BATCH) {
+        hire_batch(&f, start, BATCH.min(people - start)).await;
         if start % 10_000 == 0 {
             eprintln!(
                 "registered {} people in {:?}",
-                start + BATCH,
+                (start + BATCH).min(people),
                 seed.elapsed()
             );
         }
     }
-    place_people(&pool, &f, PEOPLE).await;
+    place_people(&pool, &f, people).await;
     let start = Instant::now();
     let stamp = roster_stamp(&f, &f.principal).await;
     let preview = start.elapsed();
     let submitted = Instant::now();
     let key = "enterprise-setup-cancel-all";
-    let (job, created) = submit(&f, key, by_filter(PEOPLE, &stamp)).await.unwrap();
+    let (job, created) = submit(&f, key, by_filter(people, &stamp)).await.unwrap();
     let acceptance = submitted.elapsed();
     eprintln!(
         "preview {preview:?}, submission {acceptance:?}, total {:?}",
         start.elapsed()
     );
     assert!(created);
-    assert_eq!(job.total, 50_000);
-    let (replay, repeated) = submit(&f, key, by_filter(PEOPLE, &stamp)).await.unwrap();
+    let expected = i32::try_from(people).unwrap();
+    assert_eq!(job.total, expected);
+    let retry = Instant::now();
+    let (replay, repeated) = submit(&f, key, by_filter(people, &stamp)).await.unwrap();
     assert_eq!((replay.id, repeated), (job.id, false));
 
+    let replay_time = retry.elapsed();
+    let processing = Instant::now();
     let drive = f.hr.drive_bulk_jobs(f.principal.org_id, ACT);
     tokio::pin!(drive);
     let mut previous = 0;
@@ -100,15 +131,17 @@ async fn enterprise_workforce_snapshot_and_live_progress(pool: PgPool) {
             }
         }
     }
+    let worker_time = processing.elapsed();
+    let elapsed = start.elapsed();
     reads.sort_unstable();
     assert!(!reads.is_empty());
     let p99 = reads[(reads.len() * 99).div_ceil(100) - 1];
     eprintln!(
-        "job elapsed {:?}, {} progress reads, p99 {p99:?}",
-        start.elapsed(),
-        reads.len()
+        "job elapsed {elapsed:?}, {} progress reads, p99 {p99:?}, people={people} acceptance={acceptance:?} replay={replay_time:?} worker={worker_time:?} people_per_second={:.2}",
+        reads.len(),
+        f64::from(expected) / worker_time.as_secs_f64()
     );
-    assert_eq!(consistent(&pool, &f, job.id).await, 50_000);
+    assert_eq!(consistent(&pool, &f, job.id).await, expected);
     assert!(acceptance < Duration::from_millis(500));
     assert!(p99 < Duration::from_millis(500));
 }

@@ -132,8 +132,10 @@ async function attendance(api: Api, world: World, maker: string, groupAdmin: Pag
     cells: entries(maker), source: "MANUAL", evidence: { kind: "PAPER_SHEET" },
   });
   const cells = world.people.filter(p => p.id !== maker).flatMap(p => entries(p.id));
-  // Well under the 10,000 a call takes: a call that outruns the server's request time-out writes nothing.
-  for (let at = 0; at < cells.length; at += 2_500) {
-    await call(api, "/attendance/entries", "POST", { cells: cells.slice(at, at + 2_500), source: "MANUAL", evidence: { kind: "PAPER_SHEET" } });
+  // Keep each request comfortably within the deadline on a loaded test host. A timed-out
+  // command can still be processing, so never retry with a different idempotency key.
+  const batchSize = 500;
+  for (let at = 0; at < cells.length; at += batchSize) {
+    await call(api, "/attendance/entries", "POST", { cells: cells.slice(at, at + batchSize), source: "MANUAL", evidence: { kind: "PAPER_SHEET" } });
   }
 }

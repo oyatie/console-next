@@ -5,6 +5,29 @@ use uuid::Uuid;
 
 use super::super::{LifecycleError, RunHead, json_internal, overtime_holds};
 
+pub(super) async fn lock_calculation_lines(
+    tx: &mut Transaction<'_, Postgres>,
+    run_id: Uuid,
+) -> Result<Vec<sqlx::postgres::PgRow>, sqlx::Error> {
+    sqlx::query(
+        "SELECT l.id, employee_id, employee_display_name, gross_pay_source_present, \
+                nts_tax_row_status, \
+                ROUND(COALESCE(l.overtime_minutes::numeric, l.overtime_hours * 60) / 6)::bigint AS overtime_tenths, \
+                COALESCE(l.overtime_minutes, ROUND(l.overtime_hours * 60)::bigint) AS overtime_minutes, \
+                (COALESCE(l.overtime_minutes::numeric, l.overtime_hours * 60, 0) > 0 OR COALESCE(l.notices ? 'SOURCE_TIME_UNREADABLE:overtime_hours', false) OR EXISTS (SELECT 1 FROM payroll_run_exceptions x WHERE x.line_id = l.id AND x.kind = 'OVERTIME_ALLOWANCE' AND x.detail->>'overtime_hours' IS NOT NULL)) AS overtime_review, \
+                source_data_import_row_ids, \
+                coalesce(l.employer_assessment_entity_id=l.legal_entity_id AND l.employer_assessment_workplace_id=l.workplace_id \
+                  AND l.employer_assessment_month=coalesce(r.attribution_month,date_trunc('month',r.period_end)::date),false) AS matches_insurance, \
+                (SELECT w.figures FROM payroll_wage_sources w WHERE w.org_id=l.org_id \
+                 AND w.run_id=l.run_id AND w.employee_id=l.employee_id ORDER BY revision DESC LIMIT 1) AS wage_source \
+         FROM payroll_draft_lines l JOIN payroll_draft_runs r ON r.id=l.run_id AND r.org_id=l.org_id WHERE l.run_id = $1 AND calculation_status <> 'VOID' \
+         ORDER BY employee_company, employee_display_name, id FOR UPDATE",
+    )
+    .bind(run_id)
+    .fetch_all(tx.as_mut())
+    .await
+}
+
 /// Employee premiums are assessed on the period end and employer premiums on the attribution
 /// month; a run whose two fall in different years would mix two years' rates.
 pub(super) fn refuse_year_split(run: &RunHead) -> Result<(), LifecycleError> {

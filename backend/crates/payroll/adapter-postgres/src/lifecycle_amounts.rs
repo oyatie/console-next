@@ -143,6 +143,7 @@ pub(super) async fn insert_line_calculation_in_tx(
     tax_table_version: &str,
     breakdown: [Option<i64>; 4],
     employer_contributions: Option<Value>,
+    earning_items: Option<sqlx::types::Json<Vec<console_payroll_domain::earnings::StatementItem>>>,
     retro_adjustment_won: i64,
     wage_source_kind: &str,
     provisional_rate_codes: &[&str],
@@ -155,10 +156,10 @@ pub(super) async fn insert_line_calculation_in_tx(
           base_pay_won, overtime_pay_won, meal_allowance_won, taxable_won, \
           employer_contributions, retro_adjustment_won, wage_source_kind, \
           provisional_rate_codes, insurance_basis_won, pension_standard_monthly_income_won, \
-          labels_as_of, org_unit_label, org_unit_revision, position_label) \
+          labels_as_of, org_unit_label, org_unit_revision, position_label, earning_items) \
          SELECT l.org_id, l.run_id, l.id, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, \
                 r.period_end, COALESCE(NULLIF(ou.attributes->>'name', ''), NULLIF(e.org_unit, '')), ou.version, \
-                COALESCE(NULLIF(jt.label, ''), NULLIF(e.position, '')) \
+                COALESCE(NULLIF(jt.label, ''), NULLIF(e.position, '')), $18 \
          FROM payroll_draft_lines l \
          JOIN payroll_draft_runs r ON r.org_id = l.org_id AND r.id = l.run_id \
          LEFT JOIN employees e ON e.org_id = l.org_id AND e.id = l.employee_id \
@@ -196,6 +197,7 @@ pub(super) async fn insert_line_calculation_in_tx(
     .bind(provisional_rate_codes)
     .bind(insurance_basis_won)
     .bind(pension_standard_monthly_income_won)
+    .bind(earning_items)
     .execute(tx.as_mut())
     .await?;
     Ok(())

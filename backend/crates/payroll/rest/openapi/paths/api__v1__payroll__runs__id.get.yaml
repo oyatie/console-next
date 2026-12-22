@@ -1,14 +1,15 @@
 # SPDX-License-Identifier: LicenseRef-Proprietary
-x-console-authz: {"permission": "pay:view", "scope": "entity"}
+x-console-authz: {"permission": "pay:view", "scope": "any"}
 tags:
 - payroll
 operationId: getPayrollRun
 summary: Get one payroll draft run and its per-employee readiness lines (pay:view)
 description: >-
-  pay:view over the tenant reads the whole run. pay:view over a legal entity or a workplace reads only
-  the lines of the workplaces it covers, with their subtotals, and scope_limited is true; whole-run
-  actions are unavailable to it. A run of a pay group the caller may not read, or with no line in the
-  caller's workplaces, answers 404, as a run that does not exist.
+  pay:view over the tenant reads the whole run. pay:view over a legal entity, a workplace or a
+  department reads only the lines it covers, with their subtotals, and scope_limited is true; whole-run
+  actions are unavailable to it. A scoped reader needs the employee's current assignment and the line's
+  owner at period end, and a department needs verified history. A run of a pay group the caller may not
+  read, or with no line the caller covers, answers 404, as a run that does not exist.
 security:
 - bearerAuth: []
 parameters:

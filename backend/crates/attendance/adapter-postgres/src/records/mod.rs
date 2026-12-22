@@ -82,7 +82,16 @@ pub(crate) fn authorize_filters(
             .ok_or(crate::schedule::ScheduleStoreError::NotFound(
                 crate::schedule::codes::SCOPE_NOT_FOUND,
             ))?;
-            if !access(BoardReadTarget::Scope(Level::Workplace, workplace))? {
+            if !access(BoardReadTarget::Scope(Level::Workplace, workplace))?
+                || (kind == Level::Department
+                    && !access(BoardReadTarget::Person {
+                        workplace: Some(workplace),
+                    })?
+                    && !access(BoardReadTarget::Department {
+                        unit: id,
+                        workplace,
+                    })?)
+            {
                 return Err(crate::schedule::ScheduleStoreError::Forbidden);
             }
         }
@@ -124,7 +133,7 @@ mod tests {
         );
         Universe {
             org,
-            layers: Vec::new(),
+            layers: Default::default(),
             patterns: HashMap::new(),
             public: HashMap::new(),
             contractual: Vec::new(),

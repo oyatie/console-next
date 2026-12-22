@@ -19,7 +19,7 @@ use uuid::Uuid;
 use super::board_ledger::{Counted, classify};
 use super::day::{count, day_read, evaluate_day};
 use super::decisions::DayRecords;
-use super::roster::{load_members, own_employee};
+use super::roster::{load_record_members, own_employee};
 use super::thresholds::RecordSettings;
 use crate::PgAttendanceStore;
 use crate::schedule::org::{OrgModel, Person, load_org};
@@ -46,6 +46,7 @@ pub struct BoardQuery {
 pub enum BoardReadTarget {
     Scope(Level, Uuid),
     Person { workplace: Option<Uuid> },
+    Department { unit: Uuid, workplace: Uuid },
 }
 pub type BoardReadAccess =
     Box<dyn Fn(BoardReadTarget) -> Result<bool, ScheduleStoreError> + Send + Sync>;
@@ -137,8 +138,8 @@ impl PgAttendanceStore {
                         .replace_day(1)
                         .map_err(|_| ScheduleStoreError::Corrupt("board month"))?;
                     let mut members = Vec::new();
-                    for mut member in load_members(tx, first, date, None).await? {
-                        if member.restrict_to_grants(&access, false)? {
+                    for mut member in load_record_members(tx, first, date, None).await? {
+                        if member.restrict_to_grants(&access, first, date, false)? {
                             members.push(member);
                         }
                     }
@@ -156,9 +157,8 @@ impl PgAttendanceStore {
                         {
                             return Ok(false);
                         }
-                        access(BoardReadTarget::Person {
-                            workplace: p.workplace_id,
-                        })
+                        // The membership timeline was already trimmed to authorized days.
+                        Ok(true)
                     };
                     let mut people = Vec::new();
                     for p in members.iter().filter_map(|m| m.on(date)) {
