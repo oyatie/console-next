@@ -5,7 +5,24 @@ import type { ReachPage, ReachStep } from "./reach";
 export type Surface = { name: string; page: ReachPage | "register"; via?: readonly ReachStep[]; type?: { combobox: string; text: string }; region?: { role: "complementary" | "region" | "tree" | "grid" | "group" | "navigation" | "heading" | "main"; name?: string } };
 export type Fact = { id: string; label: string; record: string; surfaces: readonly Surface[] };
 
+// The roster quick edits share one record and one read. Exercise them together on the same card.
+const rosterFact = (key: string, label: string): Fact => ({
+  id: `employee.${key}`, label, record: "HR.employee",
+  surfaces: [{ name: "인사카드 · 인적사항", page: "card", region: { role: "region", name: "인적사항" } }],
+});
+
+export const ROSTER_FACTS = [
+  rosterFact("residence_status", "비자분류"),
+  rosterFact("first_hire_date", "최초입사일"),
+  rosterFact("leave_base_date", "연차적용일"),
+  rosterFact("leave_settlement_basis", "연차정산"),
+  rosterFact("work_arrangement", "근무형태"),
+  rosterFact("qualifications", "자격증"),
+  rosterFact("severance_interim_date", "퇴직금 중도정산일"),
+];
+
 export const FACTS: readonly Fact[] = [
+  ...ROSTER_FACTS,
   {
     id: "legal_entity.name",
     label: "법인명(단체명)",

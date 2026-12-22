@@ -32,4 +32,7 @@ pub struct ListFilter {
     pub kind: Option<OrgChangeKind>,
     pub limit: Option<i64>,
     pub offset: Option<i64>,
+    /// A reader confined to its own `org_change_read` grants: only requests
+    /// whose every node those grants reach are listed and counted.
+    pub confined_to: Option<UserId>,
 }

@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+tags: [platform]
+operationId: approvePlatformClockRecovery
+summary: Approve the reviewed clock recovery as a second operator
+description: Requires a fresh OPERATOR_RECOVERY proof bound to the request, tenant and action. The host separately prepares and applies a recovery.
+security:
+- bearerAuth: []
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        type: object
+        additionalProperties: false
+        required: [review_hash, step_up]
+        properties:
+          review_hash: { type: string, pattern: '^[0-9a-f]{64}$' }
+          step_up: { $ref: '#/components/schemas/MobilePasskeyStepUpEnvelope' }
+responses:
+  '204':
+    description: Decision recorded.
+  '403':
+    description: Operator authority or a fresh bound proof required.
+  '409':
+    description: Recovery unavailable or the review has changed.
+  '422':
+    description: Invalid recovery request.

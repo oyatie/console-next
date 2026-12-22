@@ -55,7 +55,7 @@ pub struct PathItem {
 }
 
 /// One HTTP operation. `body` is the YAML beneath the method key
-/// (`operationId`, `responses`, …) at any indentation.
+/// (`operationId`, `responses`, …) at any indentation; `parameters` is the shared list.
 #[derive(Debug, Clone, Copy)]
 pub struct Operation {
     pub method: &'static str,
@@ -264,7 +264,7 @@ fn compose_parts(
                 // Lowercase so `GET` and `get` collide instead of both emitting.
                 let method = operation.method.to_ascii_lowercase();
                 if operations
-                    .insert(method.clone(), reindent(operation.body, 6))
+                    .insert(method.clone(), entry::body(&method, operation.body))
                     .is_some()
                 {
                     duplicates.push(DuplicateKey {
@@ -404,7 +404,7 @@ fn compose_parts(
     for path in order_paths_for_yaml_anchors(&paths) {
         let (_, operations) = &paths[path];
         out.push_str(&format!("  {path}:\n"));
-        for (method, body) in operations {
+        for (method, body) in entry::shared_parameters_first(operations) {
             out.push_str(&format!("    {method}:\n"));
             out.push_str(body);
         }

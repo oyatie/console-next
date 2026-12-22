@@ -27,7 +27,17 @@ for (const file of ['nightly.yml', 'db-tests.yml', 'e2e-live.yml', 'route-load.y
 const commit = message => git('-c', 'user.name=ci', '-c', 'user.email=ci@example.invalid',
   'commit', '--quiet', '--allow-empty', '--no-gpg-sign', '-m', message);
 commit('initial platform workflow');
+// Production before an expand migration, production with it, and the candidate that adds its contract.
+const beforeExpand = git('rev-parse', 'HEAD');
+const migrations = join(historyRoot, 'backend/crates/platform/db/migrations');
+mkdirSync(migrations, {recursive:true});
+writeFileSync(join(migrations, '20261201000000000_expand.sql'), '-- migration-class: expand\nALTER TABLE sample ADD COLUMN code text;\n');
+git('add', 'backend');
+commit('expand');
 const previous = git('rev-parse', 'HEAD');
+writeFileSync(join(migrations, '20261202000000000_contract.sql'),
+  '-- migration-class: contract — the previous column goes\n-- contract-of: 20261201000000000\nALTER TABLE sample DROP COLUMN id;\n');
+git('add', 'backend');
 commit('candidate');
 const sha = git('rev-parse', 'HEAD');
 const image = `example.invalid/console@sha256:${'a'.repeat(64)}`;
@@ -75,8 +85,9 @@ test('proof promotes preview for a dev push or a dispatch, and production only f
     for (const [context, inputs, environment] of [
       [{event:{workflow_run:{event:'push', id:42}}}, {}, 'preview'],
       [{event:{}}, {platform_run_id:'42'}, 'preview'],
-      // A nightly run dispatched on dev, which takes no input, proves its commit as a scheduled one does.
-      ...['schedule', 'workflow_dispatch'].map(event => [{event:{workflow_run:{event, id:77}}}, {}, 'production']),
+      // A nightly run dispatched on dev, which takes no input, or woken by a dev push platform run, proves its commit as a
+      // scheduled one does.
+      ...['schedule', 'workflow_dispatch', 'workflow_run'].map(event => [{event:{workflow_run:{event, id:77}}}, {}, 'production']),
     ]) {
       if (environment === 'production') nightly.event = context.event.workflow_run.event;
       rmSync('promotion-proof.json', {force:true});
@@ -123,11 +134,12 @@ test('proof runs on dev for a dispatch, a green platform push or a green nightly
   const evaluate = github => Boolean(runInNewContext(condition, {github:{repository, ref:'refs/heads/dev', event:{}, ...github}}));
   assert.equal(evaluate({event_name:'workflow_dispatch'}), true);
   assert.equal(evaluate({event_name:'workflow_dispatch', ref:'refs/heads/feature'}), false);
-  // A nightly run dispatched on dev, which takes no input, wakes it as a scheduled one does.
-  for (const run of [{}, {event:'schedule', name:nightly}, {event:'workflow_dispatch', name:nightly}])
+  // A nightly run dispatched on dev, which takes no input, or woken there, wakes it as a scheduled one does.
+  for (const run of [{}, {event:'schedule', name:nightly}, {event:'workflow_dispatch', name:nightly}, {event:'workflow_run', name:nightly}])
     assert.equal(evaluate({event_name:'workflow_run', event:{workflow_run:{...push, ...run}}}), true, JSON.stringify(run));
   // Neither the weekly platform schedule nor a platform dispatch wakes it, nor a nightly run dispatched off dev.
-  for (const change of [{conclusion:'failure'}, {event:'pull_request'}, {event:'workflow_dispatch'}, {event:'schedule'}, {name:nightly},
+  for (const change of [{conclusion:'failure'}, {event:'pull_request'}, {event:'workflow_dispatch'}, {event:'schedule'}, {event:'workflow_run'}, {name:nightly},
+    {event:'workflow_run', name:nightly, head_branch:'feature'}, {event:'workflow_run', name:nightly, conclusion:'failure'},
     {head_branch:'feature'}, {head_repository:{full_name:'fork/console'}}, {event:'workflow_dispatch', name:nightly, head_branch:'feature'},
     {event:'workflow_dispatch', name:nightly, head_repository:{full_name:'fork/console'}}, {event:'workflow_dispatch', name:nightly, conclusion:'failure'}])
     assert.equal(evaluate({event_name:'workflow_run', event:{workflow_run:{...push, ...change}}}), false, JSON.stringify(change));
@@ -438,7 +450,7 @@ test('PROMOTE_NOT_DESCENDANT: caller must use fetch-depth: 0 for channel ancestr
 
 const runUrl = 'https://github.com/example/console/actions/runs/200/attempts/1';
 const predicate = () => ({inputs:{backend:sha, web:sha},
-  gates:['code-gates', 'api-compat', 'sbom', 'scan', 'smoke'].map(name => ({name, result:'pass'})),
+  gates:['code-gates', 'api-compat', 'sbom', 'scan', 'smoke', 'codeql'].map(name => ({name, result:'pass'})),
   runner:{kind:'gha', url:runUrl}, approver:null, bake:'normal'});
 
 for (const reason of ['missing', 'failed', 'missing gate', 'duplicate gate', 'unknown gate', 'wrong SHA', 'wrong run', 'wrong runner', 'invalid bake', 'missing run']) {
@@ -564,6 +576,7 @@ async function publishingFixture(options = {}) {
         // What this attempt attested, or what an earlier attempt attested for the environment.
         const value = structuredClone(attestedPredicate ?? environmentPredicate(predicate(), environment, acceptedRuns));
         if (options.failedAttestation) value.gates[0].result = 'fail';
+        if (options.staleAttestation) value.runner.url = value.runner.url.replace(/runs\/\d+/, 'runs/999901');
         if (options.wrongAttestationRepo) value.runner.url = value.runner.url.replace('/example/console/', '/other/console/');
         return JSON.stringify({payload:Buffer.from(JSON.stringify({
           predicateType:options.wrongType ? 'other' : 'https://cosskorea.com/attestations/console-gates/v1',
@@ -887,7 +900,7 @@ test('production refuses a commit an operator rolled back, until dev moves past 
 });
 
 test('production attests its suite gates and runs; preview attests the release gates alone', async () => {
-  const release = ['code-gates', 'api-compat', 'sbom', 'scan', 'smoke'];
+  const release = ['code-gates', 'api-compat', 'sbom', 'scan', 'smoke', 'codeql'];
   for (const [environment, gates, suites] of [
     ['production', [...release, 'db-tests', 'e2e-live', 'route-load'], acceptedRuns], ['preview', release, undefined],
   ]) {
@@ -895,7 +908,8 @@ test('production attests its suite gates and runs; preview attests the release g
     try {
       assert.equal((await fixture.publish()).published, true);
       const attested = fixture.attested();
-      assert.deepEqual(attested, {...predicate(), runner:attested.runner, gates:gates.map(name => ({name, result:'pass'})), ...(suites && {suites})});
+      if (suites) assert.ok(Number.isSafeInteger(attested.issued_at) && attested.issued_at > 0);
+      assert.deepEqual(attested, {...predicate(), runner:attested.runner, gates:gates.map(name => ({name, result:'pass'})), ...(suites && {suites, issued_at:attested.issued_at})});
     } finally { rmSync(fixture.directory, {recursive:true, force:true}); }
   }
 });
@@ -963,6 +977,62 @@ test('a suite without an accepted run is attested as failed, and production refu
   }
 });
 
+// The release production runs is the previous binary a contract migration must not break: production publishes a contract
+// only once it carries the expand the contract names, unless the contract is listed as safe to ship beside it.
+test('production refuses a contract migration whose expand it does not carry yet, before signing anything', async () => {
+  const {contractsWithExpand} = await api();
+  const refusal = {published:false, code:'PROMOTE_CONTRACT',
+    summary:'production not published: migration 20261202000000000 is the contract of 20261201000000000, which production does not carry yet'};
+  for (const [environment, current, refused] of [
+    ['production', beforeExpand, true], ['production', previous, false], ['preview', beforeExpand, false],
+    // With nothing published there is no previous release to break.
+    ['production', undefined, false],
+  ]) {
+    const fixture = await publishingFixture({environment, current});
+    try {
+      const result = await fixture.publish();
+      const row = JSON.stringify([environment, current]);
+      if (refused) {
+        assert.deepEqual(result, refusal, row);
+        assert.equal(fixture.calls.some(([bin, command]) => bin === 'cosign' && ['sign', 'attest'].includes(command) || bin === 'flux' && command !== 'pull'), false, row);
+      } else assert.equal(result.published, true, row);
+    } finally { rmSync(fixture.directory, {recursive:true, force:true}); }
+  }
+  contractsWithExpand.push({version:'20261202000000000', reason:'the column was never read'});
+  const fixture = await publishingFixture({current:beforeExpand});
+  try { assert.equal((await fixture.publish()).published, true); }
+  finally { contractsWithExpand.pop(); rmSync(fixture.directory, {recursive:true, force:true}); }
+});
+
+test('production refuses a contract migration that does not name one expand by its version', async () => {
+  const {unshippedContracts} = await api();
+  const file = join(migrations, '20261203000000000_contract.sql');
+  for (const header of ['-- contract-of:', '-- contract-of: the expand', '-- contract-of: -1',
+    '-- contract-of: 20261201000000000\n-- contract-of: 20261201000000000', '-- contract-of: 20261201000000000\n-- contract-of: 20261205000000000']) {
+    let malformed;
+    git('checkout', '--quiet', '--detach', previous);
+    try {
+      writeFileSync(file, `-- migration-class: contract — a trigger\n${header}\nCREATE TRIGGER t BEFORE UPDATE ON sample FOR EACH ROW EXECUTE FUNCTION guard();\n`);
+      git('add', 'backend');
+      commit('malformed contract');
+      malformed = git('rev-parse', 'HEAD');
+    } finally { git('checkout', '--quiet', '-'); }
+    assert.deepEqual(unshippedContracts(historyRoot, previous, malformed),
+      ['migration 20261203000000000 must declare one `-- contract-of: <expand version>`, digits only'], header);
+  }
+});
+
+test('each contract listed as safe beside its expand is a migration that names one, with a reason', async () => {
+  const {contractsWithExpand} = await api();
+  const directory = join(root, 'backend/crates/platform/db/migrations');
+  for (const {version, reason} of contractsWithExpand) {
+    const files = readdirSync(directory).filter(file => file.startsWith(`${version}_`));
+    assert.equal(files.length, 1, version);
+    assert.match(readFileSync(join(directory, files[0]), 'utf8'), /^-- contract-of: \d+$/m, version);
+    assert.ok(typeof reason === 'string' && reason.trim().length > 0, version);
+  }
+});
+
 test('republishing the SHA the channel already carries is a no-op', async () => {
   const fixture = await publishingFixture({current:sha});
   try {
@@ -987,7 +1057,7 @@ test('publisher moves production and returns the accepted suite runs', async () 
   } finally { rmSync(fixture.directory, {recursive:true, force:true}); }
 });
 
-for (const reason of ['unsigned', 'wrongIdentity', 'failedGate', 'missingPredicate', 'registryError', 'unrelated404', 'signFailure', 'attestFailure', 'failedAttestation', 'missingAttestation', 'emptyAttestation', 'malformedAttestation', 'wrongType', 'wrongSubject', 'wrongAttestationRepo', 'badDigest', 'invalidImage', 'shadowSha', 'current']) {
+for (const reason of ['unsigned', 'wrongIdentity', 'failedGate', 'missingPredicate', 'registryError', 'unrelated404', 'signFailure', 'attestFailure', 'failedAttestation', 'missingAttestation', 'emptyAttestation', 'malformedAttestation', 'wrongType', 'wrongSubject', 'wrongAttestationRepo', 'staleAttestation', 'badDigest', 'invalidImage', 'shadowSha', 'current']) {
   test(`publisher refuses ${reason} without moving a channel`, async () => {
     const value = reason === 'current' ? 'f'.repeat(40) : reason === 'shadowSha' ? previous : true;
     const fixture = await publishingFixture({[reason]:value});
@@ -998,7 +1068,7 @@ for (const reason of ['unsigned', 'wrongIdentity', 'failedGate', 'missingPredica
         signFailure:'OIDC unavailable', attestFailure:'attestation upload failed',
         failedAttestation:'PROMOTE_GATES', missingAttestation:'PROMOTE_GATES', emptyAttestation:'PROMOTE_GATES',
         malformedAttestation:'PROMOTE_GATES', wrongType:'PROMOTE_GATES', wrongSubject:'PROMOTE_GATES',
-        wrongAttestationRepo:'PROMOTE_GATES', badDigest:'PROMOTE_ARTIFACT', invalidImage:'PROMOTE_ARTIFACT',
+        wrongAttestationRepo:'PROMOTE_GATES', staleAttestation:'PROMOTE_GATES', badDigest:'PROMOTE_ARTIFACT', invalidImage:'PROMOTE_ARTIFACT',
         shadowSha:'PROMOTE_NOT_GREEN', current:'PROMOTE_NOT_DESCENDANT',
       };
       await assert.rejects(fixture.publish, new RegExp(refusal[reason]));

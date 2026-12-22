@@ -59,6 +59,10 @@ pub struct GatePredicate {
     pub bake: String,
     #[serde(default)]
     pub trunk_admission: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suites: Option<Vec<Value>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issued_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -69,6 +73,8 @@ pub struct GateStatement {
     pub predicate_type: String,
     pub subject: Vec<GateSubject>,
     pub predicate: GatePredicate,
+    #[serde(skip)]
+    admitted_image: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -89,9 +95,19 @@ pub fn is_valid_sha256_digest(digest: &str) -> bool {
 }
 
 impl GateStatement {
+    pub fn production_issued_at(&self) -> Option<i64> {
+        self.admitted_image.as_ref()?;
+        self.predicate.issued_at
+    }
+
     pub fn release_image(&self, digest: &str) -> Option<String> {
         if !is_valid_sha256_digest(digest) {
             return None;
+        }
+        if let Some(image) = &self.admitted_image {
+            return image
+                .ends_with(&format!("@{digest}"))
+                .then(|| image.clone());
         }
         let hex = digest.strip_prefix("sha256:")?;
         let mut matching = self
@@ -122,26 +138,10 @@ impl GateStatement {
         }
         Some(format!("{name}@{digest}"))
     }
-
-    pub fn promotion_gates_pass(&self) -> bool {
-        const COMMON: [&str; 5] = ["code-gates", "api-compat", "sbom", "scan", "smoke"];
-        let gates = &self.predicate.gates;
-        let mut names = std::collections::BTreeSet::new();
-        if !gates.iter().all(|g| {
-            names.insert(g.name.as_str())
-                && (g.result == "pass" || (g.name == "repro" && g.result == "skip"))
-        }) {
-            return false;
-        }
-        // The host also signs candidate and rehearsal gates; its weekly reproducibility check may skip.
-        COMMON.iter().all(|name| names.contains(name))
-            && if self.predicate.inputs.contains_key("infra") {
-                names.contains("candidate") && names.contains("rehearse")
-            } else {
-                names.len() == COMMON.len()
-            }
-    }
 }
+
+mod admission;
+pub use admission::parse_production_admission;
 
 pub fn parse_gate_statement(
     raw: &str,

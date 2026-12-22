@@ -42,7 +42,10 @@ pub(super) async fn load(
         )
         .await?
     };
-    if query.kind.as_deref().is_none_or(|kind| kind == "AGE60") {
+    // Only a reader of sensitive facts lists birthday-derived losses; nobody else counts them.
+    if query.kind.as_deref().is_none_or(|kind| kind == "AGE60")
+        && super::filings::reads_sensitive(principal)
+    {
         let years = register
             .filing_rules()
             .iter()

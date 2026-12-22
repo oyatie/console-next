@@ -52,7 +52,7 @@ test('native smoke names expose the architecture without runner configuration', 
 const sha = 'a'.repeat(40);
 const predicateType = 'https://cosskorea.com/attestations/console-gates/v1';
 const digest = 'b'.repeat(64);
-const required = ['code-gates', 'api-compat', 'sbom', 'scan', 'smoke'];
+const required = ['code-gates', 'api-compat', 'sbom', 'scan', 'smoke', 'codeql'];
 const runUrl = 'https://github.com/oyatie/console-next/actions/runs/42';
 // Path policy belongs to release configuration; these are classifier fixtures.
 const longBakePaths = ['apps/web/src/shell/**', 'apps/web/src/features/auth/**', 'backend/crates/platform/auth/**'];
@@ -203,14 +203,15 @@ function ciFixture() {
   const definitions = {
     'ci.yml': [['Backend release code gates', 'Backend code gates (release parity)']],
     'api-compat.yml': [['Released API compatibility']],
+    'codeql.yml': [['Code scanning gate', 'Require every language analysis and diff gate']],
     'platform.yml': [['Publish signed platform artifacts', 'SPDX SBOM'], ['Image vulnerability scan'], ['Native image smoke test · amd64', 'Test native image'], ['Native image smoke test · arm64', 'Test native image']],
   };
   const runs = Object.fromEntries(Object.keys(definitions).map((file, index) => [file, {
     id:index + 1, head_sha:sha, event:'push', head_branch:'dev', path:`.github/workflows/${file}`,
-    run_attempt:2, check_suite_id:index + 10,
+    run_attempt:2, check_suite_id:index + 10, status:'completed', conclusion:'success',
   }]));
   const jobs = Object.fromEntries(Object.entries(definitions).map(([file, entries]) => [runs[file].id, entries.map(([name, step]) => ({
-    id:++id, name, head_sha:sha, status:'completed', conclusion:'success',
+    id:++id, name, run_id:runs[file].id, run_attempt:runs[file].run_attempt, head_sha:sha, status:'completed', conclusion:'success',
     check_run_url:`https://api.github.com/repos/oyatie/console-next/check-runs/${id}`,
     steps:step ? [{name:step, status:'completed', conclusion:'success'}] : [],
   }))]));
@@ -289,7 +290,7 @@ printf 'apps/web/src/features/auth/login.ts\\0docs/login.ts\\0'
   }
 });
 
-for (const reason of ['missing', 'skipped', 'cancelled', 'failed step', 'duplicate step', 'wrong suite', 'wrong SHA', 'wrong event', 'wrong branch', 'wrong workflow', 'wrong job SHA', 'missing arch', 'duplicate job', 'old attempt']) {
+for (const reason of ['missing', 'skipped', 'cancelled', 'failed step', 'duplicate step', 'wrong suite', 'wrong SHA', 'wrong event', 'wrong branch', 'wrong workflow', 'wrong job SHA', 'wrong job run', 'wrong job attempt', 'failed scan workflow', 'incomplete scan workflow', 'missing arch', 'duplicate job', 'old attempt']) {
   test(`CI collector fails closed for ${reason}`, async () => {
     const {github, runs, jobs, checks} = ciFixture();
     if (reason === 'missing') checks.splice(0, 1);
@@ -303,7 +304,11 @@ for (const reason of ['missing', 'skipped', 'cancelled', 'failed step', 'duplica
     if (reason === 'wrong branch') runs['ci.yml'].head_branch = 'other';
     if (reason === 'wrong workflow') runs['ci.yml'].path = '.github/workflows/other.yml';
     if (reason === 'wrong job SHA') jobs[1][0].head_sha = 'c'.repeat(40);
-    if (reason === 'missing arch') jobs[3].pop();
+    if (reason === 'wrong job run') jobs[runs['codeql.yml'].id][0].run_id++;
+    if (reason === 'wrong job attempt') jobs[runs['codeql.yml'].id][0].run_attempt--;
+    if (reason === 'failed scan workflow') runs['codeql.yml'].conclusion = 'failure';
+    if (reason === 'incomplete scan workflow') runs['codeql.yml'].status = 'in_progress';
+    if (reason === 'missing arch') jobs[runs["platform.yml"].id].pop();
     if (reason === 'duplicate job') jobs[1].push(jobs[1][0]);
     if (reason === 'old attempt') jobs[1][0].check_run_url += '0';
     const gateChecks = await collector.collectChecks(github, sha);

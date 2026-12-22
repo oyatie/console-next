@@ -237,4 +237,9 @@ fn ops_document_is_complete_current_and_separate_from_tenant_routes() {
     )
     .unwrap();
     assert!(!tenant.contains("/api/ops/"));
+    // A hand edit to openapi.yaml is lost on the next regeneration.
+    assert!(
+        tenant == include_str!("../../../openapi/openapi.yaml"),
+        "openapi.yaml differs from the composed fragments; register a fragment and run console-openapi-gen"
+    );
 }
