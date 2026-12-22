@@ -217,3 +217,125 @@ async fn only_an_independent_holder_of_the_steps_grant_reviews_it(pool: PgPool) 
     );
     assert_eq!(recorded(&pool, org).await, 1);
 }
+
+/// The run's submitter, barred from deciding its steps, has no say over a step another approver
+/// decided alone: nor has any account of the same person. Someone independent of both still
+/// reviews it, even once the run is withdrawn and submitted again by them: the approval is of
+/// the earlier submission.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn the_runs_submitter_never_reviews_its_solo_approval(pool: PgPool) {
+    let (org, maker, reviewer_user) = fixtures::setup(&pool).await;
+    let submitter = http::add_user(&pool, org, &["EXECUTIVE"]).await;
+    let (_, person) = people::bind_user_to_distinct_person(&pool, submitter).await;
+    let twin = http::add_user(&pool, org, &["EXECUTIVE"]).await;
+    people::bind_user_to_person(&pool, twin, person).await;
+    for user in [maker, reviewer_user, submitter, twin] {
+        pay_view::grant_manage(&pool, OrgId::from_uuid(org), user, None).await;
+    }
+    let solo = approved(&pool, org, maker, &["payroll_run_manage"], reviewer_user).await;
+    sqlx::query(
+        "UPDATE payroll_draft_runs r SET submitted_by = $2 FROM governed_exceptions e \
+         WHERE e.id = $1 AND r.org_id = e.org_id AND r.id = e.subject_id",
+    )
+    .bind(solo)
+    .bind(*submitter.as_uuid())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let item = format!("sole_holder_review:{solo}");
+    for user in [submitter, twin] {
+        let party = fixtures::ctx(&pool, org, user, &["EXECUTIVE"], None).await;
+        assert_eq!(reviews(&party).await, Vec::<String>::new());
+        let (status, unseen) = review(&party, &item, None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{unseen}");
+    }
+    let reviewer = fixtures::ctx(&pool, org, reviewer_user, &["EXECUTIVE"], None).await;
+    assert_eq!(reviews(&reviewer).await, std::slice::from_ref(&item));
+
+    sqlx::query(
+        "WITH run AS (UPDATE payroll_draft_runs r SET submitted_by = $3 FROM governed_exceptions e \
+           WHERE e.id = $2 AND r.org_id = e.org_id AND r.id = e.subject_id RETURNING r.id), \
+         round AS (INSERT INTO payroll_run_approval_steps (org_id, run_id, round, step_order, role_key) \
+           SELECT $1, id, 2, 1, 'payroll_run_manage' FROM run) \
+         INSERT INTO audit_events (org_id, actor, action, target_type, target_id, trace_id, span_id, occurred_at) \
+         SELECT $1, $4, 'payroll_run.submit', 'payroll_draft_run', id::text, repeat('0', 32), repeat('0', 16), \
+           now() - interval '1 minute' FROM run",
+    )
+    .bind(org)
+    .bind(solo)
+    .bind(*reviewer_user.as_uuid())
+    .bind(*submitter.as_uuid())
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(reviews(&reviewer).await, std::slice::from_ref(&item));
+    let party = fixtures::ctx(&pool, org, submitter, &["EXECUTIVE"], None).await;
+    assert_eq!(review(&party, &item, None).await.0, StatusCode::NOT_FOUND);
+}
+
+/// An approver whose account loses its person link after approving alone leaves the review
+/// waiting in the inbox of whoever could decide the step; recording it is refused for the
+/// approver's link, not the reviewer's.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn an_approver_no_longer_linked_leaves_the_review_waiting_for_their_link(pool: PgPool) {
+    let (org, maker, reviewer_user) = fixtures::setup(&pool).await;
+    for user in [maker, reviewer_user] {
+        pay_view::grant_manage(&pool, OrgId::from_uuid(org), user, None).await;
+    }
+    let solo = approved(&pool, org, maker, &["payroll_run_manage"], reviewer_user).await;
+    sqlx::query(
+        "INSERT INTO person_binding_reviews (org_id, subject_kind, subject_id, reason, evidence) \
+         VALUES ($1, 'ACCOUNT', $2, 'NUMBER_BIRTH_AMBIGUOUS', '{}')",
+    )
+    .bind(org)
+    .bind(*maker.as_uuid())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let item = format!("sole_holder_review:{solo}");
+    let reviewer = fixtures::ctx(&pool, org, reviewer_user, &["EXECUTIVE"], None).await;
+    assert_eq!(reviews(&reviewer).await, std::slice::from_ref(&item));
+    let (status, refused) = review(&reviewer, &item, None).await;
+    assert_eq!(
+        (status, refused["error"]["code"].as_str()),
+        (
+            StatusCode::FORBIDDEN,
+            Some("approvals.refuse.sole_holder_review_unbound")
+        ),
+        "{refused}"
+    );
+    assert_eq!(recorded(&pool, org).await, 0);
+}
+
+/// Whoever decided an earlier step of the round could not decide the step approved alone, so
+/// has no say over its review; someone who could still records it.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn an_earlier_steps_decider_never_reviews_a_later_solo_approval(pool: PgPool) {
+    let (org, maker, earlier) = fixtures::setup(&pool).await;
+    let reviewer_user = http::add_user(&pool, org, &["EXECUTIVE"]).await;
+    people::bind_user_to_distinct_person(&pool, reviewer_user).await;
+    for user in [maker, earlier, reviewer_user] {
+        pay_view::grant_manage(&pool, OrgId::from_uuid(org), user, None).await;
+    }
+    let roles = ["payroll_run_manage", "payroll_run_manage"];
+    let solo = approved(&pool, org, maker, &roles, earlier).await;
+    // The solo approval becomes the later step, after the one `earlier` decided.
+    for (from, to) in [(1, 3), (2, 1)] {
+        sqlx::query(
+            "UPDATE payroll_run_approval_steps s SET step_order = $3 FROM governed_exceptions e \
+             WHERE e.id = $1 AND s.run_id = e.subject_id AND s.step_order = $2",
+        )
+        .bind(solo)
+        .bind(from)
+        .bind(to)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    let item = format!("sole_holder_review:{solo}");
+    let party = fixtures::ctx(&pool, org, earlier, &["EXECUTIVE"], None).await;
+    assert_eq!(reviews(&party).await, Vec::<String>::new());
+    assert_eq!(review(&party, &item, None).await.0, StatusCode::NOT_FOUND);
+    let reviewer = fixtures::ctx(&pool, org, reviewer_user, &["EXECUTIVE"], None).await;
+    assert_eq!(reviews(&reviewer).await, std::slice::from_ref(&item));
+}

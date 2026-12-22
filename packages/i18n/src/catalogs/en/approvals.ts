@@ -45,6 +45,7 @@ export const enApprovals = {
   "approvals.sole.reviewSelf": "Nobody else can read the notice yet; you get a copy · review due {at}",
   "approvals.sole.acknowledgeSelf": "I understand nobody else can approve this or read the notice yet: my decision is recorded, the only copy of the notice comes to me, and it is reviewed once a second approver exists.",
   "approvals.refuse.sole_holder_review_own": "You approved this alone, so someone else who can approve payroll records its review.",
+  "approvals.refuse.sole_holder_review_unbound": "Whoever approved or submitted this payroll run is not linked to their personnel record, so a review independent of them cannot be confirmed. Ask someone with account management permission to link their account, then record the review.",
   "approvals.refuse.bank_sole_holder_review_own": "You confirmed this account alone, so another Bank holder records its review.",
   "approvals.sole.reviewTitle": "Payroll approved by its only approver",
   "approvals.sole.askToLink": "{names} can approve this once their account is linked to their person record. Ask them to link it.",
