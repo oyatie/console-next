@@ -4,8 +4,8 @@
     "apps/web/src/features/people/ui/bulk-page.tsx#BulkPage": 73,
     "apps/web/src/features/people/ui/card-page.tsx#EmployeeCard": 390,
     "apps/web/src/features/people/ui/exit-page.tsx#ExitCasePage": 67,
-    "apps/web/src/features/people/ui/people-route.tsx#PeopleRoute": 168,
-    "apps/web/src/routes/home-screen.tsx#HomeScreen": 47,
+    "apps/web/src/features/people/ui/people-route.tsx#PeopleRoute": 165,
+    "apps/web/src/routes/home-screen.tsx#HomeScreen": 46,
     "apps/web/src/routes/org-screen.tsx#OrgScreen": 275,
     "apps/web/src/ui/composer/composer.tsx#Composer": 19,
     "apps/web/src/features/people/ui/register-route.tsx#RegisterRoute": 69

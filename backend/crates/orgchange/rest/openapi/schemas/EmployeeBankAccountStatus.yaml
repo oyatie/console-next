@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+required: [employee_id, account, can_edit, can_confirm]
+properties:
+  employee_id:
+    $ref: '#/components/schemas/Uuid'
+  account:
+    oneOf:
+      - $ref: '#/components/schemas/MaskedBankAccount'
+      - type: 'null'
+  can_edit:
+    type: boolean
+    description: The reader holds the Bank edit grant at this person's place.
+  can_confirm:
+    type: boolean
+    description: The reader may confirm the unconfirmed account as the second person (POST .../bank-account/confirm) — the employee has no account of their own and the reader did not enter it.
+  sole_holder:
+    type: object
+    description: >-
+      Present only when the reader entered this unconfirmed account, the employee has no account of their own, and
+      nobody else holds the Bank edit grant at the person's place: the reader may confirm it alone on a recorded
+      exception (POST .../bank-account/confirm with sole_holder_acknowledged and a passkey bound to EXCEPTION_DECIDE
+      over payload_hash). The consent names the account by its bank and last four digits, never its number.
+    required: [payload_hash, notice_count, self_receipt, review_due_at]
+    properties:
+      payload_hash:
+        type: string
+        description: SHA-256 of the consent the passkey binds; the server recomputes it when the confirmation is written.
+      notice_count:
+        type: integer
+        minimum: 1
+        description: How many notices the confirmation sends.
+      self_receipt:
+        type: boolean
+        description: Nobody else can read the account yet, so the only notice is the confirmer's own copy.
+      review_due_at:
+        type: string
+        format: date
+        description: When a second Bank holder's review of the confirmation falls due.

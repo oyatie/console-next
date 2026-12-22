@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+additionalProperties: false
+required: [items, next_cursor]
+properties:
+  items:
+    type: array
+    items:
+      $ref: '#/components/schemas/EmployeeBulkJobItem'
+  next_cursor:
+    oneOf:
+    - $ref: '#/components/schemas/Uuid'
+    - type: 'null'
+    description: The cursor of the next page, null on the last.

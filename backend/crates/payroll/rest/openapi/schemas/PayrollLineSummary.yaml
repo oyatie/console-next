@@ -48,21 +48,57 @@ properties:
     - number
     - 'null'
   regular_hours:
+    deprecated: true
+    description: Rounded to two decimals; read regular_minutes.
     type:
     - number
     - 'null'
   overtime_hours:
+    deprecated: true
+    description: Rounded to two decimals; read overtime_minutes.
     type:
     - number
     - 'null'
   night_hours:
+    deprecated: true
+    description: Rounded to two decimals; read night_minutes.
     type:
     - number
     - 'null'
   holiday_hours:
+    deprecated: true
+    description: Rounded to two decimals; read holiday_minutes.
     type:
     - number
     - 'null'
+  regular_minutes:
+    description: Regular working time in whole minutes, exactly as time_source stated; null when it was not readable or was written by an older release.
+    type:
+    - integer
+    - 'null'
+    format: int64
+  overtime_minutes:
+    description: Overtime in whole minutes, exactly as time_source stated; null when it was not readable or was written by an older release.
+    type:
+    - integer
+    - 'null'
+    format: int64
+  night_minutes:
+    description: Night work in whole minutes, exactly as time_source stated; null when it was not readable or was written by an older release.
+    type:
+    - integer
+    - 'null'
+    format: int64
+  holiday_minutes:
+    description: Holiday work in whole minutes, exactly as time_source stated; null when it was not readable or was written by an older release.
+    type:
+    - integer
+    - 'null'
+    format: int64
+  time_source:
+    description: Where the line's time came from. Closed attendance wins over imported cells; a line written by an older release reads IMPORT, as does a response without the field. Night overlaps the other categories, and holiday is all holiday work, whatever the source.
+    type: string
+    x-extensible-enum: [CLOSED_ATTENDANCE, IMPORT]
   leave_used:
     type:
     - number
@@ -86,6 +122,10 @@ properties:
   blockers:
     type: array
     items: {}
+  notices:
+    type: array
+    description: Source cells that could not be read, as SOURCE_TIME_UNREADABLE:<field>. They never hold the line.
+    items: { type: string }
   wage_source_revision:
     type: [integer, 'null']
     description: Current verified payroll input revision. Use zero for the first input.
@@ -113,6 +153,21 @@ properties:
     - integer
     - 'null'
     format: int64
+  retro_adjustment_won:
+    type:
+    - integer
+    - 'null'
+    format: int64
+  wage_source_kind:
+    type:
+    - string
+    - 'null'
+  provisional:
+    type: boolean
+  provisional_rate_codes:
+    type: array
+    items:
+      type: string
   taxable_won:
     type:
     - integer

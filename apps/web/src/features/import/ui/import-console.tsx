@@ -36,7 +36,7 @@ const READY_SHELL: ReadState = { isPending: false, error: null, data: true, refe
 
 export function ImportConsole() {
   const ws = useImportWorkspace();
-  const { references, failedName, mode, run, source, mapping, preview, picks, setPicks, dry, setDry, report, jobRun, setJobRun, expired, setExpired, step, at, reread, restart, toSheets, onApplied, onJobFailed, startPreview, sheet, setSheet, land, setMode, closeWorkspace } = ws;
+  const { references, failedName, mode, run, source, mapping, preview, picks, setPicks, dry, setDry, report, jobRun, setJobRun, expired, setExpired, step, at, reread, reperiod, restart, toSheets, onApplied, onJobFailed, startPreview, sheet, setSheet, land, setMode, closeWorkspace } = ws;
   const backLabel = mode === "sheet" ? t("importEntry.back") : undefined;
 
   const renderWizard = ({ body, aside, asideLabel, consequence, notice, actions, stickyActions = true }: {
@@ -82,9 +82,10 @@ export function ImportConsole() {
         preview={preview}
         picks={picks}
         mapping={mapping}
-        rereading={reread.isPending}
-        remapError={reread.error}
+        rereading={reread.isPending || reperiod.isPending}
+        remapError={reread.error ?? reperiod.error}
         onRemap={(m) => reread.mutate(m)}
+        onPeriod={(period) => reperiod.mutate(period)}
         onDryRun={setDry}
         onExpired={() => setExpired(true)}
         onRestart={restart}

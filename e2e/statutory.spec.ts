@@ -31,8 +31,8 @@ test("statutory filings and a dated worker register from an empty tenant", { tag
   await expect(row).toContainText("취득 신고");
   await expect(admin.getByRole("columnheader", { name: "사업장", exact: true })).toBeVisible();
   await expect(row).toContainText("S-1");
-  // The row flags a deadline held for review; its detail says what is held.
-  await expect(row).toContainText(t("statutory.codeHold"));
+  // A deadline whose rule awaits the vendor's review reads as an ordinary to-do.
+  await expect(row).toContainText(t("statutory.pending"));
   await expectAccessible(admin, "insurance filings");
   await atPhoneWidth(admin, () => fits(admin, "insurance filings"));
   const latestRead = (url: URL) => url.pathname.endsWith("/insurance-filings") && url.searchParams.has("event_id");

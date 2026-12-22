@@ -116,7 +116,7 @@ fn withholding_follows_statute_for_a_corporation() {
     assert_eq!(
         withholding_target(facts),
         WithholdingTarget::Workplace {
-            workplace_id: head,
+            workplace_id: Some(head),
             basis: "income_tax_act_7_1_3"
         }
     );
@@ -195,4 +195,27 @@ fn a_draft_revise_needs_neither_an_address_nor_an_opening_date() {
             .field,
         "opened_on"
     );
+}
+
+#[test]
+fn a_setup_draft_may_be_created_without_its_social_insurance_answer() {
+    let unanswered = WorkplaceInput {
+        insurance: None,
+        ..input()
+    };
+    let draft = WorkplaceContext {
+        draft: true,
+        ..CREATE
+    };
+    let ok = validate_workplace(&unanswered, draft, date!(2026 - 10 - 02)).unwrap();
+    assert!(ok.insurance.is_empty());
+    // An answer that is given is still checked.
+    let bad = WorkplaceInput {
+        insurance: Some(InsuranceSetupInput {
+            shortcut: Some("SOMETIMES".into()),
+            insurers: vec![],
+        }),
+        ..input()
+    };
+    assert!(validate_workplace(&bad, draft, date!(2026 - 10 - 02)).is_err());
 }

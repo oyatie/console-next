@@ -69,6 +69,8 @@ pub struct RunPreview {
     pub variable_period_end: Date,
     #[serde(with = "date::option", skip_serializing_if = "Option::is_none")]
     pub attendance_cutoff_date: Option<Date>,
+    /// People employed in the period with no legal entity: in no pay group, so the run leaves them out.
+    pub people_without_legal_entity: i64,
 }
 
 #[path = "run_preview_roster.rs"]
@@ -249,6 +251,13 @@ impl PgPayrollStore {
             .with_code("pay_group_roster_ambiguous")
             .into());
         }
+        let people_without_legal_entity = roster_guard::people_without_legal_entity_in_tx(
+            tx,
+            *org.as_uuid(),
+            schedule.base_start,
+            schedule.base_end,
+        )
+        .await?;
         let attendance_cutoff_date = group
             .attendance_cutoff_rule
             .map(|rule| derive_cutoff_date(month, rule, schedule.pay_date))
@@ -265,6 +274,7 @@ impl PgPayrollStore {
             variable_period_start: schedule.variable_start,
             variable_period_end: schedule.variable_end,
             attendance_cutoff_date,
+            people_without_legal_entity,
         })
     }
 }

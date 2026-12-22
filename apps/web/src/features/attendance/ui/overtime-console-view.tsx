@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import { t } from "@console/i18n";
+import { fmtMinutes } from "@console/i18n/format";
 import { todayKst } from "../../../lib/pure/today";
 import { useCommand } from "../../../lib/react/command";
 import { Chip } from "../../../ui/chip";
@@ -18,24 +19,26 @@ import { useAttendancePhaseLine } from "./use-attendance-phase-line";
 import { OvertimeDecisions } from "./overtime-decisions";
 import { OvertimeAckBar } from "./overtime-ack-bar";
 import { PeriodStepper } from "./period-stepper";
+import { useAttendanceBranch } from "./use-attendance-branch";
 import { ScopePicker } from "./scope-picker";
 import s from "./attendance-console.module.css";
 
 const route = getRouteApi("/app/attendance");
 const TONES = { OK: "ok", WARN: "warn", DANGER: "danger", UNKNOWN: "neutral" } as const;
 
-const hoursLabel = (value?: number | null) =>
-  value == null ? t("attendance.overtime.notReported") : t("attendance.hours", { hours: value });
+const hoursLabel = (minutes?: number | null) =>
+  minutes == null ? t("attendance.overtime.notReported") : fmtMinutes(minutes);
 
 export function OvertimeConsoleView() {
   const search = route.useSearch();
   const navigate = route.useNavigate();
   const date = search.date ?? todayKst();
-  const board = useQuery(week52Query(date, search.wp));
+  const scope = useAttendanceBranch(search.wp);
+  const board = useQuery({ ...week52Query(date, scope.branch), enabled: scope.enabled });
   const [selectedId, setSelectedId] = useState<string>();
   const go = (patch: Record<string, unknown>) => void navigate({ search: prev => ({ ...prev, ...patch }) });
 
-  const items = board.data?.items ?? [];
+  const items = scope.enabled ? board.data?.items ?? [] : [];
   const selectedRow = items.find(r => r.employee_id === selectedId);
   const ack = useCommand({
     run: (row: Week52Row) => acknowledgeWeek52(row.employee_id, row.week_start),
@@ -56,7 +59,7 @@ export function OvertimeConsoleView() {
   const phaseLine = useAttendancePhaseLine();
   return (
     <ListRecord
-      q={board}
+      q={scope.read(board)}
       tabs={<AttendanceTabNav tab="overtime" />}
       head={{
         title: t("attendance.title"),
@@ -66,7 +69,7 @@ export function OvertimeConsoleView() {
       filters={
         <div className={s.filterPair}>
           <PeriodStepper unit="week" variant="boxed" value={date} onChange={nextDate => go({ date: nextDate })} />
-          <ScopePicker compact value={search.wp} onChange={wp => go({ wp, unit: undefined })} />
+          <ScopePicker compact value={scope.picker} onChange={wp => go({ wp, unit: undefined })} />
         </div>
       }
       stats={
@@ -101,12 +104,12 @@ export function OvertimeConsoleView() {
             mobileLayout="compact"
             activeRowId={selectedRow?.employee_id}
             onRowAction={id => setSelectedId(id)}
-            empty={t("attendance.overtime.empty")}
+            empty={t(scope.unavailable ? "attendanceRecords.scope.unavailable" : "attendance.overtime.empty")}
             columns={[
               { id: "person", type: "text", header: t("attendance.col.person"), card: "title", rowHeader: true, cell: row => row.name },
-              { id: "current", type: "duration", header: t("attendance.week.hours"), card: "fact", cell: row => hoursLabel(row.current_hours) },
-              { id: "recognized", type: "duration", header: t("attendance.overtime.recognized"), card: "fact", cell: row => hoursLabel(row.recognized_hours) },
-              { id: "overtime", type: "duration", header: t("attendance.overtime.approved"), card: "fact", cell: row => hoursLabel(row.overtime_hours) },
+              { id: "current", type: "duration", header: t("attendance.week.hours"), card: "fact", cell: row => hoursLabel(row.current_minutes) },
+              { id: "recognized", type: "duration", header: t("attendance.overtime.recognized"), card: "fact", cell: row => hoursLabel(row.recognized_minutes) },
+              { id: "overtime", type: "duration", header: t("attendance.overtime.approved"), card: "fact", cell: row => hoursLabel(row.overtime_minutes) },
               {
                 id: "ack",
                 type: "status",
@@ -148,10 +151,10 @@ export function OvertimeConsoleView() {
                       density="dense"
                       label={t("attendance.overtime.pane.title")}
                       items={[
-                        { key: "current", label: t("attendance.week.hours"), value: hoursLabel(selectedRow.current_hours) },
-                        { key: "recognized", label: t("attendance.overtime.recognized"), value: hoursLabel(selectedRow.recognized_hours) },
-                        { key: "overtime", label: t("attendance.overtime.approved"), value: hoursLabel(selectedRow.overtime_hours) },
-                        { key: "projected", label: t("me.attendance.week52.projected"), value: hoursLabel(selectedRow.projected_hours) },
+                        { key: "current", label: t("attendance.week.hours"), value: hoursLabel(selectedRow.current_minutes) },
+                        { key: "recognized", label: t("attendance.overtime.recognized"), value: hoursLabel(selectedRow.recognized_minutes) },
+                        { key: "overtime", label: t("attendance.overtime.approved"), value: hoursLabel(selectedRow.overtime_minutes) },
+                        { key: "projected", label: t("me.attendance.week52.projected"), value: hoursLabel(selectedRow.projected_minutes) },
                         {
                           key: "ack",
                           label: t("attendance.overtime.ackCol"),
@@ -179,7 +182,7 @@ export function OvertimeConsoleView() {
           : null
       }
       statusSegments={
-        board.data
+        scope.enabled && board.data
           ? [
               {
                 id: "summary",

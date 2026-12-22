@@ -76,7 +76,7 @@ for (const width of [1440, 390] as const) {
         const grid = root.getByRole("grid", { name: t("statutory.insurance"), exact: true });
         await expect(grid).toBeVisible();
         await expect(grid).toContainText(firstFilingName);
-        if (width === 1440) await expect(grid).toContainText(t("statutory.codeHold"));
+        if (width === 1440) await expect(grid.getByRole("row").filter({ hasText: firstFilingName })).toContainText(t("statutory.pending"));
         await expect(grid.locator("tbody tr[data-tone]")).toHaveCount(0);
         await expect(grid.locator('data[data-tone="over"]')).toHaveCount(1);
 
@@ -136,7 +136,6 @@ test("Console /statutory supports filters, side inspector, HOLD visibility, and 
     const detail = page.getByRole("complementary", { name: t("statutory.detailTitle") });
     await expect(detail).toBeVisible();
     await expect(detail).toContainText(firstFilingName);
-    await expect(detail).toContainText(t("statutory.hold"));
 
     await grid.locator('[role="row"][data-row-id]').nth(0).locator("label").first().click();
     await grid.locator('[role="row"][data-row-id]').nth(1).locator("label").first().click();

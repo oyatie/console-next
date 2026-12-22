@@ -353,6 +353,30 @@ const PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/platform/requests",
+        operations: &[
+            Operation {
+                method: "delete",
+                body: include_str!("../openapi/paths/api__platform__requests.delete.yaml"),
+            },
+            Operation {
+                method: "get",
+                body: include_str!("../openapi/paths/api__platform__requests.get.yaml"),
+            },
+            Operation {
+                method: "post",
+                body: include_str!("../openapi/paths/api__platform__requests.post.yaml"),
+            },
+        ],
+    },
+    PathItem {
+        path: "/api/platform/requests/waiting",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!("../openapi/paths/api__platform__requests__waiting.get.yaml"),
+        }],
+    },
+    PathItem {
         path: "/api/platform/support-references/{reference}",
         operations: &[Operation {
             method: "get",
@@ -1468,6 +1492,25 @@ const PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/tenant/platform-requests",
+        operations: &[
+            Operation {
+                method: "delete",
+                body: include_str!(
+                    "../openapi/paths/api__v1__tenant__platform-requests.delete.yaml"
+                ),
+            },
+            Operation {
+                method: "get",
+                body: include_str!("../openapi/paths/api__v1__tenant__platform-requests.get.yaml"),
+            },
+            Operation {
+                method: "post",
+                body: include_str!("../openapi/paths/api__v1__tenant__platform-requests.post.yaml"),
+            },
+        ],
+    },
+    PathItem {
         path: "/api/v1/users",
         operations: &[
             Operation {
@@ -1530,6 +1573,28 @@ const PATHS: &[PathItem] = &[
             method: "post",
             body: include_str!(
                 "../openapi/paths/api__v1__users__me__employee-link__withdraw.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/users/me/own-record",
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!("../openapi/paths/api__v1__users__me__own-record.get.yaml"),
+            },
+            Operation {
+                method: "post",
+                body: include_str!("../openapi/paths/api__v1__users__me__own-record.post.yaml"),
+            },
+        ],
+    },
+    PathItem {
+        path: "/api/v1/users/me/own-record/prepare",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../openapi/paths/api__v1__users__me__own-record__prepare.post.yaml"
             ),
         }],
     },
@@ -2100,6 +2165,14 @@ const SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../openapi/schemas/OtpRedeemResponse.yaml"),
     },
     NamedYaml {
+        name: "OwnRecordPrepareRequest",
+        body: include_str!("../openapi/schemas/OwnRecordPrepareRequest.yaml"),
+    },
+    NamedYaml {
+        name: "OwnRecordRequest",
+        body: include_str!("../openapi/schemas/OwnRecordRequest.yaml"),
+    },
+    NamedYaml {
         name: "PasskeyLabelPolicy",
         body: include_str!("../openapi/schemas/PasskeyLabelPolicy.yaml"),
     },
@@ -2198,6 +2271,30 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "PlatformOrgStatus",
         body: include_str!("../openapi/schemas/PlatformOrgStatus.yaml"),
+    },
+    NamedYaml {
+        name: "PlatformRequestEvent",
+        body: include_str!("../openapi/schemas/PlatformRequestEvent.yaml"),
+    },
+    NamedYaml {
+        name: "PlatformRequestMessage",
+        body: include_str!("../openapi/schemas/PlatformRequestMessage.yaml"),
+    },
+    NamedYaml {
+        name: "PlatformRequestPage",
+        body: include_str!("../openapi/schemas/PlatformRequestPage.yaml"),
+    },
+    NamedYaml {
+        name: "PlatformRequestReceipt",
+        body: include_str!("../openapi/schemas/PlatformRequestReceipt.yaml"),
+    },
+    NamedYaml {
+        name: "PlatformRequestRedaction",
+        body: include_str!("../openapi/schemas/PlatformRequestRedaction.yaml"),
+    },
+    NamedYaml {
+        name: "PlatformRequestStaffRedaction",
+        body: include_str!("../openapi/schemas/PlatformRequestStaffRedaction.yaml"),
     },
     NamedYaml {
         name: "PlatformTenantHealth",
@@ -2374,6 +2471,14 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "SelfEmergencyContactInput",
         body: include_str!("../openapi/schemas/SelfEmergencyContactInput.yaml"),
+    },
+    NamedYaml {
+        name: "SelfBankAccount",
+        body: include_str!("../openapi/schemas/SelfBankAccount.yaml"),
+    },
+    NamedYaml {
+        name: "SelfBankAccountChange",
+        body: include_str!("../openapi/schemas/SelfBankAccountChange.yaml"),
     },
     NamedYaml {
         name: "SelfEmergencyContactSummary",

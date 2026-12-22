@@ -86,12 +86,13 @@ for (const locale of LOCALES) {
       const minimum = gallery.getByRole("region", { name: t("payroll.employee.minimumWage"), exact: true });
       const deductions = gallery.getByRole("region", { name: t("payroll.employee.deductions"), exact: true });
       const register = gallery.getByRole("region", { name: t("payroll.reference.title"), exact: true });
+      // A payroll source names its statute, article and number as plain text; its address is not shown.
       for (const surface of [minimum, deductions, register]) {
-        await expect(surface.getByRole("button", { name: t("uiField.copyUrl"), exact: true })).toHaveCount(1);
-        await expect(surface.getByText(/https:\/\/example.com\/payroll-source/)).toHaveCount(1);
+        await expect(surface.getByText(`${t("payroll.reference.citation")} · SYNTHETIC · SYNTHETIC`, { exact: true }).first()).toBeVisible();
+        await expect(surface.getByRole("button", { name: t("uiField.copyUrl"), exact: true })).toHaveCount(0);
       }
-      await expect(gallery.getByRole("button", { name: t("uiField.copyUrl"), exact: true })).toHaveCount(3);
-      await expect(gallery.getByText(/https:\/\/example.com\/payroll-source/)).toHaveCount(3);
+      await expect(register.getByText(t("payroll.reference.provisional"), { exact: true })).toBeVisible();
+      await expect(gallery.getByText(/https:\/\/example.com\/payroll-/)).toHaveCount(0);
       expect(await gallery.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
       await gallery.screenshot({ path: info.outputPath("citation-gallery.png") });
       expect(fixture.unexpected).toEqual([]);

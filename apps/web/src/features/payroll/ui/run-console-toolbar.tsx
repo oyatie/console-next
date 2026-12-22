@@ -2,7 +2,7 @@
 import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { fmtNumber } from "@console/i18n/format";
-import { AlertTriangle, CheckSquare, CreditCard, Download, FileText } from "lucide-react";
+import { AlertTriangle, CheckSquare, CreditCard, Download, FileText, History } from "lucide-react";
 import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
 import { PeriodStepper } from "../../../ui/period-stepper/period-stepper";
@@ -15,6 +15,14 @@ import { WorklistSearchField, WorklistSegmentBar } from "../../../ui/patterns/wo
 import type { RegisterFilterMode } from "../domain/run-register";
 
 type PayrollSideTab = "preflight" | "exceptions" | "delivery";
+const ALL = "all";
+
+/** The register's workplace filter, among the run's own legal entity's workplaces; the server narrows the lines and their total. */
+interface RunLineFilters {
+  workplace?: string;
+  setWorkplace: (next: string | undefined) => void;
+  workplaces: readonly { id: string; name: string }[];
+}
 
 export function RunConsoleFilters({
   activePeriod,
@@ -22,6 +30,7 @@ export function RunConsoleFilters({
   payGroupOptions,
   activeGroupKey,
   setGroupOverride,
+  scopeMismatch = false,
   filter,
   handleFilterChange,
   runHeadcount,
@@ -30,12 +39,15 @@ export function RunConsoleFilters({
   findQuery,
   handleFindChange,
   setComposing,
+  lineFilters,
+  wholeRun = false,
 }: {
   activePeriod: string;
   setPeriodOverride: (value: string | undefined) => void;
   payGroupOptions: readonly { value: string; label: string }[];
   activeGroupKey: string;
   setGroupOverride: (value: string | undefined) => void;
+  scopeMismatch?: boolean;
   filter: RegisterFilterMode;
   handleFilterChange: (next: RegisterFilterMode) => void;
   runHeadcount: number;
@@ -44,6 +56,9 @@ export function RunConsoleFilters({
   findQuery: string;
   handleFindChange: (value: string) => void;
   setComposing: (composing: boolean) => void;
+  lineFilters?: RunLineFilters;
+  /** Narrowed lines beside the run's own counts: say the counts are the whole run's. */
+  wholeRun?: boolean;
 }) {
   return (
     <>
@@ -56,33 +71,49 @@ export function RunConsoleFilters({
           options={payGroupOptions}
         />
       )}
-      <WorklistSegmentBar
-        label={t("payroll.run.filterLabel")}
-        value={filter}
-        onChange={handleFilterChange}
-        items={[
-          { id: "all", label: t("home.inbox.filter.all"), count: fmtNumber(runHeadcount) },
-          {
-            id: "attention",
-            label: hasBankIssues ? t("payroll.run.missingBankFilter") : t("payroll.run.attentionFilter"),
-            count: fmtNumber(attentionCount),
-            tone: attentionCount > 0 ? "danger" : undefined,
-            icon: attentionCount > 0 ? <AlertTriangle size={12} aria-hidden="true" /> : undefined,
-          },
-        ]}
-      />
-      <RegisterToolbarSearch>
-        <WorklistSearchField
-          label={t("payroll.run.findPlaceholder")}
-          value={findQuery}
-          onChange={handleFindChange}
-          onCompositionStart={() => setComposing(true)}
-          onCompositionEnd={e => {
-            setComposing(false);
-            handleFindChange(e.currentTarget.value);
-          }}
-        />
-      </RegisterToolbarSearch>
+      {!scopeMismatch && (
+        <>
+          {lineFilters && lineFilters.workplaces.length > 0 && (
+            <RegisterToolbarSelect
+              label={t("payroll.home.filter.workplace")}
+              value={lineFilters.workplace ?? ALL}
+              onChange={next => lineFilters.setWorkplace(next === ALL ? undefined : next)}
+              options={[
+                { value: ALL, label: t("payroll.home.filter.allWorkplaces") },
+                ...lineFilters.workplaces.map(wp => ({ value: wp.id, label: wp.name })),
+              ]}
+            />
+          )}
+          {wholeRun && <RegisterNowrap>{t("payroll.run.wholeRunNote")}</RegisterNowrap>}
+          <WorklistSegmentBar
+            label={t("payroll.run.filterLabel")}
+            value={filter}
+            onChange={handleFilterChange}
+            items={[
+              { id: "all", label: t("home.inbox.filter.all"), count: fmtNumber(runHeadcount) },
+              {
+                id: "attention",
+                label: hasBankIssues ? t("payroll.run.missingBankFilter") : t("payroll.run.attentionFilter"),
+                count: fmtNumber(attentionCount),
+                tone: attentionCount > 0 ? "danger" : undefined,
+                icon: attentionCount > 0 ? <AlertTriangle size={12} aria-hidden="true" /> : undefined,
+              },
+            ]}
+          />
+          <RegisterToolbarSearch>
+            <WorklistSearchField
+              label={t("payroll.run.findPlaceholder")}
+              value={findQuery}
+              onChange={handleFindChange}
+              onCompositionStart={() => setComposing(true)}
+              onCompositionEnd={e => {
+                setComposing(false);
+                handleFindChange(e.currentTarget.value);
+              }}
+            />
+          </RegisterToolbarSearch>
+        </>
+      )}
     </>
   );
 }
@@ -93,6 +124,7 @@ export function RunConsoleTools({
   showStatutoryLink,
   canRecalculate,
   onRecalculate,
+  onOpenRetro,
   onOpenExport,
   showPreview,
   onTogglePreview,
@@ -102,6 +134,7 @@ export function RunConsoleTools({
   showStatutoryLink: boolean;
   canRecalculate?: boolean;
   onRecalculate?: () => void;
+  onOpenRetro?: () => void;
   onOpenExport: () => void;
   showPreview: boolean;
   onTogglePreview: () => void;
@@ -129,6 +162,12 @@ export function RunConsoleTools({
         <Link to="/statutory" className={buttonClass("secondary", { size: "sm" })}>
           <RegisterNowrap>{t("payrollRun.tool.statutory")}</RegisterNowrap>
         </Link>
+      )}
+      {onOpenRetro && (
+        <Button size="sm" onClick={onOpenRetro}>
+          <History size={13} aria-hidden="true" />
+          <RegisterNowrap>{t("payroll.retro.button")}</RegisterNowrap>
+        </Button>
       )}
       <Button size="sm" onClick={onOpenExport}>
         <Download size={13} aria-hidden="true" />

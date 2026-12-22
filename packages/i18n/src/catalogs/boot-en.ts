@@ -76,7 +76,7 @@ export const bootEn = {
   "shell.link.settings": "Settings",
   "shell.settings.basics": "General settings",
   "shell.settings.domain": "Sign-in domain",
-  "shell.settings.titles": "Job titles and positions",
+  "shell.settings.titles": "Grades, titles and positions",
   "common.denied.alternatives": "Any of: {requirements}",
   "shell.link.org": "Organization",
   "shell.jumpLabel": "Search and go",

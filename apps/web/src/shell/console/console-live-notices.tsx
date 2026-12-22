@@ -41,7 +41,7 @@ export function ConsoleLiveNotices({ active }: { active: boolean }) {
       ) : null}
       {showStale ? (
         <Suspense fallback={null}>
-          <StalenessBar lastEventAt={notices.lastEventAt} />
+          <StalenessBar lastEventAt={notices.lastEventAt} statusPageHref={notices.unverified ? STATUS_PAGE_URL : undefined} />
         </Suspense>
       ) : null}
     </section>

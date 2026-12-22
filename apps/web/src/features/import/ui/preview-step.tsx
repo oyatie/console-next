@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { t } from "@console/i18n";
 import { fmtNumber } from "@console/i18n/format";
 import { useCommand } from "../../../lib/react/command";
@@ -7,12 +7,14 @@ import { CommandError } from "../../../lib/react/command-error";
 import { Button } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
 import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
+import { PeriodStepper } from "../../../ui/period-stepper/period-stepper";
 import { Table } from "../../../ui/table";
 import { Card } from "../../../ui/card/card";
 import { dryRun, rowLimitOf, runExpired } from "../api";
 import type { ImportColumn, ImportDryRun, ImportPreview } from "../domain/contract";
 import { sheetsToMap, type Mapping } from "../domain/mapping";
 import { type Picks } from "../domain/steps";
+import { lastMonth, monthPeriod, periodMissing } from "../domain/period";
 import { classLabel, fieldLabel, importError, sourceLabel } from "../present";
 import { IMPORT_CLASSIFICATION, labeled } from "../../../lib/labels";
 import { ColumnLabel } from "./column-label";
@@ -35,13 +37,15 @@ export type PreviewConsoleParts = {
  * How the server read the workbook: each sheet's header row and columns (set them where it could not tell), what
  * each column becomes, and sample rows; then the dry run. A sheet still to map keeps the dry run closed, with why.
  */
-export function PreviewStep({ preview, picks, mapping, rereading, remapError, onRemap, onDryRun, onExpired, onRestart, restartLabel = t("import.otherFile"), consoleShell }: {
+export function PreviewStep({ preview, picks, mapping, rereading, remapError, onRemap, onPeriod, onDryRun, onExpired, onRestart, restartLabel = t("import.otherFile"), consoleShell }: {
   preview: ImportPreview;
   picks: Picks;
   mapping: Mapping;
   rereading: boolean;
   remapError?: unknown;
   onRemap: (m: Mapping) => void;
+  /** Reads the file again with the pay period its days and hours worked belong to. */
+  onPeriod?: (period: { start: string; end: string }) => void;
   onDryRun: (d: ImportDryRun) => void;
   onExpired: () => void;
   onRestart: () => void;
@@ -73,8 +77,23 @@ export function PreviewStep({ preview, picks, mapping, rereading, remapError, on
       </div>
     </section>
   );
+  const [period, setPeriod] = useState(lastMonth);
+  const periodCard = onPeriod && periodMissing(preview) && (
+    <Card titleId="import-period" title={t("importReview.reason.work_period_missing")}>
+      <div className={s.periodRow}>
+        <PeriodStepper unit="month" variant="boxed" label={t("import.period.label")} value={period.start.slice(0, 7)} onChange={(month) => setPeriod(monthPeriod(month))} />
+        <Button disabled={rereading} onClick={() => onPeriod({ start: period.start, end: period.end })}>{t("import.period.reread")}</Button>
+      </div>
+    </Card>
+  );
+  // The sheets to map come first and the order card stands in the aside from the start: what a mapping brings (the
+  // period to read, the counts, the sample rows, the column links) lands below or beside them, never above, so the next
+  // sheet's controls stay put.
   const mainPane = (
     <div className={s.pane}>
+      <SheetsPanel key={preview.run_id} preview={preview} mapping={mapping} busy={rereading} remapError={remapError} onRemap={onRemap} />
+      {periodCard}
+      {summaryStats}
       {preview.sample_rows.length > 0 && (
         <Card titleId="import-samples" title={t("import.samples")}>
           {/* A wide sheet's cells wrap inside the pane: nothing scrolls sideways out of the keyboard's reach. */}
@@ -92,13 +111,14 @@ export function PreviewStep({ preview, picks, mapping, rereading, remapError, on
           </div>
         </Card>
       )}
-      <Card titleId="import-order" title={t("import.order.title")}>
-        <ol className={s.order}>
-          {(["number", "rrn", "name"] as const).map((k, i) => <li key={k}><Chip>{i + 1}</Chip> <b>{t(`import.order.${k}`)}</b></li>)}
-        </ol>
-      </Card>
-      <SheetsPanel key={preview.run_id} preview={preview} mapping={mapping} busy={rereading} remapError={remapError} onRemap={onRemap} />
     </div>
+  );
+  const orderCard = (
+    <Card titleId="import-order" title={t("import.order.title")}>
+      <ol className={s.order}>
+        {(["number", "rrn", "name"] as const).map((k, i) => <li key={k}><Chip>{i + 1}</Chip> <b>{t(`import.order.${k}`)}</b></li>)}
+      </ol>
+    </Card>
   );
   const columnsCard = preview.columns.length > 0 ? (
     <Card titleId="import-cols" title={t("import.columnsCount", { count: preview.columns.length })}>
@@ -134,8 +154,8 @@ export function PreviewStep({ preview, picks, mapping, rereading, remapError, on
     return (
       <>
         {consoleShell({
-          body: <>{summaryStats}{mainPane}</>,
-          aside: columnsCard,
+          body: mainPane,
+          aside: <>{orderCard}{columnsCard}</>,
           notice,
           actions: actionButtons,
         })}
@@ -144,11 +164,10 @@ export function PreviewStep({ preview, picks, mapping, rereading, remapError, on
   }
   return (
     <>
-      {summaryStats}
       {/* The workspace (spec E7-columns): the file as read on the left, the column links on the right. */}
       <div className={s.workspace}>
         {mainPane}
-        {columnsCard}
+        <div className={s.pane}>{orderCard}{columnsCard}</div>
       </div>
       {notice}
       <div className="form__actions">

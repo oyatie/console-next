@@ -102,7 +102,7 @@ test("a solo administrator goes from an empty tenant to operating", { tag: ["@fi
   });
 
   await test.step("J4 Create departments and choose placement", async () => {
-    // 4. At least one 부서 is required before 운영 시작 (MVP requirement #4): the rail offers no skip, only 부서 추가.
+    // 4. 부서 are asked for where they are used, never to start; the rail offers no skip, only 부서 추가.
     //    The org is built on the chart: select the 사업장 (one click), A, the name, Enter.
     await go(admin, "/");
     await expect(rail.getByRole("button", { name: "부서 없이 진행" })).toHaveCount(0);
@@ -163,7 +163,6 @@ test("a solo administrator goes from an empty tenant to operating", { tag: ["@fi
     const filing=admin.getByRole("row").filter({hasText:"김직원"}).filter({hasText:"국민연금"});
     const openRow = filing.getByRole("button", { name: new RegExp(t("statutory.openCol")) });
     const facts = (await openRow.count()) ? (await openRow.click(), admin.getByRole("complementary", { name: t("statutory.detailTitle"), exact: true })) : filing;
-    await expect(facts).toContainText("가능일");
     // The product deliberately shows the earliest start and legal deadline, without a duplicate target.
     await expect(facts).toContainText("시작");
     await expect(facts).toContainText("기한");

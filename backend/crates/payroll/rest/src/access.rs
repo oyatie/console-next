@@ -2,7 +2,7 @@
 //! Payroll decisions share the canonical fact loader and the data transaction.
 use console_kernel_core::{OrgId, UserId};
 use console_platform_authz::Feature;
-use console_platform_authz::access::{NodeKind, NodeRef};
+use console_platform_authz::access::{Domain, Level, NodeKind, NodeRef, action_group};
 use console_platform_authz::cedar_pbac::visible::{DecisionFacts, load_facts};
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
@@ -10,7 +10,7 @@ use uuid::Uuid;
 use axum::http::{HeaderMap, StatusCode};
 use console_payroll_adapter_postgres::pay_groups::{RlsPayGroupFacts, run_pay_group_in_tx};
 use console_payroll_adapter_postgres::{PayrollRunSummary, PgPayrollStore};
-use console_platform_auth::JwtVerifier;
+use console_platform_auth::{JwtVerifier, PasskeyService};
 use console_platform_authz::Principal;
 
 use crate::{PageParams, PayrollRestState, RestError, list_runs_page};
@@ -48,6 +48,64 @@ pub(crate) async fn require_run_in_tx(
         ));
     }
     Err(not_found())
+}
+
+/// A scoped reader gets a line projection only. The command, export and
+/// full-document paths keep their separate whole-run checks.
+pub(crate) struct RegisterAccess {
+    pub groups: Vec<Uuid>,
+    pub workplaces: Option<Vec<Uuid>>,
+}
+
+pub(crate) async fn register_access(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+    actor: UserId,
+) -> Result<RegisterAccess, RestError> {
+    use console_platform_authz::cedar_pbac::visible::PayGroupFactLoader;
+    let read = Feature::PayrollRunRead;
+    let facts = load_facts(tx, org, *actor.as_uuid())
+        .await
+        .map_err(RestError::from_kernel)?;
+    let tenant = NodeRef {
+        kind: NodeKind::Tenant,
+        id: *org.as_uuid(),
+    };
+    let mut groups = visible_pay_groups(tx, &facts, read).await?;
+    if facts
+        .authorize(read.as_str(), tenant)
+        .map_err(cedar_error)?
+    {
+        return Ok(RegisterAccess {
+            groups,
+            workplaces: None,
+        });
+    }
+    let sites = facts
+        .permitted_workplaces(read.as_str())
+        .map_err(cedar_error)?;
+    if sites.is_empty() {
+        return Err(RestError::from_kernel(
+            console_kernel_core::KernelError::forbidden("payroll register requires pay access"),
+        ));
+    }
+    // For ordinary groups the authorized lines establish reach. A sensitive
+    // group still needs the full pay + sensitive decision at its owning entity.
+    groups.extend(
+        RlsPayGroupFacts
+            .load_pay_group_facts(tx, org)
+            .await
+            .map_err(RestError::from_kernel)?
+            .into_iter()
+            .filter(|group| !group.sensitive)
+            .map(|group| group.id),
+    );
+    groups.sort_unstable();
+    groups.dedup();
+    Ok(RegisterAccess {
+        groups,
+        workplaces: Some(sites),
+    })
 }
 
 /// The pay groups whose runs the caller may act on with `feature`.
@@ -89,6 +147,36 @@ pub(crate) async fn require_pay_action_in_tx(
         ));
     }
     Ok(facts)
+}
+
+/// Bulk payroll files (the wage ledger, the bank transfer batch) need the
+/// tenant's `pay:export` grant on top of the run access the caller already
+/// passed, so a role that may view pay on screen cannot download it.
+pub(crate) async fn require_pay_export_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+    actor: UserId,
+) -> Result<(), RestError> {
+    let facts = load_facts(tx, org, *actor.as_uuid())
+        .await
+        .map_err(RestError::from_kernel)?;
+    let allowed = facts
+        .authorize(
+            &action_group(Domain::Pay, Level::Export),
+            NodeRef {
+                kind: NodeKind::Tenant,
+                id: *org.as_uuid(),
+            },
+        )
+        .map_err(cedar_error)?;
+    if !allowed {
+        return Err(RestError::from_kernel(
+            console_kernel_core::KernelError::forbidden(
+                "payroll exports require pay:export access",
+            ),
+        ));
+    }
+    Ok(())
 }
 
 fn cedar_error(error: console_platform_authz::access::AccessEngineError) -> RestError {
@@ -145,7 +233,37 @@ impl PayrollRestState {
         Self {
             store,
             jwt_verifier,
+            passkey_step_up: None,
+            release_toggles: Vec::new(),
+            account_vault: None,
         }
+    }
+
+    /// The vault the bank transfer file opens salary account numbers with.
+    #[must_use]
+    pub fn with_account_vault(
+        mut self,
+        vault: Option<std::sync::Arc<dyn console_hr_domain::import::rrn_value::RrnVault>>,
+    ) -> Self {
+        self.account_vault = vault;
+        self
+    }
+
+    #[must_use]
+    pub fn with_passkey_step_up(mut self, passkey_step_up: Option<PasskeyService>) -> Self {
+        self.passkey_step_up = passkey_step_up;
+        self
+    }
+
+    #[must_use]
+    pub fn with_release_toggles(mut self, release_toggles: Vec<String>) -> Self {
+        self.release_toggles = release_toggles;
+        self
+    }
+
+    #[must_use]
+    pub(crate) fn is_released(&self, name: &str) -> bool {
+        self.release_toggles.iter().any(|toggle| toggle == name)
     }
 
     /// SSR composition helper: the same `PayrollRunRead` listing as GET `/runs`,
@@ -169,6 +287,28 @@ impl PayrollRestState {
             Err(_) => Vec::new(),
         }
     }
+}
+
+/// A disbursement attestation's run: held as for any run command, and a severance run goes to the
+/// bank only on figures computed from the inputs on record now.
+pub(crate) async fn require_run_to_disburse_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+    actor: UserId,
+    run_id: Uuid,
+    status: &str,
+) -> Result<(), RestError> {
+    require_run_in_tx(tx, org, actor, Feature::PayrollRunManage, run_id).await?;
+    if status == "SUBMITTED_TO_BANK" {
+        console_hr_adapter_postgres::exits::payment_run::require_current_severance_inputs(
+            tx,
+            *org.as_uuid(),
+            run_id,
+        )
+        .await
+        .map_err(|error| RestError::new(error.status, error.code, error.message))?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

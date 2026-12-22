@@ -57,13 +57,59 @@ pub(super) async fn validate_active_window(
     Ok(())
 }
 
-pub async fn authorize_statement_subject(
+/// At bank submission of a severance run: refuses when the package's inputs (service dates, wage
+/// figures, the contract in force on the exit date) changed after its figures were computed.
+/// Any other run passes.
+/// # Errors
+/// A failed read, or the stale-inputs conflict.
+pub async fn require_current_severance_inputs(
+    tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
+    run: Uuid,
+) -> Result<(), HrError> {
+    let case: Option<Uuid> = sqlx::query_scalar(
+        "SELECT case_id FROM payroll_exit_payment_statements WHERE org_id=$1 AND run_id=$2 \
+         AND component='SEVERANCE_PAY' AND superseded_at IS NULL",
+    )
+    .bind(org)
+    .bind(run)
+    .fetch_optional(tx.as_mut())
+    .await?;
+    let Some(case) = case else {
+        return Ok(());
+    };
+    let context = load_exit_case_context(tx, org, case, false).await?;
+    let package = super::queries::load_exit_case_by_id(tx, org, case)
+        .await?
+        .settlement_package
+        .ok_or_else(|| KernelError::conflict("severance requires a current package"))?;
+    super::settlement_store::require_current_inputs(
+        tx,
+        org,
+        &context,
+        package.id,
+        package.statutory_basis["inputs_fingerprint"].as_str(),
+    )
+    .await
+}
+
+/// The refusals of [`authorize_statement_subject`] for a case the caller cannot settle, before
+/// they may wait for a payroll close. It locks no row.
+pub async fn authorize_statement_case(
     tx: &mut Transaction<'_, Postgres>,
     principal: &Principal,
     case: Uuid,
+) -> Result<(), HrError> {
+    authorized_case(tx, principal, case, false).await.map(drop)
+}
+
+async fn authorized_case(
+    tx: &mut Transaction<'_, Postgres>,
+    principal: &Principal,
+    case: Uuid,
+    lock: bool,
 ) -> Result<ExitCaseContext, HrError> {
-    let org = principal.org_id;
-    let context = load_exit_case_context(tx, *org.as_uuid(), case, true).await?;
+    let context = load_exit_case_context(tx, *principal.org_id.as_uuid(), case, lock).await?;
     authorize_hr_case(
         tx,
         principal,
@@ -72,6 +118,16 @@ pub async fn authorize_statement_subject(
         context.employee_id,
     )
     .await?;
+    Ok(context)
+}
+
+pub async fn authorize_statement_subject(
+    tx: &mut Transaction<'_, Postgres>,
+    principal: &Principal,
+    case: Uuid,
+) -> Result<ExitCaseContext, HrError> {
+    let org = principal.org_id;
+    let context = authorized_case(tx, principal, case, true).await?;
     own_record_guard(
         tx,
         org,
@@ -102,23 +158,28 @@ pub async fn verify_statement(
         )
         .into());
     }
+    // Severance binds the package revision whose figure the statement pays; no outside review is awaited.
     let digest = if due == SettlementDue::SeverancePay {
-        let found:Option<String>=sqlx::query_scalar("SELECT certified_package_digest FROM employee_exit_settlement_packages WHERE org_id=$1 AND exit_case_id=$2 AND certification_status='CERTIFIED' AND severance_pay_won=$3 AND certified_package_digest IS NOT NULL FOR SHARE")
-            .bind(org.as_uuid()).bind(case).bind(gross).fetch_optional(tx.as_mut()).await?;
-        let verified = super::queries::load_exit_case_by_id(tx, *org.as_uuid(), case)
+        sqlx::query("SELECT 1 FROM employee_exit_settlement_packages WHERE org_id=$1 AND exit_case_id=$2 FOR SHARE")
+            .bind(org.as_uuid()).bind(case).execute(tx.as_mut()).await?;
+        let current = super::queries::load_exit_case_by_id(tx, *org.as_uuid(), case)
             .await?
-            .settlement_package;
-        if !verified.is_some_and(|p| p.certification_status == "CERTIFIED") {
-            return Err(KernelError::conflict(
-                "the certified severance revision must match the current package",
-            )
-            .into());
-        }
-        Some(found.ok_or_else(|| {
-            KernelError::conflict(
-                "severance requires a current certified package with matching gross entitlement",
-            )
-        })?)
+            .settlement_package
+            .filter(|p| p.severance_pay_won == Some(gross))
+            .ok_or_else(|| {
+                KernelError::conflict(
+                    "severance requires a current package with matching gross entitlement",
+                )
+            })?;
+        super::settlement_store::require_current_inputs(
+            tx,
+            *org.as_uuid(),
+            context,
+            current.id,
+            current.statutory_basis["inputs_fingerprint"].as_str(),
+        )
+        .await?;
+        Some(current.package_digest)
     } else {
         None
     };

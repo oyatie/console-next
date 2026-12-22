@@ -196,3 +196,104 @@ async fn payment_commands_require_confirmed_exit_and_hide_another_tenants_case(p
         assert_eq!(status, StatusCode::NOT_FOUND, "{response}");
     }
 }
+
+/// A pay group for the employee's legal entity, and a transaction that holds the lock a close of
+/// its October roster takes, with that transaction's backend.
+async fn running_close(
+    pool: &PgPool,
+    employee: Uuid,
+) -> (sqlx::Transaction<'static, sqlx::Postgres>, i32) {
+    // rls-arming: ok owner creates the pay group the settlement is attributed to.
+    let entity: Uuid = sqlx::query_scalar(
+        "INSERT INTO pay_groups (org_id, id, legal_entity_id, name, pay_date_rule, base_period, variable_period, proration, \
+           channel, sensitive, pay_basis_allowed) \
+         SELECT a.org_id, gen_random_uuid(), a.legal_entity_id, 'Monthly pay', \
+           '{\"day\":\"LAST_DAY\",\"month_offset\":0,\"non_business_day\":\"PREVIOUS\"}', \
+           '{\"start_day\":\"FIRST\",\"month_offset\":0}', '{\"start_day\":\"FIRST\",\"month_offset\":0}', \
+           'CALENDAR_DAYS', 'ATTESTATION_ONLY', false, ARRAY['MONTHLY'] \
+         FROM employment_assignments a WHERE a.employee_id = $1 AND a.superseded_at IS NULL LIMIT 1 RETURNING legal_entity_id",
+    )
+    .bind(employee)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    let mut close = pool.begin().await.unwrap();
+    let holder: i32 = sqlx::query_scalar(
+        "SELECT pg_backend_pid() FROM pg_advisory_xact_lock(hashtextextended('payroll-roster:' || $1::text || ':2026-10-01', 0))",
+    )
+    .bind(entity)
+    .fetch_one(close.as_mut())
+    .await
+    .unwrap();
+    (close, holder)
+}
+
+fn settlement_statement() -> Value {
+    let evidence = Uuid::new_v4();
+    json!({"kind":"FINAL_PAY","planned_pay_date":"2026-10-14","gross_entitlement_won":1000,"prior_gross_won":0,"prior_net_won":0,
+        "deductions_won":50,"net_won":950,"statutory_ref":"Reviewed withholding statement","statement_evidence_id":evidence,"destination_evidence_id":evidence})
+}
+
+/// A close takes its roster's lock and then its people's rows. A settlement request takes them in
+/// the same order, so while it waits for the close it holds no row the close needs.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_settlement_waits_for_a_close_before_it_locks_the_employee(pool: PgPool) {
+    let (c, employee) = fixture(&pool).await;
+    let reported = report(&c, &employee, None).await;
+    let employee: Uuid = employee.parse().unwrap();
+    let (mut close, holder) = running_close(&pool, employee).await;
+    let statement = settlement_statement();
+    let path = format!(
+        "/api/v1/hr/exit-cases/{}/payment-runs",
+        reported["id"].as_str().unwrap()
+    );
+    let request = c.call("POST", &path, Some(statement));
+    let close = async {
+        let mut waits = false;
+        for _ in 0..100 {
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            waits = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))",
+            )
+            .bind(holder)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            if waits {
+                break;
+            }
+        }
+        assert!(waits, "the settlement did not wait for the close");
+        sqlx::query("SELECT 1 FROM employees WHERE id = $1 FOR KEY SHARE NOWAIT")
+            .bind(employee)
+            .execute(close.as_mut())
+            .await
+            .unwrap();
+        close.commit().await.unwrap();
+    };
+    let ((status, response), ()) = tokio::join!(request, close);
+    assert_eq!(status, StatusCode::CONFLICT, "{response}");
+}
+
+/// Someone without settlement rights is refused as before, whether or not the case exists, and
+/// neither waits for a close nor holds one up.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_caller_without_settlement_rights_never_waits_for_a_close(pool: PgPool) {
+    let (c, employee) = fixture(&pool).await;
+    let reported = report(&c, &employee, None).await;
+    let member = http_support::add_user(&pool, c.org, &["MEMBER"]).await;
+    let member = ctx(&pool, c.org, member, &["MEMBER"], None).await;
+    let _close = running_close(&pool, employee.parse().unwrap()).await;
+    let case = reported["id"].as_str().unwrap().to_owned();
+    for (case, expected) in [
+        (case, StatusCode::FORBIDDEN),
+        (Uuid::new_v4().to_string(), StatusCode::NOT_FOUND),
+    ] {
+        let path = format!("/api/v1/hr/exit-cases/{case}/payment-runs");
+        let request = member.call("POST", &path, Some(settlement_statement()));
+        let (status, response) = tokio::time::timeout(std::time::Duration::from_secs(5), request)
+            .await
+            .expect("the refusal waited for the close");
+        assert_eq!(status, expected, "{response}");
+    }
+}

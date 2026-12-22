@@ -7,7 +7,6 @@ use console_platform_authz::PermissionLevel;
 use console_platform_authz::Principal;
 use console_platform_authz::authorize_capability;
 use console_platform_authz::permission_for;
-use std::collections::BTreeSet;
 
 // ---------------------------------------------------------------------------
 // Passkey self-management handlers (any authenticated user, OWN credentials)
@@ -51,12 +50,13 @@ pub(crate) fn authorize_org_manage(
     authorize_capability(principal, Action::new(feature)).map_err(RestError::from_kernel)
 }
 
-/// Resolve the exact effective scope for a people-directory read. Built-in
+/// Resolve the branch portion of a people-directory read. Built-in
 /// grants hold across the caller's live membership scope; custom PBAC grants
 /// contribute only their already-resolved scope, re-intersected here with live
-/// membership as a defense-in-depth boundary. No allow produces no results.
+/// membership as a defense-in-depth boundary. A department contributes no
+/// branch. Its linked accounts are resolved in the directory read transaction.
 pub(crate) fn directory_read_scope(principal: &Principal) -> Result<BranchScope, RestError> {
-    let mut effective = BranchScope::Branches(BTreeSet::new());
+    let mut effective = BranchScope::none();
     let role_allows = principal.roles.iter().any(|role| {
         permission_for(*role, Feature::EmployeeDirectoryRead) == PermissionLevel::Allow
     });
@@ -70,9 +70,14 @@ pub(crate) fn directory_read_scope(principal: &Principal) -> Result<BranchScope,
         let grant_scope = principal.branch_scope.intersect(&grant.branch_scope);
         effective = branch_scope_union(&effective, &grant_scope);
     }
-    match &effective {
-        BranchScope::All => Ok(effective),
-        BranchScope::Branches(branches) if !branches.is_empty() => Ok(effective),
-        BranchScope::Branches(_) => Err(RestError::forbidden("people directory access is denied")),
+    if !effective.is_empty()
+        || (principal.support.is_none()
+            && principal
+                .scopes_for(Feature::EmployeeDirectoryRead)
+                .any(|grant| grant.kind == console_platform_authz::access::NodeKind::Department))
+    {
+        Ok(effective)
+    } else {
+        Err(RestError::forbidden("people directory access is denied"))
     }
 }

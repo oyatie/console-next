@@ -54,12 +54,14 @@ pub(super) async fn applicable(
     if actual.is_empty()
         || actual.iter().any(|table| {
             !input.golden_cases.iter().any(|case| {
-                case.inputs.tax_row.table_version == *table && case.inputs.pay_date == date
+                case.inputs.tax_row.table_version == *table
+                    && case.inputs.pay_date == date
+                    && case.holds_for_assessment(head.period_end)
             })
         })
     {
         return Err(refuse(
-            "reviewed cases must cover this pay date and each tax table used in the run",
+            "reviewed cases must cover this pay date, the run's assessment month and each tax table used in the run",
         ));
     }
     Ok(reviewed.artifact_sha256.to_ascii_lowercase())
@@ -78,33 +80,4 @@ pub(super) async fn original(
                 AND r.retain_until > clock_timestamp())) AND c.verified_at IS NOT NULL FOR SHARE OF e")
         .bind(code).bind(digest).fetch_optional(tx.as_mut()).await?
         .ok_or_else(||Error::LegalGate("an admissible verified original evidence copy must match the professional document digest".into()))
-}
-
-pub async fn verify_release(
-    tx: &mut Transaction<'_, Postgres>,
-    head: &RunHead,
-    allow_historical: bool,
-) -> Result<(), Error> {
-    let Some(r) = latest(tx, head.id).await? else {
-        return if allow_historical {
-            super::super::validate_run_release_gate(&head.legal_basis)
-        } else {
-            Err(Error::LegalGate(
-                "an independently approved professional record is required for bank submission"
-                    .into(),
-            ))
-        };
-    };
-    if r.action != "APPROVE" || head.legal_basis.get("release_gate") != Some(&r.gate) {
-        return Err(Error::LegalGate(
-            "the latest professional review must be independently approved".into(),
-        ));
-    }
-    let digest = applicable(tx, head, r.calculation_version, r.pay_date, &r.gate).await?;
-    if original(tx, &r.evidence_code, &digest).await? != r.evidence_copy_id {
-        return Err(Error::LegalGate(
-            "the registered original evidence copy changed".into(),
-        ));
-    }
-    Ok(())
 }

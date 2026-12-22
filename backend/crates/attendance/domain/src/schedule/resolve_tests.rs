@@ -153,3 +153,27 @@ fn a_rotation_counts_from_its_start_in_both_directions() {
     assert_eq!(code(date!(2026 - 11 - 02)), "휴");
     assert_eq!(code(date!(2026 - 11 - 06)), "주");
 }
+
+#[test]
+fn a_rotation_counts_its_weeks_from_its_start_and_other_patterns_from_monday() {
+    let mut rotating = layer(Level::Workplace, 0, date!(2026 - 01 - 01), None, 1);
+    // A Wednesday.
+    rotating.rotation_start = Some(date!(2026 - 10 - 07));
+    let spec = PatternSpec::Rotation { slots: Vec::new() };
+    let friday = date!(2026 - 10 - 16);
+    assert_eq!(
+        week_start(Some((&rotating, &spec)), friday),
+        date!(2026 - 10 - 14)
+    );
+    let tuesday = date!(2026 - 10 - 20);
+    assert_eq!(
+        week_start(Some((&rotating, &spec)), tuesday),
+        date!(2026 - 10 - 14)
+    );
+    let weekly = PatternSpec::Weekly { days: Vec::new() };
+    assert_eq!(
+        week_start(Some((&rotating, &weekly)), friday),
+        date!(2026 - 10 - 12)
+    );
+    assert_eq!(week_start(None, tuesday), date!(2026 - 10 - 19));
+}

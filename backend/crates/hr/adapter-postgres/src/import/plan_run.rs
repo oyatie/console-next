@@ -7,7 +7,6 @@ use console_hr_domain::import::plan::{Decisions, ImportRow, PlanFacts, PlannedRo
 use console_hr_domain::import::plan_rows::plan_rows;
 use console_hr_domain::import::rrn_value::RrnVault;
 use console_hr_domain::import::setup_org::SetupOrg;
-use console_hr_domain::profile::mask::RevealField;
 use console_kernel_core::{OrgId, UserId};
 use console_platform_authz::Feature;
 use sqlx::Postgres;
@@ -54,9 +53,13 @@ pub async fn plan_run(
         .map(|row| import_row(row, (&hashes, &phones)))
         .collect();
     let catalogs = fact_catalogs(tx).await?;
+    let staged = crate::import::staged_facts::run_facts(tx, org_uuid, run_id).await?;
     for (row, source) in rows.iter_mut().zip(&stored) {
         (row.facts, row.facts_unread) = read_facts(&source.canonical.facts, &catalogs);
-        crate::import::fact_catalogs::finish_facts(&mut row.facts, &mut row.facts_unread);
+        // The staged facts by name: their values never enter the plan.
+        row.staged_facts = (staged.get(&source.source_key).into_iter())
+            .flat_map(|values| values.keys().cloned())
+            .collect();
     }
     let setup = in_setup(tx, org_uuid).await?;
     if setup {
@@ -96,14 +99,8 @@ pub async fn plan_run(
         )
     };
     let mut plan = plan;
-    // A recorded value the reveal governs (personal email, home address) leaves the plan only as
-    // its mask; the rollback takes the value back from the ledger.
-    for fact in plan.iter_mut().flat_map(|row| row.facts.iter_mut()) {
-        if let (Some(reveal), Some(from)) = (RevealField::from_column(&fact.field), &fact.from) {
-            fact.from = Some(reveal.masked(from));
-        }
-    }
     hold_own_record(tx, org_uuid, run_id, &mut plan).await?;
+    crate::import::plan_staged::weigh(tx, org_uuid, &mut plan, &staged).await?;
     Ok(RunPlan {
         stored,
         rows,
@@ -122,7 +119,7 @@ async fn hold_own_record(
     plan: &mut [PlannedRow],
 ) -> Result<(), HrError> {
     let people: Vec<Uuid> = (plan.iter())
-        .filter(|row| !row.facts.is_empty())
+        .filter(|row| !row.facts.is_empty() || !row.staged_facts.is_empty())
         .filter_map(|row| row.employee_id)
         .collect();
     if people.is_empty() {
@@ -147,7 +144,9 @@ async fn hold_own_record(
         if own.is_none_or(|own| *own == crate::own_record::OwnRecord::NotOwn) {
             continue;
         }
-        let held: Vec<String> = row.facts.drain(..).map(|fact| fact.field).collect();
+        let held: Vec<String> = (row.facts.drain(..).map(|fact| fact.field))
+            .chain(row.staged_facts.drain(..))
+            .collect();
         row.facts_unread.extend(held);
         row.facts_unread.sort();
         row.facts_unread.dedup();

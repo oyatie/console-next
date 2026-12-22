@@ -294,6 +294,8 @@ state the table is for. Every shape also takes `placement`.
 | --- | --- | --- | --- | --- |
 | `message` | yes | `string` |  |  |
 | `state` | yes | `"sending"` |  |  |
+| `actions` | no | `ReactNode` |  |  |
+| `meta` | no | `ReactNode` |  |  |
 | `placement` | no | `"docked" \| "inline"` |  |  |
 
 <!-- /ds:props -->

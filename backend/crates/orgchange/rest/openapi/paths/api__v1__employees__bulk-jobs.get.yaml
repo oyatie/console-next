@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+x-console-authz: {"permission": "EmployeeDirectoryManage", "scope": "any"}
+tags:
+  - employees
+operationId: listMyEmployeeBulkJobs
+summary: The caller's bulk jobs
+description: Up to 20 of the caller's bulk jobs, active work first, of one act when act is given, so a screen left while a job ran
+  finds it, its progress or its receipt again.
+security:
+- bearerAuth: []
+parameters:
+- name: act
+  in: query
+  required: false
+  schema:
+    type: string
+responses:
+  '200':
+    description: The jobs.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/EmployeeBulkJobList'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '422':
+    $ref: '#/components/responses/ValidationError'

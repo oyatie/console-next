@@ -68,38 +68,38 @@ pub(crate) async fn load_limits(
         return Ok(None);
     }
     Ok(Some(Week52Limits {
-        danger_hours: danger as f64,
-        warn_hours: (warn >= standard && warn < danger).then_some(warn as f64),
+        danger_hours: danger,
+        warn_hours: (warn >= standard && warn < danger).then_some(warn),
     }))
 }
 
 pub(super) fn week52_inputs_for_active(
     active_employees: impl IntoIterator<Item = (Uuid, String, Option<String>)>,
     week_start: Date,
-    hours: BTreeMap<Uuid, f64>,
+    seconds: BTreeMap<Uuid, i64>,
     acknowledgements: BTreeMap<Uuid, OffsetDateTime>,
     limits: Option<app::Week52Limits>,
 ) -> Vec<Week52Read> {
     active_employees
         .into_iter()
         .map(|(employee_id, name, team)| {
-            let current_hours = hours.get(&employee_id).copied().unwrap_or(0.0);
+            let current_seconds = seconds.get(&employee_id).copied().unwrap_or(0);
             Week52Read {
                 employee_id,
                 name,
                 team,
                 week_start,
-                current_hours,
-                projected_hours: current_hours,
-                recognized_hours: None,
-                overtime_hours: None,
+                current_minutes: current_seconds / 60,
+                projected_minutes: current_seconds / 60,
+                recognized_minutes: None,
+                overtime_minutes: None,
                 tone: limits.map_or(app::Week52Tone::Unknown, |limits| {
                     app::week52_tone(
                         &app::Week52Input {
                             employee_id,
                             week_start,
-                            current_hours,
-                            projected_hours: current_hours,
+                            current_seconds,
+                            projected_seconds: current_seconds,
                             acknowledged_at: acknowledgements.get(&employee_id).copied(),
                         },
                         limits,
@@ -118,7 +118,7 @@ async fn load_totals(
     tenant: Uuid,
     members: Vec<crate::records::roster::Member>,
     org: crate::schedule::org::OrgModel,
-) -> Result<BTreeMap<Uuid, Option<(f64, f64)>>, crate::ScheduleStoreError> {
+) -> Result<BTreeMap<Uuid, Option<(i64, i64)>>, crate::ScheduleStoreError> {
     use crate::{
         records::{
             day::{add, evaluate_day},
@@ -180,12 +180,9 @@ async fn load_totals(
         }
         totals.insert(
             member.id,
-            total.filter(|_| reported).map(|t| {
-                (
-                    f64::from(t.recognised) / 60.0,
-                    f64::from(t.outside_scheduled) / 60.0,
-                )
-            }),
+            total
+                .filter(|_| reported)
+                .map(|t| (i64::from(t.recognised), i64::from(t.outside_scheduled))),
         );
     }
     Ok(totals)
@@ -212,7 +209,7 @@ impl PgAttendanceStore {
         let week_start_at = week52_boundary(week_start)?;
         let week_end_at = week52_boundary(end)?;
         with_org_snapshot::<_, _, AttendanceStoreError>(&self.pool, org, move |tx| Box::pin(async move {
-            let access = load_access(tx).await?;
+            let access = crate::records::once_per_target(load_access(tx).await?);
             let limits = load_limits(tx.as_mut(), org, week_start).await?;
             let org_model = schedule::org::load_org(tx).await?;
             if let Some(branch) = branch_id {
@@ -234,6 +231,7 @@ impl PgAttendanceStore {
             for employee in active_employees {
                 let member = members.get(&employee.0);
                 let mut workplaces: BTreeSet<_> = (0..7).filter_map(|offset| member.and_then(|m| m.on(week_start + Duration::days(offset)))).map(|p| p.workplace_id).collect();
+                workplaces.insert(member.and_then(|m| m.current_workplace));
                 if workplaces.is_empty() { workplaces.insert(None); }
                 let mut allowed = true;
                 for workplace in workplaces {
@@ -251,8 +249,8 @@ impl PgAttendanceStore {
             let mut rows = week52_inputs_for_active(active_employees, week_start, hours, acknowledgements, limits);
             for row in &mut rows {
                 let total = totals.get(&row.employee_id).copied().flatten();
-                row.recognized_hours = total.map(|(r, _)| r);
-                row.overtime_hours = total.map(|(_, o)| o);
+                row.recognized_minutes = total.map(|(r, _)| r);
+                row.overtime_minutes = total.map(|(_, o)| o);
             }
             Ok(rows)
         })).await

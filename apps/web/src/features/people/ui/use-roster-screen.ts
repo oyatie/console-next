@@ -19,7 +19,6 @@ import { useRosterColumns } from "./use-roster-columns";
 import type { ExitView } from "./exit-tabs";
 import type { EmpType } from "./roster-console-data";
 import { bulkReceipt, signedInAccount, type BulkBatch } from "../api/bulk-receipt";
-import type { BulkCancelRefusal } from "../api/bulk-cancel";
 
 const route = getRouteApi("/app/people");
 
@@ -79,8 +78,6 @@ export function useRosterScreen() {
   // The last bulk appointment, rescindable as one.
   // The batches a bulk act was recorded as (one per request of the server's cap), rescinded together.
   const [batches, setBatches] = useState<BulkBatch[]>(arrived?.batches ?? []);
-  // Who a bulk registration cancel left in place, shown with the receipt and gone with it.
-  const [refused, setRefused] = useState<BulkCancelRefusal[]>([]);
   const [rescinding, setRescinding] = useState(false);
   const [empTypes, setEmpTypesState] = useState<Set<EmpType>>(() => new Set());
   const [activeChosung, setActiveChosungState] = useState<string | null>(null);
@@ -191,11 +188,10 @@ export function useRosterScreen() {
     focusSoon("people-title");
   };
   const closePaste = () => void navigate({ search: (prev) => ({ ...prev, bulk: undefined }), replace: true });
-  const bulkDone = (message: string, recordedBatches: BulkBatch[] = [], left: BulkCancelRefusal[] = []) => {
+  const bulkDone = (message: string, recordedBatches: BulkBatch[] = []) => {
     setSel(NO_SELECTION);
     setRecorded(message);
     setBatches(recordedBatches);
-    setRefused(left);
     if (search.bulk) closePaste();
     // The selection bar (and the control that had focus) goes with the selection: focus the page heading.
     focusSoon("people-title");
@@ -273,7 +269,7 @@ export function useRosterScreen() {
     empTypes, setEmpTypes, activeChosung, setActiveChosung,
     open, openUnit, select, selectRelated, full, expand, restore, unitTrigger, unitItems, selectedUnit,
     sort, q, exitView, setExitView, findSlot, setFindSlot, sel, setSel,
-    recorded, batches, setBatches, rescinding, setRescinding, setRecorded, rescindReady, refused,
+    recorded, batches, setBatches, rescinding, setRescinding, setRecorded, rescindReady,
     r, view, setFilter, find, reset, viewFilters, applyView, closePaste, bulkDone, openRecord,
     scroller, rowCount, scrollRef, onRowFocus, filtered, customFilters, sameName,
     onRowAction: (id: string) => (id === open ? openRecord(id) : (remember(key, q, { entry, row: id }), select(id))),

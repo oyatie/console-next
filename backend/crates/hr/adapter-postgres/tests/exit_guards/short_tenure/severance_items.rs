@@ -65,6 +65,112 @@ async fn a_person_who_became_eligible_before_the_filing_has_the_severance_items_
     .unwrap();
 }
 
+/// Severance is paid on the package as computed: no labor attorney or tax accountant certifies it first, and
+/// the statement still has to carry the package's current figure.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn an_uncertified_severance_figure_verifies_for_payment(pool: PgPool) {
+    use console_hr_adapter_postgres::exits::{
+        payment_run::verify_statement, store::load_exit_case_context,
+    };
+    let (w, id) = not_eligible_drafted(&pool).await;
+    hired_on(&pool, &w, "2024-10-13").await;
+    // The wage figures are recorded first, so the figures are computed from inputs on record.
+    draft(&w, id).await.unwrap();
+    let package = save(&w, id, json!({"submit":true}))
+        .await
+        .unwrap()
+        .settlement_package
+        .unwrap();
+    assert_eq!(package.certification_status, "UNCERTIFIED_DRAFT");
+    let gross = package.severance_pay_won.unwrap();
+    w.hr.plan_exit_payment_date(
+        w.hr(w.hr_one),
+        id,
+        ExitPaymentPlanRequest {
+            kind: PaymentKind::SeverancePay,
+            planned_pay_date: "2026-10-20".into(),
+            expected_pay_date: None,
+        },
+        |_, _, _| Box::pin(async { Ok(None) }),
+    )
+    .await
+    .unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    sqlx::query("SELECT set_config('app.current_org',$1,true)")
+        .bind(w.org.to_string())
+        .execute(tx.as_mut())
+        .await
+        .unwrap();
+    let context = load_exit_case_context(&mut tx, w.org, id, true)
+        .await
+        .unwrap();
+    let org = console_kernel_core::OrgId::from_uuid(w.org);
+    let on = time::macros::date!(2026 - 10 - 20);
+    let digest = verify_statement(&mut tx, org, &context, PaymentKind::SeverancePay, on, gross)
+        .await
+        .unwrap();
+    assert!(digest.is_some_and(|d| d.len() == 64));
+    let stale = verify_statement(
+        &mut tx,
+        org,
+        &context,
+        PaymentKind::SeverancePay,
+        on,
+        gross + 1,
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(stale.status, http::StatusCode::CONFLICT);
+    // Figures computed from inputs that have changed since are not paid.
+    sqlx::query("UPDATE employee_exit_settlement_packages SET statutory_basis = statutory_basis || '{\"inputs_fingerprint\":\"stale\"}' WHERE exit_case_id=$1")
+        .bind(id)
+        .execute(tx.as_mut())
+        .await
+        .unwrap();
+    let changed = verify_statement(&mut tx, org, &context, PaymentKind::SeverancePay, on, gross)
+        .await
+        .unwrap_err();
+    assert_eq!(changed.code, "settlement_inputs_changed");
+    tx.rollback().await.unwrap();
+}
+
+/// A severance run bound to the figures stops them being computed again until that run is rejected, so the
+/// figures paid and the figures on record never part.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn figures_a_severance_run_pays_are_computed_again_only_after_it_is_rejected(pool: PgPool) {
+    let (w, id) = not_eligible_drafted(&pool).await;
+    hired_on(&pool, &w, "2024-10-13").await;
+    save(&w, id, json!({"submit":false})).await.unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    // rls-arming: ok owner plants a submitted severance run without its pay group and evidence.
+    sqlx::query("SET LOCAL session_replication_role=replica")
+        .execute(tx.as_mut())
+        .await
+        .unwrap();
+    let run: Uuid = sqlx::query_scalar("INSERT INTO payroll_draft_runs (org_id,id,kind,pay_group_id,attribution_month,pay_date,period_start,period_end,variable_period_start,variable_period_end,source_label,status,created_by,submitted_by,submitted_at)
+        VALUES ($1,gen_random_uuid(),'EXIT_SETTLEMENT',gen_random_uuid(),'2026-10-01','2026-10-20','2026-10-13','2026-10-13','2026-10-13','2026-10-13','synthetic','SUBMITTED',$2,$2,now()) RETURNING id")
+        .bind(w.org).bind(w.hr_one).fetch_one(tx.as_mut()).await.unwrap();
+    sqlx::query("INSERT INTO payroll_exit_payment_statements (org_id,case_id,component,run_id,statement_evidence_id,destination_evidence_id,package_digest,statement,verified_by)
+        VALUES ($1,$2,'SEVERANCE_PAY',$3,gen_random_uuid(),gen_random_uuid(),$4,'{}',$5)")
+        .bind(w.org).bind(id).bind(run).bind("a".repeat(64)).bind(w.hr_one).execute(tx.as_mut()).await.unwrap();
+    tx.commit().await.unwrap();
+    let again = json!({"submit":false,"settlement_input":super::wage_input()});
+    let refused = save(&w, id, again.clone()).await.unwrap_err();
+    assert_eq!(refused.status, http::StatusCode::CONFLICT);
+    assert!(
+        refused.message.contains("severance run"),
+        "{}",
+        refused.message
+    );
+    // rls-arming: ok owner rejects the planted run as its approver would.
+    sqlx::query("UPDATE payroll_draft_runs SET status='REJECTED' WHERE id=$1")
+        .bind(run)
+        .execute(&pool)
+        .await
+        .unwrap();
+    save(&w, id, again).await.unwrap();
+}
+
 /// Severance items not yet decided are neither waived nor completed: whether severance is owed is settled by
 /// the filed settlement, and an item closed now would stay closed if severance turned out to be owed.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

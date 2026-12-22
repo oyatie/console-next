@@ -203,3 +203,108 @@ async fn a_branch_admin_reads_only_its_own_branch(pool: PgPool) {
     let none = principal(org, user, Role::Admin, BranchScope::none());
     assert!(hr.list_employees(none, query()).await.is_err());
 }
+
+/// A bulk job's "select all matching" is resolved at submit under the caller's scope: a branch admin's filter names
+/// only their branch's people, whatever else the same filter matches tenant-wide.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_bulk_jobs_filter_resolves_only_the_callers_branch(pool: PgPool) {
+    let (org, region, branch_a, branch_b) = (
+        Uuid::new_v4(),
+        Uuid::new_v4(),
+        Uuid::new_v4(),
+        Uuid::new_v4(),
+    );
+    exec(
+        &pool,
+        "INSERT INTO organizations (id, slug, name) VALUES ($1, 'bulk-scope', 'Bulk scope')",
+        &[org],
+    )
+    .await;
+    exec(
+        &pool,
+        "INSERT INTO regions (id, name, org_id) VALUES ($1, 'R', $2)",
+        &[region, org],
+    )
+    .await;
+    for (branch, name) in [(branch_a, "A"), (branch_b, "B")] {
+        sqlx::query("INSERT INTO branches (id, region_id, name, org_id) VALUES ($1, $2, $3, $4)")
+            .bind(branch)
+            .bind(region)
+            .bind(name)
+            .bind(org)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    let in_a = employee(&pool, org, "In A", Some(branch_a)).await;
+    employee(&pool, org, "In B", Some(branch_b)).await;
+    employee(&pool, org, "Branchless", None).await;
+    let user = reader(&pool, org).await;
+    let rt = runtime_role_pool(&pool).await;
+    // A whole-tenant reader is a super admin, as in the list test above.
+    let caller = |scope: BranchScope| {
+        let role = if scope == BranchScope::All {
+            Role::SuperAdmin
+        } else {
+            Role::Admin
+        };
+        principal(org, user, role, scope)
+    };
+    // The stamp the caller's roster read hands the bulk bar for the same (empty) filter.
+    let hr = HrService::new(rt.clone());
+    let stamp = |scope: BranchScope| {
+        let (hr, caller) = (hr.clone(), caller(scope));
+        async move {
+            let query: EmployeeListQuery =
+                serde_json::from_value(json!({ "with_roster_stamp": true, "limit": 1 })).unwrap();
+            hr.list_employees(caller, query)
+                .await
+                .unwrap()
+                .roster_stamp
+                .unwrap()
+        }
+    };
+    let resolve = |scope: BranchScope, expected_count: usize, stamp: String| {
+        let (rt, caller) = (rt.clone(), caller(scope));
+        async move {
+            let selection = serde_json::from_value(json!({
+                "query": {}, "exclude_employee_ids": [], "expected_count": expected_count,
+                "expected_roster_stamp": stamp
+            }))
+            .unwrap();
+            let mut tx = rt.begin().await.unwrap();
+            sqlx::query("SELECT set_config('app.current_org', $1, true)")
+                .bind(org.to_string())
+                .execute(tx.as_mut())
+                .await
+                .unwrap();
+            let feature = console_platform_authz::Feature::EmployeeDirectoryRead;
+            console_hr_adapter_postgres::bulk_job::resolve_targets(
+                &mut tx,
+                (
+                    &caller,
+                    feature,
+                    console_hr_adapter_postgres::authz::Tier::Branch,
+                ),
+                &[],
+                Some(&selection),
+            )
+            .await
+        }
+    };
+    let branch_a_only = || BranchScope::Branches(BTreeSet::from([BranchId::from_uuid(branch_a)]));
+    let (mine, everyone) = (stamp(branch_a_only()).await, stamp(BranchScope::All).await);
+    assert_eq!(resolve(branch_a_only(), 1, mine).await.unwrap(), vec![in_a]);
+    // The tenant-wide roster is not the branch admin's: confirming it is refused, nothing resolved.
+    let changed = resolve(branch_a_only(), 3, everyone.clone())
+        .await
+        .unwrap_err();
+    assert_eq!(
+        (changed.status, changed.code),
+        (StatusCode::CONFLICT, "bulk_selection_changed")
+    );
+    assert_eq!(
+        resolve(BranchScope::All, 3, everyone).await.unwrap().len(),
+        3
+    );
+}

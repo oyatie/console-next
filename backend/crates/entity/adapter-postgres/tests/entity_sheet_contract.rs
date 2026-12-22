@@ -165,7 +165,9 @@ async fn revisions_require_date_reason_and_current_version(owner: PgPool) {
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn workplace_creation_needs_insurance_and_keeps_answered_opening_date(owner: PgPool) {
+async fn workplace_creation_keeps_answered_opening_date_and_needs_insurance_after_setup(
+    owner: PgPool,
+) {
     let f = fixture(&owner).await;
     let mut input = site("새 공장");
     input.insurance = None;
@@ -178,16 +180,11 @@ async fn workplace_creation_needs_insurance_and_keeps_answered_opening_date(owne
         }],
         ..EntitySetupBatch::default()
     };
-    let refused = run(&f, batch.clone()).await;
-    assert!(
-        refused.items[0]
-            .error
-            .as_ref()
-            .unwrap()
-            .fields
-            .iter()
-            .any(|i| i.field == "insurance" && i.code == "required")
-    );
+    // In setup an unanswered insurance is recorded as not entered: the workplace is drafted with the rest.
+    let drafted = run(&f, batch.clone()).await;
+    assert_eq!(drafted.items[0].outcome, "CREATED", "{drafted:?}");
+    let mut unanswered = batch.clone();
+    unanswered.ops[0].workplace.as_mut().unwrap().name = Some("다른 공장".into());
     batch.ops[0].workplace = Some(site("새 공장"));
     let preview = run(&f, batch.clone()).await;
     assert_eq!(preview.items[0].outcome, "CREATED", "{preview:?}");
@@ -210,4 +207,17 @@ async fn workplace_creation_needs_insurance_and_keeps_answered_opening_date(owne
         Some("2021-04-01")
     );
     assert_eq!(w.insurance.len(), 4);
+    // After go-live every answer is required.
+    set_operating(&owner, ORG).await;
+    let refused = run(&f, unanswered).await;
+    assert!(
+        refused.items[0]
+            .error
+            .as_ref()
+            .unwrap()
+            .fields
+            .iter()
+            .any(|i| i.field == "insurance" && i.code == "required"),
+        "{refused:?}"
+    );
 }

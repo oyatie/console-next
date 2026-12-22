@@ -34,12 +34,22 @@ mod openapi;
 pub use openapi::OPENAPI_FRAGMENT;
 
 mod access;
+mod closed_attendance;
+mod error;
+pub(crate) use error::{RestError, rest_error_from_request_context};
+mod exports;
+mod exports_bank;
+mod exports_format;
 mod lifecycle;
+mod lifecycle_disbursement;
+mod lifecycle_step_up;
 mod pay_groups;
 mod payslip_component;
 mod payslip_draft;
 mod professional_release;
+mod provisional_settlement;
 mod reference;
+mod retro;
 mod run_calculation;
 pub use run_calculation::OVERTIME_CHECKS;
 mod run_detail;
@@ -47,17 +57,11 @@ mod runs_query;
 mod self_service;
 
 pub(crate) use access::principal_from_headers;
-use axum::http::StatusCode;
-use axum::response::{IntoResponse, Response};
+use axum::Router;
 use axum::routing::{get, post};
-use axum::{Json, Router};
-use console_kernel_core::KernelError;
-use console_payroll_adapter_postgres::{PgPayrollError, PgPayrollStore};
-use console_platform_auth::JwtVerifier;
-use console_platform_db::DbError;
-use console_platform_request_context::RequestContextError;
+use console_payroll_adapter_postgres::PgPayrollStore;
+use console_platform_auth::{JwtVerifier, PasskeyService};
 pub(crate) use runs_query::list_runs_page;
-use serde::Serialize;
 
 pub const PAYROLL_REFERENCE_RATES_PATH: &str = "/api/v1/payroll/reference/rates";
 pub const PAYROLL_RUNS_PATH: &str = "/api/v1/payroll/runs";
@@ -84,12 +88,18 @@ pub const PAYROLL_RUN_ISSUE_PAYSLIPS_PATH_TEMPLATE: &str =
     "/api/v1/payroll/runs/{id}/issue-payslips";
 pub const PAYROLL_RUN_PAYSLIP_DELIVERY_PATH_TEMPLATE: &str =
     "/api/v1/payroll/runs/{id}/payslip-delivery";
+pub const PAYROLL_RUN_PROVISIONAL_SETTLEMENT_PATH_TEMPLATE: &str =
+    "/api/v1/payroll/runs/{id}/provisional-settlement";
 
+pub use exports::{
+    PAYROLL_RUN_BANK_TRANSFER_EXPORT_PATH_TEMPLATE, PAYROLL_RUN_WAGE_LEDGER_PATH_TEMPLATE,
+};
 pub use pay_groups::PAYROLL_PAY_GROUPS_PATH;
 pub const PAYROLL_PAY_GROUP_MEMBERSHIPS_PATH: &str = "/api/v1/payroll/pay-group-memberships";
 pub use payslip_draft::{
     PAYROLL_EMPLOYEE_CONTRACT_WAGES_PATH_TEMPLATE, PAYROLL_EMPLOYEE_PAYSLIP_DRAFT_PATH_TEMPLATE,
 };
+pub use retro::PAYROLL_RUN_RETRO_ADJUSTMENTS_PATH_TEMPLATE;
 
 pub const PAYROLL_ROUTE_PATHS: &[&str] = &[
     PAYROLL_REFERENCE_RATES_PATH,
@@ -113,6 +123,10 @@ pub const PAYROLL_ROUTE_PATHS: &[&str] = &[
     PAYROLL_RUN_DISBURSEMENT_ATTEST_PATH_TEMPLATE,
     PAYROLL_RUN_ISSUE_PAYSLIPS_PATH_TEMPLATE,
     PAYROLL_RUN_PAYSLIP_DELIVERY_PATH_TEMPLATE,
+    PAYROLL_RUN_PROVISIONAL_SETTLEMENT_PATH_TEMPLATE,
+    PAYROLL_RUN_RETRO_ADJUSTMENTS_PATH_TEMPLATE,
+    PAYROLL_RUN_WAGE_LEDGER_PATH_TEMPLATE,
+    PAYROLL_RUN_BANK_TRANSFER_EXPORT_PATH_TEMPLATE,
     PAYROLL_EMPLOYEE_PAYSLIP_DRAFT_PATH_TEMPLATE,
     PAYROLL_EMPLOYEE_CONTRACT_WAGES_PATH_TEMPLATE,
 ];
@@ -121,6 +135,10 @@ pub const PAYROLL_ROUTE_PATHS: &[&str] = &[
 pub struct PayrollRestState {
     store: PgPayrollStore,
     jwt_verifier: Option<JwtVerifier>,
+    passkey_step_up: Option<PasskeyService>,
+    release_toggles: Vec<String>,
+    /// Opens salary account numbers for the bank transfer file.
+    account_vault: Option<std::sync::Arc<dyn console_hr_domain::import::rrn_value::RrnVault>>,
 }
 
 impl std::fmt::Debug for PayrollRestState {
@@ -137,6 +155,8 @@ pub fn router(state: PayrollRestState) -> Router {
     let router = Router::new()
         .merge(pay_groups::router())
         .merge(professional_release::router())
+        .merge(retro::router())
+        .merge(exports::router())
         .route(PAYROLL_REFERENCE_RATES_PATH, get(reference::list))
         .route(PAYROLL_RUNS_PATH, get(runs_query::list_runs))
         .route(PAYROLL_RUN_PATH_TEMPLATE, get(run_detail::get_run))
@@ -179,11 +199,11 @@ pub fn router(state: PayrollRestState) -> Router {
         )
         .route(
             PAYROLL_RUN_SCHEDULE_DISBURSEMENT_PATH_TEMPLATE,
-            post(lifecycle::schedule_disbursement),
+            post(lifecycle_disbursement::schedule_disbursement),
         )
         .route(
             PAYROLL_RUN_DISBURSEMENT_ATTEST_PATH_TEMPLATE,
-            post(lifecycle::attest_disbursement),
+            post(lifecycle_disbursement::attest_disbursement),
         )
         .route(
             PAYROLL_RUN_ISSUE_PAYSLIPS_PATH_TEMPLATE,
@@ -192,6 +212,10 @@ pub fn router(state: PayrollRestState) -> Router {
         .route(
             PAYROLL_RUN_PAYSLIP_DELIVERY_PATH_TEMPLATE,
             get(lifecycle::get_payslip_delivery),
+        )
+        .route(
+            PAYROLL_RUN_PROVISIONAL_SETTLEMENT_PATH_TEMPLATE,
+            get(provisional_settlement::get_provisional_settlement),
         )
         .route(PAYROLL_RUN_PREVIEW_PATH, get(pay_groups::preview))
         .merge(payslip_draft::routes())
@@ -204,124 +228,3 @@ pub fn router(state: PayrollRestState) -> Router {
 }
 
 pub(crate) use self_service::PageParams;
-
-#[derive(Debug, Serialize)]
-struct ErrorBody {
-    error: ErrorPayload,
-}
-
-#[derive(Debug, Serialize)]
-struct ErrorPayload {
-    code: &'static str,
-    message: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    details: Option<serde_json::Value>,
-}
-
-#[derive(Debug)]
-pub(crate) struct RestError {
-    pub(crate) status: StatusCode,
-    code: &'static str,
-    message: String,
-    details: Option<serde_json::Value>,
-}
-
-impl RestError {
-    pub(crate) fn new(status: StatusCode, code: &'static str, message: impl Into<String>) -> Self {
-        Self {
-            status,
-            code,
-            message: message.into(),
-            details: None,
-        }
-    }
-
-    pub(crate) fn with_details(mut self, details: Option<serde_json::Value>) -> Self {
-        self.details = details;
-        self
-    }
-
-    fn unauthorized(message: impl Into<String>) -> Self {
-        Self::new(StatusCode::UNAUTHORIZED, "unauthorized", message)
-    }
-
-    fn unavailable(message: impl Into<String>) -> Self {
-        Self::new(StatusCode::SERVICE_UNAVAILABLE, "unavailable", message)
-    }
-
-    pub(crate) fn from_kernel(err: KernelError) -> Self {
-        Self::new(
-            StatusCode::from_u16(err.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),
-            err.code.unwrap_or(err.kind.code()),
-            err.message,
-        )
-    }
-
-    pub(crate) fn from_store(err: PgPayrollError) -> Self {
-        match err {
-            PgPayrollError::Domain(err) => Self::from_kernel(err),
-            PgPayrollError::Db(_) => {
-                // Never leak sqlx/schema internals (OWASP A05). Log server-side.
-                tracing::error!(error = %err, "payroll store error");
-                Self::new(
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    "internal",
-                    "internal server error",
-                )
-            }
-        }
-    }
-}
-
-impl From<DbError> for RestError {
-    fn from(err: DbError) -> Self {
-        tracing::error!(error = %err, "payroll db error");
-        Self::new(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "internal",
-            "internal server error",
-        )
-    }
-}
-
-impl IntoResponse for RestError {
-    fn into_response(self) -> Response {
-        (
-            self.status,
-            Json(ErrorBody {
-                error: ErrorPayload {
-                    code: self.code,
-                    message: self.message,
-                    details: self.details,
-                },
-            }),
-        )
-            .into_response()
-    }
-}
-
-fn rest_error_from_request_context(err: RequestContextError) -> RestError {
-    match err {
-        RequestContextError::VerifierUnavailable => {
-            RestError::unavailable("JWT verification is not configured for the payroll API")
-        }
-        RequestContextError::WrongTokenTier => {
-            RestError::unauthorized("token tier is not valid for this route")
-        }
-        RequestContextError::AccessScope(error) => RestError::from_kernel(error),
-        RequestContextError::BranchScope(message)
-        | RequestContextError::EffectivePolicy(message) => {
-            RestError::from_kernel(KernelError::internal(message))
-        }
-        RequestContextError::MissingOrg => RestError::from_kernel(KernelError::internal(
-            "no tenant context is bound to the current request",
-        )),
-        RequestContextError::MissingBearer => {
-            RestError::unauthorized("missing or malformed bearer token")
-        }
-        RequestContextError::InvalidToken => RestError::unauthorized("invalid bearer token"),
-        RequestContextError::InvalidClaim(message) => {
-            RestError::unauthorized(format!("token claim is invalid: {message}"))
-        }
-    }
-}

@@ -23,6 +23,8 @@ import { AssignEntity } from "./go-live-assign";
 import s from "./go-live.module.css";
 
 const itemText = (x: GoLiveItem) => codeText(`setup.golive.item.${x.code}`, x.code, { count: x.count ?? 0 });
+/** What a blocker cleared in place now says: what is true, never the problem it had. */
+const clearedText = (x: GoLiveItem) => codeText(`setup.golive.cleared.${x.code}`, t("setup.golive.cleared.other"));
 const hasEmployeeRecords = (x: GoLiveItem) => x.records.length > 0 && x.records.every((r) => r.kind === "employee");
 
 /** The people a line counts, closed by default: the line's count says how many, and a large import is hundreds of names. */
@@ -60,6 +62,8 @@ function RecordFixes({ x }: { x: GoLiveItem }) {
 /** What resolves a line: its records' own fixes, the terms or a passkey in place, else the screen where it is fixed. */
 function Fixes({ x }: { x: GoLiveItem }) {
   if (x.remedy === "accept_terms") return <AcceptTerms />;
+  // People with no legal entity are placed in one call from here, beside the list that names them.
+  if (x.code === "entity_unknown_people") return <><AssignEntity /><RecordFixes x={x} /></>;
   if (x.remedy === "add_passkey") return <AddPasskey count={x.count ?? 0} />;
   if (x.records.length > 0) return <RecordFixes x={x} />;
   return <FixLink code={x.remedy} />;
@@ -91,13 +95,12 @@ export function Blockers({ items, changed = [] }: { items: GoLiveItem[]; changed
                   code={current.code}
                   title={itemText(current)}
                   owner={owner}
-                  actions={current.code === "entity_unknown_people" ? <><AssignEntity /><FixLink code={current.remedy} /></>
-                    : hasEmployeeRecords(current) ? <FixLink code={current.remedy} /> : <Fixes x={current} />}
+                  actions={hasEmployeeRecords(current) ? <FixLink code={current.remedy} /> : <Fixes x={current} />}
                 >
                   {hasEmployeeRecords(current) ? <EmployeeRecords x={current} /> : undefined}
                 </BlockedPanel>
               ) : (
-                <Banner tone="ok" title={itemText(x)} actions={<Chip tone="ok">{t("setup.golive.resolved")}</Chip>} />
+                <Banner tone="ok" title={clearedText(x)} actions={<Chip tone="ok">{t("setup.golive.resolved")}</Chip>} />
               )}
             </div>
           );

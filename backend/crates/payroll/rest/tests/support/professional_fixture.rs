@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-use super::verified_storage::seed_verified_storage_attestation;
 use super::*;
 
 pub(crate) fn test_professional_record() -> Value {
@@ -36,61 +35,4 @@ pub(crate) fn test_professional_record() -> Value {
             },
         },
     })
-}
-
-/// An independently checked, admissible test artifact for surrounding lifecycle journeys.
-pub(crate) async fn qualify(pool: &PgPool, org: OrgId, run: Uuid, maker: UserId, checker: UserId) {
-    use console_payroll_adapter_postgres::lifecycle::professional_release::{Review, apply};
-    let mut tx = pool.begin().await.unwrap();
-    sqlx::query("SELECT set_config('app.current_org',$1,true)")
-        .bind(org.as_uuid().to_string())
-        .execute(tx.as_mut())
-        .await
-        .unwrap();
-    let ev_code = format!("EV-{}", run.simple().to_string().to_uppercase());
-    let media =
-        seed_verified_storage_attestation(pool, *org.as_uuid(), maker, &ev_code, SHA256_FIXTURE)
-            .await;
-    let copy:Uuid=sqlx::query_scalar("WITH e AS (INSERT INTO docs_evidence_objects(org_id,code,title,source_type,source_id,classification,admissibility_status,created_by,updated_by)
-        VALUES($1,$2,'Reviewed test record','external_document',$2,'CONFIDENTIAL','ADMISSIBLE',$3,$3) RETURNING id)
-        INSERT INTO docs_evidence_copies(org_id,evidence_object_id,copy_kind,storage_provider,storage_object_id,digest_sha256,content_type,size_bytes,created_by,source_evidence_media_id)
-        SELECT $1,id,'ORIGINAL','test',$2,$4,'application/pdf',42,$3,$5 FROM e RETURNING id")
-        .bind(org.as_uuid()).bind(&ev_code).bind(maker.as_uuid()).bind(SHA256_FIXTURE).bind(media.as_uuid()).fetch_one(tx.as_mut()).await.unwrap();
-    assert!(!copy.is_nil());
-    let (version,table,date):(i32,String,time::Date)=sqlx::query_as("SELECT c.version,c.tax_table_version,COALESCE(r.pay_date,r.period_end)
-        FROM payroll_current_line_calculations c JOIN payroll_draft_runs r ON r.id=c.run_id WHERE r.id=$1 LIMIT 1").bind(run).fetch_one(tx.as_mut()).await.unwrap();
-    let mut gate = test_professional_record()["release_gate"].clone();
-    gate["golden_cases"][0]["nts_tax_row"]["table_version"] = json!(table);
-    gate["golden_cases"][0]["pay_date"] = json!(date.to_string());
-    let (proposal, _) = apply(
-        &mut tx,
-        *org.as_uuid(),
-        *maker.as_uuid(),
-        run,
-        Uuid::new_v4(),
-        Review::Propose {
-            expected_revision: 0,
-            calculation_version: version,
-            pay_date: date,
-            evidence_code: ev_code,
-            gate,
-        },
-    )
-    .await
-    .unwrap();
-    apply(
-        &mut tx,
-        *org.as_uuid(),
-        *checker.as_uuid(),
-        run,
-        Uuid::new_v4(),
-        Review::Approve {
-            proposal_id: proposal,
-            matches_professional_record: true,
-            observed_sha256: SHA256_FIXTURE.into(),
-        },
-    )
-    .await
-    .unwrap();
-    tx.commit().await.unwrap();
 }

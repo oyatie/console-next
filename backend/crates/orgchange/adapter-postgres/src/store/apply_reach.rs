@@ -50,16 +50,16 @@ pub(super) fn covers(
     if access.authorize(feature.as_str(), tenant).unwrap_or(false) {
         return true;
     }
-    let Ok(target) = super::draft_admission::target_node(org, target) else {
+    // The same nodes the read rule judges: a SITE target naming a workplace is that workplace.
+    let Ok(nodes) = super::draft_admission::request_nodes(
+        access,
+        org,
+        target.kind,
+        &target.target_ref,
+        proposal,
+    ) else {
         return false;
     };
-    let mut nodes = vec![target];
-    for op in proposal {
-        let Ok(resources) = super::draft_admission::proposal_resources(org, op) else {
-            return false;
-        };
-        nodes.extend(resources.into_iter().flatten());
-    }
     let (actor, org_id) = (actor.to_string(), org.to_string());
     nodes.into_iter().all(|node| {
         let node = if node.kind == NodeKind::Department {

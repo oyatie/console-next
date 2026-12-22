@@ -44,3 +44,11 @@ test("시차출퇴근 needs two or more distinct starts that keep every shift in
   expect(patternProblems(draft({ kind: "STAGGERED", startOptions: [480] }))).toEqual(["start_choice_invalid"]);
   expect(patternProblems(draft({ kind: "STAGGERED", startOptions: [480, 480] }))).toEqual(["start_choice_invalid"]);
 });
+
+test("§50: a cycle averaging a fraction of a minute over 40 hours is refused, compared exactly", () => {
+  // 9 days, 3,086 minutes of work: 3,086 x 7 / 9 = 2,400.22 minutes a week; shown floored.
+  const day = (end: number): DaySpec => work({ start: 480, end, breaks: [{ start: 720, end: 780 }] });
+  const slots = [...Array.from({ length: 6 }, () => ({ code: "D", day: day(980) })), { code: "L", day: day(986) }, { code: "H", day: { kind: "WEEKLY_HOLIDAY" as const } }, { code: "H", day: { kind: "WEEKLY_HOLIDAY" as const } }];
+  const rotation = draft({ kind: "ROTATION", slots });
+  expect([patternProblems(rotation), weeklyMinutes(rotation)]).toEqual([["weekly_hours_over_40"], 2400]);
+});

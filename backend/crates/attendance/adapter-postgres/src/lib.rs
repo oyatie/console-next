@@ -25,6 +25,7 @@ use time::{Date, Duration, OffsetDateTime, UtcOffset};
 use uuid::Uuid;
 
 mod close_checks;
+mod close_month;
 mod close_self_approval;
 use close_checks::{close_checks, decode_close_checks};
 mod self_service;
@@ -36,7 +37,10 @@ use keys::{event, fingerprint, idempotency_lock};
 mod records;
 mod resolve_exception;
 mod store;
-pub use records::{BoardQuery, BoardReadAccess, BoardReadTarget, GridQuery, RECORDS_PAGE_LIMIT};
+pub use records::{
+    BoardQuery, BoardReadAccess, BoardReadTarget, ClosePreview, GridQuery, RECORDS_PAGE_LIMIT,
+    ensure_close_snapshots, preview_close_snapshots,
+};
 pub use records::{
     PayrollHolds, payroll_holds_for_employees, payroll_overtime_holds,
     payroll_overtime_holds_for_employees, verify_overtime_component, verify_overtime_source,
@@ -86,6 +90,15 @@ pub struct PgAttendanceStore {
     /// Hours without clock times are written (`attendance-declared-hours` release toggle).
     declared_hours: bool,
 }
+/// The workplace a month close names, once the caller may act on it.
+fn close_branch(
+    caller: &CallerScope,
+    close: &CloseMonth,
+) -> Result<Option<Uuid>, AttendanceStoreError> {
+    app::ensure_scope(caller, close.branch_scope)?;
+    Ok(close.branch_scope)
+}
+
 impl PgAttendanceStore {
     #[must_use]
     pub fn pool(&self) -> &PgPool {
@@ -378,111 +391,6 @@ impl PgAttendanceStore {
         .await
     }
 
-    pub async fn close_checks(
-        &self,
-        caller: &CallerScope,
-        close: &CloseMonth,
-    ) -> Result<ClosePreflightRead, AttendanceStoreError> {
-        app::ensure_scope(caller, close.branch_scope)?;
-        let range = AttendanceDateRange::selected_month_with_buffer(&close.month)
-            .map_err(app::AttendanceApplicationError::from)?;
-        let branch_scope = close.branch_scope;
-        let caller_org = caller.org_id;
-        let org = OrgId::from_uuid(caller_org);
-        with_org_conn::<_, _, AttendanceStoreError>(&self.pool, org, move |tx| {
-            Box::pin(async move {
-                let checks = close_checks(tx, caller_org, range.from, branch_scope).await?;
-                Ok(ClosePreflightRead {
-                    month: range.from,
-                    branch_id: branch_scope,
-                    checks: checks.read(),
-                    can_close: checks.ready(),
-                })
-            })
-        })
-        .await
-    }
-    pub async fn close_month(
-        &self,
-        caller: &CallerScope,
-        close: CloseMonth,
-    ) -> Result<MonthCloseRead, AttendanceStoreError> {
-        if !close.attest {
-            return Err(AttendanceStoreError::Application(
-                app::AttendanceApplicationError::MissingAttestation,
-            ));
-        }
-        let branch = close.branch_scope;
-        app::ensure_scope(caller, branch)?;
-        let month = AttendanceDateRange::selected_month_with_buffer(&close.month)
-            .map_err(app::AttendanceApplicationError::from)?
-            .from;
-        let next = month_after(month)?;
-        let last = next - Duration::days(1);
-        let org = OrgId::from_uuid(caller.org_id);
-        let caller = caller.clone();
-        let id = Uuid::new_v4();
-        with_audits::<_, _, AttendanceStoreError>(&self.pool, org, move |tx| Box::pin(async move {
-            close_month_lock(tx, caller.org_id, month).await?;
-            let checks = close_checks(tx, caller.org_id, month, branch).await?;
-            if !checks.ready() {
-                return Err(AttendanceStoreError::CloseBlocked(checks.read().into_iter().filter(|c| !c.ok).collect()));
-            }
-            let checks_json = json!({"open_exceptions": checks.open_exceptions, "pending_leave": checks.pending_leave, "already_closed": checks.already_closed, "blocking_marks": checks.blocking_marks});
-            // A branch close is an attendance evidence snapshot only. It must
-            // never acquire or create the organization-wide payroll period lock.
-            // Organization-wide closes reuse or create that lock atomically.
-            let (lock_id, created_period_lock) = if branch.is_some() {
-                (None, false)
-            } else {
-                // Serialize the payroll period-lock CREATE with the drain's
-                // gated staging write: both take this per-org advisory lock, so
-                // a lock cannot commit between the staging INSERT's snapshot and
-                // its commit (the READ COMMITTED gap the NOT EXISTS alone cannot
-                // close).
-                console_platform_db::lock_period_lock_key(
-                    tx,
-                    console_platform_db::PeriodLockDomain::Payroll,
-                    caller.org_id,
-                )
-                .await?;
-                let existing: Option<Uuid> = sqlx::query_scalar(
-                    "SELECT id FROM period_locks WHERE domain='payroll' AND pay_group_id IS NULL AND unlocked_at IS NULL AND period_start = $1 AND period_end = $2 ORDER BY locked_at DESC LIMIT 1",
-                ).bind(month).bind(last).fetch_optional(tx.as_mut()).await?;
-                match existing {
-                    Some(id) => (Some(id), false),
-                    None => {
-                        let overlaps: i64 = sqlx::query_scalar(
-                            "SELECT count(*) FROM period_locks WHERE domain='payroll' AND period_lock_effective(period_locks) AND period_start <= $2 AND period_end >= $1",
-                        ).bind(month).bind(last).fetch_one(tx.as_mut()).await?;
-                        if overlaps != 0 { return Err(AttendanceStoreError::Conflict); }
-                        let id = sqlx::query_scalar(
-                            "INSERT INTO period_locks (org_id,domain,period_start,period_end,reason,locked_by) VALUES ($1,'payroll',$2,$3,$4,$5) RETURNING id",
-                        ).bind(caller.org_id).bind(month).bind(last).bind(format!("attendance close {}", close.month)).bind(caller.user_id).fetch_one(tx.as_mut()).await?;
-                        (Some(id), true)
-                    }
-                }
-            };
-            let inserted = sqlx::query_as(
-                "INSERT INTO attendance_month_closes (id,org_id,month,branch_id,checks,attested_by,period_lock_id) VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (org_id,month,branch_id) DO NOTHING RETURNING attested_at,closed_at",
-            ).bind(id).bind(caller.org_id).bind(month).bind(branch).bind(&checks_json).bind(caller.user_id).bind(lock_id).fetch_optional(tx.as_mut()).await?;
-            let (attested_at, closed_at) = inserted.ok_or(AttendanceStoreError::Conflict)?;
-            close_self_approval::record_if_self_prepared(tx, org, caller.user_id, id, month, next, branch).await;
-            let view = MonthCloseRead { id, month, branch_id: branch, checks: checks.read(), attested_by: caller.user_id, attested_at, period_lock_id: lock_id, closed_at, amendments: Vec::new() };
-            let mut audits = vec![event(&caller,"attendance.close.confirm","attendance_month_close",id,branch,Some(json!({"periodLockId":lock_id})))?];
-            if let Some(audit) = created_period_lock_audit(
-                &caller,
-                created_period_lock,
-                lock_id,
-                month,
-                last,
-            )? {
-                audits.push(audit);
-            }
-            Ok((view, audits))
-        })).await
-    }
-
     pub async fn list_closes(
         &self,
         caller: &CallerScope,
@@ -490,9 +398,9 @@ impl PgAttendanceStore {
         month: Date,
     ) -> Result<Vec<MonthCloseRead>, AttendanceStoreError> {
         app::ensure_scope(caller, branch_id)?;
-        let org = OrgId::from_uuid(caller.org_id);
+        let (org, org_wide) = (OrgId::from_uuid(caller.org_id), caller.org_wide);
         with_org_conn::<_, _, AttendanceStoreError>(&self.pool, org, move |tx| Box::pin(async move {
-            let rows = sqlx::query("SELECT id,month,branch_id,checks,attested_by,attested_at,period_lock_id,closed_at FROM attendance_month_closes WHERE (branch_id IS NULL OR branch_id=$1) AND month=$2 ORDER BY month DESC").bind(branch_id).bind(month).fetch_all(tx.as_mut()).await?;
+            let rows = sqlx::query("SELECT id,month,branch_id,checks,attested_by,attested_at,period_lock_id,closed_at FROM attendance_month_closes WHERE (($3 AND branch_id IS NULL) OR branch_id=$1) AND month=$2 ORDER BY month DESC").bind(branch_id).bind(month).bind(org_wide).fetch_all(tx.as_mut()).await?;
             let mut result=Vec::with_capacity(rows.len()); for row in &rows { result.push(close_read(tx,row).await?); } Ok(result)
         })).await
     }
@@ -596,14 +504,10 @@ fn week52_hours(
     events: &[StrictDurationEvent],
     week_start: OffsetDateTime,
     week_end: OffsetDateTime,
-) -> Result<BTreeMap<Uuid, f64>, AttendanceStoreError> {
+) -> Result<BTreeMap<Uuid, i64>, AttendanceStoreError> {
     let window = StrictDurationWindow::new(week_start, week_end)
         .map_err(|_| AttendanceStoreError::Conflict)?;
-    Ok(strict_pair_seconds(events, window)
-        .map_err(|_| AttendanceStoreError::Conflict)?
-        .into_iter()
-        .map(|(employee, seconds)| (employee, seconds as f64 / 3600.0))
-        .collect())
+    strict_pair_seconds(events, window).map_err(|_| AttendanceStoreError::Conflict)
 }
 
 fn strict_duration_event_kind(kind: &str) -> StrictDurationEventKind {
@@ -1269,7 +1173,7 @@ mod tests {
             OffsetDateTime::UNIX_EPOCH + Duration::days(7),
         )
         .unwrap();
-        assert_eq!(hours.get(&employee), Some(&9.0));
+        assert_eq!(hours.get(&employee), Some(&(9 * 3600)));
     }
     #[test]
     fn week52_fails_closed_for_repeated_or_missing_clock_pairs() {
@@ -1320,7 +1224,7 @@ mod tests {
             end,
         )
         .unwrap();
-        assert_eq!(hours.get(&employee), Some(&6.0));
+        assert_eq!(hours.get(&employee), Some(&(6 * 3600)));
     }
     #[test]
     fn week52_pairs_persisted_events_by_timestamp_not_input_order() {
@@ -1336,7 +1240,7 @@ mod tests {
             end,
         )
         .unwrap();
-        assert_eq!(hours.get(&employee), Some(&9.0));
+        assert_eq!(hours.get(&employee), Some(&(9 * 3600)));
     }
     #[test]
     fn week52_includes_authorized_active_employee_with_zero_hours_and_stable_ack() {
@@ -1354,7 +1258,7 @@ mod tests {
         assert_eq!(inputs[0].employee_id, employee);
         assert_eq!(inputs[0].name, "Kim");
         assert_eq!(inputs[0].team.as_deref(), Some("Operations"));
-        assert_eq!(inputs[0].current_hours, 0.0);
+        assert_eq!(inputs[0].current_minutes, 0);
         assert_eq!(inputs[0].acknowledged_at, Some(acknowledged_at));
 
         let replay = week52_inputs_for_active(

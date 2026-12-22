@@ -15,21 +15,33 @@ use serde_json::Value;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+mod bank_account_review;
 mod bulk;
 mod decision;
 mod document;
 mod org_change;
+mod payroll_run;
+mod payroll_run_decide;
+mod payroll_run_detail;
+mod payroll_run_offer;
+#[cfg(feature = "payroll")]
+mod payroll_run_review;
+#[cfg(feature = "payroll")]
+mod payroll_run_sole_holder;
+pub(crate) mod sole_holder_review;
 mod sources;
 
 pub const APPROVALS_PATH: &str = "/api/v1/approvals";
 pub const BULK_DECISION_PATH: &str = "/api/v1/approvals/bulk-decision";
 pub const APPROVAL_PATH: &str = "/api/v1/approvals/{id}";
 pub const DECISION_PATH: &str = "/api/v1/approvals/{id}/decision";
+pub const SOLE_HOLDER_REVIEW_PATH: &str = "/api/v1/approvals/{id}/sole-holder-review";
 pub const ROUTE_PATHS: &[&str] = &[
     APPROVALS_PATH,
     BULK_DECISION_PATH,
     APPROVAL_PATH,
     DECISION_PATH,
+    SOLE_HOLDER_REVIEW_PATH,
 ];
 
 #[derive(Clone)]
@@ -65,6 +77,10 @@ pub fn router(
             .route(BULK_DECISION_PATH, post(bulk::post))
             .route(APPROVAL_PATH, get(document::get))
             .route(DECISION_PATH, post(decision::post))
+            .route(
+                SOLE_HOLDER_REVIEW_PATH,
+                post(sole_holder_review).layer(axum::middleware::map_request(untyped_when_empty)),
+            )
             .route_layer(axum::middleware::from_fn(
                 move |request: axum::extract::Request, next: axum::middleware::Next| async move {
                     if !released {
@@ -85,6 +101,15 @@ pub fn router(
     )
 }
 
+use sole_holder_review::{acknowledge as sole_holder_review, untyped_when_empty};
+
+/// The sole-holder review's body: the reviewer's passkey step-up, bound to the exception.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct SoleHolderReviewBody {
+    step_up: Option<console_platform_auth::MobilePasskeyStepUpEnvelope>,
+}
+
 async fn list(
     State(Approvals {
         pool, org_changes, ..
@@ -101,13 +126,27 @@ async fn list(
         principal.org_id,
         move |tx| {
             Box::pin(async move {
-                let visible = org_change::visible(tx, &principal)
+                let visible =
+                    org_change::visible(tx, &principal, org_change::StepDecisionScope::Submitted)
+                        .await
+                        .map_err(|e| crate::error::AppError::Internal(e.to_string()))?;
+                let tenant_read = visible.first().is_some_and(|row| row.tenant_read);
+                let mut org_page = org_change::page(tx, &principal, &q, after, visible)
                     .await
                     .map_err(|e| crate::error::AppError::Internal(e.to_string()))?;
-                let org_page = org_change::page(tx, &principal, &q, after, visible)
+                let viewer = *principal.user_id.as_uuid();
+                for doc in org_page
+                    .items
+                    .iter_mut()
+                    .map(|item| &mut item.document)
+                    .chain(org_page.focused.iter_mut())
+                {
+                    document::conceal_participants(doc, viewer, !tenant_read);
+                }
+                let pay_page = payroll_run::page(tx, &principal, &q, after)
                     .await
                     .map_err(|e| crate::error::AppError::Internal(e.to_string()))?;
-                let mut merged = sources::merge_bounded_pages(vec![org_page], &q);
+                let mut merged = sources::merge_bounded_pages(vec![org_page, pay_page], &q);
                 // Due dates and delegate marks show with the returns release; their board is
                 // not approved before it.
                 if !org_changes.releases().returns {

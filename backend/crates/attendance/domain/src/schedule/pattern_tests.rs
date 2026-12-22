@@ -210,3 +210,28 @@ fn saved_patterns_derive_without_rejudging_changed_break_floors() {
     );
     assert_eq!(spec.derive(), Ok(saved));
 }
+
+#[test]
+fn a_cycle_averaging_a_fraction_of_a_minute_over_40_hours_is_refused() {
+    // 9 days, 3,086 minutes of work: 3,086 x 7 / 9 = 2,400.22 minutes a week.
+    let mut slots: Vec<Slot> = (0..6)
+        .map(|_| Slot {
+            code: "D".into(),
+            day: work(480, 980, &[(720, 780)]),
+        })
+        .collect();
+    slots.push(Slot {
+        code: "L".into(),
+        day: work(480, 986, &[(720, 780)]),
+    });
+    for _ in 0..2 {
+        slots.push(Slot {
+            code: "H".into(),
+            day: DaySpec::WeeklyHoliday,
+        });
+    }
+    assert_eq!(
+        PatternSpec::Rotation { slots }.validate(floor_on(), &korea_floors()),
+        Err(ScheduleRefusal::WeeklyHoursOver40)
+    );
+}

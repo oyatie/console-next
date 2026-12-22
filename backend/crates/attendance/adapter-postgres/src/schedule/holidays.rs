@@ -151,7 +151,12 @@ impl PgAttendanceStore {
                         .iter()
                         .filter(|h| h.date_in(year).is_some() && seen(h))
                         .cloned()
-                        .map(|h| named(&u, h))
+                        .map(|mut h| {
+                            if !caller.org_wide {
+                                h.created_by_name.clear();
+                            }
+                            named(&u, h)
+                        })
                         .collect();
                     Ok(HolidayYear {
                         year,

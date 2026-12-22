@@ -10,15 +10,34 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::file_place::entity;
-use crate::harness::{Importer, importer};
+use crate::harness::Importer;
 use crate::setup_org::{ENTITIES, PLACED, TEAMS, WORKPLACES, count, dry, roster};
 
 const HAND: (&str, &str, &str) = ("Synthetic Hand Co.", "000211-0006259", "000-81-00071");
 
-/// Starts over: a setup this small ends within the request, which answers with how it ended.
-async fn start_over(i: &Importer) -> SetupResetJob {
+/// The requester needs live operator access, including on restart.
+pub(crate) async fn importer(pool: PgPool) -> Importer {
+    let i = crate::harness::importer(pool).await;
+    sqlx::query("UPDATE users SET is_tenant_ops = true WHERE org_id = $1 AND id = $2")
+        .bind(i.org())
+        .bind(i.f.principal.user_id.as_uuid())
+        .execute(&i.owner)
+        .await
+        .unwrap();
+    i
+}
+
+/// Starts over with the counts the dialog reads now: a setup this small ends within the request,
+/// which answers with how it ended.
+pub(crate) async fn start_over(i: &Importer) -> SetupResetJob {
+    let shown =
+        i.f.hr
+            .setup_reset_view(&i.f.principal)
+            .await
+            .unwrap()
+            .counts;
     i.f.hr
-        .start_setup_reset(i.f.principal.clone())
+        .start_setup_reset(i.f.principal.clone(), shown)
         .await
         .unwrap()
 }
@@ -182,7 +201,7 @@ async fn starting_over_is_refused_after_go_live_mid_apply_and_beside_a_rollback(
         .await
         .unwrap();
         let refused = hr
-            .start_setup_reset(i.f.principal.clone())
+            .start_setup_reset(i.f.principal.clone(), SetupResetCounts::default())
             .await
             .unwrap_err();
         assert_eq!((refused.status.as_u16(), refused.code), (409, code));
@@ -199,7 +218,7 @@ async fn starting_over_is_refused_after_go_live_mid_apply_and_beside_a_rollback(
     }
     i.operating().await;
     let refused = hr
-        .start_setup_reset(i.f.principal.clone())
+        .start_setup_reset(i.f.principal.clone(), SetupResetCounts::default())
         .await
         .unwrap_err();
     assert_eq!(
@@ -230,7 +249,7 @@ async fn while_a_start_over_runs_setup_writes_and_another_start_over_are_refused
     .unwrap();
     let hr = &i.f.hr;
     let again = hr
-        .start_setup_reset(i.f.principal.clone())
+        .start_setup_reset(i.f.principal.clone(), SetupResetCounts::default())
         .await
         .unwrap_err();
     assert_eq!(

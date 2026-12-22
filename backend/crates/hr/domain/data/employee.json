@@ -939,6 +939,142 @@
       "format": "iso_date",
       "example": "2024-12-31",
       "code_catalogue": null
+    },
+    {
+      "target": "address",
+      "aliases": [
+        "address",
+        "현주소",
+        "자택주소",
+        "집주소"
+      ],
+      "classification": "restricted",
+      "required": false,
+      "tier": "optional",
+      "label_ids": {
+        "ko": "import.target.address",
+        "en": "import.target.address"
+      },
+      "value_type": "text",
+      "format": "text",
+      "example": "Seoul Jongno-gu Sejong-daero 1",
+      "code_catalogue": null
+    },
+    {
+      "target": "personal_email",
+      "aliases": [
+        "personal_email"
+      ],
+      "classification": "restricted",
+      "required": false,
+      "tier": "optional",
+      "label_ids": {
+        "ko": "import.target.personal_email",
+        "en": "import.target.personal_email"
+      },
+      "value_type": "text",
+      "format": "text",
+      "example": "avery@example.com",
+      "code_catalogue": null
+    },
+    {
+      "target": "register_note",
+      "aliases": [
+        "register_note"
+      ],
+      "classification": "restricted",
+      "required": false,
+      "tier": "optional",
+      "label_ids": {
+        "ko": "import.target.register_note",
+        "en": "import.target.register_note"
+      },
+      "value_type": "text",
+      "format": "text",
+      "example": "Prefers night shifts",
+      "code_catalogue": null
+    },
+    {
+      "target": "emergency_contacts",
+      "aliases": [
+        "emergency_contacts",
+        "비상연락처",
+        "긴급연락처"
+      ],
+      "classification": "restricted",
+      "required": false,
+      "tier": "optional",
+      "label_ids": {
+        "ko": "import.target.emergency_contacts",
+        "en": "import.target.emergency_contacts"
+      },
+      "value_type": "text",
+      "format": "text",
+      "example": "Hana Lee/SPOUSE/010-1234-5678",
+      "code_catalogue": null
+    },
+    {
+      "target": "emergency_contact_name",
+      "aliases": [
+        "emergency_contact_name",
+        "비상연락처 이름",
+        "비상연락처 성명",
+        "긴급연락처 이름",
+        "긴급연락처 성명"
+      ],
+      "classification": "restricted",
+      "required": false,
+      "tier": "optional",
+      "label_ids": {
+        "ko": "import.target.emergency_contact_name",
+        "en": "import.target.emergency_contact_name"
+      },
+      "value_type": "text",
+      "format": "text",
+      "example": "Hana Lee",
+      "code_catalogue": null
+    },
+    {
+      "target": "emergency_contact_relation",
+      "aliases": [
+        "emergency_contact_relation",
+        "비상연락처 관계",
+        "긴급연락처 관계"
+      ],
+      "classification": "restricted",
+      "required": false,
+      "tier": "optional",
+      "label_ids": {
+        "ko": "import.target.emergency_contact_relation",
+        "en": "import.target.emergency_contact_relation"
+      },
+      "value_type": "text",
+      "format": "text",
+      "example": "SPOUSE",
+      "code_catalogue": null
+    },
+    {
+      "target": "emergency_contact_phone",
+      "aliases": [
+        "emergency_contact_phone",
+        "비상연락처 전화번호",
+        "비상연락처 휴대전화",
+        "비상연락처 번호",
+        "긴급연락처 전화번호",
+        "긴급연락처 휴대전화",
+        "긴급연락처 번호"
+      ],
+      "classification": "restricted",
+      "required": false,
+      "tier": "optional",
+      "label_ids": {
+        "ko": "import.target.emergency_contact_phone",
+        "en": "import.target.emergency_contact_phone"
+      },
+      "value_type": "text",
+      "format": "text",
+      "example": "010-1234-5678",
+      "code_catalogue": null
     }
   ]
 }

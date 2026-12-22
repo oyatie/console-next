@@ -156,8 +156,16 @@ pub async fn ensure_consent(
     let claims = verifier
         .verify_access_token(bearer_token(headers)?)
         .map_err(|_| RequestContextError::InvalidToken)?;
+    consented_family(pool, &claims).await.map(|_| ())
+}
+
+/// The acting session family is also the one recorded in request audit events.
+async fn consented_family(
+    pool: &PgPool,
+    claims: &AccessClaims,
+) -> Result<uuid::Uuid, RequestContextError> {
     let org = OrgId::from_str(&claims.org).map_err(|_| RequestContextError::InvalidToken)?;
-    let (family, home) = match claims.actor_session {
+    let (family, home) = match &claims.actor_session {
         Some(actor) => (actor.family_id, actor.home_org),
         None => (
             claims
@@ -167,7 +175,7 @@ pub async fn ensure_consent(
         ),
     };
     if family_accepted(pool, home, family).await? {
-        Ok(())
+        Ok(family)
     } else {
         Err(RequestContextError::AccessScope(
             KernelError::forbidden(PRIVACY_CONSENT_REQUIRED_MESSAGE)
@@ -217,14 +225,15 @@ pub async fn family_accepted_in_tx(
 
 pub(super) async fn run_tenant(
     pool: &PgPool,
-    verifier: &JwtVerifier,
+    claims: &AccessClaims,
     principal: Principal,
     mut request: Request,
     next: Next,
 ) -> axum::response::Response {
-    if let Err(err) = ensure_consent(pool, verifier, request.headers()).await {
-        return error_response_for(&err);
-    }
+    let family = match consented_family(pool, claims).await {
+        Ok(family) => family,
+        Err(err) => return error_response_for(&err),
+    };
     let org = principal.org_id;
     if let Some(module) = request
         .extensions()
@@ -234,8 +243,7 @@ pub(super) async fn run_tenant(
     {
         return response;
     }
-    let session_id = session_family_id(verifier, request.headers());
-    let audit_context = request_audit_context(&request, session_id);
+    let audit_context = request_audit_context(&request, Some(family));
     request.extensions_mut().insert(principal.clone());
     CURRENT_ORG
         .scope(

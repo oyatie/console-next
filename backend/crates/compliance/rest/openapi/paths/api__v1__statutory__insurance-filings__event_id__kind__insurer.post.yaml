@@ -17,5 +17,5 @@ responses:
       application/json:
         schema: { $ref: '#/components/schemas/InsuranceFilingTask' }
   '403': { description: Cedar denies this record }
-  '409': { description: Stale version, reused idempotency key or inactive lifecycle event }
+  '409': { description: Stale version, reused idempotency key, inactive lifecycle event, or provisional statutory rates unconfirmed }
   '422': { description: Invalid filing date or statutory loss code }

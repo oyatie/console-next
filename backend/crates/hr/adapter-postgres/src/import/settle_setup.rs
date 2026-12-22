@@ -146,6 +146,7 @@ pub async fn record_setup_facts(
     if last {
         identities::drop_staged(tx, org, run).await?;
         crate::import::phones::drop_staged(tx, org, Some(run), 0).await?;
+        crate::import::staged_facts::drop_staged(tx, org, Some(run), 0).await?;
     }
     let decisions: Decisions = serde_json::from_value(decisions)
         .map_err(|_| HrError::internal("stored import decisions are unreadable"))?;

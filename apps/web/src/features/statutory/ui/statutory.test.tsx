@@ -60,14 +60,14 @@ test.each(["filing_record_invalid", "filing_stale", "filing_event_inactive", "fi
   expect(html).not.toContain("unsafe fallback");
   expect(html).not.toContain("완료를 기록했습니다");
 });
-test("an unverified clock never invents a deadline, and a held overdue date keeps both facts", () => {
+test("an unverified clock never invents a deadline, and a held overdue date shows as overdue without a review mark", () => {
   const task = { due_date: null, due_in_days: null, deadline_status: "UNKNOWN" } as FilingTask;
   const unknown = renderToStaticMarkup(<FilingDeadline task={task} />);
   expect(unknown).toContain("기한 미확인");
   expect(unknown).not.toContain("D-");
   const overdue = renderToStaticMarkup(<FilingDeadline task={{ ...task, due_date: "2026-09-15", due_in_days: -3, deadline_status: "HOLD" }} />);
   expect(overdue).toContain("기한 지남");
-  expect(overdue).toContain("노무사 검토 전");
+  expect(overdue).not.toContain("노무사");
 });
 
 test("a filing window shows one opening and the legal deadline without a duplicate target", () => {

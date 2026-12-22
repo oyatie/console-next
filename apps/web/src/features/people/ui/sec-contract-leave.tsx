@@ -54,7 +54,7 @@ export function SecLeave({ c, act }: { c: Card; act?: string }) {
       )}
       {/* Trunk's personal card showed the leave balance once the server sends one: kept here. */}
       {c.e.leave_remaining != null && <SectionLine><span>{t("people.field.leave")} · {t("people.field.leaveLeft", { days: c.e.leave_remaining })}</span></SectionLine>}
-      {c.e.status === "EXITED" && <SectionLine>{t("empCard.leave.exited", { date: fmtDate(c.e.exit_date ? retirementDate(c.e.exit_date) : c.e.exit_date), until: c.d.retention?.kept_until ? fmtDate(c.d.retention.kept_until) : t("exit.legal.review") })}</SectionLine>}
+      {c.e.status === "EXITED" && <SectionLine>{t("empCard.leave.exited", { date: fmtDate(c.e.exit_date ? retirementDate(c.e.exit_date) : c.e.exit_date), until: c.d.retention?.kept_until ? fmtDate(c.d.retention.kept_until) : t("format.notComputable") })}</SectionLine>}
       <ExitCases employee={c.e} act={act} />
     </RecordSection>
   );

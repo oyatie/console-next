@@ -165,3 +165,54 @@ for (const status of [403, 404]) {
     expect(fixture.unexpected).toEqual([]);
   });
 }
+
+test("assigning right after picking a scope assigns to the scope just picked", async ({ page }) => {
+  const screen = attendanceBoardScreens.find(s => s.key === "attendance-calendar")!;
+  const fixture = await mockScreen(page, screen, "populated");
+  await mockRoute(page, "get", "/api/v1/attendance/schedule/tree", { status: 200, json: {
+    date: "2026-10-04", people_total: 21, people_unscheduled: 9, holidays_loaded: true,
+    nodes: [
+      { id: id(6), name: "주식회사 저니", kind: "LEGAL_ENTITY", people: 21, unscheduled: 9 },
+      { id: id(4), name: "본사", kind: "WORKPLACE", parent_id: id(6), people: 12, unscheduled: 0 },
+    ],
+  } });
+  await mockRoute(page, "get", "/api/v1/attendance/patterns", { status: 200, json: { items: [{
+    id: id(701), name: "주간 근무", kind: "WEEKLY", holiday_rule: "OFF", weekly_minutes: 2400, cycle_days: 7, night_work: false,
+    status: "ACTIVE", people_today: 12, layers_active: 1, created_at: "2026-10-01T00:00:00Z", created_by_name: "관리자",
+  }] } });
+  // The picked scope's month is still on its way when the button is pressed: the calendar shows the last scope meanwhile.
+  const held = Promise.withResolvers<void>();
+  const requested = Promise.withResolvers<void>();
+  await mockRoute(page, "get", "/api/v1/attendance/schedule/calendar", async request => {
+    const picked = new URL(request.url()).searchParams.get("scope_id") === id(6);
+    if (picked) { requested.resolve(); await held.promise; }
+    return { status: 200, json: {
+      scope_kind: picked ? "LEGAL_ENTITY" as const : "WORKPLACE" as const, scope_id: picked ? id(6) : id(4), scope_name: picked ? "주식회사 저니" : "본사",
+      month: "2026-10", stack: [], upcoming: [], holidays_loaded: true, days: [{ date: "2026-10-04", kind: "WEEKLY_HOLIDAY" as const }],
+    } };
+  });
+  const previews: unknown[] = [];
+  await mockRoute(page, "post", "/api/v1/attendance/schedule/layers/preview", request => {
+    previews.push(request.postDataJSON());
+    return { status: 200, json: { people_in_scope: 21, people_changed: 9, kept: [], closed_months: [], past_from: false, night_work: false, weekly_minutes: 2400, unscheduled_after: 0, refusals: [] } };
+  });
+  await page.goto(screen.path);
+  const assign = page.getByRole("button", { name: t("attendanceSchedule.assign.open"), exact: true });
+  await expect(assign).toBeEnabled();
+  await page.getByRole("treegrid", { name: t("attendanceSchedule.tree.label") }).getByRole("row", { name: /^주식회사 저니/ }).click();
+  await requested.promise;
+  const sheet = page.getByRole("dialog");
+  try {
+    await assign.click();
+    await expect(sheet.getByText(t("attendanceSchedule.assign.kicker", { where: "주식회사 저니" }), { exact: true })).toBeVisible();
+  } finally { held.resolve(); }
+  await expect(page.getByRole("grid", { name: t("attendanceSchedule.calendar.label", { scope: "주식회사 저니", month: fmtMonth("2026-10") }) })).toBeVisible();
+  await expect(assign).toBeEnabled();
+  // What is saved is the point: the preview the sheet asks for names the picked scope.
+  await sheet.getByLabel(t("attendanceSchedule.assign.pattern")).selectOption(id(701));
+  await sheet.getByRole("textbox", { name: t("attendanceSchedule.assign.from") }).fill("2030-01-07");
+  await sheet.getByRole("radio", { name: new RegExp(`^${t("attendance.reason.STANDARD")}`) }).press("Space");
+  await expect.poll(() => previews.length).toBeGreaterThan(0);
+  expect(previews.at(-1)).toMatchObject({ targets: [{ scope_kind: "LEGAL_ENTITY", scope_id: id(6) }] });
+  expect(fixture.unexpected).toEqual([]);
+});

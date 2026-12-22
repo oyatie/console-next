@@ -1,0 +1,7 @@
+/* SPDX-License-Identifier: LicenseRef-Proprietary */
+/* Customer references and messages keep their line breaks and wrap anywhere rather than widen the sheet. */
+.reference,
+.event p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

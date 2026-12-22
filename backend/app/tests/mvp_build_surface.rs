@@ -13,6 +13,9 @@ use p256::elliptic_curve::Generate;
 use p256::pkcs8::{EncodePrivateKey, EncodePublicKey, LineEnding};
 use sqlx::PgPool;
 
+#[cfg(feature = "mvp")]
+#[path = "mvp_build_surface/enterprise.rs"]
+mod enterprise;
 #[path = "mvp_build_surface/harness.rs"]
 mod harness;
 use harness::{admin_token, get, router};
@@ -148,6 +151,10 @@ async fn build_surface(pool: PgPool) -> Result<(), TestError> {
 
     for (web_dist, approvals) in [(None, false), (Some(&*dist), true)] {
         let app = router(runtime.clone(), public_pem.clone(), web_dist, approvals)?;
+        #[cfg(feature = "mvp")]
+        if approvals {
+            enterprise::check(&app).await?;
+        }
         // Control: the MVP org surface is mounted on this very router.
         let (status, body) = get(&app, "/api/v1/org-units", &token).await?;
         assert_ne!(status, StatusCode::NOT_FOUND, "MVP route missing: {body}");

@@ -45,10 +45,17 @@ async fn calculate(
 ) -> Result<Response, RestError> {
     let principal = principal_from_headers(&state, &headers).await?;
     let (org, actor) = (principal.org_id, principal.user_id);
+    let calc_options = lifecycle::CalculateRunOptions {
+        use_taxable_basis: state.is_released("payroll-taxable-basis"),
+        use_contract_fallback: state.is_released("payroll-contract-fallback"),
+    };
     let pool = state.store.pool().clone();
     let detail = with_audits::<_, PayrollRunDetail, RestError>(&pool, org, move |tx| {
         Box::pin(async move {
             require_run_in_tx(tx, org, actor, Feature::PayrollRunManage, run_id).await?;
+            // A month reopened and locked again since the run read it gets its new snapshot
+            // here, under the month locks and before the run's, as a close takes them.
+            crate::closed_attendance::ensure_in_tx(tx, org, actor, run_id).await?;
             let verified: Vec<Uuid> = if let Some(input) = body {
                 let mut claims: Vec<_> = input
                     .wage_sources
@@ -92,7 +99,7 @@ async fn calculate(
             } else {
                 Vec::new()
             };
-            let outcome = lifecycle::calculate_run_in_tx(tx, run_id)
+            let outcome = lifecycle::calculate_run_with_options_in_tx(tx, run_id, calc_options)
                 .await
                 .map_err(RestError::from_lifecycle)?;
             refresh_holds(tx, run_id)
@@ -116,6 +123,9 @@ async fn calculate(
                     "verified_wage_rows": verified.len(),
                     "blocked_lines": outcome.blocked_lines,
                     "exceptions_created": outcome.exceptions_created,
+                    "retracted_lines": outcome.attendance.retracted,
+                    "restored_lines": outcome.attendance.restored,
+                    "paid_elsewhere_lines": outcome.attendance.paid_elsewhere,
                 })),
             )?;
             Ok((detail, vec![event]))
@@ -160,7 +170,7 @@ fn refresh_holds<'a, 'c>(
         lifecycle::overtime_holds::sync_in_tx(tx, run, &holds, &declared).await
     })
 }
-fn attendance_error(
+pub(crate) fn attendance_error(
     err: console_attendance_adapter_postgres::ScheduleStoreError,
 ) -> lifecycle::LifecycleError {
     tracing::error!(error=%err,"overtime evidence read failed");

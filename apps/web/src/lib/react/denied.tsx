@@ -1,4 +1,4 @@
-import { lazy, Suspense, useId, useState } from "react";
+import { useId } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, type LinkProps } from "@tanstack/react-router";
 import { ApiError } from "@console/api";
@@ -6,20 +6,15 @@ import { t } from "@console/i18n";
 import { authzApplies, grantersQuery, myAccessQuery } from "../../reference/authz/api";
 import { grantLines, requirementText } from "../../reference/authz/present";
 import { orgStructureRef } from "../../reference/entity/api";
-import { chunk } from "../chunk-guard";
 import { failureText } from "../refusal";
-import { Button } from "../../ui/button/button";
 import { buttonClass } from "../../ui/button/button-class";
 import { Card } from "../../ui/card/card";
 import { EmptyState } from "../../ui/empty-state";
-import { Skeleton } from "../../ui/skeleton/skeleton";
 import { ReadReference } from "./read-reference";
+import { RequestAccess } from "./denied-request";
 import css from "./denied.module.css";
 import type { AccessRequirement } from "../../reference/authz/domain/access";
 
-const DeniedRequestForm = lazy(() =>
-  chunk(import("./denied-request-form")).then((m) => ({ default: m.DeniedRequestForm })),
-);
 
 /** What this account holds today: one line per grant (role · scope · until), or that it holds nothing. */
 function Mine() {
@@ -42,17 +37,6 @@ function Mine() {
         </li>
       ))}
     </ul>
-  );
-}
-
-/** "request access": opens an on-demand form where reason chips and an optional note are submitted to access granters. */
-function RequestAccess({ screen }: { screen: string }) {
-  const [open, setOpen] = useState(false);
-  if (!open) return <Button variant="primary" onClick={() => setOpen(true)}>{t("common.denied.request")}</Button>;
-  return (
-    <Suspense fallback={<Skeleton bones={["line", "line"]} />}>
-      <DeniedRequestForm screen={screen} />
-    </Suspense>
   );
 }
 

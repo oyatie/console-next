@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 // Every roster fact column a client sends has a home: a made-up sheet titled with the fields' own labels maps itself, the
-// dry run shows each fact, the apply lands them on the person, the record shows them, and one is edited in setup with
-// no reason asked. Synthetic data only.
+// dry run shows each fact (the personal email and the note by name alone), the apply lands them on the person, the record
+// shows them, and one is edited in setup with no reason asked. Synthetic data only.
 import ExcelJS from "exceljs";
 import { expect, test, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
@@ -14,18 +14,25 @@ test.beforeAll(() => loadCatalog("ko"));
 
 const FACTS = ["nationality", "residence_status", "first_hire_date", "leave_base_date", "leave_settlement_basis", "work_arrangement", "qualifications", "qualifications", "severance_interim_date"] as const;
 const label = (target: (typeof FACTS)[number]) => (rules.fieldLabels as Record<string, string>)[target]!;
+// Staged apart from the stored row: the form's own Korean labels.
+const STAGED = ["personal_email", "register_note"] as const;
+const NOTE = "Prefers night shifts";
 // Read once the catalog is loaded (beforeAll), not at module load.
 const header = () => [t("import.target.employee_number"), t("import.target.name"), t("import.target.hire_date"), t("import.target.rrn"),
-  ...FACTS.map((target, at) => (target === "qualifications" ? `${label(target)}${at - 5}` : label(target)))];
+  ...FACTS.map((target, at) => (target === "qualifications" ? `${label(target)}${at - 5}` : label(target))),
+  ...STAGED.map((target) => rules.formLabels[target][0]!), rules.emergencyContactAliases.emergency_contacts[0]!];
 const PERSON = { number: "RF-0001", name: "Van Nguyen" };
-const ROW = [PERSON.number, PERSON.name, "2024-03-04", rowRrn(PERSON), "Vietnam", "E-9", "2019-03-02", "2024-03-04", "FISCAL_YEAR", "ROTATION", "Forklift operator", "Welder", "2023-12-31"];
+const CONTACT = { name: "Hana Lee", relation: "SPOUSE", phone: "010-1234-5678" };
+const EMAIL = "van.nguyen@example.com";
+const ROW = [PERSON.number, PERSON.name, "2024-03-04", rowRrn(PERSON), "Vietnam", "E-9", "2019-03-02", "2024-03-04", "FISCAL_YEAR", "ROTATION", "Forklift operator", "Welder", "2023-12-31", EMAIL, NOTE, `${CONTACT.name}/${CONTACT.relation}/${CONTACT.phone}`];
+const LATER_NOTE = "Prefers day shifts";
 const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
-async function workbook() {
+async function workbook(row = ROW) {
   const wb = new ExcelJS.Workbook();
   const sheet = wb.addWorksheet("Roster");
   sheet.addRow(header());
-  sheet.addRow(ROW);
+  sheet.addRow(row);
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 
@@ -37,7 +44,7 @@ async function bearer(page: Page) {
 }
 
 type Column = { column: string; target: string | null };
-type Planned = { employee_number?: string; outcome: string; facts?: { field: string; to: string }[]; facts_unread?: string[] };
+type Planned = { employee_number?: string; outcome: string; facts?: { field: string; from?: string | null; to: string }[]; facts_unread?: string[]; staged_facts?: string[] };
 
 test("roster facts import onto the record and edit in setup without a reason", { tag: "@hr" }, async ({ browser }) => {
   test.setTimeout(240_000);
@@ -53,7 +60,7 @@ test("roster facts import onto the record and edit in setup without a reason", {
   // The sheet maps itself: each fact column to its field, both numbered qualification columns to the one list.
   const read = await call<{ run_id: string; sheets: { columns?: Column[] }[] }>("/api/v1/employees/import/preview", { multipart: { file } });
   const targets = (read.sheets[0]!.columns ?? []).map((c) => c.target);
-  expect(targets.slice(4)).toEqual([...FACTS]);
+  expect(targets.slice(4)).toEqual([...FACTS, ...STAGED, "emergency_contacts"]);
   const columns = Object.fromEntries((read.sheets[0]!.columns ?? []).map((c) => [c.column, c.target]));
 
   // Confirmed as read; the dry run shows every fact the person comes in with.
@@ -65,8 +72,10 @@ test("roster facts import onto the record and edit in setup without a reason", {
   expect(Object.fromEntries((row.facts ?? []).map((f) => [f.field, f.to]))).toEqual({
     nationality: "VN", residence_status: "E-9", first_hire_date: "2019-03-02", leave_base_date: "2024-03-04",
     leave_settlement_basis: "FISCAL_YEAR", work_arrangement: "ROTATION", qualifications: "[\"Forklift operator\",\"Welder\"]",
-    severance_interim_date: "2023-12-31",
+    severance_interim_date: "2023-12-31", register_note: NOTE,
   });
+  expect(row.staged_facts).toEqual(["emergency_contacts", ...STAGED]);
+  expect(JSON.stringify(plan)).not.toContain(EMAIL);
   const report = await call<{ inserted: number }>(`/api/v1/employees/import/${run_id}/apply`, { data: { dry_run_digest: plan.dry_run_digest } });
   expect(report.inserted).toBe(1);
 
@@ -80,6 +89,11 @@ test("roster facts import onto the record and edit in setup without a reason", {
   await expect(main.getByText("2019-03-02", { exact: true })).toBeVisible();
   await expect(main.getByText(t("attendancePatterns.kind.ROTATION"), { exact: true })).toBeVisible();
   await expect(main.getByText(t("rosterFacts.leaveBasis.FISCAL_YEAR"), { exact: true })).toBeVisible();
+  await expect(main.getByText(NOTE, { exact: true })).toBeVisible();
+  // The emergency contact waits for the employee: recorded unconfirmed, shown in the record's unconfirmed style.
+  const contacts = await call<{ emergency_contacts: { name: string; relation: string; contact_notified: boolean }[] }>(`/api/v1/employees/${id}/personal-facts`, {}, "get");
+  expect(contacts.emergency_contacts.map(({ name, relation, contact_notified }) => ({ name, relation, contact_notified }))).toEqual([{ name: CONTACT.name, relation: CONTACT.relation, contact_notified: false }]);
+  await expect(main.getByText(t("empContact.notice.unconfirmed")).first()).toBeVisible();
   const facts = await call<{ residence_status: string; residence_statuses: { code: string; label_ko: string }[] }>(`/api/v1/employees/${id}/personal-facts`, {}, "get");
   const status = facts.residence_statuses.find((s) => s.code === facts.residence_status)!;
   await expect(main.getByText(`${status.label_ko} · ${status.code}`, { exact: true })).toBeVisible();
@@ -103,4 +117,11 @@ test("roster facts import onto the record and edit in setup without a reason", {
   await expect(main.getByText("Forklift operator, Welder, Electrician", { exact: true })).toBeVisible();
   const after = await call<{ qualifications: string[] }>(`/api/v1/employees/${id}/personal-facts`, {}, "get");
   expect(after.qualifications).toEqual(["Forklift operator", "Welder", "Electrician"]);
+
+  // A later file with another note: the dry run shows the note's before and after.
+  const later = { name: "roster-facts-later.xlsx", mimeType: XLSX, buffer: await workbook([...ROW.slice(0, -2), LATER_NOTE, ROW.at(-1)!]) };
+  const again = await call<{ run_id: string }>("/api/v1/employees/import/preview", { multipart: { file: later, mapping: JSON.stringify({ sheets: { Roster: { header_row: 1, columns } } }) } });
+  const replan = await call<{ rows: Planned[] }>(`/api/v1/employees/import/${again.run_id}/dry-run`, { data: { decisions: {} } });
+  const changed = replan.rows.find((r) => r.employee_number === PERSON.number)!;
+  expect(changed.facts?.find((f) => f.field === "register_note")).toEqual({ field: "register_note", from: NOTE, to: LATER_NOTE });
 });

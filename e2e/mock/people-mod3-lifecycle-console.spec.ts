@@ -39,7 +39,7 @@ for (const width of [1440, 390] as const) {
           batchFactCalls.push(u.pathname);
         } else if (req.method() === "GET" && /^\/api\/v1\/employees\/[^/]+\/register-facts$/.test(u.pathname)) {
           singleFactCalls.push(u.pathname);
-        } else if (req.method() === "GET" && /^\/api\/v1\/employees\/[^/]+$/.test(u.pathname) && !u.pathname.endsWith("/facets") && !u.pathname.endsWith("/voided")) {
+        } else if (req.method() === "GET" && /^\/api\/v1\/employees\/[0-9a-f-]{36}$/i.test(u.pathname)) {
           detailCalls.push(u.pathname);
         } else if (req.method() === "GET" && u.pathname === "/api/v1/employees" && u.searchParams.has("ids")) {
           idsBatchCalls.push(u.search);

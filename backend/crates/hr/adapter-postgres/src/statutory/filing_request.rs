@@ -71,6 +71,7 @@ impl HrService {
                     return load(tx,&p,FilingQuery{event_id:Some(if body.filing_kind==RequestKind::AcquireRequested {body.source_event_id}else{r.try_get("id")?}),..FilingQuery::default()},&register).await;
                 }
                 let on=parse_yyyy_mm_dd(&body.anchor_on).map_err(|_|refusal(StatusCode::UNPROCESSABLE_ENTITY,"filing_request_invalid","Choose a valid request date or work-month end."))?;
+                super::ensure_rates_confirmed_for_filing(body.filing_kind.as_str(), on)?;
                 let today:time::Date=sqlx::query_scalar("SELECT (now() AT TIME ZONE lifecycle_time_zone($1,$2,$3,$4))::date")
                     .bind(p.org_id.as_uuid()).bind(source.employee_id).bind(on).bind(source.workplace_id).fetch_one(tx.as_mut()).await?;
                 console_hr_application::statutory::validate_request(body.filing_kind.as_str(),&source.kind,on,parse_yyyy_mm_dd(source.opens_on.as_deref().ok_or_else(||refusal(StatusCode::UNPROCESSABLE_ENTITY,"filing_request_invalid","The filing opening is unverified; confirm the statutory rule."))?)?,today).map_err(|e|refusal(StatusCode::UNPROCESSABLE_ENTITY,"filing_request_invalid",&e.message))?;

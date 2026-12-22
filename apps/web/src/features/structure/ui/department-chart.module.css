@@ -1,0 +1,11 @@
+/* SPDX-License-Identifier: LicenseRef-Proprietary */
+/* The name takes the row's free width, so the count sits at its end (the tree row is already a flex row). */
+.name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.count {
+  white-space: nowrap;
+}

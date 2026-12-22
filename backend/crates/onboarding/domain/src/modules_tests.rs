@@ -11,32 +11,27 @@ fn empty_setup_only_readies_modules_without_prerequisites() {
             .filter(|m| m.ready)
             .map(|m| m.key)
             .collect::<Vec<_>>(),
-        ["home", "org", "access"]
-    );
-    assert_eq!(
-        modules.iter().find(|m| m.key == "people").unwrap().unblock,
-        Some("create_legal_entity")
+        ["home", "org", "access", "people"]
     );
 }
 
+/// People are registered from the start and land unplaced; placement is asked for where it is
+/// needed, so no legal entity or workplace holds the module (owner).
 #[test]
-fn people_need_both_an_entity_and_a_workplace() {
-    for (entities, workplaces, remedy) in [
-        (0, 1, Some("create_legal_entity")),
-        (1, 0, Some("create_workplace")),
-        (1, 1, None),
-    ] {
-        let modules = readiness(
-            &SetupFacts {
-                entities,
-                workplaces,
-                ..SetupFacts::default()
-            },
-            Setup,
-        );
-        let people = modules.iter().find(|m| m.key == "people").unwrap();
-        assert_eq!(people.ready, remedy.is_none());
-        assert_eq!(people.unblock, remedy);
+fn people_are_ready_with_no_legal_entity_or_workplace() {
+    for phase in [Setup, Operating] {
+        for (entities, workplaces) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
+            let modules = readiness(
+                &SetupFacts {
+                    entities,
+                    workplaces,
+                    ..SetupFacts::default()
+                },
+                phase,
+            );
+            let people = modules.iter().find(|m| m.key == "people").unwrap();
+            assert_eq!((people.ready, people.unblock), (true, None), "{phase:?}");
+        }
     }
 }
 

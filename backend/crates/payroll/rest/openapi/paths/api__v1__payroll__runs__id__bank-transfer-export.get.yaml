@@ -1,0 +1,88 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+x-console-authz: {"permissions": ["pay:edit", "pay:export"], "all": true, "scope": "tenant"}
+tags:
+- payroll
+operationId: exportPayrollRunBankTransfer
+summary: Export bank transfer payout batch for an approved or later run, excluding HELD and blocked lines (explicit export_purpose required, audited with a digest of its lines, never of the numbers)
+description: >-
+  Returns 403 feature_not_released until payroll exports are released on this deployment. The JSON preview needs the
+  pay grants; it shows each transfer's bank and last four digits only to a holder of the tenant's bank:view. The CSV
+  needs bank:export too: it is the file for the bank
+  (layout from payroll.bank_transfer.format; GENERIC_CSV is Bank Code, Account Number, Account Holder, Amount (KRW),
+  Recipient Memo, Employee No, Employee Name, Batch Ref): it opens the sealed account numbers while it is written,
+  and every generation is audited without them, with a digest of each line, its net and last four digits. A person
+  with no account on file, with a change they reported, or with an account they have not confirmed where
+  payroll.bank_transfer.require_confirmation is on, is left out with the reason. The CSV is for direct upload to the
+  bank; xlsx is the same file as a workbook whose bank code and account number cells are text, so a spreadsheet keeps
+  leading zeros and every digit. Downloading either records the file on the run for the bank submission to attest; the
+  run and the accounts of its people are held while the file is read, so a download waits for a submission or an
+  account write in progress. A file whose accounts no longer match the batch is refused with 409
+  bank_accounts_changed. A file is 503 bank_account_vault_unavailable on a server that cannot open the numbers, and
+  503 for a payroll.bank_transfer.format layout other than GENERIC_CSV.
+security:
+- bearerAuth: []
+parameters:
+- name: id
+  in: path
+  required: true
+  schema:
+    $ref: '#/components/schemas/Uuid'
+- name: format
+  in: query
+  required: false
+  schema:
+    type: string
+    enum: [json, csv, xlsx]
+- name: duplicate
+  in: query
+  required: false
+  description: >-
+    Once the run's file was submitted to the bank (SUBMITTED_TO_BANK or PAID), a CSV or xlsx is refused with 409
+    bank_transfer_already_submitted, since a second file could pay twice. duplicate=true serves a copy of the submitted
+    file, its batch reference ending -DUP and its name -dup, audited as one, and leaves the recorded file unchanged. It
+    is refused with 409 bank_transfer_not_submitted before any file was submitted, and with 409
+    bank_transfer_copy_changed once a net or an account the submitted file paid has changed.
+  schema:
+    type: boolean
+- name: replace
+  in: query
+  required: false
+  description: >-
+    A file that would pay differently from the one already downloaded for the run is refused with 409
+    bank_transfer_file_recorded, so the submission never attests a file the bank did not receive. replace=true records
+    the new file in its place, for an earlier file that never went to the bank.
+  schema:
+    type: boolean
+- name: export_purpose
+  in: query
+  required: true
+  schema:
+    type: string
+    minLength: 1
+    maxLength: 200
+responses:
+  '200':
+    description: Bank transfer payout batch (JSON, CSV or XLSX).
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/PayrollBankTransferBatch'
+      text/csv:
+        schema:
+          type: string
+      application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+        schema:
+          type: string
+          format: binary
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'
+  '404':
+    $ref: '#/components/responses/NotFound'
+  '409':
+    $ref: '#/components/responses/Conflict'
+  '422':
+    $ref: '#/components/responses/ValidationError'
+  '503':
+    $ref: '#/components/responses/ServiceUnavailable'

@@ -8,6 +8,10 @@ description: Executive/admin/super-admin read of first-class employee rows. Empl
 security:
 - bearerAuth: []
 parameters:
+- name: with_roster_stamp
+  in: query
+  schema: {type: boolean}
+  description: Return a confirmation stamp for all matching employees before exclusions or pagination.
 - name: as_of
   in: query
   required: false

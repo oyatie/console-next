@@ -66,6 +66,10 @@ test.each([
     bar: ["/", "/people", "/approvals", "/settings"] },
   { viewer: "a tenant-wide pay reader", held: access("pay", "view"), at: live(),
     bar: ["/", "/payroll", "/approvals"] },
+  { viewer: "a workplace pay reader, served its workplaces' lines", held: access("pay", "view", "WORKPLACE"), at: live(),
+    bar: ["/", "/payroll", "/approvals"] },
+  { viewer: "a department pay reader, whom the register refuses", held: access("pay", "view", "DEPARTMENT"), at: live(),
+    bar: ["/", "/approvals"] },
   { viewer: "an approver, employee or unlinked account with no grants", held: noGrants, at: live(),
     bar: ["/", "/approvals"] },
   { viewer: "a support approver with no grants", held: noGrants, support: true, at: live(),
@@ -85,9 +89,12 @@ test.each([
     .toEqual(bar.map(to => ({ to, label: WORD[to] })));
 });
 
-test("server readiness hides unusable modules and keeps destination permissions authoritative", () => {
+test("server readiness locks a module it names a way to unblock, hides one it does not, and keeps destination permissions authoritative", () => {
   const modules: NonNullable<Parameters<typeof tenantNav>[3]>["modules"] = [{ key: "people", ready: false, unblock: "create_workplace" }, { key: "org", ready: true, unblock: null }];
-  for (const path of ["/people", "/attendance", "/statutory"]) expect(top(tenantNav(admin, routes, false, { ...context(), modules }))).not.toContain(path);
+  const bar = tenantNav(admin, routes, false, { ...context(), modules }).flatMap(g => g.links);
+  // Locked in its place, so its module turning ready opens it there without moving the entries after it.
+  expect(bar.find(l => l.to === "/people")?.locked).toBe("create_workplace");
+  for (const path of ["/attendance", "/statutory"]) expect(top(tenantNav(admin, routes, false, { ...context(), modules }))).not.toContain(path);
   expect(top(tenantNav(admin, routes, false, { ...context(), modules }))).toContain("/org");
   expect(top(tenantNav({ is_ops: false, entries: [] } as unknown as AccessEffective, routes, false, { ...context(), modules }))).toEqual(["/"]);
 });
@@ -227,8 +234,8 @@ test("tenant-only links and unenforced entries do not appear", () => {
   expect(links(access("exceptions", "edit", "DEPARTMENT"), false, "/settings")).not.toContain("/people/period-locks");
   expect(links(access("exceptions", "edit"), false, "/settings")).toContain("/settings");
   expect(links(access("org", "view", "TENANT", "REVOKED"))).not.toContain("/org");
-  expect(links(access("org", "view", "DEPARTMENT"))).not.toContain("/org");
-  for (const kind of ["TENANT", "LEGAL_ENTITY", "WORKPLACE"]) expect(links(access("org", "view", kind))).toContain("/org");
+  expect(links(access("org", "view", "DEPARTMENT", "REVOKED"))).not.toContain("/org");
+  for (const kind of ["TENANT", "LEGAL_ENTITY", "WORKPLACE", "DEPARTMENT"]) expect(links(access("org", "view", kind))).toContain("/org");
 });
 
 test.each([false, true])("every permitted rail module is reachable for each role fixture (future routes: %s)", future => {

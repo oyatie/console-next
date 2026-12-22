@@ -26,6 +26,18 @@ test("contract routes match methods and path parameters, preserve queries, and f
   expect(result).toEqual({ body: { items: [], total: 7, limit: 10, offset: 0, next_cursor: null }, post: 418, record: 403, nested: 418 });
 });
 
+test("a static route answers its own path even when a path parameter beside it was mocked later", async ({ page }) => {
+  await mockRoute(page, "get", "/api/v1/employees/bulk-jobs", { status: 200, json: { items: [] } });
+  await mockRoute(page, "get", "/api/v1/employees/{id}", { status: 403, json: { error: { code: "forbidden", message: "no access" } } });
+  await mockNavigate(page, "/_gallery");
+  const result = await page.evaluate(async () => {
+    const jobs = await fetch("/api/v1/employees/bulk-jobs");
+    const record = await fetch("/api/v1/employees/one");
+    return { jobs: await jobs.json(), record: record.status };
+  });
+  expect(result).toEqual({ jobs: { items: [] }, record: 403 });
+});
+
 test("an async response factory holds a read until released", async ({ page }) => {
   let release!: () => void;
   const held = new Promise<void>(resolve => { release = resolve; });

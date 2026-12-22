@@ -123,7 +123,13 @@ impl PgOrgChangeStore {
                 let at = apply_time_in_tx(tx, org, now).await?;
                 for row in &rows {
                     match summary_from_row(tx, row, at, now).await {
-                        Ok(item) => items.push(item),
+                        Ok(mut item) => {
+                            // Who drafted a request is for readers of the whole tenant.
+                            if access.is_some() {
+                                item.drafted_by_name = None;
+                            }
+                            items.push(item);
+                        }
                         // A stored request this release cannot parse is left out, as the scope read leaves it.
                         Err(PgOrgChangeError::Domain(error)) => {
                             let id: Option<Uuid> = row.try_get("id").ok();

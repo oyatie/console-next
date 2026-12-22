@@ -1,10 +1,14 @@
 # SPDX-License-Identifier: LicenseRef-Proprietary
-x-console-authz: {"permission": "pay:view", "scope": "tenant"}
+x-console-authz: {"permission": "pay:view", "scope": "entity"}
 tags:
 - payroll
 operationId: getPayrollRun
-summary: Get one payroll draft run and its per-employee readiness lines (tenant pay:view)
-description: A run of a pay group the caller may not read answers 404, as a run that does not exist.
+summary: Get one payroll draft run and its per-employee readiness lines (pay:view)
+description: >-
+  pay:view over the tenant reads the whole run. pay:view over a legal entity or a workplace reads only
+  the lines of the workplaces it covers, with their subtotals, and scope_limited is true; whole-run
+  actions are unavailable to it. A run of a pay group the caller may not read, or with no line in the
+  caller's workplaces, answers 404, as a run that does not exist.
 security:
 - bearerAuth: []
 parameters:
@@ -33,11 +37,28 @@ parameters:
   required: false
   schema:
     type: boolean
+- name: attention_only
+  in: query
+  required: false
+  schema:
+    type: boolean
 - name: q
   in: query
   required: false
   schema:
     type: string
+- name: legal_entity_id
+  in: query
+  required: false
+  description: Only lines of employees paid under this legal entity.
+  schema:
+    $ref: '#/components/schemas/Uuid'
+- name: workplace_id
+  in: query
+  required: false
+  description: Only lines of employees at this workplace.
+  schema:
+    $ref: '#/components/schemas/Uuid'
 responses:
   '200':
     description: The run, its legal/source-summary context, and a page of lines.

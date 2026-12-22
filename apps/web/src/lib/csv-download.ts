@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { csvCell } from "./csv-cell";
+import { saveFile } from "./download";
 
 /** Build a UTF-8 BOM CSV string with formula-safe cells. */
 function buildCsv(
@@ -17,13 +18,5 @@ export function downloadCsv(
   headers: readonly (string | number)[],
   rows: readonly (readonly (string | number)[])[],
 ): void {
-  const blob = new Blob([buildCsv(headers, rows)], { type: "text/csv;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  URL.revokeObjectURL(url);
+  saveFile(new Blob([buildCsv(headers, rows)], { type: "text/csv;charset=utf-8" }), filename);
 }

@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, type Page } from "@playwright/test";
+import type { components } from "@console/api";
 import { loadCatalog, t } from "@console/i18n";
+import { CHANGE_SET_MAX } from "../../apps/web/src/features/people/api/bulk-chunks";
 import { LIFECYCLE_EVENT, label } from "../../apps/web/src/lib/labels";
 import { commitLabel } from "../../apps/web/src/ui/composer/actions";
 import { expectAxe, fits } from "../a11y";
 import { test } from "../locale-fixture";
-import { failure } from "./fixtures";
+import { checklist, failure, id, queuedJob } from "./fixtures";
 import { setupConsoleSaeonPeople } from "./people-saeon";
 import { mockRoute } from "./route";
 import { saeonFilterEmployees } from "./saeon";
@@ -21,7 +23,7 @@ const anyCount = (text: string) => new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g
 const fromFirst = (url: string) => {
   const params = new URL(url).searchParams;
   if (!params.has("cursor")) params.set("cursor", "offset:0");
-  return saeonFilterEmployees(params);
+  return { ...saeonFilterEmployees(params), ...(params.get("with_roster_stamp") === "true" ? { roster_stamp: "a".repeat(64) } : {}) };
 };
 
 /** Selects everyone the roster's filter matches (more than one request of any bulk command takes) and returns how many. */
@@ -39,23 +41,28 @@ async function selectWholeFilter(page: Page) {
   const status = page.getByRole("status").filter({ hasText: selected });
   await expect(status).toBeVisible();
   const total = Number((await status.textContent())!.match(selected)![1]!.replaceAll(",", ""));
-  expect(total).toBeGreaterThan(1000);
+  // Two whole requests of the largest size any command sends, and more after them.
+  expect(total).toBeGreaterThan(2 * CHANGE_SET_MAX);
   return total;
 }
 
-// The owner's roster refused a select-all of 1,029 people for any bulk command. Every command now takes the whole filter
-// and sends it in requests of the server's cap; a request with no answer stops the rest until it is checked, and the
-// check sends that same request again under its key before the people after it.
-for (const width of [1440, 390] as const) test(`a bulk exit of the whole filter goes in requests of 500, and one with no answer is checked under its key (${width}px)`, async ({ page }) => {
+// The owner's roster refused a select-all of 1,029 people for any bulk command. A bulk exit now goes to the server once,
+// as a job that takes the filter itself, bound to the count the dialog showed; the dialog closes and the roster follows
+// the job, here or after leaving and coming back.
+for (const width of [1440, 390] as const) test(`a bulk exit of the whole filter is one job the roster follows (${width}px)`, async ({ page }) => {
   await page.setViewportSize({ width, height: 900 });
   const fixture = await setupConsoleSaeonPeople(page, { canManage: true });
   await mockRoute(page, "get", "/api/v1/employees", (req) => ({ status: 200, json: fromFirst(req.url()) }));
-  const sent: { size: number; key: string | undefined }[] = [];
+  const sent: { prefer: string | undefined; key: string | undefined; body: { items?: unknown[]; selection?: { query: object; exclude_employee_ids?: string[]; expected_count: number } } }[] = [];
+  let jobs: components["schemas"]["EmployeeBulkJob"][] = [];
+  await mockRoute(page, "get", "/api/v1/employees/bulk-jobs", (req) =>
+    ({ status: 200, json: { items: new URL(req.url()).searchParams.get("act") === "exit_report" ? jobs : [] } }));
   await mockRoute(page, "post", "/api/v1/hr/exit-cases/bulk", (req) => {
-    const body = req.postDataJSON() as { items: { employee_id: string }[] };
-    sent.push({ size: body.items.length, key: req.headers()["idempotency-key"] });
-    if (sent.length === 2) return { status: 503, json: failure("unavailable") };
-    return { status: 200, json: { results: body.items.map((item) => ({ employee_id: item.employee_id, ok: true })) } };
+    const body = req.postDataJSON() as (typeof sent)[number]["body"];
+    sent.push({ prefer: req.headers().prefer, key: req.headers()["idempotency-key"], body });
+    const job = queuedJob("exit_report", body.selection?.expected_count ?? 0);
+    jobs = [{ ...job, state: "running", started_at: job.created_at, done: 400, refused: 20, pending: job.total - 420 }];
+    return { status: 202, json: job };
   });
   try {
     const total = await selectWholeFilter(page);
@@ -66,19 +73,21 @@ for (const width of [1440, 390] as const) test(`a bulk exit of the whole filter 
     await dialog.getByRole("textbox").last().fill("Batch resignation report");
     await page.locator("#crud-bulk-exit").click();
 
-    const stopped = dialog.getByRole("alert").filter({ hasText: t("bulk.chunks.unknown", { done: 500, unknown: 500, unsent: total - 1000 }) });
-    await expect(stopped).toBeVisible();
-    expect(sent.map((s) => s.size)).toEqual([500, 500]);
-    await fits(page, `bulk exit stopped part way ${width}`);
-    await expectAxe(page, `bulk exit stopped part way ${width}`);
-
-    await stopped.getByRole("button", { name: t("bulk.chunks.resume", { count: total - 500 }) }).click();
-    await expect(dialog.getByRole("status").filter({ hasText: t("crud.bulkExit.done", { ok: total, refused: 0 }) })).toBeVisible();
-    const sizes = Array.from({ length: Math.ceil((total - 500) / 500) }, (_, i) => Math.min(500, total - 500 - i * 500));
-    expect(sent.slice(2).map((s) => s.size)).toEqual(sizes);
-    expect(sent[2]!.key).toBe(sent[1]!.key);
-    expect(new Set(sent.map((s) => s.key)).size).toBe(1 + sizes.length);
-    await expect(stopped).toBeHidden();
+    await expect(dialog).toBeHidden();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.prefer).toBe("respond-async");
+    expect(sent[0]!.key).toBeTruthy();
+    expect(sent[0]!.body.items).toBeUndefined();
+    expect(sent[0]!.body.selection).toMatchObject({ query: {}, exclude_employee_ids: [], expected_count: total, expected_roster_stamp: "a".repeat(64) });
+    const progress = page.getByRole("status").filter({ hasText: t("crud.bulkExit.progress", { done: 420, total }) });
+    await expect(progress).toBeVisible();
+    await expect(page.getByRole("button", { name: t("crud.bulkExit.stop") })).toBeVisible();
+    // Coming back to the roster finds the job again.
+    await page.reload();
+    await expect(progress).toBeVisible();
+    expect(sent).toHaveLength(1);
+    await fits(page, `bulk exit job running ${width}`);
+    await expectAxe(page, `bulk exit job running ${width}`);
     expect(fixture.unexpected).toEqual([]);
   } finally {
     await page.close();
@@ -86,11 +95,89 @@ for (const width of [1440, 390] as const) test(`a bulk exit of the whole filter 
   }
 });
 
-// The bulk transfer of the whole filter: one change set per 500 people, each drafted and committed in turn. A commit with
-// no answer is checked by committing that same set again under its key, and the rest follow; the receipt sums every
-// batch and undoes them all.
-test("a bulk transfer of the whole filter commits one change set per 500, and a commit with no answer is checked first", async ({ page }) => {
+// A finished job that refused more people than one page holds: its receipt names how many it refused in all, lists
+// them a page at a time in the server's order, and offers the next page until everyone is listed.
+test("a bulk job's receipt lists every refused person a page at a time, and all of them as one CSV", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const fixture = await setupConsoleSaeonPeople(page, { canManage: true });
+  const job = queuedJob("exit_report", 1200);
+  const finished = { ...job, state: "done" as const, started_at: job.created_at, finished_at: new Date().toISOString(), done: 1080, refused: 120, pending: 0 };
+  await mockRoute(page, "get", "/api/v1/employees/bulk-jobs", (req) =>
+    ({ status: 200, json: { items: new URL(req.url()).searchParams.get("act") === "exit_report" ? [finished] : [] } }));
+  const refused = Array.from({ length: 120 }, (_, i) => ({ employee_id: id(8710_000 + i), name: `Refused Person ${i + 1}`, employee_number: `R-${i + 1}`, state: "refused" as const, code: "out_of_scope", processed_at: finished.finished_at }));
+  const pages: string[] = [];
+  await mockRoute(page, "get", "/api/v1/employees/bulk-jobs/{job_id}/items", (req) => {
+    const query = new URL(req.url()).searchParams;
+    const limit = Number(query.get("limit"));
+    const after = query.get("cursor");
+    pages.push(after ?? "first");
+    const from = after ? refused.findIndex((item) => item.employee_id === after) + 1 : 0;
+    const items = refused.slice(from, from + limit);
+    return { status: 200, json: { items, next_cursor: from + limit < refused.length ? items.at(-1)!.employee_id : null } };
+  });
+  try {
+    await page.goto("/people");
+    await expect(page.getByRole("status").filter({ hasText: t("crud.bulkExit.done", { ok: 1080, refused: 120 }) })).toBeVisible();
+    const list = page.getByRole("list", { name: t("crud.bulkExit.refused", { count: 120 }), exact: true });
+    await expect(list.getByRole("listitem")).toHaveCount(50);
+    await page.getByRole("button", { name: t("crud.bulkJob.refusedMore", { shown: 50, total: 120 }), exact: true }).click();
+    await expect(list.getByRole("listitem")).toHaveCount(100);
+    await page.getByRole("button", { name: t("crud.bulkJob.refusedMore", { shown: 100, total: 120 }), exact: true }).click();
+    await expect(list.getByRole("listitem")).toHaveCount(120);
+    await expect(list.getByText("Refused Person 120", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: anyCount(t("crud.bulkJob.refusedMore", { shown: 999999, total: 120 })) })).toHaveCount(0);
+    expect(pages).toEqual(["first", refused[49]!.employee_id, refused[99]!.employee_id]);
+    // The whole list as one file beside the pages: every refused person by employee number and name, and why, read at
+    // the server's largest page.
+    const saved = page.waitForEvent("download");
+    await page.getByRole("button", { name: t("crud.bulkJob.refusedCsv", { count: 120 }), exact: true }).click();
+    const stream = await (await saved).createReadStream();
+    const lines = Buffer.concat(await stream.toArray()).toString("utf8").replace(/^\uFEFF/, "").trim().split("\r\n");
+    expect(lines).toHaveLength(121);
+    expect(lines[0]).toBe(`${t("people.col.number")},${t("people.col.name")},${t("crud.bulkJob.refusedWhy")}`);
+    expect(lines.at(-1)).toBe(`R-120,Refused Person 120,${t("crud.bulkExit.refusal.out_of_scope")}`);
+    await expectAxe(page, "bulk job receipt with every refused person listed");
+    expect(fixture.unexpected).toEqual([]);
+  } finally {
+    await page.close();
+    fixture.release();
+  }
+});
+
+// In setup, the caller's own registration cancel still running: the roster keeps its rows in view (they leave as
+// each batch lands) and the job's line above them shows its progress and the stop.
+for (const width of [1440, 390] as const) test(`a running registration cancel keeps the roster's rows in view (${width}px)`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 900 });
+  const fixture = await setupConsoleSaeonPeople(page, { canManage: true });
+  await mockRoute(page, "get", "/api/v1/onboarding/checklist", { status: 200, json: { ...checklist, phase: "SETUP", go_live_at: null } });
+  const job = queuedJob("setup_delete", 1029);
+  const running = { ...job, state: "running" as const, started_at: job.created_at, done: 400, pending: 629 };
+  await mockRoute(page, "get", "/api/v1/employees/bulk-jobs", (req) =>
+    ({ status: 200, json: { items: new URL(req.url()).searchParams.get("act") === "setup_delete" ? [running] : [] } }));
+  try {
+    await page.goto("/people");
+    await expect(page.getByRole("status").filter({ hasText: t("crud.bulkCancel.progress", { done: 400, total: 1029 }) })).toBeVisible();
+    await expect(page.getByRole("button", { name: t("crud.bulkCancel.stop"), exact: true })).toBeVisible();
+    const main = page.getByRole("main");
+    await expect(main.locator('[role="row"][data-row-id]').first()).toBeVisible();
+    await expect(main.locator('[aria-busy="true"]')).toHaveCount(0);
+    // The job may be acting on any of them, so none can be picked meanwhile.
+    await expect(main.locator('[role="row"][data-row-id]').first().getByRole("checkbox")).toBeDisabled();
+    await fits(page, `registration cancel running ${width}`);
+    await expectAxe(page, `registration cancel running ${width}`);
+    expect(fixture.unexpected).toEqual([]);
+  } finally {
+    await page.close();
+    fixture.release();
+  }
+});
+
+// The bulk transfer of the whole filter: one change set per CHANGE_SET_MAX people, each drafted and committed in turn.
+// A commit with no answer is checked by committing that same set again under its key, and the rest follow; the receipt
+// sums every batch and undoes them all.
+test(`a bulk transfer of the whole filter commits one change set per ${CHANGE_SET_MAX}, and a commit with no answer is checked first`, async ({ page }) => {
   test.setTimeout(240_000);
+  const n = CHANGE_SET_MAX;
   await page.setViewportSize({ width: 1440, height: 900 });
   const fixture = await setupConsoleSaeonPeople(page, { canManage: true });
   // Everyone works for one employer here, so one place can take the whole filter (no transfer crosses legal entities).
@@ -142,13 +229,13 @@ test("a bulk transfer of the whole filter commits one change set per 500, and a 
     await waitForCommit(1);
     await waitForCommit(2);
 
-    const stopped = main.getByRole("alert").filter({ hasText: t("bulk.chunks.unknown", { done: 500, unknown: 500, unsent: total - 1000 }) });
+    const stopped = main.getByRole("alert").filter({ hasText: t("bulk.chunks.unknown", { done: n, unknown: n, unsent: total - 2 * n }) });
     await expect(stopped).toBeVisible({ timeout: 60_000 });
-    expect(commits.map((c) => sets.get(c.set)!.length)).toEqual([500, 500]);
+    expect(commits.map((c) => sets.get(c.set)!.length)).toEqual([n, n]);
     expect(sets.size).toBe(2);
-    // While a set has no answer only its check is offered: undoing the 500 that went would leave that set, which may
+    // While a set has no answer only its check is offered: undoing the first set would leave the unanswered one, which may
     // have landed too, standing unseen. Once checked, the receipt undoes every set.
-    await expect(stopped.getByRole("button", { name: t("bulk.rescind.open", { count: 500 }), exact: true })).toHaveCount(0);
+    await expect(stopped.getByRole("button", { name: t("bulk.rescind.open", { count: n }), exact: true })).toHaveCount(0);
     await expectAxe(page, "bulk transfer stopped part way");
 
     const drafted = sets.size;
@@ -165,15 +252,73 @@ test("a bulk transfer of the whole filter commits one change set per 500, and a 
     expect(commits[2]).toEqual({ set: commits[1]!.set, key: commits[1]!.key, ok: true });
     expect(commits.every((c) => c.key)).toBe(true);
     expect(new Set(commits.map((c) => c.key)).size).toBe(commits.length - 1);
-    expect(sets.size - drafted).toBe(Math.ceil((total - 1000) / 500));
+    expect(sets.size - drafted).toBe(Math.ceil((total - 2 * n) / n));
     // Everyone was drafted exactly once, into one set.
-    expect([...sets.values()].map((l) => l.length).reduce((n, k) => n + k, 0)).toBe(total);
+    expect([...sets.values()].map((l) => l.length).reduce((sum, k) => sum + k, 0)).toBe(total);
     expect(new Set([...sets.values()].flat()).size).toBe(total);
     // A notice takes one batch: an act recorded in several is picked from the unannounced acts.
     await expect(main.getByRole("link", { name: t("bulk.notice.open"), exact: true })).toHaveAttribute("href", "/people/notices/new");
     await expect(stopped).toBeHidden();
     expect(fixture.unexpected).toEqual([]);
   } finally {
+    await page.close();
+    fixture.release();
+  }
+});
+
+// The dialog is bound to the people the press confirmed: a change to the picked set while the roster's stamp is being
+// read (the same count, other people) drops that press rather than opening a dialog for people no longer picked, and
+// the next press confirms the people picked now.
+test("bulk exit discards an in-flight confirmation after same-count exclusion changes", async ({ page }) => {
+  const fixture = await setupConsoleSaeonPeople(page, { canManage: true });
+  let release!: () => void;
+  const wait = new Promise<void>((resolve) => { release = resolve; });
+  let hold = false;
+  let waiting = false;
+  await mockRoute(page, "get", "/api/v1/employees", async (req) => {
+    if (hold && new URL(req.url()).searchParams.get("with_roster_stamp") === "true") {
+      waiting = true;
+      await wait;
+    }
+    return { status: 200, json: fromFirst(req.url()) };
+  });
+  await mockRoute(page, "get", "/api/v1/employees/bulk-jobs", () => ({ status: 200, json: { items: [] } }));
+  const sent: { exclude_employee_ids?: string[]; expected_count: number }[] = [];
+  await mockRoute(page, "post", "/api/v1/hr/exit-cases/bulk", (req) => {
+    const { selection } = req.postDataJSON() as { selection: (typeof sent)[number] };
+    sent.push(selection);
+    return { status: 202, json: queuedJob("exit_report", selection.expected_count) };
+  });
+  try {
+    const total = await selectWholeFilter(page);
+    const rows = page.getByRole("main").locator('[role="row"][data-row-id]');
+    const toggle = (i: number) => rows.nth(i).locator("label", { has: page.getByRole("checkbox") }).click();
+    // The sheet's code loads first, so a press that is not dropped would open it at once.
+    await page.locator("#crud-roster-bulk-exit").click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    const second = await rows.nth(1).getAttribute("data-row-id");
+    hold = true;
+    await toggle(0);
+    await page.locator("#crud-roster-bulk-exit").click();
+    await expect.poll(() => waiting).toBe(true);
+    await toggle(0);
+    await toggle(1);
+    release();
+    await expect(page.getByText(t("roster.bulk.resolving"), { exact: true })).toHaveCount(0);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.locator("#crud-roster-bulk-exit").click();
+    const dialog = page.getByRole("dialog", { name: t("crud.bulkExit.title", { count: total - 1 }) });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("textbox").first().fill("2026-11-30");
+    await dialog.getByRole("textbox").last().fill("Batch resignation report");
+    await page.locator("#crud-bulk-exit").click();
+    await expect.poll(() => sent.length).toBe(1);
+    expect(sent[0]).toMatchObject({ exclude_employee_ids: [second], expected_count: total - 1 });
+    expect(fixture.unexpected).toEqual([]);
+  } finally {
+    release();
     await page.close();
     fixture.release();
   }

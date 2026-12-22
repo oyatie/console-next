@@ -104,6 +104,7 @@ test("roster: first run, counts that add up, 3-year retention, a void in setup a
 });
 
 test("record card: birth date and RRN open only through governed reveals", { tag: ["@hr", "@regression"] }, async ({ browser }) => {
+  test.setTimeout(600_000); // a tenant from nothing, 34 people imported, then the journey
   const { admin: a } = await saeonInSetup(browser, "saeonprivacy");
   await staffSaeon(a);
   await startOperations(a);

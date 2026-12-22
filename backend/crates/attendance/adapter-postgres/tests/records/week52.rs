@@ -62,12 +62,12 @@ async fn weekly_totals_match_grid_worked_time_and_preserve_unknown(owner: PgPool
     let rows = read().await;
     let row =
         |id| serde_json::to_value(rows.iter().find(|r| r.employee_id == id).unwrap()).unwrap();
-    assert_eq!(row(w.people[0])["recognized_hours"], json!(10.0));
-    assert_eq!(row(w.people[0])["overtime_hours"], json!(2.0));
-    assert_eq!(row(w.people[1])["recognized_hours"], json!(0.0));
-    assert_eq!(row(w.people[1])["overtime_hours"], json!(0.0));
-    assert!(row(w.people[2])["recognized_hours"].is_null());
-    assert!(row(w.people[2])["overtime_hours"].is_null());
+    assert_eq!(row(w.people[0])["recognized_minutes"], json!(600));
+    assert_eq!(row(w.people[0])["overtime_minutes"], json!(120));
+    assert_eq!(row(w.people[1])["recognized_minutes"], json!(0));
+    assert_eq!(row(w.people[1])["overtime_minutes"], json!(0));
+    assert!(row(w.people[2])["recognized_minutes"].is_null());
+    assert!(row(w.people[2])["overtime_minutes"].is_null());
     let grid = w
         .store
         .month_grid(
@@ -88,12 +88,12 @@ async fn weekly_totals_match_grid_worked_time_and_preserve_unknown(owner: PgPool
     assert_eq!(grid.totals.recognised, 600);
     assert_eq!(grid.totals.outside_scheduled, 120);
     assert_eq!(
-        row(w.people[0])["recognized_hours"],
-        json!(f64::from(grid.totals.recognised) / 60.0)
+        row(w.people[0])["recognized_minutes"],
+        json!(grid.totals.recognised)
     );
     assert_eq!(
-        row(w.people[0])["overtime_hours"],
-        json!(f64::from(grid.totals.outside_scheduled) / 60.0)
+        row(w.people[0])["overtime_minutes"],
+        json!(grid.totals.outside_scheduled)
     );
     let (org, employee, actor) = (w.org, w.people[0], w.admin);
     seed(&w.owner, format!("INSERT INTO attendance_exceptions (org_id,id,code,kind,status,employee_id,work_date,detail,idempotency_key,request_fingerprint,created_by)
@@ -103,8 +103,8 @@ async fn weekly_totals_match_grid_worked_time_and_preserve_unknown(owner: PgPool
     let rows = read().await;
     let row =
         serde_json::to_value(rows.iter().find(|r| r.employee_id == employee).unwrap()).unwrap();
-    assert_eq!(row["recognized_hours"], json!(10.0));
-    assert_eq!(row["overtime_hours"], json!(2.0));
+    assert_eq!(row["recognized_minutes"], json!(600));
+    assert_eq!(row["overtime_minutes"], json!(120));
     // An approval cannot create worked time.
     seed(
         &w.owner,
@@ -114,8 +114,8 @@ async fn weekly_totals_match_grid_worked_time_and_preserve_unknown(owner: PgPool
     let rows = read().await;
     let row =
         serde_json::to_value(rows.iter().find(|r| r.employee_id == employee).unwrap()).unwrap();
-    assert_eq!(row["recognized_hours"], json!(10.0));
-    assert_eq!(row["overtime_hours"], json!(2.0));
+    assert_eq!(row["recognized_minutes"], json!(600));
+    assert_eq!(row["overtime_minutes"], json!(120));
     seed(
         &w.owner,
         "UPDATE attendance_exception_resolutions SET ot_hours=NULL".into(),
@@ -124,8 +124,8 @@ async fn weekly_totals_match_grid_worked_time_and_preserve_unknown(owner: PgPool
     let rows = read().await;
     let row =
         serde_json::to_value(rows.iter().find(|r| r.employee_id == employee).unwrap()).unwrap();
-    assert_eq!(row["recognized_hours"], json!(10.0));
-    assert_eq!(row["overtime_hours"], json!(2.0));
+    assert_eq!(row["recognized_minutes"], json!(600));
+    assert_eq!(row["overtime_minutes"], json!(120));
     let rows = w
         .store
         .week52_inputs(&w.hr(), date!(2026 - 10 - 12), None, |_| {
@@ -137,8 +137,8 @@ async fn weekly_totals_match_grid_worked_time_and_preserve_unknown(owner: PgPool
         .unwrap();
     for row in rows {
         let row = serde_json::to_value(row).unwrap();
-        assert!(row.get("recognized_hours").unwrap().is_null());
-        assert!(row.get("overtime_hours").unwrap().is_null());
+        assert!(row.get("recognized_minutes").unwrap().is_null());
+        assert!(row.get("overtime_minutes").unwrap().is_null());
     }
     w.store
         .save_entries(
@@ -152,7 +152,7 @@ async fn weekly_totals_match_grid_worked_time_and_preserve_unknown(owner: PgPool
     let partial =
         serde_json::to_value(rows.iter().find(|r| r.employee_id == w.people[1]).unwrap()).unwrap();
     assert_eq!(
-        partial.get("recognized_hours"),
+        partial.get("recognized_minutes"),
         Some(&serde_json::Value::Null)
     );
     seed(
@@ -181,7 +181,7 @@ async fn weekly_totals_match_grid_worked_time_and_preserve_unknown(owner: PgPool
     let voided =
         serde_json::to_value(rows.iter().find(|r| r.employee_id == employee).unwrap()).unwrap();
     assert_eq!(
-        voided.get("recognized_hours"),
+        voided.get("recognized_minutes"),
         Some(&serde_json::Value::Null)
     );
 }
@@ -249,7 +249,7 @@ async fn week52_bounded_sql_preserves_prefix_and_suffix_pairing_errors(owner: Pg
 
     let rows = read().await.unwrap();
     let emp0 = rows.iter().find(|r| r.employee_id == w.people[0]).unwrap();
-    assert_eq!(emp0.current_hours, 5.0);
+    assert_eq!(emp0.current_minutes, 5 * 60);
 
     // Employee 1: repeated CLOCK_IN before -48h followed by an in-week CLOCK_OUT.
     // The bounded SQL window must preserve the invalid prefix rather than silently

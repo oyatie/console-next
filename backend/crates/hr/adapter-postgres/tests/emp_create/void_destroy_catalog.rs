@@ -28,6 +28,14 @@ const HANDLED: &[(&str, &str)] = &[
         "employee_bank_account_attestations",
         "old value and note cleared",
     ),
+    (
+        "employee_bank_account_history",
+        "rows deleted by trigger with the personal data",
+    ),
+    (
+        "employee_bank_accounts",
+        "sealed account deleted by trigger with the personal data",
+    ),
     ("employee_careers", "rows deleted"),
     (
         "employee_corrections",
@@ -98,6 +106,10 @@ const EXEMPT: &[(&str, &str)] = &[
         "annual_leave_obligations",
         "dates and day counts of a kept leave record",
     ),
+    (
+        "attendance_close_snapshot_days",
+        "minutes by category, dates and codes",
+    ),
     ("attendance_crew_members", "ids and dates"),
     (
         "attendance_direct_import_events",
@@ -107,6 +119,10 @@ const EXEMPT: &[(&str, &str)] = &[
     (
         "clock_recovery_requests",
         "employee and work date cleared by erase_clock_recovery_scope on destruction or tenant deletion, aggregate audit evidence retained",
+    ),
+    (
+        "employee_bulk_job_items",
+        "ids and the server's fixed outcome codes and messages of a bulk act",
     ),
     (
         "employee_contract_wages",
@@ -139,6 +155,10 @@ const EXEMPT: &[(&str, &str)] = &[
     (
         "payroll_draft_lines",
         "payroll runs are refused in setup; after go-live the lines are payroll working records",
+    ),
+    (
+        "payroll_retro_adjustments",
+        "append-only adjustment evidence belongs to a payroll run, which cannot be created in setup",
     ),
     ("payroll_overtime_settlements", "amounts and dates"),
     (

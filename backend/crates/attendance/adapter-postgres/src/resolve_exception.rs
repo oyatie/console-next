@@ -48,6 +48,13 @@ impl PgAttendanceStore {
             let branch=row.try_get("branch_id")?;
             app::ensure_scope(&caller,branch)?;
             if row.try_get::<String,_>("status")? != "OPEN" {return Err(Error::Conflict);}
+            // A closed month is frozen: its exceptions are resolved once it is reopened.
+            if let Some(day)=row.try_get::<Option<time::Date>,_>("work_date")? {
+                lock_months(tx,caller.org_id,[day]).await?;
+                if crate::schedule::closed_months(tx,&[branch]).await?.contains(&(day.year(),u8::from(day.month()))) {
+                    return Err(ScheduleStoreError::Conflict(crate::schedule::codes::MONTH_CLOSED).into());
+                }
+            }
             let kind=ExceptionKind::parse(&row.try_get::<String,_>("kind")?).map_err(app::AttendanceApplicationError::from)?;
             command.action.validate_for(kind,command.linked_work_ref.as_deref(),command.overtime_minutes).map_err(app::AttendanceApplicationError::from)?;
             if command.action==ResolutionAction::ApproveOvertime && let Some(start)=row.try_get::<Option<i32>,_>("from_minutes")? {
@@ -61,10 +68,10 @@ impl PgAttendanceStore {
                 lock_months(tx,caller.org_id,[date]).await?;
                 overtime::kind(tx,caller.org_id,&p,&OvertimeDecisionInput{work_date:date,from_minutes:start,to_minutes:end,action:OvertimeAction::PostApproved,reason:reason.clone(),non_work:None,cancels_id:None}).await?;
             }
-            let hours=command.overtime_minutes.map(|m|format!("{:.2}",f64::from(m)/60.0));
-            let inserted=sqlx::query("INSERT INTO attendance_exception_resolutions (id,org_id,exception_id,action,reason,linked_work_ref,ot_hours,actor_user_id)
-                VALUES ($1,$2,$3,$4,$5,$6,$7::numeric,$8) ON CONFLICT (org_id,exception_id) DO NOTHING").bind(Uuid::new_v4()).bind(caller.org_id).bind(command.exception_id)
-                .bind(command.action.as_db()).bind(&reason).bind(&command.linked_work_ref).bind(hours).bind(caller.user_id).execute(tx.as_mut()).await?;
+            // Exact minutes; ot_hours stays the previous release's rounded copy, divided as numeric.
+            let inserted=sqlx::query("INSERT INTO attendance_exception_resolutions (id,org_id,exception_id,action,reason,linked_work_ref,ot_minutes,ot_hours,actor_user_id)
+                VALUES ($1,$2,$3,$4,$5,$6,$7,round($7::numeric/60,2),$8) ON CONFLICT (org_id,exception_id) DO NOTHING").bind(Uuid::new_v4()).bind(caller.org_id).bind(command.exception_id)
+                .bind(command.action.as_db()).bind(&reason).bind(&command.linked_work_ref).bind(command.overtime_minutes).bind(caller.user_id).execute(tx.as_mut()).await?;
             if inserted.rows_affected()!=1{return Err(Error::Conflict);}
             sqlx::query("UPDATE attendance_exceptions SET status='RESOLVED' WHERE org_id=$1 AND id=$2 AND status='OPEN'").bind(caller.org_id).bind(command.exception_id).execute(tx.as_mut()).await?;
             let view=exception_by_id(tx,command.exception_id).await?;

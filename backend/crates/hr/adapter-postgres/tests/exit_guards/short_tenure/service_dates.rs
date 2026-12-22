@@ -120,7 +120,8 @@ async fn continuous_service_qualifies_after_a_recent_severance_reset(pool: PgPoo
     assert!(p["statutory_basis"]["severance_eligibility"].is_null());
     assert_eq!(p["service_days"], 13);
     // Eligibility retains continuous service; the amount excludes the settled period.
-    assert_eq!(p["severance_pay_won"], 122_697);
+    // The exact amount is rounded up once to the won.
+    assert_eq!(p["severance_pay_won"], 122_698);
     let mut tx = pool.begin().await.unwrap();
     let mut context = console_hr_adapter_postgres::exits::store::load_exit_case_context(
         &mut tx,

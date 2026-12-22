@@ -69,7 +69,7 @@ async function mockViewer(page: Page, options: { actions?: boolean; route?: bool
       route: current.route.map(step => ({ ...step, state: "done", meta: "결재 완료" })), my_actions: { kind: "none" } };
     const decision = (body as { decision: keyof typeof receipts }).decision;
     return route.fulfill({ status: 200, json: decision === "APPROVE" ? { decision: "APPROVED", status: "APPROVED" }
-      : decision === "REJECT" ? { decision: "REJECTED", status: "REJECTED" } : { decision: "RETURNED", status: "DRAFT" } });
+      : decision === "REJECT" ? { decision: "REJECTED", status: "REJECTED" } : { decision: "RETURNED", status: "RETURNED" } });
   });
   return { decisions, reads: () => reads, resumeRead };
 }

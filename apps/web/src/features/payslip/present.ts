@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { t, type MessageId } from "@console/i18n";
-import { fmtNumber } from "@console/i18n/format";
+import { fmtMinutes, fmtNumber } from "@console/i18n/format";
 import {
   buildEarningLines,
   buildWorkSummary,
@@ -16,6 +16,7 @@ const DEDUCTION_KEY_MAP: Record<KnownDeductionCode, MessageId> = {
   EMPLOYMENT_INSURANCE: "payslip.deduction.EMPLOYMENT_INSURANCE",
   INCOME_TAX: "payslip.deduction.INCOME_TAX",
   LOCAL_INCOME_TAX: "payslip.deduction.LOCAL_INCOME_TAX",
+  PROVISIONAL_SETTLEMENT: "payslip.deduction.PROVISIONAL_SETTLEMENT",
 };
 
 type PresentedLedgerRow = {
@@ -47,10 +48,29 @@ export function presentEarningRows(payload: PayslipPayload): PresentedLedgerRow[
       return {
         key: "overtime",
         label: t("payslip.item.overtimePay"),
+        // Minutes as stated; a payslip issued before they were carried keeps its hours.
         detail:
-          line.overtimeHours != null && line.overtimeHours > 0
-            ? t("payslip.item.overtimeHours", { hours: fmtNumber(line.overtimeHours) })
-            : undefined,
+          line.overtimeMinutes != null && line.overtimeMinutes > 0
+            ? t("payslip.item.overtimeTime", { time: fmtMinutes(line.overtimeMinutes) })
+            : line.overtimeHours != null && line.overtimeHours > 0
+              ? t("payslip.item.overtimeHours", { hours: fmtNumber(line.overtimeHours) })
+              : undefined,
+        amount: fmtNumber(line.amountWon),
+        numericValue: line.amountWon,
+      };
+    }
+    if (line.kind === "retro") {
+      return {
+        key: "retro",
+        label: t("payslip.item.retroAdjustment"),
+        amount: fmtNumber(line.amountWon),
+        numericValue: line.amountWon,
+      };
+    }
+    if (line.kind === "other") {
+      return {
+        key: "other",
+        label: t("payslip.item.otherAllowance"),
         amount: fmtNumber(line.amountWon),
         numericValue: line.amountWon,
       };
@@ -79,7 +99,7 @@ export function presentDeductionRows(payload: PayslipPayload): PresentedLedgerRo
     label: isKnownDeductionCode(item.code)
       ? t(DEDUCTION_KEY_MAP[item.code])
       : item.labelKo ?? item.code,
-    detail: item.provisional ? t("payslip.item.provisional") : undefined,
+    detail: item.provisional ? t("payslip.item.provisional") : item.amountWon < 0 ? t("payslip.item.refund") : undefined,
     amount: fmtNumber(item.amountWon),
     numericValue: item.amountWon,
   }));

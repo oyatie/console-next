@@ -27,6 +27,8 @@
 .row[data-active-row] .td :is(a, :global(.t-medium)) { font-weight: var(--fw-semibold); }
 .row[data-focus-visible], .th[data-focus-visible] { outline: 2px solid var(--primary); outline-offset: -2px; }
 .td { display: flex; align-items: center; height: 100%; padding: 0 var(--space-3); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; box-sizing: border-box; outline: none; }
+/* A flex cell clips its text item at the edge: the item itself shrinks and ends in an ellipsis (its title holds the whole text). */
+.td > bdi { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .rowMeasure { position: absolute; width: 0; visibility: hidden; pointer-events: none; }
 .rowMeasure, .table[data-layout="rows"] .td { height: var(--row-h); }
 [data-density="compact"] .rowMeasure, [data-density="compact"] .table[data-layout="rows"] .td { height: var(--row-h-compact); }
@@ -44,6 +46,8 @@
 .box { flex: none; display: inline-grid; place-items: center; width: var(--space-4); height: var(--space-4); border: 1px solid var(--control-border); border-radius: var(--radius-sm); background: var(--surface); color: var(--on-primary); }
 .check[data-selected] .box, .check[data-indeterminate] .box { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 .check[data-focus-visible] .box { outline: 2px solid var(--primary); outline-offset: 2px; }
+.check[data-disabled] { cursor: not-allowed; }
+.check[data-disabled] .box { border-color: var(--border); background: var(--muted); }
 .empty { padding: var(--space-5); color: var(--steel); }
 /* The next page's note floats over the last loaded row from a slot of no height (LAYOUT's loaderHeight): it shows once
    the end of what is loaded is in view, and no row moves as it appears or as the page lands. */

@@ -199,6 +199,58 @@ test("narrowed to a phone, the bar still drawn until the phone bar replaces it r
   }
 });
 
+/** Each part of the bar by its look, with where it sits: a part drawn earlier keeps its look and its place. */
+const parts = (page: MountedGallery["page"]) => page.locator('header[data-surface="chrome"]').evaluate(bar => Object.fromEntries([...bar.children]
+  .map(el => [el.className || el.tagName, el.getBoundingClientRect()] as const).filter(([, r]) => r.width > 0)
+  .map(([key, r]) => [key, `${Math.round(r.x)},${Math.round(r.y)}`])));
+const kept = (before: Record<string, string>, after: Record<string, string>) => Object.fromEntries(Object.keys(before).map(key => [key, after[key] ?? "gone"]));
+
+test("with the scope switcher released, its place keeps one box while the reader's read and the switcher's code are out", async () => {
+  const { page } = late;
+  let release = () => {};
+  let held = Promise.resolve();
+  await page.route("**/api/v1/release-toggles", route => route.fulfill({ json: { enabled: ["entity-scope-switcher"] } }));
+  await page.route(/\/console-scope-switcher\.tsx/, async route => { await held; await route.continue(); });
+  try {
+    for (const width of [1440, 1100]) {
+      held = new Promise<void>(done => { release = done; });
+      await page.setViewportSize({ width, height: 800 });
+      await page.reload();
+      await page.waitForFunction(() => "setBar" in window);
+      await page.evaluate(() => (window as unknown as { setBar: (p: unknown) => void }).setBar({ navigationState: "ready", menu: true }));
+      await page.evaluate(() => document.fonts.ready);
+      const before = await parts(page);
+      // The reader's own read lands while the switcher's code is still out, then the code lands.
+      await page.evaluate(() => (window as unknown as { setBar: (p: unknown) => void }).setBar({ profilePending: false }));
+      await element(page.getByRole("button", { name: t("shell.jumpLabel") })).toBeVisible();
+      expect(kept(before, await parts(page)), `${width}: code out`).toEqual(before);
+      release();
+      await element(page.locator("#console-scope-switcher")).toBeAttached();
+      expect(kept(before, await parts(page)), `${width}: drawn`).toEqual(before);
+    }
+  } finally {
+    release();
+    await page.unroute(/\/console-scope-switcher\.tsx/);
+    await page.unroute("**/api/v1/release-toggles");
+    await page.setViewportSize({ width: 1280, height: 800 });
+  }
+});
+
+test("with the scope switcher released, a grant narrower than the tenant still names its places, not every legal entity", async () => {
+  const { page } = late;
+  await page.route("**/api/v1/release-toggles", route => route.fulfill({ json: { enabled: ["entity-scope-switcher"] } }));
+  try {
+    await page.reload();
+    await page.waitForFunction(() => "setBar" in window);
+    await page.evaluate(() => (window as unknown as { setBar: (p: unknown) => void }).setBar({ profilePending: false, navigationState: "ready", menu: true, scopeLabel: "Example Works" }));
+    const bar = page.locator('header[data-surface="chrome"]');
+    await element(bar.getByText("Example Works", { exact: true })).toBeVisible();
+    await element(bar.getByText(t("shell.scope.allEntities"), { exact: true })).toHaveCount(0);
+  } finally {
+    await page.unroute("**/api/v1/release-toggles");
+  }
+});
+
 test("the brand is an 18px mark drawn on the bar itself, its strokes in the bar's ink and its square in amber", async () => {
   const { page } = mounted;
   await page.evaluate(() => { document.documentElement.dataset.theme = "light"; });

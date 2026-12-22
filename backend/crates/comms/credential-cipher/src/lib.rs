@@ -302,6 +302,16 @@ impl EnvelopeCredentialCipher {
 }
 
 fn envelope_context(aad: Aad<'_>) -> EnvelopeContext<'_> {
+    // A salary account number is bound to its employee: a sealed number moved to another row does not open.
+    if aad.field == "bank_account_number" {
+        return EnvelopeContext {
+            tenant_id: aad.org_id,
+            table: "employee_bank_accounts",
+            record: aad.account_id,
+            field: "bank_account_number",
+            purpose: "bank_account_vault",
+        };
+    }
     if aad.account_id == "employee_rrn" && aad.field == "rrn" {
         EnvelopeContext {
             tenant_id: aad.org_id,

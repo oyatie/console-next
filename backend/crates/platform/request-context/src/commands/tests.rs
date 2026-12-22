@@ -17,6 +17,27 @@ fn fingerprint_ignores_proof_but_binds_actual_inputs() {
     );
 }
 
+/// A stored fingerprint is an unkeyed digest that outlives the request: an account number in
+/// it could be recovered by trying the few digits the clear last four leave unknown. Only those
+/// last four are bound, and a passkey proof is ignored wherever the body nests it.
+#[test]
+fn fingerprint_binds_an_account_number_by_its_last_four_only() {
+    let fp = |body: serde_json::Value| super::fingerprint(body.to_string().as_bytes());
+    let entry = |number: &str, proof: &str| json!({"bank_account": {"bank_code": "088", "account_number": number, "step_up": {"ceremony_id": proof}}});
+    let bound = fp(entry("110-123-456789", "first"));
+    assert!(!String::from_utf8_lossy(&bound).contains("123456"));
+    assert_eq!(bound, fp(entry("110123456789", "second")));
+    assert_eq!(
+        fp(json!({"account_number": "110-999-456789"})),
+        fp(json!({"account_number": "4567 89"}))
+    );
+    assert_ne!(bound, fp(entry("110-123-456788", "first")));
+    // A number sent as a JSON number is bound the same way, never whole.
+    let numeric = fp(json!({"account_number": 110_123_456_789_u64}));
+    assert!(!String::from_utf8_lossy(&numeric).contains("123456"));
+    assert_eq!(numeric, fp(json!({"account_number": "6789"})));
+}
+
 #[test]
 fn a_body_larger_than_an_ordinary_command_is_bound_by_its_wire_bytes() {
     let json = |len: usize| {

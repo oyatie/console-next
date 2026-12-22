@@ -20,6 +20,15 @@ properties:
     type: array
     items:
       $ref: '#/components/schemas/PayrollPayslipDeliveryItem'
+  unlinked_employees:
+    type: array
+    items:
+      $ref: '#/components/schemas/PayrollUnlinkedPayslipRecipient'
+  unpaid_held:
+    type: array
+    description: Lines with approved net pay that the bank transfer file submitted to the bank left out. Their payslips are held and not issued.
+    items:
+      $ref: '#/components/schemas/PayrollUnlinkedPayslipRecipient'
   total:
     type: integer
     format: int64

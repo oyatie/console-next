@@ -81,6 +81,7 @@ export const koEntityCreate: Record<keyof typeof enEntityCreate, string> = {
   "entityCreate.cert.change": "변경",
   "entityCreate.cert.changeKind": "사업자 구분 변경",
   "entityCreate.problem.brnLength": "사업자등록번호는 10자리입니다 · 등록증의 등록번호를 다시 보십시오",
+  "entityCreate.problem.district": "행정구역을 선택하십시오",
   "entityCreate.problem.brnTaken": "이 번호는 이미 {where} 등록증에 있습니다. 같은 등록증을 두 번 넣을 수 없습니다.",
   "entityCreate.problem.brnChecksum": "검증 숫자가 맞지 않습니다. 오타가 많은 자리입니다. 등록증과 한 자리씩 대조하고, 등록증에 그대로 적혀 있다면 아래에서 확인해 주십시오.",
   "entityCreate.problem.crnLength": "법인등록번호는 13자리입니다",

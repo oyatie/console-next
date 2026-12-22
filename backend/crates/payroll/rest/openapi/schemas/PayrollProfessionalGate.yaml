@@ -18,6 +18,7 @@ properties:
         rate_table_version: {type: string}
         professionally_validated: {type: boolean}
         pay_date: {type: string, format: date}
+        assessment_date: {type: [string, "null"], format: date, description: "The month end whose premiums the case rates, as the run's period end. Without it the case is rated on the pay date and must give the same total on the run's period end."}
         monthly_gross_pay_won: {type: integer}
         pension_standard_monthly_income_won: {type: [integer, "null"]}
         expected_total_employee_deductions_won: {type: integer}

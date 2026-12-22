@@ -66,7 +66,9 @@ for (const screen of payrollScreens) for (const state of Object.keys(screen.stat
         } else {
           await expect(main.getByText(rate.value, { exact: true })).toBeVisible();
           await expect(main.getByRole("link", { name: `${rate.instrument_ko} · ${rate.article_ko} · ${rate.promulgation_ko}`, exact: true })).toHaveCount(0);
-          await expect(main.getByText(`${rate.instrument_ko} · ${rate.article_ko} · ${rate.promulgation_ko} · ${new URL(rate.source_url).href}`, { exact: true })).toBeVisible();
+          // The list names the statute; the address is not shown.
+          await expect(main.getByText(rate.instrument_ko, { exact: true })).toBeVisible();
+          await expect(main.getByText(new URL(rate.source_url).href)).toHaveCount(0);
           await expect(main.getByText(rate.provenance_ko, { exact: false })).toHaveCount(0);
         }
       } else if (state === "empty") {

@@ -3,7 +3,7 @@
 //! At one level the latest start wins; a bounded layer stops at its end.
 
 use serde::{Deserialize, Serialize};
-use time::Date;
+use time::{Date, Duration};
 use uuid::Uuid;
 
 use super::pattern::{DaySpec, HolidayRule, PatternSpec, Shift};
@@ -142,6 +142,23 @@ impl DayPlan {
             holiday_work: false,
         }
     }
+}
+
+/// The first day of the week `date` falls in, as the deciding layer's pattern counts its
+/// weeks: a rotation from its start, a weekly pattern (Monday first) and an unscheduled day
+/// from Monday.
+// shortcut: a pattern keeps no week start of its own; add one when a tenant's rules of
+// employment set another first day.
+#[must_use]
+pub fn week_start(deciding: Option<(&LayerRef, &PatternSpec)>, date: Date) -> Date {
+    let back = match deciding {
+        Some((layer, PatternSpec::Rotation { .. })) => {
+            let start = layer.rotation_start.unwrap_or(layer.effective_from);
+            (date - start).whole_days().rem_euclid(7)
+        }
+        _ => i64::from(date.weekday().number_days_from_monday()),
+    };
+    date - Duration::days(back)
 }
 
 /// The day `layer`'s pattern gives on `date`, with the holiday applied.

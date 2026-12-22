@@ -27,6 +27,25 @@ pub trait PayGroupFactLoader {
 }
 
 impl DecisionFacts {
+    /// The permitted workplaces for a query that checks both historical ownership
+    /// and the current placement. Decide each known workplace once per action.
+    ///
+    /// # Errors
+    /// A Cedar failure rejects the whole projection.
+    pub fn permitted_workplaces(&self, action: &str) -> Result<Vec<Uuid>, AccessEngineError> {
+        let mut ids = Vec::new();
+        for &node in self
+            .paths
+            .keys()
+            .filter(|node| node.kind == NodeKind::Workplace)
+        {
+            if self.authorize(action, node)? {
+                ids.push(node.id);
+            }
+        }
+        Ok(ids)
+    }
+
     /// Creation evaluates the explicitly supplied sensitivity before anything is persisted.
     ///
     /// # Errors

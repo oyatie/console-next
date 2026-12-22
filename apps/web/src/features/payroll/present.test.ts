@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { beforeAll, expect, test } from "vitest";
-import { loadCatalog, t } from "@console/i18n";
 import { ApiError } from "@console/api";
+import { isMessageId, loadCatalog, t, type MessageId } from "@console/i18n";
+import { fmtDate } from "@console/i18n/format";
 import { failureText } from "../../lib/refusal";
-import { payDateRule, payrollLifecycleError, periodRule, rateValue, referenceStatus, standardHoursText } from "./present";
+import { payrollErrorMessageKey } from "./domain/run-lifecycle";
+import { payDateRule, payrollLifecycleError, periodRule, preflightNote, rateValue, referenceStatus, standardHoursText, uncoveredSpan } from "./present";
 import { rate } from "../../../../../e2e/mock/payroll";
 beforeAll(() => loadCatalog("ko"));
 test("typed pay rules render every explicit choice without inferred dates", () => {
@@ -19,6 +21,15 @@ test("unsafe source URLs hide the figure", () => {
   expect(rateValue({ ...rate, source_url: "javascript:alert(1)" })).toBe("근거 확인 필요");
 });
 test("cited rates show their supplied value", () => { expect(rateValue(rate)).toBe(rate.value); });
+test("a contribution rate reads as a percent at its legal precision, never rounded", () => {
+  const ratio = (num: number, den: number) => rateValue({ ...rate, value: `${num}/${den}`, rate_num: num, rate_den: den });
+  expect(ratio(719, 10000)).toBe("7.19%");
+  expect(ratio(9, 1000)).toBe("0.9%");
+  expect(ratio(1314, 10000)).toBe("13.14%");
+  expect(ratio(475, 10000)).toBe("4.75%");
+  // A ratio with no finite decimal stays exact rather than rounded.
+  expect(ratio(1, 3)).toBe("1/3");
+});
 test("no adopted pack never falls back to Korean rates", () => {
   expect(referenceStatus({ adopted: false, country_code: "US", items: [rate] })).toBe("기준표 없음");
 });
@@ -27,6 +38,18 @@ test("held rates hide the figure even with a complete citation", () => {
 });
 test("unknown quantities remain held even with a complete active citation", () => {
   expect(rateValue({ ...rate, value: null })).toBe("근거 확인 필요");
+});
+test.each(["ko", "en"] as const)("every payroll lifecycle refusal and the provisional-rate refusal read from the %s catalog", async (locale) => {
+  await loadCatalog(locale);
+  for (const code of ["no_deliverable_payslips", "stale_version", "approval_head_unresolved", "approval_delegation_sod_violation"]) {
+    const key = payrollErrorMessageKey(code);
+    expect(key, code).not.toBeNull();
+    expect(isMessageId(key!), code).toBe(true);
+    expect(payrollLifecycleError(code), code).toBe(t(key as MessageId));
+  }
+  const filing = new ApiError(409, "provisional_rates_unconfirmed", "rates for 2027 are not yet promulgated");
+  expect(isMessageId("common.failed.code.provisional_rates_unconfirmed")).toBe(true);
+  expect(failureText(filing)).toBe(t("common.failed.code.provisional_rates_unconfirmed" as MessageId));
 });
 test("a year-split refusal is worded from its code, not the server's English", () => {
   const refusal = new ApiError(422, "assessment_year_split", "ASSESSMENT_YEAR_SPLIT: the base period ends 2026-12-31 but the attribution month is 2027-01.");
@@ -48,10 +71,31 @@ test("the minimum-wage hours name their source, and say so when the contract wag
     hours: t("payroll.employee.standardHours.workingDay", { hours: 174 }),
     differ: t("payroll.employee.standardHours.differ", { stored: 209, hours: 174 }),
   });
+  // The figure and its source, with no aside on how it is rounded.
+  expect(standardHoursText(check(174, "CONTRACT_WORKING_DAY"), 209)?.hours).not.toMatch(/[()]/);
   // Within an hour is the rounding of the same week, not a disagreement.
   expect(standardHoursText(check(209, "CONTRACT_WORKING_DAY"), 208)?.differ).toBeNull();
   expect(standardHoursText(check(209, "CONTRACT_WAGE"), 209)).toEqual({ hours: t("payroll.employee.standardHours.contractWage", { hours: 209 }), differ: null });
   // An older server names no source: it always used the contract wage.
   expect(standardHoursText(check(209), 209)?.hours).toBe(t("payroll.employee.standardHours.contractWage", { hours: 209 }));
   expect(standardHoursText(check(null), 209)).toBeNull();
+});
+test("close check notes read in words, and a note with no code stays unshown", () => {
+  expect(preflightNote("snapshot_pending:2026-05,2026-06")).toBe(t("payrollRun.preflight.snapshotPending", { months: "2026-05, 2026-06" }));
+  expect(preflightNote("pay_group_lock_at_close")).toBe(t("payrollRun.preflight.payGroupLock"));
+  expect(preflightNote("unclosed_workplaces:2:2026-06")).toBe(t("payrollRun.preflight.unclosedWorkplaces", { count: 2, months: "2026-06" }));
+  expect(preflightNote(null)).toBeUndefined();
+  expect(preflightNote("legacy free text")).toBeUndefined();
+});
+// A lock inside the attendance period leaves more than one run of days unlocked: each is named, and the one-press
+// lock takes the first, whose lock the check then reads.
+test("a close check names every run of unlocked days and offers the first to lock", () => {
+  const range = (from: string, to: string) => t("payrollRun.preflight.periodRange", { from: fmtDate(from), to: fmtDate(to) });
+  const one = "period_uncovered:2026-05-16:2026-05-31";
+  const two = "period_uncovered:2026-05-16:2026-05-19:2026-05-26:2026-05-31";
+  expect(preflightNote(one)).toBe(t("payrollRun.preflight.periodUncovered", { ranges: range("2026-05-16", "2026-05-31") }));
+  expect(preflightNote(two)).toBe(
+    t("payrollRun.preflight.periodUncovered", { ranges: `${range("2026-05-16", "2026-05-19")}, ${range("2026-05-26", "2026-05-31")}` }),
+  );
+  expect(uncoveredSpan(two)).toEqual({ start: "2026-05-16", end: "2026-05-19" });
 });

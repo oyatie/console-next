@@ -177,6 +177,9 @@ pub struct WorkplaceView {
     /// First date both the workplace and its employer exist, shared with placement admission.
     #[serde(with = "crate::iso_date::option")]
     pub placement_opens_on: Option<time::Date>,
+    /// What the opening date rests on: `ENTERED`, or `EARLIEST_PLACEMENT` or `NOT_ENTERED` while
+    /// nobody has entered one (before and after go-live).
+    pub opened_on_basis: String,
     #[serde(flatten)]
     pub read: crate::ReadStamp,
     pub id: Uuid,

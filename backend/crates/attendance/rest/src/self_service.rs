@@ -113,6 +113,8 @@ pub(super) struct OwnExceptionPageDto {
 #[derive(Serialize)]
 struct OwnWeek52Dto {
     week_start: String,
+    current_minutes: i64,
+    projected_minutes: i64,
     current_hours: f64,
     projected_hours: f64,
     tone: String,
@@ -154,8 +156,10 @@ impl From<OwnWeek52Read> for OwnWeek52Dto {
     fn from(value: OwnWeek52Read) -> Self {
         Self {
             week_start: value.week_start.to_string(),
-            current_hours: value.current_hours,
-            projected_hours: value.projected_hours,
+            current_minutes: value.current_minutes,
+            projected_minutes: value.projected_minutes,
+            current_hours: super::read_dto::legacy_hours(value.current_minutes),
+            projected_hours: super::read_dto::legacy_hours(value.projected_minutes),
             tone: match value.tone {
                 Week52Tone::Ok => "OK",
                 Week52Tone::Warn => "WARN",
@@ -318,8 +322,8 @@ mod tests {
         let week = serde_json::to_value(OwnWeek52Dto::from(OwnWeek52Read {
             employee_id: uuid::Uuid::nil(),
             week_start: at.date(),
-            current_hours: 40.0,
-            projected_hours: 40.0,
+            current_minutes: 2400,
+            projected_minutes: 2400,
             tone: Week52Tone::Ok,
             acknowledged_at: Some(at),
         }))
@@ -339,8 +343,8 @@ mod tests {
         let projection = OwnWeek52Read {
             employee_id: uuid::Uuid::nil(),
             week_start: Date::from_calendar_date(2026, Month::July, 20).unwrap(),
-            current_hours: 24.0,
-            projected_hours: 32.0,
+            current_minutes: 1460,
+            projected_minutes: 1920,
             tone: Week52Tone::Warn,
             acknowledged_at: None,
         };
@@ -350,7 +354,9 @@ mod tests {
                 "status": "available",
                 "projection": {
                     "week_start": "2026-07-20",
-                    "current_hours": 24.0,
+                    "current_minutes": 1460,
+                    "projected_minutes": 1920,
+                    "current_hours": 1460.0 / 60.0,
                     "projected_hours": 32.0,
                     "tone": "WARN"
                 }

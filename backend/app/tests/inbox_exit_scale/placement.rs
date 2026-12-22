@@ -13,12 +13,13 @@ mod incomplete;
 async fn scoped_directory_home_and_exit_actions_share_the_current_node(pool: PgPool) {
     let runtime = runtime_role_pool(&pool).await;
     for (kind, choice, unit, assignment, allowed) in [
-        (NodeKind::Workplace, 0, Some(1), Some((0, Some(0))), false),
-        (NodeKind::Department, 0, Some(0), Some((1, Some(1))), true),
+        (NodeKind::Workplace, 0, Some(1), Some((0, Some(0))), true),
+        (NodeKind::Department, 0, Some(0), Some((0, Some(0))), true),
+        (NodeKind::Department, 0, Some(0), Some((1, Some(1))), false),
         (NodeKind::Department, 1, Some(0), Some((1, Some(1))), false),
-        (NodeKind::Workplace, 1, Some(1), Some((0, Some(0))), true),
-        (NodeKind::LegalEntity, 0, Some(1), Some((0, Some(0))), false),
-        (NodeKind::LegalEntity, 1, Some(1), Some((0, Some(0))), true),
+        (NodeKind::Workplace, 1, Some(1), Some((0, Some(0))), false),
+        (NodeKind::LegalEntity, 0, Some(1), Some((0, Some(0))), true),
+        (NodeKind::LegalEntity, 1, Some(1), Some((0, Some(0))), false),
         (NodeKind::Department, 0, None, Some((0, Some(0))), false),
         (NodeKind::Workplace, 0, None, Some((0, Some(0))), true),
         (NodeKind::Workplace, 1, None, Some((0, Some(0))), false),

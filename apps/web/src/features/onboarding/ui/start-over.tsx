@@ -56,7 +56,8 @@ export function StartOverStanding({ id }: { id: string }) {
 export function StartOverDialog({ onClose, onStarted }: { onClose: () => void; onStarted: (id: string) => void }) {
   const read = useQuery({ ...startOverQuery, refetchOnMount: "always" });
   // Every read changes, and this tab's own write hides the job's tenant-wide change hint from it: it re-reads them all.
-  const run = useCommand({ run: () => startOver(), invalidates: ["/api/v1"], onSuccess: (job) => onStarted(job.id) });
+  // The request carries the counts shown; counts that changed meanwhile are refused (409), which re-reads them here.
+  const run = useCommand({ run: (shown: StartOverCounts) => startOver(shown), invalidates: ["/api/v1"], onSuccess: (job) => onStarted(job.id) });
   return (
     <Dialog open read title={t("setupStartOver.title")} onClose={onClose}>
       <QueryState q={read} own={onboardingError}>
@@ -69,7 +70,7 @@ export function StartOverDialog({ onClose, onStarted }: { onClose: () => void; o
       <CommandError error={run.error} own={onboardingError} />
       <div className="form__actions">
         <Button onClick={onClose}>{t("common.back")}</Button>
-        <Button variant="danger" disabled={run.isPending || !read.data} onClick={() => run.mutate(undefined)}>{t("setupStartOver.confirm")}</Button>
+        <Button variant="danger" disabled={run.isPending || !read.data || read.isFetching} onClick={() => read.data && run.mutate(read.data.counts)}>{t("setupStartOver.confirm")}</Button>
       </div>
     </Dialog>
   );

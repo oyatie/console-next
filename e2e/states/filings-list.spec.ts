@@ -110,12 +110,11 @@ for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
       }
       await expect(facts.getByRole("link", { name: t("lifecycle.trail.openCase"), exact: true })).toHaveAttribute("href", /case%3A/);
       const basis = facts.getByText(t("statutory.basis"), { exact: true });
-      await expect(facts.getByText(t("statutory.hold"), { exact: true })).not.toBeVisible();
+      const source = facts.getByText(new RegExp(new URL(filingTask.basis!.citation.source_url).pathname));
+      await expect(source).not.toBeVisible();
       await basis.click();
-      await expect(facts.getByText(t("statutory.hold"), { exact: true })).toHaveCount(1);
-      await expect(facts.getByText(t("statutory.hold"), { exact: true })).toBeVisible();
       await expect(facts.getByRole("link", { name: /국민연금법/ })).toHaveCount(0);
-      await expect(facts.getByText(new RegExp(new URL(filingTask.basis!.citation.source_url).pathname))).toBeVisible();
+      await expect(source).toBeVisible();
       expect(await facts.evaluate(element => {
         const bounds = element.getBoundingClientRect();
         return [...element.querySelectorAll("*")].filter(child => {
@@ -273,14 +272,15 @@ for (const theme of ["light", "dark"]) test(`filing basis opens in the record pa
       return { display: style.display, type: style.listStyleType };
     });
     expect(await marker()).toEqual({ display: "list-item", type: "disclosure-closed" });
+    const source = pane.getByText(new RegExp(new URL(filingTask.basis!.citation.source_url).pathname));
     await basis.click();
-    await expect(pane.getByText(t("statutory.hold"), { exact: true })).toBeVisible();
+    await expect(source).toBeVisible();
     expect(await marker()).toEqual({ display: "list-item", type: "disclosure-open" });
     expect(await top()).toBeCloseTo(before, 0);
     await fits(page, `filing basis pane ${theme}`);
     await expectAxe(page, `filing basis pane ${theme}`);
     await basis.click();
-    await expect(pane.getByText(t("statutory.hold"), { exact: true })).not.toBeVisible();
+    await expect(source).not.toBeVisible();
     expect(await top()).toBeCloseTo(before, 0);
     expect(fixture.unexpected).toEqual([]);
   } finally { await page.close(); fixture.release(); }

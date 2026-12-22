@@ -2,7 +2,7 @@
 import { entityBody, entityGaps } from "./create";
 import type { BizKind, EntitySetupOp, KrAddress, LegalEntity, RepresentationMode } from "@console/api/pending";
 import { emptyDraft, type Draft } from "./draft";
-import { krAddress } from "./plan";
+import { krAddress, lacksDistrict } from "../../../reference/entity/domain/address";
 import { entityInput, workplaceInput } from "./view";
 
 export const BULK_FIELDS = [
@@ -177,7 +177,8 @@ export function bulkGaps(row: EntityRow, records?: readonly LegalEntity[]): stri
     return gaps;
   }
   const gaps: string[] = entityGaps(row.draft);
-  if (row.draft.bizKind === "CORPORATION" && !row.draft.headOfficeAddress?.road.trim() && !gaps.includes("headOffice")) gaps.push("headOffice");
+  // A typed head office that names no district is refused by the server: it stays open here until one is picked.
+  if (row.draft.bizKind === "CORPORATION" && (!row.draft.headOfficeAddress?.road.trim() || lacksDistrict(row.draft.headOfficeAddress)) && !gaps.includes("headOffice")) gaps.push("headOffice");
   const count = row.draft.representatives.filter((n) => n.trim()).length;
   const mode = row.draft.representationMode;
   if (!gaps.includes("representationMode") && ((row.modeUnrecognized && !mode) ||
@@ -203,7 +204,7 @@ function rowAddress(row: EntityRow, before?: KrAddress | null) {
   if (!fields.includes("road") && !fields.includes("zip")) return before;
   const draft = row.draft.headOfficeAddress;
   const road = fields.includes("road") ? draft?.road ?? "" : before?.road_addr_part1 ?? "";
-  return road ? krAddress({ road, zip: fields.includes("zip") ? draft?.zip ?? "" : before?.zip_no ?? "", detail: before?.detail ?? "", verified: false }) : null;
+  return road ? krAddress({ road, zip: fields.includes("zip") ? draft?.zip ?? "" : before?.zip_no ?? "", detail: before?.detail ?? "", verified: false, district: fields.includes("road") ? draft?.district : null }) : null;
 }
 
 /** Merge only mapped columns over the record read for this preview, pinning that read's version. */

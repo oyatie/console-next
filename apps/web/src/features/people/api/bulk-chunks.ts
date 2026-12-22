@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 // Bulk commands of any size: each sends in requests of up to its server path's cap, one after another, through the
 // shared sequential-request helper, and a request with no answer is sent again exactly as it was, under its key.
-import { api, ApiError } from "@console/api";
-import { hrWaterfallApi } from "@console/api/hr-waterfall";
+import { ApiError } from "@console/api";
 import type { components, paths } from "@console/api/schema";
 import { sendInChunks, type Chunked } from "../../../lib/pure/send-in-chunks";
 import {
@@ -43,8 +42,11 @@ export async function rescindBatches(batchIds: readonly string[], body: { reason
 export const batchGone = (e: unknown) =>
   e instanceof ApiError && (e.code === "not_found" || (e.refusals.length > 0 && e.refusals.every((r) => r.code === "lifecycle_event_voided")));
 
-/** `MAX_CHANGE_SET_LINES`: the most lines one change set holds, so the most people one commit records. */
-const CHANGE_SET_MAX = 500;
+/**
+ * `MAX_CHANGE_SET_LINES`: the most lines one change set holds, so the most people one commit records. A third of the
+ * 30 s request deadline at the measured 16.65 ms a line (debug build), rounded down to 50: floor(10,000 / 16.65 / 50) * 50.
+ */
+export const CHANGE_SET_MAX = 600;
 /** Per exact chunk and signoffs: its key, and the set its commit went to while that commit has no answer. */
 export type CommitKeys = Map<string, { key: string; unanswered?: string }>;
 
@@ -75,9 +77,11 @@ export const commitInChunks = (lines: readonly LineDraft[], intent: Intent, sign
     }
   });
 
-
-/** `MAX_BULK_EMPLOYEES`: the most people one bulk lifecycle request, or its preview, names. */
-const LIFECYCLE_BULK_MAX = 500;
+/**
+ * `MAX_BULK_EMPLOYEES`: the most people one bulk lifecycle request, or its preview, names. A third of the 30 s request
+ * deadline at the measured 17.60 ms a person (debug build), rounded down to 50: floor(10,000 / 17.60 / 50) * 50.
+ */
+export const LIFECYCLE_BULK_MAX = 550;
 /** Each batch's people, in order, with the batch they belong to (a request holds one batch's act). */
 const lifecyclePeople = (batches: readonly BulkRequest[]) => batches.flatMap((b, batch) => (b.employee_ids ?? []).map((id) => ({ batch, id })));
 const lifecycleBody = (batches: readonly BulkRequest[], chunk: { batch: number; id: string }[]): BulkRequest => ({ ...batches[chunk[0]!.batch]!, employee_ids: chunk.map((p) => p.id) });
@@ -109,29 +113,3 @@ export const appointInChunks = (batches: readonly BulkRequest[], keys: Map<strin
     if (!keys.has(sig)) keys.set(sig, crypto.randomUUID());
     return bulkAppoint(body, keys.get(sig)!);
   }, (p) => p.batch);
-
-
-/** One outcome of a bulk exit report: the case, or the server's refusal code for that person. */
-export type BulkExitRow = { id: string; name: string; ok: boolean; code?: string };
-
-/** `MAX_BULK_EXIT_ITEMS`: the most people one bulk exit request takes. */
-const BULK_EXIT_LIMIT = 500;
-
-/**
- * Exit reported for several people with one date and note, in requests of up to the server's cap with a deterministic
- * idempotency key per request, so sending the same people again replays a request whose answer was lost. Returns each
- * person's outcome (refusals stop nobody else), the request that failed and who was not sent.
- */
-export async function reportExits(people: { id: string; name: string }[], date: string, note: string, keys: Map<string, string>) {
-  const names = new Map(people.map((p) => [p.id, p.name]));
-  const run = await sendInChunks(people, BULK_EXIT_LIMIT, (chunk) => {
-    const sig = JSON.stringify([date, note, chunk.map((p) => p.id)]);
-    const key = keys.get(sig) ?? crypto.randomUUID();
-    keys.set(sig, key);
-    return hrWaterfallApi(api).bulkReportExitCases({ effective_exit_date: date, site_manager_note: note, items: chunk.map((p) => ({ employee_id: p.id })) }, key);
-  });
-  const rows: BulkExitRow[] = run.answers.flatMap((res) =>
-    res.results.map((item) => ({ id: item.employee_id, name: names.get(item.employee_id) ?? "", ok: item.ok, code: item.ok ? undefined : (item.code || "failed") })),
-  );
-  return { rows, failed: run.failed, unsent: run.unsent };
-}

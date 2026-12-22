@@ -72,6 +72,8 @@ const RECORDS: &str = concat!(
          WHERE id IN (SELECT workplace_id FROM ins WHERE status = 'NOT_ESTABLISHED') AND id IN (SELECT workplace_id FROM live) \
        UNION ALL SELECT 'insurance_numbers_pending', 'workplace', id, label, legal_entity_id FROM wp \
          WHERE id IN (SELECT workplace_id FROM ins WHERE status = 'ESTABLISHED_NUMBER_PENDING') \
+       UNION ALL SELECT 'workplace_opening_not_entered', 'workplace', id, label, legal_entity_id FROM wp \
+         WHERE entity_workplace_entered_opening(id) IS NULL \
      ) x LEFT JOIN legal_entities e ON e.id = x.entity \
        LEFT JOIN workplaces w ON x.kind = 'workplace' AND w.id = x.id \
        LEFT JOIN business_registrations r ON x.kind = 'registration' AND r.id = x.id \

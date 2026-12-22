@@ -241,3 +241,64 @@ async fn after_go_live_a_confirmed_workplace_still_needs_its_address(owner: PgPo
         matches!(refused, PgEntityError::Refused(r) if r.fields.iter().any(|f| f.field == "address"))
     );
 }
+
+/// Go-live no longer waits for a drafted legal entity. It locks the identity of what is confirmed,
+/// so a draft still missing its kind is completed after go-live like any draft, by a complete
+/// revise, and a drafted workplace the same way.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn after_go_live_a_drafted_legal_entity_and_workplace_are_completed_like_any_draft(
+    owner: PgPool,
+) {
+    use super::go_live_from_import::revised;
+    use console_kernel_core::TraceContext;
+    use console_onboarding_adapter_postgres::{OnboardingActor, PgOnboardingStore};
+    sqlx::query("TRUNCATE terms_documents CASCADE")
+        .execute(&owner)
+        .await
+        .unwrap();
+    let (store, actor) = tenant(&owner, ORG_A, "A").await;
+    // rls-arming: ok test fixture makes the founder the tenant's sole ops holder.
+    sqlx::query("UPDATE users SET is_tenant_ops = true WHERE id = $1")
+        .bind(actor.user.as_uuid())
+        .execute(&owner)
+        .await
+        .unwrap();
+    let (entity, [_, plant]) = drafted(&owner, &actor).await[0];
+    let rt = console_platform_test_support::runtime_role_pool(&owner).await;
+    let onboarding = PgOnboardingStore::new(rt);
+    let founder = OnboardingActor {
+        org: actor.org,
+        user: actor.user,
+        roles: vec!["SUPER_ADMIN".into()],
+        trace: TraceContext::generate(),
+    };
+    let terms: String = sqlx::query_scalar(
+        "INSERT INTO terms_documents (version, body, published_at) \
+         VALUES ('draft-go-live', 'Test terms', now() - interval '1 day') RETURNING sha256",
+    )
+    .fetch_one(&owner)
+    .await
+    .unwrap();
+    onboarding
+        .accept_terms(&founder, "draft-go-live".into(), terms)
+        .await
+        .unwrap();
+    let preview = onboarding.preview(&founder).await.unwrap();
+    assert!(preview.blockers.is_empty(), "{:?}", preview.blockers);
+    onboarding
+        .go_live(&founder, preview.digest, true, true)
+        .await
+        .unwrap();
+    assert!(
+        pending(&owner, ENTITY, entity).await,
+        "the draft is left to complete"
+    );
+    let mut full = corporation("Synthetic 0 Co.", "000211-0006241");
+    full.representatives = vec!["Sample Person".into()];
+    revise_entity(&owner, &store, &actor, entity, full)
+        .await
+        .unwrap();
+    assert!(!pending(&owner, ENTITY, entity).await);
+    revised(&owner, &store, &actor, plant).await.unwrap();
+    assert!(!pending(&owner, WORKPLACE, plant).await);
+}

@@ -16,6 +16,8 @@ use crate::workplace_kind::usable_kind;
 use crate::workplace_revision::{insert_insurance, insert_revision};
 use crate::{Admitted, PgEntityError, RevisionMeta, Tx, audit, today_kst};
 
+#[path = "workplace_tx/opening.rs"]
+mod opening;
 #[path = "workplace_tx/registration_answer.rs"]
 mod registration;
 use registration::resolved_reason;
@@ -43,15 +45,36 @@ pub(crate) async fn create_workplace_in_tx(
         draft: false,
     };
     let reason = resolved_reason(&cmd.input, None, references)?;
-    let draft = validate_workplace_resolved(&cmd.input, ctx, today, reason.as_ref())?;
+    // During setup a blank opening date is recorded as not entered (go-live does not ask for it):
+    // the workplace is checked as if it had one, and its first record takes the draft shape.
+    let unentered =
+        admitted.phase == TenantPhase::Setup && opening::blank(cmd.input.opened_on.as_deref());
+    let checked = opening::checked(&cmd.input, unentered, today);
+    // During setup a workplace is created with what was answered: an address or social insurance
+    // answer not given yet is recorded as not entered, the workplace awaits confirmation and its
+    // first record takes the draft shape. A value given is checked as always, and after go-live
+    // every answer is required.
+    let (mut draft, complete) =
+        match validate_workplace_resolved(&checked, ctx, today, reason.as_ref()) {
+            Ok(draft) => (draft, true),
+            Err(_) if admitted.phase == TenantPhase::Setup => {
+                let ctx = WorkplaceContext { draft: true, ..ctx };
+                let draft = validate_workplace_resolved(&checked, ctx, today, reason.as_ref())?;
+                (draft, false)
+            }
+            Err(refusal) => return Err(refusal.into()),
+        };
+    if unentered {
+        draft.opened_on = None;
+    }
     let kind = usable_kind(tx, cmd.kind_code.as_deref(), None).await?;
     let branch =
         default_branch(tx, entity, &facts.name, &draft.name, cmd.default_branch_id).await?;
     let id: Uuid = sqlx::query_scalar(
         "INSERT INTO workplaces (org_id, legal_entity_id, registration_id, sub_serial, default_branch_id, \
            created_change_mode, created_by, kind_code, not_registered_reason_code, not_registered_reason_label, \
-           not_registered_reason_list_key, not_registered_reason_version, is_abstract) \
-         VALUES (NULLIF(current_setting('app.current_org', true), '')::uuid, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id",
+           not_registered_reason_list_key, not_registered_reason_version, is_abstract, needs_confirmation) \
+         VALUES (NULLIF(current_setting('app.current_org', true), '')::uuid, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id",
     )
     .bind(entity)
     .bind(draft.registration_id)
@@ -70,9 +93,10 @@ pub(crate) async fn create_workplace_in_tx(
     )
     .bind(draft.not_registered_reason.as_ref().map(|r| r.version.as_str()))
     .bind(draft.is_abstract)
+    .bind(!complete)
     .fetch_one(tx.as_mut())
     .await?;
-    // INTEG-3: the first record starts at the opening date (a full create always has one).
+    // INTEG-3: the first record starts at the opening date (today while none was entered).
     let meta = RevisionMeta {
         version: 1,
         effective_from: draft.opened_on.unwrap_or(today),
@@ -81,7 +105,13 @@ pub(crate) async fn create_workplace_in_tx(
         actor,
         payload: serde_json::to_value(&draft)?,
     };
-    insert_revision(tx, id, &draft, reg_address, &meta).await?;
+    let first = RevisionMeta {
+        admitted: admitted.drafted(complete && !unentered),
+        payload: meta.payload.clone(),
+        reason_code: console_entity_domain::SystemReason::Create.into(),
+        ..meta
+    };
+    insert_revision(tx, id, &draft, reg_address, &first).await?;
     for insurance in &draft.insurance {
         insert_insurance(tx, id, insurance, &meta).await?;
     }
@@ -158,18 +188,24 @@ pub(crate) async fn revise_workplace_in_tx(
     // A draft (setup, or a workplace awaiting confirmation) is revised one fact at a time: the
     // address and opening date may be left out and the record keeps the draft shape until both
     // are known. A complete record is never revised back into a draft.
-    let (pending, incomplete): (bool, bool) = sqlx::query_as(
-        "SELECT w.needs_confirmation, COALESCE((SELECT NOT ((r.is_abstract OR r.address_id IS NOT NULL) \
-           AND r.opened_on IS NOT NULL) FROM workplace_revisions r WHERE r.workplace_id = w.id \
-           ORDER BY r.version DESC LIMIT 1), true) FROM workplaces w WHERE w.id = $1",
+    let (pending, incomplete, opening_missing): (bool, bool, bool) = sqlx::query_as(
+        "SELECT w.needs_confirmation, COALESCE(l.incomplete, true), COALESCE(l.opening_missing, false) \
+         FROM workplaces w LEFT JOIN LATERAL (SELECT NOT ((r.is_abstract OR r.address_id IS NOT NULL) \
+           AND r.opened_on IS NOT NULL) AS incomplete, (r.is_abstract OR r.address_id IS NOT NULL) \
+           AND r.opened_on IS NULL AS opening_missing FROM workplace_revisions r WHERE r.workplace_id = w.id \
+           ORDER BY r.version DESC LIMIT 1) l ON true WHERE w.id = $1",
     )
     .bind(id)
     .fetch_one(tx.as_mut())
     .await?;
-    let drafting = incomplete && (admitted.phase == TenantPhase::Setup || pending);
-    let (draft, complete) =
-        match validate_workplace_resolved(&input, ctx, today, resolved_reason.as_ref()) {
-            Ok(draft) => (draft, true),
+    // A confirmed workplace whose opening date nobody entered is revised without one, in any phase,
+    // until a person enters it: it is checked as if it had one and keeps the draft shape.
+    let unentered = opening_missing && !pending && opening::blank(input.opened_on.as_deref());
+    let drafting = !unentered && incomplete && (admitted.phase == TenantPhase::Setup || pending);
+    let checked = opening::checked(&input, unentered, today);
+    let (mut draft, complete) =
+        match validate_workplace_resolved(&checked, ctx, today, resolved_reason.as_ref()) {
+            Ok(draft) => (draft, !unentered),
             Err(_) if drafting => {
                 let ctx = WorkplaceContext { draft: true, ..ctx };
                 let draft =
@@ -178,6 +214,9 @@ pub(crate) async fn revise_workplace_in_tx(
             }
             Err(refusal) => return Err(refusal.into()),
         };
+    if unentered {
+        draft.opened_on = None;
+    }
     // MR-18: the sub-workplace serial number moves with its registration link, as a dated change.
     let serial: Option<String> =
         sqlx::query_scalar("SELECT sub_serial FROM workplaces WHERE id = $1")
@@ -255,7 +294,7 @@ pub(crate) async fn revise_workplace_in_tx(
     )
     .bind(draft.is_abstract)
     .bind(branch)
-    .bind(!complete)
+    .bind(!complete && !unentered)
     .execute(tx.as_mut())
     .await?;
     let event = audit(

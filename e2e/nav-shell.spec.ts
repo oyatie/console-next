@@ -42,7 +42,9 @@ test("the rail grows from setup facts and keeps module navigation flat", async (
   const { admin, exec } = await tenantBeforeSetup(browser, "navshell", "메뉴검증회사", false, "none");
   await go(admin, "/");
   // Setup opens what its unblocked steps fix: the org, access, and the overtime rule's confirmation under settings.
-  await expectTopLinks(admin, [todo(), t("shell.link.org"), t("shell.link.access"), t("shell.link.settings")]);
+  // Attendance stands locked in its place, with why, until its module is ready.
+  await expectTopLinks(admin, [todo(), t("shell.link.org"), t("shell.link.attendance"), t("shell.link.access"), t("shell.link.settings")]);
+  await expect(rail(admin).getByRole("link", { name: t("shell.link.attendance"), exact: true })).toHaveAttribute("aria-disabled", "true");
   await go(exec, "/");
   await expectTopLinks(exec, [todo()]);
   await captureRail(admin, info, "setup");
@@ -51,21 +53,21 @@ test("the rail grows from setup facts and keeps module navigation flat", async (
   await admin.route("**/api/v1/onboarding/checklist", route => route.fulfill({ status: 403, json: { error: { code: "forbidden", message: "권한이 없습니다" } } }));
   await admin.reload();
   await routeReady(admin, "/");
-  await expectTopLinks(admin, [todo(), t("shell.link.org"), t("shell.link.access")]);
+  await expectTopLinks(admin, [todo(), t("shell.link.org"), t("shell.link.attendance"), t("shell.link.access")]);
   // If both reads fail, retain the last confirmed module readiness for this account.
   await admin.route("**/api/v1/onboarding/modules", route => route.fulfill({ status: 503, json: { error: { code: "unavailable" } } }));
   await admin.reload();
   await routeReady(admin, "/");
-  await expectTopLinks(admin, [todo(), t("shell.link.org"), t("shell.link.access")]);
+  await expectTopLinks(admin, [todo(), t("shell.link.org"), t("shell.link.attendance"), t("shell.link.access")]);
   await admin.unroute("**/api/v1/onboarding/checklist");
   await admin.unroute("**/api/v1/onboarding/modules");
   await admin.reload();
   await routeReady(admin, "/");
-  await expectTopLinks(admin, [todo(), t("shell.link.org"), t("shell.link.access"), t("shell.link.settings")]);
+  await expectTopLinks(admin, [todo(), t("shell.link.org"), t("shell.link.attendance"), t("shell.link.access"), t("shell.link.settings")]);
 
   await setupCompany(admin, "메뉴검증회사");
   await go(admin, "/");
-  await expectTopLinks(admin, [todo(), t("shell.link.people"), t("shell.link.org"), t("shell.link.access"), t("shell.link.settings")]);
+  await expectTopLinks(admin, [todo(), t("shell.link.people"), t("shell.link.org"), t("shell.link.attendance"), t("shell.link.access"), t("shell.link.settings")]);
   await go(admin, "/people");
   await registerEmployee(admin, { name: "메뉴직원", number: "NAV-001", unit: SETUP_DEPARTMENT });
   await startOperations(admin);

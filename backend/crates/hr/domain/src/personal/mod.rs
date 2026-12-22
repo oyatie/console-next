@@ -225,7 +225,7 @@ pub fn validate_emergency_contacts(
             available.swap_remove(index);
         } else if !row.contact_notified {
             return Err(KernelError::validation(
-                "emergency contact cannot be saved without the employee's confirmation that the contact was told (검토 전; conservative basis pending counsel, not consent)",
+                "emergency contact cannot be saved without the employee's confirmation that the contact was told (conservative basis, not consent)",
             ).with_code("emergency_contact_notice_unconfirmed"));
         }
     }
@@ -271,6 +271,7 @@ pub fn validate_group_service_start(start: Date, hire: Option<Date>) -> Result<(
     Ok(())
 }
 
+pub mod bank_account;
 mod roster;
 pub use roster::*;
 

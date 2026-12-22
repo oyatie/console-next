@@ -31,6 +31,9 @@
     "/api/v1/payroll/runs/{id}": [
       "get"
     ],
+    "/api/v1/payroll/runs/{id}/bank-transfer-export": [
+      "get"
+    ],
     "/api/v1/payroll/runs/{id}/calculate": [
       "post"
     ],
@@ -62,11 +65,21 @@
       "get",
       "post"
     ],
+    "/api/v1/payroll/runs/{id}/provisional-settlement": [
+      "get"
+    ],
+    "/api/v1/payroll/runs/{id}/retro-adjustments": [
+      "get",
+      "post"
+    ],
     "/api/v1/payroll/runs/{id}/schedule-disbursement": [
       "post"
     ],
     "/api/v1/payroll/runs/{id}/submit": [
       "post"
+    ],
+    "/api/v1/payroll/runs/{id}/wage-ledger": [
+      "get"
     ],
     "/api/v1/payroll/runs/{id}/wage-sources": [
       "get",
@@ -80,6 +93,7 @@
     "AttestPayrollDisbursementRequest",
     "ClosePayrollAttendanceRequest",
     "CreatePayGroup",
+    "CreatePayrollRetroAdjustmentRequest",
     "CreatePayrollRun",
     "DecidePayrollRunRequest",
     "MyPayrollLine",
@@ -90,9 +104,14 @@
     "PayGroupPayBases",
     "PayGroupPeriodRule",
     "PayGroupRules",
+    "PayrollBankTransferBatch",
+    "PayrollBankTransferExclusion",
+    "PayrollBankTransferItem",
+    "PayrollBankTransferSummary",
     "PayrollCalculationDeduction",
     "PayrollClosePreflight",
     "PayrollDisbursement",
+    "PayrollEmployeeProvisionalSettlement",
     "PayrollException",
     "PayrollExceptionPage",
     "PayrollLineSummary",
@@ -105,8 +124,12 @@
     "PayrollProfessionalGate",
     "PayrollProfessionalReview",
     "PayrollProfessionalReviewCommand",
+    "PayrollProvisionalLineDifference",
+    "PayrollProvisionalSettlementReport",
     "PayrollRate",
     "PayrollRates",
+    "PayrollRetroAdjustment",
+    "PayrollRetroAdjustmentList",
     "PayrollRunCalcSummary",
     "PayrollRunDetail",
     "PayrollRunKind",
@@ -118,11 +141,15 @@
     "PayrollEmployerInsuranceInput",
     "PayrollEmployerContributions",
     "PayrollEmployerPremium",
+    "PayrollUnlinkedPayslipRecipient",
+    "PayrollWageLedgerReport",
+    "PayrollWageLedgerRow",
     "PayrollWageSourceInput",
     "ResolvePayrollExceptionRequest",
     "SchedulePayrollDisbursementRequest"
   ],
   "external_schemas": [
+    "PasskeyStepUpAssertion",
     "Timestamp",
     "Uuid"
   ]

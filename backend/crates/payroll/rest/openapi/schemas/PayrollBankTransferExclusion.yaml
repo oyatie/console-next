@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+required:
+- line_id
+- employee_name
+- reason
+properties:
+  line_id:
+    $ref: '#/components/schemas/Uuid'
+  employee_id:
+    type: [string, 'null']
+    format: uuid
+  employee_name:
+    type: string
+  reason:
+    type: string
+    description: >-
+      OPEN_EXCEPTION, BLOCKED_OR_UNCALCULATED, NON_POSITIVE_NET_PAY, MISSING_BANK_ACCOUNT (no salary account
+      in the sealed store), REPORTED_BANK_ACCOUNT (the employee reported a change they did not make; no file pays
+      it until it is entered again or the employee confirms it, whatever the tenant's setting) or
+      UNCONFIRMED_BANK_ACCOUNT (the tenant requires confirmation of an account HR entered, and it has none).
+      Once a file went to the bank, a run's unpaid list is read from that file: a line it left out keeps
+      today's reason, or NOT_IN_SUBMITTED_FILE when today's file would pay it.
+      MISSING_BANK_ACCOUNT_ATTESTATION is no longer returned: the sealed account, not the
+      registered flag, decides.
+  net_pay_won:
+    type: [integer, 'null']
+    format: int64
+    description: The line's calculated net, which this file does not pay; null when the line has no calculation.

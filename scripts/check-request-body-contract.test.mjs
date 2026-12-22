@@ -26,11 +26,11 @@ const fixtureRoots = [];
 // and source-derived re-export/Option resolution. Any route, body, or accepted enum value change fails
 // until this snapshot is deliberately re-derived.
 const LIVE_CENSUS = Object.freeze({
-  population: 513,
-  resolved: 275,
-  skipped: 238,
-  enumCandidates: 125,
-  enumResolved: 110,
+  population: 524,
+  resolved: 287,
+  skipped: 237,
+  enumCandidates: 131,
+  enumResolved: 116,
   enumSkipped: 15,
 });
 
@@ -2468,6 +2468,17 @@ describe("live request body census", () => {
     }
     assert.equal(report.resolvedEnum.length, LIVE_CENSUS.enumResolved);
     assert.equal(report.enumResolved + report.enumSkipped, report.enumCandidates);
+    for (const operation of ["POST /api/v1/tenant/platform-requests", "POST /api/platform/requests"]) {
+      assert.deepEqual(report.resolvedBody.filter(b => b.operation === operation).map(b => b.body_struct), ["Message"]);
+      assert.deepEqual(report.resolvedEnum.filter(e => e.operation === operation)
+        .map(e => [e.wire_field, e.enum_type]).sort(), [
+        ["action", "PlatformRequestAction"], ["category", "PlatformRequestCategory"],
+      ]);
+    }
+    const redaction = "DELETE /api/platform/requests";
+    assert.deepEqual(report.resolvedBody.filter(b => b.operation === redaction).map(b => b.body_struct), ["StaffRedaction"]);
+    assert.deepEqual(report.resolvedEnum.filter(e => e.operation === redaction).map(e => [e.wire_field, e.enum_type]),
+      [["reason_code", "RedactionReason"]]);
     assert.deepEqual(report.findings, []);
     assert.deepEqual(report.unresolvedAnchors, []);
     assert.deepEqual(report.unresolvedEnumAnchors, []);

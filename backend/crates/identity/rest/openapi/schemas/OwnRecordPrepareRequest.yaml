@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+additionalProperties: false
+required: [name]
+properties:
+  name:
+    type: string
+    description: The caller's full name for the new record, trimmed. Included in the passkey command binding.

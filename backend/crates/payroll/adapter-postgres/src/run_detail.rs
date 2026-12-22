@@ -7,14 +7,26 @@ use uuid::Uuid;
 #[path = "run_detail_rows.rs"]
 mod rows;
 pub(crate) use rows::fetch_run_row;
-use rows::{escape_like, line_summary_from_row};
+use rows::{count_filtered_lines_in_tx, escape_like, fetch_filtered_lines_in_tx};
 
 use crate::{
     DEFAULT_LIMIT, MAX_LIMIT, PayrollRunSummary, PgPayrollError, lifecycle, run_summary_from_row,
 };
 
+/// Optional line-level filter predicates for `GET /api/v1/payroll/runs/{id}`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RunDetailFilter<'a> {
+    pub permitted_workplaces: Option<&'a [Uuid]>,
+    pub missing_bank_only: bool,
+    pub attention_only: bool,
+    pub q: Option<&'a str>,
+    pub legal_entity_id: Option<Uuid>,
+    pub workplace_id: Option<Uuid>,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct PayrollRunDetail {
+    pub scope_limited: bool,
     pub run: PayrollRunSummary,
     pub legal_basis: Value,
     pub source_summary: Value,
@@ -27,7 +39,15 @@ pub struct PayrollRunDetail {
     pub exceptions_total: i64,
     pub calculation: Option<lifecycle::RunCalcSummary>,
     pub disbursement: Option<lifecycle::Disbursement>,
+    /// What the bank transfer file pays and leaves unpaid, once the run is approved.
+    pub bank_transfer: Option<crate::exports::BankTransferSummary>,
     pub payslip_delivery: Option<lifecycle::PayslipDeliverySummary>,
+    /// The run's status admits recording or withdrawing adjustments.
+    pub can_record_retro: bool,
+    /// The run's status admits the wage ledger and bank transfer exports.
+    pub can_export: bool,
+    /// The run goes back to calculation (see `withdraw_refusal_in_tx`).
+    pub can_withdraw: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -54,10 +74,17 @@ pub struct PayrollLineSummary {
     pub position: Option<String>,
     pub work_days: Option<f64>,
     pub paid_holiday_days: Option<f64>,
+    /// Rounded to two decimals; kept for older readers. Use the `*_minutes` fields.
     pub regular_hours: Option<f64>,
     pub overtime_hours: Option<f64>,
     pub night_hours: Option<f64>,
     pub holiday_hours: Option<f64>,
+    pub regular_minutes: Option<i64>,
+    pub overtime_minutes: Option<i64>,
+    pub night_minutes: Option<i64>,
+    pub holiday_minutes: Option<i64>,
+    /// Where the line's time came from: `CLOSED_ATTENDANCE`, which wins, or `IMPORT`.
+    pub time_source: String,
     pub leave_used: Option<f64>,
     pub leave_remaining: Option<f64>,
     pub gross_pay_source_present: bool,
@@ -66,6 +93,8 @@ pub struct PayrollLineSummary {
     pub nts_tax_row_status: String,
     pub calculation_status: String,
     pub blockers: Value,
+    /// Source cells that could not be read: noted, never holding the line.
+    pub notices: Value,
     pub calculation_version: Option<i32>,
     pub wage_source_revision: Option<i32>,
     pub wage_source_ref: Option<String>,
@@ -73,6 +102,12 @@ pub struct PayrollLineSummary {
     pub base_pay_won: Option<i64>,
     pub overtime_pay_won: Option<i64>,
     pub meal_allowance_won: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub retro_adjustment_won: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wage_source_kind: Option<String>,
+    pub provisional: bool,
+    pub provisional_rate_codes: Vec<String>,
     pub taxable_won: Option<i64>,
     pub gross_won: Option<i64>,
     pub deductions: Option<Vec<PayrollLineDeduction>>,
@@ -90,7 +125,14 @@ pub async fn get_run_in_tx(
     lines_limit: Option<i64>,
     lines_offset: Option<i64>,
 ) -> Result<Option<PayrollRunDetail>, PgPayrollError> {
-    get_run_filtered_in_tx(tx, run_id, lines_limit, lines_offset, false, None).await
+    get_run_with_filter_in_tx(
+        tx,
+        run_id,
+        lines_limit,
+        lines_offset,
+        &RunDetailFilter::default(),
+    )
+    .await
 }
 
 pub async fn get_run_filtered_in_tx(
@@ -101,17 +143,39 @@ pub async fn get_run_filtered_in_tx(
     missing_bank_only: bool,
     q: Option<&str>,
 ) -> Result<Option<PayrollRunDetail>, PgPayrollError> {
+    let filter = RunDetailFilter {
+        missing_bank_only,
+        q,
+        ..RunDetailFilter::default()
+    };
+    get_run_with_filter_in_tx(tx, run_id, lines_limit, lines_offset, &filter).await
+}
+
+pub async fn get_run_with_filter_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    run_id: Uuid,
+    lines_limit: Option<i64>,
+    lines_offset: Option<i64>,
+    filter: &RunDetailFilter<'_>,
+) -> Result<Option<PayrollRunDetail>, PgPayrollError> {
     let lines_limit = lines_limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
     let lines_offset = lines_offset.unwrap_or(0).max(0);
-    let search_pattern = q.map(str::trim).filter(|s| !s.is_empty()).map(escape_like);
+    let search_pattern = filter
+        .q
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(escape_like);
 
     let Some(run_row) = fetch_run_row(tx, run_id).await? else {
         return Ok(None);
     };
-    let run = run_summary_from_row(&run_row)?;
+    let mut run = run_summary_from_row(&run_row)?;
+    let sites = filter.permitted_workplaces;
+    let scoped = sites.is_some();
     let legal_basis: Value = run_row.try_get("legal_basis")?;
     let mut source_summary: Value = run_row.try_get("source_summary")?;
-    if run.kind.as_deref() == Some("EXIT_SETTLEMENT")
+    if !scoped
+        && run.kind.as_deref() == Some("EXIT_SETTLEMENT")
         && let Some(statement) =
             crate::pay_groups::exit_statement::review_statement(tx, run_id).await?
     {
@@ -120,122 +184,98 @@ pub async fn get_run_filtered_in_tx(
 
     let counts_row = sqlx::query(
         "SELECT COUNT(*)::bigint AS run_lines_total, \
-                COUNT(*) FILTER (WHERE NOT bank_account_registered)::bigint AS missing_bank_account_count \
-         FROM payroll_draft_lines WHERE run_id = $1 AND calculation_status <> 'VOID'",
+                COUNT(*) FILTER (WHERE NOT EXISTS ( \
+                  SELECT 1 FROM employee_bank_accounts b \
+                   WHERE b.org_id = l.org_id AND b.employee_id = l.employee_id \
+                     AND b.reported_at IS NULL))::bigint \
+                  AS missing_bank_account_count \
+         FROM payroll_draft_lines l WHERE l.run_id = $1 AND l.calculation_status <> 'VOID'
+           AND ($2::uuid[] IS NULL OR l.id IN (
+             SELECT line_id FROM payroll_line_placements WHERE run_id = $1
+             AND workplace_id = ANY($2) AND current_workplace_id = ANY($2)
+           ))",
     )
     .bind(run_id)
+    .bind(sites)
     .fetch_one(tx.as_mut())
     .await?;
     let run_lines_total: i64 = counts_row.try_get("run_lines_total")?;
     let missing_bank_account_count: i64 = counts_row.try_get("missing_bank_account_count")?;
 
-    let lines_total: i64 = sqlx::query_scalar(
-        r#"
-        SELECT COUNT(*)::bigint
-        FROM payroll_draft_lines l
-        LEFT JOIN employees e ON e.org_id = l.org_id AND e.id = l.employee_id
-        LEFT JOIN LATERAL (
-            SELECT r.attributes
-            FROM org_unit_revisions r
-            WHERE r.org_id = e.org_id AND r.org_unit_id = e.org_unit_id
-            ORDER BY r.version DESC
-            LIMIT 1
-        ) ou ON e.org_unit_id IS NOT NULL
-        LEFT JOIN job_titles jt ON jt.org_id = e.org_id AND jt.id = e.job_title_id
-        WHERE l.run_id = $1 AND l.calculation_status <> 'VOID'
-          AND ($2::bool = FALSE OR NOT l.bank_account_registered)
-          AND (
-              $3::text IS NULL
-              OR l.employee_display_name ILIKE '%' || $3 || '%' ESCAPE '\'
-              OR COALESCE(e.employee_number, '') ILIKE '%' || $3 || '%' ESCAPE '\'
-              OR COALESCE(NULLIF(ou.attributes->>'name', ''), NULLIF(e.org_unit, ''), '') ILIKE '%' || $3 || '%' ESCAPE '\'
-              OR COALESCE(NULLIF(jt.label, ''), NULLIF(e.position, ''), '') ILIKE '%' || $3 || '%' ESCAPE '\'
-          )
-        "#,
+    if scoped && run_lines_total == 0 {
+        return Ok(None);
+    }
+    let lines_total =
+        count_filtered_lines_in_tx(tx, run_id, filter, search_pattern.as_deref()).await?;
+    let lines = fetch_filtered_lines_in_tx(
+        tx,
+        run_id,
+        lines_limit,
+        lines_offset,
+        filter,
+        search_pattern.as_deref(),
     )
-    .bind(run_id)
-    .bind(missing_bank_only)
-    .bind(search_pattern.as_deref())
-    .fetch_one(tx.as_mut())
     .await?;
 
-    let line_rows = sqlx::query(
-        r#"
-        SELECT l.id, l.employee_id, e.employee_number, l.legal_entity_id, l.workplace_id, c.employer_contributions, l.employee_display_name, l.employee_company,
-               COALESCE(NULLIF(ou.attributes->>'name', ''), NULLIF(e.org_unit, '')) AS org_unit,
-               COALESCE(NULLIF(jt.label, ''), NULLIF(e.position, '')) AS position,
-               l.work_days::float8 AS work_days,
-               l.paid_holiday_days::float8 AS paid_holiday_days,
-               l.regular_hours::float8 AS regular_hours,
-               l.overtime_hours::float8 AS overtime_hours,
-               l.night_hours::float8 AS night_hours,
-               l.holiday_hours::float8 AS holiday_hours,
-               l.leave_used::float8 AS leave_used,
-               l.leave_remaining::float8 AS leave_remaining,
-               l.gross_pay_source_present, l.net_pay_source_present,
-               l.bank_account_registered,
-               l.nts_tax_row_status, l.calculation_status, l.blockers,
-               c.version AS calculation_version, w.revision AS wage_source_revision, w.source_ref AS wage_source_ref, COALESCE(w.reconciled,false) AS overtime_reconciled,
-               c.base_pay_won,
-               c.overtime_pay_won,
-               c.meal_allowance_won,
-               c.taxable_won,
-               c.gross_won,
-               c.deductions,
-               c.total_deductions_won,
-               c.net_won,
-               c.tax_table_version
-        FROM payroll_draft_lines l
-        LEFT JOIN employees e ON e.org_id = l.org_id AND e.id = l.employee_id
-        LEFT JOIN LATERAL (
-            SELECT revision, source_ref, figures ? 'reconciliation' AS reconciled FROM payroll_wage_sources w WHERE w.org_id=l.org_id
-                AND w.run_id=l.run_id AND w.employee_id=l.employee_id ORDER BY revision DESC LIMIT 1
-        ) w ON true
-        LEFT JOIN LATERAL (
-            SELECT r.attributes
-            FROM org_unit_revisions r
-            WHERE r.org_id = e.org_id AND r.org_unit_id = e.org_unit_id
-            ORDER BY r.version DESC
-            LIMIT 1
-        ) ou ON e.org_unit_id IS NOT NULL
-        LEFT JOIN job_titles jt ON jt.org_id = e.org_id AND jt.id = e.job_title_id
-        LEFT JOIN payroll_current_line_calculations c
-          ON (c.org_id,c.run_id,c.line_id)=(l.org_id,l.run_id,l.id)
-        WHERE l.run_id = $1 AND l.calculation_status <> 'VOID'
-          AND ($4::bool = FALSE OR NOT l.bank_account_registered)
-          AND (
-              $5::text IS NULL
-              OR l.employee_display_name ILIKE '%' || $5 || '%' ESCAPE '\'
-              OR COALESCE(e.employee_number, '') ILIKE '%' || $5 || '%' ESCAPE '\'
-              OR COALESCE(NULLIF(ou.attributes->>'name', ''), NULLIF(e.org_unit, ''), '') ILIKE '%' || $5 || '%' ESCAPE '\'
-              OR COALESCE(NULLIF(jt.label, ''), NULLIF(e.position, ''), '') ILIKE '%' || $5 || '%' ESCAPE '\'
-          )
-        ORDER BY l.employee_company, l.employee_display_name, l.id
-        LIMIT $2 OFFSET $3
-        "#,
-    )
-    .bind(run_id)
-    .bind(lines_limit)
-    .bind(lines_offset)
-    .bind(missing_bank_only)
-    .bind(search_pattern.as_deref())
-    .fetch_all(tx.as_mut())
-    .await?;
-    let lines = line_rows
-        .iter()
-        .map(line_summary_from_row)
-        .collect::<Result<Vec<_>, PgPayrollError>>()?;
+    let calculation =
+        lifecycle::register_calc_summary_in_tx(tx, run_id, run_lines_total, sites).await?;
+    let ((exceptions_open, exceptions_total), disbursement, payslip_delivery) = if let Some(sites) =
+        sites
+    {
+        run.restrict_to_register();
+        source_summary = serde_json::json!({});
+        let counts = sqlx::query_as::<_, (i64, i64)>(concat!(
+                "SELECT COUNT(*) FILTER (WHERE ex.status = 'OPEN'), COUNT(*)
+                 FROM payroll_run_exceptions ex WHERE ex.run_id = $1 AND EXISTS (
+                   SELECT 1 FROM payroll_line_placements p WHERE p.run_id = $1
+                     AND p.workplace_id = ANY($2) AND p.current_workplace_id = ANY($2)
+                     AND (ex.line_id = p.line_id OR (ex.line_id IS NULL AND ex.employee_id = p.employee_id))
+                 ) AND ",
+                lifecycle::of_a_line_on_the_run!(),
+            )).bind(run_id).bind(sites).fetch_one(tx.as_mut()).await?;
+        (counts, None, None)
+    } else {
+        (
+            lifecycle::exception_counts_in_tx(tx, run_id).await?,
+            lifecycle::get_disbursement_in_tx(tx, run_id).await?,
+            lifecycle::payslip_delivery_in_tx(tx, run_id, None, None)
+                .await?
+                .filter(|summary| summary.issued > 0),
+        )
+    };
 
-    let (exceptions_open, exceptions_total) = lifecycle::exception_counts_in_tx(tx, run_id).await?;
-    let calculation = lifecycle::latest_calc_summary_in_tx(tx, run_id, run_lines_total).await?;
-    let disbursement = lifecycle::get_disbursement_in_tx(tx, run_id).await?;
-    let payslip_delivery = lifecycle::payslip_delivery_in_tx(tx, run_id, None, None)
+    let can_record_retro = crate::retro::RETRO_EDITABLE_STATUSES.contains(&run.status.as_str());
+    let can_export = crate::exports::EXPORTABLE_STATUSES.contains(&run.status.as_str());
+    let can_withdraw = matches!(run.status.as_str(), "REJECTED" | "SUBMITTED")
+        && lifecycle::withdraw_refusal_in_tx(tx, run_id, &run.status)
+            .await?
+            .is_none();
+    let bank_transfer = if can_export && !scoped {
+        let batch = crate::exports::load_bank_transfer_batch_in_tx(tx, run_id).await?;
+        // Once a file went to the bank, the card reads that file, not the accounts as they stand.
+        let submitted: Option<serde_json::Value> = sqlx::query_scalar(
+            "SELECT submitted_transfer FROM payroll_disbursements \
+              WHERE run_id = $1 AND status IN ('SUBMITTED_TO_BANK', 'PAID')",
+        )
+        .bind(run_id)
+        .fetch_optional(tx.as_mut())
         .await?
-        .filter(|summary| summary.issued > 0);
-
+        .flatten();
+        Some(match submitted {
+            Some(file) => batch.summary_after(&file)?,
+            None => batch.summary()?,
+        })
+    } else {
+        None
+    };
     Ok(Some(PayrollRunDetail {
+        scope_limited: scoped,
         run,
-        legal_basis,
+        legal_basis: if scoped {
+            serde_json::json!({})
+        } else {
+            legal_basis
+        },
         source_summary,
         lines,
         lines_total,
@@ -246,6 +286,10 @@ pub async fn get_run_filtered_in_tx(
         exceptions_total,
         calculation,
         disbursement,
+        bank_transfer,
         payslip_delivery,
+        can_record_retro: !scoped && can_record_retro,
+        can_export: !scoped && can_export,
+        can_withdraw: !scoped && can_withdraw,
     }))
 }

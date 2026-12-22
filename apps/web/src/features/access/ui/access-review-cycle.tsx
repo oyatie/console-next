@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { isMessageId, t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
+import { saveFile } from "../../../lib/download";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { Banner } from "../../../ui/banner/banner";
@@ -63,13 +64,7 @@ export function AccessReviewCyclePanel({
 
   const downloadCsv = async () => {
     const csv = await exportAccessReviewCsv(targetPeriod);
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `access-review-${targetPeriod}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    saveFile(new Blob([csv], { type: "text/csv;charset=utf-8" }), `access-review-${targetPeriod}.csv`);
   };
 
   if (items.length === 0 && activePeriod === null) return null;

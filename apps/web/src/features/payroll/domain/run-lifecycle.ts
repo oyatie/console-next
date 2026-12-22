@@ -15,9 +15,17 @@ export type RunLifecycleSheetKind =
 
 type RunStageAction =
   | { kind: "sheet"; sheet: RunLifecycleSheetKind; labelKey: string }
+  | { kind: "approval"; labelKey: string }
   | { kind: "pane"; pane: "delivery"; labelKey: string };
 
-export function resolveRunStageAction(status: PayrollRun["status"]): RunStageAction | null {
+/** `approvalsReleased`: the approvals document serves the decision only where that feature is released (the server
+ *  answers 404 otherwise), so a submitted run is decided in its own sheet until then. `canWithdraw`: the server lets a
+ *  submitted run go back to calculation, because nobody can approve it on the closed attendance it read. */
+export function resolveRunStageAction(
+  status: PayrollRun["status"],
+  { approvalsReleased = false, canWithdraw = false }: { approvalsReleased?: boolean; canWithdraw?: boolean } = {},
+): RunStageAction | null {
+  if (status === "SUBMITTED" && canWithdraw) return { kind: "sheet", sheet: "withdraw", labelKey: "payrollRun.cta.withdraw" };
   switch (status) {
     case "STAGED":
     case "BLOCKED_LEGAL_GATE":
@@ -28,7 +36,9 @@ export function resolveRunStageAction(status: PayrollRun["status"]): RunStageAct
     case "CALCULATED":
       return { kind: "sheet", sheet: "submit", labelKey: "payroll.run.requestApproval" };
     case "SUBMITTED":
-      return { kind: "sheet", sheet: "decide", labelKey: "payrollRun.cta.decide" };
+      return approvalsReleased
+        ? { kind: "approval", labelKey: "payrollRun.cta.decide" }
+        : { kind: "sheet", sheet: "decide", labelKey: "payrollRun.cta.decide" };
     case "REJECTED":
       return { kind: "sheet", sheet: "withdraw", labelKey: "payrollRun.cta.withdraw" };
     case "APPROVED":
@@ -47,14 +57,20 @@ export function resolveRunStageAction(status: PayrollRun["status"]): RunStageAct
 export function payrollErrorMessageKey(code: string): string | null {
   switch (code) {
     case "sod_violation":
-    case "legal_gate":
     case "exceptions_open":
     case "nothing_calculated":
     case "preflight_blocked":
     case "assessment_year_split":
     case "employer_insurance_year_unsupported":
     case "payroll.refuse.identity_unbound":
+    case "no_deliverable_payslips":
+    case "stale_version":
       return `payrollRun.error.${code}`;
+    // The approval screens already word these two; payroll reuses their copy.
+    case "approval_head_unresolved":
+      return "approvals.viewer.headUnresolved";
+    case "approval_delegation_sod_violation":
+      return "approvals.viewer.delegationSod";
     default:
       return null;
   }

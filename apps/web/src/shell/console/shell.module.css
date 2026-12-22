@@ -89,6 +89,12 @@
   max-inline-size: calc(var(--space-6) * 7);
 }
 
+.scopeSlot {
+  display: inline-flex;
+  align-self: center;
+  flex-shrink: 0;
+}
+
 .phaseBadge {
   height: var(--chip-h);
   color: var(--primary);
@@ -208,6 +214,7 @@
 
 @media (--below-wide) {
   .scopeChip,
+  .scopeSlot,
   .dateText {
     display: none;
   }

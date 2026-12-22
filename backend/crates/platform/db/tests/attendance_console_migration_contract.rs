@@ -28,6 +28,8 @@ fn database_error_code(error: &sqlx::Error) -> Option<String> {
 #[path = "attendance_console_migration_contract/fixture.rs"]
 mod fixture;
 use fixture::seed_org;
+#[path = "attendance_console_migration_contract/force_removal.rs"]
+mod force_removal;
 
 async fn runtime_tx(pool: &PgPool, org: Uuid) -> sqlx::Transaction<'_, sqlx::Postgres> {
     let mut tx = pool.begin().await.unwrap();
@@ -1257,55 +1259,6 @@ async fn platform_force_removal_runtime_is_denied_and_command_role_can_remove_ar
         receipt, 0,
         "refused command must not append a removal receipt"
     );
-}
-
-#[sqlx::test(migrator = "MIGRATOR")]
-async fn platform_force_removal_deletes_post_0188_attendance_rows_before_employee_roots(
-    pool: PgPool,
-) {
-    let org = Uuid::new_v4();
-    let seeded = seed_org(&pool, org, "force-attendance").await;
-    sqlx::query("UPDATE organizations SET status = 'ARCHIVED' WHERE id = $1")
-        .bind(org)
-        .execute(&pool)
-        .await
-        .unwrap();
-    sqlx::query(
-        "INSERT INTO attendance_exceptions \
-         (org_id, code, kind, employee_id, branch_id, work_date, detail, created_by, idempotency_key, request_fingerprint) \
-         VALUES ($1, 'AT-FORCE-1', 'LATE', $2, $3, DATE '2026-07-01', 'force removal contract', $4, 'force-remove-attendance-0001', $5)",
-    )
-    .bind(org)
-    .bind(seeded.employee)
-    .bind(seeded.branch)
-    .bind(seeded.user)
-    .bind(FINGERPRINT)
-    .execute(&pool)
-    .await
-    .unwrap();
-
-    let platform=sqlx::query_scalar::<_,Uuid>("INSERT INTO users(org_id,display_name,roles) VALUES('00000000-0000-0000-0000-00000000face','Erase attendance approver',ARRAY['SUPER_ADMIN']) RETURNING id").fetch_one(&pool).await.unwrap();
-    governed_erase::due(&pool, org, platform).await;
-    let mut command = pool.begin().await.unwrap();
-    sqlx::query("SET LOCAL ROLE console_platform_force_cmd")
-        .execute(&mut *command)
-        .await
-        .unwrap();
-    let removed: String = sqlx::query_scalar("SELECT platform_force_remove_organization_command($1, $2, '00000000000000000000000000000000', '0000000000000000', now())")
-        .bind(org).bind(platform)
-        .fetch_one(&mut *command)
-        .await
-        .unwrap();
-    assert_eq!(removed, "removed");
-    command.commit().await.unwrap();
-
-    let rows: i64 =
-        sqlx::query_scalar("SELECT count(*) FROM attendance_exceptions WHERE org_id = $1")
-            .bind(org)
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-    assert_eq!(rows, 0);
 }
 
 /// One migrator for every `#[sqlx::test]` in this file (expanded once, not per test).

@@ -15,8 +15,8 @@ use console_platform_authz::cedar_pbac::action_schema::compile_action_bundle;
 use console_platform_authz::cedar_pbac::actions::legal_entity_manage;
 use console_platform_authz::cedar_pbac::facts::evaluate_with_facts;
 use console_platform_authz::{
-    Action, AuthorizationRequest, AuthorizationResource, CedarEvaluation, Feature, Principal, Role,
-    authorize_capability,
+    Action, AuthorizationRequest, AuthorizationResource, CedarEvaluation, Feature, PermissionLevel,
+    Principal, Role, authorize_capability, permission_for,
 };
 use uuid::Uuid;
 
@@ -130,14 +130,26 @@ pub(crate) async fn read_gate(
     need: Need,
     target: Target,
 ) -> Result<(Actor, bool, Gate)> {
-    let principal = principal(s, headers).await?;
-    let feature = match need {
-        Need::Read => Feature::OrgChangeRead,
-        Need::Structure => Feature::OrgChangeApply,
-        Need::People => Feature::EmployeeDirectoryManage,
-    };
-    authorize_capability(&principal, Action::new(feature))?;
+    read_gate_for(s, principal(s, headers).await?, need, target).await
+}
+
+pub(crate) async fn read_gate_for(
+    s: &EntityRestState,
+    principal: Principal,
+    need: Need,
+    target: Target,
+) -> Result<(Actor, bool, Gate)> {
+    authorize_capability(&principal, Action::new(feature(need)))?;
     let actor = scoped(s, &principal).await?;
+    // A record outside the reader's reach reads as one that does not exist.
+    if !s.store.reaches(&actor, target).await? {
+        return Err(Refusal::not_found(match target {
+            Target::Entity(_) | Target::Tenant => "legal_entity_not_found",
+            Target::Registration(_) => "registration_not_found",
+            Target::Workplace(_) => "workplace_not_found",
+        })
+        .into());
+    }
     let resource = s.store.target_ids(&actor, target).await?;
     let personal = may_manage(&principal, &actor.scope, &resource);
     let gate = Gate {
@@ -162,10 +174,36 @@ fn with_key(mut actor: Actor, headers: &HeaderMap) -> Result<Actor> {
     Ok(actor)
 }
 
-/// A setup-unit or placement writer (legacy permissions).
+/// A writer whose door works across the tenant (setup units and batches, reorders under a
+/// workplace or unit, company-text mapping). A caller whose reach stops short of the tenant is
+/// refused before anything is read or written: these doors name no target its scope could hold.
 pub(crate) async fn writer(s: &EntityRestState, headers: &HeaderMap, need: Need) -> Result<Actor> {
-    let (actor, _) = actor(s, headers, need, Target::Tenant).await?;
-    with_key(actor, headers)
+    let (actor, _, gate) = read_gate(s, headers, need, Target::Tenant).await?;
+    with_key(whole_tenant(actor, &gate.principal, need)?, headers)
+}
+
+/// The capability a door of `need` checks.
+const fn feature(need: Need) -> Feature {
+    match need {
+        Need::Read => Feature::OrgChangeRead,
+        Need::Structure => Feature::OrgChangeApply,
+        Need::People => Feature::EmployeeDirectoryManage,
+    }
+}
+
+/// `actor` when its reach is the whole tenant and `need`'s own key is held over all of it;
+/// 403 `scope_tenant_wide_only` otherwise. The reach spans every grant that reads records, so a
+/// tenant-wide grant in another domain, or an org-wide role that does not hold the key, must not
+/// open a door that only `need`'s own tenant-wide authority opens.
+pub(crate) fn whole_tenant(actor: Actor, principal: &Principal, need: Need) -> Result<Actor> {
+    if actor.scope.granted().is_some() || !tenant_wide(principal, feature(need)) {
+        return Err(KernelError::forbidden(
+            "this works on the whole tenant; a grant over all of it is needed",
+        )
+        .with_code("scope_tenant_wide_only")
+        .into());
+    }
+    Ok(actor)
 }
 
 /// A read over every person in the tenant: an [`actor`] of people whose
@@ -193,17 +231,18 @@ pub(crate) async fn tenant_people_writer(
 }
 
 /// Whether `principal` holds `feature` over the whole tenant: tenant ops, or over all branches a
-/// legacy holder role or a grant naming the tenant.
+/// SUPER_ADMIN or EXECUTIVE role that itself allows `feature` (the built-in arm of
+/// `authorize_org_wide`) or a grant naming the tenant. Its custom-role arm is left out: a legacy
+/// custom role takes the live branch scope, which a tenant grant in another domain widens to all.
 fn tenant_wide(principal: &Principal, feature: Feature) -> bool {
     principal.is_tenant_ops
         || (principal.session_branches().is_all()
-            && (principal
-                .roles
-                .iter()
-                .any(|r| matches!(r, Role::SuperAdmin | Role::Executive))
-                || principal
-                    .scopes_for(feature)
-                    .any(|g| g.kind == NodeKind::Tenant)))
+            && (principal.roles.iter().any(|r| {
+                matches!(r, Role::SuperAdmin | Role::Executive)
+                    && permission_for(*r, feature) == PermissionLevel::Allow
+            }) || principal
+                .scopes_for(feature)
+                .any(|g| g.kind == NodeKind::Tenant)))
 }
 
 /// A legal entity, business registration or workplace writer:
@@ -308,3 +347,7 @@ pub(crate) async fn record_reader(
 #[cfg(test)]
 #[path = "auth_tests.rs"]
 mod tests;
+
+#[path = "auth_placement.rs"]
+mod placement;
+pub(crate) use placement::placement_writer;

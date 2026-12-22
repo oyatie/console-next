@@ -33,6 +33,8 @@ pub(crate) struct ChangeRow {
     pub(crate) resource_id: Option<String>,
     pub(crate) branch_id: Option<uuid::Uuid>,
     pub(crate) ver: Option<String>,
+    /// The act of the bulk job a `bulk_job` row names, read with the row.
+    pub(crate) bulk_job_act: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -67,7 +69,8 @@ fn door(resource_type: &str) -> Option<Door> {
 }
 
 pub(crate) fn may_read(principal: &Principal, row: &ChangeRow) -> bool {
-    if row.resource_type == "workspace" {
+    // Keyed by the account it is for: a workspace's owner, a bulk job's submitter.
+    if matches!(row.resource_type.as_str(), "workspace" | "bulk_job_own") {
         return row
             .resource_id
             .as_deref()
@@ -192,6 +195,7 @@ mod tests {
             resource_id: id.map(str::to_owned),
             branch_id: branch,
             ver: None,
+            bulk_job_act: None,
         }
     }
 

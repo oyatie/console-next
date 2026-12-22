@@ -32,29 +32,6 @@
   min-width: 0;
 }
 
-.wrapUrl {
-  min-width: 0;
-  max-width: 100%;
-}
-
-.wrapUrl cite {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  column-gap: var(--space-1);
-}
-
-.wrapUrl cite > span:last-child {
-  flex-basis: 100%;
-  white-space: nowrap;
-}
-
-.wrapUrl cite > span:last-child > span:first-child {
-  white-space: nowrap;
-  overflow-wrap: normal;
-  word-break: normal;
-}
-
 .sectionStack {
   display: flex;
   flex-direction: column;
@@ -71,11 +48,16 @@
 
 .filterRow {
   display: inline-flex;
-  align-items: flex-end;
+  align-items: center;
   gap: var(--space-2);
   flex-wrap: wrap;
   min-width: 0;
   max-width: 100%;
+}
+
+.filterControl {
+  min-inline-size: calc(var(--space-6) * 4);
+  max-inline-size: var(--panel-w);
 }
 
 .entitySelect {
@@ -124,6 +106,11 @@
 
   .filterRow {
     width: 100%;
+  }
+
+  .filterControl {
+    flex: 1 1 calc(var(--space-6) * 4);
+    max-inline-size: 100%;
   }
 
   .entitySelect {

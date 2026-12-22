@@ -161,6 +161,32 @@ pub(super) async fn step_up(
     Ok((tx, assertion))
 }
 
+pub(super) async fn arm_active_customer(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+) -> Result<(), SupportError> {
+    arm_customer(tx, org, false).await
+}
+
+/// Arms `org` for a customer that is ACTIVE, or also SUSPENDED when `suspended` is set (a
+/// suspended customer's requests stay answerable). An archived or unknown one is not found.
+pub(super) async fn arm_customer(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+    suspended: bool,
+) -> Result<(), SupportError> {
+    support::arm(tx, org).await?;
+    let status: Option<String> = sqlx::query_scalar("SELECT status FROM organizations WHERE id=$1")
+        .bind(org.as_uuid())
+        .fetch_optional(tx.as_mut())
+        .await?;
+    match status.as_deref() {
+        Some("ACTIVE") => Ok(()),
+        Some("SUSPENDED") if suspended => Ok(()),
+        _ => Err(SupportError::Refused("not_found")),
+    }
+}
+
 pub(super) fn require_support(
     action: Action,
     user: UserId,

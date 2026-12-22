@@ -54,6 +54,7 @@ pub const CONFIGURED_ROUTE_SURFACES: &[ConfiguredRouteSurface] = &[
     surface("action-inbox", crate::action_inbox::ROUTE_PATHS),
     surface("approvals", crate::approvals::ROUTE_PATHS),
     surface("identity", console_identity_rest::IDENTITY_ROUTE_PATHS),
+    surface("own-record", crate::own_record::ROUTE_PATHS),
     #[cfg(feature = "compliance-catalog")]
     surface(
         "compliance-catalog",

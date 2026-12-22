@@ -120,7 +120,7 @@ export const enRoster = {
   "roster.columns.local": "Kept on this device only · named views are not available yet",
   "roster.columns.entity": "Company",
   "roster.columns.unit": "Placement",
-  "roster.columns.position": "Title",
+  "roster.columns.position": "Title · Position · Grade",
   "roster.columns.type": "Employment type",
   "roster.columns.hired": "Hire date",
   "roster.columns.status": "Status",

@@ -166,6 +166,7 @@ export const enEntity = {
   "entity.history.field.phone": "Phone",
   "entity.history.field.email": "Email",
   "entity.problem.required": "Required",
+  "entity.problem.district": "Pick the administrative district",
   "entity.problem.brnLength": "A business registration number has 10 digits",
   "entity.problem.brnChecksum": "The check digit does not match, a common typo. Compare it digit by digit with the certificate; if it is printed this way, confirm below.",
   "entity.problem.crnLength": "A corporate registration number has 13 digits",

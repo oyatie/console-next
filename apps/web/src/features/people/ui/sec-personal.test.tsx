@@ -16,6 +16,8 @@ vi.mock("@tanstack/react-query", async importOriginal => ({
 vi.mock("@tanstack/react-router", () => ({ Link: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
 vi.mock("./photo-row", () => ({ PhotoRow: () => null }));
 vi.mock("./emergency-contacts", () => ({ EmergencyContacts: () => null }));
+// The salary account row reads the viewer's grants and has its own tests.
+vi.mock("./bank-account-field", () => ({ BankAccountField: () => null }));
 beforeAll(() => loadCatalog("ko"));
 
 function card(readable: boolean, editable = false, recorded = false, status = "ACTIVE", idType?: string) {

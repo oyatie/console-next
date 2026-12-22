@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+additionalProperties: false
+description: >-
+  An original message is visible only to its requester and authorized vendor staff.
+  To open, choose a fresh UUID for both id and request_id and set expected_revision to zero.
+  For a follow-up, send a fresh id with the previous request_id, category and current revision.
+  Repeat an identical message with the same id on an uncertain result. This never grants support access.
+required: [id, request_id, expected_revision, category, action, message]
+properties:
+  id:
+    type: string
+    format: uuid
+  request_id:
+    type: string
+    format: uuid
+  expected_revision:
+    type: integer
+    minimum: 0
+    maximum: 2147483646
+  category:
+    type: string
+    enum: [SUPPORT, FEATURE]
+  action:
+    type: string
+    enum: [OPEN, REPLY, RESOLVE, REOPEN]
+  message:
+    type: string
+    minLength: 1
+    maxLength: 2000

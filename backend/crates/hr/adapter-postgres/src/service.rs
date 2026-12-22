@@ -4,6 +4,7 @@
 use std::fmt;
 use std::sync::Arc;
 
+use crate::bank_account::BankSoleHolderPort;
 use console_entity_adapter_postgres::OrgUnitSetupWritePort;
 use console_hr_domain::import::rrn_value::RrnVault;
 use sqlx::PgPool;
@@ -14,6 +15,8 @@ pub struct HrService {
     pub(crate) rrn_vault: Option<Arc<dyn RrnVault>>,
     /// The org-tree writer an import uses to create the departments its file names during setup.
     pub(crate) org_units: Option<Arc<dyn OrgUnitSetupWritePort>>,
+    /// The governed exception a salary account's only Bank holder confirms it alone on.
+    pub(crate) bank_sole_holder: Option<Arc<dyn BankSoleHolderPort>>,
 }
 
 impl fmt::Debug for HrService {
@@ -21,6 +24,7 @@ impl fmt::Debug for HrService {
         f.debug_struct("HrService")
             .field("has_rrn_vault", &self.rrn_vault.is_some())
             .field("has_org_units", &self.org_units.is_some())
+            .field("has_bank_sole_holder", &self.bank_sole_holder.is_some())
             .finish_non_exhaustive()
     }
 }
@@ -32,6 +36,7 @@ impl HrService {
             pool,
             rrn_vault: None,
             org_units: None,
+            bank_sole_holder: None,
         }
     }
 
@@ -44,6 +49,12 @@ impl HrService {
     #[must_use]
     pub fn with_org_units(mut self, org_units: Arc<dyn OrgUnitSetupWritePort>) -> Self {
         self.org_units = Some(org_units);
+        self
+    }
+
+    #[must_use]
+    pub fn with_bank_sole_holder(mut self, port: Arc<dyn BankSoleHolderPort>) -> Self {
+        self.bank_sole_holder = Some(port);
         self
     }
 }

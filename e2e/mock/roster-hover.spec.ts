@@ -16,7 +16,6 @@ for (const input of ["wheel", "keyboard"]) test(`roster reads an employee only a
     reads.push(new URL(request.url()).pathname);
     return { status: 200, json: { ...moveDetail, employee: { ...moveDetail.employee, id: new URL(request.url()).pathname.split("/").at(-1)! } } };
   });
-  // This later route must win over the detail route's parameter segment.
   await mockRoute(page, "get", "/api/v1/employees/facets", { status: 200, json: facets(2000) });
   try {
     await page.setViewportSize({ width: 1440, height: 1000 });

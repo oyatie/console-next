@@ -7,7 +7,6 @@ import { Building2, CalendarDays, MapPin, UserPlus } from "lucide-react";
 import { focusSoon } from "../../../lib/react/announce";
 import { EmployeePayLink } from "../../../reference/payroll/ui/employee-pay-link";
 import { Button } from "../../../ui/button/button";
-import { Chip } from "../../../ui/chip";
 import { RecordBannerBand } from "../../../ui/patterns/record-banner-band";
 import { tabClass } from "../../../ui/tabs/tab-class";
 import { TabCount, TabNav } from "../../../ui/tabs/tabs";
@@ -122,7 +121,7 @@ export function CardConsoleNotes({
             <bdi>
               {t("empCard.leave.exited", {
                 date: fmtDate(e.exit_date ? retirementDate(e.exit_date) : e.exit_date),
-                until: d.retention?.kept_until ? fmtDate(d.retention.kept_until) : t("exit.legal.review"),
+                until: d.retention?.kept_until ? fmtDate(d.retention.kept_until) : t("format.notComputable"),
               })}
             </bdi>
             {d.retention ? (
@@ -131,7 +130,6 @@ export function CardConsoleNotes({
                 <bdi>{[d.retention.rule.instrument, d.retention.rule.article].filter(Boolean).join(" ")}</bdi>
               </details>
             ) : null}
-            {d.retention?.rule.release_disposition !== "RELEASED" ? <Chip tone="warn">{t("exit.legal.review")}</Chip> : null}
             <Button size="sm" variant="ghost" onClick={() => (onTab("card"), focusSoon("exit"))}>
               {t("person.exit.open")}
             </Button>

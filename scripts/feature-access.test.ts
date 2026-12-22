@@ -32,3 +32,18 @@ test("server-fact actions validate enrollment without projecting a browser grant
     operation["x-console-authz"] = saved;
   }
 });
+
+test("a permission list marked all needs every permission, not any one", () => {
+  const spec = yaml.load(readFileSync("backend/openapi/openapi.yaml", "utf8"));
+  const bank = spec.paths["/api/v1/payroll/runs/{id}/bank-transfer-export"].get["x-console-authz"];
+  expect(operationAccess(spec)["GET /api/v1/payroll/runs/{id}/bank-transfer-export"]).toEqual({ allOf: [
+    { domain: "pay", level: "edit", tenant: true, scopes: ["TENANT"] },
+    { domain: "pay", level: "export", tenant: true, scopes: ["TENANT"] },
+  ] });
+  for (const invalid of [{ all: false }, { all: true, permissions: ["pay:export"] }]) {
+    const saved = { ...bank };
+    Object.assign(bank, invalid);
+    expect(() => operationAccess(spec)).toThrow("Invalid permission list: get /api/v1/payroll/runs/{id}/bank-transfer-export");
+    Object.assign(bank, saved);
+  }
+});

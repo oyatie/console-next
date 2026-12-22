@@ -38,11 +38,12 @@ export function shiftProblems(s: Shift): RuleCode[] {
 export const cycleDays = (p: PatternDraft) => (p.kind === "ROTATION" ? p.slots.length : 7);
 const cycle = (p: PatternDraft): DaySpec[] => (p.kind === "ROTATION" ? p.slots.map((s) => s.day) : p.days);
 
-/** Weekly scheduled minutes; for a rotation, the cycle's average week (rounded down). */
+const cycleMinutes = (days: DaySpec[]) => days.reduce((n, d) => n + (d.kind === "WORK" && d.shift ? workMinutes(d.shift) : 0), 0);
+
+/** Weekly scheduled minutes; for a rotation, the cycle's average week (rounded down, for display only). */
 export function weeklyMinutes(p: PatternDraft): number {
   const days = cycle(p);
-  const total = days.reduce((n, d) => n + (d.kind === "WORK" && d.shift ? workMinutes(d.shift) : 0), 0);
-  return days.length ? Math.floor((total * 7) / days.length) : 0;
+  return days.length ? Math.floor((cycleMinutes(days) * 7) / days.length) : 0;
 }
 
 /** Every rule the pattern breaks, each code once. A rotation needs one weekly rest per started 7 days of its cycle. */
@@ -52,7 +53,8 @@ export function patternProblems(p: PatternDraft): RuleCode[] {
   for (const d of days) if (d.kind === "WORK") (d.shift ? shiftProblems(d.shift) : ["shift_window_invalid" as const]).forEach((c) => found.add(c));
   const holidays = days.filter((d) => d.kind === "WEEKLY_HOLIDAY").length;
   if (holidays < Math.ceil(days.length / 7) || holidays === 0) found.add("weekly_holiday_missing");
-  if (weeklyMinutes(p) > WEEK_LIMIT) found.add("weekly_hours_over_40");
+  // Exact, as the server checks it: total x 7 against 40 hours x days, never the floored average.
+  if (cycleMinutes(days) * 7 > WEEK_LIMIT * days.length) found.add("weekly_hours_over_40");
   if (p.kind === "STAGGERED") {
     const base = days.find((d) => d.kind === "WORK" && d.shift)?.shift?.start;
     const distinct = new Set(p.startOptions).size === p.startOptions.length;

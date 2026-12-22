@@ -117,6 +117,12 @@ export function ConsoleTopBar({
     "served_notification_center",
     notificationsBellEnabled && !platform && !held,
   );
+  const scopeHold = (
+    <div className={s.scopeChip}>
+      {t("shell.scope.allEntities")}
+      <ChevronDown size={12} aria-hidden="true" />
+    </div>
+  );
   return (
     <header className={s.top} data-surface="chrome" aria-busy={restoring || undefined}>
       {!restoring ? (
@@ -130,28 +136,13 @@ export function ConsoleTopBar({
           </Link>
 
           {!platform ? (
-            // A grant narrower than the tenant has no every-entity scope to switch from: the bar names its places.
-            scopeSwitcherEnabled && !scopeLabel ? (
-              held ? (
-                <div className={s.scopeChip}>
-                  {t("shell.scope.allEntities")}
-                  <ChevronDown size={12} aria-hidden="true" />
-                </div>
-              ) : (
-                <Suspense
-                  fallback={
-                    <div className={s.scopeChip}>
-                      {t("shell.scope.allEntities")}
-                      <ChevronDown size={12} aria-hidden="true" />
-                    </div>
-                  }
-                >
-                  <ConsoleScopeSwitcher />
-                </Suspense>
-              )
-            ) : (
-              <div className={s.scopeChip}><bdi className={s.scopeName}>{scopeLabel ?? t("shell.scope.allEntities")}</bdi></div>
-            )
+            // One element for the scope's place: the switcher's stand-in holds its box while the reader's read or its code
+            // is out, so the switcher draws in its place and nothing beside it moves. A grant narrower than the tenant is
+            // named by its places here with the switcher released too, as without it: never as every legal entity.
+            <div className={s.scopeSlot}>
+              {scopeSwitcherEnabled && !scopeLabel ? held ? scopeHold : <Suspense fallback={scopeHold}><ConsoleScopeSwitcher /></Suspense>
+                : <div className={s.scopeChip}><bdi className={s.scopeName}>{scopeLabel ?? t("shell.scope.allEntities")}</bdi></div>}
+            </div>
           ) : null}
 
           <div className={s.navHost}>

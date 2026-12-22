@@ -81,6 +81,14 @@
     "/api/platform/orgs/{id}/ops-recovery/{rid}/issue": [
       "post"
     ],
+    "/api/platform/requests": [
+      "delete",
+      "get",
+      "post"
+    ],
+    "/api/platform/requests/waiting": [
+      "get"
+    ],
     "/api/platform/support-references/{reference}": [
       "get"
     ],
@@ -491,6 +499,11 @@
     "/api/v1/tenant/ops-recovery/{rid}/cancel": [
       "post"
     ],
+    "/api/v1/tenant/platform-requests": [
+      "delete",
+      "get",
+      "post"
+    ],
     "/api/v1/users": [
       "get",
       "post"
@@ -510,6 +523,13 @@
       "post"
     ],
     "/api/v1/users/me/employee-link/withdraw": [
+      "post"
+    ],
+    "/api/v1/users/me/own-record": [
+      "get",
+      "post"
+    ],
+    "/api/v1/users/me/own-record/prepare": [
       "post"
     ],
     "/api/v1/users/{id}": [
@@ -651,6 +671,8 @@
     "OpsUsageEntry",
     "OtpRedeemRequest",
     "OtpRedeemResponse",
+    "OwnRecordPrepareRequest",
+    "OwnRecordRequest",
     "PasskeyLabelPolicy",
     "PasskeyLabelRequest",
     "PasskeyLoginFinishRequest",
@@ -676,6 +698,12 @@
     "PlatformOrgAdminOtpReissueResponse",
     "PlatformOrgOnboardingResponse",
     "PlatformOrgStatus",
+    "PlatformRequestEvent",
+    "PlatformRequestMessage",
+    "PlatformRequestPage",
+    "PlatformRequestReceipt",
+    "PlatformRequestRedaction",
+    "PlatformRequestStaffRedaction",
     "PlatformTenantHealth",
     "PlatformTenantRole",
     "PolicyAssignmentPreviewResponse",

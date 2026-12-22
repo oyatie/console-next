@@ -14,6 +14,9 @@ required:
 - disbursement
 - payslip_delivery
 properties:
+  scope_limited:
+    type: boolean
+    description: True when the caller sees only authorized lines and their subtotals. Whole-run actions are unavailable.
   run:
     $ref: '#/components/schemas/PayrollRunSummary'
   legal_basis:
@@ -51,8 +54,22 @@ properties:
     anyOf:
     - $ref: '#/components/schemas/PayrollDisbursement'
     - type: 'null'
+  bank_transfer:
+    description: Present once the run is approved, for a reader of the whole run.
+    anyOf:
+    - $ref: '#/components/schemas/PayrollBankTransferSummary'
+    - type: 'null'
   payslip_delivery:
     anyOf:
     - $ref: '#/components/schemas/PayrollPayslipDeliverySummary'
     - type: 'null'
     description: Unpaginated delivery summary; null until at least one payslip has been issued.
+  can_record_retro:
+    type: boolean
+    description: The run's status admits recording or withdrawing retroactive and settlement adjustments. Always sent; optional for older servers.
+  can_export:
+    type: boolean
+    description: The run's status admits the wage ledger and bank transfer exports. Always sent; optional for older servers.
+  can_withdraw:
+    type: boolean
+    description: The run goes back to calculation (withdrawPayrollRun) - REJECTED, or SUBMITTED on closed attendance that changed since, which nobody can approve; never a settlement statement's run. Always sent; optional for older servers.

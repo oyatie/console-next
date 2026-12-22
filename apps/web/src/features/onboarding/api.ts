@@ -20,8 +20,8 @@ export const SETUP_READS: PathPrefix[] = ["/api/v1/onboarding", "/api/v1/users/m
 export const startOverQuery = get("/api/v1/employees/setup-start-over");
 export type StartOverCounts = components["schemas"]["SetupStartOverCounts"];
 export type StartOverJob = components["schemas"]["SetupStartOverJob"];
-/** Queues the start over (setup only); the dialog follows the job through `startOverQuery`. */
-export const startOver = () => unwrap(api.POST("/api/v1/employees/setup-start-over"));
+/** Queues the start over (setup only) bound to the counts the dialog showed; the dialog follows the job through `startOverQuery`. */
+export const startOver = (shown: StartOverCounts) => unwrap(api.POST("/api/v1/employees/setup-start-over", { body: shown }));
 
 export const skipStep = (step: "org" | "employees" | "roles" | "overtime") => unwrap(api.POST("/api/v1/onboarding/steps/{step}/skip", { params: { path: { step } } }));
 

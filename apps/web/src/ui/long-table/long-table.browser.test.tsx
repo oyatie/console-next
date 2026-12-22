@@ -21,6 +21,17 @@ test("a selection whose rows are not shown leaves a click on a shown row to open
   await dom(page.locator("body")).not.toHaveAttribute("data-selection", /a/);
 });
 
+// A cell's text that is wider than its column ends in an ellipsis inside the cell, never cut mid-letter at its edge.
+test("a text cell wider than its column ends in an ellipsis inside the cell", async () => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${server.resolvedUrls!.local[0]}long-table-test?ellipsis`);
+  const text = page.locator("#cut");
+  await dom(text).toBeVisible();
+  const [box, cell] = await text.evaluate((el) => [el.getBoundingClientRect().right, el.closest("[role=gridcell], [role=rowheader], td")!.getBoundingClientRect().right]);
+  expect(box).toBeLessThanOrEqual(cell!);
+  expect(await text.evaluate((el) => getComputedStyle(el).textOverflow)).toBe("ellipsis");
+});
+
 for (const editable of [false, true]) {
   test(`cell typing keeps letters, spaces, Korean and input focus (editable=${editable})`, async () => {
     await page.setViewportSize({ width: 1440, height: 900 });

@@ -30,9 +30,19 @@ impl RestError {
                 format!("{open} exceptions are still open"),
             )
             .with_details(Some(json!({ "open": open }))),
-            E::IdentityUnbound | E::SodViolation | E::NothingCalculated | E::Refused(_) => {
-                Self::from_kernel(err.into_kernel_error())
-            }
+            E::IdentityUnbound
+            | E::Refused(_)
+            | E::SodViolation
+            | E::NothingCalculated
+            | E::NoDeliverablePayslips
+            | E::StaleVersion
+            | E::ApprovalHeadUnresolved(_)
+            | E::ApprovalDelegationSodViolation(_) => Self::from_kernel(err.into_kernel_error()),
+            E::StepUpRequired => Self::new(
+                StatusCode::PRECONDITION_REQUIRED,
+                "passkey_step_up_required",
+                "approval requires a fresh passkey step-up",
+            ),
             E::AlreadyResolved => Self::new(
                 StatusCode::CONFLICT,
                 "already_resolved",
@@ -93,6 +103,27 @@ mod tests {
         assert_eq!(
             (refusal.status, refusal.code),
             (StatusCode::CONFLICT, "nothing_calculated")
+        );
+    }
+
+    #[test]
+    fn zero_deliverable_payslips_is_refused_with_its_own_code() {
+        let refusal = RestError::from_lifecycle(lifecycle::LifecycleError::NoDeliverablePayslips);
+        assert_eq!(
+            (refusal.status, refusal.code),
+            (StatusCode::CONFLICT, "no_deliverable_payslips")
+        );
+    }
+
+    #[test]
+    fn an_approval_refused_in_the_write_for_a_step_up_asks_for_one_as_the_request_path_does() {
+        let refusal = RestError::from_lifecycle(lifecycle::LifecycleError::StepUpRequired);
+        assert_eq!(
+            (refusal.status, refusal.code),
+            (
+                StatusCode::PRECONDITION_REQUIRED,
+                "passkey_step_up_required"
+            )
         );
     }
 }

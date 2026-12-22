@@ -21,7 +21,7 @@ import { Kbd } from "../../../ui/record/record-section";
 import { serviceSpan } from "../domain/card";
 import { verbStates } from "../domain/lifecycle";
 import { retirementDate } from "../domain/employment";
-import { whyText, plannedWhat } from "../present";
+import { whyText, plannedWhat, titleLine } from "../present";
 import { useOwnRecord } from "./use-case-actions";
 import { unitPositionQuery } from "../api/record";
 import { useLinkedAccount } from "./use-linked-account";
@@ -75,8 +75,7 @@ export function CardHead({ c, onTab, onAct, onGo, onKeys }: { c: Card; onTab: (t
     { id: "cancel", text: t("empCard.more.void"), label: t("empCard.more.void") },
     { id: "exit.report", text: t("empCard.more.exit"), label: t("empCard.more.exit") },
   ];
-  const k = d.classification;
-  const facts = [c.title(k.grade_id) ?? e.position, c.title(k.position_kind_id), e.hire_date && t("empCard.hired", { date: fmtDate(e.hire_date) }), span && t("empCard.tenure", span)].filter(Boolean).join(" · ");
+  const facts = [titleLine(e), e.hire_date && t("empCard.hired", { date: fmtDate(e.hire_date) }), span && t("empCard.tenure", span)].filter(Boolean).join(" · ");
   const p = c.planned;
   // What the reservation does, in the words of the field it changes (duty title: foreman), else the act's name.
   const next = p
@@ -169,9 +168,8 @@ export function CardHead({ c, onTab, onAct, onGo, onKeys }: { c: Card; onTab: (t
         )}
       </div>
       {e.status === "EXITED" && <div className={s.retention} role="note">
-        <span>{t("empCard.leave.exited", { date: fmtDate(e.exit_date ? retirementDate(e.exit_date) : e.exit_date), until: d.retention?.kept_until ? fmtDate(d.retention.kept_until) : t("exit.legal.review") })}</span>
+        <span>{t("empCard.leave.exited", { date: fmtDate(e.exit_date ? retirementDate(e.exit_date) : e.exit_date), until: d.retention?.kept_until ? fmtDate(d.retention.kept_until) : t("format.notComputable") })}</span>
         {d.retention && <details><summary>{t("exit.legal.reason")}</summary><p>{[d.retention.rule.instrument, d.retention.rule.article].filter(Boolean).join(" ")}</p></details>}
-        {d.retention?.rule.release_disposition !== "RELEASED" && <Chip tone="warn">{t("exit.legal.review")}</Chip>}
         <Button variant="ghost" onClick={() => (onTab("card"), focusSoon("exit"))}>{t("person.exit.open")}</Button>
       </div>}
       <EmployeeWarnings warnings={d.warnings} />

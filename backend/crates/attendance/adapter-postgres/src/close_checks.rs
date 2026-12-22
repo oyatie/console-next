@@ -18,6 +18,19 @@ pub(crate) async fn close_checks(
     month: Date,
     branch: Option<Uuid>,
 ) -> Result<CloseChecks, AttendanceStoreError> {
+    // An unknown branch would otherwise have zero blocking marks and appear safe to close.
+    if let Some(id) = branch {
+        let exists: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM branches WHERE org_id = $1 AND id = $2)",
+        )
+        .bind(org)
+        .bind(id)
+        .fetch_one(tx.as_mut())
+        .await?;
+        if !exists {
+            return Err(AttendanceStoreError::NotFound);
+        }
+    }
     let next = month_after(month)?;
     // The grid reads the same sources the counts below do; one it cannot read makes the check unavailable.
     let blocking_marks =

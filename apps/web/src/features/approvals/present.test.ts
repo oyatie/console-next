@@ -227,6 +227,21 @@ test("decisionRefusalText, approvalRouteSteps, and relatedApprovalLinks cover bu
       params: { id: "oc-99" },
     },
   ]);
+
+  const payrollLinks = relatedApprovalLinks({
+    ...doc,
+    source: { key: "payroll", label: "Payroll" },
+    viewer: { kind: "payroll_run", id: "run-99" },
+  });
+  expect(payrollLinks).toEqual([
+    {
+      key: "viewer-run-99",
+      kind: "Payroll",
+      label: t("approvals.openSource"),
+      to: "/payroll/runs/$id",
+      params: { id: "run-99" },
+    },
+  ]);
 });
 
 const bulkRow = (n: number, patch: Partial<ApprovalItem> = {}): ApprovalItem => ({

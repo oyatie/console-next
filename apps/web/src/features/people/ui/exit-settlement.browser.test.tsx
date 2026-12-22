@@ -58,10 +58,10 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(async () => { await browser?.close(); await server?.close(); });
 
-test("the exemption figure replaces wage amounts and retains the review hold", async () => {
+test("the exemption figure replaces wage amounts without a review hold", async () => {
   const figures = page.getByRole("region", { name: "산정 결과", exact: true });
   await figures.getByText("퇴직금 미해당 (근속 1년 미만)", { exact: true }).waitFor();
-  expect(await figures.getByText("노무사 검토 전", { exact: false }).count()).toBe(1);
+  expect(await figures.getByText("노무사", { exact: false }).count()).toBe(0);
   expect(await figures.getByRole("group", { name: "평균임금 (1일)", exact: true }).count()).toBe(0);
   await figures.locator("summary").click();
   expect(await figures.getByText(/검증 법령 · 검증 조항/).isVisible()).toBe(true);

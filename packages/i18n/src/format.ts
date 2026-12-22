@@ -126,6 +126,14 @@ export const fmtDateTimeShort = fmtDateTime;
 /** Full record timestamp with the business time zone visible (fmtDateTime already carries KST). */
 export const fmtZonedDateTime = fmtDateTime;
 
-/** Money arrives as a decimal string; never coerce a missing value to 0. */
+/** A duration of whole minutes as hours and minutes ("36 h 40 min"); never a decimal hour. */
+export const fmtMinutes = (minutes: number | null | undefined) =>
+  minutes == null || !Number.isSafeInteger(minutes) || minutes < 0
+    ? t("format.notComputable")
+    : t("format.hoursMinutes", { hours: Math.floor(minutes / 60), minutes: minutes % 60 });
+/**
+ * Money arrives as a decimal string; never coerce a missing value to 0. The string goes to the formatter as it is
+ * (Intl reads a string as an exact decimal), so no amount passes through a float on its way to the screen.
+ */
 export const fmtKrw = (v: string | null | undefined) =>
-  v == null || v === "" ? t("format.notComputable") : t("format.krw", { amount: Number(v) });
+  v == null || v === "" ? t("format.notComputable") : t("format.krw", { amount: v });

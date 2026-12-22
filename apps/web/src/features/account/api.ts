@@ -1,5 +1,5 @@
 export { ApiError } from "@console/api";
-import { api, assertBoundPasskey, assertPasskey, consentDocuments, consentStatus, logout, meProfileApi, registerPasskey, session, unwrap } from "@console/api";
+import { api, assertBoundPasskey, assertPasskey, bankAccountBinding, consentDocuments, consentStatus, logout, meProfileApi, registerPasskey, session, unwrap } from "@console/api";
 import { generateRecoveryCodes, recoveryStatus, upsertRecoveryContact } from "@console/api/recovery";
 import { isMessageId, t } from "@console/i18n";
 import type { PrivacyRightsReceipt } from "@console/api/pending";
@@ -180,6 +180,29 @@ export async function revealMyProfileField(employeeId: string, field: SelfReveal
   return meProfileApi(api).revealField({ field, step_up });
 }
 
+/** Every salary account write carries a passkey bound to the employee and the operation. */
+const bankStepUp = (employeeId: string, operation: Parameters<typeof bankAccountBinding>[1]) =>
+  assertBoundPasskey("PII_RECORD", employeeId, bankAccountBinding(employeeId, operation));
+
+/** Confirms the salary account HR recorded, as it stands. */
+export async function confirmMyBankAccount(employeeId: string, seen: string) {
+  return meProfileApi(api).updateProfile({ bank_account: { confirm: true, expected_recorded_at: seen, step_up: await bankStepUp(employeeId, "CONFIRM") } });
+}
+
+/** Reports a change the employee did not make: the confirmation is taken back, so payroll holds the pay. */
+export async function reportMyBankAccount(employeeId: string, seen: string) {
+  return meProfileApi(api).updateProfile({ bank_account: { report: true, expected_recorded_at: seen, step_up: await bankStepUp(employeeId, "REPORT") } });
+}
+
+/** Enters or corrects the employee's own salary account; the server seals the number and answers with the mask only. */
+export async function updateMyBankAccount(
+  employeeId: string,
+  account: { bank_code: string; bank_name: string; account_number: string; holder_name: string },
+  seen: string | null,
+) {
+  return meProfileApi(api).updateProfile({ bank_account: { ...account, expected_recorded_at: seen, step_up: await bankStepUp(employeeId, account) } });
+}
+
 /** Files an approval-gated correction request (`address` or boolean `bank_account_registered`). */
 export function createMyProfileChangeRequest(body: CreateSelfChangeRequest) {
   return meProfileApi(api).createChangeRequest(body);
@@ -204,6 +227,8 @@ export function selfEditError(code: string): string | undefined {
     case "reveal_rate_limited":
       return t("account.selfEdit.error.reveal_rate_limited");
     default: {
+      const bankKey = `identifiers.bank.error.${code}`;
+      if (isMessageId(bankKey)) return t(bankKey);
       const certKey = `empDoc.certificate.error.${code}`;
       return isMessageId(certKey) ? t(certKey) : undefined;
     }

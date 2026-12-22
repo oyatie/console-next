@@ -70,6 +70,8 @@
   --panel-top: clamp(var(--space-4), 100dvh - 500px, 200px);
   /* The frame's insets: what fixed overlays and full-height regions clear. */
   --frame-top: calc(var(--topbar-h) + var(--tabbar-h)); --frame-start: var(--rail-w); --frame-bottom: calc(var(--statusbar-h) + var(--navbar-h));
+  /* --status-dock-space: the room the status dock holds at the window's foot while it shows (the dock sets it on the root). */
+  --status-dock-space: 0px;
   --qrow-h: 64px; --queue-w: 400px; --card-w: 640px; --sheet-w: 560px;
   --dialog-w-sm: 400px; --dialog-w-md: 480px;
   --sheet-w-lg: calc(var(--sheet-w) * 1.3);

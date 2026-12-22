@@ -10,14 +10,14 @@ mod fixtures;
 mod lifecycle_grant;
 mod membership;
 mod register;
+mod selection;
 #[path = "../support/mod.rs"]
 mod support;
 
 use console_hr_adapter_postgres::lifecycle::events_page::LifecycleEventsQuery;
-use serde_json::{Value, json};
+use serde_json::json;
 use sqlx::PgPool;
 use support::{employee, principal, query, tenant, user};
-use uuid::Uuid;
 
 use fixtures::{bulk_body, fixture, site};
 
@@ -205,87 +205,4 @@ async fn bulk_transfer_takes_a_unit_per_line_in_one_batch(pool: PgPool) {
             .unwrap_err();
         assert_eq!(err.status.as_u16(), 422, "{bad}: {}", err.message);
     }
-}
-
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn bulk_selection_by_query_minus_exclusions_checks_the_confirmed_count(pool: PgPool) {
-    let t = tenant(&pool).await;
-    let hr_user = user(&pool, t.org, None).await;
-    lifecycle_grant::grant(&pool, t.org, *hr_user.as_uuid()).await;
-    let team = site(&pool, t.org, *hr_user.as_uuid(), "Team").await;
-    let mut active = Vec::new();
-    for n in 0..4 {
-        active.push(employee(&pool, t.org, &format!("A{n}"), &format!("A-{n}"), "ACTIVE").await);
-    }
-    employee(&pool, t.org, "Away", "L-1", "ON_LEAVE").await;
-    let selection = |expected: usize| {
-        bulk_body(json!({ "to_org_unit_id": team, "selection": {
-            "query": { "status": "ACTIVE" },
-            "exclude_employee_ids": [active[0]],
-            "expected_count": expected,
-        } }))
-    };
-    let recorded = || async {
-        sqlx::query_scalar::<_, i64>(
-            "SELECT count(*) FROM employee_lifecycle_events WHERE org_id = $1",
-        )
-        .bind(t.org)
-        .fetch_one(&pool)
-        .await
-        .unwrap()
-    };
-
-    let err =
-        t.hr.bulk_lifecycle_events(
-            principal(t.org, hr_user),
-            "bulk-select-stale-01".into(),
-            selection(4),
-        )
-        .await
-        .unwrap_err();
-    assert_eq!(
-        (err.status.as_u16(), err.code),
-        (409, "bulk_selection_changed"),
-        "{}",
-        err.message
-    );
-    assert_eq!(recorded().await, 0);
-
-    let done =
-        t.hr.bulk_lifecycle_events(
-            principal(t.org, hr_user),
-            "bulk-select-ok-0001".into(),
-            selection(3),
-        )
-        .await
-        .unwrap();
-    let moved: Vec<Uuid> = done["items"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|i| serde_json::from_value(i["employee_id"].clone()).unwrap())
-        .collect();
-    assert_eq!(moved.len(), 3);
-    assert!(!moved.contains(&active[0]));
-    let audit: Value = sqlx::query_scalar(
-        "SELECT after_snap FROM audit_events WHERE org_id = $1 AND action = 'employee.lifecycle.bulk'",
-    )
-    .bind(t.org)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    assert_eq!(audit["count"], 3);
-    assert_eq!(audit["selection"]["expected_count"], 3);
-
-    let both = bulk_body(json!({ "to_org_unit_id": team, "employee_ids": [active[1]],
-        "selection": { "query": {}, "expected_count": 1 } }));
-    let err =
-        t.hr.bulk_lifecycle_events(
-            principal(t.org, hr_user),
-            "bulk-select-both-01".into(),
-            both,
-        )
-        .await
-        .unwrap_err();
-    assert_eq!(err.status.as_u16(), 422);
 }

@@ -125,13 +125,26 @@ fn every_list_value_is_read_as_its_code_without_a_question() {
                     option.value
                 );
                 let read = match column.key {
-                    "id_type" => parse_id_type_import(&option.value).map(|t| t.as_str()),
-                    "employment_status" => status_code(&option.value),
-                    "leave_type" => leave_type_code(&option.value),
-                    "employment_type" => employment_type_code(&option.value),
+                    "id_type" => parse_id_type_import(&option.value).map(|t| t.as_str().to_owned()),
+                    "employment_status" => status_code(&option.value).map(str::to_owned),
+                    "leave_type" => leave_type_code(&option.value).map(str::to_owned),
+                    "employment_type" => employment_type_code(&option.value).map(str::to_owned),
+                    "leave_settlement_basis" | "work_arrangement" => {
+                        crate::import::facts::read_fact(
+                            column.key,
+                            &option.value,
+                            &crate::import::facts::FactCatalogs::default(),
+                        )
+                    }
                     other => panic!("no reader for the list of {other}"),
                 };
-                assert_eq!(read, Some(code), "{} {:?}", column.key, option.value);
+                assert_eq!(
+                    read.as_deref(),
+                    Some(code),
+                    "{} {:?}",
+                    column.key,
+                    option.value
+                );
                 // The form's own word is exact: never matched "by name" and listed for review.
                 assert_eq!(
                     form_option_code(column.key, &option.value),
@@ -231,13 +244,5 @@ fn a_form_downloaded_before_a_label_was_renamed_still_maps_by_key() {
     }
 }
 
-#[test]
-fn the_org_columns_follow_the_identity_columns_in_tree_order() {
-    for ko in [false, true] {
-        let keys: Vec<_> = form_columns(ko).into_iter().map(|c| c.key).collect();
-        let identity = ["name", "rrn", "id_type", "employee_number"];
-        assert_eq!(keys[..4], identity);
-        assert_eq!(keys[4..7], ["company", "workplace", "org_unit"]);
-    }
-    assert_eq!(form_spec().version, 3);
-}
+#[path = "form_order_tests.rs"]
+mod order;

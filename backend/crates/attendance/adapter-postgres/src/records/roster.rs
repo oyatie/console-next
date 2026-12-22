@@ -9,6 +9,7 @@ use sqlx::{Postgres, Row, Transaction};
 use time::Date;
 use uuid::Uuid;
 
+use super::{BoardReadAccess, BoardReadTarget};
 use crate::schedule::ScheduleStoreError;
 use crate::schedule::org::Person;
 
@@ -32,6 +33,7 @@ pub(crate) struct Member {
     pub number: Option<String>,
     pub name: String,
     pub unit: Option<Uuid>,
+    pub current_workplace: Option<Uuid>,
     hire_on: Option<Date>,
     exit_on: Option<Date>,
     places: Vec<Span<(Option<Uuid>, Option<Uuid>)>>,
@@ -41,6 +43,36 @@ pub(crate) struct Member {
 impl Member {
     pub(crate) fn setting_entities(&self) -> impl Iterator<Item = Option<Uuid>> + '_ {
         self.places.iter().map(|span| span.value.0)
+    }
+
+    pub(super) fn visible_now(&self, access: &BoardReadAccess) -> Result<bool, ScheduleStoreError> {
+        access(BoardReadTarget::Person {
+            workplace: self.current_workplace,
+        })
+    }
+
+    /// Trim the assignment timeline itself so counts, schedule summaries, locks and
+    /// cells all see the same authorized days. A person card requires the whole month.
+    pub(super) fn restrict_to_grants(
+        &mut self,
+        access: &BoardReadAccess,
+        whole_month: bool,
+    ) -> Result<bool, ScheduleStoreError> {
+        if !self.visible_now(access)? {
+            return Ok(false);
+        }
+        let mut allowed = Vec::with_capacity(self.places.len());
+        for span in self.places.drain(..) {
+            if access(BoardReadTarget::Person {
+                workplace: span.value.1,
+            })? {
+                allowed.push(span);
+            } else if whole_month {
+                return Ok(false);
+            }
+        }
+        self.places = allowed;
+        Ok(!self.places.is_empty())
     }
 
     /// The person as placed on `date`, or nobody when not employed there.
@@ -61,14 +93,18 @@ impl Member {
     }
 }
 
-const PEOPLE_SQL: &str = "SELECT e.id, e.employee_number, e.name, e.org_unit_id, e.hire_on, e.exit_on, \
-     a.legal_entity_id, a.workplace_id, a.valid_from, a.valid_to \
+const PEOPLE_SQL: &str = "SELECT e.id, e.employee_number, \
+     COALESCE(console_employee_facts(e.org_id, e.id)->>'legal_name', '') AS name, \
+     e.org_unit_id, e.hire_on, e.exit_on, \
+     a.legal_entity_id, a.workplace_id, a.valid_from, a.valid_to, live.workplace_id AS current_workplace \
      FROM employees e JOIN employment_assignments a ON a.org_id = e.org_id AND a.employee_id = e.id \
       AND a.superseded_at IS NULL AND a.valid_from <= $2 AND (a.valid_to IS NULL OR a.valid_to > $1) \
+     LEFT JOIN employment_assignments live ON live.org_id = e.org_id AND live.employee_id = e.id \
+      AND live.superseded_at IS NULL AND live.valid_from <= $4 AND (live.valid_to IS NULL OR live.valid_to > $4) \
      WHERE e.merged_into_employee_id IS NULL AND e.employment_status <> 'VOIDED' \
        AND (e.hire_on IS NULL OR e.hire_on <= $2) AND (e.exit_on IS NULL OR e.exit_on >= $1) \
        AND ($3::uuid[] IS NULL OR e.id = ANY($3)) \
-     ORDER BY e.employee_number NULLS LAST, e.name, e.id, a.valid_from";
+     ORDER BY e.employee_number NULLS LAST, name, e.id, a.valid_from";
 const CREWS_SQL: &str = "SELECT employee_id, crew_id, valid_from, valid_to FROM attendance_crew_members \
      WHERE valid_from <= $2 AND (valid_to IS NULL OR valid_to > $1) AND ($3::uuid[] IS NULL OR employee_id = ANY($3))";
 
@@ -84,6 +120,7 @@ pub(crate) async fn load_members(
         .bind(first)
         .bind(last)
         .bind(&only)
+        .bind(crate::schedule::universe::today_kst())
         .fetch_all(tx.as_mut())
         .await?;
     let mut order: Vec<Uuid> = Vec::new();
@@ -107,6 +144,7 @@ pub(crate) async fn load_members(
                 number: r.try_get("employee_number")?,
                 name: r.try_get("name")?,
                 unit: r.try_get("org_unit_id")?,
+                current_workplace: r.try_get("current_workplace")?,
                 hire_on: r.try_get("hire_on")?,
                 exit_on: r.try_get("exit_on")?,
                 places: vec![place],
@@ -163,6 +201,7 @@ mod tests {
             number: None,
             name: "x".into(),
             unit: None,
+            current_workplace: Some(b),
             hire_on: Some(date!(2026 - 01 - 02)),
             exit_on: Some(date!(2026 - 10 - 20)),
             places: vec![

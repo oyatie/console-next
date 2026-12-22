@@ -2312,6 +2312,7 @@
     "data_import_rows",
     "data_import_row_identities",
     "data_import_row_phones",
+    "data_import_row_facts",
     "import_run_row_snapshots"
    ],
    "effective_dated": false,
@@ -2435,7 +2436,9 @@
    "tables": [
     "employees",
     "employee_register_facts",
-    "employee_personal_facts"
+    "employee_personal_facts",
+    "employee_bank_accounts",
+    "employee_bank_account_history"
    ],
    "effective_dated": false,
    "ops": {

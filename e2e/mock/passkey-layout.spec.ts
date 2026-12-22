@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test } from "@playwright/test";
-import { t } from "@console/i18n";
+import { loadCatalog, t } from "@console/i18n";
 import { bootKo } from "../../packages/i18n/src/catalogs/boot";
 import { expectAxe } from "../a11y";
 import { expectStable, recordShifts } from "../stability";
@@ -9,6 +9,9 @@ import { screens } from "../states/registry";
 import { mockScreen } from "./screen";
 import { mockRoute } from "./route";
 import { AT, authz, token, user } from "./fixtures";
+
+// The page renders Korean; names looked up before any catalog loads would be bare keys.
+test.beforeAll(() => loadCatalog("ko"));
 
 test("consent helper waits for fresh documents before accepting them", async ({ page }) => {
   const fixture = await mockScreen(page, screens[1], "populated");

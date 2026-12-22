@@ -112,7 +112,8 @@ pub async fn open_workplaces(
     .map_err(internal)
 }
 
-/// Initial placement starts at hire or the foundation objects' opening, whichever is later.
+/// Initial placement starts at hire or the foundation objects' opening, whichever is later; during
+/// setup only an opening a person entered counts (`entity_workplace_admits_from`).
 ///
 /// # Errors
 /// Internal on a database fault.
@@ -121,7 +122,7 @@ pub async fn initial_placement_start(
     workplace: Uuid,
     hire: Date,
 ) -> Result<Date, KernelError> {
-    let opened: Option<Date> = sqlx::query_scalar("SELECT entity_workplace_opens_on($1)")
+    let opened: Option<Date> = sqlx::query_scalar("SELECT entity_workplace_admits_from($1)")
         .bind(workplace)
         .fetch_one(conn)
         .await
@@ -192,9 +193,10 @@ pub(crate) async fn insert_from(
 }
 
 /// [`hire_in_tx`] for many `(employee, workplace, hire date)` in one statement,
-/// each from [`initial_placement_start`]: `(employee, assignment)` for each
-/// placed. A person already placed, or whose workplace or legal entity is not
-/// open, is left out.
+/// each from the hire date or the workplace's opening, whichever is later, where
+/// during setup only an opening a person entered counts (`entity_workplace_admits_from`):
+/// `(employee, assignment)` for each placed. A person already placed, or whose
+/// workplace or legal entity is not open, is left out.
 ///
 /// # Errors
 /// Internal on a database fault.
@@ -212,7 +214,7 @@ pub async fn hire_all_in_tx(
     let hires: Vec<Date> = people.iter().map(|p| p.2).collect();
     sqlx::query_as(
         "WITH input AS (SELECT * FROM unnest($3::uuid[], $4::uuid[], $5::date[]) i(employee, workplace, hire)), \
-         open AS (SELECT w.id, w.legal_entity_id, entity_workplace_opens_on(w.id) AS opened \
+         open AS (SELECT w.id, w.legal_entity_id, entity_workplace_admits_from(w.id) AS opened \
            FROM workplaces w JOIN legal_entities e ON e.org_id = w.org_id AND e.id = w.legal_entity_id \
            WHERE w.org_id = $1 AND w.id IN (SELECT workplace FROM input) AND w.voided_at IS NULL \
              AND w.closed_on IS NULL AND e.voided_at IS NULL AND e.closed_on IS NULL) \

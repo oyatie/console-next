@@ -39,3 +39,9 @@ properties:
     $ref: '#/components/schemas/Timestamp'
   updated_at:
     $ref: '#/components/schemas/Timestamp'
+  outstanding_won:
+    type:
+    - integer
+    - 'null'
+    format: int64
+    description: The approved net pay the file attested paid left out, recorded when it is attested paid; null before then.

@@ -253,3 +253,41 @@ pub(crate) async fn count_by_text(
         .fetch_one(tx.as_mut())
         .await?)
 }
+
+// Preserve the viewer's own references. The wire contract requires UUIDs for
+// the requester and event actors even when the account must be concealed.
+pub(super) fn conceal_participants(detail: &mut OrgChangeDetail, actor: UserId) {
+    let viewer = *actor.as_uuid();
+    if detail.summary.drafted_by != viewer {
+        detail.summary.drafted_by = Uuid::nil();
+    }
+    detail.summary.drafted_by_name = None;
+    for event in &mut detail.events {
+        if event.actor != viewer {
+            event.actor = Uuid::nil();
+            if let Some((decision, _)) = event
+                .reason
+                .as_deref()
+                .and_then(|r| r.split_once(":delegate_for="))
+            {
+                event.reason = Some(decision.to_owned());
+            }
+        }
+        event.actor_name = None;
+    }
+    for step in &mut detail.approval_steps {
+        step.assigned_user_id = step.assigned_user_id.filter(|id| *id == viewer);
+        step.assigned_user_name = None;
+        step.decided_by = step.decided_by.filter(|id| *id == viewer);
+        step.decided_by_name = None;
+        // A delegate keeps the authority reference for their own decision receipt.
+        if step.decided_by != Some(viewer) {
+            step.acted_as_delegate_for = step.acted_as_delegate_for.filter(|id| *id == viewer);
+        }
+        step.acted_as_delegate_for_name = None;
+    }
+    for item in &mut detail.settlement_items {
+        item.done_by = item.done_by.filter(|id| *id == viewer);
+        item.done_by_name = None;
+    }
+}

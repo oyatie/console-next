@@ -102,3 +102,53 @@ fn address_email_and_note_cells_never_reach_the_stored_row() {
     let preview = masked_preview_values(&row.raw_row, &parsed.columns);
     assert!(!serde_json::to_string(&preview).unwrap().contains("Teheran"));
 }
+
+/// An emergency contact in three columns is staged as one contact, never stored with the
+/// row; one cell (name/relation/phone) reads the same.
+#[test]
+fn an_emergency_contact_in_three_columns_is_staged_as_one_contact() {
+    let three = grid(
+        "Roster",
+        &[
+            (0, 0, t("name")),
+            (0, 1, t("emergency_contact_name")),
+            (0, 2, t("emergency_contact_relation")),
+            (0, 3, t("emergency_contact_phone")),
+            (1, 0, t("Avery Stone")),
+            (1, 1, t("Hana Lee")),
+            (1, 2, t("SPOUSE")),
+            (1, 3, t("010-1234-5678")),
+        ],
+    );
+    let one = grid(
+        "Roster",
+        &[
+            (0, 0, t("name")),
+            (0, 1, t("emergency_contacts")),
+            (1, 0, t("Avery Stone")),
+            (1, 1, t("Hana Lee/SPOUSE/010-1234-5678")),
+        ],
+    );
+    let want = serde_json::json!([{"name": "Hana Lee", "relation": "SPOUSE", "phone": "+821012345678", "contact_notified": false}]);
+    for sheet in [three, one] {
+        let parsed = parse(&[sheet], None, &WorkbookMappingRequest::default());
+        let row = &parsed.rows[0];
+        let stored = format!(
+            "{} {}",
+            row.raw_row,
+            serde_json::to_value(&row.canonical).unwrap()
+        );
+        for cell in ["Hana Lee", "1234-5678", "SPOUSE"] {
+            assert!(!stored.contains(cell), "{cell} in {stored}");
+        }
+        let staged: Vec<_> = (parsed.staged_facts.iter())
+            .map(|(_, field, value)| {
+                (
+                    field.as_str(),
+                    serde_json::from_str::<serde_json::Value>(value).unwrap(),
+                )
+            })
+            .collect();
+        assert_eq!(staged, [("emergency_contacts", want.clone())]);
+    }
+}

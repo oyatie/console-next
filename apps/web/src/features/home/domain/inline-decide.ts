@@ -9,6 +9,7 @@ type InlineDecisionClass =
   | "effectuate"
   | "unlock_ack"
   | "binding_review"
+  | "sole_holder_review"
   | "passkey";
 
 type ClassRule = {
@@ -42,6 +43,11 @@ const INLINE_DECIDABLE_CLASSES: readonly ClassRule[] = [
     id: "binding_review",
     matches: item =>
       item.kind === "account_binding_review" && Boolean(item.context?.command_id),
+  },
+  {
+    id: "sole_holder_review",
+    matches: item => (item.kind === "payroll_sole_holder_review" && item.links?.[0]?.kind === "pay_run")
+      || (item.kind === "bank_account_sole_holder_review" && Boolean(item.links?.some(l => l.kind === "bank_account_confirm"))),
   },
   {
     id: "passkey",

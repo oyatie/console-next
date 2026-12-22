@@ -127,6 +127,15 @@ const PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/approvals/{id}/sole-holder-review",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../openapi/paths/api__v1__approvals__id__sole-holder-review.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/change-requests",
         operations: &[
             Operation {
@@ -575,6 +584,38 @@ const PATHS: &[PathItem] = &[
         ],
     },
     PathItem {
+        path: "/api/v1/employees/bulk-jobs",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!("../openapi/paths/api__v1__employees__bulk-jobs.get.yaml"),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/employees/bulk-jobs/{job_id}",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!("../openapi/paths/api__v1__employees__bulk-jobs__job_id.get.yaml"),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/employees/bulk-jobs/{job_id}/items",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!(
+                "../openapi/paths/api__v1__employees__bulk-jobs__job_id__items.get.yaml"
+            ),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/employees/bulk-jobs/{job_id}/stop",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../openapi/paths/api__v1__employees__bulk-jobs__job_id__stop.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/employees/setup-deletes",
         operations: &[Operation {
             method: "post",
@@ -847,6 +888,32 @@ const PATHS: &[PathItem] = &[
         operations: &[Operation {
             method: "post",
             body: include_str!("../openapi/paths/api__v1__employees__id__rehire.post.yaml"),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/employees/{id}/bank-account",
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!(
+                    "../openapi/paths/api__v1__employees__id__bank-account.get.yaml"
+                ),
+            },
+            Operation {
+                method: "put",
+                body: include_str!(
+                    "../openapi/paths/api__v1__employees__id__bank-account.put.yaml"
+                ),
+            },
+        ],
+    },
+    PathItem {
+        path: "/api/v1/employees/{id}/bank-account/confirm",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../openapi/paths/api__v1__employees__id__bank-account__confirm.post.yaml"
+            ),
         }],
     },
     PathItem {
@@ -1472,6 +1539,26 @@ const SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../openapi/schemas/BulkReportExitCasesResponse.yaml"),
     },
     NamedYaml {
+        name: "BulkJobSelection",
+        body: include_str!("../openapi/schemas/BulkJobSelection.yaml"),
+    },
+    NamedYaml {
+        name: "EmployeeBulkJob",
+        body: include_str!("../openapi/schemas/EmployeeBulkJob.yaml"),
+    },
+    NamedYaml {
+        name: "EmployeeBulkJobItem",
+        body: include_str!("../openapi/schemas/EmployeeBulkJobItem.yaml"),
+    },
+    NamedYaml {
+        name: "EmployeeBulkJobItemPage",
+        body: include_str!("../openapi/schemas/EmployeeBulkJobItemPage.yaml"),
+    },
+    NamedYaml {
+        name: "EmployeeBulkJobList",
+        body: include_str!("../openapi/schemas/EmployeeBulkJobList.yaml"),
+    },
+    NamedYaml {
         name: "BulkSelection",
         body: include_str!("../openapi/schemas/BulkSelection.yaml"),
     },
@@ -1902,6 +1989,22 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "EmployeeRrnStatus",
         body: include_str!("../openapi/schemas/EmployeeRrnStatus.yaml"),
+    },
+    NamedYaml {
+        name: "EmployeeBankAccountInput",
+        body: include_str!("../openapi/schemas/EmployeeBankAccountInput.yaml"),
+    },
+    NamedYaml {
+        name: "EmployeeBankAccountConfirm",
+        body: include_str!("../openapi/schemas/EmployeeBankAccountConfirm.yaml"),
+    },
+    NamedYaml {
+        name: "EmployeeBankAccountStatus",
+        body: include_str!("../openapi/schemas/EmployeeBankAccountStatus.yaml"),
+    },
+    NamedYaml {
+        name: "MaskedBankAccount",
+        body: include_str!("../openapi/schemas/MaskedBankAccount.yaml"),
     },
     NamedYaml {
         name: "EmployeeUnitPosition",

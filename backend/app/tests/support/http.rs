@@ -315,8 +315,11 @@ pub fn app_state(runtime: PgPool, leave_command: PgPool, keys: &(String, String)
         ("CONSOLE_WEBAUTHN_RP_ORIGIN", RP_ORIGIN.to_owned()),
     ])
     .unwrap();
+    // These suites assert what the workbench sources return, not how fast: a busy machine must
+    // not turn real PostgreSQL I/O into a source timeout. `workbench_api` proves the deadline.
     AppState::new(config, DatabaseDependency::Postgres(runtime))
         .map(|state| state.with_leave_command_database(leave_command))
+        .map(|state| state.with_workbench_source_timeout(std::time::Duration::from_secs(20)))
         .unwrap()
 }
 

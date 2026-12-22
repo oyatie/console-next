@@ -56,7 +56,7 @@ fn short_text_dates_amounts_and_target_formats_are_shown() {
         "100,000,000,000",
     ] {
         assert_eq!(
-            sample_text("Note", None, text).as_deref(),
+            sample_text("Memo", None, text).as_deref(),
             Some(text),
             "{text}"
         );
@@ -72,7 +72,7 @@ fn short_text_dates_amounts_and_target_formats_are_shown() {
     ];
     for text in &korean {
         assert_eq!(
-            sample_text("Note", None, text).as_deref(),
+            sample_text("Memo", None, text).as_deref(),
             Some(text.as_str())
         );
     }
@@ -83,7 +83,7 @@ fn short_text_dates_amounts_and_target_formats_are_shown() {
         format!("{} 0000", korean_date("2024", "2", "29")),
     ] {
         assert_eq!(
-            sample_text("Note", None, &text).as_deref(),
+            sample_text("Memo", None, &text).as_deref(),
             HIDDEN,
             "{text}"
         );

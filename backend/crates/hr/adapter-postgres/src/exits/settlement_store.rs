@@ -3,7 +3,7 @@
 use console_hr_application::contract::employee_terms_on;
 use console_hr_domain::exits::case::ExitCaseContext;
 use console_hr_domain::text::parse_yyyy_mm_dd;
-use console_kernel_core::{AuditAction, AuditEvent, OrgId, TraceContext};
+use console_kernel_core::{AuditAction, AuditEvent, KernelError, OrgId, TraceContext};
 use console_payroll_domain::severance_window::completes_service_years;
 use serde_json::json;
 use sqlx::Postgres;
@@ -14,11 +14,10 @@ use crate::HrError;
 use crate::contract::ContractRows;
 use crate::digest::sha256_hex;
 use crate::exits::payloads::{build_insurance_loss_payload, exit_statutory_basis};
-use crate::exits::settlement::{
-    build_settlement_calculation, canonical_json, with_ordinary_wage_basis,
-};
+use crate::exits::settlement::{canonical_json, with_ordinary_wage_basis};
 use crate::exits::store::load_exit_case_context;
 use crate::exits::types::ExitSettlementInput;
+use crate::exits::weekly_hours::{build_settlement_with_weekly_hours, evaluate_exit_weekly_hours};
 
 pub async fn upsert_exit_settlement_package(
     tx: &mut sqlx::Transaction<'_, Postgres>,
@@ -63,6 +62,8 @@ pub async fn upsert_exit_settlement_package(
     } else {
         None
     };
+    let weekly_hours_check = evaluate_exit_weekly_hours(tx, org_uuid, &context, exit).await?;
+    let under_weekly_hours = !under_service && weekly_hours_check.is_ineligible(exit, years)?;
     let (
         package_status,
         service_days,
@@ -76,22 +77,43 @@ pub async fn upsert_exit_settlement_package(
         monthly_ordinary_wage_won,
         ordinary_daily_wage,
         statutory_daily_wage_milliwon,
-    ) = build_settlement_calculation(&context, settlement_input.as_ref(), years, terms.as_ref())?;
+    ) = build_settlement_with_weekly_hours(
+        &context,
+        settlement_input.as_ref(),
+        years,
+        &weekly_hours_check,
+        under_weekly_hours,
+        terms.as_ref(),
+    )?;
     let ordinary_daily_wage_won = ordinary_daily_wage.map(|ordinary| ordinary.won);
     let mut statutory_basis = exit_statutory_basis();
     if let Some(ordinary) = ordinary_daily_wage {
         statutory_basis["ordinary_daily_wage"] = ordinary.basis_json();
     }
-    statutory_basis["calculation_references"] = json!({"rules": [{
+    let mut calc_rules = vec![json!({
         "code": rule.code, "effective_from": rule.effective_from,
         "citation": {"instrument_ko": rule.instrument, "article_ko": rule.article},
-    }]});
-    if under_service {
-        statutory_basis["severance_eligibility"] = json!({
+    })];
+    if let Some(weekly_ref) = weekly_hours_check.rule_reference() {
+        calc_rules.push(weekly_ref);
+    }
+    statutory_basis["calculation_references"] = json!({"rules": calc_rules});
+    if let Some(exclusion) = weekly_hours_check.exclusion_record() {
+        statutory_basis["weekly_hours_exclusion"] = exclusion;
+    }
+    let ineligibility_payload = if under_service {
+        Some(json!({
             "outcome": "NOT_ELIGIBLE", "reason": "UNDER_SERVICE_YEARS",
             "threshold": {"num": years, "den": 1}, "rule": rule,
             "as_of": exit.to_string(), "review_required": true,
-        });
+        }))
+    } else if under_weekly_hours {
+        weekly_hours_check.ineligibility_payload(exit)
+    } else {
+        None
+    };
+    if let Some(payload) = ineligibility_payload {
+        statutory_basis["severance_eligibility"] = payload;
         let event = AuditEvent::new(
             None,
             AuditAction::new("employee.exit.severance_eligibility")?,
@@ -151,11 +173,6 @@ pub async fn upsert_exit_settlement_package(
             monthly_ordinary_wage_won = EXCLUDED.monthly_ordinary_wage_won,
             ordinary_daily_wage_won = EXCLUDED.ordinary_daily_wage_won,
             statutory_daily_wage_milliwon = EXCLUDED.statutory_daily_wage_milliwon,
-            -- Atomic re-uncertification (0093 HIGH #1): recomputing settlement fields
-            -- invalidates any prior 노무사/세무사 certification. Reset here explicitly
-            -- AND enforced for every write path by migration 0094's
-            -- enforce_settlement_certification_reset() BEFORE UPDATE trigger. This
-            -- path is never itself a certification action.
             certification_status = 'UNCERTIFIED_DRAFT',
             certification_artifact = NULL,
             certified_package_digest = NULL,
@@ -215,6 +232,42 @@ pub async fn upsert_exit_settlement_package(
     }
 
     Ok(package_id)
+}
+
+/// Refuses figures computed from inputs that have since changed (or before their inputs were kept for
+/// this check), so they are computed again before anyone files or pays them.
+/// # Errors
+/// A failed read, or a conflict when the inputs changed or were never kept.
+pub async fn require_current_inputs(
+    tx: &mut sqlx::Transaction<'_, Postgres>,
+    org_uuid: Uuid,
+    context: &ExitCaseContext,
+    package_id: Uuid,
+    computed_from: Option<&str>,
+) -> Result<(), HrError> {
+    let now = inputs_fingerprint(tx, org_uuid, context, package_id).await?;
+    if computed_from == Some(now.as_str()) {
+        Ok(())
+    } else {
+        Err(stale_inputs(computed_from))
+    }
+}
+
+/// The refusal for figures whose inputs changed (`settlement_inputs_changed`) or were never kept
+/// (`settlement_inputs_unverified`).
+#[must_use]
+pub fn stale_inputs(computed_from: Option<&str>) -> HrError {
+    HrError::from_kernel(if computed_from.is_none() {
+        KernelError::conflict(
+            "the settlement was computed before its inputs were kept for this check; compute it again, then submit",
+        )
+        .with_code("settlement_inputs_unverified")
+    } else {
+        KernelError::conflict(
+            "the contract or wage figures changed after the settlement was computed; compute it again, then submit",
+        )
+        .with_code("settlement_inputs_changed")
+    })
 }
 
 /// What a package's figures were computed from, besides the statutory register: the service dates, the

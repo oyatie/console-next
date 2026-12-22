@@ -12,6 +12,8 @@ pub mod cedar_parity;
 #[cfg(all(feature = "dev-auth", not(debug_assertions)))]
 compile_error!("the dev-auth feature is forbidden in non-development builds");
 
+#[path = "hr/bank_vault.rs"]
+mod bank_vault;
 mod coldstart_guard;
 #[cfg(feature = "calendar")]
 mod collaboration;
@@ -34,6 +36,7 @@ pub(crate) mod rrn_vault_tenant;
 /// Scheduled lifecycle events runner, `pub` for the clock-injected tests.
 pub use hr::apply_due_lifecycle_events;
 pub use hr::rrn_vault::EnvRrnVault;
+pub use wiring::bank_sole_holder::PgBankSoleHolderPort;
 mod audit_api;
 mod config;
 mod error;
@@ -46,6 +49,7 @@ mod mail_sync;
 pub mod objects;
 #[cfg(feature = "office")]
 pub mod office;
+mod own_record;
 mod privacy;
 #[cfg(feature = "recruiting")]
 mod recruiting_hire;

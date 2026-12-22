@@ -3,11 +3,11 @@ import { t } from "@console/i18n";
 import { fmtDate, fmtNumber } from "@console/i18n/format";
 import { jsonEqual } from "../../../lib/pure/three-way";
 import { EmptyState } from "../../../ui/empty-state";
-import { ExternalLink } from "../../../ui/external-link";
 import { KeyValue } from "../../../ui/key-value/key-value";
 import { RecordSection } from "../../../ui/record/record-section";
 import { Table } from "../../../ui/table";
 import {
+  blockerText,
   deductionCited,
   deductionSourcesCited,
   insuranceCited,
@@ -19,17 +19,17 @@ import s from "./payroll-console.module.css";
 
 const won = (amount: number) => t("payroll.employee.won", { amount: fmtNumber(amount) });
 
+/** `provenance`: the register's note, required for the source to count as cited but never shown (it is research notes). */
 export function SourceConsole({ instrument, provenance }: { instrument: Instrument; provenance?: string }) {
   return instrumentCited(instrument, provenance) ? (
-    <div className={`${s.sectionStack} ${s.wrapUrl}`}>
-      <ExternalLink href={instrument.url}>
+    <div className={s.sectionStack}>
+      <bdi>
         {instrument.name_ko} · {instrument.article_ko} · {instrument.promulgation_ko}
-      </ExternalLink>
+      </bdi>
       <bdi className="muted">
         {t("payroll.reference.enforced", { date: fmtDate(instrument.enforced_on) })} ·{" "}
         {t("payroll.reference.retrieved", { date: fmtDate(instrument.retrieved_on) })}
       </bdi>
-      {provenance ? <bdi>{provenance}</bdi> : null}
     </div>
   ) : (
     <bdi>{t("payroll.reference.held")}</bdi>
@@ -74,14 +74,15 @@ export function EmployeePayDeductionsSection({
                     {deductionSourcesCited(row) ? (
                       <>
                         <SourceConsole instrument={row.instrument} provenance={row.provenance_ko} />
-                        {row.share_instrument && !jsonEqual(row.instrument, row.share_instrument) ? (
+                        {/* The address is not shown, so sources that differ only there read as one. */}
+                        {row.share_instrument && !jsonEqual({ ...row.instrument, url: "" }, { ...row.share_instrument, url: "" }) ? (
                           <SourceConsole instrument={row.share_instrument} />
                         ) : null}
                       </>
                     ) : (
                       <bdi>{t("payroll.reference.held")}</bdi>
                     )}
-                    {row.blocked_by ? <bdi>{t("payroll.employee.blocker", { code: row.blocked_by })}</bdi> : null}
+                    {row.blocked_by ? <bdi>{blockerText(row.blocked_by)}</bdi> : null}
                   </div>
                 ),
               },

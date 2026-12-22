@@ -13,6 +13,9 @@ use sqlx::PgPool;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+#[path = "closed_attendance.rs"]
+mod closed_attendance;
+
 fn lines(keys: &[(&str, &str)]) -> Vec<(String, String)> {
     keys.iter()
         .map(|(key, status)| ((*key).to_owned(), (*status).to_owned()))
@@ -44,19 +47,24 @@ async fn the_close_preflight_counts_a_member_hired_after_creation_and_persists_n
     let attendance = &verdict.checks[0];
     // The note counts the joiner; their line exists only inside the preflight's
     // savepoint, so its id is no fix-link.
-    let counted = attendance.note.as_deref().map(|note| {
-        note.chars()
-            .filter(char::is_ascii_digit)
-            .collect::<String>()
-    });
     assert_eq!(
         (
-            (verdict.can_close, attendance.key, attendance.ok, counted),
+            (
+                verdict.can_close,
+                attendance.key,
+                attendance.ok,
+                attendance.note.as_deref()
+            ),
             attendance.blocking_refs.clone(),
             statuses(&pool, f.run).await
         ),
         (
-            (false, "attendance_material", false, Some("1".to_owned())),
+            (
+                false,
+                "attendance_material",
+                false,
+                Some("attendance_missing:1")
+            ),
             Vec::new(),
             created
         )

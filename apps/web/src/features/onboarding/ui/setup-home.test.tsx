@@ -47,12 +47,14 @@ const ordered = () => [
 test("the steps are one table in the server's order, each with its area, state and owner, under one named progress", () => {
   const steps = ordered();
   steps[0]!.state = "attention";
+  steps[3]!.state = "done";
   const html = render(checklist(steps));
   const rows = rowsOf(html);
   expect(rows.map((row) => row.match(/<strong>([^<]+)/)![1])).toEqual([
     "법인 등록", "사업장 등록", "조직 구성", "보안 연락처 · 핵심 인원", "다른 기기에 패스키 하나 더", "직원 등록", "역할 · 담당자 초대", "운영 시작",
   ]);
-  expect(rows.map((row) => row.match(/data-state="([a-z]+)"/)![1])).toEqual(["attention", "todo", "todo", "todo", "todo", "todo", "todo", "todo"]);
+  expect(rows.map((row) => row.match(/data-state="([a-z]+)"/)![1])).toEqual(["attention", "todo", "todo", "done", "todo", "todo", "todo", "todo"]);
+  // Progress counts real completion: the step with something to look at is not counted.
   expect(rows[5]).toContain(">직원<");
   expect(html).toContain('role="progressbar"');
   expect(html).toContain('aria-valuenow="1"');
@@ -78,10 +80,10 @@ test.each([0, 1, 2, 3, 4, 5, 6, 7])("only the open step %i has a primary action,
   expect(paneOf(html)).not.toContain("btn--primary");
 });
 
-test("the open step's pane gives its basis, its owner, its other ways and its skip", () => {
+test("the open step's pane gives its owner, its other ways and its skip, and cites no law", () => {
   const html = render(checklist([step("employees", true, "hr_basic::edit", { skippable: true })]));
   const pane = paneOf(html);
-  expect(pane).toContain("근로기준법 제41조 · 시행령 제20조");
+  expect(pane).not.toContain("근로기준법");
   expect(pane).toContain("인사 정보 등록·수정 권한");
   for (const href of ["/people/import", "/people/import?mode=sheet"]) expect(pane).toContain(`href="${href}"`);
   // The step's own action stays in its row beside the pane.
@@ -92,11 +94,10 @@ test("the open step's pane gives its basis, its owner, its other ways and its sk
   expect(commands.mutate).not.toHaveBeenCalled();
 });
 
-test("the nonblocking overtime step names the policy record and its skip", () => {
-  const overtime = step("overtime", true, "attendance::approve", { action: "confirm_overtime_rule", skippable: true });
+test("the optional overtime step reads as attention and keeps its skip until done", () => {
+  const overtime = step("overtime", true, "attendance::approve", { action: "confirm_overtime_rule", skippable: true, state: "attention" });
   const html = render(checklist([overtime]));
   expect(html).toContain(t("setup.step.overtime"));
-  expect(html).toContain(t("setup.why.overtime"));
   expect(html).toContain(t("setup.permission.attendance::approve"));
   expect(html).toContain('href="/settings/overtime"');
   expect(html).toContain(t("setup.skip.overtime"));
@@ -111,7 +112,6 @@ test("an unknown step key stays readable without a guessed action", () => {
   expect(row).toContain("future_step");
   expect(row).not.toContain("href=");
   expect(html).not.toContain("setup.step.future_step");
-  expect(html).not.toContain("setup.why.future_step");
 });
 
 test("an employees-only setup grant keeps other steps readable with who can do them and no write action", () => {
@@ -139,12 +139,12 @@ test("the status bar counts locked steps only when there are some", () => {
   expect(t("uiSetupRail.status.remaining", { count: 3, locked: 2 })).toBe("남은 3단계 중 잠김 2");
 });
 
-test("a role's prepared effect and skip consequence accompany its actions", () => {
-  const html = render(checklist([step("roles", true, "access::edit", { skippable: true })]));
+test("an optional role step offers its actions and skip without explaining itself", () => {
+  const html = render(checklist([step("roles", true, "access::edit", { skippable: true, state: "attention" })]));
   expect(html).toContain("역할 추가");
   expect(html).toContain("담당자 초대");
-  expect(html).toContain("운영 시작부터 적용됩니다");
-  expect(html).toContain("운영 시작 후에도 운영 계정 혼자 처리합니다");
+  expect(html).not.toContain("운영 시작부터 적용됩니다");
+  expect(html).not.toContain("운영 시작 후에도 운영 계정 혼자 처리합니다");
   expect(html).toContain(t("setup.skip.roles"));
 });
 
@@ -162,9 +162,9 @@ test("every step keeps its way in: registration, imports, passkey recovery and t
   expect(html).not.toContain(t("setup.skip.org"));
 });
 
-test("figures and citations stand without explanations", () => {
+test("figures stand without citations or explanations", () => {
   const html = render(checklist([step("entity", true, "org::edit")]));
-  expect(html).toContain("근로기준법 제41조");
+  expect(html).not.toContain("근로기준법 제41조");
   expect(html).toContain(">2,000</dd>");
   expect(html).not.toContain("운영을 시작하기 전까지는");
   expect(html).not.toMatch(/<p[\s>]/);

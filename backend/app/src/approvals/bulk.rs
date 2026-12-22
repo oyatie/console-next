@@ -126,6 +126,9 @@ async fn process_item(state: &Approvals, principal: &Principal, item: BulkDecisi
         reason_code: item.reason_code,
         note,
         step_up: None,
+        // An only holder's approval binds a passkey to each document: never in bulk.
+        sole_holder_acknowledged: false,
+        sole_holder_step_up: None,
     };
 
     match decide_for_bulk(state, principal, item.id.clone(), req).await {
@@ -188,6 +191,41 @@ async fn precheck_item(
                     .map_err(db)?
                     .is_some();
             if step_up || sole_holder {
+                return Ok(Precheck::Refused {
+                    code: "step_up_required".into(),
+                    message: "step-up verification is required; decide this document individually"
+                        .into(),
+                });
+            }
+        }
+        SourceKey::PayrollRun(_) => {
+            let resolved = resolve_in_tx(
+                tx.as_mut(),
+                principal.org_id,
+                &[
+                    SettingKey::ApprovalBulkPayrollRun,
+                    SettingKey::ApprovalStepUpPayrollRun,
+                ],
+                None,
+                now,
+            )
+            .await
+            .map_err(db)?;
+            let bulk_enabled = matches!(
+                resolved.get(&SettingKey::ApprovalBulkPayrollRun),
+                Some(Ok(v)) if matches!(v.value, SettingValue::Bool(true))
+            );
+            if !bulk_enabled {
+                return Ok(Precheck::Refused {
+                    code: "bulk_decision_disabled".into(),
+                    message: "bulk approval is disabled by tenant policy".into(),
+                });
+            }
+            let step_up = matches!(
+                resolved.get(&SettingKey::ApprovalStepUpPayrollRun),
+                Some(Ok(v)) if matches!(v.value, SettingValue::Bool(true))
+            );
+            if step_up {
                 return Ok(Precheck::Refused {
                     code: "step_up_required".into(),
                     message: "step-up verification is required; decide this document individually"

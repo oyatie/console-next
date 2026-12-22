@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: LicenseRef-Proprietary
 x-console-authz: {"permission":"pay:edit","scope":"tenant"}
+deprecated: true
 tags: [payroll]
 operationId: readProfessionalPayrollValidation
 summary: Read professional payroll review and the current calculation revision.
+description: No step waits on a professional review any more and the console no longer calls this; it stays for vendor-side records.
 security:
 - bearerAuth: []
 parameters:

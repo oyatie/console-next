@@ -45,7 +45,7 @@ pub(crate) async fn views_at(
 ) -> Result<HashMap<Uuid, Vec<WorkplaceView>>, PgEntityError> {
     // SameAsRegistration reuses the certificate address ID; Own inserts a distinct immutable row.
     let rows = sqlx::query(
-        "SELECT entity_workplace_opens_on(w.id, $4) AS placement_opens_on, w.id, w.legal_entity_id, w.registration_id, w.sub_serial, w.default_branch_id, w.kind_code, w.code, w.head_employee_id, w.head_since, \
+        "SELECT entity_workplace_opens_on(w.id, $4) AS placement_opens_on, entity_workplace_opened_on_basis(w.id) AS opened_on_basis, w.id, w.legal_entity_id, w.registration_id, w.sub_serial, w.default_branch_id, w.kind_code, w.code, w.head_employee_id, w.head_since, \
                 (SELECT p.name FROM person_employees_current p WHERE p.id = w.head_employee_id) AS head_name, w.needs_confirmation, \
                 w.closed_on, w.not_registered_reason_code, w.not_registered_reason_label, w.not_registered_reason_version, \
                 COALESCE(w.is_abstract, false) AS is_abstract, \
@@ -227,6 +227,7 @@ pub(crate) async fn views_at(
             .transpose()?;
         out.entry(entity).or_default().push(WorkplaceView {
             placement_opens_on: r.try_get("placement_opens_on")?,
+            opened_on_basis: r.try_get("opened_on_basis")?,
             read: point.stamp(),
             id,
             legal_entity_id: entity,
