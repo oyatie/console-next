@@ -78,6 +78,28 @@ async fn get_json(app: &axum::Router, token: &str, uri: &str) -> (StatusCode, Va
     (status, serde_json::from_slice(&bytes).unwrap())
 }
 
+/// A person with a salary account on file, as the run detail and the bank file read it.
+async fn account_on_file(pool: &PgPool, org: OrgId, key: &str, by: UserId) -> Uuid {
+    let employee: Uuid = sqlx::query_scalar(
+        "INSERT INTO employees (org_id, company, name, source_filename, source_sheet, source_row, source_key) \
+         VALUES ($1, 'Acme', $2, 'seed.xlsx', 'S1', 1, $2) RETURNING id",
+    )
+    .bind(org.as_uuid())
+    .bind(key)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    console_platform_test_support::bank_account::seed_bank_account(
+        pool,
+        *org.as_uuid(),
+        employee,
+        *by.as_uuid(),
+        true,
+    )
+    .await;
+    employee
+}
+
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn attention_only_surfaces_page_2_plus_lines_on_page_1(pool: PgPool) {
     let signing = SigningKey::generate();
@@ -120,18 +142,24 @@ async fn attention_only_surfaces_page_2_plus_lines_on_page_1(pool: PgPool) {
         ("beta", "Beta Clean", true),
         ("delta", "Delta MissingBank", false),
     ] {
+        let employee = if bank_ok {
+            Some(account_on_file(&pool, org, key, viewer).await)
+        } else {
+            None
+        };
         sqlx::query(
             "INSERT INTO payroll_draft_lines \
-             (org_id, run_id, employee_source_key, employee_display_name, employee_company, \
+             (org_id, run_id, employee_id, employee_source_key, employee_display_name, employee_company, \
               gross_pay_source_present, net_pay_source_present, bank_account_registered, \
               nts_tax_row_status, calculation_status) \
-             VALUES ($1, $2, $3, $4, 'Acme', true, true, $5, 'VERIFIED_SOURCE_ROW', 'READY_FOR_REVIEW')",
+             VALUES ($1, $2, $6, $3, $4, 'Acme', true, true, $5, 'VERIFIED_SOURCE_ROW', 'READY_FOR_REVIEW')",
         )
         .bind(org.as_uuid())
         .bind(run_id)
         .bind(key)
         .bind(name)
         .bind(bank_ok)
+        .bind(employee)
         .execute(&pool)
         .await
         .unwrap();
@@ -141,14 +169,15 @@ async fn attention_only_surfaces_page_2_plus_lines_on_page_1(pool: PgPool) {
     // but carries an OPEN payroll exception and sits on page 3 when limit=1.
     let gamma_line: Uuid = sqlx::query_scalar(
         "INSERT INTO payroll_draft_lines \
-         (org_id, run_id, employee_source_key, employee_display_name, employee_company, \
+         (org_id, run_id, employee_id, employee_source_key, employee_display_name, employee_company, \
           gross_pay_source_present, net_pay_source_present, bank_account_registered, \
           nts_tax_row_status, calculation_status) \
-         VALUES ($1, $2, 'gamma', 'Gamma Exception', 'Acme', true, true, true, 'VERIFIED_SOURCE_ROW', 'READY_FOR_REVIEW') \
+         VALUES ($1, $2, $3, 'gamma', 'Gamma Exception', 'Acme', true, true, true, 'VERIFIED_SOURCE_ROW', 'READY_FOR_REVIEW') \
          RETURNING id",
     )
     .bind(org.as_uuid())
     .bind(run_id)
+    .bind(account_on_file(&pool, org, "gamma", viewer).await)
     .fetch_one(&pool)
     .await
     .unwrap();
