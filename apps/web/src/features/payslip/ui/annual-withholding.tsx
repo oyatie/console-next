@@ -7,6 +7,7 @@ import { fmtMonth, fmtNumber } from "@console/i18n/format";
 import { todayKst } from "../../../lib/pure/today";
 import { QueryState } from "../../../lib/react/query-state";
 import { Button } from "../../../ui/button/button";
+import { buttonClass } from "../../../ui/button/button-class";
 import { EmptyState } from "../../../ui/empty-state";
 import { KeyValue } from "../../../ui/key-value/key-value";
 import { PeriodStepper } from "../../../ui/period-stepper/period-stepper";
@@ -45,7 +46,7 @@ function Review({ initialYear, items, onSelect }: History & { initialYear: strin
         disablePrev={Number(year) <= 1000} disableNext={Number(year) >= 9998} />
       <QueryState q={query} compact>
         {data => {
-          if (query.isPlaceholderData || query.isError || !query.isFetchedAfterMount || data.year !== Number(year)) {
+          if (data.year !== Number(year)) {
             return <EmptyState alert compact title={t("payslip.annual.mismatch")} reason={null} />;
           }
           if (data.unresolved_count > 0) {
@@ -63,10 +64,10 @@ function Review({ initialYear, items, onSelect }: History & { initialYear: strin
               <h2 className="t-sm muted">{t("payslip.annual.scope")}</h2>
               {data.employers.map(employer => (
                 <section key={employer.legal_entity_id}>
-                  <h3 className="t-strong"><bdi>{employer.company}</bdi></h3>
+                  <h3 className="t-strong"><bdi>{employer.company ?? t("payslip.annual.unnamed")}</bdi></h3>
                   <Amounts values={employer.amounts} />
                   <details>
-                    <summary>{t("payslip.annual.receipts", { count: fmtNumber(employer.receipts.length) })}</summary>
+                    <summary className={buttonClass("secondary")}>{t("payslip.annual.receipts", { count: fmtNumber(employer.receipts.length) })}</summary>
                     <ul className="list-divided">
                       {employer.receipts.map(receipt => {
                         const item = items.find(doc => doc.id === receipt.document_id);

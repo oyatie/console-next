@@ -32,7 +32,6 @@ export function ScopedRuns({ filters }: { filters: PayrollHomeFilters }) {
   return <ListRecord
     q={q}
     head={{ title: t("payroll.title"), titleId: "scoped-runs-title" }}
-    notes={t("payroll.scope.runs")}
     list={<LongTable
       rows={rows} total={q.data?.pages[0]?.total ?? 0} rowId={run => run.id}
       label={t("payroll.title")} empty={t("payroll.noRuns")} mobileLayout="compact"
@@ -69,7 +68,6 @@ export function ScopedRegister({ id, workplace }: { id: string; workplace?: stri
       recordTitle: detail && runLabel(detail.run),
       filters: <Link to="/payroll" search={{ workplace }}>{t("payroll.title")}</Link>,
     }}
-    notes={t("payroll.scope.register")}
     totals={detail && <StatRow label={t("payroll.title")} items={[
       { key: "gross", label: t("payroll.run.statGross"), value: amount(calc?.total_gross_won) },
       { key: "deductions", label: t("payroll.run.statDeductions"), value: amount(calc?.total_deductions_won) },

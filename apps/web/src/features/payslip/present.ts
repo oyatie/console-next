@@ -100,6 +100,7 @@ export function presentEarningRows(payload: PayslipPayload): PresentedLedgerRow[
     return {
       key: "gross",
       label: t("payslip.item.grossFallback"),
+      detail: payload.earningItems === null ? t("payslip.item.unreconciled") : undefined,
       amount: fmtNumber(line.amountWon),
       numericValue: line.amountWon,
     };

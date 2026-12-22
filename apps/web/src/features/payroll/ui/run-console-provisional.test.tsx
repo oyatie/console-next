@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeAll, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
-import { fmtNumber } from "@console/i18n/format";
+import { fmtMinutes, fmtNumber } from "@console/i18n/format";
 import type { PayrollLineSummary, PayrollRunDetail } from "../domain/run-register";
 import { RunRegisterTable } from "./run-console-columns";
 import { RunPayslipPreview } from "./run-console-preview";
@@ -79,6 +79,9 @@ test("a line left out for its pay source says what to fix and offers where to fi
   for (const [code, label] of [
     ["NTS_WITHHOLDING_RETRO_SPANS_MONTHS", "payroll.employee.retroSpansMonths"],
     ["CONTRACT_TERMS_REQUIRES_PRORATION", "payroll.employee.contractProration"],
+    ["REGISTER_MISMATCH", "payroll.employee.registerMismatch"],
+    ["REGISTER_DEDUCTIONS_MISMATCH", "payroll.employee.registerDeductionsMismatch"],
+    ["EARNING_ITEMS_INVALID", "payroll.employee.earningItemsInvalid"],
   ] as const) {
     const blocked = {
       ...line("l4", "Choi Delta", false), base_pay_won: null, gross_won: null, total_deductions_won: null, net_won: null,
@@ -96,6 +99,44 @@ test("a line left out for its pay source says what to fix and offers where to fi
     // A reader who cannot calculate gets the reason without the action.
     expect(render()).not.toContain(t("payroll.run.recordVerifiedPay"));
   }
+});
+
+test("an approver reads every earning item, time taken off included, with its rate and time", () => {
+  const terms = { rate_won: 15_000, supplement_won: 0, divisor: 1, units_micros: 160_000_000, factor_bps: 10_000 };
+  const itemized = {
+    ...line("l6", "Seo Foxtrot", false), base_pay_won: 2_396_250, overtime_pay_won: 236_842, overtime_minutes: 615,
+    meal_allowance_won: 200_000, retro_adjustment_won: 5_000, gross_won: 2_838_092, net_won: 2_838_092,
+    earning_items: [
+      { bucket: "BASE", codes: ["hourly"], amount_won: 2_400_000, items: [{ ...terms, code: "hourly" }] },
+      { bucket: "BASE", codes: ["late"], amount_won: -3_750, time_offset_for: "hourly",
+        items: [{ ...terms, code: "late", units_micros: 15_000_000, units_divisor: 60 }] },
+      { bucket: "PREMIUM", codes: ["extended", "night"], amount_won: 236_842, items: [
+        { code: "extended", rate_won: 15_000, supplement_won: 209_000, divisor: 209, units_micros: 615_000_000, units_divisor: 60, factor_bps: 15_000 },
+        { code: "night", rate_won: 0, supplement_won: 3_000_000, divisor: 209, units_micros: 1_500_000, factor_bps: 5_000 },
+      ] },
+      { bucket: "MEAL", codes: ["meal"], amount_won: 200_000, items: [{ ...terms, code: "meal", rate_won: 200_000, units_micros: 1_000_000 }] },
+    ],
+  } as unknown as PayrollLineSummary;
+  const html = renderToStaticMarkup(
+    <QueryClientProvider client={new QueryClient()}>
+      <RunPayslipPreview detail={detail} line={itemized} />
+    </QueryClientProvider>,
+  );
+  const [earnings] = html.split("</table>");
+  const rows = [...earnings!.matchAll(/<tr[^>]*>(.*?)<\/tr>/g)].map(([, row]) =>
+    [...row!.matchAll(/<(?:th|td)[^>]*>(.*?)<\/(?:th|td)>/g)].map(([, cell]) => cell!.replace(/<[^>]+>/g, "")));
+  const time = (minutes: number) => fmtMinutes(minutes);
+  expect(rows).toEqual(expect.arrayContaining([
+    [t("payslip.item.basePay"), "hourly 15,000 × 160", "2,400,000"],
+    // The deduction names what it reduces, at the rate and for the time it was taken.
+    [t("payslip.item.timeOffset"), `late → hourly 15,000 × ${time(15)}`, "-3,750"],
+    // Items settled together share one amount; an unrounded hourly rate stays a fraction.
+    [t("payslip.item.premium"), `extended (15,000 + 209,000 ÷ 209) × ${time(615)} × 1.5 · night 3,000,000 ÷ 209 × 1.5 × 0.5 · ${t("payroll.run.overtimeTimeDetail", { time: time(615), month: t("attendanceHolidays.monthN", { n: 1 }) })}`, "236,842"],
+    [t("payslip.item.mealAllowance"), "meal", "200,000"],
+    [t("payroll.run.retroAdjustment"), "", "5,000"],
+  ]));
+  // The items replace the bucket sums, so nothing is shown twice.
+  expect(earnings).not.toContain("2,396,250");
 });
 
 test("an unreadable time cell is a note on a paid line, never a hold or a pay action", () => {

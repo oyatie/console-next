@@ -2,7 +2,6 @@
 import { useRef } from "react";
 import { t } from "@console/i18n";
 import { downloadCsv } from "../../../lib/csv-download";
-import { Banner } from "../../../ui/banner/banner";
 import { Button } from "../../../ui/button/button";
 import { Field, TextInput } from "../../../ui/field/field";
 import { RegisterPreview } from "./register-preview";
@@ -15,7 +14,6 @@ export function RunWageSources({ lines, selection, onChange }: {
   lines: PayrollLineSummary[]; selection: SourceSelection; onChange: (next: SourceSelection) => void;
 }) {
   const current = useRef(0);
-  const count = selection.rows?.reduce((sum, row) => sum + (row.payroll.earnings?.items.length ?? 0), 0) ?? 0;
   const readFile = async (file?: File) => {
     const request = ++current.current;
     if (!file) return onChange({});
@@ -35,7 +33,6 @@ export function RunWageSources({ lines, selection, onChange }: {
       : key === "expected_revision" ? line.wage_source_revision ?? 0 : "")));
   return <>
     <Button variant="secondary" onClick={template}>{t("payrollRun.source.template")}</Button>
-    <Banner tone="info">{count ? t("payrollRun.source.items", { count }) : t("payrollRun.source.earnings")}</Banner>
     <Field label={t("payrollRun.source.label")} required={false} hint={selection.message ?? (selection.rows ? t("payrollRun.source.ready", { count: selection.rows.length }) : t("payrollRun.source.hint"))} error={selection.error}>
       {props => <TextInput {...props} type="file" accept=".csv,text/csv" onChange={e => void readFile(e.target.files?.[0])} />}
     </Field>

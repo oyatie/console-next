@@ -2,7 +2,6 @@
 import { t, type MessageId } from "@console/i18n";
 import { fmtNumber } from "@console/i18n/format";
 import { buttonClass } from "../../../ui/button/button-class";
-import { Banner } from "../../../ui/banner/banner";
 import { KeyValue } from "../../../ui/key-value/key-value";
 import type { WageSource } from "../domain/wage-source-sheet";
 
@@ -38,24 +37,23 @@ function totals<K extends string>(rows: ReadonlyArray<Record<NoInfer<K>, number>
 /** Only the selected file's own controls. The parser has already merged repeated employee rows. */
 export function RegisterPreview({ rows }: { rows: readonly WageSource[] }) {
   const registers = rows.flatMap(row => row.payroll.expected_register ?? []);
-  if (!registers.length) return <Banner tone="info">{t("payrollRun.source.noRegister")}</Banner>;
-  if (registers.length !== rows.length) return (
-    <Banner tone="warn">{t("payrollRun.source.missingRegister", { count: rows.length - registers.length })}</Banner>
-  );
-
   const splits = registers.flatMap(row => row.deductions ?? []);
+  // A total that leaves someone out would match no register, so the file shows who is missing instead.
+  const missing = (label: MessageId, count: number) => ({ key: label, label: t(label), value: t("payroll.run.personCount", { count }) });
+  if (registers.length !== rows.length) return (
+    <KeyValue density="dense" items={[missing("payrollRun.source.missingRegister", rows.length - registers.length)]} />
+  );
   return <>
-    <Banner tone="info">{t("payrollRun.source.compareRegister", { count: rows.length })}</Banner>
-    <KeyValue label={t("payrollRun.source.fileTotals")} density="dense" items={totals(registers, summary)} />
-    {splits.length === rows.length ? (
+    <h3 className="t-sm t-strong">{t("payrollRun.source.fileTotals")}</h3>
+    <KeyValue label={t("payrollRun.source.fileTotals")} density="dense" items={[
+      ...totals(registers, summary),
+      ...(splits.length === rows.length ? [] : [missing("payrollRun.source.missingSplit", rows.length - splits.length)]),
+    ]} />
+    {splits.length === rows.length && (
       <details>
         <summary className={buttonClass("secondary")}>{t("payrollRun.source.splitTotals")}</summary>
         <KeyValue label={t("payrollRun.source.splitTotals")} density="dense" items={totals(splits, breakdown)} />
       </details>
-    ) : (
-      <Banner tone={splits.length ? "warn" : "info"}>
-        {t("payrollRun.source.missingSplit", { count: rows.length - splits.length })}
-      </Banner>
     )}
   </>;
 }
