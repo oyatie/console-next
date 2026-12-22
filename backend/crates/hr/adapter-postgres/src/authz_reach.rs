@@ -1,6 +1,9 @@
 //! AX-5: what an HR door may touch, decided per resource over the caller's
 //! grant set. Cedar decides the held nodes; assignments and department subtrees
-//! determine membership. Dated read models supply their dated department.
+//! determine membership. A person with a live assignment is reached through a
+//! department only at the site the department sits at, so a department left on
+//! the record after a transfer reaches nobody at the new site. Dated read models
+//! supply their dated department; its site is resolved as it is today.
 //!
 //! One predicate serves the roster (list, count, facets, export), a single
 //! person, and a target unit, so what a holder sees is what they may act on.
