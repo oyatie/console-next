@@ -125,15 +125,22 @@ pub(super) async fn acknowledge(
     State(state): State<Approvals>,
     Extension(principal): Extension<Principal>,
     Path(key): Path<String>,
-    body: Option<Json<SoleHolderReviewBody>>,
+    body: Result<Json<SoleHolderReviewBody>, axum::extract::rejection::JsonRejection>,
 ) -> axum::response::Response {
+    use axum::extract::rejection::JsonRejection;
     use axum::response::IntoResponse;
+    // A bank confirmation's review takes no body, whatever a client sends with it.
     if let Some(raw) = key.strip_prefix("bank_account_confirm:") {
         return super::bank_account_review::acknowledge(&state.pool, principal, raw)
             .await
             .into_response();
     }
-    let Json(body) = body.unwrap_or_default();
+    let body = match body {
+        Ok(Json(body)) => body,
+        // No body at all: the payroll review then asks for its step-up.
+        Err(JsonRejection::MissingJsonContentType(_)) => SoleHolderReviewBody::default(),
+        Err(rejection) => return rejection.into_response(),
+    };
     #[cfg(feature = "payroll")]
     return super::payroll_run_review::acknowledge(
         State(state),
