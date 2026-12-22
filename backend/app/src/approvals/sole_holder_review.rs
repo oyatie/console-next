@@ -166,8 +166,17 @@ pub(super) async fn acknowledge(
     State(state): State<Approvals>,
     Extension(principal): Extension<Principal>,
     Path(key): Path<String>,
-    Json(body): Json<SoleHolderReviewBody>,
+    body: axum::body::Bytes,
 ) -> Response {
+    // No body, whatever type it is sent as, asks for the step-up; any other must be the JSON body.
+    let body = if body.iter().all(u8::is_ascii_whitespace) {
+        SoleHolderReviewBody::default()
+    } else {
+        match Json::<SoleHolderReviewBody>::from_bytes(&body) {
+            Ok(Json(body)) => body,
+            Err(rejection) => return rejection.into_response(),
+        }
+    };
     if let Some(raw) = key.strip_prefix("bank_account_confirm:") {
         return super::bank_account_review::acknowledge(&state, principal, raw, body.step_up)
             .await

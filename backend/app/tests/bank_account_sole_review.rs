@@ -123,18 +123,26 @@ async fn the_review_takes_a_passkey_bound_to_its_exception_once(pool: PgPool) {
     let second = w.holder("bank-hr-2", &["view", "edit"], None).await;
     let reviewer = w.inbox(second).await;
 
+    // No body, sent as JSON or not, and an empty one each ask for the step-up.
     let path = format!("/api/v1/approvals/bank_account_confirm:{exception}/sole-holder-review");
-    let (status, bare) = reviewer.call("POST", &path, None).await;
-    assert!(status.is_client_error(), "{status}: {bare}");
-    let (status, unproved) = review(&reviewer, exception, None).await;
-    assert_eq!(
-        (status, code(&unproved)),
-        (
-            StatusCode::PRECONDITION_REQUIRED,
-            "passkey_step_up_required"
-        ),
-        "{unproved}"
-    );
+    let bodyless = [
+        reviewer.call("POST", &path, None).await,
+        reviewer.raw("POST", &path, "text/plain", None, None).await,
+        review(&reviewer, exception, None).await,
+    ];
+    for (status, unproved) in bodyless {
+        assert_eq!(
+            (status, code(&unproved)),
+            (
+                StatusCode::PRECONDITION_REQUIRED,
+                "passkey_step_up_required"
+            ),
+            "{unproved}"
+        );
+    }
+    let malformed = reviewer.call("POST", &path, Some(json!({"step": 1}))).await;
+    assert!(malformed.0.is_client_error() && malformed.0 != StatusCode::PRECONDITION_REQUIRED);
+    assert_eq!(w.reviewed(exception).await, 0);
     let elsewhere = w.review_proof(second, Uuid::new_v4()).await;
     let (status, misbound) = review(&reviewer, exception, Some(elsewhere)).await;
     assert_eq!(
