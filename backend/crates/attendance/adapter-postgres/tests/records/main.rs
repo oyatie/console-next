@@ -24,6 +24,7 @@ mod evidence;
 mod filled_break;
 mod grammar;
 mod issues;
+mod leavers;
 mod long_spans;
 mod month_grid_summary;
 mod off_work_days;

@@ -495,7 +495,8 @@ required reads. A mobile-width route fixture also passed on Chromium, Firefox an
 The [dated assignment migration](../../backend/crates/platform/db/migrations/20261222151000000_dated_department_access.sql)
 resolves department ownership from the effective employment history. The department must
 belong to the authorized workplace. A department grant needs the employee's current
-placement and the record owner on the attendance date or at payroll period end. An
+placement and the record owner on the attendance date or at payroll period end. For
+someone who has left, the current placement is the last one held. An
 unverified department on a copied payroll line cannot establish that history. Overlapping
 workplace and department grants count a permitted line once. Whole-run actions retain
 their own checks.

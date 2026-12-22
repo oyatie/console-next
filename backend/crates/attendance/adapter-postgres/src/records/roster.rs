@@ -123,14 +123,18 @@ impl Member {
     }
 }
 
+/// The current workplace is where the employee directory places a person: today's, or the last
+/// one held for someone who has left, so a reader who had them keeps the days they worked.
 const PEOPLE_SQL: &str = "SELECT e.id, e.employee_number, \
      COALESCE(console_employee_facts(e.org_id, e.id)->>'legal_name', '') AS name, \
      e.org_unit_id, e.hire_on, e.exit_on, \
      a.legal_entity_id, a.workplace_id, a.valid_from, a.valid_to, live.workplace_id AS current_workplace \
      FROM employees e JOIN employment_assignments a ON a.org_id = e.org_id AND a.employee_id = e.id \
       AND a.superseded_at IS NULL AND a.valid_from <= $2 AND (a.valid_to IS NULL OR a.valid_to > $1) \
-     LEFT JOIN employment_assignments live ON live.org_id = e.org_id AND live.employee_id = e.id \
-      AND live.superseded_at IS NULL AND live.valid_from <= $4 AND (live.valid_to IS NULL OR live.valid_to > $4) \
+     LEFT JOIN LATERAL (SELECT x.workplace_id FROM employment_assignments x \
+       WHERE x.org_id = e.org_id AND x.employee_id = e.id AND x.superseded_at IS NULL \
+         AND x.valid_from <= LEAST($4, e.exit_on) AND (x.valid_to IS NULL OR x.valid_to > $4 OR e.exit_on < $4) \
+       ORDER BY x.valid_from DESC LIMIT 1) live ON true \
      WHERE e.merged_into_employee_id IS NULL AND e.employment_status <> 'VOIDED' \
        AND (e.hire_on IS NULL OR e.hire_on <= $2) AND (e.exit_on IS NULL OR e.exit_on >= $1) \
        AND ($3::uuid[] IS NULL OR e.id = ANY($3)) \

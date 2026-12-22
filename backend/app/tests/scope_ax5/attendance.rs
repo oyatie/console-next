@@ -205,3 +205,100 @@ async fn weekly_branch_without_workplaces_requires_tenant_read(pool: PgPool) {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["items"], serde_json::json!([]));
 }
+
+/// Someone who left stays with the readers of the department and the workplace they left from,
+/// as the employee directory keeps them there, through their last day; nobody else gains them.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_leaver_stays_with_the_readers_of_the_place_they_left_from(pool: PgPool) {
+    let mut w = world(pool).await;
+    let (_, second_plant, _) = w.sibling().await;
+    let own = [
+        ("DEPARTMENT", w.dept_x.clone()),
+        ("WORKPLACE", w.wp_a.clone()),
+    ];
+    let others = [
+        ("DEPARTMENT", w.dept_y.clone()),
+        ("DEPARTMENT", w.dept_b.clone()),
+        ("DEPARTMENT", second_plant),
+    ];
+    let mut readers = Vec::new();
+    for (theirs, grants) in [(true, own.as_slice()), (false, others.as_slice())] {
+        for (kind, node) in grants {
+            readers.push((theirs, *kind, w.holder(kind, Some(node)).await));
+        }
+    }
+    let mut tx = w.pool.begin().await.unwrap();
+    sqlx::query("SET LOCAL session_replication_role = replica")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    // Hired sixty days ago, and yesterday was the last day.
+    for change in [
+        "UPDATE employees SET hire_on = entity_today() - 60, exit_on = entity_today() - 1, \
+          employment_status = 'EXITED' WHERE id = $1::uuid",
+        "UPDATE employment_assignments SET valid_from = entity_today() - 60, valid_to = entity_today() \
+          WHERE employee_id = $1::uuid AND superseded_at IS NULL",
+        "UPDATE employee_lifecycle_events SET effective_date = entity_today() - 60 \
+          WHERE employee_id = $1::uuid AND event_type = 'ONBOARD'",
+    ] {
+        let done = sqlx::query(change).bind(&w.a1).execute(&mut *tx).await;
+        assert_eq!(done.unwrap().rows_affected(), 1, "{change}");
+    }
+    let (today, last_day): (String, String) =
+        sqlx::query_as("SELECT entity_today()::text, (entity_today() - 1)::text")
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+    tx.commit().await.unwrap();
+
+    let month = &last_day[..7];
+    for (theirs, kind, reader) in &readers {
+        for (path, rows, held) in [
+            ("/api/v1/employees?limit=100".to_owned(), "/total", *theirs),
+            (
+                format!("/api/v1/attendance/month?month={month}"),
+                "/people_total",
+                *theirs,
+            ),
+            (
+                format!("/api/v1/attendance/days?date={last_day}&rows=all"),
+                "/ledger/people",
+                *theirs,
+            ),
+            (
+                format!("/api/v1/attendance/days?date={today}&rows=all"),
+                "/ledger/people",
+                false,
+            ),
+        ] {
+            let (status, body) = reader.call("GET", &path, None).await;
+            assert_eq!(status, StatusCode::OK, "{kind} {path}: {body}");
+            assert_eq!(
+                body.to_string().contains(&w.a1),
+                held,
+                "{kind} {path}: {body}"
+            );
+            if let Some(count) = body.pointer(rows).filter(|_| held && kind == &"DEPARTMENT") {
+                assert_eq!(count, 1, "{kind} {path}: {body}");
+            }
+        }
+        let path = format!("/api/v1/attendance/people/{}/month?month={month}", w.a1);
+        let (status, body) = reader.call("GET", &path, None).await;
+        if *theirs {
+            assert_eq!(status, StatusCode::OK, "{kind}: {body}");
+            let days = body["days"].as_array().unwrap();
+            assert_eq!(days.last().unwrap()["date"], last_day.as_str(), "{kind}");
+        } else {
+            assert_eq!(status, FORBIDDEN, "{kind}: {body}");
+            assert_eq!(body["error"]["code"], "forbidden");
+        }
+    }
+
+    // The administrator of another tenant is told only that no such person exists.
+    let (org, owner) = support::tenant(&w.pool, &["SUPER_ADMIN"]).await;
+    let stranger = support::ctx(&w.pool, org, owner, &["SUPER_ADMIN"], None).await;
+    let path = format!("/api/v1/attendance/people/{}/month?month={month}", w.a1);
+    let (status, body) = stranger.call("GET", &path, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert_eq!(body["error"]["code"], "scope_not_found");
+}
