@@ -100,11 +100,11 @@ async fn an_exit_is_rejected_during_the_approval_of_its_settlement(pool: PgPool)
     let (case, run) = t.exit().await;
     t.close_month("2026-06-01").await;
     let row = t.holding(RUNS).await;
-    let (approval, rejection, meanwhile) =
-        overlap(&t.pool, row, t.approve(run), t.reject(&case)).await;
-    ok(rejection);
-    refused(approval);
-    assert!(meanwhile, "the rejection waited for the approval");
+    let beside = overlap(&t.pool, row, t.approve(run), t.reject(&case)).await;
+    assert!(beside.overlapped);
+    ok(beside.second);
+    refused(beside.first);
+    assert!(beside.meanwhile, "the rejection waited for the approval");
 }
 
 /// A rejection in progress has the exit's row and is yet to delete the severance figures.
@@ -116,9 +116,9 @@ async fn a_settlement_approval_during_the_rejection_of_its_exit_waits_and_is_ref
     lock_period_lock_key(&mut key, PeriodLockDomain::Payroll, t.org)
         .await
         .unwrap();
-    let (rejection, approval, meanwhile) =
-        overlap(&t.pool, key, t.reject(&case), t.approve(run)).await;
-    ok(rejection);
-    refused(approval);
-    assert!(!meanwhile);
+    let beside = overlap(&t.pool, key, t.reject(&case), t.approve(run)).await;
+    assert!(beside.overlapped);
+    ok(beside.first);
+    refused(beside.second);
+    assert!(!beside.meanwhile);
 }

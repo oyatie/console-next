@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! A read of what a close would snapshot neither waits on a close or an attendance write that
-//! holds the month, nor makes one wait while the read is still open. Taking the snapshot refers
-//! to its people in the order a change of many people locks them.
+//! holds the month, nor makes one wait while the read is still open. Taking snapshots locks
+//! their people in the order a change of many people does.
 
 use console_attendance_adapter_postgres::{ensure_close_snapshots, preview_close_snapshots};
 use console_platform_test_support::overlap::overlap;
@@ -121,7 +121,49 @@ async fn a_snapshot_and_a_change_of_many_people_both_finish(owner: sqlx::PgPool)
         .await
         .unwrap();
     let change = sqlx::query("SELECT 1 FROM employees ORDER BY id FOR UPDATE").execute(&w.owner);
-    let (changed, (), _) = overlap(&w.owner, held, change, ensure(&w, october, last)).await;
-    assert!(changed.unwrap().rows_affected() > 1);
+    let beside = overlap(&w.owner, held, change, ensure(&w, october, last)).await;
+    assert!(beside.overlapped);
+    assert!(beside.first.unwrap().rows_affected() > 1);
     assert_eq!(current(&w, october).await, 1);
+}
+
+/// The snapshot of the later month refers to the person every change of many people locks first.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn two_snapshots_and_a_change_of_many_people_both_finish(owner: sqlx::PgPool) {
+    let w = scheduled(owner).await;
+    let (september, october) = (date!(2026 - 09 - 01), date!(2026 - 10 - 01));
+    let lowest = w.people.iter().min().unwrap();
+    let (earlier, later) = if *lowest == w.people[2] {
+        (0, 1)
+    } else {
+        (1, 0)
+    };
+    for (month, branch) in [(september, earlier), (october, later)] {
+        sqlx::query(
+            "INSERT INTO attendance_month_closes (org_id, month, branch_id, checks, attested_by) \
+             VALUES ($1, $2, $3, '{}'::jsonb, $4)",
+        )
+        .bind(w.org)
+        .bind(month)
+        .bind(w.branches[branch])
+        .bind(w.admin)
+        .execute(&w.owner)
+        .await
+        .unwrap();
+    }
+    let mut held = w.owner.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM employees WHERE id = $1 FOR UPDATE")
+        .bind(w.people[2 * earlier])
+        .execute(held.as_mut())
+        .await
+        .unwrap();
+    let change = sqlx::query("SELECT 1 FROM employees ORDER BY id FOR UPDATE").execute(&w.owner);
+    let snapshots = ensure(&w, september, date!(2026 - 10 - 31));
+    let beside = overlap(&w.owner, held, snapshots, change).await;
+    assert!(beside.overlapped);
+    assert!(beside.second.unwrap().rows_affected() > 1);
+    assert_eq!(
+        (current(&w, september).await, current(&w, october).await),
+        (1, 1)
+    );
 }
