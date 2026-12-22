@@ -131,7 +131,7 @@ async fn another_person_with_the_bank_grant_ends_the_offer_and_the_confirmation_
     );
     assert_eq!(w.written().await, (0, false));
 
-    // The tenant's ops account is another holder too.
+    // The tenant's ops account is another holder once it could confirm: linked to its person.
     // rls-arming: ok the owner retires the second holder and names the ops account.
     sqlx::query("UPDATE users SET is_active = false WHERE id = $1")
         .bind(second.as_uuid())
@@ -145,6 +145,8 @@ async fn another_person_with_the_bank_grant_ends_the_offer_and_the_confirmation_
         .execute(&w.h.pool)
         .await
         .unwrap();
+    assert!(w.offer(&web).await["payload_hash"].is_string());
+    people::bind_user_to_distinct_person(&w.h.pool, ops).await;
     assert_eq!(w.offer(&web).await, Value::Null);
 }
 

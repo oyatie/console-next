@@ -114,11 +114,15 @@ pub(super) async fn consent(
     }
     let mut readers = Vec::new();
     for user in bank_candidates(tx, principal.org_id, actor).await? {
-        // Another account of the same person is not a second holder; an unbound one may be.
-        if refusal_in_tx(tx.as_mut(), Some(actor), user).await == Some(Refusal::SamePerson) {
+        // Another account of the same person is not a second holder, nor one not linked to its
+        // person: only a holder who could confirm, linked and another person, ends the offer.
+        let refusal = refusal_in_tx(tx.as_mut(), Some(actor), user).await;
+        if refusal == Some(Refusal::SamePerson) {
             continue;
         }
-        if bank_level_for(tx, principal.org_id, user, employee, Level::Edit).await? {
+        if refusal.is_none()
+            && bank_level_for(tx, principal.org_id, user, employee, Level::Edit).await?
+        {
             return Ok(None);
         }
         if bank_level_for(tx, principal.org_id, user, employee, Level::View).await? {
