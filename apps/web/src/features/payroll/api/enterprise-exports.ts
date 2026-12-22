@@ -84,9 +84,12 @@ export async function downloadPayrollBankTransfer(
   runId: string,
   format: "csv" | "xlsx",
   exportPurpose: string,
+  // A copy of the file already with the bank, or a new file replacing one downloaded earlier that never reached it.
+  mode?: "copy" | "replace",
 ): Promise<{ blob: Blob; filename: string }> {
+  const marks = mode === "copy" ? { duplicate: true } : mode === "replace" ? { replace: true } : {};
   const res = await api.GET("/api/v1/payroll/runs/{id}/bank-transfer-export", {
-    params: { path: { id: runId }, query: { format, export_purpose: exportPurpose } },
+    params: { path: { id: runId }, query: { format, export_purpose: exportPurpose, ...marks } },
     parseAs: "blob",
   });
   const blob = await unwrap(Promise.resolve(res as { data?: Blob; error?: unknown; response: Response }));

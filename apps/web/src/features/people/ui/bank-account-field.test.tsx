@@ -12,10 +12,10 @@ const account = {
   bank_code: "088", bank_name: "Synthetic Bank", account_last4: "6789", holder_name: "Kim Synthetic",
   source: "HR", recorded_at: "2026-12-01T00:00:00Z", confirmed_at: null as string | null,
 };
-const row = (data: { account: typeof account | null; can_edit: boolean; can_confirm?: boolean }) => {
+const row = (data: { account: typeof account | null; can_edit: boolean; can_confirm?: boolean }, revealable = true) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const html = renderToStaticMarkup(<QueryClientProvider client={client}>
-    <BankAccountRow employeeId="person" who="Kim Synthetic" q={{ isPending: false, error: null, data: { employee_id: "person", can_confirm: false, ...data }, refetch: () => {} }} />
+    <BankAccountRow employeeId="person" who="Kim Synthetic" revealable={revealable} q={{ isPending: false, error: null, data: { employee_id: "person", can_confirm: false, ...data }, refetch: () => {} }} />
   </QueryClientProvider>);
   client.clear();
   return html.replace(/<[^>]+>/g, " ");
@@ -27,6 +27,10 @@ test("an account shows its bank and last four digits, the reveal and the unconfi
   expect(text).toContain(t("identifiers.bank.unconfirmed"));
   expect(text).toContain(t("empCard.reveal.show"));
   expect(text).toContain(t("identifiers.bank.change"));
+});
+
+test("the whole number opens only for a holder of the Bank export grant, as the transfer file does", () => {
+  expect(row({ account, can_edit: true }, false)).not.toContain(t("empCard.reveal.show"));
 });
 
 test("a confirmed account drops the mark, and without the edit grant there is nothing to change", () => {

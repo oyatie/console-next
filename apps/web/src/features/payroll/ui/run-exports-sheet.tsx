@@ -7,6 +7,7 @@ import { saveFile } from "../../../lib/download";
 import { announce } from "../../../lib/react/announce";
 import { operationAccess } from "../../../reference/authz/domain/operation-access";
 import { CommandError } from "../../../lib/react/command-error";
+import { ApiError } from "../../../reference/authz/api";
 import { Banner } from "../../../ui/banner/banner";
 import { Button } from "../../../ui/button/button";
 import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
@@ -62,10 +63,15 @@ export function RunExportsSheet({
   const [receiptName, setReceiptName] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  // The bank file last asked for: a refusal naming an earlier file offers that file again, replacing it.
+  const [bankKind, setBankKind] = useState<"bankCsv" | "bankXlsx">("bankCsv");
   const { serverBlock, registerBlock } = useExportAccess();
 
   const runId = detail?.run.id ?? "";
   const exportReady = Boolean(detail && EXPORT_READY_STATUSES.has(detail.run.status));
+  // A file already with the bank is never issued again: what remains is a copy marked as one.
+  const submitted = detail?.disbursement?.status === "SUBMITTED_TO_BANK" || detail?.disbursement?.status === "PAID";
+  const refusal = error instanceof ApiError ? error.code : null;
   const trimmedPurpose = purpose.trim();
   const hasPurpose = trimmedPurpose.length >= 2 && Boolean(runId);
 
@@ -85,20 +91,23 @@ export function RunExportsSheet({
     }
   };
 
-  const runDownload = async (kind: "ledgerCsv" | "ledgerXlsx" | "bankCsv" | "bankXlsx") => {
+  const runDownload = async (kind: "ledgerCsv" | "ledgerXlsx" | "bankCsv" | "bankXlsx", mode?: "copy" | "replace") => {
     setPending(true);
     setError(null);
+    if (kind === "bankCsv" || kind === "bankXlsx") setBankKind(kind);
     try {
       const result =
         kind === "ledgerCsv"
           ? await downloadPayrollWageLedger(runId, "csv", trimmedPurpose)
           : kind === "ledgerXlsx"
             ? await downloadPayrollWageLedger(runId, "xlsx", trimmedPurpose)
-            : await downloadPayrollBankTransfer(runId, kind === "bankXlsx" ? "xlsx" : "csv", trimmedPurpose);
+            : await downloadPayrollBankTransfer(runId, kind === "bankXlsx" ? "xlsx" : "csv", trimmedPurpose, mode);
       saveFile(result.blob, result.filename);
       setReceiptName(result.filename);
       announce(t("payroll.exports.downloaded", { filename: result.filename }));
     } catch (err) {
+      // The accounts changed under the list read: it is read again before another file.
+      if (err instanceof ApiError && err.code === "bank_accounts_changed") setBankBatch(null);
       setError(err);
     } finally {
       setPending(false);
@@ -190,8 +199,14 @@ export function RunExportsSheet({
                   {!exportReady && <Banner tone="warn">{t("payroll.exports.bank.approvedOnly")}</Banner>}
                   <div className="row">
                     {guardedButton(t("payroll.exports.loadPreview"), "secondary", bankBlock, () => void runPreview("bankTransfer"))}
-                    {guardedButton(t("payroll.exports.downloadCsv"), "primary", bankFileBlock, () => void runDownload("bankCsv"))}
-                    {guardedButton(t("payroll.exports.downloadXlsx"), "secondary", bankFileBlock, () => void runDownload("bankXlsx"))}
+                    {submitted ? <>
+                      {guardedButton(t("payroll.exports.bank.copyCsv"), "secondary", bankFileBlock, () => void runDownload("bankCsv", "copy"))}
+                      {guardedButton(t("payroll.exports.bank.copyXlsx"), "secondary", bankFileBlock, () => void runDownload("bankXlsx", "copy"))}
+                    </> : <>
+                      {guardedButton(t("payroll.exports.downloadCsv"), "primary", bankFileBlock, () => void runDownload("bankCsv"))}
+                      {guardedButton(t("payroll.exports.downloadXlsx"), "secondary", bankFileBlock, () => void runDownload("bankXlsx"))}
+                    </>}
+                    {refusal === "bank_transfer_file_recorded" && guardedButton(t("payroll.exports.bank.replace"), "secondary", bankFileBlock, () => void runDownload(bankKind, "replace"))}
                   </div>
                   {bankBatch && <BankTransferPreview batch={bankBatch} />}
                 </RegisterSheetStack>

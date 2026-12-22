@@ -21,21 +21,22 @@ import { bankAccountQuery, confirmBankAccount, recordBankAccount } from "../api/
 import { FieldValue } from "./field-value";
 
 
-/** Whether the reader holds Bank view anywhere: without it the account is never asked for. */
+/** Whether the reader holds Bank view anywhere: without it the account is never asked for. The whole number opens
+ * only for a holder of Bank export, the grant the transfer file needs; the server decides at the person. */
 export function useBankReadable() {
   const access = useQuery(myAccessQuery);
-  const readable = !!access.data && accessRefusal(access.data, operationAccess["GET /api/v1/employees/{id}/bank-account"]) !== "access_denied";
-  return { access, readable };
+  const holds = (need: Parameters<typeof accessRefusal>[1]) => !!access.data && accessRefusal(access.data, need) !== "access_denied";
+  return { access, readable: holds(operationAccess["GET /api/v1/employees/{id}/bank-account"]), revealable: holds({ domain: "bank", level: "export" }) };
 }
 
 /** The salary account on the person record: masked, revealed through the governed reveal, entered by a Bank edit holder. */
 export function BankAccountField({ employeeId, who }: { employeeId: string; who: string }) {
-  const { readable } = useBankReadable();
+  const { readable, revealable } = useBankReadable();
   const q = useQuery({ ...bankAccountQuery(employeeId), enabled: readable, retry: false });
-  return <BankAccountRow employeeId={employeeId} who={who} q={q} readable={readable} />;
+  return <BankAccountRow employeeId={employeeId} who={who} q={q} readable={readable} revealable={revealable} />;
 }
 
-export function BankAccountRow({ employeeId, who, q, readable = true }: { employeeId: string; who: string; q: ReadState<components["schemas"]["EmployeeBankAccountStatus"]>; readable?: boolean }) {
+export function BankAccountRow({ employeeId, who, q, readable = true, revealable = false }: { employeeId: string; who: string; q: ReadState<components["schemas"]["EmployeeBankAccountStatus"]>; readable?: boolean; revealable?: boolean }) {
   const field = t("identifiers.bank.field");
   // Outside the reader's Bank grant the row is closed like any restricted field: there is nothing to retry.
   const closed = !readable || (q.error instanceof ApiError && q.error.status === 403);
@@ -44,7 +45,7 @@ export function BankAccountRow({ employeeId, who, q, readable = true }: { employ
     label: field,
     value: closed ? t("people.field.restricted") : <QueryState q={q} inline>
       {(status) => status.account ? <>
-        <FieldValue employeeId={employeeId} allowed fieldCode="BANK_ACCOUNT" masked={maskedAccount(status.account.bank_name, status.account.account_last4)} field={field} who={who} />
+        <FieldValue employeeId={employeeId} allowed={revealable} fieldCode="BANK_ACCOUNT" masked={maskedAccount(status.account.bank_name, status.account.account_last4)} field={field} who={who} />
         {!status.account.confirmed_at && <> <Chip tone="warn">{t("identifiers.bank.unconfirmed")}</Chip></>}
       </> : t("identifiers.bank.none")}
     </QueryState>,
