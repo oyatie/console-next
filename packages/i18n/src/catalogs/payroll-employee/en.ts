@@ -28,7 +28,7 @@ export const enPayrollEmployee = {
   "payroll.employee.pick": "Choose the payroll period and pay date",
   "payroll.employee.pickReason": "The pay date determines the applicable contract wage and statutory sources.",
   "payroll.employee.attendanceIncomplete": "Attendance records are incomplete.",
-  "payroll.employee.attendanceNotClosed": "Attendance for this period is no longer closed for this person. Close it again, then recalculate.",
+  "payroll.employee.attendanceNotClosed": "This person’s attendance for the period is not in a closed month. Close their attendance, then recalculate.",
   "payroll.employee.withholdingMissing": "Calculate withholding in the payroll run using the employee’s monthly declaration or verified tax amounts.",
   "payroll.employee.hourlyUnsupported": "Draft calculation is unavailable for hourly contracts.",
   "payroll.employee.settlementExceedsDeductions": "The provisional settlement refund is larger than this line’s deductions. Record the excess as a separate payment.",

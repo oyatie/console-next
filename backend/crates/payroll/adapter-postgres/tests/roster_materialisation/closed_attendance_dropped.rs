@@ -109,8 +109,23 @@ async fn a_person_still_employed_is_refused_line_by_line_until_a_close_holds_the
         format!("{refused:?}").contains("attendance_changed"),
         "{refused:?}"
     );
-    // A close holds them again: the next calculation takes it.
-    closed_days(&pool, d.f.org, d.second, d.dropped, JUNE).await;
+    // Their workplace's June is closed, and holds them: the next calculation takes it.
+    let actor = user(&pool, d.f.org).await;
+    let workplace_close: Uuid = sqlx::query_scalar(
+        "WITH region AS (INSERT INTO regions (name, org_id) VALUES ('Region', $1) RETURNING id), \
+         branch AS (INSERT INTO branches (region_id, name, org_id) SELECT id, 'Branch', $1 FROM region RETURNING id), \
+         close AS (INSERT INTO attendance_month_closes (org_id, month, branch_id, checks, attested_by) \
+           SELECT $1, $2, id, '{}'::jsonb, $3 FROM branch RETURNING id) \
+         INSERT INTO attendance_close_snapshots (org_id, close_id, month, generation, rule_version, backfill, taken_by) \
+         SELECT $1, id, $2, 1, 'ATTENDANCE_RECOGNITION_V2', false, $3 FROM close RETURNING id",
+    )
+    .bind(d.f.org)
+    .bind(JUNE.0)
+    .bind(actor)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    closed_days(&pool, d.f.org, workplace_close, d.dropped, JUNE).await;
     assert_eq!(calculate(&pool, d.f.run).await, Ok(()));
     let (_, blockers, snapshots) = line(&pool, d.f.run, d.dropped).await;
     assert!(
@@ -120,5 +135,5 @@ async fn a_person_still_employed_is_refused_line_by_line_until_a_close_holds_the
             .contains(&serde_json::json!("ATTENDANCE_NOT_CLOSED")),
         "{blockers}"
     );
-    assert_eq!(snapshots, vec![d.second]);
+    assert_eq!(snapshots, vec![workplace_close]);
 }
