@@ -14,11 +14,12 @@ mod http;
 mod pay_view;
 #[path = "../../test-support/person_fixtures.rs"]
 mod people;
+#[path = "support/bank_step_up.rs"]
+mod step_up;
 
 use ::http::StatusCode;
 use console_kernel_core::{OrgId, UserId};
 use console_platform_auth::{MobilePasskeyStepUpBinding, MobileStepUpActionKind};
-use console_platform_test_support::soft_passkey::{SoftKey, passkey_service};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
@@ -93,19 +94,17 @@ async fn reviews(ctx: &http::Ctx) -> Vec<String> {
 }
 
 /// A passkey step-up `user` signs over `object`'s review.
-async fn step_up(pool: &PgPool, user: UserId, key: &mut SoftKey, object: Uuid) -> Value {
+async fn proof(
+    keys: &mut step_up::Keys,
+    pool: &PgPool,
+    org: Uuid,
+    (user, object): (UserId, Uuid),
+) -> Value {
     let hash = hex::encode(Sha256::digest(REVIEW_PAYLOAD.as_bytes()));
     let binding =
         MobilePasskeyStepUpBinding::bound(MobileStepUpActionKind::ExceptionDecide, object, hash);
-    let start = passkey_service()
-        .start_mobile_step_up(pool, *user.as_uuid(), binding.clone())
+    keys.assert_json(pool, OrgId::from_uuid(org), user, binding)
         .await
-        .unwrap();
-    let mut challenge = serde_json::to_value(start.challenge).unwrap();
-    challenge["publicKey"]["allowCredentials"] =
-        json!([{"type": "public-key", "id": key.credential_id()}]);
-    let credential = key.assert(&challenge).unwrap();
-    json!({"binding": binding, "assertion": {"ceremony_id": start.ceremony_id, "credential": credential}})
 }
 
 async fn review(ctx: &http::Ctx, item: &str, step_up: Option<Value>) -> (StatusCode, Value) {
@@ -141,18 +140,18 @@ async fn an_earlier_steps_solo_approval_is_reviewed_by_its_exception(pool: PgPoo
     let solo = approved(&pool, org, (maker, other), &roles, 0).await;
     let item = format!("sole_holder_review:{solo}");
     let reviewer = fixtures::ctx(&pool, org, other, &["EXECUTIVE"], None).await;
-    let mut key = SoftKey::enroll(&pool, OrgId::from_uuid(org), other).await;
+    let mut keys = step_up::Keys::new();
     assert_eq!(reviews(&reviewer).await, std::slice::from_ref(&item));
 
-    let proof = step_up(&pool, other, &mut key, solo).await;
-    let (status, done) = review(&reviewer, &item, Some(proof.clone())).await;
+    let signed = proof(&mut keys, &pool, org, (other, solo)).await;
+    let (status, done) = review(&reviewer, &item, Some(signed.clone())).await;
     assert_eq!(
         (status, done["status"].as_str()),
         (StatusCode::OK, Some("REVIEWED")),
         "{done}"
     );
     // A repeat answers as done, without spending another passkey ceremony.
-    let (status, again) = review(&reviewer, &item, Some(proof)).await;
+    let (status, again) = review(&reviewer, &item, Some(signed)).await;
     assert_eq!(
         (status, &again["status"]),
         (StatusCode::OK, &json!("REVIEWED")),
@@ -180,7 +179,7 @@ async fn only_an_independent_holder_of_the_steps_grant_reviews_it(pool: PgPool) 
     let second_account = fixtures::ctx(&pool, org, unlinked, &["EXECUTIVE"], None).await;
     let run_manager = fixtures::ctx(&pool, org, manager, &["EXECUTIVE"], None).await;
     let reviewer = fixtures::ctx(&pool, org, reviewer_user, &["EXECUTIVE"], None).await;
-    let mut key = SoftKey::enroll(&pool, OrgId::from_uuid(org), reviewer_user).await;
+    let mut keys = step_up::Keys::new();
 
     for refused in [&approver, &second_account, &run_manager] {
         assert_eq!(reviews(refused).await, Vec::<String>::new());
@@ -215,14 +214,14 @@ async fn only_an_independent_holder_of_the_steps_grant_reviews_it(pool: PgPool) 
         assert_eq!(status, StatusCode::PRECONDITION_REQUIRED, "{unproved}");
         assert_eq!(unproved["error"]["code"], "passkey_step_up_required");
     }
-    let elsewhere = step_up(&pool, reviewer_user, &mut key, Uuid::new_v4()).await;
+    let elsewhere = proof(&mut keys, &pool, org, (reviewer_user, Uuid::new_v4())).await;
     let (status, misbound) = review(&reviewer, &item, Some(elsewhere)).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{misbound}");
     assert_eq!(misbound["error"]["code"], "step_up_failed");
     assert_eq!(recorded(&pool, org).await, 0);
 
-    let proof = step_up(&pool, reviewer_user, &mut key, solo).await;
-    let (status, done) = review(&reviewer, &item, Some(proof)).await;
+    let signed = proof(&mut keys, &pool, org, (reviewer_user, solo)).await;
+    let (status, done) = review(&reviewer, &item, Some(signed)).await;
     assert_eq!(
         (status, &done["status"]),
         (StatusCode::OK, &json!("REVIEWED")),
