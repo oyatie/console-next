@@ -111,9 +111,45 @@ macro_rules! on_roster {
     };
 }
 
+/// Whether `$employee`, whose last day was in `$start`..`$end`, has a settlement `f` of the
+/// remaining wages of their current employment, by the same legal entity, that satisfies
+/// `$state`; `t` is its statement and `c` its exit case. Severance is no wage.
+macro_rules! final_pay {
+    ($org:literal, $employee:literal, $entity:literal, $start:literal, $end:literal, $state:literal) => {
+        concat!(
+            "EXISTS (SELECT 1 FROM payroll_draft_runs f \
+               JOIN payroll_draft_lines fl ON fl.org_id = f.org_id AND fl.run_id = f.id \
+               JOIN employees fe ON fe.org_id = fl.org_id AND fe.id = fl.employee_id \
+               JOIN pay_groups fg ON fg.org_id = f.org_id AND fg.id = f.pay_group_id \
+               LEFT JOIN payroll_exit_payment_statements t ON t.org_id = f.org_id AND t.run_id = f.id \
+               LEFT JOIN employee_exit_cases c ON c.org_id = t.org_id AND c.id = t.case_id \
+               WHERE f.org_id = ", $org, " AND f.kind = 'EXIT_SETTLEMENT' \
+                 AND fl.employee_id = ", $employee, " AND fl.calculation_status <> 'VOID' \
+                 AND f.period_end BETWEEN ", $start, " AND ", $end, " \
+                 AND (fe.hire_on IS NULL OR fe.hire_on <= f.period_end) \
+                 AND (fg.legal_entity_id = ", $entity, ") IS NOT FALSE \
+                 AND t.component IS DISTINCT FROM 'SEVERANCE_PAY' AND ", $state, ")"
+        )
+    };
+}
+
+/// Whether such a settlement pays, or has paid, them. One whose exit was withdrawn never
+/// reaches the bank.
+macro_rules! final_pay_settled {
+    ($org:literal, $employee:literal, $entity:literal, $start:literal, $end:literal) => {
+        final_pay!(
+            $org, $employee, $entity, $start, $end,
+            "f.status NOT IN ('VOID', 'REJECTED') \
+             AND (c.status IS NULL OR c.status NOT IN ('REJECTED', 'CANCELLED') \
+                  OR EXISTS (SELECT 1 FROM payroll_disbursements d WHERE d.org_id = f.org_id \
+                             AND d.run_id = f.id AND d.status IN ('SUBMITTED_TO_BANK', 'PAID')))"
+        )
+    };
+}
+
 /// The run's lines `x` a changed close or a settlement took out, by the reason recorded on them, whose person is
-/// on the roster of run `r` again, in the pay group the roster pays them in, and has no other
-/// line on it. `$1` is the run.
+/// on the roster of run `r` again, in the pay group the roster pays them in, has no other line on
+/// it, and is owed no replacement of a rejected settlement. `$1` is the run.
 macro_rules! returned_lines {
     () => {
         concat!(
@@ -133,32 +169,14 @@ macro_rules! returned_lines {
                   AND m.superseded_at IS NULL AND m.effective_from <= LEAST(r.period_end, e.exit_on) \
                   AND (m.effective_to_exclusive IS NULL \
                        OR m.effective_to_exclusive > GREATEST(r.period_start, e.hire_on)) \
-                ORDER BY m.effective_from, m.id LIMIT 1), r.pay_group_id))"
-        )
-    };
-}
-
-/// Whether a settlement pays, or has paid, the remaining wages of `$employee`, whose last day was
-/// in `$start`..`$end`: their own settlement of the current employment, by the same legal entity.
-/// Severance is no wage, and one whose exit was withdrawn never reaches the bank.
-macro_rules! final_pay_settled {
-    ($org:literal, $employee:literal, $entity:literal, $start:literal, $end:literal) => {
-        concat!(
-            "EXISTS (SELECT 1 FROM payroll_draft_runs f \
-               JOIN payroll_draft_lines fl ON fl.org_id = f.org_id AND fl.run_id = f.id \
-               JOIN employees fe ON fe.org_id = fl.org_id AND fe.id = fl.employee_id \
-               JOIN pay_groups fg ON fg.org_id = f.org_id AND fg.id = f.pay_group_id \
-               LEFT JOIN payroll_exit_payment_statements t ON t.org_id = f.org_id AND t.run_id = f.id \
-               LEFT JOIN employee_exit_cases c ON c.org_id = t.org_id AND c.id = t.case_id \
-               WHERE f.org_id = ", $org, " AND f.kind = 'EXIT_SETTLEMENT' AND f.status NOT IN ('VOID', 'REJECTED') \
-                 AND fl.employee_id = ", $employee, " AND fl.calculation_status <> 'VOID' \
-                 AND f.period_end BETWEEN ", $start, " AND ", $end, " \
-                 AND (fe.hire_on IS NULL OR fe.hire_on <= f.period_end) \
-                 AND (fg.legal_entity_id = ", $entity, ") IS NOT FALSE \
-                 AND t.component IS DISTINCT FROM 'SEVERANCE_PAY' \
-                 AND (c.status IS NULL OR c.status NOT IN ('REJECTED', 'CANCELLED') \
-                      OR EXISTS (SELECT 1 FROM payroll_disbursements d WHERE d.org_id = f.org_id \
-                                 AND d.run_id = f.id AND d.status IN ('SUBMITTED_TO_BANK', 'PAID'))))"
+                ORDER BY m.effective_from, m.id LIMIT 1), r.pay_group_id)) AND NOT ",
+            // A rejected settlement is replaced from its exit case, which then pays these days.
+            final_pay!(
+                "x.org_id", "x.employee_id",
+                "(SELECT g.legal_entity_id FROM pay_groups g WHERE g.org_id = r.org_id AND g.id = r.pay_group_id)",
+                "r.period_start", "r.period_end",
+                "f.status = 'REJECTED' AND t.superseded_at IS NULL AND c.status NOT IN ('REJECTED', 'CANCELLED')"
+            )
         )
     };
 }

@@ -2,8 +2,10 @@
 //! A leaver the close left off because a settlement paid them, whose settlement no longer
 //! stands: the next calculation puts their line back, with the time a close holds for them.
 use super::*;
-use crate::pay_group_settled::{LAST_DAY, leaver, own_group, set, settle};
+use crate::pay_group_settled::{LAST_DAY, leaver, own_group, set, settle, settle_case};
 use console_payroll_adapter_postgres::lifecycle::list_exceptions_in_tx;
+
+const REJECT: &str = "UPDATE payroll_draft_runs SET status = 'REJECTED' WHERE id = $1";
 
 /// A June run closed without a leaver whose final pay was submitted after the run was created,
 /// before its month was closed (their line then has no time) or `after_the_month`. Returns the
@@ -48,34 +50,78 @@ async fn waits(pool: &PgPool, run: Uuid, employee: Uuid) -> bool {
         .contains(&serde_json::json!("ATTENDANCE_NOT_CLOSED"))
 }
 
-/// A rejected settlement leaves the leaver owed their days, which the month's close holds whole.
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_rejected_settlement_puts_the_leaver_back_with_their_closed_days(pool: PgPool) {
-    let (f, _, gone, settlement, snapshot) = closed_without_the_leaver(&pool, false).await;
-    set(
-        &pool,
-        "UPDATE payroll_draft_runs SET status = 'REJECTED' WHERE id = $1",
-        settlement,
-    )
-    .await;
-    let actor = user(&pool, f.org).await;
+/// Submits the run as if its lines had pay calculated, or says why not, and leaves it as it was.
+async fn submitted(pool: &PgPool, f: &Fixture) -> Result<(), String> {
+    let actor = user(pool, f.org).await;
     let mut tx = pool.begin().await.unwrap();
-    let refused = format!("{:?}", submit_run_in_tx(&mut tx, f.run, actor).await);
-    drop(tx);
-    assert!(refused.contains("attendance_changed"), "{refused}");
-    assert_eq!(calculate(&pool, f.run).await, Ok(()));
-    assert!(!waits(&pool, f.run, gone).await);
-    assert_eq!(line(&pool, f.run, gone).await.2, vec![snapshot]);
-    let minutes: Option<i64> = sqlx::query_scalar(
-        "SELECT regular_minutes FROM payroll_draft_lines WHERE run_id = $1 AND employee_id = $2",
+    sqlx::query(
+        "WITH ready AS (UPDATE payroll_draft_lines SET calculation_status = 'READY_FOR_REVIEW' \
+           WHERE run_id = $1 AND calculation_status <> 'VOID' RETURNING org_id, run_id, id) \
+         INSERT INTO payroll_line_calculations (org_id, run_id, line_id, version, gross_won, deductions, \
+           total_deductions_won, net_won, tax_table_version) \
+         SELECT org_id, run_id, id, 99, 1000, '[]', 0, 1000, 'test' FROM ready",
     )
     .bind(f.run)
-    .bind(gone)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    let outcome = submit_run_in_tx(&mut tx, f.run, actor).await;
+    outcome.map(|_| ()).map_err(|error| format!("{error:?}"))
+}
+
+/// A rejected settlement is replaced from its exit case while the exit stands, so the leaver
+/// stays off a run that waits for nothing, and the replacement alone pays them.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_rejected_settlement_is_replaced_and_never_paid_by_the_run_as_well(pool: PgPool) {
+    let (f, _, gone, settlement, _) = closed_without_the_leaver(&pool, false).await;
+    assert_eq!(submitted(&pool, &f).await, Ok(()));
+    set(&pool, REJECT, settlement).await;
+    assert_eq!(submitted(&pool, &f).await, Ok(()));
+    assert_eq!(calculate(&pool, f.run).await, Ok(()));
+    assert_eq!(line(&pool, f.run, gone).await.0, "VOID");
+    assert_eq!(submitted(&pool, &f).await, Ok(()));
+
+    let (case, actor): (Uuid, Uuid) = sqlx::query_as(
+        "UPDATE payroll_exit_payment_statements SET superseded_at = now() WHERE run_id = $1 RETURNING case_id, verified_by",
+    )
+    .bind(settlement)
     .fetch_one(&pool)
     .await
     .unwrap();
-    // The first to the tenth of June 2026 holds eight weekdays.
-    assert_eq!(minutes, Some(8 * 480));
+    let group = own_group(&pool, f.run).await;
+    let replacement = settle_case(&pool, f.org, (gone, case, actor), group, "FINAL_PAY").await;
+    assert_eq!(calculate(&pool, f.run).await, Ok(()));
+    assert_eq!(submitted(&pool, &f).await, Ok(()));
+    let paying: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT l.run_id FROM payroll_draft_lines l JOIN payroll_draft_runs r ON r.id = l.run_id \
+         WHERE l.employee_id = $1 AND l.calculation_status <> 'VOID' AND r.status NOT IN ('VOID', 'REJECTED')",
+    )
+    .bind(gone)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(paying, vec![replacement]);
+}
+
+/// Once the exit of a rejected settlement is withdrawn no replacement is owed: the run asks for
+/// a calculation, which puts the person back.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn an_exit_withdrawn_after_its_settlement_was_rejected_puts_them_back(pool: PgPool) {
+    for withdrawn in [
+        "UPDATE employee_exit_cases SET status = 'REJECTED' WHERE employee_id = $1",
+        "UPDATE employee_exit_cases SET status = 'CANCELLED' WHERE employee_id = $1",
+    ] {
+        let (f, _, gone, settlement, snapshot) = closed_without_the_leaver(&pool, false).await;
+        set(&pool, REJECT, settlement).await;
+        assert_eq!(calculate(&pool, f.run).await, Ok(()));
+        assert_eq!(line(&pool, f.run, gone).await.0, "VOID");
+        set(&pool, withdrawn, gone).await;
+        let refused = submitted(&pool, &f).await.unwrap_err();
+        assert!(refused.contains("attendance_changed"), "{refused}");
+        assert_eq!(calculate(&pool, f.run).await, Ok(()));
+        assert!(!waits(&pool, f.run, gone).await);
+        assert_eq!(line(&pool, f.run, gone).await.2, vec![snapshot]);
+    }
 }
 
 /// An exit withdrawn before its settlement reached the bank: the person worked on, and the close
