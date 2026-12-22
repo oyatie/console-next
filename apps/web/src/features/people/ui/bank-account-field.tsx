@@ -16,20 +16,11 @@ import { Chip } from "../../../ui/chip";
 import { Field, TextInput } from "../../../ui/field/field";
 import { KeyValue } from "../../../ui/key-value/key-value";
 import { Composer } from "../../../ui/composer/composer";
-import { ApiError, myAccessQuery } from "../../../reference/authz/api";
-import { accessRefusal } from "../../../reference/authz/domain/access";
-import { operationAccess } from "../../../reference/authz/domain/operation-access";
+import { ApiError } from "../../../reference/authz/api";
 import { bankAccountQuery, confirmBankAccount, confirmBankAccountAlone, recordBankAccount, type BankSoleHolderOffer } from "../api/record";
 import { FieldValue } from "./field-value";
+import { useBankReadable } from "./use-bank-readable";
 
-
-/** Whether the reader holds Bank view anywhere: without it the account is never asked for. The whole number opens
- * only for a holder of Bank export, the grant the transfer file needs; the server decides at the person. */
-export function useBankReadable() {
-  const access = useQuery(myAccessQuery);
-  const holds = (need: Parameters<typeof accessRefusal>[1]) => !!access.data && accessRefusal(access.data, need) !== "access_denied";
-  return { access, readable: holds(operationAccess["GET /api/v1/employees/{id}/bank-account"]), revealable: holds({ domain: "bank", level: "export" }) };
-}
 
 /** The salary account on the person record: masked, revealed through the governed reveal, entered by a Bank edit holder. */
 export function BankAccountField({ employeeId, who }: { employeeId: string; who: string }) {

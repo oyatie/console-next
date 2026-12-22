@@ -10,7 +10,7 @@ import { useReleaseToggle, useReleaseTogglesReady } from "../../../lib/release-t
 import { assignmentsRef, entitiesRef } from "../../../reference/entity/api";
 import { unitsQuery } from "../../../reference/org/api";
 import { authzApplies, authzQuery, granted } from "../../../reference/authz/api";
-import { useBankReadable } from "./bank-account-field";
+import { useBankReadable } from "./use-bank-readable";
 import { directorySearch } from "./use-linked-account";
 import { CardConsole } from "./card-console";
 
