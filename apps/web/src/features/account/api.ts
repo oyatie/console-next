@@ -1,6 +1,5 @@
 export { ApiError } from "@console/api";
-import { bankAccountBinding } from "../../lib/bank-account-binding";
-import { api, assertBoundPasskey, assertPasskey, consentDocuments, consentStatus, logout, meProfileApi, registerPasskey, session, unwrap } from "@console/api";
+import { api, assertBoundPasskey, assertPasskey, bankAccountBinding, consentDocuments, consentStatus, logout, meProfileApi, registerPasskey, session, unwrap } from "@console/api";
 import { generateRecoveryCodes, recoveryStatus, upsertRecoveryContact } from "@console/api/recovery";
 import { isMessageId, t } from "@console/i18n";
 import type { PrivacyRightsReceipt } from "@console/api/pending";

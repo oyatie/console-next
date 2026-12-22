@@ -1,5 +1,4 @@
-import { assertBoundPasskeyHash, sha256Hex, api, ApiError, unwrap, requestDeadline, LONG_REQUEST_TIMEOUT_MS } from "@console/api";
-import { bankAccountBinding } from "../../../lib/bank-account-binding";
+import { assertBoundPasskeyHash, bankAccountBinding, sha256Hex, api, ApiError, unwrap, requestDeadline, LONG_REQUEST_TIMEOUT_MS } from "@console/api";
 import { hrWaterfallApi } from "@console/api/hr-waterfall";
 import type { components, paths } from "@console/api/schema";
 import { get, read } from "../../../lib/query";
