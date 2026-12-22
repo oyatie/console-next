@@ -11,14 +11,32 @@ pub(super) async fn admit(
     actor: UserId,
     request: &RequestRow,
     access: &DecisionFacts,
+    confined: bool,
 ) -> Result<(), PgOrgChangeError> {
-    let holds =
-        |feature| super::draft_admission::allows(access, org, actor, feature, &request.target);
-    let holds_permission = holds(Feature::OrgChangeDraft)?;
+    // Every unit the change touches, as the apply doors judge it.
+    let holds = |feature| {
+        super::apply_reach::covers(
+            access,
+            org,
+            actor,
+            feature,
+            &request.target,
+            &request.proposal,
+        )
+    };
+    let holds_permission = holds(Feature::OrgChangeDraft);
     // The grant the org-change administration routes check (archive, scheduled cancel).
-    let administers = holds(Feature::OrgChangeApply)?;
+    let administers = holds(Feature::OrgChangeApply);
     let in_approval = request.status == OrgChangeStatus::InApproval;
     let actor_is_drafter = request.drafted_by == *actor.as_uuid();
+    // Beyond the caller's read grants a request is missing, as on every read; its drafter still withdraws it.
+    if confined
+        && !actor_is_drafter
+        && confined_people(access)?.is_some()
+        && !super::draft_admission::reads_request(access, org, &request.target, &request.proposal)?
+    {
+        return Err(super::draft_admission::concealed().into());
+    }
     org_change_cancel::enforce(
         &actor.to_string(),
         &org.to_string(),

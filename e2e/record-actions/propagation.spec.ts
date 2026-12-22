@@ -4,8 +4,9 @@ import { commitLabel } from "../../apps/web/src/ui/composer/actions";
 import { go, kstDate, option } from "../flows";
 import { box } from "../structure-flows";
 import { registerAt, setName } from "../helpers/entity";
-import { FACTS, type Fact, type Surface } from "./facts";
-import { NAMES, control, openCard, pageUrl, soloWorld } from "./world";
+import { fillDate } from "../sheet";
+import { FACTS, ROSTER_FACTS, type Fact, type Surface } from "./facts";
+import { NAMES, andReread, control, openCard, pageUrl, soloWorld } from "./world";
 
 
 type World = Awaited<ReturnType<typeof soloWorld>>;
@@ -27,6 +28,35 @@ async function appointHead(w: World, name: string) {
   await sheet.getByRole("button", { name: commitLabel({ kind: "orgHead", mode: "assign" }), exact: true }).click();
   await expect(sheet).toBeHidden({ timeout: 15_000 });
 }
+
+type RosterEditor = "pick" | "date" | "text";
+
+async function quickEdit(w: World, label: string, editor: RosterEditor, value: string) {
+  const personal = w.admin.getByRole("region", { name: "인적사항" });
+  await personal.getByRole("button", { name: `${label} 수정`, exact: true }).click();
+  await andReread(w.admin, `/employees/${w.personId}/personal-facts`, async () => {
+    if (editor === "date") return fillDate(personal, value, label);
+    if (editor === "pick") {
+      await personal.getByRole("combobox", { name: label }).fill(value);
+      await w.admin.getByRole("option", { name: value }).click();
+    } else {
+      const input = personal.getByRole("textbox", { name: label, exact: true });
+      await input.fill(value);
+      await input.press("Enter");
+    }
+  });
+  await expect(personal).toContainText(value);
+}
+
+const rosterEdits: Record<string, [RosterEditor, string, string]> = {
+  "employee.residence_status": ["pick", "E-7", "E-9"],
+  "employee.first_hire_date": ["date", "2018-02-05", "2019-03-04"],
+  "employee.leave_base_date": ["date", "2020-04-10", "2021-05-12"],
+  "employee.leave_settlement_basis": ["pick", "입사일 기준", "회계연도 기준"],
+  "employee.work_arrangement": ["pick", "통상", "교대"],
+  "employee.qualifications": ["text", "지게차운전기능사", "전기기능사"],
+  "employee.severance_interim_date": ["date", "2022-06-15", "2023-07-19"],
+};
 
 const EDITS: Record<string, Edit> = {
   "legal_entity.name": {
@@ -133,7 +163,7 @@ async function shown(page: Page, s: Surface) {
 }
 
 /** Every surface of `fact` against `e`, in the app or after a reload; the failures, each naming its surface. */
-async function verify(w: World, fact: Fact, e: Edit, reload: boolean) {
+async function verify(w: World, fact: Fact, e: Pick<Edit, "old" | "next" | "place">, reload: boolean) {
   const failures: string[] = [];
   for (const s of fact.surfaces) {
     await w.admin.keyboard.press("Escape");
@@ -152,7 +182,30 @@ async function verify(w: World, fact: Fact, e: Edit, reload: boolean) {
 }
 
 for (const live of [false, true]) {
-  for (const fact of FACTS) {
+  test(`roster facts on the card show only the new values: ${live ? "live tenant" : "setup phase"}`, { tag: "@record-actions" }, async ({ browser }) => {
+    test.setTimeout(300_000);
+    const w = await soloWorld(browser, live ? "ra-roster-live" : "ra-roster", "누리상사", live);
+    try {
+      await openCard(w);
+      // Residence status requires a foreign nationality.
+      await quickEdit(w, "국적 · 신분증", "pick", "VN");
+      for (const fact of ROSTER_FACTS) {
+        const [editor, old, next] = rosterEdits[fact.id]!;
+        await quickEdit(w, fact.label, editor, old);
+        await quickEdit(w, fact.label, editor, next);
+        expect(await verify(w, fact, { old: () => old, next }, false)).toEqual([]);
+      }
+      await w.admin.reload();
+      for (const fact of ROSTER_FACTS) {
+        const [, old, next] = rosterEdits[fact.id]!;
+        expect(await verify(w, fact, { old: () => old, next }, false)).toEqual([]);
+      }
+    } finally {
+      await w.admin.context().close();
+    }
+  });
+
+  for (const fact of FACTS.filter((f) => !ROSTER_FACTS.includes(f))) {
     test(`every surface of ${fact.id} shows the new value and never the old: ${live ? "live tenant" : "setup phase"}`, { tag: "@record-actions" }, async ({ browser }) => {
       test.setTimeout(180_000 + fact.surfaces.length * 80_000);
       const slug = `ra-prop-${fact.id.replace(/[._]/g, "-")}${live ? "-live" : ""}`;

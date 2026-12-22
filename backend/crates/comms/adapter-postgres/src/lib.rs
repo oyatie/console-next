@@ -843,6 +843,16 @@ impl MailReadStore for PgMailStore {
         })
     }
 
+    fn advance_skipped_uid<'a>(
+        &'a self,
+        org: OrgId,
+        folder_id: uuid::Uuid,
+        uid_validity: i64,
+        uid: u32,
+    ) -> console_comms_application::MailFuture<'a, Result<(), MailServiceError>> {
+        Box::pin(self.advance_skipped_uid_inner(org, folder_id, uid_validity, uid))
+    }
+
     fn upsert_inbound<'a>(
         &'a self,
         org: OrgId,
@@ -1036,23 +1046,6 @@ const MESSAGE_SELECT_BY_ID: &str = r#"
     FROM email_messages
     WHERE id = $1
 "#;
-
-/// True when a message with `message_id` already exists for this account (the
-/// secondary dedupe — a Sent copy mirrored under another folder, etc.).
-async fn message_id_seen(
-    tx: &mut Transaction<'_, Postgres>,
-    account_uuid: uuid::Uuid,
-    message_id: &str,
-) -> Result<bool, PgMailError> {
-    let exists: Option<uuid::Uuid> = sqlx::query_scalar(
-        "SELECT id FROM email_messages WHERE account_id = $1 AND message_id = $2 LIMIT 1",
-    )
-    .bind(account_uuid)
-    .bind(message_id)
-    .fetch_optional(tx.as_mut())
-    .await?;
-    Ok(exists.is_some())
-}
 
 /// Resolve (or create) the thread an inbound message belongs to. Threads are
 /// matched by the References/subject grouping key: we first try to attach to a
@@ -1261,38 +1254,6 @@ async fn update_thread_aggregate_tx(
     .bind(m.received_at)
     .bind(has_attachments)
     .bind(m.flagged)
-    .execute(tx.as_mut())
-    .await?;
-    Ok(())
-}
-
-async fn advance_folder_cursor_tx(
-    tx: &mut Transaction<'_, Postgres>,
-    folder_id: uuid::Uuid,
-    uid_validity: Option<i64>,
-    imap_uid: u32,
-) -> Result<(), PgMailError> {
-    sqlx::query(
-        r#"
-        UPDATE email_folders
-        SET uid_validity = COALESCE(uid_validity, $2),
-            last_seen_uid = CASE WHEN $2 IS NOT NULL AND (uid_validity IS NULL OR uid_validity = $2)
-                THEN GREATEST(last_seen_uid, $3) ELSE last_seen_uid END,
-            unread_count = (
-                SELECT COUNT(*) FROM email_messages
-                WHERE folder_id = $1 AND seen = FALSE
-            ),
-            total_count = (
-                SELECT COUNT(*) FROM email_messages WHERE folder_id = $1
-            ),
-            last_synced_at = now(),
-            updated_at = now()
-        WHERE id = $1
-        "#,
-    )
-    .bind(folder_id)
-    .bind(uid_validity)
-    .bind(i64::from(imap_uid))
     .execute(tx.as_mut())
     .await?;
     Ok(())

@@ -90,7 +90,7 @@ test("J6 bulk edit: a pasted block shows old → new, an error blocks only itsel
     }
     await r.fulfill({ response });
   });
-  const navigating = go(admin, "/people");
+  const navigating = admin.goBack();
   try {
     await expect.poll(() => requested).toBe(true);
     await find.fill("G-0001");

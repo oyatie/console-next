@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
-import { load } from 'js-yaml';
+import { dump, load } from 'js-yaml';
 import { callerName, platformJobNames, suiteRunsFixture } from './fixtures/suite-runs.mjs';
 
 const root = resolve(process.env.PLATFORM_REPO_ROOT ?? '.');
@@ -25,13 +25,19 @@ const suiteActions = ['step-security/harden-runner', 'actions/checkout', 'action
 
 test('the nightly run tests its own commit: the suites take no commit input and check out no other ref', () => {
   assert.deepEqual(gatesPolicy.suiteCallers, ['nightly.yml']);
-  // The schedule starts it, or a dispatch, so the dev tip it starts at is the commit it tests and promotes: 10:07 and 14:07
-  // KST, so the first run is proven inside the production host's 00:00-05:59 KST window even when GitHub starts it at the
-  // worst delay measured and every job runs to its timeout. The second is the backup when the first is dropped, and proves
-  // a newer tip the same day when dev moved. The dispatch declares no input, and nothing reads the event payload where one
-  // would arrive: a dispatch chooses no commit, run or image.
-  assert.deepEqual(nightly.on, {schedule:[{cron:'7 1 * * *'}, {cron:'7 5 * * *'}], workflow_dispatch:null});
-  assert.doesNotMatch(readFileSync(join(root, '.github/workflows/nightly.yml'), 'utf8'), /\binputs\b|github\.event|GITHUB_EVENT|context\.payload/);
+  // A green dev push platform run wakes it, the schedule or a dispatch starts it, so the dev tip it starts at is the commit
+  // it tests and promotes. The schedule, 10:07 and 14:07 KST, is the backup when a wake is dropped or dev moved before its
+  // platform run ended: the first is proven inside the production host's 00:00-05:59 KST window even when GitHub starts it
+  // at the worst delay measured and every job runs to its timeout. The dispatch declares no input.
+  assert.deepEqual(nightly.on, {schedule:[{cron:'7 1 * * *'}, {cron:'7 5 * * *'}], workflow_dispatch:null,
+    workflow_run:{workflows:[read('platform.yml').name], types:['completed'], branches:['dev']}});
+  // The event is read only to tell whether a dev push platform run at this commit woke the run, in the planning job's
+  // condition and the queue the run joins. Nothing else reads the payload: no trigger chooses a commit, run or image.
+  const {concurrency, jobs:{candidate:{if:condition, ...planning}, ...called}, ...rest} = nightly;
+  assert.doesNotMatch(dump({...rest, concurrency:{...concurrency, group:undefined}, jobs:{candidate:planning, ...called}}),
+    /\binputs\b|github\.event|GITHUB_EVENT|context\.payload/);
+  for (const text of [concurrency.group, condition]) for (const [reference] of text.matchAll(/github\.event[\w.]*/g))
+    assert.match(reference, /^github\.event(_name|\.workflow_run\.(conclusion|event|head_branch|head_repository\.full_name|head_sha))$/, reference);
   // A listed job with a slash in its name is one of a called suite, so a run that called no suite has none.
   assert.deepEqual(Object.values(nightly.jobs).filter(job => job.name.includes('/')), []);
   for (const suite of suites) {
@@ -98,7 +104,7 @@ test('the nightly run tests its own commit: the suites take no commit input and 
 
 test('called suites queue apart from every direct run and from the caller', () => {
   assert.equal(nightly.concurrency['cancel-in-progress'], false);
-  const groups = new Set([nightly.concurrency.group]);
+  const groups = new Set([queue({event_name:'schedule'})]);
   const format = (template, ...args) => template.replace(/\{(\d+)\}/g, (_, index) => args[index]);
   const group = (suite, github) => read(suite).concurrency.group.replace(/\$\{\{([\s\S]*?)\}\}/g, (_, value) =>
     runInNewContext(value, {github, format}));
@@ -120,7 +126,6 @@ test('nightly guards the repository and dev, and runs each suite only when the p
   assert.deepEqual(nightly.permissions, {});
   // Planning only reads: a write scope here could change the evidence it judges.
   assert.deepEqual(candidate.permissions, {contents:'read', actions:'read'});
-  assert.equal(candidate.if, "github.repository == 'oyatie/console-next' && github.ref == 'refs/heads/dev'");
   const {repository} = JSON.parse(readFileSync(join(root, '.github/release-admission-policy.json'), 'utf8'));
   assert.ok(candidate.if.includes(`'${repository}'`));
   // A dispatch plans only on dev: on another branch, or a tag, even one named dev, the run calls no suite.
@@ -139,6 +144,38 @@ test('nightly guards the repository and dev, and runs each suite only when the p
       `${suite}: a suite a dev push run proved at the commit is not run again`);
     assert.equal(evaluate(job.if, {suites:'[]'}), false, `${suite}: a refused or proven commit runs nothing`);
     assert.equal(evaluate(job.if, {suites:''}), false, `${suite}: a skipped plan has no outputs`);
+  }
+});
+
+// The planning job's condition and the queue's name read the same context, so a run that plans nothing never takes the
+// queue's one pending place from a run that would.
+const unexpressed = value => value.replace(/^\$\{\{\s*|\s*\}\}$/g, '').replace(/\.(?=[a-z_])/g, '?.');
+const context = github => ({github:{repository:'oyatie/console-next', ref:'refs/heads/dev', sha:'a'.repeat(40), run_id:7, event:{}, ...github},
+  format:(template, ...args) => template.replace(/\{(\d+)\}/g, (_, index) => args[index])});
+const plans = github => runInNewContext(unexpressed(nightly.jobs.candidate.if), context(github)) === true;
+const queue = github => runInNewContext(unexpressed(nightly.concurrency.group), context(github));
+
+test('a green dev push platform run at the dev tip wakes a run that plans; any other wake plans nothing and queues apart', () => {
+  const sha = 'a'.repeat(40);
+  const push = {conclusion:'success', event:'push', head_branch:'dev', head_repository:{full_name:'oyatie/console-next'}, head_sha:sha};
+  const woken = change => ({event_name:'workflow_run', event:{workflow_run:{...push, ...change}}});
+  for (const github of [{event_name:'schedule'}, {event_name:'workflow_dispatch'}, woken({})]) {
+    assert.equal(plans(github), true, JSON.stringify(github));
+    // One queue: one run at a time, and a newer run, at the same or a newer tip, replaces a pending one.
+    assert.equal(queue(github), 'nightly-production', JSON.stringify(github));
+  }
+  // A red or cancelled platform run, any event but a dev push, a fork, and a platform run whose commit dev has already
+  // moved past: the newer tip's own platform run wakes the run that plans it, and the schedule backs that up.
+  for (const github of [
+    woken({conclusion:'failure'}), woken({conclusion:'cancelled'}),
+    ...['pull_request', 'merge_group', 'schedule', 'workflow_dispatch'].map(event => woken({event})),
+    woken({head_branch:'feature'}), woken({head_repository:{full_name:'fork/console-next'}}), woken({head_sha:'e'.repeat(40)}),
+    {event_name:'workflow_dispatch', ref:'refs/heads/feature'}, {event_name:'workflow_dispatch', ref:'refs/tags/dev'},
+    {event_name:'schedule', repository:'fork/console-next'},
+  ]) {
+    assert.equal(plans(github), false, JSON.stringify(github));
+    assert.equal(queue(github), 'nightly-unplanned-7', JSON.stringify(github));
+    assert.notEqual(queue({...github, run_id:8}), queue(github), 'each run that plans nothing queues alone');
   }
 });
 
@@ -450,11 +487,28 @@ test('a run at a commit another nightly run on dev is still running calls no sui
   build.conclusion = 'success';
   // Only a nightly run on dev, scheduled or dispatched there, covers it; any other unfinished run at the commit refuses it,
   // as it always has.
-  caller.event = 'workflow_dispatch';
-  assert.deepEqual(await plan(fixture), {suites:[], skip:'nightly run 103 is in_progress'});
+  // A run a dev push platform run woke covers it as well, so the schedule after it runs nothing.
+  for (const event of ['workflow_dispatch', 'workflow_run']) {
+    caller.event = event;
+    assert.deepEqual(await plan(fixture), {suites:[], skip:'nightly run 103 is in_progress'}, event);
+  }
   caller.head_branch = 'feature';
   assert.deepEqual(await plan(fixture),
     {suites:[], reason:`nightly.yml (run 103: job ${callerName('route-load.yml')} / Route load performance budgets: in_progress)`});
+});
+
+// A run that plans nothing queues alone and may still be running while another plans: its skipped planning job shows it
+// will test nothing, so it covers nothing.
+test('a run that plans nothing, still in progress at the commit, does not cover it', async () => {
+  const fixture = night();
+  const {caller} = fixture.suiteRuns;
+  Object.assign(caller, {event:'workflow_run', status:'in_progress', conclusion:null});
+  // Every job needs the planning job, so each calling job is skipped as a whole, under its own name.
+  fixture.suiteRuns.jobs.set(caller.id, [nightly.jobs.candidate.name, ...suites.map(callerName)]
+    .map(name => ({name, run_id:caller.id, head_sha:sha, run_attempt:1, status:'completed', conclusion:'skipped'})));
+  assert.deepEqual(await plan(fixture), fresh);
+  fixture.suiteRuns.jobs.set(caller.id, []);
+  assert.deepEqual(await plan(fixture), fresh, 'nor does one whose jobs are not listed yet');
 });
 
 // Once a run at the commit ends green, the promotion after it may still publish the commit. A suite called again meanwhile
@@ -469,11 +523,17 @@ test('a run waits, calling no suite, while the promotion after a green run at it
     [{published:sha, at:tonight}, {suites:[], skip:`${sha} is the commit production publishes, from promotion run 104`}],
     [{at:tonight}, fresh],
   ]) assert.deepEqual(await plan(night({promotion})), expected, JSON.stringify(promotion));
-  // A run dispatched on dev proved the commit as a scheduled one does; one dispatched off dev proved nothing.
-  for (const [head_branch, expected] of [['dev', waits('run 104 is in_progress')], ['feature', fresh]]) {
-    const dispatched = night({promotion:{status:'in_progress'}});
-    Object.assign(dispatched.suiteRuns.caller, {event:'workflow_dispatch', head_branch});
-    assert.deepEqual(await plan(dispatched), expected, head_branch);
+  // A run dispatched on dev, or woken there by a dev push platform run, proved the commit as a scheduled one does; one off
+  // dev proved nothing. Two runs at one commit in a night publish it once: the later one waits, then skips the commit.
+  for (const event of ['workflow_dispatch', 'workflow_run']) {
+    for (const [head_branch, expected] of [['dev', waits('run 104 is in_progress')], ['feature', fresh]]) {
+      const started = night({promotion:{status:'in_progress'}});
+      Object.assign(started.suiteRuns.caller, {event, head_branch});
+      assert.deepEqual(await plan(started), expected, `${event} ${head_branch}`);
+    }
+    const published = night({promotion:{published:sha, at:tonight}});
+    published.suiteRuns.caller.event = event;
+    assert.deepEqual(await plan(published), {suites:[], skip:`${sha} is the commit production publishes, from promotion run 104`}, event);
   }
   // A promotion not started 12 hours after its run ended never will.
   for (const [ended, expected] of [['2026-12-02T00:00:01Z', waits('has not started')], ['2026-12-02T00:00:00Z', fresh]]) {
@@ -590,10 +650,10 @@ test('a plan waiting on a promotion or on an unfinished platform run stays withi
   const requests = kind => reads.filter(([read]) => read === kind).map(([, count]) => count);
   // A poll every 2 minutes for the hour the promotion takes, each one request; full plans only before the wait and after it.
   assert.deepEqual(requests('poll'), Array(30).fill(1));
-  assert.deepEqual(requests('plan'), [20, 21]);
+  assert.deepEqual(requests('plan'), [21, 22]);
   // At 30 polls an hour, the worst hour holds a light read at every poll and both full plans.
   const hourly = 30 * Math.max(...requests('poll')) + 2 * Math.max(...requests('plan'));
-  assert.equal(hourly, 72);
+  assert.equal(hourly, 74);
   assert.ok(hourly <= 250);
   // An unfinished platform run at the commit ends each full plan at its first listing, and that wait plans at every poll.
   const platform = night();
@@ -657,8 +717,16 @@ for (const [reason, change, expected] of [
   ['a dispatched platform run was re-run', fixture => fixture.platformRuns.push({...fixture.platform, id:44, event:'workflow_dispatch', run_attempt:2}),
     `platform run 44 at ${sha} is a re-run`],
   // Production reads the release gates only from first attempts, so a flaky gate re-run to green refuses the commit.
-  ...['ci.yml', 'api-compat.yml'].map(workflow => [`its ${workflow} push run was re-run to green`,
+  ...['ci.yml', 'api-compat.yml', 'codeql.yml'].map(workflow => [`its ${workflow} push run was re-run to green`,
     fixture => fixture.gateRun(workflow, {run_attempt:2}), `${workflow} run 50 at ${sha} is a re-run`]),
+  ['a newer scan hides an earlier re-run', fixture => {
+    fixture.gateRun('codeql.yml', {run_attempt:2});
+    fixture.gateRun('codeql.yml');
+  }, `codeql.yml run 50 at ${sha} is a re-run`],
+  ['a newer scan hides an earlier failure', fixture => {
+    fixture.gateRun('codeql.yml', {conclusion:'failure'});
+    fixture.gateRun('codeql.yml');
+  }, `codeql.yml run 50 at ${sha} is failure`],
   // Only a known first attempt counts.
   ...[0, undefined].map(attempt => [`its ci.yml push run reports attempt ${attempt}`,
     fixture => fixture.gateRun('ci.yml', {run_attempt:attempt}), `ci.yml run 50 at ${sha} is a re-run`]),
@@ -750,8 +818,8 @@ test('planning propagates API errors unchanged', async () => {
   await assert.rejects(plan(fixture), actual => actual === error);
 });
 
-test('production promotion follows only a green first-attempt nightly run on dev, scheduled or dispatched there, at its own commit', async () => {
-  for (const event of ['schedule', 'workflow_dispatch']) {
+test('production promotion follows only a green first-attempt nightly run on dev, scheduled, dispatched or woken there, at its own commit', async () => {
+  for (const event of ['schedule', 'workflow_dispatch', 'workflow_run']) {
     const fixture = night();
     fixture.nightlyRun.event = event;
     const {proof, reason} = await nightlyProof(fixture.github, repository, 77, root);
@@ -761,7 +829,7 @@ test('production promotion follows only a green first-attempt nightly run on dev
   for (const [change, expected] of [
     [{path:'.github/workflows/platform.yml'}, 'run 77 is not a nightly production run'],
     [{path:'.github/workflows/pre-nightly.yml'}, 'run 77 is not a nightly production run'],
-    ...['push', 'pull_request', 'workflow_run', 'repository_dispatch'].map(event => [{event}, 'run 77 is not a nightly production run']),
+    ...['push', 'pull_request', 'repository_dispatch'].map(event => [{event}, 'run 77 is not a nightly production run']),
     [{event:'workflow_dispatch', head_branch:'feature'}, 'run 77 is not a nightly production run'],
     [{head_branch:'feature'}, 'run 77 is not a nightly production run'],
     [{head_branch:'dev-hotfix'}, 'run 77 is not a nightly production run'],

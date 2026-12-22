@@ -32,6 +32,7 @@
       }
     ],
     "jsx-a11y/prefer-tag-over-role": "off",
+    "jsx-a11y/no-noninteractive-tabindex": ["error", { "roles": ["tabpanel", "separator"] }],
     "max-lines": ["error", { "max": 300, "skipBlankLines": true, "skipComments": true }],
     "import/no-cycle": "error",
     "react/only-export-components": "error",

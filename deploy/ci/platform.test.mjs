@@ -48,6 +48,34 @@ test('native builds cannot publish or sign a PR; only dev pushes publish', () =>
   assert.match(wf.jobs['exit-test'].if, /workflow_dispatch/);
 });
 
+test('an image push the registry fails is tried again, and one that keeps failing stops the publish', () => {
+  const {run} = yaml.load(read('.github/workflows/platform.yml')).jobs.publish.steps.find(s => s.id === 'image');
+  const publish = failures => {
+    const dir = mkdtempSync(join(tmpdir(), 'image-push-'));
+    try {
+      const stub = (name, body) => writeFileSync(join(dir, name), `#!/usr/bin/env bash\n${body}\n`, {mode:0o755});
+      stub('flux', 'echo "MANIFEST_UNKNOWN" >&2; exit 1');
+      stub('sleep', 'echo "sleep $*" >> calls');
+      // The registry answers "unknown blob" for the arm64 image's first pushes.
+      stub('docker', `[[ "$1" == push ]] || exit 0
+echo "push \${2##*-}" >> calls
+[[ "$2" == example/image:*arm64 ]] || exit 0
+(( $(grep -c '^push arm64$' calls) > ${failures} )) || { echo "unknown blob" >&2; exit 1; }`);
+      // The step is followed as far as the merged index.
+      stub('buildx', `[[ "$2" == inspect ]] && { echo '{"digest":"sha256:d"}'; exit 0; }
+echo index >> calls; exit 7`);
+      const {status} = spawnSync('bash', ['-e', '-o', 'pipefail', '-c', run], {cwd:dir, encoding:'utf8', env:{
+        ...process.env, PATH:`${dir}:${process.env.PATH}`, IMAGE:'example/image', DEPLOY:'ghcr.io/example/deploy',
+        GITHUB_SHA:'sha', GITHUB_RUN_ID:'1'}});
+      return {status, calls:readFileSync(join(dir, 'calls'), 'utf8').trim().split('\n')};
+    } finally { rmSync(dir, {recursive:true, force:true}); }
+  };
+  const amd64 = ['push amd64', 'push amd64'];
+  assert.deepEqual(publish(0), {status:7, calls:[...amd64, 'push arm64', 'push arm64', 'index']});
+  assert.deepEqual(publish(2), {status:7, calls:[...amd64, 'push arm64', 'sleep 10', 'push arm64', 'sleep 30', 'push arm64', 'push arm64', 'index']});
+  assert.deepEqual(publish(9), {status:1, calls:[...amd64, 'push arm64', 'sleep 10', 'push arm64', 'sleep 30', 'push arm64']});
+});
+
 test('every GitHub attestation retries through a transparency-log outage and its last try fails the job', () => {
   // `conclusion` reads success under continue-on-error, so only `outcome` can guard a retry.
   const failed = id => `steps.${id}.outcome == 'failure'`;

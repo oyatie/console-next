@@ -100,13 +100,13 @@ async fn scoped_admin_cannot_draft_a_change_that_touches_another_unit(pool: PgPo
     );
     assert_eq!(snapshot(&pool).await, ungranted_before);
     grant_org_edit(&pool, org, maker, actor, Some(inside)).await;
-    let editable = scope_org(org, store.list_org_units(Some(actor)))
+    let editable = scope_org(org, store.list_org_units(Some(actor), false))
         .await
         .unwrap();
     assert!(editable.draftable_ids.contains(&inside));
     assert!(!editable.draftable_ids.contains(&outside));
     assert!(!editable.draftable_ids.contains(org.as_uuid()));
-    let owner_editable = scope_org(org, store.list_org_units(Some(maker)))
+    let owner_editable = scope_org(org, store.list_org_units(Some(maker), false))
         .await
         .unwrap();
     assert!(owner_editable.draftable_ids.contains(&inside));
@@ -232,7 +232,7 @@ async fn scoped_admin_cannot_draft_a_change_that_touches_another_unit(pool: PgPo
     assert_scope_refusal(scope_org(org, store.submit(actor, stored.summary.id)).await);
     assert_eq!(snapshot(&pool).await, stored_before);
     grant_org_edit(&pool, org, maker, actor, None).await;
-    let tenant_editable = scope_org(org, store.list_org_units(Some(actor)))
+    let tenant_editable = scope_org(org, store.list_org_units(Some(actor), false))
         .await
         .unwrap();
     assert!(tenant_editable.draftable_ids.contains(org.as_uuid()));

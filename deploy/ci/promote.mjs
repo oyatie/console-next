@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { cpSync, lstatSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { load } from 'js-yaml';
 import { retryOutages, signatureRefusal } from './cosign-retry.mjs';
 import { readEnvironment } from './environment.mjs';
@@ -132,9 +133,7 @@ function hostNight(now) {
 
 // Host nights on which production may move once more after its first publish, each named by its start and why. An entry
 // changes nothing once its night has ended, and a test fails while any is more than 7 days old, so the list stays short.
-export const secondMoveNights = [
-  {night:'2026-12-15T21:00:00Z', reason:'second production move for the setup corrections release'},
-];
+export const secondMoveNights = [];
 
 export const staleNights = now => secondMoveNights.filter(({night}) => now - Date.parse(night) > 7 * 24 * hour);
 
@@ -255,6 +254,35 @@ export async function nightlyProof(github, repository, runId, root = '.') {
   return headPlatformProof(github, repository, run.head_sha, root);
 }
 
+// Contract migrations that may ship in the same production release as the expand they name, each with why. Listing one is
+// the owner's word that the release production runs works on the contracted schema.
+export const contractsWithExpand = [];
+
+// The release production runs is the previous binary a contract must not break, so each migration the candidate adds that
+// names `-- contract-of: <version>` needs that version in the tree production was published from.
+export function unshippedContracts(root, released, candidate) {
+  const git = args => execFileSync('git', args, {cwd:root, encoding:'utf8', maxBuffer:64 * 1024 * 1024});
+  const migrations = revision => new Map(git(['ls-tree', '-r', '--name-only', '-z', revision]).split('\0')
+    .filter(path => path.endsWith('.sql') && path.split('/').includes('migrations'))
+    .map(path => [path, path.split('/').at(-1).split('_')[0]]));
+  const shipped = migrations(released);
+  // 17-digit versions pass Number's exact range; `0198` and `198` name one version.
+  const versions = new Set([...shipped.values()].map(BigInt));
+  return [...migrations(candidate)].filter(([path, version]) => !shipped.has(path) &&
+    !contractsWithExpand.some(entry => entry.version === version)).flatMap(([path, version]) => {
+    // Headers are the comment lines before the first statement, as the migration gate reads them.
+    const lines = git(['show', `${candidate}:${path}`]).split('\n').map(line => line.trim());
+    const end = lines.findIndex(line => line && !line.startsWith('--'));
+    const expands = lines.slice(0, end < 0 ? lines.length : end).filter(line => line.startsWith('-- contract-of:'))
+      .map(line => line.slice('-- contract-of:'.length).trim());
+    if (!expands.length) return [];
+    const [expand] = expands;
+    if (expands.length > 1 || !/^\d+$/.test(expand)) return [`migration ${version} must declare one \`-- contract-of: <expand version>\`, digits only`];
+    return versions.has(BigInt(expand)) ? []
+      : [`migration ${version} is the contract of ${expand}, which production does not carry yet`];
+  });
+}
+
 const executeTool = (bin, args, options = {}) => execFileSync(bin, args, {
   encoding:'utf8', maxBuffer:64 * 1024 * 1024, ...options,
 });
@@ -288,6 +316,7 @@ export async function publishEnvironment({github, proof, environment, predicate,
   }
   // What will be attested is checked before any registry read or write, so no artifact is signed for a predicate it would refuse.
   const attested = environmentPredicate(predicate, environment, suiteRuns);
+  if (environment === 'production') attested.issued_at = Math.floor(now / 1000);
   validatePredicate(attested, proof.sha, runUrl, environment);
   // A platform run or a release-gate re-run at the commit since the nightly proof refuses it here too, before signing.
   const {reason} = environment === 'production' ? await headPlatformProof(github, proof.repository, proof.sha, root) : {};
@@ -332,6 +361,9 @@ export async function publishEnvironment({github, proof, environment, predicate,
     }
   }
   assertPromotion({...proof, currentRevision}, root);
+  // With nothing published there is no previous release to break.
+  const early = environment === 'production' && currentRevision ? unshippedContracts(root, currentRevision, proof.sha) : [];
+  if (early.length) return {published:false, code:'PROMOTE_CONTRACT', summary:`production not published: ${early.join(', ')}`};
   const immutableTag = `${channel}-${proof.sha}`;
   let artifact = resolve(immutableTag, true);
   const shadow = resolve(`shadow-${proof.sha}`);
@@ -389,6 +421,8 @@ export async function publishEnvironment({github, proof, environment, predicate,
     assert.ok(statement.predicate.runner.url.startsWith(`https://github.com/${proof.repository}/actions/runs/`),
       'PROMOTE_GATES: attestation must belong to this repository');
   }
+  assert.ok(statements.some(s => isDeepStrictEqual(s.predicate, attested)),
+    'PROMOTE_GATES: this run’s exact attestation must be visible before tagging');
   execute('flux', ['tag', 'artifact', `oci://${artifact}`, `--tag=${channel}`]);
   const summary = [`${environment}: ${artifact}`,
     'Verified promotion signature, gates attestation and identity negative controls.',
