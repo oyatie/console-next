@@ -111,7 +111,8 @@ pub(super) fn week52_inputs_for_active(
         .collect()
 }
 
-/// Load the same dated plans and current entry revisions as the attendance grid.
+/// Each member's recognised and overtime minutes of the week of `first`, day by day as the
+/// board shows them.
 async fn load_totals(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     first: Date,
@@ -121,68 +122,69 @@ async fn load_totals(
 ) -> Result<BTreeMap<Uuid, Option<(i64, i64)>>, crate::ScheduleStoreError> {
     use crate::{
         records::{
-            day::{add, evaluate_day},
+            day::add,
             decisions::DayRecords,
             thresholds::RecordSettings,
+            weekly_limit::{FirstRuleMonths, PartTime, lead, person_days},
         },
         schedule::universe::{Universe, today_kst},
     };
     use app::records_read::GridTotals;
     use console_attendance_domain::{records::EntryKind, schedule::DayKind};
 
-    let last = first + time::Duration::days(6);
-    let universe = Universe::load(tx, org, (first.year(), last.year())).await?;
+    let (lead, last) = (lead(first), first + Duration::days(6));
+    let universe = Universe::load(tx, org, (lead.year(), last.year())).await?;
     let people: Vec<_> = members.iter().map(|m| m.id).collect();
-    let records = DayRecords::load(tx, tenant, first, last, &people).await?;
+    let mut records = DayRecords::load(tx, tenant, lead, last, &people).await?;
     let settings = RecordSettings::load(
         tx,
         tenant,
         members.iter().flat_map(|m| m.setting_entities()),
     )
     .await?;
+    let rules = FirstRuleMonths::load(tx).await?;
+    let part_time = PartTime::load(tx, &people, lead, last).await?;
     let today = today_kst();
     let mut totals = BTreeMap::new();
     for member in members {
         let mut total = Some(GridTotals::default());
         let mut reported = false;
-        for offset in 0..7 {
-            let date = first + time::Duration::days(offset);
-            let Some(entry) = records.entries.get(&(member.id, date)) else {
+        for (date, _, day, entry) in person_days(
+            &universe,
+            &member,
+            lead,
+            last,
+            &mut records,
+            &settings,
+            today,
+            &part_time,
+            |d| rules.weekly(d),
+        )? {
+            let Some(entry) = entry.filter(|e| date >= first && e.kind != EntryKind::Void) else {
                 continue;
             };
-            if entry.kind == EntryKind::Void {
-                continue;
-            }
             reported = true;
-            let Some(person) = member.on(date) else {
-                total = None;
-                break;
-            };
-            let day = evaluate_day(
-                &universe,
-                &person,
-                date,
-                Some(entry),
-                &records,
-                today,
-                settings.for_entity(person.legal_entity_id)?,
-            );
             // Declared hours classify themselves; clock times need the schedule.
             if (day.plan.kind == DayKind::NoSchedule && !day.declared)
                 || entry.kind == EntryKind::ClockInOnly
             {
                 total = None;
-                break;
             }
             if let Some(total) = &mut total {
                 add(total, &day);
             }
         }
+        // What is left was recorded on a day the person was placed nowhere.
+        let unplaced = (0..7).any(|n| {
+            let day = (member.id, first + Duration::days(n));
+            let entry = records.entries.get(&day);
+            entry.is_some_and(|e| e.kind != EntryKind::Void)
+        });
         totals.insert(
             member.id,
             total
-                .filter(|_| reported)
-                .map(|t| (i64::from(t.recognised), i64::from(t.outside_scheduled))),
+                .filter(|_| reported && !unplaced)
+                .map(|t| (i64::from(t.recognised), i64::from(t.overtime_minutes))),
         );
     }
     Ok(totals)

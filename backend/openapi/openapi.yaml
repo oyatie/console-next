@@ -45097,7 +45097,7 @@ components:
         current_minutes: { type: integer, format: int64, description: "Clocked time this week in whole minutes, rounded down from seconds. The tone is decided on the exact seconds." }
         projected_minutes: { type: integer, format: int64, description: "Projected time this week in whole minutes, rounded down from seconds." }
         recognized_minutes: { type: integer, format: int64, nullable: true, description: "Sum of grid-recognized worked minutes, regardless of approval. Null when there are no live entries, or a live entry is incomplete, unplaced or lacks a schedule. Missing days are not included." }
-        overtime_minutes: { type: integer, format: int64, nullable: true, description: "Sum of worked minutes outside the schedule, regardless of approval. Null under the same conditions as recognized_minutes." }
+        overtime_minutes: { type: integer, format: int64, nullable: true, description: "Overtime the day board shows for the days of this week, regardless of approval: time outside the schedule on a workday, and time past the daily or weekly limit. Null under the same conditions as recognized_minutes." }
         current_hours: { type: number, deprecated: true, description: "current_minutes in hours; use current_minutes." }
         projected_hours: { type: number, deprecated: true, description: "projected_minutes in hours; use projected_minutes." }
         recognized_hours: { type: number, nullable: true, deprecated: true, description: "recognized_minutes in hours; use recognized_minutes." }

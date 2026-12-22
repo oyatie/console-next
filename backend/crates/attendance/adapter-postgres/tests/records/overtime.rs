@@ -7,7 +7,7 @@ use sqlx::{PgPool, Postgres, Transaction};
 use time::{Date, Duration, OffsetDateTime, macros::date};
 use uuid::Uuid;
 
-fn allow<'a>(_: &'a mut Transaction<'_, Postgres>) -> TestAccessFuture<'a> {
+pub(super) fn allow<'a>(_: &'a mut Transaction<'_, Postgres>) -> TestAccessFuture<'a> {
     Box::pin(async { Ok(Box::new(|_| Ok(true)) as BoardReadAccess) })
 }
 fn deny<'a>(_: &'a mut Transaction<'_, Postgres>) -> TestAccessFuture<'a> {

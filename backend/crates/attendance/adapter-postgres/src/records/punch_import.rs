@@ -21,8 +21,9 @@ use uuid::Uuid;
 #[path = "punch_import_resolve.rs"]
 mod resolve;
 
-use super::cells::{Judging, deltas, judge};
+use super::cells::{Judging, judge};
 use super::save::{tally, write_batch};
+use super::save_rules::deltas;
 use crate::PgAttendanceStore;
 use crate::schedule::{ScheduleStoreError, claim_key, codes, fingerprint};
 

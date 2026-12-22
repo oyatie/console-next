@@ -90,7 +90,7 @@ impl PgAttendanceStore {
                     // The week counts every day the person worked, whatever the reader may see.
                     let mut whole = HashMap::new();
                     for mut member in load_record_members(tx, lead, last, None).await? {
-                        whole.insert(member.id, member.as_closed());
+                        whole.insert(member.id, member.clone());
                         if !member.restrict_to_grants(&access, first, last, false)? {
                             continue;
                         }

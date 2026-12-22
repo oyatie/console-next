@@ -14,8 +14,9 @@ use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
 use super::BoardAccessFuture;
-use super::cells::{Judged, Judging, Outcome, deltas, judge, refusal_of};
-use super::save_rules::{approve_as_shown, show_approvals};
+use super::cells::{Judged, Judging, Outcome, judge, refusal_of};
+use super::next_month::retire_next_month;
+use super::save_rules::{approve_as_shown, deltas, show_approvals};
 use crate::PgAttendanceStore;
 use crate::schedule::{ScheduleStoreError, audit, claim_key, codes, fingerprint};
 
@@ -113,6 +114,11 @@ pub(crate) async fn write_batch(
         .execute(tx.as_mut())
         .await?;
     }
+    let days: Vec<_> = writes
+        .iter()
+        .map(|(j, ..)| (j.cell.employee_id, j.cell.work_date))
+        .collect();
+    retire_next_month(tx, &days).await?;
     let action = match source {
         "CORRECTION" => "attendance.entry.correct",
         "VOID" => "attendance.entry.void",

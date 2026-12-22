@@ -20083,7 +20083,7 @@ export interface components {
             recognized_minutes?: number | null;
             /**
              * Format: int64
-             * @description Sum of worked minutes outside the schedule, regardless of approval. Null under the same conditions as recognized_minutes.
+             * @description Overtime the day board shows for the days of this week, regardless of approval: time outside the schedule on a workday, and time past the daily or weekly limit. Null under the same conditions as recognized_minutes.
              */
             overtime_minutes?: number | null;
             /**
