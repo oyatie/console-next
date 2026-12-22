@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 //! A personnel order for "everyone the filter matches" names the people the caller reviewed: the count they
 //! confirmed and the roster stamp of that list. A stale count, a same-count swap or a missing stamp records nothing.
 
