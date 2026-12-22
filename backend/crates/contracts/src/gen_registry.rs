@@ -6334,6 +6334,46 @@ const IDENTITY_FRAGMENT_PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/platform/orgs/{id}/clock-recovery/{rid}",
+        operations: &[
+            Operation {
+                method: "parameters",
+                body: include_str!(
+                    "../../identity/rest/openapi/paths/api__platform__orgs__id__clock-recovery__rid.parameters.yaml"
+                ),
+            },
+            Operation {
+                method: "get",
+                body: include_str!(
+                    "../../identity/rest/openapi/paths/api__platform__orgs__id__clock-recovery__rid.get.yaml"
+                ),
+            },
+            Operation {
+                method: "post",
+                body: include_str!(
+                    "../../identity/rest/openapi/paths/api__platform__orgs__id__clock-recovery__rid.post.yaml"
+                ),
+            },
+        ],
+    },
+    PathItem {
+        path: "/api/platform/orgs/{id}/clock-recovery/{rid}/approve",
+        operations: &[
+            Operation {
+                method: "parameters",
+                body: include_str!(
+                    "../../identity/rest/openapi/paths/api__platform__orgs__id__clock-recovery__rid.parameters.yaml"
+                ),
+            },
+            Operation {
+                method: "post",
+                body: include_str!(
+                    "../../identity/rest/openapi/paths/api__platform__orgs__id__clock-recovery__rid__approve.post.yaml"
+                ),
+            },
+        ],
+    },
+    PathItem {
         path: "/api/platform/orgs/{id}/erase",
         operations: &[
             Operation {

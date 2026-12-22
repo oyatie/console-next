@@ -55,7 +55,8 @@ pub struct PathItem {
 }
 
 /// One HTTP operation. `body` is the YAML beneath the method key
-/// (`operationId`, `responses`, …) at any indentation.
+/// (`operationId`, `responses`, …) at any indentation. The method `parameters`
+/// carries the path item's shared parameter list instead, emitted first.
 #[derive(Debug, Clone, Copy)]
 pub struct Operation {
     pub method: &'static str,
@@ -263,8 +264,10 @@ fn compose_parts(
             for operation in item.operations {
                 // Lowercase so `GET` and `get` collide instead of both emitting.
                 let method = operation.method.to_ascii_lowercase();
+                // A sequence sits at its key's indent, as the published document writes it.
+                let indent = if method == "parameters" { 4 } else { 6 };
                 if operations
-                    .insert(method.clone(), reindent(operation.body, 6))
+                    .insert(method.clone(), reindent(operation.body, indent))
                     .is_some()
                 {
                     duplicates.push(DuplicateKey {
@@ -404,7 +407,12 @@ fn compose_parts(
     for path in order_paths_for_yaml_anchors(&paths) {
         let (_, operations) = &paths[path];
         out.push_str(&format!("  {path}:\n"));
-        for (method, body) in operations {
+        let shared = operations.get_key_value("parameters");
+        for (method, body) in shared.into_iter().chain(
+            operations
+                .iter()
+                .filter(|(method, _)| *method != "parameters"),
+        ) {
             out.push_str(&format!("    {method}:\n"));
             out.push_str(body);
         }
