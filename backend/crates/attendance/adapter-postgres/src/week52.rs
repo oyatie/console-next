@@ -231,11 +231,10 @@ impl PgAttendanceStore {
             let mut members: BTreeMap<_, _> = records::roster::load_members(tx, records::weekly_limit::lead(week_start), end - Duration::days(1), Some(&ids)).await?.into_iter().map(|m| (m.id, m)).collect();
             let mut visible = Vec::new();
             for employee in active_employees {
-                // Loaded for the days before the week, someone who left in them is not in it.
-                let member = members.get(&employee.0).filter(|m| m.exit_on.is_none_or(|exit| exit >= week_start));
+                let member = members.get(&employee.0);
                 let mut workplaces: BTreeSet<_> = (0..7).filter_map(|offset| member.and_then(|m| m.on(week_start + Duration::days(offset)))).map(|p| p.workplace_id).collect();
-                workplaces.insert(member.and_then(|m| m.current_workplace));
-                if workplaces.is_empty() { workplaces.insert(None); }
+                // Loaded for the days before the week too: someone placed on none of its days is nowhere.
+                workplaces.insert(member.filter(|_| !workplaces.is_empty()).and_then(|m| m.current_workplace));
                 let mut allowed = true;
                 for workplace in workplaces {
                     allowed &= access(BoardReadTarget::Person { workplace })?;
