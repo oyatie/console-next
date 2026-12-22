@@ -35,6 +35,9 @@ pub(super) fn tenths_json_number(tenths: Option<i64>) -> Value {
     serde_json::from_str(&raw).unwrap_or(Value::Null)
 }
 
+/// Raises the line's overtime review, or opens it again when the hours it was decided on, or the
+/// need to itemize them, changed. Hours an older release did not record are filled in first, so
+/// that their absence alone opens nothing.
 pub(super) async fn record_overtime_exception_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     line_id: Uuid,
@@ -52,30 +55,42 @@ pub(super) async fn record_overtime_exception_in_tx(
         ),
         None => overtime_holds::REVIEW_SUMMARY_KO.to_string(),
     };
-    let inserted = sqlx::query(
-        "INSERT INTO payroll_run_exceptions \
-         (org_id, run_id, line_id, employee_id, employee_display_name, kind, severity, \
-          amount_delta_won, summary_ko, detail, linked_refs) \
-         SELECT l.org_id, l.run_id, l.id, l.employee_id, l.employee_display_name, \
-                'OVERTIME_ALLOWANCE', 'warn', NULL, $2, $3, $4 \
-         FROM payroll_draft_lines l WHERE l.id = $1 \
-         ON CONFLICT (org_id, run_id, line_id, kind) WHERE line_id IS NOT NULL \
-         DO UPDATE SET detail=payroll_run_exceptions.detail || excluded.detail,status='OPEN', \
-         resolved_at=NULL,resolved_by=NULL,resolved_reason=NULL,updated_at=now() \
-         WHERE payroll_run_exceptions.detail->>'requires_itemization' IS DISTINCT FROM excluded.detail->>'requires_itemization'",
-    )
-    .bind(line_id)
-    .bind(summary)
-    .bind(json!({
+    let hours = json!({
         "overtime_hours": tenths_json_number(overtime_tenths),
         "overtime_tenths": overtime_tenths,
         "overtime_minutes": overtime_minutes,
-        "requires_itemization": flat_overtime,
-    }))
+    });
+    sqlx::query(
+        "UPDATE payroll_run_exceptions SET detail = $2 || detail, updated_at = now() \
+         WHERE line_id = $1 AND kind = 'OVERTIME_ALLOWANCE' \
+           AND NOT detail ?& array['overtime_hours', 'overtime_tenths', 'overtime_minutes']",
+    )
+    .bind(line_id)
+    .bind(&hours)
+    .execute(tx.as_mut())
+    .await?;
+    let inserted = sqlx::query(
+        "INSERT INTO payroll_run_exceptions AS e \
+         (org_id, run_id, line_id, employee_id, employee_display_name, kind, severity, \
+          amount_delta_won, summary_ko, detail, linked_refs) \
+         SELECT l.org_id, l.run_id, l.id, l.employee_id, l.employee_display_name, \
+                'OVERTIME_ALLOWANCE', 'warn', NULL, $2, $3 || jsonb_build_object('requires_itemization', $5::boolean), $4 \
+         FROM payroll_draft_lines l WHERE l.id = $1 \
+         ON CONFLICT (org_id, run_id, line_id, kind) WHERE line_id IS NOT NULL \
+         DO UPDATE SET detail = e.detail || excluded.detail, summary_ko = excluded.summary_ko, status = 'OPEN', \
+           resolved_at = NULL, resolved_by = NULL, resolved_reason = NULL, updated_at = now() \
+         WHERE e.detail->'overtime_minutes' IS DISTINCT FROM excluded.detail->'overtime_minutes' \
+            OR e.detail->'overtime_tenths' IS DISTINCT FROM excluded.detail->'overtime_tenths' \
+            OR COALESCE(e.detail->>'requires_itemization', 'false') <> excluded.detail->>'requires_itemization'",
+    )
+    .bind(line_id)
+    .bind(summary)
+    .bind(&hours)
     .bind(json!([
         { "kind": "payroll_line", "code": display_name, "id": line_id },
         { "kind": "employee", "code": display_name, "id": employee_id },
     ]))
+    .bind(flat_overtime)
     .execute(tx.as_mut())
     .await?;
     Ok(i64::try_from(inserted.rows_affected()).unwrap_or(0))

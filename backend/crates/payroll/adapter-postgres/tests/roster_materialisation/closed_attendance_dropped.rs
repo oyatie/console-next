@@ -14,6 +14,8 @@ use uuid::Uuid;
 
 #[path = "closed_attendance_open_dates.rs"]
 mod open_dates;
+#[path = "closed_attendance_overtime.rs"]
+mod overtime;
 #[path = "closed_attendance_returned.rs"]
 mod returned;
 
