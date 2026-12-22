@@ -68,13 +68,23 @@ impl PgOrgChangeStore {
                         .skip(usize::try_from(offset).unwrap_or(0))
                         .take(usize::try_from(limit).unwrap_or(0))
                     {
-                        // A request removed since the scope read leaves the page short.
-                        rows.extend(
-                            sqlx::query(SELECT_REQUEST)
-                                .bind(id)
-                                .fetch_optional(tx.as_mut())
-                                .await?,
-                        );
+                        let row = sqlx::query(SELECT_REQUEST)
+                            .bind(id)
+                            .fetch_optional(tx.as_mut())
+                            .await?;
+                        // The row returned is judged too: one removed or moved beyond the
+                        // grants since the scope read leaves the page short.
+                        if let Some(row) = row
+                            && let Ok(request) = request_row(&row)
+                            && super::draft_admission::reads_request(
+                                access,
+                                org,
+                                &request.target,
+                                &request.proposal,
+                            )?
+                        {
+                            rows.push(row);
+                        }
                     }
                     (rows, total)
                 } else {
