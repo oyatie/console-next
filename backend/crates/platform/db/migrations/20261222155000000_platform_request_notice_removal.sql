@@ -42,7 +42,7 @@ AS $$
      OR EXISTS (SELECT 1 FROM governance_findings          WHERE org_id = p_id)
      OR EXISTS (SELECT 1 FROM registered_devices rd
                 JOIN users u ON u.id = rd.user_id WHERE u.org_id = p_id)
-     OR EXISTS (SELECT 1 FROM tenant_phase WHERE org_id = p_id AND go_live_at IS NOT NULL)
+     OR EXISTS (SELECT 1 FROM tenant_phase WHERE org_id = p_id AND phase = 'OPERATING')
      OR EXISTS (SELECT 1 FROM tenant_terms_acceptances WHERE org_id = p_id)
      OR (SELECT count(*) > 1 FROM users WHERE org_id = p_id)
      -- A support session that started is the customer's record of who saw its account.
@@ -52,8 +52,8 @@ AS $$
                 AND NOT EXISTS (SELECT 1 FROM platform_request_events later WHERE later.org_id = e.org_id
                                 AND later.request_id = e.request_id AND later.revision > e.revision))
      OR EXISTS (SELECT 1 FROM organization_domain_requests WHERE org_id = p_id AND resolved_at IS NULL)
-     OR EXISTS (SELECT 1 FROM ops_recovery_requests WHERE org_id = p_id
-                AND cancelled_at IS NULL AND code_redeemed_at IS NULL)
+     -- An access recovery nobody cancelled is under way, or is the record of who reset the account.
+     OR EXISTS (SELECT 1 FROM ops_recovery_requests WHERE org_id = p_id AND cancelled_at IS NULL)
 ;
 $$;
 

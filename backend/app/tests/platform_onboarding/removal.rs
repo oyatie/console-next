@@ -178,6 +178,18 @@ async fn a_live_tenant_without_an_entity_or_employee_is_kept(owner: PgPool) {
     trial.is_kept(&owner, "live without recorded terms").await;
 }
 
+/// A tenant already in use when the go-live step was introduced has no go-live record.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn an_operating_tenant_without_a_go_live_record_is_kept(owner: PgPool) {
+    let trial = Trial::open(&owner).await;
+    sqlx::query("UPDATE tenant_phase SET phase = 'OPERATING' WHERE org_id = $1")
+        .bind(trial.org)
+        .execute(&owner)
+        .await
+        .unwrap();
+    trial.is_kept(&owner, "operating").await;
+}
+
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_tenant_that_accepted_the_terms_is_kept(owner: PgPool) {
     let trial = Trial::open(&owner).await;
