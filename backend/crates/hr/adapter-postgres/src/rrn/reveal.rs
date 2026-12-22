@@ -92,7 +92,8 @@ impl HrService {
         let value = with_org_conn::<_, _, HrError>(&self.pool, org, move |tx| {
             Box::pin(async move {
                 if field == RevealField::BankAccount {
-                    if !bank_level_at(tx, &principal, employee, Level::View).await? {
+                    // The grant the authorization checked: Bank export at the person.
+                    if !bank_level_at(tx, &principal, employee, Level::Export).await? {
                         return Err(crate::bank_account::out_of_scope());
                     }
                 } else {
