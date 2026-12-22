@@ -107,6 +107,7 @@ pub(crate) async fn take_changed_attendance_in_tx(
     let (restored, paid_elsewhere) = restore_returned_in_tx(tx, org_id, run_id).await?;
     if !attendance_changed_in_tx(tx, run_id).await? {
         return Ok(ChangedAttendance {
+            restored,
             paid_elsewhere,
             ..Default::default()
         });

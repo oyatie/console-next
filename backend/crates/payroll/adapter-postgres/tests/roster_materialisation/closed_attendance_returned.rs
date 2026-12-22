@@ -5,6 +5,9 @@
 use super::*;
 use crate::pay_group::MONTHLY;
 
+#[path = "closed_attendance_returned_time.rs"]
+mod time_taken;
+
 /// The dropped person taken out of the run as a leaver, and then their exit date cleared.
 async fn left_and_corrected(pool: &PgPool) -> Dropped {
     let d = closed_again_without_one(pool).await;
@@ -23,6 +26,13 @@ async fn exit(pool: &PgPool, employee: Uuid, on: Option<Date>, status: &str) {
         .execute(pool)
         .await
         .unwrap();
+}
+
+fn not_closed(blockers: &serde_json::Value) -> bool {
+    blockers
+        .as_array()
+        .unwrap()
+        .contains(&serde_json::json!("ATTENDANCE_NOT_CLOSED"))
 }
 
 async fn submit(pool: &PgPool, d: &Dropped) -> String {
@@ -96,25 +106,13 @@ async fn a_corrected_exit_date_puts_the_line_back(pool: PgPool) {
     assert_eq!(calculate(&pool, d.f.run).await, Ok(()));
     let (status, blockers, _) = line(&pool, d.f.run, d.dropped).await;
     assert_eq!(status, "BLOCKED_LEGAL_GATE");
-    assert!(
-        blockers
-            .as_array()
-            .unwrap()
-            .contains(&serde_json::json!("ATTENDANCE_NOT_CLOSED")),
-        "{blockers}"
-    );
+    assert!(not_closed(&blockers), "{blockers}");
     let third = closed_again(&pool, d.f.org, d.second).await;
     closed_days(&pool, d.f.org, third, d.kept, JUNE).await;
     closed_days(&pool, d.f.org, third, d.dropped, JUNE).await;
     assert_eq!(calculate(&pool, d.f.run).await, Ok(()));
     let (_, blockers, snapshots) = line(&pool, d.f.run, d.dropped).await;
-    assert!(
-        !blockers
-            .as_array()
-            .unwrap()
-            .contains(&serde_json::json!("ATTENDANCE_NOT_CLOSED")),
-        "{blockers}"
-    );
+    assert!(!not_closed(&blockers), "{blockers}");
     assert_eq!(snapshots, vec![third]);
 }
 
