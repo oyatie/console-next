@@ -14,6 +14,8 @@ use uuid::Uuid;
 
 #[path = "closed_attendance_open_dates.rs"]
 mod open_dates;
+#[path = "closed_attendance_returned.rs"]
+mod returned;
 
 struct Dropped {
     f: Fixture,
@@ -48,9 +50,9 @@ async fn closed_again(pool: &PgPool, org: Uuid, first: Uuid) -> Uuid {
     let actor = user(pool, org).await;
     sqlx::query_scalar(
         "WITH retired AS (UPDATE attendance_close_snapshots SET superseded_at = now() WHERE id = $1 \
-           RETURNING org_id, close_id, month) \
+           RETURNING org_id, close_id, month, generation) \
          INSERT INTO attendance_close_snapshots (org_id, close_id, month, generation, rule_version, backfill, taken_by) \
-         SELECT org_id, close_id, month, 2, 'ATTENDANCE_RECOGNITION_V2', false, $2 FROM retired RETURNING id",
+         SELECT org_id, close_id, month, generation + 1, 'ATTENDANCE_RECOGNITION_V2', false, $2 FROM retired RETURNING id",
     )
     .bind(first)
     .bind(actor)
@@ -61,7 +63,7 @@ async fn closed_again(pool: &PgPool, org: Uuid, first: Uuid) -> Uuid {
 
 /// Supersedes the employee's assignments with one at `place` from `from`.
 async fn reassign(pool: &PgPool, org: Uuid, employee: Uuid, place: (Uuid, Uuid), from: Date) {
-    sqlx::query("UPDATE employment_assignments SET superseded_at = now() WHERE employee_id = $1")
+    sqlx::query("UPDATE employment_assignments SET superseded_at = now() WHERE employee_id = $1 AND superseded_at IS NULL")
         .bind(employee)
         .execute(pool)
         .await
@@ -104,7 +106,10 @@ async fn a_person_no_longer_employed_in_the_period_leaves_the_run(pool: PgPool) 
     .unwrap();
     assert_eq!(calculate(&pool, d.f.run).await, Ok(()));
     let (status, blockers, _) = line(&pool, d.f.run, d.dropped).await;
-    assert_eq!((status.as_str(), blockers), ("VOID", serde_json::json!([])));
+    assert_eq!(
+        (status.as_str(), blockers),
+        ("VOID", serde_json::json!(["LEFT_ROSTER_AFTER_CLOSE"]))
+    );
     assert_eq!(line(&pool, d.f.run, d.kept).await.2, vec![d.second]);
 }
 

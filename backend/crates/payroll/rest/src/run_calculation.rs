@@ -123,7 +123,9 @@ async fn calculate(
                     "verified_wage_rows": verified.len(),
                     "blocked_lines": outcome.blocked_lines,
                     "exceptions_created": outcome.exceptions_created,
-                    "retracted_lines": outcome.retracted_lines,
+                    "retracted_lines": outcome.attendance.retracted,
+                    "restored_lines": outcome.attendance.restored,
+                    "paid_elsewhere_lines": outcome.attendance.paid_elsewhere,
                 })),
             )?;
             Ok((detail, vec![event]))

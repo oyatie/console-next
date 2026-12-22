@@ -15,13 +15,14 @@ mod sql;
 mod projection;
 use closed_sql::{
     ATTENDANCE_CHANGED_SQL, CHANGED_LINES_SQL, MONTH_OPEN_SQL, NO_ATTENDANCE_DAYS_SQL,
-    REFRESH_CLOSED_TIME_SQL, RETRACT_LEAVERS_SQL,
+    REFRESH_CLOSED_TIME_SQL, RETRACT_LEAVERS_SQL, RETURNED_LINES_SQL,
 };
 pub(crate) use placement::place_lines_in_tx;
 pub(crate) use projection::{RosterLine, live_lines_in_tx, projected_lines_in_tx};
 use sql::MATERIALISE_ROSTER_SQL;
 
-/// Whether a line of the run reads closed attendance that was replaced, or reopened, since.
+/// Whether a line of the run reads closed attendance that was replaced, or reopened, since, or
+/// someone it took out belongs on the run again.
 pub(crate) async fn attendance_changed_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
@@ -33,25 +34,81 @@ pub(crate) async fn attendance_changed_in_tx(
 }
 
 /// The lines a changed close leaves: those it does not hold, which the calculation refuses one
-/// by one until a close holds them, and those it took out of the run.
-pub(crate) struct ChangedAttendance {
+/// by one until a close holds them, those it took out of the run, those put back, and those
+/// left out though their person belongs on the run, because another run pays them.
+#[derive(Debug, Clone, Default)]
+pub struct ChangedAttendance {
     pub unheld: Vec<Uuid>,
     pub retracted: Vec<Uuid>,
+    pub restored: Vec<Uuid>,
+    pub paid_elsewhere: Vec<Uuid>,
+}
+
+/// Puts back the lines a changed close took out whose person belongs on the run again, placed
+/// where they work now. They still read the close that left them out, so the refresh that
+/// follows gives them the current close's time or refuses them until one holds them. Returns the
+/// lines put back, and those another run pays.
+async fn restore_returned_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    org_id: Uuid,
+    run_id: Uuid,
+) -> Result<(Vec<Uuid>, Vec<Uuid>), sqlx::Error> {
+    let candidates = sqlx::query_as::<_, (Uuid, bool)>(RETURNED_LINES_SQL).bind(run_id);
+    if candidates.fetch_all(tx.as_mut()).await?.is_empty() {
+        return Ok((Vec::new(), Vec::new()));
+    }
+    // Another group's close may be freezing the same person: wait for it, then look again.
+    lock_entity_month_in_tx(tx, run_id).await?;
+    let lines: Vec<(Uuid, bool)> = sqlx::query_as(RETURNED_LINES_SQL)
+        .bind(run_id)
+        .fetch_all(tx.as_mut())
+        .await?;
+    let (paid, back): (Vec<_>, Vec<_>) = lines.into_iter().partition(|(_, paid)| *paid);
+    let ids = |lines: Vec<(Uuid, bool)>| lines.into_iter().map(|(id, _)| id).collect::<Vec<_>>();
+    let (paid, back) = (ids(paid), ids(back));
+    sqlx::query(
+        "UPDATE payroll_draft_lines SET calculation_status = 'BLOCKED_LEGAL_GATE', blockers = '[]'::jsonb, \
+           updated_at = now() WHERE id = ANY($1)",
+    )
+    .bind(&back)
+    .execute(tx.as_mut())
+    .await?;
+    place_lines_in_tx(tx, org_id, run_id, Some(&back)).await?;
+    Ok((back, paid))
+}
+
+/// Regular runs of one legal entity and month freeze their rosters one at a time, so each sees
+/// whom the others already pay. Import and off-cycle runs have independent rosters.
+pub(crate) async fn lock_entity_month_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    run_id: Uuid,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "SELECT pg_advisory_xact_lock(hashtextextended('payroll-roster:' || pg.legal_entity_id::text || ':' || r.attribution_month::text, 0))
+         FROM payroll_draft_runs r JOIN pay_groups pg ON pg.org_id = r.org_id AND pg.id = r.pay_group_id
+         WHERE r.id = $1 AND r.kind = 'REGULAR'",
+    )
+    .bind(run_id)
+    .execute(tx.as_mut())
+    .await?;
+    Ok(())
 }
 
 /// A month reopened and closed again since the run read it: each line takes the new close. The
 /// calculation waits with `attendance_changed` while a month it read is open. Someone no longer
-/// on the run's roster leaves it, as the roster retracts a leaver; someone on it with no day of
-/// employment in the attendance period has no attendance time.
+/// on the run's roster leaves it, as the roster retracts a leaver, and returns once they are on
+/// it again; someone on it with no day of employment in the attendance period has no attendance
+/// time.
 pub(crate) async fn take_changed_attendance_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     org_id: Uuid,
     run_id: Uuid,
 ) -> Result<ChangedAttendance, crate::lifecycle::LifecycleError> {
+    let (restored, paid_elsewhere) = restore_returned_in_tx(tx, org_id, run_id).await?;
     if !attendance_changed_in_tx(tx, run_id).await? {
         return Ok(ChangedAttendance {
-            unheld: Vec::new(),
-            retracted: Vec::new(),
+            paid_elsewhere,
+            ..Default::default()
         });
     }
     // Taken before the refresh, which makes a line the new close holds current again.
@@ -84,7 +141,12 @@ pub(crate) async fn take_changed_attendance_in_tx(
         .bind(run_id)
         .fetch_all(tx.as_mut())
         .await?;
-    Ok(ChangedAttendance { unheld, retracted })
+    Ok(ChangedAttendance {
+        unheld,
+        retracted,
+        restored,
+        paid_elsewhere,
+    })
 }
 
 /// The refusal while a run reads closed attendance that changed: calculate again once the
@@ -130,7 +192,7 @@ pub async fn materialise_roster_in_tx(
         .bind(period_end)
         .fetch_one(tx.as_mut())
         .await?;
-    placement::place_lines_in_tx(tx, org_id, run_id).await?;
+    placement::place_lines_in_tx(tx, org_id, run_id, None).await?;
     Ok(u64::try_from(written).unwrap_or(0))
 }
 
@@ -155,7 +217,7 @@ pub(crate) async fn refresh_in_tx(
     if of_group {
         materialise_roster_in_tx(tx, org, run_id, start, end).await?;
     } else {
-        placement::place_lines_in_tx(tx, org, run_id).await?;
+        placement::place_lines_in_tx(tx, org, run_id, None).await?;
     }
     Ok(())
 }

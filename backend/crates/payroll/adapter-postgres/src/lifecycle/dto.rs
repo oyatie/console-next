@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use serde::Serialize;
 use time::OffsetDateTime;
-use uuid::Uuid;
 
 #[derive(Debug, Clone)]
 pub struct CalculationOutcome {
@@ -9,8 +8,8 @@ pub struct CalculationOutcome {
     pub calculated_lines: i64,
     pub blocked_lines: i64,
     pub exceptions_created: i64,
-    /// Lines a changed close took out of the run: people no longer on its roster.
-    pub retracted_lines: Vec<Uuid>,
+    /// The lines a changed close took out of the run, put back or left without its days.
+    pub attendance: crate::roster::ChangedAttendance,
 }
 
 #[derive(Debug, Clone, Serialize)]

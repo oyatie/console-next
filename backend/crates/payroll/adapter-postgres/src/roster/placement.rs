@@ -73,20 +73,23 @@ UPDATE payroll_draft_lines l
   FROM ("#,
     placement_rows!("payroll_draft_lines"),
     r#") p
- WHERE l.id = p.id
+ WHERE l.id = p.id AND ($3::uuid[] IS NULL OR l.id = ANY($3))
    AND (l.legal_entity_id, l.workplace_id, l.org_unit_id, l.employee_company)
        IS DISTINCT FROM (p.legal_entity_id, p.workplace_id, p.org_unit_id, p.company)
 "#
 );
 
+/// Places the run's lines, or `only` those named.
 pub(crate) async fn place_lines_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     org_id: Uuid,
     run_id: Uuid,
+    only: Option<&[Uuid]>,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(PLACE_LINES_SQL)
         .bind(org_id)
         .bind(run_id)
+        .bind(only)
         .execute(tx.as_mut())
         .await?;
     Ok(())

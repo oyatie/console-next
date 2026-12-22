@@ -123,7 +123,8 @@ async fn a_person_moved_out_of_the_close_waits_until_their_workplace_closes(pool
 
 /// June reopened to record that Eve left at the end of May: the close taken when June is locked
 /// again no longer holds her. The recalculation takes Dana's time from the new close, Eve leaves
-/// the run as the roster retracts a leaver, and the run goes on to approval without her.
+/// the run as the roster retracts a leaver, and the run is submitted without her. Her exit date
+/// corrected, its approval waits for a calculation, which puts her line back with its open exception.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_leaver_the_month_closed_again_no_longer_holds_leaves_the_run(pool: PgPool) {
     let w = closed_june(&pool).await;
@@ -229,5 +230,36 @@ async fn a_leaver_the_month_closed_again_no_longer_holds_leaves_the_run(pool: Pg
         "{listed}"
     );
     assert_eq!(listed["items"][0]["employee_id"], json!(w.dana));
-    w.approve().await;
+    w.confirm().await;
+    let (status, submitted) = w.post(&w.token, "submit", None).await;
+    assert_eq!(status, StatusCode::OK, "{submitted}");
+    sqlx::query("UPDATE employees SET exit_on = NULL, employment_status = 'ACTIVE' WHERE id = $1")
+        .bind(eve)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let decision = Some(json!({"decision": "APPROVE"}));
+    let (status, waiting) = w.post(&w.decider_token, "decision", decision).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{waiting}");
+    assert_eq!(waiting["error"]["code"], "attendance_changed");
+    let (status, withdrawn) = w.post(&w.token, "withdraw", None).await;
+    assert_eq!(status, StatusCode::OK, "{withdrawn}");
+    let (status, recalculated) = w.post(&w.token, "calculate", None).await;
+    assert_eq!(status, StatusCode::OK, "{recalculated}");
+    let restored: Value = sqlx::query_scalar(
+        "SELECT after_snap->'restored_lines' FROM audit_events \
+         WHERE action = 'payroll_run.calculate' AND target_id = $1::text ORDER BY occurred_at DESC LIMIT 1",
+    )
+    .bind(w.run)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(restored, json!([eve_line]));
+    let (_, listed) = send(&w.rt, &w.keys, "GET", &path, &w.token, None).await;
+    assert_eq!(
+        (&listed["total"], &listed["open"]),
+        (&json!(2), &json!(1)),
+        "{listed}"
+    );
+    assert_eq!(listed["items"][0]["employee_id"], json!(eve));
 }
