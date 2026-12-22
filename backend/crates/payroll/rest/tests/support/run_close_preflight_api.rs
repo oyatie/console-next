@@ -1,5 +1,9 @@
 use super::*;
 
+// A month reopened and locked again, read and closed through the same snapshots.
+#[path = "reopened_month.rs"]
+mod reopened_month;
+
 // The full-database snapshot catches a verdict cached anywhere, including in an audit row.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn close_preflight_persists_no_verdict_only_its_read_audit(pool: PgPool) {

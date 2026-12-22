@@ -73,8 +73,6 @@ mod professional_validation;
 // Close preflight is a TRUE read; close recomputes it (TOCTOU)
 // ---------------------------------------------------------------------------
 
-#[path = "support/reopened_month.rs"]
-mod reopened_month;
 #[path = "support/run_close_preflight_api.rs"]
 mod run_close_preflight_api;
 /// The SHIPPED preflight — `GET /api/v1/payroll/runs/{id}/close-preflight`,

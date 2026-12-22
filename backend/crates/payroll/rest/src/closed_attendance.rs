@@ -4,7 +4,8 @@
 //! the months in the run's attendance period are brought up to date in the same transaction.
 
 use console_kernel_core::{OrgId, UserId};
-use console_payroll_adapter_postgres::lifecycle::{self, ClosePreflight, PendingSnapshots};
+use console_payroll_adapter_postgres::lifecycle::close::PendingSnapshots;
+use console_payroll_adapter_postgres::lifecycle::{self, ClosePreflight};
 use console_platform_authz::Feature;
 use console_platform_db::with_org_rollback;
 use serde_json::Value;

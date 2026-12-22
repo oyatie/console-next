@@ -7,8 +7,9 @@
 use super::{closed_days, closed_month};
 use crate::pay_group::{JUNE, member, single_group_run};
 use crate::places::*;
+use console_payroll_adapter_postgres::lifecycle::close::PendingSnapshots;
 use console_payroll_adapter_postgres::lifecycle::{
-    PendingSnapshots, calculate_run_in_tx, close_preflight_pending_in_tx,
+    calculate_run_in_tx, close_preflight_pending_in_tx,
 };
 use sqlx::PgPool;
 use time::macros::date;
