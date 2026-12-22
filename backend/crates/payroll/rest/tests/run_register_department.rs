@@ -3,8 +3,16 @@
 //! A department is narrower than the site even for an ordinary pay group.
 #[path = "support/toggled_harness.rs"]
 mod harness;
+#[path = "run_register_department/leavers.rs"]
+mod leavers;
+#[path = "run_register_department/moves.rs"]
+mod moves;
 #[path = "fixtures/pay_view.rs"]
 mod pay_view;
+#[path = "run_register_department/scale.rs"]
+mod scale;
+#[path = "run_register_department/world.rs"]
+mod world;
 
 use harness::{Harness, call};
 use http::StatusCode;
@@ -127,11 +135,26 @@ async fn department_payroll_requires_current_and_recorded_owner_in_the_same_snap
     assert_eq!(status, StatusCode::OK, "{detail}");
     assert_eq!(detail["lines_total"], 1);
     assert_eq!(detail["lines"][0]["employee_id"], employee.to_string());
-    assert_eq!(detail["missing_bank_account_count"], 0);
     assert_eq!(detail["calculation"]["total_net_won"], 2_700_000);
     assert_eq!(detail["can_export"], false);
     assert_eq!(detail["scope_limited"], true);
     assert!(!detail.to_string().contains("Hidden"));
+    // Nobody on the run has an account on file. The reader counts their own person only, and
+    // still counts nobody once that one has an account while the sibling has none.
+    let missing_only = format!("{path}&missing_bank_only=true");
+    for missing in [1, 0] {
+        for path in [&path, &missing_only] {
+            let (status, detail) = call(&app, &token, "GET", path, None).await;
+            assert_eq!(status, StatusCode::OK, "{detail}");
+            assert_eq!(detail["missing_bank_account_count"], missing, "{path}");
+            assert!(!detail.to_string().contains("Hidden"), "{path}");
+        }
+        let (_, listed) = call(&app, &token, "GET", &missing_only, None).await;
+        assert_eq!(listed["lines_total"], missing);
+        if missing == 1 {
+            h.account_on_file(employee, viewer, true).await;
+        }
+    }
     let (_, search) = call(&app, &token, "GET", &format!("{path}&q=Sibling"), None).await;
     assert_eq!(search["lines_total"], 0);
     assert_eq!(
