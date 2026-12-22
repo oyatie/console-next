@@ -93,6 +93,8 @@ rules! {
     OrgChangeSoleHolder => "ORG_CHANGE_SOLE_HOLDER", High, SoftRule;
     // The only holder approves a payroll run they prepared (case B, as org change).
     PayrollRunSoleHolder => "PAYROLL_RUN_SOLE_HOLDER", High, SoftRule;
+    // The only Bank edit holder confirms a salary account they entered for an employee with no login.
+    BankAccountSoleHolder => "BANK_ACCOUNT_SOLE_HOLDER", High, SoftRule;
     FixedTermOverTwoYears => "FIXED_TERM_OVER_TWO_YEARS", High, SoftRule;
     SettlementWageDeviation => "SETTLEMENT_WAGE_DEVIATION", High, SoftRule;
     ElevatedRoleSingleAdmin => "ELEVATED_ROLE_SINGLE_ADMIN", High, SoftRule;

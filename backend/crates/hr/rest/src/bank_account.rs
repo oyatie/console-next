@@ -8,7 +8,7 @@ use axum::extract::{Path, State};
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 use console_hr_adapter_postgres::bank_account::{
-    BankAccountInput, BankAccountStatus, SecondConfirm,
+    BankAccountInput, BankAccountRead, BankAccountStatus, SecondConfirm,
 };
 use console_hr_adapter_postgres::{HrError, HrService};
 use console_kernel_core::KernelError;
@@ -41,8 +41,8 @@ async fn status(
     State(BankState { hr, .. }): State<BankState>,
     Extension(principal): Extension<Principal>,
     Path(id): Path<Uuid>,
-) -> Result<(NoStore, Json<BankAccountStatus>), HrApiError> {
-    Ok((NO_STORE, Json(hr.bank_account_status(principal, id).await?)))
+) -> Result<(NoStore, Json<BankAccountRead>), HrApiError> {
+    Ok((NO_STORE, Json(hr.bank_account_read(principal, id).await?)))
 }
 
 async fn record(

@@ -82,7 +82,9 @@ pub(super) async fn authorize(
         Err(_) => false,
     };
     let bank = request.field == RevealField::BankAccount;
-    let bank_grant_at_subject = bank && bank_level_at(tx, principal, employee, Level::View).await?;
+    // The whole number needs what the transfer file needs: Bank export, here at the person.
+    let bank_grant_at_subject =
+        bank && bank_level_at(tx, principal, employee, Level::Export).await?;
     let reason = request.reason_code.trim();
     let purpose = validate_reason_in_tx(
         tx.as_mut(),

@@ -96,11 +96,16 @@ test("the employee reports an account change with a passkey bound to their accou
 
   await h.page.getByRole("button", { name: t("account.selfEdit.bankReport"), exact: true }).click();
   await browserExpect.poll(() => patches.length).toBe(1);
-  const hash = createHash("sha256").update("BANK_ACCOUNT:emp-1").digest("hex");
+  const hash = createHash("sha256").update("BANK_ACCOUNT:REPORT:emp-1").digest("hex");
   expect(starts[0]).toMatchObject({ action_kind: "PII_RECORD", object_id: "emp-1", payload_hash: hash });
   expect(patches[0]).toMatchObject({ bank_account: { report: true, expected_recorded_at: "2026-12-01T00:00:00Z", step_up: { assertion: { ceremony_id: "ceremony-1" } } } });
 
   await h.page.getByRole("button", { name: t("account.selfEdit.revealLabel", { field: t("account.selfEdit.bankAccount") }), exact: true }).click();
   await browserExpect(h.page.getByText("Synthetic Bank 3333011234567 · Kim Synthetic", { exact: true })).toBeVisible();
+
+  // A new account applies at once: its sheet saves the account, it does not ask for it.
+  await h.page.getByRole("button", { name: t("account.selfEdit.phoneEdit"), exact: true }).last().click();
+  const sheet = h.page.getByRole("dialog", { name: t("account.selfEdit.bankEditTitle"), exact: true });
+  await browserExpect(sheet.getByRole("button", { name: t("account.selfEdit.bankSave"), exact: true })).toBeVisible();
   expect(h.pageErrors).toEqual([]);
 });

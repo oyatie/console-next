@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! The employee's own salary account in their profile: what HR entered, shown masked. The employee
 //! confirms it as it stands, corrects it (which seals the new number and confirms it at once), or
-//! reports a change they did not make, which takes the confirmation back so payroll holds the pay
-//! where confirmation is required. Each is a write: a fresh passkey, the hourly caps, an access
-//! record, and a notice to every account of the employee.
-use std::sync::Arc;
-
-use console_hr_domain::import::rrn_value::RrnVault;
+//! reports a change they did not make, which no transfer file pays until the account is entered
+//! again or the employee confirms it. Each is a write: a fresh passkey, the hourly caps and an
+//! access record. A correction tells the employee's accounts and the people paying their open
+//! runs; a report tells the Bank edit holders over them and the approvers of their open runs.
 use console_kernel_core::{AuditEvent, KernelError};
 use console_platform_auth::{MobilePasskeyStepUpEnvelope, PasskeyService};
 use console_platform_authz::Principal;
@@ -17,6 +15,7 @@ use uuid::Uuid;
 
 use super::guard::guard_write;
 use super::store::{self, Writer};
+use super::transfer::TenantVault;
 use super::{BankAccountInput, record::seal};
 use crate::HrError;
 use crate::directory::access_log::{DirectoryAccess, access_event};
@@ -147,7 +146,7 @@ pub(super) fn missing() -> HrError {
 /// access record.
 pub(crate) async fn apply(
     tx: &mut Transaction<'_, Postgres>,
-    vault: Option<&Arc<dyn RrnVault>>,
+    vault: Option<&TenantVault>,
     own: (&Principal, Uuid, Option<&PasskeyService>),
     mut change: SelfBankAccountChange,
 ) -> Result<AuditEvent, HrError> {
@@ -156,7 +155,12 @@ pub(crate) async fn apply(
     let step_up = change.step_up.take();
     let expected = change.expected_recorded_at;
     let act = act(change)?;
-    guard_write(tx, principal, employee, step_up, passkeys).await?;
+    let proves = match &act {
+        Act::Confirm => "CONFIRM".to_owned(),
+        Act::Report => "REPORT".to_owned(),
+        Act::Replace(input) => input.check()?.operation(),
+    };
+    guard_write(tx, principal, employee, &proves, step_up, passkeys).await?;
     let on_file = store::expect_version(tx, org, employee, expected)
         .await?
         .is_some();
@@ -170,7 +174,7 @@ pub(crate) async fn apply(
         Act::Confirm | Act::Report if !on_file => return Err(missing()),
         Act::Confirm => {
             sqlx::query(
-                "UPDATE employee_bank_accounts SET confirmed_by = $3, confirmed_at = now() \
+                "UPDATE employee_bank_accounts SET confirmed_by = $3, confirmed_at = now(), reported_at = NULL \
                   WHERE org_id = $1 AND employee_id = $2 AND confirmed_at IS NULL",
             )
             .bind(org)
@@ -182,18 +186,19 @@ pub(crate) async fn apply(
         }
         Act::Report => {
             sqlx::query(
-                "UPDATE employee_bank_accounts SET confirmed_by = NULL, confirmed_at = NULL \
+                "UPDATE employee_bank_accounts SET confirmed_by = NULL, confirmed_at = NULL, reported_at = now() \
                   WHERE org_id = $1 AND employee_id = $2",
             )
             .bind(org)
             .bind(employee)
             .execute(tx.as_mut())
             .await?;
+            super::payroll_notice::notify_report(tx, &writer).await?;
             "self_report"
         }
         Act::Replace(input) => {
             let account = input.check()?;
-            let sealed = seal(vault, org, employee, &account).await?;
+            let sealed = seal(vault, org, employee, &account)?;
             store::replace(tx, &writer, &account, &sealed).await?;
             store::notify_employee(tx, &writer).await?;
             super::payroll_notice::notify_open_runs(tx, &writer).await?;

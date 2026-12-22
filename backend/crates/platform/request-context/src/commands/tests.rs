@@ -32,6 +32,10 @@ fn fingerprint_binds_an_account_number_by_its_last_four_only() {
         fp(json!({"account_number": "4567 89"}))
     );
     assert_ne!(bound, fp(entry("110-123-456788", "first")));
+    // A number sent as a JSON number is bound the same way, never whole.
+    let numeric = fp(json!({"account_number": 110_123_456_789_u64}));
+    assert!(!String::from_utf8_lossy(&numeric).contains("123456"));
+    assert_eq!(numeric, fp(json!({"account_number": "6789"})));
 }
 
 #[test]

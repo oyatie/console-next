@@ -22,3 +22,15 @@ test("a review posts its inbox item with a passkey step-up bound to the item's e
     body: { step_up: envelope },
   });
 });
+
+// A salary account's confirmation is reviewed without a passkey ceremony, by its own key.
+test("a bank confirmation's review posts its key with no step-up", async () => {
+  const exception = "00000000-0000-4000-8000-000000000904";
+  assertBoundPasskey.mockClear();
+  post.mockResolvedValueOnce({ data: { id: exception, status: "REVIEWED" }, response: new Response(null, { status: 200 }) });
+  await acknowledgeSoleHolderReview(`bank_account_confirm:${exception}`);
+  expect(assertBoundPasskey).not.toHaveBeenCalled();
+  expect(post).toHaveBeenLastCalledWith("/api/v1/approvals/{id}/sole-holder-review", {
+    params: { path: { id: `bank_account_confirm:${exception}` } },
+  });
+});

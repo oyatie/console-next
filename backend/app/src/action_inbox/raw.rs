@@ -64,7 +64,6 @@ impl ActionInboxSourcePort for Raw<'_> {
                 ActionInboxSource::AccountBindingReview => {
                     sources::account_binding::page(&sources.pool, &sources.principal, query).await
                 }
-                #[cfg(feature = "payroll")]
                 ActionInboxSource::SoleHolderReview => {
                     sources::sole_holder_review::page(&sources.pool, &sources.principal, query)
                         .await

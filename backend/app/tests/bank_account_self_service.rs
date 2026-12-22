@@ -17,29 +17,10 @@ use console_hr_adapter_postgres::rrn::reveal_binding;
 use console_kernel_core::{BranchScope, UserId};
 use console_platform_authz::{Principal, Role};
 use console_platform_test_support::soft_passkey::passkey_service;
-use entered::{entered, keyring, vault};
+use entered::{employee_user, entered, keyring, vault};
 use harness::Harness;
 use serde_json::json;
 use sqlx::PgPool;
-
-/// The employee's own account, linked to the employee record.
-// rls-arming: ok owner links the employee's account before requests use console_rt.
-async fn employee_user(h: &Harness, employee: uuid::Uuid) -> UserId {
-    let user = console_platform_test_support::seed_active_user(
-        &h.pool,
-        *h.org.as_uuid(),
-        "MEMBER",
-        "Kim Synthetic",
-    )
-    .await;
-    sqlx::query("UPDATE users SET employee_id = $2 WHERE id = $1")
-        .bind(user.as_uuid())
-        .bind(employee)
-        .execute(&h.pool)
-        .await
-        .unwrap();
-    user
-}
 
 async fn notices(h: &Harness, user: UserId, body: &str) -> i64 {
     sqlx::query_scalar(
@@ -70,7 +51,7 @@ async fn the_employee_is_told_reports_a_change_corrects_it_and_opens_their_own_n
 
     // A confirmation names the account the employee saw: one HR replaced since is refused.
     let stale = json!("2000-01-01T00:00:00Z");
-    let proof = keys.write(&h.pool, h.org, me, employee).await;
+    let proof = keys.write(&h.pool, h.org, me, employee, "CONFIRM").await;
     let refused = hr
         .update_me_profile(
             own(),
@@ -85,7 +66,7 @@ async fn the_employee_is_told_reports_a_change_corrects_it_and_opens_their_own_n
     );
 
     // Report: the confirmation is taken back, so payroll holds the pay where confirmation is required.
-    let proof = keys.write(&h.pool, h.org, me, employee).await;
+    let proof = keys.write(&h.pool, h.org, me, employee, "CONFIRM").await;
     let profile = hr
         .update_me_profile(
             own(),
@@ -95,7 +76,7 @@ async fn the_employee_is_told_reports_a_change_corrects_it_and_opens_their_own_n
         .await
         .unwrap();
     assert!(profile.bank_account.unwrap().confirmed);
-    let proof = keys.write(&h.pool, h.org, me, employee).await;
+    let proof = keys.write(&h.pool, h.org, me, employee, "REPORT").await;
     let profile = hr
         .update_me_profile(
             own(),
@@ -107,7 +88,9 @@ async fn the_employee_is_told_reports_a_change_corrects_it_and_opens_their_own_n
     assert!(!profile.bank_account.unwrap().confirmed);
 
     // Correct: the employee's own number, confirmed at once, and every account of theirs is told.
-    let proof = keys.write(&h.pool, h.org, me, employee).await;
+    let proof = keys
+        .write(&h.pool, h.org, me, employee, "RECORD:090:4567")
+        .await;
     let corrected = json!({"bank_code": "090", "bank_name": "Synthetic Bank", "account_number": "3333-01-1234567",
                            "holder_name": "Kim Synthetic", "step_up": proof,
                            "expected_recorded_at": entered::seen(&h, employee).await});

@@ -54,7 +54,7 @@ pub async fn entered(h: &Harness, vault: Arc<dyn RrnVault>) -> (HrService, UserI
     let rt = console_platform_test_support::runtime_role_pool(&h.pool).await;
     let hr = HrService::new(rt).with_rrn_vault(Some(vault));
     let proof = step_up::Keys::new()
-        .write(&h.pool, h.org, hr_user, employee)
+        .write(&h.pool, h.org, hr_user, employee, step_up::ENTRY)
         .await;
     hr.record_bank_account(
         principal(h.org, hr_user),
@@ -89,4 +89,23 @@ pub async fn seen(h: &Harness, employee: uuid::Uuid) -> serde_json::Value {
         at.format(&time::format_description::well_known::Rfc3339)
             .unwrap()
     }))
+}
+
+/// The employee's own account, linked to the employee record.
+// rls-arming: ok owner links the employee's account before requests use console_rt.
+pub async fn employee_user(h: &Harness, employee: uuid::Uuid) -> UserId {
+    let user = console_platform_test_support::seed_active_user(
+        &h.pool,
+        *h.org.as_uuid(),
+        "MEMBER",
+        "Kim Synthetic",
+    )
+    .await;
+    sqlx::query("UPDATE users SET employee_id = $2 WHERE id = $1")
+        .bind(user.as_uuid())
+        .bind(employee)
+        .execute(&h.pool)
+        .await
+        .unwrap();
+    user
 }

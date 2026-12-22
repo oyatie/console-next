@@ -30,7 +30,7 @@ async fn a_second_bank_holder_confirms_an_unlinked_employees_account(pool: PgPoo
     let mut keys = step_up::Keys::new();
     let passkeys = passkey_service();
     let mut confirm = async |by, version: serde_json::Value| {
-        let proof = keys.write(&h.pool, h.org, by, employee).await;
+        let proof = keys.write(&h.pool, h.org, by, employee, "CONFIRM").await;
         let body: SecondConfirm =
             serde_json::from_value(json!({ "expected_recorded_at": version, "step_up": proof }))
                 .unwrap();

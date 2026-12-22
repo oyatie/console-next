@@ -148,6 +148,7 @@ export const koHome: Record<keyof typeof enHome, string> = {
   "home.inbox.source.support": "고객 지원",
   "home.inbox.source.workOrder": "작업 지시",
   "home.inbox.source.governance": "운영 검토",
+  "home.inbox.source.soleHolderReview": "단독 결정 사후 검토",
   "home.worklist.statutoryOnly": "법정 기한만",
   "home.worklist.statutoryBadge": "법정",
   "home.worklist.find": "할 일 검색",

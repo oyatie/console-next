@@ -20,7 +20,10 @@ pub(super) fn new_hr_state(pool: PgPool, jwt_verifier: Option<JwtVerifier>) -> s
     super::HrState {
         hr: HrService::new(pool.clone())
             .with_rrn_vault(rrn_vault.clone())
-            .with_org_units(crate::entity_wiring::org_unit_port()),
+            .with_org_units(crate::entity_wiring::org_unit_port())
+            .with_bank_sole_holder(std::sync::Arc::new(
+                crate::wiring::bank_sole_holder::PgBankSoleHolderPort,
+            )),
         pool,
         leave_command_store: None,
         jwt_verifier,

@@ -86,7 +86,17 @@ pub(crate) async fn independent_recipients_in_tx(
     }
     .resolve_at_most(usize::MAX)
     .await?;
-    let recipients: Vec<Uuid> = recipients.into_iter().collect();
+    independent_of_in_tx(tx, org, actor, recipients.into_iter().collect()).await
+}
+
+/// Of `readers`, one account per person other than the actor's, or the actor alone when none
+/// is left.
+pub(crate) async fn independent_of_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+    actor: UserId,
+    recipients: Vec<Uuid>,
+) -> Result<Vec<Uuid>, KernelError> {
     let mut independent: Vec<Uuid> = sqlx::query_scalar(
         "SELECT DISTINCT ON (coalesce(u.person_id,u.id)) u.id FROM users u \
          JOIN users actor ON actor.org_id=u.org_id AND actor.id=$2 \

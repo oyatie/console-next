@@ -36,7 +36,7 @@ export const KIND_TEXT: Record<string, MessageId> = {
   hr_lifecycle: "home.part.failedActions", lifecycle_apply_failed: "home.part.failedActions", hr_request: "home.part.requests",
   register_review: "home.review.register", identity_review: "home.review.identity", unplaced: "home.review.unplaced",
   contract_renewal: "people.lifecycle.action.CONTRACT_RENEWAL", insurance_filing: "home.part.insurance", period_unlock: "home.part.unlocks", grant_notice: "access.grant.title", account_security: "account.second.title",
-  payroll_sole_holder_review: "approvals.sole.reviewTitle",
+  payroll_sole_holder_review: "approvals.sole.reviewTitle", bank_account_sole_holder_review: "identifiers.bank.reviewTitle",
 };
 const VERB_TEXT: Record<string, MessageId> = {
   account_binding_review: "home.inbox.open",
@@ -50,7 +50,7 @@ const VERB_TEXT: Record<string, MessageId> = {
   lifecycle_apply_failed: "home.failed.review", hr_lifecycle: "home.failed.review", contract_renewal: "home.inbox.action.contract",
   insurance_filing: "statutory.open", identity_review: "home.failed.review", unplaced: "home.inbox.place", register_review: "home.inbox.action.register",
   support_access: "supportAccess.review", period_unlock: "periodLocks.request.review", hr_request: "home.requests.review",
-  payroll_sole_holder_review: "periodLocks.review.acknowledge",
+  payroll_sole_holder_review: "periodLocks.review.acknowledge", bank_account_sole_holder_review: "periodLocks.review.acknowledge",
 };
 const REVIEW_FILTER: Record<string, string> = { unplaced: "unplaced", register_review: "register", identity_review: "identity", lifecycle_apply_failed: "failed" };
 const REGISTER_FIELDS: Record<string, { label: MessageId; block: string }> = {

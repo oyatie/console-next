@@ -21,9 +21,14 @@ fn redact(value: &mut Value) {
     match value {
         Value::Object(object) => {
             object.remove("step_up");
-            if let Some(Value::String(number)) = object.get_mut("account_number") {
-                let digits: Vec<char> = number.chars().filter(char::is_ascii_digit).collect();
-                *number = digits[digits.len().saturating_sub(4)..].iter().collect();
+            if let Some(number) = object.get_mut("account_number") {
+                // Any JSON value, a number included, keeps only its last four digits.
+                let text = match number.take() {
+                    Value::String(text) => text,
+                    other => other.to_string(),
+                };
+                let digits: Vec<char> = text.chars().filter(char::is_ascii_digit).collect();
+                *number = Value::String(digits[digits.len().saturating_sub(4)..].iter().collect());
             }
             object.values_mut().for_each(redact);
         }

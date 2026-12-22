@@ -237,7 +237,7 @@ test("every registered operational source kind has Korean and English task and v
     HrIdentity: ["identity_review"], HrUnplaced: ["unplaced"], HrContract: ["contract_renewal"], PeriodUnlock: ["period_unlock"],
     Setup: [], // Setup work is rendered by the checklist, never as selectable queue rows.
     GrantNotice: ["grant_notice", "account_security"], SupportAccess: ["support_access"], PrivacyRequests: ["privacy_request"],
-    AccountBindingReview: ["account_binding_review"], SoleHolderReview: ["payroll_sole_holder_review"],
+    AccountBindingReview: ["account_binding_review"], SoleHolderReview: ["payroll_sole_holder_review", "bank_account_sole_holder_review"],
     // To-do requests are served only in the full build; their kinds gain labels with the ask sheet.
     TodoAssigned: [], TodoRequested: [],
   };

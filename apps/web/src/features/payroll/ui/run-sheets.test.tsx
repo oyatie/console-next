@@ -207,6 +207,23 @@ test("statutory and bank downloads name the export grant the account lacks", () 
   expect(unknown).toContain(t("payroll.exports.checkingAccess"));
 });
 
+test("once the run's bank file went to the bank, the bank tab offers marked copies, not another file", () => {
+  reads.set("/api/v1/access/me", { is_ops: false, entries: [grant("view"), grant("edit"), grant("export"), grant("export", "bank")] });
+  const submitted = (status: "SUBMITTED_TO_BANK" | "PAID") => wrap(<RunExportsSheet
+    detail={{ ...sampleDetail, run: { ...sampleDetail.run, status: status === "PAID" ? "PAID" : "DISBURSEMENT_SCHEDULED" },
+      disbursement: { id: "d", run_id: sampleDetail.run.id, scheduled_at: "2026-12-24T00:00:00Z", status, attested_by: null, attested_at: null, reason: null,
+        created_at: "2026-12-20T00:00:00Z", updated_at: "2026-12-20T00:00:00Z", outstanding_won: null } }}
+    entityLabel="Entity A" visibleLines={[]} onClose={() => {}} />);
+  for (const status of ["SUBMITTED_TO_BANK", "PAID"] as const) {
+    const html = submitted(status);
+    expect(html).toContain(t("payroll.exports.bank.copyCsv"));
+    expect(html).toContain(t("payroll.exports.bank.copyXlsx"));
+    // Only the wage ledger still offers its own files.
+    expect(html.split(t("payroll.exports.downloadXlsx")).length - 1).toBe(1);
+  }
+  reads.clear();
+});
+
 test("the register file built in the browser waits for the export grant on both export sheets", () => {
   const label = t("payroll.run.exportDownload");
   const need = t("payroll.exports.needAccess", { requirement: requirementText(operationAccess["GET /api/v1/payroll/runs/{id}/wage-ledger"]) }).replaceAll("&", "&amp;");

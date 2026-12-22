@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: LicenseRef-Proprietary
 tags: [org]
 operationId: reviewSoleHolderApproval
-summary: Record the review a payroll approval step decided alone on a sole-holder exception is due
+summary: Record the review a decision taken alone on a sole-holder exception is due
 security: [{bearerAuth: []}]
 description: >-
   For a payroll approval step its only holder approved on a governed exception, named by its inbox item
@@ -11,11 +11,14 @@ description: >-
   and an account not linked to its person 403 payroll.refuse.identity_unbound. Recording needs a passkey step-up bound
   to the exception (EXCEPTION_DECIDE, object_id the exception, payload_hash the SHA-256 of {"acknowledged":true}):
   missing answers 428 passkey_step_up_required, and one that fails or binds anything else 403 step_up_failed. Once
-  recorded, a repeat records nothing more and answers the same without a step-up.
+  recorded, a repeat records nothing more and answers the same without a step-up. For a salary account confirmed by its
+  only Bank holder (bank_account_confirm:<exception uuid>, from the inbox item's bank_account_confirm link), sent without
+  a body: any Bank edit holder at the person's place may record it, never the confirmer (403
+  approvals.refuse.bank_sole_holder_review_own); a caller with no say or no such confirmation answers 404 not_found.
 parameters:
-- {name: id, in: path, required: true, schema: {type: string}, description: 'The inbox item id: sole_holder_review:<exception uuid>.'}
+- {name: id, in: path, required: true, schema: {type: string}, description: 'sole_holder_review:<exception uuid> (the payroll inbox item id) or bank_account_confirm:<exception uuid>.'}
 requestBody:
-  required: true
+  required: false
   content:
     application/json:
       schema:
@@ -24,7 +27,7 @@ requestBody:
         properties:
           step_up:
             $ref: '#/components/schemas/MobilePasskeyStepUpEnvelope'
-            description: The reviewer's passkey step-up bound to the exception; not needed once the review is recorded.
+            description: The reviewer's passkey step-up bound to the exception, for a payroll step; not needed once the review is recorded.
 responses:
   '200':
     description: The review is recorded.

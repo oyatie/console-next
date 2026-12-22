@@ -28,6 +28,13 @@ pub(super) async fn count_filtered_lines_in_tx(
         r#"
         SELECT COUNT(*)::bigint
         FROM payroll_draft_lines l
+        -- The account on file now, as the bank file reads it: the line's own flag froze with the
+        -- roster, and a change the employee reported pays nothing until it is entered again.
+        CROSS JOIN LATERAL (
+            SELECT EXISTS (SELECT 1 FROM employee_bank_accounts b
+                            WHERE b.org_id = l.org_id AND b.employee_id = l.employee_id
+                              AND b.reported_at IS NULL) AS on_file
+        ) acct
         LEFT JOIN employees e ON e.org_id = l.org_id AND e.id = l.employee_id
         LEFT JOIN LATERAL (
             SELECT r.attributes
@@ -38,10 +45,10 @@ pub(super) async fn count_filtered_lines_in_tx(
         ) ou ON e.org_unit_id IS NOT NULL
         LEFT JOIN job_titles jt ON jt.org_id = e.org_id AND jt.id = e.job_title_id
         WHERE l.run_id = $1 AND l.calculation_status <> 'VOID'
-          AND ($2::bool = FALSE OR NOT l.bank_account_registered)
+          AND ($2::bool = FALSE OR NOT acct.on_file)
           AND (
               $3::bool = FALSE
-              OR NOT l.bank_account_registered
+              OR NOT acct.on_file
               OR l.calculation_status = 'BLOCKED_LEGAL_GATE'
               OR (jsonb_typeof(l.blockers) = 'array' AND jsonb_array_length(l.blockers) > 0)
               OR EXISTS (
@@ -101,7 +108,7 @@ pub(super) async fn fetch_filtered_lines_in_tx(
                COALESCE(l.leave_used_exact, l.leave_used)::float8 AS leave_used,
                COALESCE(l.leave_remaining_exact, l.leave_remaining)::float8 AS leave_remaining,
                l.gross_pay_source_present, l.net_pay_source_present,
-               l.bank_account_registered,
+               acct.on_file AS bank_account_registered,
                l.nts_tax_row_status, l.calculation_status, l.blockers, COALESCE(l.notices, '[]'::jsonb) AS notices,
                c.version AS calculation_version, w.revision AS wage_source_revision, w.source_ref AS wage_source_ref, COALESCE(w.reconciled,false) AS overtime_reconciled,
                c.base_pay_won,
@@ -117,6 +124,13 @@ pub(super) async fn fetch_filtered_lines_in_tx(
                c.net_won,
                c.tax_table_version
         FROM payroll_draft_lines l
+        -- The account on file now, as the bank file reads it: the line's own flag froze with the
+        -- roster, and a change the employee reported pays nothing until it is entered again.
+        CROSS JOIN LATERAL (
+            SELECT EXISTS (SELECT 1 FROM employee_bank_accounts b
+                            WHERE b.org_id = l.org_id AND b.employee_id = l.employee_id
+                              AND b.reported_at IS NULL) AS on_file
+        ) acct
         LEFT JOIN employees e ON e.org_id = l.org_id AND e.id = l.employee_id
         LEFT JOIN LATERAL (
             SELECT revision, source_ref, figures ? 'reconciliation' AS reconciled FROM payroll_wage_sources w WHERE w.org_id=l.org_id
@@ -134,10 +148,10 @@ pub(super) async fn fetch_filtered_lines_in_tx(
           ON (c.org_id,c.run_id,c.line_id)=(l.org_id,l.run_id,l.id)
         LEFT JOIN payroll_line_calculations plc ON plc.id = c.id
         WHERE l.run_id = $1 AND l.calculation_status <> 'VOID'
-          AND ($4::bool = FALSE OR NOT l.bank_account_registered)
+          AND ($4::bool = FALSE OR NOT acct.on_file)
           AND (
               $5::bool = FALSE
-              OR NOT l.bank_account_registered
+              OR NOT acct.on_file
               OR l.calculation_status = 'BLOCKED_LEGAL_GATE'
               OR (jsonb_typeof(l.blockers) = 'array' AND jsonb_array_length(l.blockers) > 0)
               OR EXISTS (

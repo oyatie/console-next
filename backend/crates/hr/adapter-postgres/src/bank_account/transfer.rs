@@ -5,12 +5,31 @@
 use std::sync::Arc;
 
 use console_hr_domain::import::rrn_value::RrnVault;
-use console_hr_domain::personal::bank_account::{AccountNumber, SealedAccount};
+use console_hr_domain::personal::bank_account::{AccountNumber, AccountVault, SealedAccount};
 use sqlx::{Postgres, Row, Transaction};
 use uuid::Uuid;
 
 use super::unavailable;
 use crate::HrError;
+
+/// The tenant's own keys, resolved before any transaction of the request opens: resolving may
+/// provision the tenant's data key in an audited transaction of its own, which inside a write's
+/// transaction would wait on that write's hold of the same command until the server gave up.
+#[derive(Clone)]
+pub struct TenantVault(Arc<dyn RrnVault>);
+
+impl TenantVault {
+    /// `None` without a vault or when the tenant's keys do not resolve: a number then answers 503.
+    pub async fn resolve(vault: Option<&Arc<dyn RrnVault>>, org: Uuid) -> Option<Self> {
+        let vault = vault?;
+        let scoped = vault.scoped_for_org(org).await.ok()?;
+        Some(Self(scoped.unwrap_or_else(|| Arc::clone(vault))))
+    }
+
+    pub(super) fn accounts(vault: Option<&Self>) -> Result<&dyn AccountVault, HrError> {
+        vault.and_then(|v| v.0.accounts()).ok_or_else(unavailable)
+    }
+}
 
 /// One employee's account with its number opened.
 pub struct OpenedAccount {
@@ -72,18 +91,12 @@ pub async fn sealed_for(
 ///
 /// # Errors
 /// 503 `bank_account_vault_unavailable` without a vault, or when a row does not open.
-pub async fn open_all(
-    vault: Option<&Arc<dyn RrnVault>>,
+pub fn open_all(
+    vault: Option<&TenantVault>,
     org: Uuid,
     rows: Vec<SealedRow>,
 ) -> Result<Vec<OpenedAccount>, HrError> {
-    let vault = vault.ok_or_else(unavailable)?;
-    let scoped = vault.scoped_for_org(org).await.map_err(|_| unavailable())?;
-    let accounts = scoped
-        .as_ref()
-        .unwrap_or(vault)
-        .accounts()
-        .ok_or_else(unavailable)?;
+    let accounts = TenantVault::accounts(vault)?;
     rows.into_iter()
         .map(|row| {
             let number = accounts
@@ -139,7 +152,8 @@ pub(crate) async fn open_own(
         })
     })
     .await?;
-    let opened = open_all(vault, *org.as_uuid(), rows).await?;
+    let vault = TenantVault::resolve(vault, *org.as_uuid()).await;
+    let opened = open_all(vault.as_ref(), *org.as_uuid(), rows)?;
     let number = opened.first().ok_or_else(|| {
         HrError::from_kernel(console_kernel_core::KernelError::not_found(
             "no value is recorded for this field",

@@ -15,6 +15,7 @@ use serde_json::Value;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+mod bank_account_review;
 mod bulk;
 mod decision;
 mod document;
@@ -24,9 +25,10 @@ mod payroll_run_decide;
 mod payroll_run_detail;
 mod payroll_run_offer;
 #[cfg(feature = "payroll")]
-pub(crate) mod payroll_run_review;
+mod payroll_run_review;
 #[cfg(feature = "payroll")]
 mod payroll_run_sole_holder;
+pub(crate) mod sole_holder_review;
 mod sources;
 
 pub const APPROVALS_PATH: &str = "/api/v1/approvals";
@@ -96,23 +98,13 @@ pub fn router(
     )
 }
 
-#[cfg(feature = "payroll")]
-use payroll_run_review::acknowledge as sole_holder_review;
+use sole_holder_review::acknowledge as sole_holder_review;
 
 /// The sole-holder review's body: the reviewer's passkey step-up, bound to the exception.
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct SoleHolderReviewBody {
     step_up: Option<console_platform_auth::MobilePasskeyStepUpEnvelope>,
-}
-
-#[cfg(not(feature = "payroll"))]
-async fn sole_holder_review(
-    Json(body): Json<SoleHolderReviewBody>,
-) -> Result<Json<Value>, InboxError> {
-    // Without payroll there is no run step to review; the body is parsed for its shape alone.
-    drop(body.step_up);
-    Err(document::missing().into())
 }
 
 async fn list(

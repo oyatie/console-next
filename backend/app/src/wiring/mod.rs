@@ -1,5 +1,6 @@
 //! Composition seams: adapters the app hands to domain routers.
 
+pub(crate) mod bank_sole_holder;
 #[cfg(feature = "ontology")]
 pub(crate) mod dispatch;
 #[cfg(feature = "attendance")]

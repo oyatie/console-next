@@ -97,7 +97,7 @@ pub(super) async fn replace(
            kek_id = EXCLUDED.kek_id, msg_id = EXCLUDED.msg_id, commitment_tag = EXCLUDED.commitment_tag, \
            source = EXCLUDED.source, import_run_id = NULL, recorded_by = EXCLUDED.recorded_by, \
            recorded_at = EXCLUDED.recorded_at, confirmed_by = EXCLUDED.confirmed_by, \
-           confirmed_at = EXCLUDED.confirmed_at",
+           confirmed_at = EXCLUDED.confirmed_at, reported_at = NULL",
     )
     .bind(w.org)
     .bind(w.employee)
@@ -199,13 +199,19 @@ pub(super) struct Current {
 }
 
 /// Lock the account and check it is the one the writer saw (`expected` is its `recorded_at`, or
-/// none); 409 `bank_account_changed` when it was replaced since.
+/// none); 409 `bank_account_changed` when it was replaced since. The person's row is taken first:
+/// with no account yet there is no account row to lock, and two first entries would both pass.
 pub(super) async fn expect_version(
     tx: &mut Transaction<'_, Postgres>,
     org: Uuid,
     employee: Uuid,
     expected: Option<OffsetDateTime>,
 ) -> Result<Option<Current>, HrError> {
+    sqlx::query("SELECT 1 FROM employees WHERE org_id = $1 AND id = $2 FOR UPDATE")
+        .bind(org)
+        .bind(employee)
+        .execute(tx.as_mut())
+        .await?;
     let row: Option<(OffsetDateTime, Uuid, Option<OffsetDateTime>)> = sqlx::query_as(
         "SELECT recorded_at, recorded_by, confirmed_at FROM employee_bank_accounts \
           WHERE org_id = $1 AND employee_id = $2 FOR UPDATE",

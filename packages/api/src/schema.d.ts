@@ -2052,8 +2052,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Record the review a payroll approval step decided alone on a sole-holder exception is due
-         * @description For a payroll approval step its only holder approved on a governed exception, named by its inbox item (sole_holder_review:<exception uuid>). Only someone who could decide that step (its grant over the run), as a person other than the approver, may record the review; the approver never may. A caller with no say over the step, an unknown exception or another id answers 404 not_found. The approver answers 403 approvals.refuse.sole_holder_review_own, and an account not linked to its person 403 payroll.refuse.identity_unbound. Recording needs a passkey step-up bound to the exception (EXCEPTION_DECIDE, object_id the exception, payload_hash the SHA-256 of {"acknowledged":true}): missing answers 428 passkey_step_up_required, and one that fails or binds anything else 403 step_up_failed. Once recorded, a repeat records nothing more and answers the same without a step-up.
+         * Record the review a decision taken alone on a sole-holder exception is due
+         * @description For a payroll approval step its only holder approved on a governed exception, named by its inbox item (sole_holder_review:<exception uuid>). Only someone who could decide that step (its grant over the run), as a person other than the approver, may record the review; the approver never may. A caller with no say over the step, an unknown exception or another id answers 404 not_found. The approver answers 403 approvals.refuse.sole_holder_review_own, and an account not linked to its person 403 payroll.refuse.identity_unbound. Recording needs a passkey step-up bound to the exception (EXCEPTION_DECIDE, object_id the exception, payload_hash the SHA-256 of {"acknowledged":true}): missing answers 428 passkey_step_up_required, and one that fails or binds anything else 403 step_up_failed. Once recorded, a repeat records nothing more and answers the same without a step-up. For a salary account confirmed by its only Bank holder (bank_account_confirm:<exception uuid>, from the inbox item's bank_account_confirm link), sent without a body: any Bank edit holder at the person's place may record it, never the confirmer (403 approvals.refuse.bank_sole_holder_review_own); a caller with no say or no such confirmation answers 404 not_found.
          */
         post: operations["reviewSoleHolderApproval"];
         delete?: never;
@@ -5705,7 +5705,7 @@ export interface paths {
         };
         /**
          * An employee's salary bank account, masked
-         * @description The bank and the last four digits, with who recorded it and whether the employee confirmed it. Needs the Bank view grant at the person's place; a person outside it and no such person are refused alike (403 out_of_scope). Each read leaves an access record. The full number opens only through POST /api/v1/employees/{id}/reveal with field BANK_ACCOUNT.
+         * @description The bank and the last four digits, with who recorded it and whether the employee confirmed it. Needs the Bank view grant at the person's place; a person outside it and no such person are refused alike (403 out_of_scope). Each read leaves an access record. The full number opens only through POST /api/v1/employees/{id}/reveal with field BANK_ACCOUNT, for a holder of the Bank export grant at the person's place.
          */
         get: operations["getEmployeeBankAccount"];
         /**
@@ -5730,8 +5730,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Confirm, as the second person, an account HR entered for an employee with no account of their own
-         * @description For an employee with no active account to confirm their salary account with, another holder of the Bank edit grant at the person's place confirms the account HR entered, with a fresh passkey bound to the person's salary account and the recorded_at of the account they saw. Never the person who entered it (403 bank_account_second_person_required), nor an account not linked to its own person record (403 bank_account_identity_unbound); an employee with their own account confirms it themselves (409 bank_account_confirm_by_employee). Audited; capped per hour like every account write.
+         * Confirm an account HR entered for an employee with no account of their own, as the second person or as its only Bank holder
+         * @description For an employee with no active account to confirm their salary account with, another holder of the Bank edit grant at the person's place confirms the account HR entered, with a fresh passkey bound to the confirmation (PII_RECORD, the employee, sha256 of "BANK_ACCOUNT:CONFIRM:" and the employee id) and the recorded_at of the account they saw. Never the person who entered it (403 bank_account_second_person_required), nor an account not linked to its own person record (403 bank_account_identity_unbound); an employee with their own account confirms it themselves (409 bank_account_confirm_by_employee). When nobody else holds the Bank edit grant at the place, the status offers the one who entered it a confirmation alone (sole_holder): they send sole_holder_acknowledged and a passkey bound to EXCEPTION_DECIDE over its payload_hash instead of step_up. The consent is recomputed when the confirmation is written; a changed one answers 409 lifecycle.refuse.stale_version. Without the acknowledgement it answers 422 acknowledge_sole_holder; a passkey that does not match the offer, 403 step_up_failed. The confirmation is recorded as a governed exception, its notices go to the Bank readers there (or the confirmer's own copy), and a second Bank holder reviews it once one exists. Audited; capped per hour like every account write.
          */
         post: operations["confirmEmployeeBankAccount"];
         delete?: never;
@@ -12931,8 +12931,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Export bank transfer payout batch for an approved or later run, excluding HELD and blocked lines (explicit export_purpose required, audited with SHA-256 digest)
-         * @description Returns 403 feature_not_released until payroll exports are released on this deployment. The JSON preview needs the pay grants and shows each transfer's bank and last four digits. The CSV needs bank:export too: it is the file for the bank (layout from payroll.bank_transfer.format; GENERIC_CSV is Bank Code, Account Number, Account Holder, Amount (KRW), Recipient Memo, Employee No, Employee Name, Batch Ref): it opens the sealed account numbers while it is written, and every generation is audited without them. A person with no account on file, or with one they have not confirmed where payroll.bank_transfer.require_confirmation is on, is left out with the reason. The CSV is for direct upload to the bank; xlsx is the same file as a workbook whose bank code and account number cells are text, so a spreadsheet keeps leading zeros and every digit. Downloading either records the file on the run for the bank submission to attest.
+         * Export bank transfer payout batch for an approved or later run, excluding HELD and blocked lines (explicit export_purpose required, audited with a digest of its lines, never of the numbers)
+         * @description Returns 403 feature_not_released until payroll exports are released on this deployment. The JSON preview needs the pay grants; it shows each transfer's bank and last four digits only to a holder of the tenant's bank:view. The CSV needs bank:export too: it is the file for the bank (layout from payroll.bank_transfer.format; GENERIC_CSV is Bank Code, Account Number, Account Holder, Amount (KRW), Recipient Memo, Employee No, Employee Name, Batch Ref): it opens the sealed account numbers while it is written, and every generation is audited without them, with a digest of each line, its net and last four digits. A person with no account on file, with a change they reported, or with an account they have not confirmed where payroll.bank_transfer.require_confirmation is on, is left out with the reason. The CSV is for direct upload to the bank; xlsx is the same file as a workbook whose bank code and account number cells are text, so a spreadsheet keeps leading zeros and every digit. Downloading either records the file on the run for the bank submission to attest; the run and the accounts of its people are held while the file is read, so a download waits for a submission or an account write in progress. A file whose accounts no longer match the batch is refused with 409 bank_accounts_changed. A file is 503 bank_account_vault_unavailable on a server that cannot open the numbers, and 503 for a payroll.bank_transfer.format layout other than GENERIC_CSV.
          */
         get: operations["exportPayrollRunBankTransfer"];
         put?: never;
@@ -23208,7 +23208,12 @@ export interface components {
              * @description The recorded_at of the account the confirmer saw.
              */
             expected_recorded_at: string;
-            step_up: components["schemas"]["MobilePasskeyStepUpEnvelope"];
+            /** @description The second person's passkey, bound to the person's salary account. Required unless confirming alone. */
+            step_up?: components["schemas"]["MobilePasskeyStepUpEnvelope"];
+            /** @description The only Bank holder acknowledges that they confirm alone on a recorded exception, reviewed later. */
+            sole_holder_acknowledged?: boolean;
+            /** @description Confirming alone: a passkey bound to EXCEPTION_DECIDE over the status's sole_holder.payload_hash, sent in place of step_up. */
+            sole_holder_step_up?: components["schemas"]["MobilePasskeyStepUpEnvelope"];
         };
         EmployeeBankAccountInput: {
             /** @description The bank's standard three-digit code. */
@@ -23217,7 +23222,7 @@ export interface components {
             /** @description Digits, hyphens and spaces as written; 8 to 16 digits. Sealed before it is stored, never returned. */
             account_number: string;
             holder_name: string;
-            /** @description A fresh passkey bound to this person's salary account (PII_RECORD, the employee, sha256 of "BANK_ACCOUNT:" and the employee id). */
+            /** @description A fresh passkey bound to this entry (PII_RECORD, the employee, sha256 of "BANK_ACCOUNT:RECORD:", the bank code, ":", the last four digits of the number, ":" and the employee id), so it proves no other number or act. */
             step_up?: components["schemas"]["MobilePasskeyStepUpEnvelope"];
             /**
              * Format: date-time
@@ -23232,6 +23237,20 @@ export interface components {
             can_edit: boolean;
             /** @description The reader may confirm the unconfirmed account as the second person (POST .../bank-account/confirm) — the employee has no account of their own and the reader did not enter it. */
             can_confirm: boolean;
+            /** @description Present only when the reader entered this unconfirmed account, the employee has no account of their own, and nobody else holds the Bank edit grant at the person's place: the reader may confirm it alone on a recorded exception (POST .../bank-account/confirm with sole_holder_acknowledged and a passkey bound to EXCEPTION_DECIDE over payload_hash). The consent names the account by its bank and last four digits, never its number. */
+            sole_holder?: {
+                /** @description SHA-256 of the consent the passkey binds; the server recomputes it when the confirmation is written. */
+                payload_hash: string;
+                /** @description How many notices the confirmation sends. */
+                notice_count: number;
+                /** @description Nobody else can read the account yet, so the only notice is the confirmer's own copy. */
+                self_receipt: boolean;
+                /**
+                 * Format: date
+                 * @description When a second Bank holder's review of the confirmation falls due.
+                 */
+                review_due_at: string;
+            };
         };
         /** @description A bulk act on people run as a background job. done, refused and failed count the people with an outcome; pending counts the people not reached, still to come while the job runs and left as they were once it stopped or failed. */
         EmployeeBulkJob: {
@@ -23634,7 +23653,7 @@ export interface components {
         };
         EmployeeFieldRevealRequest: {
             /**
-             * @description BANK_ACCOUNT needs the Bank view grant at the person's place instead of directory manage.
+             * @description BANK_ACCOUNT needs the Bank export grant at the person's place instead of directory manage.
              * @enum {string}
              */
             field: "RRN" | "BIRTH_DATE" | "ADDRESS" | "PHONE" | "PERSONAL_EMAIL" | "BANK_ACCOUNT";
@@ -30291,7 +30310,7 @@ export interface components {
             /** Format: uuid */
             employee_id?: string | null;
             employee_name: string;
-            /** @description OPEN_EXCEPTION, BLOCKED_OR_UNCALCULATED, NON_POSITIVE_NET_PAY, MISSING_BANK_ACCOUNT (no salary account in the sealed store) or UNCONFIRMED_BANK_ACCOUNT (the tenant requires confirmation of an account HR entered, and it has none). MISSING_BANK_ACCOUNT_ATTESTATION is no longer returned: the sealed account, not the registered flag, decides. */
+            /** @description OPEN_EXCEPTION, BLOCKED_OR_UNCALCULATED, NON_POSITIVE_NET_PAY, MISSING_BANK_ACCOUNT (no salary account in the sealed store), REPORTED_BANK_ACCOUNT (the employee reported a change they did not make; no file pays it until it is entered again or the employee confirms it, whatever the tenant's setting) or UNCONFIRMED_BANK_ACCOUNT (the tenant requires confirmation of an account HR entered, and it has none). MISSING_BANK_ACCOUNT_ATTESTATION is no longer returned: the sealed account, not the registered flag, decides. */
             reason: string;
             /**
              * Format: int64
@@ -34019,7 +34038,7 @@ export interface components {
              */
             recorded_at: string;
         };
-        /** @description Confirm the account HR recorded as it stands (confirm true), report a change the employee did not make (report true, which takes the confirmation back so payroll holds the pay where confirmation is required), or replace it with the four account fields, which seals the new number and confirms it at once. Each needs step_up, a fresh passkey bound to the employee's salary account (PII_RECORD, the employee, sha256 of "BANK_ACCOUNT:" and the employee id), and is capped per hour for the writer and for the person (429 bank_account_rate_limited). Applies immediately; the employee's accounts are told of a replacement; no number is returned. */
+        /** @description Confirm the account HR recorded as it stands (confirm true), report a change the employee did not make (report true, which no bank transfer file pays until the account is entered again or the employee confirms it, and which tells the Bank edit holders over the employee), or replace it with the four account fields, which seals the new number and confirms it at once. Each needs step_up, a fresh passkey bound to the act (PII_RECORD, the employee, sha256 of "BANK_ACCOUNT:", then CONFIRM, REPORT, or RECORD:{bank_code}:{last four digits} for a replacement, then ":" and the employee id), and is capped per hour for the writer and for the person (429 bank_account_rate_limited). Applies immediately; the employee's accounts are told of a replacement; no number is returned. */
         SelfBankAccountChange: {
             confirm?: boolean;
             report?: boolean;
@@ -41544,15 +41563,15 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The inbox item id: sole_holder_review:<exception uuid>. */
+                /** @description sole_holder_review:<exception uuid> (the payroll inbox item id) or bank_account_confirm:<exception uuid>. */
                 id: string;
             };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": {
-                    /** @description The reviewer's passkey step-up bound to the exception; not needed once the review is recorded. */
+                    /** @description The reviewer's passkey step-up bound to the exception, for a payroll step; not needed once the review is recorded. */
                     step_up?: components["schemas"]["MobilePasskeyStepUpEnvelope"];
                 };
             };
@@ -48658,7 +48677,7 @@ export interface operations {
                 content?: never;
             };
             403: components["responses"]["Forbidden"];
-            /** @description bank_account_changed (the account is not the one seen) or bank_account_confirm_by_employee. */
+            /** @description bank_account_changed (the account is not the one seen), bank_account_confirm_by_employee, or lifecycle.refuse.stale_version (the sole-holder consent changed). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -65278,8 +65297,10 @@ export interface operations {
         parameters: {
             query: {
                 format?: "json" | "csv" | "xlsx";
-                /** @description Once the run's file was submitted to the bank (SUBMITTED_TO_BANK or PAID), a CSV or xlsx is refused with 409 bank_transfer_already_submitted, since a second file could pay twice. duplicate=true serves a reference copy, audited as one, and leaves the file recorded for the submission unchanged. */
+                /** @description Once the run's file was submitted to the bank (SUBMITTED_TO_BANK or PAID), a CSV or xlsx is refused with 409 bank_transfer_already_submitted, since a second file could pay twice. duplicate=true serves a copy of the submitted file, its batch reference ending -DUP and its name -dup, audited as one, and leaves the recorded file unchanged. It is refused with 409 bank_transfer_not_submitted before any file was submitted, and with 409 bank_transfer_copy_changed once a net or an account the submitted file paid has changed. */
                 duplicate?: boolean;
+                /** @description A file that would pay differently from the one already downloaded for the run is refused with 409 bank_transfer_file_recorded, so the submission never attests a file the bank did not receive. replace=true records the new file in its place, for an earlier file that never went to the bank. */
+                replace?: boolean;
                 export_purpose: string;
             };
             header?: never;
@@ -65306,6 +65327,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationError"];
+            503: components["responses"]["ServiceUnavailable"];
         };
     };
     calculatePayrollRun: {

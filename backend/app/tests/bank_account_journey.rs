@@ -5,6 +5,8 @@
 //! number is in that file and nowhere else: no database column, audit row, notification, log
 //! line, preview or error holds it. A scoped holder never reads, writes or reveals an account
 //! outside their grant.
+#[path = "support/bank_entered.rs"]
+mod entered;
 #[path = "../../crates/payroll/rest/tests/support/toggled_harness.rs"]
 mod harness;
 #[allow(dead_code)] // The shared fixture also narrows grants, which these tests do not.
@@ -27,6 +29,7 @@ use console_hr_adapter_postgres::rrn::{FieldRevealRequest, RevealField};
 use console_hr_domain::import::rrn_value::RrnVault;
 use console_kernel_core::{BranchScope, OrgId, UserId};
 use console_platform_authz::{Principal, Role};
+use entered::employee_user;
 use harness::Harness;
 use http::{Request, StatusCode, header};
 use serde_json::json;
@@ -55,13 +58,18 @@ impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for LogSink {
     }
 }
 
-fn vault() -> Arc<dyn RrnVault> {
+/// The vault the server runs: each tenant's numbers sealed under its own data key, provisioned
+/// on the tenant's first account.
+fn vault(rt: &PgPool) -> Arc<dyn RrnVault> {
     let key = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
-    Arc::new(
-        console_app::EnvRrnVault::from_owned_values(None, Some(key.clone()), None, Some(key))
-            .unwrap()
-            .unwrap(),
-    )
+    let ring = format!(r#"{{"active":"k1","keys":{{"k1":"{key}"}}}}"#);
+    let vault = console_app::EnvRrnVault::from_owned_values(Some(ring), None, None, Some(key))
+        .unwrap()
+        .unwrap();
+    let keys = Arc::new(console_platform_db::tenant_keys::PgTenantKeyStore::new(
+        console_platform_crypto::TenantDekMode::Active,
+    ));
+    Arc::new(vault.with_tenant_keys(rt.clone(), keys))
 }
 
 fn principal(org: OrgId, user: UserId, role: Role) -> Principal {
@@ -74,25 +82,6 @@ fn account(number: &str, step_up: serde_json::Value) -> BankAccountInput {
         "step_up": step_up,
     }))
     .unwrap()
-}
-
-/// The employee's own account, linked to the employee record.
-// rls-arming: ok owner links the employee's account before requests use console_rt.
-async fn employee_user(h: &Harness, employee: Uuid) -> UserId {
-    let user = console_platform_test_support::seed_active_user(
-        &h.pool,
-        *h.org.as_uuid(),
-        "MEMBER",
-        "Kim Synthetic",
-    )
-    .await;
-    sqlx::query("UPDATE users SET employee_id = $2 WHERE id = $1")
-        .bind(user.as_uuid())
-        .bind(employee)
-        .execute(&h.pool)
-        .await
-        .unwrap();
-    user
 }
 
 // rls-arming: ok owner seeds the calculation before requests use console_rt.
@@ -192,8 +181,8 @@ async fn hr_enters_the_employee_confirms_and_only_the_transfer_file_carries_the_
     let (run, employee) = h.run_with_line("APPROVED", hr_user).await;
     calculate(&h, run, 2_000_000).await;
     let me = employee_user(&h, employee).await;
-    let vault = vault();
     let rt = console_platform_test_support::runtime_role_pool(&h.pool).await;
+    let vault = vault(&rt);
     let hr = HrService::new(rt).with_rrn_vault(Some(vault.clone()));
     let sink = LogSink::default();
     let _logs = tracing::subscriber::set_default(
@@ -239,7 +228,9 @@ async fn hr_enters_the_employee_confirms_and_only_the_transfer_file_carries_the_
         body.contains("step_up_required") && !body.contains(DIGITS),
         "{body}"
     );
-    entry["step_up"] = keys.write(&h.pool, h.org, hr_user, employee).await;
+    entry["step_up"] = keys
+        .write(&h.pool, h.org, hr_user, employee, step_up::ENTRY)
+        .await;
     let (status, body) = as_principal(
         hr_routes.clone(),
         hr_user_principal(),
@@ -287,7 +278,7 @@ async fn hr_enters_the_employee_confirms_and_only_the_transfer_file_carries_the_
 
     // The employee confirms it as it stands, over HTTP.
     let me_routes = console_hr_rest::me_profile::router(hr.clone(), Some(passkeys.clone()));
-    let mut confirm = json!({"bank_account": {"confirm": true, "step_up": keys.write(&h.pool, h.org, me, employee).await}});
+    let mut confirm = json!({"bank_account": {"confirm": true, "step_up": keys.write(&h.pool, h.org, me, employee, "CONFIRM").await}});
     confirm["bank_account"]["expected_recorded_at"] = entered["account"]["recorded_at"].clone();
     let (status, body) = as_principal(
         me_routes,
@@ -374,11 +365,13 @@ async fn a_malformed_number_is_refused_with_its_field_and_never_echoed(pool: PgP
     pay_view::grant_bank_levels(&h.pool, h.org, hr_user, &["view", "edit"]).await;
     let (_, employee) = h.run_with_line("APPROVED", hr_user).await;
     let rt = console_platform_test_support::runtime_role_pool(&h.pool).await;
-    let hr = HrService::new(rt).with_rrn_vault(Some(vault()));
+    let hr = HrService::new(rt.clone()).with_rrn_vault(Some(vault(&rt)));
     let mut keys = step_up::Keys::new();
     let passkeys = console_platform_test_support::soft_passkey::passkey_service();
     for bad in ["1101234567890123456", "110-123-45678x", "1.10123456789E+11"] {
-        let proof = keys.write(&h.pool, h.org, hr_user, employee).await;
+        let proof = keys
+            .write(&h.pool, h.org, hr_user, employee, step_up::ENTRY)
+            .await;
         let error = hr
             .record_bank_account(
                 principal(h.org, hr_user, Role::Executive),
@@ -394,7 +387,7 @@ async fn a_malformed_number_is_refused_with_its_field_and_never_echoed(pool: PgP
     }
     // An employee with nothing on file has nothing to confirm.
     let me = employee_user(&h, employee).await;
-    let proof = keys.write(&h.pool, h.org, me, employee).await;
+    let proof = keys.write(&h.pool, h.org, me, employee, "CONFIRM").await;
     let refused = hr
         .update_me_profile(
             principal(h.org, me, Role::Member),
@@ -482,12 +475,14 @@ async fn a_department_holder_never_reads_writes_or_reveals_an_account_outside_it
     let scoped = h.user("sales-bank").await;
     bank_grant_in(&h, scoped, sales, owner).await;
     let rt = console_platform_test_support::runtime_role_pool(&h.pool).await;
-    let hr = HrService::new(rt).with_rrn_vault(Some(vault()));
+    let hr = HrService::new(rt.clone()).with_rrn_vault(Some(vault(&rt)));
     let tenant = principal(h.org, owner, Role::Executive);
     let mine = || principal(h.org, scoped, Role::Executive);
     let mut keys = step_up::Keys::new();
     let passkeys = console_platform_test_support::soft_passkey::passkey_service();
-    let proof = keys.write(&h.pool, h.org, owner, other).await;
+    let proof = keys
+        .write(&h.pool, h.org, owner, other, step_up::ENTRY)
+        .await;
     hr.record_bank_account(tenant, other, account(WRITTEN, proof), Some(&passkeys))
         .await
         .unwrap();
@@ -495,7 +490,8 @@ async fn a_department_holder_never_reads_writes_or_reveals_an_account_outside_it
     // Inside the grant: read and write.
     let entry = account(
         "004-12-3456789",
-        keys.write(&h.pool, h.org, scoped, own).await,
+        keys.write(&h.pool, h.org, scoped, own, step_up::ENTRY)
+            .await,
     );
     let status = hr
         .record_bank_account(mine(), own, entry, Some(&passkeys))

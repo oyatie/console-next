@@ -42,7 +42,18 @@ impl HrService {
                 "provide at least one of phone, emergency_contacts or bank_account to update",
             ));
         }
-        let (bank_change, vault) = (body.bank_account, self.rrn_vault.clone());
+        let bank_change = body.bank_account;
+        // A new number is sealed with the tenant's keys, resolved before the write's transaction.
+        let vault = match &bank_change {
+            Some(change) if change.account_number.is_some() => {
+                let proof = change.step_up.is_some() && passkeys.is_some();
+                crate::bank_account::precheck_seal(&self.pool, &principal, None, proof).await?;
+                let org = *principal.org_id.as_uuid();
+                crate::bank_account::transfer::TenantVault::resolve(self.rrn_vault.as_ref(), org)
+                    .await
+            }
+            _ => None,
+        };
         let next_phone: Option<Option<String>> = match body.phone {
             None => None,
             Some(None) => Some(None),

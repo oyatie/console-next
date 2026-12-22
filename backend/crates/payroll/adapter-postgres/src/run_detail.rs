@@ -182,9 +182,13 @@ pub async fn get_run_with_filter_in_tx(
 
     let counts_row = sqlx::query(
         "SELECT COUNT(*)::bigint AS run_lines_total, \
-                COUNT(*) FILTER (WHERE NOT bank_account_registered)::bigint AS missing_bank_account_count \
-         FROM payroll_draft_lines WHERE run_id = $1 AND calculation_status <> 'VOID'
-           AND ($2::uuid[] IS NULL OR id IN (
+                COUNT(*) FILTER (WHERE NOT EXISTS ( \
+                  SELECT 1 FROM employee_bank_accounts b \
+                   WHERE b.org_id = l.org_id AND b.employee_id = l.employee_id \
+                     AND b.reported_at IS NULL))::bigint \
+                  AS missing_bank_account_count \
+         FROM payroll_draft_lines l WHERE l.run_id = $1 AND l.calculation_status <> 'VOID'
+           AND ($2::uuid[] IS NULL OR l.id IN (
              SELECT line_id FROM payroll_line_placements WHERE run_id = $1
              AND workplace_id = ANY($2) AND current_workplace_id = ANY($2)
            ))",

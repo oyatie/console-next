@@ -75,6 +75,7 @@ export function BankAccountChangeButton({ employeeId, seen }: { employeeId: stri
     <SelfChangeRequestSheet
       open={open}
       title={t("account.selfEdit.bankEditTitle")}
+      submitLabel={t("account.selfEdit.bankSave")}
       isSending={save.isSending}
       isPending={save.isPending}
       error={save.error}

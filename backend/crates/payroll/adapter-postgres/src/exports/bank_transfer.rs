@@ -29,6 +29,9 @@ pub struct BankTransferItem {
     pub account_last4: Option<String>,
     pub net_pay_won: i64,
     pub payment_memo: String,
+    /// The version of the account the file pays (its `recorded_at`), kept in the file's record.
+    #[serde(skip)]
+    pub account_version: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -84,23 +87,6 @@ impl BankTransferBatch {
         })
     }
 
-    /// The lines and nets this file pays, in line order: what a bank submission records.
-    #[must_use]
-    pub fn transfer_record(&self) -> serde_json::Value {
-        let mut lines: Vec<(Uuid, i64)> = self
-            .items
-            .iter()
-            .map(|i| (i.line_id, i.net_pay_won))
-            .collect();
-        lines.sort_unstable();
-        serde_json::Value::Array(
-            lines
-                .into_iter()
-                .map(|(line_id, net)| serde_json::json!({ "line_id": line_id, "net_pay_won": net }))
-                .collect(),
-        )
-    }
-
     /// The approved net pay this file leaves unpaid: every excluded line's positive net.
     #[must_use]
     pub fn outstanding_won(&self) -> i128 {
@@ -111,19 +97,6 @@ impl BankTransferBatch {
             .map(i128::from)
             .sum()
     }
-}
-
-/// Records `batch` as the file downloaded for the bank: what a bank submission then attests.
-pub async fn record_bank_transfer_file_in_tx(
-    tx: &mut Transaction<'_, Postgres>,
-    batch: &BankTransferBatch,
-) -> Result<(), LifecycleError> {
-    sqlx::query("UPDATE payroll_draft_runs SET bank_transfer_file = $2 WHERE id = $1")
-        .bind(batch.run_id)
-        .bind(batch.transfer_record())
-        .execute(tx.as_mut())
-        .await?;
-    Ok(())
 }
 
 /// Whether the tenant pays an HR-entered account only once it is confirmed
@@ -190,18 +163,24 @@ pub async fn load_bank_transfer_batch_in_tx(
                -- The sealed store decides, as it stands now: an account entered after the roster
                -- was taken counts, and the roster's boolean does not.
                b.bank_name, b.account_last4,
+               to_char(b.recorded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS account_version,
+               -- A change the employee reported is paid by no file until it is entered again or
+               -- the employee confirms it, whatever the tenant's setting and the exit settlement.
+               b.reported_at IS NOT NULL AS account_reported,
                -- A leaver's settlement destination, reviewed by HR, confirms the account on file
-               -- when HR settled it (a leaver often cannot sign in), and only that leaver's: an
-               -- account entered after the settlement was not the one HR reviewed.
-               (b.confirmed_at IS NOT NULL OR EXISTS (
+               -- when HR settled it (a leaver often cannot sign in): only that leaver's, only the
+               -- version the settlement named, only one the employee has not reported, and only
+               -- from a verifier who is another person than whoever entered the account.
+               (b.confirmed_at IS NOT NULL OR (b.reported_at IS NULL AND EXISTS (
                    SELECT 1 FROM payroll_exit_payment_statements s
                    JOIN employee_exit_cases x ON x.org_id = s.org_id AND x.id = s.case_id
-                   JOIN payroll_draft_runs r ON r.org_id = s.org_id AND r.id = s.run_id
                    JOIN docs_evidence_objects d ON d.org_id = s.org_id AND d.id = s.destination_evidence_id
                    WHERE s.org_id = l.org_id AND s.run_id = l.run_id AND s.superseded_at IS NULL
-                     AND x.employee_id = l.employee_id AND b.recorded_at <= r.created_at
+                     AND x.employee_id = l.employee_id
+                     AND s.account_recorded_at = b.recorded_at AND s.account_last4 = b.account_last4
+                     AND public.console_independent_people(s.org_id, b.recorded_by, s.verified_by)
                      AND d.admissibility_status = 'ADMISSIBLE' AND d.disposed_at IS NULL
-               )) AS account_confirmed,
+               ))) AS account_confirmed,
                l.calculation_status,
                c.net_won,
                EXISTS (
@@ -241,6 +220,7 @@ pub async fn load_bank_transfer_batch_in_tx(
         let calc_status: String = row.try_get("calculation_status")?;
         let bank_name: Option<String> = row.try_get("bank_name")?;
         let account_confirmed: bool = row.try_get("account_confirmed")?;
+        let account_reported: bool = row.try_get("account_reported")?;
         let has_open_exception: bool = row.try_get("has_open_exception")?;
         let net_won: Option<i64> = row.try_get("net_won")?;
         let exclude = |reason| BankTransferExclusion {
@@ -261,6 +241,10 @@ pub async fn load_bank_transfer_batch_in_tx(
         }
         if bank_name.is_none() {
             excluded.push(exclude("MISSING_BANK_ACCOUNT"));
+            continue;
+        }
+        if account_reported {
+            excluded.push(exclude("REPORTED_BANK_ACCOUNT"));
             continue;
         }
         if confirmation_required && !account_confirmed {
@@ -285,6 +269,7 @@ pub async fn load_bank_transfer_batch_in_tx(
             account_last4: row.try_get("account_last4")?,
             net_pay_won,
             payment_memo: format!("PAYROLL-{month_tag}"),
+            account_version: row.try_get("account_version")?,
         });
     }
 
@@ -307,6 +292,7 @@ pub async fn load_bank_transfer_batch_in_tx(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::exports::same_transfer;
 
     fn batch(items: &[i64], excluded: &[Option<i64>]) -> BankTransferBatch {
         let id = Uuid::nil();
@@ -333,6 +319,7 @@ mod tests {
                     account_last4: None,
                     net_pay_won,
                     payment_memo: "PAYROLL".into(),
+                    account_version: None,
                 })
                 .collect(),
             excluded: excluded
@@ -360,5 +347,42 @@ mod tests {
             paid.transfer_record(),
             batch(&[1_999_999], &[]).transfer_record()
         );
+    }
+
+    #[test]
+    fn files_compare_on_lines_nets_and_the_account_version_where_both_kept_one() {
+        let legacy = serde_json::json!([{ "line_id": Uuid::nil(), "net_pay_won": 100 }]);
+        let versioned = |version: &str| serde_json::json!([{ "line_id": Uuid::nil(), "net_pay_won": 100, "account_version": version }]);
+        assert!(same_transfer(&legacy, &versioned("v1")));
+        assert!(same_transfer(&versioned("v1"), &versioned("v1")));
+        assert!(!same_transfer(&versioned("v1"), &versioned("v2")));
+        assert!(!same_transfer(
+            &legacy,
+            &serde_json::json!([{ "line_id": Uuid::nil(), "net_pay_won": 101 }])
+        ));
+        assert!(!same_transfer(&legacy, &serde_json::json!([])));
+        assert!(!same_transfer(&legacy, &serde_json::json!({})));
+    }
+
+    #[test]
+    fn paid_counts_what_the_submitted_file_left_out_and_refuses_a_changed_net() {
+        let line = |n: u128| Uuid::from_u128(n);
+        let mut run = batch(&[], &[]);
+        run.items = batch(&[2_000], &[]).items;
+        run.items[0].line_id = line(1);
+        run.excluded = batch(&[], &[Some(500), Some(-1)]).excluded;
+        (run.excluded[0].line_id, run.excluded[1].line_id) = (line(2), line(3));
+        // The bank paid lines 1 and 2: line 2's account was removed since, and it was paid all the same.
+        let paid_both = serde_json::json!([
+            { "line_id": line(1), "net_pay_won": 2_000 },
+            { "line_id": line(2), "net_pay_won": 500 },
+        ]);
+        assert_eq!(run.outstanding_after(&paid_both), Some(0));
+        let paid_one = serde_json::json!([{ "line_id": line(1), "net_pay_won": 2_000 }]);
+        assert_eq!(run.outstanding_after(&paid_one), Some(500));
+        let changed = serde_json::json!([{ "line_id": line(1), "net_pay_won": 1_999 }]);
+        assert_eq!(run.outstanding_after(&changed), None);
+        let gone = serde_json::json!([{ "line_id": line(9), "net_pay_won": 1 }]);
+        assert_eq!(run.outstanding_after(&gone), None);
     }
 }
