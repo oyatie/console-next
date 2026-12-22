@@ -508,7 +508,8 @@ impl PgCedarPolicyStore {
     }
 
     /// Four-eyes review. Guarded by [`authoring::review_draft`] — the reviewer
-    /// cannot be its creator, an editor or a submitter, even on a previous revision.
+    /// cannot be the person who created, edited or submitted it on any account or
+    /// revision, and an account not linked to its person cannot review.
     /// Approval yields `approved_for_promotion`, never a live/shadow row.
     pub async fn review_draft(
         &self,
@@ -532,12 +533,8 @@ impl PgCedarPolicyStore {
             Box::pin(async move {
                 let current = draft_for_transition(tx.as_mut(), draft_id).await?;
                 let status = ReviewStatus::from_db_str(&current.review_status)?;
-                if draft_rows::contributed(tx.as_mut(), org, &current, reviewer).await? {
-                    return Err(KernelError::forbidden(
-                        "a contributor cannot review this policy draft",
-                    )
-                    .into());
-                }
+                draft_rows::require_independent_reviewer(tx.as_mut(), org, &current, reviewer)
+                    .await?;
                 if let Some(version) = command.expected_updated_at {
                     require_version(&current, version)?;
                 }

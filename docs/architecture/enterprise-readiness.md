@@ -605,22 +605,26 @@ decisions. Approval leaves a draft ready for a separate promotion step. It grant
 no new access by itself.
 
 Draft review excludes the creator and everyone who successfully edited or submitted
-the draft, including on earlier revisions. Reading a draft, validating the saved
-content or attempting an edit that rolled back does not count as a contribution.
-The detail response adds only the signed-in reader’s contribution flag. The server
-checks the stored author and editor and the tenant’s append-only edit and submission
-events again under the draft lock for both approval and rejection. This also applies
-when an older client omits the timestamp. The database test covers reopening,
-unrelated drafts, cross-tenant reads and competing decisions.
+the draft, including on earlier revisions. It compares people, not accounts: another
+account of the same person is refused, and so is a review when the reviewer’s or a
+contributor’s account is not linked to a personnel record. Reading a draft,
+validating the saved content or attempting an edit that rolled back does not count
+as a contribution. The detail response adds only the signed-in reader’s contribution
+flag. The server checks the stored author and editor and the tenant’s append-only
+edit and submission events again under the draft lock for both approval and
+rejection. This also applies when an older client omits the timestamp. The database
+test covers reopening, unrelated drafts, cross-tenant reads and competing decisions.
 
-The [two-account browser journey](../../e2e/policy-independent-review.spec.ts) passed
-locally against a served web build and a disposable database in Chromium, Firefox and
-WebKit. The author invited a second administrator, created a conditional work-order
-draft and submitted it. The author could neither approve nor reject. The reviewer
-saw a proposed change from deny to allow for dispatch and two denials for an observer.
-After approval the stored state was `approved_for_promotion`. A fresh authorization
-for the dispatch example still returned deny. Repeat this on the deployment candidate
-before relying on it in production.
+The [two-account browser journey](../../e2e/policy-independent-review.spec.ts)
+passed locally against a served web build and a disposable database in Chromium,
+Firefox and WebKit before accounts were compared as people. It now links both
+accounts to personnel records first; run it again before relying on it. The author
+created a conditional work-order draft and submitted it. The author could neither
+approve nor reject. The reviewer saw a proposed change from deny to allow for
+dispatch and two denials for an observer. After approval the stored state was
+`approved_for_promotion`. A fresh authorization for the dispatch example still
+returned deny. Repeat this on the deployment candidate before relying on it in
+production.
 
 ### Itemized wage sources and independent register checks
 

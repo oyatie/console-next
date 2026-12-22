@@ -1,7 +1,7 @@
 operationId: reviewPolicyDraft
 summary: Four-eyes review a policy draft
-description: Records a four-eyes review decision (reviewer must differ from the author) moving the draft to
-  approved_for_promotion or rejected.
+description: Records a four-eyes review decision moving the draft to approved_for_promotion or rejected. The reviewer
+  must be known to be a different person from everyone who created, edited or submitted it.
 tags:
 - Policy
 security:

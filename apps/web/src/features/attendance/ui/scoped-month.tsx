@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { useEffect } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import { t } from "@console/i18n";
@@ -25,6 +26,13 @@ export function ScopedMonth() {
   const rows = q.data?.pages.flatMap(page => page.rows) ?? [];
   const total = q.data?.pages[0]?.people_total ?? 0;
   const person = rows.find(row => row.employee_id === search.person);
+  // A linked person may be on a later page. Only this reader's own pages are read, so the answer is the same whether
+  // the person is outside their scope or does not exist. A failed page proves nothing: the list stays, to go on from.
+  // shortcut: reads page by page, 100 people each; ask the month read for one person once a scope holds thousands
+  const seeking = Boolean(search.person) && !person && !q.isFetchNextPageError;
+  const { fetchNextPage } = q;
+  const readOn = seeking && q.hasNextPage && !q.isFetching;
+  useEffect(() => { if (readOn) void fetchNextPage(); }, [readOn, fetchNextPage]);
   const select = (id?: string) => void navigate({ search: { ...search, month, person: id } });
   const step = (delta: number) => void navigate({ search: { ...search, month: shiftMonth(month, delta), person: undefined } });
   const label = t("attendanceRecords.grid.label");
@@ -39,7 +47,6 @@ export function ScopedMonth() {
         <Button onClick={() => step(1)}>{t("attendanceRecords.toolbar.nextMonth")}</Button>
       </>,
     }}
-    notes={t("attendanceRecords.scope.readOnly")}
     grid={person ? <LongTable
       label={person.name} hasMore={false} onLoadMore={() => undefined} empty={empty} rows={person.cells} total={person.cells.length}
       mobileLayout="compact" rowId={cell => cell.date}
@@ -50,9 +57,10 @@ export function ScopedMonth() {
         { id: "missed", header: t("attendanceRecords.total.notWorked"), card: "fact", cell: cell => duration(cell.not_worked) },
       ]}
     /> : <LongTable
-      label={label} empty={empty} rows={rows} total={total}
+      label={label} empty={seeking ? t("attendanceRecords.scope.personUnavailable") : empty}
+      loading={seeking && q.hasNextPage} rows={seeking ? [] : rows} total={seeking ? 0 : total}
       mobileLayout="compact" rowId={row => row.employee_id}
-      hasMore={q.hasNextPage} loadingMore={q.isFetchingNextPage} onLoadMore={() => void q.fetchNextPage()}
+      hasMore={!seeking && q.hasNextPage} loadingMore={q.isFetchingNextPage} onLoadMore={() => void q.fetchNextPage()}
       columns={[
         { id: "name", header: t("attendanceRecords.grid.name"), card: "title", rowHeader: true,
           cell: row => <Button onClick={() => select(row.employee_id)}>{row.name}</Button> },
@@ -62,7 +70,7 @@ export function ScopedMonth() {
         { id: "missed", header: t("attendanceRecords.total.notWorked"), card: "fact", cell: row => duration(row.totals.not_worked) },
       ]}
     />}
-    foot={person ? <Button onClick={() => select()}>{t("attendanceRecords.back")} · {person.name}</Button>
+    foot={person || seeking ? <Button onClick={() => select()}>{t("attendanceRecords.back")}{person && <> · {person.name}</>}</Button>
       : q.hasNextPage && <Button disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>
         {t("attendanceRecords.more", { shown: rows.length, total })}
       </Button>}

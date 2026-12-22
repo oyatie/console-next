@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
-import { inviteAccount } from "./access-flows";
+import type { components } from "@console/api/schema";
+import { grantAccess } from "./access-flows";
 import { soloTenant } from "./chaos";
-import { firstSignIn, go } from "./flows";
-import { apiOf, bearerOf } from "./helpers/api";
+import { firstSignIn, go, kstDate } from "./flows";
+import { apiOf, bearerOf, stepUpAssertion } from "./helpers/api";
 
 test.beforeAll(() => loadCatalog("ko"));
 
@@ -13,8 +14,27 @@ const posted = (page: Page, path: string) => page.waitForResponse(response =>
   response.request().method() === "POST" && new URL(response.url()).pathname === "/api/v1/policy/" + path);
 
 test("a second administrator compares and approves a policy without changing live access", async ({ browser }) => {
-  const author = await soloTenant(browser, "policyteam", "Policy team");
-  const reviewer = await firstSignIn(browser, await inviteAccount(author, "Policy reviewer", "full"));
+  const operator = await soloTenant(browser, "policyteam", "Policy team");
+  const token = bearerOf(operator);
+  await go(operator, "/access/policies");
+  await expect.poll(token).not.toBe("");
+  const setup = apiOf(operator, token);
+  // A review compares people, not accounts, so each administrator's account is linked to a personnel record.
+  const administrator = async (name: string) => {
+    const registered = await setup("/employees", "POST", { name, hire_date: kstDate(), idempotency_key: crypto.randomUUID() });
+    expect(registered.status(), await registered.text()).toBe(201);
+    const { employee } = await registered.json() as components["schemas"]["EmployeeDetail"];
+    const created = await setup("/users", "POST", { display_name: name, employee_id: employee.id }, { "Idempotency-Key": crypto.randomUUID() });
+    expect(created.status(), await created.text()).toBe(201);
+    const account = await created.json() as components["schemas"]["UserSummary"];
+    const issued = await setup("/auth/admin/otp/issue", "POST", { user_id: account.id, step_up: await stepUpAssertion(operator, setup) });
+    expect(issued.status(), await issued.text()).toBe(200);
+    const { otp } = await issued.json() as components["schemas"]["AdminIssueOtpResponse"];
+    await grantAccess(operator, name, "full");
+    return firstSignIn(browser, otp);
+  };
+  const author = await administrator("Policy author");
+  const reviewer = await administrator("Policy reviewer");
   const api = apiOf(reviewer, bearerOf(reviewer));
   await go(author, "/access/policies");
   await button(author, t("accessPolicies.newDraft")).click();

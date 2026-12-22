@@ -10,6 +10,9 @@ async fn review_requires_an_independent_reviewer_and_one_decision(pool: PgPool) 
     let editor = seed_user(&pool, ORG_A, "Editor").await;
     let first = seed_user(&pool, ORG_A, "First").await;
     let second = seed_user(&pool, ORG_A, "Second").await;
+    for user in [author, early, submitter, editor, first, second] {
+        person_fixtures::bind_user_to_distinct_person(&pool, user).await;
+    }
     let store = PgCedarPolicyStore::new(runtime_role_pool(&pool).await);
     let org = OrgId::from_uuid(ORG_A);
     let draft = scope_org(

@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use super::{DRAFT_TARGET_TYPE, DraftRecord, PgCedarError, PgCedarPolicyStore};
 use console_kernel_core::{KernelError, OrgId, UserId};
-use console_platform_db::with_org_snapshot;
+use console_platform_authz::cedar_pbac::actions::independent_people::{Refusal, refusal_in_tx};
+use console_platform_db::with_org_conn;
 use console_platform_request_context::current_org;
 use sqlx::{PgConnection, Row};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
 /// Keep earlier editors' identities private. This fact belongs only to the
-/// authenticated reader and is never a substitute for the write-side check.
+/// authenticated reader: true exactly when a review would refuse them for who
+/// they are. It is never a substitute for the write-side check.
 #[derive(Debug, serde::Serialize)]
 pub struct DraftDetail {
     #[serde(flatten)]
@@ -23,13 +25,14 @@ impl PgCedarPolicyStore {
         actor: UserId,
     ) -> Result<DraftDetail, PgCedarError> {
         let org = current_org().map_err(KernelError::from)?;
-        with_org_snapshot::<_, _, PgCedarError>(&self.pool, org, move |tx| {
+        // Not a read-only snapshot: resolving people locks their accounts for the check.
+        with_org_conn::<_, _, PgCedarError>(&self.pool, org, move |tx| {
             Box::pin(async move {
                 let draft = draft_row_conn(tx.as_mut(), draft_id).await?;
-                let current_user_contributed = contributed(tx.as_mut(), org, &draft, actor).await?;
+                let refusal = review_refusal(tx.as_mut(), org, &draft, actor).await?;
                 Ok(DraftDetail {
                     draft,
-                    current_user_contributed,
+                    current_user_contributed: refusal.is_some(),
                 })
             })
         })
@@ -40,28 +43,55 @@ impl PgCedarPolicyStore {
 // Edits and submissions append their audit event in the same transaction as
 // the draft mutation. Retain those exclusions across reopenings. Mere reads,
 // automatic validation and prior review decisions do not author policy content.
-pub(super) async fn contributed(
+// Every contributing account is compared as a person, so a second account of a
+// contributor is refused, and so is a pair whose people are not both known.
+async fn review_refusal(
     conn: &mut PgConnection,
     org: OrgId,
     draft: &DraftRecord,
-    actor: UserId,
-) -> Result<bool, PgCedarError> {
-    if [draft.created_by, draft.updated_by].contains(actor.as_uuid()) {
-        return Ok(true);
-    }
-    Ok(sqlx::query_scalar(
-        "SELECT EXISTS (
-             SELECT 1 FROM audit_events
-             WHERE org_id = $1 AND target_type = $2 AND target_id = $3
-               AND actor = $4 AND action IN ('cedar.draft.update', 'cedar.draft.submit')
-         )",
+    reviewer: UserId,
+) -> Result<Option<Refusal>, PgCedarError> {
+    let contributors: Vec<Option<Uuid>> = sqlx::query_scalar(
+        "SELECT account FROM unnest($4::uuid[]) AS account
+         UNION
+         SELECT actor FROM audit_events
+         WHERE org_id = $1 AND target_type = $2 AND target_id = $3
+           AND action IN ('cedar.draft.update', 'cedar.draft.submit')
+         ORDER BY 1",
     )
     .bind(*org.as_uuid())
     .bind(DRAFT_TARGET_TYPE)
     .bind(draft.id.to_string())
-    .bind(*actor.as_uuid())
-    .fetch_one(conn)
-    .await?)
+    .bind([draft.created_by, draft.updated_by].as_slice())
+    .fetch_all(&mut *conn)
+    .await?;
+    for contributor in contributors {
+        let refusal = refusal_in_tx(&mut *conn, contributor, *reviewer.as_uuid()).await;
+        if refusal.is_some() {
+            return Ok(refusal);
+        }
+    }
+    Ok(None)
+}
+
+/// Call with the draft's row locked, so no edit or submission can add a contributor before the decision commits.
+pub(super) async fn require_independent_reviewer(
+    conn: &mut PgConnection,
+    org: OrgId,
+    draft: &DraftRecord,
+    reviewer: UserId,
+) -> Result<(), PgCedarError> {
+    match review_refusal(conn, org, draft, reviewer).await? {
+        None => Ok(()),
+        Some(refusal) => Err(KernelError::forbidden(
+            "a policy draft needs a reviewer known to be a different person from everyone who created, edited or submitted it",
+        )
+        .with_code(refusal.code(
+            "governance.refuse.identity_unbound",
+            "governance.refuse.same_person",
+        ))
+        .into()),
+    }
 }
 
 pub(super) fn require_version(
