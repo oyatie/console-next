@@ -121,7 +121,8 @@ async fn a_snapshot_and_a_change_of_many_people_both_finish(owner: sqlx::PgPool)
         .await
         .unwrap();
     let change = sqlx::query("SELECT 1 FROM employees ORDER BY id FOR UPDATE").execute(&w.owner);
-    let (changed, (), _) = overlap(&w.owner, held, change, ensure(&w, october, last)).await;
-    assert!(changed.unwrap().rows_affected() > 1);
+    let beside = overlap(&w.owner, held, change, ensure(&w, october, last)).await;
+    assert!(beside.overlapped);
+    assert!(beside.first.unwrap().rows_affected() > 1);
     assert_eq!(current(&w, october).await, 1);
 }

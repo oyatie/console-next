@@ -147,11 +147,11 @@ async fn an_hr_change_of_a_person_finishes_during_their_wage_upload(pool: PgPool
     let t = tenant(pool).await;
     let (run, paid) = t.run_on_a_closed_month().await;
     let row = t.holding(RUNS).await;
-    let (upload, change, meanwhile) =
-        overlap(&t.pool, row, t.upload(run, paid), t.promote(paid)).await;
-    ok(change);
-    ok(upload);
-    assert!(meanwhile, "the HR change waited for the upload");
+    let beside = overlap(&t.pool, row, t.upload(run, paid), t.promote(paid)).await;
+    assert!(beside.overlapped);
+    ok(beside.second);
+    ok(beside.first);
+    assert!(beside.meanwhile, "the HR change waited for the upload");
 }
 
 /// The calculation has done all its work and is yet to commit: only the run's detail, which it
@@ -181,13 +181,13 @@ async fn a_clock_in_and_an_hr_change_finish_during_a_calculation(pool: PgPool) {
         let clocked_in = t.checker.call("POST", uri, Some(punch)).await;
         (clocked_in, t.promote(other).await)
     };
-    let (upload, (clocked_in, change), meanwhile) =
-        overlap(&t.pool, accounts, t.upload(run, paid), beside).await;
+    let beside = overlap(&t.pool, accounts, t.upload(run, paid), beside).await;
+    let (clocked_in, change) = beside.second;
     ok(clocked_in);
     ok(change);
-    ok(upload);
+    ok(beside.first);
     assert!(
-        meanwhile,
+        beside.meanwhile,
         "the clock-in or the HR change waited for the calculation"
     );
 }
