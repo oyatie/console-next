@@ -10830,7 +10830,10 @@ export interface paths {
         };
         /** List the authenticated user's notification routing policies, newest first */
         get: operations["listMyNotificationPolicies"];
-        /** Upsert a mute policy for the authenticated user (idempotent per target) */
+        /**
+         * Upsert a mute policy for the authenticated user (idempotent per target)
+         * @description A category or source that carries account security or company administration notices is refused with `notifications.refuse.security_notice`; scope `all` is accepted and never reaches those notices.
+         */
         put: operations["upsertMyNotificationPolicy"];
         post?: never;
         delete?: never;
@@ -29000,7 +29003,7 @@ export interface components {
             /** @description Per-category unread breakdown within the group; zero-unread categories are omitted. */
             categories: components["schemas"]["NotificationCategoryCount"][];
             latest: components["schemas"]["NotificationSummary"];
-            /** @description True when an all-scope or matching object-scope mute policy covers this object for the caller; category-scope policies never flip the group bell. */
+            /** @description True when an all-scope or matching object-scope mute policy covers this object for the caller; category-scope policies never flip the group bell, and a group holding a notice that always alerts is never muted. */
             muted: boolean;
         };
         NotificationObjectGroupPage: {
@@ -29057,6 +29060,8 @@ export interface components {
             resolved_at: string | null;
             /** @description Whether the caller's mute policies suppress this row's attention (badge counts, realtime). Computed per caller at read time, never stored, and never filters the list. */
             muted: boolean;
+            /** @description False for a notice about account security or company administration, which always alerts and is never muted. Absent from releases before the rule. */
+            can_mute?: boolean;
         };
         /**
          * @description Taxation type, National Tax Service tax_type_cd: 01 general · 02 simplified · 03 special taxation · 04 tax-exempt · 05 non-profit (no profit-making business) · 06 unique-number organization · 07 simplified (issues tax invoices).
