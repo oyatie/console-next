@@ -44,6 +44,8 @@ mod org_change_home;
 mod org_change_nodes;
 #[path = "scope_ax5/org_units.rs"]
 mod org_units;
+#[path = "support/places.rs"]
+mod places;
 #[path = "support/refusals.rs"]
 mod refusals;
 #[path = "support/http.rs"]
@@ -70,6 +72,10 @@ async fn route_first_reads_keep_the_legacy_org_boundaries(pool: PgPool) {
         ]),
     )
     .await;
+    let beside = w
+        .person("A-003", &w.branch_a, &w.dept_y, Some((&w.le_a, &w.wp_a)))
+        .await;
+    let foreign = places::other_tenant(&w.pool).await;
     for (kind, node) in [
         ("TENANT", None),
         ("LEGAL_ENTITY", Some(w.le_a.clone())),
@@ -107,13 +113,24 @@ async fn route_first_reads_keep_the_legacy_org_boundaries(pool: PgPool) {
             let (status, body) = reader.call("GET", &path, None).await;
             assert_eq!(
                 status,
-                if kind == "DEPARTMENT" {
+                // A department reads its own people's days; the schedule tree is the workplace's.
+                if kind == "DEPARTMENT" && path.ends_with("/tree") {
                     FORBIDDEN
                 } else {
                     StatusCode::OK
                 },
                 "{kind} {path}: {body}"
             );
+        }
+        if kind == "DEPARTMENT" {
+            attendance::reads_only(
+                &reader,
+                &[&w.a1],
+                &[&w.dept_y, &w.dept_b],
+                &[&beside, &w.b1],
+                &foreign,
+            )
+            .await;
         }
     }
 }
