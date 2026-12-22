@@ -18347,7 +18347,7 @@ export interface components {
             step_up?: components["schemas"]["PasskeyStepUpAssertion"];
             /** @description Approving as the only holder (my_actions.sole_holder) records a governed exception; the approval is refused with 422 acknowledge_sole_holder until this is true. */
             sole_holder_acknowledged?: boolean;
-            /** @description Approving as the only holder: the passkey step-up bound to my_actions.sole_holder.payload_hash (EXCEPTION_DECIDE on the source record). Missing returns 428 passkey_step_up_required; a ceremony that fails or binds another record returns 403 step_up_failed; one over another offer, or over an offer that has since moved, 409 lifecycle.refuse.stale_version. Rejecting or returning as the only holder answers 409 approval_decision_unavailable. A run that is no longer the holder's alone answers 409 approval_document_changed. */
+            /** @description Approving as the only holder: the passkey step-up bound to my_actions.sole_holder.payload_hash (EXCEPTION_DECIDE on the source record). Missing returns 428 passkey_step_up_required; a ceremony that fails or binds another record returns 403 step_up_failed; one over another offer, or over an offer that has since moved, 409 lifecycle.refuse.stale_version. Rejecting or returning as the only holder answers 409 approval_decision_unavailable. */
             sole_holder_step_up?: components["schemas"]["MobilePasskeyStepUpEnvelope"];
         };
         ApprovalDelegation: {
