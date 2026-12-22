@@ -1,6 +1,6 @@
 import { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEventHandler, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Button, Cell, Checkbox, Collection, Column, Input, Label, ResizableTableContainer, Row, SearchField, Table, TableBody, TableHeader, TableLoadMoreItem, Virtualizer, type CellProps, type ColumnProps, type SortDescriptor } from "react-aria-components";
+import { Button, Cell, Checkbox, Collection, Column, Input, Label, Row, SearchField, Table, TableBody, TableHeader, TableLoadMoreItem, Virtualizer, type CellProps, type ColumnProps, type SortDescriptor } from "react-aria-components";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { t } from "@console/i18n";
 import { applyKeys, shownKeys, type Selection } from "./selection";
@@ -230,7 +230,9 @@ export function LongTable<R>(p: {
       {sel && p.onSelectionChange && (
         <SelectionBar sel={sel} loaded={loaded.length} total={p.total ?? undefined} hasMore={p.hasMore} actions={p.selectionActions} unit={p.countUnit ?? "item"} onChange={p.onSelectionChange} />
       )}
-      <ResizableTableContainer>
+      {/* A plain box, not React Aria's ResizableTableContainer: that learns a new width a frame late, so the columns moved
+          twice when a pane beside the table opened or closed. The layout sizes them from the scroller before that frame paints. */}
+      <div>
       <Virtualizer layout={tableLayout} layoutOptions={layout}>
         <Table
           ref={el => { grid.current = el; p.scrollRef?.(el); }}
@@ -322,7 +324,7 @@ export function LongTable<R>(p: {
           </TableBody>
         </Table>
       </Virtualizer>
-      </ResizableTableContainer>
+      </div>
     </section>
   );
 }
