@@ -1,16 +1,48 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { expect, test } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import type { components } from "@console/api";
 import { loadCatalog, t } from "@console/i18n";
-import { fmtDate, fmtNumber } from "@console/i18n/format";
+import { fmtDate, fmtMinutes, fmtNumber } from "@console/i18n/format";
 import { commitLabel } from "../../apps/web/src/ui/composer/actions";
 import { payrollScreens } from "../states/payroll";
 import { AT, failure, id } from "./fixtures";
 import { payGroups } from "./payroll";
-import { retroAdjustment, mockRunSheets, sheetRunId } from "./payroll-run-sheets";
+import { heldByRegister, itemizedLine, retroAdjustment, mockRunSheets, runWithLine, sheetRunId } from "./payroll-run-sheets";
 import { mockRoute } from "./route";
 import { mockScreen } from "./screen";
 
 test.beforeAll(() => loadCatalog("ko"));
+
+type ErrorBody = components["schemas"]["ErrorBody"];
+
+/** The register row of one person, opened as a reader opens it. */
+async function openLine(page: Page, name: string) {
+  const row = page.getByRole("grid", { name: t("payroll.run.registerLabel"), exact: true }).getByRole("row").filter({ hasText: name });
+  await row.getByText(name, { exact: true }).click();
+  await expect(row).toHaveAttribute("aria-selected", "true");
+  return row;
+}
+
+/** Fills the template the sheet offers, one row per named person, and uploads it. */
+async function uploadPay(page: Page, sheet: Locator, pay: Record<string, Record<string, string | number>>) {
+  const download = page.waitForEvent("download");
+  await sheet.getByRole("button", { name: t("payrollRun.source.template"), exact: true }).click();
+  const [header, ...rows] = (await readFile(await (await download).path(), "utf8")).replace(/^\uFEFF/, "").trimEnd().split("\r\n").map(row => row.split(","));
+  const filled = rows.flatMap(cells => {
+    const own = pay[cells[header!.indexOf("employee_number")]!];
+    return own ? [header!.map((key, i) => String(own[key] ?? cells[i]))] : [];
+  });
+  expect(filled).toHaveLength(Object.keys(pay).length);
+  await sheet.getByLabel(t("payrollRun.source.label")).setInputFiles({ name: "wages.csv", mimeType: "text/csv", buffer: Buffer.from([header!, ...filled].map(row => row.join(",")).join("\r\n")) });
+  await expect(sheet.getByText(t("payrollRun.source.ready", { count: filled.length }), { exact: true })).toBeVisible();
+}
+
+/** One person's pay with its reviewed register figures. */
+const reviewedPay = (gross: number) => ({
+  source_ref: "SYNTHETIC-REGISTER", monthly_gross_pay_won: 3_000_000, base_pay_won: 3_000_000, table_version: "SYNTHETIC-TAX", monthly_income_tax_won: 74_350, local_income_tax_won: 7_430,
+  expected_gross_won: gross, expected_deductions_won: 300_000, expected_net_won: gross - 300_000,
+});
 
 test("payroll attendance close requires a successful preflight and offers retry", async ({ page }) => {
   const fixture = await mockScreen(page, payrollScreens[0], "populated");
@@ -198,6 +230,106 @@ test("print the wage ledger as its own document, not the page under the sheet", 
     const printed = await page.locator("iframe[srcdoc]").getAttribute("srcdoc");
     for (const person of people) expect(printed).toContain(person.name);
     expect(printed).toContain(t("payroll.exports.tab.wageLedger"));
+    expect(fixture.unexpected).toEqual([]);
+  } finally { fixture.release(); }
+});
+
+test("an itemized line reads what was priced, at what rate and time, and what was taken off, and the amounts add up to its gross", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const fixture = await mockScreen(page, payrollScreens[0], "populated");
+  const { people } = await mockRunSheets(page, { status: "CALCULATED", exportGrant: true });
+  const line = itemizedLine();
+  await mockRoute(page, "get", "/api/v1/payroll/runs/{id}", { status: 200, json: runWithLine(line) });
+  try {
+    await page.goto(`/payroll/runs/${sheetRunId}`);
+    await openLine(page, people[1].name);
+    const earnings = page.getByRole("table", { name: t("payroll.run.colGroup.earnings"), exact: true });
+    const cells = (label: string) => earnings.getByRole("row").filter({ has: page.getByRole("rowheader", { name: label, exact: true }) }).getByRole("cell");
+    await expect(cells(t("payslip.item.basePay"))).toHaveText([`hourly ${fmtNumber(15_000)} × 160`, fmtNumber(2_400_000)]);
+    // Time taken off names the item it reduces, the time, and a negative amount.
+    await expect(cells(t("payslip.item.timeOffset"))).toHaveText([`late → hourly ${fmtNumber(15_000)} × ${fmtMinutes(45)}`, fmtNumber(-11_250)]);
+    await expect(cells(t("payslip.item.premium"))).toHaveText([
+      `extended ${fmtNumber(15_000)} × ${fmtMinutes(630)} × 1.5 · ${t("payroll.run.overtimeTimeDetail", { time: fmtMinutes(630), month: t("attendanceHolidays.monthN", { n: 10 }) })}`, fmtNumber(236_250)]);
+    await expect(cells(t("payslip.item.mealAllowance"))).toHaveText(["meal", fmtNumber(200_000)]);
+    await expect(cells(t("payroll.run.col.grossTotal"))).toHaveText(["", fmtNumber(line.gross_won!)]);
+    // The reader's own sum: every amount shown above the total.
+    const shown = await earnings.locator("tbody tr td:last-child").allInnerTexts();
+    expect(shown.map(text => Number(text.replaceAll(",", ""))).reduce((sum, won) => sum + won, 0)).toBe(line.gross_won);
+    expect(fixture.unexpected).toEqual([]);
+  } finally { fixture.release(); }
+});
+
+test("a line held by a register difference says so in words, keeps the run from approval, and is calculated from the corrected register", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const fixture = await mockScreen(page, payrollScreens[0], "populated");
+  const { people } = await mockRunSheets(page, { status: "CALCULATED", exportGrant: true });
+  const held = heldByRegister();
+  const sent: { wage_sources: components["schemas"]["PayrollWageSourceInput"][] }[] = [];
+  const detail = () => runWithLine(sent.length ? { ...held, calculation_status: "READY_FOR_REVIEW", blockers: [], gross_won: 3_010_000, total_deductions_won: 300_000, net_won: 2_710_000, wage_source_revision: 2 } : held);
+  await mockRoute(page, "get", "/api/v1/payroll/runs/{id}", () => ({ status: 200, json: detail() }));
+  await mockRoute(page, "post", "/api/v1/payroll/runs/{id}/wage-sources", request => {
+    sent.push(request.postDataJSON());
+    return { status: 200, json: detail() };
+  });
+  try {
+    await page.goto(`/payroll/runs/${sheetRunId}`);
+    const row = await openLine(page, people[1].name);
+    await expect(row.getByText(t("payroll.run.bankCheck"), { exact: true })).toBeVisible();
+    const reason = page.getByRole("region", { name: t("payroll.run.colGroup.deductions"), exact: true }).getByText(t("payroll.employee.registerMismatch"), { exact: true });
+    await expect(reason).toBeVisible();
+    await expect(page.getByText("REGISTER_MISMATCH")).toHaveCount(0);
+    // The server sends no amounts for a held line, so none are shown.
+    await expect(row).not.toContainText(/\d,\d{3}/);
+
+    await page.getByRole("button", { name: t("payroll.run.requestApproval"), exact: true }).click();
+    const approval = page.getByRole("dialog", { name: t("payroll.run.submitSheetTitle"), exact: true });
+    await expect(approval.getByText(t("payroll.run.attentionNote"), { exact: true })).toBeVisible();
+    await expect(approval.getByRole("button", { name: commitLabel({ kind: "payrollRun", mode: "request" }), exact: true })).toBeDisabled();
+    await approval.getByRole("button", { name: t("uiSheet.close"), exact: true }).click();
+
+    await page.getByRole("button", { name: t("payroll.run.recordVerifiedPay"), exact: true }).click();
+    const sheet = page.getByRole("dialog", { name: t("payrollRun.cta.calculate"), exact: true });
+    await expect(sheet.locator("dt", { hasText: t("payroll.run.precheckTitle") }).locator("xpath=following-sibling::dd[1]")).toHaveText(t("payroll.run.attentionChip", { count: 1 }));
+    await uploadPay(page, sheet, { [people[1].number]: reviewedPay(3_010_000) });
+    await sheet.getByRole("button", { name: commitLabel({ kind: "payrollRun", mode: "calculate" }), exact: true }).click();
+    await expect(sheet).toBeHidden();
+    expect(sent).toMatchObject([{ wage_sources: [{ employee_id: people[1].id, expected_revision: 1, payroll: { expected_register: { gross_won: 3_010_000, deductions_won: 300_000, net_won: 2_710_000 } } }] }]);
+    await expect(reason).toHaveCount(0);
+    await expect(row).toContainText(fmtNumber(2_710_000));
+    await expect(row.getByText(t("payroll.run.bankRegistered"), { exact: true })).toBeVisible();
+    expect(fixture.unexpected).toEqual([]);
+  } finally { fixture.release(); }
+});
+
+test("a refused register names the employee it is about, and the corrected file goes through from the same sheet", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const fixture = await mockScreen(page, payrollScreens[0], "populated");
+  const { people } = await mockRunSheets(page, { status: "CALCULATED", exportGrant: true });
+  const code = "payroll_register_mismatch";
+  // The contract gives these two facts in the operation's description, not in the shared error schema.
+  const details: ErrorBody["error"]["details"] & { employee_id: string; employee_display_name: string } = { employee_id: people[1].id, employee_display_name: people[1].name };
+  let uploads = 0;
+  await mockRoute(page, "post", "/api/v1/payroll/runs/{id}/wage-sources", () => ++uploads === 1
+    ? { status: 422, json: { error: { ...failure(code).error, details } } }
+    : { status: 200, json: runWithLine(itemizedLine()) });
+  try {
+    await page.goto(`/payroll/runs/${sheetRunId}`);
+    await page.getByRole("button", { name: t("payroll.run.recalculate"), exact: true }).click();
+    const sheet = page.getByRole("dialog", { name: t("payrollRun.cta.calculate"), exact: true });
+    const commit = sheet.getByRole("button", { name: commitLabel({ kind: "payrollRun", mode: "calculate" }), exact: true });
+    await uploadPay(page, sheet, { [people[0].number]: reviewedPay(3_000_000), [people[1].number]: reviewedPay(3_100_000) });
+    await commit.click();
+    const refusal = sheet.getByRole("alert");
+    await expect(refusal).toContainText(t(`payrollRun.error.${code}`));
+    await expect(refusal.getByText(people[1].name, { exact: true })).toBeVisible();
+    await expect(refusal).not.toContainText(people[0].name);
+    await expect(refusal).not.toContainText(people[1].id);
+    await expect(refusal.getByText(code)).toBeHidden();
+
+    await uploadPay(page, sheet, { [people[0].number]: reviewedPay(3_000_000), [people[1].number]: reviewedPay(3_000_000) });
+    await commit.click();
+    await expect(sheet).toBeHidden();
+    expect(uploads).toBe(2);
     expect(fixture.unexpected).toEqual([]);
   } finally { fixture.release(); }
 });
