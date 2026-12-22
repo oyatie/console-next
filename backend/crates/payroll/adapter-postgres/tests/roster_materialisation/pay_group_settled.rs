@@ -37,6 +37,17 @@ pub(crate) async fn settle(
     .fetch_one(pool)
     .await
     .unwrap();
+    settle_case(pool, org, (employee, case, actor), group, component).await
+}
+
+/// The settlement of `component` on the leaver's exit case, by `actor`.
+pub(crate) async fn settle_case(
+    pool: &PgPool,
+    org: Uuid,
+    (employee, case, actor): (Uuid, Uuid, Uuid),
+    group: Uuid,
+    component: &str,
+) -> Uuid {
     let run = group_run(pool, org, group, "EXIT_SETTLEMENT", (LAST_DAY, LAST_DAY))
         .await
         .run;
