@@ -216,7 +216,7 @@ pub(crate) async fn lock_months(
 ) -> Result<(), sqlx::Error> {
     let months: BTreeSet<Date> = dates
         .into_iter()
-        .flat_map(|d| [d, d + Duration::days(6)])
+        .flat_map(|d| [d, d.saturating_add(Duration::days(6))])
         .map(close::month_of)
         .collect();
     for month in &months {

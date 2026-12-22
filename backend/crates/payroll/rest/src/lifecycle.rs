@@ -206,7 +206,7 @@ pub(crate) async fn resolve_exception(
     let exception = with_audits::<_, PayrollException, RestError>(&pool, org, move |tx| {
         Box::pin(async move {
             require_run_in_tx(tx, org, actor, Feature::PayrollRunManage, run_id).await?;
-            let exception = lifecycle::resolve_exception_in_tx(
+            let exception = crate::run_calculation::resolve_exception_in_tx(
                 tx,
                 run_id,
                 exception_id,

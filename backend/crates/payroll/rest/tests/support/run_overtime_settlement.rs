@@ -54,11 +54,16 @@ async fn recorded_day(w: &attendance::World, employee: Uuid, date: time::Date) -
         )
         .await
         .unwrap();
+    entry_on(w, employee, date, "9-19").await
+}
+
+async fn entry_on(w: &attendance::World, employee: Uuid, date: time::Date, value: &str) -> Uuid {
+    let caller = w.hr();
     let input = SaveInput {
         cells: vec![CellInput {
             employee_id: employee,
             work_date: date,
-            value: "9-19".into(),
+            value: value.into(),
             long_span_confirmed: false,
             base_entry_id: None,
             hours: None,
@@ -77,7 +82,7 @@ async fn recorded_day(w: &attendance::World, employee: Uuid, date: time::Date) -
         .unwrap();
     let month = w
         .store
-        .person_month(&caller, employee, "2026-06".into())
+        .person_month(&caller, employee, date.to_string()[..7].into())
         .await
         .unwrap();
     month
@@ -107,11 +112,16 @@ pub(super) async fn approved_hour(pool: &PgPool) -> (Uuid, Uuid, Uuid) {
     .unwrap();
     let date = date!(2026 - 06 - 02);
     let entry = recorded_day(&w, employee, date).await;
-    let evidence:Uuid=sqlx::query_scalar("INSERT INTO attendance_overtime_approvals
+    let evidence = approved_on(&w, employee, date).await;
+    (employee, entry, evidence)
+}
+
+/// The approval of the hour from 18:00 on `date`.
+async fn approved_on(w: &attendance::World, employee: Uuid, date: time::Date) -> Uuid {
+    sqlx::query_scalar("INSERT INTO attendance_overtime_approvals
         (org_id,employee_id,approver_employee_id,work_date,from_minutes,to_minutes,method_code,evidence,recorded_by)
         VALUES ($1,$2,$3,$4,1080,1140,'IN_APP','[]',$5) RETURNING id")
-        .bind(w.org).bind(employee).bind(w.people[1]).bind(date).bind(w.admin).fetch_one(pool).await.unwrap();
-    (employee, entry, evidence)
+        .bind(w.org).bind(employee).bind(w.people[1]).bind(date).bind(w.admin).fetch_one(&w.owner).await.unwrap()
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -255,5 +265,7 @@ async fn imported_and_approved_overtime_settle_once_and_arrears_link_to_paid_lin
 mod carried_nonwork;
 #[path = "declared_day_payroll.rs"]
 mod declared_day;
+#[path = "overtime_lock_order.rs"]
+mod lock_order;
 #[path = "rejected_overtime_hold.rs"]
 mod rejected_hold;

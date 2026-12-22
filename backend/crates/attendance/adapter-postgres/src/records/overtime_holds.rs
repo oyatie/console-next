@@ -34,6 +34,30 @@ pub async fn payroll_overtime_holds_for_employees(
     )
 }
 
+/// Locks the months of a payroll period and of `days` in one ordered step. A transaction that
+/// reads more than one of them takes them all here first: a month asked for after the payroll
+/// key waits on a close of it, which waits for the key.
+pub async fn lock_payroll_months(
+    tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
+    first: Date,
+    last: Date,
+    days: &[Date],
+) -> Result<(), ScheduleStoreError> {
+    let mut dates = [&[first], days].concat();
+    let mut month = first
+        .replace_day(1)
+        .map_err(|_| ScheduleStoreError::Corrupt("payroll period"))?;
+    while (month.year(), month.month()) < (last.year(), last.month()) {
+        month = month
+            .checked_add(time::Duration::days(32))
+            .and_then(|d| d.replace_day(1).ok())
+            .ok_or(ScheduleStoreError::Invalid("invalid_payroll_period"))?;
+        dates.push(month);
+    }
+    Ok(lock_months(tx, org, dates).await?)
+}
+
 /// As [`payroll_overtime_holds_for_employees`], with typed hours: a declared day's open
 /// minutes are held under the same rule as open recorded time, and never for being declared.
 pub async fn payroll_holds_for_employees(
@@ -50,18 +74,7 @@ pub async fn payroll_holds_for_employees(
     if employees.is_empty() {
         return Ok((vec![], vec![]));
     }
-    let mut months = vec![first];
-    let mut month = first
-        .replace_day(1)
-        .map_err(|_| ScheduleStoreError::Corrupt("payroll period"))?;
-    while month.year() != last.year() || month.month() != last.month() {
-        month = month
-            .checked_add(time::Duration::days(32))
-            .and_then(|d| d.replace_day(1).ok())
-            .ok_or(ScheduleStoreError::Invalid("invalid_payroll_period"))?;
-        months.push(month);
-    }
-    lock_months(tx, org, months).await?;
+    lock_payroll_months(tx, org, first, last, &[]).await?;
     let now: OffsetDateTime = sqlx::query_scalar("SELECT clock_timestamp()")
         .fetch_one(tx.as_mut())
         .await?;

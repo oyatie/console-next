@@ -23,7 +23,7 @@ mod overtime_holds;
 mod overtime_minutes;
 mod overtime_register;
 pub use overtime_holds::{
-    PayrollHolds, payroll_holds_for_employees, payroll_overtime_holds,
+    PayrollHolds, lock_payroll_months, payroll_holds_for_employees, payroll_overtime_holds,
     payroll_overtime_holds_for_employees,
 };
 mod overtime_source;

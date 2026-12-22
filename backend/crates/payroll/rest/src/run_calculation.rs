@@ -53,24 +53,28 @@ async fn calculate(
     let detail = with_audits::<_, PayrollRunDetail, RestError>(&pool, org, move |tx| {
         Box::pin(async move {
             require_run_in_tx(tx, org, actor, Feature::PayrollRunManage, run_id).await?;
+            let mut claims: Vec<_> = body
+                .iter()
+                .flat_map(|input| &input.wage_sources)
+                .filter_map(|row| row.reconciliation.as_ref())
+                .flat_map(|reconciliation| &reconciliation.items)
+                .collect();
+            if claims.len() > 1000 {
+                return Err(RestError::from_lifecycle(
+                    lifecycle::LifecycleError::Validation(
+                        "at most 1000 overtime intervals per upload".into(),
+                    ),
+                ));
+            }
+            claims.sort_by_key(|item| (item.work.work_date, item.work.employee_id));
+            let days: Vec<_> = claims.iter().map(|item| item.work.work_date).collect();
+            lock_months(tx, run_id, &days)
+                .await
+                .map_err(RestError::from_lifecycle)?;
             // A month reopened and locked again since the run read it gets its new snapshot
             // here, under the month locks and before the run's, as a close takes them.
             crate::closed_attendance::ensure_in_tx(tx, org, actor, run_id).await?;
-            let verified: Vec<Uuid> = if let Some(input) = body {
-                let mut claims: Vec<_> = input
-                    .wage_sources
-                    .iter()
-                    .filter_map(|row| row.reconciliation.as_ref())
-                    .flat_map(|reconciliation| &reconciliation.items)
-                    .collect();
-                if claims.len() > 1000 {
-                    return Err(RestError::from_lifecycle(
-                        lifecycle::LifecycleError::Validation(
-                            "at most 1000 overtime intervals per upload".into(),
-                        ),
-                    ));
-                }
-                claims.sort_by_key(|item| (item.work.work_date, item.work.employee_id));
+            let verified: Vec<Uuid> = if let Some(input) = &body {
                 lifecycle::wage_sources::record_wage_sources_in_tx(
                     tx,
                     run_id,
@@ -137,9 +141,46 @@ async fn calculate(
 
 pub const OVERTIME_CHECKS: lifecycle::overtime::OvertimeChecks =
     lifecycle::overtime::OvertimeChecks {
+        lock_months,
         source: verify_overtime,
         refresh_holds,
     };
+
+/// Takes every attendance month the run's overtime checks read, with `days` not stored on it
+/// yet, before the run's row: a calculation and a close take them in that order too.
+pub(crate) fn lock_months<'a, 'c>(
+    tx: &'a mut sqlx::Transaction<'c, sqlx::Postgres>,
+    run: Uuid,
+    days: &'a [time::Date],
+) -> std::pin::Pin<
+    Box<dyn std::future::Future<Output = Result<(), lifecycle::LifecycleError>> + Send + 'a>,
+> {
+    Box::pin(async move {
+        let Some((org, first, last, mut checked)) =
+            lifecycle::overtime_holds::checked_days(tx, run).await?
+        else {
+            return Ok(());
+        };
+        checked.extend(days);
+        console_attendance_adapter_postgres::lock_payroll_months(tx, org, first, last, &checked)
+            .await
+            .map_err(attendance_error)
+    })
+}
+
+/// Resolves an exception under the months a carried hold is checked in.
+pub(crate) async fn resolve_exception_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    run: Uuid,
+    exception: Uuid,
+    actor: Uuid,
+    action: &str,
+    reason: Option<&str>,
+) -> Result<lifecycle::PayrollException, lifecycle::LifecycleError> {
+    lock_months(tx, run, &[]).await?;
+    lifecycle::resolve_exception_in_tx(tx, run, exception, actor, action, reason).await
+}
+
 fn refresh_holds<'a, 'c>(
     tx: &'a mut sqlx::Transaction<'c, sqlx::Postgres>,
     run: Uuid,

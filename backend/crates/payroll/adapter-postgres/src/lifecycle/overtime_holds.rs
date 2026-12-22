@@ -36,6 +36,25 @@ pub async fn attendance_period(
     })
 }
 
+/// The run's organization and attendance period, with the days its claims and carried holds
+/// are on: all the attendance its overtime checks read.
+pub async fn checked_days(
+    tx: &mut Transaction<'_, Postgres>,
+    run: Uuid,
+) -> Result<Option<(Uuid, Date, Date, Vec<Date>)>, LifecycleError> {
+    Ok(sqlx::query_as(
+        "SELECT r.org_id,COALESCE(r.variable_period_start,r.period_start),COALESCE(r.variable_period_end,r.period_end),
+           ARRAY(SELECT o.work_date FROM payroll_overtime_settlements o WHERE o.run_id=r.id UNION
+             SELECT (h->>'work_date')::date FROM payroll_run_exceptions e CROSS JOIN LATERAL jsonb_array_elements(
+               COALESCE(e.detail->'attendance_holds','[]')||COALESCE(e.detail->'declared_holds','[]')) h
+             WHERE e.run_id=r.id AND e.carried_from_run_id IS NOT NULL)
+         FROM payroll_draft_runs r WHERE r.id=$1",
+    )
+    .bind(run)
+    .fetch_optional(tx.as_mut())
+    .await?)
+}
+
 /// Holds of recorded time carry their windows in `attendance_holds`; holds of typed hours carry
 /// minutes in `declared_holds`. An exception with either key is a hold.
 pub async fn sync_in_tx(
