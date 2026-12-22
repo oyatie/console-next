@@ -146,7 +146,7 @@ crates/messenger/rest/tests/api.rs	505
 crates/notices/adapter-postgres/src/lib.rs	598
 crates/notices/adapter-postgres/tests/notices_rls_surfaces_as_runtime_role.rs	540
 crates/notices/rest/tests/api.rs	500
-crates/notifications/adapter-postgres/src/lib.rs	826
+crates/notifications/adapter-postgres/src/lib.rs	824
 crates/notifications/adapter-postgres/tests/notifications_rls_surfaces_as_runtime_role.rs	1005
 crates/notifications/rest/src/lib.rs	370
 crates/notifications/rest/tests/api.rs	543
