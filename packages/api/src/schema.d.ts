@@ -13580,7 +13580,7 @@ export interface paths {
         put?: never;
         /**
          * Four-eyes review a policy draft
-         * @description Records a four-eyes review decision (reviewer must differ from the author) moving the draft to approved_for_promotion or rejected.
+         * @description Records a four-eyes review decision moving the draft to approved_for_promotion or rejected. The reviewer must be known to be a different person from everyone who created, edited or submitted it.
          */
         post: operations["reviewPolicyDraft"];
         delete?: never;
@@ -66765,7 +66765,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        /** @description True when the authenticated user created, edited or submitted this draft on any revision and cannot review it. */
+                        /** @description True when the authenticated user cannot review this draft: the same person created, edited or submitted it on any account or revision, or one of the accounts is not linked to a person. */
                         current_user_contributed?: boolean;
                     } & {
                         [key: string]: unknown;
