@@ -4,7 +4,7 @@
 use sqlx::PgPool;
 use uuid::Uuid;
 
-const PREVIOUS: i64 = 20261216031000000;
+const PREVIOUS: i64 = 20261217011000000;
 
 async fn previous_writer(pool: &PgPool, org: Uuid, employee: Uuid, actor: Uuid, seq: i16) {
     sqlx::query(
