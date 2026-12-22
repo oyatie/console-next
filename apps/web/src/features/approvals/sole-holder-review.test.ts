@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test, vi } from "vitest";
-import { acknowledgeSoleHolderReview, REVIEW_PAYLOAD } from "./review";
+import { acknowledgeSoleHolderReview, REVIEW_PAYLOAD } from "./api/review";
 
 const { post, assertBoundPasskey } = vi.hoisted(() => ({ post: vi.fn(), assertBoundPasskey: vi.fn() }));
 vi.mock("@console/api", async (original) => {
