@@ -40,6 +40,7 @@ mod tenant_erase;
 #[path = "../tests/fixtures/listings.rs"]
 mod listings_tests;
 
+pub use clock_recovery::purge_expired_clock_recovery;
 pub use company_domain::TENANT_DOMAIN_REQUEST_PATH;
 pub use state_builders::{OpsNotices, PlatformRestState};
 pub use support_store::{tenant_support_permission, tenant_support_permission_with_facts};

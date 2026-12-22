@@ -753,6 +753,53 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/platform/orgs/{id}/clock-recovery/{rid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                rid: string;
+            };
+            cookie?: never;
+        };
+        /** Read counts and the review digest for a clock recovery */
+        get: operations["readPlatformClockRecovery"];
+        put?: never;
+        /**
+         * Request recovery of missing clock events
+         * @description Requires a fresh OPERATOR_RECOVERY proof bound to the request, tenant and action. The host separately prepares and applies a recovery.
+         */
+        post: operations["openPlatformClockRecovery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/platform/orgs/{id}/clock-recovery/{rid}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                rid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve the reviewed clock recovery as a second operator
+         * @description Requires a fresh OPERATOR_RECOVERY proof bound to the request, tenant and action. The host separately prepares and applies a recovery.
+         */
+        post: operations["approvePlatformClockRecovery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/platform/orgs/{id}/erase": {
         parameters: {
             query?: never;
@@ -799,53 +846,6 @@ export interface paths {
         put?: never;
         /** Governed tenant erasure cancel */
         post: operations["cancelPlatformTenantErase"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/platform/orgs/{id}/clock-recovery/{rid}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-                rid: string;
-            };
-            cookie?: never;
-        };
-        /** Read counts and the review digest for a clock recovery */
-        get: operations["readPlatformClockRecovery"];
-        put?: never;
-        /**
-         * Request recovery of missing clock events
-         * @description Requires a fresh OPERATOR_RECOVERY proof bound to the request, tenant and action. The host separately prepares and applies a recovery.
-         */
-        post: operations["openPlatformClockRecovery"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/platform/orgs/{id}/clock-recovery/{rid}/approve": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-                rid: string;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Approve the reviewed clock recovery as a second operator
-         * @description Requires a fresh OPERATOR_RECOVERY proof bound to the request, tenant and action. The host separately prepares and applies a recovery.
-         */
-        post: operations["approvePlatformClockRecovery"];
         delete?: never;
         options?: never;
         head?: never;
@@ -38496,6 +38496,152 @@ export interface operations {
             503: components["responses"]["ServiceUnavailable"];
         };
     };
+    readPlatformClockRecovery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Counts are null until the host prepares or applies the recovery. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        missing_events: number | null;
+                        material_refs: number | null;
+                        preview_lines: number | null;
+                        review_hash: string | null;
+                        approved: boolean;
+                        applied: boolean;
+                        invalidated_lines: number | null;
+                    };
+                };
+            };
+            /** @description Operator authority required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Recovery unavailable for this tenant and request. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    openPlatformClockRecovery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    employee_id: string;
+                    /** Format: date */
+                    work_date: string;
+                    step_up: components["schemas"]["MobilePasskeyStepUpEnvelope"];
+                };
+            };
+        };
+        responses: {
+            /** @description Decision recorded. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Operator authority or a fresh bound proof required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Recovery unavailable or the review has changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid recovery request. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    approvePlatformClockRecovery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    review_hash: string;
+                    step_up: components["schemas"]["MobilePasskeyStepUpEnvelope"];
+                };
+            };
+        };
+        responses: {
+            /** @description Decision recorded. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Operator authority or a fresh bound proof required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Recovery unavailable or the review has changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid recovery request. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     readPlatformTenantErase: {
         parameters: {
             query?: never;
@@ -38651,152 +38797,6 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
-            };
-        };
-    };
-    readPlatformClockRecovery: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-                rid: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Counts are null until the host prepares or applies the recovery. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        missing_events: number | null;
-                        material_refs: number | null;
-                        preview_lines: number | null;
-                        review_hash: string | null;
-                        approved: boolean;
-                        applied: boolean;
-                        invalidated_lines: number | null;
-                    };
-                };
-            };
-            /** @description Operator authority required. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Recovery unavailable for this tenant and request. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    openPlatformClockRecovery: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-                rid: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** Format: uuid */
-                    employee_id: string;
-                    /** Format: date */
-                    work_date: string;
-                    step_up: components["schemas"]["MobilePasskeyStepUpEnvelope"];
-                };
-            };
-        };
-        responses: {
-            /** @description Decision recorded. */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Operator authority or a fresh bound proof required. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Recovery unavailable or the review has changed. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Invalid recovery request. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    approvePlatformClockRecovery: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-                rid: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    review_hash: string;
-                    step_up: components["schemas"]["MobilePasskeyStepUpEnvelope"];
-                };
-            };
-        };
-        responses: {
-            /** @description Decision recorded. */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Operator authority or a fresh bound proof required. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Recovery unavailable or the review has changed. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Invalid recovery request. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };

@@ -219,6 +219,15 @@ async fn decide(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Delete the requests that were not applied within their 24 hours; their audit
+/// history stays. Returns how many went.
+pub async fn purge_expired_clock_recovery(pool: &sqlx::PgPool) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar("SELECT purge_expired_clock_recovery_requests()")
+        // rls-arming: ok the SECURITY DEFINER purge arms the platform partition it deletes from.
+        .fetch_one(pool)
+        .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

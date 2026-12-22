@@ -4,7 +4,7 @@ use console_comms_domain::{MailSecurity, MessageAddress};
 use console_kernel_core::Timestamp;
 use secrecy::SecretString;
 
-use crate::{MailFuture, MailServiceError, TestConnectionResult};
+use crate::{EmailAccountId, MailFuture, MailServiceError, TestConnectionResult};
 
 /// The maximum number of NEW messages a single sync pass will fetch per folder.
 /// Bounds the work (and memory) of any one pass — including the initial backfill
@@ -14,14 +14,39 @@ pub const SYNC_BATCH_LIMIT: u32 = 200;
 /// Allow a base64-encoded 25 MiB attachment plus envelope and MIME headers.
 /// Request one sentinel octet beyond the limit, without setting the seen flag.
 pub const MAX_INBOUND_MESSAGE_BYTES: usize = 40 * 1024 * 1024;
-pub const SYNC_FETCH_ITEMS: &str = "(UID FLAGS INTERNALDATE RFC822.SIZE BODY.PEEK[]<0.41943041>)";
+pub const SYNC_FETCH_ITEMS: &str = "(UID FLAGS INTERNALDATE BODY.PEEK[]<0.41943041>)";
 
 /// Terminal per-UID outcomes. A transport error remains retryable.
 pub enum ImapFetch {
     Message(Box<FetchedMessage>),
     Oversized,
+    /// The server knows the message but sent no body for it.
+    NoBody,
     Malformed,
     Vanished,
+}
+
+/// A message the pass moved past without storing it. It carries ids only, so an
+/// observer can log it without an address, subject or content.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SkippedMessage {
+    pub reason: &'static str,
+    pub account_id: EmailAccountId,
+    pub folder_id: uuid::Uuid,
+    pub uid: u32,
+}
+
+/// The outcome of one account sync pass — a small, non-secret summary for logs
+/// and the worker's cadence accounting.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SyncOutcome {
+    pub folders_synced: u32,
+    pub messages_upserted: u32,
+    pub messages_skipped_duplicate: u32,
+    pub messages_oversized: u32,
+    pub messages_no_body: u32,
+    pub messages_malformed: u32,
+    pub messages_vanished: u32,
 }
 
 /// One folder to mirror, as the IMAP client reports it on a `LIST` + `SELECT`.

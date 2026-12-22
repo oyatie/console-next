@@ -227,6 +227,12 @@ pub fn spawn(
                                 Err(error) => tracing::warn!(%error, "staged import TTL pass failed"),
                             }
                         }
+                        // Clock recovery requests not applied within their 24 hours.
+                        match console_platform_rest::purge_expired_clock_recovery(&pool).await {
+                            Ok(0) => {},
+                            Ok(purged) => tracing::info!(purged, "expired clock recovery requests purged"),
+                            Err(error) => tracing::warn!(%error, "clock recovery purge failed"),
+                        }
                         // R5: pre-auth rate-limit windows older than an hour.
                         match console_platform_auth_rest::prune_rate_limit_windows(&pool).await {
                             Ok(0) => {},
