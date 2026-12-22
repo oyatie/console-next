@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { t, type MessageId } from "@console/i18n";
+import { codeText } from "../../lib/code-text";
 
 /** Words for the codes a notice stores (its category, or the kind or screen it links to); the longer prefix first. */
 const labels: readonly (readonly [prefix: string, label: MessageId])[] = [
@@ -26,5 +27,6 @@ const labels: readonly (readonly [prefix: string, label: MessageId])[] = [
 /** A stored code in words: its label, "Other" for one this build does not know. Text the server wrote is kept. */
 export const categoryLabel = (code: string) => {
   const label = labels.find(([prefix]) => code.startsWith(prefix))?.[1];
-  return label ? t(label) : /^[a-z0-9]+([._/-][a-z0-9]+)*$/.test(code) ? t("notificationCenter.otherCategory") : code;
+  // The oldest categories are stored as Korean words; the catalog names them in the reader's language.
+  return codeText(`notificationCenter.category.${code}`, label ? t(label) : /^[a-z0-9]+([._/-][a-z0-9]+)*$/.test(code) ? t("notificationCenter.otherCategory") : code);
 };

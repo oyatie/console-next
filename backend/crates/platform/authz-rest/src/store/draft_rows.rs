@@ -65,6 +65,15 @@ async fn review_refusal(
     .bind([draft.created_by, draft.updated_by].as_slice())
     .fetch_all(&mut *conn)
     .await?;
+    // Each comparison locks its two accounts. Lock them all first in one id order, as every other
+    // writer of several accounts does, or the pairs could deadlock with an account being linked.
+    let mut accounts: Vec<Uuid> = contributors.iter().flatten().copied().collect();
+    accounts.push(*reviewer.as_uuid());
+    sqlx::query("SELECT id FROM users WHERE org_id = $1 AND id = ANY($2) ORDER BY id FOR SHARE")
+        .bind(*org.as_uuid())
+        .bind(accounts)
+        .execute(&mut *conn)
+        .await?;
     for contributor in contributors {
         let refusal = refusal_in_tx(&mut *conn, contributor, *reviewer.as_uuid()).await;
         if refusal.is_some() {

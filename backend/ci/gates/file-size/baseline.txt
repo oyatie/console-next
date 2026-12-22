@@ -41,7 +41,7 @@ app/tests/office_versions.rs	313
 app/tests/openapi_drift.rs	1085
 app/tests/org_change_api.rs	1669
 app/tests/org_units_api.rs	603
-app/tests/platform_onboarding_e2e.rs	544
+app/tests/platform_onboarding_e2e.rs	531
 app/tests/purchase_request_collection_api.rs	645
 app/tests/realtime_authority.rs	649
 app/tests/recruiting_pipeline_api.rs	767

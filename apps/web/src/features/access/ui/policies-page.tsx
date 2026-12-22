@@ -35,7 +35,7 @@ import {
 import { incomplete, type Conditions } from "../domain/policy-conditions";
 import { PolicyConditions } from "./policy-conditions";
 import { policyStatusTone } from "../domain/policy-lifecycle";
-import { policyStatusLabel } from "../present";
+import { policyEffectLabel, policyStatusLabel } from "../present";
 import { AccessNavTabs } from "./access-head";
 import s from "./access.module.css";
 
@@ -116,7 +116,7 @@ function PoliciesWorkspace() {
           columns={[
             { header: t("accessPolicies.col.title"), card: "title", cell: r => r.title || r.stable_key || r.id },
             { header: t("accessPolicies.col.status"), card: "status", cell: r => <Chip tone={lifecycleEnabled ? policyStatusTone(r.status || "enforced") : "info"}>{lifecycleEnabled ? policyStatusLabel(r.status || "enforced") : (r.status || "enforced")}</Chip> },
-            { header: t("accessPolicies.col.effect"), card: "fact", cell: r => r.effect || "—" },
+            { header: t("accessPolicies.col.effect"), card: "fact", cell: r => policyEffectLabel(r.effect) },
             { header: t("accessPolicies.col.updated"), card: "fact", cell: r => (r.updated_at ? fmtDateTime(r.updated_at) : "—") },
           ]}
         />
@@ -136,7 +136,7 @@ function PoliciesWorkspace() {
           columns={[
             { header: t("accessPolicies.col.title"), card: "title", cell: r => r.title },
             { header: t("accessPolicies.col.status"), card: "status", cell: r => <Chip tone={policyStatusTone(r.review_status)}>{lifecycleEnabled ? policyStatusLabel(r.review_status) : r.review_status}</Chip> },
-            { header: t("accessPolicies.col.effect"), card: "fact", cell: r => r.normalized_row?.effect ?? "—" },
+            { header: t("accessPolicies.col.effect"), card: "fact", cell: r => policyEffectLabel(r.normalized_row?.effect) },
             {
               header: t("accessPolicies.openDraft"),
               type: "action",
@@ -162,7 +162,7 @@ function PoliciesWorkspace() {
           density="compact"
           columns={[
             { header: t("accessPolicies.col.title"), card: "title", cell: r => `${r.action} · ${r.resource_type}` },
-            { header: t("accessPolicies.col.effect"), card: "status", cell: r => <Chip tone={r.effect === "allow" ? "ok" : "warn"}>{r.effect}</Chip> },
+            { header: t("accessPolicies.col.effect"), card: "status", cell: r => <Chip tone={r.effect === "allow" ? "ok" : "warn"}>{policyEffectLabel(r.effect)}</Chip> },
             { header: t("accessPolicies.col.updated"), card: "fact", cell: r => fmtDateTime(r.decided_at) },
           ]}
         />
@@ -193,7 +193,7 @@ function PoliciesWorkspace() {
             <KeyValue items={[
               { key: "status", label: t("accessPolicies.col.status"), value: policyStatusLabel(selectedDraft.review_status) },
               { key: "validation", label: t("accessPolicies.draft.validate"), value: policyStatusLabel(selectedDraft.validation_status) },
-              { key: "effect", label: t("accessPolicies.col.effect"), value: selectedDraft.normalized_row?.effect ?? "—" },
+              { key: "effect", label: t("accessPolicies.col.effect"), value: policyEffectLabel(selectedDraft.normalized_row?.effect) },
               { key: "action", label: t("accessPolicies.form.action"), value: selectedDraft.normalized_row?.action ?? "—" },
               { key: "res", label: t("accessPolicies.form.resourceType"), value: selectedDraft.normalized_row?.resource_type ?? "—" },
             ]} />
@@ -216,7 +216,7 @@ function PoliciesWorkspace() {
               <KeyValue items={[
                 { key: "key", label: t("accessPolicies.col.title"), value: selectedCatalog.stable_key || selectedCatalog.id },
                 { key: "status", label: t("accessPolicies.col.status"), value: policyStatusLabel(selectedCatalog.status || "enforced") },
-                { key: "effect", label: t("accessPolicies.col.effect"), value: selectedCatalog.effect || "—" },
+                { key: "effect", label: t("accessPolicies.col.effect"), value: policyEffectLabel(selectedCatalog.effect) },
                 { key: "validation", label: t("accessPolicies.draft.validate"), value: policyStatusLabel(selectedCatalog.validation_status) },
               ]} />
             </RecordPaneSection>
@@ -271,7 +271,7 @@ function PoliciesWorkspace() {
             required
             value={effect}
             onChange={v => setEffect(v as "permit" | "forbid")}
-            options={[{ value: "permit", label: "permit" }, { value: "forbid", label: "forbid" }]}
+            options={(["permit", "forbid"] as const).map(value => ({ value, label: policyEffectLabel(value) }))}
           />
           <SelectField
             label={t("accessPolicies.form.action")}

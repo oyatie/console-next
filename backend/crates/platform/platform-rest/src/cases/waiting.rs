@@ -87,8 +87,9 @@ pub(super) async fn list(
     // conversation waiting longer than a day joins the first turn, so no wait grows unbounded.
     // The filters apply first, so the turns count only the conversations they keep.
     // A claim counts while its operator is still one; after that the reply is available again.
-    // shortcut: an answer between pages can move a later row of the same customer ahead of the
-    // cursor until the next refresh; a stable per-customer turn needs a stored rank.
+    // shortcut: an answer between pages, or a claim or release under the assignment filter, renumbers
+    // that customer's turns, so its next row can fall behind the cursor and stay off later pages
+    // until the list is refreshed; a stable per-customer turn needs a stored rank.
     let (turn, since, position) =
         after.map_or((None, None, None), |(a, b, c)| (Some(a), Some(b), Some(c)));
     let mut rows: Vec<(i64, i64, i64, Value)> = sqlx::query_as(

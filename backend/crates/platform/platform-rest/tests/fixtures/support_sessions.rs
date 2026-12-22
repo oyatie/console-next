@@ -65,6 +65,11 @@ pub struct Support {
 
 impl Support {
     pub async fn new(owner: PgPool) -> Self {
+        Self::with_reader(owner, false).await
+    }
+
+    /// An ordinary reader is a recorded person; one of the tenant's administrators is not.
+    pub async fn with_reader(owner: PgPool, administrator: bool) -> Self {
         let base = Harness::new(owner.clone()).await;
         let org = base
             .onboard(&format!(
@@ -118,8 +123,8 @@ impl Support {
         )
         .await;
         let reader_id = UserId::new();
-        sqlx::query("INSERT INTO users(id,org_id,display_name,roles) VALUES($1,$2,'Tenant reader',ARRAY[]::text[])")
-            .bind(reader_id.as_uuid()).bind(org).execute(&owner).await.unwrap();
+        sqlx::query("INSERT INTO users(id,org_id,display_name,roles,is_tenant_ops) VALUES($1,$2,'Tenant reader',ARRAY[]::text[],$3)")
+            .bind(reader_id.as_uuid()).bind(org).bind(administrator).execute(&owner).await.unwrap();
         let reader = token(
             &rt,
             &issuer,

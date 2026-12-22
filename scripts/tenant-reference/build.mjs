@@ -69,7 +69,7 @@ function outline(value, names = false) {
 // OpenAPI requires a description on every response: the standard name of its status.
 const responsesOf = responses => Object.fromEntries(Object.entries(responses).map(([status, response]) => {
   if (!response.$ref && !STATUS_CODES[status]) throw Error("Review response status " + status);
-  return [status, response.$ref ? response : { description: STATUS_CODES[status], ...outline(response) }];
+  return [status, response.$ref ? { $ref: response.$ref } : { description: STATUS_CODES[status], ...outline(response) }];
 }));
 
 // Build a new document from the named operations. Never copy a whole path,

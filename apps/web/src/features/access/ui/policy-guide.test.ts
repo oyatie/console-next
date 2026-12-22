@@ -8,9 +8,12 @@ afterAll(() => i18n.set("ko"));
 const topic = (key: string, locale: "ko" | "en") =>
   catalog.guides.find(([name]) => name === key)![locale === "ko" ? 2 : 3] as string[];
 
-test.each(["ko", "en"] as const)("the %s review guide names both sides of the comparison as the screen does", async locale => {
+test.each(["ko", "en"] as const)("the %s review guide names the effect and both sides of the comparison as the screen does", async locale => {
   await loadCatalog(locale);
   i18n.set(locale);
+  const author = topic("policy-author", locale).join(" ");
+  expect(author).toContain(t("accessCheck.effect.allow"));
+  expect(author).not.toContain("permit");
   for (const label of [t("accessPolicies.sim.current"), t("accessPolicies.sim.proposed")]) {
     expect(topic("policy-review", locale)[4]).toContain(label);
   }

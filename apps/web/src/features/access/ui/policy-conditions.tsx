@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { useRef } from "react";
 import { t } from "@console/i18n";
 import { Button } from "../../../ui/button/button";
 import { Field, TextInput } from "../../../ui/field/field";
@@ -17,7 +18,10 @@ function options() {
   ] as const;
 }
 
+const comparison = (op: "eq" | "ne") => t(op === "eq" ? "accessPolicies.condition.equal" : "accessPolicies.condition.except");
+
 export function PolicyConditions({ rows, onChange }: { rows: Conditions; onChange: (rows: Conditions) => void }) {
+  const add = useRef<HTMLButtonElement>(null);
   return (
     <div className={s.stack}>
       {rows.map((row, index) => {
@@ -28,7 +32,10 @@ export function PolicyConditions({ rows, onChange }: { rows: Conditions; onChang
           <div key={index} role="group" aria-label={label}>
             <details>
               <summary>{t("accessPolicies.condition.locked", { n: index + 1 })}</summary>
-              <code className={s.predicate}>{JSON.stringify(row)}</code>
+              <div className={s.predicate}>
+                <code>{row.attr}</code> {row.op === "contains" ? row.op : comparison(row.op)}{" "}
+                <code>{row.value.kind === "subject_attr" && "principal."}{String(row.value.value)}</code>
+              </div>
             </details>
           </div>
         );
@@ -45,8 +52,7 @@ export function PolicyConditions({ rows, onChange }: { rows: Conditions; onChang
               <Field label={t("accessPolicies.condition.operator")} required>
                 {props => (
                   <SelectInput {...props} value={row.op} onChange={e => replace({ ...row, op: e.target.value === "eq" ? "eq" : "ne" })}>
-                    <option value="eq">{t("accessPolicies.condition.equal")}</option>
-                    <option value="ne">{t("accessPolicies.condition.except")}</option>
+                    {(["eq", "ne"] as const).map(op => <option key={op} value={op}>{comparison(op)}</option>)}
                   </SelectInput>
                 )}
               </Field>
@@ -67,7 +73,7 @@ export function PolicyConditions({ rows, onChange }: { rows: Conditions; onChang
               </Field>
             )}
             <div>
-              <Button size="sm" variant="ghost" onClick={() => onChange(rows.filter((_, i) => i !== index))}>
+              <Button size="sm" variant="ghost" onClick={() => { onChange(rows.filter((_, i) => i !== index)); add.current?.focus(); }}>
                 {t("accessPolicies.condition.remove", { n: index + 1 })}
               </Button>
             </div>
@@ -75,7 +81,7 @@ export function PolicyConditions({ rows, onChange }: { rows: Conditions; onChang
         );
       })}
       <div>
-        <Button size="sm" variant="secondary" onClick={() => onChange([...rows, initial("self")])}>
+        <Button ref={add} size="sm" variant="secondary" onClick={() => onChange([...rows, initial("self")])}>
           {t("accessPolicies.condition.add")}
         </Button>
       </div>

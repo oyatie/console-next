@@ -2496,8 +2496,9 @@ paths:
                           minimum: 0
                         assignment:
                           type: string
-                          enum: [AVAILABLE, MINE, TAKEN]
+                          x-extensible-enum: [AVAILABLE, MINE, TAKEN]
                           description: Relative to the authenticated operator. No operator identity is included.
+                            Grows with the product; a client ignores a value it does not know.
                         wait_minutes:
                           type: integer
                           minimum: 0
@@ -68798,12 +68799,14 @@ components:
           description: The conversation's text was removed; show that instead of message.
         disposition:
           description: Product decision recorded on this vendor response. Absent on older servers and on support requests.
+            Grows with the product; a client ignores a value it does not know.
           type: [string, 'null']
-          enum: [IN_REVIEW, PLANNED, DELIVERED, NOT_PLANNED, null]
+          x-extensible-enum: [IN_REVIEW, PLANNED, DELIVERED, NOT_PLANNED]
         last_disposition:
           description: Most recent vendor decision as of this revision. Independent of whether the conversation is resolved.
+            Grows with the product; a client ignores a value it does not know.
           type: [string, 'null']
-          enum: [IN_REVIEW, PLANNED, DELIVERED, NOT_PLANNED, null]
+          x-extensible-enum: [IN_REVIEW, PLANNED, DELIVERED, NOT_PLANNED]
     PlatformRequestMessage:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object

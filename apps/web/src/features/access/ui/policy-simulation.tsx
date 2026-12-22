@@ -11,6 +11,7 @@ import { Card } from "../../../ui/card/card";
 import { Field, TextInput } from "../../../ui/field/field";
 import { SelectInput } from "../../../ui/field/select-input";
 import { simulatePolicyDecision, type PolicyDraftRecord, type PolicySimulationOutcome } from "../api/policy";
+import { policyEffectLabel } from "../present";
 import s from "./access.module.css";
 
 const entries = (input: string) => [...new Set(input.split(",").map(item => item.trim()).filter(Boolean))];
@@ -20,8 +21,13 @@ function Decision({ label, result }: { label: string; result: PolicySimulationOu
   return (
     <Banner tone={errors.length || result.effect !== "allow" ? "warn" : "ok"}>
       <strong>{label}</strong>
-      <div>{errors.length ? t("accessPolicies.sim.inconclusive") : t("accessPolicies.sim.result", { effect: result.effect })}</div>
-      {errors.map((error, i) => <div key={i}>{error}</div>)}
+      <div>{errors.length ? t("accessPolicies.sim.inconclusive") : t("accessPolicies.sim.result", { effect: policyEffectLabel(result.effect) })}</div>
+      {errors.length > 0 && (
+        <details>
+          <summary>{t("accessCheck.errors")}</summary>
+          {errors.map((error, i) => <div key={i} className={s.predicate}><code>{error}</code></div>)}
+        </details>
+      )}
       {result.determining_policies?.map(policy => <div key={policy}><code>{policy}</code></div>)}
     </Banner>
   );

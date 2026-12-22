@@ -36,10 +36,11 @@ beforeAll(async () => {
 afterAll(async () => { await h?.close(); });
 
 /** The server's one draft: a save, a validation and a submission each move its version; a submission naming an older one is refused. */
-async function serve(slowReads = 0) {
-  const draft = { title: "First title", version: 1, status: "draft" };
+async function serve(slowReads = 0, status = "draft") {
+  const draft = { title: "First title", version: 1, status };
   const at = () => `2026-12-01T00:00:0${draft.version}Z`;
   const submitted: unknown[] = [];
+  const reviewed: unknown[] = [];
   const server = tabs[0].context();
   await server.unrouteAll();
   await server.route("**/api/v1/**", async route => {
@@ -59,22 +60,29 @@ async function serve(slowReads = 0) {
       if (body?.expected_updated_at && body.expected_updated_at !== at()) return route.fulfill({ status: 409, json: { error: { code: "conflict", message: "" } } });
       Object.assign(draft, { status: "review_pending", version: draft.version + 1 });
     }
+    if (pathname.endsWith("/review")) reviewed.push(request.postDataJSON());
     if (request.method() === "GET" && draft.version > 1 && slowReads) await new Promise(done => setTimeout(done, slowReads));
     return route.fulfill({ json: {
       id: DRAFT, draft_key: "hr.example", title: draft.title, generated_policy_text: "permit(principal, action, resource);",
       normalized_row: { effect: "permit", action: "view", resource_type: "employee", conditions: [] },
       validation_status: "valid", validation_errors: [], review_status: draft.status, reviewer_id: null,
-      created_by: "author", current_user_contributed: true, created_at: at(), updated_at: at(),
+      created_by: "author", current_user_contributed: status === "draft", created_at: at(), updated_at: at(),
     } });
   });
   for (const tab of tabs) {
     await tab.goto(h.url);
     await expect(title(tab)).toHaveValue("First title", { timeout: 15_000 });
   }
-  return { draft, submitted };
+  return { draft, submitted, reviewed };
 }
 const title = (tab: Page) => tab.getByLabel(t("accessPolicies.form.title"), { exact: false }).first();
 const press = (tab: Page, label: Parameters<typeof t>[0]) => tab.getByRole("button", { name: t(label), exact: true });
+/** Notices the "changed by someone else" warning even if it shows for one frame. */
+const watchForStale = (tab: Page) => tab.evaluate(text => {
+  new MutationObserver(() => { if (document.body.innerText.includes(text)) document.body.dataset.flashed = "true"; })
+    .observe(document.body, { subtree: true, childList: true });
+}, t("accessPolicies.condition.stale"));
+const flashed = (tab: Page) => tab.evaluate(() => document.body.dataset.flashed === "true");
 
 test("a tab left open cannot submit the edit another tab saved until it shows that edit", async () => {
   const { draft, submitted } = await serve();
@@ -92,17 +100,14 @@ test("a tab left open cannot submit the edit another tab saved until it shows th
 
   await press(stale, "accessPolicies.condition.reload").click();
   await expect(title(stale)).toHaveValue("Saved in the other tab");
-  await stale.evaluate(text => {
-    new MutationObserver(() => { if (document.body.innerText.includes(text)) document.body.dataset.flashed = "true"; })
-      .observe(document.body, { subtree: true, childList: true });
-  }, t("accessPolicies.condition.stale"));
+  await watchForStale(stale);
   await submit.click();
   await expect.poll(() => draft.status).toBe("review_pending");
   expect(submitted[1]).toEqual({ expected_updated_at: "2026-12-01T00:00:02Z" });
   await expect(submit).toBeDisabled();
   // Its own submission moved the version too: that is never reported as someone else's change.
   await expect(stale.getByText(t("accessPolicies.condition.stale"))).toHaveCount(0);
-  expect(await stale.evaluate(() => document.body.dataset.flashed)).toBeUndefined();
+  expect(await flashed(stale)).toBe(false);
 }, 60_000);
 
 test("submitting right after validating waits for the version that validation made", async () => {
@@ -114,4 +119,37 @@ test("submitting right after validating waits for the version that validation ma
   await press(tab, "accessPolicies.draft.submit").click();
   await expect.poll(() => submitted).toEqual([{ expected_updated_at: "2026-12-01T00:00:02Z" }]);
   expect(draft.status).toBe("review_pending");
+}, 60_000);
+
+test("a review note typed before validating is kept, unless someone else changed the draft", async () => {
+  const { draft, reviewed } = await serve(0, "review_pending");
+  const [tab, other] = tabs;
+  const note = tab.getByLabel(t("accessPolicies.draft.reviewNote"), { exact: false });
+  const validate = async () => {
+    const validated = tab.waitForResponse(response => response.url().endsWith("/validate"));
+    await press(tab, "accessPolicies.draft.validate").click();
+    await validated;
+  };
+  await note.fill("Checked with the branch");
+  await watchForStale(tab);
+  await validate();
+  await expect(press(tab, "accessPolicies.draft.approve")).toBeEnabled();
+  expect(await flashed(tab)).toBe(false);
+  await expect(note).toHaveValue("Checked with the branch");
+
+  await title(other).fill("Edited by the author");
+  await press(other, "accessPolicies.draft.save").click();
+  await expect.poll(() => draft.title).toBe("Edited by the author");
+  await validate();
+  // The note is about the draft on screen, so it never moves on to an edit the reviewer has not seen.
+  await expect(tab.getByText(t("accessPolicies.condition.stale"))).toBeVisible();
+  await expect(press(tab, "accessPolicies.draft.approve")).toBeDisabled();
+  await expect(note).toHaveValue("Checked with the branch");
+
+  await press(tab, "accessPolicies.condition.reload").click();
+  await expect(title(tab)).toHaveValue("Edited by the author");
+  await note.fill("Checked again");
+  await validate();
+  await press(tab, "accessPolicies.draft.approve").click();
+  await expect.poll(() => reviewed).toEqual([{ decision: "approve", note: "Checked again", expected_updated_at: `2026-12-01T00:00:0${draft.version}Z` }]);
 }, 60_000);

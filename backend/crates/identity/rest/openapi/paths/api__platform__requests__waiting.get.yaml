@@ -69,8 +69,9 @@ responses:
                     minimum: 0
                   assignment:
                     type: string
-                    enum: [AVAILABLE, MINE, TAKEN]
+                    x-extensible-enum: [AVAILABLE, MINE, TAKEN]
                     description: Relative to the authenticated operator. No operator identity is included.
+                      Grows with the product; a client ignores a value it does not know.
                   wait_minutes:
                     type: integer
                     minimum: 0
