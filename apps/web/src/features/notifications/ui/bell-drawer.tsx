@@ -13,10 +13,10 @@ import { Chip } from "../../../ui/chip";
 import {
   changeNotification,
   itemsPath,
-  noticeText,
   notificationsQuery,
   unreadCountPath,
 } from "../api";
+import { noticeText } from "../../../lib/notice-text";
 import m from "./bell-drawer.module.css";
 
 export function BellDrawer({ onClose }: { onClose: () => void }) {

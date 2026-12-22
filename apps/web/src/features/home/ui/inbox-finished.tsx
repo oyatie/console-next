@@ -9,9 +9,9 @@ import { markNoticeRead } from "../api";
 import { cursorPages } from "../../../lib/query";
 import { QueryState } from "../../../lib/react/query-state";
 import { codeText } from "../../../lib/code-text";
+import { noticeText } from "../../../lib/notice-text";
 import { Button } from "../../../ui/button/button";
 import { EmptyState } from "../../../ui/empty-state";
-import { noticeText } from "../../notifications/api";
 import { GrantNotice } from "./grant-notices";
 
 const INBOX = "/api/v1/me/action-inbox";

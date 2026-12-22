@@ -13,7 +13,8 @@ import { EmptyState } from "../../../ui/empty-state";
 import { LongTable } from "../../../ui/long-table/long-table";
 import { Pager } from "../../../ui/pager";
 import { ListRecord } from "../../../ui/patterns/list-record";
-import { unreadCountQuery, changeNotification, itemsPath, noticeText, notificationsQuery, policiesPath, policiesQuery, type Change, type Policy } from "../api";
+import { unreadCountQuery, changeNotification, itemsPath, notificationsQuery, policiesPath, policiesQuery, type Change, type Policy } from "../api";
+import { noticeText } from "../../../lib/notice-text";
 
 import { NotificationSources } from "./sources";
 

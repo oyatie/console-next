@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { readFileSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { createServer } from "node:http";
+import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { load } from "js-yaml";
-import { expect, test } from "vitest";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { activeEvidence, checkSurfaces, statusEvidence } from "./check-enterprise-surfaces.mjs";
 import { build, referenceFiles, tenantContract } from "./tenant-reference/build.mjs";
 import { checkPreview, publicReferenceChecks } from "./tenant-reference/publication.mjs";
@@ -175,34 +175,39 @@ test("deployed reference checks the entire tenant contract, both guides, offline
   } finally { rmSync(out, { recursive: true, force: true }); }
 });
 
-test("a host that strips .html is followed on the same site and never to another", async () => {
+describe("a host that strips .html", () => {
   const files = referenceFiles().docs;
-  // Other sites answer too, so only the redirect rule can refuse them.
-  const server = createServer((request, response) => {
-    const from = request.url!;
-    if (from === "/away") return void response.writeHead(200, headers("text/html")).end(files["en.html"]);
-    if (from.endsWith(".html")) return void response.writeHead(308, { Location: location }).end();
-    const name = from === "/" ? "index.html" : from === "/en" ? "en.html" : from.slice(1);
-    response.writeHead(200, headers(name.endsWith("html") ? "text/html" : name.endsWith("css") ? "text/css" : "text/javascript")).end(files[name]);
-  });
   const headers = (type: string) => ({ "Content-Type": type,
     ...Object.fromEntries(files._headers.trim().split("\n").slice(1).map((line: string) => [line.slice(0, line.indexOf(":")).trim(), line.slice(line.indexOf(":") + 1).trim()])) });
   let location = "";
-  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
-  const local = "http://127.0.0.1:" + (server.address() as AddressInfo).port;
-  const targets = publicReferenceChecks().filter(([site]) => site === "docs");
-  const issues = async (to: string) => {
-    location = to;
-    const sent: string[] = [];
-    // Node's own fetch, so the redirect modes behave as they do in the release check.
-    const results = await checkSurfaces((url: string, options: RequestInit) => {
-      sent.push(url);
-      return fetch(url.replace("https://docs.cosskorea.com", local), options);
-    }, now, targets);
-    expect(sent.every(url => url.startsWith("https://docs.cosskorea.com/"))).toBe(true);
-    return results.filter(r => r.issue).map(r => new URL(r.url).pathname);
-  };
-  try {
+  // Other sites answer too, so only the redirect rule can refuse them.
+  let server: Server;
+  beforeAll(async () => {
+    server = createServer((request, response) => {
+      const from = request.url!;
+      if (from === "/away") return void response.writeHead(200, headers("text/html")).end(files["en.html"]);
+      if (from.endsWith(".html")) return void response.writeHead(308, { Location: location }).end();
+      const name = from === "/" ? "index.html" : from === "/en" ? "en.html" : from.slice(1);
+      response.writeHead(200, headers(name.endsWith("html") ? "text/html" : name.endsWith("css") ? "text/css" : "text/javascript")).end(files[name]);
+    });
+    await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  }, 10_000);
+  afterAll(() => new Promise(resolve => server.close(resolve)));
+
+  test("is followed on the same site and never to another", async () => {
+    const local = "http://127.0.0.1:" + (server.address() as AddressInfo).port;
+    const targets = publicReferenceChecks().filter(([site]) => site === "docs");
+    const issues = async (to: string) => {
+      location = to;
+      const sent: string[] = [];
+      // Node's own fetch, so the redirect modes behave as they do in the release check.
+      const results = await checkSurfaces((url: string, options: RequestInit) => {
+        sent.push(url);
+        return fetch(url.replace("https://docs.cosskorea.com", local), options);
+      }, now, targets);
+      expect(sent.every(url => url.startsWith("https://docs.cosskorea.com/"))).toBe(true);
+      return results.filter(r => r.issue).map(r => new URL(r.url).pathname);
+    };
     expect(await issues("/en")).toEqual([]);
     expect(await issues("https://docs.cosskorea.com/en")).toEqual([]);
     for (const away of [local + "/away", "//example.invalid/en", "http://docs.cosskorea.com/en"]) {
@@ -210,7 +215,7 @@ test("a host that strips .html is followed on the same site and never to another
     }
     // One hop only: a second redirect is refused.
     expect(await issues("/again.html")).toEqual(["/en.html"]);
-  } finally { await new Promise(resolve => server.close(resolve)); }
+  });
 });
 
 test("a new operation or internal wording never reaches the public contract by itself", () => {

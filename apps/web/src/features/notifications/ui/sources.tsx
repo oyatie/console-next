@@ -8,7 +8,7 @@ import { Dialog } from "../../../ui/dialog";
 import { Button } from "../../../ui/button/button";
 import { Pager } from "../../../ui/pager";
 import { EmptyState } from "../../../ui/empty-state";
-import { noticeText } from "../api";
+import { noticeText } from "../../../lib/notice-text";
 import { categoryLabel } from "../present";
 
 export function NotificationSources({ close }: { close: () => void }) {
