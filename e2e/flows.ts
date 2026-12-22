@@ -269,11 +269,13 @@ export async function vendorPage(browser: Browser) {
     await vendor.getByRole("button", { name: "동의하고 계속", exact: true }).click();
     await expect(vendor).not.toHaveURL(/\/setup-passkey$/);
   }
-  // One page serves every test in the worker: shifts an earlier test left on it are not this test's. Cleared once per
-  // test, so a helper fetching the page again mid-test keeps the shifts this test made.
+  // One page serves every test in the worker: what an earlier test left on it is not this test's. Once per test, so a
+  // helper fetching the page again mid-test keeps what this test did. A dialog left open makes the rest of the page
+  // inert, and `go` (a client-side navigation) keeps it: the page is reloaded. The shifts are cleared.
   const testId = test.info().testId;
   if (vendorShiftsCleared !== testId) {
     vendorShiftsCleared = testId;
+    if (await vendor.locator('[role="dialog"], [role="alertdialog"], dialog[open]').count()) await reloadAndWait(vendor);
     await vendor.evaluate(clearShifts);
   }
   return vendor;

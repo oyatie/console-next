@@ -88,6 +88,9 @@ test("an operator can ask Console support, receive a resolution, reopen and sugg
   }
   await backToWorklist(queue);
   await expect(pending).toHaveCount(0);
+  // The vendor page serves the worker's next test: leave it as it was found.
+  await queue.getByRole("button", { name: t("uiSheet.close"), exact: true }).click();
+  await expect(queue).toBeHidden();
 
   // The requester takes back what they wrote; the record of the request stays.
   await mine.getByRole("button", { name: t("cases.refresh") }).click();
