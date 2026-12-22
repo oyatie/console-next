@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! Payroll runs approved by their only approver, until someone else who could decide them
-//! records the review the approval promised.
+//! Decisions taken alone on a sole-holder exception (a payroll run's approval, a salary
+//! account's confirmation), until someone else who could have decided records the review.
 use console_action_inbox_application::{
     ActionInboxSourcePage, ActionInboxSourceQuery, page_source_items,
 };
@@ -17,10 +17,10 @@ pub(crate) async fn page(
     let items = console_platform_db::with_org_conn::<
         _,
         _,
-        crate::approvals::payroll_run_review::ReviewError,
+        crate::approvals::sole_holder_review::ReviewError,
     >(pool, principal.org_id, move |tx| {
         Box::pin(async move {
-            crate::approvals::payroll_run_review::items(tx, &principal, as_of)
+            crate::approvals::sole_holder_review::items(tx, &principal, as_of)
                 .await
                 .map_err(Into::into)
         })

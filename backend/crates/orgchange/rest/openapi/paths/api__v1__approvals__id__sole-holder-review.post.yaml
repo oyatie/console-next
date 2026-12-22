@@ -4,12 +4,14 @@ operationId: reviewSoleHolderApproval
 summary: Record the review a decision taken alone on a sole-holder exception is due
 security: [{bearerAuth: []}]
 description: >-
-  For a payroll run approved by its only approver. Anyone who could decide the run may record the review; the approver
-  may only while nobody else could. A caller with no say, or a run without such an approval, answers 404 not_found.
-  The approver, once someone else could review, answers 403 approvals.refuse.sole_holder_review_own. A repeat records nothing
-  more and answers the same.
+  For a payroll run approved by its only approver (payroll_run:<run uuid>): anyone who could decide the run may record
+  the review, never the approver (403 approvals.refuse.sole_holder_review_own). For a salary account confirmed by its only
+  Bank holder (bank_account_confirm:<exception uuid>, from the inbox item's bank_account_confirm link): any Bank edit
+  holder at the person's place may record it, never the confirmer (403 approvals.refuse.bank_sole_holder_review_own). A caller
+  with no say, or a document without such a decision, answers 404 not_found. A repeat records nothing more and answers
+  the same.
 parameters:
-- {name: id, in: path, required: true, schema: {type: string}, description: Canonical source-prefixed document ID (payroll_run:<uuid>).}
+- {name: id, in: path, required: true, schema: {type: string}, description: Canonical source-prefixed document ID (payroll_run:<uuid> or bank_account_confirm:<uuid>).}
 responses:
   '200':
     description: The review is recorded.

@@ -60,6 +60,42 @@ pub(crate) async fn bank_level_for(
         .map_err(|e| HrError::internal(format!("bank grant decision unavailable: {e}")))
 }
 
+/// Every active account other than `actor` that might hold a Bank grant: tenant ops, or one with
+/// an active grant whose role has a Bank line. A superset [`bank_level_for`] narrows; it never
+/// reaches an inactive account, which has no facts to decide on.
+pub(crate) async fn bank_candidates(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+    actor: Uuid,
+) -> Result<Vec<Uuid>, HrError> {
+    Ok(sqlx::query_scalar(
+        "SELECT u.id FROM users u WHERE u.org_id = $1 AND u.is_active AND u.id <> $2 \
+         AND (u.is_tenant_ops OR EXISTS (SELECT 1 FROM access_grants g \
+           JOIN access_roles r ON r.org_id = g.org_id AND r.id = g.role_id \
+           JOIN access_role_lines l ON l.org_id = r.org_id AND l.role_id = r.id AND l.version = r.version \
+           WHERE g.org_id = u.org_id AND g.account_id = u.id AND g.status = 'ACTIVE' \
+             AND r.status = 'ACTIVE' AND l.domain = 'bank')) ORDER BY u.id",
+    )
+    .bind(org.as_uuid())
+    .bind(actor)
+    .fetch_all(tx.as_mut())
+    .await?)
+}
+
+/// Whether the account `user` holds Bank edit at `employee`'s place: who may review a confirmation
+/// the only holder there made alone.
+///
+/// # Errors
+/// The grant decision or the database failing.
+pub async fn bank_editor_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+    user: Uuid,
+    employee: Uuid,
+) -> Result<bool, HrError> {
+    bank_level_for(tx, org, user, employee, Level::Edit).await
+}
+
 /// 403 `out_of_scope`: the same answer for a person outside the grant and for no such person.
 pub(crate) fn out_of_scope() -> HrError {
     HrError {

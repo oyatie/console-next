@@ -12,7 +12,6 @@ pub(super) mod org_change;
 pub(super) mod privacy_requests;
 pub(super) mod registration_checks;
 pub(super) mod setup;
-#[cfg(feature = "payroll")]
 pub(super) mod sole_holder_review;
 pub(super) mod support_access;
 #[cfg(feature = "todos")]

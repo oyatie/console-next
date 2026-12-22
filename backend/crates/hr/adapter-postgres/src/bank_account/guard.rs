@@ -28,7 +28,7 @@ pub fn write_binding(employee: Uuid) -> MobilePasskeyStepUpBinding {
     )
 }
 
-fn rate_limited() -> HrError {
+pub(super) fn rate_limited() -> HrError {
     refused(
         http::StatusCode::TOO_MANY_REQUESTS,
         "bank_account_rate_limited",
@@ -37,7 +37,7 @@ fn rate_limited() -> HrError {
 }
 
 /// Whether `employee`'s account was written fewer times in the last hour than the tenant's cap.
-async fn person_within_rate(
+pub(super) async fn person_within_rate(
     tx: &mut Transaction<'_, Postgres>,
     principal: &Principal,
     employee: Uuid,
