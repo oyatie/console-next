@@ -202,6 +202,19 @@ async fn run_detail_bank_filters_breakdown_rbac_and_readiness_me(pool: PgPool) {
     assert_eq!(entered["missing_bank_account_count"], 0);
     assert_eq!(entered["lines"], json!([]));
 
+    // A change the employee reported pays nothing until it is entered again: it counts as missing.
+    sqlx::query("UPDATE employee_bank_accounts SET reported_at = now() WHERE employee_id = $1")
+        .bind(emp_with_bank)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (st, reported) = send(&rt, &pub_pem, "GET", &missing_only, &hr_tok, None).await;
+    assert_eq!(st, StatusCode::OK, "{reported}");
+    assert_eq!(reported["missing_bank_account_count"], 1);
+    assert_eq!(reported["lines"].as_array().unwrap().len(), 1);
+    assert_eq!(reported["lines"][0]["employee_display_name"], "Alice");
+    assert_eq!(reported["lines"][0]["bank_account_registered"], false);
+
     assert_eq!(
         send(
             &rt,

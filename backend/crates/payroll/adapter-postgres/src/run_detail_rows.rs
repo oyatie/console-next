@@ -28,10 +28,12 @@ pub(super) async fn count_filtered_lines_in_tx(
         r#"
         SELECT COUNT(*)::bigint
         FROM payroll_draft_lines l
-        -- The account on file now, as the bank file reads it: the line's own flag froze with the roster.
+        -- The account on file now, as the bank file reads it: the line's own flag froze with the
+        -- roster, and a change the employee reported pays nothing until it is entered again.
         CROSS JOIN LATERAL (
             SELECT EXISTS (SELECT 1 FROM employee_bank_accounts b
-                            WHERE b.org_id = l.org_id AND b.employee_id = l.employee_id) AS on_file
+                            WHERE b.org_id = l.org_id AND b.employee_id = l.employee_id
+                              AND b.reported_at IS NULL) AS on_file
         ) acct
         LEFT JOIN employees e ON e.org_id = l.org_id AND e.id = l.employee_id
         LEFT JOIN LATERAL (
@@ -122,10 +124,12 @@ pub(super) async fn fetch_filtered_lines_in_tx(
                c.net_won,
                c.tax_table_version
         FROM payroll_draft_lines l
-        -- The account on file now, as the bank file reads it: the line's own flag froze with the roster.
+        -- The account on file now, as the bank file reads it: the line's own flag froze with the
+        -- roster, and a change the employee reported pays nothing until it is entered again.
         CROSS JOIN LATERAL (
             SELECT EXISTS (SELECT 1 FROM employee_bank_accounts b
-                            WHERE b.org_id = l.org_id AND b.employee_id = l.employee_id) AS on_file
+                            WHERE b.org_id = l.org_id AND b.employee_id = l.employee_id
+                              AND b.reported_at IS NULL) AS on_file
         ) acct
         LEFT JOIN employees e ON e.org_id = l.org_id AND e.id = l.employee_id
         LEFT JOIN LATERAL (
