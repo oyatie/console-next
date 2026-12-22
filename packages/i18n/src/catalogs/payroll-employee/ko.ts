@@ -30,6 +30,7 @@ export const koPayrollEmployee: Record<keyof typeof enPayrollEmployee, string> =
   "payroll.employee.pick": "급여 기간과 지급일을 선택하십시오",
   "payroll.employee.pickReason": "지급일을 기준으로 계약 임금과 법정 기준을 조회합니다.",
   "payroll.employee.attendanceIncomplete": "근태 기록이 충분하지 않습니다.",
+  "payroll.employee.attendanceNotClosed": "이 직원의 이번 기간 근태가 더 이상 마감되어 있지 않습니다. 근태를 다시 마감한 뒤 재계산하십시오.",
   "payroll.employee.withholdingMissing": "급여 실행에서 월별 신고 자료 또는 검증된 세액을 입력하여 원천징수액을 계산하십시오.",
   "payroll.employee.hourlyUnsupported": "시급제 계약의 초안 계산을 지원하지 않습니다.",
   "payroll.employee.settlementExceedsDeductions": "잠정 요율 차액 환급액이 이 직원의 공제액보다 큽니다. 초과분은 별도 지급으로 처리하십시오.",

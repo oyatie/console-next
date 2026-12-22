@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { beforeAll, expect, test } from "vitest";
-import { isMessageId, loadCatalog, i18n } from "@console/i18n";
+import { isMessageId, loadCatalog, i18n, t } from "@console/i18n";
 import { deductionCited, contractCited, blockerText, draftBlockers, insuranceCited } from "./present";
 import { draft } from "../../../../../e2e/mock/employee-pay";
 beforeAll(() => loadCatalog("ko"), 60_000);
@@ -29,6 +29,8 @@ test("known blockers are localised; an unknown one shows its code, never the ser
   expect(blockerText("WITHHOLDING_NOT_COMPUTED")).toBe("급여 실행에서 월별 신고 자료 또는 검증된 세액을 입력하여 원천징수액을 계산하십시오.");
   expect(blockerText("CONTRACT_WAGE_NOT_IN_FORCE")).toBe("적용 중인 계약 임금이 없습니다");
   expect(blockerText("HOURLY_WAGE_NOT_SUPPORTED_IN_THIS_SLICE")).toBe("시급제 계약의 초안 계산을 지원하지 않습니다.");
+  expect(blockerText("ATTENDANCE_NOT_CLOSED")).toBe(t("payroll.employee.attendanceNotClosed"));
+  expect(blockerText("ATTENDANCE_NOT_CLOSED")).not.toContain("ATTENDANCE_NOT_CLOSED");
   expect(blockerText("UNKNOWN")).toBe("확인 필요 · UNKNOWN");
   expect(blockerText("UNKNOWN: worked_days=0, expected_working_days=23")).toBe("확인 필요 · UNKNOWN");
   const walked = draftBlockers({ ...draft, blockers: ["WITHHOLDING_NOT_COMPUTED", "ATTENDANCE_INCOMPLETE: recorded days fall short (worked_days=0, expected_working_days=23, clock_in=0, clock_out=0)"], minimum_wage_check: undefined });
