@@ -37,9 +37,12 @@ Set `CONSOLE_REQUEST_FINGERPRINT_KEYRING` to an independent JSON keyring
 provide the identical value to `api` and `worker`. It keys the HMAC-SHA-256
 fingerprints that match idempotent retries, so a stored fingerprint cannot be
 searched offline for the registration or account number in its request. A release
-`api` or `worker` with a database refuses to start without it. To rotate, add a new
-version and make it active. A retry is matched under the version that stored its
-fingerprint, and one whose version is gone is refused rather than run again, so keep an
-older version until retries under it have stopped arriving. Provision it through console-infra
+`api` or `worker` with a database refuses to start without it. A retry is
+matched under the version that stored its fingerprint, and a process that lacks that
+version refuses the retry rather than run it again. So rotate in two rollouts of both
+`api` and `worker`: add the new version while the old one stays active and roll out;
+once every process holds it, make it active and roll out again. Doing both at once
+refuses retries that reach a process still on the old keyring. Remove the old version only
+after retries under it have stopped arriving. Provision the keyring through console-infra
 before updating the image. When external audit-chain custody uses a private CA,
 supply `CONSOLE_AUDIT_CHAIN_CUSTODY_CA_FILE` alongside `CONSOLE_AUDIT_CHAIN_CUSTODY_URL` (`https://`).
