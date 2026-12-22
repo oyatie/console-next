@@ -5,6 +5,8 @@
 //! number is in that file and nowhere else: no database column, audit row, notification, log
 //! line, preview or error holds it. A scoped holder never reads, writes or reveals an account
 //! outside their grant.
+#[path = "support/bank_entered.rs"]
+mod entered;
 #[path = "../../crates/payroll/rest/tests/support/toggled_harness.rs"]
 mod harness;
 #[allow(dead_code)] // The shared fixture also narrows grants, which these tests do not.
@@ -27,6 +29,7 @@ use console_hr_adapter_postgres::rrn::{FieldRevealRequest, RevealField};
 use console_hr_domain::import::rrn_value::RrnVault;
 use console_kernel_core::{BranchScope, OrgId, UserId};
 use console_platform_authz::{Principal, Role};
+use entered::employee_user;
 use harness::Harness;
 use http::{Request, StatusCode, header};
 use serde_json::json;
@@ -79,25 +82,6 @@ fn account(number: &str, step_up: serde_json::Value) -> BankAccountInput {
         "step_up": step_up,
     }))
     .unwrap()
-}
-
-/// The employee's own account, linked to the employee record.
-// rls-arming: ok owner links the employee's account before requests use console_rt.
-async fn employee_user(h: &Harness, employee: Uuid) -> UserId {
-    let user = console_platform_test_support::seed_active_user(
-        &h.pool,
-        *h.org.as_uuid(),
-        "MEMBER",
-        "Kim Synthetic",
-    )
-    .await;
-    sqlx::query("UPDATE users SET employee_id = $2 WHERE id = $1")
-        .bind(user.as_uuid())
-        .bind(employee)
-        .execute(&h.pool)
-        .await
-        .unwrap();
-    user
 }
 
 // rls-arming: ok owner seeds the calculation before requests use console_rt.

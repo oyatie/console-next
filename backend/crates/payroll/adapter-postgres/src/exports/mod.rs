@@ -2,13 +2,16 @@
 //! Statutory wage ledger and generic bank transfer exports (zero GL export).
 
 pub mod bank_transfer;
+pub mod bank_transfer_file;
 pub mod ledger_deductions;
 pub mod wage_ledger;
 
 pub use bank_transfer::{
     BankTransferBatch, BankTransferExclusion, BankTransferItem, BankTransferSummary,
-    hold_for_bank_file_in_tx, load_bank_transfer_batch_in_tx, record_bank_transfer_file_in_tx,
-    same_transfer,
+    load_bank_transfer_batch_in_tx,
+};
+pub use bank_transfer_file::{
+    hold_for_bank_file_in_tx, record_bank_transfer_file_in_tx, same_transfer,
 };
 pub use ledger_deductions::{LedgerDeductions, itemize_ledger_deductions};
 pub use wage_ledger::{
