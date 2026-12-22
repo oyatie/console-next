@@ -60,6 +60,7 @@ pub const IDENTITY_ROUTE_PATHS: &[&str] = &[
     RENUMBER_APPLY_PATH,
     RENUMBER_UNDO_PATH,
     crate::bank_account::BANK_ACCOUNT_PATH,
+    crate::bank_account::BANK_ACCOUNT_CONFIRM_PATH,
 ];
 
 #[derive(Clone)]
