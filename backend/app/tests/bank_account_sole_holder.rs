@@ -26,7 +26,7 @@ mod step_up;
 
 use ::http::StatusCode;
 use serde_json::{Value, json};
-use sole::{code, review, world};
+use sole::{admin_world, code, review, world};
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -271,4 +271,15 @@ async fn a_second_holder_who_appears_later_reviews_the_confirmation_the_confirme
     .unwrap();
     assert_eq!(recorded, 1);
     assert_eq!(w.reviews(&reviewer).await, Vec::<Value>::new());
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn the_tenants_bootstrap_administrator_confirms_the_account_they_entered_alone(pool: PgPool) {
+    let mut w = admin_world(pool).await;
+    let web = w.web_as(w.hr, &["SUPER_ADMIN"]).await;
+    let offer = w.offer(&web).await;
+    assert_eq!(offer["self_receipt"], true, "{offer}");
+    let (status, done) = w.confirm_alone(&web, &offer["payload_hash"], true).await;
+    assert_eq!(status, StatusCode::OK, "{done}");
+    assert_eq!(w.written().await, (1, true));
 }

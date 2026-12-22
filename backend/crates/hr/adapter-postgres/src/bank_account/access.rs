@@ -96,6 +96,45 @@ pub async fn bank_editor_in_tx(
     bank_level_for(tx, org, user, employee, Level::Edit).await
 }
 
+/// Of `employees`, those at whose place the account `user` holds Bank edit, on one load of its
+/// grants: who may review confirmations the only holder there made alone.
+///
+/// # Errors
+/// The grant decision or the database failing.
+pub async fn bank_edited_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+    user: Uuid,
+    employees: &[Uuid],
+) -> Result<Vec<Uuid>, HrError> {
+    if employees.is_empty() {
+        return Ok(Vec::new());
+    }
+    let placements: Vec<(Uuid, Json<EmployeePlacement>)> = sqlx::query_as(
+        "SELECT e.id, jsonb_build_object('org_unit_id',e.org_unit_id,'workplace_id',ea.workplace_id,'legal_entity_id',ea.legal_entity_id) \
+         FROM person_employees_current e LEFT JOIN employment_resolved_assignments ea ON ea.org_id=e.org_id AND ea.employee_id=e.id \
+         WHERE e.org_id=$1 AND e.id = ANY($2)",
+    )
+    .bind(org.as_uuid())
+    .bind(employees)
+    .fetch_all(tx.as_mut())
+    .await?;
+    let facts = load_facts(tx, org, user)
+        .await
+        .map_err(HrError::from_kernel)?;
+    let edit = action_group(Domain::Bank, Level::Edit);
+    let mut edited = Vec::new();
+    for (employee, Json(placement)) in placements {
+        if facts
+            .authorize(&edit, placement.node(org, &facts))
+            .map_err(|e| HrError::internal(format!("bank grant decision unavailable: {e}")))?
+        {
+            edited.push(employee);
+        }
+    }
+    Ok(edited)
+}
+
 /// 403 `out_of_scope`: the same answer for a person outside the grant and for no such person.
 pub(crate) fn out_of_scope() -> HrError {
     HrError {

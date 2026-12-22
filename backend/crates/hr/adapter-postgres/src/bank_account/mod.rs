@@ -23,7 +23,7 @@ use serde_json::json;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-pub use access::bank_editor_in_tx;
+pub use access::{bank_edited_in_tx, bank_editor_in_tx};
 pub(crate) use access::{bank_level_at, out_of_scope};
 pub use guard::write_binding;
 pub use second::SecondConfirm;

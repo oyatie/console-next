@@ -4,7 +4,7 @@
 use super::sole_holder_review::{ReviewError, is_approver, review_events, reviewed, unreviewed};
 use super::*;
 use console_action_inbox_application::{ActionInboxLink, ActionInboxSourceItem};
-use console_hr_adapter_postgres::bank_account::bank_editor_in_tx;
+use console_hr_adapter_postgres::bank_account::{bank_edited_in_tx, bank_editor_in_tx};
 use console_kernel_core::OrgId;
 use serde_json::json;
 use sqlx::{Postgres, Transaction};
@@ -54,12 +54,31 @@ pub(super) async fn items(
     .fetch_all(tx.as_mut())
     .await
     .map_err(|_| KernelError::internal("bank account reviews unavailable"))?;
-    let actor = *principal.user_id.as_uuid();
+    if rows.is_empty() {
+        return Ok(Vec::new());
+    }
+    let (org, actor) = (principal.org_id, *principal.user_id.as_uuid());
+    let mine: Option<Uuid> =
+        sqlx::query_scalar("SELECT person_id FROM users WHERE org_id = $1 AND id = $2")
+            .bind(org.as_uuid())
+            .bind(actor)
+            .fetch_optional(tx.as_mut())
+            .await
+            .map_err(|_| KernelError::internal("bank account reviews unavailable"))?
+            .flatten();
+    // Whoever confirmed never reviews it, on any of their accounts.
+    let rows: Vec<Row> = rows
+        .into_iter()
+        .filter(|row| row.2 != actor && (row.3.is_none() || row.3 != mine))
+        .collect();
+    let employees: Vec<Uuid> = rows.iter().map(|row| row.1).collect();
+    // One load of the viewer's grants for every confirmation, not one per row.
+    let edited = bank_edited_in_tx(tx, org, actor, &employees)
+        .await
+        .map_err(|_| KernelError::internal("bank reviewers unavailable"))?;
     let mut items = Vec::new();
-    for (id, employee, requester, person, due, consumed, who, name) in rows {
-        if is_approver(tx, principal.org_id, actor, (requester, person)).await?
-            || !may_review(tx, principal.org_id, actor, employee).await?
-        {
+    for (id, employee, _, _, due, consumed, who, name) in rows {
+        if !edited.contains(&employee) {
             continue;
         }
         items.push(ActionInboxSourceItem {

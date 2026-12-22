@@ -2,7 +2,7 @@
 //! One Bank edit holder who entered an unconfirmed salary account for an employee with no login,
 //! and the requests the web sends about it.
 #![allow(dead_code)]
-use super::entered::{entered, keyring, seen, vault};
+use super::entered::{entered, input, keyring, principal, seen, vault};
 use super::harness::Harness;
 use super::{fixtures, http, pay_view, people, step_up};
 use ::http::StatusCode;
@@ -34,17 +34,54 @@ pub async fn world(pool: PgPool) -> World {
     }
 }
 
+/// The same, entered by the tenant's bootstrap administrator as onboarding creates it: its ops
+/// account, a super admin bound to a person of its own, holding no Bank grant of its own.
+pub async fn admin_world(pool: PgPool) -> World {
+    let h = Harness::new(pool, "bank-sole-admin").await;
+    let admin = h.user("bank-admin").await;
+    // rls-arming: ok the owner shapes the account as tenant onboarding does.
+    sqlx::query(
+        "UPDATE users SET is_tenant_ops = true, roles = ARRAY['SUPER_ADMIN'] WHERE id = $1",
+    )
+    .bind(admin.as_uuid())
+    .execute(&h.pool)
+    .await
+    .unwrap();
+    let (_, person) = people::bind_user_to_distinct_person(&h.pool, admin).await;
+    let (_, employee) = h.run_with_line("APPROVED", admin).await;
+    let rt = console_platform_test_support::runtime_role_pool(&h.pool).await;
+    let hr = console_hr_adapter_postgres::HrService::new(rt)
+        .with_rrn_vault(Some(vault(keyring("k1", &[("k1", 0x51)]))));
+    let proof = step_up::Keys::new()
+        .write(&h.pool, h.org, admin, employee)
+        .await;
+    let passkeys = console_platform_test_support::soft_passkey::passkey_service();
+    hr.record_bank_account(
+        principal(h.org, admin),
+        employee,
+        input(proof, json!(null)),
+        Some(&passkeys),
+    )
+    .await
+    .unwrap();
+    World {
+        h,
+        hr: admin,
+        person,
+        employee,
+        keys: step_up::Keys::new(),
+    }
+}
+
 impl World {
     /// The served router as `user`, with passkeys.
     pub async fn web(&self, user: UserId) -> http::Ctx {
-        http::ctx(
-            &self.h.pool,
-            *self.h.org.as_uuid(),
-            user,
-            &["EXECUTIVE"],
-            None,
-        )
-        .await
+        self.web_as(user, &["EXECUTIVE"]).await
+    }
+
+    /// The served router as `user` holding `roles`, with passkeys.
+    pub async fn web_as(&self, user: UserId, roles: &[&str]) -> http::Ctx {
+        http::ctx(&self.h.pool, *self.h.org.as_uuid(), user, roles, None).await
     }
 
     /// The served router as `user`, with the approval inbox released.
