@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, expect, test, vi } from "vitest";
-import { ApiError } from "@console/api";
+import { ApiError } from "../../../reference/authz/api";
 import { i18n, LOCALES, loadCatalog, t } from "@console/i18n";
-import { SoleHolderReview } from "./ui/sole-holder-review";
+import { SoleHolderReview } from "./sole-holder-review";
 
 const state = vi.hoisted(() => ({ error: undefined as unknown }));
-vi.mock("../../lib/react/command", async (original) => ({
-  ...(await original<typeof import("../../lib/react/command")>()),
+vi.mock("../../../lib/react/command", async (original) => ({
+  ...(await original<typeof import("../../../lib/react/command")>()),
   useCommand: () => ({ mutate: vi.fn(), isPending: false, error: state.error }),
 }));
 
@@ -16,7 +15,7 @@ beforeAll(() => Promise.all(LOCALES.map(loadCatalog)));
 
 const refused = (error: unknown) => {
   state.error = error;
-  return renderToStaticMarkup(createElement(SoleHolderReview, { id: "sole_holder_review:00000000-0000-4000-8000-000000000903" }));
+  return renderToStaticMarkup(<SoleHolderReview id="sole_holder_review:00000000-0000-4000-8000-000000000903" />);
 };
 
 test.each(LOCALES)("each refusal of a review reads as catalog copy in %s, never as the server's text", (locale) => {
