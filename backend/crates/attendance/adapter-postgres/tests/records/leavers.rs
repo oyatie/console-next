@@ -2,11 +2,12 @@
 //! Someone who left stays readable to whoever could read them in the place they left from, for
 //! the days they worked under that reader's grant and none after. Moving first and leaving
 //! later opens nobody's days to a reader who had lost them with the move.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use console_attendance_adapter_postgres::{
     BoardQuery, BoardReadAccess, BoardReadTarget, GridQuery, ScheduleStoreError,
 };
+use console_attendance_application::Week52Read;
 use console_attendance_domain::schedule::Level;
 use sqlx::{PgPool, Postgres, Transaction};
 use time::{Date, Duration, macros::date};
@@ -14,7 +15,7 @@ use uuid::Uuid;
 
 use super::department::department;
 use super::save::{cell, save, scheduled};
-use super::support::{TestAccessFuture, World, key, seed};
+use super::support::{TestAccessFuture, World, key, seed, today};
 
 const FIRST: Date = date!(2026 - 10 - 01);
 const MOVED_ON: Date = date!(2026 - 10 - 14);
@@ -248,27 +249,38 @@ async fn a_leavers_totals_hold_only_the_days_under_the_grant_and_stop_at_the_exi
     }
 }
 
-/// An exit is recorded before the last day comes, and the person stays active until then.
+/// An exit confirmed ahead of time ends the assignment after the last day and nothing else until
+/// it is applied: the person is still active, has no exit date and is at the site today.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn the_weekly_list_drops_someone_leaving_from_the_week_after_their_last_day(owner: PgPool) {
-    let w = left(owner).await;
-    let first = w.people[0];
+    let w = scheduled(owner).await;
+    let [leaving, colleague, elsewhere] = w.people;
+    let today = today();
+    let last_week =
+        today + Duration::days(14 - i64::from(today.weekday().number_days_from_monday()));
+    let after = last_week + Duration::days(7);
     seed(
         &w.owner,
-        format!("UPDATE employees SET employment_status = 'ACTIVE' WHERE id = '{first}'"),
+        format!(
+            "UPDATE employment_assignments SET valid_to = '{after}' WHERE employee_id = '{leaving}'"
+        ),
     )
     .await;
-    let site = Grant::Workplace(w.workplaces[0]);
-    for (monday, listed) in [
-        (date!(2026 - 10 - 19), vec![first]),
-        (date!(2026 - 10 - 26), vec![]),
+    let hr = w.hr();
+    let everyone = BTreeSet::from([leaving, colleague, elsewhere]);
+    for (monday, at_site) in [
+        (last_week, BTreeSet::from([leaving, colleague])),
+        (after, BTreeSet::from([colleague])),
     ] {
-        let rows = w
-            .store
-            .week52_inputs(&w.hr(), monday, None, site.clone().load())
-            .await
-            .unwrap();
-        let shown: Vec<_> = rows.iter().map(|r| r.employee_id).collect();
-        assert_eq!(shown, listed, "{monday}");
+        let listed = |rows: Vec<Week52Read>| -> BTreeSet<Uuid> {
+            rows.iter().map(|r| r.employee_id).collect()
+        };
+        let site = Grant::Workplace(w.workplaces[0]);
+        let scoped = w.store.week52_inputs(&hr, monday, None, site.load());
+        assert_eq!(listed(scoped.await.unwrap()), at_site, "{monday}");
+        let unscoped = w.store.week52_inputs(&hr, monday, None, |_| {
+            Box::pin(async { Ok(Box::new(|_| Ok(true)) as BoardReadAccess) })
+        });
+        assert_eq!(listed(unscoped.await.unwrap()), everyone, "{monday}");
     }
 }

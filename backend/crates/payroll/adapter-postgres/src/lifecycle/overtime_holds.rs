@@ -37,7 +37,7 @@ pub async fn attendance_period(
 }
 
 /// The run's organization and attendance period, with the days its claims and carried holds
-/// are on: all the attendance its overtime checks read.
+/// are on: all the attendance its overtime checks read. An exit settlement reads none.
 pub async fn checked_days(
     tx: &mut Transaction<'_, Postgres>,
     run: Uuid,
@@ -48,7 +48,7 @@ pub async fn checked_days(
              SELECT (h->>'work_date')::date FROM payroll_run_exceptions e CROSS JOIN LATERAL jsonb_array_elements(
                COALESCE(e.detail->'attendance_holds','[]')||COALESCE(e.detail->'declared_holds','[]')) h
              WHERE e.run_id=r.id AND e.carried_from_run_id IS NOT NULL)
-         FROM payroll_draft_runs r WHERE r.id=$1",
+         FROM payroll_draft_runs r WHERE r.id=$1 AND r.kind IS DISTINCT FROM 'EXIT_SETTLEMENT'",
     )
     .bind(run)
     .fetch_optional(tx.as_mut())

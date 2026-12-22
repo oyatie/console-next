@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! A payroll request takes every attendance month its overtime checks read before the
-//! organization's payroll key and before the run, the order the closes of those months take them.
+//! A payroll request takes every attendance month its overtime checks read before the run, the
+//! order the closes of those months take them, and never the organization's payroll key.
 use super::*;
 use console_attendance_application::CloseMonth;
 use console_platform_db::period_lock::{
     PeriodLockDomain, lock_attendance_month, lock_period_lock_key,
 };
+use console_platform_test_support::overlap::overlap;
 use std::future::Future;
 
 type Reply = (StatusCode, Value);
 
 /// A June run with overtime claimed on 2 and 29 June and a hold carried from 29 May. June is
-/// closed, so a lock of its month also takes the payroll key; the week from 29 June runs into
-/// July. May and July are open and ready to close.
+/// closed; the week from 29 June runs into July. May and July are open and ready to close.
 struct Run {
     pool: PgPool,
     w: attendance::World,
@@ -148,29 +148,26 @@ impl Run {
         .await
     }
 
-    /// Runs `request` until it waits for the payroll key held here, then starts the close of
-    /// `month`, and lets the key go once the close waits too. Both must finish.
+    /// Runs `request` with the close of `month` while something else holds the payroll key.
+    /// Both must finish.
     async fn beside_close_of(&self, month: &str, request: impl Future<Output = Reply>) {
         let mut key = self.pool.begin().await.unwrap();
         lock_period_lock_key(&mut key, PeriodLockDomain::Payroll, self.w.org)
             .await
             .unwrap();
-        let close = async {
-            waiting(&self.pool, 1).await;
-            let close = CloseMonth {
-                month: month.into(),
-                branch_scope: None,
-                attest: true,
-            };
-            self.w.store.close_month(&self.w.hr(), close).await
-        };
-        let release = async {
-            waiting(&self.pool, 2).await;
-            key.commit().await.unwrap();
-        };
-        let (reply, close, ()) = tokio::join!(request, close, release);
-        assert!(close.is_ok(), "{:?}", close.err());
+        let (reply, close, _) = overlap(&self.pool, key, request, self.close(month)).await;
+        close.unwrap();
         ok(reply);
+    }
+
+    async fn close(&self, month: &str) -> Result<(), String> {
+        let close = CloseMonth {
+            month: month.into(),
+            branch_scope: None,
+            attest: true,
+        };
+        let closed = self.w.store.close_month(&self.w.hr(), close).await;
+        closed.map(drop).map_err(|refused| format!("{refused:?}"))
     }
 
     /// Whether the run is free to lock while `request` waits for May.
@@ -179,42 +176,33 @@ impl Run {
         lock_attendance_month(&mut may, self.w.org, date!(2026 - 05 - 01))
             .await
             .unwrap();
-        let look = async {
-            waiting(&self.pool, 1).await;
-            let locked =
-                sqlx::query("SELECT 1 FROM payroll_draft_runs WHERE id = $1 FOR UPDATE NOWAIT")
-                    .bind(self.id)
-                    .fetch_one(&self.pool)
-                    .await;
-            may.commit().await.unwrap();
-            locked.is_ok()
-        };
-        let (reply, free) = tokio::join!(request, look);
+        let locked =
+            sqlx::query("SELECT 1 FROM payroll_draft_runs WHERE id = $1 FOR UPDATE NOWAIT")
+                .bind(self.id)
+                .fetch_one(&self.pool);
+        let (reply, locked, _) = overlap(&self.pool, may, request, locked).await;
         ok(reply);
-        free
+        locked.is_ok()
+    }
+
+    /// Whether the close of `month` finishes while `request` has its months and waits for the
+    /// run. Both must finish in the end.
+    async fn closes_during(&self, month: &str, request: impl Future<Output = Reply>) -> bool {
+        let mut row = self.pool.begin().await.unwrap();
+        sqlx::query("SELECT 1 FROM payroll_draft_runs WHERE id = $1 FOR UPDATE")
+            .bind(self.id)
+            .execute(row.as_mut())
+            .await
+            .unwrap();
+        let (reply, close, meanwhile) = overlap(&self.pool, row, request, self.close(month)).await;
+        close.unwrap();
+        ok(reply);
+        meanwhile
     }
 }
 
 fn ok((status, body): Reply) {
     assert_eq!(status, StatusCode::OK, "{body}");
-}
-
-/// Returns once `count` sessions wait for an advisory lock in this test's database.
-async fn waiting(pool: &PgPool, count: i64) {
-    let seen = async {
-        while sqlx::query_scalar::<_, i64>(
-            "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted \
-             AND database = (SELECT oid FROM pg_database WHERE datname = current_database())",
-        )
-        .fetch_one(pool)
-        .await
-        .unwrap()
-            < count
-        {}
-    };
-    tokio::time::timeout(std::time::Duration::from_secs(30), seen)
-        .await
-        .expect("the requests must wait for each other's locks");
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -249,11 +237,43 @@ async fn no_request_holds_the_run_while_it_waits_for_a_month(pool: PgPool) {
     assert_eq!((confirm, upload, approve), (true, true, true));
 }
 
-/// The months are locked before the claims are checked against the run's cutoff.
+/// The first of two approvals takes the months of the run's checks as the last does, and holds up
+/// the close of no other month.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_claim_on_the_last_day_a_date_can_hold_is_refused(pool: PgPool) {
+async fn an_approval_that_is_not_the_last_lets_the_next_month_close(pool: PgPool) {
+    let run = Run::calculated(pool).await;
+    ok(run.confirm().await);
+    run.submit().await;
+    sqlx::query(
+        "INSERT INTO payroll_run_approval_steps (org_id, run_id, round, step_order, step_kind, role_key) \
+         SELECT org_id, run_id, round, step_order + 1, step_kind, role_key \
+         FROM payroll_run_approval_steps WHERE run_id = $1",
+    )
+    .bind(run.id)
+    .execute(&run.pool)
+    .await
+    .unwrap();
+    assert!(run.closes_during("2026-07", run.approve()).await);
+    let status: String = sqlx::query_scalar("SELECT status FROM payroll_draft_runs WHERE id = $1")
+        .bind(run.id)
+        .fetch_one(&run.pool)
+        .await
+        .unwrap();
+    assert_eq!(status, "SUBMITTED");
+}
+
+/// A claim after the run's attendance period is refused before any month is locked for it.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_claim_after_the_cutoff_is_refused_without_waiting_for_its_month(pool: PgPool) {
     let mut run = Run::calculated(pool).await;
-    run.row["reconciliation"]["items"][1]["work"]["work_date"] = json!("9999-12-31");
-    let (status, body) = run.upload(1).await;
-    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    for after in ["2026-07-01", "9999-12-31"] {
+        run.row["reconciliation"]["items"][1]["work"]["work_date"] = json!(after);
+        let mut held = run.pool.begin().await.unwrap();
+        lock_attendance_month(&mut held, run.w.org, date!(2026 - 07 - 01))
+            .await
+            .unwrap();
+        let ((), (status, body), refused) = overlap(&run.pool, held, async {}, run.upload(1)).await;
+        assert!(refused, "{after}");
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    }
 }
