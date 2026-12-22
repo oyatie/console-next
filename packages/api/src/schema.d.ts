@@ -32153,16 +32153,10 @@ export interface components {
             created_at: string;
             /** @description The conversation's text was removed; show that instead of message. */
             redacted: boolean;
-            /**
-             * @description Product decision recorded on this vendor response. Absent on older servers and on support requests.
-             * @enum {string|null}
-             */
-            disposition?: "IN_REVIEW" | "PLANNED" | "DELIVERED" | "NOT_PLANNED" | null;
-            /**
-             * @description Most recent vendor decision as of this revision. Independent of whether the conversation is resolved.
-             * @enum {string|null}
-             */
-            last_disposition?: "IN_REVIEW" | "PLANNED" | "DELIVERED" | "NOT_PLANNED" | null;
+            /** @description Product decision recorded on this vendor response. Absent on older servers and on support requests. Grows with the product; a client ignores a value it does not know. */
+            disposition?: string | null;
+            /** @description Most recent vendor decision as of this revision. Independent of whether the conversation is resolved. Grows with the product; a client ignores a value it does not know. */
+            last_disposition?: string | null;
         };
         /** @description An original message is visible only to its requester and authorized vendor staff. To open, choose a fresh UUID for both id and request_id and set expected_revision to zero. For a follow-up, send a fresh id with the previous request_id, category and current revision. Repeat an identical message with the same id on an uncertain result. This never grants support access. */
         PlatformRequestMessage: {
@@ -39411,11 +39405,8 @@ export interface operations {
                             position?: string;
                             /** Format: int32 */
                             assignment_version?: number;
-                            /**
-                             * @description Relative to the authenticated operator. No operator identity is included.
-                             * @enum {string}
-                             */
-                            assignment?: "AVAILABLE" | "MINE" | "TAKEN";
+                            /** @description Relative to the authenticated operator. No operator identity is included. Grows with the product; a client ignores a value it does not know. */
+                            assignment?: string;
                             /** @description Whole minutes since the first unanswered customer message, at read time. */
                             wait_minutes?: number;
                             /** Format: date-time */

@@ -34,10 +34,11 @@ export function DecisionField({ required, value, onChange, disabled }: {
 export function FeatureDecision({ event, latest }: { event: RequestEvent; latest: boolean }) {
   const explicit = event.vendor && event.disposition;
   const decision = explicit || (latest && event.last_disposition);
+  // A later server may send a decision this build does not know.
   if (event.category !== "FEATURE" || !decision || !Object.hasOwn(labels, decision)) return null;
   return (
     <div className="t-strong">
-      {t(explicit ? "cases.recordedDecision" : "cases.lastDecision", { decision: t(labels[decision]) })}
+      {t(explicit ? "cases.recordedDecision" : "cases.lastDecision", { decision: t(labels[decision as Decision]) })}
     </div>
   );
 }

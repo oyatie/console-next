@@ -78,6 +78,20 @@ test("a claimed row that stays keeps focus on its button", async () => {
   await expect(button(t("cases.release"))).toBeFocused();
 }, 60_000);
 
+test("a claim state or decision from a newer server is left out, not shown as another one or as a code", async () => {
+  const { page } = h;
+  await worklist([[{ request_id: "newer", assignment: "ESCALATED" }]]);
+  await expect(button(t("cases.view"))).toBeVisible();
+  for (const state of ["cases.available", "cases.handling", "cases.another"] as const) {
+    await expect(page.getByRole("article").getByText(t(state), { exact: true })).toHaveCount(0);
+  }
+  await expect(button(t("cases.claim"))).toHaveCount(0);
+
+  await conversations([event("newer", "FEATURE", { vendor: true, disposition: "DEFERRED", last_disposition: "DEFERRED" })]);
+  await expect(page.getByText("About newer")).toBeVisible();
+  expect(await page.getByRole("dialog").innerText()).not.toMatch(/DEFERRED|undefined/);
+}, 60_000);
+
 test("the first page says so when nothing is left, and keeps focus on the list", async () => {
   const { page } = h;
   await worklist([[{ request_id: "only", assignment: "AVAILABLE" }]]);
