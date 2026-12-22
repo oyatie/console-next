@@ -142,6 +142,8 @@ async fn the_review_takes_a_passkey_bound_to_its_exception_once(pool: PgPool) {
     }
     let malformed = reviewer.call("POST", &path, Some(json!({"step": 1}))).await;
     assert!(malformed.0.is_client_error() && malformed.0 != StatusCode::PRECONDITION_REQUIRED);
+    let untyped = (reviewer.raw("POST", &path, "text/plain", Some(b"{}".to_vec()), None)).await;
+    assert_eq!(untyped.0, StatusCode::UNSUPPORTED_MEDIA_TYPE);
     assert_eq!(w.reviewed(exception).await, 0);
     let elsewhere = w.review_proof(second, Uuid::new_v4()).await;
     let (status, misbound) = review(&reviewer, exception, Some(elsewhere)).await;

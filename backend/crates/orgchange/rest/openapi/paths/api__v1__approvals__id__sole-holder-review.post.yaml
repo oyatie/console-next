@@ -52,3 +52,8 @@ responses:
     content:
       application/json:
         schema: {$ref: '#/components/schemas/ErrorBody'}
+  '503':
+    description: Passkeys are not configured, so the step-up cannot be checked (unavailable).
+    content:
+      application/json:
+        schema: {$ref: '#/components/schemas/ErrorBody'}
