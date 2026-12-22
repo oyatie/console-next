@@ -126,7 +126,6 @@ export const enIdentifiers = {
   "identifiers.bank.soleAcknowledge": "I understand nobody else can confirm this account: my confirmation is recorded, {count, plural, one {# notice goes} other {# notices go}} out, and it is reviewed once a second Bank holder exists.",
   "identifiers.bank.soleAcknowledgeSelf": "I understand nobody else can confirm this account or read the notice yet: my confirmation is recorded, the only copy of the notice comes to me, and it is reviewed once a second Bank holder exists.",
   "identifiers.bank.soleConfirmed": "Confirmed the salary account alone. It is reviewed once a second Bank holder exists.",
-  "identifiers.bank.soleCancelled": "Passkey confirmation was cancelled, so the account was not confirmed. Press again to confirm.",
   "identifiers.bank.soleChanged": "Who can confirm or read this account changed, so it was not confirmed. Check the updated details and confirm again.",
   "identifiers.bank.reviewTitle": "Salary account confirmed by its only Bank holder",
   "identifiers.bank.error.acknowledge_sole_holder": "Confirm what confirming alone means, then confirm again.",

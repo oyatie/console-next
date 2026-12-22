@@ -129,7 +129,6 @@ export const koIdentifiers: Record<keyof typeof enIdentifiers, string> = {
   "identifiers.bank.soleAcknowledge": "이 계좌를 확인할 다른 사람이 없으며, 확인 내역이 기록되고 알림 {count}건이 발송되며, 두 번째 은행 권한자가 생기면 사후 검토된다는 것을 이해합니다.",
   "identifiers.bank.soleAcknowledgeSelf": "이 계좌를 확인하거나 알림을 볼 다른 사람이 아직 없으며, 확인 내역이 기록되고 알림 사본은 본인에게만 오며, 두 번째 은행 권한자가 생기면 사후 검토된다는 것을 이해합니다.",
   "identifiers.bank.soleConfirmed": "급여 계좌를 단독으로 확인했습니다. 두 번째 은행 권한자가 생기면 사후 검토됩니다.",
-  "identifiers.bank.soleCancelled": "본인 확인을 취소해 계좌를 확인하지 않았습니다. 다시 누르면 확인합니다.",
   "identifiers.bank.soleChanged": "이 계좌를 확인하거나 볼 수 있는 사람이 바뀌어 확인하지 않았습니다. 바뀐 내용을 보고 다시 확인하십시오.",
   "identifiers.bank.reviewTitle": "단독 확인된 급여 계좌 사후 검토",
   "identifiers.bank.error.acknowledge_sole_holder": "단독 확인의 의미에 동의한 뒤 다시 확인하십시오.",

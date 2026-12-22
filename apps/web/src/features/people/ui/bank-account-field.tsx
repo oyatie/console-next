@@ -10,7 +10,6 @@ import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { QueryState } from "../../../lib/react/query-state";
 import type { ReadState } from "../../../lib/react/query-view";
-import { Banner } from "../../../ui/banner/banner";
 import { Button, Check } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
 import { Field, TextInput } from "../../../ui/field/field";
@@ -94,7 +93,6 @@ function SoleConfirmEntry({ employeeId, who, account, offer }: { employeeId: str
     onSuccess: () => setOpen(false),
     announce: () => t("identifiers.bank.soleConfirmed"),
   });
-  const cancelled = confirm.error instanceof Error && confirm.error.message === "passkey_cancelled";
   const at = fmtDate(offer.review_due_at);
   const review = offer.self_receipt ? t("identifiers.bank.soleReviewSelf", { at }) : t("identifiers.bank.soleReview", { count: offer.notice_count, at });
   const acknowledge = offer.self_receipt ? t("identifiers.bank.soleAcknowledgeSelf") : t("identifiers.bank.soleAcknowledge", { count: offer.notice_count });
@@ -108,7 +106,7 @@ function SoleConfirmEntry({ employeeId, who, account, offer }: { employeeId: str
       pending={confirm.isSending}
       locked={confirm.isChecking}
       error={confirm.error}
-      notice={cancelled ? <Banner tone="info" live="polite">{t("identifiers.bank.soleCancelled")}</Banner> : <CommandError error={confirm.error} recover={false} own={own} />}
+      notice={<CommandError error={confirm.error} recover={false} own={own} />}
       consequence={<>{t("identifiers.bank.soleRule", { who })} {review}</>}
       action={{ kind: "profile", mode: "confirm", count: 1 }}
       incomplete={!acknowledged}
