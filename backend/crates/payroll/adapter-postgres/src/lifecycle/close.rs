@@ -9,7 +9,7 @@ use uuid::Uuid;
 use super::{
     ClosePreflight, LifecycleError, PreflightCheck, RunHead, invalid_state, json_internal, run_head,
 };
-use crate::roster::{CLOSEABLE, refresh_in_tx};
+use crate::roster::{CLOSEABLE, RosterLine, refresh_in_tx};
 
 #[path = "close_lock.rs"]
 mod close_lock;
@@ -18,39 +18,29 @@ mod close_lock;
 /// the full count).
 const PREFLIGHT_REF_CAP: i64 = 50;
 
-/// The run's live lines with no attendance material: no imported attendance rows, and some
-/// day of the attendance period (the variable period, else the run period) within the
-/// person's employment that no current close snapshot holds. A read judges as the close
-/// will: `$2` are the current snapshots the close would replace or retire, and `$3`/`$4` the
-/// person-days its new snapshots would hold.
-macro_rules! missing_attendance_sql {
-    () => {
-        "SELECT l.id, l.employee_company, l.employee_display_name \
-    FROM payroll_draft_lines l \
-    JOIN payroll_draft_runs r ON r.org_id = l.org_id AND r.id = l.run_id \
-    JOIN employees e ON e.org_id = l.org_id AND e.id = l.employee_id \
+/// Of the roster's lines with no imported attendance rows or events (`$2` people, `$3` line
+/// ids, `$4` companies, `$5` names), those with some day of the run's attendance period (the
+/// variable period, else the run period) within the person's employment that no current close
+/// snapshot holds, in fix-link order. A read judges as the close will: `$6` are the current
+/// snapshots the close would replace or retire, and `$7`/`$8` the person-days its new snapshots
+/// would hold.
+const MISSING_ATTENDANCE_SQL: &str = "SELECT l.id \
+    FROM unnest($2::uuid[], $3::uuid[], $4::text[], $5::text[]) AS l(employee_id, id, company, name) \
+    JOIN payroll_draft_runs r ON r.id = $1 \
+    JOIN employees e ON e.org_id = r.org_id AND e.id = l.employee_id \
     LEFT JOIN (SELECT p.employee_id, array_agg(p.work_date) AS dates \
-               FROM unnest($3::uuid[], $4::date[]) AS p(employee_id, work_date) GROUP BY p.employee_id) pv \
+               FROM unnest($7::uuid[], $8::date[]) AS p(employee_id, work_date) GROUP BY p.employee_id) pv \
       ON pv.employee_id = l.employee_id \
-    WHERE l.run_id = $1 AND l.calculation_status <> 'VOID' \
-      AND l.attendance_source_row_count = 0 AND l.attendance_event_count = 0 \
-      AND EXISTS (SELECT 1 FROM generate_series( \
+    WHERE EXISTS (SELECT 1 FROM generate_series( \
             GREATEST(COALESCE(r.variable_period_start, r.period_start), COALESCE(e.hire_on, r.period_start - 366)), \
             LEAST(COALESCE(r.variable_period_end, r.period_end), COALESCE(e.exit_on, r.period_end + 366)), \
             interval '1 day') d \
           WHERE NOT (d::date = ANY(COALESCE(pv.dates, '{}'::date[]))) \
             AND NOT EXISTS (SELECT 1 FROM attendance_close_snapshot_days sd \
             JOIN attendance_close_snapshots s ON s.org_id = sd.org_id AND s.id = sd.snapshot_id \
-            WHERE s.superseded_at IS NULL AND s.id <> ALL($2::uuid[]) AND sd.org_id = l.org_id \
-              AND sd.employee_id = l.employee_id AND sd.work_date = d::date))"
-    };
-}
-const MISSING_COUNT_SQL: &str = concat!("SELECT COUNT(*) FROM (", missing_attendance_sql!(), ") m");
-const MISSING_REFS_SQL: &str = concat!(
-    "SELECT m.id FROM (",
-    missing_attendance_sql!(),
-    ") m WHERE m.id = ANY($6) ORDER BY m.employee_company, m.employee_display_name LIMIT $5"
-);
+            WHERE s.superseded_at IS NULL AND s.id <> ALL($6::uuid[]) AND sd.org_id = r.org_id \
+              AND sd.employee_id = l.employee_id AND sd.work_date = d::date)) \
+    ORDER BY l.company, l.name";
 
 /// What the close would change in the attendance snapshots, worked out by a read without
 /// writing them: the months it would snapshot, the current snapshots it would replace or
@@ -74,32 +64,20 @@ pub async fn close_preflight_in_tx(
     close_preflight_pending_in_tx(tx, run_id, &PendingSnapshots::default()).await
 }
 
-/// The verdict a read gives, judged on the snapshots the close would take (`pending`): the
-/// attendance check names those months.
+/// The verdict a read gives, judged on the roster the close would write and the snapshots it
+/// would take (`pending`, whose months the attendance check names). The read takes no row lock
+/// and writes nothing, so it never holds a close up nor waits on one; the close judges again
+/// under its own locks.
 pub async fn close_preflight_pending_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
     pending: &PendingSnapshots,
 ) -> Result<Option<ClosePreflight>, LifecycleError> {
-    // Locked before `saved` is read, so a line committed by a writer it waited on is saved.
-    let Some(run) = run_head(tx, run_id, true).await? else {
+    let Some(run) = run_head(tx, run_id, false).await? else {
         return Ok(None);
     };
-    // The verdict judges the roster the close would write; the savepoint keeps
-    // that roster unsaved, so a read never changes the register.
-    // shortcut: each read rewrites every member line, then discards it, and holds
-    // the run's row lock meanwhile; skip unchanged rows in the upsert if polling
-    // ever shows as table bloat or close waiting on readers.
-    let saved = saved_lines(tx, run_id).await?;
-    sqlx::query("SAVEPOINT close_preflight")
-        .execute(tx.as_mut())
-        .await?;
-    refresh_in_tx(tx, run_id).await?;
-    let verdict = preflight_for(tx, &run, &saved, pending).await?;
-    sqlx::query("ROLLBACK TO SAVEPOINT close_preflight")
-        .execute(tx.as_mut())
-        .await?;
-    Ok(Some(verdict))
+    let roster = crate::roster::projected_lines_in_tx(tx, run_id).await?;
+    Ok(Some(preflight_for(tx, &run, &roster, pending).await?))
 }
 
 async fn saved_lines(
@@ -114,35 +92,36 @@ async fn saved_lines(
     )
 }
 
-/// `saved` are the run's lines before the refresh: only they may be fix-links,
-/// since a line the refresh adds is rolled back with the read or the refused
-/// close, and its id would link to nothing. The note still counts it.
+/// Only a line the register holds (`RosterLine::id`) may be a fix-link: a line a read projects,
+/// or a refused close adds and rolls back, would link to nothing. The note still counts it.
 async fn preflight_for(
     tx: &mut Transaction<'_, Postgres>,
     run: &RunHead,
-    saved: &[Uuid],
+    roster: &[RosterLine],
     pending: &PendingSnapshots,
 ) -> Result<ClosePreflight, LifecycleError> {
     // 1. Every roster line must carry attendance material: imported source rows or
     //    direct events, or closed attendance for every day of the run's attendance
     //    period the person was employed. Lines without any are the blocking refs
     //    (fix-links). A VOID line is someone no longer on the roster.
-    let missing_total: i64 = sqlx::query_scalar(MISSING_COUNT_SQL)
+    let bare: Vec<&RosterLine> = roster.iter().filter(|line| !line.material).collect();
+    let missing: Vec<Option<Uuid>> = sqlx::query_scalar(MISSING_ATTENDANCE_SQL)
         .bind(run.id)
+        .bind(bare.iter().map(|l| l.employee_id).collect::<Vec<_>>())
+        .bind(bare.iter().map(|l| l.id).collect::<Vec<_>>())
+        .bind(bare.iter().map(|l| l.company.as_str()).collect::<Vec<_>>())
+        .bind(bare.iter().map(|l| l.name.as_str()).collect::<Vec<_>>())
         .bind(&pending.retired)
         .bind(&pending.employees)
         .bind(&pending.dates)
-        .fetch_one(tx.as_mut())
-        .await?;
-    let missing_refs: Vec<Uuid> = sqlx::query_scalar(MISSING_REFS_SQL)
-        .bind(run.id)
-        .bind(&pending.retired)
-        .bind(&pending.employees)
-        .bind(&pending.dates)
-        .bind(PREFLIGHT_REF_CAP)
-        .bind(saved)
         .fetch_all(tx.as_mut())
         .await?;
+    let missing_total = missing.len();
+    let missing_refs: Vec<Uuid> = missing
+        .into_iter()
+        .flatten()
+        .take(usize::try_from(PREFLIGHT_REF_CAP).unwrap_or(usize::MAX))
+        .collect();
     // A run with NO lines had `missing_total == 0` and so passed this check
     // vacuously: `COUNT(*) WHERE ... = 0` over an empty roster is 0, and 0 == 0.
     // Since `can_close` is the AND of the hard checks, an empty run closed on the
@@ -150,12 +129,7 @@ async fn preflight_for(
     // zero evidence, and carried on down the lifecycle. A guard that examines no
     // subject must fail, not pass -- the same rule this repository already
     // applies to the canonical enforcement floor and the preflight gate sweep.
-    let roster_total: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM payroll_draft_lines WHERE run_id = $1 AND calculation_status <> 'VOID'",
-    )
-    .bind(run.id)
-    .fetch_one(tx.as_mut())
-    .await?;
+    let roster_total = roster.len();
     // A regular run's roster is defined when its legal entity has one pay group,
     // or when every active entity member overlapping the period has a pay-group assignment.
     let group_ctx: Option<(Uuid, Uuid)> = sqlx::query_as(
@@ -331,11 +305,15 @@ pub async fn close_attendance_in_tx(
     let saved = saved_lines(tx, run_id).await?;
     // The last write to the lines: from ATTENDANCE_CLOSED on nothing rewrites them.
     refresh_in_tx(tx, run_id).await?;
+    let mut roster = crate::roster::live_lines_in_tx(tx, run_id).await?;
+    for line in &mut roster {
+        line.id = line.id.filter(|id| saved.contains(id));
+    }
     // Recomputed HERE, inside the closing transaction, behind the run's
     // FOR UPDATE lock — never read back from a verdict computed earlier
     // (`close_receipt` is the attestation record this close writes, never an
     // input to it). A verdict trusted later is a TOCTOU hole.
-    let preflight = preflight_for(tx, &run, &saved, &PendingSnapshots::default()).await?;
+    let preflight = preflight_for(tx, &run, &roster, &PendingSnapshots::default()).await?;
     if !preflight.can_close {
         return Err(LifecycleError::PreflightBlocked(preflight));
     }

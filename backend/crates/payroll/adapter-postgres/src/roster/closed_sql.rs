@@ -2,7 +2,7 @@
 //! The closed attendance a roster line takes its time from.
 
 /// `closed_days` and `closed`, as `WITH` items that follow `employee_metrics` in
-/// [`super::MATERIALISE_ROSTER_SQL`]; `$1` is the org and `$2` the run.
+/// [`super::sql::MATERIALISE_ROSTER_SQL`]; `$1` is the org and `$2` the run.
 macro_rules! closed_attendance_ctes {
     () => {
         r#"), closed_days AS (

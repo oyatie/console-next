@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Single-statement `INSERT … SELECT … ON CONFLICT` for roster materialisation.
 
-#[path = "closed_sql.rs"]
-#[macro_use]
-pub(super) mod closed_sql;
-
-pub(super) const MATERIALISE_ROSTER_SQL: &str = concat!(
-    r#"
+/// The roster's `WITH` items up to each person's closed time: `$1` org, `$2` run, `$3`..`$4` the
+/// period. `$member_lock` follows the members' query: the writer locks them, a read cannot.
+macro_rules! roster_ctes {
+    ($member_lock:literal) => { concat!(r#"
 WITH scope AS (
     -- Single-group entities cover the whole legal entity; multi-group entities require
     -- every active entity employee overlapping the period to carry a pay-group assignment.
@@ -95,7 +93,7 @@ WITH scope AS (
               LIMIT 1
           )
       )
-    FOR KEY SHARE OF m
+    "#, $member_lock, r#"
 ), import_rows AS (
     SELECT
         r.id,
@@ -219,8 +217,11 @@ WITH scope AS (
         eb.org_id, eb.employee_id, eb.employee_source_key,
         eb.employee_display_name, eb.bank_account_registered,
         eb.leave_used, eb.leave_remaining
-"#,
-    closed_attendance_ctes!(),
+"#, closed_attendance_ctes!()) };
+}
+
+pub(super) const MATERIALISE_ROSTER_SQL: &str = concat!(
+    roster_ctes!("FOR KEY SHARE OF m"),
     r#"), upserted AS (
 INSERT INTO payroll_draft_lines (
     org_id, run_id, employee_id, employee_source_key, employee_display_name,

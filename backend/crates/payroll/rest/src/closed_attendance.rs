@@ -7,7 +7,7 @@ use console_kernel_core::{OrgId, UserId};
 use console_payroll_adapter_postgres::lifecycle::close::PendingSnapshots;
 use console_payroll_adapter_postgres::lifecycle::{self, ClosePreflight};
 use console_platform_authz::Feature;
-use console_platform_db::with_org_rollback;
+use console_platform_db::with_org_snapshot;
 use serde_json::Value;
 use sqlx::{PgPool, Postgres, Transaction};
 use time::{Date, OffsetDateTime};
@@ -87,15 +87,16 @@ async fn pending_in_tx(
     })
 }
 
-/// The close verdict as the close would reach it, without taking a month lock or writing a
-/// snapshot. Its transaction always rolls back: a read keeps no roster.
+/// The close verdict as the close would reach it, read from one snapshot in a read-only
+/// transaction: the database refuses a row lock or a write, so a read neither waits on a close
+/// nor holds one up.
 pub(crate) async fn preflight(
     pool: &PgPool,
     org: OrgId,
     actor: UserId,
     run_id: Uuid,
 ) -> Result<Option<ClosePreflight>, RestError> {
-    with_org_rollback::<_, Option<ClosePreflight>, RestError>(pool, org, move |tx| {
+    with_org_snapshot::<_, Option<ClosePreflight>, RestError>(pool, org, move |tx| {
         Box::pin(async move {
             require_run_in_tx(tx, org, actor, Feature::PayrollRunRead, run_id).await?;
             let pending = pending_in_tx(tx, org, run_id).await?;

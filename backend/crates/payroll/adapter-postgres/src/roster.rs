@@ -6,11 +6,17 @@ use sqlx::{Postgres, Transaction};
 use time::Date;
 use uuid::Uuid;
 
+#[macro_use]
+mod closed_sql;
+#[macro_use]
 mod placement;
+#[macro_use]
 mod sql;
+mod projection;
+use closed_sql::{ATTENDANCE_CHANGED_SQL, REFRESH_CLOSED_TIME_SQL};
 pub(crate) use placement::place_lines_in_tx;
+pub(crate) use projection::{RosterLine, live_lines_in_tx, projected_lines_in_tx};
 use sql::MATERIALISE_ROSTER_SQL;
-use sql::closed_sql::{ATTENDANCE_CHANGED_SQL, REFRESH_CLOSED_TIME_SQL};
 
 /// Whether a line of the run reads closed attendance that was replaced, or reopened, since.
 pub(crate) async fn attendance_changed_in_tx(

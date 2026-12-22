@@ -237,7 +237,7 @@ async fn a_read_judges_on_the_snapshots_the_close_would_take_and_retire(pool: Pg
         ),
         (&retired, (false, false, false, None)),
     ] {
-        let mut tx = pool.begin().await.unwrap();
+        let mut tx = read_tx(&pool).await;
         let verdict = close_preflight_pending_in_tx(&mut tx, f.run, pending)
             .await
             .unwrap()
