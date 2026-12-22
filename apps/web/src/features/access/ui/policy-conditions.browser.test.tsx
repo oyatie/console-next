@@ -29,6 +29,7 @@ beforeAll(async () => {
         log.push(body);
         const id = body.request.resource.resource_id;
         const outcome = { effect: "allow", errors: [], determining_policies: ["draft:example"], reason: "owner" };
+        if (id === "broken") Object.assign(outcome, { effect: "deny", errors: ["type error: expected bool"] });
         if (id === "legacy") return Response.json({ outcome });
         return Response.json({ outcome, draft_updated_at: id === "stale" ? "v2" : "v1",
           current_outcome: { effect: "deny", errors: [], determining_policies: [], reason: "default" } });
@@ -70,6 +71,13 @@ test("change condition type without retaining stale values, then remove one cond
   expect(await read()).toEqual([hold, { attr: "owner", op: "eq", value: { kind: "subject_attr", value: "user_id" } }]);
   await page.getByRole("button", { name: t("accessPolicies.condition.remove", { n: 2 }) }).click();
   expect(await read()).toEqual([hold]);
+  // Focus stays in the conditions, whichever one goes and whatever follows it.
+  const focused = () => page.evaluate(() => document.activeElement?.textContent);
+  expect(await focused()).toBe(t("accessPolicies.condition.add"));
+  await add.press("Enter");
+  await page.getByRole("button", { name: t("accessPolicies.condition.remove", { n: 1 }) }).press("Enter");
+  expect(await read()).toHaveLength(1);
+  expect(await focused()).toBe(t("accessPolicies.condition.add"));
   for (const width of [390, 1280, 1440]) {
     await page.setViewportSize({ width, height: 844 });
     for (const theme of ["light", "dark"]) {
@@ -95,10 +103,17 @@ test("compare the same tenant example, preserve false and retire results after a
     action: "view", resource: { org: "tenant", resource_type: "employee", resource_id: "example-id", legal_hold: false },
   };
   expect(requests).toEqual([{ request, include_draft_id: "example" }]);
-  expect(await sample.getByText(t("accessPolicies.sim.result", { effect: "deny" })).count()).toBe(1);
-  expect(await sample.getByText(t("accessPolicies.sim.result", { effect: "allow" })).count()).toBe(1);
+  expect(await sample.getByText(t("accessPolicies.sim.result", { effect: t("accessCheck.effect.deny") })).count()).toBe(1);
+  expect(await sample.getByText(t("accessPolicies.sim.result", { effect: t("accessCheck.effect.allow") })).count()).toBe(1);
   await sample.locator("input").nth(1).fill("other");
   expect(await label.count()).toBe(0);
+  await sample.locator("input").nth(1).fill("broken");
+  await sample.getByRole("button", { name: t("accessPolicies.draft.simulate") }).click();
+  await sample.getByText(t("accessPolicies.sim.inconclusive")).waitFor({ timeout: 10_000 });
+  const technical = sample.getByText("type error: expected bool");
+  expect(await technical.isVisible()).toBe(false);
+  await sample.getByText(t("accessCheck.errors")).click();
+  expect(await technical.isVisible()).toBe(true);
   for (const id of ["stale", "legacy"]) {
     await sample.locator("input").nth(1).fill(id);
     await sample.getByRole("button", { name: t("accessPolicies.draft.simulate") }).click();

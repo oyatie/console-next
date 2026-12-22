@@ -110,6 +110,12 @@ export function policyStatusLabel(status: string): string {
   return key ? t(key) : status || "—";
 }
 
+/** A rule permits or forbids, a decision allows or denies: one pair of words for both. */
+export function policyEffectLabel(effect: string | undefined): string {
+  if (effect === "permit" || effect === "allow") return t("accessCheck.effect.allow");
+  return effect === "forbid" || effect === "deny" ? t("accessCheck.effect.deny") : effect || "—";
+}
+
 export function policyLifecycleStepLabel(step: DraftLifecycleStep): string {
   return t(POLICY_STEP_KEYS[step]);
 }

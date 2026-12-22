@@ -25,6 +25,7 @@ import {
   submitPolicyDraft,
   updatePolicyDraft,
   validatePolicyDraft,
+  type PolicyDraftRecord,
   type PolicyNoCodeBlocks,
 } from "../api/policy";
 import { draftActionsState, draftLifecycleRail, policyStatusTone } from "../domain/policy-lifecycle";
@@ -32,10 +33,13 @@ import { incomplete, type Conditions } from "../domain/policy-conditions";
 import { PolicyConditions } from "./policy-conditions";
 import { PolicySimulation } from "./policy-simulation";
 import { PolicyDraftConfirmDialog, type PolicyDraftConfirmAction } from "./policy-draft-confirm";
-import { policyLifecycleStepLabel, policyStatusLabel } from "../present";
+import { policyEffectLabel, policyLifecycleStepLabel, policyStatusLabel } from "../present";
 import s from "./access.module.css";
 
 const route = getRouteApi("/app/access/policies/$draftId");
+
+const sameContent = (a: PolicyDraftRecord, b: PolicyDraftRecord) =>
+  a.title === b.title && JSON.stringify(a.normalized_row) === JSON.stringify(b.normalized_row);
 
 export function PolicyDraftPage() {
   const { draftId } = route.useParams();
@@ -109,6 +113,9 @@ function PolicyDraftWorkspace({ draftId }: { draftId: string }) {
     invalidates: POLICY_READS,
     // Validating moves the version: the next submission must name the one it made.
     settle: true,
+    // A review note is about the draft on screen: keep it at the new version only if nobody edited the draft meanwhile.
+    onSuccess: validated => setSnapshot(held => held && sameContent(held, validated)
+      ? { ...validated, current_user_contributed: held.current_user_contributed } : held),
     announce: () => t("accessPolicies.draft.validated"),
   });
 
@@ -196,7 +203,7 @@ function PolicyDraftWorkspace({ draftId }: { draftId: string }) {
                 required
                 value={curEffect}
                 onChange={v => { capture(); setEffect(v as "permit" | "forbid"); }}
-                options={[{ value: "permit", label: "permit" }, { value: "forbid", label: "forbid" }]}
+                options={(["permit", "forbid"] as const).map(value => ({ value, label: policyEffectLabel(value) }))}
               />
               <SelectField
                 label={t("accessPolicies.form.action")}
