@@ -93,3 +93,17 @@ async fn platform_force_removal_deletes_post_0188_attendance_rows_before_employe
             .unwrap();
     assert_eq!(snapshots, 0);
 }
+
+// A replace keeps the function's owner and grants: whatever replaced it last, neither runtime
+// role can call the direct-children step outside the force-removal command.
+#[sqlx::test(migrator = "super::MIGRATOR")]
+async fn the_direct_children_step_stays_uncallable_by_the_runtime_roles(pool: PgPool) {
+    let callable: bool = sqlx::query_scalar(
+        "SELECT has_function_privilege('console_rt', 'platform_force_remove_direct_org_children(uuid)', 'EXECUTE') \
+            OR has_function_privilege('console_platform_force_cmd', 'platform_force_remove_direct_org_children(uuid)', 'EXECUTE')",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(!callable);
+}

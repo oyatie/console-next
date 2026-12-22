@@ -902,10 +902,7 @@ async fn platform_force_removal_closes_direct_org_restrict_fks_and_uses_dedicate
                       AND has_table_privilege( \
                           'console_platform_force_cmd', relation.oid, requested.privilege_name \
                       ) \
-                ) AS command_has_table_privilege, \
-                has_function_privilege('console_rt', 'platform_force_remove_direct_org_children(uuid)', 'EXECUTE') \
-                    OR has_function_privilege('console_platform_force_cmd', 'platform_force_remove_direct_org_children(uuid)', 'EXECUTE') \
-                    AS children_callable",
+                ) AS command_has_table_privilege",
     )
     .fetch_one(&pool)
     .await
@@ -913,10 +910,6 @@ async fn platform_force_removal_closes_direct_org_restrict_fks_and_uses_dedicate
     assert!(
         !permissions.get::<bool, _>("runtime_can_execute"),
         "general runtime credential must not execute force removal"
-    );
-    assert!(
-        !permissions.get::<bool, _>("children_callable"),
-        "the direct-children step runs only inside the force-removal command, whatever replaced it last"
     );
     assert!(
         permissions.get::<bool, _>("command_can_execute"),
