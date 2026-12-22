@@ -73,12 +73,12 @@ test("a second administrator compares and approves a policy without changing liv
   const paired = await comparison;
   expect(paired.ok()).toBe(true);
   expect(await paired.json()).toMatchObject({ current_outcome: { effect: "deny" }, outcome: { effect: "allow" } });
-  const allowed = reviewer.getByText(t("accessPolicies.sim.result", { effect: "allow" }));
+  const allowed = reviewer.getByText(t("accessPolicies.sim.result", { effect: t("accessCheck.effect.allow") }));
   await expect(allowed).toBeVisible();
   await roles.fill("observer");
   await expect(allowed).toHaveCount(0);
   await simulate.click();
-  await expect(reviewer.getByText(t("accessPolicies.sim.result", { effect: "deny" }))).toHaveCount(2);
+  await expect(reviewer.getByText(t("accessPolicies.sim.result", { effect: t("accessCheck.effect.deny") }))).toHaveCount(2);
 
   const review = posted(reviewer, "drafts/" + draft.id + "/review");
   const approve = t("accessPolicies.draft.approve");
