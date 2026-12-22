@@ -98,21 +98,13 @@ fn a_tenant_wide_door_needs_its_own_tenant_reach() {
 }
 
 #[test]
-fn an_org_wide_custom_grant_holds_its_door_and_a_narrow_one_does_not() {
-    let custom = |scope| {
+fn a_custom_role_widened_by_another_domain_stays_off_the_people_doors() {
+    // A legacy custom role takes the live branch scope; an attendance tenant grant widens it to all.
+    let custom =
         roles(&[Role::Member]).with_effective_feature_grants(vec![EffectiveFeatureGrant::new(
             PEOPLE,
             PermissionLevel::Allow,
-            scope,
-        )])
-    };
-    assert!(tenant_wide(&custom(BranchScope::All), PEOPLE));
-    assert!(!tenant_wide(
-        &custom(BranchScope::single(BranchId::new())),
-        PEOPLE
-    ));
-    assert!(!tenant_wide(
-        &custom(BranchScope::All),
-        Feature::OrgChangeApply
-    ));
+            BranchScope::All,
+        )]);
+    assert!(!tenant_wide(&custom, PEOPLE));
 }
