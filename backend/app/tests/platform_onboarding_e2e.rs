@@ -15,6 +15,8 @@
 
 #[path = "platform_onboarding/consent.rs"]
 mod consent;
+#[path = "platform_onboarding/removal.rs"]
+mod removal;
 
 use axum::body::{Body, to_bytes};
 use console_app::{AppConfig, AppRole, AppState, DatabaseDependency, build_router};
@@ -565,6 +567,10 @@ fn app_state(pool: PgPool, keys: &Keys) -> AppState {
         ("CONSOLE_WEBAUTHN_RP_ID", TEST_RP_ID.to_owned()),
         ("CONSOLE_WEBAUTHN_RP_ORIGIN", TEST_ORIGIN.to_owned()),
         ("CONSOLE_WEBAUTHN_RP_NAME", "Console".to_owned()),
+        (
+            "CONSOLE_RELEASE_TOGGLES",
+            "notification-center,setup-step-owners".to_owned(),
+        ),
     ])
     .unwrap();
     AppState::new(config, DatabaseDependency::Postgres(pool)).unwrap()
