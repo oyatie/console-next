@@ -111,7 +111,7 @@ function PolicyDraftWorkspace({ draftId }: { draftId: string }) {
   });
 
   const submitCmd = useCommand({
-    run: () => submitPolicyDraft(draftId, version()),
+    run: () => submitPolicyDraft(draftId, { expected_updated_at: version() }),
     invalidates: POLICY_READS,
     settle: true,
     onSuccess: () => setSnapshot(undefined),
