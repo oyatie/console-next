@@ -60,7 +60,8 @@ export function ScopedRegister({ id, workplace }: { id: string; workplace?: stri
   const lines = detail?.lines ?? [];
   const total = detail?.lines_total ?? 0;
   const end = offset + lines.length;
-  const calc = detail?.calculation;
+  // The listed lines' own figures. An older server sends none: no total then, never everyone's from `calculation`.
+  const calc = detail?.lines_calculation;
   return <RegisterTotals
     q={q}
     head={{
@@ -68,12 +69,12 @@ export function ScopedRegister({ id, workplace }: { id: string; workplace?: stri
       recordTitle: detail && runLabel(detail.run),
       filters: <Link to="/payroll" search={{ workplace }}>{t("payroll.title")}</Link>,
     }}
-    totals={detail && <StatRow label={t("payroll.title")} items={[
-      { key: "gross", label: t("payroll.run.statGross"), value: amount(calc?.total_gross_won) },
-      { key: "deductions", label: t("payroll.run.statDeductions"), value: amount(calc?.total_deductions_won) },
-      { key: "net", label: t("payroll.run.statNet"), value: amount(calc?.total_net_won) },
-      // The server's count, never the loaded page's: without a calculation, every line is uncalculated.
-      { key: "notComputed", label: t("payroll.employee.notComputed"), value: t("payroll.run.personCount", { count: calc?.blocked_lines ?? total }) },
+    totals={calc && <StatRow label={t("payroll.title")} items={[
+      { key: "gross", label: t("payroll.run.statGross"), value: amount(calc.total_gross_won) },
+      { key: "deductions", label: t("payroll.run.statDeductions"), value: amount(calc.total_deductions_won) },
+      { key: "net", label: t("payroll.run.statNet"), value: amount(calc.total_net_won) },
+      // The server's count, never the loaded page's.
+      { key: "notComputed", label: t("payroll.employee.notComputed"), value: t("payroll.run.personCount", { count: calc.blocked_lines }) },
     ]} />}
     register={<LongTable
       rows={lines} total={total} hasMore={false} onLoadMore={() => undefined} rowId={line => line.id} mobileLayout="compact"

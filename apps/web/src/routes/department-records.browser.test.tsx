@@ -21,7 +21,7 @@ await loadCatalog('ko');
 const root = createRootRoute();
 app.update({ getParentRoute: () => root, beforeLoad: undefined });
 const { search } = location;
-const entry = search.includes('pay') ? '/payroll' : '/attendance?month=2026-12&tab=schedule' + search.replace('?', '&');
+const entry = new URLSearchParams(search).get('at') ?? (search.includes('pay') ? '/payroll' : '/attendance?month=2026-12&tab=schedule' + search.replace('?', '&'));
 const router = createRouter({ routeTree: root.addChildren([app.addChildren([...attendanceRoutes, ...payrollRoutes])]),
   history: createMemoryHistory({ initialEntries: [entry] }) });
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -58,7 +58,9 @@ test("department views only request visible dates, runs and register lines", asy
       if (pathname === runs + "/" + run.id) return route.fulfill({ json: {
         run, lines_total: 120, lines_limit: 50, lines_offset: 0, scope_limited: true,
         lines: [{ id: "line", employee_display_name: "Kim", employee_number: "D011", gross_won: 432100, net_won: null }],
-        calculation: calculated ? { calculated_lines: 113, blocked_lines: 7, total_gross_won: 432100, total_net_won: null } : null,
+        calculation: null,
+        lines_calculation: calculated ? { calculated_lines: 113, blocked_lines: 7, total_gross_won: 432100, total_net_won: null }
+          : { calculated_lines: 0, blocked_lines: 120, total_gross_won: null, total_net_won: null },
       } });
       return route.fulfill({ status: 403, json: {} });
     });
@@ -100,6 +102,48 @@ test("department views only request visible dates, runs and register lines", asy
     await link.click();
     await expect(uncalculated).toHaveText(t("payroll.run.personCount", { count: 120 }), { timeout: 15000 });
     expect(seen).toEqual(new Set(["GET /api/v1/access/me", "GET " + month, "GET " + runs, "GET " + runs + "/" + run.id]));
+  } finally {
+    await h.close();
+  }
+}, 60_000);
+
+test("a register narrowed to a workplace totals the lines it lists, and nothing when the server cannot say", async () => {
+  await loadCatalog("ko");
+  const h = await startHarness("department-register", code);
+  const { page } = h;
+  try {
+    const id = "00000000-0000-4000-8600-000000000011";
+    const workplace = "00000000-0000-4000-8200-000000000001";
+    const figures = (blocked: number, gross: number | null) => ({ calculated_lines: 2, blocked_lines: blocked,
+      total_gross_won: gross, total_deductions_won: gross && gross / 10, total_net_won: gross && (gross * 9) / 10 });
+    let linesCalculation: ReturnType<typeof figures> | undefined = figures(0, 5_000_000);
+    await page.route("**/api/v1/**", route => {
+      const { pathname, searchParams } = new URL(route.request().url());
+      if (pathname === "/api/v1/release-toggles") return route.fulfill({ json: { items: [] } });
+      if (pathname === "/api/v1/access/me") return route.fulfill({ json: { is_ops: false, entries: [{
+        grant_id: "pay", domain: "pay", level: "view", enforcement: "ENFORCED", scope: { kind: "DEPARTMENT" },
+      }] } });
+      if (pathname !== "/api/v1/payroll/runs/" + id || searchParams.get("workplace_id") !== workplace) return route.fulfill({ status: 403, json: {} });
+      return route.fulfill({ json: {
+        run: { id, kind: "REGULAR", period_start: "2026-12-01", period_end: "2026-12-31", pay_date: "2027-01-10", status: "CALCULATED" },
+        lines_total: 2, lines_limit: 50, lines_offset: 0, scope_limited: true,
+        lines: ["Kim", "Lee"].map(name => ({ id: name, employee_display_name: name, employee_number: "", gross_won: 2_500_000, net_won: 2_250_000 })),
+        // Everyone the reader may see, two of them not calculated: never this register's figures.
+        calculation: figures(2, 9_000_000), lines_calculation: linesCalculation,
+      } });
+    });
+    const totals = page.locator("dl > div");
+    const read = async () => {
+      await page.goto(h.url + "?at=" + encodeURIComponent(`/payroll/runs/${id}?workplace=${workplace}`));
+      await expect(page.getByText("Kim")).toBeVisible({ timeout: 15000 });
+      return totals.locator("dd").allInnerTexts();
+    };
+    expect(await read()).toEqual(["5,000,000", "500,000", "4,500,000"].map(won => t("payroll.employee.won", { amount: won }))
+      .concat(t("payroll.run.personCount", { count: 0 })));
+    // An older server answers no figures for the narrowed lines: none is shown, least of all everyone's.
+    linesCalculation = undefined;
+    expect(await read()).toEqual([]);
+    await expect(page.getByText(/9,000,000|8,100,000/)).toHaveCount(0);
   } finally {
     await h.close();
   }

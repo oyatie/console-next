@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+import { afterAll, beforeAll, test } from "vitest";
+import { expect } from "@playwright/test";
+import { loadCatalog, t } from "@console/i18n";
+import { startHarness } from "../../../lib/browser-test";
+import type { PayrollRun } from "../api";
+
+const code = `
+import { createElement as e } from 'react';
+import { createRoot } from 'react-dom/client';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
+import { configure } from '@console/api';
+import { loadCatalog } from '@console/i18n';
+import { app } from '/apps/web/src/routes/app.ts';
+import { payrollRoutes } from '/apps/web/src/routes/payroll.ts';
+import '/apps/web/src/app.css';
+configure({ baseUrl: location.origin, refresh: { kind: 'cookie' }, passkeys: { get: async () => null, create: async () => null } });
+await loadCatalog('ko');
+const root = createRootRoute();
+app.update({ getParentRoute: () => root, beforeLoad: undefined });
+const router = createRouter({ routeTree: root.addChildren([app.addChildren([...payrollRoutes])]),
+  history: createMemoryHistory({ initialEntries: [new URLSearchParams(location.search).get('at')] }) });
+const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+createRoot(document.getElementById('root')).render(e(QueryClientProvider, { client }, e(RouterProvider, { router })));
+`;
+
+const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const [RUN, ENTITY, GROUP, WORKPLACE] = [id(1), id(2), id(3), id(4)] as const;
+const at = "2026-12-01T00:00:00Z";
+
+let h: Awaited<ReturnType<typeof startHarness>>;
+beforeAll(async () => { await loadCatalog("ko"); h = await startHarness("run-decision-figures", code); }, 60_000);
+afterAll(async () => { await h?.close(); });
+
+const DECISIONS = [
+  ["CALCULATED", "payroll.run.requestApproval", "payroll.run.submitSheetTitle"],
+  ["SUBMITTED", "payrollRun.cta.decide", "payrollRun.cta.decide"],
+  ["APPROVED", "payrollRun.cta.scheduleDisbursement", "payrollRun.cta.scheduleDisbursement"],
+  ["DISBURSEMENT_SCHEDULED", "payrollRun.cta.attestDisbursement", "payrollRun.cta.attestDisbursement"],
+] as const satisfies readonly (readonly [PayrollRun["status"], string, string])[];
+
+// The register may be narrowed while someone decides on the run; the server acts on the whole run, so the sheet says so.
+test.each(DECISIONS)("the %s run's decision states the whole run while its register is filtered", async (status, action, title) => {
+  const { page } = h;
+  const figures = (people: number, net: number) => ({ calculated_lines: people, blocked_lines: 0,
+    total_gross_won: net + 1000, total_deductions_won: 1000, total_net_won: net });
+  await page.route("**/api/v1/**", route => {
+    const { pathname, searchParams } = new URL(route.request().url());
+    const json = (body: unknown) => route.fulfill({ json: body });
+    if (pathname === "/api/v1/release-toggles") return json({ enabled: ["payroll-register-filters"] });
+    if (pathname === "/api/v1/access/me") return json({ is_ops: false, entries: ["view", "edit"].map(level => ({
+      grant_id: level, domain: "pay", level, enforcement: "ENFORCED", scope: { kind: "TENANT" } })) });
+    if (pathname === "/api/v1/payroll/pay-groups") return json({ legal_entities: [{ id: ENTITY, name: "Entity" }],
+      items: [{ id: GROUP, legal_entity_id: ENTITY, name: "Group" }] });
+    if (pathname === "/api/v1/org-structure") return json({ entities: [{ id: ENTITY, name: "Entity", kind: "LEGAL_ENTITY",
+      headcount: 120, children: [{ id: WORKPLACE, name: "Plant", kind: "WORKPLACE", headcount: 1, children: [] }] }] });
+    if (pathname !== "/api/v1/payroll/runs/" + RUN) return route.fulfill({ status: 404, json: { error: { code: "not_found", message: "" } } });
+    const filtered = searchParams.has("q") || searchParams.has("workplace_id") || searchParams.has("attention_only");
+    return json({
+      run: { id: RUN, legal_entity_id: ENTITY, pay_group_id: GROUP, kind: "REGULAR", attribution_month: "2026-12", pay_date: "2027-01-10",
+        period_start: "2026-12-01", period_end: "2026-12-31", source_label: "Run", status, calculation_enabled: true, created_at: at, updated_at: at },
+      legal_basis: {}, source_summary: {}, lines_total: filtered ? 1 : 120, lines_limit: 50, lines_offset: 0,
+      lines: [{ id: id(9), employee_id: id(10), employee_display_name: filtered ? "Filtered Person" : "Someone", employee_company: "Entity",
+        bank_account_registered: true, calculation_status: "READY_FOR_REVIEW", blockers: [], net_won: 7_000 }],
+      missing_bank_account_count: 0, exceptions_open: 0, exceptions_total: 0, disbursement: null, payslip_delivery: null,
+      calculation: { version: 1, calculated_at: at, payable: true, kernel_rate_table: "table", ...figures(120, 840_000) },
+      lines_calculation: filtered ? figures(1, 7_000) : figures(120, 840_000),
+    });
+  });
+  for (const workplace of [undefined, WORKPLACE]) {
+    await page.goto(h.url + "?at=" + encodeURIComponent(`/payroll/runs/${RUN}${workplace ? `?workplace=${workplace}` : ""}`));
+    if (!workplace) await page.getByLabel(t("payroll.run.findPlaceholder")).fill("Filtered");
+    await expect(page.getByText("Filtered Person").first()).toBeVisible({ timeout: 15_000 });
+    await page.getByRole("button", { name: t(action) }).first().click();
+    const facts = page.getByRole("dialog", { name: t(title) }).locator("dl").first();
+    await expect(facts).toContainText(t("payroll.run.personCount", { count: 120 }), { timeout: 15_000 });
+    await expect(facts).toContainText(t("payroll.employee.won", { amount: "840,000" }));
+    await expect(facts).not.toContainText("7,000");
+  }
+}, 60_000);
