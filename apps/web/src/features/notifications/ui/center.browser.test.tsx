@@ -4,6 +4,7 @@ import { expect } from "@playwright/test";
 import type { components } from "@console/api/schema";
 import { i18n, loadCatalog, t } from "@console/i18n";
 import { openBrowserTestPage, startHarness } from "../../../lib/browser-test";
+import { categoryLabel } from "../present";
 
 const harness = `
 import { createElement as e } from 'react';
@@ -35,7 +36,7 @@ const support = notice(1, "platform.request.update", "platform_request.updated.v
 const orgChange = notice(2, "org_change.sole_holder", "org_change.sole_holder.recorded.v1", { type: "object", kind: "org_change", id: "c1" });
 // A later server may store templates, categories, kinds and screens this build has never seen.
 const future = notice(3, "future_area.alert", "future_area.step2.changed.v3", { type: "screen", screen: "future-area" });
-const security = notice(4, "tenant.ops_recovery", "Recovery requested", { type: "screen", screen: "account" });
+const security: Notice = { ...notice(4, "tenant.ops_recovery", "Recovery requested", { type: "screen", screen: "account" }), can_mute: false };
 const notices = [support, orgChange, future, security];
 const rawCode = /[a-z0-9]+[._][a-z0-9_]+\.|[a-z]_[a-z]|\.v\d|future-area|platform-requests/;
 
@@ -94,18 +95,22 @@ test.each(["ko", "en"] as const)("no list shows a stored template, category or s
   expect(await page.locator("body").innerText()).not.toMatch(rawCode);
 }, 60_000);
 
-test("the shared account source, which carries security notices, is never offered to mute", async () => {
+test("a notice that always alerts offers no mute of its category or source", async () => {
   i18n.set("ko");
   const { page } = h;
-  const source = page.getByRole("dialog").getByRole("button", { name: t("notificationCenter.muteSource") });
   const settings = async (text: string) => {
     await openBrowserTestPage(page, h.url, page.getByText(text, { exact: true }).first());
     await page.getByText(text, { exact: true }).first().click();
     await page.getByRole("button", { name: t("notificationCenter.policies") }).last().click();
-    await expect(page.getByRole("dialog").getByRole("button", { name: t("notificationCenter.muteAll") })).toBeVisible();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("button", { name: t("notificationCenter.muteAll") })).toBeVisible();
+    return [dialog.getByRole("button", { name: t("notificationCenter.muteSource") }),
+      dialog.getByRole("button", { name: t("notificationCenter.muteCategory", { category: categoryLabel(security.category) }) }),
+      dialog.getByRole("button", { name: t("notificationCenter.muteCategory", { category: categoryLabel(support.category) }) })];
   };
-  await settings(security.text);
-  await expect(source).toHaveCount(0);
-  await settings(t("notificationCenter.template.platform_request.updated.v1"));
-  await expect(source).toBeVisible();
+  for (const button of await settings(security.text)) await expect(button).toHaveCount(0);
+  // A server from before the flag sends none: its notices keep both controls.
+  const [source, , category] = await settings(t("notificationCenter.template.platform_request.updated.v1"));
+  await expect(source!).toBeVisible();
+  await expect(category!).toBeVisible();
 }, 60_000);

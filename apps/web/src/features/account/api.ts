@@ -33,7 +33,6 @@ export const myAccessLogPages = cursorPages("/api/v1/me/access-log", { limit: 20
 export const myLeaveSummaryQuery = get("/api/v2/me/leave", { params: { query: { limit: 1 } } });
 export const myPayslipDocsQuery = get("/api/v1/me/inbox-docs", { params: { query: { filter: "pay", limit: 1 } } });
 export const myPayslipDocDetailQuery = (id: string) => get("/api/v1/me/inbox-docs/{id}", { params: { path: { id } } });
-export const myChangeRequestsQuery = get("/api/v1/change-requests", { params: { query: { requester: "me", status: "OPEN", limit: 10 } } });
 const kindLabel = (code: string) => { const key = `account.privacy.kind.${code}`; return isMessageId(key) ? t(key) : code; };
 const rightsPages = cursorPages("/api/v1/privacy/rights-requests/mine", {});
 export const privacyRequestPages = { ...rightsPages, select: (data: { pages: Awaited<ReturnType<typeof rightsPages.queryFn>>[]; pageParams: unknown[] }) => ({

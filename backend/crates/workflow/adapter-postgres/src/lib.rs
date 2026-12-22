@@ -20,7 +20,7 @@ use std::collections::BTreeSet;
 
 use console_kernel_core::{AuditAction, AuditEvent, KernelError, OrgId, TraceContext, UserId};
 use console_notifications_application::{EmitNotificationCommand, NotificationSink};
-use console_notifications_domain::NotificationLink;
+use console_notifications_domain::{APPROVAL_CATEGORY, NotificationLink};
 use console_platform_db::{DbError, with_audit, with_audits, with_org_conn};
 use console_workflow_domain::{
     FinalizeWaitingTaskCommand, FinalizeWaitingTaskContext, FinalizedWaitingTask, NewRun,
@@ -1069,7 +1069,7 @@ impl PgWorkflowRuntimeStore {
                 let command = EmitNotificationCommand {
                     actor: None,
                     recipient: UserId::from_uuid(recipient),
-                    category: "결재".to_owned(),
+                    category: APPROVAL_CATEGORY.to_owned(),
                     // unrelated-lane unblock (BE-ingest-checklist-gates
                     // needed a green `cargo check -p console-app`) — `kind` landed on
                     // `EmitNotificationCommand` without updating this call site;

@@ -683,10 +683,10 @@ async fn mute_policies_route_attention_as_runtime_role(owner_pool: PgPool) {
     .await
     .expect("emit 결재");
     console_platform_request_context::scope_org(sae, async {
-        store.emit_notification(emit_to(user_a, "멘션", None)).await
+        store.emit_notification(emit_to(user_a, "공지", None)).await
     })
     .await
-    .expect("emit 멘션");
+    .expect("emit 공지");
     assert_eq!(notifier.calls.lock().unwrap().len(), 2);
 
     // Category mute: badge counts drop, summary tallies the hidden unread.
@@ -713,7 +713,7 @@ async fn mute_policies_route_attention_as_runtime_role(owner_pool: PgPool) {
     })
     .await
     .expect("count under category mute");
-    assert_eq!(count, 1, "muted 결재 row leaves only 멘션 in the badge");
+    assert_eq!(count, 1, "muted 결재 row leaves only 공지 in the badge");
 
     let summary = console_platform_request_context::scope_org(sae, async {
         store
@@ -746,8 +746,8 @@ async fn mute_policies_route_attention_as_runtime_role(owner_pool: PgPool) {
         !listed
             .items
             .iter()
-            .find(|n| n.category == "멘션")
-            .expect("멘션 row listed")
+            .find(|n| n.category == "공지")
+            .expect("공지 row listed")
             .muted
     );
 
@@ -935,14 +935,14 @@ async fn object_groups_aggregate_by_link_as_runtime_role(owner_pool: PgPool) {
     .expect("emit A approval #1");
     let approval_latest = console_platform_request_context::scope_org(sae, async {
         store
-            .emit_notification(emit_link(user_a, "멘션", &approval_link))
+            .emit_notification(emit_link(user_a, "공지", &approval_link))
             .await
     })
     .await
     .expect("emit A approval #2");
     console_platform_request_context::scope_org(sae, async {
         store
-            .emit_notification(emit_link(user_a, "근태", &workorder_link))
+            .emit_notification(emit_link(user_a, "메신저", &workorder_link))
             .await
     })
     .await
@@ -990,7 +990,7 @@ async fn object_groups_aggregate_by_link_as_runtime_role(owner_pool: PgPool) {
         .map(|c| (c.category.as_str(), c.unread))
         .collect();
     cats.sort_unstable();
-    assert_eq!(cats, vec![("결재", 1), ("멘션", 1)]);
+    assert_eq!(cats, vec![("결재", 1), ("공지", 1)]);
 
     // Reading a row updates the group's unread + category breakdown.
     console_platform_request_context::scope_org(sae, async {
@@ -1066,7 +1066,7 @@ async fn object_groups_aggregate_by_link_as_runtime_role(owner_pool: PgPool) {
             .upsert_policy(UpsertNotificationPolicyCommand {
                 recipient: user_a,
                 scope: NotificationPolicyScope::Category(
-                    NotificationCategory::new("근태".to_owned()).unwrap(),
+                    NotificationCategory::new("메신저".to_owned()).unwrap(),
                 ),
                 trace: TraceContext::generate(),
                 occurred_at: OffsetDateTime::now_utc(),
@@ -1074,7 +1074,7 @@ async fn object_groups_aggregate_by_link_as_runtime_role(owner_pool: PgPool) {
             .await
     })
     .await
-    .expect("mute the 근태 category");
+    .expect("mute the 메신저 category");
     let muted_view = console_platform_request_context::scope_org(sae, async {
         store
             .list_object_groups(groups_of(user_a, false, None, 50))

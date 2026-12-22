@@ -83,7 +83,7 @@ impl Fixture {
                 .bind(*id.as_uuid()).bind(*OrgId::one().as_uuid()).bind(*thread.as_uuid()).bind(*branch.as_uuid()).bind(*user.as_uuid()).bind(body).bind(date).execute(&owner).await.unwrap();
         }
         let notification = NotificationId::new();
-        sqlx::query("INSERT INTO notifications(id,org_id,recipient_user_id,category,body,link) VALUES($1,$2,$3,'test','Current notice',$4)")
+        sqlx::query("INSERT INTO notifications(id,org_id,recipient_user_id,category,body,link) VALUES($1,$2,$3,'platform.request.update','Current notice',$4)")
             .bind(*notification.as_uuid()).bind(*OrgId::one().as_uuid()).bind(*user.as_uuid()).bind(json!({"type":"screen","screen":"notifications"})).execute(&owner).await.unwrap();
         let key = SigningKey::generate();
         let private = key.to_pkcs8_pem(LineEnding::LF).unwrap();
