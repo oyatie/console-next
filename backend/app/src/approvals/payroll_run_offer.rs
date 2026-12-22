@@ -8,7 +8,8 @@ use sqlx::{Postgres, Transaction};
 
 type Tx<'a> = Transaction<'a, Postgres>;
 
-/// What a payroll run's approval document offers its only holder.
+/// What a payroll run's approval document offers its only holder; without payroll, nothing.
+#[cfg_attr(not(feature = "payroll"), allow(dead_code))]
 pub(super) enum Offer {
     /// The consent their passkey binds.
     Consent(Value),
