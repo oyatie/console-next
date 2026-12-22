@@ -62,6 +62,6 @@ pub use governance_finding::{
 };
 pub use period_lock::{
     PERIOD_LOCKED, PeriodLockDomain, assert_employee_payroll_period_open, assert_period_open,
-    assert_period_open_range, lock_period_lock_key,
+    assert_period_open_range, await_period_lock_key, lock_period_lock_key,
 };
 pub use versioning::{ObjectVersionRecord, ObjectVersions};

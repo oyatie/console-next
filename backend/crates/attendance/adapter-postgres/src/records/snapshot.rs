@@ -4,6 +4,7 @@
 //! so a decision made after the close cannot change what was paid.
 
 use console_attendance_domain::records::{EntryKind, RECOGNITION_RULE_V2};
+use console_platform_db::{PeriodLockDomain, await_period_lock_key};
 use serde_json::{Value, json};
 use sqlx::{Postgres, Transaction};
 use time::{Date, Duration};
@@ -245,7 +246,13 @@ async fn take_stale(
     (first, last): (Date, Date),
     actor: Uuid,
 ) -> Result<(), ScheduleStoreError> {
-    for (close, rule) in stale(tx, first, last).await? {
+    let stale = stale(tx, first, last).await?;
+    // A schedule or HR change takes only the key. One that found a month open just before its
+    // window ended may still be in progress; one that gets the key from here on is refused.
+    if stale.iter().any(|(_, rule)| rule.is_some()) {
+        await_period_lock_key(tx, PeriodLockDomain::Payroll, org).await?;
+    }
+    for (close, rule) in stale {
         match rule {
             Some(rule) => drop(take(tx, org, close, actor, rule, true).await?),
             None => supersede(tx, close.id).await?,
