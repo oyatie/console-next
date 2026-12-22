@@ -284,8 +284,22 @@ async fn paid_is_attested_when_transfers_and_listed_exclusions_make_the_approved
         call(&app, &token, "GET", &csv, None).await.0,
         StatusCode::OK
     );
-    let recorded = serde_json::json!([{ "line_id": line, "net_pay_won": 2_000_000 }]);
-    assert_eq!(file().await, Some(recorded));
+    // The file records the version of the account each line pays: the one on file.
+    let recorded = file().await.unwrap();
+    let version = recorded[0]["account_version"].as_str().unwrap().to_owned();
+    let line_version = serde_json::json!([
+        { "line_id": line, "net_pay_won": 2_000_000, "account_version": version }
+    ]);
+    assert_eq!(recorded, line_version);
+    let on_file: bool = sqlx::query_scalar(
+        "SELECT recorded_at = $2::timestamptz FROM employee_bank_accounts WHERE employee_id = $1",
+    )
+    .bind(employee)
+    .bind(&version)
+    .fetch_one(&h.pool)
+    .await
+    .unwrap();
+    assert!(on_file, "{version}");
     // The file is downloaded before it goes to the bank; once submitted it is not issued again.
     let attest = format!("/api/v1/payroll/runs/{run}/disbursement/attest");
     for status in ["SUBMITTED_TO_BANK", "PAID"] {

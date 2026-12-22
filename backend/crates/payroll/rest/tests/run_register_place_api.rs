@@ -97,6 +97,7 @@ async fn scoped_register_intersects_live_and_owning_sites_before_totals(pool: Pg
     let viewer = h.user("local").await;
     let (run, employee) = h.run_with_line("CALCULATED", viewer).await;
     let (outside, moved) = h.run_with_line("CALCULATED", viewer).await;
+    h.account_on_file(employee, viewer, true).await;
     let org = *h.org.as_uuid();
     let entity = |run: Uuid| {
         let pool = h.pool.clone();
