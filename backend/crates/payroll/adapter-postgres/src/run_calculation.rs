@@ -35,7 +35,7 @@ pub async fn calculate_run_with_options_in_tx(
         return Err(invalid_state("calculate", &run.status));
     }
     helpers::refuse_year_split(&run)?;
-    crate::roster::take_changed_attendance_in_tx(tx, run.org_id, run_id).await?;
+    let unheld = crate::roster::take_changed_attendance_in_tx(tx, run.org_id, run_id).await?;
     // The transient state is real: any concurrent reader inside this
     // transaction window sees CALCULATING.
     sqlx::query(
@@ -102,7 +102,7 @@ pub async fn calculate_run_with_options_in_tx(
             .and_then(|c| c.monthly_base_won)
             .is_some();
 
-        let mut blockers: Vec<String> = Vec::new();
+        let mut blockers = helpers::attendance_blockers(&unheld, line_id);
         if !gross_present && verified.is_none() && !has_contract_base {
             blockers.push("GROSS_PAY_SOURCE_MISSING".to_owned());
         }

@@ -166,6 +166,51 @@ impl ReopenedMonth {
         let path = format!("/api/v1/payroll/runs/{}/{action}", self.run);
         send(&self.rt, &self.keys, "POST", &path, token, body).await
     }
+
+    /// Hand-sets every line to read the close's current snapshots, as a pay group's roster does.
+    async fn read_the_close(&self, pool: &PgPool) -> Vec<Uuid> {
+        let first = current_snapshot_ids(pool).await;
+        assert_eq!(first.len(), 1);
+        sqlx::query(
+            "UPDATE payroll_draft_lines SET time_source = 'CLOSED_ATTENDANCE', attendance_snapshot_ids = $2 \
+             WHERE run_id = $1",
+        )
+        .bind(self.run)
+        .bind(&first)
+        .execute(pool)
+        .await
+        .unwrap();
+        first
+    }
+
+    /// Locks June again once its reopening lapses at `relock_at`.
+    async fn relock(&self, pool: &PgPool, relock_at: OffsetDateTime) {
+        let wait = relock_at - OffsetDateTime::now_utc() + Duration::milliseconds(100);
+        tokio::time::sleep(wait.try_into().unwrap_or_default()).await;
+        let mut tx = org_tx(pool, self.org).await;
+        assert_eq!(relock_expired_in_tx(&mut tx).await.unwrap().len(), 1);
+        tx.commit().await.unwrap();
+    }
+
+    /// Confirms every exception, submits and approves the run.
+    async fn approve(&self) {
+        let path = format!("/api/v1/payroll/runs/{}/exceptions", self.run);
+        let (status, exceptions) =
+            send(&self.rt, &self.keys, "GET", &path, &self.token, None).await;
+        assert_eq!(status, StatusCode::OK, "{exceptions}");
+        for item in exceptions["items"].as_array().unwrap() {
+            let path = format!("exceptions/{}/resolve", item["id"].as_str().unwrap());
+            let confirm = Some(json!({"action": "CONFIRM"}));
+            let (status, body) = self.post(&self.token, &path, confirm).await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+        }
+        let (status, submitted) = self.post(&self.token, "submit", None).await;
+        assert_eq!(status, StatusCode::OK, "{submitted}");
+        let decision = Some(json!({"decision": "APPROVE"}));
+        let (status, approved) = self.post(&self.decider_token, "decision", decision).await;
+        assert_eq!(status, StatusCode::OK, "{approved}");
+        assert_eq!(approved["run"]["status"], "APPROVED");
+    }
 }
 
 /// A month reopened for a correction and locked again: the run that read its first close
@@ -178,19 +223,7 @@ async fn a_run_recalculates_on_a_month_reopened_and_locked_again(pool: PgPool) {
         .post(&w.token, "close-attendance", Some(json!({"attest": true})))
         .await;
     assert_eq!(status, StatusCode::OK, "{closed}");
-    let first = current_snapshot_ids(&pool).await;
-    assert_eq!(first.len(), 1);
-    // A pay group's roster takes Dana's time from the close; this import run's line, seeded by
-    // hand, takes it the same way.
-    sqlx::query(
-        "UPDATE payroll_draft_lines SET time_source = 'CLOSED_ATTENDANCE', attendance_snapshot_ids = $2 \
-         WHERE employee_id = $1",
-    )
-    .bind(w.dana)
-    .bind(&first)
-    .execute(&pool)
-    .await
-    .unwrap();
+    let first = w.read_the_close(&pool).await;
     let (status, calculated) = w.post(&w.token, "calculate", None).await;
     assert_eq!(status, StatusCode::OK, "{calculated}");
 
@@ -200,10 +233,7 @@ async fn a_run_recalculates_on_a_month_reopened_and_locked_again(pool: PgPool) {
     assert_eq!(status, StatusCode::CONFLICT, "{open}");
     assert_eq!(open["error"]["code"], "attendance_changed");
 
-    tokio::time::sleep(std::time::Duration::from_millis(2_100)).await;
-    let mut tx = org_tx(&pool, w.org).await;
-    assert_eq!(relock_expired_in_tx(&mut tx).await.unwrap().len(), 1);
-    tx.commit().await.unwrap();
+    w.relock(&pool, relock_at).await;
     let (status, recalculated) = w.post(&w.token, "calculate", None).await;
     assert_eq!(status, StatusCode::OK, "{recalculated}");
     let second = current_snapshot_ids(&pool).await;
@@ -212,33 +242,76 @@ async fn a_run_recalculates_on_a_month_reopened_and_locked_again(pool: PgPool) {
         second, first,
         "the recalculation reads the close's new snapshot"
     );
+    w.approve().await;
+}
 
-    let (status, exceptions) = send(
-        &w.rt,
-        &w.keys,
-        "GET",
-        &format!("/api/v1/payroll/runs/{}/exceptions", w.run),
-        &w.token,
-        None,
+/// June reopened to record that Eve left at the end of May: the close taken when June is locked
+/// again no longer holds her. The recalculation takes Dana's time from the new close, Eve leaves
+/// the run as the roster retracts a leaver, and the run goes on to approval without her.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_leaver_the_month_closed_again_no_longer_holds_leaves_the_run(pool: PgPool) {
+    let w = closed_june(&pool).await;
+    let import_row: Uuid = sqlx::query_scalar(
+        "SELECT source_data_import_row_ids[1] FROM payroll_draft_lines WHERE employee_id = $1",
     )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{exceptions}");
-    for item in exceptions["items"].as_array().unwrap() {
-        let path = format!("exceptions/{}/resolve", item["id"].as_str().unwrap());
-        let (status, body) = w
-            .post(&w.token, &path, Some(json!({"action": "CONFIRM"})))
-            .await;
-        assert_eq!(status, StatusCode::OK, "{body}");
-    }
-    let (status, submitted) = w.post(&w.token, "submit", None).await;
-    assert_eq!(status, StatusCode::OK, "{submitted}");
-    let (status, approved) = w
-        .post(
-            &w.decider_token,
-            "decision",
-            Some(json!({"decision": "APPROVE"})),
-        )
+    .bind(w.dana)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let eve = seed_employee(&pool, w.org, "Eve").await;
+    seed_calculable_line(&pool, w.org, w.run, eve, import_row).await;
+    sqlx::query(
+        "UPDATE payroll_draft_lines SET attendance_source_row_count = 0 WHERE employee_id = $1",
+    )
+    .bind(eve)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO employment_assignments (org_id, employee_id, valid_from, cause, command_id) \
+         VALUES ($1, $2, DATE '2000-01-01', 'MIGRATION_UNMAPPED', gen_random_uuid())",
+    )
+    .bind(*w.org.as_uuid())
+    .bind(eve)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, closed) = w
+        .post(&w.token, "close-attendance", Some(json!({"attest": true})))
         .await;
-    assert_eq!(status, StatusCode::OK, "{approved}");
-    assert_eq!(approved["run"]["status"], "APPROVED");
+    assert_eq!(status, StatusCode::OK, "{closed}");
+    w.read_the_close(&pool).await;
+    let (status, calculated) = w.post(&w.token, "calculate", None).await;
+    assert_eq!(status, StatusCode::OK, "{calculated}");
+
+    let relock_at = OffsetDateTime::now_utc() + Duration::seconds(2);
+    reopen(&pool, &w, relock_at).await;
+    sqlx::query(
+        "UPDATE employees SET exit_on = DATE '2026-05-31', employment_status = 'EXITED' WHERE id = $1",
+    )
+    .bind(eve)
+    .execute(&pool)
+    .await
+    .unwrap();
+    w.relock(&pool, relock_at).await;
+    let (status, recalculated) = w.post(&w.token, "calculate", None).await;
+    assert_eq!(status, StatusCode::OK, "{recalculated}");
+    let lines: Vec<(Uuid, String, Vec<Uuid>)> = sqlx::query_as(
+        "SELECT employee_id, calculation_status, attendance_snapshot_ids FROM payroll_draft_lines \
+         WHERE run_id = $1 ORDER BY employee_id = $2",
+    )
+    .bind(w.run)
+    .bind(eve)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let current = current_snapshot_ids(&pool).await;
+    assert_eq!(
+        lines,
+        vec![
+            (w.dana, "READY_FOR_REVIEW".to_owned(), current),
+            (eve, "VOID".to_owned(), lines[1].2.clone()),
+        ]
+    );
+    w.approve().await;
 }
