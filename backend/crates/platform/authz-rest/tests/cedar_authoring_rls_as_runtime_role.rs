@@ -33,8 +33,6 @@ use support::{
     seed_catalog_entry, seed_org, seed_user, view_request,
 };
 
-#[path = "support/http.rs"]
-mod http;
 #[path = "../../../../test-support/person_fixtures.rs"]
 mod person_fixtures;
 

@@ -9,6 +9,9 @@ use console_platform_authz_rest::DraftRecord;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
+#[path = "../support/http.rs"]
+mod http;
+
 const SAME_PERSON: &str = "governance.refuse.same_person";
 const UNBOUND: &str = "governance.refuse.identity_unbound";
 
