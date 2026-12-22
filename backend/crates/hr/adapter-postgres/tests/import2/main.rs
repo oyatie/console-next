@@ -42,6 +42,7 @@ mod place_scope;
 mod prehire_cells_and_id;
 mod prehire_nbsp_uniqueness;
 mod prehire_step_up_rollback;
+mod profile_beside_import;
 mod r3_answers;
 mod r3_cap;
 mod r3_facts;

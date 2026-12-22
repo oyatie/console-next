@@ -129,7 +129,7 @@ pub(super) async fn check_exit_guards(
         return Ok(());
     }
     // Serialize with lifecycle writers, including leaves recorded after confirmation.
-    sqlx::query("SELECT id FROM employees WHERE org_id=$1 AND id=$2 FOR UPDATE")
+    sqlx::query("SELECT id FROM employees WHERE org_id=$1 AND id=$2 FOR NO KEY UPDATE")
         .bind(org.as_uuid())
         .bind(employee)
         .fetch_one(&mut *conn)

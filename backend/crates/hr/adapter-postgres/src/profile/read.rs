@@ -102,7 +102,7 @@ pub(crate) async fn load_facts(
         };
     }
     let sql = if for_update {
-        facts_sql!(" FOR UPDATE OF e")
+        facts_sql!(" FOR NO KEY UPDATE OF e")
     } else {
         facts_sql!("")
     };
