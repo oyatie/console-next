@@ -234,6 +234,9 @@ test("a new operation or internal wording never reaches the public contract by i
   source.components.schemas.ApprovalDocument.$comment = note;
   source.paths["/api/v1/approvals"].get.parameters[0].description = note;
   source.paths["/api/v1/approvals"].get.responses["200"].description = note;
+  const shared = Object.values(source.paths["/api/v1/approvals"].get.responses as Record<string, { $ref?: string }>).filter(response => response.$ref);
+  expect(shared).not.toHaveLength(0);
+  for (const response of shared) Object.assign(response, { description: note, summary: note, "x-note": note });
   expect(JSON.stringify(tenantContract(source))).toBe(published);
   for (const marker of [/release/i, /break-glass/i, /emergency/i, /decisions? #?\d/i, /\bAX-\d/, /access-model/, /\bN-1\b/, /Cedar/, /prototype/i, /\boperators?\b/, /on disk/i]) {
     expect(published).not.toMatch(marker);
