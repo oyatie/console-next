@@ -65,11 +65,11 @@ pub struct Support {
 
 impl Support {
     pub async fn new(owner: PgPool) -> Self {
-        Self::with_reader(owner, false).await
+        Self::with_reader(owner, true).await
     }
 
-    /// An ordinary reader is a recorded person; one of the tenant's administrators is not.
-    pub async fn with_reader(owner: PgPool, administrator: bool) -> Self {
+    /// Without a second account the tenant is still empty; its first admin then reads.
+    pub async fn with_reader(owner: PgPool, second_account: bool) -> Self {
         let base = Harness::new(owner.clone()).await;
         let org = base
             .onboard(&format!(
@@ -122,18 +122,15 @@ impl Support {
             vec![],
         )
         .await;
-        let reader_id = UserId::new();
-        sqlx::query("INSERT INTO users(id,org_id,display_name,roles,is_tenant_ops) VALUES($1,$2,'Tenant reader',ARRAY[]::text[],$3)")
-            .bind(reader_id.as_uuid()).bind(org).bind(administrator).execute(&owner).await.unwrap();
-        let reader = token(
-            &rt,
-            &issuer,
-            reader_id,
-            OrgId::from_uuid(org),
-            false,
-            vec![],
-        )
-        .await;
+        let reader = if second_account {
+            let reader_id = UserId::new();
+            sqlx::query("INSERT INTO users(id,org_id,display_name,roles) VALUES($1,$2,'Tenant reader',ARRAY[]::text[])")
+                .bind(reader_id.as_uuid()).bind(org).execute(&owner).await.unwrap();
+            let org = OrgId::from_uuid(org);
+            token(&rt, &issuer, reader_id, org, false, vec![]).await
+        } else {
+            tenant.clone()
+        };
         let service = router(
             PlatformRestState::new(
                 rt.clone(),

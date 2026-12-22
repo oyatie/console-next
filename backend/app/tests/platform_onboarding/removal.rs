@@ -1,98 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use super::*;
+use console_platform_test_support::soft_passkey::SoftKey;
 use uuid::Uuid;
 
-struct Trial {
-    service: axum::Router,
-    vendor: String,
-    tenant: String,
-    org: Uuid,
-    admin: UserId,
-}
-
-impl Trial {
-    /// A tenant the vendor opened over HTTP, with its first admin signed in.
-    async fn open(owner: &PgPool) -> Self {
-        let keys = gen_keys();
-        let operator = UserId::new();
-        seed_platform_admin(owner, operator).await;
-        let runtime = console_rt_pool(owner).await;
-        let service = build_router(app_state(runtime.clone(), &keys));
-        let roles = || vec!["SUPER_ADMIN".to_owned()];
-        let platform = OrgId::platform();
-        let vendor = issue_token(&runtime, &keys, operator, platform, roles(), true).await;
-        let body = json!({"slug": "trial", "name": "Trial"});
-        let (status, made) = send(&service, &vendor, "POST", "/api/platform/orgs", body).await;
-        assert_eq!(status, StatusCode::CREATED, "{made}");
-        let org: Uuid = made["org"]["id"].as_str().unwrap().parse().unwrap();
-        let admin = UserId::from_uuid(made["admin_user_id"].as_str().unwrap().parse().unwrap());
-        let tenant = OrgId::from_uuid(org);
-        let tenant = issue_token(&runtime, &keys, admin, tenant, roles(), false).await;
-        for module in ["notifications", "calendar"] {
-            sqlx::query("INSERT INTO tenant_module_enrollments (org_id, module_key, enabled, change_ref) VALUES ($1, $2, true, $3)")
-                .bind(org)
-                .bind(module)
-                .bind(Uuid::new_v4())
-                .execute(owner)
-                .await
-                .unwrap();
-        }
-        Self {
-            service,
-            vendor,
-            tenant,
-            org,
-            admin,
-        }
-    }
-
-    async fn act(&self, method: &str, uri: &str, body: Value) -> Value {
-        let (status, body) = send(&self.service, &self.tenant, method, uri, body).await;
-        assert!(status.is_success(), "{method} {uri}: {status} {body}");
-        body
-    }
-
-    async fn remove(&self) -> (StatusCode, Value) {
-        let uri = format!("/api/platform/orgs/{}", self.org);
-        let (status, listed) = send(
-            &self.service,
-            &self.vendor,
-            "GET",
-            "/api/platform/orgs",
-            Value::Null,
-        )
-        .await;
-        assert_eq!(status, StatusCode::OK, "{listed}");
-        let mine = listed.as_array().unwrap().iter();
-        let row = mine
-            .clone()
-            .find(|row| row["id"] == self.org.to_string())
-            .unwrap();
-        assert_eq!(row["removable"], true, "{row}");
-        send(&self.service, &self.vendor, "DELETE", &uri, json!({})).await
-    }
-}
-
-async fn send(
-    service: &axum::Router,
-    token: &str,
-    method: &str,
-    uri: &str,
-    body: Value,
-) -> (StatusCode, Value) {
-    let request = Request::builder()
-        .method(method)
-        .uri(uri)
-        .header(header::AUTHORIZATION, format!("Bearer {token}"))
-        .header(header::CONTENT_TYPE, "application/json")
-        .header("Idempotency-Key", Uuid::new_v4().to_string())
-        .body(Body::from(body.to_string()))
-        .unwrap();
-    let response = service.clone().oneshot(request).await.unwrap();
-    let status = response.status();
-    let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
-    (status, serde_json::from_slice(&bytes).unwrap_or_default())
-}
+#[path = "trial.rs"]
+mod trial;
+use trial::{Trial, rows, send};
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_tenant_that_recorded_nothing_is_removed_after_its_admin_tried_the_product(
@@ -112,13 +25,19 @@ async fn a_tenant_that_recorded_nothing_is_removed_after_its_admin_tried_the_pro
         )
         .await;
     let queue = format!("/api/platform/requests?org_id={}", trial.org);
-    let reply = support(Uuid::new_v4(), 1, "REPLY");
-    let (status, body) = send(&trial.service, &trial.vendor, "POST", &queue, reply).await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    let admin = trial.admin;
-    let terms = trial
-        .act("GET", "/api/v1/onboarding/terms", Value::Null)
+    for (revision, action) in [(1, "REPLY"), (2, "RESOLVE")] {
+        trial.is_kept(&owner, "an unfinished request").await;
+        let next = support(Uuid::new_v4(), revision, action);
+        let (status, body) = send(&trial.service, &trial.vendor, "POST", &queue, next).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+    let domain = "/api/v1/tenant/company-domain/request";
+    trial
+        .act("POST", domain, json!({"slug": "trial-two"}))
         .await;
+    trial.is_kept(&owner, "a domain request").await;
+    trial.act("DELETE", domain, Value::Null).await;
+    let admin = trial.admin;
     let role = json!({"role_key": "trial_role", "display_name": "Trial",
         "permissions": [{"feature_key": "employee_directory_read", "permission_level": "allow"}]});
     for (method, uri, body) in [
@@ -126,11 +45,6 @@ async fn a_tenant_that_recorded_nothing_is_removed_after_its_admin_tried_the_pro
             "PUT",
             "/api/v1/me/notification-policies",
             json!({"scope": "category", "category": "platform.request.update"}),
-        ),
-        (
-            "POST",
-            "/api/v1/onboarding/terms",
-            json!({"version": terms["version"], "sha256": terms["sha256"]}),
         ),
         (
             "PUT",
@@ -186,14 +100,10 @@ async fn a_tenant_that_recorded_nothing_is_removed_after_its_admin_tried_the_pro
             "/api/v1/console/rollout/org-flag",
             json!({"enabled": true}),
         ),
-        (
-            "POST",
-            "/api/v1/tenant/company-domain/request",
-            json!({"slug": "trial-two"}),
-        ),
     ] {
         trial.act(method, uri, body).await;
     }
+    assert_eq!(trial.listed().await, json!([true, null]));
     let (status, body) = trial.remove().await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
     let left: i64 = sqlx::query_scalar("SELECT count(*) FROM organizations WHERE id = $1")
@@ -243,4 +153,68 @@ async fn a_tenant_with_an_event_or_a_task_keeps_everything(owner: PgPool) {
             .unwrap();
     assert_eq!(kept, 1);
     trial.act("GET", "/api/v1/users", Value::Null).await;
+}
+
+/// Going live needs no legal entity and no employee, so neither may be what protects a live customer.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_live_tenant_without_an_entity_or_employee_is_kept(owner: PgPool) {
+    let trial = Trial::open(&owner).await;
+    let mut key = SoftKey::enroll(&owner, OrgId::from_uuid(trial.org), trial.admin).await;
+    trial.accept_terms().await;
+    let preview = trial
+        .act("GET", "/api/v1/onboarding/go-live/preview", Value::Null)
+        .await;
+    assert_eq!(preview["blockers"], json!([]), "{preview}");
+    let start = json!({"digest": preview["digest"], "step_up": key.step_up(&owner).await,
+        "sole_holder_acknowledged": true});
+    trial.act("POST", "/api/v1/onboarding/go-live", start).await;
+    trial.is_kept(&owner, "live").await;
+    // A customer that went live before terms were recorded.
+    sqlx::query("DELETE FROM tenant_terms_acceptances WHERE org_id = $1")
+        .bind(trial.org)
+        .execute(&owner)
+        .await
+        .unwrap();
+    trial.is_kept(&owner, "live without recorded terms").await;
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_tenant_that_accepted_the_terms_is_kept(owner: PgPool) {
+    let trial = Trial::open(&owner).await;
+    trial.accept_terms().await;
+    trial.is_kept(&owner, "accepted terms").await;
+}
+
+/// The first admin's account goes with an empty tenant; a colleague's never does.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_tenant_with_a_second_administrator_is_kept(owner: PgPool) {
+    let trial = Trial::open(&owner).await;
+    let org = OrgId::from_uuid(trial.org);
+    let mut key = SoftKey::enroll(&owner, org, trial.admin).await;
+    let invite = json!({"display_name": "Second", "sign_in_id": "second", "grants": [],
+        "step_up": key.step_up(&owner).await});
+    let invited = trial.act("POST", "/api/v1/access/invites", invite).await;
+    trial.is_kept(&owner, "an invited colleague").await;
+    let second: Uuid = invited["user"]["id"].as_str().unwrap().parse().unwrap();
+    console_platform_test_support::seed_passkey(&owner, org, UserId::from_uuid(second)).await;
+    let holder = json!({"account_id": second, "step_up": key.step_up(&owner).await});
+    trial
+        .act("POST", "/api/v1/access/ops/holders", holder)
+        .await;
+    trial.is_kept(&owner, "a second administrator").await;
+}
+
+/// A broken account is a fault to investigate, never a reason to tell the vendor the tenant has data.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_removal_stopped_by_an_account_guard_is_a_server_error(owner: PgPool) {
+    let trial = Trial::open(&owner).await;
+    sqlx::query("DELETE FROM auth_security.account_id_reservations WHERE account_id = $1")
+        .bind(trial.admin.as_uuid())
+        .execute(&owner)
+        .await
+        .unwrap();
+    let before = rows(&owner, trial.org).await;
+    let (status, body) = trial.remove().await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{body}");
+    assert_eq!(rows(&owner, trial.org).await, before);
 }
