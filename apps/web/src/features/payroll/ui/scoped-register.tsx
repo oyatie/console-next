@@ -74,6 +74,8 @@ export function ScopedRegister({ id, workplace }: { id: string; workplace?: stri
       { key: "gross", label: t("payroll.run.statGross"), value: amount(calc?.total_gross_won) },
       { key: "deductions", label: t("payroll.run.statDeductions"), value: amount(calc?.total_deductions_won) },
       { key: "net", label: t("payroll.run.statNet"), value: amount(calc?.total_net_won) },
+      // The server's count, never the loaded page's: without a calculation, every line is uncalculated.
+      { key: "notComputed", label: t("payroll.employee.notComputed"), value: t("payroll.run.personCount", { count: calc?.blocked_lines ?? total }) },
     ]} />}
     register={<LongTable
       rows={lines} total={total} hasMore={false} onLoadMore={() => undefined} rowId={line => line.id} mobileLayout="compact"
