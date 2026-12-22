@@ -208,6 +208,7 @@ pub fn spawn(
                                 Err(error) => tracing::warn!(%error, "lifecycle case clock tick failed"),
                             }
                         }
+                        // Clock recovery requests not applied within their 24 hours.
                         match console_platform_rest::purge_expired_clock_recovery(&pool).await {
                             Ok(0) => {},
                             Ok(purged) => tracing::info!(purged, "expired clock recovery requests purged"),
