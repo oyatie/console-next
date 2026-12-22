@@ -10,6 +10,7 @@ import type { PayrollProvisionalSettlementReport } from "../api";
 import type { PayrollLineSummary, PayrollRunDetail } from "../domain/run-register";
 import { RunActionSheets } from "./run-console-sheets";
 import { RunExportsSheet } from "./run-exports-sheet";
+import { RunLifecycleSheet } from "./run-lifecycle-sheets";
 import { RunRetroSheet } from "./run-retro-sheet";
 
 const reads = vi.hoisted(() => new Map<string, unknown>());
@@ -59,6 +60,22 @@ const renderExports = (levels: ("view" | "edit" | "export")[] | null, bankExport
   reads.clear();
   return html;
 };
+
+test("a run with a held line needs a check and says why it cannot be submitted yet", () => {
+  const sheet = (kind: "calculate" | "submit", held: number) => wrap(<RunLifecycleSheet kind={kind} runHeadcount={2} bankHoldCount={0} onClose={() => {}}
+    detail={{ ...sampleDetail, calculation: { version: 1, calculated_at: "2026-12-01T09:00:00Z", calculated_lines: 2 - held, blocked_lines: held, payable: false,
+      kernel_rate_table: "kr-2026", total_gross_won: null, total_deductions_won: null, total_net_won: null } }} />);
+  const [needsCheck, clear, note] = [t("payroll.run.attentionChip", { count: 1 }), `>${t("payroll.run.bankRegistered")}<`, t("payroll.run.attentionNote")];
+  for (const kind of ["calculate", "submit"] as const) {
+    expect(sheet(kind, 1)).toContain(needsCheck);
+    expect(sheet(kind, 1)).not.toContain(clear);
+    expect(sheet(kind, 0)).toContain(clear);
+  }
+  // Recalculating is how the line is fixed, so only the submission waits.
+  expect(sheet("submit", 1)).toContain(note);
+  expect(sheet("calculate", 1)).not.toContain(note);
+  expect(sheet("submit", 0)).not.toContain(note);
+});
 
 test("signed retro deltas take a text keypad that offers the minus sign", () => {
   const html = wrap(
