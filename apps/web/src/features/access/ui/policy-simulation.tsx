@@ -25,7 +25,7 @@ function Decision({ label, result }: { label: string; result: PolicySimulationOu
       {errors.length > 0 && (
         <details>
           <summary>{t("accessCheck.errors")}</summary>
-          {errors.map((error, i) => <code key={i} className={s.predicate}>{error}</code>)}
+          {errors.map((error, i) => <div key={i} className={s.predicate}><code>{error}</code></div>)}
         </details>
       )}
       {result.determining_policies?.map(policy => <div key={policy}><code>{policy}</code></div>)}
