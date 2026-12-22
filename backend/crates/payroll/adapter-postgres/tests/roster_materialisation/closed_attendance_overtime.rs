@@ -167,3 +167,22 @@ async fn a_review_decided_on_no_hours_opens_when_the_line_has_overtime(pool: PgP
         }
     }
 }
+
+/// Hours that fall to none open the review again too, once. A review of disputed time that
+/// recorded no hours stays decided on a line without overtime.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_review_opens_again_when_the_overtime_falls_to_none(pool: PgPool) {
+    let (f, person, first) = overtime_run(&pool, 600).await;
+    review(&pool, f.run).await;
+    confirm(&pool, &f).await;
+    overtime_close(&pool, &f, person, first, 0).await;
+    let (raised, status, minutes, summary) = review(&pool, f.run).await;
+    assert_eq!((raised, status.as_str(), minutes), (1, "OPEN", Some(0)));
+    assert!(!summary.contains(" h)"), "{summary}");
+    confirm(&pool, &f).await;
+    assert_eq!(review(&pool, f.run).await.0, 0);
+    let held = serde_json::json!({ "attendance_holds": [{ "entry_id": "held" }] });
+    decided(&pool, &f, held, "HELD").await;
+    let (raised, status, ..) = review(&pool, f.run).await;
+    assert_eq!((raised, status.as_str()), (0, "HELD"));
+}
