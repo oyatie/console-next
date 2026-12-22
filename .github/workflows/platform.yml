@@ -233,16 +233,19 @@ jobs:
             fi
             printf '{}\n' > .tmp/previous-revision.json
           fi
+          # The registry can answer "unknown blob" for a layer it was just sent. Pushing the same image again is safe, so
+          # each push gets three tries.
+          push() { docker push "$1" || { sleep 10; docker push "$1"; } || { sleep 30; docker push "$1"; }; }
           for arch in amd64 arm64; do
             docker load --input ".tmp/images/console-${arch}.tar"
             tag="${IMAGE}:${GITHUB_SHA}-${GITHUB_RUN_ID}-${arch}"
             docker tag "console-platform:${arch}" "${tag}"
-            docker push "${tag}"
+            push "${tag}"
             digest="$(buildx imagetools inspect "${tag}" --format '{{json .Manifest}}' | jq -er .digest)"
             sources+=("${IMAGE}@${digest}")
             unsigned_tag="${IMAGE}-unsigned:${GITHUB_SHA}-${GITHUB_RUN_ID}-${arch}"
             docker tag "console-platform:${arch}" "${unsigned_tag}"
-            docker push "${unsigned_tag}"
+            push "${unsigned_tag}"
             unsigned_sources+=("${IMAGE}-unsigned@${digest}")
           done
           buildx imagetools create --tag "${IMAGE}:${GITHUB_SHA}" "${sources[@]}"
