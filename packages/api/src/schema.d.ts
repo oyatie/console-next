@@ -30310,7 +30310,7 @@ export interface components {
             /** Format: uuid */
             employee_id?: string | null;
             employee_name: string;
-            /** @description OPEN_EXCEPTION, BLOCKED_OR_UNCALCULATED, NON_POSITIVE_NET_PAY, MISSING_BANK_ACCOUNT (no salary account in the sealed store), REPORTED_BANK_ACCOUNT (the employee reported a change they did not make; no file pays it until it is entered again or the employee confirms it, whatever the tenant's setting) or UNCONFIRMED_BANK_ACCOUNT (the tenant requires confirmation of an account HR entered, and it has none). MISSING_BANK_ACCOUNT_ATTESTATION is no longer returned: the sealed account, not the registered flag, decides. */
+            /** @description OPEN_EXCEPTION, BLOCKED_OR_UNCALCULATED, NON_POSITIVE_NET_PAY, MISSING_BANK_ACCOUNT (no salary account in the sealed store), REPORTED_BANK_ACCOUNT (the employee reported a change they did not make; no file pays it until it is entered again or the employee confirms it, whatever the tenant's setting) or UNCONFIRMED_BANK_ACCOUNT (the tenant requires confirmation of an account HR entered, and it has none). Once a file went to the bank, a run's unpaid list is read from that file: a line it left out keeps today's reason, or NOT_IN_SUBMITTED_FILE when today's file would pay it. MISSING_BANK_ACCOUNT_ATTESTATION is no longer returned: the sealed account, not the registered flag, decides. */
             reason: string;
             /**
              * Format: int64

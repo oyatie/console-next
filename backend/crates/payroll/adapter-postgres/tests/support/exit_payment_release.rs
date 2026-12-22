@@ -106,22 +106,17 @@ async fn recorded(pool: &PgPool, run: Uuid) -> (Option<serde_json::Value>, Optio
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn paid_attests_the_transfer_file_downloaded_for_the_bank(pool: PgPool) {
     let (f, run) = submitted_then_changed(&pool, "exit-paid-file").await;
-    let detail = with_org_conn::<_, _, PgPayrollError>(&f.runtime, f.org, move |tx| {
-        Box::pin(async move {
-            console_payroll_adapter_postgres::get_run_in_tx(tx, run, None, None).await
-        })
-    })
-    .await
-    .unwrap()
-    .unwrap();
-    let unpaid = detail.bank_transfer.unwrap();
+    // The run's bank card reads the submitted file, which paid the leaver; only the count of
+    // accounts on file reads them as they stand.
+    let (missing, card) = bank_card(&f, run).await;
     assert_eq!(
         (
-            detail.missing_bank_account_count,
-            unpaid.outstanding_won,
-            unpaid.unpaid[0].reason
+            missing,
+            card.transfer_count,
+            card.outstanding_won,
+            card.unpaid.len()
         ),
-        (1, 4900, "MISSING_BANK_ACCOUNT")
+        (1, 1, 0, 0)
     );
     // rls-arming: ok owner makes the submitted file's net differ from the line's.
     let submitted_net = async |net: i64| {
@@ -156,12 +151,57 @@ async fn paid_attests_the_transfer_file_downloaded_for_the_bank(pool: PgPool) {
     assert_eq!(outstanding, Some(0), "the file paid the net it carried");
 }
 
-/// A file the bank refused: the submission is attested FAILED, rescheduled, and the current
-/// file downloaded and submitted, which is then attested paid, recording the net it left
-/// unpaid. That person's payslip is held: it never states pay the bank file did not make.
+/// The run detail's bank card, and its count of people with no account on file.
+async fn bank_card(f: &Fixture, run: Uuid) -> (i64, exports::BankTransferSummary) {
+    let detail = with_org_conn::<_, _, PgPayrollError>(&f.runtime, f.org, move |tx| {
+        Box::pin(async move {
+            console_payroll_adapter_postgres::get_run_in_tx(tx, run, None, None).await
+        })
+    })
+    .await
+    .unwrap()
+    .unwrap();
+    (
+        detail.missing_bank_account_count,
+        detail.bank_transfer.unwrap(),
+    )
+}
+
+async fn held(f: &Fixture, run: Uuid) -> usize {
+    with_org_conn::<_, _, PgPayrollError>(&f.runtime, f.org, move |tx| {
+        Box::pin(async move { Ok(lifecycle::unpaid_payslip_recipients_in_tx(tx, run).await?) })
+    })
+    .await
+    .unwrap()
+    .len()
+}
+
+/// A file the bank refused stays recorded through FAILED: resubmitted as it was, without a new
+/// download, it is the file the bank received and the one attested, whatever the accounts say.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_refused_file_resubmitted_as_it_was_is_the_file_attested(pool: PgPool) {
+    let (f, run) = submitted_then_changed(&pool, "exit-resubmit-same").await;
+    for status in ["FAILED", "SCHEDULED", "SUBMITTED_TO_BANK", "PAID"] {
+        attest(&f, run, status).await.unwrap();
+    }
+    let (file, outstanding) = recorded(&pool, run).await;
+    let paid = file.map(|file| file.as_array().map(Vec::len));
+    assert_eq!(
+        paid,
+        Some(Some(1)),
+        "the file first downloaded paid the leaver"
+    );
+    assert_eq!(outstanding, Some(0));
+    assert_eq!(held(&f, run).await, 0);
+}
+
+/// After a refusal, a fresh download replaces the refused file without asking, and is then
+/// submitted and attested paid, recording the net it left unpaid. That person's payslip is
+/// held, and the bank card keeps saying the file left them unpaid once an account is on file.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_refused_file_is_rescheduled_and_resubmitted_and_its_unpaid_payslip_held(pool: PgPool) {
     let (f, run) = submitted_then_changed(&pool, "exit-resubmit").await;
+    let (first, _) = recorded(&pool, run).await;
     attest(&f, run, "FAILED").await.unwrap();
     // rls-arming: ok owner reads the file recorded for the bank.
     let downloaded: Option<serde_json::Value> =
@@ -170,10 +210,7 @@ async fn a_refused_file_is_rescheduled_and_resubmitted_and_its_unpaid_payslip_he
             .fetch_one(&pool)
             .await
             .unwrap();
-    assert_eq!(
-        downloaded, None,
-        "the refused file is no longer the one to attest"
-    );
+    assert_eq!(downloaded, first, "the refused file stays recorded");
     attest(&f, run, "SCHEDULED").await.unwrap();
     download(&f, run).await;
     for status in ["SUBMITTED_TO_BANK", "PAID"] {
@@ -186,12 +223,18 @@ async fn a_refused_file_is_rescheduled_and_resubmitted_and_its_unpaid_payslip_he
         Some(4900),
         "the unpaid net is recorded, not counted as paid"
     );
-    let held = with_org_conn::<_, _, PgPayrollError>(&f.runtime, f.org, move |tx| {
-        Box::pin(async move { Ok(lifecycle::unpaid_payslip_recipients_in_tx(tx, run).await?) })
-    })
-    .await
-    .unwrap();
-    assert_eq!(held.len(), 1, "{held:?}");
+    assert_eq!(held(&f, run).await, 1);
+    // An account put on file after the submission was not paid by it.
+    account(&pool, run, true).await;
+    let (_, card) = bank_card(&f, run).await;
+    assert_eq!(
+        (
+            card.transfer_count,
+            card.outstanding_won,
+            card.unpaid[0].reason
+        ),
+        (0, 4900, "NOT_IN_SUBMITTED_FILE")
+    );
     // The file paid nobody, so the leaver's final pay is still owed: PAID observes nothing.
     let x6: String = sqlx::query_scalar(
         "SELECT status FROM lifecycle_case_items WHERE case_id = $1 AND item_key = 'X6'",
@@ -253,16 +296,14 @@ async fn batch(f: &Fixture, run: Uuid) -> exports::BankTransferBatch {
     .unwrap()
 }
 
-/// A leaver often cannot sign in to confirm their account, so the destination HR reviewed for
-/// the settlement confirms the account on file then, and only one another person entered: the
-/// person who verifies the settlement cannot vouch for an account they entered, nor for one no
-/// person stands behind. The review names the account it saw, so a replacement, a report by the
-/// employee, or a destination no longer reviewed confirms nothing; with no account on file the
-/// review alone pays nobody, as the file needs the number.
+/// A leaver's salary account is paid as anyone's is, once the employee or a second Bank holder
+/// confirms it. The destination HR reviewed for the settlement confirms no account, even one
+/// another person entered: its verifier never saw the account on file. A reported account is
+/// paid by no file, and with no account on file nobody is paid, as the file needs the number.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_reviewed_destination_confirms_only_an_account_another_person_entered(pool: PgPool) {
+async fn a_leavers_account_is_paid_once_confirmed_and_never_by_the_settlement_review(pool: PgPool) {
     let (f, run) = scheduled(&pool, "exit-reviewed").await;
-    // rls-arming: ok owner changes the leaver's account or the review of their destination.
+    // rls-arming: ok owner changes the leaver's account as its writers would.
     let set = async |sql: &'static str, value: String| {
         sqlx::query(sql)
             .bind(f.org.as_uuid())
@@ -277,55 +318,29 @@ async fn a_reviewed_destination_confirms_only_an_account_another_person_entered(
         assert_eq!(held.transfer_count, 0, "{:?}", held.excluded);
         held.excluded[0].reason
     };
-    let paid = async || {
-        let paid = batch(&f, run).await;
-        assert_eq!(
-            (paid.transfer_count, paid.excluded_count),
-            (1, 0),
-            "{:?}",
-            paid.excluded
-        );
-    };
-    let (recorder, account, last4, review) = (
+    let (recorder, confirmed) = (
         "UPDATE employee_bank_accounts SET recorded_by = $3::uuid, confirmed_by = NULL, \
            confirmed_at = NULL WHERE org_id = $1 AND employee_id = $2",
-        "UPDATE employee_bank_accounts SET recorded_at = recorded_at + $3::interval \
+        "UPDATE employee_bank_accounts SET confirmed_by = $3::uuid, confirmed_at = now() \
           WHERE org_id = $1 AND employee_id = $2",
-        "UPDATE employee_bank_accounts SET account_last4 = $3 WHERE org_id = $1 AND employee_id = $2",
-        "UPDATE docs_evidence_objects SET admissibility_status = $3 WHERE org_id = $1 AND id IN \
-           (SELECT s.destination_evidence_id FROM payroll_exit_payment_statements s \
-              JOIN employee_exit_cases x ON x.org_id = s.org_id AND x.id = s.case_id \
-             WHERE s.org_id = $1 AND x.employee_id = $2)",
     );
-    // The verifier entered the account: their own review does not confirm it.
-    set(recorder, f.verifier.as_uuid().to_string()).await;
-    assert_eq!(excluded().await, "UNCONFIRMED_BANK_ACCOUNT");
-    // Nor does it confirm an account entered from a login no person stands behind.
-    let unbound = seed_active_user(&pool, *f.org.as_uuid(), "MEMBER", "exit-unbound").await;
-    set(recorder, unbound.as_uuid().to_string()).await;
-    assert_eq!(excluded().await, "UNCONFIRMED_BANK_ACCOUNT");
-    // Entered by another person, the reviewed destination confirms it.
+    // Entered by another person than the verifier, under a reviewed destination: still unpaid.
     set(recorder, f.reviewer.as_uuid().to_string()).await;
-    paid().await;
-    // An account replaced since the review is not the one reviewed: by its time or its digits.
-    set(account, "2 days".into()).await;
     assert_eq!(excluded().await, "UNCONFIRMED_BANK_ACCOUNT");
-    set(account, "-2 days".into()).await;
-    set(last4, "4321".into()).await;
-    assert_eq!(excluded().await, "UNCONFIRMED_BANK_ACCOUNT");
-    set(last4, "6789".into()).await;
-    paid().await;
-    // Nor one the employee reported as a change they did not make: no file pays that.
-    let reported = "UPDATE employee_bank_accounts SET reported_at = CASE WHEN $3 = 'yes' THEN now() END \
-                      WHERE org_id = $1 AND employee_id = $2";
+    // A second holder's confirmation pays it.
+    set(confirmed, f.verifier.as_uuid().to_string()).await;
+    let paid = batch(&f, run).await;
+    assert_eq!(
+        (paid.transfer_count, paid.excluded_count),
+        (1, 0),
+        "{:?}",
+        paid.excluded
+    );
+    // Not once the employee reports it as a change they did not make.
+    let reported = "UPDATE employee_bank_accounts SET reported_at = now() \
+                      WHERE org_id = $1 AND employee_id = $2 AND $3 <> ''";
     set(reported, "yes".into()).await;
     assert_eq!(excluded().await, "REPORTED_BANK_ACCOUNT");
-    set(reported, "no".into()).await;
-    // A destination no longer reviewed confirms nothing.
-    set(review, "REVIEW_NEEDED".into()).await;
-    assert_eq!(excluded().await, "UNCONFIRMED_BANK_ACCOUNT");
-    // With no account on file the review alone pays nobody: the file needs the number.
-    set(review, "ADMISSIBLE".into()).await;
     set(
         "DELETE FROM employee_bank_accounts WHERE org_id = $1 AND employee_id = $2 AND $3 <> ''",
         "gone".into(),

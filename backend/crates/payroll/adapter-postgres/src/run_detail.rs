@@ -245,7 +245,19 @@ pub async fn get_run_with_filter_in_tx(
     let can_export = crate::exports::EXPORTABLE_STATUSES.contains(&run.status.as_str());
     let bank_transfer = if can_export && !scoped {
         let batch = crate::exports::load_bank_transfer_batch_in_tx(tx, run_id).await?;
-        Some(batch.summary()?)
+        // Once a file went to the bank, the card reads that file, not the accounts as they stand.
+        let submitted: Option<serde_json::Value> = sqlx::query_scalar(
+            "SELECT submitted_transfer FROM payroll_disbursements \
+              WHERE run_id = $1 AND status IN ('SUBMITTED_TO_BANK', 'PAID')",
+        )
+        .bind(run_id)
+        .fetch_optional(tx.as_mut())
+        .await?
+        .flatten();
+        Some(match submitted {
+            Some(file) => batch.summary_after(&file)?,
+            None => batch.summary()?,
+        })
     } else {
         None
     };
