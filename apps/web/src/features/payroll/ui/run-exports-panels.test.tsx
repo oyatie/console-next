@@ -94,7 +94,7 @@ test("the printed wage ledger itemizes each pay and deduction item, each under i
 });
 
 test("bank exclusions give each reason the server sends in words", () => {
-  const reasons = ["OPEN_EXCEPTION", "BLOCKED_OR_UNCALCULATED", "MISSING_BANK_ACCOUNT_ATTESTATION", "NON_POSITIVE_NET_PAY", "MISSING_BANK_ACCOUNT", "UNCONFIRMED_BANK_ACCOUNT", "REPORTED_BANK_ACCOUNT"] as const;
+  const reasons = ["OPEN_EXCEPTION", "BLOCKED_OR_UNCALCULATED", "MISSING_BANK_ACCOUNT_ATTESTATION", "NON_POSITIVE_NET_PAY", "MISSING_BANK_ACCOUNT", "UNCONFIRMED_BANK_ACCOUNT", "REPORTED_BANK_ACCOUNT", "NOT_IN_SUBMITTED_FILE"] as const;
   const excluded: PayrollBankTransferExclusion[] = reasons.map((reason, i) => ({ line_id: `x${i}`, employee_id: `e${i}`, employee_name: `Person ${i}`, reason, net_pay_won: null }));
   const html = renderToStaticMarkup(
     <BankTransferPreview

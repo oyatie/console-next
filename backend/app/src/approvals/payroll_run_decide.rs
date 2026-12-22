@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Payroll approval step decision execution (audited transaction seam with
 //! overtime checks, optimistic step/version binding, and pay-group guard).
-#[cfg(feature = "payroll")]
-use super::decision::changed;
-#[cfg(feature = "payroll")]
-use super::payroll_run_detail::map_payroll_status;
 use super::*;
 #[cfg(feature = "payroll")]
-use console_kernel_core::{AuditAction, AuditEvent, TraceContext};
-#[cfg(feature = "payroll")]
-use serde_json::json;
+use {
+    super::decision::changed,
+    super::payroll_run_detail::map_payroll_status,
+    console_kernel_core::{AuditAction, AuditEvent, TraceContext},
+    serde_json::json,
+};
 
 #[cfg(feature = "payroll")]
 enum PayrollDecideTxError {

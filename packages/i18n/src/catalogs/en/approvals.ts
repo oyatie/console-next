@@ -47,6 +47,7 @@ export const enApprovals = {
   "approvals.refuse.sole_holder_review_own": "You approved this alone, so someone else who can approve payroll records its review.",
   "approvals.refuse.sole_holder_review_unbound": "Whoever approved or submitted this payroll run is not linked to their personnel record, so a review independent of them cannot be confirmed. Ask someone with account management permission to link their account, then record the review.",
   "approvals.refuse.bank_sole_holder_review_own": "You confirmed this account alone, so another Bank holder records its review.",
+  "approvals.refuse.identity_unbound": "Your account must be linked to your person record before you can record this review. Ask someone with account management permission to link it.",
   "approvals.sole.reviewTitle": "Payroll approved by its only approver",
   "approvals.sole.askToLink": "{names} can approve this once their account is linked to their person record. Ask them to link it.",
   "approvals.viewer.reason": "Decision reason",

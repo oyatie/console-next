@@ -131,7 +131,7 @@ async fn another_person_with_the_bank_grant_ends_the_offer_and_the_confirmation_
     );
     assert_eq!(w.written().await, (0, false));
 
-    // The tenant's ops account is another holder too.
+    // The tenant's ops account is another holder once it could confirm: linked to its person.
     // rls-arming: ok the owner retires the second holder and names the ops account.
     sqlx::query("UPDATE users SET is_active = false WHERE id = $1")
         .bind(second.as_uuid())
@@ -145,6 +145,8 @@ async fn another_person_with_the_bank_grant_ends_the_offer_and_the_confirmation_
         .execute(&w.h.pool)
         .await
         .unwrap();
+    assert!(w.offer(&web).await["payload_hash"].is_string());
+    people::bind_user_to_distinct_person(&w.h.pool, ops).await;
     assert_eq!(w.offer(&web).await, Value::Null);
 }
 
@@ -241,7 +243,7 @@ async fn a_second_holder_who_appears_later_reviews_the_confirmation_the_confirme
     );
     assert_eq!(w.reviews(&confirmer).await, Vec::<Value>::new());
 
-    let (status, refused) = review(&confirmer, exception).await;
+    let (status, refused) = review(&confirmer, exception, None).await;
     assert_eq!(
         (status, code(&refused)),
         (
@@ -251,25 +253,20 @@ async fn a_second_holder_who_appears_later_reviews_the_confirmation_the_confirme
         "{refused}"
     );
     let outsider = w.inbox(w.h.user("outsider").await).await;
-    assert_eq!(review(&outsider, exception).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(
+        review(&outsider, exception, None).await.0,
+        StatusCode::NOT_FOUND
+    );
 
-    let (status, reviewed) = review(&reviewer, exception).await;
+    let proof = w.review_proof(second, exception).await;
+    let (status, reviewed) = review(&reviewer, exception, Some(proof)).await;
     assert_eq!(
         (status, reviewed["status"].as_str()),
         (StatusCode::OK, Some("REVIEWED")),
         "{reviewed}"
     );
-    assert_eq!(review(&reviewer, exception).await.0, StatusCode::OK);
-    let recorded: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM audit_events WHERE org_id = $1 AND action = 'exception.review' \
-           AND target_type = 'governed_exception' AND target_id = $2",
-    )
-    .bind(w.h.org.as_uuid())
-    .bind(exception.to_string())
-    .fetch_one(&w.h.pool)
-    .await
-    .unwrap();
-    assert_eq!(recorded, 1);
+    assert_eq!(review(&reviewer, exception, None).await.0, StatusCode::OK);
+    assert_eq!(w.reviewed(exception).await, 1);
     assert_eq!(w.reviews(&reviewer).await, Vec::<Value>::new());
 }
 

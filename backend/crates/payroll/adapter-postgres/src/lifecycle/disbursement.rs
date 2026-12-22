@@ -193,13 +193,6 @@ pub async fn attest_disbursement_in_tx(
     .bind(outstanding_won)
     .fetch_one(tx.as_mut())
     .await?;
-    if new_status == "FAILED" {
-        // The bank refused that file: the rescheduled submission's download is recorded afresh.
-        sqlx::query("UPDATE payroll_draft_runs SET bank_transfer_file = NULL WHERE id = $1")
-            .bind(run_id)
-            .execute(tx.as_mut())
-            .await?;
-    }
     if new_status == "PAID" {
         sqlx::query(
             "UPDATE payroll_draft_runs SET status = 'PAID', updated_at = now() WHERE id = $1",

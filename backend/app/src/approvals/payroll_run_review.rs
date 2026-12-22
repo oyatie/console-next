@@ -4,65 +4,16 @@
 //! it with a passkey step-up. Neither the approver nor the run's submitter ever clears it, nor
 //! does anyone who decided an earlier step of its round, nor anyone while their account, or the
 //! approver's or submitter's, is not linked to its person: it waits for a second person.
+use super::sole_holder_review::{ReviewError, record};
 use super::*;
-use axum::http::StatusCode;
-use axum::response::{IntoResponse, Response};
 use console_action_inbox_application::{ActionInboxLink, ActionInboxSourceItem};
-use console_kernel_core::{AuditAction, AuditEvent, OrgId, TraceContext};
+use console_kernel_core::OrgId;
 use console_payroll_adapter_postgres::approval_steps::decides_step_in_tx;
-use console_platform_auth::{MobilePasskeyStepUpBinding, MobileStepUpActionKind};
 use console_platform_authz::cedar_pbac::actions::independent_people::{Refusal, refusal_in_tx};
 use serde_json::json;
-use sha2::{Digest, Sha256};
 use sqlx::{Postgres, Transaction};
 
 type Tx<'a> = Transaction<'a, Postgres>;
-
-/// What a reviewer's passkey signs, bound to the exception it reviews.
-const REVIEW_PAYLOAD: &str = r#"{"acknowledged":true}"#;
-
-/// A refusal with its own status, or the database failing under it.
-pub(crate) enum ReviewError {
-    Kernel(KernelError),
-    Db(console_platform_db::DbError),
-    Http(StatusCode, &'static str, &'static str),
-}
-
-impl From<KernelError> for ReviewError {
-    fn from(value: KernelError) -> Self {
-        Self::Kernel(value)
-    }
-}
-
-impl From<console_platform_db::DbError> for ReviewError {
-    fn from(value: console_platform_db::DbError) -> Self {
-        Self::Db(value)
-    }
-}
-
-impl From<ReviewError> for KernelError {
-    fn from(value: ReviewError) -> Self {
-        match value {
-            ReviewError::Kernel(error) => error,
-            ReviewError::Db(error) => {
-                tracing::error!(%error, "payroll review failed");
-                KernelError::internal("payroll review unavailable")
-            }
-            ReviewError::Http(_, _, message) => KernelError::internal(message),
-        }
-    }
-}
-
-impl IntoResponse for ReviewError {
-    fn into_response(self) -> Response {
-        match self {
-            Self::Http(status, code, message) => {
-                crate::http::error::error_response(status, code, message.to_owned(), None)
-            }
-            other => InboxError::from(KernelError::from(other)).into_response(),
-        }
-    }
-}
 
 /// A spent payroll sole-holder exception nobody has reviewed yet.
 macro_rules! unreviewed {
@@ -245,7 +196,7 @@ pub(super) async fn acknowledge(
     let passkeys = state.passkey_step_up.clone();
     let response = console_platform_db::with_audits::<_, _, ReviewError>(&state.pool, org, move |tx| {
         Box::pin(async move {
-            let record: Option<(Uuid, Uuid, Uuid, Option<Uuid>, String)> = sqlx::query_as(concat!(
+            let found: Option<(Uuid, Uuid, Uuid, Option<Uuid>, String)> = sqlx::query_as(concat!(
                 "SELECT e.subject_id, s.id, e.requested_by, ",
                 round_submitter!(),
                 ", s.role_key FROM governed_exceptions e \
@@ -261,7 +212,7 @@ pub(super) async fn acknowledge(
             .await
             .map_err(|_| KernelError::internal("payroll review unavailable"))?;
             // A caller with no say over the step learns nothing of whether a review exists.
-            let Some((run, step, requester, submitter, role_key)) = record else {
+            let Some((run, step, requester, submitter, role_key)) = found else {
                 return Err(super::document::missing().into());
             };
             if !may_review(tx, org, *actor.as_uuid(), (run, &role_key)).await? {
@@ -290,44 +241,8 @@ pub(super) async fn acknowledge(
                 }
                 None => {}
             }
-            let done = json!({"id": exception, "status": "REVIEWED"});
-            let reviewed: bool = sqlx::query_scalar(
-                "SELECT EXISTS (SELECT 1 FROM audit_events WHERE org_id = $1 AND target_type = 'governed_exception' \
-                   AND target_id = $2 AND action = 'exception.review')",
-            )
-            .bind(org.as_uuid())
-            .bind(exception.to_string())
-            .fetch_one(tx.as_mut())
-            .await
-            .map_err(|_| KernelError::internal("payroll review unavailable"))?;
-            // Done already: a retry needs no second passkey ceremony.
-            if reviewed {
-                return Ok((done, Vec::new()));
-            }
-            let envelope = body.step_up.ok_or(ReviewError::Http(
-                StatusCode::PRECONDITION_REQUIRED,
-                "passkey_step_up_required",
-                "reviewing a sole-holder approval requires a passkey step-up bound to it",
-            ))?;
-            let passkeys = passkeys.ok_or(ReviewError::Http(
-                StatusCode::SERVICE_UNAVAILABLE,
-                "unavailable",
-                "passkey step-up is not configured for approvals",
-            ))?;
-            let binding = MobilePasskeyStepUpBinding::bound(
-                MobileStepUpActionKind::ExceptionDecide,
-                exception,
-                hex::encode(Sha256::digest(REVIEW_PAYLOAD.as_bytes())),
-            );
-            let assertion = passkeys
-                .verify_and_record_step_up_in_tx(tx, envelope, *actor.as_uuid(), &binding)
-                .await
-                .map_err(|_| KernelError::forbidden("step_up_failed").with_code("step_up_failed"))?;
-            let event = AuditEvent::new(Some(actor), AuditAction::new("exception.review")?, "governed_exception",
-                exception.to_string(), TraceContext::generate(), OffsetDateTime::now_utc())
-                .with_org(org)
-                .with_snapshots(None, Some(json!({"runId": run, "acknowledged": true, "stepUpAssertionId": assertion})));
-            Ok((done, vec![event]))
+            let snapshot = json!({"runId": run, "acknowledged": true});
+            record(tx, (passkeys, body.step_up), (org, actor), exception, snapshot).await
         })
     })
     .await?;

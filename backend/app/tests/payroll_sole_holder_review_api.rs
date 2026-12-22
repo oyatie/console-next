@@ -205,9 +205,16 @@ async fn only_an_independent_holder_of_the_steps_grant_reviews_it(pool: PgPool) 
         assert_eq!(status, StatusCode::NOT_FOUND, "{missing}: {body}");
     }
 
-    let (status, unproved) = review(&reviewer, &item, None).await;
-    assert_eq!(status, StatusCode::PRECONDITION_REQUIRED, "{unproved}");
-    assert_eq!(unproved["error"]["code"], "passkey_step_up_required");
+    // No body, sent as JSON or not, and an empty one each ask for the step-up.
+    let path = format!("/api/v1/approvals/{item}/sole-holder-review");
+    for (status, unproved) in [
+        reviewer.call("POST", &path, None).await,
+        reviewer.raw("POST", &path, "text/plain", None, None).await,
+        review(&reviewer, &item, None).await,
+    ] {
+        assert_eq!(status, StatusCode::PRECONDITION_REQUIRED, "{unproved}");
+        assert_eq!(unproved["error"]["code"], "passkey_step_up_required");
+    }
     let elsewhere = step_up(&pool, reviewer_user, &mut key, Uuid::new_v4()).await;
     let (status, misbound) = review(&reviewer, &item, Some(elsewhere)).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{misbound}");

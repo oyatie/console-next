@@ -2053,7 +2053,7 @@ export interface paths {
         put?: never;
         /**
          * Record the review a decision taken alone on a sole-holder exception is due
-         * @description For a payroll approval step its only holder approved on a governed exception, named by its inbox item (sole_holder_review:<exception uuid>). Only someone who could decide that step (its grant over the run), as a person other than the approver and the run's submitter for that approval, may record the review; neither of them ever may. A caller with no say over the step, the submitter, an unknown exception or another id answers 404 not_found. The approver answers 403 approvals.refuse.sole_holder_review_own, a caller whose account is not linked to its person 403 payroll.refuse.identity_unbound, and any other caller while the approver's or submitter's account is not linked 403 approvals.refuse.sole_holder_review_unbound (the item stays in their inbox). Recording needs a passkey step-up bound to the exception (EXCEPTION_DECIDE, object_id the exception, payload_hash the SHA-256 of {"acknowledged":true}): missing answers 428 passkey_step_up_required, and one that fails or binds anything else 403 step_up_failed. Once recorded, a repeat records nothing more and answers the same without a step-up. For a salary account confirmed by its only Bank holder (bank_account_confirm:<exception uuid>, from the inbox item's bank_account_confirm link), sent without a body: any Bank edit holder at the person's place may record it, never the confirmer (403 approvals.refuse.bank_sole_holder_review_own); a caller with no say or no such confirmation answers 404 not_found.
+         * @description For a decision taken alone on a governed exception, named by its inbox item: a payroll approval step its only holder approved (sole_holder_review:<exception uuid>), or a salary account its only Bank holder confirmed (bank_account_confirm:<exception uuid>, from the inbox item's bank_account_confirm link). Only a holder of the grant the decision needed, as a person other than the one who took it, may record the review: for a payroll step its grant over the run, and never the run's submitter for that approval or anyone who decided an earlier step of its round; for a salary account Bank edit at the person's place. A caller without that grant, that submitter or earlier decider, an unknown exception or another id answers 404 not_found. Whoever decided, on any of their accounts, answers 403 approvals.refuse.sole_holder_review_own (payroll) or approvals.refuse.bank_sole_holder_review_own (salary account), and an account not linked to its person 403 payroll.refuse.identity_unbound (payroll) or approvals.refuse.identity_unbound (salary account). For a payroll step, any other caller while the approver's or submitter's account is not linked answers 403 approvals.refuse.sole_holder_review_unbound (the item stays in their inbox). Recording needs a passkey step-up bound to the exception (EXCEPTION_DECIDE, object_id the exception, payload_hash the SHA-256 of {"acknowledged":true}): missing answers 428 passkey_step_up_required, and one that fails or binds anything else 403 step_up_failed. Once recorded, a repeat records nothing more and answers the same without a step-up.
          */
         post: operations["reviewSoleHolderApproval"];
         delete?: never;
@@ -30310,7 +30310,7 @@ export interface components {
             /** Format: uuid */
             employee_id?: string | null;
             employee_name: string;
-            /** @description OPEN_EXCEPTION, BLOCKED_OR_UNCALCULATED, NON_POSITIVE_NET_PAY, MISSING_BANK_ACCOUNT (no salary account in the sealed store), REPORTED_BANK_ACCOUNT (the employee reported a change they did not make; no file pays it until it is entered again or the employee confirms it, whatever the tenant's setting) or UNCONFIRMED_BANK_ACCOUNT (the tenant requires confirmation of an account HR entered, and it has none). MISSING_BANK_ACCOUNT_ATTESTATION is no longer returned: the sealed account, not the registered flag, decides. */
+            /** @description OPEN_EXCEPTION, BLOCKED_OR_UNCALCULATED, NON_POSITIVE_NET_PAY, MISSING_BANK_ACCOUNT (no salary account in the sealed store), REPORTED_BANK_ACCOUNT (the employee reported a change they did not make; no file pays it until it is entered again or the employee confirms it, whatever the tenant's setting) or UNCONFIRMED_BANK_ACCOUNT (the tenant requires confirmation of an account HR entered, and it has none). Once a file went to the bank, a run's unpaid list is read from that file: a line it left out keeps today's reason, or NOT_IN_SUBMITTED_FILE when today's file would pay it. MISSING_BANK_ACCOUNT_ATTESTATION is no longer returned: the sealed account, not the registered flag, decides. */
             reason: string;
             /**
              * Format: int64
@@ -41570,10 +41570,10 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: {
+        requestBody: {
             content: {
                 "application/json": {
-                    /** @description The reviewer's passkey step-up bound to the exception, for a payroll step; not needed once the review is recorded. */
+                    /** @description The reviewer's passkey step-up bound to the exception; not needed once the review is recorded. */
                     step_up?: components["schemas"]["MobilePasskeyStepUpEnvelope"];
                 };
             };

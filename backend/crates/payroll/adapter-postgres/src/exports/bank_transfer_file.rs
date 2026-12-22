@@ -9,7 +9,7 @@ use serde_json::Value;
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
-use super::bank_transfer::BankTransferBatch;
+use super::bank_transfer::{BankTransferBatch, BankTransferExclusion, BankTransferSummary};
 use crate::lifecycle::LifecycleError;
 
 impl BankTransferBatch {
@@ -67,6 +67,43 @@ impl BankTransferBatch {
                 .map(i128::from)
                 .sum(),
         )
+    }
+}
+
+impl BankTransferBatch {
+    /// The run's bank card once a file went to the bank: what `submitted` paid, and the approved
+    /// net it left unpaid, whatever the accounts say now. A line it left out keeps today's reason
+    /// for being unpaid, or `NOT_IN_SUBMITTED_FILE` when today's file would pay it.
+    ///
+    /// # Errors
+    /// A recorded file that does not read as one, or a total out of range.
+    pub fn summary_after(self, submitted: &Value) -> Result<BankTransferSummary, LifecycleError> {
+        let unreadable =
+            || LifecycleError::InvalidState("the submitted bank file is unreadable".to_owned());
+        let paid = record_lines(submitted).ok_or_else(unreadable)?;
+        let in_file = |line: Uuid| paid.iter().any(|(id, _, _)| *id == line.to_string());
+        let left_out = self.items.into_iter().map(|i| BankTransferExclusion {
+            line_id: i.line_id,
+            employee_id: i.employee_id,
+            employee_name: i.employee_name,
+            reason: "NOT_IN_SUBMITTED_FILE",
+            net_pay_won: Some(i.net_pay_won),
+        });
+        let unpaid: Vec<BankTransferExclusion> = self
+            .excluded
+            .into_iter()
+            .chain(left_out)
+            .filter(|e| e.net_pay_won.is_some_and(|net| net > 0) && !in_file(e.line_id))
+            .collect();
+        let sum = |nets: &mut dyn Iterator<Item = i64>| {
+            i64::try_from(nets.map(i128::from).sum::<i128>()).map_err(|_| unreadable())
+        };
+        Ok(BankTransferSummary {
+            transfer_count: paid.len(),
+            total_transfer_won: sum(&mut paid.iter().map(|(_, net, _)| *net))?,
+            outstanding_won: sum(&mut unpaid.iter().filter_map(|e| e.net_pay_won))?,
+            unpaid,
+        })
     }
 }
 
@@ -128,7 +165,9 @@ pub async fn hold_for_bank_file_in_tx(
 
 /// Records `batch` as the file downloaded for the bank: what a bank submission then attests. A
 /// different file already recorded stays unless `replace` says the earlier one never reached the
-/// bank, or the submission could attest a file the bank never received.
+/// bank, or the submission could attest a file the bank never received. After the bank refused a
+/// submission it did not reach the bank, so a new download replaces it; one not downloaded again
+/// is resubmitted, and attested, as it was.
 ///
 /// # Errors
 /// 409 `bank_transfer_file_recorded` for a different file already recorded; database errors.
@@ -144,7 +183,14 @@ pub async fn record_bank_transfer_file_in_tx(
     .bind(batch.run_id)
     .fetch_one(tx.as_mut())
     .await?;
-    if !replace && recorded.is_some_and(|file| !same_transfer(&file, &record)) {
+    let refused: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM payroll_disbursements WHERE run_id = $1 \
+           AND (status = 'FAILED' OR (status = 'SCHEDULED' AND submitted_transfer IS NOT NULL)))",
+    )
+    .bind(batch.run_id)
+    .fetch_one(tx.as_mut())
+    .await?;
+    if !replace && !refused && recorded.is_some_and(|file| !same_transfer(&file, &record)) {
         return Err(LifecycleError::Refused(
             KernelError::conflict(
                 "a different bank file was already downloaded for this run; replace it only if \
