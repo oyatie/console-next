@@ -373,9 +373,9 @@ impl PgCedarPolicyStore {
 
         with_audit::<_, DraftRecord, PgCedarError>(&self.pool, event, move |tx| {
             Box::pin(async move {
-                if let Some(version) = command.expected_updated_at {
+                if command.expected_updated_at.is_some() {
                     let current = draft_for_transition(tx.as_mut(), draft_id).await?;
-                    require_version(&current, version)?;
+                    require_version(&current, command.expected_updated_at)?;
                 }
                 let updated = sqlx::query(
                     r#"
@@ -484,6 +484,7 @@ impl PgCedarPolicyStore {
         &self,
         actor: UserId,
         draft_id: Uuid,
+        expected_updated_at: Option<time::OffsetDateTime>,
     ) -> Result<DraftRecord, PgCedarError> {
         let org = current_org().map_err(KernelError::from)?;
         let event =
@@ -491,6 +492,7 @@ impl PgCedarPolicyStore {
         with_audit::<_, DraftRecord, PgCedarError>(&self.pool, event, move |tx| {
             Box::pin(async move {
                 let current = draft_for_transition(tx.as_mut(), draft_id).await?;
+                require_version(&current, expected_updated_at)?;
                 let status = ReviewStatus::from_db_str(&current.review_status)?;
                 let valid = current.validation_status == "valid";
                 let next = authoring::submit_draft(status, valid)?;
@@ -535,9 +537,7 @@ impl PgCedarPolicyStore {
                 let status = ReviewStatus::from_db_str(&current.review_status)?;
                 draft_rows::require_independent_reviewer(tx.as_mut(), org, &current, reviewer)
                     .await?;
-                if let Some(version) = command.expected_updated_at {
-                    require_version(&current, version)?;
-                }
+                require_version(&current, command.expected_updated_at)?;
                 let author = UserId::from_uuid(current.created_by);
                 let next = authoring::review_draft(status, decision, author, reviewer)?;
                 sqlx::query(

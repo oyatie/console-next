@@ -1,0 +1,4 @@
+type: object
+properties:
+  expected_updated_at:
+    $ref: '#/components/schemas/Timestamp'

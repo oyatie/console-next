@@ -16,8 +16,10 @@ mod auth;
 mod bulk;
 mod limits;
 mod store;
+mod submit;
 pub(crate) use auth::{RestError, authorize_admin, decision_entry};
 use bulk::authorize_bulk;
+use submit::submit_draft;
 
 pub use store::{
     AttachObjectPolicyCommand, CatalogEntry, CreateDraftCommand, DecisionLogEntry, DecisionLogRow,
@@ -228,21 +230,6 @@ async fn validate_draft(
     let draft = state
         .store
         .validate_draft(principal.user_id, draft_id)
-        .await
-        .map_err(RestError::from_store)?;
-    Ok(Json(draft))
-}
-
-async fn submit_draft(
-    State(state): State<CedarPolicyRestState>,
-    principal: Option<Extension<Principal>>,
-    headers: HeaderMap,
-    Path(draft_id): Path<Uuid>,
-) -> Result<impl IntoResponse, RestError> {
-    let principal = authorize_admin(&state, principal, &headers).await?;
-    let draft = state
-        .store
-        .submit_draft(principal.user_id, draft_id)
         .await
         .map_err(RestError::from_store)?;
     Ok(Json(draft))

@@ -8747,6 +8747,10 @@ const IDENTITY_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../../identity/rest/openapi/schemas/PolicySimulateRequest.yaml"),
     },
     NamedYaml {
+        name: "PolicySubmitRequest",
+        body: include_str!("../../identity/rest/openapi/schemas/PolicySubmitRequest.yaml"),
+    },
+    NamedYaml {
         name: "PolicyUpdateDraftRequest",
         body: include_str!("../../identity/rest/openapi/schemas/PolicyUpdateDraftRequest.yaml"),
     },

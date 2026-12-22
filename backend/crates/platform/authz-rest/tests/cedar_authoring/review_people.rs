@@ -11,6 +11,8 @@ use tower::ServiceExt;
 
 #[path = "../support/http.rs"]
 mod http;
+#[path = "submit_version.rs"]
+mod submit_version;
 
 const SAME_PERSON: &str = "governance.refuse.same_person";
 const UNBOUND: &str = "governance.refuse.identity_unbound";
@@ -114,7 +116,9 @@ async fn another_account_of_any_contributor_cannot_review(pool: PgPool) {
     let id = create(&store, author[0]).await;
     edit(&store, id, early[0]).await;
     edit(&store, id, editor[0]).await;
-    in_org(store.submit_draft(submitter[0], id)).await.unwrap();
+    in_org(store.submit_draft(submitter[0], id, None))
+        .await
+        .unwrap();
 
     for [used, other] in [author, early, editor, submitter] {
         assert_refused(&store, id, other, SAME_PERSON).await;
@@ -129,7 +133,9 @@ async fn another_account_of_any_contributor_cannot_review(pool: PgPool) {
     // An edit after the review reopens the draft and adds its author's other account.
     let late = two_accounts(&pool, "Late editor").await;
     edit(&store, id, late[0]).await;
-    in_org(store.submit_draft(author[0], id)).await.unwrap();
+    in_org(store.submit_draft(author[0], id, None))
+        .await
+        .unwrap();
     assert_refused(&store, id, late[1], SAME_PERSON).await;
     assert!(!blocked(&store, id, reviewer).await);
     decide(&store, id, reviewer, ReviewDecision::Approve)
@@ -145,7 +151,9 @@ async fn an_account_without_a_known_person_cannot_review_or_be_reviewed(pool: Pg
     let unlinked = seed_user(&pool, ORG_A, "Unlinked").await;
     let store = PgCedarPolicyStore::new(runtime_role_pool(&pool).await);
     let id = create(&store, author[0]).await;
-    in_org(store.submit_draft(author[0], id)).await.unwrap();
+    in_org(store.submit_draft(author[0], id, None))
+        .await
+        .unwrap();
     assert_refused(&store, id, unlinked, UNBOUND).await;
 
     // A contributor who is no longer active still counts as the same person.
@@ -168,6 +176,26 @@ async fn an_account_without_a_known_person_cannot_review_or_be_reviewed(pool: Pg
     }
 }
 
+/// Commits a save only after another transaction is waiting for its row.
+async fn commit_once_awaited(pool: &PgPool, saving: sqlx::Transaction<'_, sqlx::Postgres>) {
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    while !sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+          WHERE datname = current_database() AND wait_event_type = 'Lock')",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap()
+    {
+        assert!(
+            std::time::Instant::now() < until,
+            "the decision never waited"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    saving.commit().await.unwrap();
+}
+
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_review_waits_for_an_edit_and_counts_its_author(pool: PgPool) {
     seed_org(&pool, ORG_A, "race").await;
@@ -175,7 +203,7 @@ async fn a_review_waits_for_an_edit_and_counts_its_author(pool: PgPool) {
     let editor = two_accounts(&pool, "Editor").await;
     let store = PgCedarPolicyStore::new(runtime_role_pool(&pool).await);
     let id = create(&store, author).await;
-    in_org(store.submit_draft(author, id)).await.unwrap();
+    in_org(store.submit_draft(author, id, None)).await.unwrap();
     assert!(!blocked(&store, id, editor[1]).await);
 
     let mut saving = pool.begin().await.unwrap();
@@ -185,24 +213,9 @@ async fn a_review_waits_for_an_edit_and_counts_its_author(pool: PgPool) {
         .execute(saving.as_mut())
         .await
         .unwrap();
-    let commit = async {
-        let until = std::time::Instant::now() + std::time::Duration::from_secs(15);
-        while !sqlx::query_scalar::<_, bool>(
-            "SELECT EXISTS (SELECT 1 FROM pg_stat_activity
-              WHERE datname = current_database() AND wait_event_type = 'Lock')",
-        )
-        .fetch_one(&pool)
-        .await
-        .unwrap()
-        {
-            assert!(std::time::Instant::now() < until, "the review never waited");
-            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-        }
-        saving.commit().await.unwrap();
-    };
     let (review, ()) = tokio::join!(
         decide(&store, id, editor[1], ReviewDecision::Approve),
-        commit
+        commit_once_awaited(&pool, saving)
     );
     assert!(matches!(review, Err(PgCedarError::Domain(e)) if e.code == Some(SAME_PERSON)));
     assert_refused(&store, id, editor[1], SAME_PERSON).await;
@@ -215,7 +228,9 @@ async fn a_contributor_calling_the_api_directly_is_refused(pool: PgPool) {
     let reviewer = linked(&pool, "Reviewer").await;
     let store = PgCedarPolicyStore::new(runtime_role_pool(&pool).await);
     let id = create(&store, author[0]).await;
-    in_org(store.submit_draft(author[0], id)).await.unwrap();
+    in_org(store.submit_draft(author[0], id, None))
+        .await
+        .unwrap();
     let (router, issuer) = http::policy_router(&pool).await;
     let path = format!("/api/v1/policy/drafts/{id}");
     let send = async |user: UserId, review: bool| -> (StatusCode, Value) {

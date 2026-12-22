@@ -12,6 +12,11 @@ fn unknown_fields_update_draft_body() {
 }
 
 #[test]
+fn unknown_fields_submit_body() {
+    strict_json::rejects_unknown::<super::SubmitBody>();
+}
+
+#[test]
 fn unknown_fields_review_body() {
     strict_json::rejects_unknown::<super::ReviewBody>();
 }
