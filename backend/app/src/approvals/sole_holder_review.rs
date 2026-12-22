@@ -1,18 +1,31 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! The review a decision taken alone on a sole-holder exception is due: an inbox item for the
-//! other people who could have decided it, until one of them records it. Whoever decided never
-//! clears it, alone or not: it waits for a second person. Each source names who may review it.
+//! other people who could have decided it, until one of them records it with a passkey step-up
+//! bound to the exception. Whoever decided never clears it, on any of their accounts, and neither
+//! does an account not linked to its person: it waits for a second person. Each source names who
+//! may review it.
 use super::*;
-use console_kernel_core::{AuditAction, AuditEvent, OrgId, TraceContext};
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use console_kernel_core::{AuditAction, AuditEvent, OrgId, TraceContext, UserId};
+use console_platform_auth::{
+    MobilePasskeyStepUpBinding, MobilePasskeyStepUpEnvelope, MobileStepUpActionKind,
+};
+use console_platform_authz::cedar_pbac::actions::independent_people::{Refusal, refusal_in_tx};
 use serde_json::json;
+use sha2::{Digest, Sha256};
 use sqlx::{Postgres, Transaction};
 
 type Tx<'a> = Transaction<'a, Postgres>;
+
+/// What a reviewer's passkey signs, bound to the exception it reviews.
+const REVIEW_PAYLOAD: &str = r#"{"acknowledged":true}"#;
 
 /// A refusal with its own status, or the database failing under it.
 pub(crate) enum ReviewError {
     Kernel(KernelError),
     Db(console_platform_db::DbError),
+    Http(StatusCode, &'static str, &'static str),
 }
 
 impl From<KernelError> for ReviewError {
@@ -35,6 +48,18 @@ impl From<ReviewError> for KernelError {
                 tracing::error!(%error, "sole-holder review failed");
                 KernelError::internal("sole-holder review unavailable")
             }
+            ReviewError::Http(_, _, message) => KernelError::internal(message),
+        }
+    }
+}
+
+impl IntoResponse for ReviewError {
+    fn into_response(self) -> Response {
+        match self {
+            Self::Http(status, code, message) => {
+                crate::http::error::error_response(status, code, message.to_owned(), None)
+            }
+            other => InboxError::from(KernelError::from(other)).into_response(),
         }
     }
 }
@@ -52,34 +77,31 @@ macro_rules! unreviewed {
 }
 pub(super) use unreviewed;
 
-/// Whether `actor` decided: their account, or another account of the same person.
-pub(super) async fn is_approver(
+/// The independence a review needs: whoever decided, on any of their accounts, is refused with
+/// `own`; an account not linked to its person, with `unbound`.
+pub(super) async fn refuse_dependent(
     tx: &mut Tx<'_>,
-    org: OrgId,
-    actor: Uuid,
-    (requester, person): (Uuid, Option<Uuid>),
-) -> Result<bool, KernelError> {
-    if actor == requester {
-        return Ok(true);
+    (requester, actor): (Uuid, Uuid),
+    (own, unbound): (KernelError, KernelError),
+) -> Result<(), ReviewError> {
+    match refusal_in_tx(tx.as_mut(), Some(requester), actor).await {
+        Some(Refusal::SamePerson) => Err(own.into()),
+        Some(Refusal::IdentityUnbound) => Err(unbound.into()),
+        None => Ok(()),
     }
-    let mine: Option<Uuid> =
-        sqlx::query_scalar("SELECT person_id FROM users WHERE org_id = $1 AND id = $2")
-            .bind(org.as_uuid())
-            .bind(actor)
-            .fetch_optional(tx.as_mut())
-            .await
-            .map_err(|_| KernelError::internal("sole-holder reviewers unavailable"))?
-            .flatten();
-    Ok(person.is_some() && mine == person)
 }
 
-/// The review of `exception`, once: no event when it is already recorded.
-pub(super) async fn review_events(
+/// Records `actor`'s review of `exception`, once. A repeat answers as done without a second
+/// passkey ceremony; otherwise the reviewer's step-up bound to the exception is verified and
+/// spent: 428 without one, 403 `step_up_failed` for one that fails or binds anything else.
+pub(super) async fn record(
     tx: &mut Tx<'_>,
-    (org, actor): (OrgId, console_kernel_core::UserId),
+    (passkeys, step_up): (Option<PasskeyService>, Option<MobilePasskeyStepUpEnvelope>),
+    (org, actor): (OrgId, UserId),
     exception: Uuid,
-    snapshot: Value,
-) -> Result<Vec<AuditEvent>, KernelError> {
+    mut snapshot: Value,
+) -> Result<(Value, Vec<AuditEvent>), ReviewError> {
+    let done = json!({"id": exception, "status": "REVIEWED"});
     let reviewed: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM audit_events WHERE org_id = $1 AND target_type = 'governed_exception' \
            AND target_id = $2 AND action = 'exception.review')",
@@ -90,20 +112,39 @@ pub(super) async fn review_events(
     .await
     .map_err(|_| KernelError::internal("sole-holder review unavailable"))?;
     if reviewed {
-        return Ok(Vec::new());
+        return Ok((done, Vec::new()));
     }
-    Ok(vec![
-        AuditEvent::new(
-            Some(actor),
-            AuditAction::new("exception.review")?,
-            "governed_exception",
-            exception.to_string(),
-            TraceContext::generate(),
-            OffsetDateTime::now_utc(),
-        )
-        .with_org(org)
-        .with_snapshots(None, Some(snapshot)),
-    ])
+    let envelope = step_up.ok_or(ReviewError::Http(
+        StatusCode::PRECONDITION_REQUIRED,
+        "passkey_step_up_required",
+        "reviewing a decision taken alone requires a passkey step-up bound to it",
+    ))?;
+    let passkeys = passkeys.ok_or(ReviewError::Http(
+        StatusCode::SERVICE_UNAVAILABLE,
+        "unavailable",
+        "passkey step-up is not configured for approvals",
+    ))?;
+    let binding = MobilePasskeyStepUpBinding::bound(
+        MobileStepUpActionKind::ExceptionDecide,
+        exception,
+        hex::encode(Sha256::digest(REVIEW_PAYLOAD.as_bytes())),
+    );
+    let assertion = passkeys
+        .verify_and_record_step_up_in_tx(tx, envelope, *actor.as_uuid(), &binding)
+        .await
+        .map_err(|_| KernelError::forbidden("step_up_failed").with_code("step_up_failed"))?;
+    snapshot["stepUpAssertionId"] = json!(assertion);
+    let event = AuditEvent::new(
+        Some(actor),
+        AuditAction::new("exception.review")?,
+        "governed_exception",
+        exception.to_string(),
+        TraceContext::generate(),
+        OffsetDateTime::now_utc(),
+    )
+    .with_org(org)
+    .with_snapshots(None, Some(snapshot));
+    Ok((done, vec![event]))
 }
 
 /// The inbox items `principal` may review, consumed by `as_of`, from every source.
@@ -119,21 +160,19 @@ pub(crate) async fn items(
     Ok(items)
 }
 
-/// Records the review of a decision taken alone, once; a repeat changes nothing. Each source's
-/// review writes its own audit event; a payroll step's review takes the body's passkey step-up.
+/// Records the review of a decision taken alone, once; a repeat changes nothing. Every source's
+/// review takes the body's passkey step-up and writes its own audit event.
 pub(super) async fn acknowledge(
     State(state): State<Approvals>,
     Extension(principal): Extension<Principal>,
     Path(key): Path<String>,
-    body: Option<Json<SoleHolderReviewBody>>,
-) -> axum::response::Response {
-    use axum::response::IntoResponse;
+    Json(body): Json<SoleHolderReviewBody>,
+) -> Response {
     if let Some(raw) = key.strip_prefix("bank_account_confirm:") {
-        return super::bank_account_review::acknowledge(&state.pool, principal, raw)
+        return super::bank_account_review::acknowledge(&state, principal, raw, body.step_up)
             .await
             .into_response();
     }
-    let Json(body) = body.unwrap_or_default();
     #[cfg(feature = "payroll")]
     return super::payroll_run_review::acknowledge(
         State(state),
@@ -144,14 +183,5 @@ pub(super) async fn acknowledge(
     .await
     .into_response();
     #[cfg(not(feature = "payroll"))]
-    {
-        // Without payroll there is no run step to review; the body is parsed for its shape alone.
-        drop(body.step_up);
-        InboxError::from(super::document::missing()).into_response()
-    }
-}
-
-/// The answer to a recorded review.
-pub(super) fn reviewed(exception: Uuid) -> Value {
-    json!({"id": exception, "status": "REVIEWED"})
+    InboxError::from(super::document::missing()).into_response()
 }

@@ -9,6 +9,7 @@ use ::http::StatusCode;
 use console_kernel_core::UserId;
 use console_platform_auth::{MobilePasskeyStepUpBinding, MobileStepUpActionKind};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -167,6 +168,33 @@ impl World {
         (exceptions, confirmed)
     }
 
+    /// `user`'s passkey step-up over the review of `object`, as the web signs it.
+    pub async fn review_proof(&mut self, user: UserId, object: Uuid) -> Value {
+        let hash = hex::encode(Sha256::digest(br#"{"acknowledged":true}"#));
+        let binding = MobilePasskeyStepUpBinding::bound(
+            MobileStepUpActionKind::ExceptionDecide,
+            object,
+            hash,
+        );
+        self.keys
+            .assert_json(&self.h.pool, self.h.org, user, binding)
+            .await
+    }
+
+    /// The reviews recorded of the confirmation on `exception`.
+    // rls-arming: ok the owner reads what the requests wrote.
+    pub async fn reviewed(&self, exception: Uuid) -> i64 {
+        sqlx::query_scalar(
+            "SELECT count(*) FROM audit_events WHERE org_id = $1 AND action = 'exception.review' \
+               AND target_type = 'governed_exception' AND target_id = $2",
+        )
+        .bind(self.h.org.as_uuid())
+        .bind(exception.to_string())
+        .fetch_one(&self.h.pool)
+        .await
+        .unwrap()
+    }
+
     /// The bank confirmations waiting in `ctx`'s reader's inbox, as their links.
     pub async fn reviews(&self, ctx: &http::Ctx) -> Vec<Value> {
         let (status, inbox) = ctx.call("GET", "/api/v1/me/action-inbox", None).await;
@@ -181,9 +209,15 @@ impl World {
     }
 }
 
-pub async fn review(ctx: &http::Ctx, exception: Uuid) -> (StatusCode, Value) {
+/// The review of the confirmation recorded on `exception`, carrying `step_up` when given.
+pub async fn review(
+    ctx: &http::Ctx,
+    exception: Uuid,
+    step_up: Option<Value>,
+) -> (StatusCode, Value) {
     let path = format!("/api/v1/approvals/bank_account_confirm:{exception}/sole-holder-review");
-    ctx.call("POST", &path, None).await
+    let body = step_up.map_or_else(|| json!({}), |step_up| json!({ "step_up": step_up }));
+    ctx.call("POST", &path, Some(body)).await
 }
 
 pub fn code(body: &Value) -> &str {

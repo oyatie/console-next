@@ -241,7 +241,7 @@ async fn a_second_holder_who_appears_later_reviews_the_confirmation_the_confirme
     );
     assert_eq!(w.reviews(&confirmer).await, Vec::<Value>::new());
 
-    let (status, refused) = review(&confirmer, exception).await;
+    let (status, refused) = review(&confirmer, exception, None).await;
     assert_eq!(
         (status, code(&refused)),
         (
@@ -251,25 +251,20 @@ async fn a_second_holder_who_appears_later_reviews_the_confirmation_the_confirme
         "{refused}"
     );
     let outsider = w.inbox(w.h.user("outsider").await).await;
-    assert_eq!(review(&outsider, exception).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(
+        review(&outsider, exception, None).await.0,
+        StatusCode::NOT_FOUND
+    );
 
-    let (status, reviewed) = review(&reviewer, exception).await;
+    let proof = w.review_proof(second, exception).await;
+    let (status, reviewed) = review(&reviewer, exception, Some(proof)).await;
     assert_eq!(
         (status, reviewed["status"].as_str()),
         (StatusCode::OK, Some("REVIEWED")),
         "{reviewed}"
     );
-    assert_eq!(review(&reviewer, exception).await.0, StatusCode::OK);
-    let recorded: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM audit_events WHERE org_id = $1 AND action = 'exception.review' \
-           AND target_type = 'governed_exception' AND target_id = $2",
-    )
-    .bind(w.h.org.as_uuid())
-    .bind(exception.to_string())
-    .fetch_one(&w.h.pool)
-    .await
-    .unwrap();
-    assert_eq!(recorded, 1);
+    assert_eq!(review(&reviewer, exception, None).await.0, StatusCode::OK);
+    assert_eq!(w.reviewed(exception).await, 1);
     assert_eq!(w.reviews(&reviewer).await, Vec::<Value>::new());
 }
 
