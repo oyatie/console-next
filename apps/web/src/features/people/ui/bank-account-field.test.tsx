@@ -1,10 +1,17 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { beforeAll, expect, test } from "vitest";
+import { beforeAll, expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { loadCatalog, t } from "@console/i18n";
 import { ApiError, myAccessQuery, type AccessEffective } from "../../../reference/authz/api";
 import { BankAccountField, BankAccountRow } from "./bank-account-field";
+
+// Server rendering never fetches, so the reads are recorded as asked: whether a query is enabled is what would fetch.
+const asked = vi.hoisted(() => [] as { enabled?: unknown }[]);
+vi.mock("@tanstack/react-query", async (actual) => {
+  const query = await actual<typeof import("@tanstack/react-query")>();
+  return { ...query, useQuery: ((options, client) => { asked.push(options); return query.useQuery(options, client); }) as typeof query.useQuery };
+});
 
 beforeAll(() => loadCatalog("ko"));
 
@@ -61,12 +68,12 @@ test("a reader refused the account at this person sees the row closed, with noth
   expect(html).not.toContain(t("common.retry"));
 });
 
-test("a reader with no Bank grant anywhere is not asked for the account: the row is closed", () => {
+test("a reader with no Bank grant anywhere is not asked for the account: the row is closed", async () => {
   const client = new QueryClient();
-  client.setQueryData(myAccessQuery.queryKey, { is_ops: false, entries: [] } as unknown as AccessEffective);
+  await client.fetchQuery({ ...myAccessQuery, queryFn: async () => ({ is_ops: false, entries: [] }) as unknown as AccessEffective });
   const html = renderToStaticMarkup(<QueryClientProvider client={client}><BankAccountField employeeId="person" who="Kim Synthetic" /></QueryClientProvider>);
   expect(html.replace(/<[^>]+>/g, " ")).toContain(t("people.field.restricted"));
-  expect(client.getQueryCache().findAll({ queryKey: ["/api/v1/employees/{id}/bank-account"], exact: false }).every((q) => q.state.fetchStatus === "idle")).toBe(true);
+  expect(asked.filter((o) => JSON.stringify(o).includes("/bank-account")).map((o) => o.enabled)).toEqual([false]);
 });
 
 test("the only Bank holder is offered the confirmation alone only when the server offers it", () => {
