@@ -72,6 +72,7 @@ use preflight::*;
 use rows::*;
 use schedule_time::*;
 use store::*;
+pub use store::{InboxScope, inbox_scope_in_tx};
 pub use store::{
     StepDecisionFacts, StepDecisionScope, reads_tenant_in_tx, sole_holder_eligibility_in_tx,
     step_decision_facts_in_tx, step_decision_facts_with_access_in_tx,

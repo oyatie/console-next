@@ -29,45 +29,76 @@ impl PgOrgChangeStore {
                     }
                     None => None,
                 };
-                // A confined reader's page is cut after its scope filter, so the
-                // total counts only the requests it may read.
-                let (sql_limit, sql_offset) = if access.is_some() {
-                    (i64::MAX, 0)
-                } else {
-                    (limit, offset)
-                };
-                let rows = sqlx::query(SELECT_REQUEST_PAGE)
+                let (rows, total) = if let Some(access) = &access {
+                    // A confined reader's page is cut after its scope filter, so the total
+                    // counts only what it may read; only the page's rows are summarised.
+                    let scoped: Vec<super::scope_row::RawScopeRow> = sqlx::query_as(concat!(
+                        "SELECT ",
+                        super::scope_row::scope_columns!(),
+                        " FROM org_change_requests r \
+                         WHERE ($1::text[] IS NULL OR r.status = ANY($1)) \
+                           AND ($2::text IS NULL OR r.kind = $2) \
+                           AND ($3::uuid IS NULL OR r.drafted_by = $3) \
+                           AND ($4::date IS NULL OR r.effective_date >= $4) \
+                           AND ($5::date IS NULL OR r.effective_date <= $5) \
+                           AND ($6::text IS NULL OR r.target_ref = $6) \
+                         ORDER BY r.created_at DESC, r.id"
+                    ))
                     .bind(&statuses)
                     .bind(kind)
                     .bind(drafted_by)
-                    .bind(sql_limit)
-                    .bind(sql_offset)
                     .bind(filter.effective_from)
                     .bind(filter.effective_to)
                     .bind(&filter.target_ref)
                     .fetch_all(tx.as_mut())
                     .await?;
-                let (rows, total) = if let Some(access) = &access {
-                    let mut kept = Vec::new();
-                    for row in rows {
-                        let request = request_row(&row)?;
-                        if super::draft_admission::reads_request(
-                            access,
-                            org,
-                            &request.target,
-                            &request.proposal,
-                        )? {
-                            kept.push(row);
+                    let mut readable = Vec::new();
+                    for row in scoped
+                        .into_iter()
+                        .filter_map(super::scope_row::ScopeRow::parse)
+                    {
+                        if row.readable(access, org)? {
+                            readable.push(row.id);
                         }
                     }
-                    let total = i64::try_from(kept.len()).unwrap_or(i64::MAX);
-                    let page = kept
+                    let total = i64::try_from(readable.len()).unwrap_or(i64::MAX);
+                    let mut rows = Vec::new();
+                    for id in readable
                         .into_iter()
                         .skip(usize::try_from(offset).unwrap_or(0))
                         .take(usize::try_from(limit).unwrap_or(0))
-                        .collect();
-                    (page, total)
+                    {
+                        let row = sqlx::query(SELECT_REQUEST)
+                            .bind(id)
+                            .fetch_optional(tx.as_mut())
+                            .await?;
+                        // The row returned is judged too: one removed or moved beyond the
+                        // grants since the scope read leaves the page short.
+                        if let Some(row) = row
+                            && let Ok(request) = request_row(&row)
+                            && super::draft_admission::reads_request(
+                                access,
+                                org,
+                                &request.target,
+                                &request.proposal,
+                            )?
+                        {
+                            rows.push(row);
+                        }
+                    }
+                    (rows, total)
                 } else {
+                    let rows = sqlx::query(SELECT_REQUEST_PAGE)
+                        .bind(&statuses)
+                        .bind(kind)
+                        .bind(drafted_by)
+                        .bind(limit)
+                        .bind(offset)
+                        .bind(filter.effective_from)
+                        .bind(filter.effective_to)
+                        .bind(&filter.target_ref)
+                        .fetch_all(tx.as_mut())
+                        .await?;
                     let total: i64 = sqlx::query_scalar(
                         "SELECT count(*) FROM org_change_requests \
                          WHERE ($1::text[] IS NULL OR status = ANY($1)) \
@@ -91,11 +122,21 @@ impl PgOrgChangeStore {
                 let now = OffsetDateTime::now_utc();
                 let at = apply_time_in_tx(tx, org, now).await?;
                 for row in &rows {
-                    let mut summary = summary_from_row(tx, row, at, now).await?;
-                    if access.is_some() {
-                        summary.drafted_by_name = None;
+                    match summary_from_row(tx, row, at, now).await {
+                        Ok(mut item) => {
+                            // Who drafted a request is for readers of the whole tenant.
+                            if access.is_some() {
+                                item.drafted_by_name = None;
+                            }
+                            items.push(item);
+                        }
+                        // A stored request this release cannot parse is left out, as the scope read leaves it.
+                        Err(PgOrgChangeError::Domain(error)) => {
+                            let id: Option<Uuid> = row.try_get("id").ok();
+                            tracing::warn!(request = ?id, error = %error, "org-change request skipped: its stored form does not parse");
+                        }
+                        Err(error) => return Err(error),
                     }
-                    items.push(summary);
                 }
                 Ok(OrgChangePage { items, total })
             })

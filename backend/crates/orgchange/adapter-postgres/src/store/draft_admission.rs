@@ -162,7 +162,7 @@ pub(super) fn proposal_allows(
     Ok(true)
 }
 
-fn proposal_resources(
+pub(super) fn proposal_resources(
     org: OrgId,
     op: &OrgProposalOp,
 ) -> Result<[Option<NodeRef>; 2], PgOrgChangeError> {
@@ -248,12 +248,15 @@ pub(super) async fn lock(
     id: Uuid,
 ) -> Result<(RequestRow, DecisionFacts), PgOrgChangeError> {
     let access = load_facts(tx, org, *actor.as_uuid()).await?;
-    let request = lock_request(tx, id).await.map_err(|error| {
-        if error.kind() == ErrorKind::NotFound {
+    let request = lock_request(tx, id).await.map_err(|error| match error {
+        PgOrgChangeError::Domain(error) => {
+            // A stored request this release cannot parse is answered as a missing one.
+            if error.kind != ErrorKind::NotFound {
+                tracing::warn!(request = %id, error = %error, "org-change request skipped: its stored form does not parse");
+            }
             concealed().into()
-        } else {
-            error
         }
+        error => error,
     })?;
     Ok((request, access))
 }

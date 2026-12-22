@@ -17,7 +17,9 @@ impl PgOrgChangeStore {
         with_org_conn(&self.pool, org, |tx| {
             Box::pin(async move {
                 let not_found = || KernelError::not_found("org-change request was not found");
-                let mut detail = load_detail(tx, id).await?.ok_or_else(not_found)?;
+                // The scope is judged on a light read before the detail loads, so a request
+                // outside the grants costs what a missing one does.
+                let mut scoped = None;
                 if confined {
                     let access = console_platform_authz::cedar_pbac::visible::load_facts(
                         tx,
@@ -26,16 +28,31 @@ impl PgOrgChangeStore {
                     )
                     .await?;
                     if confined_people(&access)?.is_some() {
-                        if !super::draft_admission::reads_request(
-                            &access,
-                            org,
-                            &detail.summary.target,
-                            &detail.proposal,
-                        )? {
+                        let readable = match super::scope_row::load(tx, id).await? {
+                            Some(row) => row.readable(&access, org)?,
+                            None => false,
+                        };
+                        if !readable {
                             return Err(not_found().into());
                         }
-                        super::detail::conceal_participants(&mut detail, actor);
+                        scoped = Some(access);
                     }
+                }
+                let mut detail = load_detail(tx, id).await?.ok_or_else(not_found)?;
+                // The detail returned is judged too: a request moved beyond the grants since
+                // the light read is missing, not shown as it is now.
+                if let Some(access) = &scoped
+                    && !super::draft_admission::reads_request(
+                        access,
+                        org,
+                        &detail.summary.target,
+                        &detail.proposal,
+                    )?
+                {
+                    return Err(not_found().into());
+                }
+                if scoped.is_some() {
+                    super::detail::conceal_participants(&mut detail, actor);
                 }
                 attach_offer(tx, org, actor, id, port.as_deref(), &mut detail).await?;
                 Ok(detail)
