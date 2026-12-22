@@ -40,8 +40,9 @@ searched offline for the registration or account number in its request. A releas
 `api` or `worker` with a database refuses to start without it. A retry is
 matched under the version that stored its fingerprint, and a process that lacks that
 version refuses the retry rather than run it again. So rotate in two rollouts of both
-`api` and `worker`: add the new version while the old one stays active and roll out;
-once every process holds it, make it active and roll out again. Doing both at once
+`api` and `worker`: add the new version while the old one stays active, wait until both
+synced secrets carry it, and roll out; once every process holds it, make it active, wait
+for the sync, and roll out again. Doing both at once
 refuses retries that reach a process still on the old keyring. Remove the old version only
 after retries under it have stopped arriving. Provision the keyring through console-infra
 before updating the image. When external audit-chain custody uses a private CA,
