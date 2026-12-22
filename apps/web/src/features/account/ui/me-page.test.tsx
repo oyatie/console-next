@@ -11,7 +11,6 @@ import {
   meProfileQuery,
   meQuery,
   myAccessLogQuery,
-  myChangeRequestsQuery,
   myLeaveSummaryQuery,
   myPayslipDocsQuery,
   operatorMeQuery,
@@ -80,21 +79,6 @@ const state = vi.hoisted(() => ({
       target_type: "employee",
     },
   ],
-  changeRequestItems: [
-    {
-      id: "cr1",
-      kind: "PROFILE_CORRECTION",
-      subject_type: "EMPLOYEE",
-      subject_id: "e1",
-      payload: { changes: { address: "Godeok-dong, Pyeongtaek" } },
-      reason_code: "OTHER",
-      requested_by: "u1",
-      assignee_role: "HR",
-      status: "OPEN",
-      review_required: false,
-      created_at: "2026-11-02T02:00:00Z",
-    },
-  ],
 }));
 
 vi.mock("../../../experience/dom", () => ({
@@ -146,9 +130,6 @@ vi.mock("@tanstack/react-query", async original => {
       }
       if (q === myPayslipDocsQuery || q?.queryFn === myPayslipDocsQuery.queryFn) {
         return { data: { items: state.payslip ? [{ id: "doc1", kind: "payslip", title: "Payslip 2026-10-01 ~ 2026-10-31", locked: false, created_at: "2026-11-10T00:00:00Z" }] : [], next_cursor: null }, isPending: false, isSuccess: true, error: null, refetch: vi.fn() };
-      }
-      if (q === myChangeRequestsQuery || q?.queryFn === myChangeRequestsQuery.queryFn) {
-        return { data: { items: state.changeRequestItems, total: state.changeRequestItems.length, limit: 10, offset: 0 }, isPending: false, isSuccess: true, error: null, refetch: vi.fn() };
       }
       if (q === myAccessQuery || q?.queryFn === myAccessQuery.queryFn) {
         return { data: { is_ops: state.staff, entries: [] }, isPending: false, isSuccess: true, error: null, refetch: vi.fn() };
