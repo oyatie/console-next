@@ -93,6 +93,26 @@ pub(crate) async fn lock_entity_month_in_tx(
     Ok(())
 }
 
+/// Takes the same locks for the regular runs of `group`'s legal entity whose period may hold
+/// `day`: a base period starts in its attribution month or the one before, on any day, so those
+/// runs, made already or not, are attributed to the day's month or one beside it.
+pub(crate) async fn lock_entity_months_around_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    group: Uuid,
+    day: Date,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "SELECT pg_advisory_xact_lock(hashtextextended('payroll-roster:' || m.legal_entity_id::text || ':' || m.month::text, 0))
+         FROM (SELECT g.legal_entity_id, (date_trunc('month', $2::date) + make_interval(months => o))::date AS month
+               FROM pay_groups g CROSS JOIN generate_series(-1, 1) o WHERE g.id = $1 ORDER BY o) m",
+    )
+    .bind(group)
+    .bind(day)
+    .execute(tx.as_mut())
+    .await?;
+    Ok(())
+}
+
 /// A month reopened and closed again since the run read it: each line takes the new close. The
 /// calculation waits with `attendance_changed` while a month it read is open. Someone no longer
 /// on the run's roster leaves it, as the roster retracts a leaver, and returns once they are on
