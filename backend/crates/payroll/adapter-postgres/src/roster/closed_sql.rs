@@ -106,8 +106,7 @@ pub(in crate::roster) const MONTH_OPEN_SQL: &str = concat!(
 /// run), even where the new close still holds them. The line leaves the run as the roster
 /// retracts a leaver. Someone still on the roster stays, even with no day to work in an arrears
 /// attendance period. Returns the lines it takes out.
-pub(in crate::roster) const RETRACT_LEAVERS_SQL: &str = concat!(
-    "UPDATE payroll_draft_lines x SET calculation_status = 'VOID', blockers = '[]'::jsonb, updated_at = now() \
+pub(in crate::roster) const RETRACT_LEAVERS_SQL: &str = "UPDATE payroll_draft_lines x SET calculation_status = 'VOID', blockers = '[]'::jsonb, updated_at = now() \
      FROM payroll_draft_runs r \
      WHERE r.org_id = x.org_id AND r.id = x.run_id AND x.id = ANY($1) AND x.calculation_status <> 'VOID' \
        AND NOT EXISTS (SELECT 1 FROM employees e JOIN employment_assignments a \
@@ -120,8 +119,7 @@ pub(in crate::roster) const RETRACT_LEAVERS_SQL: &str = concat!(
          AND NOT (e.employment_status = 'EXITED' AND e.exit_on IS NULL) \
          AND (e.hire_on IS NULL OR e.hire_on <= r.period_end) \
          AND (e.exit_on IS NULL OR e.exit_on >= r.period_start)) \
-     RETURNING x.id"
-);
+     RETURNING x.id";
 
 /// A changed line of someone on the roster who is not employed on any day of the attendance
 /// period, which the new close so holds for no day: their attendance time is none, read from

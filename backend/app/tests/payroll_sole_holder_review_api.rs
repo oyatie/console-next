@@ -316,14 +316,9 @@ async fn an_approver_no_longer_linked_leaves_the_review_waiting_for_their_link(p
     let reviewer = fixtures::ctx(&pool, org, reviewer_user, &["EXECUTIVE"], None).await;
     assert_eq!(reviews(&reviewer).await, std::slice::from_ref(&item));
     let (status, refused) = review(&reviewer, &item, None).await;
-    assert_eq!(
-        (status, refused["error"]["code"].as_str()),
-        (
-            StatusCode::FORBIDDEN,
-            Some("approvals.refuse.sole_holder_review_unbound")
-        ),
-        "{refused}"
-    );
+    assert_eq!(status, StatusCode::FORBIDDEN, "{refused}");
+    let code = "approvals.refuse.sole_holder_review_unbound";
+    assert_eq!(refused["error"]["code"], code);
     assert_eq!(recorded(&pool, org).await, 0);
 }
 
