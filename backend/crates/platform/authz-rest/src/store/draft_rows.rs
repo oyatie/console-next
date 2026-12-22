@@ -94,11 +94,12 @@ pub(super) async fn require_independent_reviewer(
     }
 }
 
+/// A caller that names no version accepts the draft as it stands.
 pub(super) fn require_version(
     current: &DraftRecord,
-    expected: OffsetDateTime,
+    expected: Option<OffsetDateTime>,
 ) -> Result<(), PgCedarError> {
-    if current.updated_at != expected {
+    if expected.is_some_and(|expected| current.updated_at != expected) {
         return Err(
             KernelError::conflict("the policy draft changed, reload it before continuing").into(),
         );

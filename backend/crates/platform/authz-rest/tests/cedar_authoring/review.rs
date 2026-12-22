@@ -88,7 +88,7 @@ async fn review_requires_an_independent_reviewer_and_one_decision(pool: PgPool) 
     scope_org(org, store.validate_draft(first, id))
         .await
         .unwrap();
-    let submitted = scope_org(org, store.submit_draft(submitter, id))
+    let submitted = scope_org(org, store.submit_draft(submitter, id, None))
         .await
         .unwrap();
     let stale = scope_org(
@@ -186,7 +186,7 @@ async fn review_requires_an_independent_reviewer_and_one_decision(pool: PgPool) 
     )
     .await
     .unwrap();
-    scope_org(org, store.submit_draft(author, id))
+    scope_org(org, store.submit_draft(author, id, None))
         .await
         .unwrap();
     for participant in [early, editor, submitter] {

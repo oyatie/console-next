@@ -9,6 +9,7 @@ export type PolicyNoCodeBlocks = components["schemas"]["PolicyNoCodeBlocks"];
 type PolicyNoCodeCondition = components["schemas"]["PolicyNoCodeCondition"];
 type PolicyCreateDraftRequest = components["schemas"]["PolicyCreateDraftRequest"];
 type PolicyUpdateDraftRequest = components["schemas"]["PolicyUpdateDraftRequest"];
+type PolicySubmitRequest = components["schemas"]["PolicySubmitRequest"];
 type PolicyReviewRequest = components["schemas"]["PolicyReviewRequest"];
 export type PolicySimulationOutcome = components["schemas"]["SimulationOutcome"];
 
@@ -232,11 +233,13 @@ export const validatePolicyDraft = async (draftId: string): Promise<PolicyDraftR
     ),
   );
 
-export const submitPolicyDraft = async (draftId: string): Promise<PolicyDraftRecord> =>
+/** An API from before the version check ignores the body and submits the draft as it stands. */
+export const submitPolicyDraft = async (draftId: string, body: PolicySubmitRequest): Promise<PolicyDraftRecord> =>
   parseDraftRecord(
     await unwrap(
       api.POST("/api/v1/policy/drafts/{draft_id}/submit", {
         params: { path: { draft_id: draftId } },
+        body,
       }),
     ),
   );

@@ -31335,7 +31335,9 @@ paths:
     post:
       operationId: submitPolicyDraft
       summary: Submit a policy draft for review
-      description: Moves a validated draft to review_pending (validation must be valid).
+      description: >-
+        Moves a validated draft to review_pending (validation must be valid). With expected_updated_at, a draft
+        changed since that version answers 409 and is not submitted; without it, the draft is submitted as it stands.
       tags:
       - Policy
       security:
@@ -31346,6 +31348,12 @@ paths:
         required: true
         schema:
           $ref: '#/components/schemas/Uuid'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PolicySubmitRequest'
       responses:
         '200':
           description: Draft submitted for review.
@@ -66144,6 +66152,40 @@ components:
           type:
           - string
           - 'null'
+    PayrollLinesCalcSummary:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required:
+      - calculated_lines
+      - blocked_lines
+      - total_gross_won
+      - total_deductions_won
+      - total_net_won
+      properties:
+        calculated_lines:
+          type: integer
+          format: int64
+        blocked_lines:
+          type: integer
+          format: int64
+        total_gross_won:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: Whole KRW won. null unless every one of these lines calculated, and when there are none.
+        total_deductions_won:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: Whole KRW won. null unless every one of these lines calculated, and when there are none.
+        total_net_won:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: Whole KRW won. null unless every one of these lines calculated, and when there are none.
     PayrollLinkedRef:
       type: object
       required:
@@ -66898,7 +66940,14 @@ components:
           anyOf:
           - $ref: '#/components/schemas/PayrollRunCalcSummary'
           - type: 'null'
-          description: Latest stored calculation version; null until the run has been calculated.
+          description: >-
+            Latest stored calculation version, over every line the caller may read. It ignores the filters, so it is
+            the figure to submit, approve or pay on. null until the run has been calculated.
+        lines_calculation:
+          description: >-
+            Figures of exactly the lines that lines_total counts. It follows the filters, so it must not be used for a
+            decision; calculation is for that. Always sent; optional for older servers.
+          $ref: '#/components/schemas/PayrollLinesCalcSummary'
         disbursement:
           anyOf:
           - $ref: '#/components/schemas/PayrollDisbursement'
@@ -69569,6 +69618,12 @@ components:
           $ref: '#/components/schemas/PolicySimRequest'
         include_draft_id:
           $ref: '#/components/schemas/Uuid'
+    PolicySubmitRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      properties:
+        expected_updated_at:
+          $ref: '#/components/schemas/Timestamp'
     PolicyUpdateDraftRequest:
       type: object
       required:

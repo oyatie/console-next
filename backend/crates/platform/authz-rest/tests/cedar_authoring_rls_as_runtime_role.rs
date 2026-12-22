@@ -182,7 +182,7 @@ async fn draft_fields_outside_the_table_rules_are_validation(pool: PgPool) {
     }
     scope_org(
         OrgId::from_uuid(ORG_A),
-        store.submit_draft(author, limits.id),
+        store.submit_draft(author, limits.id, None),
     )
     .await
     .unwrap();

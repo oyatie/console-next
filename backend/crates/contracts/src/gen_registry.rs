@@ -8747,6 +8747,10 @@ const IDENTITY_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../../identity/rest/openapi/schemas/PolicySimulateRequest.yaml"),
     },
     NamedYaml {
+        name: "PolicySubmitRequest",
+        body: include_str!("../../identity/rest/openapi/schemas/PolicySubmitRequest.yaml"),
+    },
+    NamedYaml {
         name: "PolicyUpdateDraftRequest",
         body: include_str!("../../identity/rest/openapi/schemas/PolicyUpdateDraftRequest.yaml"),
     },
@@ -14195,6 +14199,10 @@ const PAYROLL_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "PayrollLineSummary",
         body: include_str!("../../payroll/rest/openapi/schemas/PayrollLineSummary.yaml"),
+    },
+    NamedYaml {
+        name: "PayrollLinesCalcSummary",
+        body: include_str!("../../payroll/rest/openapi/schemas/PayrollLinesCalcSummary.yaml"),
     },
     NamedYaml {
         name: "PayrollLinkedRef",

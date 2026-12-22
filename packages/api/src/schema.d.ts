@@ -13603,7 +13603,7 @@ export interface paths {
         put?: never;
         /**
          * Submit a policy draft for review
-         * @description Moves a validated draft to review_pending (validation must be valid).
+         * @description Moves a validated draft to review_pending (validation must be valid). With expected_updated_at, a draft changed since that version answers 409 and is not submitted; without it, the draft is submitted as it stands.
          */
         post: operations["submitPolicyDraft"];
         delete?: never;
@@ -30719,6 +30719,27 @@ export interface components {
             net_won?: number | null;
             tax_table_version?: string | null;
         };
+        PayrollLinesCalcSummary: {
+            /** Format: int64 */
+            calculated_lines: number;
+            /** Format: int64 */
+            blocked_lines: number;
+            /**
+             * Format: int64
+             * @description Whole KRW won. null unless every one of these lines calculated, and when there are none.
+             */
+            total_gross_won: number | null;
+            /**
+             * Format: int64
+             * @description Whole KRW won. null unless every one of these lines calculated, and when there are none.
+             */
+            total_deductions_won: number | null;
+            /**
+             * Format: int64
+             * @description Whole KRW won. null unless every one of these lines calculated, and when there are none.
+             */
+            total_net_won: number | null;
+        };
         PayrollLinkedRef: {
             /** @description Object family the ref points at — payroll_line or employee today; extensible. */
             kind: string;
@@ -31142,8 +31163,10 @@ export interface components {
             exceptions_open: number;
             /** Format: int64 */
             exceptions_total: number;
-            /** @description Latest stored calculation version; null until the run has been calculated. */
+            /** @description Latest stored calculation version, over every line the caller may read. It ignores the filters, so it is the figure to submit, approve or pay on. null until the run has been calculated. */
             calculation: components["schemas"]["PayrollRunCalcSummary"] | null;
+            /** @description Figures of exactly the lines that lines_total counts. It follows the filters, so it must not be used for a decision; calculation is for that. Always sent; optional for older servers. */
+            lines_calculation?: components["schemas"]["PayrollLinesCalcSummary"];
             disbursement: components["schemas"]["PayrollDisbursement"] | null;
             /** @description Present once the run is approved, for a reader of the whole run. */
             bank_transfer?: components["schemas"]["PayrollBankTransferSummary"] | null;
@@ -32429,6 +32452,9 @@ export interface components {
         PolicySimulateRequest: {
             request: components["schemas"]["PolicySimRequest"];
             include_draft_id?: components["schemas"]["Uuid"];
+        };
+        PolicySubmitRequest: {
+            expected_updated_at?: components["schemas"]["Timestamp"];
         };
         PolicyUpdateDraftRequest: {
             expected_updated_at?: components["schemas"]["Timestamp"];
@@ -66892,7 +66918,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PolicySubmitRequest"];
+            };
+        };
         responses: {
             /** @description Draft submitted for review. */
             200: {

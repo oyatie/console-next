@@ -4,7 +4,7 @@ use serde_json::Value;
 use sqlx::{Postgres, Row, Transaction};
 use uuid::Uuid;
 
-use super::{PayrollLineDeduction, PayrollLineSummary, RunDetailFilter};
+use super::{LinesCalcSummary, PayrollLineDeduction, PayrollLineSummary, RunDetailFilter};
 use crate::PgPayrollError;
 
 pub(super) fn escape_like(value: &str) -> String {
@@ -18,16 +18,21 @@ pub(super) fn escape_like(value: &str) -> String {
     out
 }
 
-pub(super) async fn count_filtered_lines_in_tx(
+/// The count and the figures of the lines the filter keeps, from one statement so they never disagree.
+pub(super) async fn filtered_totals_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
     filter: &RunDetailFilter<'_>,
     search_pattern: Option<&str>,
-) -> Result<i64, PgPayrollError> {
-    Ok(sqlx::query_scalar(
+) -> Result<(i64, LinesCalcSummary), PgPayrollError> {
+    let row = sqlx::query(
         r#"
-        SELECT COUNT(*)::bigint
+        SELECT COUNT(*)::bigint AS lines_total, COUNT(c.id)::bigint AS calculated_lines,
+               SUM(c.gross_won)::bigint AS gross, SUM(c.total_deductions_won)::bigint AS deductions,
+               SUM(c.net_won)::bigint AS net
         FROM payroll_draft_lines l
+        LEFT JOIN payroll_current_line_calculations c
+          ON (c.org_id,c.run_id,c.line_id)=(l.org_id,l.run_id,l.id)
         -- The account on file now, as the bank file reads it: the line's own flag froze with the
         -- roster, and a change the employee reported pays nothing until it is entered again.
         CROSS JOIN LATERAL (
@@ -80,7 +85,21 @@ pub(super) async fn count_filtered_lines_in_tx(
     .bind(filter.workplace_id)
     .bind(filter.scope.map(sqlx::types::Json))
     .fetch_one(tx.as_mut())
-    .await?)
+    .await?;
+    let lines_total: i64 = row.try_get("lines_total")?;
+    let calculated_lines: i64 = row.try_get("calculated_lines")?;
+    let total = |sum: &str| -> Result<Option<i64>, sqlx::Error> {
+        let sum: Option<i64> = row.try_get(sum)?;
+        Ok(sum.filter(|_| calculated_lines == lines_total))
+    };
+    let figures = LinesCalcSummary {
+        calculated_lines,
+        blocked_lines: lines_total - calculated_lines,
+        total_gross_won: total("gross")?,
+        total_deductions_won: total("deductions")?,
+        total_net_won: total("net")?,
+    };
+    Ok((lines_total, figures))
 }
 
 pub(super) async fn fetch_filtered_lines_in_tx(

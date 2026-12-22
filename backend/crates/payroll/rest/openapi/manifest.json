@@ -119,6 +119,7 @@
     "PayrollException",
     "PayrollExceptionPage",
     "PayrollLineSummary",
+    "PayrollLinesCalcSummary",
     "PayrollLinkedRef",
     "PayrollPayslipDeliveryItem",
     "PayrollPayslipDeliverySummary",
