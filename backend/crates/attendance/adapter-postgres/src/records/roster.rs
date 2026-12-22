@@ -32,7 +32,7 @@ pub(crate) struct Member {
     pub unit: Option<Uuid>,
     pub current_workplace: Option<Uuid>,
     hire_on: Option<Date>,
-    exit_on: Option<Date>,
+    pub exit_on: Option<Date>,
     places: Vec<Span<(Option<Uuid>, Option<Uuid>)>>,
     crews: Vec<Span<Uuid>>,
     departments: Vec<Span<Option<Uuid>>>,

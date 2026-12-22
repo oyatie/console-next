@@ -247,3 +247,28 @@ async fn a_leavers_totals_hold_only_the_days_under_the_grant_and_stop_at_the_exi
         assert_eq!((after.people_total, after.rows.len()), (0, 0));
     }
 }
+
+/// An exit is recorded before the last day comes, and the person stays active until then.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn the_weekly_list_drops_someone_leaving_from_the_week_after_their_last_day(owner: PgPool) {
+    let w = left(owner).await;
+    let first = w.people[0];
+    seed(
+        &w.owner,
+        format!("UPDATE employees SET employment_status = 'ACTIVE' WHERE id = '{first}'"),
+    )
+    .await;
+    let site = Grant::Workplace(w.workplaces[0]);
+    for (monday, listed) in [
+        (date!(2026 - 10 - 19), vec![first]),
+        (date!(2026 - 10 - 26), vec![]),
+    ] {
+        let rows = w
+            .store
+            .week52_inputs(&w.hr(), monday, None, site.clone().load())
+            .await
+            .unwrap();
+        let shown: Vec<_> = rows.iter().map(|r| r.employee_id).collect();
+        assert_eq!(shown, listed, "{monday}");
+    }
+}

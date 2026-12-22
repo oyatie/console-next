@@ -228,10 +228,11 @@ impl PgAttendanceStore {
             let active_employees = sqlx::query_as::<_, (Uuid, String, Option<String>)>("SELECT id,name,org_unit FROM person_employees_current WHERE employment_status='ACTIVE' AND ($1::uuid IS NULL OR home_branch_id=$1) ORDER BY id")
                 .bind(branch_id).fetch_all(tx.as_mut()).await?;
             let ids: Vec<_> = active_employees.iter().map(|(id, _, _)| *id).collect();
-            let mut members: BTreeMap<_, _> = records::roster::load_members(tx, week_start, end - Duration::days(1), Some(&ids)).await?.into_iter().map(|m| (m.id, m)).collect();
+            let mut members: BTreeMap<_, _> = records::roster::load_members(tx, records::weekly_limit::lead(week_start), end - Duration::days(1), Some(&ids)).await?.into_iter().map(|m| (m.id, m)).collect();
             let mut visible = Vec::new();
             for employee in active_employees {
-                let member = members.get(&employee.0);
+                // Loaded for the days before the week, someone who left in them is not in it.
+                let member = members.get(&employee.0).filter(|m| m.exit_on.is_none_or(|exit| exit >= week_start));
                 let mut workplaces: BTreeSet<_> = (0..7).filter_map(|offset| member.and_then(|m| m.on(week_start + Duration::days(offset)))).map(|p| p.workplace_id).collect();
                 workplaces.insert(member.and_then(|m| m.current_workplace));
                 if workplaces.is_empty() { workplaces.insert(None); }
