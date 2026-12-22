@@ -74,10 +74,11 @@ pub async fn schedule_disbursement_in_tx(
 }
 
 /// What a bank submission records, and the PAID check against it. The file that reaches
-/// the bank is the one last downloaded for it, so a submission records that file; a run
-/// whose file was never downloaded records the file as it stands. PAID attests that file,
-/// line by line and won by won, and records the approved net it leaves unpaid (lines left
-/// out for a missing bank account, an open exception and the like) as outstanding.
+/// the bank is the one downloaded for it, so a submission records that file; a run whose
+/// file was never downloaded records the file as it stands. PAID attests that file: each
+/// line it paid must still carry that net, and the approved net it left unpaid is recorded
+/// as outstanding. Who the file paid is not judged again from the accounts as they stand
+/// now: the bank paid the file it was given.
 async fn transfer_file_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
@@ -87,8 +88,8 @@ async fn transfer_file_in_tx(
         return Ok((None, None));
     }
     let batch = crate::exports::load_bank_transfer_batch_in_tx(tx, run_id).await?;
-    let record = batch.transfer_record();
     if new_status == "SUBMITTED_TO_BANK" {
+        let record = batch.transfer_record();
         let downloaded: Option<serde_json::Value> =
             sqlx::query_scalar("SELECT bank_transfer_file FROM payroll_draft_runs WHERE id = $1")
                 .bind(run_id)
@@ -102,16 +103,20 @@ async fn transfer_file_in_tx(
     .bind(run_id)
     .fetch_one(tx.as_mut())
     .await?;
-    if submitted.is_some_and(|file| file != record) {
-        return Err(LifecycleError::Refused(
-            console_kernel_core::KernelError::conflict(
-                "the bank transfer file submitted to the bank does not match this run's \
-                 approved net pay; it cannot be attested paid",
+    // A file submitted before files were recorded is checked against the file as it stands.
+    let outstanding = match &submitted {
+        Some(file) => batch.outstanding_after(file).ok_or_else(|| {
+            LifecycleError::Refused(
+                console_kernel_core::KernelError::conflict(
+                    "the bank transfer file submitted to the bank does not match this run's \
+                     approved net pay; it cannot be attested paid",
+                )
+                .with_code("bank_transfer_file_changed"),
             )
-            .with_code("bank_transfer_file_changed"),
-        ));
-    }
-    let outstanding = i64::try_from(batch.outstanding_won())
+        })?,
+        None => batch.outstanding_won(),
+    };
+    let outstanding = i64::try_from(outstanding)
         .map_err(|_| LifecycleError::InvalidState("outstanding net pay overflow".to_owned()))?;
     Ok((None, Some(outstanding)))
 }
@@ -188,6 +193,13 @@ pub async fn attest_disbursement_in_tx(
     .bind(outstanding_won)
     .fetch_one(tx.as_mut())
     .await?;
+    if new_status == "FAILED" {
+        // The bank refused that file: the rescheduled submission's download is recorded afresh.
+        sqlx::query("UPDATE payroll_draft_runs SET bank_transfer_file = NULL WHERE id = $1")
+            .bind(run_id)
+            .execute(tx.as_mut())
+            .await?;
+    }
     if new_status == "PAID" {
         sqlx::query(
             "UPDATE payroll_draft_runs SET status = 'PAID', updated_at = now() WHERE id = $1",

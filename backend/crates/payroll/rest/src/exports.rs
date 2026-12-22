@@ -32,6 +32,8 @@ pub(crate) struct ExportQuery {
     pub(crate) export_purpose: Option<String>,
     /// A bank file downloaded again after submission, for reference only.
     pub(crate) duplicate: Option<bool>,
+    /// A bank file that replaces the one downloaded before, which never reached the bank.
+    pub(crate) replace: Option<bool>,
 }
 
 pub(crate) struct ExportPayload {

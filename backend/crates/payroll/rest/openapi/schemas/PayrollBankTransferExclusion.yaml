@@ -16,8 +16,10 @@ properties:
     type: string
     description: >-
       OPEN_EXCEPTION, BLOCKED_OR_UNCALCULATED, NON_POSITIVE_NET_PAY, MISSING_BANK_ACCOUNT (no salary account
-      in the sealed store) or UNCONFIRMED_BANK_ACCOUNT (the tenant requires confirmation of an account HR entered,
-      and it has none). MISSING_BANK_ACCOUNT_ATTESTATION is no longer returned: the sealed account, not the
+      in the sealed store), REPORTED_BANK_ACCOUNT (the employee reported a change they did not make; no file pays
+      it until it is entered again or the employee confirms it, whatever the tenant's setting) or
+      UNCONFIRMED_BANK_ACCOUNT (the tenant requires confirmation of an account HR entered, and it has none).
+      MISSING_BANK_ACCOUNT_ATTESTATION is no longer returned: the sealed account, not the
       registered flag, decides.
   net_pay_won:
     type: [integer, 'null']
