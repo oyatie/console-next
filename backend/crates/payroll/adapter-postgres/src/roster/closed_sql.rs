@@ -225,13 +225,17 @@ pub(in crate::roster) const NO_ATTENDANCE_DAYS_SQL: &str = concat!(
 );
 
 /// Rewrites the time of a run's stale closed-attendance lines from the current snapshots,
-/// where those hold the line's whole attendance period; `$1` is the org and `$2` the run.
+/// where those hold the line's whole attendance period; `$1` is the org and `$2` the run. Someone
+/// no longer on the roster keeps the old close: the current one may hold their days only up to a
+/// wrong exit date, and the line, put back, would pass for one that read it whole.
 pub(in crate::roster) const REFRESH_CLOSED_TIME_SQL: &str = concat!(
     "WITH stale AS (",
-    "SELECT l.id FROM payroll_draft_lines l CROSS JOIN LATERAL unnest(l.attendance_snapshot_ids) sid \
-     JOIN attendance_close_snapshots s ON s.org_id = l.org_id AND s.id = sid \
-     WHERE l.org_id = $1 AND l.run_id = $2 AND l.calculation_status <> 'VOID' \
-       AND l.time_source = 'CLOSED_ATTENDANCE' AND s.superseded_at IS NOT NULL",
+    "SELECT x.id FROM payroll_draft_lines x JOIN payroll_draft_runs r ON r.org_id = x.org_id AND r.id = x.run_id \
+     CROSS JOIN LATERAL unnest(x.attendance_snapshot_ids) sid \
+     JOIN attendance_close_snapshots s ON s.org_id = x.org_id AND s.id = sid \
+     WHERE x.org_id = $1 AND x.run_id = $2 AND x.calculation_status <> 'VOID' \
+       AND x.time_source = 'CLOSED_ATTENDANCE' AND s.superseded_at IS NOT NULL AND ",
+    on_roster!(),
     closed_attendance_ctes!(),
     ") UPDATE payroll_draft_lines l SET work_days = c.work_days, work_days_exact = c.work_days, \
        regular_hours = c.regular_minutes / 60.0, regular_minutes = c.regular_minutes, \

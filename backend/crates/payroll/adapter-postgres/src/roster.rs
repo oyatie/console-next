@@ -45,9 +45,9 @@ pub struct ChangedAttendance {
 }
 
 /// Puts back the lines a changed close took out whose person belongs on the run again, placed
-/// where they work now. They still read the close that left them out, so the refresh that
-/// follows gives them the current close's time or refuses them until one holds them. Returns the
-/// lines put back, and those another run pays.
+/// where they work now. They still read the close from before they left, since replaced, so the
+/// refresh that follows gives them the current close's time or refuses them until one holds their
+/// whole attendance period. Returns the lines put back, and those another run pays.
 async fn restore_returned_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     org_id: Uuid,
