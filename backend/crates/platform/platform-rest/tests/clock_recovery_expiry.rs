@@ -44,10 +44,24 @@ async fn an_unapplied_request_expires_after_24_hours_and_is_purged(owner: PgPool
         .await
         .unwrap();
     assert_eq!(left, [fresh]);
-    // The tenant's trail keeps the purged request's history.
+    // Both trails keep the purged request's history and record its end.
     assert_eq!(
         tenant_audit(&r.h.owner, r.org, expired).await,
-        [("platform.clock_recovery.open".to_owned(), None)]
+        [
+            row("open", Some(&r.a), "API", None),
+            row("expire", None, "SCHEDULER", None)
+        ]
+    );
+    assert_eq!(
+        platform_audit(&r.h.owner, expired).await,
+        [
+            "platform.clock_recovery.open",
+            "platform.clock_recovery.expire"
+        ]
+    );
+    assert_eq!(
+        platform_audit(&r.h.owner, fresh).await,
+        ["platform.clock_recovery.open"]
     );
 }
 
@@ -97,7 +111,7 @@ async fn destroying_or_deleting_the_employee_clears_the_request_scope(owner: PgP
     for rid in [destroyed, deleted] {
         assert_eq!(
             tenant_audit(&r.h.owner, r.org, rid).await,
-            [("platform.clock_recovery.open".to_owned(), None)]
+            [row("open", Some(&r.a), "API", None)]
         );
     }
 }

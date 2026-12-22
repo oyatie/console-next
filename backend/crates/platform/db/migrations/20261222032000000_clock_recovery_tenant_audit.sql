@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: LicenseRef-Proprietary
--- migration-class: contract — a new trigger on clock_recovery_requests copies each open, approval and application into the target tenant's audit trail, and a new function purges unapplied requests after 24 hours; no column, row or existing writer changes, so a binary from before this release runs unchanged.
+-- migration-class: contract — a new trigger on clock_recovery_requests copies each open, approval and application into the target tenant's audit trail, and a new function purges unapplied requests after 24 hours and records each expiry in both trails; no column, row or existing writer changes, so a binary from before this release runs unchanged.
 SET LOCAL lock_timeout = '2s';
 
 -- The tenant's audit trail shows platform staff opening, approving and applying a
@@ -33,16 +33,35 @@ CREATE TRIGGER audit_clock_recovery_in_tenant AFTER INSERT OR UPDATE ON clock_re
     FOR EACH ROW EXECUTE FUNCTION audit_clock_recovery_in_tenant();
 
 -- A request not applied within its 24 hours can no longer be approved or applied.
--- Its employee and day go; both audit trails keep its history. Applied requests
--- stay as the receipt.
+-- It goes, with its employee and day; the platform's and the tenant's audit trails
+-- each record the expiry. Applied requests stay as the receipt.
 CREATE FUNCTION purge_expired_clock_recovery_requests() RETURNS bigint
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $$
-DECLARE prior_org text := current_setting('app.current_org', true); purged bigint;
+DECLARE
+    prior_org text := current_setting('app.current_org', true);
+    platform_org constant uuid := '00000000-0000-0000-0000-00000000face';
+    expired record;
+    trail uuid;
+    purged bigint := 0;
 BEGIN
-    PERFORM set_config('app.current_org','00000000-0000-0000-0000-00000000face',true);
-    DELETE FROM clock_recovery_requests
-      WHERE applied_at IS NULL AND opened_at <= clock_timestamp() - interval '24 hours';
-    GET DIAGNOSTICS purged = ROW_COUNT;
+    PERFORM set_config('app.current_org',platform_org::text,true);
+    FOR expired IN SELECT id, target_org_id FROM clock_recovery_requests
+        WHERE applied_at IS NULL AND opened_at <= clock_timestamp() - interval '24 hours'
+        ORDER BY opened_at FOR UPDATE SKIP LOCKED
+    LOOP
+        DELETE FROM clock_recovery_requests WHERE id=expired.id;
+        FOREACH trail IN ARRAY ARRAY[platform_org, expired.target_org_id] LOOP
+            PERFORM set_config('app.current_org',trail::text,true);
+            INSERT INTO audit_events (org_id, action, target_type, target_id, after_snap,
+                trace_id, span_id, occurred_at, principal_type, actor_kind, source, outcome)
+            VALUES (trail, 'platform.clock_recovery.expire', 'clock_recovery_request', expired.id::text,
+                CASE WHEN trail=platform_org THEN jsonb_build_object('target_org_id',expired.target_org_id) END,
+                replace(gen_random_uuid()::text,'-',''), left(replace(gen_random_uuid()::text,'-',''),16),
+                clock_timestamp(), 'SYSTEM', 'SYSTEM', 'SCHEDULER', 'ALLOWED');
+        END LOOP;
+        PERFORM set_config('app.current_org',platform_org::text,true);
+        purged := purged + 1;
+    END LOOP;
     PERFORM set_config('app.current_org',coalesce(prior_org,''),true);
     RETURN purged;
 END $$;

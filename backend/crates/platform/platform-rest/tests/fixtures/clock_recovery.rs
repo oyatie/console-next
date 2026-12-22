@@ -197,12 +197,11 @@ pub(super) async fn runtime(owner: &PgPool) -> PgPool {
         .unwrap()
 }
 
+/// One audit row as the tenant reads it: action, actor, source and after-snapshot.
+pub(super) type AuditRow = (String, Option<Uuid>, String, Option<Value>);
+
 /// The tenant's own audit read: the runtime role, armed for the tenant only.
-pub(super) async fn tenant_audit(
-    owner: &PgPool,
-    org: Uuid,
-    rid: Uuid,
-) -> Vec<(String, Option<Value>)> {
+pub(super) async fn tenant_audit(owner: &PgPool, org: Uuid, rid: Uuid) -> Vec<AuditRow> {
     let rt = runtime(owner).await;
     let mut tx = rt.begin().await.unwrap();
     sqlx::query("SELECT set_config('app.current_org',$1,true)")
@@ -210,12 +209,51 @@ pub(super) async fn tenant_audit(
         .execute(tx.as_mut())
         .await
         .unwrap();
-    sqlx::query_as(
-        "SELECT action, after_snap FROM ordinary_audit_register
+    type Read = (String, Option<Uuid>, String, String, Option<Value>);
+    let rows: Vec<Read> = sqlx::query_as(
+        "SELECT action, actor, concat_ws(' ', principal_type, actor_kind, outcome), source, after_snap
+         FROM ordinary_audit_register
          WHERE target_type='clock_recovery_request' AND target_id=$1 ORDER BY created_at, id",
     )
     .bind(rid.to_string())
     .fetch_all(tx.as_mut())
+    .await
+    .unwrap();
+    rows.into_iter()
+        .map(|(action, actor, kinds, source, after)| {
+            let kind = if actor.is_some() {
+                "SUPPORT_OPERATOR"
+            } else {
+                "SYSTEM"
+            };
+            assert_eq!(kinds, format!("{kind} {kind} ALLOWED"));
+            (action, actor, source, after)
+        })
+        .collect()
+}
+
+pub(super) fn row(
+    action: &str,
+    actor: Option<&Operator>,
+    source: &str,
+    after: Option<Value>,
+) -> AuditRow {
+    (
+        format!("platform.clock_recovery.{action}"),
+        actor.map(|operator| *operator.id.as_uuid()),
+        source.to_owned(),
+        after,
+    )
+}
+
+/// The platform's own trail for one request.
+pub(super) async fn platform_audit(owner: &PgPool, rid: Uuid) -> Vec<String> {
+    sqlx::query_scalar(
+        "SELECT action FROM audit_events WHERE org_id='00000000-0000-0000-0000-00000000face'
+         AND target_type='clock_recovery_request' AND target_id=$1 ORDER BY created_at, id",
+    )
+    .bind(rid.to_string())
+    .fetch_all(owner)
     .await
     .unwrap()
 }

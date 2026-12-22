@@ -51,7 +51,9 @@ async fn clock_recovery_binds_both_operators_and_exposes_only_counts(owner: PgPo
     let tenant_read = r.h.send_as("GET", &uri, Value::Null, &tenant).await;
     assert_eq!(tenant_read.0, StatusCode::FORBIDDEN, "{}", tenant_read.1);
     assert_eq!(tenant_read.1["error"]["code"], "forbidden");
-    let other = format!("/api/platform/orgs/{}/clock-recovery/{rid}", Uuid::new_v4());
+    // Another real tenant: the request is found only under the org it names.
+    let other = r.h.onboard("clock-recovery-other").await;
+    let other = format!("/api/platform/orgs/{other}/clock-recovery/{rid}");
     refused(r.h.send_as("GET", &other, Value::Null, &r.b.token).await);
     let (status, counts) = r.h.send_as("GET", &uri, Value::Null, &r.b.token).await;
     assert_eq!(status, StatusCode::OK);
@@ -90,18 +92,28 @@ async fn clock_recovery_binds_both_operators_and_exposes_only_counts(owner: PgPo
     );
     // The same application succeeds once the approver's grant is back, inside the window.
     grant(&r.h, r.b.id).await;
-    sqlx::query(APPLY)
-        .bind(rid)
-        .execute(&r.h.owner)
+    // A platform command context in the same transaction does not claim the tenant's row.
+    let mut tx = r.h.owner.begin().await.unwrap();
+    sqlx::query("SELECT set_config('app.audit_command',$1,true)")
+        .bind(json!({"org_id":"00000000-0000-0000-0000-00000000face"}).to_string())
+        .execute(tx.as_mut())
         .await
         .unwrap();
+    sqlx::query(APPLY)
+        .bind(rid)
+        .execute(tx.as_mut())
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
     assert_eq!(
         tenant_audit(&r.h.owner, r.org, rid).await,
         [
-            ("platform.clock_recovery.open".to_owned(), None),
-            ("platform.clock_recovery.approve".to_owned(), None),
-            (
-                "platform.clock_recovery.apply".to_owned(),
+            row("open", Some(&r.a), "API", None),
+            row("approve", Some(&r.b), "API", None),
+            row(
+                "apply",
+                None,
+                "SYSTEM",
                 Some(json!({"restored_events":2,"invalidated_lines":1}))
             ),
         ]
