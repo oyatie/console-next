@@ -178,6 +178,12 @@ async fn an_account_without_a_known_person_cannot_review_or_be_reviewed(pool: Pg
 
 /// Commits a save only after another transaction is waiting for its row.
 async fn commit_once_awaited(pool: &PgPool, saving: sqlx::Transaction<'_, sqlx::Postgres>) {
+    awaited(pool).await;
+    saving.commit().await.unwrap();
+}
+
+/// Returns once another transaction is waiting for a row.
+async fn awaited(pool: &PgPool) {
     let until = std::time::Instant::now() + std::time::Duration::from_secs(15);
     while !sqlx::query_scalar::<_, bool>(
         "SELECT EXISTS (SELECT 1 FROM pg_stat_activity
@@ -193,7 +199,47 @@ async fn commit_once_awaited(pool: &PgPool, saving: sqlx::Transaction<'_, sqlx::
         );
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
     }
-    saving.commit().await.unwrap();
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_review_locks_every_account_in_id_order(pool: PgPool) {
+    seed_org(&pool, ORG_A, "order").await;
+    let mut accounts = Vec::new();
+    for name in ["First", "Second", "Third"] {
+        accounts.push(linked(&pool, name).await);
+    }
+    accounts.sort_by_key(|account| *account.as_uuid());
+    let [author, editor, reviewer] = accounts[..] else {
+        unreachable!()
+    };
+    let store = PgCedarPolicyStore::new(runtime_role_pool(&pool).await);
+    let id = create(&store, author).await;
+    edit(&store, id, editor).await;
+    in_org(store.submit_draft(author, id, None)).await.unwrap();
+
+    // Linking an account locks its accounts in id order. Holding the middle one here, it could still
+    // take the last one: a review that already holds that one would leave both waiting for ever.
+    let mut linking = pool.begin().await.unwrap();
+    let lock = "SELECT id FROM users WHERE id = $1 FOR UPDATE NOWAIT";
+    sqlx::query(lock)
+        .bind(editor.as_uuid())
+        .execute(linking.as_mut())
+        .await
+        .unwrap();
+    let (review, last) = tokio::join!(
+        decide(&store, id, reviewer, ReviewDecision::Approve),
+        async {
+            awaited(&pool).await;
+            let last = sqlx::query(lock)
+                .bind(reviewer.as_uuid())
+                .execute(linking.as_mut())
+                .await;
+            linking.rollback().await.unwrap();
+            last
+        }
+    );
+    last.expect("the waiting review already holds a later account");
+    assert_eq!(review.unwrap().review_status, "approved_for_promotion");
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
