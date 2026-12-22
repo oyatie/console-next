@@ -42698,7 +42698,7 @@ components:
             on the source record). Missing returns 428 passkey_step_up_required; a ceremony that fails or binds another
             record returns 403 step_up_failed; one over another offer, or over an offer that has since moved, 409
             lifecycle.refuse.stale_version. Rejecting or returning as the only holder answers 409
-            approval_decision_unavailable. A run that is no longer the holder's alone answers 409 approval_document_changed.
+            approval_decision_unavailable.
     ApprovalDelegation:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
