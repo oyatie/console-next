@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 use super::*;
 use console_platform_db::period_lock::{UnlockWrite, relock_expired_in_tx, unlock_in_tx};
 
