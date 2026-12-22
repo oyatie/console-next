@@ -66149,6 +66149,7 @@ components:
           - string
           - 'null'
     PayrollLinesCalcSummary:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       required:
       - calculated_lines
@@ -69614,6 +69615,7 @@ components:
         include_draft_id:
           $ref: '#/components/schemas/Uuid'
     PolicySubmitRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       properties:
         expected_updated_at:
