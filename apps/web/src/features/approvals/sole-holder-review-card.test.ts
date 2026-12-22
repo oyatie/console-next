@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, expect, test, vi } from "vitest";
 import { ApiError } from "@console/api";
@@ -15,7 +16,7 @@ beforeAll(() => Promise.all(LOCALES.map(loadCatalog)));
 
 const refused = (error: unknown) => {
   state.error = error;
-  return renderToStaticMarkup(<SoleHolderReview id="sole_holder_review:00000000-0000-4000-8000-000000000903" />);
+  return renderToStaticMarkup(createElement(SoleHolderReview, { id: "sole_holder_review:00000000-0000-4000-8000-000000000903" }));
 };
 
 test.each(LOCALES)("each refusal of a review reads as catalog copy in %s, never as the server's text", (locale) => {

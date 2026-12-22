@@ -146,8 +146,8 @@ test("background invalidation refreshes page facts while navigation facts wait f
 test("a command re-reads the menu's own read before its other reads, and answers by prefix order all the same", async () => {
   const qc = new QueryClient();
   const asked: string[] = [];
-  const watch = (path: string, meta?: Record<string, unknown>) => {
-    const observer = new QueryObserver(qc, { queryKey: [path], queryFn: async () => (asked.push(path), path), staleTime: Infinity, initialData: path, meta });
+  const watch = (path: Parameters<typeof read>[0], meta?: Record<string, unknown>) => {
+    const observer = new QueryObserver(qc, { ...read(path, async () => (asked.push(path), path)), staleTime: Infinity, initialData: path, meta });
     return observer.subscribe(() => {});
   };
   const stops = [watch("/api/v1/org-structure"), watch("/api/v1/employees"), watch("/api/v1/onboarding/modules", { rail: true })];
