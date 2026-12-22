@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-//! Payroll beside the people it pays, through the real routes: while a calculation is in
-//! progress, an HR change and a clock-in still finish.
+//! Payroll beside the people it pays, through the real routes: while a calculation or an
+//! approval is in progress, an HR change, a clock-in and the rejection of an exit still finish.
 #[path = "auth_fixtures/attendance_grants.rs"]
 mod attendance_grants;
 #[path = "support/approvals.rs"]
@@ -191,3 +191,6 @@ async fn a_clock_in_and_an_hr_change_finish_during_a_calculation(pool: PgPool) {
         "the clock-in or the HR change waited for the calculation"
     );
 }
+
+#[path = "payroll_lock_order/exit_settlement.rs"]
+mod exit_settlement;
