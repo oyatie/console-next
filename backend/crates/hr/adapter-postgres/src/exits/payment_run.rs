@@ -93,23 +93,13 @@ pub async fn require_current_severance_inputs(
     .await
 }
 
-/// The refusals of [`authorize_statement_subject`] for a case the caller cannot settle, before
-/// they may wait for a payroll close. It locks no row.
-pub async fn authorize_statement_case(
+pub async fn authorize_statement_subject(
     tx: &mut Transaction<'_, Postgres>,
     principal: &Principal,
     case: Uuid,
-) -> Result<(), HrError> {
-    authorized_case(tx, principal, case, false).await.map(drop)
-}
-
-async fn authorized_case(
-    tx: &mut Transaction<'_, Postgres>,
-    principal: &Principal,
-    case: Uuid,
-    lock: bool,
 ) -> Result<ExitCaseContext, HrError> {
-    let context = load_exit_case_context(tx, *principal.org_id.as_uuid(), case, lock).await?;
+    let org = principal.org_id;
+    let context = load_exit_case_context(tx, *org.as_uuid(), case, true).await?;
     authorize_hr_case(
         tx,
         principal,
@@ -118,16 +108,6 @@ async fn authorized_case(
         context.employee_id,
     )
     .await?;
-    Ok(context)
-}
-
-pub async fn authorize_statement_subject(
-    tx: &mut Transaction<'_, Postgres>,
-    principal: &Principal,
-    case: Uuid,
-) -> Result<ExitCaseContext, HrError> {
-    let org = principal.org_id;
-    let context = authorized_case(tx, principal, case, true).await?;
     own_record_guard(
         tx,
         org,
