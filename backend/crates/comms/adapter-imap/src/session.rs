@@ -185,7 +185,7 @@ impl<T: AsyncRead + AsyncWrite + Unpin + std::fmt::Debug + Send> ImapSession
             // The command succeeded, so a missing body is this message's, not the account's.
             match outcome {
                 Some(message) => Ok(message),
-                None if seen_uid => Ok(ImapFetch::Malformed),
+                None if seen_uid => Ok(ImapFetch::NoBody),
                 None => Ok(ImapFetch::Vanished),
             }
         })
@@ -280,7 +280,7 @@ fn fetch_outcome(uid: u32, fields: &[AttributeValue<'_>]) -> Result<ImapFetch, M
             | AttributeValue::Rfc822(None)
                 if body.is_none() =>
             {
-                return Ok(ImapFetch::Malformed);
+                return Ok(ImapFetch::NoBody);
             }
             AttributeValue::BodySection { .. } | AttributeValue::Rfc822(_) => {
                 return Err(MailServiceError::Transport {
@@ -308,7 +308,7 @@ fn fetch_outcome(uid: u32, fields: &[AttributeValue<'_>]) -> Result<ImapFetch, M
         }
     }
     let Some(body) = body else {
-        return Ok(ImapFetch::Malformed);
+        return Ok(ImapFetch::NoBody);
     };
     if body.len() > MAX_INBOUND_MESSAGE_BYTES {
         return Ok(ImapFetch::Oversized);
@@ -401,10 +401,7 @@ mod tests {
             imap.uids_since(0, 10).await,
             Err(MailServiceError::Transport { .. })
         ));
-        assert!(matches!(
-            imap.fetch_message(4).await,
-            Ok(ImapFetch::Malformed)
-        ));
+        assert!(matches!(imap.fetch_message(4).await, Ok(ImapFetch::NoBody)));
         assert!(matches!(
             imap.fetch_message(5).await,
             Err(MailServiceError::Transport {
@@ -471,7 +468,7 @@ mod tests {
         for uid in 5..=6 {
             assert!(matches!(
                 imap.fetch_message(uid).await,
-                Ok(ImapFetch::Malformed)
+                Ok(ImapFetch::NoBody)
             ));
         }
         // Retryable: nothing is committed and the cursor stays on this UID.
