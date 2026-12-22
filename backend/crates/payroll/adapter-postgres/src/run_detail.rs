@@ -9,7 +9,7 @@ mod earnings;
 #[path = "run_detail_rows.rs"]
 mod rows;
 pub(crate) use rows::fetch_run_row;
-use rows::{count_filtered_lines_in_tx, escape_like, fetch_filtered_lines_in_tx};
+use rows::{escape_like, fetch_filtered_lines_in_tx, filtered_totals_in_tx};
 
 use crate::{
     DEFAULT_LIMIT, MAX_LIMIT, PayrollRunSummary, PgPayrollError, lifecycle, run_summary_from_row,
@@ -47,7 +47,10 @@ pub struct PayrollRunDetail {
     pub missing_bank_account_count: i64,
     pub exceptions_open: i64,
     pub exceptions_total: i64,
+    /// Every line the reader may see, whatever the filters keep: what a decision reads.
     pub calculation: Option<lifecycle::RunCalcSummary>,
+    /// Exactly the lines of `lines_total`. Follows the filters, so never a decision's figure.
+    pub lines_calculation: LinesCalcSummary,
     pub disbursement: Option<lifecycle::Disbursement>,
     /// What the bank transfer file pays and leaves unpaid, once the run is approved.
     pub bank_transfer: Option<crate::exports::BankTransferSummary>,
@@ -58,6 +61,16 @@ pub struct PayrollRunDetail {
     pub can_export: bool,
     /// The run goes back to calculation (see `withdraw_refusal_in_tx`).
     pub can_withdraw: bool,
+}
+
+/// Totals are `None` unless every one of the lines calculated, as in `RunCalcSummary`.
+#[derive(Debug, Clone, Serialize)]
+pub struct LinesCalcSummary {
+    pub calculated_lines: i64,
+    pub blocked_lines: i64,
+    pub total_gross_won: Option<i64>,
+    pub total_deductions_won: Option<i64>,
+    pub total_net_won: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -216,8 +229,8 @@ pub async fn get_run_with_filter_in_tx(
     if scoped && run_lines_total == 0 {
         return Ok(None);
     }
-    let lines_total =
-        count_filtered_lines_in_tx(tx, run_id, filter, search_pattern.as_deref()).await?;
+    let (lines_total, lines_calculation) =
+        filtered_totals_in_tx(tx, run_id, filter, search_pattern.as_deref()).await?;
     let lines = fetch_filtered_lines_in_tx(
         tx,
         run_id,
@@ -295,6 +308,7 @@ pub async fn get_run_with_filter_in_tx(
         exceptions_open,
         exceptions_total,
         calculation,
+        lines_calculation,
         disbursement,
         bank_transfer,
         payslip_delivery,

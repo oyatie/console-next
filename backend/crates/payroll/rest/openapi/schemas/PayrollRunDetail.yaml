@@ -49,7 +49,14 @@ properties:
     anyOf:
     - $ref: '#/components/schemas/PayrollRunCalcSummary'
     - type: 'null'
-    description: Latest stored calculation version; null until the run has been calculated.
+    description: >-
+      Latest stored calculation version, over every line the caller may read. It ignores the filters, so it is
+      the figure to submit, approve or pay on. null until the run has been calculated.
+  lines_calculation:
+    description: >-
+      Figures of exactly the lines that lines_total counts. It follows the filters, so it must not be used for a
+      decision; calculation is for that. Always sent; optional for older servers.
+    $ref: '#/components/schemas/PayrollLinesCalcSummary'
   disbursement:
     anyOf:
     - $ref: '#/components/schemas/PayrollDisbursement'

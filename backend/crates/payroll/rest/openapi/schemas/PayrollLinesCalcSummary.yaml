@@ -1,0 +1,32 @@
+type: object
+required:
+- calculated_lines
+- blocked_lines
+- total_gross_won
+- total_deductions_won
+- total_net_won
+properties:
+  calculated_lines:
+    type: integer
+    format: int64
+  blocked_lines:
+    type: integer
+    format: int64
+  total_gross_won:
+    type:
+    - integer
+    - 'null'
+    format: int64
+    description: Whole KRW won. null unless every one of these lines calculated, and when there are none.
+  total_deductions_won:
+    type:
+    - integer
+    - 'null'
+    format: int64
+    description: Whole KRW won. null unless every one of these lines calculated, and when there are none.
+  total_net_won:
+    type:
+    - integer
+    - 'null'
+    format: int64
+    description: Whole KRW won. null unless every one of these lines calculated, and when there are none.
