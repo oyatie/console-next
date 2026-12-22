@@ -153,7 +153,7 @@ pub(crate) async fn items(
 /// The review's body: the reviewer's passkey step-up, bound to the exception.
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct ReviewBody {
+pub(super) struct SoleHolderReviewBody {
     step_up: Option<MobilePasskeyStepUpEnvelope>,
 }
 
@@ -164,7 +164,7 @@ pub(super) async fn acknowledge(
     State(state): State<Approvals>,
     Extension(principal): Extension<Principal>,
     Path(key): Path<String>,
-    Json(body): Json<ReviewBody>,
+    Json(body): Json<SoleHolderReviewBody>,
 ) -> Result<Json<Value>, ReviewError> {
     let Some(exception) = key
         .strip_prefix("sole_holder_review:")

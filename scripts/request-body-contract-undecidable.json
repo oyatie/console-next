@@ -323,6 +323,13 @@
       "reason": "rust_struct_not_strict"
     },
     {
+      "operation": "POST /api/v1/approvals/{id}/sole-holder-review",
+      "rust_file": "backend/app/src/approvals.rs",
+      "handler": "sole_holder_review",
+      "body_type": "SoleHolderReviewBody",
+      "reason": "rust_struct_not_strict"
+    },
+    {
       "operation": "POST /api/v1/auth/admin/credential-reset",
       "rust_file": "backend/crates/platform/auth-rest/src/lib.rs",
       "handler": "admin_credential_reset",
