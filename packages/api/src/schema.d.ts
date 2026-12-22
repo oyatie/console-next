@@ -11920,7 +11920,7 @@ export interface paths {
         };
         /**
          * List org changes
-         * @description RLS-filtered page of the tenant's org-change requests, newest first.
+         * @description RLS-filtered page of the tenant's org-change requests, newest first. A caller whose grants stop short of the tenant gets, and counts in total, only the requests whose every unit its grants reach.
          */
         get: operations["listOrgChanges"];
         put?: never;
@@ -12422,7 +12422,7 @@ export interface paths {
         };
         /**
          * List the org tree (flat)
-         * @description The caller's Company root plus every Site/Department/Team head with headcount, in the org chart's order (each parent before its children; Sites in their legal entity then workplace order, Departments by their stored order, then name). Read floor is the org-change read floor (ADMIN, EXECUTIVE, SUPER_ADMIN).
+         * @description The caller's Company root plus every Site/Department/Team head with headcount, in the org chart's order (each parent before its children; Sites in their legal entity then workplace order, Departments by their stored order, then name). Read floor is the org-change read floor (ADMIN, EXECUTIVE, SUPER_ADMIN). A caller whose grants stop short of the tenant gets only the units its grants reach, and every headcount, the root's included, counts only the people they reach.
          */
         get: operations["listOrgUnits"];
         put?: never;

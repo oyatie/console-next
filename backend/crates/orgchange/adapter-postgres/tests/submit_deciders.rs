@@ -118,7 +118,8 @@ async fn a_route_with_more_steps_than_deciders_stalls_and_its_drafter_withdraws_
 
     let withdrawn = scope_org(
         w.org,
-        w.store.cancel(drafter, id, "No second approver".into()),
+        w.store
+            .cancel(drafter, id, "No second approver".into(), false),
     )
     .await
     .unwrap();
@@ -159,7 +160,8 @@ async fn a_change_whose_assigned_approver_left_is_withdrawn_by_its_drafter(pool:
     assert!(stalled.is_err(), "a head who has left decided: {stalled:?}");
     let withdrawn = scope_org(
         w.org,
-        w.store.cancel(drafter, id, "The head has left".into()),
+        w.store
+            .cancel(drafter, id, "The head has left".into(), false),
     )
     .await
     .unwrap();
@@ -211,7 +213,7 @@ async fn a_change_whose_named_approver_left_is_withdrawn_by_its_drafter_or_an_ad
     let withdrawn = scope_org(
         w.org,
         w.store
-            .cancel(drafter, id, "The named approver left".into()),
+            .cancel(drafter, id, "The named approver left".into(), false),
     )
     .await
     .unwrap();
@@ -222,7 +224,7 @@ async fn a_change_whose_named_approver_left_is_withdrawn_by_its_drafter_or_an_ad
     let withdrawn = scope_org(
         w.org,
         w.store
-            .cancel(ops, id, "Approver and drafter have left".into()),
+            .cancel(ops, id, "Approver and drafter have left".into(), false),
     )
     .await
     .unwrap();

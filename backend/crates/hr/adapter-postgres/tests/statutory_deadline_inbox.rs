@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#[path = "statutory/deadline_age_count.rs"]
+mod deadline_age_count;
 mod support;
 #[path = "statutory/world.rs"]
 mod world;

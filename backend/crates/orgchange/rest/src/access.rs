@@ -13,15 +13,40 @@ pub(crate) fn feature_floor(
     feature: Feature,
     denied: &'static str,
 ) -> Result<(), RestError> {
-    let by_role = p
-        .roles
-        .iter()
-        .any(|role| permission_for(*role, feature) == PermissionLevel::Allow);
-    if by_role || authorize_capability(p, Action::new(feature)).is_ok() {
+    if by_role(p, feature) || authorize_capability(p, Action::new(feature)).is_ok() {
         Ok(())
     } else {
         Err(RestError::kernel(KernelError::forbidden(denied)))
     }
+}
+
+fn by_role(p: &Principal, feature: Feature) -> bool {
+    p.roles
+        .iter()
+        .any(|role| permission_for(*role, feature) == PermissionLevel::Allow)
+}
+
+/// Whether `p` reads org units only as far as its own grants reach. A support
+/// session, the ops account and a built-in role read the whole tree.
+#[must_use]
+pub fn confined(p: &Principal) -> bool {
+    p.support.is_none() && !p.is_tenant_ops && !by_role(p, Feature::OrgChangeRead)
+}
+
+/// A request beyond a confined caller's read grants answers as a missing one,
+/// before a door that acts on it can disclose its state.
+pub(crate) async fn reveal(
+    s: &OrgChangeRestState,
+    p: &Principal,
+    id: Uuid,
+) -> Result<(), RestError> {
+    if confined(p) {
+        s.store
+            .get_for_viewer(p.user_id, id, true)
+            .await
+            .map_err(RestError::store)?;
+    }
+    Ok(())
 }
 
 /// `org_change_read` (ADMIN, EXECUTIVE, SUPER_ADMIN).
