@@ -650,10 +650,10 @@ test('a plan waiting on a promotion or on an unfinished platform run stays withi
   const requests = kind => reads.filter(([read]) => read === kind).map(([, count]) => count);
   // A poll every 2 minutes for the hour the promotion takes, each one request; full plans only before the wait and after it.
   assert.deepEqual(requests('poll'), Array(30).fill(1));
-  assert.deepEqual(requests('plan'), [20, 21]);
+  assert.deepEqual(requests('plan'), [21, 22]);
   // At 30 polls an hour, the worst hour holds a light read at every poll and both full plans.
   const hourly = 30 * Math.max(...requests('poll')) + 2 * Math.max(...requests('plan'));
-  assert.equal(hourly, 72);
+  assert.equal(hourly, 74);
   assert.ok(hourly <= 250);
   // An unfinished platform run at the commit ends each full plan at its first listing, and that wait plans at every poll.
   const platform = night();
@@ -717,8 +717,16 @@ for (const [reason, change, expected] of [
   ['a dispatched platform run was re-run', fixture => fixture.platformRuns.push({...fixture.platform, id:44, event:'workflow_dispatch', run_attempt:2}),
     `platform run 44 at ${sha} is a re-run`],
   // Production reads the release gates only from first attempts, so a flaky gate re-run to green refuses the commit.
-  ...['ci.yml', 'api-compat.yml'].map(workflow => [`its ${workflow} push run was re-run to green`,
+  ...['ci.yml', 'api-compat.yml', 'codeql.yml'].map(workflow => [`its ${workflow} push run was re-run to green`,
     fixture => fixture.gateRun(workflow, {run_attempt:2}), `${workflow} run 50 at ${sha} is a re-run`]),
+  ['a newer scan hides an earlier re-run', fixture => {
+    fixture.gateRun('codeql.yml', {run_attempt:2});
+    fixture.gateRun('codeql.yml');
+  }, `codeql.yml run 50 at ${sha} is a re-run`],
+  ['a newer scan hides an earlier failure', fixture => {
+    fixture.gateRun('codeql.yml', {conclusion:'failure'});
+    fixture.gateRun('codeql.yml');
+  }, `codeql.yml run 50 at ${sha} is failure`],
   // Only a known first attempt counts.
   ...[0, undefined].map(attempt => [`its ci.yml push run reports attempt ${attempt}`,
     fixture => fixture.gateRun('ci.yml', {run_attempt:attempt}), `ci.yml run 50 at ${sha} is a re-run`]),

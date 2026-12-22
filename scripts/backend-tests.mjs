@@ -103,6 +103,43 @@ export function planDatabaseTests(tests, timings = {}, shardCount = 4) {
   return { version: 1, tests, shards: bins };
 }
 
+// Each build knows just its own listing. Group whole binaries so no shard downloads
+// another shard's tests. Only the combined listings determine which cases must run.
+export function archiveGroups(inventory, variant, timings, count) {
+  const candidates = variant === "featured" ? [...inventory.database, ...inventory.selected] : inventory.database;
+  const seconds = new Map();
+  const measured = timings.tests ?? {};
+  for (const id of candidates) {
+    // Untimed ordinary tests usually also exist in default and will not run here.
+    const weight = measured[identity(id)] ?? 0;
+    assert.ok(Number.isFinite(weight) && weight >= 0, "invalid database timing");
+    seconds.set(id[0], (seconds.get(id[0]) ?? 0) + weight);
+  }
+  for (const id of inventory.database) {
+    if (!Object.hasOwn(measured, identity(id))) seconds.set(id[0], seconds.get(id[0]) + 1);
+  }
+  const binaries = [...seconds.keys()].map(binary => [binary, "*"]);
+  const weights = Object.fromEntries(binaries.map(id => [identity(id), seconds.get(id[0]) || 0.001]));
+  return planDatabaseTests(binaries, {tests: weights}, count).shards.map(bin => bin.tests.map(([binary]) => binary));
+}
+
+export function archivePlan(inventory, defaultInventory, featured, defaultOnly, timings, count) {
+  const plan = planDatabaseTests([...featured, ...defaultOnly], timings, count);
+  const owners = (listing, variant) => new Map(archiveGroups(listing, variant, timings, count)
+    .flatMap((group, index) => group.map(binary => [binary, index])));
+  const primary = owners(inventory, "featured"), fallback = owners(defaultInventory, "default");
+  const defaults = new Set(defaultOnly.map(identity));
+  const shards = plan.shards.map(({id}) => ({id, tests: [], seconds: 0}));
+  for (const test of plan.tests) {
+    const key = identity(test);
+    const shard = shards[(defaults.has(key) ? fallback : primary).get(test[0])];
+    shard.tests.push(test);
+    shard.seconds += timings.tests?.[key] ?? 1;
+  }
+  assert.ok(shards.every(shard => shard.tests.length), "empty archive shard");
+  return {...plan, shards};
+}
+
 export function validateIgnoredTests(sources, today = new Date().toISOString().slice(0, 10), warn = (message) => {
   console.warn(`::warning::${message}`);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- Warning: ${message}\n`);
@@ -237,12 +274,13 @@ function cli() {
     assert.ok(args.length === 3, "usage: --collect <results-directory> <timings-output>");
     return { collect: args.slice(1) };
   }
-  let database = false, shard = "1/1", timings, build, binaries;
+  let database = false, shard = "1/1", timings, build, binaries, partitions = 1;
   while (args.length) {
     const option = args.shift();
     if (option === "--db") database = true;
     else if (option === "--shard") shard = args.shift();
     else if (option === "--timings") timings = args.shift();
+    else if (option === "--partitions") partitions = Number(args.shift());
     else if (option === "--build") build = [args.shift(), args.shift()];
     else if (option === "--binaries") binaries = args.shift();
     else assert.fail(`unknown backend test option: ${option}`);
@@ -252,9 +290,10 @@ function cli() {
   const number = Number(parsed[1]), total = Number(parsed[2]);
   assert.ok(number >= 1 && number <= total && total <= 4, "database shard must be within 1..4");
   assert.ok(database || shard === "1/1" && !timings && !build && !binaries, "database shard options require --db");
-  assert.ok(!build || ["featured", "default"].includes(build[0]) && build[1] && shard === "1/1" && !timings && !binaries,
+  assert.ok(partitions === 1 || build && partitions === 4, "partitioned builds require four archives");
+  assert.ok(!build || ["featured", "default"].includes(build[0]) && build[1] && shard === "1/1" && !binaries,
     "usage: --db --build featured|default <directory>");
-  return { database, shard: number, total, timings, build: build && [build[0], path.resolve(build[1])], binaries: binaries && path.resolve(binaries) };
+  return { database, partitions, shard: number, total, timings, build: build && [build[0], path.resolve(build[1])], binaries: binaries && path.resolve(binaries) };
 }
 
 function main() {
@@ -302,22 +341,23 @@ function main() {
   const packageSources = metadata.packages.filter(pkg => metadata.workspace_members.includes(pkg.id)).map((pkg) => [pkg, sources(path.dirname(pkg.manifest_path))]);
   validateIgnoredTests(packageSources.flatMap(([, files]) => files));
   const byPackage = new Map(packageSources.map(([pkg, files]) => [pkg.id, databaseTests(files)]));
+  const timings = command.timings && existsSync(command.timings) ? JSON.parse(readFileSync(command.timings, "utf8")) : {};
   if (command.build) {
-    // One job builds each feature variant and hands its listing and binaries to every shard, so no shard compiles.
     const [variant, directory] = command.build, selected = variant === "featured" ? features : [];
-    mkdirSync(directory, { recursive: true });
     const listing = cargoJSON(["nextest", "list", ...nextestArgs(selected), "--message-format", "json"]);
-    writeFileSync(path.join(directory, `${variant}.json`), JSON.stringify(listing));
-    // Shards run only database tests from the default variant, so its archive carries only binaries that list one.
-    // Every featured binary stays: tests that only the featured features compile are known only beside the default listing.
-    const filter = variant === "default" ? ["-E", [...new Set(classifyTests(listing, byPackage).database.map(([binary]) => binary))]
-      .map((binary) => `binary_id(${matcher(binary)})`).join(" | ")] : [];
-    assert.ok(!filter.length || filter[1] && Buffer.byteLength(filter[1]) < 128 * 1024, "invalid default archive filter");
-    const archive = path.join(directory, `${variant}.tar.zst`), archiving = performance.now();
-    const result = spawnSync("cargo", ["nextest", "archive", ...buildArgs(selected), ...config, ...filter, "--archive-file", archive], { ...options, stdio: "inherit" });
-    assert.ifError(result.error);
-    assert.equal(result.status, 0, `cargo nextest archive failed (${result.status ?? result.signal})`);
-    summary(`Database test binaries (${variant}): ${(statSync(archive).size / 2 ** 20).toFixed(0)} MiB archive written in ${((performance.now() - archiving) / 1000).toFixed(1)}s; ${((performance.now() - started) / 1000).toFixed(1)}s including the build.`, env);
+    const groups = archiveGroups(classifyTests(listing, byPackage), variant, timings, command.partitions);
+    for (const [index, binaries] of groups.entries()) {
+      const output = groups.length === 1 ? directory : path.join(directory, String(index + 1));
+      mkdirSync(output, {recursive: true});
+      writeFileSync(path.join(output, `${variant}.json`), JSON.stringify(listing));
+      const filter = binaries.map(binary => `binary_id(${matcher(binary)})`).join(" | ");
+      assert.ok(filter && Buffer.byteLength(filter) < 128 * 1024, "invalid archive filter");
+      const archive = path.join(output, `${variant}.tar.zst`), archiving = performance.now();
+      const result = spawnSync("cargo", ["nextest", "archive", ...buildArgs(selected), ...config, "-E", filter, "--archive-file", archive], { ...options, stdio: "inherit" });
+      assert.ifError(result.error);
+      assert.equal(result.status, 0, `cargo nextest archive failed (${result.status ?? result.signal})`);
+      summary(`Database test binaries (${variant}, shard ${index + 1}): ${(statSync(archive).size / 2 ** 20).toFixed(0)} MiB archived in ${((performance.now() - archiving) / 1000).toFixed(1)}s.`, env);
+    }
     return;
   }
   let inventory, defaultInventory;
@@ -345,8 +385,8 @@ function main() {
     const enabled = inventory.database.filter((id) => !defaultKeys.has(identity(id)));
     const defaultOnly = defaults.filter((id) => !featuredKeys.has(identity(id)));
     const tests = [...featured, ...defaultOnly];
-    const timings = command.timings && existsSync(command.timings) ? JSON.parse(readFileSync(command.timings, "utf8")) : {};
-    const plan = planDatabaseTests(tests, timings, command.total);
+    const plan = command.binaries ? archivePlan(inventory, defaultInventory, featured, defaultOnly, timings, command.total)
+      : planDatabaseTests(tests, timings, command.total);
     writeFileSync(path.join(report, "plan.json"), JSON.stringify(plan, null, 2) + "\n");
     const shard = plan.shards[command.shard - 1];
     expected = shard.tests;
@@ -373,8 +413,10 @@ function main() {
   for (const run of runs) {
     if (command.database && run.name === "default") pruneTargetExecutables(metadata.target_directory);
     rmSync(path.join(report, "junit.xml"), { force: true });
+    const runStarted = performance.now();
     const result = spawnSync("cargo", ["nextest", "run", ...run.args, "--no-fail-fast", "--retries", "0", "--run-ignored", "default", "-E", run.filter ?? exactFilter(run.tests)], { ...options, stdio: "inherit" });
     assert.ifError(result.error);
+    if (command.binaries) summary(`Shard ${command.shard} ${run.name} extraction and execution: ${((performance.now() - runStarted) / 1000).toFixed(1)}s.`, env);
     // Extracted binaries fill the disk most just after a run; report it before pruning.
     if (command.binaries) spawnSync("df", ["-h", metadata.workspace_root], { stdio: "inherit" });
     const xml = readFileSync(path.join(report, "junit.xml"), "utf8");

@@ -450,7 +450,7 @@ test('PROMOTE_NOT_DESCENDANT: caller must use fetch-depth: 0 for channel ancestr
 
 const runUrl = 'https://github.com/example/console/actions/runs/200/attempts/1';
 const predicate = () => ({inputs:{backend:sha, web:sha},
-  gates:['code-gates', 'api-compat', 'sbom', 'scan', 'smoke'].map(name => ({name, result:'pass'})),
+  gates:['code-gates', 'api-compat', 'sbom', 'scan', 'smoke', 'codeql'].map(name => ({name, result:'pass'})),
   runner:{kind:'gha', url:runUrl}, approver:null, bake:'normal'});
 
 for (const reason of ['missing', 'failed', 'missing gate', 'duplicate gate', 'unknown gate', 'wrong SHA', 'wrong run', 'wrong runner', 'invalid bake', 'missing run']) {
@@ -576,6 +576,7 @@ async function publishingFixture(options = {}) {
         // What this attempt attested, or what an earlier attempt attested for the environment.
         const value = structuredClone(attestedPredicate ?? environmentPredicate(predicate(), environment, acceptedRuns));
         if (options.failedAttestation) value.gates[0].result = 'fail';
+        if (options.staleAttestation) value.runner.url = value.runner.url.replace(/runs\/\d+/, 'runs/999901');
         if (options.wrongAttestationRepo) value.runner.url = value.runner.url.replace('/example/console/', '/other/console/');
         return JSON.stringify({payload:Buffer.from(JSON.stringify({
           predicateType:options.wrongType ? 'other' : 'https://cosskorea.com/attestations/console-gates/v1',
@@ -899,7 +900,7 @@ test('production refuses a commit an operator rolled back, until dev moves past 
 });
 
 test('production attests its suite gates and runs; preview attests the release gates alone', async () => {
-  const release = ['code-gates', 'api-compat', 'sbom', 'scan', 'smoke'];
+  const release = ['code-gates', 'api-compat', 'sbom', 'scan', 'smoke', 'codeql'];
   for (const [environment, gates, suites] of [
     ['production', [...release, 'db-tests', 'e2e-live', 'route-load'], acceptedRuns], ['preview', release, undefined],
   ]) {
@@ -907,7 +908,8 @@ test('production attests its suite gates and runs; preview attests the release g
     try {
       assert.equal((await fixture.publish()).published, true);
       const attested = fixture.attested();
-      assert.deepEqual(attested, {...predicate(), runner:attested.runner, gates:gates.map(name => ({name, result:'pass'})), ...(suites && {suites})});
+      if (suites) assert.ok(Number.isSafeInteger(attested.issued_at) && attested.issued_at > 0);
+      assert.deepEqual(attested, {...predicate(), runner:attested.runner, gates:gates.map(name => ({name, result:'pass'})), ...(suites && {suites, issued_at:attested.issued_at})});
     } finally { rmSync(fixture.directory, {recursive:true, force:true}); }
   }
 });
@@ -1037,7 +1039,7 @@ test('publisher moves production and returns the accepted suite runs', async () 
   } finally { rmSync(fixture.directory, {recursive:true, force:true}); }
 });
 
-for (const reason of ['unsigned', 'wrongIdentity', 'failedGate', 'missingPredicate', 'registryError', 'unrelated404', 'signFailure', 'attestFailure', 'failedAttestation', 'missingAttestation', 'emptyAttestation', 'malformedAttestation', 'wrongType', 'wrongSubject', 'wrongAttestationRepo', 'badDigest', 'invalidImage', 'shadowSha', 'current']) {
+for (const reason of ['unsigned', 'wrongIdentity', 'failedGate', 'missingPredicate', 'registryError', 'unrelated404', 'signFailure', 'attestFailure', 'failedAttestation', 'missingAttestation', 'emptyAttestation', 'malformedAttestation', 'wrongType', 'wrongSubject', 'wrongAttestationRepo', 'staleAttestation', 'badDigest', 'invalidImage', 'shadowSha', 'current']) {
   test(`publisher refuses ${reason} without moving a channel`, async () => {
     const value = reason === 'current' ? 'f'.repeat(40) : reason === 'shadowSha' ? previous : true;
     const fixture = await publishingFixture({[reason]:value});
@@ -1048,7 +1050,7 @@ for (const reason of ['unsigned', 'wrongIdentity', 'failedGate', 'missingPredica
         signFailure:'OIDC unavailable', attestFailure:'attestation upload failed',
         failedAttestation:'PROMOTE_GATES', missingAttestation:'PROMOTE_GATES', emptyAttestation:'PROMOTE_GATES',
         malformedAttestation:'PROMOTE_GATES', wrongType:'PROMOTE_GATES', wrongSubject:'PROMOTE_GATES',
-        wrongAttestationRepo:'PROMOTE_GATES', badDigest:'PROMOTE_ARTIFACT', invalidImage:'PROMOTE_ARTIFACT',
+        wrongAttestationRepo:'PROMOTE_GATES', staleAttestation:'PROMOTE_GATES', badDigest:'PROMOTE_ARTIFACT', invalidImage:'PROMOTE_ARTIFACT',
         shadowSha:'PROMOTE_NOT_GREEN', current:'PROMOTE_NOT_DESCENDANT',
       };
       await assert.rejects(fixture.publish, new RegExp(refusal[reason]));

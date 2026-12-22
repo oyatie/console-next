@@ -16,6 +16,8 @@ impl PgOrgChangeStore {
         with_audits(&self.pool, org, |tx| {
             Box::pin(async move {
                 let request = lock_request(tx, id).await?;
+                let apply = console_platform_authz::Feature::OrgChangeApply;
+                super::apply_reach::require(tx, org, actor, apply, &request).await?;
                 if request.status != OrgChangeStatus::Settling {
                     return Err(KernelError::conflict(
                         "settlement items complete only while the request is SETTLING",

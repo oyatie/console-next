@@ -9,7 +9,7 @@ import gatesPolicy from '../gates.json' with {type:'json'};
 import admission from '../../.github/release-admission.cjs';
 
 // Gate names are the console-gates/v1 host contract, not GitHub check names.
-const required = ['code-gates', 'api-compat', 'sbom', 'scan', 'smoke'];
+const required = ['code-gates', 'api-compat', 'sbom', 'scan', 'smoke', 'codeql'];
 
 export function classifyBake(changedPaths, longBakePaths) {
   const valid = paths => Array.isArray(paths) && paths.every(path =>
@@ -301,7 +301,7 @@ export async function collectSuiteRuns(github, environment, {sha, repository}, {
   return {runs, refusals, pending, ...(called.covering && {covering:called.covering}), ...(called.proven && {proven:called.proven})};
 }
 
-// The newest dev push run at the candidate of each workflow the release gates read.
+// Keep every dev push for first-attempt checks, newest first for the preview collector.
 async function gateRuns(github, params, sha) {
   const workflows = new Map();
   for (const {workflow} of Object.values(gatesPolicy.checks).flat()) {
@@ -310,7 +310,7 @@ async function gateRuns(github, params, sha) {
       if (error.status === 404) return [];
       throw error;
     });
-    workflows.set(workflow, runs.sort((a, b) => b.id - a.id)[0]);
+    workflows.set(workflow, runs.sort((a, b) => b.id - a.id));
   }
   return workflows;
 }
@@ -319,8 +319,12 @@ async function gateRuns(github, params, sha) {
 // preview follows the latest attempt. Returns why the candidate is refused, if it is.
 export async function rerunGate(github, repository, sha) {
   const [owner, repo] = repository.split('/');
-  for (const [workflow, run] of await gateRuns(github, {owner, repo, per_page:100}, sha)) {
-    if (isCandidateRun(run, workflow, sha) && run.run_attempt !== 1) return `${workflow} run ${run.id} at ${sha} is a re-run`;
+  for (const [workflow, runs] of await gateRuns(github, {owner, repo, per_page:100}, sha)) {
+    for (const run of runs) {
+      if (!isCandidateRun(run, workflow, sha) || run.event !== 'push') continue;
+      if (run.run_attempt !== 1) return `${workflow} run ${run.id} at ${sha} is a re-run`;
+      if (workflow === 'codeql.yml' && unsuccessful(run)) return `${workflow} run ${run.id} at ${sha} is ${unsuccessful(run)}`;
+    }
   }
 }
 
@@ -330,7 +334,7 @@ export async function collectChecks(github, sha) {
   const params = {owner, repo, per_page:100};
   const checks = await admission.readCheckRuns(github, sha);
   const workflows = new Map();
-  for (const [workflow, run] of await gateRuns(github, params, sha)) {
+  for (const [workflow, [run]] of await gateRuns(github, params, sha)) {
     const jobs = isCandidateRun(run, workflow, sha) && run.event === 'push'
       ? await attemptJobs(github, params, run.id, run.run_attempt) : [];
     workflows.set(workflow, {run, jobs});
@@ -343,7 +347,8 @@ export async function collectChecks(github, sha) {
     const evidence = checks.filter(check => job.check_run_url ===
       `https://api.github.com/repos/${policy.repository}/check-runs/${check.id}` && check.check_suite?.id === run.check_suite_id);
     const steps = def.step ? job.steps.filter(step => step.name === def.step) : [];
-    const success = job.head_sha === sha && job.status === 'completed' && job.conclusion === 'success' &&
+    const success = job.run_id === run.id && job.run_attempt === run.run_attempt &&
+      job.head_sha === sha && !unsuccessful(job) && (gate !== 'codeql' || !unsuccessful(run)) &&
       (!def.step || steps.length === 1 && steps[0].status === 'completed' && steps[0].conclusion === 'success');
     return evidence.map(check => ({...check, conclusion:success ? check.conclusion : 'failure'}));
   })]));

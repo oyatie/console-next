@@ -16,81 +16,121 @@ async function readEntity(page: Page, id: string): Promise<LegalEntity> {
   return (await read).json();
 }
 
-async function load(page: Page, mode: "paste" | "import", rows: string[][]) {
-  await go(page, "/org");
-  await expect(page.getByRole("button", { name: "등록 미리보기" })).toHaveCount(0);
-  await go(page, `/org/entities?bulk=${mode}`);
-  if (mode === "paste") {
-    await page.getByRole("textbox", { name: "법인 목록" }).fill(rows.map((r) => r.join("\t")).join("\n"));
-    await page.getByRole("button", { name: "열 연결", exact: true }).click();
-  } else {
-    const workbook = new ExcelJS.Workbook();
-    const sheet = workbook.addWorksheet("기록");
-    rows.forEach((r) => sheet.addRow(r));
-    const chooser = page.waitForEvent("filechooser");
-    await page.getByRole("button", { name: "파일 선택" }).click();
-    await (await chooser).setFiles({ name: "기록.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(await workbook.xlsx.writeBuffer()) });
-  }
-  await page.getByRole("button", { name: "입력값 확인" }).click();
+function entityHeaders() {
+  const fields = ["name", "kind", "representatives", "op", "id", "workplaceName", "version"] as const;
+  return fields.map((field) => t(`setup.entityBulk.field.${field}`));
 }
 
-async function preview(page: Page) {
-  const response = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/v1/entity-setup/batches", { timeout: 60_000 });
-  await page.getByRole("button", { name: "등록 미리보기" }).click();
+async function load(page: Page, mode: "paste" | "import", rows: string[][]) {
+  await go(page, "/org");
+  await expect(page.getByRole("button", { name: t("setup.entityBulk.preview") })).toHaveCount(0);
+  await go(page, `/org/entities?bulk=${mode}`);
+  if (mode === "paste") {
+    await page.getByRole("textbox", { name: t("setup.entityBulk.input") }).fill(rows.map((r) => r.join("\t")).join("\n"));
+    await page.getByRole("button", { name: t("setup.entityBulk.columns"), exact: true }).click();
+    const mapping = page.getByRole("group", { name: t("setup.entityBulk.columns"), exact: true });
+    await expect(mapping.getByRole("combobox", { name: t("setup.entityBulk.field.name") })).toHaveValue("0");
+    for (const field of ["op", "id", "legalEntityId", "workplaceName", "version"] as const) {
+      await expect(mapping.getByRole("combobox", { name: t(`setup.entityBulk.field.${field}`) })).toHaveCount(0);
+    }
+  } else {
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet("Entities");
+    rows.forEach((r) => sheet.addRow(r));
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: t("uiFileDrop.pick") }).click();
+    await (await chooser).setFiles({ name: "entities.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(await workbook.xlsx.writeBuffer()) });
+  }
+  await page.getByRole("button", { name: t("setup.entityBulk.review") }).click();
+}
+
+async function submitBatch(page: Page, action: "preview" | "undo" | number) {
+  const undo = action === "undo";
+  const name = typeof action === "number" ? t("setup.entityBulk.apply", { count: action })
+    : undo ? t("orgBulk.undo") : t("setup.entityBulk.preview");
+  const response = page.waitForResponse((r) => {
+    const path = new URL(r.url()).pathname;
+    return r.request().method() === "POST" && (undo
+      ? /^\/api\/v1\/entity-setup\/batches\/[^/]+\/undo$/.test(path)
+      : path === "/api/v1/entity-setup/batches");
+  }, { timeout: 60_000 });
+  await page.getByRole("button", { name, exact: true }).click();
   expect((await response).status()).toBe(200);
 }
 
-for (const mode of ["paste", "import"] as const) {
-  test(`entity ${mode}: refusal, full-state revisions, create, receipt and undo @org`, async ({ browser }) => {
-    const { admin: page } = await tenantInSetup(browser, `record${mode}`, "기록상사", false, "본사");
-    const read = apiAs(page);
-    await go(page, "/org");
-    const id = (await read<{ items: LegalEntity[] }>("/api/v1/legal-entities")).items[0]!.id;
-    const before = await readEntity(page, id);
-    const workplace = before.workplaces[0]!;
-    const headers = ["법인 이름", "종류", "대표자", "작업 구분", "수정할 기록", "사업장 이름", "수정할 버전"];
-    const revised = ["주식회사 기록물산", "CORPORATION", "홍길동", "REVISE_ENTITY", id, "", ""];
-    const rows = [headers, ["신설단체", "ID_NUMBER_ORG", "김대표", "CREATE_ENTITY", "", "", ""], revised,
-      ["", "", "", "REVISE_WORKPLACE", workplace.id, "새 본사", ""]];
-    await load(page, mode, [headers, ["", "", "", "CREATE_WORKPLACE", "", "새 사업장", ""]]);
-    await expect(page.getByRole("link", { name: "사업장 등록 · 원천징수·보험 확인" })).toHaveAttribute("href", "/org/paste");
-    await expect(page.getByRole("button", { name: "등록 미리보기" })).toHaveAttribute("aria-disabled", "true");
-    await load(page, mode, [headers, [...revised.slice(0, -1), "999"]]);
-    await fillDate(page.getByRole("main"), kstDate(), "변경일");
-    await page.getByRole("textbox", { name: "변경 사유" }).fill("이름 변경");
-    await preview(page);
-    await expect(page.getByRole("alert").filter({ hasText: "다른 사람이 먼저 변경" })).toBeVisible();
-    await expect(page.getByRole("button", { name: /기록 .*건 반영/ })).toHaveCount(0);
-    await load(page, mode, rows);
-    const nameRow = page.locator("details").filter({ hasText: "4행" });
-    await nameRow.locator("summary").click();
-    await nameRow.getByRole("textbox", { name: /^사업장 이름/ }).fill("수정 본사");
-    await expect(nameRow.getByRole("textbox", { name: /^사업장 이름/ })).toHaveValue("수정 본사");
-    await fillDate(page.getByRole("main"), kstDate(), "변경일");
-    await page.getByRole("textbox", { name: "변경 사유" }).fill("이름 변경");
-    await preview(page);
-    await expect(page.getByRole("button", { name: "기록 3건 반영" })).toBeVisible();
-    await expect(nameRow).toContainText("본사 → 수정 본사");
-    await page.getByRole("button", { name: "기록 3건 반영" }).click();
-    await expect(page.getByRole("status").filter({ hasText: "기록됨" })).toContainText("기록 3건을 반영했습니다");
-    const observer = await page.context().newPage();
-    const applied = await readEntity(observer, id);
-    const changedWorkplace = applied.workplaces.find((w) => w.id === workplace.id)!;
-    expect(changedWorkplace.current?.name).toBe("수정 본사");
-    expect(changedWorkplace.current?.opened_on).toBe(workplace.current?.opened_on);
-    expect(changedWorkplace.registration_id).toBe(workplace.registration_id);
-    expect(changedWorkplace.sub_serial).toBe(workplace.sub_serial);
-    expect(applied.current?.representatives).toEqual(before.current?.representatives);
-    expect(applied.current?.incorporated_on).toEqual(before.current?.incorporated_on);
-    await observer.close();
-    await page.getByRole("button", { name: "되돌리기", exact: true }).click();
-    await expect(page.getByRole("status").filter({ hasText: "기록됨" })).toContainText("되돌렸습니다");
-    const after = await readEntity(page, id);
-    expect(after.current?.capital_won).toEqual(before.current?.capital_won);
-    expect(after.current?.representatives).toEqual(before.current?.representatives);
-    expect(after.workplaces.find((w) => w.id === workplace.id)?.current?.name).toEqual(workplace.current?.name);
-  });
-}
+test("entity paste: only entity columns, incomplete row blocked, create, receipt and undo @org", async ({ browser }) => {
+  const { admin: page } = await tenantInSetup(browser, "recordpaste", "기록상사", false, "본사");
+  const read = apiAs(page);
+  const entities = () => read<{ items: LegalEntity[] }>("/api/v1/legal-entities");
+  const headers = entityHeaders();
+  await load(page, "paste", [headers, ["", "", "", "CREATE_WORKPLACE", "", "새 사업장", ""]]);
+  const blocked = page.getByRole("button", { name: t("setup.entityBulk.preview") });
+  await expect(blocked).toBeDisabled();
+  // Playwright omits the text of an <output> when computing an accessible description.
+  await expect(blocked).toHaveAttribute("aria-describedby", "entity-bulk-hold");
+  await expect(page.locator("output#entity-bulk-hold")).toHaveText(t("setup.entityBulk.missing", { count: 3 }));
+  const before = (await entities()).items.map((e) => e.id);
+  await load(page, "paste", [headers.slice(0, 3), ["신설단체", "ID_NUMBER_ORG", "김대표"]]);
+  await submitBatch(page, "preview");
+  await submitBatch(page, 1);
+  const receipt = page.getByRole("status").filter({ hasText: t("uiReceipt.recorded") });
+  await expect(receipt).toContainText(t("setup.entityBulk.done", { count: 1 }));
+  const added = (await entities()).items.filter((e) => !before.includes(e.id));
+  expect(added.map((e) => e.current?.name)).toEqual(["신설단체"]);
+  await submitBatch(page, "undo");
+  await expect(receipt).toContainText(t("orgBulk.undone"));
+  expect((await entities()).items.map((e) => e.id)).toEqual(before);
+});
+
+test("entity import: refusal, full-state revisions, create, receipt and undo @org", async ({ browser }) => {
+  const { admin: page } = await tenantInSetup(browser, "recordimport", "기록상사", false, "본사");
+  const read = apiAs(page);
+  await go(page, "/org");
+  const id = (await read<{ items: LegalEntity[] }>("/api/v1/legal-entities")).items[0]!.id;
+  const before = await readEntity(page, id);
+  const workplace = before.workplaces[0]!;
+  const headers = entityHeaders();
+  const revised = ["주식회사 기록물산", "CORPORATION", "홍길동", "REVISE_ENTITY", id, "", ""];
+  const rows = [headers, ["신설단체", "ID_NUMBER_ORG", "김대표", "CREATE_ENTITY", "", "", ""], revised,
+    ["", "", "", "REVISE_WORKPLACE", workplace.id, "새 본사", ""]];
+  await load(page, "import", [headers, ["", "", "", "CREATE_WORKPLACE", "", "새 사업장", ""]]);
+  await expect(page.getByRole("link", { name: t("setup.entityBulk.workplaceFlow") })).toHaveAttribute("href", "/org/paste");
+  await expect(page.getByRole("button", { name: t("setup.entityBulk.preview") })).toHaveAttribute("aria-disabled", "true");
+  await load(page, "import", [headers, [...revised.slice(0, -1), "999"]]);
+  await fillDate(page.getByRole("main"), kstDate(), t("workplaceRegChange.from"));
+  await page.getByRole("textbox", { name: t("workplaceRegChange.reason") }).fill("Update office name");
+  await submitBatch(page, "preview");
+  await expect(page.getByRole("alert").filter({ hasText: "다른 사람이 먼저 변경" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /기록 .*건 반영/ })).toHaveCount(0);
+  await load(page, "import", rows);
+  const nameRow = page.locator("details").filter({ hasText: "4행" });
+  await nameRow.locator("summary").click();
+  await nameRow.getByRole("textbox", { name: t("setup.entityBulk.field.workplaceName") }).fill("수정 본사");
+  await expect(nameRow.getByRole("textbox", { name: t("setup.entityBulk.field.workplaceName") })).toHaveValue("수정 본사");
+  await fillDate(page.getByRole("main"), kstDate(), t("workplaceRegChange.from"));
+  await page.getByRole("textbox", { name: t("workplaceRegChange.reason") }).fill("Update office name");
+  await submitBatch(page, "preview");
+  await expect(page.getByRole("button", { name: t("setup.entityBulk.apply", { count: 3 }) })).toBeVisible();
+  await expect(nameRow).toContainText("본사 → 수정 본사");
+  await submitBatch(page, 3);
+  await expect(page.getByRole("status").filter({ hasText: t("uiReceipt.recorded") })).toContainText(t("setup.entityBulk.done", { count: 3 }));
+  const observer = await page.context().newPage();
+  const applied = await readEntity(observer, id);
+  const changedWorkplace = applied.workplaces.find((w) => w.id === workplace.id)!;
+  expect(changedWorkplace.current?.name).toBe("수정 본사");
+  expect(changedWorkplace.current?.opened_on).toBe(workplace.current?.opened_on);
+  expect(changedWorkplace.registration_id).toBe(workplace.registration_id);
+  expect(changedWorkplace.sub_serial).toBe(workplace.sub_serial);
+  expect(applied.current?.representatives).toEqual(before.current?.representatives);
+  expect(applied.current?.incorporated_on).toEqual(before.current?.incorporated_on);
+  await observer.close();
+  await submitBatch(page, "undo");
+  await expect(page.getByRole("status").filter({ hasText: t("uiReceipt.recorded") })).toContainText(t("orgBulk.undone"));
+  const after = await readEntity(page, id);
+  expect(after.current?.capital_won).toEqual(before.current?.capital_won);
+  expect(after.current?.representatives).toEqual(before.current?.representatives);
+  expect(after.workplaces.find((w) => w.id === workplace.id)?.current?.name).toEqual(workplace.current?.name);
+});
 
 test("registration change: unchanged hold, unlink through the dated sheet @org", async ({ browser }) => {
   const { admin: page } = await tenantInSetup(browser, "regchange", "등록상사", false, "본사");
@@ -102,20 +142,27 @@ test("registration change: unchanged hold, unlink through the dated sheet @org",
   await go(page, `/org/entities/${id}?wp=${workplace.id}`);
   const registrationAction = t("uiRecordActions.of", { field: t("workplace.field.regMode"), verb: t("uiRecordActions.edit") });
   await page.getByRole("button", { name: registrationAction, exact: true }).click();
-  const sheet = page.getByRole("dialog", { name: "본사 사업자등록 변경" });
-  await expect(sheet.getByRole("button", { name: "등록 변경", exact: true })).toHaveAttribute("aria-disabled", "true");
-  await option(page, "변경할 사업자등록", "등록증 연결 안 함").click();
-  await sheet.getByRole("textbox", { name: "변경 사유" }).fill("연결 해제");
+  const sheet = page.getByRole("dialog", { name: t("workplaceRegChange.title", { name: "본사" }) });
+  await expect(sheet.getByRole("button", { name: t("workplaceRegChange.save"), exact: true })).toHaveAttribute("aria-disabled", "true");
+  await option(page, t("workplaceRegChange.target"), t("workplaceRegChange.none")).click();
+  await sheet.getByRole("textbox", { name: t("workplaceRegChange.reason") }).fill("연결 해제");
   const other = await page.context().newPage();
   await go(other, `/org/entities/${id}?wp=${workplace.id}`);
   await other.getByRole("button", { name: registrationAction, exact: true }).click();
-  const otherSheet = other.getByRole("dialog", { name: "본사 사업자등록 변경" });
-  await option(other, "변경할 사업자등록", "등록증 연결 안 함").click();
-  await otherSheet.getByRole("textbox", { name: "변경 사유" }).fill("연결 해제");
-  await otherSheet.getByRole("button", { name: "등록 변경", exact: true }).click();
-  await expect(otherSheet).toBeHidden();
-  await sheet.getByRole("button", { name: "등록 변경", exact: true }).click();
-  await expect(sheet.getByRole("alert")).toContainText("지금 연결된 사업자등록과 같습니다");
+  const otherSheet = other.getByRole("dialog", { name: t("workplaceRegChange.title", { name: "본사" }) });
+  await option(other, t("workplaceRegChange.target"), t("workplaceRegChange.none")).click();
+  await otherSheet.getByRole("textbox", { name: t("workplaceRegChange.reason") }).fill("연결 해제");
+  const waitForChange = (tab: Page) => tab.waitForResponse((response) =>
+    response.request().method() === "POST" && new URL(response.url()).pathname === `/api/v1/workplaces/${workplace.id}/registration-changes`,
+  { timeout: 60_000 });
+  const applied = waitForChange(other);
+  await otherSheet.getByRole("button", { name: t("workplaceRegChange.save"), exact: true }).click();
+  expect((await applied).status()).toBe(200);
+  await expect(otherSheet).toBeHidden({ timeout: 30_000 });
+  const conflict = waitForChange(page);
+  await sheet.getByRole("button", { name: t("workplaceRegChange.save"), exact: true }).click();
+  expect((await conflict).status()).toBe(422);
+  await expect(sheet.getByRole("alert")).toContainText(t("entity.refusal.registration_unchanged"));
   await other.close();
   const after = await readEntity(page, id);
   expect(after.workplaces.find((w) => w.id === workplace.id)?.registration_id).toBeNull();

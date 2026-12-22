@@ -8,7 +8,8 @@
 # (checksum-valid RRNs, whole or Excel-stripped) and the npm licence gate.
 # backend also runs non-database Rust tests, including full-feature OpenAPI drift, with nextest
 # and reconciles JUnit with a fresh test inventory.
-# Database tests remain INTEG's; solo journeys gate merge groups, mocked states run for affected web changes.
+# Backend Cargo updates from Dependabot also run the database suite on the PR.
+# Solo journeys gate merge groups, mocked states run for affected web changes.
 # The production signer binds the dev push to this workflow name and path.
 name: ci
 on:
@@ -36,6 +37,9 @@ jobs:
       web: ${{ steps.paths.outputs.web || steps.import.outputs.web }}
       docs: ${{ steps.paths.outputs.docs }}
       lockfile: ${{ steps.paths.outputs.lockfile }}
+      cargo-db: >-
+        ${{ github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]' &&
+        startsWith(github.head_ref, 'dependabot/cargo/') && steps.paths.outputs.backend == 'true' && 'true' || 'false' }}
     steps:
       - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with: {egress-policy: audit}
@@ -100,6 +104,14 @@ jobs:
     if: github.event_name != 'push'
     permissions: {contents: read}
     uses: ./.github/workflows/workflows-check.yml
+
+  cargo-db:
+    name: Database tests for Cargo dependency updates
+    # Start the four database shards only after the four Rust workers have finished.
+    needs: [affected, backend, backend-gates, backend-tests]
+    if: needs.affected.outputs.cargo-db == 'true'
+    permissions: {contents: read, actions: read}
+    uses: ./.github/workflows/db-tests.yml
 
   web:
     name: Web unit tests and build · shard ${{ matrix.shard }}
@@ -993,7 +1005,7 @@ jobs:
     name: ci-ok
     permissions: {contents: read}
     if: ${{ always() }}
-    needs: [affected, workflows, web, states-plan, states, states-timings, backend, backend-gates, backend-tests, backend-release, home, supply-chain, dev-artifacts, backend-cache, release-evidence]
+    needs: [affected, workflows, web, states-plan, states, states-timings, backend, backend-gates, backend-tests, backend-release, cargo-db, home, supply-chain, dev-artifacts, backend-cache, release-evidence]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -1004,7 +1016,7 @@ jobs:
           node <<'JS'
           const jobs = JSON.parse(process.env.NEEDS);
           const push = process.env.GITHUB_EVENT_NAME === 'push';
-          for (const key of ['backend', 'web']) {
+          for (const key of ['backend', 'web', 'cargo-db']) {
             if (!['true', 'false'].includes(jobs.affected.outputs[key])) throw new Error('CI_CLASSIFICATION_MISSING');
           }
           const backend = jobs.affected.outputs.backend !== 'false';
@@ -1014,6 +1026,7 @@ jobs:
           for (const [name, job] of Object.entries(jobs)) {
             let skip = push;
             if (name === 'affected') skip = false;
+            else if (name === 'cargo-db') skip = jobs.affected.outputs['cargo-db'] !== 'true';
             else if (name === 'dev-artifacts') skip = !push;
             else if (name === 'states-timings') skip = !push || !web;
             else if (name === 'backend-cache') skip = !push || !backend;

@@ -1684,6 +1684,112 @@ paths:
           $ref: '#/components/responses/Conflict'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+  /api/platform/orgs/{id}/clock-recovery/{rid}:
+    parameters:
+    # SPDX-License-Identifier: LicenseRef-Proprietary
+    - name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    - name: rid
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags: [platform]
+      operationId: readPlatformClockRecovery
+      summary: Read counts and the review digest for a clock recovery
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Counts are null until the host prepares or applies the recovery.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [missing_events, material_refs, preview_lines, review_hash, approved, applied, invalidated_lines]
+                properties:
+                  missing_events: { type: [integer, 'null'], minimum: 1 }
+                  material_refs: { type: [integer, 'null'], minimum: 1 }
+                  preview_lines: { type: [integer, 'null'], minimum: 0 }
+                  review_hash: { type: [string, 'null'], pattern: '^[0-9a-f]{64}$' }
+                  approved: { type: boolean }
+                  applied: { type: boolean }
+                  invalidated_lines: { type: [integer, 'null'], minimum: 0 }
+        '403':
+          description: Operator authority required.
+        '409':
+          description: Recovery unavailable for this tenant and request.
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags: [platform]
+      operationId: openPlatformClockRecovery
+      summary: Request recovery of missing clock events
+      description: Requires a fresh OPERATOR_RECOVERY proof bound to the request, tenant and action. The host separately prepares and applies a recovery.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [employee_id, work_date, step_up]
+              properties:
+                employee_id: { type: string, format: uuid }
+                work_date: { type: string, format: date }
+                step_up: { $ref: '#/components/schemas/MobilePasskeyStepUpEnvelope' }
+      responses:
+        '204':
+          description: Decision recorded.
+        '403':
+          description: Operator authority or a fresh bound proof required.
+        '409':
+          description: Recovery unavailable or the review has changed.
+        '422':
+          description: Invalid recovery request.
+  /api/platform/orgs/{id}/clock-recovery/{rid}/approve:
+    parameters:
+    # SPDX-License-Identifier: LicenseRef-Proprietary
+    - name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    - name: rid
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags: [platform]
+      operationId: approvePlatformClockRecovery
+      summary: Approve the reviewed clock recovery as a second operator
+      description: Requires a fresh OPERATOR_RECOVERY proof bound to the request, tenant and action. The host separately prepares and applies a recovery.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [review_hash, step_up]
+              properties:
+                review_hash: { type: string, pattern: '^[0-9a-f]{64}$' }
+                step_up: { $ref: '#/components/schemas/MobilePasskeyStepUpEnvelope' }
+      responses:
+        '204':
+          description: Decision recorded.
+        '403':
+          description: Operator authority or a fresh bound proof required.
+        '409':
+          description: Recovery unavailable or the review has changed.
+        '422':
+          description: Invalid recovery request.
   /api/platform/orgs/{id}/erase:
     get:
       # SPDX-License-Identifier: LicenseRef-Proprietary
@@ -26453,7 +26559,8 @@ paths:
       - org
       operationId: listOrgChanges
       summary: List org changes
-      description: RLS-filtered page of the tenant's org-change requests, newest first.
+      description: RLS-filtered page of the tenant's org-change requests, newest first. A caller whose grants stop short of the tenant
+        gets, and counts in total, only the requests whose every unit its grants reach.
       security:
       - bearerAuth: []
       parameters:
@@ -27930,7 +28037,8 @@ paths:
       summary: List the org tree (flat)
       description: The caller's Company root plus every Site/Department/Team head with headcount, in the org chart's order
         (each parent before its children; Sites in their legal entity then workplace order, Departments by their stored order, then
-        name). Read floor is the org-change read floor (ADMIN, EXECUTIVE, SUPER_ADMIN).
+        name). Read floor is the org-change read floor (ADMIN, EXECUTIVE, SUPER_ADMIN). A caller whose grants stop short of the tenant
+        gets only the units its grants reach, and every headcount, the root's included, counts only the people they reach.
       security:
       - bearerAuth: []
       responses:

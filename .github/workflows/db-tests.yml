@@ -54,6 +54,7 @@ jobs:
   # Each feature variant compiles once, in parallel, instead of once per shard: compiling and linking the test binaries
   # took most of every shard's time. Shards run the archived binaries from this run's artifacts.
   db-test-build:
+    needs: db-test-timing-source
     name: Build database test binaries · ${{ matrix.variant }}
     strategy:
       fail-fast: false
@@ -63,12 +64,13 @@ jobs:
     # A cold build of the featured variant has taken 54 minutes on a slow runner, before archiving and upload.
     timeout-minutes: 80
     permissions:
+      actions: read
       contents: read
     env:
       CARGO_INCREMENTAL: '0'
       CARGO_PROFILE_DEV_DEBUG: '0'
       CARGO_PROFILE_TEST_DEBUG: '0'
-      # Every shard downloads and extracts these binaries, so their symbol tables cost transfer and disk. Nothing in the
+      # Each shard downloads and extracts its own binaries, so their symbol tables cost transfer and disk. Nothing in the
       # suite reads its own symbols, and failures print without a backtrace unless RUST_BACKTRACE is set.
       CARGO_PROFILE_DEV_STRIP: symbols
       CARGO_PROFILE_TEST_STRIP: symbols
@@ -101,8 +103,15 @@ jobs:
       - name: Link with the toolchain's LLD
         working-directory: backend
         run: echo "RUSTFLAGS=-C link-arg=-fuse-ld=lld -C link-arg=-B$(rustc --print sysroot)/lib/rustlib/aarch64-unknown-linux-gnu/bin/gcc-ld" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v7.0.0
+        if: needs.db-test-timing-source.outputs.run-id != ''
+        with:
+          name: db-test-timings
+          run-id: ${{ needs.db-test-timing-source.outputs.run-id }}
+          github-token: ${{ github.token }}
+          path: .cache/db-test-timings
       - name: Build and archive the test binaries
-        run: node scripts/backend-tests.mjs --db --build "${{ matrix.variant }}" "$RUNNER_TEMP/db-test-binaries"
+        run: node scripts/backend-tests.mjs --db --build "${{ matrix.variant }}" "$RUNNER_TEMP/db-test-binaries" --partitions 4 --timings .cache/db-test-timings/timings.json
       # The retention proof's feature is outside both variants; build it here, warm, so the shard that runs it does not.
       - name: Build and archive the SeaweedFS retention test
         if: matrix.variant == 'default'
@@ -113,10 +122,34 @@ jobs:
         run: |
           df -h "$GITHUB_WORKSPACE"
           ls -l "$RUNNER_TEMP/db-test-binaries" || true
+      - name: Include the retention proof on shard one
+        if: matrix.variant == 'default'
+        run: mv "$RUNNER_TEMP/db-test-binaries/seaweedfs.tar.zst" "$RUNNER_TEMP/db-test-binaries/1/"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v6.0.0
         with:
-          name: db-test-binaries-${{ matrix.variant }}
-          path: ${{ runner.temp }}/db-test-binaries/
+          name: db-test-binaries-${{ matrix.variant }}-1
+          path: ${{ runner.temp }}/db-test-binaries/1/
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v6.0.0
+        with:
+          name: db-test-binaries-${{ matrix.variant }}-2
+          path: ${{ runner.temp }}/db-test-binaries/2/
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v6.0.0
+        with:
+          name: db-test-binaries-${{ matrix.variant }}-3
+          path: ${{ runner.temp }}/db-test-binaries/3/
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v6.0.0
+        with:
+          name: db-test-binaries-${{ matrix.variant }}-4
+          path: ${{ runner.temp }}/db-test-binaries/4/
           retention-days: 1
           compression-level: 0
           if-no-files-found: error
@@ -191,11 +224,17 @@ jobs:
           run-id: ${{ needs.db-test-timing-source.outputs.run-id }}
           github-token: ${{ github.token }}
           path: .cache/db-test-timings
+      - name: Start archive transfer timer
+        run: echo "TRANSFER_START=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v7.0.0
         with:
-          pattern: db-test-binaries-*
+          pattern: db-test-binaries-*-${{ matrix.shard }}
           merge-multiple: true
           path: ${{ runner.temp }}/db-test-binaries
+      - name: Report archive transfer
+        run: |
+          echo "Database archives downloaded in $(($(date +%s) - TRANSFER_START))s" >> "$GITHUB_STEP_SUMMARY"
+          du -h "$RUNNER_TEMP/db-test-binaries" >> "$GITHUB_STEP_SUMMARY"
       - name: Provision PostgreSQL test roles
         env:
           POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
