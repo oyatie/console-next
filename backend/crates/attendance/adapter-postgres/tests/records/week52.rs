@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! Weekly totals share grid recognition; approvals are evidence only.
+//! Weekly totals share the board's recognition and overtime; approvals are evidence only.
 use super::save::{cell, paper, save, scheduled};
 use super::support::{TestReads, key, seed};
 use serde_json::json;
@@ -93,7 +93,7 @@ async fn weekly_totals_match_grid_worked_time_and_preserve_unknown(owner: PgPool
     );
     assert_eq!(
         row(w.people[0])["overtime_minutes"],
-        json!(grid.totals.outside_scheduled)
+        json!(grid.totals.overtime_minutes)
     );
     let (org, employee, actor) = (w.org, w.people[0], w.admin);
     seed(&w.owner, format!("INSERT INTO attendance_exceptions (org_id,id,code,kind,status,employee_id,work_date,detail,idempotency_key,request_fingerprint,created_by)

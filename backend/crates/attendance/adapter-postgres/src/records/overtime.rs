@@ -269,11 +269,14 @@ impl PgAttendanceStore {
                 return Ok(((id,false),vec![]));
             }
             let decision = kind(tx,caller.org_id,&p,&cmd).await?;
+            let not_work = decision == OvertimeAction::NotWork.code();
             let id:Uuid = sqlx::query_scalar("INSERT INTO attendance_overtime_approvals
                 (org_id,employee_id,work_date,from_minutes,to_minutes,approver_employee_id,method_code,evidence,recorded_by,cancels_id,decision_kind,decision_reason,idempotency_key,request_fingerprint,non_work)
                 VALUES ($1,$2,$3,$4,$5,$6,'IN_APP',jsonb_build_array(jsonb_build_object('kind','SUPERVISOR_CONFIRM','note',$8::text,'confirmer_employee_id',$6::uuid)),$7,$9,$10,$8,$11,$12,$13) RETURNING id")
                 .bind(caller.org_id).bind(employee).bind(cmd.work_date).bind(cmd.from_minutes).bind(cmd.to_minutes).bind(actor).bind(caller.user_id)
                 .bind(&cmd.reason).bind(cmd.cancels_id).bind(decision).bind(key).bind(print).bind(cmd.non_work.as_ref().map(sqlx::types::Json)).fetch_one(tx.as_mut()).await?;
+            // An approval changes no worked time; time found not worked, or that finding cancelled, does.
+            if not_work { super::next_month::retire_next_month(tx,&[(employee,cmd.work_date)]).await?; }
             let event = audit(&caller,"attendance.overtime.decide","attendance_overtime_approval",id,
                 json!({"employee_id":employee,"work_date":cmd.work_date.to_string(),"action":cmd.action,"cancels_id":cmd.cancels_id}))?;
             Ok(((id,true),vec![event]))
