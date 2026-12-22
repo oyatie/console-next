@@ -99,8 +99,17 @@ pub fn router(
 #[cfg(feature = "payroll")]
 use payroll_run_review::acknowledge as sole_holder_review;
 
+/// The sole-holder review's body: the reviewer's passkey step-up, bound to the exception.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct SoleHolderReviewBody {
+    step_up: Option<console_platform_auth::MobilePasskeyStepUpEnvelope>,
+}
+
 #[cfg(not(feature = "payroll"))]
-async fn sole_holder_review() -> Result<Json<Value>, InboxError> {
+async fn sole_holder_review(
+    Json(_): Json<SoleHolderReviewBody>,
+) -> Result<Json<Value>, InboxError> {
     Err(document::missing().into())
 }
 

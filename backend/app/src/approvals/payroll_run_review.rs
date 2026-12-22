@@ -9,9 +9,7 @@ use axum::response::{IntoResponse, Response};
 use console_action_inbox_application::{ActionInboxLink, ActionInboxSourceItem};
 use console_kernel_core::{AuditAction, AuditEvent, OrgId, TraceContext};
 use console_payroll_adapter_postgres::approval_steps::decides_step_in_tx;
-use console_platform_auth::{
-    MobilePasskeyStepUpBinding, MobilePasskeyStepUpEnvelope, MobileStepUpActionKind,
-};
+use console_platform_auth::{MobilePasskeyStepUpBinding, MobileStepUpActionKind};
 use console_platform_authz::cedar_pbac::actions::independent_people::{Refusal, refusal_in_tx};
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -148,13 +146,6 @@ pub(crate) async fn items(
         });
     }
     Ok(items)
-}
-
-/// The review's body: the reviewer's passkey step-up, bound to the exception.
-#[derive(Debug, Default, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(super) struct SoleHolderReviewBody {
-    step_up: Option<MobilePasskeyStepUpEnvelope>,
 }
 
 // console-gate: state-changing-handler
