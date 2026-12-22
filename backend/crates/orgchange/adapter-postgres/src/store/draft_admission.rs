@@ -21,7 +21,47 @@ pub(super) fn allows(
     feature: Feature,
     target: &OrgChangeTarget,
 ) -> Result<bool, PgOrgChangeError> {
-    let resource = match target.kind {
+    allows_resource(access, org, actor, feature, target_node(org, target)?)
+}
+
+/// Whether a confined reader's `org_change_read` grants reach every node a
+/// request touches: its target and each unit its proposal names.
+pub(super) fn reads_request(
+    access: &DecisionFacts,
+    org: OrgId,
+    target: &OrgChangeTarget,
+    proposal: &[OrgProposalOp],
+) -> Result<bool, PgOrgChangeError> {
+    let Ok(target) = target_node(org, target) else {
+        return Ok(false);
+    };
+    let mut nodes = vec![target];
+    for op in proposal {
+        let Ok(resources) = proposal_resources(org, op) else {
+            return Ok(false);
+        };
+        nodes.extend(resources.into_iter().flatten());
+    }
+    for node in nodes {
+        let reached = if node.kind == NodeKind::Department {
+            sees_unit(access, org, node.id)?
+        } else {
+            access
+                .authorize(Feature::OrgChangeRead.as_str(), node)
+                .map_err(|e| KernelError::internal(format!("org read scope unavailable: {e}")))?
+        };
+        if !reached {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+pub(super) fn target_node(
+    org: OrgId,
+    target: &OrgChangeTarget,
+) -> Result<NodeRef, PgOrgChangeError> {
+    Ok(match target.kind {
         TargetKind::OrgUnit | TargetKind::Site | TargetKind::Entity => {
             let id = Uuid::parse_str(&target.target_ref).map_err(|_| concealed())?;
             NodeRef {
@@ -40,8 +80,7 @@ pub(super) fn allows(
             kind: NodeKind::Tenant,
             id: *org.as_uuid(),
         },
-    };
-    allows_resource(access, org, actor, feature, resource)
+    })
 }
 
 fn allows_resource(
@@ -80,7 +119,7 @@ pub(super) fn proposal_allows(
     Ok(true)
 }
 
-fn proposal_resources(
+pub(super) fn proposal_resources(
     org: OrgId,
     op: &OrgProposalOp,
 ) -> Result<[Option<NodeRef>; 2], PgOrgChangeError> {
@@ -166,12 +205,15 @@ pub(super) async fn lock(
     id: Uuid,
 ) -> Result<(RequestRow, DecisionFacts), PgOrgChangeError> {
     let access = load_facts(tx, org, *actor.as_uuid()).await?;
-    let request = lock_request(tx, id).await.map_err(|error| {
-        if error.kind() == ErrorKind::NotFound {
+    let request = lock_request(tx, id).await.map_err(|error| match error {
+        PgOrgChangeError::Domain(error) => {
+            // A stored request this release cannot parse is answered as a missing one.
+            if error.kind != ErrorKind::NotFound {
+                tracing::warn!(request = %id, error = %error, "org-change request skipped: its stored form does not parse");
+            }
             concealed().into()
-        } else {
-            error
         }
+        error => error,
     })?;
     Ok((request, access))
 }

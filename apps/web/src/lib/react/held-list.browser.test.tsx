@@ -41,6 +41,7 @@ beforeAll(async () => {
         const h = React.createElement;
         window.reads = 0;
         const people = Array.from({ length: 120 }, (_, i) => ({ id: 'p' + i, name: 'Person ' + i }));
+        const restored = new URLSearchParams(location.search).get('pick');
         function List() {
           const list = useInfiniteQuery(cursorRead('/people', {}, async cursor => {
             window.reads++;
@@ -48,11 +49,15 @@ beforeAll(async () => {
             const from = Number(cursor ?? 0);
             return { items: people.slice(from, from + 40), next_cursor: from + 40 < 120 ? String(from + 40) : null };
           }));
-          const [sel, setSel] = React.useState(NO_SELECTION);
+          const [sel, setSel] = React.useState(restored ? { kind: 'ids', ids: new Set([restored]) } : NO_SELECTION);
           const rows = React.useMemo(() => (list.data?.pages ?? []).flatMap(p => p.items), [list.data]);
           const picking = sel.kind === 'all' || sel.ids.size > 0;
           // For the race, deliver the prefetched page to the list in the first render with a selection.
           const held = useHeldList(list, window.landOnPick && !picking ? rows.slice(0, 40) : rows, picking);
+          // Capture the first committed page before the table can request more to fill an empty viewport.
+          React.useLayoutEffect(() => {
+            if (rows.length) window.firstShown ??= held.rows.length;
+          }, [rows, held.rows]);
           window.readAhead = () => list.fetchNextPage();
           return h(LongTable, { label: 'People', rows: held.rows, rowId: r => r.id, total: 120, countUnit: 'person',
             columns: [{ id: 'name', header: 'Name', cell: r => r.name, rowHeader: true }],
@@ -69,10 +74,19 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(async () => { await browser?.close(); await server?.close(); });
 
-const open = () => openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}held-list-test?run=${Math.random()}`, page.getByRole("rowheader", { name: "Person 0", exact: true }));
+const open = (pick = "") => openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}held-list-test?run=${Math.random()}&pick=${pick}`, page.getByRole("rowheader", { name: "Person 0", exact: true }));
 const reads = () => page.evaluate(() => (window as unknown as { reads: number }).reads);
 const rowCount = () => page.getByRole("grid").getByRole("rowheader").count();
 const lastRowIndex = () => page.getByRole("grid").getByRole("row").last().getAttribute("aria-rowindex");
+
+test("a selection restored before the first page arrives shows the rows and keeps the person picked", async () => {
+  await open("p0");
+  expect(await page.evaluate(() => (window as unknown as { firstShown: number }).firstShown)).toBe(40);
+  const row = (name: string) => page.getByRole("row").filter({ has: page.getByRole("rowheader", { name, exact: true }) });
+  await dom(row("Person 0").getByRole("checkbox")).toBeChecked();
+  await dom(row("Person 1").getByRole("checkbox")).not.toBeChecked();
+  expect(await reads()).toBe(1);
+});
 
 test("with a person picked, reaching the end reads the next page once and shows it, unpicked", async () => {
   await open();

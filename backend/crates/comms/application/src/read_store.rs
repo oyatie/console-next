@@ -35,6 +35,15 @@ pub trait MailReadStore: Send + Sync {
         uid_validity: i64,
     ) -> MailFuture<'a, Result<(), MailServiceError>>;
 
+    /// Advance only within the selected UIDVALIDITY after a terminal skip.
+    fn advance_skipped_uid<'a>(
+        &'a self,
+        org: OrgId,
+        folder_id: uuid::Uuid,
+        uid_validity: i64,
+        uid: u32,
+    ) -> MailFuture<'a, Result<(), MailServiceError>>;
+
     /// Idempotently UPSERT one inbound message into its thread/folder under the
     /// armed org, returning whether a NEW row was inserted (`true`) or an existing
     /// row was refreshed (`false`, a re-sync of the same UID). Maintains the
@@ -188,6 +197,16 @@ impl<R: MailReadStore + ?Sized> MailReadStore for &R {
         uid_validity: i64,
     ) -> MailFuture<'a, Result<(), MailServiceError>> {
         (**self).reset_folder_cursor(org, folder_id, uid_validity)
+    }
+
+    fn advance_skipped_uid<'a>(
+        &'a self,
+        org: OrgId,
+        folder_id: uuid::Uuid,
+        uid_validity: i64,
+        uid: u32,
+    ) -> MailFuture<'a, Result<(), MailServiceError>> {
+        (**self).advance_skipped_uid(org, folder_id, uid_validity, uid)
     }
 
     fn upsert_inbound<'a>(

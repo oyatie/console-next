@@ -26,7 +26,8 @@ use std::time::Duration;
 use console_comms_adapter_imap::AsyncImapClient;
 use console_comms_adapter_postgres::PgMailStore;
 use console_comms_application::{
-    MailAttachmentStore, MailFuture, MailReadStore, MailServiceError, MailStore, SyncService,
+    MailAttachmentStore, MailFuture, MailReadStore, MailServiceError, MailStore, SkippedMessage,
+    SyncService,
 };
 use console_comms_credential_cipher::EnvelopeCredentialCipher;
 use console_kernel_core::Timestamp;
@@ -308,7 +309,8 @@ async fn sync_one_account(
         let release_store = store.clone();
         // Owned values satisfy the SyncService bounds directly; the cipher is
         // shared via the Arc blanket `CredentialCipher` impl.
-        let service = SyncService::new(store, AsyncImapClient::new(), attachments, cipher);
+        let service = SyncService::new(store, AsyncImapClient::new(), attachments, cipher)
+            .with_skip_observer(report_skip);
         // BOUND the pass below the claim lease: a hung/slow sync is aborted before
         // another worker could reclaim the account at lease expiry (overlapping
         // sync). On timeout the pass's own lifecycle stamp never ran, so release
@@ -342,6 +344,10 @@ async fn sync_one_account(
                 folders = outcome.folders_synced,
                 upserted = outcome.messages_upserted,
                 duplicates = outcome.messages_skipped_duplicate,
+                oversized = outcome.messages_oversized,
+                no_body = outcome.messages_no_body,
+                malformed = outcome.messages_malformed,
+                vanished = outcome.messages_vanished,
                 "mail sync pass complete"
             );
         }
@@ -356,5 +362,84 @@ async fn sync_one_account(
                 "mail sync pass failed"
             );
         }
+    }
+}
+
+/// Count every skip. A message without a body may still be readable on the server, so
+/// a warning names it: by ids only, never an address, subject or content.
+fn report_skip(skip: SkippedMessage) {
+    metrics::counter!("console_mail_sync_skipped_total", "reason" => skip.reason).increment(1);
+    if skip.reason == "no_body" {
+        tracing::warn!(
+            account = %skip.account_id,
+            folder = %skip.folder_id,
+            uid = skip.uid,
+            "mail message skipped: the server sent no body"
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+    use std::sync::Mutex;
+
+    #[derive(Clone, Default)]
+    struct LogSink(Arc<Mutex<Vec<u8>>>);
+    impl std::io::Write for LogSink {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_message_without_a_body_is_counted_and_named_in_a_warning() {
+        let sink = LogSink::default();
+        let writer = sink.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .json()
+            .with_writer(move || writer.clone())
+            .finish();
+        let recorder = metrics_exporter_prometheus::PrometheusBuilder::new().build_recorder();
+        let skip = |reason| SkippedMessage {
+            reason,
+            account_id: console_comms_application::EmailAccountId::from_uuid(
+                uuid::Uuid::from_u128(1),
+            ),
+            folder_id: uuid::Uuid::from_u128(2),
+            uid: 42,
+        };
+        tracing::subscriber::with_default(subscriber, || {
+            metrics::with_local_recorder(&recorder, || {
+                report_skip(skip("no_body"));
+                report_skip(skip("oversized"));
+            });
+        });
+        let metrics = recorder.handle().render();
+        for reason in ["no_body", "oversized"] {
+            let line = format!("console_mail_sync_skipped_total{{reason=\"{reason}\"}} 1");
+            assert!(metrics.contains(&line), "{metrics}");
+        }
+        let log = String::from_utf8(sink.0.lock().unwrap().clone()).unwrap();
+        let events: Vec<serde_json::Value> = log
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert_eq!(events.len(), 1, "{log}");
+        assert_eq!(events[0]["level"], "WARN");
+        assert_eq!(
+            events[0]["fields"],
+            serde_json::json!({
+                "message": "mail message skipped: the server sent no body",
+                "account": skip("no_body").account_id.to_string(),
+                "folder": skip("no_body").folder_id.to_string(),
+                "uid": 42,
+            })
+        );
     }
 }

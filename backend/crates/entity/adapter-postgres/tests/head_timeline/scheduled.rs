@@ -190,11 +190,14 @@ async fn a_change_on_a_dissolved_department_is_withdrawn_by_its_drafter(owner: P
         PgOrgChangeStore::new(console_platform_test_support::runtime_role_pool(&owner).await);
     let withdraw = async |id| {
         let reason = "The department was restructured".to_owned();
-        console_platform_request_context::scope_org(u.actor.org, store.cancel(drafter, id, reason))
-            .await
-            .unwrap()
-            .summary
-            .status
+        console_platform_request_context::scope_org(
+            u.actor.org,
+            store.cancel(drafter, id, reason, false),
+        )
+        .await
+        .unwrap()
+        .summary
+        .status
     };
     let batch = dissolve(&u).await;
     assert_eq!(withdraw(changes[0]).await, OrgChangeStatus::Cancelled);

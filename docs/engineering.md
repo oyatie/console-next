@@ -28,9 +28,9 @@ test tiers in [testing/README.md](testing/README.md) and the browser-test strate
    it was checked, in plain words.
 5. Required checks run on the pull request and again in the merge queue.
 
-Green checks leave two kinds of test unrun. Database-backed backend tests run on pushes to `dev`;
-`.github/workflows/db-tests.yml` runs on a pull request only when the pull request changes that workflow or the
-test tooling it names. After merging `dev` into your branch, run the full database suite with
+Database-backed backend tests run on pushes to `dev` and on pull requests changing the database workflow or
+its test tooling. For Dependabot Cargo PRs that affect the backend, `ci-ok` also requires the database suite
+before merge. The merge queue does not repeat it. After merging `dev` into your branch, run the full database suite with
 `gh workflow run db-tests.yml --ref <branch>`. The result proves only that ref at the tested commit; it never
 counts as a release green, and a red one refuses that commit for production. Production promotion requires
 first-attempt success for the database, live browser and route-load workflows on `dev` at the candidate SHA. Of
@@ -57,6 +57,27 @@ merge.
 A check that keeps a baseline (bundle size, standing text, design-system usage and others) lets the baseline
 only go down; the one exception is a standing-text pin under an approved board, described below. When `dev`
 lowers one, a branch cut earlier fails that check until it merges `dev`.
+
+## Dependency updates
+
+Dependabot opens weekly PRs against `dev`. Land any needed source fixes independently, then refresh the update.
+Oxlint and the Node declarations each get their own PR. Review `metrics` and `metrics-exporter-prometheus` together
+because they share the recorder trait. Check the resolved versions even in a group, since one release can still
+be in cooldown when the other becomes eligible.
+
+The **Dependabot queue review** workflow reports daily and on manual runs from `dev`. Review its summary before
+enabling submissions. Only a single GitHub-signed Dependabot commit on the current base can qualify. The two
+root npm files must exactly match a patch upgrade of `@types/node` with no other changes, and all checks must
+have settled successfully. Other updates stay in manual review.
+
+Manual runs and reruns always report only. An eligible scheduled run checks the PR, base, head and checks
+again before requesting an App token. To opt in after reviewing the reports, use a private organization GitHub App
+installed only on this repository, with Contents and Pull requests write access and no ruleset bypass.
+[Configure workload federation](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/workload-federation-in-github-apps)
+for the `schedule` event on `oyatie/console-next`, `.github/workflows/dependabot-queue.yml`, branch `dev` only.
+Set the repository variable `DEPENDABOT_QUEUE_CLIENT_ID` to its client ID and `DEPENDABOT_QUEUE_ENABLED` to
+`true`. Each scheduled run can submit one reviewed head to the normal merge queue. Clear the enable variable
+to stop submissions. The workflow uses no stored App key.
 
 ## Proving a change
 

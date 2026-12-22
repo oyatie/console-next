@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-use super::fixture::Harness;
+use super::{fixture::Harness, operator_proof};
 use console_kernel_core::{OrgId, UserId};
 use console_platform_provisioning::OpsRecoveryCommand;
 use console_platform_test_support::soft_passkey::SoftKey;
-#[path = "operator_proof.rs"]
-mod operator_proof;
 use http::StatusCode;
 use serde_json::{Value, json};
 use uuid::Uuid;

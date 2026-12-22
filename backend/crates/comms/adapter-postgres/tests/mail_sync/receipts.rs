@@ -2,6 +2,33 @@
 use super::*;
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn skipped_uids_advance_only_in_the_current_tenant_and_validity(owner_pool: PgPool) {
+    let store = PgMailStore::new(runtime_role_pool(&owner_pool).await);
+    let org = OrgId::one();
+    let other = OrgId::from_uuid(ORG_B);
+    seed_org(&owner_pool, *org.as_uuid(), "A").await;
+    seed_org(&owner_pool, ORG_B, "B").await;
+    let actor = seed_active_user(&owner_pool, *org.as_uuid()).await;
+    let account = seed_account(&store, &test_cipher(), org, actor).await;
+    let folders = [inbox_folder()];
+    let inbox = store.upsert_folders(org, account, &folders).await.unwrap()[0].folder_id;
+    store.reset_folder_cursor(org, inbox, 7).await.unwrap();
+    store.advance_skipped_uid(org, inbox, 7, 41).await.unwrap();
+    store.advance_skipped_uid(org, inbox, 7, 12).await.unwrap();
+    assert!(store.advance_skipped_uid(org, inbox, 6, 72).await.is_err());
+    assert!(
+        store
+            .advance_skipped_uid(other, inbox, 7, 83)
+            .await
+            .is_err()
+    );
+
+    let cursors = store.upsert_folders(org, account, &folders).await.unwrap();
+    assert_eq!(cursors[0].uid_validity, Some(7));
+    assert_eq!(cursors[0].last_seen_uid, 41);
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn duplicate_folder_copy_advances_only_its_imap_cursor(owner_pool: PgPool) {
     let store = PgMailStore::new(runtime_role_pool(&owner_pool).await);
     let org = OrgId::one();
@@ -136,6 +163,7 @@ async fn retries_use_only_durable_attachment_keys(owner_pool: PgPool) {
         }
         upsert
     };
+    store.reset_folder_cursor(org, folder, 1).await.unwrap();
     let first = receipt();
     let first_key = first.stored_attachments[0].s3_key.clone();
     let second_key = first.stored_attachments[1].s3_key.clone();
@@ -151,6 +179,35 @@ async fn retries_use_only_durable_attachment_keys(owner_pool: PgPool) {
             .fetch_one(&owner_pool)
     };
     assert_eq!(cursor().await.unwrap(), 0);
+    for uid in [50, 51] {
+        assert!(
+            store
+                .advance_skipped_uid(org, folder, 1, uid)
+                .await
+                .is_err()
+        );
+    }
+    let later = upsert_for(account, folder, message(51, "Later"));
+    assert!(
+        store
+            .sync_inbound(org, later, objects.clone())
+            .await
+            .is_err()
+    );
+    assert_eq!(cursor().await.unwrap(), 0);
+    // A rebuilt mailbox can assign a different UID to the same Message-ID.
+    store.reset_folder_cursor(org, folder, 2).await.unwrap();
+    let mut remapped = receipt();
+    remapped.uid_validity = 2;
+    remapped.message.imap_uid = 1;
+    assert!(
+        store
+            .sync_inbound(org, remapped, objects.clone())
+            .await
+            .is_err()
+    );
+    assert_eq!(cursor().await.unwrap(), 0);
+    store.reset_folder_cursor(org, folder, 1).await.unwrap();
     let pending: Uuid = sqlx::query_scalar(
         "SELECT id FROM email_attachments WHERE s3_key = $1 AND upload_state = 'PENDING'",
     )
@@ -172,6 +229,8 @@ async fn retries_use_only_durable_attachment_keys(owner_pool: PgPool) {
             .unwrap()
     );
     assert_eq!(cursor().await.unwrap(), 50);
+    store.advance_skipped_uid(org, folder, 1, 51).await.unwrap();
+    assert_eq!(cursor().await.unwrap(), 51);
     assert_eq!(
         store
             .get_attachment_key(org, pending)

@@ -224,7 +224,8 @@ async fn concurrent_document_edit_omits_an_offer_for_the_old_detail(pool: PgPool
     let org = w.org;
     let actor = w.actor;
     let id = w.id;
-    let read = tokio::spawn(async move { scope_org(org, store.get_for_viewer(actor, id)).await });
+    let read =
+        tokio::spawn(async move { scope_org(org, store.get_for_viewer(actor, id, false)).await });
     tokio::time::timeout(std::time::Duration::from_secs(5), async {
         loop {
             let waiting: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND query LIKE '%CROSS JOIN LATERAL public.console_decision_people%')")

@@ -25,7 +25,7 @@ async fn withdrawal_belongs_to_the_drafter_and_keeps_the_approval_chain(pool: Pg
     let (id, _) = request(&pool, org, maker).await;
     let store = PgOrgChangeStore::new(runtime_role_pool(&pool).await);
     let before = snapshot(&pool, id).await;
-    let refusal = scope_org(org, store.cancel(other, id, "Other drafter".into()))
+    let refusal = scope_org(org, store.cancel(other, id, "Other drafter".into(), false))
         .await
         .unwrap_err();
     assert!(
@@ -36,7 +36,7 @@ async fn withdrawal_belongs_to_the_drafter_and_keeps_the_approval_chain(pool: Pg
     assert_eq!(snapshot(&pool, id).await, before);
     let cancelled = scope_org(
         org,
-        store.cancel(maker, id, "Add approvers before resubmitting".into()),
+        store.cancel(maker, id, "Add approvers before resubmitting".into(), false),
     )
     .await
     .unwrap();
@@ -51,9 +51,12 @@ async fn withdrawal_belongs_to_the_drafter_and_keeps_the_approval_chain(pool: Pg
     );
     let unrelated = UserId::new();
     assert!(
-        scope_org(org, store.cancel(unrelated, id, "Unknown account".into()))
-            .await
-            .is_err()
+        scope_org(
+            org,
+            store.cancel(unrelated, id, "Unknown account".into(), false)
+        )
+        .await
+        .is_err()
     );
     assert_eq!(snapshot(&pool, id).await, after);
 }
@@ -70,7 +73,7 @@ async fn an_administrator_withdraws_a_change_with_a_reason_the_drafter_is_told(p
     let (id, _) = request(&pool, org, maker).await;
     let store = PgOrgChangeStore::new(runtime_role_pool(&pool).await);
     let before = snapshot(&pool, id).await;
-    let refusal = scope_org(org, store.cancel(admin, id, "  ".into()))
+    let refusal = scope_org(org, store.cancel(admin, id, "  ".into(), false))
         .await
         .unwrap_err();
     assert!(
@@ -80,7 +83,7 @@ async fn an_administrator_withdraws_a_change_with_a_reason_the_drafter_is_told(p
     assert_eq!(snapshot(&pool, id).await, before);
 
     let reason = "The unit is being restructured";
-    let withdrawn = scope_org(org, store.cancel(admin, id, reason.into()))
+    let withdrawn = scope_org(org, store.cancel(admin, id, reason.into(), false))
         .await
         .unwrap();
     assert_eq!(withdrawn.summary.status, OrgChangeStatus::Cancelled);
@@ -106,9 +109,12 @@ async fn an_administrator_withdraws_a_change_with_a_reason_the_drafter_is_told(p
     // Cancelling another's unsubmitted draft withdraws nothing, so nobody is told.
     let draft: Uuid = sqlx::query_scalar("INSERT INTO org_change_requests(org_id,code,kind,status,target_kind,target_ref,target_label,effective_date,reason,proposal,drafted_by,idempotency_key,request_fingerprint) VALUES($1,'OC-2026-0002','REORG','DRAFT','REGION','region','Region',CURRENT_DATE,'Review','[]',$2,$3,repeat('a',64)) RETURNING id")
         .bind(org.as_uuid()).bind(maker.as_uuid()).bind(Uuid::new_v4().to_string()).fetch_one(&pool).await.unwrap();
-    let cancelled = scope_org(org, store.cancel(admin, draft, "Duplicate draft".into()))
-        .await
-        .unwrap();
+    let cancelled = scope_org(
+        org,
+        store.cancel(admin, draft, "Duplicate draft".into(), false),
+    )
+    .await
+    .unwrap();
     assert_eq!(cancelled.summary.status, OrgChangeStatus::Cancelled);
     assert_eq!(notices(&pool, maker).await.len(), 1);
 }
@@ -152,7 +158,7 @@ async fn withdrawal_timestamp_follows_the_decision_it_waited_for(pool: PgPool) {
         .unwrap();
     let mut withdrawal = std::pin::pin!(scope_org(
         org,
-        store.cancel(maker, id, "Withdraw after review".into())
+        store.cancel(maker, id, "Withdraw after review".into(), false)
     ));
     // Poll once while the request is locked; the withdrawal must wait.
     std::future::poll_fn(|cx| {

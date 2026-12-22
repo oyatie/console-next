@@ -28,6 +28,14 @@ mod attendance;
 mod export;
 #[path = "support/go_live.rs"]
 mod go_live;
+#[path = "scope_ax5/org_change_apply.rs"]
+mod org_change_apply;
+#[path = "scope_ax5/org_change_home.rs"]
+mod org_change_home;
+#[path = "scope_ax5/org_change_nodes.rs"]
+mod org_change_nodes;
+#[path = "scope_ax5/org_units.rs"]
+mod org_units;
 #[path = "support/refusals.rs"]
 mod refusals;
 #[path = "support/http.rs"]

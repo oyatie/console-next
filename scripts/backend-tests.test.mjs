@@ -335,7 +335,7 @@ else {
       assert.ok(archive.includes("--workspace") && archive.includes("--locked"));
       assert.equal(archive.includes("--features"), variant === "featured");
       // Shards run only database tests from the default variant; every featured binary may hold a feature-only test.
-      assert.equal(archive.includes("-E") && archive[archive.indexOf("-E") + 1], variant === "default" && "binary_id(=example::mixed)");
+      assert.equal(archive.includes("-E") && archive[archive.indexOf("-E") + 1], "binary_id(=example::mixed)");
     }
     rmSync(path.join(root, "calls.jsonl"), { force: true });
     const shard = spawnSync(process.execPath, [script, "--db", "--shard", "1/1", "--binaries", binaries], { encoding: "utf8", env: { ...env, DATABASE_URL: "postgres://postgres@127.0.0.1/postgres" } });
@@ -484,7 +484,7 @@ test("database builds reclaim hosted disk before compilation and report disk eve
   // Shards hold both downloaded archives and an extracted variant.
   const shardCleanup = job.steps.find(step => step.name === "Reclaim runner disk");
   assert.ok(shardCleanup && !shardCleanup.if, "every database shard must reclaim disk");
-  assert.ok(job.steps.indexOf(shardCleanup) < job.steps.findIndex(step => step.with?.pattern === "db-test-binaries-*"));
+  assert.ok(job.steps.indexOf(shardCleanup) < job.steps.findIndex(step => step.with?.pattern === "db-test-binaries-*-${{ matrix.shard }}"));
   assert.equal(build.env.CARGO_PROFILE_DEV_DEBUG, "0");
   assert.equal(build.env.CARGO_PROFILE_TEST_DEBUG, "0");
   const runIndex = job.steps.findIndex(step => step.name === "Run duration shard");
@@ -935,4 +935,23 @@ if (args[0] === 'metadata') {
     assert.ok(!existsSync(path.join(depsDir, "non_db_test-9999888877776666")), "non-database runs must prune extensionless executables before cache collection");
     assert.ok(existsSync(path.join(depsDir, "libapp.rlib")));
   } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("archive filters and execution agree on both variants and every selected identity", () => {
+  const database = Array.from({length: 12}, (_, i) => [`pkg::${i}`, "db"]);
+  const selected = [["pkg::extra", "feature"], ["pkg::0", "ordinary"]];
+  const defaults = database.map(([binary]) => [binary, "fallback"]);
+  const times = {tests: {'["pkg::0","db"]': 40}};
+  const primary = {database, selected}, fallback = {database: [...defaults, ...database]};
+  const plan = backendTests.archivePlan(primary, fallback, [...database, selected[0]], defaults, times, 4);
+  for (const [variant, listing] of [["featured", primary], ["default", fallback]]) {
+    const groups = backendTests.archiveGroups(listing, variant, times, 4);
+    assert.equal(groups.flat().length, new Set(groups.flat()).size);
+    for (const [i, shard] of plan.shards.entries()) for (const [binary, name] of shard.tests) {
+      if ((name === "fallback") === (variant === "default")) assert.ok(groups[i].includes(binary));
+    }
+  }
+  assert.deepEqual(plan.shards.flatMap(s => s.tests).sort(), [...database, selected[0], ...defaults].sort());
+  const uploads = dbWorkflow.jobs["db-test-build"].steps.filter(step => step.with?.name?.startsWith("db-test-binaries-"));
+  assert.deepEqual(uploads.map(step => step.with.name.at(-1)), ["1", "2", "3", "4"]);
 });

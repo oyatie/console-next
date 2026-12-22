@@ -440,8 +440,8 @@ test("a successful Playwright exit with an empty selection cannot pass a shard",
 test("ci-ok fails when the planner or any matrix shard fails or is skipped", () => {
   const aggregate = workflow.jobs["ci-ok"].steps[0].run;
   const run = (plan, states, refresh = "skipped") => {
-    const needs = Object.fromEntries(workflow.jobs["ci-ok"].needs.map(name => [name, { result: "success", outputs: { backend: "true", web: "true" } }]));
-    for (const name of ["dev-artifacts", "backend-cache", "release-evidence"]) needs[name].result = "skipped";
+    const needs = Object.fromEntries(workflow.jobs["ci-ok"].needs.map(name => [name, { result: "success", outputs: { backend: "true", web: "true", "cargo-db": "false" } }]));
+    for (const name of ["dev-artifacts", "backend-cache", "release-evidence", "cargo-db"]) needs[name].result = "skipped";
     needs["states-plan"].result = plan;
     needs.states.result = states;
     needs["states-timings"].result = refresh;

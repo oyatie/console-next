@@ -44,6 +44,8 @@ updates:
     groups:
       npm:
         patterns: ["*"]
+        # Lint upgrades can require source changes. Node declarations get a separate queue review.
+        exclude-patterns: ["oxlint", "@types/node"]
         update-types: ["minor", "patch"]
   - package-ecosystem: cargo
     directories:
@@ -79,6 +81,11 @@ updates:
       - dependency-name: "atoi_simd"
         versions: [">=0.18"]
     groups:
+      # The recorder and exporter share the metrics::Recorder trait. Cargo treats
+      # 0.x minor bumps as breaking, so include majors for this reviewed pair only.
+      cargo-metrics:
+        patterns: ["metrics", "metrics-exporter-prometheus"]
+        update-types: ["major", "minor", "patch"]
       cargo:
         patterns: ["*"]
         update-types: ["minor", "patch"]

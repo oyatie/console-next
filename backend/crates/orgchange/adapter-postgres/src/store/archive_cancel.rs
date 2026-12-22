@@ -13,6 +13,8 @@ impl PgOrgChangeStore {
         let outcome = with_audits(&self.pool, org, move |tx| {
             Box::pin(async move {
                 let request = lock_request(tx, id).await?;
+                let apply = console_platform_authz::Feature::OrgChangeApply;
+                super::apply_reach::require(tx, org, actor, apply, &request).await?;
                 if request.status != OrgChangeStatus::Settling {
                     return Err(
                         KernelError::conflict("only a SETTLING request can be archived").into(),
@@ -91,6 +93,7 @@ impl PgOrgChangeStore {
         actor: UserId,
         id: Uuid,
         reason: String,
+        confined: bool,
     ) -> Result<OrgChangeDetail, PgOrgChangeError> {
         if reason.trim().is_empty() {
             return Err(
@@ -104,7 +107,7 @@ impl PgOrgChangeStore {
         with_audits(&self.pool, org, |tx| {
             Box::pin(async move {
                 let (request, access) = super::draft_admission::lock(tx, org, actor, id).await?;
-                super::cancel_admission::admit(tx, org, actor, &request, &access).await?;
+                super::cancel_admission::admit(tx, org, actor, &request, &access, confined).await?;
                 request
                     .status
                     .can_transition_to(OrgChangeStatus::Cancelled)?;

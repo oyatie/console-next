@@ -122,7 +122,7 @@ export function RegisterRunConsole({
           <Kbd keys={modHint("⇧↵")} />
         </Button>
       )}
-      <Button variant="primary" onClick={() => onSave(false)}>
+      <Button variant="primary" aria-label={t("register.run.save")} onClick={() => onSave(false)}>
         {t("register.run.submit")}
         <Kbd keys={modHint("↵")} />
       </Button>

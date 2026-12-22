@@ -9,7 +9,7 @@ pub(crate) async fn list_org_units(
     allow_read(&p)?;
     let units = s
         .store
-        .list_org_units(p.support.is_none().then_some(p.user_id))
+        .list_org_units(p.support.is_none().then_some(p.user_id), confined(&p))
         .await
         .map_err(RestError::store)?;
     access_log::record(
@@ -36,7 +36,11 @@ pub(crate) async fn get_org_unit(
 ) -> Result<Json<serde_json::Value>, RestError> {
     let p = principal(&s, &h).await?;
     allow_read(&p)?;
-    let unit = s.store.get_org_unit(id).await.map_err(RestError::store)?;
+    let unit = s
+        .store
+        .get_org_unit(id, confined(&p).then_some(p.user_id))
+        .await
+        .map_err(RestError::store)?;
     let mut employees: Vec<_> = unit
         .members
         .items

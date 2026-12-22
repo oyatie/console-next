@@ -1,5 +1,21 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+use std::collections::BTreeMap;
+
 use super::{ComposeError, DocumentPreamble, Fragment, compose_parts};
+
+/// A path item's shared `parameters` list is a sequence at its key's indent.
+pub(super) fn body(method: &str, body: &str) -> String {
+    super::reindent(body, if method == "parameters" { 4 } else { 6 })
+}
+
+/// The shared parameter list leads the operations, as the published document writes it.
+pub(super) fn shared_parameters_first(
+    operations: &BTreeMap<String, String>,
+) -> Vec<(&String, &String)> {
+    let mut ordered: Vec<_> = operations.iter().collect();
+    ordered.sort_by_key(|(method, _)| *method != "parameters");
+    ordered
+}
 
 /// Merge `fragments` into one OpenAPI paths+components body (no `openapi`/`info`
 /// preamble). Prefer [`compose_document`] when emitting the published file.

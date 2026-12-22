@@ -8,6 +8,10 @@ pub(crate) async fn create(
 ) -> Result<(StatusCode, Json<serde_json::Value>), RestError> {
     let p = principal(&s, &h).await?;
     let key = idem_header(&h)?;
+    // A revision of a request beyond the caller's read grants is refused as a missing one.
+    if let Some(prior) = b.supersedes_id {
+        reveal(&s, &p, prior).await?;
+    }
     let fingerprint_input = serde_json::to_value(&b)
         .map_err(|_| RestError::kernel(KernelError::validation("request body is not canonical")))?;
     let (detail, replayed) = s
@@ -84,6 +88,7 @@ pub(crate) async fn list(
             effective_to,
             limit: q.limit,
             offset: q.offset,
+            confined_to: confined(&p).then_some(p.user_id),
         })
         .await
         .map_err(RestError::store)?;
@@ -114,7 +119,7 @@ pub(crate) async fn detail(
     allow_read(&p)?;
     let detail = s
         .store
-        .get_for_viewer(p.user_id, id)
+        .get_for_viewer(p.user_id, id, confined(&p))
         .await
         .map_err(RestError::store)?;
     access_log::detail(&s, &p, &detail).await?;
@@ -217,6 +222,7 @@ pub(crate) async fn effectuate(
     if !holds_apply {
         allow_draft(&p)?;
     }
+    reveal(&s, &p, id).await?;
     respond(
         &s.store
             .effectuate(p.user_id, id, holds_apply)
@@ -233,6 +239,7 @@ pub(crate) async fn complete_settlement(
 ) -> Result<Json<serde_json::Value>, RestError> {
     let p = principal(&s, &h).await?;
     allow_apply(&p)?;
+    reveal(&s, &p, id).await?;
     respond(
         &s.store
             .complete_settlement_item(p.user_id, id, item_id, b.memo)
@@ -248,6 +255,7 @@ pub(crate) async fn archive(
 ) -> Result<Json<serde_json::Value>, RestError> {
     let p = principal(&s, &h).await?;
     allow_apply(&p)?;
+    reveal(&s, &p, id).await?;
     respond(
         &s.store
             .archive(p.user_id, id)
@@ -265,7 +273,7 @@ pub(crate) async fn cancel(
     let p = principal(&s, &h).await?;
     respond(
         &s.store
-            .cancel(p.user_id, id, b.reason)
+            .cancel(p.user_id, id, b.reason, confined(&p))
             .await
             .map_err(RestError::store)?,
     )

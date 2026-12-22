@@ -71,6 +71,11 @@ pub(super) async fn load(
         next,
     })
 }
+/// Whether `principal` reads sensitive filing facts, birthday-derived losses among them.
+pub(super) fn reads_sensitive(principal: &Principal) -> bool {
+    authorize_hr_org_wide(principal, Feature::EmployeeDirectoryManage).is_ok()
+}
+
 pub(super) async fn visible_tasks(
     tx: &mut Transaction<'_, Postgres>,
     principal: &Principal,
@@ -91,7 +96,7 @@ pub(super) async fn visible_tasks(
     if let Some(entity) = query.legal_entity_id {
         items.retain(|t| t.legal_entity_id == Some(entity));
     }
-    let sensitive = authorize_hr_org_wide(principal, Feature::EmployeeDirectoryManage).is_ok();
+    let sensitive = reads_sensitive(principal);
     // A birthday-derived loss exposes the exact birth date even with masked facts.
     if !sensitive {
         items.retain(|t| t.kind != "AGE60");

@@ -1,4 +1,9 @@
 use crate::*;
+use console_platform_authz::{
+    Feature,
+    cedar_pbac::visible::{DecisionFacts, EmployeePlacement, EmployeeVisibility},
+};
+use sqlx::QueryBuilder;
 
 pub(crate) fn head_view(head: UnitHead, org: OrgId, headcount: i64) -> OrgUnitHeadView {
     OrgUnitHeadView {
@@ -110,4 +115,74 @@ pub(crate) fn in_tree_order(
         .into_iter()
         .filter_map(|id| by_id.remove(&id))
         .collect()
+}
+
+/// The people a reader confined to its own grants may see, or `None` when its
+/// `org_change_read` grants reach the whole tenant.
+pub(crate) fn confined_people(
+    facts: &DecisionFacts,
+) -> Result<Option<EmployeeVisibility>, PgOrgChangeError> {
+    let people = facts
+        .visible_employees(Feature::OrgChangeRead.as_str())
+        .map_err(|e| KernelError::internal(format!("org read scope unavailable: {e}")))?;
+    Ok(people.reads_assignment().then_some(people))
+}
+
+/// Whether a confined reader's grants reach unit `id`. A dissolved unit has no
+/// grant node of its own, so it is read where it was last placed.
+pub(crate) fn sees_unit(
+    facts: &DecisionFacts,
+    org: OrgId,
+    id: Uuid,
+) -> Result<bool, PgOrgChangeError> {
+    let node = EmployeePlacement {
+        org_unit_id: Some(id),
+        workplace_id: None,
+        legal_entity_id: None,
+    }
+    .node(org, facts);
+    Ok(facts
+        .authorize(Feature::OrgChangeRead.as_str(), node)
+        .map_err(|e| KernelError::internal(format!("org read scope unavailable: {e}")))?)
+}
+
+/// Active people per unit, and in all, among those `people` admits.
+pub(crate) async fn visible_headcounts(
+    tx: Tx<'_, '_>,
+    people: &EmployeeVisibility,
+) -> Result<(i64, BTreeMap<Uuid, i64>), PgOrgChangeError> {
+    let mut q = QueryBuilder::<Postgres>::new(
+        "SELECT e.org_unit_id, count(*) FROM employees e \
+         LEFT JOIN employment_resolved_assignments ea ON ea.org_id = e.org_id AND ea.employee_id = e.id \
+         WHERE entity_employed_on(entity_today(), e.hire_on, e.exit_on, e.employment_status) AND ",
+    );
+    people.push(&mut q);
+    q.push(" GROUP BY e.org_unit_id");
+    let rows: Vec<(Option<Uuid>, i64)> = q.build_query_as().fetch_all(tx.as_mut()).await?;
+    let total = rows.iter().map(|(_, n)| n).sum();
+    Ok((
+        total,
+        rows.into_iter()
+            .filter_map(|(unit, n)| unit.map(|unit| (unit, n)))
+            .collect(),
+    ))
+}
+
+/// The ids among `ids` that `people` admits.
+pub(crate) async fn visible_ids(
+    tx: Tx<'_, '_>,
+    people: &EmployeeVisibility,
+    ids: Vec<Uuid>,
+) -> Result<Vec<Uuid>, PgOrgChangeError> {
+    let mut q = QueryBuilder::<Postgres>::new(
+        "SELECT e.id FROM employees e \
+         LEFT JOIN employment_resolved_assignments ea ON ea.org_id = e.org_id AND ea.employee_id = e.id \
+         WHERE e.id = ANY(",
+    );
+    q.push_bind(ids);
+    q.push(") AND ");
+    people.push(&mut q);
+    Ok(q.build_query_scalar::<Uuid>()
+        .fetch_all(tx.as_mut())
+        .await?)
 }

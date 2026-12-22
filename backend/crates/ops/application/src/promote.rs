@@ -13,7 +13,8 @@ use crate::changes::ReleasesStore;
 use crate::obligations::{Context, Error as SpoolError};
 use crate::sources_status::SourceSlot;
 use crate::victoriametrics::{
-    QUERY_PREVIEW_DIGEST_INFO, QUERY_PREVIEW_RUNNING, VictoriaMetricsSnapshot,
+    QUERY_PREVIEW_DIGEST_INFO, QUERY_PREVIEW_RUNNING, QUERY_PRODUCTION_HOLD,
+    VictoriaMetricsSnapshot,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -129,6 +130,25 @@ impl<'a> PromoteService<'a> {
         let release_image = statement
             .as_ref()
             .and_then(|s| s.release_image(preview_digest.as_deref()?));
+        // Production OCI admissions are evidence. The host follows the signed
+        // channel and cannot deploy them through the legacy bucket handoff.
+        let managed = statement
+            .as_ref()
+            .and_then(|s| s.production_issued_at())
+            .map(|issued| {
+                let held = vm.deployment_flag(QUERY_PRODUCTION_HOLD, now);
+                match held.value() {
+                    Some(true) => "Production OCI channel is on hold",
+                    None => "Production OCI hold status unavailable",
+                    Some(false)
+                        if !(now.unix_timestamp() - 86_400..=now.unix_timestamp() + 300)
+                            .contains(&issued) =>
+                    {
+                        "Production OCI admission is outside the freshness window"
+                    }
+                    Some(false) => "Production follows the signed OCI channel",
+                }
+            });
         let gates_ok =
             statement.as_ref().is_some_and(|s| s.promotion_gates_pass()) && release_image.is_some();
         let state_val = preview_digest
@@ -164,7 +184,9 @@ impl<'a> PromoteService<'a> {
             release_image,
             signed_bake: statement.map(|s| s.predicate.bake),
             candidate_digest: vm.observe(preview_digest, None, now),
-            state: if freeze.value().is_some() {
+            state: if let Some(reason) = managed {
+                Observed::unknown(vm.producer.clone(), reason.to_owned())
+            } else if freeze.value().is_some() {
                 vm.observe(state_val, None, now)
             } else {
                 Observed::unknown(

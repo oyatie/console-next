@@ -31,6 +31,13 @@ impl PgOrgChangeStore {
                     );
                 }
                 let request = lock_request(tx, id).await?;
+                // Without the apply grant, whoever may propose the change applies it.
+                let feature = if holds_apply {
+                    console_platform_authz::Feature::OrgChangeApply
+                } else {
+                    console_platform_authz::Feature::OrgChangeDraft
+                };
+                super::apply_reach::require(tx, org, actor, feature, &request).await?;
                 let audits = effectuate_in_tx(
                     tx,
                     (org, actor, now, today_kst()),

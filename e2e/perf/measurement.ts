@@ -32,9 +32,15 @@ export function observePaint() {
 export async function measure(page: Page, url: string, expectedProtocol?: string): Promise<Sample> {
   const requests: Record<string, number> = {}, errors: string[] = [];
   const observed = new Map<Request, string>(), active = new Map<Request, string>(), inflight = new Map<string, number>(), repeated = new Set<string>();
+  // Observe a read only if it starts after the first main-frame commit. The old document can still
+  // start requests and receive failures while the next document is loading. Same-document forwards
+  // after the commit keep the current load's reads and errors. A same-document forward by the old
+  // page before commit can still open this window early and cause a false failure.
+  let committed = false;
+  const commit = (frame: Frame) => { if (frame === page.mainFrame()) committed = true; };
   const api = (r: Request) => new URL(r.url()).pathname.startsWith("/api/");
   const requested = (r: Request) => {
-    if (!api(r)) return;
+    if (!committed || !api(r)) return;
     const key = requestKey(r.method(), r.url(), r.postData());
     observed.set(r, key);
     requests[key] = (requests[key] ?? 0) + 1;
@@ -53,21 +59,10 @@ export async function measure(page: Page, url: string, expectedProtocol?: string
   };
   const failed = (r: Request) => { const key = observed.get(r); if (key) errors.push(`${key} failed`); finished(r); };
   const response = (r: import("@playwright/test").Response) => { const key = observed.get(r.request()); if (key && r.status() >= 400) errors.push(`${key} ${r.status()}`); };
-  // The previous document can start a read during this navigation that then never finishes: the load starts at the
-  // new document's commit, the first main-frame navigation (the page's own forwards after it are same-document ones).
-  // shortcut: a same-document navigation the previous document makes before the commit is taken for it, so its late reads
-  // count again (a false duplicate, never a hidden one); key reads on their document if that is ever seen.
-  let committed = false;
-  const commit = (frame: Frame) => {
-    if (committed || frame !== page.mainFrame()) return;
-    committed = true;
-    for (const key of Object.keys(requests)) delete requests[key];
-    for (const map of [observed, active, inflight]) map.clear();
-    repeated.clear();
-  };
   page.on("request", requested).on("requestfinished", finished).on("requestfailed", failed).on("response", response).on("framenavigated", commit);
   try {
     await page.goto(url, { waitUntil: "load", timeout: 30_000 });
+    if (!committed) throw new Error("missing main-frame navigation");
     await routeReady(page);
     const painted = async () => {
       await document.fonts.ready;

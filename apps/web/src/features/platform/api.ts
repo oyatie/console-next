@@ -116,6 +116,23 @@ export async function recoveryWrite(org: Org, requestId: string, command: Recove
   return unwrap(api.POST("/api/platform/orgs/{id}/ops-recovery/{rid}/cancel", { params, body: { step_up, reason: command.reason } }));
 }
 
+export const clockRecoveryQuery = (id: string, rid: string) =>
+  get("/api/platform/orgs/{id}/clock-recovery/{rid}", { params: { path: { id, rid } } });
+
+export async function requestClockRecovery(id: string, rid: string, employee: string, date: string) {
+  const employee_id = employee.trim().toLowerCase();
+  const step_up = await assertBoundPasskey("OPERATOR_RECOVERY", rid, `clock_recovery:${id}:${rid}:open:${employee_id}:${date}`);
+  return unwrap(api.POST("/api/platform/orgs/{id}/clock-recovery/{rid}", {
+    params: { path: { id, rid } }, body: { employee_id, work_date: date, step_up },
+  }));
+}
+
+export async function approveClockRecovery(id: string, rid: string, review_hash: string) {
+  const step_up = await assertBoundPasskey("OPERATOR_RECOVERY", rid, `clock_recovery:${id}:${rid}:approve:${review_hash}`);
+  return unwrap(api.POST("/api/platform/orgs/{id}/clock-recovery/{rid}/approve", {
+    params: { path: { id, rid } }, body: { review_hash, step_up },
+  }));
+}
 
 export const operatorId = () => session.claims?.sub;
 

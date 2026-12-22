@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+- name: id
+  in: path
+  required: true
+  schema: { type: string, format: uuid }
+- name: rid
+  in: path
+  required: true
+  schema: { type: string, format: uuid }

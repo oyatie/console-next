@@ -163,13 +163,21 @@ fn rate_limited() -> Response {
     response
 }
 
+#[cfg(test)]
+#[derive(Clone, Copy)]
+struct EvidenceTime(OffsetDateTime);
+
 async fn evidence(
     State(state): State<EvidenceState>,
     headers: HeaderMap,
     client_ip: Option<Extension<TrustedClientIp>>,
+    #[cfg(test)] test_time: Option<Extension<EvidenceTime>>,
 ) -> Response {
     let ip = client_ip.map(|Extension(ip)| ip);
-    if !admit_evidence(&state.buckets, &headers, ip, OffsetDateTime::now_utc()) {
+    let now = OffsetDateTime::now_utc();
+    #[cfg(test)]
+    let now = test_time.map_or(now, |Extension(EvidenceTime(at))| at);
+    if !admit_evidence(&state.buckets, &headers, ip, now) {
         return rate_limited();
     }
     let DatabaseDependency::Postgres(pool) = &state.app.database else {
@@ -242,25 +250,31 @@ mod tests {
         let app = crate::routes::build_router(
             AppState::new(config, DatabaseDependency::NotConfigured).unwrap(),
         );
-        let req = |ip: [u8; 4]| {
+        // The request loop can straddle a real UTC minute boundary on a busy runner.
+        let now = OffsetDateTime::from_unix_timestamp(1_800_000_000).unwrap();
+        let req = |last: u8, at: OffsetDateTime| {
+            let ip = [198, 51, 100, last];
             let mut r = Request::get(STATUS_ROUTE_PATHS[0])
                 .body(Body::empty())
                 .unwrap();
+            r.extensions_mut().insert(EvidenceTime(at));
             r.extensions_mut()
                 .insert(ConnectInfo(SocketAddr::from((ip, 40_000))));
             r
         };
         for _ in 0..EVIDENCE_PER_IP_CAP {
-            let resp = app.clone().oneshot(req([198, 51, 100, 10])).await.unwrap();
+            let resp = app.clone().oneshot(req(10, now)).await.unwrap();
             assert_eq!(resp.status(), StatusCode::SERVICE_UNAVAILABLE);
         }
-        let limited = app.clone().oneshot(req([198, 51, 100, 10])).await.unwrap();
+        let limited = app.clone().oneshot(req(10, now)).await.unwrap();
         assert_eq!(limited.status(), StatusCode::TOO_MANY_REQUESTS);
         assert_eq!(limited.headers()["retry-after"], "60");
         assert_eq!(limited.headers()["cache-control"], "no-store");
 
-        let other = app.oneshot(req([198, 51, 100, 11])).await.unwrap();
+        let other = app.clone().oneshot(req(11, now)).await.unwrap();
         assert_eq!(other.status(), StatusCode::SERVICE_UNAVAILABLE);
+        let reset = app.oneshot(req(10, now + WINDOW)).await.unwrap();
+        assert_eq!(reset.status(), StatusCode::SERVICE_UNAVAILABLE);
     }
 
     #[tokio::test]

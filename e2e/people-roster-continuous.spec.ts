@@ -71,14 +71,20 @@ test("the people list reads on by itself past the first page, fills the window a
     await fillsHeight(admin, `${width} with the selection bar`);
     await admin.getByRole("button", { name: t("uiLongTable.selection.clear"), exact: true }).click();
     // The record pane open narrows the list: the numbers stay whole.
+    const panel = admin.getByRole("complementary", { name: t("people.panel"), exact: true });
+    const gridWidth = () => grid.evaluate(el => el.clientWidth);
+    const fullWidth = await gridWidth();
     await grid.getByRole("rowheader").first().click();
-    await expect(admin.getByRole("complementary", { name: t("people.panel"), exact: true })).toBeVisible();
+    await expect(panel).toBeVisible();
+    await expect.poll(gridWidth).toBeLessThan(fullWidth);
     await numbersWhole(admin, `${width} with the record open`);
     await fillsHeight(admin, `${width} with the record open`);
     await admin.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+    await expect.poll(gridWidth).toBe(fullWidth);
+    await expectStable(admin, `people list after resizing to ${width}`);
     await test.info().attach(`people-${width}`, { body: await admin.screenshot(), contentType: "image/png" });
   }
-  await expectStable(admin, "people list after resizes");
 
   // A registration's receipt stays docked at the foot with its undo, in a room of its own under the list.
   await registerEmployee(admin, { name: "Receipt Kept", unit: SETUP_DEPARTMENT });

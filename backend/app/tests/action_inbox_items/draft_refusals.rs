@@ -56,7 +56,7 @@ async fn create_without_target_authority_is_forbidden_without_writing(pool: PgPo
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn known_draft_cancel_after_target_dissolves_is_forbidden(pool: PgPool) {
+async fn known_draft_cancel_after_target_dissolves_is_judged_where_it_was_placed(pool: PgPool) {
     let t = f::tenant(pool).await;
     let user = http::add_user(&t.owner, t.org, &["MEMBER"]).await;
     a::grant(&t, user).await;
@@ -66,14 +66,13 @@ async fn known_draft_cancel_after_target_dissolves_is_forbidden(pool: PgPool) {
     assert_eq!(status, StatusCode::CREATED, "{created}");
     sqlx::query("INSERT INTO org_unit_revisions(org_id,org_unit_id,version,command_id,actor_id,payload_digest,attributes,receipt) SELECT org_id,org_unit_id,version+1,gen_random_uuid(),actor_id,payload_digest,attributes || '{\"status\":\"dissolved\"}',receipt FROM org_unit_revisions WHERE org_unit_id=$1 ORDER BY version DESC LIMIT 1")
         .bind(unit).execute(&t.owner).await.unwrap();
-    let before = a::snapshot(&t).await;
+    // The dissolved unit sits where it was last placed, inside the grant, so its drafter can still withdraw the stale draft.
     let path = format!("{}/{}/cancel", f::CHANGES, created["id"].as_str().unwrap());
     let (status, body) = ctx
         .call("POST", &path, Some(json!({"reason":"대상 폐지 후 취소"})))
         .await;
-    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
-    refusal(&body, "org_change.refuse.missing_grant");
-    assert_eq!(a::snapshot(&t).await, before);
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["status"], "CANCELLED");
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

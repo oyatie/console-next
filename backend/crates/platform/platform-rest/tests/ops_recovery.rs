@@ -3,6 +3,8 @@
 #[allow(dead_code)]
 #[path = "fixtures/rename.rs"]
 mod fixture;
+#[path = "fixtures/operator_proof.rs"]
+mod operator_proof;
 #[path = "fixtures/ops_recovery.rs"]
 mod recovery;
 use console_kernel_core::{OrgId, UserId};

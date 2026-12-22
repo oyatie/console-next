@@ -18,7 +18,7 @@ test("ci-ok cannot succeed when the reusable commit check fails or is skipped", 
   expect(ci.jobs["ci-ok"].needs).toContain("workflows");
   expect(ci.jobs["ci-ok"].needs).toContain("web");
   for (const name of ["workflows", "web"]) for (const result of ["success", "failure", "skipped", "cancelled"]) {
-    const needs = Object.fromEntries(ci.jobs["ci-ok"].needs.map(job => [job, { result: job === name ? result : ["states-timings", "dev-artifacts", "backend-cache", "release-evidence"].includes(job) ? "skipped" : "success", outputs: { backend: "true", web: "true" } }]));
+    const needs = Object.fromEntries(ci.jobs["ci-ok"].needs.map(job => [job, { result: job === name ? result : ["states-timings", "dev-artifacts", "backend-cache", "release-evidence", "cargo-db"].includes(job) ? "skipped" : "success", outputs: { backend: "true", web: "true", "cargo-db": "false" } }]));
     expect(spawnSync("bash", ["-e", "-c", ci.jobs["ci-ok"].steps[0].run], { env: { ...process.env, NEEDS: JSON.stringify(needs), GITHUB_EVENT_NAME: "pull_request" } }).status).toBe(result === "success" ? 0 : 1);
   }
 });

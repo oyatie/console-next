@@ -11,6 +11,7 @@ import { Field } from "../../../ui/field/field";
 import { TextArea } from "../../../ui/field/text-area";
 import { operatorId, recoveryWrite, type Issued, type Org, type OpsRecoveryRead, type RecoveryCommand } from "../api";
 import { recoveryAction } from "../domain/ops-recovery";
+import { ClockRecovery } from "./clock-recovery";
 import { OpsRecoveryOpenSheet } from "./ops-recovery-open-sheet";
 import s from "./tenants.module.css";
 
@@ -67,6 +68,7 @@ export function OpsRecovery({ org, data, embedded = false, onIssued }: { org: Or
       {reasonText && <DisabledReason reason={reasonText} control={(p) => <Button size={btnSize} {...p}>{data.state === "WAITING_APPROVAL" ? t("opsRecovery.approve") : data.state === "READY" ? t("opsRecovery.issue") : t("opsRecovery.open")}</Button>} />}
       {primary === "hold" && <DisabledReason reason={t("opsRecovery.hold")} control={(p) => <Button size={btnSize} {...p}>{t("opsRecovery.issue")}</Button>} />}
       {canCancel && <Button size={btnSize} disabled={write.isPending} onClick={() => { setTried(false); setCancelling(true); }}>{t("opsRecovery.cancel")}</Button>}
+      {org.status === "ACTIVE" && <ClockRecovery key={org.id} org={org} />}
     </div>
     {opening && <OpsRecoveryOpenSheet org={org} data={data} onClose={() => setOpening(false)} />}
     {cancelling && <Dialog open title={t("opsRecovery.cancel")} onClose={() => setCancelling(false)} dismissable={!reason && !write.isPending}>
