@@ -7,10 +7,10 @@ use sqlx::PgPool;
 use time::{Date, macros::date};
 use uuid::Uuid;
 
-const LAST_DAY: Date = date!(2026 - 06 - 10);
+pub(crate) const LAST_DAY: Date = date!(2026 - 06 - 10);
 
 /// Someone of `place` whose last day was the tenth of June.
-async fn leaver(pool: &PgPool, org: Uuid, key: &str, place: (Uuid, Uuid)) -> Uuid {
+pub(crate) async fn leaver(pool: &PgPool, org: Uuid, key: &str, place: (Uuid, Uuid)) -> Uuid {
     let id = person(pool, org, key, None, "EXITED", (None, Some(LAST_DAY))).await;
     let end = LAST_DAY.next_day();
     assign(pool, org, id, Some(place), (LONG_AGO, end)).await;
@@ -18,7 +18,13 @@ async fn leaver(pool: &PgPool, org: Uuid, key: &str, place: (Uuid, Uuid)) -> Uui
 }
 
 /// The leaver's settlement of `component` in `group`, dated their last day and submitted.
-async fn settle(pool: &PgPool, org: Uuid, employee: Uuid, group: Uuid, component: &str) -> Uuid {
+pub(crate) async fn settle(
+    pool: &PgPool,
+    org: Uuid,
+    employee: Uuid,
+    group: Uuid,
+    component: &str,
+) -> Uuid {
     let actor = user(pool, org).await;
     let case: Uuid = sqlx::query_scalar(
         "INSERT INTO employee_exit_cases (org_id, employee_id, effective_exit_date, site_manager_note, reported_by, status) \
@@ -73,7 +79,7 @@ async fn settle(pool: &PgPool, org: Uuid, employee: Uuid, group: Uuid, component
     run
 }
 
-async fn own_group(pool: &PgPool, run: Uuid) -> Uuid {
+pub(crate) async fn own_group(pool: &PgPool, run: Uuid) -> Uuid {
     sqlx::query_scalar("SELECT pay_group_id FROM payroll_draft_runs WHERE id = $1")
         .bind(run)
         .fetch_one(pool)
@@ -81,7 +87,7 @@ async fn own_group(pool: &PgPool, run: Uuid) -> Uuid {
         .unwrap()
 }
 
-async fn set(pool: &PgPool, sql: &'static str, id: Uuid) {
+pub(crate) async fn set(pool: &PgPool, sql: &'static str, id: Uuid) {
     sqlx::query(sql).bind(id).execute(pool).await.unwrap();
 }
 

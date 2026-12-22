@@ -87,6 +87,21 @@ async fn leaver(pool: &PgPool, slug: &str, site: Option<Uuid>) -> Fixture {
     }
 }
 
+fn statement(evidence: Uuid, net: i64) -> ExitPaymentStatement {
+    ExitPaymentStatement {
+                    kind: console_payroll_adapter_postgres::pay_groups::exit_statement::ExitPaymentComponent::FinalPay,
+                    planned_pay_date: "2026-11-04".into(),
+                    gross_entitlement_won: 10000,
+                    prior_gross_won: 5000,
+                    prior_net_won: 4900,
+                    deductions_won: 100,
+                    net_won: net,
+                    statutory_ref: "Reviewed withholding statement".into(),
+                    statement_evidence_id: evidence,
+                    destination_evidence_id: evidence,
+    }
+}
+
 async fn submit_final_pay(
     f: &Fixture,
     net: i64,
@@ -106,18 +121,7 @@ async fn submit_final_pay(
                     pay_date: date!(2026 - 11 - 04),
                     package_digest: None,
                 },
-                &ExitPaymentStatement {
-                    kind: console_payroll_adapter_postgres::pay_groups::exit_statement::ExitPaymentComponent::FinalPay,
-                    planned_pay_date: "2026-11-04".into(),
-                    gross_entitlement_won: 10000,
-                    prior_gross_won: 5000,
-                    prior_net_won: 4900,
-                    deductions_won: 100,
-                    net_won: net,
-                    statutory_ref: "Reviewed withholding statement".into(),
-                    statement_evidence_id: evidence,
-                    destination_evidence_id: evidence,
-                },
+                &statement(evidence, net),
             )
             .await
         })
@@ -307,3 +311,6 @@ mod route;
 
 #[path = "exit_payment_release.rs"]
 mod release;
+
+#[path = "exit_payment_close.rs"]
+mod close;

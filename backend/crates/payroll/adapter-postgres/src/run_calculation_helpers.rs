@@ -36,8 +36,8 @@ pub(super) fn tenths_json_number(tenths: Option<i64>) -> Value {
 }
 
 /// Raises the line's overtime review, or opens it again when the hours it was decided on, or the
-/// need to itemize them, changed. Hours an older release did not record are filled in first, so
-/// that their absence alone opens nothing.
+/// need to itemize them, changed. The previous release recorded the line's hours alone: where they
+/// are still the line's, the exact time is filled in first, so that its absence alone opens nothing.
 pub(super) async fn record_overtime_exception_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     line_id: Uuid,
@@ -61,9 +61,11 @@ pub(super) async fn record_overtime_exception_in_tx(
         "overtime_minutes": overtime_minutes,
     });
     sqlx::query(
-        "UPDATE payroll_run_exceptions SET detail = $2 || detail, updated_at = now() \
-         WHERE line_id = $1 AND kind = 'OVERTIME_ALLOWANCE' \
-           AND NOT detail ?& array['overtime_hours', 'overtime_tenths', 'overtime_minutes']",
+        "UPDATE payroll_run_exceptions e SET detail = e.detail || $2, updated_at = now() \
+         FROM payroll_draft_lines l \
+         WHERE e.line_id = $1 AND l.id = e.line_id AND e.kind = 'OVERTIME_ALLOWANCE' \
+           AND e.detail ? 'overtime_hours' AND NOT e.detail ? 'overtime_minutes' \
+           AND (e.detail->>'overtime_hours')::numeric IS NOT DISTINCT FROM l.overtime_hours",
     )
     .bind(line_id)
     .bind(&hours)
@@ -96,12 +98,14 @@ pub(super) async fn record_overtime_exception_in_tx(
     Ok(i64::try_from(inserted.rows_affected()).unwrap_or(0))
 }
 
-/// Takes over what the group's previous run held. A hold of a line that left that run comes only
+/// Raises the exceptions of the run itself: someone a paid settlement keeps off it though their
+/// exit was withdrawn, and what the group's previous run held. A hold of a line that left that run comes only
 /// with its person: on a run without them nobody could act on it.
-pub(super) async fn carry_held_exceptions_in_tx(
+pub(super) async fn raise_run_exceptions_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
 ) -> Result<i64, LifecycleError> {
+    let reviews = crate::roster::review_withdrawn_exits_in_tx(tx, run_id).await?;
     let carried = sqlx::query(concat!(
         r"WITH previous AS (
             SELECT p.id FROM payroll_draft_runs r JOIN payroll_draft_runs p
@@ -132,7 +136,7 @@ pub(super) async fn carry_held_exceptions_in_tx(
     .bind(run_id)
     .execute(tx.as_mut())
     .await?;
-    Ok(i64::try_from(carried.rows_affected()).unwrap_or(0))
+    Ok(i64::try_from(reviews + carried.rows_affected()).unwrap_or(0))
 }
 
 /// A line starts blocked when a month was closed again without its person: none of their time

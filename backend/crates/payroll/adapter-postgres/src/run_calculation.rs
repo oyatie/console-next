@@ -7,7 +7,7 @@ mod retro_calc;
 use super::*;
 use crate::contract_source::{active_contract_terms_in_tx, apply_contract_terms_to_canonical_rows};
 use crate::retro::retro_totals_by_employee_in_tx;
-use helpers::{carry_held_exceptions_in_tx, record_overtime_exception_in_tx, write_line_blockers};
+use helpers::{raise_run_exceptions_in_tx, record_overtime_exception_in_tx, write_line_blockers};
 use retro_calc::compute_line_with_retro;
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -58,7 +58,7 @@ pub async fn calculate_run_with_options_in_tx(
                 nts_tax_row_status, \
                 ROUND(COALESCE(l.overtime_minutes::numeric, l.overtime_hours * 60) / 6)::bigint AS overtime_tenths, \
                 COALESCE(l.overtime_minutes, ROUND(l.overtime_hours * 60)::bigint) AS overtime_minutes, \
-                (COALESCE(l.overtime_minutes::numeric, l.overtime_hours * 60, 0) > 0 OR COALESCE(l.notices ? 'SOURCE_TIME_UNREADABLE:overtime_hours', false)) AS overtime_review, \
+                (COALESCE(l.overtime_minutes::numeric, l.overtime_hours * 60, 0) > 0 OR COALESCE(l.notices ? 'SOURCE_TIME_UNREADABLE:overtime_hours', false) OR EXISTS (SELECT 1 FROM payroll_run_exceptions x WHERE x.line_id = l.id AND x.kind = 'OVERTIME_ALLOWANCE' AND x.detail->>'overtime_hours' IS NOT NULL)) AS overtime_review, \
                 source_data_import_row_ids, \
                 coalesce(l.employer_assessment_entity_id=l.legal_entity_id AND l.employer_assessment_workplace_id=l.workplace_id \
                   AND l.employer_assessment_month=coalesce(r.attribution_month,date_trunc('month',r.period_end)::date),false) AS matches_insurance, \
@@ -288,7 +288,8 @@ pub async fn calculate_run_with_options_in_tx(
             write_line_blockers(tx, line_id, &blockers).await?;
         }
 
-        // An overtime cell nobody could read still opens the review, its hours unknown.
+        // An overtime cell nobody could read still opens the review, its hours unknown, and
+        // hours that fell to none open one that recorded some.
         if row.try_get::<bool, _>("overtime_review")? || flat_overtime {
             exceptions_created += record_overtime_exception_in_tx(
                 tx,
@@ -303,7 +304,7 @@ pub async fn calculate_run_with_options_in_tx(
         }
     }
 
-    exceptions_created += carry_held_exceptions_in_tx(tx, run_id).await?;
+    exceptions_created += raise_run_exceptions_in_tx(tx, run_id).await?;
 
     sqlx::query(
         "UPDATE payroll_draft_runs SET status = 'CALCULATED', updated_at = now() WHERE id = $1",

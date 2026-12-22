@@ -15,7 +15,7 @@ mod sql;
 mod projection;
 use closed_sql::{
     ATTENDANCE_CHANGED_SQL, CHANGED_LINES_SQL, MONTH_OPEN_SQL, NO_ATTENDANCE_DAYS_SQL,
-    REFRESH_CLOSED_TIME_SQL, RETRACT_LEAVERS_SQL, RETURNED_LINES_SQL,
+    REFRESH_CLOSED_TIME_SQL, RETRACT_LEAVERS_SQL, RETURNED_LINES_SQL, REVIEW_WITHDRAWN_EXITS_SQL,
 };
 pub(crate) use placement::place_lines_in_tx;
 pub(crate) use projection::{RosterLine, live_lines_in_tx, projected_lines_in_tx};
@@ -44,10 +44,9 @@ pub struct ChangedAttendance {
     pub paid_elsewhere: Vec<Uuid>,
 }
 
-/// Puts back the lines a changed close took out whose person belongs on the run again, placed
-/// where they work now. They still read the close from before they left, since replaced, so the
-/// refresh that follows gives them the current close's time or refuses them until one holds their
-/// whole attendance period. Returns the lines put back, and those another run pays.
+/// Puts back the lines a changed close or a settlement took out whose person belongs on the run
+/// again, placed where they work now. Their time may stop at a last day since withdrawn, so each
+/// waits until the refresh finds a close that holds their whole attendance period. Returns the lines put back, and those another run pays.
 async fn restore_returned_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     org_id: Uuid,
@@ -67,8 +66,8 @@ async fn restore_returned_in_tx(
     let ids = |lines: Vec<(Uuid, bool)>| lines.into_iter().map(|(id, _)| id).collect::<Vec<_>>();
     let (paid, back) = (ids(paid), ids(back));
     sqlx::query(
-        "UPDATE payroll_draft_lines SET calculation_status = 'BLOCKED_LEGAL_GATE', blockers = '[]'::jsonb, \
-           updated_at = now() WHERE id = ANY($1)",
+        "UPDATE payroll_draft_lines SET calculation_status = 'BLOCKED_LEGAL_GATE', \
+           blockers = '[\"ATTENDANCE_NOT_CLOSED\"]'::jsonb, updated_at = now() WHERE id = ANY($1)",
     )
     .bind(&back)
     .execute(tx.as_mut())
@@ -89,6 +88,26 @@ pub(crate) async fn lock_entity_month_in_tx(
          WHERE r.id = $1 AND r.kind = 'REGULAR'",
     )
     .bind(run_id)
+    .execute(tx.as_mut())
+    .await?;
+    Ok(())
+}
+
+/// Takes the same locks for the regular runs of `group`'s legal entity whose period may hold
+/// `day`: a base period starts in its attribution month or the one before, on any day, so those
+/// runs, made already or not, are attributed to the day's month or one beside it.
+pub(crate) async fn lock_entity_months_around_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    group: Uuid,
+    day: Date,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "SELECT pg_advisory_xact_lock(hashtextextended('payroll-roster:' || m.legal_entity_id::text || ':' || m.month::text, 0))
+         FROM (SELECT g.legal_entity_id, (date_trunc('month', $2::date) + make_interval(months => o))::date AS month
+               FROM pay_groups g CROSS JOIN generate_series(-1, 1) o WHERE g.id = $1 ORDER BY o) m",
+    )
+    .bind(group)
+    .bind(day)
     .execute(tx.as_mut())
     .await?;
     Ok(())
@@ -148,6 +167,16 @@ pub(crate) async fn take_changed_attendance_in_tx(
         restored,
         paid_elsewhere,
     })
+}
+
+/// Shows on the run whoever a paid settlement keeps off it though their exit was withdrawn: the
+/// rest of their month is paid by nothing. Returns how many it adds.
+pub(crate) async fn review_withdrawn_exits_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    run_id: Uuid,
+) -> Result<u64, sqlx::Error> {
+    let added = sqlx::query(REVIEW_WITHDRAWN_EXITS_SQL).bind(run_id);
+    Ok(added.execute(tx.as_mut()).await?.rows_affected())
 }
 
 /// The refusal while a run reads closed attendance that changed: calculate again once the
