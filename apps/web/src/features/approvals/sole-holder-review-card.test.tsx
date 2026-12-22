@@ -3,11 +3,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, expect, test, vi } from "vitest";
 import { ApiError } from "@console/api";
 import { i18n, LOCALES, loadCatalog, t } from "@console/i18n";
-import { SoleHolderReview } from "./sole-holder-review";
+import { SoleHolderReview } from "./ui/sole-holder-review";
 
 const state = vi.hoisted(() => ({ error: undefined as unknown }));
-vi.mock("../../../lib/react/command", async (original) => ({
-  ...(await original<typeof import("../../../lib/react/command")>()),
+vi.mock("../../lib/react/command", async (original) => ({
+  ...(await original<typeof import("../../lib/react/command")>()),
   useCommand: () => ({ mutate: vi.fn(), isPending: false, error: state.error }),
 }));
 
