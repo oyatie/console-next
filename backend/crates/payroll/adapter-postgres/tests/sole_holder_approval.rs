@@ -251,3 +251,40 @@ async fn the_database_refuses_a_receipt_that_is_not_the_runs_own(pool: PgPool) {
     }
     decide(own).execute(&pool).await.unwrap();
 }
+
+/// Another account of the person a step of the round was decided for could not decide the one
+/// left, so it does not end the only holder's offer.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_delegators_other_account_does_not_end_the_offer(pool: PgPool) {
+    let w = world(&pool).await;
+    let org = *w.org.as_uuid();
+    let delegate = seed_active_user(&pool, org, "MEMBER", "delegate").await;
+    person_fixtures::bind_user_to_distinct_person(&pool, delegate).await;
+    let delegator = seed_active_user(&pool, org, "MEMBER", "delegator").await;
+    let (_, person) = person_fixtures::bind_user_to_distinct_person(&pool, delegator).await;
+    let twin = seed_active_user(&pool, org, "MEMBER", "delegator-twin").await;
+    person_fixtures::bind_user_to_person(&pool, twin, person).await;
+    pay_view::grant_manage(&pool, w.org, twin, None).await;
+    sqlx::query(
+        "INSERT INTO payroll_run_approval_steps \
+         (org_id,run_id,round,step_order,step_kind,role_key,decision,decided_by,acted_as_delegate_for,decided_at) \
+         VALUES ($1,$2,1,(SELECT step_order + 1 FROM payroll_run_approval_steps WHERE id = $5),'APPROVE','approver','APPROVED',$3,$4,now())",
+    )
+    .bind(org)
+    .bind(w.run)
+    .bind(delegate.as_uuid())
+    .bind(delegator.as_uuid())
+    .bind(w.step)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let rt = runtime_role_pool(&pool).await;
+    let mut t = tx(&rt, w.org).await;
+    let offer = sole_holder_step_in_tx(&mut t, w.run, *w.maker.as_uuid())
+        .await
+        .unwrap();
+    assert!(
+        matches!(offer, Some(SoleHolderOffer::Step(step)) if step.step_id == w.step),
+        "{offer:?}"
+    );
+}

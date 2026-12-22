@@ -8,7 +8,7 @@ use super::sole_holder_review::{ReviewError, record};
 use super::*;
 use console_action_inbox_application::{ActionInboxLink, ActionInboxSourceItem};
 use console_kernel_core::OrgId;
-use console_payroll_adapter_postgres::approval_steps::decides_step_in_tx;
+use console_payroll_adapter_postgres::approval_steps::{decides_step_in_tx, say_before_step_in_tx};
 use console_platform_authz::cedar_pbac::actions::independent_people::{Refusal, refusal_in_tx};
 use serde_json::json;
 use sqlx::{Postgres, Transaction};
@@ -43,13 +43,14 @@ macro_rules! round_submitter {
 enum Bar {
     /// They approved it, as this account or as the same person.
     Approver,
-    /// They submitted the run, or decided an earlier step of its round, so they could not
-    /// decide this step.
+    /// They submitted the run, or decided an earlier step of its round or had one decided for
+    /// them, so they could not decide this step.
     NoSay,
     /// Their own account is not linked to its person.
     Unbound,
-    /// The approver's or submitter's account is not linked to its person, so whether the
-    /// reviewer is someone else cannot be known.
+    /// The approver's or submitter's account, or that of an earlier step's decider or
+    /// delegator, is not linked to its person, so whether the reviewer is someone else cannot
+    /// be known.
     PartyUnbound,
 }
 
@@ -78,22 +79,14 @@ async fn bar(
             None => {}
         }
     }
-    // As the sole-holder offer counts who could decide the step; a failed read bars.
-    let earlier: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM payroll_run_approval_steps s JOIN payroll_run_approval_steps x \
-           ON x.org_id = s.org_id AND x.run_id = s.run_id AND x.round = s.round AND x.step_order < s.step_order \
-         CROSS JOIN LATERAL public.console_decision_people(s.org_id, x.decided_by, $2) h \
-         WHERE s.id = $1 AND x.decision <> 'PENDING' AND (x.decided_by = $2 OR x.acted_as_delegate_for = $2 \
-           OR (h.maker_person IS NOT NULL AND h.maker_person = h.checker_person)))",
-    )
-    .bind(step)
-    .bind(actor)
-    .fetch_one(tx.as_mut())
-    .await
-    .unwrap_or(true);
+    // As the approval counts who may decide the step; a failed read bars.
+    let (earlier, unknown) = say_before_step_in_tx(tx, step, actor)
+        .await
+        .unwrap_or((true, false));
     if earlier {
         return Some(Bar::NoSay);
     }
+    unbound |= unknown;
     unbound.then_some(Bar::PartyUnbound)
 }
 
@@ -147,7 +140,7 @@ pub(crate) async fn items(
     let actor = *principal.user_id.as_uuid();
     let mut items = Vec::new();
     for (id, run, step, requester, submitter, role_key, due, consumed, name, label) in rows {
-        // An unlinked approver or submitter leaves it waiting for whoever links them.
+        // An unlinked party leaves it waiting for whoever links them.
         if bar(tx, actor, (step, requester, submitter))
             .await
             .is_some_and(|bar| bar != Bar::PartyUnbound)
@@ -234,7 +227,7 @@ pub(super) async fn acknowledge(
                 }
                 Some(Bar::PartyUnbound) => {
                     return Err(KernelError::forbidden(
-                        "the approver's and submitter's accounts must be linked to their persons to review an approval",
+                        "every account that approved or submitted this run must be linked to its person to review an approval",
                     )
                     .with_code("approvals.refuse.sole_holder_review_unbound")
                     .into());

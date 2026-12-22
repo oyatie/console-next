@@ -17,7 +17,7 @@ mod sole_holder;
 pub use delegation::holds_grant;
 pub use sole_holder::{
     SoleHolderOffer, SoleHolderStep, decide_as_sole_holder_in_tx, decides_step_in_tx,
-    sole_holder_step_in_tx,
+    say_before_step_in_tx, sole_holder_step_in_tx,
 };
 
 /// Today on the KST calendar: the one clock payroll approval dates and
@@ -182,24 +182,9 @@ async fn decide_in_tx(
         policy::seed_steps_for_run_in_tx(tx, org_id, input.run_id, pay_date, submitted_by).await?;
         latest_round = 1;
     }
-    let already_decided: bool = sqlx::query_scalar(
-        "SELECT EXISTS( \
-           SELECT 1 FROM payroll_run_approval_steps s \
-           CROSS JOIN LATERAL public.console_decision_people($1, s.decided_by, $2) h \
-           LEFT JOIN LATERAL public.console_decision_people($1, s.acted_as_delegate_for, $2) hd \
-             ON s.acted_as_delegate_for IS NOT NULL \
-           WHERE s.org_id = $1 AND s.run_id = $3 AND s.round = $4 AND s.decision <> 'PENDING' \
-             AND (s.decided_by = $2 OR s.acted_as_delegate_for = $2 \
-                  OR (h.maker_person IS NOT NULL AND h.maker_person = h.checker_person) \
-                  OR (hd.maker_person IS NOT NULL AND hd.maker_person = hd.checker_person)) \
-         )",
-    )
-    .bind(org_id)
-    .bind(input.actor)
-    .bind(input.run_id)
-    .bind(latest_round)
-    .fetch_one(tx.as_mut())
-    .await?;
+    let (already_decided, _) =
+        sole_holder::say_in_round(tx, (org_id, input.run_id, latest_round), None, input.actor)
+            .await?;
     if already_decided && sole_holder.is_none() {
         return Err(LifecycleError::SodViolation);
     }
