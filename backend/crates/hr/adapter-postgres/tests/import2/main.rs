@@ -62,6 +62,7 @@ mod rrn_governed;
 mod rrn_plaintext;
 mod rrn_read;
 mod rrn_tombstone;
+mod settle_beside_hr;
 mod settle_statements;
 mod setup_holds;
 mod setup_org;
