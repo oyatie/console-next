@@ -244,7 +244,9 @@ async fn hr_enters_the_employee_confirms_and_only_the_transfer_file_carries_the_
         body.contains("step_up_required") && !body.contains(DIGITS),
         "{body}"
     );
-    entry["step_up"] = keys.write(&h.pool, h.org, hr_user, employee).await;
+    entry["step_up"] = keys
+        .write(&h.pool, h.org, hr_user, employee, step_up::ENTRY)
+        .await;
     let (status, body) = as_principal(
         hr_routes.clone(),
         hr_user_principal(),
@@ -292,7 +294,7 @@ async fn hr_enters_the_employee_confirms_and_only_the_transfer_file_carries_the_
 
     // The employee confirms it as it stands, over HTTP.
     let me_routes = console_hr_rest::me_profile::router(hr.clone(), Some(passkeys.clone()));
-    let mut confirm = json!({"bank_account": {"confirm": true, "step_up": keys.write(&h.pool, h.org, me, employee).await}});
+    let mut confirm = json!({"bank_account": {"confirm": true, "step_up": keys.write(&h.pool, h.org, me, employee, "CONFIRM").await}});
     confirm["bank_account"]["expected_recorded_at"] = entered["account"]["recorded_at"].clone();
     let (status, body) = as_principal(
         me_routes,
@@ -383,7 +385,9 @@ async fn a_malformed_number_is_refused_with_its_field_and_never_echoed(pool: PgP
     let mut keys = step_up::Keys::new();
     let passkeys = console_platform_test_support::soft_passkey::passkey_service();
     for bad in ["1101234567890123456", "110-123-45678x", "1.10123456789E+11"] {
-        let proof = keys.write(&h.pool, h.org, hr_user, employee).await;
+        let proof = keys
+            .write(&h.pool, h.org, hr_user, employee, step_up::ENTRY)
+            .await;
         let error = hr
             .record_bank_account(
                 principal(h.org, hr_user, Role::Executive),
@@ -399,7 +403,7 @@ async fn a_malformed_number_is_refused_with_its_field_and_never_echoed(pool: PgP
     }
     // An employee with nothing on file has nothing to confirm.
     let me = employee_user(&h, employee).await;
-    let proof = keys.write(&h.pool, h.org, me, employee).await;
+    let proof = keys.write(&h.pool, h.org, me, employee, "CONFIRM").await;
     let refused = hr
         .update_me_profile(
             principal(h.org, me, Role::Member),
@@ -492,7 +496,9 @@ async fn a_department_holder_never_reads_writes_or_reveals_an_account_outside_it
     let mine = || principal(h.org, scoped, Role::Executive);
     let mut keys = step_up::Keys::new();
     let passkeys = console_platform_test_support::soft_passkey::passkey_service();
-    let proof = keys.write(&h.pool, h.org, owner, other).await;
+    let proof = keys
+        .write(&h.pool, h.org, owner, other, step_up::ENTRY)
+        .await;
     hr.record_bank_account(tenant, other, account(WRITTEN, proof), Some(&passkeys))
         .await
         .unwrap();
@@ -500,7 +506,8 @@ async fn a_department_holder_never_reads_writes_or_reveals_an_account_outside_it
     // Inside the grant: read and write.
     let entry = account(
         "004-12-3456789",
-        keys.write(&h.pool, h.org, scoped, own).await,
+        keys.write(&h.pool, h.org, scoped, own, step_up::ENTRY)
+            .await,
     );
     let status = hr
         .record_bank_account(mine(), own, entry, Some(&passkeys))

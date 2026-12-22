@@ -54,7 +54,7 @@ pub async fn entered(h: &Harness, vault: Arc<dyn RrnVault>) -> (HrService, UserI
     let rt = console_platform_test_support::runtime_role_pool(&h.pool).await;
     let hr = HrService::new(rt).with_rrn_vault(Some(vault));
     let proof = step_up::Keys::new()
-        .write(&h.pool, h.org, hr_user, employee)
+        .write(&h.pool, h.org, hr_user, employee, step_up::ENTRY)
         .await;
     hr.record_bank_account(
         principal(h.org, hr_user),

@@ -96,7 +96,7 @@ test("the employee reports an account change with a passkey bound to their accou
 
   await h.page.getByRole("button", { name: t("account.selfEdit.bankReport"), exact: true }).click();
   await browserExpect.poll(() => patches.length).toBe(1);
-  const hash = createHash("sha256").update("BANK_ACCOUNT:emp-1").digest("hex");
+  const hash = createHash("sha256").update("BANK_ACCOUNT:REPORT:emp-1").digest("hex");
   expect(starts[0]).toMatchObject({ action_kind: "PII_RECORD", object_id: "emp-1", payload_hash: hash });
   expect(patches[0]).toMatchObject({ bank_account: { report: true, expected_recorded_at: "2026-12-01T00:00:00Z", step_up: { assertion: { ceremony_id: "ceremony-1" } } } });
 

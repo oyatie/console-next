@@ -155,7 +155,12 @@ pub(crate) async fn apply(
     let step_up = change.step_up.take();
     let expected = change.expected_recorded_at;
     let act = act(change)?;
-    guard_write(tx, principal, employee, step_up, passkeys).await?;
+    let proves = match &act {
+        Act::Confirm => "CONFIRM".to_owned(),
+        Act::Report => "REPORT".to_owned(),
+        Act::Replace(input) => input.check()?.operation(),
+    };
+    guard_write(tx, principal, employee, &proves, step_up, passkeys).await?;
     let on_file = store::expect_version(tx, org, employee, expected)
         .await?
         .is_some();

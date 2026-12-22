@@ -19,13 +19,15 @@ use crate::rrn::govern::{refused, required, verify_binding, within_rate};
 /// The audit action every account write records; the hourly caps count it.
 pub(crate) const WRITE_ACTION: &str = "employee.bank_account_record";
 
-/// The passkey binding of a write to `employee`'s salary account.
+/// The passkey binding of a write to `employee`'s salary account: the person and what the write
+/// does (`CONFIRM`, `REPORT`, or an entry's `RECORD:{bank code}:{last four}`), so a proof for one
+/// act or one number proves no other. Never the number: a digest of it could be brute-forced.
 #[must_use]
-pub fn write_binding(employee: Uuid) -> MobilePasskeyStepUpBinding {
+pub fn write_binding(employee: Uuid, operation: &str) -> MobilePasskeyStepUpBinding {
     MobilePasskeyStepUpBinding::bound(
         MobileStepUpActionKind::PiiRecord,
         employee,
-        sha256_hex(format!("BANK_ACCOUNT:{employee}").as_bytes()),
+        sha256_hex(format!("BANK_ACCOUNT:{operation}:{employee}").as_bytes()),
     )
 }
 
@@ -92,12 +94,13 @@ pub(crate) async fn precheck_seal(
     if proof { Ok(()) } else { Err(required()) }
 }
 
-/// Refuses a write without a fresh bound passkey or over either hourly cap; the caller has
-/// already checked the writer may write here.
+/// Refuses a write without a fresh passkey bound to it ([`write_binding`]) or over either hourly
+/// cap; the caller has already checked the writer may write here.
 pub(crate) async fn guard_write(
     tx: &mut Transaction<'_, Postgres>,
     principal: &Principal,
     employee: Uuid,
+    operation: &str,
     step_up: Option<MobilePasskeyStepUpEnvelope>,
     passkeys: Option<&PasskeyService>,
 ) -> Result<(), HrError> {
@@ -109,5 +112,12 @@ pub(crate) async fn guard_write(
     {
         return Err(rate_limited());
     }
-    verify_binding(tx, principal, write_binding(employee), proof, passkeys).await
+    verify_binding(
+        tx,
+        principal,
+        write_binding(employee, operation),
+        proof,
+        passkeys,
+    )
+    .await
 }

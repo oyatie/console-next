@@ -90,6 +90,13 @@ pub(crate) struct CheckedAccount {
     holder_name: String,
 }
 
+impl CheckedAccount {
+    /// What an entry's passkey proves ([`write_binding`]): its bank code and the last four digits.
+    pub(crate) fn operation(&self) -> String {
+        format!("RECORD:{}:{}", self.bank_code, self.number.last4())
+    }
+}
+
 impl BankAccountInput {
     pub(crate) fn check(&self) -> Result<CheckedAccount, HrError> {
         Ok(CheckedAccount {

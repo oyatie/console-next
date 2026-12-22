@@ -11,6 +11,9 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
 
+/// What a passkey for the fixtures' usual entry proves: bank 088, a number ending 6789.
+pub const ENTRY: &str = "RECORD:088:6789";
+
 /// One passkey per account, enrolled once.
 pub struct Keys(Vec<(UserId, SoftKey)>);
 
@@ -59,15 +62,16 @@ impl Keys {
         serde_json::from_value(self.assert_json(pool, org, user, binding).await).unwrap()
     }
 
-    /// An assertion for a write to `employee`'s salary account, as JSON for a request body.
+    /// An assertion for `operation` on `employee`'s salary account, as JSON for a request body.
     pub async fn write(
         &mut self,
         pool: &PgPool,
         org: OrgId,
         user: UserId,
         employee: Uuid,
+        operation: &str,
     ) -> Value {
-        self.assert_json(pool, org, user, write_binding(employee))
+        self.assert_json(pool, org, user, write_binding(employee, operation))
             .await
     }
 }

@@ -59,10 +59,11 @@ impl HrService {
                     return Err(out_of_scope());
                 }
                 let step_up = input.step_up.take();
-                guard_write(tx, &principal, employee, step_up, passkeys.as_ref()).await?;
+                let account = input.check()?;
+                let proves = account.operation();
+                guard_write(tx, &principal, employee, &proves, step_up, passkeys.as_ref()).await?;
                 let org_uuid = *org.as_uuid();
                 store::expect_version(tx, org_uuid, employee, input.expected_recorded_at).await?;
-                let account = input.check()?;
                 let sealed = seal(vault.as_ref(), org_uuid, employee, &account)?;
                 let writer = Writer {
                     org: org_uuid,

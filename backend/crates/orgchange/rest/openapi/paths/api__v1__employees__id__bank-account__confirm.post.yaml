@@ -3,7 +3,7 @@ x-console-authz: {"permission": "bank:edit", "scope": "hr"}
 tags: [employees]
 operationId: confirmEmployeeBankAccount
 summary: Confirm, as the second person, an account HR entered for an employee with no account of their own
-description: 'For an employee with no active account to confirm their salary account with, another holder of the Bank edit grant at the person''s place confirms the account HR entered, with a fresh passkey bound to the person''s salary account and the recorded_at of the account they saw. Never the person who entered it (403 bank_account_second_person_required); an employee with their own account confirms it themselves (409 bank_account_confirm_by_employee). Audited; capped per hour like every account write.'
+description: 'For an employee with no active account to confirm their salary account with, another holder of the Bank edit grant at the person''s place confirms the account HR entered, with a fresh passkey bound to the confirmation (PII_RECORD, the employee, sha256 of "BANK_ACCOUNT:CONFIRM:" and the employee id) and the recorded_at of the account they saw. Never the person who entered it (403 bank_account_second_person_required); an employee with their own account confirms it themselves (409 bank_account_confirm_by_employee). Audited; capped per hour like every account write.'
 security:
   - bearerAuth: []
 parameters:

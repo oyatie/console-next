@@ -23,14 +23,16 @@ use console_hr_adapter_postgres::bank_account::transfer;
 use console_hr_adapter_postgres::rrn::{FieldRevealRequest, RevealField, reveal_binding};
 use console_hr_domain::import::rrn_value::RrnVault;
 use console_kernel_core::{AuditCommandContext, BranchScope, OrgId, UserId};
+use console_platform_auth::{MobilePasskeyStepUpBinding, MobileStepUpActionKind};
 use console_platform_authz::{Principal, Role};
 use console_platform_crypto::TenantDekMode;
 use console_platform_db::tenant_keys::PgTenantKeyStore;
 use console_platform_db::{command_context, command_outcomes};
 use console_platform_test_support::soft_passkey::passkey_service;
-use entered::{entered, input, keyring, principal, vault};
+use entered::{employee_user, entered, input, keyring, principal, vault};
 use harness::Harness;
 use serde_json::json;
+use sha2::{Digest as _, Sha256};
 use sqlx::PgPool;
 
 /// The vault the server runs: sealing under the tenant's own data key, provisioned on first use.
@@ -110,7 +112,7 @@ async fn a_refused_account_write_provisions_no_data_key(pool: PgPool) {
     let passkeys = passkey_service();
     let hr = HrService::new(rt.clone()).with_rrn_vault(Some(tenant_vault(&rt)));
     let proof = step_up::Keys::new()
-        .write(&h.pool, h.org, outsider, employee)
+        .write(&h.pool, h.org, outsider, employee, step_up::ENTRY)
         .await;
     let entry = hr.record_bank_account(
         principal(h.org, outsider),
@@ -157,7 +159,7 @@ async fn the_first_account_of_a_tenant_with_no_data_key_is_written_within_its_re
     let passkeys = passkey_service();
     let hr = HrService::new(rt.clone()).with_rrn_vault(Some(tenant_vault(&rt)));
     let proof = step_up::Keys::new()
-        .write(&h.pool, h.org, hr_user, employee)
+        .write(&h.pool, h.org, hr_user, employee, step_up::ENTRY)
         .await;
     let entry = hr.record_bank_account(
         principal(h.org, hr_user),
@@ -181,7 +183,7 @@ async fn the_first_account_of_a_tenant_with_no_data_key_is_written_within_its_re
         .unwrap();
     let hr = HrService::new(rt.clone()).with_rrn_vault(Some(tenant_vault(&rt)));
     let proof = step_up::Keys::new()
-        .write(&h.pool, h.org, me, employee)
+        .write(&h.pool, h.org, me, employee, step_up::ENTRY)
         .await;
     let own = Principal::new(me, h.org, BTreeSet::from([Role::Member]), BranchScope::All);
     let change = serde_json::from_value(json!({ "bank_account": {
@@ -212,7 +214,9 @@ async fn account_writes_are_capped_per_writer_and_per_person(pool: PgPool) {
     let passkeys = passkey_service();
     // Four more writes fill the hour of five, for the writer and for the person alike.
     for _ in 0..4 {
-        let proof = keys.write(&h.pool, h.org, hr_user, employee).await;
+        let proof = keys
+            .write(&h.pool, h.org, hr_user, employee, step_up::ENTRY)
+            .await;
         hr.record_bank_account(
             principal(h.org, hr_user),
             employee,
@@ -226,7 +230,9 @@ async fn account_writes_are_capped_per_writer_and_per_person(pool: PgPool) {
     let other = h.user("bank-hr-2").await;
     pay_view::grant_bank_levels(&h.pool, h.org, other, &["view", "edit"]).await;
     for writer in [hr_user, other] {
-        let proof = keys.write(&h.pool, h.org, writer, employee).await;
+        let proof = keys
+            .write(&h.pool, h.org, writer, employee, step_up::ENTRY)
+            .await;
         let refused = hr
             .record_bank_account(
                 principal(h.org, writer),
@@ -254,6 +260,60 @@ async fn account_writes_are_capped_per_writer_and_per_person(pool: PgPool) {
     );
 }
 
+/// A write's passkey is bound to what it does: an entry to its bank code and the number's last
+/// four digits, a confirmation or a report to that act. A proof of one is refused for another.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_passkey_proves_only_the_write_it_was_bound_to(pool: PgPool) {
+    let h = Harness::new(pool, "bank-binding").await;
+    let (hr, hr_user, employee) = entered(&h, vault(keyring("k1", &[("k1", 0x51)]))).await;
+    let me = employee_user(&h, employee).await;
+    let passkeys = passkey_service();
+    let mut keys = step_up::Keys::new();
+    let bound = |operation: &str| {
+        let text = format!("BANK_ACCOUNT:{operation}:{employee}");
+        MobilePasskeyStepUpBinding::bound(
+            MobileStepUpActionKind::PiiRecord,
+            employee,
+            hex::encode(Sha256::digest(text.as_bytes())),
+        )
+    };
+    let mut record = async |operation: &str| {
+        let proof = keys
+            .assert_json(&h.pool, h.org, hr_user, bound(operation))
+            .await;
+        let seen = entered::seen(&h, employee).await;
+        hr.record_bank_account(
+            principal(h.org, hr_user),
+            employee,
+            input(proof, seen),
+            Some(&passkeys),
+        )
+        .await
+    };
+    // The entry is bank 088, number ending 6789.
+    for operation in ["RECORD:088:0000", "RECORD:004:6789", "CONFIRM", "REPORT"] {
+        let refused = record(operation).await.unwrap_err();
+        assert_eq!(refused.code, "passkey_step_up_failed", "{operation}");
+    }
+    record("RECORD:088:6789").await.unwrap();
+
+    let own = Principal::new(me, h.org, BTreeSet::from([Role::Member]), BranchScope::All);
+    let mut report = async |operation: &str| {
+        let proof = keys.assert_json(&h.pool, h.org, me, bound(operation)).await;
+        let seen = entered::seen(&h, employee).await;
+        let change = json!({"bank_account": {"report": true, "step_up": proof, "expected_recorded_at": seen}});
+        hr.update_me_profile(
+            own.clone(),
+            serde_json::from_value(change).unwrap(),
+            Some(&passkeys),
+        )
+        .await
+    };
+    let refused = report("CONFIRM").await.unwrap_err();
+    assert_eq!(refused.code, "passkey_step_up_failed");
+    report("REPORT").await.unwrap();
+}
+
 /// A writer's hour is their own: one who filled it across five people is refused a sixth, while
 /// another writer still enters that person's account.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -279,7 +339,9 @@ async fn a_writer_is_capped_across_people(pool: PgPool) {
         people.push(h.run_with_line("APPROVED", hr_user).await.1);
     }
     let mut first_entry = async |writer: UserId, employee: uuid::Uuid| {
-        let proof = keys.write(&h.pool, h.org, writer, employee).await;
+        let proof = keys
+            .write(&h.pool, h.org, writer, employee, step_up::ENTRY)
+            .await;
         hr.record_bank_account(
             principal(h.org, writer),
             employee,
@@ -329,7 +391,7 @@ async fn two_first_entries_for_one_person_do_not_both_land(pool: PgPool) {
     .await
     .unwrap();
     let proof = step_up::Keys::new()
-        .write(&h.pool, h.org, second_writer, employee)
+        .write(&h.pool, h.org, second_writer, employee, step_up::ENTRY)
         .await;
     let second = tokio::spawn(async move {
         hr.record_bank_account(

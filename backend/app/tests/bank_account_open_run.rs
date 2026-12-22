@@ -77,7 +77,9 @@ async fn a_change_on_an_open_run_tells_its_approvers_and_bank_holders(pool: PgPo
     let passkeys = passkey_service();
     let mut keys = step_up::Keys::new();
     let mut replace = async || {
-        let proof = keys.write(&h.pool, h.org, writer, employee).await;
+        let proof = keys
+            .write(&h.pool, h.org, writer, employee, step_up::ENTRY)
+            .await;
         let seen = seen(&h, employee).await;
         hr.record_bank_account(
             principal(h.org, writer),
@@ -135,7 +137,7 @@ async fn a_reported_change_tells_the_bank_holders_and_the_open_runs_approvers(po
     let run = run_approved_by(&h, employee, approver).await;
     let me = employee_user(&h, employee).await;
     let proof = step_up::Keys::new()
-        .write(&h.pool, h.org, me, employee)
+        .write(&h.pool, h.org, me, employee, "REPORT")
         .await;
     let report = json!({"bank_account": {"report": true, "step_up": proof, "expected_recorded_at": seen(&h, employee).await}});
     hr.update_me_profile(

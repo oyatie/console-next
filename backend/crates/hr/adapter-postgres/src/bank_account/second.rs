@@ -91,7 +91,15 @@ impl HrService {
                     return Err(out_of_scope());
                 }
                 let step_up = confirm.step_up.take();
-                guard_write(tx, &principal, employee, step_up, passkeys.as_ref()).await?;
+                guard_write(
+                    tx,
+                    &principal,
+                    employee,
+                    "CONFIRM",
+                    step_up,
+                    passkeys.as_ref(),
+                )
+                .await?;
                 let (org_uuid, actor) = (*org.as_uuid(), *principal.user_id.as_uuid());
                 let expected = Some(confirm.expected_recorded_at);
                 let current = store::expect_version(tx, org_uuid, employee, expected)

@@ -51,7 +51,7 @@ async fn the_employee_is_told_reports_a_change_corrects_it_and_opens_their_own_n
 
     // A confirmation names the account the employee saw: one HR replaced since is refused.
     let stale = json!("2000-01-01T00:00:00Z");
-    let proof = keys.write(&h.pool, h.org, me, employee).await;
+    let proof = keys.write(&h.pool, h.org, me, employee, "CONFIRM").await;
     let refused = hr
         .update_me_profile(
             own(),
@@ -66,7 +66,7 @@ async fn the_employee_is_told_reports_a_change_corrects_it_and_opens_their_own_n
     );
 
     // Report: the confirmation is taken back, so payroll holds the pay where confirmation is required.
-    let proof = keys.write(&h.pool, h.org, me, employee).await;
+    let proof = keys.write(&h.pool, h.org, me, employee, "CONFIRM").await;
     let profile = hr
         .update_me_profile(
             own(),
@@ -76,7 +76,7 @@ async fn the_employee_is_told_reports_a_change_corrects_it_and_opens_their_own_n
         .await
         .unwrap();
     assert!(profile.bank_account.unwrap().confirmed);
-    let proof = keys.write(&h.pool, h.org, me, employee).await;
+    let proof = keys.write(&h.pool, h.org, me, employee, "REPORT").await;
     let profile = hr
         .update_me_profile(
             own(),
@@ -88,7 +88,9 @@ async fn the_employee_is_told_reports_a_change_corrects_it_and_opens_their_own_n
     assert!(!profile.bank_account.unwrap().confirmed);
 
     // Correct: the employee's own number, confirmed at once, and every account of theirs is told.
-    let proof = keys.write(&h.pool, h.org, me, employee).await;
+    let proof = keys
+        .write(&h.pool, h.org, me, employee, "RECORD:090:4567")
+        .await;
     let corrected = json!({"bank_code": "090", "bank_name": "Synthetic Bank", "account_number": "3333-01-1234567",
                            "holder_name": "Kim Synthetic", "step_up": proof,
                            "expected_recorded_at": entered::seen(&h, employee).await});
