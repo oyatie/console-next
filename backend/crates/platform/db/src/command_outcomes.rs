@@ -1,10 +1,10 @@
 //! Durable command identity and settlement. APPLIED and audit references share
 //! the business transaction; a cancelled response never undoes that fact.
-use crate::{DbError, command_context, with_org_conn};
+use crate::{DbError, command_context, request_fingerprint, with_org_conn};
 use console_kernel_core::{AuditEvent, OrgId, UserId};
 use serde::Serialize;
 use serde_json::{Value, json};
-use sqlx::{PgPool, Postgres, Row, Transaction};
+use sqlx::{PgPool, Postgres, Transaction};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -58,9 +58,11 @@ pub async fn reserve(
     fingerprint: Vec<u8>,
     masked: Value,
 ) -> Result<Reservation, DbError> {
+    let (digest, version) =
+        request_fingerprint::keyed(*org.as_uuid(), "command_outcomes", &fingerprint)?;
     with_org_conn(pool, org, move |tx| Box::pin(async move {
-        let inserted: Option<Uuid> = sqlx::query_scalar("INSERT INTO command_outcomes (org_id,actor_id,idempotency_key,command,request_fingerprint,inputs_masked) VALUES ($1,$2,$3,$4,encode(sha256($5::bytea),'hex'),$6) ON CONFLICT (org_id,actor_id,command,idempotency_key) DO NOTHING RETURNING id")
-            .bind(org.as_uuid()).bind(actor.as_uuid()).bind(&key).bind(&command).bind(&fingerprint).bind(masked).fetch_optional(tx.as_mut()).await?;
+        let inserted: Option<Uuid> = sqlx::query_scalar("INSERT INTO command_outcomes (org_id,actor_id,idempotency_key,command,request_fingerprint,request_fingerprint_key,inputs_masked) VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (org_id,actor_id,command,idempotency_key) DO NOTHING RETURNING id")
+            .bind(org.as_uuid()).bind(actor.as_uuid()).bind(&key).bind(&command).bind(digest).bind(version).bind(masked).fetch_optional(tx.as_mut()).await?;
         if let Some(id) = inserted {
             let mut context=command_context::current().unwrap_or_else(||console_kernel_core::AuditCommandContext::for_actor(Some(actor)));
             context.command_id=Some(id);
@@ -68,10 +70,9 @@ pub async fn reserve(
             crate::insert_audit_event(tx,&event).await?;
             return Ok(Reservation::Fresh(id));
         }
-        let row = sqlx::query("SELECT id, request_fingerprint = encode(sha256($4::bytea),'hex') AND command = $5 AS same FROM command_outcomes WHERE org_id=$1 AND actor_id=$2 AND idempotency_key=$3 AND command=$5")
-            .bind(org.as_uuid()).bind(actor.as_uuid()).bind(&key).bind(&fingerprint).bind(&command).fetch_one(tx.as_mut()).await?;
-        let id: Uuid = row.try_get("id")?;
-        if !row.try_get::<bool,_>("same")? { return Ok(Reservation::Mismatch(id)); }
+        let (id, stored, version, created_at): (Uuid, String, Option<i16>, OffsetDateTime) = sqlx::query_as("SELECT id,request_fingerprint,request_fingerprint_key,created_at FROM command_outcomes WHERE org_id=$1 AND actor_id=$2 AND idempotency_key=$3 AND command=$4")
+            .bind(org.as_uuid()).bind(actor.as_uuid()).bind(&key).bind(&command).fetch_one(tx.as_mut()).await?;
+        if !request_fingerprint::matches(*org.as_uuid(), "command_outcomes", &fingerprint, &stored, version, created_at)? { return Ok(Reservation::Mismatch(id)); }
         Ok(Reservation::Existing(Box::new(load_in_tx(tx,id).await?)))
     })).await
 }
@@ -116,6 +117,8 @@ pub async fn lock_current(tx: &mut Transaction<'_, Postgres>) -> Result<(), DbEr
 /// Domain callers may provide their safe replayable result before settlement.
 pub async fn set_result(tx: &mut Transaction<'_, Postgres>, result: &Value) -> Result<(), DbError> {
     if let Some(id) = command_context::current().and_then(|c| c.command_id) {
+        let mut result = result.clone();
+        request_fingerprint::for_storage(&mut result);
         sqlx::query("UPDATE command_outcomes SET result=$2 WHERE id=$1 AND (state='PROCESSING' OR (state='APPLIED' AND execution_token=$3))")
             .bind(id)
             .bind(result)

@@ -19,6 +19,16 @@ pub async fn serve(config: AppConfig, state: AppState) -> Result<(), AppError> {
     if let DatabaseDependency::Postgres(pool) = &state.database {
         assert_no_dev_auth_personas(pool).await?;
     }
+    // Both roles admit idempotent writes: the API's commands and the worker's resumed import rollbacks.
+    if matches!(config.role, AppRole::Api | AppRole::Worker) {
+        crate::run::fingerprint_key::install_keyring(
+            crate::config::secret_files::secret_env(
+                console_platform_db::request_fingerprint::KEYRING_ENV,
+            )?,
+            matches!(state.database, DatabaseDependency::Postgres(_)),
+            crate::coldstart_guard::BuildProfile::current(),
+        )?;
+    }
     match config.role {
         AppRole::Api => serve_api(config, state).await,
         AppRole::Worker => run_dispatch_worker(config, state).await,

@@ -10,9 +10,7 @@ pub fn fingerprint(bytes: &[u8]) -> Vec<u8> {
     let Ok(mut body) = serde_json::from_slice::<Value>(bytes) else {
         return bytes.to_vec();
     };
-    if let Some(object) = body.as_object_mut() {
-        object.remove("step_up");
-    }
+    console_platform_db::request_fingerprint::without_proofs(&mut body);
     body.sort_all_objects();
     serde_json::to_vec(&body).unwrap_or_else(|_| bytes.to_vec())
 }

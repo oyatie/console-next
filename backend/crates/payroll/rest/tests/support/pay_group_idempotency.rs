@@ -243,7 +243,7 @@ async fn pay_group_retry_refuses_unbound_saved_results(pool: PgPool) {
     ] {
         let retry_key = Uuid::new_v4().to_string();
         // rls-arming: ok owner seeds a malformed saved result without changing any settled outcome.
-        sqlx::query("INSERT INTO command_outcomes(org_id,actor_id,idempotency_key,command,request_fingerprint,state,result,touched,settled_at,response_status) SELECT org_id,actor_id,$3,command,request_fingerprint,'APPLIED',$4,$5,now(),201 FROM command_outcomes WHERE org_id=$1 AND idempotency_key=$2")
+        sqlx::query("INSERT INTO command_outcomes(org_id,actor_id,idempotency_key,command,request_fingerprint,request_fingerprint_key,state,result,touched,settled_at,response_status) SELECT org_id,actor_id,$3,command,request_fingerprint,request_fingerprint_key,'APPLIED',$4,$5,now(),201 FROM command_outcomes WHERE org_id=$1 AND idempotency_key=$2")
             .bind(org.as_uuid()).bind(&key).bind(&retry_key).bind(result).bind(touched).execute(&pool).await.unwrap();
         let refused = keyed(service.clone(), &token, input.clone(), &retry_key).await;
         assert_eq!(refused.status, StatusCode::CONFLICT);

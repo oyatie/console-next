@@ -210,7 +210,12 @@ async fn apply(f: Fixture, body: Value) -> Response {
     }
     let fail = matches!(mode, "refuse" | "stale");
     let set_result = mode != "no_result";
-    let result = json!({"id":f.principal.user_id,"value":body["value"]});
+    // A careless handler that keeps its whole request as its result.
+    let result = if mode == "echo" {
+        body.clone()
+    } else {
+        json!({"id":f.principal.user_id,"value":body["value"]})
+    };
     let safe = result.clone();
     let payload = body.clone();
     let org = f.principal.org_id;

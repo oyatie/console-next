@@ -62,6 +62,8 @@ spec:
               value: /run/console/CONSOLE_MAIL_KEYRING
             - name: CONSOLE_RECOVERY_CONTACT_KEYRING_FILE
               value: /run/console/CONSOLE_RECOVERY_CONTACT_KEYRING
+            - name: CONSOLE_REQUEST_FINGERPRINT_KEYRING_FILE
+              value: /run/console/CONSOLE_REQUEST_FINGERPRINT_KEYRING
           ports:
             - name: http
               containerPort: 8080

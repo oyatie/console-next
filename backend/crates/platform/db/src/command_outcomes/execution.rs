@@ -65,12 +65,15 @@ pub async fn finish(
     pool: &PgPool,
     org: OrgId,
     id: Uuid,
-    result: Option<Value>,
+    mut result: Option<Value>,
     status: Option<i16>,
 ) -> Result<(), DbError> {
     let Some(token) = command_context::execution() else {
         return Ok(());
     };
+    if let Some(result) = result.as_mut() {
+        crate::request_fingerprint::for_storage(result);
+    }
     with_org_conn(pool,org,move |tx|Box::pin(async move {
         bind(tx).await?;
         sqlx::query("UPDATE command_outcomes SET execution_token=NULL,result=CASE WHEN state='APPLIED' THEN CASE WHEN $4::smallint IS NULL THEN NULL ELSE COALESCE($3::jsonb,result) END ELSE result END,response_status=CASE WHEN state='APPLIED' THEN $4 ELSE response_status END WHERE id=$1 AND execution_token=$2")
