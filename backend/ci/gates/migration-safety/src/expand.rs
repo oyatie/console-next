@@ -49,6 +49,17 @@ impl FreshObjects {
             && matches!(action, ["enable" | "force", "row", "level", "security"])
     }
 
+    /// The table after the first `keyword` (ON for an index or trigger, INTO for a seed) was created in this file, so
+    /// no earlier release reads or writes it.
+    pub(super) fn target(&self, words: &[&str], keyword: &str) -> bool {
+        words
+            .iter()
+            .position(|word| *word == keyword)
+            .is_some_and(|index| {
+                name(&words[index + 1..]).is_some_and(|(name, _)| self.tables.contains(&name))
+            })
+    }
+
     pub(super) fn policy(&self, words: &[&str]) -> bool {
         name(words).is_some_and(|(name, end)| {
             self.tables.contains(&name)

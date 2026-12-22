@@ -300,10 +300,10 @@ for (const [reason, change, refused] of [
   assert.deepEqual((await suiteGate(fixture)).refusals, [refused(fixture)]);
 });
 
-// A first-attempt nightly run on dev, scheduled or dispatched there, proves a suite from the jobs under its calling job.
-test('a nightly run dispatched on dev proves its suites as a scheduled one does', async () => {
+// A first-attempt nightly run on dev, scheduled, dispatched or woken there, proves a suite from the jobs under its calling job.
+for (const event of ['workflow_dispatch', 'workflow_run']) test(`a nightly run on dev started by ${event} proves its suites as a scheduled one does`, async () => {
   const fixture = suiteRunsFixture(sha, candidate.repository);
-  fixture.caller.event = 'workflow_dispatch';
+  fixture.caller.event = event;
   assert.deepEqual(await suiteGate(fixture), {refusals:[], pending:[], runs:[accepted('db-tests.yml', fixture.database),
     accepted('e2e-live.yml', fixture.caller), accepted('route-load.yml', fixture.caller)]});
 });
@@ -311,8 +311,8 @@ test('a nightly run dispatched on dev proves its suites as a scheduled one does'
 for (const [reason, change] of [
   ['a nightly run dispatched off dev', fixture => Object.assign(fixture.caller, {event:'workflow_dispatch', head_branch:'feature'})],
   ['a pushed nightly run', fixture => { fixture.caller.event = 'push'; }],
-  // Only the schedule and a dispatch start a nightly run: one started any other way on dev is no evidence.
-  ...['pull_request', 'workflow_run', 'repository_dispatch'].map(event =>
+  // Only the schedule, a dispatch and a platform run's wake start a nightly run: one started any other way on dev is no evidence.
+  ...['pull_request', 'repository_dispatch'].map(event =>
     [`a nightly run on dev started by ${event}`, fixture => { fixture.caller.event = event; }]),
   ['a nightly run off dev', fixture => { fixture.caller.head_branch = 'feature'; }],
   ['a nightly run on a branch whose name contains dev', fixture => { fixture.caller.head_branch = 'dev-hotfix'; }],

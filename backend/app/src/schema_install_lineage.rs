@@ -42,6 +42,7 @@ pub(super) fn one_lineage(applied: &[AppliedMigration], migrator: &Migrator) -> 
                 .get(&actual.version)
                 .is_none_or(|checksum| **checksum == actual.checksum)
         })
-    // Unknown timestamp entries are allowed for N-1 rollback. Release migration-lint
-    // separately forbids deleting released files; known checksums always fail closed.
+    // Unknown timestamp entries are allowed for N-1 rollback. The migration-safety gate
+    // refuses deleting, renaming or editing a migration on the merge base; known checksums
+    // always fail closed.
 }
