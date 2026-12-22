@@ -160,23 +160,29 @@ pub(crate) async fn items(
     Ok(items)
 }
 
+/// A request without a body is one without a type either, so it asks for the step-up instead of
+/// being refused as malformed JSON.
+pub(super) async fn untyped_when_empty(
+    mut request: axum::extract::Request,
+) -> axum::extract::Request {
+    use axum::body::HttpBody as _;
+    if request.body().is_end_stream() {
+        request
+            .headers_mut()
+            .remove(axum::http::header::CONTENT_TYPE);
+    }
+    request
+}
+
 /// Records the review of a decision taken alone, once; a repeat changes nothing. Every source's
 /// review takes the body's passkey step-up and writes its own audit event.
 pub(super) async fn acknowledge(
     State(state): State<Approvals>,
     Extension(principal): Extension<Principal>,
     Path(key): Path<String>,
-    body: axum::body::Bytes,
+    body: Option<Json<SoleHolderReviewBody>>,
 ) -> Response {
-    // No body, whatever type it is sent as, asks for the step-up; any other must be the JSON body.
-    let body = if body.iter().all(u8::is_ascii_whitespace) {
-        SoleHolderReviewBody::default()
-    } else {
-        match Json::<SoleHolderReviewBody>::from_bytes(&body) {
-            Ok(Json(body)) => body,
-            Err(rejection) => return rejection.into_response(),
-        }
-    };
+    let Json(body) = body.unwrap_or_default();
     if let Some(raw) = key.strip_prefix("bank_account_confirm:") {
         return super::bank_account_review::acknowledge(&state, principal, raw, body.step_up)
             .await

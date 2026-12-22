@@ -77,7 +77,10 @@ pub fn router(
             .route(BULK_DECISION_PATH, post(bulk::post))
             .route(APPROVAL_PATH, get(document::get))
             .route(DECISION_PATH, post(decision::post))
-            .route(SOLE_HOLDER_REVIEW_PATH, post(sole_holder_review))
+            .route(
+                SOLE_HOLDER_REVIEW_PATH,
+                post(sole_holder_review).layer(axum::middleware::map_request(untyped_when_empty)),
+            )
             .route_layer(axum::middleware::from_fn(
                 move |request: axum::extract::Request, next: axum::middleware::Next| async move {
                     if !released {
@@ -98,7 +101,7 @@ pub fn router(
     )
 }
 
-use sole_holder_review::acknowledge as sole_holder_review;
+use sole_holder_review::{acknowledge as sole_holder_review, untyped_when_empty};
 
 /// The sole-holder review's body: the reviewer's passkey step-up, bound to the exception.
 #[derive(Debug, Default, Deserialize)]
