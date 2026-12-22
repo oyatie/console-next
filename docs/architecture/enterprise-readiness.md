@@ -49,6 +49,9 @@ cannot establish that a role can complete a task or that all responses are safe.
   and legal entity. The count, page and user details share a database snapshot.
   Department access supplies no branch IDs. Explicit branch filters still require
   branch authority. An employee transfer invalidates a stale department link.
+- For every employee, linked to an account or not, a live assignment decides which
+  readers reach them: a department left over from another site reaches nobody, and
+  only a person with no assignment is reached through their department alone.
 - Roster imports retain staged facts, contact provenance and reversal information.
   Scoped history includes only confirmed inserts with both original and current
   placement evidence. The server filters before keyset pagination and withholds

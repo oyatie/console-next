@@ -27,7 +27,7 @@ export const leaveDaysText = (raw: string | null | undefined) => {
   const m = raw == null ? null : /^(-?)(\d+)(?:\.(\d{1,6}))?$/.exec(raw.trim());
   if (!m) return null;
   const whole = m[2]!.replace(/^0+(?=\d)/, "");
-  const fraction = (m[3] ?? "").replace(/0+$/, "");
+  const fraction = /^\d*[1-9]/.exec(m[3] ?? "")?.[0] ?? "";
   const sign = m[1] && (whole !== "0" || fraction) ? "-" : "";
   return `${sign}${whole}${fraction ? `.${fraction}` : ""}`;
 };

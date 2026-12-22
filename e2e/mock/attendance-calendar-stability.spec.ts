@@ -128,17 +128,23 @@ for (const width of [1280, 390]) {
     await mockRoute(page, "get", "/api/v1/attendance/schedule/layers", { status: 200, json: { items: [] } });
     const initialReads = Promise.all([screen.read, "/api/v1/attendance/schedule/layers"].map(path =>
       page.waitForResponse(response => new URL(response.url()).pathname === path).then(response => response.finished())));
+    // A page draws in its fallback font for good when the optional face is late, and the wider text can wrap the views above
+    // the calendar. The first load does that here, and the reload draws the face, so measure within the calendar.
+    await page.route("**/*.woff2", route => route.abort());
     await page.goto(screen.path);
     await initialReads;
     const assign = page.getByRole("button", { name: t("attendanceSchedule.assign.open"), exact: true });
     await expect(assign).toBeVisible();
     await assign.scrollIntoViewIfNeeded();
-    const before = await assign.evaluate(element => element.getBoundingClientRect().top + scrollY);
+    const find = page.getByRole("searchbox", { name: t("attendanceSchedule.tree.find") });
+    const offset = async () => (await assign.boundingBox())!.y - (await find.boundingBox())!.y;
+    const before = await offset();
     await mockRoute(page, "get", "/api/v1/attendance/schedule/layers", { status: 200, json: { items: [attendanceLayer] } });
+    await page.unroute("**/*.woff2");
     await page.reload();
     await expect(page.getByRole("table", { name: t("attendanceSchedule.history.title") })).toBeVisible();
     await assign.scrollIntoViewIfNeeded();
-    expect(await assign.evaluate(element => element.getBoundingClientRect().top + scrollY)).toBe(before);
+    expect(await offset()).toBe(before);
     await fits(page, `history refilling ${width}`);
     await page.screenshot({ path: test.info().outputPath("history-refilled.png") });
     expect(fixture.unexpected).toEqual([]);

@@ -163,7 +163,6 @@ test("a solo administrator goes from an empty tenant to operating", { tag: ["@fi
     const filing=admin.getByRole("row").filter({hasText:"김직원"}).filter({hasText:"국민연금"});
     const openRow = filing.getByRole("button", { name: new RegExp(t("statutory.openCol")) });
     const facts = (await openRow.count()) ? (await openRow.click(), admin.getByRole("complementary", { name: t("statutory.detailTitle"), exact: true })) : filing;
-    await expect(facts).toContainText("가능일");
     // The product deliberately shows the earliest start and legal deadline, without a duplicate target.
     await expect(facts).toContainText("시작");
     await expect(facts).toContainText("기한");

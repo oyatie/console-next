@@ -100,6 +100,11 @@ fn register_items_route_like_their_risk() {
 #[test]
 fn personal_extras_are_low_risk_except_the_group_service_start() {
     for field in crate::personal::PERSONAL_FIELDS {
+        if field == "bank_account_registered" {
+            // It follows the salary account on file, so nobody corrects it by hand.
+            assert!(correction_route(field).is_err());
+            continue;
+        }
         let expected = if field == "group_service_start_date" {
             CorrectionRoute::High
         } else {
