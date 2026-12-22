@@ -190,24 +190,20 @@ async fn preflight_for(
     //    months is covered by the two months' locks. Where attendance is closed for every
     //    line but no lock covers some days (workplace closes make none), a pay-group run's
     //    close locks them for its pay group.
-    let gap = close_lock::uncovered(tx, run.pay_group_id, (first, last)).await?;
-    let locked_at_close = match gap {
-        Some(span) => {
-            run.pay_group_id.is_some()
-                && attendance.ok
-                && close_lock::closed(tx, run.id, span).await?
-        }
-        None => false,
-    };
+    let gaps = close_lock::uncovered(tx, run.pay_group_id, (first, last)).await?;
+    let locked_at_close = !gaps.is_empty()
+        && run.pay_group_id.is_some()
+        && attendance.ok
+        && close_lock::closed(tx, run.id, &gaps).await?;
     let period_lock = PreflightCheck {
         key: "period_lock",
         label_ko: "급여 기간 동결",
-        ok: gap.is_none() || locked_at_close,
+        ok: gaps.is_empty() || locked_at_close,
         warn: locked_at_close,
         note: if locked_at_close {
             Some("pay_group_lock_at_close".to_owned())
         } else {
-            gap.map(|(start, end)| format!("period_uncovered:{start}:{end}"))
+            close_lock::uncovered_note(&gaps)
         },
         blocking_refs: Vec::new(),
     };

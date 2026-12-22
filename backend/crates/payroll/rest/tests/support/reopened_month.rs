@@ -5,6 +5,9 @@ use console_platform_db::period_lock::{UnlockWrite, relock_expired_in_tx, unlock
 // Someone the close taken again after a reopening no longer holds.
 #[path = "reopened_month_dropped.rs"]
 mod dropped;
+// A run waiting for approval when its month is reopened.
+#[path = "reopened_month_withdrawn.rs"]
+mod withdrawn;
 
 /// A June run whose one line (Dana's) has no imported attendance: only the attendance close's
 /// snapshot holds her month. June is closed under the org's payroll lock.

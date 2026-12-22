@@ -268,15 +268,18 @@ impl RunHead {
     }
 }
 
-pub async fn withdraw_run_in_tx(
+/// Why the run cannot go back to calculation, if it cannot. It goes back when rejected, or when
+/// submitted on closed attendance that changed since, which nobody can approve; a settlement
+/// statement's run never does.
+pub(crate) async fn withdraw_refusal_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
-) -> Result<(), LifecycleError> {
-    let Some(run) = run_head(tx, run_id, true).await? else {
-        return Err(LifecycleError::NotFound);
-    };
-    if run.status != "REJECTED" {
-        return Err(invalid_state("withdraw", &run.status));
+    status: &str,
+) -> Result<Option<LifecycleError>, LifecycleError> {
+    let stuck =
+        status == "SUBMITTED" && crate::roster::attendance_changed_in_tx(tx, run_id).await?;
+    if status != "REJECTED" && !stuck {
+        return Ok(Some(invalid_state("withdraw", status)));
     }
     let settlement: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM payroll_exit_payment_statements WHERE run_id=$1)",
@@ -284,10 +287,22 @@ pub async fn withdraw_run_in_tx(
     .bind(run_id)
     .fetch_one(tx.as_mut())
     .await?;
-    if settlement {
-        return Err(LifecycleError::InvalidState(
+    Ok(settlement.then(|| {
+        LifecycleError::InvalidState(
             "replace a rejected settlement statement from its exit case".into(),
-        ));
+        )
+    }))
+}
+
+pub async fn withdraw_run_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    run_id: Uuid,
+) -> Result<(), LifecycleError> {
+    let Some(run) = run_head(tx, run_id, true).await? else {
+        return Err(LifecycleError::NotFound);
+    };
+    if let Some(refusal) = withdraw_refusal_in_tx(tx, run_id, &run.status).await? {
+        return Err(refusal);
     }
     // The rejection evidence lives in the audit trail; the columns reset so
     // the SoD CHECK admits a fresh submit/decide pair.

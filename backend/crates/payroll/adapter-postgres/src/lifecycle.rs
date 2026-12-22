@@ -56,7 +56,7 @@ pub struct ClosePreflight {
 }
 
 mod dto;
-pub use dto::RunCalcSummary;
+pub use dto::{CalculationOutcome, RunCalcSummary};
 mod delivery;
 mod employer_source;
 pub mod issuance;
@@ -154,14 +154,6 @@ pub struct PayslipDeliverySummary {
     pub total: i64,
     pub limit: i64,
     pub offset: i64,
-}
-
-#[derive(Debug, Clone)]
-pub struct CalculationOutcome {
-    pub version: i32,
-    pub calculated_lines: i64,
-    pub blocked_lines: i64,
-    pub exceptions_created: i64,
 }
 
 #[path = "lifecycle_error.rs"]
@@ -350,6 +342,7 @@ pub async fn exception_counts_in_tx(
 
 #[path = "decisions.rs"]
 mod decisions;
+pub(crate) use decisions::withdraw_refusal_in_tx;
 pub use decisions::{
     decide_run_in_tx, decide_with_verification_in_tx, submit_run_in_tx, withdraw_run_in_tx,
 };

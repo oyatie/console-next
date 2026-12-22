@@ -53,7 +53,7 @@ export function RunConsole({ id, scope }: { id: string; scope?: { workplaceId?: 
   const approvalsReleased = useReleaseToggle("approvals");
   const { effectiveDetail, effectiveRun, pagination } = c;
   const limited = effectiveDetail?.scope_limited === true;
-  const stageAction = effectiveRun && !limited ? resolveRunStageAction(effectiveRun.status, { approvalsReleased }) : null;
+  const stageAction = effectiveRun && !limited ? resolveRunStageAction(effectiveRun.status, { approvalsReleased, canWithdraw: effectiveDetail?.can_withdraw === true }) : null;
   const showStatutoryLink = Boolean(
     effectiveRun && ["APPROVED", "DISBURSEMENT_SCHEDULED", "PAID", "ISSUED"].includes(effectiveRun.status),
   );

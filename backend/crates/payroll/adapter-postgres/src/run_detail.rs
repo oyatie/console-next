@@ -46,6 +46,8 @@ pub struct PayrollRunDetail {
     pub can_record_retro: bool,
     /// The run's status admits the wage ledger and bank transfer exports.
     pub can_export: bool,
+    /// The run goes back to calculation (see `withdraw_refusal_in_tx`).
+    pub can_withdraw: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -243,6 +245,10 @@ pub async fn get_run_with_filter_in_tx(
 
     let can_record_retro = crate::retro::RETRO_EDITABLE_STATUSES.contains(&run.status.as_str());
     let can_export = crate::exports::EXPORTABLE_STATUSES.contains(&run.status.as_str());
+    let can_withdraw = matches!(run.status.as_str(), "REJECTED" | "SUBMITTED")
+        && lifecycle::withdraw_refusal_in_tx(tx, run_id, &run.status)
+            .await?
+            .is_none();
     let bank_transfer = if can_export && !scoped {
         let batch = crate::exports::load_bank_transfer_batch_in_tx(tx, run_id).await?;
         Some(batch.summary()?)
@@ -271,5 +277,6 @@ pub async fn get_run_with_filter_in_tx(
         payslip_delivery,
         can_record_retro: !scoped && can_record_retro,
         can_export: !scoped && can_export,
+        can_withdraw: !scoped && can_withdraw,
     }))
 }

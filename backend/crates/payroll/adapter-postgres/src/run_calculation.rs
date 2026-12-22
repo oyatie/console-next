@@ -35,7 +35,7 @@ pub async fn calculate_run_with_options_in_tx(
         return Err(invalid_state("calculate", &run.status));
     }
     helpers::refuse_year_split(&run)?;
-    let unheld = crate::roster::take_changed_attendance_in_tx(tx, run.org_id, run_id).await?;
+    let changed = crate::roster::take_changed_attendance_in_tx(tx, run.org_id, run_id).await?;
     // The transient state is real: any concurrent reader inside this
     // transaction window sees CALCULATING.
     sqlx::query(
@@ -102,7 +102,7 @@ pub async fn calculate_run_with_options_in_tx(
             .and_then(|c| c.monthly_base_won)
             .is_some();
 
-        let mut blockers = helpers::attendance_blockers(&unheld, line_id);
+        let mut blockers = helpers::attendance_blockers(&changed.unheld, line_id);
         if !gross_present && verified.is_none() && !has_contract_base {
             blockers.push("GROSS_PAY_SOURCE_MISSING".to_owned());
         }
@@ -303,8 +303,7 @@ pub async fn calculate_run_with_options_in_tx(
         }
     }
 
-    let carried = carry_held_exceptions_in_tx(tx, run_id).await?;
-    exceptions_created += carried;
+    exceptions_created += carry_held_exceptions_in_tx(tx, run_id).await?;
 
     sqlx::query(
         "UPDATE payroll_draft_runs SET status = 'CALCULATED', updated_at = now() WHERE id = $1",
@@ -318,5 +317,6 @@ pub async fn calculate_run_with_options_in_tx(
         calculated_lines: calculated,
         blocked_lines: blocked,
         exceptions_created,
+        retracted_lines: changed.retracted,
     })
 }

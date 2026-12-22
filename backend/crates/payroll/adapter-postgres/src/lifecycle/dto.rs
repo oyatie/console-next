@@ -1,6 +1,17 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use serde::Serialize;
 use time::OffsetDateTime;
+use uuid::Uuid;
+
+#[derive(Debug, Clone)]
+pub struct CalculationOutcome {
+    pub version: i32,
+    pub calculated_lines: i64,
+    pub blocked_lines: i64,
+    pub exceptions_created: i64,
+    /// Lines a changed close took out of the run: people no longer on its roster.
+    pub retracted_lines: Vec<Uuid>,
+}
 
 #[derive(Debug, Clone, Serialize)]
 pub struct RunCalcSummary {

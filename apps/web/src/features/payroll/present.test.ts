@@ -2,9 +2,10 @@
 import { beforeAll, expect, test } from "vitest";
 import { ApiError } from "@console/api";
 import { isMessageId, loadCatalog, t, type MessageId } from "@console/i18n";
+import { fmtDate } from "@console/i18n/format";
 import { failureText } from "../../lib/refusal";
 import { payrollErrorMessageKey } from "./domain/run-lifecycle";
-import { payDateRule, payrollLifecycleError, periodRule, preflightNote, rateValue, referenceStatus, standardHoursText } from "./present";
+import { payDateRule, payrollLifecycleError, periodRule, preflightNote, rateValue, referenceStatus, standardHoursText, uncoveredSpan } from "./present";
 import { rate } from "../../../../../e2e/mock/payroll";
 beforeAll(() => loadCatalog("ko"));
 test("typed pay rules render every explicit choice without inferred dates", () => {
@@ -85,4 +86,16 @@ test("close check notes read in words, and a note with no code stays unshown", (
   expect(preflightNote("unclosed_workplaces:2:2026-06")).toBe(t("payrollRun.preflight.unclosedWorkplaces", { count: 2, months: "2026-06" }));
   expect(preflightNote(null)).toBeUndefined();
   expect(preflightNote("legacy free text")).toBeUndefined();
+});
+// A lock inside the attendance period leaves more than one run of days unlocked: each is named, and the one-press
+// lock takes the first, whose lock the check then reads.
+test("a close check names every run of unlocked days and offers the first to lock", () => {
+  const range = (from: string, to: string) => t("payrollRun.preflight.periodRange", { from: fmtDate(from), to: fmtDate(to) });
+  const one = "period_uncovered:2026-05-16:2026-05-31";
+  const two = "period_uncovered:2026-05-16:2026-05-19:2026-05-26:2026-05-31";
+  expect(preflightNote(one)).toBe(t("payrollRun.preflight.periodUncovered", { ranges: range("2026-05-16", "2026-05-31") }));
+  expect(preflightNote(two)).toBe(
+    t("payrollRun.preflight.periodUncovered", { ranges: `${range("2026-05-16", "2026-05-19")}, ${range("2026-05-26", "2026-05-31")}` }),
+  );
+  expect(uncoveredSpan(two)).toEqual({ start: "2026-05-16", end: "2026-05-19" });
 });
