@@ -25,7 +25,7 @@ properties:
       taxable_won: { type: [integer, 'null'], format: int64, minimum: 0 }
       pension_standard_monthly_income_won: { type: [integer, 'null'], format: int64, minimum: 0 }
       expected_register:
-        description: Optional final register controls including retroactive adjustments. A difference rejects the entire calculation. Supply integer won only.
+        description: Optional final register controls including retroactive adjustments. An upload whose employee differs is refused, naming the employee. A later calculation that differs blocks that employee's line only. Supply integer won only.
         type: object
         additionalProperties: false
         required: [gross_won, deductions_won, net_won]
@@ -65,7 +65,7 @@ properties:
               properties:
                 code: { type: string, minLength: 1, maxLength: 64 }
                 time_offset_for:
-                  description: An approved base time adjustment names the original BASE code on this employee's source. Supply BASE, factor 10000 and positive time. Subtract the rounded magnitude from that item only. The combined adjustment must be covered by that item. All base items must settle in whole won and subtotal rounding must preserve their sum. Supply base_pay_won after adjustments.
+                  description: An approved base time adjustment names the original BASE code on this employee's source. Supply BASE, factor 10000 and positive time. An item of more than one unit is paid by time and its adjustment must use the same rate_won, supplement_won and divisor. An item of one unit or less is a salary or its prorated share and is adjusted at its converted hourly rate. Subtract the rounded magnitude from that item only. The combined adjustment must be covered by that item. All base items must settle in whole won and subtotal rounding must preserve their sum. Supply base_pay_won after adjustments.
                   type: string
                   minLength: 1
                   maxLength: 64

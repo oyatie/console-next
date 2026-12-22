@@ -18,6 +18,16 @@ fn invalid() -> KernelError {
 }
 
 impl Item {
+    /// More than one unit is counted time. One unit, or a part of one, is a salary or its
+    /// prorated share, and only that converts to an hourly rate of its own.
+    fn paid_by_time(&self) -> bool {
+        self.units_micros > 1_000_000 * u64::from(self.units_divisor)
+    }
+
+    fn rate(&self) -> (u64, u64, u32) {
+        (self.rate_won, self.supplement_won, self.divisor)
+    }
+
     pub(super) fn settled_base_item(&self) -> Result<StatementItem, KernelError> {
         let adjustment = self.time_offset_for.is_some();
         if self.bucket != Bucket::Base || (adjustment && self.factor_bps != 10_000) {
@@ -32,6 +42,27 @@ impl Item {
             time_offset_for: self.time_offset_for.clone(),
         })
     }
+}
+
+/// Time paid at one rate is never taken back at another.
+pub(super) fn check_rates(items: &[Item]) -> Result<(), KernelError> {
+    for time in items {
+        let Some(target) = &time.time_offset_for else {
+            continue;
+        };
+        if items
+            .iter()
+            .any(|paid| paid.code == *target && paid.paid_by_time() && paid.rate() != time.rate())
+        {
+            return Err(KernelError::validation(format!(
+                "time adjustment {} must use the rate, supplement and divisor of {target}",
+                time.code
+            ))
+            .with_code("payroll_time_rate_mismatch")
+            .with_field(&time.code));
+        }
+    }
+    Ok(())
 }
 
 /// Shared by calculation, issuance and annual review. Entries can be in any

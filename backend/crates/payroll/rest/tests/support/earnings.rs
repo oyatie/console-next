@@ -118,6 +118,7 @@ async fn computes_earnings_and_refuses_mismatched_or_downgraded_sources(pool: Pg
         let (status, detail) = post(check.clone()).await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{detail}");
         assert_eq!(detail["error"]["code"], "payroll_register_mismatch");
+        assert_eq!(detail["error"]["details"]["employee_id"], json!(employee));
     }
     let after: i64 =
         sqlx::query_scalar("SELECT count(*) FROM payroll_line_calculations WHERE run_id=$1")
@@ -151,6 +152,7 @@ async fn computes_earnings_and_refuses_mismatched_or_downgraded_sources(pool: Pg
         detail["error"]["code"],
         "payroll_register_deductions_mismatch"
     );
+    assert_eq!(detail["error"]["details"]["employee_id"], json!(employee));
     let (status, detail) = post(detailed.clone()).await;
     assert_eq!(status, StatusCode::OK, "{detail}");
     assert_eq!(detail["lines"][0]["wage_source_revision"], 3);
@@ -213,6 +215,17 @@ async fn computes_earnings_and_refuses_mismatched_or_downgraded_sources(pool: Pg
     let mut wrong = adjusted.clone();
     wrong["payroll"]["earnings"]["items"][2]["time_offset_for"] = json!("position");
     assert_eq!(post(wrong).await.0, StatusCode::UNPROCESSABLE_ENTITY);
+    // An hour paid at 15,000 won is never taken back at another rate.
+    let mut dearer = adjusted.clone();
+    dearer["payroll"]["earnings"]["items"][2]["rate_won"] = json!(20000);
+    dearer["payroll"]["base_pay_won"] = json!(2_852_500);
+    let (status, detail) = post(dearer).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{detail}");
+    assert_eq!(detail["error"]["code"], "payroll_time_rate_mismatch");
+    assert_eq!(
+        detail["error"]["details"],
+        json!({"employee_id":employee,"employee_display_name":"Hourly","earning_code":"unworked"})
+    );
     for _ in 0..2 {
         let (status, detail) = post(adjusted.clone()).await;
         assert_eq!(status, StatusCode::OK, "{detail}");
@@ -231,5 +244,27 @@ async fn computes_earnings_and_refuses_mismatched_or_downgraded_sources(pool: Pg
         issued[1],
         json!({"bucket":"BASE","codes":["unworked"],"amount_won":-15000,
         "time_offset_for":"hourly"})
+    );
+
+    // Before deciding, the approver reads every item with the rate and time it was paid at.
+    let submit = format!("/api/v1/payroll/runs/{run}/submit");
+    let (status, detail) = send(&rt, &keys, "POST", &submit, &token, None).await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    let approver = seed_user(&pool, org, "EXECUTIVE", None).await;
+    pay_view::grant_manage(&pool, org, approver, None).await;
+    let approver_token = keys.token(&pool, approver, org, "EXECUTIVE").await;
+    let path = format!("/api/v1/payroll/runs/{run}");
+    let (status, detail) = send(&rt, &keys, "GET", &path, &approver_token, None).await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(detail["run"]["status"], "SUBMITTED");
+    let source = &adjusted["payroll"]["earnings"]["items"];
+    assert_eq!(
+        detail["lines"][0]["earning_items"],
+        json!([
+            {"bucket":"BASE","codes":["hourly"],"amount_won":2_872_500,"items":[source[0]]},
+            {"bucket":"BASE","codes":["unworked"],"amount_won":-15_000,"time_offset_for":"hourly",
+             "items":[source[2]]},
+            {"bucket":"ALLOWANCE","codes":["position"],"amount_won":142_500,"items":[source[1]]}
+        ])
     );
 }

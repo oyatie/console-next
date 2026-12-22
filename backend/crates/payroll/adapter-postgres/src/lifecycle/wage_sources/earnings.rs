@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-use super::{LifecycleError, WageFigures};
+use super::{ExpectedRegister, LifecycleError, WageFigures, register};
+use console_payroll_domain::earnings::{Earnings, StatementItem};
 use serde::{Deserialize, Deserializer};
 use serde_json::{Value, json};
 
@@ -15,7 +16,7 @@ impl WageFigures {
     /// immutable source revision. Use the derived premium for interval checks.
     pub(super) fn resolve(&self) -> Result<(Value, i64, Option<i64>), LifecycleError> {
         if let Some(expected) = &self.expected_register {
-            expected.validate()?;
+            expected.validate().map_err(register::refusal)?;
         }
         let mut figures = json!(self);
         let (gross, premium) = if let Some(earnings) = &self.earnings {
@@ -24,9 +25,7 @@ impl WageFigures {
                     "supply the reviewed base pay after the time adjustment".into(),
                 ));
             }
-            let totals = earnings
-                .calculate()
-                .map_err(|error| LifecycleError::Validation(error.message))?;
+            let totals = earnings.calculate().map_err(LifecycleError::Refused)?;
             for (key, supplied, derived) in [
                 (
                     "monthly_gross_pay_won",
@@ -73,25 +72,34 @@ impl WageFigures {
     }
 }
 
-/// Recreate the display items from the same locked source as the calculation.
-/// Fail closed on a missing version or any discrepancy with the saved figures.
-pub(in crate::lifecycle) fn statement(
+/// The register controls and items of a stored source. One that no longer holds blocks its
+/// own line, never the run.
+pub(in crate::lifecycle) fn stored(
     source: Option<&Value>,
-) -> Result<Option<Vec<console_payroll_domain::earnings::StatementItem>>, LifecycleError> {
+    blockers: &mut Vec<String>,
+) -> (Option<ExpectedRegister>, Option<Vec<StatementItem>>) {
+    let mut hold = |blocker: &str| blockers.push(blocker.to_owned());
+    let register = ExpectedRegister::from_source(source).map_err(&mut hold);
+    let items = statement(source).map_err(&mut hold);
+    (register.unwrap_or_default(), items.unwrap_or_default())
+}
+
+/// Recreate the display items from the same locked source as the calculation.
+/// A missing version or any discrepancy with the saved figures blocks the line.
+fn statement(source: Option<&Value>) -> Result<Option<Vec<StatementItem>>, &'static str> {
     let Some(source) = source else {
         return Ok(None);
     };
     if source.get("earnings").is_none() && source.get("earnings_version").is_none() {
         return Ok(None);
     }
-    let invalid =
-        || LifecycleError::Validation("the earning source needs a new verified revision".into());
-    let earnings: console_payroll_domain::earnings::Earnings =
-        serde_json::from_value(source["earnings"].clone()).map_err(|_| invalid())?;
+    let invalid = "EARNING_ITEMS_INVALID";
+    let earnings: Earnings =
+        serde_json::from_value(source["earnings"].clone()).map_err(|_| invalid)?;
     if source["earnings_version"].as_i64() != Some(earnings.version()) {
-        return Err(invalid());
+        return Err(invalid);
     }
-    let (totals, items) = earnings.statement()?;
+    let (totals, items) = earnings.statement().map_err(|_| invalid)?;
     for (key, amount) in [
         ("base_pay_won", totals.base_pay_won),
         ("overtime_pay_won", totals.overtime_pay_won),
@@ -100,7 +108,7 @@ pub(in crate::lifecycle) fn statement(
         ("monthly_gross_pay_won", totals.monthly_gross_pay_won),
     ] {
         if source[key].as_i64() != Some(amount) {
-            return Err(invalid());
+            return Err(invalid);
         }
     }
     Ok(Some(items))

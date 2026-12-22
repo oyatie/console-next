@@ -39,11 +39,12 @@ pub struct Earnings {
 /// A fixed amount has one unit at factor 1. An hourly item may use a
 /// monthly supplement divided by the employee's agreed hours. Never round
 /// that hourly rate before applying the quantity and multiplier.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Item {
     pub code: String,
-    /// Only a reviewed time adjustment may subtract from a named base item.
+    /// Only a reviewed time adjustment may subtract from a named base item, at the
+    /// item's own rate where it was paid by time.
     #[serde(
         default,
         deserialize_with = "offsets::target",
@@ -210,6 +211,7 @@ impl Earnings {
                 "supply 1 to 100 earning items per employee",
             ));
         }
+        offsets::check_rates(&self.items)?;
         let mut ids = BTreeSet::new();
         let adjusted = self.has_time_offsets();
         let mut rows = Vec::new();

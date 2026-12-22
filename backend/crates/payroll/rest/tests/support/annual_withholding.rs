@@ -8,6 +8,7 @@ enum ReceiptCase {
     Original,
     Itemized,
     ChangedGross,
+    NoName,
     Placeholder,
     ChangedEmployer,
     ChangedItem,
@@ -35,10 +36,16 @@ async fn issue(
         {"code":"NATIONAL_PENSION","amount_won":5200},
     ]);
     use ReceiptCase::*;
-    let company = if matches!(case, Placeholder) {
+    let company = if matches!(case, NoName | Placeholder) {
         "UNKNOWN_COMPANY"
     } else {
         "Employer"
+    };
+    // As the issuance writes it: no name for the placeholder.
+    let stated = match case {
+        NoName => Value::Null,
+        ChangedEmployer => json!("Different"),
+        _ => json!(company),
     };
     let earnings = match case {
         Itemized | ChangedItem | MissingItem | Unreconciled | ChangedRetro => Some(json!([{
@@ -47,7 +54,7 @@ async fn issue(
         _ => None,
     };
     let mut payload = json!({
-        "run_id":run,"line_id":line,"employee_company":if matches!(case,ChangedEmployer) {"Different"} else {company},
+        "run_id":run,"line_id":line,"employee_company":stated,
         "calculation_version":1, "tax_table_version":"fixture", "attribution_month":month.map(|date| date.to_string()[..7].to_owned()),
         "gross_won":if matches!(case,ChangedGross) { 99000 } else { 100000 },
         "net_won":81270, "total_deductions_won":18730, "deductions":items,
@@ -197,13 +204,28 @@ async fn annual_withholding_uses_only_the_callers_delivered_revision_and_employe
         json!([])
     );
 
+    // A payslip from before items were stated, or whose employer name is another or none, counts
+    // when its totals are the calculation's: the legal entity identifies the employer.
+    for older in [MissingItem, ChangedEmployer, NoName, Placeholder] {
+        issue(&pool, org, alice, actor, entity, month, older).await;
+    }
+    let read = get(service.clone(), ANNUAL, &token).await;
+    assert_eq!(read.json["unresolved_count"], 0, "{}", read.json);
+    let summary = read.json["employers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["legal_entity_id"] == entity.to_string())
+        .unwrap();
+    assert_eq!(
+        (&summary["company"], &summary["amounts"]["gross_won"]),
+        (&json!("Different"), &json!(600000))
+    );
+
     issue(&pool, org, alice, actor, entity, None, Original).await;
     for invalid in [
         ChangedGross,
-        Placeholder,
-        ChangedEmployer,
         ChangedItem,
-        MissingItem,
         ExtraItem,
         Unreconciled,
         ChangedRetro,
@@ -214,7 +236,7 @@ async fn annual_withholding_uses_only_the_callers_delivered_revision_and_employe
     assert_eq!(incomplete.status, StatusCode::OK);
     assert_eq!(
         incomplete.json,
-        json!({"year":2026,"employers":[],"unresolved_count":9})
+        json!({"year":2026,"employers":[],"unresolved_count":6})
     );
 
     let foreign = Uuid::new_v4();

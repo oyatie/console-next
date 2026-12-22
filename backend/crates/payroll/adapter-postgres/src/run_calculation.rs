@@ -69,8 +69,6 @@ pub async fn calculate_run_with_options_in_tx(
         let overtime_minutes: Option<i64> = row.try_get("overtime_minutes")?;
         let import_row_ids: Vec<Uuid> = row.try_get("source_data_import_row_ids")?;
         let verified: Option<Value> = row.try_get("wage_source")?;
-        let register = wage_sources::ExpectedRegister::from_source(verified.as_ref())?;
-        let earning_items = wage_sources::statement(verified.as_ref())?;
 
         let contract_terms = if options.use_contract_fallback {
             match employee_id {
@@ -89,6 +87,7 @@ pub async fn calculate_run_with_options_in_tx(
             .is_some();
 
         let mut blockers = helpers::attendance_blockers(&changed.unheld, line_id);
+        let (register, earning_items) = wage_sources::stored(verified.as_ref(), &mut blockers);
         if !gross_present && verified.is_none() && !has_contract_base {
             blockers.push("GROSS_PAY_SOURCE_MISSING".to_owned());
         }
@@ -234,51 +233,52 @@ pub async fn calculate_run_with_options_in_tx(
                             "source_url": "",
                         }));
                     }
-                    if let Some(control) = register {
+                    let checked = register.map_or(Ok(()), |control| {
                         control.verify(
                             computed.calc.gross_won,
                             computed.total_deductions_won,
                             computed.net_won,
                             &deductions,
-                        )?;
+                        )
+                    });
+                    if let Err(blocker) = checked {
+                        blockers.push(blocker.to_owned());
+                    } else {
+                        insert_line_calculation_in_tx(
+                            tx,
+                            line_id,
+                            version,
+                            computed.calc.gross_won,
+                            &deductions,
+                            computed.total_deductions_won,
+                            computed.net_won,
+                            &computed.calc.tax_table_version,
+                            breakdown,
+                            employer,
+                            earning_items.map(sqlx::types::Json),
+                            computed.folded.retro_adjustment_won,
+                            wage_source_kind,
+                            &provisional_rate_codes,
+                            (
+                                computed.insurance_basis_won,
+                                computed.pension_standard_monthly_income_won,
+                            ),
+                        )
+                        .await?;
+                        calculated += 1;
+                        sqlx::query(
+                            "UPDATE payroll_draft_lines SET calculation_status = 'READY_FOR_REVIEW', \
+                             blockers = '[]'::jsonb, updated_at = now() WHERE id = $1",
+                        )
+                        .bind(line_id)
+                        .execute(tx.as_mut())
+                        .await?;
                     }
-                    insert_line_calculation_in_tx(
-                        tx,
-                        line_id,
-                        version,
-                        computed.calc.gross_won,
-                        &deductions,
-                        computed.total_deductions_won,
-                        computed.net_won,
-                        &computed.calc.tax_table_version,
-                        breakdown,
-                        employer,
-                        earning_items.map(sqlx::types::Json),
-                        computed.folded.retro_adjustment_won,
-                        wage_source_kind,
-                        &provisional_rate_codes,
-                        (
-                            computed.insurance_basis_won,
-                            computed.pension_standard_monthly_income_won,
-                        ),
-                    )
-                    .await?;
-                    calculated += 1;
-                    sqlx::query(
-                        "UPDATE payroll_draft_lines SET calculation_status = 'READY_FOR_REVIEW', \
-                         blockers = '[]'::jsonb, updated_at = now() WHERE id = $1",
-                    )
-                    .bind(line_id)
-                    .execute(tx.as_mut())
-                    .await?;
                 }
-                Err(blocker) => {
-                    blockers.push(blocker);
-                    blocked += 1;
-                    write_line_blockers(tx, line_id, &blockers).await?;
-                }
+                Err(blocker) => blockers.push(blocker),
             }
-        } else {
+        }
+        if !blockers.is_empty() {
             blocked += 1;
             write_line_blockers(tx, line_id, &blockers).await?;
         }

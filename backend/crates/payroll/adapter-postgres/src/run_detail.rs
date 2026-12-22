@@ -4,6 +4,8 @@ use serde_json::Value;
 use sqlx::{Postgres, Row, Transaction};
 use uuid::Uuid;
 
+#[path = "run_detail_earnings.rs"]
+mod earnings;
 #[path = "run_detail_rows.rs"]
 mod rows;
 pub(crate) use rows::fetch_run_row;
@@ -110,6 +112,8 @@ pub struct PayrollLineSummary {
     pub base_pay_won: Option<i64>,
     pub overtime_pay_won: Option<i64>,
     pub meal_allowance_won: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub earning_items: Option<Vec<earnings::EarningReview>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub retro_adjustment_won: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]

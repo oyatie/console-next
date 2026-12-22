@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 mod earnings;
-pub(super) use earnings::statement;
+pub(super) use earnings::stored;
 mod register;
 mod retained;
 use super::{LifecycleError, invalid_state, run_head};
@@ -132,8 +132,8 @@ pub async fn record_wage_sources_in_tx(
                 "invalid or repeated employee payroll source".into(),
             ));
         }
-        let active: Vec<(Option<Uuid>, Option<Uuid>)> = sqlx::query_as(
-            "SELECT l.legal_entity_id,l.workplace_id FROM payroll_draft_lines l JOIN employees e ON
+        let active: Vec<(Option<Uuid>, Option<Uuid>, String)> = sqlx::query_as(
+            "SELECT l.legal_entity_id,l.workplace_id,l.employee_display_name FROM payroll_draft_lines l JOIN employees e ON
              (e.org_id,e.id)=(l.org_id,l.employee_id) WHERE l.run_id=$1 AND l.employee_id=$2
              AND ($3::text IS NULL OR e.employee_number=$3) AND l.calculation_status <> 'VOID'",
         )
@@ -142,12 +142,15 @@ pub async fn record_wage_sources_in_tx(
         .bind(number)
         .fetch_all(tx.as_mut())
         .await?;
-        let [placement] = active.as_slice() else {
+        let [(entity, workplace, name)] = active.as_slice() else {
             return Err(LifecycleError::Validation(
                 "employee must identify one active run line".into(),
             ));
         };
-        let (mut figures, gross, premium) = input.payroll.resolve()?;
+        let (mut figures, gross, premium) = input
+            .payroll
+            .resolve()
+            .map_err(|error| refused_for(employee, name.clone(), error))?;
         let month = run.attribution_month.clone().unwrap_or_else(|| {
             format!(
                 "{:04}-{:02}",
@@ -156,7 +159,7 @@ pub async fn record_wage_sources_in_tx(
             )
         });
         if let Some(source) = &input.payroll.employer_insurance {
-            figures["employer_contributions"] = source.receipt(placement, &month)?;
+            figures["employer_contributions"] = source.receipt(&(*entity, *workplace), &month)?;
         }
         if let Some(facts) = input.payroll.resident_monthly_annex {
             // Use the resolved figures, including itemized meal amounts, so
@@ -260,23 +263,35 @@ pub async fn record_wage_sources_in_tx(
     Ok(())
 }
 
+fn refused_for(employee_id: Uuid, name: String, error: LifecycleError) -> LifecycleError {
+    match error {
+        LifecycleError::Validation(_) | LifecycleError::Refused(_) => {
+            LifecycleError::SourceRefused {
+                employee_id,
+                employee_display_name: name,
+                refusal: error.into_kernel_error(),
+            }
+        }
+        other => other,
+    }
+}
+
 pub async fn confirm_calculated_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
     employees: &[Uuid],
 ) -> Result<(), LifecycleError> {
-    let blocked: Option<(Uuid, serde_json::Value)> = sqlx::query_as(
-        "SELECT employee_id,blockers FROM payroll_draft_lines WHERE run_id=$1 AND employee_id=ANY($2)
+    let blocked: Option<(Uuid, String, sqlx::types::Json<Vec<String>>)> = sqlx::query_as(
+        "SELECT employee_id,employee_display_name,blockers FROM payroll_draft_lines WHERE run_id=$1 AND employee_id=ANY($2)
          AND calculation_status NOT IN ('READY_FOR_REVIEW','VOID') ORDER BY employee_id LIMIT 1",
     )
     .bind(run_id)
     .bind(employees)
     .fetch_optional(tx.as_mut())
     .await?;
-    if let Some((employee, reasons)) = blocked {
-        return Err(LifecycleError::Validation(format!(
-            "payroll source refused for employee {employee}: {reasons}"
-        )));
+    if let Some((employee, name, reasons)) = blocked {
+        let refusal = register::refusal(&reasons.0.join(", "));
+        return Err(refused_for(employee, name, refusal));
     }
     Ok(())
 }
