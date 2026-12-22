@@ -256,9 +256,7 @@ export async function nightlyProof(github, repository, runId, root = '.') {
 
 // Contract migrations that may ship in the same production release as the expand they name, each with why. Listing one is
 // the owner's word that the release production runs works on the contracted schema.
-export const contractsWithExpand = [
-  {version:'20261214150100000', reason:'a new table with its own triggers, which no earlier release reads or writes'},
-];
+export const contractsWithExpand = [];
 
 // The release production runs is the previous binary a contract must not break, so each migration the candidate adds that
 // names `-- contract-of: <version>` needs that version in the tree production was published from.
