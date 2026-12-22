@@ -587,13 +587,15 @@ async fn send(
     let request = Request::builder()
         .method(method)
         .uri(uri)
-        .header(header::AUTHORIZATION, format!("Bearer {token}"))
-        .header(header::CONTENT_TYPE, "application/json")
-        .body(
-            body.map(|v| Body::from(serde_json::to_vec(&v).unwrap()))
-                .unwrap_or_else(Body::empty),
-        )
-        .unwrap();
+        .header(header::AUTHORIZATION, format!("Bearer {token}"));
+    // As the web client does: only a request with a body names its type.
+    let request = match body {
+        Some(body) => request
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(serde_json::to_vec(&body).unwrap())),
+        None => request.body(Body::empty()),
+    }
+    .unwrap();
     let response = app(pool.clone(), &keys.public_pem)
         .oneshot(request)
         .await
