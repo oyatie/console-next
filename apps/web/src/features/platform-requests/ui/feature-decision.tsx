@@ -14,13 +14,14 @@ const labels = {
 
 const decisions = Object.keys(labels) as Decision[];
 
-export function DecisionField({ value, onChange, disabled }: {
+export function DecisionField({ required, value, onChange, disabled }: {
+  required: boolean;
   value: Decision | undefined;
   onChange: (decision?: Decision) => void;
   disabled: boolean;
 }) {
   return (
-    <Field required={false} label={t("cases.decision")}>{props =>
+    <Field required={required} label={t("cases.decision")}>{props =>
       <SelectInput {...props} value={value ?? ""} disabled={disabled}
         onChange={event => onChange(decisions.find(decision => decision === event.target.value))}>
         <option value="">{t("cases.keepDecision")}</option>

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { lstatSync, readFileSync, writeFileSync, mkdirSync, readdirSync } from "node:fs";
+import { STATUS_CODES } from "node:http";
 import { pathToFileURL } from "node:url";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -50,6 +51,27 @@ function validateExample(path, query, op) {
         p.in !== "query" || (p.required && !values.has(p.name)))) throw Error("Review example for " + op.operationId);
 }
 
+// Contract descriptions, titles, examples and extensions are notes between our own engineers. Publish the shape
+// only: a keyword not listed here is left out. The reviewed text above is the documentation.
+const shape = new Set(["$ref", "type", "format", "enum", "const", "default", "nullable", "properties", "required", "items",
+  "prefixItems", "additionalProperties", "allOf", "anyOf", "oneOf", "not", "discriminator", "propertyName", "mapping",
+  "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf", "minLength", "maxLength", "pattern",
+  "minItems", "maxItems", "uniqueItems", "minProperties", "maxProperties", "readOnly", "writeOnly", "deprecated",
+  "name", "in", "schema", "style", "explode", "allowReserved", "content", "headers"]);
+// The keys under these are names of data, not keywords.
+const named = new Set(["properties", "mapping", "content", "headers"]);
+function outline(value, names = false) {
+  if (Array.isArray(value)) return value.map(item => outline(item));
+  if (!value || typeof value !== "object") return value;
+  return Object.fromEntries(Object.entries(value).filter(([key]) => names || shape.has(key))
+    .map(([key, item]) => [key, outline(item, !names && named.has(key))]));
+}
+// OpenAPI requires a description on every response: the standard name of its status.
+const responsesOf = responses => Object.fromEntries(Object.entries(responses).map(([status, response]) => {
+  if (!response.$ref && !STATUS_CODES[status]) throw Error("Review response status " + status);
+  return [status, response.$ref ? response : { description: STATUS_CODES[status], ...outline(response) }];
+}));
+
 // Build a new document from the named operations. Never copy a whole path,
 // root metadata, unrelated schemas or the private operations contract.
 export function tenantContract(source) {
@@ -66,7 +88,7 @@ export function tenantContract(source) {
       if (!Object.hasOwn(source.components[group] ?? {}, key)) throw Error("Missing " + value.$ref);
       components[group] ??= Object.create(null);
       if (!Object.hasOwn(components[group], key)) {
-        components[group][key] = source.components[group][key];
+        components[group][key] = { ...(group === "responses" ? { description: key } : {}), ...outline(source.components[group][key]) };
         collect(components[group][key]);
       }
     }
@@ -79,8 +101,8 @@ export function tenantContract(source) {
         !isDeepStrictEqual(op["x-console-authz"], grant) || item.parameters || item.servers ||
         op.servers || op.callbacks || op.requestBody) throw Error("Review changed operation " + id);
     validateExample(path, query, op);
-    const { parameters, responses, security } = op;
-    paths[path] = { get: { operationId: id, summary, description, security, parameters, responses } };
+    paths[path] = { get: { operationId: id, summary, description, security: op.security,
+      parameters: op.parameters && outline(op.parameters), responses: responsesOf(op.responses) } };
     collect(paths[path]);
   }
   return {
@@ -100,7 +122,7 @@ function page(lang, id, title, lead, links, items) {
 <link rel="stylesheet" href="style.css"><script src="search.js" defer></script></head>
 <body><header><a class="brand" href="https://console.cosskorea.com/">Console</a>
 <nav>${links}<a href="https://status.cosskorea.com/">${escape(labels.service)}</a></nav></header>
-<main id="${id}"><h1>${title}</h1><p>${lead}</p>
+<main id="${id}"><h1>${title}</h1>${lead ? `<p>${lead}</p>` : ""}
 <div class="layout"><aside><label for="search">${escape(labels.search)}</label>
 <input id="search" type="search" autocomplete="off">
 <p hidden role="status" id="empty">${escape(labels.empty)}</p>
@@ -112,7 +134,7 @@ function guide(ko) {
   const lang = ko ? "ko" : "en";
   const labels = headings[lang];
   const alternate = ko ? "en" : "ko";
-  return page(lang, "operator-guide", escape(labels.title), escape(labels.lead),
+  return page(lang, "operator-guide", escape(labels.title), "",
     `<a lang="${alternate}" href="${ko ? "en" : "index"}.html">${escape(headings[alternate].language)}</a>`,
     guides.map(([key, path, kr, en]) => {
       const [title, introduction, ...body] = ko ? kr : en;

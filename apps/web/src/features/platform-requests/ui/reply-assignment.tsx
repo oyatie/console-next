@@ -26,9 +26,9 @@ export function ReplyAssignment({ row, refreshing }: {
   return (
     <div>
       <div className="row">
-        <span className="t-sm">{t(mine ? "cases.handling" : available ? "cases.available" : "cases.taken")}</span>
+        <span className="t-sm">{t(mine ? "cases.handling" : available ? "cases.available" : "cases.another")}</span>
         {(available || mine) && (
-          <Button size="sm" variant="secondary" pending={command.isSending} disabled={command.isPending || refreshing}
+          <Button size="sm" variant="secondary" pending={command.isPending} disabled={refreshing && !command.isPending}
             onClick={() => command.mutate({ org_id, request_id, position, expected_version: assignment_version, claim: available })}>
             {t(mine ? "cases.release" : "cases.claim")}
           </Button>

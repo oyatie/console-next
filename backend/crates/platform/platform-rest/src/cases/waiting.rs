@@ -3,6 +3,7 @@
 use super::*;
 use console_kernel_core::{AuditAction, AuditEvent, TraceContext};
 use console_platform_auth::AccessClaims;
+use console_platform_authz::Role;
 use console_platform_authz::cedar_pbac::actions::support_session::Facts;
 use console_platform_db::insert_audit_event;
 use serde_json::json;
@@ -85,6 +86,7 @@ pub(super) async fn list(
     // customer's second, so one customer's many requests cannot push the others back. A
     // conversation waiting longer than a day joins the first turn, so no wait grows unbounded.
     // The filters apply first, so the turns count only the conversations they keep.
+    // A claim counts while its operator is still one; after that the reply is available again.
     // shortcut: an answer between pages can move a later row of the same customer ahead of the
     // cursor until the next refresh; a stable per-customer turn needs a stored rank.
     let (turn, since, position) =
@@ -99,10 +101,13 @@ pub(super) async fn list(
            FROM platform_request_waiting w
            JOIN platform_list_organizations() o ON o.id=w.customer_id
            LEFT JOIN LATERAL (
-             SELECT revision,actor_id,claimed FROM platform_request_assignments
-             WHERE org_id=w.org_id AND position=w.position ORDER BY revision DESC LIMIT 1) a ON true
+             SELECT s.revision,s.actor_id,s.claimed AND EXISTS (
+               SELECT 1 FROM users u WHERE u.org_id=s.org_id AND u.id=s.actor_id
+                 AND u.is_active AND $8=ANY(u.roles)) AS held
+             FROM platform_request_assignments s
+             WHERE s.org_id=w.org_id AND s.position=w.position ORDER BY s.revision DESC LIMIT 1) a ON true
            CROSS JOIN LATERAL (
-             SELECT CASE WHEN a.claimed IS NOT TRUE THEN 'AVAILABLE'
+             SELECT CASE WHEN a.held IS NOT TRUE THEN 'AVAILABLE'
                          WHEN a.actor_id=$5 THEN 'MINE' ELSE 'TAKEN' END AS state) ownership
            WHERE w.org_id=$1 AND o.status IN ('ACTIVE','SUSPENDED')
              AND ($6::text IS NULL OR ownership.state=$6)
@@ -121,6 +126,7 @@ pub(super) async fn list(
     .bind(p.user_id.as_uuid())
     .bind(cursor.assignment.as_ref().map(AssignmentFilter::as_str))
     .bind(cursor.min_wait_minutes.map(i32::from))
+    .bind(Role::SuperAdmin.as_str())
     .fetch_all(tx.as_mut())
     .await
     .map_err(SupportError::from)?;
@@ -199,20 +205,28 @@ pub(super) async fn assign(
     )?;
     // The unique position/revision pair serializes competitors. A reply
     // concurrently deleting the waiting row wins through the parent FK.
-    let written = sqlx::query(
-        "INSERT INTO platform_request_assignments (org_id,position,revision,actor_id,claimed)
-         SELECT w.org_id,w.position,$5,$6,$7
-         FROM platform_request_waiting w
-         JOIN platform_list_organizations() o ON o.id=w.customer_id
-         LEFT JOIN LATERAL (
-             SELECT revision,actor_id,claimed FROM platform_request_assignments
-             WHERE org_id=w.org_id AND position=w.position ORDER BY revision DESC LIMIT 1
-         ) a ON true
-         WHERE w.org_id=$1 AND w.position=$2 AND w.customer_id=$3
-           AND w.request_id=$4 AND o.status IN ('ACTIVE','SUSPENDED')
-           AND COALESCE(a.revision,0)=$5::integer-1
-           AND (($7 AND a.claimed IS NOT TRUE) OR (NOT $7 AND a.claimed AND a.actor_id=$6))
-         ON CONFLICT (position,revision) DO NOTHING",
+    let written: Option<Option<Uuid>> = sqlx::query_scalar(
+        "WITH latest AS (
+           SELECT w.org_id,w.position,
+             CASE WHEN a.claimed AND a.actor_id<>$6 THEN a.actor_id END AS departed
+           FROM platform_request_waiting w
+           JOIN platform_list_organizations() o ON o.id=w.customer_id
+           LEFT JOIN LATERAL (
+             SELECT s.revision,s.actor_id,s.claimed,s.claimed AND EXISTS (
+               SELECT 1 FROM users u WHERE u.org_id=s.org_id AND u.id=s.actor_id
+                 AND u.is_active AND $8=ANY(u.roles)) AS held
+             FROM platform_request_assignments s
+             WHERE s.org_id=w.org_id AND s.position=w.position ORDER BY s.revision DESC LIMIT 1
+           ) a ON true
+           WHERE w.org_id=$1 AND w.position=$2 AND w.customer_id=$3
+             AND w.request_id=$4 AND o.status IN ('ACTIVE','SUSPENDED')
+             AND COALESCE(a.revision,0)=$5::integer-1
+             AND (($7 AND a.held IS NOT TRUE) OR (NOT $7 AND a.held AND a.actor_id=$6))),
+         written AS (
+           INSERT INTO platform_request_assignments (org_id,position,revision,actor_id,claimed)
+           SELECT org_id,position,$5,$6,$7 FROM latest
+           ON CONFLICT (position,revision) DO NOTHING RETURNING position)
+         SELECT departed FROM latest JOIN written USING (position)",
     )
     .bind(platform.as_uuid())
     .bind(position)
@@ -221,7 +235,8 @@ pub(super) async fn assign(
     .bind(next)
     .bind(p.user_id.as_uuid())
     .bind(body.claim)
-    .execute(tx.as_mut())
+    .bind(Role::SuperAdmin.as_str())
+    .fetch_optional(tx.as_mut())
     .await
     .map_err(|err| {
         if err
@@ -233,7 +248,24 @@ pub(super) async fn assign(
             PlatformError::from(SupportError::from(err))
         }
     })?;
-    if written.rows_affected() == 0 {
+    if let Some(departed) = written {
+        // A takeover names the operator whose claim no longer counts.
+        let before = departed.map(|id| json!({"claimed":true,"operator_id":id}));
+        let event = AuditEvent::new(
+            Some(p.user_id),
+            AuditAction::new("platform.request.assignment")
+                .map_err(|_| SupportError::Refused("internal"))?,
+            "platform_request",
+            body.request_id.to_string(),
+            TraceContext::generate(),
+            OffsetDateTime::now_utc(),
+        ).with_org(platform).with_snapshots(before, Some(json!({
+            "customer_id":body.org_id, "position":body.position, "version":next, "claimed":body.claim,
+        })));
+        insert_audit_event(&mut tx, &event)
+            .await
+            .map_err(SupportError::from)?;
+    } else {
         // Re-read after a contested insert. Only the latest transition by
         // the same operator on this same served customer's receipt is a retry.
         let replay: Option<(i32, Uuid, bool)> = sqlx::query_as(
@@ -255,21 +287,6 @@ pub(super) async fn assign(
         if replay != Some((next, *p.user_id.as_uuid(), body.claim)) {
             return Err(conflict());
         }
-    } else {
-        let event = AuditEvent::new(
-            Some(p.user_id),
-            AuditAction::new("platform.request.assignment")
-                .map_err(|_| SupportError::Refused("internal"))?,
-            "platform_request",
-            body.request_id.to_string(),
-            TraceContext::generate(),
-            OffsetDateTime::now_utc(),
-        ).with_org(platform).with_snapshots(None, Some(json!({
-            "customer_id":body.org_id, "position":body.position, "version":next, "claimed":body.claim,
-        })));
-        insert_audit_event(&mut tx, &event)
-            .await
-            .map_err(SupportError::from)?;
     }
     tx.commit().await.map_err(SupportError::from)?;
     Ok(Json(

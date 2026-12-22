@@ -52,11 +52,19 @@ export async function checkSurfaces(request = fetch, now = Date.now(), targets =
     const url = "https://" + host + ".cosskorea.com" + path;
     const active = path === "/active.json";
     try {
-      const res = await request(url, {
-        redirect: host === "ops" ? "follow" : "error",
+      const options = {
+        // The static host answers /en.html with a redirect to /en, followed once on the same site below.
+        redirect: host === "ops" ? "follow" : path.endsWith(".html") ? "manual" : "error",
         signal: AbortSignal.timeout(12_000), credentials: "omit", cache: "no-store",
         headers: active ? { Origin: consoleOrigin } : {},
-      });
+      };
+      let res = await request(url, options);
+      const moved = options.redirect === "manual" && res.status >= 300 && res.status < 400 && res.headers.get("location");
+      if (moved) {
+        const next = new URL(moved, url);
+        if (next.origin !== new URL(url).origin) return { url, status: res.status, issue: "redirected to another site" };
+        res = await request(next.href, { ...options, redirect: "error" });
+      }
       const mime = res.headers.get("content-type")?.split(";")[0].trim();
       const accepted = [type].flat();
       let issue;

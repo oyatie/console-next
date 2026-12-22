@@ -180,3 +180,110 @@ async fn reply_ownership_is_exclusive_private_and_expires_with_the_wait(owner: P
     assert_eq!(reopened["items"][0]["assignment"], "AVAILABLE");
     assert_eq!(reopened["items"][0]["assignment_version"], 0);
 }
+
+/// Both ways an operator stops being one free their reply; an active colleague's reply stays theirs.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_departed_operators_reply_is_taken_over_once_and_audited(owner: PgPool) {
+    let h = Support::new(owner).await;
+    for (case, departure) in [
+        ("left", "UPDATE users SET is_active=false WHERE id=$1"),
+        ("access removed", "UPDATE users SET roles='{}' WHERE id=$1"),
+    ] {
+        let request = Uuid::new_v4();
+        assert_eq!(
+            h.send("POST", MINE, message(request, 0, "OPEN"), &h.reader)
+                .await
+                .0,
+            StatusCode::OK
+        );
+        let gone = Uuid::new_v4();
+        sqlx::query(
+            "INSERT INTO users(id,org_id,display_name,roles)
+             SELECT $1,org_id,'Departing operator',roles FROM users WHERE id=$2",
+        )
+        .bind(gone)
+        .bind(h.a.id.as_uuid())
+        .execute(&h.owner)
+        .await
+        .unwrap();
+        let position: i64 = sqlx::query_scalar(
+            "INSERT INTO platform_request_assignments(position,revision,actor_id,claimed)
+             SELECT position,1,$2,true FROM platform_request_waiting WHERE request_id=$1
+             RETURNING position",
+        )
+        .bind(request)
+        .bind(gone)
+        .fetch_one(&h.owner)
+        .await
+        .unwrap();
+        let claim = |version: i32| {
+            json!({
+                "org_id": h.org, "request_id": request, "position": position.to_string(),
+                "expected_version": version, "claim": true,
+            })
+        };
+        let state = async |token: &str| {
+            let list = h.send("GET", WAITING, Value::Null, token).await.1;
+            let rows = list["items"].as_array().unwrap();
+            let row = rows.iter().find(|r| r["request_id"] == json!(request));
+            row.unwrap()["assignment"].clone()
+        };
+
+        assert_eq!(state(&h.a.token).await, "TAKEN", "{case}");
+        assert_eq!(
+            h.send("PUT", WAITING, claim(1), &h.a.token).await.0,
+            StatusCode::CONFLICT,
+            "{case}: an active operator keeps the reply"
+        );
+        sqlx::query(departure)
+            .bind(gone)
+            .execute(&h.owner)
+            .await
+            .unwrap();
+        assert_eq!(state(&h.a.token).await, "AVAILABLE", "{case}");
+        let free = format!("{WAITING}?assignment=AVAILABLE");
+        let listed = h.send("GET", &free, Value::Null, &h.b.token).await.1;
+        assert!(
+            listed.to_string().contains(&request.to_string()),
+            "{case}: filters agree with the list"
+        );
+
+        let (left, right) = tokio::join!(
+            h.send("PUT", WAITING, claim(1), &h.a.token),
+            h.send("PUT", WAITING, claim(1), &h.b.token),
+        );
+        let (winner, loser, receipt, refused) = if left.0.is_success() {
+            (&h.a, &h.b, left, right)
+        } else {
+            (&h.b, &h.a, right, left)
+        };
+        assert_eq!(receipt.0, StatusCode::OK, "{case}: {receipt:?} {refused:?}");
+        assert_eq!(refused.0, StatusCode::CONFLICT, "{case}");
+        assert_eq!(refused.1["error"]["code"], "conflict");
+        assert_eq!(state(&winner.token).await, "MINE", "{case}");
+        assert_eq!(state(&loser.token).await, "TAKEN", "{case}");
+        assert_eq!(
+            h.send("PUT", WAITING, claim(2), &loser.token).await.0,
+            StatusCode::CONFLICT,
+            "{case}: the new operator is active"
+        );
+
+        let audit: Vec<(Uuid, Option<Value>, Value)> = sqlx::query_as(
+            "SELECT actor,before_snap,after_snap FROM audit_events
+             WHERE action='platform.request.assignment' AND target_id=$1",
+        )
+        .bind(request.to_string())
+        .fetch_all(&h.owner)
+        .await
+        .unwrap();
+        assert_eq!(
+            audit,
+            [(
+                *winner.id.as_uuid(),
+                Some(json!({"claimed":true,"operator_id":gone})),
+                json!({"customer_id":h.org,"position":position.to_string(),"version":2,"claimed":true}),
+            )],
+            "{case}: one record of who took it from whom"
+        );
+    }
+}
