@@ -38,6 +38,20 @@ impl RestError {
             | E::StaleVersion
             | E::ApprovalHeadUnresolved(_)
             | E::ApprovalDelegationSodViolation(_) => Self::from_kernel(err.into_kernel_error()),
+            E::SourceRefused {
+                employee_id,
+                ref employee_display_name,
+                ref refusal,
+            } => {
+                let mut details = json!({
+                    "employee_id": employee_id,
+                    "employee_display_name": employee_display_name,
+                });
+                if let Some(code) = &refusal.field {
+                    details["earning_code"] = json!(code);
+                }
+                Self::from_kernel(err.into_kernel_error()).with_details(Some(details))
+            }
             E::StepUpRequired => Self::new(
                 StatusCode::PRECONDITION_REQUIRED,
                 "passkey_step_up_required",

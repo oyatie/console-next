@@ -34,7 +34,7 @@ test.each(["ko", "en"] as const)("expected amounts count employees once and pres
   i18n.set(locale);
   const first = { ...source, ...control, ...columns };
   const html = preview(first, { ...first, earning_code: "supplement", rate_won: "0" }, { ...other, ...control, ...columns });
-  expect(html).toContain(t("payrollRun.source.compareRegister", { count: 2 }));
+  expect(html).toContain(t("payrollRun.source.fileTotals"));
   expect(html).toContain("4,000,000");
   expect(html).toContain("3,997,800");
   expect(html).toContain("2,200");
@@ -49,17 +49,24 @@ test("missing controls hide partial sums and explicit zero remains visible", () 
   i18n.set("en");
   const first = { ...source, ...control, ...columns };
   const partial = preview(first, other);
-  expect(partial).toContain(t("payrollRun.source.missingRegister", { count: 1 }));
+  expect(partial).toContain(t("payrollRun.source.missingRegister"));
+  expect(partial).toContain(t("payroll.run.personCount", { count: 1 }));
   expect(partial).not.toContain("2,000,000");
   expect(partial).not.toContain(t("payrollRun.source.splitTotals"));
   const incomplete = preview(first, { ...other, ...control });
   expect(incomplete).toContain("4,000,000");
-  expect(incomplete).toContain(t("payrollRun.source.missingSplit", { count: 1 }));
+  expect(incomplete).toContain(t("payrollRun.source.missingSplit"));
   expect(incomplete).not.toContain(t("payrollRun.source.splitTotals"));
   expect(incomplete).not.toContain("-30");
-  expect(preview(source)).toContain(t("payrollRun.source.noRegister"));
+  expect(preview(source)).toContain(t("payrollRun.source.missingRegister"));
   expect(preview({ ...source, expected_gross_won: "0", expected_deductions_won: "0", expected_net_won: "0" }))
     .toContain(t("payrollRun.source.fileTotals"));
+});
+
+test("the upload shows figures, never a standing banner", () => {
+  for (const row of [source, { ...source, ...control }, { ...source, ...control, ...columns }]) {
+    expect(preview(row)).not.toMatch(/role="(?:status|note|alert)"|data-tone/);
+  }
 });
 
 test("file totals retain every won past the safe integer limit", () => {

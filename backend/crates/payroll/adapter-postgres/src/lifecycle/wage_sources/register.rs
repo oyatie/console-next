@@ -21,14 +21,34 @@ pub struct ExpectedRegister {
     pub deductions: Option<LedgerDeductions>,
 }
 
+// Line blockers of a calculation that differs from the reviewed register.
+const TOTALS: &str = "REGISTER_MISMATCH";
+const SPLIT: &str = "REGISTER_DEDUCTIONS_MISMATCH";
+
+/// Why an upload is refused whose employee would keep these line blockers.
+pub(super) fn refusal(blockers: &str) -> LifecycleError {
+    let (message, code) = match blockers {
+        TOTALS => (
+            "check final gross, deductions and net against the register before recalculating",
+            "payroll_register_mismatch",
+        ),
+        SPLIT => (
+            "check each deduction against the reviewed register",
+            "payroll_register_deductions_mismatch",
+        ),
+        _ => return LifecycleError::Validation(blockers.to_owned()),
+    };
+    LifecycleError::Refused(KernelError::validation(message).with_code(code))
+}
+
 impl ExpectedRegister {
-    pub(super) fn validate(&self) -> Result<(), LifecycleError> {
+    pub(super) fn validate(&self) -> Result<(), &'static str> {
         let exact = 0..=9_007_199_254_740_991;
         if !exact.contains(&self.gross_won)
             || !exact.contains(&self.deductions_won)
             || self.gross_won.checked_sub(self.deductions_won) != Some(self.net_won)
         {
-            return Err(Self::mismatch());
+            return Err(TOTALS);
         }
         if let Some(split) = self.deductions {
             let columns = [
@@ -47,17 +67,10 @@ impl ExpectedRegister {
                 || columns.into_iter().map(i128::from).sum::<i128>()
                     != i128::from(self.deductions_won)
             {
-                return Err(Self::split_mismatch());
+                return Err(SPLIT);
             }
         }
         Ok(())
-    }
-
-    fn split_mismatch() -> LifecycleError {
-        LifecycleError::Refused(
-            KernelError::validation("check each deduction against the reviewed register")
-                .with_code("payroll_register_deductions_mismatch"),
-        )
     }
 
     pub(super) fn retained(previous: &Value, replacement: Option<&Self>) -> bool {
@@ -68,21 +81,10 @@ impl ExpectedRegister {
             .is_some_and(|next| prior.get("deductions").is_none() || next.deductions.is_some())
     }
 
-    fn mismatch() -> LifecycleError {
-        LifecycleError::Refused(
-            KernelError::validation(
-                "check final gross, deductions and net against the register before recalculating",
-            )
-            .with_code("payroll_register_mismatch"),
-        )
-    }
-
-    pub(in crate::lifecycle) fn from_source(
-        source: Option<&Value>,
-    ) -> Result<Option<Self>, LifecycleError> {
+    pub(super) fn from_source(source: Option<&Value>) -> Result<Option<Self>, &'static str> {
         source
             .and_then(|value| value.get("expected_register"))
-            .map(|control| serde_json::from_value(control.clone()).map_err(|_| Self::mismatch()))
+            .map(|control| serde_json::from_value(control.clone()).map_err(|_| TOTALS))
             .transpose()
     }
 
@@ -92,19 +94,19 @@ impl ExpectedRegister {
         deductions_won: i64,
         net_won: i64,
         deductions: &[Value],
-    ) -> Result<(), LifecycleError> {
+    ) -> Result<(), &'static str> {
         self.validate()?;
         if (gross_won, deductions_won, net_won)
             != (self.gross_won, self.deductions_won, self.net_won)
         {
-            return Err(Self::mismatch());
+            return Err(TOTALS);
         }
         if let Some(expected) = self.deductions {
             // Compare only lines the calculator really produced. A residual
             // must never be reclassified as "other" to force agreement.
-            let actual = itemize_lines(deductions, None).map_err(|_| Self::split_mismatch())?;
+            let actual = itemize_lines(deductions, None).map_err(|_| SPLIT)?;
             if expected != actual {
-                return Err(Self::split_mismatch());
+                return Err(SPLIT);
             }
         }
         Ok(())

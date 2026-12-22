@@ -5,8 +5,8 @@ operationId: reviewMyAnnualWithholding
 summary: Review my issued payroll withholding by employer and attribution year
 description: >
   Only the original recipient with a current employee link and Cedar self-read can read this
-  summary. It covers reconciled issued receipts in Console. It excludes drafts and does not
-  determine annual tax liability. A missing attribution month is counted as unresolved for
+  summary. It covers reconciled issued receipts in Console. It excludes drafts and final
+  settlements, which issue no payslip, and does not determine annual tax liability. A missing attribution month is counted as unresolved for
   the period-end year. When unresolved_count is positive, employers is empty and
   all annual amounts are withheld. Ask payroll to check the issued records.
 security:
@@ -43,7 +43,8 @@ responses:
                     type: string
                     format: uuid
                   company:
-                    type: string
+                    description: The employer name on the latest payslip that states one. Null when none does, because the business registration was not confirmed.
+                    type: [string, 'null']
                   amounts:
                     $ref: '#/components/schemas/IssuedWithholdingAmounts'
                   receipts:

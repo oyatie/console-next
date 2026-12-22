@@ -5,7 +5,7 @@ import { isMessageId, loadCatalog, t, type MessageId } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { failureText } from "../../lib/refusal";
 import { payrollErrorMessageKey } from "./domain/run-lifecycle";
-import { payDateRule, payrollLifecycleError, periodRule, preflightNote, rateValue, referenceStatus, standardHoursText, uncoveredSpan } from "./present";
+import { payDateRule, payrollLifecycleError, periodRule, preflightNote, rateValue, referenceStatus, refusedSource, standardHoursText, uncoveredSpan } from "./present";
 import { rate } from "../../../../../e2e/mock/payroll";
 beforeAll(() => loadCatalog("ko"));
 test("typed pay rules render every explicit choice without inferred dates", () => {
@@ -57,6 +57,17 @@ test("a year-split refusal is worded from its code, not the server's English", (
   expect(text).toBe(t("payrollRun.error.assessment_year_split"));
   expect(text).toMatch(/\p{Script=Hangul}/u);
   expect(text).not.toContain("ASSESSMENT_YEAR_SPLIT");
+});
+test("a refused pay source names the employee and the item to correct", () => {
+  const details = { employee_id: "e1", employee_display_name: "Kim Alpha", earning_code: "late" };
+  const refusal = new ApiError(422, "payroll_time_rate_mismatch", "server text", [], undefined, true, [], { details });
+  const text = failureText(refusal, payrollLifecycleError);
+  expect(text).toBe(t("payrollRun.error.payroll_time_rate_mismatch"));
+  expect(text).toMatch(/\p{Script=Hangul}/u);
+  expect(refusedSource(refusal)).toBe("Kim Alpha · late");
+  expect(refusedSource(new ApiError(422, "payroll_register_mismatch", "server text", [], undefined, true, [], { details: { employee_display_name: "Kim Alpha" } }))).toBe("Kim Alpha");
+  expect(refusedSource(new ApiError(422, "validation_failed", "server text"))).toBe("");
+  expect(refusedSource(new TypeError("network"))).toBe("");
 });
 test("an assessment month outside the qualified years is worded from its code", () => {
   const refusal = new ApiError(422, "employer_insurance_year_unsupported", "employer insurance schedule is qualified for 2026 and 2027 assessment months");

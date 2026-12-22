@@ -21,7 +21,8 @@ pub struct AnnualWithholding {
 #[derive(Debug, Serialize)]
 pub struct EmployerWithholding {
     pub legal_entity_id: Uuid,
-    pub company: String,
+    /// The last name an issued payslip stated; none did while the registration was unconfirmed.
+    pub company: Option<String>,
     pub amounts: Amounts,
     pub receipts: Vec<Receipt>,
 }
@@ -100,7 +101,8 @@ pub async fn annual_withholding_in_tx(
             .map_err(|_| KernelError::validation("invalid attribution year"))
     };
     let rows = sqlx::query(
-        r#"SELECT i.id, l.legal_entity_id, i.payload->>'employee_company' AS company,
+        r#"SELECT i.id, l.legal_entity_id,
+                  NULLIF(NULLIF(btrim(i.payload->>'employee_company'),''),'UNKNOWN_COMPANY') AS company,
                   to_char(r.attribution_month, 'YYYY-MM') AS month,
                   c.version, c.gross_won, c.net_won, c.total_deductions_won, c.deductions,
                   c.earning_items, c.base_pay_won, c.overtime_pay_won, c.meal_allowance_won,
@@ -113,8 +115,7 @@ pub async fn annual_withholding_in_tx(
                    AND i.payload->'total_deductions_won'=to_jsonb(c.total_deductions_won)
                    AND i.payload->>'tax_table_version'=c.tax_table_version
                    AND i.payload->'deductions'=c.deductions
-                   AND i.payload->'employee_company'=to_jsonb(l.employee_company)
-                   AND (i.payload->'earning_items') IS NOT DISTINCT FROM c.earning_items
+                   AND (NOT i.payload ? 'earning_items' OR i.payload->'earning_items'=c.earning_items)
                    AND (c.earning_items IS NULL OR (
                      i.payload->'base_pay_won'=to_jsonb(c.base_pay_won)
                      AND i.payload->'overtime_pay_won'=to_jsonb(c.overtime_pay_won)
@@ -149,12 +150,8 @@ pub async fn annual_withholding_in_tx(
         let entity: Option<Uuid> = row.try_get("legal_entity_id")?;
         let company: Option<String> = row.try_get("company")?;
         let month: Option<String> = row.try_get("month")?;
-        let (Some(entity), Some(company), Some(month), true) = (
-            entity,
-            company.filter(|s| !s.trim().is_empty() && s.trim() != "UNKNOWN_COMPANY"),
-            month,
-            row.try_get::<bool, _>("matches")?,
-        ) else {
+        let (Some(entity), Some(month), true) = (entity, month, row.try_get::<bool, _>("matches")?)
+        else {
             unresolved_count += 1;
             continue;
         };
@@ -188,10 +185,11 @@ pub async fn annual_withholding_in_tx(
             .entry(entity)
             .or_insert_with(|| EmployerWithholding {
                 legal_entity_id: entity,
-                company,
+                company: None,
                 amounts: Amounts::default(),
                 receipts: Vec::new(),
             });
+        employer.company = company.or(employer.company.take());
         employer.amounts = employer.amounts.add(amounts)?;
         employer.receipts.push(Receipt {
             document_id: row.try_get("id")?,

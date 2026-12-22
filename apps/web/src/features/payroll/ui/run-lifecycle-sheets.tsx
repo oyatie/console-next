@@ -30,7 +30,7 @@ import {
 } from "../api";
 import type { RunLifecycleSheetKind } from "../domain/run-lifecycle";
 import type { PayrollRunDetail } from "../domain/run-register";
-import { issuedReceipt, payrollLifecycleError, preflightNote, runStatus, unpaidByBankFile } from "../present";
+import { issuedReceipt, payrollLifecycleError, preflightNote, refusedSource, runStatus, unpaidByBankFile } from "../present";
 
 import { RunWageSources, type SourceSelection } from "./run-wage-sources";
 import { LockRunPeriod } from "./run-period-lock";
@@ -123,6 +123,7 @@ export function RunLifecycleSheet({
     onSuccess: () => onClose(),
   });
 
+  const refused = refusedSource(cmd.error);
   const title = (() => {
     switch (kind) {
       case "closeAttendance":
@@ -184,7 +185,7 @@ export function RunLifecycleSheet({
       pending={cmd.isPending}
       loading={kind === "closeAttendance" && preflight.isPending}
       error={cmd.error}
-      notice={<CommandError error={cmd.error} own={payrollLifecycleError} />}
+      notice={<CommandError error={cmd.error} own={payrollLifecycleError}>{refused && <div><bdi>{refused}</bdi></div>}</CommandError>}
       consequence={kind === "submit" ? t("payroll.run.submitSheetConsequence") : undefined}
       dirty={Boolean(source.rows || source.error || source.message) || attest.length > 0 || Boolean(decisionReason || disbursementReason || scheduledTime) || scheduledDate !== (detail.run.pay_date ?? "")}
       blocked={blockedReason ? { reason: blockedReason } : undefined}

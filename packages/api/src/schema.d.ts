@@ -12861,7 +12861,7 @@ export interface paths {
         };
         /**
          * Review my issued payroll withholding by employer and attribution year
-         * @description Only the original recipient with a current employee link and Cedar self-read can read this summary. It covers reconciled issued receipts in Console. It excludes drafts and does not determine annual tax liability. A missing attribution month is counted as unresolved for the period-end year. When unresolved_count is positive, employers is empty and all annual amounts are withheld. Ask payroll to check the issued records.
+         * @description Only the original recipient with a current employee link and Cedar self-read can read this summary. It covers reconciled issued receipts in Console. It excludes drafts and final settlements, which issue no payslip, and does not determine annual tax liability. A missing attribution month is counted as unresolved for the period-end year. When unresolved_count is positive, employers is empty and all annual amounts are withheld. Ask payroll to check the issued records.
          */
         get: operations["reviewMyAnnualWithholding"];
         put?: never;
@@ -12978,7 +12978,7 @@ export interface paths {
         put?: never;
         /**
          * Per-line draft calculation (ATTENDANCE_CLOSED only); a line without a verified gross + NTS source row stays blocked with truthful blockers, income tax is never estimated
-         * @description Refused with 422 assessment_year_split when the run's base period ends in another year than its attribution month (error.details.period_end, error.details.attribution_month). A run on closed attendance takes the snapshots of a month reopened and locked again; it answers 409 attendance_changed while a month it reads is open again. Someone the new snapshot no longer holds leaves the run when they are no longer employed in the attendance period; anyone else's line stays blocked with ATTENDANCE_NOT_CLOSED until a close holds them. Someone who left that way returns once they belong on the run again, unless another run already pays them for the period.
+         * @description Refused with 422 assessment_year_split when the run's base period ends in another year than its attribution month (error.details.period_end, error.details.attribution_month). A run on closed attendance takes the snapshots of a month reopened and locked again; it answers 409 attendance_changed while a month it reads is open again. Someone the new snapshot no longer holds leaves the run when they are no longer employed in the attendance period; anyone else's line stays blocked with ATTENDANCE_NOT_CLOSED until a close holds them. A line whose pay differs from its reviewed register stays blocked with REGISTER_MISMATCH or REGISTER_DEDUCTIONS_MISMATCH, and one whose stored earning items no longer hold with EARNING_ITEMS_INVALID; the other lines are calculated. Someone who left that way returns once they belong on the run again, unless another run already pays them for the period.
          */
         post: operations["calculatePayrollRun"];
         delete?: never;
@@ -13265,7 +13265,7 @@ export interface paths {
         put?: never;
         /**
          * Verify run members’ wage sources and calculate draft payroll in one transaction.
-         * @description Refused with 422 assessment_year_split when the run's base period ends in another year than its attribution month (error.details.period_end, error.details.attribution_month).
+         * @description Refused with 422 assessment_year_split when the run's base period ends in another year than its attribution month (error.details.period_end, error.details.attribution_month). Refused with 422 when one employee's source does not hold, and nothing is stored; error.details.employee_id and error.details.employee_display_name name the employee, and error.details.earning_code the item. The codes are payroll_register_mismatch, payroll_register_deductions_mismatch, payroll_earnings_mismatch and payroll_time_rate_mismatch.
          */
         post: operations["verifyPayrollWageSources"];
         delete?: never;
@@ -30667,6 +30667,37 @@ export interface components {
             overtime_pay_won?: number | null;
             /** Format: int64 */
             meal_allowance_won?: number | null;
+            /** @description The earning items behind the calculated pay, for whoever reviews the run. Absent when the pay source states no items. */
+            earning_items?: {
+                bucket: string;
+                /** @description The items this amount settles. More than one when they round together. */
+                codes: string[];
+                /**
+                 * Format: int64
+                 * @description Negative for time taken off the item named in time_offset_for.
+                 */
+                amount_won: number;
+                time_offset_for?: string;
+                /** @description How each code was priced, as (rate_won + supplement_won / divisor) × units_micros / 1000000 / units_divisor × factor_bps / 10000. Empty when the verified source no longer gives this amount. */
+                items: {
+                    code: string;
+                    /** Format: int64 */
+                    rate_won: number;
+                    /** Format: int64 */
+                    supplement_won: number;
+                    /** Format: int64 */
+                    divisor: number;
+                    /** Format: int64 */
+                    units_micros: number;
+                    /**
+                     * Format: int64
+                     * @description One when absent.
+                     */
+                    units_divisor?: number;
+                    /** Format: int64 */
+                    factor_bps: number;
+                }[];
+            }[];
             /** Format: int64 */
             retro_adjustment_won?: number | null;
             wage_source_kind?: string | null;
@@ -31373,7 +31404,7 @@ export interface components {
                 taxable_won?: number | null;
                 /** Format: int64 */
                 pension_standard_monthly_income_won?: number | null;
-                /** @description Optional final register controls including retroactive adjustments. A difference rejects the entire calculation. Supply integer won only. */
+                /** @description Optional final register controls including retroactive adjustments. An upload whose employee differs is refused, naming the employee. A later calculation that differs blocks that employee's line only. Supply integer won only. */
                 expected_register?: {
                     gross_won: number;
                     deductions_won: number;
@@ -31396,7 +31427,7 @@ export interface components {
                     subtotal_rounding: "EXACT" | "NEAREST_WON" | "UP_WON" | "DOWN_WON" | "NEAREST_TEN" | "UP_TEN" | "DOWN_TEN";
                     items: {
                         code: string;
-                        /** @description An approved base time adjustment names the original BASE code on this employee's source. Supply BASE, factor 10000 and positive time. Subtract the rounded magnitude from that item only. The combined adjustment must be covered by that item. All base items must settle in whole won and subtotal rounding must preserve their sum. Supply base_pay_won after adjustments. */
+                        /** @description An approved base time adjustment names the original BASE code on this employee's source. Supply BASE, factor 10000 and positive time. An item of more than one unit is paid by time and its adjustment must use the same rate_won, supplement_won and divisor. An item of one unit or less is a salary or its prorated share and is adjusted at its converted hourly rate. Subtract the rounded magnitude from that item only. The combined adjustment must be covered by that item. All base items must settle in whole won and subtotal rounding must preserve their sum. Supply base_pay_won after adjustments. */
                         time_offset_for?: string;
                         /** @enum {string} */
                         bucket: "BASE" | "PREMIUM" | "MEAL" | "ALLOWANCE";
@@ -65289,7 +65320,8 @@ export interface operations {
                         employers: {
                             /** Format: uuid */
                             legal_entity_id: string;
-                            company: string;
+                            /** @description The employer name on the latest payslip that states one. Null when none does, because the business registration was not confirmed. */
+                            company: string | null;
                             amounts: components["schemas"]["IssuedWithholdingAmounts"];
                             receipts: {
                                 /** Format: uuid */

@@ -1,8 +1,15 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use super::*;
 
+#[path = "flat_sources.rs"]
+mod flat_sources;
+
+#[path = "annual_issued.rs"]
+mod annual_issued;
 #[path = "earnings.rs"]
 mod earnings;
+#[path = "register_mismatch.rs"]
+mod register_mismatch;
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn verified_sources_are_run_scoped_revisioned_and_atomic(pool: PgPool) {

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { isMessageId, t } from "@console/i18n";
 import { payrollErrorMessageKey } from "./domain/run-lifecycle";
-import { fmtDate, fmtNumber } from "@console/i18n/format";
+import { fmtDate, fmtMinutes, fmtNumber } from "@console/i18n/format";
+import { ApiError } from "@console/api";
 import { codeText } from "../../lib/code-text";
 import { legacyPayrollBlockers } from "@console/i18n/payroll-blockers";
 import type { PayGroup, PayrollRate, PayrollRates, PayrollRun } from "./api";
@@ -89,9 +90,9 @@ export function draftBlockers(data: PayslipDraft): string[] {
   return [...new Set([...codes, ...(minimum ? [minimum] : [])])];
 }
 
-const blockerLabels = { MINIMUM_WAGE_BELOW_FLOOR: "payroll.employee.minimumBelow", MINIMUM_WAGE_NOT_COMPARABLE: "payroll.employee.minimumIncomparable", ATTENDANCE_INCOMPLETE: "payroll.employee.attendanceIncomplete", ATTENDANCE_NOT_CLOSED: "payroll.employee.attendanceNotClosed", WITHHOLDING_NOT_COMPUTED: "payroll.employee.withholdingMissing", CONTRACT_WAGE_NOT_IN_FORCE: "payroll.employee.noContract", HOURLY_WAGE_NOT_SUPPORTED_IN_THIS_SLICE: "payroll.employee.hourlyUnsupported", PROVISIONAL_SETTLEMENT_EXCEEDS_DEDUCTIONS: "payroll.employee.settlementExceedsDeductions", SOURCE_TIME_UNREADABLE: "payroll.employee.sourceTimeUnreadable", NTS_WITHHOLDING_RETRO_SPANS_MONTHS: "payroll.employee.retroSpansMonths", CONTRACT_TERMS_REQUIRES_PRORATION: "payroll.employee.contractProration" } as const;
+const blockerLabels = { MINIMUM_WAGE_BELOW_FLOOR: "payroll.employee.minimumBelow", MINIMUM_WAGE_NOT_COMPARABLE: "payroll.employee.minimumIncomparable", ATTENDANCE_INCOMPLETE: "payroll.employee.attendanceIncomplete", ATTENDANCE_NOT_CLOSED: "payroll.employee.attendanceNotClosed", WITHHOLDING_NOT_COMPUTED: "payroll.employee.withholdingMissing", CONTRACT_WAGE_NOT_IN_FORCE: "payroll.employee.noContract", HOURLY_WAGE_NOT_SUPPORTED_IN_THIS_SLICE: "payroll.employee.hourlyUnsupported", PROVISIONAL_SETTLEMENT_EXCEEDS_DEDUCTIONS: "payroll.employee.settlementExceedsDeductions", SOURCE_TIME_UNREADABLE: "payroll.employee.sourceTimeUnreadable", NTS_WITHHOLDING_RETRO_SPANS_MONTHS: "payroll.employee.retroSpansMonths", CONTRACT_TERMS_REQUIRES_PRORATION: "payroll.employee.contractProration", REGISTER_MISMATCH: "payroll.employee.registerMismatch", REGISTER_DEDUCTIONS_MISMATCH: "payroll.employee.registerDeductionsMismatch", EARNING_ITEMS_INVALID: "payroll.employee.earningItemsInvalid" } as const;
 /** Blockers the person's verified pay, recorded in the run's calculation, fixes. */
-export const RECORD_PAY_FIXES: ReadonlySet<string> = new Set(["NTS_WITHHOLDING_RETRO_SPANS_MONTHS", "CONTRACT_TERMS_REQUIRES_PRORATION"]);
+export const RECORD_PAY_FIXES: ReadonlySet<string> = new Set(["NTS_WITHHOLDING_RETRO_SPANS_MONTHS", "CONTRACT_TERMS_REQUIRES_PRORATION", "REGISTER_MISMATCH", "REGISTER_DEDUCTIONS_MISMATCH", "EARNING_ITEMS_INVALID"]);
 export function blockerText(code: string) {
   const key = code.split(":")[0]!;
   return Object.hasOwn(blockerLabels, key) ? t(blockerLabels[key as keyof typeof blockerLabels]) : t("payroll.employee.blocker", { code: key.trim() });
@@ -243,6 +244,49 @@ export function uncoveredSpan(note: string | null | undefined) {
 export function payrollLifecycleError(code: string) {
   const key = payrollErrorMessageKey(code);
   return key && isMessageId(key) ? t(key) : undefined;
+}
+
+/** Whose pay source an upload refused, and which earning item in it. */
+export function refusedSource(error: unknown) {
+  const { employee_display_name: name, earning_code: code } = error instanceof ApiError ? error.details : {};
+  return [name, code].filter(part => typeof part === "string").join(" · ");
+}
+
+type EarningItem = NonNullable<PayrollLineSummary["earning_items"]>[number];
+const EARNING_LABELS = {
+  BASE: "payslip.item.basePay", PREMIUM: "payslip.item.premium", MEAL: "payslip.item.mealAllowance", ALLOWANCE: "payslip.item.allowance",
+} as const;
+
+/** The exact arithmetic behind an item, its hourly rate never rounded; empty for a fixed amount, which needs none. */
+function earningTerms(item: EarningItem["items"][number]) {
+  const supplement = fmtNumber(item.supplement_won) + (item.divisor === 1 ? "" : ` ÷ ${fmtNumber(item.divisor)}`);
+  const rate = !item.supplement_won ? fmtNumber(item.rate_won) : item.rate_won ? `(${fmtNumber(item.rate_won)} + ${supplement})` : supplement;
+  const over = item.units_divisor ?? 1;
+  const units = exactPercent(item.units_micros, 100_000_000) ?? "";
+  // Minutes on an hourly rate are divided by 60.
+  const time = over === 1 ? units : over === 60 && /^\d+$/.test(units) ? fmtMinutes(Number(units)) : `${units} ÷ ${fmtNumber(over)}`;
+  const factor = exactPercent(item.factor_bps, 1_000_000) ?? "";
+  const terms = [rate, ...(time === "1" ? [] : [time]), ...(factor === "1" ? [] : [factor])];
+  return terms.length > 1 || item.supplement_won ? terms.join(" × ") : "";
+}
+
+/** The calculated earning items as ledger rows; the overtime attendance approved sits on the first premium it pays. */
+export function earningItemRows(items: readonly EarningItem[] | undefined, overtime?: string) {
+  const premium = items?.findIndex(item => item.bucket === "PREMIUM");
+  return (items ?? []).map((item, index) => ({
+    key: `item-${index}`,
+    label: item.time_offset_for ? t("payslip.item.timeOffset")
+      : Object.hasOwn(EARNING_LABELS, item.bucket) ? t(EARNING_LABELS[item.bucket as keyof typeof EARNING_LABELS]) : item.bucket,
+    detail: [
+      ...item.codes.map(code => {
+        const priced = item.items.find(entry => entry.code === code);
+        return [code, item.time_offset_for && `→ ${item.time_offset_for}`, priced && earningTerms(priced)].filter(Boolean).join(" ");
+      }),
+      ...(index === premium && overtime ? [overtime] : []),
+    ].join(" · "),
+    amount: fmtNumber(item.amount_won),
+    numericValue: item.amount_won,
+  }));
 }
 
 type EmployerReceipt = NonNullable<PayrollLineSummary["employer_contributions"]>;

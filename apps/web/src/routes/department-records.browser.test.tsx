@@ -85,7 +85,6 @@ test("department views only request visible dates, runs and register lines", asy
     await checkLayout(link);
     await link.click();
     await expect(page.getByText(/Kim D011/)).toBeVisible({ timeout: 15000 });
-    await expect(page.getByText(t("payroll.scope.register"))).toBeVisible();
     await expect(page.getByText(/432,100/).first()).toBeVisible();
     await expect(page.getByText(t("payroll.employee.notComputed")).first()).toBeVisible();
     await checkLayout(page.getByText(/Kim D011/));

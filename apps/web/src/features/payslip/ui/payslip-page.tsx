@@ -9,7 +9,6 @@ import { QueryState } from "../../../lib/react/query-state";
 import { queryView } from "../../../lib/react/query-view";
 import { ReadReference } from "../../../lib/react/read-reference";
 import { readFailureText } from "../../../lib/refusal";
-import { Banner } from "../../../ui/banner/banner";
 import { Button } from "../../../ui/button/button";
 import { EmptyState } from "../../../ui/empty-state";
 import { StatRow } from "../../../ui/key-value/key-value";
@@ -213,7 +212,6 @@ export function PayslipPage() {
       ledgers={
         displayPayload ? (
           <>
-            {breakdownInvalid && <Banner tone="danger">{t("payslip.item.unreconciled")}</Banner>}
             <Ledger
               title={t("payslip.earnings")}
               unit={t("payslip.unitWon")}

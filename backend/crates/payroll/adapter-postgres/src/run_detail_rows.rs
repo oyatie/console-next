@@ -187,7 +187,12 @@ pub(super) async fn fetch_filtered_lines_in_tx(
     .bind(filter.scope.map(sqlx::types::Json))
     .fetch_all(tx.as_mut())
     .await?;
-    line_rows.iter().map(line_summary_from_row).collect()
+    let mut lines = line_rows
+        .iter()
+        .map(line_summary_from_row)
+        .collect::<Result<Vec<_>, _>>()?;
+    super::earnings::attach_in_tx(tx, run_id, &mut lines).await?;
+    Ok(lines)
 }
 
 pub(crate) async fn fetch_run_row(
@@ -264,6 +269,7 @@ pub(super) fn line_summary_from_row(
         base_pay_won: row.try_get("base_pay_won")?,
         overtime_pay_won: row.try_get("overtime_pay_won")?,
         meal_allowance_won: row.try_get("meal_allowance_won")?,
+        earning_items: None,
         retro_adjustment_won,
         wage_source_kind: row.try_get("wage_source_kind")?,
         provisional: !provisional_rate_codes.is_empty(),
