@@ -108,8 +108,10 @@ pub(crate) struct SoleHolderReviewBody {
 
 #[cfg(not(feature = "payroll"))]
 async fn sole_holder_review(
-    Json(_): Json<SoleHolderReviewBody>,
+    Json(body): Json<SoleHolderReviewBody>,
 ) -> Result<Json<Value>, InboxError> {
+    // Without payroll there is no run step to review; the body is parsed for its shape alone.
+    drop(body.step_up);
     Err(document::missing().into())
 }
 
