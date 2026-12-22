@@ -275,12 +275,6 @@
       "model": "BranchScope",
       "file": "backend/crates/hr/adapter-postgres/src/lifecycle/bulk_plan.rs",
       "kind": "reference",
-      "count": 2
-    },
-    {
-      "model": "BranchScope",
-      "file": "backend/crates/hr/adapter-postgres/src/lifecycle/bulk_preview.rs",
-      "kind": "reference",
       "count": 1
     },
     {
@@ -288,12 +282,6 @@
       "file": "backend/crates/hr/adapter-postgres/src/lifecycle/bulk_selection.rs",
       "kind": "reference",
       "count": 2
-    },
-    {
-      "model": "BranchScope",
-      "file": "backend/crates/hr/adapter-postgres/src/lifecycle/bulk.rs",
-      "kind": "reference",
-      "count": 1
     },
     {
       "model": "BranchScope",

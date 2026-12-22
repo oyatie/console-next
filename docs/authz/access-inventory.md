@@ -61,10 +61,8 @@ Detector fixtures retain historical defects after the product fixes them.
 | BranchScope | backend/crates/hr/adapter-postgres/src/directory/read_list.rs | reference | 1 |
 | BranchScope | backend/crates/hr/adapter-postgres/src/exits/queries_service.rs | reference | 2 |
 | BranchScope | backend/crates/hr/adapter-postgres/src/exits/queries.rs | reference | 4 |
-| BranchScope | backend/crates/hr/adapter-postgres/src/lifecycle/bulk_plan.rs | reference | 2 |
-| BranchScope | backend/crates/hr/adapter-postgres/src/lifecycle/bulk_preview.rs | reference | 1 |
+| BranchScope | backend/crates/hr/adapter-postgres/src/lifecycle/bulk_plan.rs | reference | 1 |
 | BranchScope | backend/crates/hr/adapter-postgres/src/lifecycle/bulk_selection.rs | reference | 2 |
-| BranchScope | backend/crates/hr/adapter-postgres/src/lifecycle/bulk.rs | reference | 1 |
 | BranchScope | backend/crates/hr/adapter-postgres/src/scope_sql.rs | reference | 5 |
 | BranchScope | backend/crates/identity/adapter-postgres/src/second_person.rs | reference | 4 |
 | BranchScope | backend/crates/identity/adapter-postgres/src/second_person/holders.rs | reference | 7 |
