@@ -39,6 +39,7 @@ export const entityPeopleQuery = (entityId: string) =>
       const items: components["schemas"]["Employee"][] = [];
       const seen = new Set<string>();
       let total = 0;
+      let stamp: string | undefined;
       let cursor: string | undefined;
       do {
         const page = await unwrap(
@@ -49,31 +50,32 @@ export const entityPeopleQuery = (entityId: string) =>
                 status: [...CLOSE_PEOPLE_STATUSES],
                 sort: "name",
                 limit: CLOSE_PEOPLE_LIMIT,
-                ...(cursor ? { cursor } : {}),
+                ...(cursor ? { cursor } : { with_roster_stamp: true }),
               },
             },
           }),
         );
+        if (!cursor) stamp = page.roster_stamp;
         total = page.total;
         items.push(...page.items);
         cursor = page.next_cursor ?? undefined;
         if (!cursor || seen.has(cursor) || page.items.length === 0) break;
         seen.add(cursor);
       } while (cursor);
-      return { items, total, limit: CLOSE_PEOPLE_LIMIT, offset: 0, next_cursor: null };
+      return { items, total, roster_stamp: stamp, limit: CLOSE_PEOPLE_LIMIT, offset: 0, next_cursor: null };
     },
     { query: { legal_entity_id: entityId, status: [...CLOSE_PEOPLE_STATUSES] } },
   );
 
 /**
  * Everyone still employed at the entity reported as leaving, with one last day and reason, as one job on the server for
- * any number of people: the filter that read them, bound to the count read, so the request stays small. The same key
+ * any number of people: the filter that read them, bound to the matching people and count, so the request stays small. The same key
  * answers the same job.
  */
-export const submitCloseExits = (entityId: string, count: number, body: { date: string; reason: string; note: string }, key: string) =>
+export const submitCloseExits = (entityId: string, count: number, stamp: string, body: { date: string; reason: string; note: string }, key: string) =>
   submitExitJob({
     effective_exit_date: body.date, site_manager_note: body.note, exit_reason_code: body.reason,
-    selection: { query: { legal_entity_id: entityId, status: CLOSE_PEOPLE_STATUSES.join(",") }, exclude_employee_ids: [], expected_count: count },
+    selection: { query: { legal_entity_id: entityId, status: CLOSE_PEOPLE_STATUSES.join(",") }, exclude_employee_ids: [], expected_count: count, expected_roster_stamp: stamp },
   }, key);
 
 /**

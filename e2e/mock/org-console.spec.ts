@@ -322,12 +322,12 @@ test("CloseSheet paginates >1k employees and reports all their exits as one job"
     const start = cursor ? staff.findIndex((p) => p.id === cursor) + 1 : 0;
     const limit = Number(q.get("limit") ?? 100);
     const slice = staff.slice(start, start + limit);
-    return { status: 200, json: { items: slice, total: staff.length, limit, offset: start, next_cursor: start + limit < staff.length ? slice[slice.length - 1]!.id : null } };
+    return { status: 200, json: { items: slice, total: staff.length, ...(q.get("with_roster_stamp") === "true" ? { roster_stamp: "b".repeat(64) } : {}), limit, offset: start, next_cursor: start + limit < staff.length ? slice[slice.length - 1]!.id : null } };
   });
-  const bulkPayloads: { count: number; entity: unknown; key: string | null; prefer: string | null }[] = [];
+  const bulkPayloads: { count: number; entity: unknown; stamp: unknown; key: string | null; prefer: string | null }[] = [];
   await mockRoute(page, "post", "/api/v1/hr/exit-cases/bulk", (req) => {
-    const body = req.postDataJSON() as { selection: { query: { legal_entity_id?: unknown }; expected_count: number } };
-    bulkPayloads.push({ count: body.selection.expected_count, entity: body.selection.query.legal_entity_id, key: req.headers()["idempotency-key"] ?? null, prefer: req.headers().prefer ?? null });
+    const body = req.postDataJSON() as { selection: { query: { legal_entity_id?: unknown }; expected_count: number; expected_roster_stamp?: unknown } };
+    bulkPayloads.push({ count: body.selection.expected_count, entity: body.selection.query.legal_entity_id, stamp: body.selection.expected_roster_stamp, key: req.headers()["idempotency-key"] ?? null, prefer: req.headers().prefer ?? null });
     return { status: 202, json: queuedJob("exit_report", body.selection.expected_count) };
   });
   // The close follows its own job by id: the read finds it under way, past what the submit answered.
@@ -351,6 +351,7 @@ test("CloseSheet paginates >1k employees and reports all their exits as one job"
     // One request, carrying the entity's filter bound to the 1,250 read.
     await expect.poll(() => bulkPayloads.map((b) => b.count)).toEqual([1250]);
     expect(bulkPayloads[0]!.entity).toBe(targetEntity.id);
+    expect(bulkPayloads[0]!.stamp).toBe("b".repeat(64));
     expect(bulkPayloads[0]!.prefer).toBe("respond-async");
     expect(bulkPayloads[0]!.key).toBeTruthy();
     await expect(exitsSection.getByRole("status").filter({ hasText: t("crud.bulkExit.progress", { done: 500, total: 1250 }) })).toBeVisible();

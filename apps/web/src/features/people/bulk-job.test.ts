@@ -20,7 +20,7 @@ const job = (state: BulkJob["state"], counts: Partial<BulkJob> = {}): BulkJob =>
 test("a cancel is submitted once, as a job under the intent's key", async () => {
   const post = vi.spyOn(api, "POST").mockImplementation((async () => ({ data: job("queued"), response: new Response(null, { status: 202 }) })) as never);
   try {
-    const body = { selection: { query: { search: "kim" }, exclude_employee_ids: ["x"], expected_count: 1029 } };
+    const body = { selection: { query: { search: "kim" }, exclude_employee_ids: ["x"], expected_count: 1029, expected_roster_stamp: "a".repeat(64) } };
     expect((await submitCancelJob(body, "cancel-intent-key-0001")).id).toBe("job-1");
     expect(post).toHaveBeenCalledTimes(1);
     expect(post).toHaveBeenLastCalledWith("/api/v1/employees/setup-deletes", { params: { header: { Prefer: "respond-async", "Idempotency-Key": "cancel-intent-key-0001" } }, body });

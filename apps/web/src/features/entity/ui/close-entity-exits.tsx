@@ -13,7 +13,7 @@ import { ChoiceField } from "../../../ui/choice/choice-field";
 import { DateField } from "../../../ui/date/date-field";
 import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
 import { CLOSE_READS, entityEndQuery, entityPeopleQuery, submitCloseExits } from "../../../reference/close/api";
-import { jobRefusalText, jobText, untilEnded, type BulkJob } from "../../../reference/bulk-job/api";
+import { incompleteJob, jobActive, jobRefusalText, jobText, untilEnded, type BulkJob } from "../../../reference/bulk-job/api";
 import { settleBy } from "../../../reference/close/domain/plan";
 import css from "../../../reference/org/ui/structure.module.css";
 
@@ -26,15 +26,19 @@ export function EntityExits({ entityId, count }: { entityId: string; count: numb
   const q = useQuery(entityPeopleQuery(entityId));
   const [date, setDate] = useState("");
   const [reason, setReason] = useState<string | null>(null);
-  const people = (q.data?.items ?? []).map((e) => ({ id: e.id, name: e.name }));
+  const people = q.isSuccess && !q.isPlaceholderData ? q.data.items : undefined;
   // One job for everyone, any number. The close goes on once everyone is reached, so the command lasts until the job
   // ends and then re-reads what the close shows; the line follows the job meanwhile.
+  const [reviewed, setReviewed] = useState<string>();
+  const stamp = q.data?.roster_stamp;
+  const remember = () => setReviewed((current) => current ?? stamp);
+  const changed = !!people && (!stamp || people.length !== q.data?.total || (!!reviewed && stamp !== reviewed));
   const [seen, setSeen] = useState<BulkJob | null>(null);
   const run = useCommand({
     run: async (_: void, key: string) => {
       // Once sent, the job is everyone's: pressing again follows the same job, never reports the same people twice.
-      if (seen) return untilEnded(seen, setSeen);
-      const job = await submitCloseExits(entityId, people.length, { date, reason: reason!, note: t("entityRecordClose.exits.note") }, key);
+      if (seen && jobActive(seen)) return untilEnded(seen, setSeen);
+      const job = await submitCloseExits(entityId, people!.length, reviewed!, { date, reason: reason!, note: t("entityRecordClose.exits.note") }, key);
       setSeen(job);
       return untilEnded(job, setSeen);
     },
@@ -42,22 +46,40 @@ export function EntityExits({ entityId, count }: { entityId: string; count: numb
   });
   const job = run.data ?? seen;
   // Drawn at once with the count the record already holds, so the people read landing moves nothing (layout shift).
-  if (q.isSuccess && !people.length) return null;
-  const ready = Boolean(date && reason && q.isSuccess);
-  const label = t("entityRecordClose.exits.submit", { count: q.isSuccess ? people.length : count });
+  if (people && !people.length && !job) return null;
+  const ready = Boolean(date && reason && reviewed && !changed && people?.length && !q.isFetching);
+  const resume = job && jobActive(job);
+  const startOver = async () => {
+    // A terminal job has a final receipt. Require a fresh roster and another explicit decision.
+    if (!(await q.refetch()).isSuccess) return;
+    run.reset();
+    setSeen(null);
+    setReviewed(undefined);
+    setDate("");
+    setReason(null);
+  };
+  const label = t("entityRecordClose.exits.submit", { count: people?.length ?? count });
   return (
     <section className={css.stack} aria-label={t("entityRecordClose.peopleFix")}>
-      <DateField label={t("entityRecordClose.exits.lastDay")} required value={date} onChange={setDate} today={todayKst()} />
+      {(!job && !run.isPending) && <>
+      <DateField label={t("entityRecordClose.exits.lastDay")} required value={date} onChange={(value) => { remember(); setDate(value); }} today={todayKst()} />
       <ChoiceField
         label={t("entityRecordClose.exits.reason")}
         required
         options={[{ value: "CLOSURE", label: t("entityRecordClose.exits.closure") }, { value: "INSOLVENCY", label: t("entityRecordClose.exits.insolvency") }]}
         value={reason}
-        onChange={setReason}
+        onChange={(value) => { remember(); setReason(value); }}
       />
+      </>}
+      <CommandError error={q.error} />
+      {changed && !job && <span role="alert">{t("common.failed.code.bulk_selection_changed")}</span>}
       {/* A row keeps the canonical button its own width (company-14: the stack stretched it to a full-width bar). */}
       <div className="row">
-        {ready ? (
+        {(job ? incompleteJob(job) : changed) ? (
+          <Button variant="secondary" onClick={startOver} disabled={run.isPending || q.isFetching}>{t("entityRecordClose.exits.restart")}</Button>
+        ) : resume ? (
+          <Button onClick={() => run.mutate(undefined)} disabled={run.isPending}>{t("entityRecordClose.exits.resume")}</Button>
+        ) : job ? null : ready ? (
           <Button onClick={() => run.mutate(undefined)} disabled={run.isPending}>{label}</Button>
         ) : (
           <DisabledReason control={(p) => <Button {...p}>{label}</Button>} reason={t("entityRecordClose.exits.need")} />

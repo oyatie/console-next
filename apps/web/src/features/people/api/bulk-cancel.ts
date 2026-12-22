@@ -15,7 +15,7 @@ export const selectionQuery = (query: object) =>
 
 /**
  * The picked people's registrations cancelled as one job on the server, any number: by id, or by the roster's filter
- * (minus the people unticked), which the server resolves and binds to the count the dialog showed. The answer is the
+ * (minus the people unticked), which the server resolves and checks against the membership and count the dialog confirmed. The answer is the
  * job; the same key answers the same job, so a retried click never starts a second one.
  */
 export const submitCancelJob = (body: CancelBody, key: string) =>
