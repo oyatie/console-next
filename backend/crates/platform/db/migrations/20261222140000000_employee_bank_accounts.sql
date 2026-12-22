@@ -11,8 +11,8 @@ SET LOCAL lock_timeout = '2s';
 -- with their personal data.
 -- A binary from before this release never reads or writes these tables.
 -- Rollback: restore employee_rrn_destroy_with_pii() as 20261215162200000 wrote it (its first two
---           DELETEs only), then DROP TABLE employee_bank_account_history, employee_bank_accounts and DROP FUNCTION
---           employee_bank_account_sole_holder_receipt().
+--           DELETEs only), then DROP TABLE employee_bank_account_history, employee_bank_accounts
+--           (after 20261222142300000's rollback).
 CREATE TABLE employee_bank_accounts (
     org_id          UUID        NOT NULL REFERENCES organizations(id) ON DELETE RESTRICT,
     employee_id     UUID        NOT NULL,
@@ -149,30 +149,3 @@ COMMENT ON COLUMN employee_bank_account_history.replaced_at IS 'pd:none — when
 -- governed sole-holder exception. The account keeps that exception's id so the confirmation can be
 -- traced, until the account is replaced.
 COMMENT ON COLUMN employee_bank_accounts.sole_holder_exception_id IS 'pd:none — the governed sole-holder exception the only Bank edit holder confirmed this account on';
-
--- A replaced account is another account: the exception confirmed the one it replaced. A receipt
--- must be this employee's spent bank-account exception, requested by whoever confirmed.
-CREATE FUNCTION employee_bank_account_sole_holder_receipt() RETURNS trigger
-LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
-BEGIN
-    IF NEW.recorded_at IS DISTINCT FROM OLD.recorded_at THEN
-        NEW.sole_holder_exception_id := NULL;
-    END IF;
-    IF NEW.sole_holder_exception_id IS NOT NULL
-       AND NEW.sole_holder_exception_id IS DISTINCT FROM OLD.sole_holder_exception_id
-       AND NOT EXISTS (
-        SELECT 1 FROM governed_exceptions e
-        WHERE e.org_id = NEW.org_id AND e.id = NEW.sole_holder_exception_id
-          AND e.rule_code = 'BANK_ACCOUNT_SOLE_HOLDER' AND e.subject_type = 'EMPLOYEE'
-          AND e.subject_id = NEW.employee_id AND e.requested_by = NEW.confirmed_by
-          AND e.fallback_kind = 'SOLE_HOLDER' AND e.consumed_at IS NOT NULL
-    ) THEN
-        RAISE EXCEPTION 'a sole-holder receipt must be the employee''s spent bank-account exception, requested by its confirmer'
-            USING ERRCODE = 'check_violation';
-    END IF;
-    RETURN NEW;
-END $$;
-
-CREATE TRIGGER employee_bank_accounts_sole_holder_receipt
-    BEFORE UPDATE ON employee_bank_accounts
-    FOR EACH ROW EXECUTE FUNCTION employee_bank_account_sole_holder_receipt();
