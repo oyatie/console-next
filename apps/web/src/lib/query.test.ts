@@ -143,6 +143,24 @@ test("background invalidation refreshes page facts while navigation facts wait f
   } finally { off.forEach(unsubscribe => unsubscribe()); client.clear(); }
 });
 
+test("a command re-reads the menu's own read before its other reads, and answers by prefix order all the same", async () => {
+  const qc = new QueryClient();
+  const asked: string[] = [];
+  const watch = (path: string, meta?: Record<string, unknown>) => {
+    const observer = new QueryObserver(qc, { queryKey: [path], queryFn: async () => (asked.push(path), path), staleTime: Infinity, initialData: path, meta });
+    return observer.subscribe(() => {});
+  };
+  const stops = [watch("/api/v1/org-structure"), watch("/api/v1/employees"), watch("/api/v1/onboarding/modules", { rail: true })];
+  try {
+    const reads = invalidatePaths(qc, ["/api/v1/org-structure", "/api/v1/employees", "/api/v1/onboarding"]);
+    expect(reads).toHaveLength(3);
+    await Promise.all(reads);
+    expect(asked).toEqual(["/api/v1/onboarding/modules", "/api/v1/org-structure", "/api/v1/employees"]);
+  } finally {
+    stops.forEach(stop => stop());
+  }
+});
+
 test("live invalidateWhere marks deep cursor queries (>10 pages) stale without refetching, while <=10 pages and invalidatePaths refetch", async () => {
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
   const makeDescriptor = (key: string, pageCount: number) => {
