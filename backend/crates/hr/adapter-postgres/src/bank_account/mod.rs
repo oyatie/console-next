@@ -11,6 +11,7 @@ mod record;
 pub mod reseal;
 mod second;
 mod self_service;
+mod sole_holder;
 mod store;
 pub mod transfer;
 
@@ -22,12 +23,14 @@ use serde_json::json;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+pub use access::{bank_edited_in_tx, bank_editor_in_tx};
 pub(crate) use access::{bank_level_at, out_of_scope};
 pub(crate) use guard::precheck_seal;
 pub use guard::write_binding;
 pub use second::SecondConfirm;
 pub use self_service::{SelfBankAccount, SelfBankAccountChange};
 pub(crate) use self_service::{apply as apply_own, load as load_own};
+pub use sole_holder::{BankSoleHolderPort, SoleHolderFuture, SoleHolderOffer};
 pub(crate) use store::sealed_from_row;
 pub(crate) use transfer::{open_own, own_on_file};
 
@@ -58,6 +61,16 @@ pub struct BankAccountStatus {
     /// The reader may confirm the unconfirmed account as the second person: the employee has no
     /// account of their own to confirm it with, and the reader did not enter it.
     pub can_confirm: bool,
+}
+
+/// The status as its reader sees it: with the offer to confirm alone when the reader is the
+/// only Bank edit holder at the person's place and entered the unconfirmed account.
+#[derive(Debug, Serialize)]
+pub struct BankAccountRead {
+    #[serde(flatten)]
+    pub status: BankAccountStatus,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sole_holder: Option<SoleHolderOffer>,
 }
 
 /// An account as HR or the employee enters it. `Debug` never prints the number.
@@ -122,13 +135,27 @@ impl HrService {
     /// The masked salary account of an employee (access log: a detail read).
     ///
     /// # Errors
-    /// 403 `out_of_scope` without the Bank view grant at the person's place, or for no such person.
+    /// As [`Self::bank_account_read`].
     pub async fn bank_account_status(
         &self,
         principal: Principal,
         employee: Uuid,
     ) -> Result<BankAccountStatus, HrError> {
+        Ok(self.bank_account_read(principal, employee).await?.status)
+    }
+
+    /// The masked salary account of an employee, with the offer to confirm it alone when the
+    /// reader is its sole holder (access log: a detail read).
+    ///
+    /// # Errors
+    /// 403 `out_of_scope` without the Bank view grant at the person's place, or for no such person.
+    pub async fn bank_account_read(
+        &self,
+        principal: Principal,
+        employee: Uuid,
+    ) -> Result<BankAccountRead, HrError> {
         let org = principal.org_id;
+        let port = self.bank_sole_holder.clone();
         with_audits::<_, _, HrError>(&self.pool, org, move |tx| {
             Box::pin(async move {
                 if !bank_level_at(tx, &principal, employee, Level::View).await? {
@@ -137,6 +164,11 @@ impl HrService {
                 let account = store::masked(tx, *org.as_uuid(), employee).await?;
                 let can_edit = bank_level_at(tx, &principal, employee, Level::Edit).await?;
                 let can_confirm = second::can_confirm(tx, &principal, employee, can_edit).await?;
+                let sole_holder = if can_edit {
+                    sole_holder::offer(tx, &principal, employee, port.as_deref()).await?
+                } else {
+                    None
+                };
                 let me = actor_employee_id(tx, &principal).await?;
                 let event = access_event(
                     &principal,
@@ -151,7 +183,13 @@ impl HrService {
                     can_edit,
                     can_confirm,
                 };
-                Ok((status, vec![event]))
+                Ok((
+                    BankAccountRead {
+                        status,
+                        sole_holder,
+                    },
+                    vec![event],
+                ))
             })
         })
         .await

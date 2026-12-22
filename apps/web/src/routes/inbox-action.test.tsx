@@ -204,3 +204,24 @@ test("a payroll run approved alone shows the review action on its row and links 
   expect(inlineDecisionClass(review)).toBe("sole_holder_review");
   expect(worklistItemHref(review)).toBe("/payroll/runs/00000000-0000-4000-8000-000000000904");
 });
+
+test("a salary account confirmed alone shows the review action on its row and links to the person", () => {
+  const review: AttentionInboxItem = {
+    id: "sole_holder_review:00000000-0000-4000-8000-000000000905",
+    kind: "bank_account_sole_holder_review",
+    lane: "turn",
+    title: "Kim Synthetic",
+    ref: "",
+    urg: "today",
+    dueTone: "warn",
+    done: false,
+    days_remaining: 30,
+    links: [{ kind: "employee", id: "00000000-0000-4000-8000-000000000906" }, { kind: "bank_account_confirm", id: "00000000-0000-4000-8000-000000000905" }],
+  };
+  const html = renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}>{inboxAction(review)}</QueryClientProvider>);
+  expect(html).toContain(t("periodLocks.review.acknowledge"));
+  expect(inlineDecisionClass(review)).toBe("sole_holder_review");
+  expect(worklistItemHref(review)).toBe("/people/00000000-0000-4000-8000-000000000906");
+  // Without its confirmation link the row offers nothing to record.
+  expect(inboxAction({ ...review, links: review.links!.slice(0, 1) })).toBeNull();
+});

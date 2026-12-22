@@ -46,6 +46,7 @@ export const koApprovals: Record<keyof typeof enApprovals, string> = {
   "approvals.sole.reviewSelf": "아직 알림을 받을 다른 사람이 없어 본인에게만 사본이 갑니다 · 사후 검토 기한 {at}",
   "approvals.sole.acknowledgeSelf": "다른 사람은 이 건을 승인하거나 알림을 볼 수 없고, 내 결정이 기록되며, 알림 사본은 나에게만 오고, 두 번째 결재자가 생기면 사후 검토된다는 점을 확인합니다.",
   "approvals.refuse.sole_holder_review_own": "단독으로 승인한 건이므로, 급여를 승인할 수 있는 다른 사람이 사후 검토를 기록합니다.",
+  "approvals.refuse.bank_sole_holder_review_own": "단독으로 확인한 계좌이므로, 다른 은행 권한자가 사후 검토를 기록합니다.",
   "approvals.sole.reviewTitle": "단독 승인된 급여 사후 검토",
   "approvals.sole.askToLink": "{names} 님의 계정이 본인 인사 기록에 연결되면 이 건을 승인할 수 있습니다. 연결을 요청하십시오.",
   "approvals.viewer.reason": "결정 사유",

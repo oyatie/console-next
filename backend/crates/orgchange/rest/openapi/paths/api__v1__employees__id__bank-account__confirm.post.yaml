@@ -2,8 +2,8 @@
 x-console-authz: {"permission": "bank:edit", "scope": "hr"}
 tags: [employees]
 operationId: confirmEmployeeBankAccount
-summary: Confirm, as the second person, an account HR entered for an employee with no account of their own
-description: 'For an employee with no active account to confirm their salary account with, another holder of the Bank edit grant at the person''s place confirms the account HR entered, with a fresh passkey bound to the confirmation (PII_RECORD, the employee, sha256 of "BANK_ACCOUNT:CONFIRM:" and the employee id) and the recorded_at of the account they saw. Never the person who entered it (403 bank_account_second_person_required); an employee with their own account confirms it themselves (409 bank_account_confirm_by_employee). Audited; capped per hour like every account write.'
+summary: Confirm an account HR entered for an employee with no account of their own, as the second person or as its only Bank holder
+description: 'For an employee with no active account to confirm their salary account with, another holder of the Bank edit grant at the person''s place confirms the account HR entered, with a fresh passkey bound to the confirmation (PII_RECORD, the employee, sha256 of "BANK_ACCOUNT:CONFIRM:" and the employee id) and the recorded_at of the account they saw. Never the person who entered it (403 bank_account_second_person_required); an employee with their own account confirms it themselves (409 bank_account_confirm_by_employee). When nobody else holds the Bank edit grant at the place, the status offers the one who entered it a confirmation alone (sole_holder): they send sole_holder_acknowledged and a passkey bound to EXCEPTION_DECIDE over its payload_hash instead of step_up. The consent is recomputed when the confirmation is written; a changed one answers 409 lifecycle.refuse.stale_version. Without the acknowledgement it answers 422 acknowledge_sole_holder; a passkey that does not match the offer, 403 step_up_failed. The confirmation is recorded as a governed exception, its notices go to the Bank readers there (or the confirmer''s own copy), and a second Bank holder reviews it once one exists. Audited; capped per hour like every account write.'
 security:
   - bearerAuth: []
 parameters:
@@ -30,7 +30,7 @@ responses:
   '403':
     $ref: '#/components/responses/Forbidden'
   '409':
-    description: bank_account_changed (the account is not the one seen) or bank_account_confirm_by_employee.
+    description: bank_account_changed (the account is not the one seen), bank_account_confirm_by_employee, or lifecycle.refuse.stale_version (the sole-holder consent changed).
     content:
       application/json:
         schema:

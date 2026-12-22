@@ -46,7 +46,8 @@ const INLINE_DECIDABLE_CLASSES: readonly ClassRule[] = [
   },
   {
     id: "sole_holder_review",
-    matches: item => item.kind === "payroll_sole_holder_review" && item.links?.[0]?.kind === "pay_run",
+    matches: item => (item.kind === "payroll_sole_holder_review" && item.links?.[0]?.kind === "pay_run")
+      || (item.kind === "bank_account_sole_holder_review" && Boolean(item.links?.some(l => l.kind === "bank_account_confirm"))),
   },
   {
     id: "passkey",

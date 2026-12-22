@@ -36,6 +36,7 @@ pub(crate) mod rrn_vault_tenant;
 /// Scheduled lifecycle events runner, `pub` for the clock-injected tests.
 pub use hr::apply_due_lifecycle_events;
 pub use hr::rrn_vault::EnvRrnVault;
+pub use wiring::bank_sole_holder::PgBankSoleHolderPort;
 mod audit_api;
 mod config;
 mod error;

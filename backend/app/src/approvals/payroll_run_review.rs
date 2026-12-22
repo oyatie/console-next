@@ -2,74 +2,15 @@
 //! The review a payroll run approved by its only approver is due: an inbox item for everyone
 //! else who could decide the run, until one of them records it. The approver never clears it,
 //! alone or not: it waits for a second person.
+use super::sole_holder_review::{ReviewError, is_approver, review_events, reviewed, unreviewed};
 use super::*;
 use console_action_inbox_application::{ActionInboxLink, ActionInboxSourceItem};
-use console_kernel_core::{AuditAction, AuditEvent, OrgId, TraceContext};
+use console_kernel_core::OrgId;
 use console_platform_authz::cedar_pbac::actions::period_unlock_review::Reviewers;
 use serde_json::json;
 use sqlx::{Postgres, Transaction};
 
 type Tx<'a> = Transaction<'a, Postgres>;
-
-/// A refusal with its own status, or the database failing under it.
-pub(crate) enum ReviewError {
-    Kernel(KernelError),
-    Db(console_platform_db::DbError),
-}
-
-impl From<KernelError> for ReviewError {
-    fn from(value: KernelError) -> Self {
-        Self::Kernel(value)
-    }
-}
-
-impl From<console_platform_db::DbError> for ReviewError {
-    fn from(value: console_platform_db::DbError) -> Self {
-        Self::Db(value)
-    }
-}
-
-impl From<ReviewError> for KernelError {
-    fn from(value: ReviewError) -> Self {
-        match value {
-            ReviewError::Kernel(error) => error,
-            ReviewError::Db(error) => {
-                tracing::error!(%error, "payroll review failed");
-                KernelError::internal("payroll review unavailable")
-            }
-        }
-    }
-}
-
-/// A spent payroll sole-holder exception nobody has reviewed yet.
-macro_rules! unreviewed {
-    () => {
-        "e.rule_code='PAYROLL_RUN_SOLE_HOLDER' AND e.subject_type='PAYROLL_RUN' AND e.fallback_kind='SOLE_HOLDER' \
-         AND e.consumed_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM audit_events a WHERE a.org_id=e.org_id \
-           AND a.target_type='governed_exception' AND a.target_id=e.id::text AND a.action='exception.review')"
-    };
-}
-
-/// Whether `actor` is the approver: their account, or another account of the same person.
-async fn is_approver(
-    tx: &mut Tx<'_>,
-    org: OrgId,
-    actor: Uuid,
-    (requester, person): (Uuid, Option<Uuid>),
-) -> Result<bool, KernelError> {
-    if actor == requester {
-        return Ok(true);
-    }
-    let mine: Option<Uuid> =
-        sqlx::query_scalar("SELECT person_id FROM users WHERE org_id = $1 AND id = $2")
-            .bind(org.as_uuid())
-            .bind(actor)
-            .fetch_optional(tx.as_mut())
-            .await
-            .map_err(|_| KernelError::internal("payroll reviewers unavailable"))?
-            .flatten();
-    Ok(person.is_some() && mine == person)
-}
 
 /// Those who could decide `run` now, each with their natural person.
 async fn reviewers(tx: &mut Tx<'_>, org: OrgId, run: Uuid) -> Result<Reviewers, KernelError> {
@@ -92,7 +33,7 @@ async fn reviewers(tx: &mut Tx<'_>, org: OrgId, run: Uuid) -> Result<Reviewers, 
 }
 
 /// The inbox items `principal` may review, consumed by `as_of`.
-pub(crate) async fn items(
+pub(super) async fn items(
     tx: &mut Tx<'_>,
     principal: &Principal,
     as_of: OffsetDateTime,
@@ -114,7 +55,7 @@ pub(crate) async fn items(
          JOIN payroll_draft_runs r ON r.org_id = e.org_id AND r.id = e.subject_id \
          LEFT JOIN person_accounts_current u ON u.org_id = e.org_id AND u.id = e.requested_by \
          WHERE e.org_id = $1 AND e.consumed_at <= $2 AND ",
-        unreviewed!(),
+        unreviewed!("PAYROLL_RUN_SOLE_HOLDER", "PAYROLL_RUN"),
         " ORDER BY e.consumed_at, e.id"
     ))
     .bind(principal.org_id.as_uuid())
@@ -195,24 +136,9 @@ pub(super) async fn acknowledge(
                     .with_code("approvals.refuse.sole_holder_review_own")
                     .into());
             }
-            let reviewed: bool = sqlx::query_scalar(
-                "SELECT EXISTS (SELECT 1 FROM audit_events WHERE org_id = $1 AND target_type = 'governed_exception' \
-                   AND target_id = $2 AND action = 'exception.review')",
-            )
-            .bind(org.as_uuid())
-            .bind(exception.to_string())
-            .fetch_one(tx.as_mut())
-            .await
-            .map_err(|_| KernelError::internal("payroll review unavailable"))?;
-            let events = if reviewed {
-                Vec::new()
-            } else {
-                vec![AuditEvent::new(Some(actor), AuditAction::new("exception.review")?, "governed_exception",
-                    exception.to_string(), TraceContext::generate(), OffsetDateTime::now_utc())
-                    .with_org(org)
-                    .with_snapshots(None, Some(json!({"runId": run, "acknowledged": true})))]
-            };
-            Ok((json!({"id": exception, "status": "REVIEWED"}), events))
+            let snapshot = json!({"runId": run, "acknowledged": true});
+            let events = review_events(tx, (org, actor), exception, snapshot).await?;
+            Ok((reviewed(exception), events))
         })
     })
     .await

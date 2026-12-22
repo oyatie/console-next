@@ -3,13 +3,15 @@ import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { components } from "@console/api/schema";
 import { isMessageId, t } from "@console/i18n";
+import { fmtDate } from "@console/i18n/format";
 import { maskedAccount } from "../../../reference/person/present";
 import { announce } from "../../../lib/react/announce";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { QueryState } from "../../../lib/react/query-state";
 import type { ReadState } from "../../../lib/react/query-view";
-import { Button } from "../../../ui/button/button";
+import { Banner } from "../../../ui/banner/banner";
+import { Button, Check } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
 import { Field, TextInput } from "../../../ui/field/field";
 import { KeyValue } from "../../../ui/key-value/key-value";
@@ -17,7 +19,7 @@ import { Composer } from "../../../ui/composer/composer";
 import { ApiError, myAccessQuery } from "../../../reference/authz/api";
 import { accessRefusal } from "../../../reference/authz/domain/access";
 import { operationAccess } from "../../../reference/authz/domain/operation-access";
-import { bankAccountQuery, confirmBankAccount, recordBankAccount } from "../api/record";
+import { bankAccountQuery, confirmBankAccount, confirmBankAccountAlone, recordBankAccount, type BankSoleHolderOffer } from "../api/record";
 import { FieldValue } from "./field-value";
 
 
@@ -51,6 +53,7 @@ export function BankAccountRow({ employeeId, who, q, readable = true, revealable
     </QueryState>,
     action: q.data?.can_edit ? <>
       {q.data.can_confirm && q.data.account && <SecondConfirmEntry employeeId={employeeId} who={who} account={q.data.account} />}
+      {q.data.sole_holder && q.data.account && <SoleConfirmEntry employeeId={employeeId} who={who} account={q.data.account} offer={q.data.sole_holder} />}
       <BankAccountEntry employeeId={employeeId} who={who} seen={q.data.account?.recorded_at ?? null} />
     </> : undefined,
   }]} />;
@@ -80,6 +83,48 @@ function SecondConfirmEntry({ employeeId, who, account }: { employeeId: string; 
       onSubmit={() => confirm.mutate(undefined)}
     >
       <div className="num">{[maskedAccount(account.bank_name, account.account_last4), account.holder_name].join(" · ")}</div>
+    </Composer>}
+  </>;
+}
+
+/**
+ * The only Bank holder's confirmation of an account they entered, offered by the server on a recorded exception: an
+ * acknowledgement and a passkey bound to the offer. The browser never infers that nobody else could confirm.
+ */
+function SoleConfirmEntry({ employeeId, who, account, offer }: { employeeId: string; who: string; account: components["schemas"]["MaskedBankAccount"]; offer: BankSoleHolderOffer }) {
+  const [open, setOpen] = useState(false);
+  // The acknowledgement holds for the offer it was given on: an offer refreshed after a refusal asks again.
+  const [acknowledgedFor, setAcknowledgedFor] = useState<string>();
+  const acknowledged = acknowledgedFor === offer.payload_hash;
+  const confirm = useCommand({
+    run: () => confirmBankAccountAlone(employeeId, account.recorded_at, offer),
+    invalidates: ["/api/v1/employees/{id}/bank-account"],
+    settle: true,
+    onSuccess: () => setOpen(false),
+    announce: () => t("identifiers.bank.soleConfirmed"),
+  });
+  const cancelled = confirm.error instanceof Error && confirm.error.message === "passkey_cancelled";
+  const at = fmtDate(offer.review_due_at);
+  const review = offer.self_receipt ? t("identifiers.bank.soleReviewSelf", { at }) : t("identifiers.bank.soleReview", { count: offer.notice_count, at });
+  const acknowledge = offer.self_receipt ? t("identifiers.bank.soleAcknowledgeSelf") : t("identifiers.bank.soleAcknowledge", { count: offer.notice_count });
+  const own = (code: string) => code === "lifecycle.refuse.stale_version" ? t("identifiers.bank.soleChanged") : bankError(code);
+  return <>
+    <Button variant="ghost" onClick={() => { setAcknowledgedFor(undefined); setOpen(true); }}>{t("identifiers.bank.soleConfirm")}</Button>
+    {open && <Composer
+      open
+      title={t("identifiers.bank.soleConfirm")}
+      onClose={() => setOpen(false)}
+      pending={confirm.isSending}
+      locked={confirm.isChecking}
+      error={confirm.error}
+      notice={cancelled ? <Banner tone="info" live="polite">{t("identifiers.bank.soleCancelled")}</Banner> : <CommandError error={confirm.error} recover={false} own={own} />}
+      consequence={<>{t("identifiers.bank.soleRule", { who })} {review}</>}
+      action={{ kind: "profile", mode: "confirm", count: 1 }}
+      incomplete={!acknowledged}
+      onSubmit={() => { if (acknowledged) confirm.mutate(undefined); }}
+    >
+      <div className="num">{[maskedAccount(account.bank_name, account.account_last4), account.holder_name].join(" · ")}</div>
+      <Check checked={acknowledged} onChange={on => setAcknowledgedFor(on ? offer.payload_hash : undefined)}>{acknowledge}</Check>
     </Composer>}
   </>;
 }

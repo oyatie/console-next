@@ -4921,12 +4921,14 @@ paths:
       summary: Record the review a decision taken alone on a sole-holder exception is due
       security: [{bearerAuth: []}]
       description: >-
-        For a payroll run approved by its only approver. Anyone who could decide the run may record the review; the approver
-        may only while nobody else could. A caller with no say, or a run without such an approval, answers 404 not_found.
-        The approver, once someone else could review, answers 403 approvals.refuse.sole_holder_review_own. A repeat records nothing
-        more and answers the same.
+        For a payroll run approved by its only approver (payroll_run:<run uuid>): anyone who could decide the run may record
+        the review, never the approver (403 approvals.refuse.sole_holder_review_own). For a salary account confirmed by its only
+        Bank holder (bank_account_confirm:<exception uuid>, from the inbox item's bank_account_confirm link): any Bank edit
+        holder at the person's place may record it, never the confirmer (403 approvals.refuse.bank_sole_holder_review_own). A caller
+        with no say, or a document without such a decision, answers 404 not_found. A repeat records nothing more and answers
+        the same.
       parameters:
-      - {name: id, in: path, required: true, schema: {type: string}, description: Canonical source-prefixed document ID (payroll_run:<uuid>).}
+      - {name: id, in: path, required: true, schema: {type: string}, description: Canonical source-prefixed document ID (payroll_run:<uuid> or bank_account_confirm:<uuid>).}
       responses:
         '200':
           description: The review is recorded.
@@ -12434,8 +12436,8 @@ paths:
       x-console-authz: {"permission": "bank:edit", "scope": "hr"}
       tags: [employees]
       operationId: confirmEmployeeBankAccount
-      summary: Confirm, as the second person, an account HR entered for an employee with no account of their own
-      description: 'For an employee with no active account to confirm their salary account with, another holder of the Bank edit grant at the person''s place confirms the account HR entered, with a fresh passkey bound to the confirmation (PII_RECORD, the employee, sha256 of "BANK_ACCOUNT:CONFIRM:" and the employee id) and the recorded_at of the account they saw. Never the person who entered it (403 bank_account_second_person_required); an employee with their own account confirms it themselves (409 bank_account_confirm_by_employee). Audited; capped per hour like every account write.'
+      summary: Confirm an account HR entered for an employee with no account of their own, as the second person or as its only Bank holder
+      description: 'For an employee with no active account to confirm their salary account with, another holder of the Bank edit grant at the person''s place confirms the account HR entered, with a fresh passkey bound to the confirmation (PII_RECORD, the employee, sha256 of "BANK_ACCOUNT:CONFIRM:" and the employee id) and the recorded_at of the account they saw. Never the person who entered it (403 bank_account_second_person_required); an employee with their own account confirms it themselves (409 bank_account_confirm_by_employee). When nobody else holds the Bank edit grant at the place, the status offers the one who entered it a confirmation alone (sole_holder): they send sole_holder_acknowledged and a passkey bound to EXCEPTION_DECIDE over its payload_hash instead of step_up. The consent is recomputed when the confirmation is written; a changed one answers 409 lifecycle.refuse.stale_version. Without the acknowledgement it answers 422 acknowledge_sole_holder; a passkey that does not match the offer, 403 step_up_failed. The confirmation is recorded as a governed exception, its notices go to the Bank readers there (or the confirmer''s own copy), and a second Bank holder reviews it once one exists. Audited; capped per hour like every account write.'
       security:
         - bearerAuth: []
       parameters:
@@ -12462,7 +12464,7 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '409':
-          description: bank_account_changed (the account is not the one seen) or bank_account_confirm_by_employee.
+          description: bank_account_changed (the account is not the one seen), bank_account_confirm_by_employee, or lifecycle.refuse.stale_version (the sole-holder consent changed).
           content:
             application/json:
               schema:
@@ -41809,6 +41811,7 @@ components:
           - account_security
           - account_binding_review
           - payroll_sole_holder_review
+          - bank_account_sole_holder_review
           - setup_entity
           - setup_workplace
           - setup_org
@@ -50709,7 +50712,7 @@ components:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       additionalProperties: false
-      required: [expected_recorded_at, step_up]
+      required: [expected_recorded_at]
       properties:
         expected_recorded_at:
           type: string
@@ -50717,6 +50720,15 @@ components:
           description: The recorded_at of the account the confirmer saw.
         step_up:
           $ref: '#/components/schemas/MobilePasskeyStepUpEnvelope'
+          description: The second person's passkey, bound to the person's salary account. Required unless confirming alone.
+        sole_holder_acknowledged:
+          type: boolean
+          description: The only Bank holder acknowledges that they confirm alone on a recorded exception, reviewed later.
+        sole_holder_step_up:
+          $ref: '#/components/schemas/MobilePasskeyStepUpEnvelope'
+          description: >-
+            Confirming alone: a passkey bound to EXCEPTION_DECIDE over the status's sole_holder.payload_hash, sent in place
+            of step_up.
     EmployeeBankAccountInput:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -50759,6 +50771,29 @@ components:
         can_confirm:
           type: boolean
           description: The reader may confirm the unconfirmed account as the second person (POST .../bank-account/confirm) — the employee has no account of their own and the reader did not enter it.
+        sole_holder:
+          type: object
+          description: >-
+            Present only when the reader entered this unconfirmed account, the employee has no account of their own, and
+            nobody else holds the Bank edit grant at the person's place: the reader may confirm it alone on a recorded
+            exception (POST .../bank-account/confirm with sole_holder_acknowledged and a passkey bound to EXCEPTION_DECIDE
+            over payload_hash). The consent names the account by its bank and last four digits, never its number.
+          required: [payload_hash, notice_count, self_receipt, review_due_at]
+          properties:
+            payload_hash:
+              type: string
+              description: SHA-256 of the consent the passkey binds; the server recomputes it when the confirmation is written.
+            notice_count:
+              type: integer
+              minimum: 1
+              description: How many notices the confirmation sends.
+            self_receipt:
+              type: boolean
+              description: Nobody else can read the account yet, so the only notice is the confirmer's own copy.
+            review_due_at:
+              type: string
+              format: date
+              description: When a second Bank holder's review of the confirmation falls due.
     EmployeeBulkJob:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object

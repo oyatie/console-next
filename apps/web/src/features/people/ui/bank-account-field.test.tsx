@@ -12,7 +12,7 @@ const account = {
   bank_code: "088", bank_name: "Synthetic Bank", account_last4: "6789", holder_name: "Kim Synthetic",
   source: "HR", recorded_at: "2026-12-01T00:00:00Z", confirmed_at: null as string | null,
 };
-const row = (data: { account: typeof account | null; can_edit: boolean; can_confirm?: boolean }, revealable = true) => {
+const row = (data: { account: typeof account | null; can_edit: boolean; can_confirm?: boolean; sole_holder?: { payload_hash: string; notice_count: number; self_receipt: boolean; review_due_at: string } }, revealable = true) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const html = renderToStaticMarkup(<QueryClientProvider client={client}>
     <BankAccountRow employeeId="person" who="Kim Synthetic" revealable={revealable} q={{ isPending: false, error: null, data: { employee_id: "person", can_confirm: false, ...data }, refetch: () => {} }} />
@@ -67,4 +67,11 @@ test("a reader with no Bank grant anywhere is not asked for the account: the row
   const html = renderToStaticMarkup(<QueryClientProvider client={client}><BankAccountField employeeId="person" who="Kim Synthetic" /></QueryClientProvider>);
   expect(html.replace(/<[^>]+>/g, " ")).toContain(t("people.field.restricted"));
   expect(client.getQueryCache().findAll({ queryKey: ["/api/v1/employees/{id}/bank-account"], exact: false }).every((q) => q.state.fetchStatus === "idle")).toBe(true);
+});
+
+test("the only Bank holder is offered the confirmation alone only when the server offers it", () => {
+  const sole_holder = { payload_hash: "a".repeat(64), notice_count: 1, self_receipt: true, review_due_at: "2027-01-05" };
+  expect(row({ account, can_edit: true, sole_holder })).toContain(t("identifiers.bank.soleConfirm"));
+  expect(row({ account, can_edit: true })).not.toContain(t("identifiers.bank.soleConfirm"));
+  expect(row({ account, can_edit: false, sole_holder })).not.toContain(t("identifiers.bank.soleConfirm"));
 });

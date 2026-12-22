@@ -89,6 +89,12 @@ export const recordBankAccount = async (id: string, body: Omit<BankAccountInput,
 /** Confirms, as the second person, the account seen, for an employee with no account of their own. */
 export const confirmBankAccount = async (id: string, expected_recorded_at: string) =>
   unwrap(api.POST("/api/v1/employees/{id}/bank-account/confirm", { params: { path: { id } }, body: { expected_recorded_at, step_up: await bankStepUp(id, "CONFIRM") } }));
+export type BankSoleHolderOffer = NonNullable<components["schemas"]["EmployeeBankAccountStatus"]["sole_holder"]>;
+/** Confirms alone, as the account's only Bank holder: the passkey binds the server's offer, never a consent the browser composes. */
+export const confirmBankAccountAlone = async (id: string, expected_recorded_at: string, offer: BankSoleHolderOffer) => {
+  const sole_holder_step_up = await assertBoundPasskeyHash("EXCEPTION_DECIDE", id, offer.payload_hash);
+  return unwrap(api.POST("/api/v1/employees/{id}/bank-account/confirm", { params: { path: { id } }, body: { expected_recorded_at, sole_holder_acknowledged: true, sole_holder_step_up } }));
+};
 export type RecordableIdType = "RRN" | "ARC" | "DOMESTIC_RESIDENCE";
 /** Bind only the employee id: a number-derived hash would expose a brute-forceable secret. */
 export const recordRrn = async (id: string, rrn: string, idType?: RecordableIdType, correction?: { reason_code?: string }) => {
