@@ -107,6 +107,8 @@ function PolicyDraftWorkspace({ draftId }: { draftId: string }) {
   const validateCmd = useCommand({
     run: () => validatePolicyDraft(draftId),
     invalidates: POLICY_READS,
+    // Validating moves the version: the next submission must name the one it made.
+    settle: true,
     announce: () => t("accessPolicies.draft.validated"),
   });
 
@@ -136,7 +138,7 @@ function PolicyDraftWorkspace({ draftId }: { draftId: string }) {
   const err = reviewCmd.error ?? submitCmd.error ?? validateCmd.error ?? saveCmd.error;
   const actions = draftActionsState(draft, me.data?.id);
   const rail = lifecycleEnabled && draft ? draftLifecycleRail(draft) : null;
-  const blocked = Boolean(stale) || !draft?.updated_at || !draft.normalized_row || Boolean(q.error) || incomplete(rows) || !curTitle.trim() || !curResType.trim() || saveCmd.isPending;
+  const blocked = Boolean(stale) || !draft?.updated_at || !draft.normalized_row || Boolean(q.error) || incomplete(rows) || !curTitle.trim() || !curResType.trim() || saveCmd.isPending || validateCmd.isPending;
   const canReview = !dirty && !blocked && actions.canReview && Boolean(me.data?.id);
 
   return (
