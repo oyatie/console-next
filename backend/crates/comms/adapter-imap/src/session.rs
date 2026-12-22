@@ -182,11 +182,10 @@ impl<T: AsyncRead + AsyncWrite + Unpin + std::fmt::Debug + Send> ImapSession
                 Ok(())
             })
             .await?;
+            // The command succeeded, so a missing body is this message's, not the account's.
             match outcome {
                 Some(message) => Ok(message),
-                None if seen_uid => Err(MailServiceError::Transport {
-                    code: "missing_body",
-                }),
+                None if seen_uid => Ok(ImapFetch::Malformed),
                 None => Ok(ImapFetch::Vanished),
             }
         })
@@ -272,6 +271,17 @@ fn fetch_outcome(uid: u32, fields: &[AttributeValue<'_>]) -> Result<ImapFetch, M
             {
                 body = Some(bytes.as_ref())
             }
+            // A NIL body, as servers answer for a message being expunged.
+            AttributeValue::BodySection {
+                section: None,
+                index: None | Some(0),
+                data: None,
+            }
+            | AttributeValue::Rfc822(None)
+                if body.is_none() =>
+            {
+                return Ok(ImapFetch::Malformed);
+            }
             AttributeValue::BodySection { .. } | AttributeValue::Rfc822(_) => {
                 return Err(MailServiceError::Transport {
                     code: "invalid_fetch_response",
@@ -297,9 +307,9 @@ fn fetch_outcome(uid: u32, fields: &[AttributeValue<'_>]) -> Result<ImapFetch, M
             _ => {}
         }
     }
-    let body = body.ok_or(MailServiceError::Transport {
-        code: "missing_body",
-    })?;
+    let Some(body) = body else {
+        return Ok(ImapFetch::Malformed);
+    };
     if body.len() > MAX_INBOUND_MESSAGE_BYTES {
         return Ok(ImapFetch::Oversized);
     }
@@ -391,12 +401,16 @@ mod tests {
             imap.uids_since(0, 10).await,
             Err(MailServiceError::Transport { .. })
         ));
-        for uid in 4..=5 {
-            assert!(matches!(
-                imap.fetch_message(uid).await,
-                Err(MailServiceError::Transport { .. })
-            ));
-        }
+        assert!(matches!(
+            imap.fetch_message(4).await,
+            Ok(ImapFetch::Malformed)
+        ));
+        assert!(matches!(
+            imap.fetch_message(5).await,
+            Err(MailServiceError::Transport {
+                code: "invalid_fetch_response"
+            })
+        ));
         let ImapFetch::Message(message) = imap.fetch_message(6).await.unwrap() else {
             panic!("expected the complete message after tagged OK");
         };
@@ -432,9 +446,11 @@ mod tests {
                 "* 4 FETCH (UID 4 BODY[]<0> {16}\r\nSubject: B\r\n\r\nHi)\r\n",
                 "OK",
             ),
+            // The command succeeds but this message has no readable body.
             ("* 5 FETCH (UID 5 RFC822.SIZE 4)\r\n", "OK"),
+            ("* 6 FETCH (UID 6 BODY[]<0> NIL)\r\n", "OK"),
             // The connection ends inside the literal, so the framing is lost.
-            ("* 6 FETCH (UID 6 BODY[]<0> {64}\r\nSubject: C\r\n", "OK"),
+            ("* 7 FETCH (UID 7 BODY[]<0> {64}\r\nSubject: C\r\n", "OK"),
         ]));
         let (mut imap, mailbox) = scripted_mailbox(replies).await;
         assert!(matches!(
@@ -451,15 +467,16 @@ mod tests {
             };
             assert_eq!(message.subject, subject);
         }
-        assert!(matches!(
-            imap.fetch_message(5).await,
-            Err(MailServiceError::Transport {
-                code: "missing_body"
-            })
-        ));
+        // Recorded for this message alone, so the cursor moves past it.
+        for uid in 5..=6 {
+            assert!(matches!(
+                imap.fetch_message(uid).await,
+                Ok(ImapFetch::Malformed)
+            ));
+        }
         // Retryable: nothing is committed and the cursor stays on this UID.
         assert!(matches!(
-            imap.fetch_message(6).await,
+            imap.fetch_message(7).await,
             Err(MailServiceError::Transport {
                 code: "fetch_failed"
             })
