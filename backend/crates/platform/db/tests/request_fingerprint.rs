@@ -63,7 +63,7 @@ async fn a_reservation_is_keyed_keeps_no_secret_and_still_matches_by_content(poo
         other => panic!("a retry with a new ceremony must replay, got {other:?}"),
     }
     assert!(matches!(
-        claim(&f, request("9001011234568", "third"), None).await,
+        claim(&f, request("9001011234569", "third"), None).await,
         IdempotencyClaim::Mismatch
     ));
 }
