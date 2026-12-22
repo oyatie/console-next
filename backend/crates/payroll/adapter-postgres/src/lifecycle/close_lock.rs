@@ -23,48 +23,67 @@ pub(super) async fn attendance_period(
     .await?)
 }
 
-/// The first and last day of `period` that no effective payroll lock of the tenant or of
-/// `group` covers, if any.
+/// The runs of consecutive days of `period` that no effective payroll lock of the tenant or of
+/// `group` covers, first to last, each as its first and last day.
 pub(super) async fn uncovered(
     tx: &mut Transaction<'_, Postgres>,
     group: Option<Uuid>,
     (first, last): (Date, Date),
-) -> Result<Option<(Date, Date)>, LifecycleError> {
-    let (start, end): (Option<Date>, Option<Date>) = sqlx::query_as(
-        "SELECT min(d)::date, max(d)::date FROM generate_series($1::date, $2::date, interval '1 day') d \
+) -> Result<Vec<(Date, Date)>, LifecycleError> {
+    Ok(sqlx::query_as(
+        "SELECT min(day), max(day) FROM (SELECT d::date AS day, \
+           d::date - (row_number() OVER (ORDER BY d))::int AS run \
+         FROM generate_series($1::date, $2::date, interval '1 day') d \
          WHERE NOT EXISTS (SELECT 1 FROM period_locks \
            WHERE domain = 'payroll' AND period_lock_effective(period_locks) \
              AND (pay_group_id IS NULL OR pay_group_id = $3) \
-             AND period_start <= d::date AND period_end >= d::date)",
+             AND period_start <= d::date AND period_end >= d::date)) days \
+         GROUP BY run ORDER BY 1",
     )
     .bind(first)
     .bind(last)
     .bind(group)
-    .fetch_one(tx.as_mut())
-    .await?;
-    Ok(start.zip(end))
-}
-
-/// Whether attendance closes, of the company or of workplaces, hold every month of `span`: a
-/// lock is made only over attendance that was closed, never over imported figures alone.
-pub(super) async fn closed(
-    tx: &mut Transaction<'_, Postgres>,
-    run_id: Uuid,
-    (start, end): (Date, Date),
-) -> Result<bool, LifecycleError> {
-    Ok(sqlx::query_scalar(
-        "SELECT NOT EXISTS (SELECT 1 FROM generate_series(date_trunc('month', $2::date), $3::date, interval '1 month') m \
-         WHERE NOT EXISTS (SELECT 1 FROM attendance_month_closes c JOIN payroll_draft_runs r ON r.org_id = c.org_id \
-           WHERE r.id = $1 AND c.month = m::date))",
-    )
-    .bind(run_id)
-    .bind(start)
-    .bind(end)
-    .fetch_one(tx.as_mut())
+    .fetch_all(tx.as_mut())
     .await?)
 }
 
-/// Locks the span of the attendance period nothing locks yet, for the run's pay group.
+/// `period_uncovered:{first}:{last}`, with `:{first}:{last}` for each further run of days.
+pub(super) fn uncovered_note(gaps: &[(Date, Date)]) -> Option<String> {
+    (!gaps.is_empty()).then(|| {
+        gaps.iter()
+            .fold("period_uncovered".to_owned(), |note, (start, end)| {
+                format!("{note}:{start}:{end}")
+            })
+    })
+}
+
+/// Whether attendance closes, of the company or of workplaces, hold every month of each of
+/// `spans`: a lock is made only over attendance that was closed, never over imported figures
+/// alone.
+pub(super) async fn closed(
+    tx: &mut Transaction<'_, Postgres>,
+    run_id: Uuid,
+    spans: &[(Date, Date)],
+) -> Result<bool, LifecycleError> {
+    for &(start, end) in spans {
+        let held: bool = sqlx::query_scalar(
+            "SELECT NOT EXISTS (SELECT 1 FROM generate_series(date_trunc('month', $2::date), $3::date, interval '1 month') m \
+             WHERE NOT EXISTS (SELECT 1 FROM attendance_month_closes c JOIN payroll_draft_runs r ON r.org_id = c.org_id \
+               WHERE r.id = $1 AND c.month = m::date))",
+        )
+        .bind(run_id)
+        .bind(start)
+        .bind(end)
+        .fetch_one(tx.as_mut())
+        .await?;
+        if !held {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+/// Locks each run of days of the attendance period nothing locks yet, for the run's pay group.
 pub(super) async fn lock_uncovered_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
@@ -72,20 +91,19 @@ pub(super) async fn lock_uncovered_in_tx(
     actor: Uuid,
 ) -> Result<(), LifecycleError> {
     let period = attendance_period(tx, run_id).await?;
-    let Some((start, end)) = uncovered(tx, Some(group), period).await? else {
-        return Ok(());
-    };
-    sqlx::query(
-        "INSERT INTO period_locks (org_id, domain, pay_group_id, period_start, period_end, reason, locked_by) \
-         SELECT org_id, 'payroll', $2, $3, $4, 'payroll attendance close', $5 FROM payroll_draft_runs WHERE id = $1",
-    )
-    .bind(run_id)
-    .bind(group)
-    .bind(start)
-    .bind(end)
-    .bind(actor)
-    .execute(tx.as_mut())
-    .await?;
+    for (start, end) in uncovered(tx, Some(group), period).await? {
+        sqlx::query(
+            "INSERT INTO period_locks (org_id, domain, pay_group_id, period_start, period_end, reason, locked_by) \
+             SELECT org_id, 'payroll', $2, $3, $4, 'payroll attendance close', $5 FROM payroll_draft_runs WHERE id = $1",
+        )
+        .bind(run_id)
+        .bind(group)
+        .bind(start)
+        .bind(end)
+        .bind(actor)
+        .execute(tx.as_mut())
+        .await?;
+    }
     Ok(())
 }
 
@@ -111,6 +129,19 @@ pub(super) fn months_of(first: Date, last: Date) -> String {
 #[cfg(test)]
 mod tests {
     use time::macros::date;
+
+    #[test]
+    fn the_note_names_each_run_of_uncovered_days() {
+        assert_eq!(super::uncovered_note(&[]), None);
+        assert_eq!(
+            super::uncovered_note(&[
+                (date!(2026 - 05 - 16), date!(2026 - 05 - 19)),
+                (date!(2026 - 05 - 26), date!(2026 - 06 - 15)),
+            ])
+            .as_deref(),
+            Some("period_uncovered:2026-05-16:2026-05-19:2026-05-26:2026-06-15")
+        );
+    }
 
     #[test]
     fn months_of_names_each_month_of_a_period_that_straddles_two() {
