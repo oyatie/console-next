@@ -342,6 +342,7 @@ pub async fn exception_counts_in_tx(
 
 #[path = "decisions.rs"]
 mod decisions;
+pub(crate) use decisions::withdraw_refusal_in_tx;
 pub use decisions::{
     decide_run_in_tx, decide_with_verification_in_tx, submit_run_in_tx, withdraw_run_in_tx,
 };
