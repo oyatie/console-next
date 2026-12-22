@@ -593,8 +593,8 @@ test("Wave 3 access review cycle, Cedar policy studio, and access check render c
     await page.getByRole("button", { name: t("accessPolicies.draft.simulate"), exact: true }).click();
     await expect(page.getByText(t("accessPolicies.sim.current"), { exact: true })).toBeVisible();
     await expect(page.getByText(t("accessPolicies.sim.proposed"), { exact: true })).toBeVisible();
-    await expect(page.getByText(t("accessPolicies.sim.result", { effect: "allow" }))).toBeVisible();
-    await expect(page.getByText(t("accessPolicies.sim.result", { effect: "deny" }))).toBeVisible();
+    await expect(page.getByText(t("accessPolicies.sim.result", { effect: t("accessCheck.effect.allow") }))).toBeVisible();
+    await expect(page.getByText(t("accessPolicies.sim.result", { effect: t("accessCheck.effect.deny") }))).toBeVisible();
     await fits(page, "access-policy-draft/1440");
     await expectAxe(page, "access-policy-draft/1440");
     await page.getByRole("button", { name: t("accessPolicies.condition.add") }).click();
