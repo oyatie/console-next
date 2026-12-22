@@ -308,8 +308,8 @@ test("a refused register names the employee it is about, and the corrected file 
   const code = "payroll_register_mismatch";
   // The contract gives these two facts in the operation's description, not in the shared error schema.
   const details: ErrorBody["error"]["details"] & { employee_id: string; employee_display_name: string } = { employee_id: people[1].id, employee_display_name: people[1].name };
-  let uploads = 0;
-  await mockRoute(page, "post", "/api/v1/payroll/runs/{id}/wage-sources", () => ++uploads === 1
+  const sent: unknown[] = [];
+  await mockRoute(page, "post", "/api/v1/payroll/runs/{id}/wage-sources", request => sent.push(request.postDataJSON()) === 1
     ? { status: 422, json: { error: { ...failure(code).error, details } } }
     : { status: 200, json: runWithLine(itemizedLine()) });
   try {
@@ -329,7 +329,8 @@ test("a refused register names the employee it is about, and the corrected file 
     await uploadPay(page, sheet, { [people[0].number]: reviewedPay(3_000_000), [people[1].number]: reviewedPay(3_000_000) });
     await commit.click();
     await expect(sheet).toBeHidden();
-    expect(uploads).toBe(2);
+    const uploaded = (blakeGross: number) => ({ wage_sources: [[people[0].id, 3_000_000], [people[1].id, blakeGross]].map(([employee_id, gross_won]) => ({ employee_id, payroll: { expected_register: { gross_won } } })) });
+    expect(sent).toMatchObject([uploaded(3_100_000), uploaded(3_000_000)]);
     expect(fixture.unexpected).toEqual([]);
   } finally { fixture.release(); }
 });
