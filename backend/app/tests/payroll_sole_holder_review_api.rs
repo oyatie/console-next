@@ -43,14 +43,20 @@ async fn exception(pool: &PgPool, org: Uuid, run: Uuid, maker: Uuid) -> Uuid {
     .unwrap()
 }
 
-/// A run whose steps (role keys in order) were decided: the first by `maker` alone on an
-/// exception, the rest by `others`. Returns the exception.
-async fn approved(pool: &PgPool, org: Uuid, maker: UserId, roles: &[&str], others: UserId) -> Uuid {
+/// A run whose steps (role keys in order) were decided: the one at `solo_at` by `maker` alone
+/// on an exception, the rest by `others`. Returns the exception.
+async fn approved(
+    pool: &PgPool,
+    org: Uuid,
+    (maker, others): (UserId, UserId),
+    roles: &[&str],
+    solo_at: usize,
+) -> Uuid {
     let maker = *maker.as_uuid();
     let run = fixtures::payroll_run(pool, org, maker, "APPROVED", "December payroll").await;
     let solo = exception(pool, org, run, maker).await;
     for (order, role) in roles.iter().enumerate() {
-        let (decider, receipt) = if order == 0 {
+        let (decider, receipt) = if order == solo_at {
             (maker, Some(solo))
         } else {
             (*others.as_uuid(), None)
@@ -132,7 +138,7 @@ async fn an_earlier_steps_solo_approval_is_reviewed_by_its_exception(pool: PgPoo
         pay_view::grant_manage(&pool, OrgId::from_uuid(org), user, None).await;
     }
     let roles = ["payroll_run_manage", "payroll_run_manage"];
-    let solo = approved(&pool, org, maker, &roles, other).await;
+    let solo = approved(&pool, org, (maker, other), &roles, 0).await;
     let item = format!("sole_holder_review:{solo}");
     let reviewer = fixtures::ctx(&pool, org, other, &["EXECUTIVE"], None).await;
     let mut key = SoftKey::enroll(&pool, OrgId::from_uuid(org), other).await;
@@ -168,7 +174,7 @@ async fn only_an_independent_holder_of_the_steps_grant_reviews_it(pool: PgPool) 
         pay_levels(&pool, org, user, &["view", "edit", "approve"]).await;
     }
     pay_levels(&pool, org, manager, &["view", "edit"]).await;
-    let solo = approved(&pool, org, maker, &["pay::approve"], reviewer_user).await;
+    let solo = approved(&pool, org, (maker, reviewer_user), &["pay::approve"], 0).await;
     let item = format!("sole_holder_review:{solo}");
     let approver = fixtures::ctx(&pool, org, maker, &["SUPER_ADMIN"], None).await;
     let second_account = fixtures::ctx(&pool, org, unlinked, &["EXECUTIVE"], None).await;
@@ -232,7 +238,14 @@ async fn the_runs_submitter_never_reviews_its_solo_approval(pool: PgPool) {
     for user in [maker, reviewer_user, submitter, twin] {
         pay_view::grant_manage(&pool, OrgId::from_uuid(org), user, None).await;
     }
-    let solo = approved(&pool, org, maker, &["payroll_run_manage"], reviewer_user).await;
+    let solo = approved(
+        &pool,
+        org,
+        (maker, reviewer_user),
+        &["payroll_run_manage"],
+        0,
+    )
+    .await;
     sqlx::query(
         "UPDATE payroll_draft_runs r SET submitted_by = $2 FROM governed_exceptions e \
          WHERE e.id = $1 AND r.org_id = e.org_id AND r.id = e.subject_id",
@@ -282,7 +295,14 @@ async fn an_approver_no_longer_linked_leaves_the_review_waiting_for_their_link(p
     for user in [maker, reviewer_user] {
         pay_view::grant_manage(&pool, OrgId::from_uuid(org), user, None).await;
     }
-    let solo = approved(&pool, org, maker, &["payroll_run_manage"], reviewer_user).await;
+    let solo = approved(
+        &pool,
+        org,
+        (maker, reviewer_user),
+        &["payroll_run_manage"],
+        0,
+    )
+    .await;
     sqlx::query(
         "INSERT INTO person_binding_reviews (org_id, subject_kind, subject_id, reason, evidence) \
          VALUES ($1, 'ACCOUNT', $2, 'NUMBER_BIRTH_AMBIGUOUS', '{}')",
@@ -318,20 +338,7 @@ async fn an_earlier_steps_decider_never_reviews_a_later_solo_approval(pool: PgPo
         pay_view::grant_manage(&pool, OrgId::from_uuid(org), user, None).await;
     }
     let roles = ["payroll_run_manage", "payroll_run_manage"];
-    let solo = approved(&pool, org, maker, &roles, earlier).await;
-    // The solo approval becomes the later step, after the one `earlier` decided.
-    for (from, to) in [(1, 3), (2, 1)] {
-        sqlx::query(
-            "UPDATE payroll_run_approval_steps s SET step_order = $3 FROM governed_exceptions e \
-             WHERE e.id = $1 AND s.run_id = e.subject_id AND s.step_order = $2",
-        )
-        .bind(solo)
-        .bind(from)
-        .bind(to)
-        .execute(&pool)
-        .await
-        .unwrap();
-    }
+    let solo = approved(&pool, org, (maker, earlier), &roles, 1).await;
     let item = format!("sole_holder_review:{solo}");
     let party = fixtures::ctx(&pool, org, earlier, &["EXECUTIVE"], None).await;
     assert_eq!(reviews(&party).await, Vec::<String>::new());
