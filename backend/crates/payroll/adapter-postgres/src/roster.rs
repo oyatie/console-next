@@ -15,7 +15,7 @@ mod sql;
 mod projection;
 use closed_sql::{
     ATTENDANCE_CHANGED_SQL, CHANGED_LINES_SQL, MONTH_OPEN_SQL, NO_ATTENDANCE_DAYS_SQL,
-    REFRESH_CLOSED_TIME_SQL, RETRACT_LEAVERS_SQL, RETURNED_LINES_SQL,
+    REFRESH_CLOSED_TIME_SQL, RETRACT_LEAVERS_SQL, RETURNED_LINES_SQL, REVIEW_WITHDRAWN_EXITS_SQL,
 };
 pub(crate) use placement::place_lines_in_tx;
 pub(crate) use projection::{RosterLine, live_lines_in_tx, projected_lines_in_tx};
@@ -167,6 +167,16 @@ pub(crate) async fn take_changed_attendance_in_tx(
         restored,
         paid_elsewhere,
     })
+}
+
+/// Shows on the run whoever a paid settlement keeps off it though their exit was withdrawn: the
+/// rest of their month is paid by nothing. Returns how many it adds.
+pub(crate) async fn review_withdrawn_exits_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    run_id: Uuid,
+) -> Result<u64, sqlx::Error> {
+    let added = sqlx::query(REVIEW_WITHDRAWN_EXITS_SQL).bind(run_id);
+    Ok(added.execute(tx.as_mut()).await?.rows_affected())
 }
 
 /// The refusal while a run reads closed attendance that changed: calculate again once the

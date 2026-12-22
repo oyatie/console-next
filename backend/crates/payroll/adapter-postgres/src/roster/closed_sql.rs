@@ -187,6 +187,29 @@ macro_rules! paid_elsewhere {
     };
 }
 
+/// Asks, once a settlement, for a review of the pay of someone on the roster of run `$1` whom a
+/// settlement at the bank keeps off it though their exit was withdrawn. It names no line: the
+/// run has none of theirs, or a voided one that would hide it.
+pub(in crate::roster) const REVIEW_WITHDRAWN_EXITS_SQL: &str = concat!(
+    "INSERT INTO payroll_run_exceptions (org_id, run_id, employee_id, employee_display_name, kind, severity, summary_ko, detail) \
+     SELECT r.org_id, r.id, x.employee_id, x.employee_display_name, 'PRORATION', 'warn', \
+            'exit_withdrawn_after_settlement', jsonb_build_object('settlement_run_id', f.id) \
+     FROM payroll_draft_runs r \
+     JOIN payroll_draft_runs f ON f.org_id = r.org_id AND f.pay_group_id = r.pay_group_id AND f.kind = 'EXIT_SETTLEMENT' \
+      AND f.status NOT IN ('VOID', 'REJECTED') AND f.period_end BETWEEN r.period_start AND r.period_end \
+     JOIN payroll_draft_lines x ON x.org_id = f.org_id AND x.run_id = f.id AND x.calculation_status <> 'VOID' \
+     JOIN payroll_exit_payment_statements t ON t.org_id = f.org_id AND t.run_id = f.id AND t.component = 'FINAL_PAY' \
+     JOIN employee_exit_cases c ON c.org_id = t.org_id AND c.id = t.case_id AND c.status IN ('REJECTED', 'CANCELLED') \
+     WHERE r.id = $1 AND r.kind = 'REGULAR' \
+       AND EXISTS (SELECT 1 FROM payroll_disbursements d WHERE d.org_id = f.org_id AND d.run_id = f.id \
+                   AND d.status IN ('SUBMITTED_TO_BANK', 'PAID')) \
+       AND NOT EXISTS (SELECT 1 FROM payroll_draft_lines o WHERE o.org_id = r.org_id AND o.run_id = r.id \
+                       AND o.employee_id = x.employee_id AND o.calculation_status <> 'VOID') \
+       AND NOT EXISTS (SELECT 1 FROM payroll_run_exceptions e WHERE e.run_id = r.id \
+                       AND e.detail->>'settlement_run_id' = f.id::text) AND ",
+    on_roster!()
+);
+
 /// Whether some line of the run waits for closed attendance, or one taken out belongs on it again.
 pub(in crate::roster) const ATTENDANCE_CHANGED_SQL: &str = concat!(
     "SELECT EXISTS (",

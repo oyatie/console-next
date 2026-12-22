@@ -3,6 +3,7 @@
 //! stands: the next calculation puts their line back, with the time a close holds for them.
 use super::*;
 use crate::pay_group_settled::{LAST_DAY, leaver, own_group, set, settle};
+use console_payroll_adapter_postgres::lifecycle::list_exceptions_in_tx;
 
 /// A June run closed without a leaver whose final pay was submitted after the run was created,
 /// before its month was closed (their line then has no time) or `after_the_month`. Returns the
@@ -130,4 +131,60 @@ async fn a_leaver_with_imported_attendance_returns_on_it(pool: PgPool) {
     reassign(&pool, f.org, gone, place, LONG_AGO).await;
     assert_eq!(calculate(&pool, f.run).await, Ok(()));
     assert!(!waits(&pool, f.run, gone).await);
+}
+
+/// The run's open exceptions, as its screen lists them.
+async fn open_reviews(pool: &PgPool, run: Uuid) -> Vec<(Option<Uuid>, String)> {
+    let mut tx = pool.begin().await.unwrap();
+    let page = list_exceptions_in_tx(&mut tx, run, None, None)
+        .await
+        .unwrap()
+        .unwrap();
+    page.items
+        .into_iter()
+        .filter(|e| e.status == "OPEN")
+        .map(|e| (e.employee_id, e.kind))
+        .collect()
+}
+
+/// An exit withdrawn after its settlement reached the bank: the days it paid keep the person off
+/// the run, which asks once for a review of the rest of their month. One whose exit stands, or
+/// whose settlement never reached the bank, asks for none.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn an_exit_withdrawn_after_the_bank_took_its_settlement_is_shown_on_the_run(pool: PgPool) {
+    let (f, place, gone, settlement, _) = closed_without_the_leaver(&pool, true).await;
+    sqlx::query(
+        "INSERT INTO payroll_disbursements (org_id, run_id, scheduled_at, status) VALUES ($1, $2, now(), 'SUBMITTED_TO_BANK')",
+    )
+    .bind(f.org)
+    .bind(settlement)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(calculate(&pool, f.run).await, Ok(()));
+    assert_eq!(open_reviews(&pool, f.run).await, vec![]);
+    set(
+        &pool,
+        "UPDATE employee_exit_cases SET status = 'REJECTED' WHERE employee_id = $1",
+        gone,
+    )
+    .await;
+    set(
+        &pool,
+        "UPDATE employees SET employment_status = 'ACTIVE', exit_on = NULL WHERE id = $1",
+        gone,
+    )
+    .await;
+    reassign(&pool, f.org, gone, place, LONG_AGO).await;
+    for _ in 0..2 {
+        assert_eq!(calculate(&pool, f.run).await, Ok(()));
+        assert_eq!(line(&pool, f.run, gone).await.0, "VOID");
+        assert_eq!(
+            open_reviews(&pool, f.run).await,
+            vec![(Some(gone), "PRORATION".to_owned())]
+        );
+    }
+    set(&pool, "UPDATE payroll_run_exceptions SET status = 'CONFIRMED', resolved_at = now(), resolved_by = (SELECT id FROM users LIMIT 1) WHERE run_id = $1", f.run).await;
+    assert_eq!(calculate(&pool, f.run).await, Ok(()));
+    assert_eq!(open_reviews(&pool, f.run).await, vec![]);
 }

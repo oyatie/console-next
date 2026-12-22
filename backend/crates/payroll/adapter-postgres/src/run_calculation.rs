@@ -7,7 +7,7 @@ mod retro_calc;
 use super::*;
 use crate::contract_source::{active_contract_terms_in_tx, apply_contract_terms_to_canonical_rows};
 use crate::retro::retro_totals_by_employee_in_tx;
-use helpers::{carry_held_exceptions_in_tx, record_overtime_exception_in_tx, write_line_blockers};
+use helpers::{raise_run_exceptions_in_tx, record_overtime_exception_in_tx, write_line_blockers};
 use retro_calc::compute_line_with_retro;
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -304,7 +304,7 @@ pub async fn calculate_run_with_options_in_tx(
         }
     }
 
-    exceptions_created += carry_held_exceptions_in_tx(tx, run_id).await?;
+    exceptions_created += raise_run_exceptions_in_tx(tx, run_id).await?;
 
     sqlx::query(
         "UPDATE payroll_draft_runs SET status = 'CALCULATED', updated_at = now() WHERE id = $1",

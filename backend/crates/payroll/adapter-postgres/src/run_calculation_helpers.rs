@@ -98,12 +98,14 @@ pub(super) async fn record_overtime_exception_in_tx(
     Ok(i64::try_from(inserted.rows_affected()).unwrap_or(0))
 }
 
-/// Takes over what the group's previous run held. A hold of a line that left that run comes only
+/// Raises the exceptions of the run itself: someone a paid settlement keeps off it though their
+/// exit was withdrawn, and what the group's previous run held. A hold of a line that left that run comes only
 /// with its person: on a run without them nobody could act on it.
-pub(super) async fn carry_held_exceptions_in_tx(
+pub(super) async fn raise_run_exceptions_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
 ) -> Result<i64, LifecycleError> {
+    let reviews = crate::roster::review_withdrawn_exits_in_tx(tx, run_id).await?;
     let carried = sqlx::query(concat!(
         r"WITH previous AS (
             SELECT p.id FROM payroll_draft_runs r JOIN payroll_draft_runs p
@@ -134,7 +136,7 @@ pub(super) async fn carry_held_exceptions_in_tx(
     .bind(run_id)
     .execute(tx.as_mut())
     .await?;
-    Ok(i64::try_from(carried.rows_affected()).unwrap_or(0))
+    Ok(i64::try_from(reviews + carried.rows_affected()).unwrap_or(0))
 }
 
 /// A line starts blocked when a month was closed again without its person: none of their time
