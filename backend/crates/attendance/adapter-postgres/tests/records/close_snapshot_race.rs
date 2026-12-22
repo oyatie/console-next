@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! A read of what a close would snapshot neither waits on a close or an attendance write that
-//! holds the month, nor makes one wait while the read is still open.
+//! holds the month, nor makes one wait while the read is still open. Taking the snapshot refers
+//! to its people in the order a change of many people locks them.
 
 use console_attendance_adapter_postgres::{ensure_close_snapshots, preview_close_snapshots};
+use console_platform_test_support::overlap::overlap;
 use sqlx::{Postgres, Transaction};
 use time::Date;
 use time::macros::date;
 use uuid::Uuid;
 
+use super::close_snapshot::ensure;
 use super::save::scheduled;
 use super::support::World;
 
@@ -97,5 +100,28 @@ async fn a_close_does_not_wait_on_an_open_read(owner: sqlx::PgPool) {
         .expect("the close must not wait on the read");
     close.commit().await.unwrap();
     read.rollback().await.unwrap();
+    assert_eq!(current(&w, october).await, 1);
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_snapshot_and_a_change_of_many_people_both_finish(owner: sqlx::PgPool) {
+    let w = scheduled(owner).await;
+    let (october, last) = closed_without_snapshot(&w).await;
+    // The roster's order is the reverse of the ids'.
+    sqlx::query(
+        "UPDATE employees e SET employee_number = 'N-' || lpad(n.at::text, 4, '0') \
+         FROM (SELECT id, row_number() OVER (ORDER BY id DESC) AS at FROM employees) n WHERE n.id = e.id",
+    )
+    .execute(&w.owner)
+    .await
+    .unwrap();
+    let mut held = w.owner.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM employees ORDER BY id LIMIT 1 FOR UPDATE")
+        .execute(held.as_mut())
+        .await
+        .unwrap();
+    let change = sqlx::query("SELECT 1 FROM employees ORDER BY id FOR UPDATE").execute(&w.owner);
+    let (changed, (), _) = overlap(&w.owner, held, change, ensure(&w, october, last)).await;
+    assert!(changed.unwrap().rows_affected() > 1);
     assert_eq!(current(&w, october).await, 1);
 }

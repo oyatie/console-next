@@ -141,6 +141,7 @@ pub(crate) async fn take(
     .bind(actor)
     .fetch_one(tx.as_mut())
     .await?;
+    // Refers to the people in the order a change of many of them locks their rows.
     let mut insert = sqlx::query(
         "INSERT INTO attendance_close_snapshot_days (org_id, snapshot_id, employee_id, work_date, \
            day_kind, entry_kind, off_work, plain, night, overtime, overtime_night, holiday, \
@@ -148,7 +149,8 @@ pub(crate) async fn take(
            early_minutes, away_minutes, excess_open_minutes) \
          SELECT $1, $2, * FROM UNNEST($3::uuid[], $4::date[], $5::text[], $6::text[], $7::text[], \
            $8::int[], $9::int[], $10::int[], $11::int[], $12::int[], $13::int[], $14::int[], \
-           $15::int[], $16::int[], $17::int[], $18::int[], $19::int[], $20::int[])",
+           $15::int[], $16::int[], $17::int[], $18::int[], $19::int[], $20::int[]) AS day(employee_id) \
+         ORDER BY employee_id",
     )
     .bind(org)
     .bind(id)
