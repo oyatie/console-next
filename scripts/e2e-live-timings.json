@@ -687,6 +687,9 @@
   "payroll-run-preview.spec.ts": {
    "OsvjjBv-Va6Q": 16
   },
+  "payroll-solo-run.spec.ts": {
+   "mqLFW1W52RF9": 26.8
+  },
   "people-actions/act-after-act.spec.ts": {
    "acalTI_AAzLR": 45
   },
@@ -1589,7 +1592,7 @@
    "FqCUnQNFlELQ": 21.5
   },
   "roster-facts-import.spec.ts": {
-   "e2iAVGj6aLNV": 88.0
+   "e2iAVGj6aLNV": 88
   },
   "roster.spec.ts": {
    "S-X42pLjKL5r": 125.1
@@ -1636,7 +1639,7 @@
    "vVVMcO9Beliw": 18.7
   },
   "setup-start-over.spec.ts": {
-   "GMSvbybmRXfU": 16.0
+   "GMSvbybmRXfU": 16
   },
   "setup-truth.spec.ts": {
    "DUc8JC-2Rcjr": 25.8,
@@ -2486,6 +2489,9 @@
   },
   "payroll-run-preview.spec.ts": {
    "OsvjjBv-Va6Q": 21.9
+  },
+  "payroll-solo-run.spec.ts": {
+   "mqLFW1W52RF9": 28.2
   },
   "people-actions/act-after-act.spec.ts": {
    "acalTI_AAzLR": 46
@@ -3390,7 +3396,7 @@
    "FqCUnQNFlELQ": 26.4
   },
   "roster-facts-import.spec.ts": {
-   "e2iAVGj6aLNV": 105.0
+   "e2iAVGj6aLNV": 105
   },
   "roster.spec.ts": {
    "S-X42pLjKL5r": 156.9
@@ -3437,7 +3443,7 @@
    "vVVMcO9Beliw": 21.3
   },
   "setup-start-over.spec.ts": {
-   "GMSvbybmRXfU": 16.0
+   "GMSvbybmRXfU": 16
   },
   "setup-truth.spec.ts": {
    "DUc8JC-2Rcjr": 33.4,
