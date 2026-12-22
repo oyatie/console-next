@@ -24352,6 +24352,7 @@ paths:
         - me
       operationId: upsertMyNotificationPolicy
       summary: Upsert a mute policy for the authenticated user (idempotent per target)
+      description: A category or source that carries account security or company administration notices is refused with `notifications.refuse.security_notice`; scope `all` is accepted and never reaches those notices.
       security:
       - bearerAuth: []
       requestBody:
@@ -62603,7 +62604,7 @@ components:
           $ref: '#/components/schemas/NotificationSummary'
         muted:
           type: boolean
-          description: True when an all-scope or matching object-scope mute policy covers this object for the caller; category-scope policies never flip the group bell.
+          description: True when an all-scope or matching object-scope mute policy covers this object for the caller; category-scope policies never flip the group bell, and a group holding a notice that always alerts is never muted.
     NotificationObjectGroupPage:
       type: object
       required:
@@ -62728,6 +62729,9 @@ components:
         muted:
           type: boolean
           description: Whether the caller's mute policies suppress this row's attention (badge counts, realtime). Computed per caller at read time, never stored, and never filters the list.
+        can_mute:
+          type: boolean
+          description: False for a notice about account security or company administration, which always alerts and is never muted. Absent from releases before the rule.
     NtsTaxType:
       type: string
       enum:

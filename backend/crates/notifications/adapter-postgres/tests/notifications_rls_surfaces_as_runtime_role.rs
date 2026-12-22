@@ -683,10 +683,10 @@ async fn mute_policies_route_attention_as_runtime_role(owner_pool: PgPool) {
     .await
     .expect("emit 결재");
     console_platform_request_context::scope_org(sae, async {
-        store.emit_notification(emit_to(user_a, "멘션", None)).await
+        store.emit_notification(emit_to(user_a, "공지", None)).await
     })
     .await
-    .expect("emit 멘션");
+    .expect("emit 공지");
     assert_eq!(notifier.calls.lock().unwrap().len(), 2);
 
     // Category mute: badge counts drop, summary tallies the hidden unread.
@@ -713,7 +713,7 @@ async fn mute_policies_route_attention_as_runtime_role(owner_pool: PgPool) {
     })
     .await
     .expect("count under category mute");
-    assert_eq!(count, 1, "muted 결재 row leaves only 멘션 in the badge");
+    assert_eq!(count, 1, "muted 결재 row leaves only 공지 in the badge");
 
     let summary = console_platform_request_context::scope_org(sae, async {
         store
@@ -746,8 +746,8 @@ async fn mute_policies_route_attention_as_runtime_role(owner_pool: PgPool) {
         !listed
             .items
             .iter()
-            .find(|n| n.category == "멘션")
-            .expect("멘션 row listed")
+            .find(|n| n.category == "공지")
+            .expect("공지 row listed")
             .muted
     );
 
@@ -935,14 +935,14 @@ async fn object_groups_aggregate_by_link_as_runtime_role(owner_pool: PgPool) {
     .expect("emit A approval #1");
     let approval_latest = console_platform_request_context::scope_org(sae, async {
         store
-            .emit_notification(emit_link(user_a, "멘션", &approval_link))
+            .emit_notification(emit_link(user_a, "공지", &approval_link))
             .await
     })
     .await
     .expect("emit A approval #2");
     console_platform_request_context::scope_org(sae, async {
         store
-            .emit_notification(emit_link(user_a, "근태", &workorder_link))
+            .emit_notification(emit_link(user_a, "메신저", &workorder_link))
             .await
     })
     .await
@@ -990,7 +990,7 @@ async fn object_groups_aggregate_by_link_as_runtime_role(owner_pool: PgPool) {
         .map(|c| (c.category.as_str(), c.unread))
         .collect();
     cats.sort_unstable();
-    assert_eq!(cats, vec![("결재", 1), ("멘션", 1)]);
+    assert_eq!(cats, vec![("결재", 1), ("공지", 1)]);
 
     // Reading a row updates the group's unread + category breakdown.
     console_platform_request_context::scope_org(sae, async {
@@ -1066,7 +1066,7 @@ async fn object_groups_aggregate_by_link_as_runtime_role(owner_pool: PgPool) {
             .upsert_policy(UpsertNotificationPolicyCommand {
                 recipient: user_a,
                 scope: NotificationPolicyScope::Category(
-                    NotificationCategory::new("근태".to_owned()).unwrap(),
+                    NotificationCategory::new("메신저".to_owned()).unwrap(),
                 ),
                 trace: TraceContext::generate(),
                 occurred_at: OffsetDateTime::now_utc(),
@@ -1074,7 +1074,7 @@ async fn object_groups_aggregate_by_link_as_runtime_role(owner_pool: PgPool) {
             .await
     })
     .await
-    .expect("mute the 근태 category");
+    .expect("mute the 메신저 category");
     let muted_view = console_platform_request_context::scope_org(sae, async {
         store
             .list_object_groups(groups_of(user_a, false, None, 50))
@@ -1148,4 +1148,99 @@ async fn object_groups_aggregate_by_link_as_runtime_role(owner_pool: PgPool) {
     .await
     .expect("cross-tenant groups succeed");
     assert!(cross_tenant.items.is_empty());
+}
+
+/// A mute kept from before the rule hides ordinary notices only: security and administration
+/// notices still count, still signal and read as unmuted, and the person's policy rows stay as
+/// they were. A muted notice is stored and listed like any other.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn stored_mutes_never_hide_a_security_notice_as_runtime_role(owner_pool: PgPool) {
+    let rt_pool = runtime_role_pool(&owner_pool).await;
+    let org = OrgId::one();
+    let screen = |name: &str| NotificationLink::Screen {
+        screen: name.to_owned(),
+    };
+    let object = |kind: &str| NotificationLink::Object {
+        kind: kind.to_owned(),
+        id: "1".to_owned(),
+    };
+    let security = [
+        ("tenant.ops_recovery", screen("account")),
+        ("employee.bank_account", screen("account")),
+        ("account_link", object("employee")),
+        ("tenant.domain.change", screen("settings/company-domain")),
+        ("tenant.go_live", screen("settings/audit")),
+        ("payroll.bank_account", object("payroll_run")),
+        ("org_change.sole_holder", object("org_change")),
+        ("added.later", screen("added-later")),
+    ];
+    // One shares its source with a security notice: muting that source still hides this one.
+    let ordinary = [
+        ("platform.request.update", screen("platform-requests")),
+        ("org_change.withdrawn", object("org_change")),
+        ("platform.request.update", screen("account")),
+    ];
+    for scope in ["all", "category", "object"] {
+        let user = seed_user(&owner_pool, *org.as_uuid(), scope).await;
+        for (category, link) in security.iter().chain(&ordinary) {
+            sqlx::query(
+                "INSERT INTO notification_policies (org_id, user_id, scope, category, link) \
+                 VALUES ($1, $2, $3, CASE WHEN $3 = 'category' THEN $4 END, \
+                         CASE WHEN $3 = 'object' THEN $5::jsonb END) ON CONFLICT DO NOTHING",
+            )
+            .bind(org.as_uuid())
+            .bind(user.as_uuid())
+            .bind(scope)
+            .bind(category)
+            .bind(serde_json::to_value(link).unwrap())
+            .execute(&owner_pool)
+            .await
+            .unwrap();
+        }
+        let notifier = Arc::new(RecordingNotifier::default());
+        let store = PgNotificationStore::new(rt_pool.clone()).with_notifier(notifier.clone());
+        console_platform_request_context::scope_org(org, async {
+            let policies = ListNotificationPoliciesQuery { recipient: user };
+            let before = store.list_policies(policies.clone()).await.unwrap();
+            for (muted, notices) in [(false, &security[..]), (true, &ordinary[..])] {
+                for (category, link) in notices {
+                    let mut command = emit_to(user, category, None);
+                    command.link = link.clone();
+                    let calls = notifier.calls.lock().unwrap().len();
+                    let row = store.emit_notification(command).await.unwrap();
+                    assert_eq!(row.muted, muted, "{scope}: {category}");
+                    let signalled = notifier.calls.lock().unwrap().len() - calls;
+                    assert_eq!(signalled, usize::from(!muted), "{scope}: {category}");
+                }
+            }
+            let alerting = security.len() as i64;
+            assert_eq!(
+                store.unread_count(unread_count_of(user)).await.unwrap(),
+                alerting
+            );
+            let counts = NotificationCountsSummaryQuery { recipient: user };
+            let counts = store.summary(counts).await.unwrap();
+            assert_eq!(counts.total_unread, alerting, "{scope}");
+            assert_eq!(counts.muted_unread, ordinary.len() as i64, "{scope}");
+            let stored = store.list(list_unread(user)).await.unwrap().items;
+            assert_eq!(stored.len(), security.len() + ordinary.len(), "{scope}");
+            let groups = ListNotificationObjectGroupsQuery {
+                recipient: user,
+                unread_only: false,
+                before: None,
+                limit: 50,
+            };
+            for group in store.list_object_groups(groups).await.unwrap().items {
+                let only_ordinary = group.link == screen("platform-requests");
+                let muted = only_ordinary && scope != "category";
+                assert_eq!(group.muted, muted, "{scope}: {:?}", group.link);
+            }
+            assert_eq!(
+                store.list_policies(policies).await.unwrap(),
+                before,
+                "{scope}"
+            );
+        })
+        .await;
+    }
 }

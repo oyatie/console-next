@@ -18,7 +18,7 @@ use http::{Request, StatusCode, header};
 use p256::ecdsa::SigningKey;
 use p256::elliptic_curve::Generate;
 use p256::pkcs8::{EncodePrivateKey, EncodePublicKey, LineEnding};
-use serde_json::Value;
+use serde_json::{Value, json};
 use sqlx::PgPool;
 use time::{Duration, OffsetDateTime};
 use tower::ServiceExt;
@@ -578,6 +578,81 @@ async fn notification_routing_rest_is_recipient_scoped(pool: PgPool) {
         )
         .await;
         assert_eq!(count_after.json["unread"].as_i64(), Some(3));
+    })
+    .await;
+}
+
+/// A security notice cannot be muted by its category or its source: 422 with a stable code and
+/// nothing written. The list says which notices can be, so no screen has to keep its own rule.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_mute_that_would_hide_a_security_notice_is_refused(pool: PgPool) {
+    console_platform_request_context::scope_org(OrgId::one(), async move {
+        let signing_key = SigningKey::generate();
+        let private_pem = signing_key.to_pkcs8_pem(LineEnding::LF).unwrap();
+        let public_pem = signing_key
+            .verifying_key()
+            .to_public_key_pem(LineEnding::LF)
+            .unwrap();
+        let user = UserId::new();
+        seed_user(&pool, user, "Security reader").await;
+        let store = PgNotificationStore::new(pool.clone());
+        for (category, screen) in [
+            ("tenant.ops_recovery", "account"),
+            ("platform.request.update", "platform-requests"),
+        ] {
+            let mut notice = emit_to(user);
+            notice.category = category.to_owned();
+            notice.link = NotificationLink::Screen {
+                screen: screen.to_owned(),
+            };
+            store.emit_notification(notice).await.unwrap();
+        }
+        let service = router(NotificationRestState::new(
+            PgNotificationStore::new(runtime_role_pool(&pool).await),
+            Some(test_verifier(&public_pem)),
+        ));
+        let token = issue_token(&pool, private_pem.as_bytes(), public_pem.as_bytes(), user).await;
+        let policies = "/api/v1/me/notification-policies";
+
+        for refused in [
+            json!({ "scope": "category", "category": "tenant.ops_recovery" }),
+            json!({ "scope": "category", "category": "added.later" }),
+            json!({ "scope": "object", "link": { "type": "screen", "screen": "account" } }),
+            json!({ "scope": "object", "link": { "type": "object", "kind": "employee", "id": "1" } }),
+        ] {
+            let answer = send_json(service.clone(), "PUT", policies, &token, refused.clone()).await;
+            assert_eq!(answer.status, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
+            assert_eq!(
+                answer.json["error"]["code"], "notifications.refuse.security_notice",
+                "{refused}"
+            );
+        }
+        let written: i64 = sqlx::query_scalar(
+            "SELECT (SELECT count(*) FROM notification_policies) \
+                  + (SELECT count(*) FROM audit_events WHERE action = 'notification.policy_set')",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(written, 0, "a refused mute writes nothing");
+
+        let listed = get_json(service.clone(), "/api/v1/me/notifications", &token).await;
+        let rows = listed.json["items"].as_array().unwrap();
+        assert_eq!(rows.len(), 2);
+        for row in rows {
+            let ordinary = row["category"] == "platform.request.update";
+            assert_eq!(row["can_mute"], ordinary, "{row}");
+        }
+        for accepted in [
+            json!({ "scope": "category", "category": "platform.request.update" }),
+            json!({ "scope": "object", "link": { "type": "screen", "screen": "platform-requests" } }),
+            json!({ "scope": "all" }),
+        ] {
+            let answer = send_json(service.clone(), "PUT", policies, &token, accepted.clone()).await;
+            assert_eq!(answer.status, StatusCode::OK, "{accepted}");
+        }
+        let count = get_json(service, "/api/v1/me/notifications/unread-count", &token).await;
+        assert_eq!(count.json["unread"], 1, "only the security notice still asks for attention");
     })
     .await;
 }

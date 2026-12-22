@@ -28,7 +28,7 @@ use console_notifications_application::{
 };
 use console_notifications_domain::{
     NotificationBody, NotificationCategory, NotificationKind, NotificationLink,
-    NotificationPolicyId,
+    NotificationPolicyId, can_mute, mutable_categories,
 };
 use console_platform_db::{DbError, with_audit, with_audits, with_org_conn};
 use console_platform_request_context::current_org;
@@ -40,15 +40,34 @@ use sqlx::{PgPool, Postgres, QueryBuilder, Row};
 /// path that annotates or excludes on mute (list, by-object latest, counts,
 /// summary, emit's realtime skip) so the routing semantics can never fork.
 /// Binds against the unqualified `notifications` relation of the enclosing
-/// statement (SELECT row, UPDATE/INSERT RETURNING row).
-const MUTED_PREDICATE_SQL: &str = "EXISTS (\
-    SELECT 1 FROM notification_policies p \
-    WHERE p.org_id = notifications.org_id \
-      AND p.user_id = notifications.recipient_user_id \
-      AND p.action = 'mute' \
-      AND (p.scope = 'all' \
-        OR (p.scope = 'category' AND p.category = notifications.category) \
-        OR (p.scope = 'object' AND p.link = notifications.link)))";
+/// statement (SELECT row, UPDATE/INSERT RETURNING row). A category the domain
+/// does not list as mutable is never muted, whatever policy is stored.
+const MUTED_PREDICATE_SQL: MutedPredicate = MutedPredicate;
+
+struct MutedPredicate;
+
+impl std::fmt::Display for MutedPredicate {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let can_mute = can_mute_sql();
+        write!(
+            f,
+            "({can_mute} AND EXISTS (\
+                SELECT 1 FROM notification_policies p \
+                WHERE p.org_id = notifications.org_id \
+                  AND p.user_id = notifications.recipient_user_id \
+                  AND p.action = 'mute' \
+                  AND (p.scope = 'all' \
+                    OR (p.scope = 'category' AND p.category = notifications.category) \
+                    OR (p.scope = 'object' AND p.link = notifications.link))))"
+        )
+    }
+}
+
+/// Whether the `notifications` row is of a category the domain lets a person mute.
+fn can_mute_sql() -> String {
+    let categories: Vec<_> = mutable_categories().map(|c| format!("'{c}'")).collect();
+    format!("notifications.category IN ({})", categories.join(", "))
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum PgNotificationError {
@@ -648,6 +667,7 @@ impl PgNotificationStore {
             None => (None, None),
         };
         let unread_only = query.unread_only;
+        let can_mute = can_mute_sql();
 
         let rows = with_org_conn::<_, _, PgNotificationError>(&self.pool, org, move |tx| {
             Box::pin(async move {
@@ -662,7 +682,7 @@ impl PgNotificationStore {
                         latest.body, latest.link, latest.unread, latest.created_at,
                         latest.read_at, latest.resolved_at, latest.muted,
                         cats.categories,
-                        EXISTS (
+                        g.can_mute AND EXISTS (
                             SELECT 1 FROM notification_policies p
                             WHERE p.user_id = $1
                               AND p.action = 'mute'
@@ -672,7 +692,8 @@ impl PgNotificationStore {
                     FROM (
                         SELECT link, COUNT(*) AS total,
                                COUNT(*) FILTER (WHERE unread) AS unread_count,
-                               MAX(created_at) AS latest_at
+                               MAX(created_at) AS latest_at,
+                               BOOL_AND({can_mute}) AS can_mute
                         FROM notifications
                         WHERE recipient_user_id = $1
                         GROUP BY link
@@ -934,10 +955,12 @@ fn summary_from_row(
     let link: NotificationLink = serde_json::from_value(link_json).map_err(|err| {
         KernelError::internal(format!("stored notification link is invalid: {err}"))
     })?;
+    let category: String = row.try_get("category")?;
     Ok(NotificationSummary {
         id: NotificationId::from_uuid(row.try_get("id")?),
         recipient_user_id: UserId::from_uuid(row.try_get("recipient_user_id")?),
-        category: row.try_get("category")?,
+        can_mute: can_mute(&category),
+        category,
         kind: row.try_get("kind")?,
         text: row.try_get("body")?,
         link,
