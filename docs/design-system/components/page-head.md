@@ -133,14 +133,14 @@ The page head's own stylesheet:
 | Token | Read by |
 | --- | --- |
 | `--border` | `border-bottom` |
-| `--control-h` | `min-block-size`, `min-height` |
+| `--control-h` | `min-height` |
 | `--faint` | `color` |
 | `--fw-medium` | `font-weight` |
 | `--fw-strong` | `font-weight` |
 | `--ink` | `color` |
 | `--lh-tight` | `line-height` |
 | `--space-1` | `gap` |
-| `--space-2` | `gap`, `min-block-size` |
+| `--space-2` | `gap` |
 | `--space-3` | `gap`, `padding` |
 | `--space-4` | `padding` |
 | `--space-6` | `padding` |
