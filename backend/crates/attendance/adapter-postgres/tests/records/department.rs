@@ -9,7 +9,7 @@ use sqlx::{PgPool, Postgres, Transaction};
 use time::macros::date;
 use uuid::Uuid;
 
-fn department(
+pub(super) fn department(
     site: Uuid,
     units: Vec<Uuid>,
 ) -> impl for<'a> FnOnce(&'a mut Transaction<'_, Postgres>) -> TestAccessFuture<'a> + Send + 'static

@@ -43,15 +43,6 @@ impl Member {
         self.places.iter().map(|span| span.value.0)
     }
 
-    /// The person as a month close evaluates them: every placement, under today's department.
-    /// The dated departments decide what a reader may see, not which schedule a day follows.
-    pub(super) fn as_closed(&self) -> Self {
-        Self {
-            departments: Vec::new(),
-            ..self.clone()
-        }
-    }
-
     /// Intersect each assignment with the department intervals the reader may
     /// see. Never substitute today's department for an unknown historical owner.
     /// The person card requires the entire employed portion of each assignment.
@@ -112,7 +103,9 @@ impl Member {
         Ok(!self.places.is_empty())
     }
 
-    /// The person as placed on `date`, or nobody when not employed there.
+    /// The person as placed on `date`, or nobody when not employed there. Every reader and
+    /// the month close judge a day by today's department; the dated ones only decide what a
+    /// reader may see.
     pub fn on(&self, date: Date) -> Option<Person> {
         if self.hire_on.is_some_and(|h| date < h) || self.exit_on.is_some_and(|x| date > x) {
             return None;
@@ -124,7 +117,7 @@ impl Member {
             name: self.name.clone(),
             legal_entity_id,
             workplace_id,
-            unit: covering(&self.departments, date).unwrap_or(self.unit),
+            unit: self.unit,
             crew: covering(&self.crews, date),
         })
     }

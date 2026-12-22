@@ -1,11 +1,41 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Filter and page rows only after the full authorized scope has been counted.
 use console_attendance_application::records_read::BoardGroup;
+use console_attendance_domain::schedule::DayKind;
 use uuid::Uuid;
 
+use super::board::declared;
 use super::{BoardQuery, RECORDS_PAGE_LIMIT};
 
+/// The groups and rows the query keeps, rows with marks first.
+fn arrange(groups: &mut Vec<BoardGroup>, q: &BoardQuery) {
+    if q.issues_only {
+        groups.retain(|g| g.marks.blocking + g.marks.decision + g.marks.info > 0);
+    }
+    for g in groups.iter_mut() {
+        if q.no_schedule_only {
+            g.rows.retain(|r| r.day.plan.kind == DayKind::NoSchedule);
+            g.hidden = 0;
+        }
+        g.rows.sort_by_key(|r| {
+            (
+                r.day.marks.is_empty(),
+                r.day
+                    .marks
+                    .iter()
+                    .map(|m| m.tone_on(declared(&r.day)))
+                    .min(),
+                r.employee_number.clone(),
+            )
+        });
+    }
+    if q.no_schedule_only {
+        groups.retain(|g| g.no_schedule > 0);
+    }
+}
+
 pub(super) fn page(groups: &mut Vec<BoardGroup>, q: &BoardQuery) -> Option<Uuid> {
+    arrange(groups, q);
     if let Some(mark) = q.mark {
         for group in groups.iter_mut() {
             group.rows.retain(|row| row.day.marks.contains(&mark));
