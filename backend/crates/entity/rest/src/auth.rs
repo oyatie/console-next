@@ -15,8 +15,8 @@ use console_platform_authz::cedar_pbac::action_schema::compile_action_bundle;
 use console_platform_authz::cedar_pbac::actions::legal_entity_manage;
 use console_platform_authz::cedar_pbac::facts::evaluate_with_facts;
 use console_platform_authz::{
-    Action, AuthorizationRequest, AuthorizationResource, CedarEvaluation, Feature, PermissionLevel,
-    Principal, Role, authorize_capability, permission_for,
+    Action, AuthorizationRequest, AuthorizationResource, CedarEvaluation, Feature, Principal,
+    authorize_capability, authorize_org_wide,
 };
 use uuid::Uuid;
 
@@ -230,18 +230,15 @@ pub(crate) async fn tenant_people_writer(
     with_key(tenant_people(s, headers).await?, headers)
 }
 
-/// Whether `principal` holds `feature` over the whole tenant: tenant ops, or over all branches an
-/// org-wide role that itself allows `feature` (as `authorize_org_wide` decides) or a grant naming
-/// the tenant.
+/// Whether `principal` holds `feature` over the whole tenant: tenant ops, org-wide authority over
+/// `feature` as `authorize_org_wide` decides it, or over all branches a grant naming the tenant.
 fn tenant_wide(principal: &Principal, feature: Feature) -> bool {
     principal.is_tenant_ops
+        || authorize_org_wide(principal, Action::new(feature)).is_ok()
         || (principal.session_branches().is_all()
-            && (principal.roles.iter().any(|r| {
-                matches!(r, Role::SuperAdmin | Role::Executive)
-                    && permission_for(*r, feature) == PermissionLevel::Allow
-            }) || principal
+            && principal
                 .scopes_for(feature)
-                .any(|g| g.kind == NodeKind::Tenant)))
+                .any(|g| g.kind == NodeKind::Tenant))
 }
 
 /// A legal entity, business registration or workplace writer:

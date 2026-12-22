@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use console_kernel_core::{BranchId, BranchScope, OrgId, UserId};
 use console_platform_authz::access::{NodeKind, ScopeGrant};
-use console_platform_authz::{Feature, Principal, Role};
+use console_platform_authz::{EffectiveFeatureGrant, Feature, PermissionLevel, Principal, Role};
 use uuid::Uuid;
 
 use super::{Need, actor_of, tenant_wide, whole_tenant};
@@ -94,5 +94,25 @@ fn a_tenant_wide_door_needs_its_own_tenant_reach() {
     assert!(!refused(
         &holder(Role::Member, BranchScope::All, tenant),
         Need::People
+    ));
+}
+
+#[test]
+fn an_org_wide_custom_grant_holds_its_door_and_a_narrow_one_does_not() {
+    let custom = |scope| {
+        roles(&[Role::Member]).with_effective_feature_grants(vec![EffectiveFeatureGrant::new(
+            PEOPLE,
+            PermissionLevel::Allow,
+            scope,
+        )])
+    };
+    assert!(tenant_wide(&custom(BranchScope::All), PEOPLE));
+    assert!(!tenant_wide(
+        &custom(BranchScope::single(BranchId::new())),
+        PEOPLE
+    ));
+    assert!(!tenant_wide(
+        &custom(BranchScope::All),
+        Feature::OrgChangeApply
     ));
 }
