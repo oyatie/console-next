@@ -12,8 +12,8 @@ fn unknown_fields_update_draft_body() {
 }
 
 #[test]
-fn unknown_fields_submit_body() {
-    strict_json::rejects_unknown::<super::SubmitBody>();
+fn unknown_fields_submit_draft_body() {
+    strict_json::rejects_unknown::<super::SubmitDraftBody>();
 }
 
 #[test]

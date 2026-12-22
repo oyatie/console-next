@@ -7,7 +7,7 @@ pub(super) async fn submit_draft(
     principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Path(draft_id): Path<Uuid>,
-    body: Option<Json<SubmitBody>>,
+    body: Option<Json<SubmitDraftBody>>,
 ) -> Result<impl IntoResponse, RestError> {
     let principal = authorize_admin(&state, principal, &headers).await?;
     let expected = body.and_then(|Json(body)| body.expected_updated_at);
