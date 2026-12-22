@@ -241,12 +241,36 @@ async fn a_bulk_jobs_filter_resolves_only_the_callers_branch(pool: PgPool) {
     employee(&pool, org, "Branchless", None).await;
     let user = reader(&pool, org).await;
     let rt = runtime_role_pool(&pool).await;
-    let resolve = |scope: BranchScope, expected_count: usize| {
-        let rt = rt.clone();
+    // A whole-tenant reader is a super admin, as in the list test above.
+    let caller = |scope: BranchScope| {
+        let role = if scope == BranchScope::All {
+            Role::SuperAdmin
+        } else {
+            Role::Admin
+        };
+        principal(org, user, role, scope)
+    };
+    // The stamp the caller's roster read hands the bulk bar for the same (empty) filter.
+    let hr = HrService::new(rt.clone());
+    let stamp = |scope: BranchScope| {
+        let (hr, caller) = (hr.clone(), caller(scope));
         async move {
-            let selection = serde_json::from_value(
-                json!({ "query": {}, "exclude_employee_ids": [], "expected_count": expected_count }),
-            )
+            let query: EmployeeListQuery =
+                serde_json::from_value(json!({ "with_roster_stamp": true, "limit": 1 })).unwrap();
+            hr.list_employees(caller, query)
+                .await
+                .unwrap()
+                .roster_stamp
+                .unwrap()
+        }
+    };
+    let resolve = |scope: BranchScope, expected_count: usize, stamp: String| {
+        let (rt, caller) = (rt.clone(), caller(scope));
+        async move {
+            let selection = serde_json::from_value(json!({
+                "query": {}, "exclude_employee_ids": [], "expected_count": expected_count,
+                "expected_roster_stamp": stamp
+            }))
             .unwrap();
             let mut tx = rt.begin().await.unwrap();
             sqlx::query("SELECT set_config('app.current_org', $1, true)")
@@ -254,13 +278,6 @@ async fn a_bulk_jobs_filter_resolves_only_the_callers_branch(pool: PgPool) {
                 .execute(tx.as_mut())
                 .await
                 .unwrap();
-            // A whole-tenant reader is a super admin, as in the list test above.
-            let role = if scope == BranchScope::All {
-                Role::SuperAdmin
-            } else {
-                Role::Admin
-            };
-            let caller = principal(org, user, role, scope);
             let feature = console_platform_authz::Feature::EmployeeDirectoryRead;
             console_hr_adapter_postgres::bulk_job::resolve_targets(
                 &mut tx,
@@ -276,12 +293,18 @@ async fn a_bulk_jobs_filter_resolves_only_the_callers_branch(pool: PgPool) {
         }
     };
     let branch_a_only = || BranchScope::Branches(BTreeSet::from([BranchId::from_uuid(branch_a)]));
-    assert_eq!(resolve(branch_a_only(), 1).await.unwrap(), vec![in_a]);
-    // The tenant-wide count is not the branch admin's: confirming it is refused, nothing resolved.
-    let changed = resolve(branch_a_only(), 3).await.unwrap_err();
+    let (mine, everyone) = (stamp(branch_a_only()).await, stamp(BranchScope::All).await);
+    assert_eq!(resolve(branch_a_only(), 1, mine).await.unwrap(), vec![in_a]);
+    // The tenant-wide roster is not the branch admin's: confirming it is refused, nothing resolved.
+    let changed = resolve(branch_a_only(), 3, everyone.clone())
+        .await
+        .unwrap_err();
     assert_eq!(
         (changed.status, changed.code),
         (StatusCode::CONFLICT, "bulk_selection_changed")
     );
-    assert_eq!(resolve(BranchScope::All, 3).await.unwrap().len(), 3);
+    assert_eq!(
+        resolve(BranchScope::All, 3, everyone).await.unwrap().len(),
+        3
+    );
 }

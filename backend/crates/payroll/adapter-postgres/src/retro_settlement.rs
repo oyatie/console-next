@@ -43,8 +43,24 @@ pub(super) async fn derive_in_tx(
     employee_id: Uuid,
     source_period: &str,
     source_run_id: Option<Uuid>,
+    source_groups: &[Uuid],
 ) -> Result<Derived, LifecycleError> {
-    // A run calculated for the person in the source month, other than this one, and
+    // The person's line on this run first: nothing of their earlier pay is told for someone it cannot settle.
+    let present: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM payroll_draft_lines \
+         WHERE run_id = $1 AND employee_id = $2 AND calculation_status <> 'VOID')",
+    )
+    .bind(run_id)
+    .bind(employee_id)
+    .fetch_one(tx.as_mut())
+    .await?;
+    if !present {
+        return Err(LifecycleError::Validation(
+            "employee is not an active line in this payroll run".into(),
+        ));
+    }
+    // A run calculated for the person in the source month, other than this one, in a pay group the operator may
+    // manage (any other reads as no run at all, before the legal-entity split below), and
     // whether the same legal entity employed them there: a line's own legal entity, or
     // its run's pay group's when it was never placed.
     let candidates: Vec<(Uuid, bool)> = sqlx::query_as(
@@ -62,12 +78,14 @@ pub(super) async fn derive_in_tx(
          JOIN payroll_current_line_calculations c ON (c.org_id, c.run_id, c.line_id) = (s.org_id, s.run_id, s.line_id) \
          WHERE r.id <> $1 AND r.status IN ('PAID', 'ISSUED') \
            AND COALESCE(to_char(r.attribution_month, 'YYYY-MM'), to_char(r.period_end, 'YYYY-MM')) = $3 \
-           AND ($4::uuid IS NULL OR r.id = $4)",
+           AND ($4::uuid IS NULL OR r.id = $4) \
+           AND (r.pay_group_id IS NULL OR r.pay_group_id = ANY($5))",
     )
     .bind(run_id)
     .bind(employee_id)
     .bind(source_period)
     .bind(source_run_id)
+    .bind(source_groups)
     .fetch_all(tx.as_mut())
     .await?;
     // The employer who paid the premium settles it: another legal entity's run is refused.

@@ -4867,7 +4867,7 @@ export interface paths {
         };
         /**
          * The caller's bulk jobs
-         * @description The caller's own 20 newest bulk jobs, newest first, of one act when act is given, so a screen left while a job ran finds it, its progress or its receipt again.
+         * @description Up to 20 of the caller's bulk jobs, active work first, of one act when act is given, so a screen left while a job ran finds it, its progress or its receipt again.
          */
         get: operations["listMyEmployeeBulkJobs"];
         put?: never;
@@ -5364,7 +5364,7 @@ export interface paths {
         put?: never;
         /**
          * Record one TRANSFER, PROMOTE, APPOINT, EMPLOYMENT_TYPE_CHANGE or CONTRACT_RENEWAL for many employees, all or nothing
-         * @description Bulk personnel order. Every listed employee is locked and validated by the single-event rules of POST /api/v1/employees/{id}/lifecycle-events (state, no-op, signoffs) before anything is written; an effective_date after today (KST) schedules every event (state SCHEDULED) exactly as the single-event endpoint does. If any employee is refused, nothing is recorded and the 422 names every refused employee in error.refusals. Otherwise one lifecycle event per employee is recorded, all sharing one batch_id, each with its own employee.lifecycle.record (or .schedule) audit, plus one employee.lifecycle.bulk audit for the batch. The employees are named by exactly one of employee_ids (up to 550), lines (TRANSFER only, up to 550, each with its own to_org_unit_id; the batch-level to_org_unit_id is then absent), or selection (every employee the GET /api/v1/employees filters admit under the caller's scope, minus exclude_employee_ids, up to 3,000). A selection whose resolved count differs from expected_count is 409 bulk_selection_changed and records nothing. With Prefer respond-async (CAP-04, decisions #28) the batch is a job: the request's own checks (422 validation) answer at once, then 202 returns the job and its Location; the batch runs exactly as above (one transaction, all or nothing) and its outcome is read with GET /api/v1/employees/lifecycle-events/bulk/jobs/{job_id} and announced by the audited employee.lifecycle.bulk.progress steps.
+         * @description Bulk personnel order. Every listed employee is locked and validated by the single-event rules of POST /api/v1/employees/{id}/lifecycle-events (state, no-op, signoffs) before anything is written; an effective_date after today (KST) schedules every event (state SCHEDULED) exactly as the single-event endpoint does. If any employee is refused, nothing is recorded and the 422 names every refused employee in error.refusals. Otherwise one lifecycle event per employee is recorded, all sharing one batch_id, each with its own employee.lifecycle.record (or .schedule) audit, plus one employee.lifecycle.bulk audit for the batch. The employees are named by exactly one of employee_ids (up to 550), lines (TRANSFER only, up to 550, each with its own to_org_unit_id; the batch-level to_org_unit_id is then absent), or selection (every employee the GET /api/v1/employees filters admit under the caller's scope, minus exclude_employee_ids, up to 3,000). A selection whose resolved count differs from expected_count, or whose people differ from the roster stamp expected_roster_stamp confirmed (a missing stamp included), is 409 bulk_selection_changed and records nothing, as a job too. With Prefer respond-async (CAP-04, decisions #28) the batch is a job: the request's own checks (422 validation) answer at once, then 202 returns the job and its Location; the batch runs exactly as above (one transaction, all or nothing) and its outcome is read with GET /api/v1/employees/lifecycle-events/bulk/jobs/{job_id} and announced by the audited employee.lifecycle.bulk.progress steps.
          */
         post: operations["createBulkEmployeeLifecycleEvents"];
         delete?: never;
@@ -20512,6 +20512,8 @@ export interface components {
         };
         /** @description The "select all {n} people matching the filter" choice for a bulk job — every employee the list filters admit under the caller's scope, minus exclude_employee_ids, resolved by the server at submit and frozen into the job's people. */
         BulkJobSelection: {
+            /** @description Copy roster_stamp from GET /api/v1/employees with the same filters and with_roster_stamp=true before confirmation. Required at run time; a missing stamp or a membership change, even at the same count, returns 409 bulk_selection_changed before any job is created. */
+            expected_roster_stamp?: string;
             /** @description The GET /api/v1/employees filters as JSON, each written as in the query string; paging fields are ignored. */
             query: {
                 [key: string]: unknown;
@@ -20621,6 +20623,8 @@ export interface components {
         };
         /** @description The "select all {n} people matching the filter" choice — every employee the list filters admit under the caller's scope, minus exclude_employee_ids, resolved by the server in the batch transaction (recorded in employee id order). */
         BulkSelection: {
+            /** @description Copy roster_stamp from GET /api/v1/employees with the same filters and with_roster_stamp=true before confirmation. Required at run time; a missing stamp or a membership change, even at the same count, returns 409 bulk_selection_changed before anything is recorded. */
+            expected_roster_stamp?: string;
             /** @description The GET /api/v1/employees filters as JSON (company, search, org_unit_id, legal_entity_id, workplace_id, status, employee_number, home_branch_review_required, identity_review_required, department_missing, contract_ending_before, lifecycle_apply_failed), each written as in the query string (status "ACTIVE,ON_LEAVE"); paging fields are ignored. */
             query: {
                 [key: string]: unknown;
@@ -23224,7 +23228,7 @@ export interface components {
             next_cursor: components["schemas"]["Uuid"] | null;
         };
         EmployeeBulkJobList: {
-            /** @description The caller's 20 newest jobs, newest first. */
+            /** @description Up to 20 of the caller's jobs, active jobs first, then newest first. */
             items: components["schemas"]["EmployeeBulkJob"][];
         };
         EmployeeCareer: {
@@ -24545,6 +24549,8 @@ export interface components {
             width: number;
         };
         EmployeePage: {
+            /** @description Opaque membership stamp returned with with_roster_stamp. Keep it with the original bulk job confirmation. */
+            roster_stamp?: string;
             items: components["schemas"]["Employee"][];
             /** Format: int64 */
             total: number;
@@ -46537,6 +46543,8 @@ export interface operations {
     listEmployees: {
         parameters: {
             query?: {
+                /** @description Return a confirmation stamp for all matching employees before exclusions or pagination. */
+                with_roster_stamp?: boolean;
                 /** @description Optional YYYY-MM-DD effective date to project employment status, placement, and assignment as of that date. */
                 as_of?: string;
                 /** @description Filter by workbook sheet/company name. */
@@ -47699,7 +47707,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description Idempotency-Key reused with a different body (conflict), or bulk_selection_changed (the selection now matches a different number of employees than expected_count; nothing was recorded). */
+            /** @description Idempotency-Key reused with a different body (conflict), or bulk_selection_changed (the selection now matches other employees than the count and roster stamp confirmed; nothing was recorded). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -47791,7 +47799,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description bulk_selection_changed (the selection matches a different count than expected_count). */
+            /** @description bulk_selection_changed (the selection matches other employees than the count and roster stamp confirmed). */
             409: {
                 headers: {
                     [name: string]: unknown;

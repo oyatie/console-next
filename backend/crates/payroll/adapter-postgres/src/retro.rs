@@ -111,9 +111,12 @@ pub struct EmployeeRunAdjustments {
     pub taxable_source_months: usize,
 }
 
+/// The run's adjustments, less a settlement drawn on a run outside `source_groups` (the pay groups the reader may
+/// see), which reads as no adjustment at all.
 pub async fn list_retro_adjustments_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
+    source_groups: &[Uuid],
 ) -> Result<Vec<RetroAdjustmentRow>, LifecycleError> {
     let exists: Option<Uuid> =
         sqlx::query_scalar("SELECT id FROM payroll_draft_runs WHERE id = $1")
@@ -141,10 +144,14 @@ pub async fn list_retro_adjustments_in_tx(
           ON l.org_id = r.org_id AND l.run_id = r.run_id AND l.employee_id = r.employee_id
          AND l.calculation_status <> 'VOID'
         WHERE r.run_id = $1
+          AND (r.source_run_id IS NULL OR EXISTS (
+            SELECT 1 FROM payroll_draft_runs src WHERE src.org_id = r.org_id AND src.id = r.source_run_id
+              AND (src.pay_group_id IS NULL OR src.pay_group_id = ANY($2))))
         ORDER BY r.created_at DESC, r.id DESC
         "#,
     )
     .bind(run_id)
+    .bind(source_groups)
     .fetch_all(tx.as_mut())
     .await?;
 
@@ -190,8 +197,23 @@ pub async fn create_retro_adjustment_in_tx(
         delta_other_taxable_won: input.delta_other_taxable_won,
         delta_nontaxable_won: input.delta_nontaxable_won,
     };
+    // The target run's access does not reach a source run in another pay group: a settlement, and the withdrawal of
+    // one, draw only on runs the operator may manage now.
+    let source_groups = if input.adjustment_kind == RetroAdjustmentKind::ProvisionalSettlement
+        || input.withdraws_adjustment_id.is_some()
+    {
+        let org = console_kernel_core::OrgId::from_uuid(org_id);
+        let facts =
+            console_platform_authz::cedar_pbac::visible::load_facts(tx, org, actor_user_id).await?;
+        crate::pay_groups::manageable_pay_groups_in_tx(tx, &facts, org)
+            .await?
+            .ok_or(LifecycleError::NotFound)?
+    } else {
+        Vec::new()
+    };
     if let Some(original) = input.withdraws_adjustment_id {
-        let planned = withdrawal::plan_in_tx(tx, run_id, original, &input, typed).await?;
+        let planned =
+            withdrawal::plan_in_tx(tx, run_id, original, &input, typed, &source_groups).await?;
         return insert_in_tx(
             tx,
             (org_id, run_id, actor_user_id, status.as_str()),
@@ -209,6 +231,7 @@ pub async fn create_retro_adjustment_in_tx(
             input.employee_id,
             &source_period,
             input.source_run_id,
+            &source_groups,
         )
         .await?;
         let typed_won = typed

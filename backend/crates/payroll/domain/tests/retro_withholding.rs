@@ -149,3 +149,22 @@ fn taxable_retro_with_static_row_requires_matching_post_retro_certification() {
     assert_eq!(certified, base);
     assert_eq!(url, None);
 }
+
+#[test]
+fn annex_wage_cannot_exceed_taxable_pay_with_or_without_a_retro() {
+    for delta in [0, 1_000, -1_000] {
+        let result = resolve_withholding_for_retro(
+            date!(2026 - 06 - 25),
+            3_000_000,
+            3_000_000 + delta,
+            delta,
+            sample_tax_row(),
+            Some(sample_annex(3_200_000)),
+            None,
+        );
+        assert!(matches!(
+            result,
+            Err(RetroWithholdingError::AnnexLookupFailed(_))
+        ));
+    }
+}

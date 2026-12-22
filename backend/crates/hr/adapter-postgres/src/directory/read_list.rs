@@ -128,13 +128,21 @@ impl HrService {
         let mut filters =
             EmployeeListFilters::from_query(&query, &principal.branch_scope)?.with_reach(reach);
 
-        let (items, total, next_cursor) = with_audits::<_, _, HrError>(&self.pool, org, move |tx| {
+        let stamped = query.with_roster_stamp == Some(true);
+        let (items, total, next_cursor, roster_stamp) = with_audits::<_, _, HrError>(&self.pool, org, move |tx| {
         Box::pin(async move {
             filters.load_visibility(tx, &principal, Feature::EmployeeDirectoryRead).await?;
-            let total: i64 = counted_employees("SELECT count(*)", &filters)
-                .build_query_scalar()
-                .fetch_one(tx.as_mut())
-                .await?;
+            let (total, roster_stamp) = if stamped {
+                // The number and identity confirmed must come from the same statement.
+                let ids: Vec<Uuid> = counted_employees("SELECT e.id", &filters)
+                    .push(" ORDER BY e.id").build_query_scalar().fetch_all(tx.as_mut()).await?;
+                let stamp = crate::lifecycle::bulk_selection::roster_stamp(&principal, &ids);
+                (i64::try_from(ids.len()).map_err(|_| HrError::internal("roster too large"))?, Some(stamp))
+            } else {
+                let total: i64 = counted_employees("SELECT count(*)", &filters)
+                    .build_query_scalar().fetch_one(tx.as_mut()).await?;
+                (total, None)
+            };
 
             let (mut rows, keyset) = match &paging {
                 RosterPaging::Offset(offset) => {
@@ -211,12 +219,13 @@ impl HrService {
                 None => json!({}),
             };
             let event = access_event(&principal, DirectoryAccess::List, &subjects, me, meta)?;
-            Ok(((items, total, next_cursor), vec![event]))
+            Ok(((items, total, next_cursor, roster_stamp), vec![event]))
         })
     })
     .await?;
 
         Ok(EmployeePage {
+            roster_stamp,
             items,
             total,
             limit,

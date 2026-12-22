@@ -191,18 +191,12 @@ const fn feature(need: Need) -> Feature {
     }
 }
 
-/// `actor` when its reach is the whole tenant and `need`'s own grant does not stop short of it;
+/// `actor` when its reach is the whole tenant and `need`'s own key is held over all of it;
 /// 403 `scope_tenant_wide_only` otherwise. The reach spans every grant that reads records, so a
-/// tenant-wide grant in another domain must not open a door that a narrower grant guards.
+/// tenant-wide grant in another domain, or an org-wide role that does not hold the key, must not
+/// open a door that only `need`'s own tenant-wide authority opens.
 pub(crate) fn whole_tenant(actor: Actor, principal: &Principal, need: Need) -> Result<Actor> {
-    let feature = feature(need);
-    let narrower = !principal.is_tenant_ops
-        && !(principal.roles.iter()).any(|r| permission_for(*r, feature) == PermissionLevel::Allow)
-        && principal.scopes_for(feature).next().is_some()
-        && principal
-            .scopes_for(feature)
-            .all(|g| g.kind != NodeKind::Tenant);
-    if actor.scope.granted().is_some() || narrower {
+    if actor.scope.granted().is_some() || !tenant_wide(principal, feature(need)) {
         return Err(KernelError::forbidden(
             "this works on the whole tenant; a grant over all of it is needed",
         )
@@ -237,17 +231,18 @@ pub(crate) async fn tenant_people_writer(
 }
 
 /// Whether `principal` holds `feature` over the whole tenant: tenant ops, or over all branches a
-/// legacy holder role or a grant naming the tenant.
+/// SUPER_ADMIN or EXECUTIVE role that itself allows `feature` (the built-in arm of
+/// `authorize_org_wide`) or a grant naming the tenant. Its custom-role arm is left out: a legacy
+/// custom role takes the live branch scope, which a tenant grant in another domain widens to all.
 fn tenant_wide(principal: &Principal, feature: Feature) -> bool {
     principal.is_tenant_ops
         || (principal.session_branches().is_all()
-            && (principal
-                .roles
-                .iter()
-                .any(|r| matches!(r, Role::SuperAdmin | Role::Executive))
-                || principal
-                    .scopes_for(feature)
-                    .any(|g| g.kind == NodeKind::Tenant)))
+            && (principal.roles.iter().any(|r| {
+                matches!(r, Role::SuperAdmin | Role::Executive)
+                    && permission_for(*r, feature) == PermissionLevel::Allow
+            }) || principal
+                .scopes_for(feature)
+                .any(|g| g.kind == NodeKind::Tenant)))
 }
 
 /// A legal entity, business registration or workplace writer:

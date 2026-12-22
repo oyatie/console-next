@@ -23,7 +23,7 @@ export const koCommon: Record<keyof typeof enCommon, string> = {
   "common.failed.code.residence_status_not_applicable": "국적이 대한민국인 사람에게는 비자분류를 기록하지 않습니다.",
   "common.failed.code.first_hire_date_after_hire": "최초입사일은 입사일과 같거나 그보다 앞서야 합니다.",
   "common.failed.code.bulk_register_facts_refused": "입력할 수 없는 명부 항목이 있어 아무것도 저장하지 않았습니다. 표시된 직원과 항목을 확인하고 다시 적용하십시오.",
-  "common.failed.code.bulk_selection_changed": "선택한 직원 수가 달라져 처리하지 않았습니다. 목록을 다시 조회하고 대상을 확인하십시오.",
+  "common.failed.code.bulk_selection_changed": "선택한 직원이 달라져 처리하지 않았습니다. 목록을 다시 조회하고 대상을 확인하십시오.",
   "common.failed.code.correction_required": "이미 기록된 값은 정정으로 변경합니다. 인사카드에서 해당 항목을 정정하십시오.",
   "common.failed.code.employee_correction_unavailable": "이 항목은 인사 정보 정정으로 변경할 수 없습니다. 소속·직책은 발령에서 변경하십시오.",
   "common.failed.code.employee_merged": "다른 기록에 통합된 직원이라 저장하지 않았습니다. 직원 목록에서 현재 기록을 여십시오.",

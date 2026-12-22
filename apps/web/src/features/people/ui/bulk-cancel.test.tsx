@@ -10,7 +10,29 @@ import { CANCEL_JOBS, jobsQuery, jobText, refusedPages } from "../../../referenc
 import { cancelRefusalText } from "../api/bulk-cancel";
 import { allMatchingEmployees, freshMatching } from "../api/matching";
 import { BulkJobStrip } from "../../../reference/bulk-job/ui/bulk-job-strip";
+import { queryPath } from "../../../lib/query";
 import { RosterBulk } from "./roster-bulk";
+
+const jobsRead = (options: object) => String(queryPath(options as Parameters<typeof queryPath>[0])).includes("/bulk-jobs");
+// SSR has no mount cycle. Exercise both the pre-mount cache and a completed server read.
+const jobRead = vi.hoisted(() => ({ completed: true, placeholder: false, denied: false, refusals: true }));
+vi.mock("@tanstack/react-query", async (original) => {
+  const actual = await original<typeof import("@tanstack/react-query")>();
+  return {
+    ...actual,
+    useQuery: (options: Parameters<typeof actual.useQuery>[0]) => {
+      const result = actual.useQuery(options);
+      if (!jobsRead(options)) return result;
+      return { ...result, isFetchedAfterMount: jobRead.completed, isPlaceholderData: jobRead.placeholder,
+        isSuccess: result.isSuccess && !jobRead.denied, isFetching: !jobRead.completed };
+    },
+    useInfiniteQuery: (options: Parameters<typeof actual.useInfiniteQuery>[0]) => {
+      const result = actual.useInfiniteQuery(options);
+      if (!jobsRead(options)) return result;
+      return { ...result, isFetchedAfterMount: jobRead.refusals, isFetching: !jobRead.refusals };
+    },
+  };
+});
 
 vi.mock("@tanstack/react-router", async (original) => ({
   ...await original<typeof import("@tanstack/react-router")>(),
@@ -87,6 +109,37 @@ test("a running cancel job shows its progress and a stop, and shows again when t
   expect(stopping.html).toMatch(new RegExp(`<button aria-disabled="true"[^>]*>${t("crud.bulkCancel.stop")}</button>`));
   expect((await strip([job("queued")])).html).toContain(t("crud.bulkCancel.queued", { total: 1029 }));
   expect((await strip([])).html).toBe("");
+});
+
+test("a disabled, stale, placeholder or denied job never exposes a cached name or stop button", async () => {
+  const done = job("done", { done: 1028, refused: 1, pending: 0 });
+  const { client } = await strip([done], undefined, [{ employee_id: "a", name: "Private name" }]);
+  const off = renderToStaticMarkup(<QueryClientProvider client={client}><BulkJobStrip of={CANCEL_JOBS} offered={false} /></QueryClientProvider>);
+  expect(off).toBe("");
+  try {
+    for (const [completed, placeholder, denied] of [[false, false, false], [true, true, false], [true, false, true]]) {
+      Object.assign(jobRead, { completed, placeholder, denied });
+      expect((await strip([done], client, [{ employee_id: "a", name: "Private name" }])).html).toBe("");
+      expect((await strip([job("running")], client)).html).toBe("");
+    }
+  } finally {
+    Object.assign(jobRead, { completed: true, placeholder: false, denied: false });
+  }
+});
+
+// The refused names come from a read made for this line: a page cached before it, by another mount or another
+// account's session, is not drawn while the server answers again, though the receipt's count is.
+test("a receipt shows refused names only from a read made since it was drawn", async () => {
+  const done = job("done", { done: 1028, refused: 1, pending: 0 });
+  try {
+    jobRead.refusals = false;
+    const { html } = await strip([done], undefined, [{ employee_id: "a", name: "Private name" }]);
+    expect(html).toContain(`>${t("uiReceipt.dismiss")}</button>`);
+    expect(html).not.toContain("Private name");
+  } finally {
+    jobRead.refusals = true;
+  }
+  expect((await strip([done], undefined, [{ employee_id: "a", name: "Private name" }])).html).toContain("Private name");
 });
 
 // Partial success: the receipt counts those cancelled and lists everyone refused by name, each with the way out its

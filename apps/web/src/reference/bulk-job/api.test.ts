@@ -2,7 +2,7 @@
 import { expect, test, vi } from "vitest";
 import { api } from "@console/api";
 import { loadCatalog, t } from "@console/i18n";
-import { allRefused, jobRefusalText, refusedCsvRows, untilEnded, type BulkJob } from "./api";
+import { allRefused, featuredJob, incompleteJob, jobRefusalText, refusedCsvRows, untilEnded, type BulkJob } from "./api";
 
 const job = (state: BulkJob["state"], done: number): BulkJob => ({
   id: "job-1", act: "exit_report", state, total: 300, done, refused: 0, failed: 0, pending: 300 - done,
@@ -64,4 +64,24 @@ test("the refused list's rows carry the employee number, and people without a sh
     ["", t("crud.bulkJob.csvUnnamed", { count: 2 }), jobRefusalText("crud.bulkExit", "out_of_scope")],
     ["", t("crud.bulkJob.csvUnnamed", { count: 1 }), jobRefusalText("crud.bulkExit", "not_found")],
   ]);
+});
+
+// A job still working is the one the line follows, over a newer receipt or one still queued.
+test("progress takes priority over a newer receipt or queued work", () => {
+  const last = job("done", 300);
+  const queued = job("queued", 0);
+  const active = job("stopping", 120);
+  expect(featuredJob([last, queued, active])).toBe(active);
+  expect(featuredJob([last, queued])).toBe(queued);
+  expect(featuredJob([last])).toBe(last);
+  expect(featuredJob([])).toBeUndefined();
+});
+
+// An ended job is never followed again: one that did not reach everyone needs a fresh read and a new decision.
+test("a new intent needs a terminal receipt that did not complete every exit", () => {
+  expect(incompleteJob(job("done", 300))).toBe(false);
+  expect(incompleteJob(job("running", 5))).toBe(false);
+  expect(incompleteJob(job("done", 299))).toBe(true);
+  expect(incompleteJob(job("cancelled", 0))).toBe(true);
+  expect(incompleteJob(job("failed", 299))).toBe(true);
 });

@@ -10,6 +10,7 @@ mod bulk_job_exit;
 mod bulk_job_exit_live;
 mod bulk_job_exit_scoped;
 mod bulk_job_retry;
+mod bulk_job_selection;
 mod change_set_commit_reads;
 mod dates;
 mod fixture;

@@ -31,7 +31,7 @@ responses:
   '404':
     $ref: '#/components/responses/NotFound'
   '409':
-    description: bulk_selection_changed (the selection matches a different count than expected_count).
+    description: bulk_selection_changed (the selection matches other employees than the count and roster stamp confirmed).
     content:
       application/json:
         schema:

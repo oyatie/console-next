@@ -13,6 +13,8 @@ export const enEntityRecordClose = {
   "entityRecordClose.exits.note": "Entity closed",
   "entityRecordClose.exits.submit": "Open exits for {count, number} employees",
   "entityRecordClose.exits.need": "Choose the last working day and the reason to open them.",
+  "entityRecordClose.exits.restart": "Refresh the roster and prepare another report",
+  "entityRecordClose.exits.resume": "Check existing report",
   "entityRecordClose.exits.list": "Open the exits list",
   "entityRecordClose.cases": "{count, number} exits in progress",
   "entityRecordClose.case": "{name} · leaves {date} · final pay by {due}",

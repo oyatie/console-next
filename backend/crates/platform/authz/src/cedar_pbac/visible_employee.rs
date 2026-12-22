@@ -21,18 +21,39 @@ pub struct EmployeePlacement {
 }
 
 impl EmployeePlacement {
-    /// Current department, then assignment/department-chain workplace and entity, then tenant.
+    /// A live assignment takes precedence over a conflicting department on the employee row.
+    /// An unassigned employee still inherits their nearest workplace through the department.
+    fn department_matches(&self, facts: &DecisionFacts) -> bool {
+        let path = self
+            .org_unit_id
+            .and_then(|unit| facts.department_placements.get(&unit));
+        [
+            (NodeKind::Workplace, self.workplace_id),
+            (NodeKind::LegalEntity, self.legal_entity_id),
+        ]
+        .into_iter()
+        .all(|(kind, id)| {
+            id.is_none_or(|id| {
+                let node = NodeRef { kind, id };
+                path.is_some_and(|p| p.0.contains(&node)) && facts.current_employee_placement(node)
+            })
+        })
+    }
+
+    /// Current consistent department, then assignment or unassigned workplace and entity, then tenant.
     #[must_use]
     pub fn node(&self, org: OrgId, facts: &DecisionFacts) -> NodeRef {
+        let assigned = self.workplace_id.is_some() || self.legal_entity_id.is_some();
         for (kind, _) in PLACEMENT {
             let id = match kind {
-                NodeKind::Department => self.org_unit_id,
+                NodeKind::Department => self.org_unit_id.filter(|_| self.department_matches(facts)),
                 NodeKind::Workplace => self.workplace_id,
                 NodeKind::LegalEntity => self.legal_entity_id,
                 NodeKind::Tenant => None,
             };
             let inherited = self
                 .org_unit_id
+                .filter(|_| !assigned)
                 .and_then(|unit| facts.department_placements.get(&unit))
                 .and_then(|path| path.0.iter().find(|node| node.kind == kind))
                 .map(|node| node.id);
@@ -63,6 +84,22 @@ impl EmployeeVisibility {
         self.permitted.is_some()
     }
 
+    // Mirror EmployeePlacement::department_matches without a query per person. Both the workplace
+    // and entity must agree when present. Missing paths cannot make stale departments authoritative.
+    fn push_department_match(&self, query: &mut QueryBuilder<Postgres>) {
+        for (kind, column) in &PLACEMENT[1..] {
+            let sites: std::collections::BTreeMap<_, _> = self
+                .inherited
+                .iter()
+                .filter(|(_, node)| node.kind == *kind)
+                .map(|(unit, node)| (unit.to_string(), node.id))
+                .collect();
+            query.push(format!(" AND ({column} IS NULL OR {column}::text = ("));
+            query.push_bind(sqlx::types::Json(sites));
+            query.push("::jsonb ->> e.org_unit_id::text))");
+        }
+    }
+
     /// Compose with the armed tenant floor. Requires the directory's `e` and `ea` aliases.
     pub fn push(&self, query: &mut QueryBuilder<Postgres>) {
         let Some(permitted) = &self.permitted else {
@@ -79,7 +116,11 @@ impl EmployeeVisibility {
                 .collect();
             query.push(format!(" WHEN {column} = ANY("));
             query.push_bind(current);
-            query.push(format!(") THEN '{}:' || {column}::text", kind.as_str()));
+            query.push(")");
+            if kind == NodeKind::Department {
+                self.push_department_match(query);
+            }
+            query.push(format!(" THEN '{}:' || {column}::text", kind.as_str()));
             let (units, nodes): (Vec<_>, Vec<_>) = self
                 .inherited
                 .iter()
@@ -87,7 +128,7 @@ impl EmployeeVisibility {
                 .map(|(unit, node)| (*unit, node.id))
                 .unzip();
             if !units.is_empty() {
-                query.push(" WHEN e.org_unit_id = ANY(");
+                query.push(" WHEN ea.workplace_id IS NULL AND ea.legal_entity_id IS NULL AND e.org_unit_id = ANY(");
                 query.push_bind(units.clone());
                 query.push(format!(") THEN '{}:' || (", kind.as_str()));
                 query.push_bind(nodes);
@@ -243,6 +284,20 @@ mod tests {
             actor,
             employee_id: None,
         };
+        facts.department_placements.insert(
+            department,
+            NodePath(vec![
+                NodeRef {
+                    kind: NodeKind::Workplace,
+                    id: workplace,
+                },
+                NodeRef {
+                    kind: NodeKind::LegalEntity,
+                    id: entity,
+                },
+                tenant,
+            ]),
+        );
         for (unit, site, company, kind, id) in [
             (
                 Some(department),
@@ -271,6 +326,7 @@ mod tests {
                 NodeRef { kind, id }
             );
         }
+        facts.department_placements.clear();
         let placement = EmployeePlacement {
             org_unit_id: Some(department),
             workplace_id: Some(workplace),
@@ -339,6 +395,15 @@ mod tests {
             assigned_node,
             NodePath(vec![assigned_node, entity_node, tenant]),
         );
+        // The original department is still active. Its direct grant must not follow the transfer.
+        let unit = NodeRef {
+            kind: NodeKind::Department,
+            id: department,
+        };
+        facts.paths.insert(
+            unit,
+            NodePath(vec![unit, workplace_node, entity_node, tenant]),
+        );
         assert_eq!(
             EmployeePlacement {
                 workplace_id: Some(assigned),
@@ -347,6 +412,7 @@ mod tests {
             .node(org, &facts),
             assigned_node
         );
+        facts.paths.remove(&unit);
         facts.paths.remove(&workplace_node);
         assert_eq!(unassigned.node(org, &facts), entity_node);
         facts.paths.remove(&entity_node);

@@ -61,7 +61,6 @@ impl HrService {
         progress: Option<BulkProgress>,
     ) -> Result<Value, HrError> {
         let fingerprint = json!(&body);
-        let scope = principal.branch_scope.clone();
         let org = principal.org_id;
         let actor = principal.user_id;
         // One read of today for the whole batch: every employee is scheduled or
@@ -82,7 +81,7 @@ impl HrService {
                     employee_ids,
                     loaded,
                     refusals,
-                } = plan_bulk(tx, org, &input, &scope, today).await?;
+                } = plan_bulk(tx, org, &input, &principal, today).await?;
                 if !refusals.is_empty() {
                     return Err(HrError::bulk_refused(refusals, employee_ids.len()));
                 }

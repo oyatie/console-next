@@ -23,7 +23,7 @@ const anyCount = (text: string) => new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g
 const fromFirst = (url: string) => {
   const params = new URL(url).searchParams;
   if (!params.has("cursor")) params.set("cursor", "offset:0");
-  return saeonFilterEmployees(params);
+  return { ...saeonFilterEmployees(params), ...(params.get("with_roster_stamp") === "true" ? { roster_stamp: "a".repeat(64) } : {}) };
 };
 
 /** Selects everyone the roster's filter matches (more than one request of any bulk command takes) and returns how many. */
@@ -74,7 +74,7 @@ for (const width of [1440, 390] as const) test(`a bulk exit of the whole filter 
     expect(sent[0]!.prefer).toBe("respond-async");
     expect(sent[0]!.key).toBeTruthy();
     expect(sent[0]!.body.items).toBeUndefined();
-    expect(sent[0]!.body.selection).toMatchObject({ query: {}, exclude_employee_ids: [], expected_count: total });
+    expect(sent[0]!.body.selection).toMatchObject({ query: {}, exclude_employee_ids: [], expected_count: total, expected_roster_stamp: "a".repeat(64) });
     const progress = page.getByRole("status").filter({ hasText: t("crud.bulkExit.progress", { done: 420, total }) });
     await expect(progress).toBeVisible();
     await expect(page.getByRole("button", { name: t("crud.bulkExit.stop") })).toBeVisible();
@@ -246,6 +246,64 @@ test(`a bulk transfer of the whole filter commits one change set per ${CHANGE_SE
     await expect(stopped).toBeHidden();
     expect(fixture.unexpected).toEqual([]);
   } finally {
+    await page.close();
+    fixture.release();
+  }
+});
+
+// The dialog is bound to the people the press confirmed: a change to the picked set while the roster's stamp is being
+// read (the same count, other people) drops that press rather than opening a dialog for people no longer picked, and
+// the next press confirms the people picked now.
+test("bulk exit discards an in-flight confirmation after same-count exclusion changes", async ({ page }) => {
+  const fixture = await setupConsoleSaeonPeople(page, { canManage: true });
+  let release!: () => void;
+  const wait = new Promise<void>((resolve) => { release = resolve; });
+  let hold = false;
+  let waiting = false;
+  await mockRoute(page, "get", "/api/v1/employees", async (req) => {
+    if (hold && new URL(req.url()).searchParams.get("with_roster_stamp") === "true") {
+      waiting = true;
+      await wait;
+    }
+    return { status: 200, json: fromFirst(req.url()) };
+  });
+  await mockRoute(page, "get", "/api/v1/employees/bulk-jobs", () => ({ status: 200, json: { items: [] } }));
+  const sent: { exclude_employee_ids?: string[]; expected_count: number }[] = [];
+  await mockRoute(page, "post", "/api/v1/hr/exit-cases/bulk", (req) => {
+    const { selection } = req.postDataJSON() as { selection: (typeof sent)[number] };
+    sent.push(selection);
+    return { status: 202, json: queuedJob("exit_report", selection.expected_count) };
+  });
+  try {
+    const total = await selectWholeFilter(page);
+    const rows = page.getByRole("main").locator('[role="row"][data-row-id]');
+    const toggle = (i: number) => rows.nth(i).locator("label", { has: page.getByRole("checkbox") }).click();
+    // The sheet's code loads first, so a press that is not dropped would open it at once.
+    await page.locator("#crud-roster-bulk-exit").click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    const second = await rows.nth(1).getAttribute("data-row-id");
+    hold = true;
+    await toggle(0);
+    await page.locator("#crud-roster-bulk-exit").click();
+    await expect.poll(() => waiting).toBe(true);
+    await toggle(0);
+    await toggle(1);
+    release();
+    await expect(page.getByText(t("roster.bulk.resolving"), { exact: true })).toHaveCount(0);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.locator("#crud-roster-bulk-exit").click();
+    const dialog = page.getByRole("dialog", { name: t("crud.bulkExit.title", { count: total - 1 }) });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("textbox").first().fill("2026-11-30");
+    await dialog.getByRole("textbox").last().fill("Batch resignation report");
+    await page.locator("#crud-bulk-exit").click();
+    await expect.poll(() => sent.length).toBe(1);
+    expect(sent[0]).toMatchObject({ exclude_employee_ids: [second], expected_count: total - 1 });
+    expect(fixture.unexpected).toEqual([]);
+  } finally {
+    release();
     await page.close();
     fixture.release();
   }

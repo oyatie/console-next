@@ -140,6 +140,13 @@ pub fn resolve_withholding_for_retro(
     annex_facts: Option<MonthlyWithholdingFacts>,
     certified_taxable_won: Option<i64>,
 ) -> Result<(VerifiedNtsTaxRow, Option<&'static str>), RetroWithholdingError> {
+    if annex_facts
+        .is_some_and(|facts| !(0..=pre_retro_taxable_won).contains(&facts.withholding_wage_won))
+    {
+        return Err(RetroWithholdingError::AnnexLookupFailed(
+            "withholding wage out of range for original taxable pay".into(),
+        ));
+    }
     if retro_taxable_delta_won == 0 {
         return Ok((base_tax_row, None));
     }

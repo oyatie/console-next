@@ -9,7 +9,7 @@ import { browserEngine, browserTestOptimizeDeps } from "../../../lib/browser-tes
 let server: ViteDevServer, browser: Browser, page: Page;
 const TOTAL = 600;
 const personAt = (i: number) => ({ id: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`, name: `Person ${i}` });
-const everyone = (count: number) => ({ json: { items: Array.from({ length: count }, (_, i) => personAt(i)), next_cursor: null, total: count } });
+const everyone = (count: number) => ({ json: { items: Array.from({ length: count }, (_, i) => personAt(i)), next_cursor: null, total: count, roster_stamp: "a".repeat(64) } });
 // How the next read of the filter answers, and how many reads have been made since the page loaded.
 let answer: () => Promise<{ status?: number; json: unknown }>, reads = 0;
 
@@ -83,18 +83,19 @@ const sheetOf = (count: number) => page.getByRole("dialog", { name: t("crud.bulk
 afterAll(async () => { await browser?.close(); await server?.close(); });
 
 // A registration cancel or an exit goes to the server as one job that takes the filter itself: its sheet opens on the
-// count shown, with no read of the filter, and a later re-read (a focus, another tab's change) leaves it open as it was.
+// count shown after one read of the filter's roster stamp, and a later re-read (a focus, another tab's change) leaves
+// it open as it was.
 test("a select-all's job sheet opens on the filter itself and stays open while the filter is read again", async () => {
   answer = async () => everyone(TOTAL);
   await open();
   await cancelButton().click();
   const sheet = sheetOf(TOTAL);
   await dom(sheet).toBeVisible();
-  expect(reads).toBe(0);
+  expect(reads).toBe(1);
   await page.evaluate(() => void (window as unknown as { rereadFilter: () => Promise<void> }).rereadFilter());
   await page.waitForTimeout(300);
   expect(await sheet.isVisible()).toBe(true);
-  expect(reads).toBe(0);
+  expect(reads).toBe(1);
   await page.keyboard.press("Escape");
   await dom(sheet).toBeHidden();
 }, 60_000);

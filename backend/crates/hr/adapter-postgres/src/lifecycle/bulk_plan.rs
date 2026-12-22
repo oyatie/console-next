@@ -9,14 +9,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use console_hr_domain::lifecycle::classification::ClassificationChange;
 use console_hr_domain::lifecycle::event::NormalizedEmployeeLifecycleTransition;
 use console_hr_domain::text::normalize_enum_text;
-use console_kernel_core::{BranchScope, OrgId};
+use console_kernel_core::OrgId;
 use serde_json::{Value, json};
 use time::Date;
 use uuid::Uuid;
 
 use super::bulk_placement::{InitialPlacement, initial_placement};
 use super::bulk_selection::{
-    BulkSelection, BulkTransferLine, resolve_selection, validate_bulk_targets,
+    BulkSelection, BulkTransferLine, resolve_selection_in, validate_bulk_targets,
 };
 use super::fixed_term::check_fixed_term_renewal;
 use super::guards::{RecordGuards, check_record_guards_with_facts};
@@ -27,6 +27,7 @@ use super::schedule_sql::load_schedules_many;
 use super::store::{LifecycleHead, load_employee_heads};
 use super::title_reason::validate_lifecycle_reason;
 use crate::HrError;
+use crate::authz::HrReach;
 use crate::directory::create::require_assignable_org_unit;
 
 /// The kinds a batch takes. CONTRACT_RENEWAL (EMP-UI 8, E6-renew) runs the
@@ -140,6 +141,16 @@ pub(super) fn bulk_input(body: BulkEmployeeLifecycleEventRequest) -> Result<Bulk
     })
 }
 
+/// A personnel order's selection as the caller's roster showed it, bound to the stamp they confirmed.
+pub(super) async fn resolve_confirmed(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    selection: &BulkSelection,
+    principal: &console_platform_authz::Principal,
+) -> Result<Vec<Uuid>, HrError> {
+    let reach = HrReach::from(&principal.branch_scope);
+    resolve_selection_in(tx, selection, reach, Some(principal)).await
+}
+
 /// Resolves and locks (id order, deadlock-free against a concurrent batch)
 /// every employee and validates each one; a client refusal is the
 /// employee's, a server fault the request's.
@@ -147,7 +158,7 @@ pub(super) async fn plan_bulk(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     org: OrgId,
     input: &BulkInput,
-    scope: &BranchScope,
+    principal: &console_platform_authz::Principal,
     today: Date,
 ) -> Result<BulkPlan, HrError> {
     let org_uuid = *org.as_uuid();
@@ -155,7 +166,7 @@ pub(super) async fn plan_bulk(
     let mut batch = input.transition.clone();
     setup_note(tx, org_uuid, &mut batch).await?;
     let employee_ids = match &input.selection {
-        Some(selection) => resolve_selection(tx, selection, scope).await?,
+        Some(selection) => resolve_confirmed(tx, selection, principal).await?,
         None if !input.lines.is_empty() => {
             input.lines.iter().map(|line| line.employee_id).collect()
         }

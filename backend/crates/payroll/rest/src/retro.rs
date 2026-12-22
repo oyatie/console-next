@@ -16,7 +16,7 @@ use serde::Serialize;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::access::require_run_in_tx;
+use crate::access::{require_pay_action_in_tx, require_run_in_tx, visible_pay_groups};
 use crate::lifecycle::audit_event;
 use crate::{PayrollRestState, RestError, principal_from_headers};
 
@@ -59,8 +59,11 @@ async fn list_retro_adjustments(
     let pool = state.store.pool().clone();
     let items = with_audits::<_, Vec<RetroAdjustmentRow>, RestError>(&pool, org, move |tx| {
         Box::pin(async move {
-            require_run_in_tx(tx, org, actor, Feature::PayrollRunRead, run_id).await?;
-            let items = list_retro_adjustments_in_tx(tx, run_id)
+            let read = Feature::PayrollRunRead;
+            require_run_in_tx(tx, org, actor, read, run_id).await?;
+            let facts = require_pay_action_in_tx(tx, org, actor, read).await?;
+            let groups = visible_pay_groups(tx, &facts, read).await?;
+            let items = list_retro_adjustments_in_tx(tx, run_id, &groups)
                 .await
                 .map_err(RestError::from_lifecycle)?;
             let event = audit_event(

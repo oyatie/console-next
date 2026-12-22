@@ -32,12 +32,12 @@ export const JOB_WORDS = {
 
 /**
  * One exit, the same for each picked person, reported as one job on the server, any number: by id, or by the roster's
- * filter bound to the count the dialog showed. The same key answers the same job.
+ * filter bound to the people and the count the dialog showed. The same key answers the same job.
  */
 export const submitExitJob = (body: ExitBody, key: string) =>
   unwrap(api.POST("/api/v1/hr/exit-cases/bulk", { params: { header: { Prefer: "respond-async", "Idempotency-Key": key } }, body })) as Promise<BulkJob>;
 
-/** The caller's jobs of one act, newest first: a screen finds a running one, or the last receipt, after leaving and coming back. */
+/** The caller's jobs of one act, working ones first: a screen finds a running one, or the last receipt, after leaving and coming back. */
 export const jobsQuery = (act: JobAct["act"]) => get("/api/v1/employees/bulk-jobs", { params: { query: { act } } });
 
 /**
@@ -97,6 +97,13 @@ export const stopJob = (id: string) => unwrap(api.POST("/api/v1/employees/bulk-j
 
 /** Whether a job is still at work: its progress shows, its receipt waits. */
 export const jobActive = (job: BulkJob) => job.state === "queued" || job.state === "running" || job.state === "stopping";
+
+/** The job a line follows: one at work over one waiting, either over the newest receipt. */
+export const featuredJob = (items: readonly BulkJob[]) =>
+  items.find((j) => j.state === "running" || j.state === "stopping") ?? items.find(jobActive) ?? items[0];
+
+/** An ended job that did not reach everyone: a new attempt starts from a fresh read, never by following it again. */
+export const incompleteJob = (job: BulkJob) => !jobActive(job) && (job.state !== "done" || job.done !== job.total);
 
 /** A person a bulk job left in place, with the server's refusal code (its copy names the way out). */
 export type BulkJobRefusal = { id: string; name: string; code?: string; message?: string };

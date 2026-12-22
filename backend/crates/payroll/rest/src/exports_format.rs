@@ -171,11 +171,19 @@ pub(crate) fn wage_ledger_xlsx(report: &WageLedgerReport) -> Result<Vec<u8>, Str
         report.statutory_basis
     );
     sheet.cell_mut((1u32, 1u32)).set_value_string(title);
-    for (row_idx, cols) in wage_ledger_table(report).iter().enumerate() {
+    let table = wage_ledger_table(report);
+    // The won columns are numbers a spreadsheet can total; every other cell stays text.
+    let money: Vec<bool> = table[0].iter().map(|h| h.ends_with(" (KRW)")).collect();
+    for (row_idx, cols) in table.iter().enumerate() {
         let y = u32::try_from(row_idx + 2).map_err(|_| "row limit exceeded".to_owned())?;
         for (col_idx, value) in cols.iter().enumerate() {
             let x = u32::try_from(col_idx + 1).map_err(|_| "column limit exceeded".to_owned())?;
-            sheet.cell_mut((x, y)).set_value_string(value);
+            let cell = sheet.cell_mut((x, y));
+            if row_idx > 0 && money.get(col_idx) == Some(&true) {
+                won_cell(cell, value)?;
+            } else {
+                cell.set_value_string(value);
+            }
         }
     }
     let mut bytes = Vec::new();
@@ -238,8 +246,6 @@ pub(crate) fn bank_transfer_xlsx(
     accounts: &HashMap<Uuid, OpenedAccount>,
 ) -> Result<Vec<u8>, String> {
     const AMOUNT: usize = 3;
-    // f64 holds every integer below 2^53 exactly; a won amount past it is refused, not rounded.
-    const EXACT: u64 = 1 << 53;
     let mut book = umya_spreadsheet::new_file();
     let sheet = book
         .sheet_mut(0)
@@ -250,17 +256,10 @@ pub(crate) fn bank_transfer_xlsx(
         for (col_idx, value) in cols.iter().enumerate() {
             let x = u32::try_from(col_idx + 1).map_err(|_| "column limit exceeded".to_owned())?;
             let cell = sheet.cell_mut((x, y));
-            match value.parse::<i64>() {
-                Ok(won) if row_idx > 0 && col_idx == AMOUNT && won.unsigned_abs() < EXACT => {
-                    #[allow(clippy::cast_precision_loss)] // exact: |won| < 2^53, checked above
-                    cell.set_value_number(won as f64);
-                }
-                Ok(_) if row_idx > 0 && col_idx == AMOUNT => {
-                    return Err("a transfer amount is too large for a spreadsheet cell".to_owned());
-                }
-                _ => {
-                    cell.set_value_string(value);
-                }
+            if row_idx > 0 && col_idx == AMOUNT {
+                won_cell(cell, value)?;
+            } else {
+                cell.set_value_string(value);
             }
         }
     }
@@ -268,6 +267,23 @@ pub(crate) fn bank_transfer_xlsx(
     umya_spreadsheet::writer::xlsx::write_writer(&book, &mut bytes)
         .map_err(|err| format!("failed to write xlsx: {err}"))?;
     Ok(bytes)
+}
+
+/// A whole number of won as an exact number cell; a blank or anything else as text.
+fn won_cell(cell: &mut umya_spreadsheet::Cell, value: &str) -> Result<(), String> {
+    // f64 holds every integer below 2^53 exactly; a won amount past it is refused, not rounded.
+    const EXACT: u64 = 1 << 53;
+    match value.parse::<i64>() {
+        Ok(won) if won.unsigned_abs() < EXACT => {
+            #[allow(clippy::cast_precision_loss)] // exact: |won| < 2^53, checked above
+            cell.set_value_number(won as f64);
+        }
+        Ok(_) => return Err("an amount is too large for a spreadsheet cell".to_owned()),
+        Err(_) => {
+            cell.set_value_string(value);
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

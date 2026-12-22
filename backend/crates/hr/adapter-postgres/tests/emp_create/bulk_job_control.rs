@@ -244,6 +244,13 @@ async fn one_job_of_an_act_runs_at_a_time_and_the_next_waits_queued(pool: PgPool
         (one.state.as_str(), two.state.as_str()),
         ("running", "queued")
     );
+    // The job at work leads the list a screen features from, ahead of a newer one still waiting.
+    let mine =
+        f.hr.my_bulk_jobs(&f.principal, Some("setup_delete"))
+            .await
+            .unwrap();
+    let order: Vec<_> = mine.items.iter().map(|j| j.id).collect();
+    assert_eq!(order, vec![first.id, second.id], "the running job first");
     f.hr.drive_bulk_jobs(f.principal.org_id, ACT).await;
     let mine =
         f.hr.my_bulk_jobs(&f.principal, Some("setup_delete"))

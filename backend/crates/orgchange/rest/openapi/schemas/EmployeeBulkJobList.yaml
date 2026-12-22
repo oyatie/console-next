@@ -5,6 +5,6 @@ required: [items]
 properties:
   items:
     type: array
-    description: The caller's 20 newest jobs, newest first.
+    description: Up to 20 of the caller's jobs, active jobs first, then newest first.
     items:
       $ref: '#/components/schemas/EmployeeBulkJob'

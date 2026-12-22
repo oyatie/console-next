@@ -180,12 +180,24 @@ async fn department_complete(owner: PgPool) {
             .total,
         3
     );
+    let stamp = hr
+        .list_employees(
+            reader(),
+            serde_json::from_value(
+                json!({"department_missing":true,"with_roster_stamp":true,"limit":1}),
+            )
+            .unwrap(),
+        )
+        .await
+        .unwrap()
+        .roster_stamp;
     let body = |expected_count| {
         serde_json::from_value(json!({
         "event_type":"TRANSFER","to_org_unit_id":dept,
         "effective_date":time::OffsetDateTime::now_utc().to_offset(time::UtcOffset::from_hms(9,0,0).unwrap()).date().to_string(),
         "comment":"Department assignment","signoffs":{"privacy_notice_ack":true,"korean_labor_law_ack":true},
-        "selection":{"query":{"department_missing":true},"expected_count":expected_count}
+        "selection":{"query":{"department_missing":true},"expected_count":expected_count,
+            "expected_roster_stamp":stamp}
     })).unwrap()
     };
     let err = hr

@@ -143,6 +143,22 @@ pub async fn record_wage_sources_in_tx(
             figures["employer_contributions"] = source.receipt(placement, &month)?;
         }
         if let Some(facts) = input.payroll.resident_monthly_annex {
+            // Use the resolved figures, including itemized meal amounts, so
+            // initial and retroactive calculations enforce the same bound.
+            let basis_gross = figures["monthly_gross_pay_won"]
+                .as_i64()
+                .ok_or_else(|| LifecycleError::Validation("missing gross pay".into()))?;
+            let taxable = super::amounts::taxable_basis(
+                basis_gross,
+                input.payroll.taxable_won,
+                figures["meal_allowance_won"].as_i64(),
+            )
+            .unwrap_or(basis_gross);
+            if !(0..=taxable).contains(&facts.withholding_wage_won) {
+                return Err(LifecycleError::Validation(
+                    "withholding wage exceeds taxable pay".into(),
+                ));
+            }
             let date = run.pay_date.unwrap_or(run.period_end);
             let tax = earned_withholding(date, facts)
                 .map_err(|e| LifecycleError::Validation(e.to_string()))?;

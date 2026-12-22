@@ -8,7 +8,7 @@ import { CommandError } from "../../../lib/react/command-error";
 import { Button } from "../../../ui/button/button";
 import { Receipt } from "../../../ui/receipt/receipt";
 import { downloadCsv } from "../../../lib/csv-download";
-import { allRefused, JOB_WORDS, jobActive, jobsQuery, jobText, refusedCsvRows, refusedPages, stopJob, type JobAct } from "../api";
+import { allRefused, featuredJob, JOB_WORDS, jobActive, jobsQuery, jobText, refusedCsvRows, refusedPages, stopJob, type JobAct } from "../api";
 import { BulkJobRefused } from "./bulk-job-refused";
 
 /** Receipts put away in this tab; a reload shows the last one again until it is a day old. */
@@ -16,17 +16,24 @@ const dismissed = new Set<string>();
 const DAY_MS = 86_400_000;
 
 /**
- * The line for the caller's newest job of one act, read from the server so it survives leaving the screen: its progress
- * and a stop while it works (each batch's live event re-reads it), then its receipt with everyone refused and why.
+ * The line for the caller's working job of one act, or else their newest receipt, read from the server so it survives
+ * leaving the screen: its progress and a stop while it works (each batch's live event re-reads it), then its receipt with
+ * everyone refused and why. Only a read made for this line is drawn: a cached one may predate a revoked grant.
  */
 export function BulkJobStrip({ of, offered, className }: { of: JobAct; offered: boolean; className?: string }) {
+  return offered ? <CurrentJob key={of.act} of={of} className={className} /> : null;
+}
+
+const fresh = { staleTime: 0, refetchOnMount: "always", retry: false } as const;
+
+function CurrentJob({ of, className }: { of: JobAct; className?: string }) {
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   const [openedAt] = useState(() => Date.now());
-  const jobs = useQuery({ ...jobsQuery(of.act), enabled: offered, retry: false });
-  const job = jobs.data?.items[0];
+  const jobs = useQuery({ ...jobsQuery(of.act), ...fresh });
+  const job = jobs.isSuccess && jobs.isFetchedAfterMount && !jobs.isPlaceholderData ? featuredJob(jobs.data.items) : undefined;
   const active = !!job && jobActive(job);
   const shown = !!job && !dismissed.has(job.id) && (active || openedAt - Date.parse(job.finished_at ?? job.created_at) < DAY_MS);
-  const refused = useInfiniteQuery({ ...refusedPages(job?.id ?? ""), enabled: shown && !active && job.refused > 0, retry: false });
+  const refused = useInfiniteQuery({ ...refusedPages(job?.id ?? ""), ...fresh, enabled: shown && !active && job.refused > 0 });
   const stop = useCommand({ run: (id: string) => stopJob(id), invalidates: ["/api/v1/employees/bulk-jobs"] });
   // The whole refused list as a file, read at the server's largest page, so thousands never take a press per page.
   const [file, setFile] = useState<{ busy: boolean; error?: unknown }>({ busy: false });
@@ -53,7 +60,9 @@ export function BulkJobStrip({ of, offered, className }: { of: JobAct; offered: 
       </div>
     );
   }
-  const people = (refused.data?.pages ?? []).flatMap((page) => page.items).map((item) => ({ id: item.employee_id, name: item.name ?? "", code: item.code, message: item.message }));
+  // Pages read since this line was drawn; a further page keeps the ones in hand while it loads.
+  const pages = refused.isSuccess && refused.isFetchedAfterMount ? refused.data.pages : [];
+  const people = pages.flatMap((page) => page.items).map((item) => ({ id: item.employee_id, name: item.name ?? "", code: item.code, message: item.message }));
   return (
     <div className={className}>
       <Receipt state="recorded" message={jobText(job, of.copy)} meta={<time dateTime={job.finished_at ?? job.created_at}>{fmtDateTime(job.finished_at ?? job.created_at)}</time>} actions={<Button variant="ghost" onClick={() => (dismissed.add(job.id), redraw())}>{t("uiReceipt.dismiss")}</Button>} />

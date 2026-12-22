@@ -194,3 +194,54 @@ async fn a_tenant_wide_grant_elsewhere_does_not_widen_a_workplace_people_grant(p
         .await;
     assert_eq!(status, StatusCode::CREATED, "{made}");
 }
+
+/// The doors that work across the tenant need an org-wide role that itself manages people, or a tenant grant for it.
+/// ADMIN beside EXECUTIVE (org-wide, but not a people manager) is refused before anything is read or written.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_people_admin_without_an_org_wide_people_role_stays_off_the_tenant_wide_doors(
+    pool: PgPool,
+) {
+    let w = world(pool).await;
+    let both_roles: &[&str] = &["ADMIN", "EXECUTIVE"];
+    let both = support::add_user(&w.pool, w.org, both_roles).await;
+    let both = support::ctx(&w.pool, w.org, both, both_roles, None).await;
+    let wp_a = w.wp_a.clone();
+    let before = placements(&w.pool, w.org).await;
+    let mut wrong = Vec::new();
+    for (method, uri, body) in [
+        (
+            "POST",
+            "/api/v1/employment-assignments/map-company",
+            Some(
+                json!({ "company_text": "Other Co", "legal_entity_id": w.le_a, "workplace_id": wp_a }),
+            ),
+        ),
+        (
+            "GET",
+            "/api/v1/employment-assignments/unmapped-companies",
+            None,
+        ),
+        ("GET", "/api/v1/employment-assignments/assign-entity", None),
+        (
+            "POST",
+            "/api/v1/employment-assignments/assign-entity",
+            Some(json!({ "legal_entity_id": w.le_a })),
+        ),
+    ] {
+        let (status, answer) = both.call(method, uri, body).await;
+        if (status, code(&answer)) != (FORBIDDEN, "scope_tenant_wide_only") {
+            wrong.push(format!("{method} {uri}: {status} {answer}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    assert_eq!(placements(&w.pool, w.org).await, before, "nothing written");
+    // EXECUTIVE does pass the structure door across the tenant, whatever ADMIN beside it lacks.
+    let (status, unit) = both
+        .call(
+            "POST",
+            "/api/v1/org-structure/units",
+            Some(json!({ "kind": "DEPARTMENT", "name": "Planning", "workplace_id": wp_a })),
+        )
+        .await;
+    assert_ne!(status, FORBIDDEN, "{unit}");
+}

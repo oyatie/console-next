@@ -1,9 +1,12 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
+import { useQuery } from "@tanstack/react-query";
+import { get } from "../../../lib/query";
 import { Button } from "../../../ui/button/button";
 import { NO_SELECTION, selectionCount, type Selection } from "../../../ui/long-table/selection";
 import { CommandError } from "../../../lib/react/command-error";
+import { LocalRefusal } from "../../../lib/refusal";
 import { useNavigate } from "@tanstack/react-router";
 import { bulkSelection } from "./use-bulk-selection";
 import { chunk } from "../../../lib/chunk-guard";
@@ -54,6 +57,18 @@ export function RosterBulk({ sel, rows, total, query, onClear, setup = false }: 
   const [job, setJob] = useState<{ act: "exit" | "cancel"; count: number; people: Picked } | null>(null);
   const [opened, setOpened] = useState(0);
   const cancel = useSetupCancel();
+  const preview = useQuery({
+    ...get("/api/v1/employees", { params: { query: { ...query, limit: 1, with_roster_stamp: true } } }),
+    enabled: false, retry: false, gcTime: 0,
+  });
+  const [changed, setChanged] = useState<LocalRefusal | null>(null);
+  const intent = useRef(0);
+  const filters = JSON.stringify(selectionQuery(query));
+  useLayoutEffect(() => {
+    // Also invalidate when a pending read outlives the selection that requested it. A total that moves meanwhile is
+    // the stamp read's to report: the count it answers no longer matches the one pressed.
+    return () => { intent.current += 1; };
+  }, [sel, filters]);
   const matching = useMatching(query, total, resolving && sel.kind === "all", opened);
   const excluded = sel.kind === "all" ? sel.excluded : null;
   const fresh = freshMatching(matching);
@@ -68,12 +83,21 @@ export function RosterBulk({ sel, rows, total, query, onClear, setup = false }: 
     onClear(NO_SELECTION);
     void navigate(where === "/people/bulk" ? { to: "/people", search: previous => ({ ...previous, tab: "appointments" }) } : { to: where });
   };
-  const openDialog = (act: Act = "/people/bulk") => {
+  const openDialog = async (act: Act = "/people/bulk") => {
     if (act === "cancel" || act === "exit") {
-      const people = sel.kind === "all"
-        ? { selection: { query: selectionQuery(query), exclude_employee_ids: [...sel.excluded], expected_count: count } }
-        : { employee_ids: [...sel.ids] };
-      return setJob({ act, count, people });
+      if (preview.isFetching) return;
+      setChanged(null);
+      if (sel.kind === "ids") return setJob({ act, count, people: { employee_ids: [...sel.ids] } });
+      // Freeze the stamp with the dialog. A later live refresh must never change the pending command.
+      const pending = ++intent.current;
+      const result = await preview.refetch();
+      if (intent.current !== pending) return;
+      if (!result.isSuccess || result.isPlaceholderData) return;
+      const stamp = result.data.roster_stamp;
+      if (!stamp || result.data.total !== count + sel.excluded.size) return setChanged(new LocalRefusal(t("common.failed.code.bulk_selection_changed")));
+      const selection = { query: selectionQuery(query), exclude_employee_ids: [...sel.excluded],
+        expected_count: count, expected_roster_stamp: stamp };
+      return setJob({ act, count, people: { selection } });
     }
     setMode(act);
     went.current = false;
@@ -99,15 +123,17 @@ export function RosterBulk({ sel, rows, total, query, onClear, setup = false }: 
           <Button variant="ghost" onClick={() => onClear({ kind: "ids", ids: new Set(shown) })}>{t("roster.selection.dropHidden", { count: hidden })}</Button>
         </span>
       )}
-      {cancel && <Button id="crud-roster-bulk-cancel" aria-disabled={(resolving && !resolved) || undefined} onClick={() => openDialog("cancel")}>{t("crud.bulkCancel.open", { count })}</Button>}
-      {selectionActs(setup).includes("exit") && <Button id="crud-roster-bulk-exit" aria-disabled={(resolving && !resolved) || undefined} onClick={() => openDialog("exit")}>{t("crud.bulkExit.open", { count })}</Button>}
-      {selectionActs(setup).includes("/people/renew") && <Button aria-disabled={(resolving && !resolved) || undefined} onClick={() => openDialog("/people/renew")}>{t("renew.open", { count })}</Button>}
-      <Button aria-disabled={(resolving && !resolved) || undefined} onClick={() => openDialog("/people/grid")}>{t("bulkGrid.open", { count })}</Button>
-      <Button variant="primary" aria-disabled={(resolving && !resolved) || undefined} onClick={() => openDialog()}>
+      {cancel && <Button id="crud-roster-bulk-cancel" aria-disabled={preview.isFetching || (resolving && !resolved) || undefined} onClick={() => openDialog("cancel")}>{t("crud.bulkCancel.open", { count })}</Button>}
+      {selectionActs(setup).includes("exit") && <Button id="crud-roster-bulk-exit" aria-disabled={preview.isFetching || (resolving && !resolved) || undefined} onClick={() => openDialog("exit")}>{t("crud.bulkExit.open", { count })}</Button>}
+      {selectionActs(setup).includes("/people/renew") && <Button aria-disabled={preview.isFetching || (resolving && !resolved) || undefined} onClick={() => openDialog("/people/renew")}>{t("renew.open", { count })}</Button>}
+      <Button aria-disabled={preview.isFetching || (resolving && !resolved) || undefined} onClick={() => openDialog("/people/grid")}>{t("bulkGrid.open", { count })}</Button>
+      <Button variant="primary" aria-disabled={preview.isFetching || (resolving && !resolved) || undefined} onClick={() => openDialog()}>
         {/* Only for its own press, and kept until the move clears the bar: words that came back when the read landed would
             move everything after them. */}
         {resolving && mode === "/people/bulk" && !matching.isError ? t("roster.bulk.resolving") : t("people.bulk.open", { count })}
       </Button>
+      {preview.isError && <CommandError error={preview.error} />}
+      <CommandError error={changed} />
       {resolving && matching.isError && <CommandError error={matching.error} />}
       {job?.act === "exit" && <Suspense fallback={null}><BulkExitSheet count={job.count} people={job.people} onClose={() => setJob(null)} onStarted={started} /></Suspense>}
       {job?.act === "cancel" && <Suspense fallback={null}><BulkCancelSheet count={job.count} body={job.people} onClose={() => setJob(null)} onStarted={started} /></Suspense>}
