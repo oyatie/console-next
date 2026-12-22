@@ -81,6 +81,19 @@ macro_rules! stale_closed_lines {
     };
 }
 
+/// The run's lines whose time a close must give again: those that read closed attendance changed
+/// since, and those a calculation left waiting for a close that holds them. `$1` is the run.
+macro_rules! changed_lines {
+    () => {
+        concat!(
+            stale_closed_lines!(),
+            " UNION ALL SELECT w.id FROM payroll_draft_lines w WHERE w.run_id = $1 \
+               AND w.calculation_status <> 'VOID' AND w.blockers ? 'ATTENDANCE_NOT_CLOSED' \
+               AND (w.time_source = 'CLOSED_ATTENDANCE' OR w.attendance_source_row_count + w.attendance_event_count = 0)"
+        )
+    };
+}
+
 /// Whether the person of line `x` is on the roster of its run `r`: employed in its pay period
 /// and assigned over it (in the pay group's legal entity, for a group run).
 macro_rules! on_roster {
@@ -98,7 +111,7 @@ macro_rules! on_roster {
     };
 }
 
-/// The run's lines `x` a changed close took out, by the reason recorded on them, whose person is
+/// The run's lines `x` a changed close or a settlement took out, by the reason recorded on them, whose person is
 /// on the roster of run `r` again, in the pay group the roster pays them in, and has no other
 /// line on it. `$1` is the run.
 macro_rules! returned_lines {
@@ -174,11 +187,10 @@ macro_rules! paid_elsewhere {
     };
 }
 
-/// Whether some line of the run reads closed attendance that has changed since, or one a
-/// changed close took out belongs on it again.
+/// Whether some line of the run waits for closed attendance, or one taken out belongs on it again.
 pub(in crate::roster) const ATTENDANCE_CHANGED_SQL: &str = concat!(
     "SELECT EXISTS (",
-    stale_closed_lines!(),
+    changed_lines!(),
     ") OR EXISTS (",
     returned_lines!(),
     " AND NOT ",
@@ -186,12 +198,9 @@ pub(in crate::roster) const ATTENDANCE_CHANGED_SQL: &str = concat!(
     ")"
 );
 
-/// The run's lines that read closed attendance that has changed since.
-pub(in crate::roster) const CHANGED_LINES_SQL: &str = concat!(
-    "SELECT DISTINCT id FROM (",
-    stale_closed_lines!(),
-    ") changed"
-);
+/// The run's lines whose time a close must give again.
+pub(in crate::roster) const CHANGED_LINES_SQL: &str =
+    concat!("SELECT DISTINCT id FROM (", changed_lines!(), ") changed");
 
 /// Whether a line reads a close that has no current snapshot again: its month is open.
 pub(in crate::roster) const MONTH_OPEN_SQL: &str = concat!(
@@ -219,7 +228,7 @@ pub(in crate::roster) const RETRACT_LEAVERS_SQL: &str = concat!(
     " RETURNING x.id"
 );
 
-/// The lines a changed close took out whose person belongs on the run again, and whether another
+/// The lines taken out whose person belongs on the run again, and whether another
 /// run pays them.
 pub(in crate::roster) const RETURNED_LINES_SQL: &str = concat!(
     "SELECT x.id, ",
@@ -236,7 +245,7 @@ pub(in crate::roster) const RETURNED_LINES_SQL: &str = concat!(
 pub(in crate::roster) const NO_ATTENDANCE_DAYS_SQL: &str = concat!(
     "UPDATE payroll_draft_lines x SET work_days = 0, work_days_exact = 0, regular_hours = 0, \
        regular_minutes = 0, overtime_hours = 0, overtime_minutes = 0, night_hours = 0, night_minutes = 0, \
-       holiday_hours = 0, holiday_minutes = 0, holiday_overtime_minutes = 0, updated_at = now(), \
+       holiday_hours = 0, holiday_minutes = 0, holiday_overtime_minutes = 0, updated_at = now(), blockers = '[]'::jsonb, \
        attendance_snapshot_ids = ARRAY(SELECT DISTINCT n.id FROM unnest(x.attendance_snapshot_ids) sid \
          JOIN attendance_close_snapshots s ON s.org_id = x.org_id AND s.id = sid \
          JOIN attendance_close_snapshots n ON n.org_id = s.org_id AND n.close_id = s.close_id \
@@ -246,22 +255,22 @@ pub(in crate::roster) const NO_ATTENDANCE_DAYS_SQL: &str = concat!(
      FROM payroll_draft_runs r, employees e \
      WHERE r.org_id = x.org_id AND r.id = x.run_id AND e.org_id = x.org_id AND e.id = x.employee_id \
        AND x.id IN (",
-    stale_closed_lines!(),
+    changed_lines!(),
     ") AND GREATEST(COALESCE(r.variable_period_start, r.period_start), e.hire_on) \
          > LEAST(COALESCE(r.variable_period_end, r.period_end), e.exit_on)"
 );
 
-/// Rewrites the time of a run's stale closed-attendance lines from the current snapshots,
+/// Rewrites the time of a run's stale or waiting lines from the current snapshots,
 /// where those hold the line's whole attendance period; `$1` is the org and `$2` the run. Someone
 /// no longer on the roster keeps the old close: the current one may hold their days only up to a
 /// wrong exit date, and the line, put back, would pass for one that read it whole.
 pub(in crate::roster) const REFRESH_CLOSED_TIME_SQL: &str = concat!(
     "WITH stale AS (",
     "SELECT x.id FROM payroll_draft_lines x JOIN payroll_draft_runs r ON r.org_id = x.org_id AND r.id = x.run_id \
-     CROSS JOIN LATERAL unnest(x.attendance_snapshot_ids) sid \
-     JOIN attendance_close_snapshots s ON s.org_id = x.org_id AND s.id = sid \
      WHERE x.org_id = $1 AND x.run_id = $2 AND x.calculation_status <> 'VOID' \
-       AND x.time_source = 'CLOSED_ATTENDANCE' AND s.superseded_at IS NOT NULL AND ",
+       AND (x.blockers ? 'ATTENDANCE_NOT_CLOSED' OR x.time_source = 'CLOSED_ATTENDANCE' AND EXISTS ( \
+         SELECT 1 FROM attendance_close_snapshots s WHERE s.org_id = x.org_id \
+           AND s.id = ANY(x.attendance_snapshot_ids) AND s.superseded_at IS NOT NULL)) AND ",
     on_roster!(),
     closed_attendance_ctes!(),
     ") UPDATE payroll_draft_lines l SET work_days = c.work_days, work_days_exact = c.work_days, \
@@ -270,6 +279,6 @@ pub(in crate::roster) const REFRESH_CLOSED_TIME_SQL: &str = concat!(
        night_hours = c.night_minutes / 60.0, night_minutes = c.night_minutes, \
        holiday_hours = c.holiday_minutes / 60.0, holiday_minutes = c.holiday_minutes, \
        holiday_overtime_minutes = c.holiday_overtime_minutes, attendance_snapshot_ids = c.snapshot_ids, \
-       updated_at = now() \
+       time_source = 'CLOSED_ATTENDANCE', blockers = '[]'::jsonb, updated_at = now() \
      FROM closed c WHERE l.id IN (SELECT id FROM stale) AND l.employee_id = c.employee_id"
 );

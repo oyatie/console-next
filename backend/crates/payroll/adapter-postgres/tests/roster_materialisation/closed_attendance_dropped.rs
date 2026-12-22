@@ -18,6 +18,8 @@ mod open_dates;
 mod overtime;
 #[path = "closed_attendance_returned.rs"]
 mod returned;
+#[path = "closed_attendance_settled.rs"]
+mod settled;
 
 struct Dropped {
     f: Fixture,
@@ -85,7 +87,7 @@ async fn calculate(pool: &PgPool, run: Uuid) -> Result<(), String> {
 /// A line's status, blockers and the snapshots it reads.
 async fn line(pool: &PgPool, run: Uuid, employee: Uuid) -> (String, serde_json::Value, Vec<Uuid>) {
     sqlx::query_as(
-        "SELECT calculation_status, blockers, attendance_snapshot_ids FROM payroll_draft_lines \
+        "SELECT calculation_status, blockers, COALESCE(attendance_snapshot_ids, '{}') FROM payroll_draft_lines \
          WHERE run_id = $1 AND employee_id = $2",
     )
     .bind(run)

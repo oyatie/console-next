@@ -295,10 +295,13 @@ ON CONFLICT (org_id, run_id, employee_source_key) DO UPDATE SET
 RETURNING id
 ), retracted AS (
     UPDATE payroll_draft_lines x
-       SET calculation_status = 'VOID', blockers = '[]'::jsonb, updated_at = now()
+       SET calculation_status = 'VOID', updated_at = now(), blockers = CASE WHEN "#,
+    // By this reason, one a settlement pays returns once it no longer stands.
+    final_pay_settled!("x.org_id", "x.employee_id", "s.legal_entity_id", "$3", "$4"),
+    r#" THEN '["LEFT_ROSTER_AFTER_CLOSE"]'::jsonb ELSE '[]'::jsonb END
     FROM scope s
-    WHERE s.roster_defined AND x.org_id = $1 AND x.run_id = $2
-      AND x.calculation_status <> 'VOID' AND x.id NOT IN (SELECT id FROM upserted)
+    WHERE s.roster_defined AND x.org_id = $1 AND x.run_id = $2 AND x.calculation_status <> 'VOID'
+      AND x.id NOT IN (SELECT id FROM upserted)
 )
 SELECT count(*) FROM upserted
 "#

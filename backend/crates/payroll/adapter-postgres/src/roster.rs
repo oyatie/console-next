@@ -44,10 +44,9 @@ pub struct ChangedAttendance {
     pub paid_elsewhere: Vec<Uuid>,
 }
 
-/// Puts back the lines a changed close took out whose person belongs on the run again, placed
-/// where they work now. They still read the close from before they left, since replaced, so the
-/// refresh that follows gives them the current close's time or refuses them until one holds their
-/// whole attendance period. Returns the lines put back, and those another run pays.
+/// Puts back the lines a changed close or a settlement took out whose person belongs on the run
+/// again, placed where they work now. Their time may stop at a last day since withdrawn, so each
+/// waits until the refresh finds a close that holds their whole attendance period. Returns the lines put back, and those another run pays.
 async fn restore_returned_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     org_id: Uuid,
@@ -67,8 +66,8 @@ async fn restore_returned_in_tx(
     let ids = |lines: Vec<(Uuid, bool)>| lines.into_iter().map(|(id, _)| id).collect::<Vec<_>>();
     let (paid, back) = (ids(paid), ids(back));
     sqlx::query(
-        "UPDATE payroll_draft_lines SET calculation_status = 'BLOCKED_LEGAL_GATE', blockers = '[]'::jsonb, \
-           updated_at = now() WHERE id = ANY($1)",
+        "UPDATE payroll_draft_lines SET calculation_status = 'BLOCKED_LEGAL_GATE', \
+           blockers = '[\"ATTENDANCE_NOT_CLOSED\"]'::jsonb, updated_at = now() WHERE id = ANY($1)",
     )
     .bind(&back)
     .execute(tx.as_mut())
