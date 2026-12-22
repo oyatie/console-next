@@ -823,7 +823,8 @@ covering import restrictions, payroll approval and isolation, professional revie
 register reconciliation, exports, payment controls and delivery. It checks each
 shard against the same plan and its assigned cases. A missing, skipped, failed
 or duplicated required case fails the check, even if the test also disappeared
-from discovery. Both checks passed on locally generated reports for those cases.
+from discovery. The script also refuses a required name that the Rust source no longer
+declares as a test in that binary. Both checks passed on locally generated reports for those cases.
 Repeat on the complete candidate. Database checks run on the database workflow's
 existing triggers and on changes to this script.
 

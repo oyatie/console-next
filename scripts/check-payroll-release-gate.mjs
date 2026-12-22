@@ -2,10 +2,13 @@
 // Verify the required cases against the fresh nextest reports from this
 // workflow. A passing test suite cannot attest to a customer's payroll.
 import assert from "node:assert/strict";
-import { globSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, globSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { collectDatabaseResults, verifyJUnit } from "./backend-tests.mjs";
+import { stripRustCommentsAndStringLiterals } from "./check-executed-tests-cfg.mjs";
+
+const backend = fileURLToPath(new URL("../backend/", import.meta.url));
 
 const domain = {
   "console-payroll-domain": [
@@ -34,7 +37,7 @@ const database = {
     "executive_drives_full_lifecycle_with_audit_readback",
     "itemized_earnings_reconcile_through_approval_and_payslip_delivery",
     "pay_action_access::lifecycle_writes_deny_without_leakage_and_cross_tenant_is_invisible",
-    "professional_validation::independently_reviewed_professional_record_qualifies_only_the_verified_payroll_run",
+    "professional_validation::independently_reviewed_professional_record_marks_the_run_payable_and_gates_nothing",
     "run_wage_sources::earnings::computes_earnings_and_refuses_mismatched_or_downgraded_sources",
   ],
   "console-payroll-rest::exports_api": [
@@ -59,6 +62,67 @@ export function requiredPayrollCases(mode) {
   assert.ok(mode === "--domain" || mode === "--database", "choose --domain or --database");
   return Object.entries(mode === "--domain" ? domain : database)
     .flatMap(([binary, names]) => names.map(name => [binary, name]));
+}
+
+const attributes = "((?:#\\s*\\[[^\\]]*\\]\\s*)*)(?:pub(?:\\([^)]*\\))?\\s+)?";
+const refuseConditional = (text, where) =>
+  assert.doesNotMatch(text, /\bcfg\((?!test\)|feature = "test-postgres"\))/, where + " is built only under a condition that CI may not meet");
+
+// An included file resolves its #[path] modules from its own folder.
+const readRust = file => readFileSync(file, "utf8").replace(/^include!\("([^"]+)"\);$/gm, (_, part) =>
+  readRust(join(dirname(file), part)).replaceAll('#[path = "', `$&${dirname(part)}/`));
+
+// The reports show a missing case only after the whole suite ran; the source shows a renamed one at once.
+export function checkRequiredCaseSource(mode, binary, name) {
+  const [crate, target] = binary.split("::"), path = name.split("::"), test = path.pop();
+  const manifests = globSync("{app,crates/**}/Cargo.toml", { cwd: backend }).map(file => join(backend, file))
+    .filter(file => readFileSync(file, "utf8").includes(`\nname = "${crate}"\n`));
+  assert.equal(manifests.length, 1, "no single package " + crate);
+  const manifest = readFileSync(manifests[0], "utf8");
+  assert.doesNotMatch(manifest, /^(?:auto)?tests? = false/m, crate + " switches test targets off");
+  const needs = manifest.split(/^\[/m).find(part => part.startsWith("[test]]") && part.includes(`\nname = "${target}"\n`))
+    ?.match(/^required-features = (.+)$/m)?.[1].match(/"[^"]+"/g) ?? [];
+  const full = manifest.match(/^full = \[[\s\S]*?^\]/m)?.[0] ?? "";
+  for (const feature of needs) assert.ok(full.includes(feature), binary + " needs a feature CI does not enable: " + feature);
+
+  const crateRoot = dirname(manifests[0]);
+  let file = (target ? [`tests/${target}.rs`, `tests/${target}/main.rs`] : ["src/lib.rs"])
+    .map(root => join(crateRoot, root)).find(existsSync);
+  assert.ok(file, "no test target " + binary);
+  let source = readRust(file), folder = dirname(file);
+  for (const module of path) {
+    refuseConditional(source.match(/^#!\[cfg\(.*$/gm)?.join("\n") ?? "", file);
+    const found = source.match(new RegExp("^" + attributes + "mod " + module + "\\s*([;{])", "m"));
+    assert.ok(found, `${file} declares no module ${module}`);
+    refuseConditional(found[1], binary + "::" + module);
+    if (found[2] === "{") {
+      const body = stripRustCommentsAndStringLiterals(source.slice(found.index + found[0].length));
+      let depth = 1, end = 0;
+      for (; depth && end < body.length; end++) depth += { "{": 1, "}": -1 }[body[end]] ?? 0;
+      source = body.slice(0, end - 1);
+      continue;
+    }
+    const given = found[1].match(/#\[path = "([^"]+)"\]/)?.[1];
+    const plain = join(folder, module + ".rs");
+    file = given ? join(dirname(file), given) : existsSync(plain) ? plain : join(folder, module, "mod.rs");
+    folder = file === plain ? join(folder, module) : dirname(file);
+    source = readRust(file);
+  }
+  refuseConditional(source.match(/^#!\[cfg\(.*$/gm)?.join("\n") ?? "", file);
+  const code = stripRustCommentsAndStringLiterals(source);
+  const declared = code.match(new RegExp(attributes + "(?:async\\s+)?fn " + test + "\\b"));
+  const before = code.slice(0, declared?.index);
+  assert.ok(declared && before.split("{").length === before.split("}").length, `${file} declares no function ${test}`);
+  refuseConditional(declared[1], name);
+  // The database shards run only SQLx tests; the unit shard that is checked runs only library tests.
+  assert.match(declared[1], mode === "--database" ? /#\[sqlx::test\b/ : /#\[test\]/, name + " is not a test this mode runs");
+  assert.ok(mode === "--database" || !target, binary + " does not run with the library tests");
+  assert.doesNotMatch(declared[1], /\bignore\b/, name + " is ignored");
+}
+
+export function checkPayrollSources() {
+  for (const mode of ["--domain", "--database"])
+    for (const [binary, name] of requiredPayrollCases(mode)) checkRequiredCaseSource(mode, binary, name);
 }
 
 export function checkPayrollEvidence(mode, directory) {
@@ -101,6 +165,7 @@ export function checkPayrollEvidence(mode, directory) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [mode, directory, ...rest] = process.argv.slice(2);
   assert.ok(directory && !rest.length, "usage: check-payroll-release-gate.mjs --domain|--database <reports>");
+  checkPayrollSources();
   const passed = checkPayrollEvidence(mode, directory);
   console.log("Verified " + passed + " required payroll tests for " + mode.slice(2) + ".");
 }

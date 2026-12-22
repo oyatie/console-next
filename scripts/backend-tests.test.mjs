@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
 import yaml from "js-yaml";
 import * as backendTests from "./backend-tests.mjs";
-import { checkPayrollEvidence, requiredPayrollCases } from "./check-payroll-release-gate.mjs";
+import { checkPayrollEvidence, checkPayrollSources, checkRequiredCaseSource, requiredPayrollCases } from "./check-payroll-release-gate.mjs";
 
 const { classifyTests, databaseTests, verifyJUnit } = backendTests;
 const workflow = yaml.load(readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8"));
@@ -473,6 +473,21 @@ test("payroll checks consume the unit shard with libraries and the reconciled da
   const verify = db.findIndex(step => step.run === "node scripts/check-payroll-release-gate.mjs --database .cache/db-test-results");
   assert.ok(collect >= 0 && verify > collect);
   assert.ok(!db[verify].if && !db[verify]["continue-on-error"] && !domain["continue-on-error"]);
+});
+
+test("every required payroll case is a test function that CI builds and runs", () => {
+  checkPayrollSources();
+  const lifecycle = "console-payroll-rest::run_lifecycle_api";
+  for (const [mode, binary, name, reason] of [
+    ["--database", lifecycle, "professional_validation::a_name_that_was_changed", /declares no function/],
+    ["--database", lifecycle, "no_such_module::executive_drives_full_lifecycle_with_audit_readback", /declares no module/],
+    ["--database", "console-payroll-rest::no_such_target", "case", /no test target/],
+    // A database shard leaves out an ordinary test, and the library run leaves out an integration target.
+    ["--database", "console-payroll-domain", "tests::minimum_wage_check_refuses_to_pass_without_hours", /not a test this mode runs/],
+    ["--domain", lifecycle, "executive_drives_full_lifecycle_with_audit_readback", /not a test this mode runs/],
+    // The function exists, but in a submodule and not at the path the report would show.
+    ["--domain", "console-payroll-domain", "minimum_wage_check_refuses_to_pass_without_hours", /declares no function/],
+  ]) assert.throws(() => checkRequiredCaseSource(mode, binary, name), reason, name);
 });
 
 test("the database workflow is tiered, pinned and limited to four duration shards", () => {
