@@ -120,6 +120,22 @@ async fn requests_are_personal_idempotent_and_reopenable(owner: PgPool) {
     .unwrap();
     assert_eq!(audit.len(), 4);
     assert!(!json!(audit).to_string().contains("printable"));
+    // The customer has no account for staff, so its audit names them as other support records do.
+    let staff: Vec<Option<String>> = sqlx::query_scalar(
+        "SELECT DISTINCT actor_display FROM audit_events WHERE org_id=$1
+         AND action LIKE 'platform.request.%' AND actor_kind='SUPPORT_OPERATOR'",
+    )
+    .bind(h.org)
+    .fetch_all(&h.owner)
+    .await
+    .unwrap();
+    assert!(!staff.is_empty());
+    assert!(
+        staff
+            .iter()
+            .all(|name| name.as_deref().is_some_and(|n| n.contains(" · "))),
+        "{staff:?}"
+    );
     // The winning reply and one resolution each notify only the original requester.
     // Neither replay, the losing write, opening the case nor reopening it creates a notice.
     let notices: Vec<(bool, String, Value)> = sqlx::query_as(
@@ -137,7 +153,8 @@ async fn requests_are_personal_idempotent_and_reopenable(owner: PgPool) {
     assert_eq!(notices.len(), 2);
     for (is_requester, text, link) in notices {
         assert!(is_requester);
-        assert_eq!(link, json!({"type":"screen","screen":"account"}));
+        // Its own source: muting it must not reach the account security notices.
+        assert_eq!(link, json!({"type":"screen","screen":"platform-requests"}));
         assert_eq!(text, "platform_request.updated.v1");
     }
 }
