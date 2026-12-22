@@ -26,7 +26,11 @@ const fromFirst = (url: string) => {
 
 /** Selects everyone the roster's filter matches (more than one request of any bulk command takes) and returns how many. */
 async function selectWholeFilter(page: Page) {
-  await page.goto("/people");
+  const [firstPage] = await Promise.all([
+    page.waitForResponse((r) => r.request().method() === "GET" && new URL(r.url()).pathname === "/api/v1/employees"),
+    page.goto("/people"),
+  ]);
+  expect(firstPage.status()).toBe(200);
   const main = page.getByRole("main");
   await expect(main.locator('[role="row"][data-row-id]').first()).toBeVisible();
   await main.getByRole("row").first().locator("label", { has: page.getByRole("checkbox") }).click();
@@ -130,6 +134,13 @@ test("a bulk transfer of the whole filter commits one change set per 500, and a 
     // The fixture's tenant lists no transfer reasons, so none is asked.
     await main.getByRole("textbox", { name: t("bulk.page.memo") }).fill("Reorganisation");
     await main.getByRole("button", { name: commitLabel({ kind: "TRANSFER", mode: "schedule", count: total }), exact: true }).click();
+    // Each change set makes hundreds of real browser requests. Bound each
+    // commit separately so a stalled draft is distinguishable from a missing receipt.
+    const waitForCommit = (index: number) => expect.poll(() => commits.length, {
+      message: `commit ${index} reached the server`, timeout: 60_000,
+    }).toBeGreaterThanOrEqual(index);
+    await waitForCommit(1);
+    await waitForCommit(2);
 
     const stopped = main.getByRole("alert").filter({ hasText: t("bulk.chunks.unknown", { done: 500, unknown: 500, unsent: total - 1000 }) });
     await expect(stopped).toBeVisible({ timeout: 60_000 });
@@ -144,7 +155,11 @@ test("a bulk transfer of the whole filter commits one change set per 500, and a 
     const before = order.length;
     await main.getByRole("button", { name: t("bulk.lost.check"), exact: true }).click();
     const rescind = main.getByRole("button", { name: t("bulk.rescind.open", { count: total }), exact: true });
-    await expect(rescind).toBeVisible({ timeout: 60_000 });
+    // One commit per batch plus the check of the unanswered second commit.
+    const batchSize = sets.get(commits[0]!.set)!.length;
+    const attempts = Math.ceil(total / batchSize) + 1;
+    for (let i = 3; i <= attempts; i++) await waitForCommit(i);
+    await expect(rescind).toBeVisible();
     // The unanswered set is committed again under its key before any new set is opened.
     expect(order[before]).toBe(`commit ${commits[1]!.set}`);
     expect(commits[2]).toEqual({ set: commits[1]!.set, key: commits[1]!.key, ok: true });

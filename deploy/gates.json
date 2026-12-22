@@ -11,6 +11,7 @@
     "api-compat": [{"workflow": "api-compat.yml", "job": "Released API compatibility"}],
     "sbom": [{"workflow": "platform.yml", "job": "Publish signed platform artifacts", "step": "SPDX SBOM"}],
     "scan": [{"workflow": "platform.yml", "job": "Image vulnerability scan"}],
+    "codeql": [{"workflow": "codeql.yml", "job": "Code scanning gate", "step": "Require every language analysis and diff gate"}],
     "smoke": [
       {"workflow": "platform.yml", "job": "Native image smoke test · amd64", "step": "Test native image"},
       {"workflow": "platform.yml", "job": "Native image smoke test · arm64", "step": "Test native image"}

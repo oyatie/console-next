@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use console_ops_application::changes::{ReleaseArtifact, ReleasesStore};
 use console_ops_application::domain::changes::{
-    GateStatement, is_valid_sha256_digest, parse_gate_statement,
+    GateStatement, is_valid_sha256_digest, parse_gate_statement, parse_production_admission,
 };
 
 const MAX_GATES_BYTES: u64 = 1_048_576;
@@ -39,9 +39,20 @@ impl FsReleasesStore {
         }
         let raw =
             fs::read_to_string(&gates_path).map_err(|_| "gates.json unreadable".to_owned())?;
-        parse_gate_statement(&raw, Some(digest))
-            .map(Some)
-            .map_err(|e| e.0)
+        let admission = dir_path.join("admission.json");
+        match fs::symlink_metadata(&admission) {
+            Ok(m) if m.is_file() && m.len() <= MAX_GATES_BYTES => {
+                let record = fs::read_to_string(&admission)
+                    .map_err(|_| "admission.json unreadable".to_owned())?;
+                parse_production_admission(&raw, &record, digest)
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                parse_gate_statement(&raw, Some(digest))
+            }
+            _ => return Err("invalid admission.json".to_owned()),
+        }
+        .map(Some)
+        .map_err(|e| e.0)
     }
 }
 

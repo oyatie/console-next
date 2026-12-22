@@ -35,6 +35,8 @@ pub enum PlatformFeature {
     /// Mint an audited tenant-admin context so a platform operator can manage a
     /// specific tenant through the ordinary tenant-scoped UI/API.
     TenantManage,
+    /// Request or approve a reviewed recovery of a tenant's missing clock events.
+    ClockRecovery,
     /// Manage platform group identities and subsidiary membership.
     GroupManage,
     /// Invite, list, reissue, and revoke platform-tier operators.
@@ -44,13 +46,14 @@ pub enum PlatformFeature {
 }
 
 impl PlatformFeature {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::TenantCreate,
         Self::TenantList,
         Self::TenantSuspend,
         Self::TenantRemove,
         Self::TenantHealthRead,
         Self::TenantManage,
+        Self::ClockRecovery,
         Self::GroupManage,
         Self::OperatorManage,
         Self::PlatformAuditRead,

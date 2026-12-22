@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { cpSync, lstatSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { load } from 'js-yaml';
 import { retryOutages, signatureRefusal } from './cosign-retry.mjs';
 import { readEnvironment } from './environment.mjs';
@@ -132,9 +133,7 @@ function hostNight(now) {
 
 // Host nights on which production may move once more after its first publish, each named by its start and why. An entry
 // changes nothing once its night has ended, and a test fails while any is more than 7 days old, so the list stays short.
-export const secondMoveNights = [
-  {night:'2026-12-15T21:00:00Z', reason:'second production move for the setup corrections release'},
-];
+export const secondMoveNights = [];
 
 export const staleNights = now => secondMoveNights.filter(({night}) => now - Date.parse(night) > 7 * 24 * hour);
 
@@ -288,6 +287,7 @@ export async function publishEnvironment({github, proof, environment, predicate,
   }
   // What will be attested is checked before any registry read or write, so no artifact is signed for a predicate it would refuse.
   const attested = environmentPredicate(predicate, environment, suiteRuns);
+  if (environment === 'production') attested.issued_at = Math.floor(now / 1000);
   validatePredicate(attested, proof.sha, runUrl, environment);
   // A platform run or a release-gate re-run at the commit since the nightly proof refuses it here too, before signing.
   const {reason} = environment === 'production' ? await headPlatformProof(github, proof.repository, proof.sha, root) : {};
@@ -389,6 +389,8 @@ export async function publishEnvironment({github, proof, environment, predicate,
     assert.ok(statement.predicate.runner.url.startsWith(`https://github.com/${proof.repository}/actions/runs/`),
       'PROMOTE_GATES: attestation must belong to this repository');
   }
+  assert.ok(statements.some(s => isDeepStrictEqual(s.predicate, attested)),
+    'PROMOTE_GATES: this run’s exact attestation must be visible before tagging');
   execute('flux', ['tag', 'artifact', `oci://${artifact}`, `--tag=${channel}`]);
   const summary = [`${environment}: ${artifact}`,
     'Verified promotion signature, gates attestation and identity negative controls.',
