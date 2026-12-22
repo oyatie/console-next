@@ -113,6 +113,7 @@ COMMENT ON COLUMN payroll_draft_lines.attendance_snapshot_ids IS 'pd:none — th
 COMMENT ON COLUMN payroll_draft_lines.time_source IS 'pd:none — where the line''s time came from: CLOSED_ATTENDANCE or IMPORT; NULL on a row an earlier release wrote, which is an import';
 
 -- Tenant removal deletes a close's snapshots, days first, before the close, so it clears a tenant that closed attendance.
+-- A replace keeps the owner and grants, so execute stays revoked from PUBLIC, console_rt and console_platform_force_cmd.
 CREATE OR REPLACE FUNCTION platform_force_remove_direct_org_children(p_id UUID)
 RETURNS VOID
 LANGUAGE plpgsql
@@ -166,5 +167,3 @@ BEGIN
     END LOOP;
 END;
 $$;
-
-REVOKE ALL ON FUNCTION platform_force_remove_direct_org_children(UUID) FROM PUBLIC, console_rt, console_platform_force_cmd;
