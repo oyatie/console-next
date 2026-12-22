@@ -165,9 +165,7 @@ impl<T: AsyncRead + AsyncWrite + Unpin + std::fmt::Debug + Send> ImapSession
                 if !fields.iter().any(|field| {
                     matches!(
                         field,
-                        AttributeValue::BodySection { .. }
-                            | AttributeValue::Rfc822(_)
-                            | AttributeValue::Rfc822Size(_)
+                        AttributeValue::BodySection { .. } | AttributeValue::Rfc822(_)
                     )
                 }) {
                     return Ok(());
@@ -255,16 +253,15 @@ fn leaf_segment<'a>(path: &'a str, delimiter: Option<&str>) -> &'a str {
     path.rsplit(delim).next().unwrap_or(path)
 }
 
-/// Interpret one partial body together with its full wire size. Only complete
-/// messages may go to the MIME parser.
+/// Interpret one partial body. The server-delivered literal is authoritative: a
+/// reported RFC822.SIZE may be an estimate, and the partial fetch already returns
+/// one sentinel octet past the limit for a larger message.
 fn fetch_outcome(uid: u32, fields: &[AttributeValue<'_>]) -> Result<ImapFetch, MailServiceError> {
     let mut flags = MessageFlags::default();
     let mut internal = None;
     let mut body: Option<&[u8]> = None;
-    let mut size = None;
     for field in fields {
         match field {
-            AttributeValue::Rfc822Size(bytes) if size.is_none() => size = Some(*bytes as usize),
             AttributeValue::BodySection {
                 section: None,
                 index: None | Some(0),
@@ -275,9 +272,7 @@ fn fetch_outcome(uid: u32, fields: &[AttributeValue<'_>]) -> Result<ImapFetch, M
             {
                 body = Some(bytes.as_ref())
             }
-            AttributeValue::BodySection { .. }
-            | AttributeValue::Rfc822(_)
-            | AttributeValue::Rfc822Size(_) => {
+            AttributeValue::BodySection { .. } | AttributeValue::Rfc822(_) => {
                 return Err(MailServiceError::Transport {
                     code: "invalid_fetch_response",
                 });
@@ -305,14 +300,8 @@ fn fetch_outcome(uid: u32, fields: &[AttributeValue<'_>]) -> Result<ImapFetch, M
     let body = body.ok_or(MailServiceError::Transport {
         code: "missing_body",
     })?;
-    if body.len() > MAX_INBOUND_MESSAGE_BYTES || size.is_some_and(|n| n > MAX_INBOUND_MESSAGE_BYTES)
-    {
+    if body.len() > MAX_INBOUND_MESSAGE_BYTES {
         return Ok(ImapFetch::Oversized);
-    }
-    if size != Some(body.len()) {
-        return Err(MailServiceError::Transport {
-            code: "incomplete_body",
-        });
     }
     Ok(parse::parse_message(uid, flags, internal, body)
         .map_or(ImapFetch::Malformed, |m| ImapFetch::Message(Box::new(m))))
@@ -421,20 +410,33 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn size_limit_vanished_and_truncated_fetch_are_distinct() {
-        let (mut imap, mailbox) = scripted_mailbox(&[
-            (
-                "* 1 FETCH (UID 1 RFC822.SIZE 50000000 BODY[]<0> {1}\r\nx)\r\n",
-                "OK",
-            ),
+    async fn the_literal_decides_size_and_completeness() {
+        // One octet past the limit, the partial fetch's sentinel.
+        let oversized: &'static str = Box::leak(
+            format!(
+                "* 1 FETCH (UID 1 BODY[]<0> {{{n}}}\r\n{})\r\n",
+                "x".repeat(MAX_INBOUND_MESSAGE_BYTES + 1),
+                n = MAX_INBOUND_MESSAGE_BYTES + 1
+            )
+            .into_boxed_str(),
+        );
+        let replies: &'static [(&'static str, &'static str)] = Box::leak(Box::new([
+            (oversized, "OK"),
             ("", "OK"),
+            // Exchange reports an estimated size unless exact sizes are enabled.
             (
-                "* 3 FETCH (UID 3 RFC822.SIZE 4 BODY[]<0> {1}\r\nx)\r\n",
+                "* 3 FETCH (UID 3 RFC822.SIZE 99 BODY[]<0> {16}\r\nSubject: A\r\n\r\nHi)\r\n",
                 "OK",
             ),
-            ("* 4 FETCH (UID 4 RFC822.SIZE 4)\r\n", "OK"),
-        ])
-        .await;
+            (
+                "* 4 FETCH (UID 4 BODY[]<0> {16}\r\nSubject: B\r\n\r\nHi)\r\n",
+                "OK",
+            ),
+            ("* 5 FETCH (UID 5 RFC822.SIZE 4)\r\n", "OK"),
+            // The connection ends inside the literal, so the framing is lost.
+            ("* 6 FETCH (UID 6 BODY[]<0> {64}\r\nSubject: C\r\n", "OK"),
+        ]));
+        let (mut imap, mailbox) = scripted_mailbox(replies).await;
         assert!(matches!(
             imap.fetch_message(1).await,
             Ok(ImapFetch::Oversized)
@@ -443,16 +445,23 @@ mod tests {
             imap.fetch_message(2).await,
             Ok(ImapFetch::Vanished)
         ));
+        for (uid, subject) in [(3, "A"), (4, "B")] {
+            let Ok(ImapFetch::Message(message)) = imap.fetch_message(uid).await else {
+                panic!("expected the complete literal of UID {uid} to be accepted");
+            };
+            assert_eq!(message.subject, subject);
+        }
         assert!(matches!(
-            imap.fetch_message(3).await,
-            Err(MailServiceError::Transport {
-                code: "incomplete_body"
-            })
-        ));
-        assert!(matches!(
-            imap.fetch_message(4).await,
+            imap.fetch_message(5).await,
             Err(MailServiceError::Transport {
                 code: "missing_body"
+            })
+        ));
+        // Retryable: nothing is committed and the cursor stays on this UID.
+        assert!(matches!(
+            imap.fetch_message(6).await,
+            Err(MailServiceError::Transport {
+                code: "fetch_failed"
             })
         ));
         mailbox.await.unwrap();

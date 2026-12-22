@@ -14,7 +14,7 @@ pub const SYNC_BATCH_LIMIT: u32 = 200;
 /// Allow a base64-encoded 25 MiB attachment plus envelope and MIME headers.
 /// Request one sentinel octet beyond the limit, without setting the seen flag.
 pub const MAX_INBOUND_MESSAGE_BYTES: usize = 40 * 1024 * 1024;
-pub const SYNC_FETCH_ITEMS: &str = "(UID FLAGS INTERNALDATE RFC822.SIZE BODY.PEEK[]<0.41943041>)";
+pub const SYNC_FETCH_ITEMS: &str = "(UID FLAGS INTERNALDATE BODY.PEEK[]<0.41943041>)";
 
 /// Terminal per-UID outcomes. A transport error remains retryable.
 pub enum ImapFetch {
