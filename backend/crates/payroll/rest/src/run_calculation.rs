@@ -147,7 +147,8 @@ pub const OVERTIME_CHECKS: lifecycle::overtime::OvertimeChecks =
     };
 
 /// Takes every attendance month the run's overtime checks read, with `days` not stored on it
-/// yet, before the run's row: a calculation and a close take them in that order too.
+/// yet, before the run's row: a calculation and a close take them in that order too. A day after
+/// the run's attendance period is refused and locks nothing.
 pub(crate) fn lock_months<'a, 'c>(
     tx: &'a mut sqlx::Transaction<'c, sqlx::Postgres>,
     run: Uuid,
@@ -161,6 +162,11 @@ pub(crate) fn lock_months<'a, 'c>(
         else {
             return Ok(());
         };
+        if days.iter().any(|day| *day > last) {
+            return Err(lifecycle::LifecycleError::Validation(
+                "invalid work interval or overtime amount".into(),
+            ));
+        }
         checked.extend(days);
         console_attendance_adapter_postgres::lock_payroll_months(tx, org, first, last, &checked)
             .await
