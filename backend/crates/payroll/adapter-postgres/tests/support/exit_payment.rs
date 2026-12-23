@@ -2,7 +2,7 @@
 use super::*;
 use console_payroll_adapter_postgres::lifecycle::{self, LifecycleError};
 use console_payroll_adapter_postgres::pay_groups::exit_statement::{
-    ExitPaymentStatement, ExitRunSubject, submit_in_tx,
+    ExitPaymentComponent, ExitPaymentStatement, ExitRunSubject, submit_in_tx,
 };
 use console_platform_db::with_org_conn;
 use time::macros::{date, datetime};
@@ -89,16 +89,16 @@ async fn leaver(pool: &PgPool, slug: &str, site: Option<Uuid>) -> Fixture {
 
 fn statement(evidence: Uuid, net: i64) -> ExitPaymentStatement {
     ExitPaymentStatement {
-                    kind: console_payroll_adapter_postgres::pay_groups::exit_statement::ExitPaymentComponent::FinalPay,
-                    planned_pay_date: "2026-11-04".into(),
-                    gross_entitlement_won: 10000,
-                    prior_gross_won: 5000,
-                    prior_net_won: 4900,
-                    deductions_won: 100,
-                    net_won: net,
-                    statutory_ref: "Reviewed withholding statement".into(),
-                    statement_evidence_id: evidence,
-                    destination_evidence_id: evidence,
+        kind: ExitPaymentComponent::FinalPay,
+        planned_pay_date: "2026-11-04".into(),
+        gross_entitlement_won: 10000,
+        prior_gross_won: 5000,
+        prior_net_won: 4900,
+        deductions_won: 100,
+        net_won: net,
+        statutory_ref: "Reviewed withholding statement".into(),
+        statement_evidence_id: evidence,
+        destination_evidence_id: evidence,
     }
 }
 
@@ -106,25 +106,39 @@ async fn submit_final_pay(
     f: &Fixture,
     net: i64,
 ) -> Result<(Uuid, bool), console_payroll_adapter_postgres::PgPayrollError> {
-    let (org, verifier, case, employee, evidence) =
-        (f.org, f.verifier, f.case, f.employee, f.evidence);
+    submit(f, None, statement(f.evidence, net)).await
+}
+
+async fn submit_severance(
+    f: &Fixture,
+) -> Result<(Uuid, bool), console_payroll_adapter_postgres::PgPayrollError> {
+    let severance = ExitPaymentStatement {
+        kind: ExitPaymentComponent::SeverancePay,
+        gross_entitlement_won: 7000,
+        prior_gross_won: 0,
+        prior_net_won: 0,
+        deductions_won: 0,
+        statutory_ref: "Reviewed severance statement".into(),
+        ..statement(f.evidence, 7000)
+    };
+    submit(f, Some("b".repeat(64)), severance).await
+}
+
+async fn submit(
+    f: &Fixture,
+    package_digest: Option<String>,
+    statement: ExitPaymentStatement,
+) -> Result<(Uuid, bool), console_payroll_adapter_postgres::PgPayrollError> {
+    let (org, verifier) = (f.org, f.verifier);
+    let subject = ExitRunSubject {
+        case: f.case,
+        employee: f.employee,
+        last_day: date!(2026 - 11 - 01),
+        pay_date: date!(2026 - 11 - 04),
+        package_digest,
+    };
     with_org_conn(&f.runtime, org, move |tx| {
-        Box::pin(async move {
-            submit_in_tx(
-                tx,
-                org,
-                verifier,
-                ExitRunSubject {
-                    case,
-                    employee,
-                    last_day: date!(2026 - 11 - 01),
-                    pay_date: date!(2026 - 11 - 04),
-                    package_digest: None,
-                },
-                &statement(evidence, net),
-            )
-            .await
-        })
+        Box::pin(async move { submit_in_tx(tx, org, verifier, subject, &statement).await })
     })
     .await
 }
@@ -197,7 +211,6 @@ async fn verified_exit_component_submits_once_and_preserves_its_actual_disbursem
         ("DONE_OBSERVED".into(), "payroll_disbursements".into())
     );
 
-    let evidence = f.evidence;
     // A paid settlement run is settled on its own statement and issues no wage statement.
     let issued = with_org_conn::<_, _, console_payroll_adapter_postgres::PgPayrollError>(
         &runtime,
@@ -221,37 +234,7 @@ async fn verified_exit_component_submits_once_and_preserves_its_actual_disbursem
     sqlx::query("INSERT INTO lifecycle_case_items(org_id,case_id,item_key,source,template_item_version,kind,venue,mode,due_disposition,status,legal,blocks_close)
         VALUES ($1,$2,'X7','TEMPLATE',1,'PAY','OUTSIDE','ATTESTED','RELEASED','OPEN',true,true) ON CONFLICT DO NOTHING")
         .bind(org.as_uuid()).bind(case).execute(&pool).await.unwrap();
-    let (severance, _) = with_org_conn(&runtime, org, move |tx| {
-        Box::pin(async move {
-            submit_in_tx(
-                tx,
-                org,
-                verifier,
-                ExitRunSubject {
-                    case,
-                    employee,
-                    last_day: date!(2026 - 11 - 01),
-                    pay_date: date!(2026 - 11 - 04),
-                    package_digest: Some("b".repeat(64)),
-                },
-                &ExitPaymentStatement {
-                    kind: console_payroll_adapter_postgres::pay_groups::exit_statement::ExitPaymentComponent::SeverancePay,
-                    planned_pay_date: "2026-11-04".into(),
-                    gross_entitlement_won: 7000,
-                    prior_gross_won: 0,
-                    prior_net_won: 0,
-                    deductions_won: 0,
-                    net_won: 7000,
-                    statutory_ref: "Reviewed severance statement".into(),
-                    statement_evidence_id: evidence,
-                    destination_evidence_id: evidence,
-                },
-            )
-            .await
-        })
-    })
-    .await
-    .unwrap();
+    let (severance, _) = submit_severance(&f).await.unwrap();
     let bank = |figure: i64| {
         let pool = pool.clone();
         let runtime = runtime.clone();

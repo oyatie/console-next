@@ -1,17 +1,23 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { resolve } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { chromium, openBrowserTestPage, waitForBrowserTestPage, type Browser, type Page } from "./browser-test";
+import { chromium, openBrowserTestPage, waitForBrowserTestPage, type Browser, type Page, dropRoutes } from "./browser-test";
 
 let browser: Browser;
 let navigationPage: Page;
 let reloadPage: Page;
 let fontPage: Page;
+/** Two pages of one context: the routes under test are the context's. */
+let first: Page;
+let second: Page;
 beforeAll(async () => {
   browser = await chromium.launch();
   navigationPage = await browser.newPage();
   reloadPage = await browser.newPage();
   fontPage = await browser.newPage();
+  const shared = await browser.newContext();
+  first = await shared.newPage();
+  second = await shared.newPage();
   // Deliberately shorter than fixture loading: readiness belongs to the enclosing hook/test budget.
   for (const page of [navigationPage, reloadPage]) page.setDefaultTimeout(500);
 }, 60_000);
@@ -43,7 +49,7 @@ test("fixture navigation waits for its render signal without waiting for unrelat
   } finally {
     render.resolve();
     image.resolve();
-    await page.unrouteAll({ behavior: "wait" });
+    await dropRoutes(page);
   }
 });
 
@@ -80,7 +86,7 @@ test("fixture reload waits for its render signal without waiting for unrelated r
   } finally {
     render.resolve();
     image.resolve();
-    await page.unrouteAll({ behavior: "wait" });
+    await dropRoutes(page);
   }
 });
 
@@ -106,6 +112,31 @@ test("fixture readiness settles every font face, including one no drawn text has
     expect(await page.evaluate(() => [...document.fonts].map(f => `${f.family}:${f.status}`))).toEqual(["Drawn:loaded", "Later:loaded", "Broken:error"]);
   } finally {
     held.resolve();
-    await page.unrouteAll({ behavior: "wait" });
+    await dropRoutes(page);
   }
 });
+
+test("the next test's routes answer its pages, although an answer of the last test ends while they change", async () => {
+  const page = first;
+  const context = page.context();
+  let asked = () => {};
+  const open = async (body: string) => {
+    await context.route("https://fixture.test/**", async route => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === "/read") asked();
+      await route.fulfill(path === "/" ? { contentType: "text/html", body: `<p>${body}</p>` } : { body });
+    });
+    for (const tab of [page, second]) await tab.goto("https://fixture.test/", { waitUntil: "commit" });
+  };
+  for (let round = 0; round < 40; round++) {
+    await open(`last ${round}`);
+    // A test that waits for a request to reach its route drops the routes while that one is still answering.
+    const reached = new Promise<void>(resolve => { asked = resolve; });
+    await page.evaluate(() => void fetch("/read").catch(() => undefined));
+    await reached;
+    await dropRoutes(context);
+    await open(`next ${round}`);
+    expect(await page.evaluate(() => fetch("/read").then(read => read.text()))).toBe(`next ${round}`);
+    await dropRoutes(context);
+  }
+}, 30_000);

@@ -113,7 +113,7 @@ impl HrService {
                 let inputs = resolve(tx, &mut targets).await?;
                 let ids: Vec<Uuid> = inputs.rows.iter().map(|input| input.employee_id).collect();
                 // Id order: the lock order of the bulk lifecycle path and change sets.
-                sqlx::query("SELECT id FROM employees WHERE org_id = $1 AND id = ANY($2) ORDER BY id FOR UPDATE")
+                sqlx::query("SELECT id FROM employees WHERE org_id = $1 AND id = ANY($2) ORDER BY id FOR NO KEY UPDATE")
                     .bind(org_uuid)
                     .bind(&ids)
                     .execute(tx.as_mut())
