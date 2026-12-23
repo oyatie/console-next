@@ -19,27 +19,32 @@ const PAUSE = 500;
 const unfocused = () => document.activeElement === document.body || document.activeElement?.closest("[inert]") != null;
 
 /**
- * Runs `focus` at once or, while keys are being pressed with nothing focused (a send holds the fields), once they pause:
- * those keys are lost, and a field that took the focus among them would keep the end of a name. Whoever put the focus
- * somewhere meanwhile keeps it. Returns its cancel.
+ * Runs `focus` at once or, while keys are being pressed with nothing focused (a send holds the fields, or the shell the
+ * whole page around `form` as it opens), once they pause: those keys are lost, and a field that took the focus among them
+ * would keep the end of a name. Whoever put the focus somewhere meanwhile keeps it. Returns its cancel.
  */
-function useWhenQuiet() {
+function useWhenQuiet(form: RefObject<HTMLElement | null>) {
   const lostKey = useRef(-PAUSE);
+  // The link that led to a page still opening keeps the focus until the page can take it; keys pressed on it are lost too.
+  const from = useRef<Element | null>(null);
+  const closed = useCallback(() => form.current?.closest("[inert]") != null, [form]);
+  const idle = useCallback(() => unfocused() || document.activeElement === from.current, []);
   useEffect(() => {
-    const onKey = () => { if (unfocused()) lostKey.current = performance.now(); };
+    const onKey = () => { if (idle() || closed()) lostKey.current = performance.now(); };
     document.addEventListener("keydown", onKey, true);
     return () => document.removeEventListener("keydown", onKey, true);
-  }, []);
+  }, [idle, closed]);
   return useCallback((focus: () => void) => {
+    from.current = closed() ? document.activeElement : null;
     let timer = 0;
     const land = () => {
-      const wait = lostKey.current + PAUSE - performance.now();
+      const wait = closed() ? 20 : lostKey.current + PAUSE - performance.now();
       if (wait > 0) timer = window.setTimeout(land, wait);
-      else if (!timer || unfocused()) focus();
+      else if (!timer || idle()) focus();
     };
     land();
     return () => clearTimeout(timer);
-  }, []);
+  }, [idle, closed]);
 }
 
 /**
@@ -49,8 +54,9 @@ function useWhenQuiet() {
  */
 export function useRegisterFocus({ reg, turn, body }: RegisterForm, within?: RefObject<HTMLElement | null>) {
   const sentFrom = useRef<Element | null>(null);
+  // The person whose fields have had the focus, given by the page or taken by whoever pressed a field first (`taken`).
   const begun = useRef(-1);
-  const whenQuiet = useWhenQuiet();
+  const whenQuiet = useWhenQuiet(within ?? body);
   useEffect(() => {
     if (reg.isSending) return;
     return whenQuiet(() => {
@@ -64,5 +70,5 @@ export function useRegisterFocus({ reg, turn, body }: RegisterForm, within?: Ref
       else focusFirstInput(body);
     });
   }, [reg.isSending, reg.isChecking, turn, body, within, whenQuiet]);
-  return { sending: () => void (sentFrom.current = document.activeElement), whenQuiet };
+  return { sending: () => void (sentFrom.current = document.activeElement), taken: () => void (begun.current = turn), whenQuiet };
 }

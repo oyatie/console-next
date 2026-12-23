@@ -2,7 +2,7 @@
 import { realpathSync } from "node:fs";
 import { dirname } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { expect as element } from "@playwright/test";
+import { expect as element, type Route } from "@playwright/test";
 import { createServer, type ViteDevServer } from "vite";
 import { i18n, loadCatalog, t } from "@console/i18n";
 import { browserTestOptimizeDeps, chromium, type Browser, type Page, platformFromAddress } from "../../../lib/browser-test";
@@ -124,6 +124,39 @@ test("Console look: the registration sheet links to the run page beside the impo
   await element(run).toHaveAttribute("href", "/people/run");
   await element(sheet.locator('a[href="/people/import"] + a[href="/people/run"]')).toHaveCount(1);
   expect(await run.getAttribute("class")).toBe(await sheet.getByRole("link", { name: t("register.manyShort"), exact: true }).getAttribute("class"));
+});
+
+test("in the registration sheet, a press outside while sending is no way out, and a double click on its X is one press", async () => {
+  const { promise: answered, resolve: refuse } = Promise.withResolvers<void>();
+  const employees = "**/api/v1/employees";
+  const refusal = async (route: Route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    await answered;
+    await route.fulfill({ status: 403, json: { error: { code: "forbidden", message: "" } } });
+  };
+  await page.route(employees, refusal);
+  try {
+    await page.goto(`${server.resolvedUrls!.local[0]}register-keys-test?case=sheet&look=console`);
+    const sheet = page.getByRole("dialog", { name: t("register.title"), exact: true });
+    const close = sheet.getByRole("button", { name: t("uiSheet.close"), exact: true });
+    const closed = () => page.evaluate(() => document.documentElement.dataset.closed);
+    await sheet.locator('input[name="name"]').fill("Hong Gildong");
+    await sheet.getByRole("textbox", { name: new RegExp(`^${t("register.hire")}`) }).fill("2027-01-04");
+    await sheet.getByRole("button", { name: t("register.run.submit"), exact: true }).click();
+    await element(close).toBeDisabled();
+    await page.mouse.click(5, 400);
+    refuse();
+    await element(close).toBeEnabled();
+    await close.dblclick();
+    // A press the sheet blocked is sent again a moment later; it must not close the sheet either.
+    await page.waitForTimeout(200);
+    await element(sheet.getByText(t("composer.unsaved"), { exact: true })).toBeVisible();
+    expect(await closed()).toBeUndefined();
+    await close.click();
+    expect(await closed()).toBe("");
+  } finally {
+    await page.unroute(employees, refusal);
+  }
 });
 
 // The foot actions are their own chunk. The sheet waits for them, so its foot never grows under the form

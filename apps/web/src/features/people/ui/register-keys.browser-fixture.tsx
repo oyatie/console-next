@@ -25,7 +25,7 @@ const noop = () => {};
 // What the form asked its route for, and where a link led, for the test to read.
 const says = (what: string) => (id = "") => { document.documentElement.dataset[what] = id; };
 function Sheet() {
-  return <RegisterSheet form={useRegisterForm({ onClose: noop, onOpen: says("opened"), onRehire: says("rehired") })} />;
+  return <RegisterSheet form={useRegisterForm({ onClose: says("closed"), onOpen: says("opened"), onRehire: says("rehired") })} />;
 }
 function Desk() {
   return <RegisterDesk form={useRegisterForm({ goesOn: true, onClose: says("closed"), onOpen: says("opened"), onRehire: says("rehired") })} onInvite={noop} />;

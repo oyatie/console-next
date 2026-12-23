@@ -61,7 +61,7 @@ export function RegisterRun() {
     onRehire: (id) => void nav({ to: "/people/$id", params: { id }, search: { act: "rehire" } }),
   });
   if (duplicateCandidates(f.reg.error).length > 0 && dups.last !== f.reg.error) setDups({ n: dups.n + 1, last: f.reg.error });
-  const { sending } = useRegisterFocus(f);
+  const { sending, taken, whenQuiet } = useRegisterFocus(f);
   const onHire = (text: string) => {
     setHireText(text);
     const p = parseTyped(text);
@@ -97,6 +97,8 @@ export function RegisterRun() {
       <RegisterRunConsole
         q={readGroup([unitsQ, entitiesQ])}
         form={f}
+        onFocus={taken}
+        whenQuiet={whenQuiet}
         title={title}
         liveCount={live.length}
         hireText={hireText}

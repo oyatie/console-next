@@ -26,6 +26,8 @@ import s from "./register-run.module.css";
 export function RegisterRunConsole({
   q,
   form: f,
+  onFocus,
+  whenQuiet,
   title,
   liveCount,
   hireText,
@@ -46,6 +48,8 @@ export function RegisterRunConsole({
 }: {
   q: ReadState;
   form: RegisterForm;
+  onFocus: () => void;
+  whenQuiet: (focus: () => void) => () => void;
   title: string;
   liveCount: number;
   hireText: string;
@@ -69,7 +73,7 @@ export function RegisterRunConsole({
   // Held while a person is sent, and while what became of them is unknown.
   const held = reg.isPending || undefined;
   const drawn = q.data !== undefined;
-  useEffect(() => { if (drawn) focusFirstInput(body); }, [drawn, body]);
+  useEffect(() => { if (drawn) return whenQuiet(() => focusFirstInput(body)); }, [drawn, body, whenQuiet]);
   const actions: ReactNode = (
     <>
       {liveCount > 0 && (
@@ -103,7 +107,7 @@ export function RegisterRunConsole({
       }}
       notes={<RunCarry d={d} carry={carry} onCarry={onCarry} placeName={unit?.name ?? ""} consoleMode />}
       body={
-        <div className={s.main} ref={body}>
+        <div className={s.main} ref={body} onFocusCapture={onFocus}>
           {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Horizontal scroll region needs keyboard access. */}
           <div className={s.wrap} tabIndex={0} inert={held} role="region" aria-label={t("register.run.title")}>
             <RunTable

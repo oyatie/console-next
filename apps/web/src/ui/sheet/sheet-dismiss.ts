@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { editable } from "../../lib/editable";
 import { isImeKey } from "../../lib/pure/ime";
 import { popupOpen } from "../../lib/pure/popup";
 import { useBackBlock } from "../../lib/react/navigation-block";
-import { editable } from "../long-table/row-keys";
 
 const FORM_CONTROL = "form, .form, input, select, textarea, [contenteditable=true], [data-form-value]";
 const VALUE_CONTROL = 'input:not([type="search"]):not([type="file"]):not([role="searchbox"]):not([role="combobox"]), select, textarea, [contenteditable="true"], [data-form-value]';
@@ -72,11 +72,14 @@ export function useSheetDismiss<E extends HTMLElement>({ onClose, pending, dirty
   const lastSnapshot = useRef<string | null>(null);
   const [armed, setArmedState] = useState(false);
   const armedRef = useRef(false);
+  // Whether the clicks under way, a double click or more, are the ones that raised the warning.
+  const raisedNow = useRef(false);
   const [held, setHeld] = useState(false);
   if (held && !pending) setHeld(false);
   const dirty = controlled ? Boolean(dirtyProp) : changed;
   const arm = useCallback(() => {
     armedRef.current = true;
+    raisedNow.current = true;
     setArmedState(true);
   }, []);
   const disarm = useCallback(() => {
@@ -114,7 +117,7 @@ export function useSheetDismiss<E extends HTMLElement>({ onClose, pending, dirty
     disarm();
   };
   const onBackdrop = () => {
-    if (!isTop()) return;
+    if (pending || !isTop()) return;
     if (controlled || dirty || ref.current?.querySelector(FORM_CONTROL)) {
       if (dirty) arm();
       return;
@@ -154,17 +157,22 @@ export function useSheetDismiss<E extends HTMLElement>({ onClose, pending, dirty
   // The press that raised the warning lasts while its key is held, wherever the focus went, and a double click is one
   // press too: neither is the second one.
   useEffect(() => {
+    const onFirstPress = (event: MouseEvent) => {
+      if (event.detail < 2) raisedNow.current = false;
+    };
     const onDoubleClick = (event: MouseEvent) => {
-      if (event.detail > 1 && armedRef.current) swallow(event);
+      if (event.detail > 1 && armedRef.current && raisedNow.current) swallow(event);
     };
     const onHeldKey = (event: KeyboardEvent) => {
       if (event.repeat && armedRef.current && (event.key === "Enter" || event.key === "Escape" || event.altKey || event.metaKey)) swallow(event);
     };
     document.addEventListener("keydown", onHeldKey, true);
     // Ahead of whatever holds the page's links, which listens on the document.
+    window.addEventListener("mousedown", onFirstPress, true);
     window.addEventListener("click", onDoubleClick, true);
     return () => {
       document.removeEventListener("keydown", onHeldKey, true);
+      window.removeEventListener("mousedown", onFirstPress, true);
       window.removeEventListener("click", onDoubleClick, true);
     };
   }, []);

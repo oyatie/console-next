@@ -39,7 +39,7 @@ export function RegisterDesk({ form: f, onInvite }: { form: RegisterForm; onInvi
   const { reg, body, cands, compared, pick } = f;
   const titleId = useId();
   const { ref, armed, dirty, held, requestClose, onInput } = useSheetDismiss<HTMLElement>({ onClose: f.onClose, pending: reg.isSending, dirty: f.dirty, page: true });
-  const { sending, whenQuiet } = useRegisterFocus(f, ref);
+  const { sending, taken, whenQuiet } = useRegisterFocus(f, ref);
   const submit = () => {
     sending();
     f.submit();
@@ -71,7 +71,7 @@ export function RegisterDesk({ form: f, onInvite }: { form: RegisterForm; onInvi
         <div className={s.desk} data-sheet-grid-step data-asked={asked || undefined}>
           {/* The form is the work and draws first; the list's column is held for it. */}
           <Suspense fallback={<Pane edge="end" className={s.upcoming}>{null}</Pane>}><RegisterUpcoming today={f.today} /></Suspense>
-          <section ref={ref} aria-labelledby={titleId} className={s.work} onInputCapture={onInput} onChangeCapture={onInput}>
+          <section ref={ref} aria-labelledby={titleId} className={s.work} onInputCapture={onInput} onChangeCapture={onInput} onFocusCapture={taken}>
             <div ref={body} className={s.panes}>
               <div className={s.form}>
                 <PaneHead title={t("register.one")} />

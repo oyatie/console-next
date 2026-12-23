@@ -120,29 +120,79 @@ test("a warning about leaving gives way to what the server says once the registr
     await element(warning()).toHaveCount(0);
     await element(form().getByRole("button", { name: t("requestOutcome.check"), exact: true })).toHaveCount(status === 500 ? 1 : 0);
     await element(nameField()).toHaveValue("Hong Gildong");
+    if (status === 500) continue;
+    // The warning went with the send, so the next way out asks again.
+    await runLink().click();
+    await element(warning()).toBeVisible();
+    await element(nameField()).toHaveValue("Hong Gildong");
   }
 });
 
-test("the name takes the focus once a page still held as it opens is freed, unless the focus went elsewhere", async () => {
+test("quick clicks inside the form each count while the warning shows", async () => {
+  await register();
+  await runLink().click();
+  await element(warning()).toBeVisible();
+  // Opens and closes the further rows, and changes nothing typed.
+  const further = form().getByRole("group", { name: t("register.extra.title"), exact: true }).locator("button[aria-expanded]").first();
+  const was = await further.getAttribute("aria-expanded");
+  await further.dblclick();
+  await element(warning()).toBeVisible();
+  await element(further).toHaveAttribute("aria-expanded", was!);
+});
+
+/** The registration page reached while the shell holds it, by a link inside the held page or by one in the bar, which keeps the focus. */
+async function openHeld(link: "inside" | "bar") {
+  await shell.open("LINKED", { width: 1440 });
+  await page.evaluate(link => {
+    const root = document.getElementById("root")!;
+    const go = [...document.querySelectorAll("button")].find(button => button.textContent === "go-register")!;
+    const bar = document.body.appendChild(Object.assign(document.createElement("button"), { textContent: "Bar" }));
+    if (link === "bar") bar.focus();
+    root.inert = true;
+    go.click();
+  }, link);
+  await element(page.locator('input[name="name"]')).toBeVisible();
+}
+const free = () => page.evaluate(() => { document.getElementById("root")!.inert = false; });
+
+// Keys pressed while the page is held go nowhere; the field that took the focus among them would keep the end of a name.
+test.each(["inside", "bar"] as const)("a name typed on while the page is still held as it opens is never cut into the form (link %s)", async link => {
+  await openHeld(link);
+  await page.evaluate(() => {
+    let keys = 0;
+    addEventListener("keydown", () => { if (++keys === 4) document.getElementById("root")!.inert = false; });
+  });
+  await page.keyboard.type("Kim Taejun Second", { delay: 60 });
+  await element(nameField()).toBeFocused();
+  await element(nameField()).toHaveValue("");
+});
+
+test.each([["inside", false], ["bar", false], ["inside", true]] as const)("the name takes the focus once a page still held as it opens is freed, unless the focus went elsewhere (link %s, elsewhere %s)", async (link, elsewhere) => {
   const settle = () => page.evaluate(() => new Promise(resolve => setTimeout(resolve, 100)));
-  for (const elsewhere of [false, true]) {
-    await shell.open("LINKED", { width: 1440 });
-    await page.evaluate(() => {
-      const go = [...document.querySelectorAll("button")].find(button => button.textContent === "go-register")!;
-      document.body.append(Object.assign(document.createElement("button"), { textContent: "Elsewhere" }));
-      document.getElementById("root")!.inert = true;
-      go.click();
-    });
-    const name = page.locator('input[name="name"]');
-    const other = page.locator("button", { hasText: "Elsewhere" });
-    await element(name).toBeVisible();
-    if (elsewhere) await other.focus();
-    await settle();
-    await element(name).not.toBeFocused();
-    await page.evaluate(() => { document.getElementById("root")!.inert = false; });
-    if (elsewhere) await settle();
-    await element(elsewhere ? other : name).toBeFocused();
-  }
+  await openHeld(link);
+  const bar = page.locator("button", { hasText: /^Bar$/ });
+  if (elsewhere) await bar.focus();
+  await settle();
+  await element(page.locator('input[name="name"]')).not.toBeFocused();
+  await free();
+  if (elsewhere) await settle();
+  await element(elsewhere ? bar : nameField()).toBeFocused();
+});
+
+// Pressing a field before the form takes the focus begins this person: a refusal then goes back to where the send came from.
+test.each([403, 500])("a person begun by pressing a field right after the page is freed keeps the focus in the form after a %i", async status => {
+  await openHeld("inside");
+  await page.keyboard.type("Kim");
+  await free();
+  await hireField().click();
+  await page.route("**/api/v1/employees", route => route.request().method() === "POST"
+    ? route.fulfill({ status, json: { error: { code: status === 403 ? "forbidden" : "internal", message: "", support_ref: "019a0000-0000-7000-8000-000000000001" } } })
+    : route.fallback());
+  await nameField().fill("Hong Gildong");
+  await hireField().fill("2027-01-04");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await element(form().getByRole("alert")).toBeVisible();
+  await element(status === 500 ? form().getByRole("button", { name: t("requestOutcome.check"), exact: true }) : hireField()).toBeFocused();
 });
 
 test("closing the page's own tab from the keyboard keeps the focus on its X while the page holds, and a second press closes it", async () => {
