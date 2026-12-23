@@ -164,6 +164,19 @@ async fn only_an_insurer_already_filed_with_shows(pool: PgPool) {
     };
     record("AGE60", "NPS").await;
     assert!(acquisitions(&f, &pool, employee).await.is_empty());
+    // An assessment weighs whether the insurer applies; it reports nothing to it.
+    sqlx::query(
+        "INSERT INTO insurance_filing_records \
+         (org_id,event_id,filing_kind,insurer,version,action,applicability_facts,actor,idempotency_key,request_hash) \
+         VALUES ($1,$2,'ACQUIRE','EI',1,'ASSESS','{}',$3,'assessed',repeat('b',64))",
+    )
+    .bind(f.principal.org_id.as_uuid())
+    .bind(event)
+    .bind(f.principal.user_id.as_uuid())
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(acquisitions(&f, &pool, employee).await.is_empty());
     record("ACQUIRE", "NHIS").await;
     let listed: Vec<_> = acquisitions(&f, &pool, employee)
         .await

@@ -153,11 +153,9 @@ export function EmployeePayConsole() {
         id="emp-pay-contract"
         title={t("payroll.employee.contract")}
         tools={
-          !recordOpen ? (
-            <Button size="sm" variant="secondary" className={s.nowrap} onClick={() => setRecordOpen(true)}>
-              {t("payroll.employee.record")}
-            </Button>
-          ) : undefined
+          <Button size="sm" variant="secondary" className={s.nowrap} onClick={() => setRecordOpen(true)}>
+            {t("payroll.employee.record")}
+          </Button>
         }
       >
         <div className={s.sectionStack}>
