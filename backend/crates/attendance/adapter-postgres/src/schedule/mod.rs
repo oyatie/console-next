@@ -14,7 +14,8 @@ mod patterns;
 pub(crate) mod preview;
 pub(crate) mod read;
 pub use console_attendance_domain::schedule::DayKind;
-pub use read::{EmployeeScheduleSpan, ScheduleDaySummary};
+mod spans;
+pub use spans::{EmployeeScheduleSpan, ScheduleDaySummary, employee_schedule_spans_in_tx};
 mod tree;
 pub(crate) mod universe;
 

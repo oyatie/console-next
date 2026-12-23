@@ -45,14 +45,19 @@ pub(crate) async fn close_preflight(
     Json(body): Json<CloseBody>,
 ) -> Result<Json<ClosePreflightDto>, RestError> {
     let p = principal(&state, &headers).await?;
-    require_for_branch(&p, CLOSE, body.branch_scope)?;
+    let CloseBody {
+        month,
+        branch_scope,
+        ..
+    } = body;
+    require_for_branch(&p, CLOSE, branch_scope)?;
     let checks = state
         .store
         .close_checks(
             &scope(&p),
             &CloseMonth {
-                month: body.month.clone(),
-                branch_scope: body.branch_scope,
+                month: month.clone(),
+                branch_scope,
                 attest: false,
             },
         )
@@ -64,15 +69,7 @@ pub(crate) async fn close_preflight(
         .map(|leave| leave.employee_id)
         .collect();
     if !named.is_empty() {
-        audit::read(
-            &state,
-            &p,
-            "attendance.closes_read",
-            body.month,
-            &named,
-            None,
-        )
-        .await?;
+        audit::read(&state, &p, "attendance.closes_read", month, &named, None).await?;
     }
     Ok(Json(ClosePreflightDto::from(checks)))
 }
