@@ -1,0 +1,259 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+//! Whose next regular payroll is which, read in one pass for everyone the reader may pay.
+use console_kernel_core::{OrgId, UserId};
+use console_payroll_adapter_postgres::{
+    PgPayrollStore,
+    pay_groups::{CreatePayGroup, NextPayday, next_paydays_in_tx},
+};
+use console_platform_db::with_org_conn;
+use console_platform_test_support::{
+    runtime_role_pool, seed_active_user, seed_org_and_super_admin,
+};
+use serde_json::json;
+use sqlx::PgPool;
+use time::{Date, macros::date};
+use uuid::Uuid;
+
+#[path = "../../rest/tests/fixtures/pay_view.rs"]
+mod pay_access;
+
+const TODAY: Date = date!(2026 - 11 - 10);
+
+struct World {
+    org: OrgId,
+    admin: UserId,
+    entity: Uuid,
+    group: Uuid,
+    runtime: PgPool,
+    store: PgPayrollStore,
+}
+
+/// Paid on the 25th of the next month, or the business day before it; attendance is due on the 8th.
+fn group(entity: Uuid, name: &str) -> CreatePayGroup {
+    serde_json::from_value(json!({
+        "legal_entity_id": entity, "name": name,
+        "pay_date_rule": {"day": 25, "month_offset": 1, "non_business_day": "PREVIOUS"},
+        "base_period": {"start_day": "FIRST", "month_offset": 0},
+        "variable_period": {"start_day": "FIRST", "month_offset": 0},
+        "attendance_cutoff_rule": {"day": 8, "month_offset": 1},
+        "proration": "CALENDAR_DAYS", "channel": "ATTESTATION_ONLY", "sensitive": false,
+        "pay_basis_allowed": ["MONTHLY"]
+    }))
+    .unwrap()
+}
+
+async fn world(pool: &PgPool) -> World {
+    let org = OrgId::from_uuid(Uuid::new_v4());
+    let admin = seed_org_and_super_admin(pool, *org.as_uuid(), "next-payday").await;
+    pay_access::grant_manage(pool, org, admin, None).await;
+    // rls-arming: ok owner creates prerequisites; the reads under test use console_rt.
+    let entity: Uuid = sqlx::query_scalar("INSERT INTO legal_entities(org_id,id,needs_confirmation,created_change_mode) VALUES ($1,gen_random_uuid(),true,'MIGRATION') RETURNING id")
+        .bind(org.as_uuid()).fetch_one(pool).await.unwrap();
+    let runtime = runtime_role_pool(pool).await;
+    let store = PgPayrollStore::new(runtime.clone());
+    let group = store
+        .create_pay_group(org, admin, group(entity, "Office"))
+        .await
+        .unwrap()
+        .id;
+    World {
+        org,
+        admin,
+        entity,
+        group,
+        runtime,
+        store,
+    }
+}
+
+impl World {
+    /// `n` people employed in `self.entity` over the same days.
+    async fn hire(&self, pool: &PgPool, n: i32, from: Date, last: Option<Date>) -> Vec<Uuid> {
+        let mut tx = pool.begin().await.unwrap();
+        sqlx::query("SET LOCAL session_replication_role = replica")
+            .execute(tx.as_mut())
+            .await
+            .unwrap();
+        let ids: Vec<Uuid> = sqlx::query_scalar(
+            "INSERT INTO employees (org_id, company, name, employment_status, source_filename, source_sheet, \
+             source_row, source_key, raw_row, source_metadata, hire_date, hire_on, exit_date, exit_on) \
+             SELECT $1, 'Test', 'Worker', CASE WHEN $3 > $5 THEN 'PRE_HIRE' ELSE 'ACTIVE' END, 'pay.xlsx', 'S', n, \
+             gen_random_uuid()::text, '{}', '{}', $3::text, $3, $4::text, $4 FROM generate_series(1, $2) n RETURNING id",
+        )
+        .bind(self.org.as_uuid())
+        .bind(n)
+        .bind(from)
+        .bind(last)
+        .bind(TODAY)
+        .fetch_all(tx.as_mut())
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO employment_assignments (org_id, employee_id, legal_entity_id, valid_from, valid_to, cause, command_id) \
+             SELECT $1, id, $3, $4, $5::date + 1, 'MIGRATION', gen_random_uuid() FROM unnest($2::uuid[]) id",
+        )
+        .bind(self.org.as_uuid())
+        .bind(&ids)
+        .bind(self.entity)
+        .bind(from)
+        .bind(last)
+        .execute(tx.as_mut())
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        ids
+    }
+
+    async fn next(&self, reader: UserId) -> Vec<NextPayday> {
+        let org = self.org;
+        with_org_conn(&self.runtime, org, move |tx| {
+            Box::pin(async move { next_paydays_in_tx(tx, org, reader, TODAY).await })
+        })
+        .await
+        .unwrap()
+    }
+
+    async fn of(&self, employee: Uuid) -> Option<(Date, Option<Date>, Date)> {
+        self.next(self.admin)
+            .await
+            .into_iter()
+            .find(|next| next.employee_id == employee)
+            .map(|next| (next.month, next.cutoff_on, next.pay_on))
+    }
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn each_person_is_on_the_first_payroll_that_covers_them(pool: PgPool) {
+    let w = world(&pool).await;
+    let october = (
+        date!(2026 - 10 - 01),
+        Some(date!(2026 - 11 - 08)),
+        date!(2026 - 11 - 25),
+    );
+    let working = w.hire(&pool, 1, date!(2026 - 01 - 01), None).await[0];
+    assert_eq!(w.of(working).await, Some(october));
+    let left = date!(2026 - 10 - 15);
+    let leaver = w.hire(&pool, 1, date!(2026 - 01 - 01), Some(left)).await[0];
+    assert_eq!(
+        w.of(leaver).await,
+        Some(october),
+        "the last month is still to pay"
+    );
+    // Christmas is a holiday, so November is paid the day before it.
+    let joining = w.hire(&pool, 1, date!(2026 - 11 - 17), None).await[0];
+    let november = (
+        date!(2026 - 11 - 01),
+        Some(date!(2026 - 12 - 08)),
+        date!(2026 - 12 - 24),
+    );
+    assert_eq!(w.of(joining).await, Some(november));
+    let gone = date!(2026 - 09 - 30);
+    let gone = w.hire(&pool, 1, date!(2026 - 01 - 01), Some(gone)).await[0];
+    assert_eq!(w.of(gone).await, None, "paid already");
+    let far = w.hire(&pool, 1, date!(2029 - 03 - 01), None).await[0];
+    assert_eq!(w.of(far).await, None, "no holiday calendar, no date");
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_run_already_made_keeps_its_own_dates_and_a_paid_one_is_behind_us(pool: PgPool) {
+    let w = world(&pool).await;
+    let working = w.hire(&pool, 1, date!(2026 - 01 - 01), None).await[0];
+    let run: Uuid = sqlx::query_scalar(
+        "INSERT INTO payroll_draft_runs (org_id,pay_group_id,kind,attribution_month,pay_date,period_start,period_end,\
+         variable_period_start,variable_period_end,attendance_cutoff_date,source_label,created_by) \
+         VALUES ($1,$2,'REGULAR','2026-10-01','2026-11-20','2026-10-01','2026-10-31','2026-10-01','2026-10-31','2026-11-12','r',$3) \
+         RETURNING id",
+    )
+    .bind(w.org.as_uuid())
+    .bind(w.group)
+    .bind(w.admin.as_uuid())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        w.of(working).await,
+        Some((
+            date!(2026 - 10 - 01),
+            Some(date!(2026 - 11 - 12)),
+            date!(2026 - 11 - 20)
+        ))
+    );
+    let mut tx = pool.begin().await.unwrap();
+    sqlx::query("SET LOCAL session_replication_role = replica")
+        .execute(tx.as_mut())
+        .await
+        .unwrap();
+    sqlx::query("UPDATE payroll_draft_runs SET status = 'PAID' WHERE id = $1")
+        .bind(run)
+        .execute(tx.as_mut())
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(
+        w.of(working).await.map(|(month, ..)| month),
+        Some(date!(2026 - 11 - 01))
+    );
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn only_a_reader_of_the_group_sees_it_and_a_shared_company_needs_a_named_group(pool: PgPool) {
+    let w = world(&pool).await;
+    let working = w.hire(&pool, 1, date!(2026 - 01 - 01), None).await[0];
+    let member = seed_active_user(&pool, *w.org.as_uuid(), "MEMBER", "no-pay-reader").await;
+    assert!(w.next(member).await.is_empty());
+    let plant = w
+        .store
+        .create_pay_group(w.org, w.admin, group(w.entity, "Plant"))
+        .await
+        .unwrap()
+        .id;
+    assert_eq!(
+        w.of(working).await,
+        None,
+        "nobody said which group pays them"
+    );
+    sqlx::query(
+        "INSERT INTO employee_pay_group_assignments (org_id,employee_id,pay_group_id,effective_from) \
+         VALUES ($1,$2,$3,'2026-01-01')",
+    )
+    .bind(w.org.as_uuid())
+    .bind(working)
+    .bind(plant)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let next = w.next(w.admin).await;
+    assert_eq!(next.len(), 1);
+    assert_eq!(next[0].pay_group, "Plant");
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_wage_is_recorded_by_a_contract_or_a_contract_wage_for_that_payroll(pool: PgPool) {
+    let w = world(&pool).await;
+    let people = w.hire(&pool, 4, date!(2026 - 01 - 01), None).await;
+    let mut tx = pool.begin().await.unwrap();
+    sqlx::query("SET LOCAL session_replication_role = replica")
+        .execute(tx.as_mut())
+        .await
+        .unwrap();
+    for (employee, start) in [(people[0], "2026-01-01"), (people[1], "2026-12-01")] {
+        sqlx::query(
+            "INSERT INTO employee_contracts (org_id,employee_id,command_id,kind,start_date,wage_won,pay_unit,weekly_minutes,created_by) \
+             VALUES ($1,$2,gen_random_uuid(),'OPEN_ENDED',$3::date,3000000,'MONTHLY',2400,$4)",
+        )
+        .bind(w.org.as_uuid()).bind(employee).bind(start).bind(w.admin.as_uuid())
+        .execute(tx.as_mut()).await.unwrap();
+    }
+    sqlx::query(
+        "INSERT INTO employee_contract_wages (org_id,employee_id,effective_from,wage_kind,amount_won,monthly_standard_hours,created_by) \
+         VALUES ($1,$2,'2026-01-01','MONTHLY',3000000,209,$3)",
+    )
+    .bind(w.org.as_uuid()).bind(people[2]).bind(w.admin.as_uuid())
+    .execute(tx.as_mut()).await.unwrap();
+    tx.commit().await.unwrap();
+    let next = w.next(w.admin).await;
+    let has_wage = |id| next.iter().find(|n| n.employee_id == id).unwrap().has_wage;
+    let recorded: Vec<bool> = people.iter().map(|id| has_wage(*id)).collect();
+    assert_eq!(recorded, [true, false, true, false]);
+}

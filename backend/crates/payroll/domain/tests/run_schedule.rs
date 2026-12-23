@@ -237,3 +237,41 @@ fn exit_payday_follows_the_final_base_period_and_company_business_calendar() {
         date!(2026 - 12 - 18)
     );
 }
+
+#[test]
+fn upcoming_payrolls_start_at_the_first_payday_not_yet_past_and_stop_with_the_calendar() {
+    use console_kernel_core::KernelError;
+    use console_payroll_domain::pay_groups::run_schedule::upcoming_schedules;
+    let pay = PayDateRule {
+        day: PayDay::Day(25),
+        month_offset: 1,
+        non_business_day: NonBusinessDay::Previous,
+    };
+    let base = period(PeriodStart::First, 0);
+    let christmas = date!(2026 - 12 - 25);
+    let calendar = |day: Date| {
+        if day.year() > 2026 {
+            return Err(KernelError::unavailable("no calendar for the year")
+                .with_code("holiday_calendar_missing"));
+        }
+        Ok(day != christmas)
+    };
+    let paydays = |today| {
+        upcoming_schedules(today, pay, base, base, 12, calendar)
+            .unwrap()
+            .into_iter()
+            .map(|(month, run)| (month, run.pay_date))
+            .collect::<Vec<_>>()
+    };
+    let october = (date!(2026 - 10 - 01), date!(2026 - 11 - 25));
+    let november = (date!(2026 - 11 - 01), date!(2026 - 12 - 24));
+    assert_eq!(paydays(date!(2026 - 11 - 25)), [october, november]);
+    assert_eq!(paydays(date!(2026 - 11 - 26)), [november]);
+    assert_eq!(paydays(date!(2026 - 12 - 25)), []);
+    assert!(
+        upcoming_schedules(date!(2026 - 11 - 25), pay, base, base, 12, |_| Err(
+            KernelError::internal("a broken calendar is not a missing one")
+        ))
+        .is_err()
+    );
+}

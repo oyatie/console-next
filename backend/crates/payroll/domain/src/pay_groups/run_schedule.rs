@@ -125,6 +125,32 @@ pub fn exit_regular_pay_date(
     }
 }
 
+/// The next `count` regular payrolls whose payday is not before `today`, each with its attribution
+/// month. It ends where the holiday calendar does: a payday past it would be a guess.
+pub fn upcoming_schedules(
+    today: Date,
+    pay: PayDateRule,
+    base: PeriodRule,
+    variable: PeriodRule,
+    count: usize,
+    mut is_business_day: impl FnMut(Date) -> Result<bool, KernelError>,
+) -> Result<Vec<(Date, RunSchedule)>, KernelError> {
+    let this_month = today.replace_day(1).map_err(calendar_error)?;
+    // One month early: a payday moved off a holiday can land in the month after its own.
+    let mut month = shift_month(this_month, -(pay.month_offset as i8) - 1)?;
+    let mut upcoming = Vec::with_capacity(count);
+    while upcoming.len() < count {
+        match derive_schedule(month, pay, base, variable, &mut is_business_day) {
+            Ok(run) if run.pay_date >= today => upcoming.push((month, run)),
+            Ok(_) => {}
+            Err(e) if e.code == Some("holiday_calendar_missing") => break,
+            Err(e) => return Err(e),
+        }
+        month = shift_month(month, 1)?;
+    }
+    Ok(upcoming)
+}
+
 pub fn derive_cutoff_date(
     month: Date,
     rule: AttendanceCutoffRule,
