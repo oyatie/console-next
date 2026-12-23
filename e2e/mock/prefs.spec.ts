@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
-import { fmtNumber } from "@console/i18n/format";
 import { mockRoute } from "./route";
 import { mockScreen } from "./screen";
 import { failure, inbox, user } from "./fixtures";
@@ -123,7 +122,7 @@ for (const theme of ["light", "dark"] as const) {
     await mockRoute(page, "get", "/api/v1/me/action-inbox", { status: 200, json: queue });
     await page.goto("/people");
     const phoneNav = page.getByRole("navigation", { name: t("shell.nav"), exact: true });
-    await expect(phoneNav.locator('data[value="9999"]')).toHaveText(fmtNumber(9999), { timeout: 20_000 });
+    await expect(phoneNav.locator('data[value="9999"]')).toHaveText("99+", { timeout: 20_000 });
     await expect(page.getByRole("banner")).toBeVisible();
     const bannerControls = await page.getByRole("banner").locator("button, a, select").evaluateAll(els => els.filter(el => el.checkVisibility()).map(el => ({ name: el.getAttribute("aria-label") || el.textContent, left: el.getBoundingClientRect().left, right: el.getBoundingClientRect().right })));
     const navControls = await phoneNav.locator("button, a, select").evaluateAll(els => els.filter(el => el.checkVisibility()).map(el => ({ name: el.getAttribute("aria-label") || el.textContent, left: el.getBoundingClientRect().left, right: el.getBoundingClientRect().right })));
