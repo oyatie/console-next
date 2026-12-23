@@ -15,8 +15,8 @@ use axum::{
 use console_attendance_adapter_postgres::PgAttendanceStore;
 use console_attendance_application::{
     AcknowledgeWeek52, AmendClose, AssignSubstitute, AttendanceEvidence, AttendanceExceptionRead,
-    AttendanceSubstitutionRead, CallerScope, CancelSubstitution, CloseMonth, ClosePreflightRead,
-    ListExceptions, ListSubstitutions, MonthCloseRead, RaiseException, ResolveException,
+    AttendanceSubstitutionRead, CallerScope, CancelSubstitution, CloseMonth, ListExceptions,
+    ListSubstitutions, MonthCloseRead, RaiseException, ResolveException,
     SubstitutionCandidateQuery, validate_week52_start,
 };
 use console_attendance_domain::{AttendanceDateRange, ExceptionKind, SubstitutionWindow};
@@ -29,6 +29,7 @@ use uuid::Uuid;
 
 #[path = "records_audit.rs"]
 mod audit;
+mod close_preflight;
 mod closes_read;
 mod read_dto;
 mod self_service;
@@ -120,7 +121,10 @@ pub fn router(state: AttendanceRestState) -> Router {
             ATTENDANCE_SUBSTITUTION_CANDIDATES_PATH,
             get(list_substitution_candidates),
         )
-        .route(ATTENDANCE_CLOSE_PREFLIGHT_PATH, post(close_preflight))
+        .route(
+            ATTENDANCE_CLOSE_PREFLIGHT_PATH,
+            post(close_preflight::close_preflight),
+        )
         .route(
             ATTENDANCE_SUBSTITUTION_CANCEL_PATH,
             post(cancel_substitution),
@@ -902,42 +906,6 @@ impl From<MonthCloseRead> for MonthCloseDto {
     }
 }
 #[derive(Serialize)]
-struct ClosePreflightDto {
-    month: String,
-    branch_scope: String,
-    checks: Vec<CloseCheckDto>,
-    can_close: bool,
-    undecided_leave: Vec<UndecidedLeaveDto>,
-}
-#[derive(Serialize)]
-struct UndecidedLeaveDto {
-    name: String,
-    start_date: String,
-    end_date: String,
-}
-impl From<ClosePreflightRead> for ClosePreflightDto {
-    fn from(v: ClosePreflightRead) -> Self {
-        Self {
-            month: v.month.to_string(),
-            branch_scope: v
-                .branch_id
-                .map(|i| i.to_string())
-                .unwrap_or_else(|| "org".into()),
-            checks: v.checks.into_iter().map(CloseCheckDto::from).collect(),
-            can_close: v.can_close,
-            undecided_leave: v
-                .undecided_leave
-                .into_iter()
-                .map(|leave| UndecidedLeaveDto {
-                    name: leave.name,
-                    start_date: leave.start_date.to_string(),
-                    end_date: leave.end_date.to_string(),
-                })
-                .collect(),
-        }
-    }
-}
-#[derive(Serialize)]
 struct MonthCloseItemDto {
     branch_scope: String,
     closed: bool,
@@ -958,43 +926,6 @@ struct CloseBody {
     month: String,
     branch_scope: Option<Uuid>,
     attest: Option<bool>,
-}
-async fn close_preflight(
-    State(state): State<AttendanceRestState>,
-    headers: HeaderMap,
-    Json(body): Json<CloseBody>,
-) -> Result<Json<ClosePreflightDto>, RestError> {
-    let p = principal(&state, &headers).await?;
-    require_for_branch(&p, CLOSE, body.branch_scope)?;
-    let checks = state
-        .store
-        .close_checks(
-            &scope(&p),
-            &CloseMonth {
-                month: body.month.clone(),
-                branch_scope: body.branch_scope,
-                attest: false,
-            },
-        )
-        .await
-        .map_err(RestError::store)?;
-    let named: Vec<_> = checks
-        .undecided_leave
-        .iter()
-        .map(|leave| leave.employee_id)
-        .collect();
-    if !named.is_empty() {
-        audit::read(
-            &state,
-            &p,
-            "attendance.closes_read",
-            body.month,
-            &named,
-            None,
-        )
-        .await?;
-    }
-    Ok(Json(ClosePreflightDto::from(checks)))
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

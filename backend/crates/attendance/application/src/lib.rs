@@ -21,7 +21,7 @@ pub mod punch_import;
 pub mod records;
 pub mod records_read;
 pub mod schedule;
-pub use close_checks::{CloseCheckRead, CloseChecks};
+pub use close_checks::{CloseCheckRead, CloseChecks, ClosePreflightRead, UndecidedLeaveRead};
 pub use inputs::{CallerScope, ListSubstitutions, validate_idempotency_key, validate_text};
 pub use self_service::{
     ListOwnExceptions, OwnAttendanceExceptionPage, OwnAttendanceExceptionRead,
@@ -222,24 +222,6 @@ pub struct MonthCloseRead {
     pub closed_at: OffsetDateTime,
     pub amendments: Vec<CloseAmendmentRead>,
 }
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ClosePreflightRead {
-    pub month: Date,
-    pub branch_id: Option<Uuid>,
-    pub checks: Vec<CloseCheckRead>,
-    pub can_close: bool,
-    pub undecided_leave: Vec<UndecidedLeaveRead>,
-}
-
-/// Leave a month would close over. Read live and never stored with the close.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct UndecidedLeaveRead {
-    pub employee_id: Uuid,
-    pub name: String,
-    pub start_date: Date,
-    pub end_date: Date,
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Week52AcknowledgementRead {
     pub employee_id: Uuid,
