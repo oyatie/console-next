@@ -220,8 +220,28 @@ async fn two_cancelled_passkeys_then_one_success_make_one_linked_record(pool: Pg
             .await
             .unwrap();
     assert_eq!((name.as_str(), placed), (NAME, false));
-    // A lost response is asked again with the same key: the same receipt, nothing new.
     w.token = reissued(&w).await;
+    // Nobody said when they were hired: the record asks, and no insurance filing is due from a made-up day.
+    let (status, inbox) = call(
+        &w,
+        "GET",
+        "/api/v1/me/action-inbox?limit=50",
+        None,
+        &Uuid::new_v4().to_string(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{inbox}");
+    let of_kind = |kind: &str| {
+        let items = inbox["items"].as_array().unwrap().iter();
+        items.filter(|i| i["kind"] == kind).collect::<Vec<_>>()
+    };
+    assert!(of_kind("insurance_filing").is_empty(), "{inbox}");
+    let missing = &of_kind("register_review")[0]["context"]["register"]["missing_fields"];
+    assert!(
+        missing.as_array().unwrap().contains(&json!("hire")),
+        "{inbox}"
+    );
+    // A lost response is asked again with the same key: the same receipt, nothing new.
     let (status, replayed) = call(&w, "POST", OFFER, Some(command), &idem).await;
     assert!(status.is_success(), "{status} {replayed}");
     assert_eq!(

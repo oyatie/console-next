@@ -9,6 +9,24 @@ export type PayGroupDraft = Partial<Omit<CreatePayGroup, "pay_date_rule" | "base
   attendance_cutoff_rule?: Partial<CutoffRule>;
 };
 
+/**
+ * The draft with the usual rules filled in, on screen for the person to change. What only they know stays open: the
+ * name, the pay day and, with several legal entities, which one. Overtime and other variable pay is taken from the
+ * month before when the pay day falls in the wage month itself, whose hours are not known yet.
+ */
+export const withUsualRules = (typed: PayGroupDraft, onlyEntity?: string): PayGroupDraft => ({
+  ...(onlyEntity ? { legal_entity_id: onlyEntity } : {}),
+  proration: "CALENDAR_DAYS",
+  // No server rule reads it yet, so it is not asked.
+  channel: "ATTESTATION_ONLY",
+  sensitive: false,
+  pay_basis_allowed: ["MONTHLY", "HOURLY"],
+  ...typed,
+  pay_date_rule: { non_business_day: "PREVIOUS", ...typed.pay_date_rule },
+  base_period: { month_offset: 0, start_day: "FIRST", ...typed.base_period },
+  variable_period: { month_offset: typed.pay_date_rule.month_offset === 1 ? 0 : -1, start_day: "FIRST", ...typed.variable_period },
+});
+
 /** Unchosen facts stay absent, including booleans, month offsets, and optional attendance cutoff rules. */
 export function payGroupInput(draft: PayGroupDraft): CreatePayGroup | null {
   const { legal_entity_id, name, pay_date_rule: pay, base_period: base, variable_period: variable, attendance_cutoff_rule: cutoff, member_employee_ids, proration, channel, sensitive, pay_basis_allowed } = draft;

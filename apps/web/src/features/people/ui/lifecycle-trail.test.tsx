@@ -104,13 +104,12 @@ test("a future item shows when it starts without a duplicate target", () => {
   expect(html).not.toContain(t("statutory.target"));
 });
 
-test.each(["HOLD", "UNKNOWN"])("an unverified %s rule retains its citation and names no legal review", (due_disposition) => {
+test.each(["HOLD", "UNKNOWN"])("an unverified %s rule shows no rule code, law citation or legal review", (due_disposition) => {
   const value = dossier([item({ due_disposition, due_rule_ref: "register-rule-1", basis: { instrument: "Synthetic instrument", article: "Synthetic article", legal_review_required: true } })]);
   const html = renderToStaticMarkup(<TrailItems value={value} />);
   expect(html + renderToStaticMarkup(<ItemWindow item={value.items[0]!} />)).not.toMatch(/법무 검토|노무사/);
-  expect(html).toContain("register-rule-1");
-  expect(html).toContain("Synthetic instrument");
-  expect(html).toContain("Synthetic article");
+  expect(html).toContain(t("statutory.unknown"));
+  expect(html).not.toMatch(/register-rule-1|Synthetic instrument|Synthetic article/);
 });
 
 test("a filing row names the scheme and acquisition supplied by the register", () => {

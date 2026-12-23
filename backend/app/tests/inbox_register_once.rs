@@ -139,6 +139,11 @@ async fn insurance_and_settlement_share_one_register_and_next_request_reads_agai
     fixtures::seed_exit_case_with_settlement(&pool, org, employee, user).await;
     sqlx::query("INSERT INTO employee_lifecycle_events (org_id,employee_id,event_type,to_status,effective_date,comment,created_by,state) VALUES ($1,$2,'ONBOARD','ACTIVE',CURRENT_DATE::text,'register read',$3,'APPLIED')")
         .bind(org).bind(employee).bind(user.as_uuid()).execute(&pool).await.unwrap();
+    sqlx::query("UPDATE employees SET hire_date=CURRENT_DATE::text WHERE id=$1")
+        .bind(employee)
+        .execute(&pool)
+        .await
+        .unwrap();
     for _ in 0..2 {
         let (page, events) = read(&ctx).await;
         assert_eq!(page["unavailable"], serde_json::json!([]));
@@ -253,6 +258,11 @@ async fn a_due_read_from_the_statutory_register_says_so_and_no_other_due_does(po
     fixtures::seed_exit_case_with_settlement(&pool, org, employee, user).await;
     sqlx::query("INSERT INTO employee_lifecycle_events (org_id,employee_id,event_type,to_status,effective_date,comment,created_by,state) VALUES ($1,$2,'ONBOARD','ACTIVE',CURRENT_DATE::text,'register read',$3,'APPLIED')")
         .bind(org).bind(employee).bind(user.as_uuid()).execute(&pool).await.unwrap();
+    sqlx::query("UPDATE employees SET hire_date=CURRENT_DATE::text WHERE id=$1")
+        .bind(employee)
+        .execute(&pool)
+        .await
+        .unwrap();
     // A case still awaiting confirmation is due on the exit date itself, which no register row sets.
     sqlx::query("UPDATE employees SET employee_number = id::text WHERE id = $1")
         .bind(employee)

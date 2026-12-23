@@ -101,10 +101,13 @@ for (const state of Object.keys(employeePayScreen.states)) for (const [width, co
     }
     if (state === "populated") {
       await main.getByRole("button", { name: t("payroll.employee.record"), exact: true }).click();
-      await main.locator("[data-composer-root]").scrollIntoViewIfNeeded();
+      await expect(page.getByRole("dialog", { name: t("payroll.employee.record"), exact: true })).toBeVisible();
       await fits(page, `employee-pay/composer/${width}/${colorScheme}`);
       await expectAxe(page, `employee-pay/composer/${width}/${colorScheme}`);
       await page.screenshot({ path: test.info().outputPath(`composer-${width}-${colorScheme}.png`) });
+      // Closing an untouched drawer gives the keyboard back to the button that opened it.
+      await page.keyboard.press("Escape");
+      await expect(main.getByRole("button", { name: t("payroll.employee.record"), exact: true })).toBeFocused();
     }
     expect(writes).toEqual([]);
     expect(fixture.unexpected).toEqual([]);
@@ -122,8 +125,11 @@ test("recording a contract requires explicit facts and refreshes the selected dr
   try {
     await page.goto(employeePayScreen.path);
     await page.getByRole("button", { name: t("payroll.employee.record"), exact: true }).click();
-    const form = page.locator("[data-composer-root]");
-    await expect(form.getByRole("combobox")).toHaveValue("");
+    const form = page.getByRole("dialog", { name: t("payroll.employee.record"), exact: true });
+    // The basis and the hours start from the wage in force; what makes it a new wage is always asked.
+    await expect(form.getByRole("combobox")).toHaveValue(draft.contract!.wage_kind);
+    await expect(form.getByLabel(t("payroll.employee.hours"), { exact: false })).toHaveValue(String(draft.contract!.monthly_standard_hours));
+    for (const key of ["effective", "amount", "source"] as const) await expect(form.getByLabel(t(`payroll.employee.${key}`), { exact: false })).toHaveValue("");
     await form.getByRole("button", { name: commitLabel({ kind: "contractWage", mode: "save" }), exact: false }).click();
     expect(bodies).toEqual([]);
     // Every other fact valid: KRW has no unit below the won, so the fraction alone holds the save, with that reason under
@@ -144,8 +150,9 @@ test("recording a contract requires explicit facts and refreshes the selected dr
     await form.getByRole("button", { name: commitLabel({ kind: "contractWage", mode: "save" }), exact: false }).click();
     await refreshed;
     await expect(form.getByRole("status")).toHaveText(t("payroll.employee.saved"));
-    await expect(form.getByRole("combobox")).toHaveValue("");
-    for (const key of ["effective", "amount", "hours", "source"] as const) await expect(form.getByLabel(t(`payroll.employee.${key}`), { exact: false })).toHaveValue("");
+    for (const key of ["effective", "amount", "source"] as const) await expect(form.getByLabel(t(`payroll.employee.${key}`), { exact: false })).toHaveValue("");
+    await expect(form.getByRole("combobox")).toHaveValue("MONTHLY");
+    await expect(form.getByLabel(t("payroll.employee.hours"), { exact: false })).toHaveValue("173");
     await form.getByRole("button", { name: commitLabel({ kind: "contractWage", mode: "save" }), exact: false }).click();
     expect(bodies).toHaveLength(1);
     expect(bodies).toEqual([{ effective_from: "2026-10-01", wage_kind: "MONTHLY", amount_won: 3456789, monthly_standard_hours: 173, source_note: "모의 근로계약서 제3조" }]);
@@ -165,7 +172,7 @@ test("a stale contract save after exit retains the entered facts and explains th
   try {
     await page.goto(employeePayScreen.path);
     await page.getByRole("button", { name: t("payroll.employee.record"), exact: true }).click();
-    const form = page.locator("[data-composer-root]");
+    const form = page.getByRole("dialog", { name: t("payroll.employee.record"), exact: true });
     await form.getByLabel(t("payroll.employee.effective"), { exact: false }).fill("2026-10-01");
     await form.getByRole("combobox").selectOption("MONTHLY");
     await form.getByLabel(t("payroll.employee.amount"), { exact: false }).fill("3456789");

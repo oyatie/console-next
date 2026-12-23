@@ -1,4 +1,4 @@
-//! Incomplete statutory register facts, linked to the personnel card until recorded.
+//! Incomplete statutory register facts: one row until nobody lacks any, since one screen completes them all.
 
 use console_action_inbox_application::{
     ActionInboxLink, ActionInboxSourceItem, ActionInboxSourcePage, ActionInboxSourceQuery,
@@ -15,22 +15,23 @@ pub(crate) async fn page(
     principal: &Principal,
     query: ActionInboxSourceQuery,
 ) -> Result<ActionInboxSourcePage, KernelError> {
-    let after = query
-        .after
-        .map(|position| (position.due, position.created_at, position.id));
-    let page = HrService::new(pool.clone())
-        .register_review_inbox_page(principal, query.as_of, after, query.limit)
+    let group = HrService::new(pool.clone())
+        .register_review_group(principal, query.as_of)
         .await
         .map_err(|error| {
             tracing::error!(source = NAMESPACE, error = %error.message, "action-inbox source read failed");
             KernelError::internal("failed to load action inbox")
         })?;
-    let items = page
-        .items
-        .into_iter()
-        .map(|(id, name, created_at, missing_fields)| ActionInboxSourceItem {
+    let Some(group) = group else {
+        return Ok(super::super::empty_source_page());
+    };
+    let (id, name, created_at, missing_fields) = group.first;
+    Ok(super::one_row(
+        ActionInboxSourceItem {
             due_basis: None,
-            context: Some(serde_json::json!({ "review_count": page.total, "register": { "missing_fields": missing_fields } })),
+            context: Some(
+                serde_json::json!({ "review_count": group.total, "register": { "missing_fields": missing_fields } }),
+            ),
             id: format!("{NAMESPACE}:{id}"),
             kind: "register_review".to_owned(),
             ref_code: String::new(),
@@ -45,14 +46,12 @@ pub(crate) async fn page(
                 label: None,
             }],
             created_at,
-        })
-        .collect();
-    Ok(ActionInboxSourcePage {
-        items,
-        total: usize::try_from(page.total).unwrap_or(0),
-        total_is_exact: true,
-        has_more: page.has_more,
-    })
+        },
+        "register",
+        group.total,
+        principal.org_id,
+        &query,
+    ))
 }
 
 #[cfg(test)]

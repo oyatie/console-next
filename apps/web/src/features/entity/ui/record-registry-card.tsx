@@ -51,7 +51,6 @@ export function RegistryCard({ e, act, flat }: { e: LegalEntity; act: Act; flat?
         )}
         <FactRow label={t("entityRecord.registry.notCollected")}>
           <span className={`${s.line} ${s.sub}`}>{t("entityRecord.registry.noRrn")}</span>
-          <span className={s.line}><small className={s.sub}>{t("entityRecord.registry.noRrnBasis")}</small></span>
           <span className={`${s.line} ${s.sub}`}>{t("entityRecord.registry.noAddress")}</span>
         </FactRow>
         {/* company-05: the number a founding recorded, while no certificate shows it; last, so it never moves the facts above. */}

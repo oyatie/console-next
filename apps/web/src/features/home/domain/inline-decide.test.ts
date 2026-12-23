@@ -25,6 +25,13 @@ const sample = (extra: Partial<AttentionInboxItem> = {}): AttentionInboxItem => 
   ...extra,
 });
 
+test("one row for many people opens the screen that completes them", () => {
+  const href = (id: string) => worklistItemHref(sample({ links: [{ kind: "people_review", id }], context: { review_count: 3 } }));
+  expect(href("register")).toBe("/people?review=register&status=all");
+  expect(href("unplaced")).toBe("/people?review=unplaced");
+  expect(href("not-registered")).toBeNull();
+});
+
 test("inlineDecisionClass matches only server-authorized command and canonical link pairs", () => {
   expect(
     inlineDecisionClass(

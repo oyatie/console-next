@@ -20,7 +20,7 @@ export const enAttendanceLeave = {
   "attendance.leave.tone.low": "Low balance",
   "attendance.leave.days": "{days, number}d",
   "attendance.leave.emptyTitle": "No annual leave balances",
-  "attendance.leave.paneTitle": "Statutory promotion & notice (§61)",
+  "attendance.leave.paneTitle": "Statutory promotion & notice",
   "attendance.leave.branchLabel": "Workplace",
   "attendance.leave.trackLabel": "Promotion track",
   "attendance.leave.track.annual": "Standard annual leave (1+ year)",
@@ -31,7 +31,7 @@ export const enAttendanceLeave = {
   "attendance.leave.promoteRound1": "Send round 1 promotion",
   "attendance.leave.promoteRound2": "Send round 2 designation",
   "attendance.leave.refusalNotice": "Send refusal-to-accept-work notice",
-  "attendance.leave.sentPromotion": "Delivered §61 round {round, number} promotion notice to {name}",
+  "attendance.leave.sentPromotion": "Delivered round {round, number} promotion notice to {name}",
   "attendance.leave.sentRefusal": "Delivered refusal-to-accept-work notice to {name}",
   "attendance.leave.selectAccountHint": "Select a workplace and linked employee account to deliver statutory notices.",
 } as const;

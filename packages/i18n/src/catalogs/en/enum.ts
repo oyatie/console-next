@@ -222,7 +222,7 @@ export const enEnum = {
   "enum.probationState.OVERDUE": "End to confirm",
   "enum.probationState.CONFIRMED": "Probation ended",
   "enum.checklistItem.CONTRACT_RECORDED": "Contract from the hire date recorded",
-  "enum.checklistItem.CONTRACT_DELIVERED": "Contract handed over (Labor Standards Act art. 17(2))",
+  "enum.checklistItem.CONTRACT_DELIVERED": "Contract handed over",
   "enum.checklistItem.ID_REGISTERED": "ID document type registered",
   "enum.checklistItem.BIRTH_DATE_RECORDED": "Date of birth recorded",
   "enum.checklistItem.PAY_RECORDED": "Base pay recorded",

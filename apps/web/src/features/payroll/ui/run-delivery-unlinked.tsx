@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { Link } from "@tanstack/react-router";
 import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
 import { Card } from "../../../ui/card/card";
@@ -8,6 +9,7 @@ import { Table } from "../../../ui/table";
 type PayrollUnlinkedPayslipRecipient = components["schemas"]["PayrollUnlinkedPayslipRecipient"];
 type People = readonly PayrollUnlinkedPayslipRecipient[];
 
+/** Each name opens the person's card, where whoever may invite them to an account does. */
 function WithoutPayslip({ people, title }: { people: People; title: string }) {
   if (people.length === 0) return null;
   return (
@@ -18,7 +20,8 @@ function WithoutPayslip({ people, title }: { people: People; title: string }) {
         rowId={(person) => person.line_id}
         density="compact"
         mobileLayout="compact"
-        columns={[{ header: t("payroll.run.col.name"), card: "title", cell: (person) => person.employee_display_name }]}
+        columns={[{ header: t("payroll.run.col.name"), card: "title", cell: (person) => person.employee_id
+          ? <Link to="/people/$id" params={{ id: person.employee_id }}>{person.employee_display_name}</Link> : person.employee_display_name }]}
       />
     </Card>
   );

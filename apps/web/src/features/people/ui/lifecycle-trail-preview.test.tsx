@@ -28,7 +28,7 @@ test.each([
   expect(html).toContain("기한");
   expect(html).toContain("다음 달 15일까지");
   expect(html).not.toMatch(/[A-Za-z_]{2,}\.[a-z_.]+|[A-Z]{2,}_[A-Z_]+/);
-  expect(html).toContain("<details>");
+  expect(html).not.toContain(t("statutory.basis"));
   expect(html).not.toContain("<time");
   expect(html).not.toContain("D-");
 });
@@ -59,6 +59,7 @@ test("dated preview uses the trail window with dates, D-n and no raw codes", () 
   expect(html).toContain('dateTime="2026-10-20"');
   expect(html).toContain('dateTime="2026-11-15"');
   expect(html).toContain("D-20");
+  expect(html).not.toContain(t("statutory.basis"));
   expect(html).not.toMatch(/[A-Za-z_]{2,}\.[a-z_.]+|[A-Z]{2,}_[A-Z_]+/);
 });
 

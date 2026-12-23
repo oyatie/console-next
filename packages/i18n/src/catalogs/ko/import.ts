@@ -87,7 +87,7 @@ export const koImport: Record<keyof typeof enImport, string> = {
   "import.target.address": "주소", "import.target.personal_email": "개인 이메일", "import.target.register_note": "비고",
   "import.target.emergency_contacts": "비상연락처", "import.target.emergency_contact_name": "비상연락처 이름", "import.target.emergency_contact_relation": "비상연락처 관계", "import.target.emergency_contact_phone": "비상연락처 전화번호",
   "import.gaps.title": "근로자 명부에 아직 빠진 항목",
-  "import.gaps.note": "이번에 들어온 {people, number}명 기준입니다. 근로자 명부(근로기준법 시행령 제20조)를 채우려면 직원 목록에서 직원을 선택해 일괄 수정으로 입력하십시오.",
+  "import.gaps.note": "이번에 들어온 {people, number}명 기준입니다. 빈 항목은 직원 목록에서 직원을 선택해 일괄 수정으로 입력하십시오.",
   "import.gaps.sex": "성별 {n, number}명",
   "import.gaps.address": "주소 {n, number}명",
   "import.gaps.careers": "이력 {n, number}명",

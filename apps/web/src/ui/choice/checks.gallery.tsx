@@ -5,7 +5,7 @@ import { Checks } from "./checks";
 
 export const order = 111;
 
-const ITEMS = (["korean_labor_law_ack", "payroll_cutoff_ack"] as const).map((k) => ({ id: k, label: t(`people.lifecycle.ack.change.${k}`) }));
+const ITEMS = (["korean_labor_law_ack", "payroll_cutoff_ack"] as const).map((k) => ({ id: k, label: t(`exit.ack.${k}`) }));
 
 export default function ChecksGallery() {
   const [fresh, setFresh] = useState<string[]>([]);
