@@ -144,6 +144,34 @@ macro_rules! acquisition_filed {
     };
 }
 
+/// `$l` opened the employment with no hire date recorded (`$hired`), so it holds the day the record
+/// was made: no acquisition can be counted from it. A start HR recorded itself (it leaves a status), one
+/// already filed, or a worker's request for one stands on its own date.
+#[macro_export]
+macro_rules! hire_day_unrecorded {
+    ($l:literal, $hired:literal) => {
+        concat!(
+            " (",
+            $hired,
+            " IS NULL AND ",
+            $l,
+            ".event_type = 'ONBOARD' AND ",
+            $l,
+            ".from_status IS NULL \
+             AND NOT EXISTS (SELECT 1 FROM insurance_filing_records fr WHERE fr.org_id = ",
+            $l,
+            ".org_id AND fr.event_id = ",
+            $l,
+            ".id) \
+             AND NOT EXISTS (SELECT 1 FROM insurance_filing_requests fq WHERE fq.org_id = ",
+            $l,
+            ".org_id AND fq.source_event_id = ",
+            $l,
+            ".id AND fq.filing_kind = 'ACQUIRE_REQUESTED')) "
+        )
+    };
+}
+
 /// The date `$l` files under: [`event_on`] unless its acquisition was already reported.
 #[macro_export]
 macro_rules! filing_event_on {
