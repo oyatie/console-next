@@ -34,6 +34,7 @@ export function useConsoleCounts(enabled: boolean) {
   const total = turn?.total;
   const exact = turn?.total_is_exact ?? true;
 
+  const approvals = approvalsFilter?.total && approvalsFilter.total > 0 ? approvalsFilter.total : undefined;
   return {
     inboxCount: total && total > 0 ? total : undefined,
     inboxExact: exact,
@@ -43,6 +44,7 @@ export function useConsoleCounts(enabled: boolean) {
     inboxDescription: total
       ? t(exact ? "shell.needsMe.countDescription" : "shell.needsMe.countMoreDescription", { count: total })
       : undefined,
-    approvalsCount: approvalsFilter?.total && approvalsFilter.total > 0 ? approvalsFilter.total : undefined,
+    approvalsCount: approvals,
+    approvalsDescription: approvals ? t("shell.needsMe.countDescription", { count: approvals }) : undefined,
   };
 }

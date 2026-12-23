@@ -9,6 +9,7 @@ export const enRequests = {
   "requests.reason.REVIEWED": "Reviewed",
   "requests.reason.OTHER": "Other",
   "requests.reason.SETUP_ENTRY": "Entered during setup",
+  "requests.reason.FIRST_RECORD": "First recorded",
   "requests.title": "Change requests",
   "requests.list": "Requests",
   "requests.lanes": "Whose turn",

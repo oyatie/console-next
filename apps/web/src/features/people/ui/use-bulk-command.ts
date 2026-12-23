@@ -5,7 +5,9 @@ import { ORG_READS } from "../../../reference/org/api";
 import { failureOf, type BulkRequest } from "../api";
 import { commitInChunks, type CommitKeys } from "../api/bulk-chunks";
 import { linesOf } from "../domain/bulk-lines";
-import { NO_ACKS } from "./use-lifecycle-command";
+
+/** A bulk commit's contract still names the statements; the server asks for none. */
+const NO_ACKS = { korean_labor_law_ack: false, payroll_cutoff_ack: false, retirement_settlement_ack: false, privacy_notice_ack: false };
 
 export type Recorded = { ids: string[]; count: number; scheduled: boolean; batchId: string };
 export type Refusal = { code: string; message: string };

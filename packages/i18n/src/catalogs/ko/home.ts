@@ -104,7 +104,7 @@ export const koHome: Record<keyof typeof enHome, string> = {
   "home.inbox.empty.reason": "선택한 조건에 맞는 업무가 생기면 여기에 표시합니다.",
   "home.inbox.unknown": "업무",
 
-  "home.review.register": "명부 항목 빠짐",
+  "home.review.register": "누락 정보",
   "home.part.insurance": "4대보험 신고",
 
   // Home
@@ -139,7 +139,7 @@ export const koHome: Record<keyof typeof enHome, string> = {
   "home.empty.partial.title": "볼 수 있는 항목 중에는 처리할 일이 없습니다",
   "home.empty.partial.reason": "볼 수 없거나 불러오지 못한 항목은 위에 따로 적었습니다.",
   "home.noWork.title": "이 계정으로 처리할 업무가 없습니다",
-  "home.noWork.reason": "업무 권한이 부여되면 처리할 일이 여기에 표시됩니다. 권한은 운영 계정이나 권한을 관리하는 사람이 부여합니다. 로그아웃은 화면 위쪽에 있습니다.",
+  "home.noWork.reason": "업무 권한을 관리하는 사람이 권한을 부여하면 처리할 일이 여기에 표시됩니다.",
   "home.inbox.unavailable": "{part} 업무를 불러오지 못했습니다.",
   "home.inbox.support": "지원 문의 번호 {reference}",
   "home.inbox.filterCount": "{filter} {count, number}",

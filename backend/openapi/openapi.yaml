@@ -12532,9 +12532,9 @@ paths:
         (409 `exit_case_owns_exit_date`), on or after the hire date. A taken
         `employee_number` is 409 `employee_number_in_use`; `pay_unit` on a
         record without one needs `base_pay` in the same change (422). A record
-        without an employment profile is 409 `employee_profile_missing` for
-        profile fields other than `phone`, which is then kept on the person (read
-        back as the detail's `phone_e164`); a merged record is 409 `employee_merged`. Worker register
+        without an employment profile gets one from its first `employment_type`; other
+        profile fields without it are 409 `employee_profile_missing`, except `phone`,
+        which is then kept on the person (read back as the detail's `phone_e164`); a merged record is 409 `employee_merged`. Worker register
         items (MR-23; Labor Standards Act §41, Enforcement Decree §20 items 2, 4, 5, 8 and 9): `sex`,
         `address`, `careers` and `register_note` apply at once and may be
         cleared (null = not entered; `careers: []` = "no prior experience"); `exit_reason` (exit
@@ -42529,7 +42529,8 @@ components:
       description: >-
         One server-ordered canonical source-object reference for an action-inbox
         item. Clients resolve only explicitly registered kind/id pairs; current
-        registered kinds include approval_run, work_order, support_ticket, and dispatch_offer.
+        registered kinds include approval_run, work_order, support_ticket, dispatch_offer, and
+        people_review (id: unplaced or register, the people a counted row stands for).
         Unknown kinds remain valid for forward compatibility and MUST stay inert
         until a client registry adds support. Clients MUST NOT accept a server URL
         or infer a destination from the enclosing item kind, item id, label, or a
@@ -42542,7 +42543,7 @@ components:
           type: string
           description: >-
             Canonical source-object kind. Registered values include
-            approval_run, work_order, support_ticket, and dispatch_offer; other strings are
+            approval_run, work_order, support_ticket, dispatch_offer, and people_review; other strings are
             forward-compatible but inert.
         id:
           type: string
@@ -48021,7 +48022,7 @@ components:
           type: string
           minLength: 1
           maxLength: 100
-          description: Required after go-live; during setup it may be left out and is recorded as SETUP_ENTRY.
+          description: Required after go-live unless every changed field was empty (recorded as FIRST_RECORD); during setup it may be left out and is recorded as SETUP_ENTRY.
         note:
           type: string
           maxLength: 1000

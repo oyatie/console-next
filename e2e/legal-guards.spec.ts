@@ -55,7 +55,7 @@ test("legal rules appear before submit: protected dismissal, notice pay, renewal
   await admin.getByRole("button", { name: "인사 확인하고 퇴직 처리", exact: true }).click();
   await expect(admin).toHaveURL(/[?&]act=exit\.confirm_exit/);
   sheet = admin.getByRole("dialog");
-  const written = sheet.getByRole("group", { name: "해고 서면 통지 (근로기준법 제27조)" });
+  const written = sheet.getByRole("group", { name: "해고 서면 통지" });
   await written.getByRole("textbox", { name: /^해고사유/ }).fill(notice.reason_text);
   const preflight = admin.waitForResponse((response) => response.url().includes(`/employees/${exitedId}/exit-guards?`) && response.url().includes(notice.served_on));
   await fillDate(written, notice.served_on, "통지일");

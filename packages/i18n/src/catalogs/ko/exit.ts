@@ -24,7 +24,7 @@ export const koExit: Record<keyof typeof enExit, string> = {
   "exit.protection.open": "종료일 미정",
   "exit.protection.until": "{date}까지 보호",
   "exit.refusal.details": "이유 보기",
-  "exit.notice.title": "해고 서면 통지 (근로기준법 제27조)",
+  "exit.notice.title": "해고 서면 통지",
   "exit.notice.reason_text": "해고사유",
   "exit.notice.served_on": "통지일",
   "exit.notice.method": "전달 방법",

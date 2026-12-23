@@ -15,14 +15,9 @@ async fn action_inbox_governance_source_enforces_requester_sod(pool: PgPool) {
         bind_user_to_new_person(&pool, OrgId::one(), requester, "gov-inbox-req").await;
     let approver_employee =
         bind_user_to_new_person(&pool, OrgId::one(), approver, "gov-inbox-app").await;
-    let expected_register: BTreeSet<String> = [requester_employee, approver_employee]
-        .into_iter()
-        .map(|id| format!("hr_register:{id}"))
-        .collect();
-    let expected_branch: BTreeSet<String> = [requester_employee, approver_employee]
-        .into_iter()
-        .map(|id| format!("hr_unplaced:{id}"))
-        .collect();
+    // Everybody a bulk screen completes is one row, the company's own.
+    let expected_register = BTreeSet::from([format!("hr_register:{}", OrgId::one())]);
+    let expected_branch = BTreeSet::from([format!("hr_unplaced:{}", OrgId::one())]);
     let expected_identity: BTreeSet<String> = [requester_employee, approver_employee]
         .into_iter()
         .map(|id| format!("hr_identity:{id}"))

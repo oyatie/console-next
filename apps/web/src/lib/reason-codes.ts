@@ -9,13 +9,13 @@ type Entry = components["schemas"]["ReasonCatalogEntry"];
 export type ReasonDomain = "org_change_reject" | "approval_return" | "business_registration_end" | "lifecycle_transfer" | "lifecycle_promote" | "lifecycle_cancel" | "period_lock" | "period_unlock" | "exception" | "rrn_reveal" | "employee_number_change" | "exit_reason" | "sign_in_id_change" | "settings_change" | "role_change";
 export type ReasonOption = { value: string; label: string; requiresNote: boolean };
 
-// The reasons the server records itself during setup, in any domain that has no wording of its own.
-const SETUP_REASONS: Record<string, MessageId> = { SETUP_ENTRY: "requests.reason.SETUP_ENTRY", SETUP_DELETE: "empDoc.void.employee.reason.SETUP_DELETE" };
+// The reasons the server records itself (during setup, and for a value recorded for the first time), in any domain that has no wording of its own.
+const SETUP_REASONS: Record<string, MessageId> = { FIRST_RECORD: "requests.reason.FIRST_RECORD", SETUP_ENTRY: "requests.reason.SETUP_ENTRY", SETUP_DELETE: "empDoc.void.employee.reason.SETUP_DELETE" };
 
-/** A reason the server records itself during setup: never a code a later record carries over. */
+/** A reason the server records itself: never a code a later record carries over. */
 export const isSetupReason = (code: string) => Object.hasOwn(SETUP_REASONS, code);
 
-/** A free-text reason as it reads: the server's own setup reason in words, anything else as typed. */
+/** A free-text reason as it reads: the server's own reason in words, anything else as typed. */
 export const reasonText = (text: string) => (isSetupReason(text) ? t(SETUP_REASONS[text]!) : text);
 
 export const reasonCodesQuery = (domain: ReasonDomain) => ({ ...get("/api/v1/reason-codes", { params: { query: { domain } } }), staleTime: 5 * 60_000 });

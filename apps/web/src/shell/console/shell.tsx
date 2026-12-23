@@ -74,7 +74,7 @@ function ConsoleLayout({
   const noticesActive = !platform && !restoring && Boolean(session.token);
   // The count is a read like the frame's own: it waits for the session's event stream, so the stream opens first.
   const stream = useSyncExternalStore(streamReady.subscribe, streamReady.get);
-  const { inboxCount, inboxExact, inboxName, inboxDescription, approvalsCount } = useConsoleCounts(noticesActive && stream);
+  const { inboxCount, inboxExact, inboxName, inboxDescription, approvalsCount, approvalsDescription } = useConsoleCounts(noticesActive && stream);
   // Watches the frame's own read of the reader without sending it again.
   const profileRead = useQuery({ ...meQuery, enabled: false });
   const effectiveProfile = userProfile ?? profileRead.data;
@@ -105,10 +105,10 @@ function ConsoleLayout({
       link.locked ? { id: link.to, href: link.to, label: t(link.label), locked: codeText(`setup.remedy.${link.locked}`, link.locked) }
       : link.countKey === "inbox"
         ? { id: link.to, href: link.to, label: t(link.label), reserveCount: true, count: inboxCount, countMore: !inboxExact, name: inboxName, description: inboxDescription }
-        : { id: link.to, href: link.to, label: t(link.label), reserveCount: link.countKey === "approvals", count: link.countKey === "approvals" ? approvalsCount : undefined },
+        : { id: link.to, href: link.to, label: t(link.label), reserveCount: link.countKey === "approvals", ...(link.countKey === "approvals" && { count: approvalsCount, description: approvalsDescription }) },
     );
     return showMyDesk ? [...base, { id: "/me/desk", href: "/me/desk", label: t("shell.link.meDesk") }] : base;
-  }, [barLinks, inboxCount, inboxExact, inboxName, inboxDescription, approvalsCount, showMyDesk]);
+  }, [barLinks, inboxCount, inboxExact, inboxName, inboxDescription, approvalsCount, approvalsDescription, showMyDesk]);
 
   const { title: currentTitle, genericTitle, isFallback, tabTarget } = useResolvedTabTitle({
     pathname,
@@ -322,6 +322,7 @@ function ConsoleLayout({
                 inboxName={inboxName}
                 inboxDescription={inboxDescription}
                 approvalsCount={approvalsCount}
+                approvalsDescription={approvalsDescription}
                 platform={platform}
                 mode={phoneHeader?.phoneNav}
                 unlinked={effectiveProfile?.employee_link_status === "UNLINKED"}

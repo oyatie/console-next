@@ -23,7 +23,6 @@ export function ExitBoard({ value, lastWorkingDay, dueSoonDays = null, consoleMo
     { key: "exit", date: retirementDate(lastWorkingDay), title: t("exit.field.date.loss") + " · " + t("exit.field.date.statutory") },
     ...value.items.filter(item => !exitPayrollPending(item) && exitDeadlineKnown(item)).map(item => ({
       key: item.id, date: item.due_date!, title: trailItemLabel(item.label_key, item.label),
-      detail: [item.basis.instrument, item.basis.article].filter(part => typeof part === "string").join(" · "),
     })),
   ].sort((a, b) => a.date.localeCompare(b.date));
   if (consoleMode) {

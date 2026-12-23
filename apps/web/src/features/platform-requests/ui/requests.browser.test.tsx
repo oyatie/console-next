@@ -77,7 +77,8 @@ test.each(["ko", "en"] as const)("a tenant can find transfer guidance without pu
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.getByRole("button", { name: ask }).click();
     await expect(page.getByRole("button", { name: create })).toBeVisible();
-    expect(reads.some(read => !read.endsWith(accessPath))).toBe(true);
+    // The page is drawn before its own read goes out.
+    await expect.poll(() => reads.some(read => !read.endsWith(accessPath))).toBe(true);
     for (const read of reads) {
       expect(read).toMatch(/^GET /);
       expect(decodeURIComponent(read).normalize()).not.toContain(query);

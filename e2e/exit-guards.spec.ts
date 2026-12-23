@@ -77,7 +77,7 @@ test("solo HR: work-injury protection refuses dismissal, voluntary reporting sur
   }
   await expect(sheet.getByRole("checkbox")).toHaveCount(4);
   await expect(sheet).toContainText("비자발적 퇴직");
-  const notice = sheet.getByRole("group", { name: "해고 서면 통지 (근로기준법 제27조)" });
+  const notice = sheet.getByRole("group", { name: "해고 서면 통지" });
   const submit = sheet.getByRole("button", { name: /^퇴직 1명 (적용|예약)/ });
   await expect(submit).toHaveAttribute("aria-disabled", "true");
   await notice.getByRole("textbox", { name: /^해고사유/ }).fill("합성 서면 사유");

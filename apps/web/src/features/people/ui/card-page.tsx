@@ -6,6 +6,7 @@ import { useFreshOnArrival } from "../../../lib/react/arrival";
 import { freshOnOpen } from "../../../lib/query";
 import { contractsQuery, employeeQuery, endOptionsQuery, eventsQuery, exitCasesQuery, factsQuery, personBindingReviewsQuery } from "../api";
 import { bankAccountQuery, employeeCorrectionsQuery, personalFactsQuery, registerFactsQuery, rrnStatusQuery } from "../api/record";
+import { lifecycleCasesQuery } from "../api/lifecycle-trail";
 import { useReleaseToggle, useReleaseTogglesReady } from "../../../lib/release-toggles";
 import { assignmentsRef, entitiesRef } from "../../../reference/entity/api";
 import { unitsQuery } from "../../../reference/org/api";
@@ -57,9 +58,11 @@ export function EmployeeCard() {
   const personal = useQuery({ ...personalFactsQuery(id), enabled: manage, retry: false });
   const register = useQuery({ ...registerFactsQuery(id), enabled: manage, retry: false });
   const facts = useQuery({ ...factsQuery(id), enabled: manage, retry: false });
+  // The hire filings sit above the exit block: answered late, they pushed its button down as it was pressed.
+  const filings = useQuery({ ...lifecycleCasesQuery(id), enabled: manage, retry: false });
   // Only until each first answers: a read the reader may not make (403) retries behind the card, never behind the skeleton.
   const first = (q: { isPending: boolean; failureCount: number }) => q.isPending && q.failureCount === 0;
-  const loading = (authzApplies() && authz.isPending) || !togglesReady || first(events) || (correctionsEnabled && first(corrections)) || first(placed) || first(entities) || first(units) || first(bankRead.access) || (bankRead.readable && first(bank)) || (manage && (first(contracts) || first(ends) || first(exits) || first(rrn) || first(binding) || first(personal) || first(register) || first(facts))) || (users && !!detail.data && first(account));
+  const loading = (authzApplies() && authz.isPending) || !togglesReady || first(events) || (correctionsEnabled && first(corrections)) || first(placed) || first(entities) || first(units) || first(bankRead.access) || (bankRead.readable && first(bank)) || (manage && (first(contracts) || first(ends) || first(exits) || first(rrn) || first(binding) || first(personal) || first(register) || first(facts) || first(filings))) || (users && !!detail.data && first(account));
   if (detail.isSuccess && !loading && opened !== id) setOpened(id);
 
   return <CardConsole id={id} detail={detail} loading={loading} opened={opened} />;

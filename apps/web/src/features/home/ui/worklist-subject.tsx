@@ -7,6 +7,7 @@ import { domainText, periodText } from "../../../reference/periods/present";
 import { WorklistSubject } from "../../../ui/patterns/worklist-parts";
 import type { AttentionInboxItem } from "../domain/inbox-filter";
 import { hasDistinctTaskLead, shortMonthDay } from "../domain/inline-decide";
+import { personOrPeople, taskTitleKey } from "./grouped-queue";
 import s from "./worklist-console.module.css";
 
 export function CompactSubject({ item }: { item: AttentionInboxItem }) {
@@ -21,9 +22,10 @@ export function CompactSubject({ item }: { item: AttentionInboxItem }) {
         ? `${domainText(unlock.domain)} ${periodText(unlock)}`
         : request
           ? codeText(`requests.kind.${request.kind}`, t("requests.kind.OTHER"))
-          : leadShownInTask
+          // A title that only repeats the task names nobody.
+          : leadShownInTask || item.title === t(taskTitleKey(item))
             ? ""
-            : item.title;
+            : personOrPeople(item);
 
   const facts = item.kind === "privacy_request"
     ? [item.who, t("account.privacy.title")]

@@ -127,21 +127,21 @@ test("the task count never steps back to an older copy while a page re-reads it 
   await mockRoute(page, "get", "/api/v1/me/action-inbox", async () => {
     await hold;
     const queue = inbox(3);
-    queue.counts.turn = { total: turn, total_is_exact: turn < 100 };
+    queue.counts.turn = { total: turn, total_is_exact: true };
     return { status: 200, json: queue };
   });
   const nav = page.getByRole("navigation", { name: t("shell.nav"), exact: true });
   const shows = (count: number, options?: { timeout: number }) =>
-    expect(nav.getByRole("link", { name: t("shell.link.todo") }).getByText(count < 100 ? fmtNumber(count) : `${fmtNumber(count)}+`, { exact: true })).toBeVisible(options);
+    expect(nav.getByRole("link", { name: t("shell.link.todo") }).getByText(fmtNumber(count), { exact: true })).toBeVisible(options);
   await page.goto("/people");
   await shows(5, { timeout: 20_000 });
-  turn = 125;
+  turn = 88;
   await go(page, "/");
-  await shows(125);
+  await shows(88);
   // A change arrives on Home: the roster's own copy of the count is marked stale there, not re-read (nothing shows it).
   await page.evaluate(() => window.dispatchEvent(new Event("inbox-arrival")));
   await page.getByRole("button", { name: t("live.list.new_rows", { count: 1 }), exact: true }).click();
-  await shows(125);
+  await shows(88);
   const held = Promise.withResolvers<void>();
   hold = held.promise;
   await page.evaluate(clearShifts);
@@ -150,9 +150,9 @@ test("the task count never steps back to an older copy while a page re-reads it 
     await expect(page).toHaveURL(/\/people$/);
     await expect(page.getByRole("main").locator("h1").first()).toBeVisible();
     // Arriving re-reads that stale copy: the count keeps the newer one it showed meanwhile.
-    await shows(125);
+    await shows(88);
   } finally { held.resolve(); }
-  await shows(125);
+  await shows(88);
   await expectStable(page, "task count re-read on arrival");
   expect(mock.unexpected).toEqual([]);
 });

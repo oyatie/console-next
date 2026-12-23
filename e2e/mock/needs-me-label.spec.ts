@@ -55,10 +55,11 @@ for (const locale of ["ko", "en"] as const) for (const width of [1440, 1024, 390
         const title = t("home.inbox.title");
         const counted = state === "one" || state === "many" || state === "inexact";
         if (counted) {
-          const shownCount = fmtNumber(count);
-          await expect.soft(trigger).toHaveAccessibleName(`${title} ${shownCount}${state === "inexact" ? "+" : ""}`);
+          // The badge has room for two digits and a plus; the description says the whole count.
+          const shownCount = state === "inexact" ? "99+" : fmtNumber(count);
+          await expect.soft(trigger).toHaveAccessibleName(`${title} ${shownCount}`);
           await expect.soft(trigger).toHaveAccessibleDescription(t(state === "inexact" ? "shell.needsMe.countMoreDescription" : "shell.needsMe.countDescription", { count }));
-          await expect(trigger.locator("[data-count]")).toHaveText(`${shownCount}${state === "inexact" ? "+" : ""}`);
+          await expect(trigger.locator("[data-count]")).toHaveText(shownCount);
         } else {
           await expect(trigger).toHaveAccessibleName(state === "zero" ? title
             : new RegExp(`^${title}\\s.*(?:${state === "loading" ? "불러오는 중|loading" : "확인 불가|count unavailable"})`));

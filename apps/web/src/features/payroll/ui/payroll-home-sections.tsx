@@ -141,7 +141,6 @@ export function PayrollGroupRulesSection({ group, entityName }: { group: PayGrou
           { key: "basePeriod", label: t("payroll.basePeriod"), value: periodRule(group.base_period) },
           { key: "variablePeriod", label: t("payroll.variablePeriod"), value: periodRule(group.variable_period) },
           { key: "proration", label: t("payroll.proration"), value: t(`payroll.rule.${group.proration}`) },
-          { key: "channel", label: t("payroll.channel"), value: t(`payroll.rule.${group.channel}`) },
           {
             key: "sensitive",
             label: t("payroll.sensitive"),

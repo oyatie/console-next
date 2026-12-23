@@ -79,7 +79,7 @@ export const enAttendanceSchedule = {
   "attendanceSchedule.preview.notClosed": "Closed months · none",
   "attendanceSchedule.preview.past": "Starts in the past · it is not saved if recognised time or premiums for days already worked would drop",
   "attendanceSchedule.preview.night": "Has night slots (22:00–06:00)",
-  "attendanceSchedule.preview.nightHint": "Women need night-work consent (§70 ①); people pregnant, within a year after birth or under 18 need authorisation (§70 ②) · recording consent and protection facts comes after the pilot, so confirm in writing first",
+  "attendanceSchedule.preview.nightHint": "Women need night-work consent; people pregnant, within a year after birth or under 18 need authorisation · confirm in writing first",
   "attendanceSchedule.preview.week": "Weekly {week} · within the 40-hour limit",
   "attendanceSchedule.preview.unscheduled": "{count, number} still without a schedule afterwards",
   "attendanceSchedule.cancel.title": "Cancel a schedule",

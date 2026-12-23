@@ -105,7 +105,6 @@ function RenewWorkspace() {
     <div role="group" aria-label={t("renew.same")} className={s.kinds}>
       <span className={s.steel}>{t("renew.same")}</span>
       {CHOICES.map((c) => <ToggleButton key={c} pressed={false} onClick={() => setAll(c)}>{t(`renew.choice.${c}`)}</ToggleButton>)}
-      <span className={s.steel}>{t("renew.sameNote")}</span>
     </div>
   );
   const sideCard = (
