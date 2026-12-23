@@ -23,6 +23,7 @@ mod edits;
 mod evidence;
 mod filled_break;
 mod grammar;
+mod half_day_leave;
 mod issues;
 mod leavers;
 mod long_spans;
