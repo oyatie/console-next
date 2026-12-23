@@ -125,6 +125,11 @@ export function WorklistReason({ title, children }: { title?: string; children: 
   );
 }
 
+/** Bar above a worklist table for its ticked rows. It is drawn empty as well, so the first tick moves no row. */
+export function WorklistSelectionBar({ children }: { children?: ReactNode }) {
+  return <div className={s.selectionBar} data-selection-bar="">{children}</div>;
+}
+
 /** Trailing bar beneath a bounded worklist table for paging remaining rows. */
 export function WorklistMoreBar({ children }: { children: ReactNode }) {
   return <div className={s.moreBar}>{children}</div>;

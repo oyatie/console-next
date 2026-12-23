@@ -50,13 +50,13 @@ function computeGroupPins<R>(
 /**
  * List table. With `onSelect` it is an ARIA grid with a roving row focus: J/K or arrows move focus
  * between rows (only while a row has focus — no global single-key shortcuts, KWCAG 2.2 6.1.4), and
- * Enter, Space or a click selects the focused row.
+ * Enter, Space or a click selects the focused row; where rows have a checkbox, `onToggle` gives Space to it.
  * `tone` marks a row that needs attention (a refusal to resolve); `detail` adds a full-width row under a row for
  * what resolves it in place (a name clash and its answers).
  * Bounded lists use this native table; headcount lists use LongTable's server paging and virtualization.
  * Read states belong to the surrounding QueryState boundary; it removes content after a server refusal.
  */
-export function Table<R>({ label, rows, columns, rowId, rowAttrs, selected, onSelect, onOpen, tone, detail, groups, columnGroups, footerRow, scrollLayout, density, mobileLayout, tableClassName, groupedStyles }: {
+export function Table<R>({ label, rows, columns, rowId, rowAttrs, selected, onSelect, onToggle, onOpen, tone, detail, groups, columnGroups, footerRow, scrollLayout, density, mobileLayout, tableClassName, groupedStyles }: {
   label: string;
   rows: R[];
   columns: Column<R>[];
@@ -65,6 +65,7 @@ export function Table<R>({ label, rows, columns, rowId, rowAttrs, selected, onSe
   rowAttrs?: (r: R) => { [k: `data-${string}`]: string | undefined; "aria-current"?: "step" | undefined };
   selected?: string;
   onSelect?: (id: string) => void;
+  onToggle?: (id: string) => void;
   onOpen?: (id: string) => void;
   tone?: (r: R) => "danger" | "warn" | undefined;
   detail?: (r: R) => ReactNode;
@@ -155,7 +156,8 @@ export function Table<R>({ label, rows, columns, rowId, rowAttrs, selected, onSe
     if (e.target instanceof HTMLElement && e.target.closest("input, select, textarea, button, a")) return;
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
-      if (e.key === "Enter" && current === selected && onOpen) onOpen(current);
+      if (e.key === " " && onToggle) onToggle(current);
+      else if (e.key === "Enter" && current === selected && onOpen) onOpen(current);
       else onSelect(current);
       return;
     }
