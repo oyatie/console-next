@@ -5,11 +5,22 @@ SET LOCAL lock_timeout = '2s';
 GRANT EXECUTE ON FUNCTION public.period_lock_effective(public.period_locks) TO console_leave_definer;
 GRANT SELECT ON public.employee_pay_group_assignments TO console_leave_definer;
 
+-- The branch whose attendance close covers a person's day: where they were placed that day, as for the
+-- attendance record itself; p_branch stands in for a day with no placement.
+CREATE FUNCTION public.leave_day_branch(p_org UUID, p_employee UUID, p_branch UUID, p_day DATE)
+RETURNS uuid LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+    SELECT COALESCE((
+        SELECT w.default_branch_id FROM public.employment_assignments a
+          JOIN public.workplaces w ON w.org_id = a.org_id AND w.id = a.workplace_id
+         WHERE a.org_id = p_org AND a.employee_id = p_employee AND a.superseded_at IS NULL
+           AND a.valid_from <= p_day AND (a.valid_to IS NULL OR a.valid_to > p_day)
+         LIMIT 1), p_branch)
+$$;
+GRANT EXECUTE ON FUNCTION public.leave_day_branch(UUID, UUID, UUID, DATE) TO console_rt, console_leave_definer;
+
 -- Whether a payroll lock or an attendance close covers any day of a person's leave, up to their last day
--- of work. A workplace's close covers the days the person was placed there, as it does for the attendance
--- record itself; p_branch stands in for a day with no placement. An unlocked window reopens the
--- attendance months under it. `public` is on the path because period_lock_effective names its table
--- without a schema.
+-- of work. An unlocked window reopens the attendance months under it. `public` is on the path because
+-- period_lock_effective names its table without a schema.
 CREATE FUNCTION public.leave_period_closed(
     p_org UUID, p_employee UUID, p_branch UUID, p_start DATE, p_end DATE
 ) RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $$
@@ -35,12 +46,7 @@ CREATE FUNCTION public.leave_period_closed(
            AND (c.branch_id IS NULL OR EXISTS (
                SELECT 1 FROM generate_series(GREATEST(p_start, c.month),
                           LEAST(leave.last, (c.month + INTERVAL '1 month - 1 day')::date), INTERVAL '1 day') day
-                WHERE c.branch_id = COALESCE((
-                    SELECT w.default_branch_id FROM public.employment_assignments a
-                      JOIN public.workplaces w ON w.org_id = a.org_id AND w.id = a.workplace_id
-                     WHERE a.org_id = p_org AND a.employee_id = p_employee AND a.superseded_at IS NULL
-                       AND a.valid_from <= day AND (a.valid_to IS NULL OR a.valid_to > day)
-                     LIMIT 1), p_branch)))
+                WHERE c.branch_id = public.leave_day_branch(p_org, p_employee, p_branch, day::date)))
            AND NOT EXISTS (
                SELECT 1 FROM public.period_locks pl
                 WHERE pl.org_id = p_org AND pl.domain = 'payroll' AND pl.pay_group_id IS NULL
@@ -119,7 +125,6 @@ DECLARE
     v_next_charge BIGINT;
     v_resolution_id UUID := public.gen_random_uuid();
     v_computed BOOLEAN := COALESCE(pg_catalog.current_setting('app.leave_charge_origin', true), '') = 'schedule';
-    v_read_charges JSONB;
 BEGIN
     PERFORM leave_api.assert_context(p_org_id, p_resolver, p_trace_id, p_span_id);
     SELECT * INTO v_request FROM public.leave_requests lr
@@ -137,19 +142,11 @@ BEGIN
                     NULLIF(pg_catalog.current_setting('app.leave_sole_holder_exception', true), '')::UUID)) THEN
         RAISE EXCEPTION USING ERRCODE='42501', MESSAGE='leave_resolve.requester_forbidden';
     END IF;
-    -- A charged day arrives as `[year, day of the year]`, which PostgreSQL reads as text only from day 100.
-    -- It is read written out; the stored form stays the one the previous release reads.
-    SELECT pg_catalog.jsonb_agg(CASE pg_catalog.jsonb_typeof(d.charge->'date')
-               WHEN 'array' THEN d.charge || pg_catalog.jsonb_build_object('date',
-                   pg_catalog.make_date((d.charge->'date'->>0)::INTEGER, 1, 1) + (d.charge->'date'->>1)::INTEGER - 1)
-               ELSE d.charge END ORDER BY d.place)
-      INTO v_read_charges
-      FROM pg_catalog.jsonb_array_elements(p_date_charges) WITH ORDINALITY AS d(charge, place);
     SELECT c.snapshot, c.charge_units, c.server_digest
       INTO v_snapshot, v_units, v_digest
       FROM leave_api.canonical_charge_snapshot(v_request.branch_id,
            v_request.leave_type, v_request.partial_day_period,
-           v_request.start_date, v_request.end_date, v_read_charges,
+           v_request.start_date, v_request.end_date, p_date_charges,
            p_calendar_revision_ref, p_policy_revision_ref,
            p_supporting_source_refs) c;
     v_next_request := v_request.request_version + 1;
@@ -194,9 +191,10 @@ BEGIN
 END;
 $$;
 
--- A request for more days than are left may be rejected or returned, so it does not stay open for good;
--- the leave a person has is still never refused. The only holder of the decision approves their own
--- leave on their spent exception.
+-- A request for more days than are left, or for days that cost nothing any more, may be rejected or
+-- returned, so it does not stay open for good; the leave a person has is still never refused. Days inside
+-- a closed period can only be returned. The only holder of the decision approves their own leave on their
+-- spent exception.
 CREATE OR REPLACE FUNCTION leave_api.decide_request(p_org_id uuid, p_request_id uuid, p_decider uuid, p_expected_version bigint, p_decision text, p_comment text, p_trace_id text, p_span_id text)
  RETURNS TABLE(request_id uuid, request_version bigint, charge_version bigint, outcome text)
  LANGUAGE plpgsql
@@ -336,9 +334,12 @@ BEGIN
         END IF;
         v_grounds := 'branch_coverage_shortfall';
     ELSE
-        -- kr_labor_guardrails_guard admits it only for more days than are left; the record says by how much.
+        -- kr_labor_guardrails_guard says when it is admitted; the record keeps the figures it goes by.
         SELECT pg_catalog.jsonb_build_object('leave_used',e.leave_used,'leave_remaining',e.leave_remaining,
-                   'charge_units',v_request.charge_units)
+                   'charge_units',CASE WHEN pg_catalog.current_setting('app.leave_charge_origin', true) = 'no_workday'
+                                       THEN 0 ELSE v_request.charge_units END,
+                   'period_closed',public.leave_period_closed(p_org_id, e.id, v_request.branch_id,
+                                       v_request.start_date, v_request.end_date))
           INTO v_ledger_before
           FROM public.employees e
          WHERE e.org_id=p_org_id AND e.id=v_request.subject_employee_id;
@@ -413,7 +414,9 @@ BEGIN
 END;
 $$;
 
--- Leave a person has is not refused; days beyond their balance are not leave they have.
+-- Leave a person has is not refused. Days beyond their balance are not leave they have, and neither are
+-- days nobody works any more, which only the leave commands can say (app.leave_charge_origin). Leave in a
+-- closed period is returned, because nothing can approve it there.
 CREATE OR REPLACE FUNCTION leave_api.kr_labor_guardrails_guard() RETURNS trigger
     LANGUAGE plpgsql SET search_path TO 'pg_catalog' AS $$
 BEGIN
@@ -432,7 +435,11 @@ BEGIN
            AND NOT (OLD.charge_state = 'resolved' AND EXISTS (
                SELECT 1 FROM public.employees e
                 WHERE e.org_id = NEW.org_id AND e.id = NEW.subject_employee_id
-                  AND COALESCE(e.leave_remaining, 0) < OLD.charge_units)) THEN
+                  AND COALESCE(e.leave_remaining, 0) < OLD.charge_units))
+           AND NOT (current_user = 'console_leave_definer'
+                AND COALESCE(pg_catalog.current_setting('app.leave_charge_origin', true), '') = 'no_workday')
+           AND NOT (NEW.status = 'returned' AND public.leave_period_closed(NEW.org_id,
+                    NEW.subject_employee_id, NEW.branch_id, NEW.start_date, NEW.end_date)) THEN
             RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'leave_write.kr_no_refusal';
         END IF;
     END IF;

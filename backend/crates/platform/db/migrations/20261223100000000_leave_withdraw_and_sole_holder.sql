@@ -55,6 +55,10 @@ CREATE FUNCTION leave_api.withdraw_request(
 DECLARE
     v_request public.leave_requests%ROWTYPE;
 BEGIN
+    -- assert_context sets the tenant it is given, so the caller's own is compared first.
+    IF p_org_id::TEXT IS DISTINCT FROM pg_catalog.current_setting('app.current_org', true) THEN
+        RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'leave_withdraw.not_found';
+    END IF;
     PERFORM leave_api.assert_context(p_org_id, p_requester, p_trace_id, p_span_id);
     SELECT * INTO v_request FROM public.leave_requests lr
      WHERE lr.org_id = p_org_id AND lr.id = p_request_id AND lr.requester_user_id = p_requester
@@ -89,10 +93,15 @@ ALTER FUNCTION leave_api.withdraw_request(UUID, UUID, UUID, TEXT, TEXT) OWNER TO
 REVOKE ALL ON FUNCTION leave_api.withdraw_request(UUID, UUID, UUID, TEXT, TEXT) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION leave_api.withdraw_request(UUID, UUID, UUID, TEXT, TEXT) TO console_leave_cmd;
 
+GRANT SELECT (org_id, account_id, role_id, status, valid_from, valid_to) ON access_grants TO console_leave_definer;
+GRANT SELECT (org_id, id, version, status) ON access_roles TO console_leave_definer;
+GRANT SELECT (org_id, role_id, version, domain, levels) ON access_role_lines TO console_leave_definer;
+
 -- The sole holder's exception, passkey assertion and approval commit together, so the runtime role that
--- records the first two calls the approval here. Without that request's own spent exception it is refused
--- like any approval of one's own leave. p_charge is the charge the document showed, where the request
--- does not carry it: the charged days and the calendar, policy and source references.
+-- records the first two calls the approval here. The function trusts none of its caller: it wants the
+-- caller's own tenant, the applicant's own spent exception for this very request, and an applicant who
+-- decides leave there. p_charge is the charge the document showed, where the request does not carry it:
+-- the charged days and the calendar, policy and source references.
 CREATE FUNCTION hr_api.approve_leave_as_sole_holder(
     p_org_id UUID, p_request_id UUID, p_decider UUID, p_expected_version BIGINT, p_exception UUID,
     p_charge JSONB, p_trace_id TEXT, p_span_id TEXT
@@ -102,6 +111,30 @@ DECLARE
     v_version BIGINT := p_expected_version;
     v_outcome TEXT;
 BEGIN
+    -- shortcut: a grant counts whatever its scope, which only the server evaluates; compare the scope here
+    -- once SQL can.
+    IF p_org_id::TEXT IS DISTINCT FROM pg_catalog.current_setting('app.current_org', true)
+       OR NOT public.leave_sole_holder_receipt(p_org_id, p_request_id, p_decider, p_exception)
+       OR NOT EXISTS (
+           SELECT 1 FROM public.leave_requests r
+             JOIN public.users u ON u.org_id = r.org_id AND u.id = r.requester_user_id
+            WHERE r.org_id = p_org_id AND r.id = p_request_id AND u.id = p_decider AND u.is_active
+              AND ('SUPER_ADMIN' = ANY(u.roles)
+                OR ('ADMIN' = ANY(u.roles) AND EXISTS (
+                    SELECT 1 FROM public.user_branches ub
+                     WHERE ub.org_id = r.org_id AND ub.user_id = u.id AND ub.branch_id = r.branch_id))
+                OR EXISTS (
+                    SELECT 1 FROM public.access_grants g
+                      JOIN public.access_roles role ON role.org_id = g.org_id AND role.id = g.role_id
+                      JOIN public.access_role_lines line ON line.org_id = role.org_id
+                       AND line.role_id = role.id AND line.version = role.version
+                     WHERE g.org_id = u.org_id AND g.account_id = u.id AND g.status = 'ACTIVE'
+                       AND role.status = 'ACTIVE' AND g.valid_from <= pg_catalog.now()
+                       AND (g.valid_to IS NULL OR g.valid_to > pg_catalog.now())
+                       AND ((line.domain = 'leave' AND 'approve' = ANY(line.levels))
+                         OR (line.domain = 'hr_basic' AND 'edit' = ANY(line.levels)))))) THEN
+        RAISE EXCEPTION USING ERRCODE = '42501', MESSAGE = 'leave_decide.requester_forbidden';
+    END IF;
     PERFORM pg_catalog.set_config('app.leave_sole_holder_exception', p_exception::TEXT, true);
     IF p_charge IS NOT NULL THEN
         PERFORM pg_catalog.set_config('app.leave_charge_origin', 'schedule', true);
