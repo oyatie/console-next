@@ -16,6 +16,7 @@ import { MaskedField } from "../../../ui/masked-field/masked-field";
 import { correctEmployee, fileRequest, type ChangeRequest, type Correction, type CorrectionChanges } from "../api";
 import { changes, EMPTY, secondPersonFields, type Current, type Draft, type Field as Key } from "../domain/corrections";
 import { Composer } from "../../../ui/composer/composer";
+import { typedWhole } from "../../../ui/number-field/number-format";
 import s from "./lifecycle.module.css";
 
 type Detail = components["schemas"]["EmployeeDetail"];
@@ -124,7 +125,7 @@ export function ProfileSheet({ d, mode, onClose, onDone }: { d: Detail; mode: "c
           />
           {(m || v.employment_type) && !hidden("base_pay") && (
           <Field label={t("profile.field.base_pay")} required={false} unit={t("profile.won")} hint={hint("base_pay")}>
-            {(p) => <TextInput {...p} className="num" inputMode="numeric" value={v.base_pay ? fmtNumber(Number(v.base_pay)) : ""} onChange={(x) => set({ base_pay: x.target.value.replace(/\D/g, "") })} />}
+            {(p) => <TextInput {...p} className="num" inputMode="numeric" value={v.base_pay ? fmtNumber(Number(v.base_pay)) : ""} onChange={(x) => set({ base_pay: typedWhole(x.target.value, v.base_pay) })} />}
           </Field>
           )}
           {mode === "correct" && second.length > 0 && <p className={s.note}>{t("profile.correct.secondNote", { fields: second.map((f) => t(`profile.field.${f}`)).join(", ") })}</p>}

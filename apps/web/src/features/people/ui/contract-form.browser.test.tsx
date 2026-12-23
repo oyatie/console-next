@@ -2,11 +2,11 @@
 import { browserTestOptimizeDeps } from "../../../lib/browser-test";
 import { resolve } from "node:path";
 import { realpathSync } from "node:fs";
-import { chromium, type Browser, type Page } from "@playwright/test";
+import { chromium, expect as element, type Browser, type Page } from "@playwright/test";
 import { createServer, type ViteDevServer } from "vite";
 import { afterAll, beforeAll, expect, test } from "vitest";
 
-type Labels = Record<"daily" | "days" | "paid" | "save" | "whole", string>;
+type Labels = Record<"daily" | "days" | "paid" | "save" | "wage" | "whole", string>;
 let server: ViteDevServer;
 let browser: Browser;
 let page: Page;
@@ -30,7 +30,7 @@ beforeAll(async () => {
         window.correct=(schedule)=>{
           flushSync(()=>root.render(createElement(QueryClientProvider,{client:new QueryClient()},createElement(ContractForm,{
             key:Math.random(), employeeId:'e-1', name:'Synthetic', of:{...base,...schedule}, onClose:()=>{}, onCorrect:()=>{}}))));
-          return {daily:t('facts.contract.daily'),days:t('facts.contract.days'),paid:t('facts.contract.paid'),
+          return {wage:t('facts.contract.wage'),daily:t('facts.contract.daily'),days:t('facts.contract.days'),paid:t('facts.contract.paid'),
             save:t('facts.contract.saveCorrection'),whole:t('facts.contract.error.scheduleWhole')};
         };
       ` : undefined,
@@ -69,4 +69,17 @@ test("a correction starts from the recorded working day", async () => {
   expect(await page.getByLabel(l.daily, { exact: false }).inputValue()).toBe("6");
   expect(await page.getByLabel(l.days, { exact: false }).inputValue()).toBe("5");
   expect(await page.getByLabel(l.paid, { exact: false }).inputValue()).toBe("0");
+});
+
+// Payroll reads this wage. A cell copied from a sheet keeps its shown decimals.
+test("a wage and a number of days pasted with decimals keep their size, and what is no whole number changes nothing", async () => {
+  const l = await correct({ scheduled_days_per_week: 5 });
+  const wage = page.getByRole("textbox", { name: new RegExp(`^${l.wage}`) }).first();
+  await wage.fill("3,200,000.00");
+  await element(wage).toHaveValue("3,200,000");
+  await wage.fill("3300000.5");
+  await element(wage).toHaveValue("3,200,000");
+  const days = page.getByLabel(l.days, { exact: false });
+  await days.fill("4.0");
+  await element(days).toHaveValue("4");
 });

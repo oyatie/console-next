@@ -15,6 +15,7 @@ import { ChoiceField } from "../../../ui/choice/choice-field";
 import { ConflictPanel } from "../../../ui/conflict/field-conflict";
 import { DateField } from "../../../ui/date/date-field";
 import { Field, TextInput } from "../../../ui/field/field";
+import { typedWhole } from "../../../ui/number-field/number-format";
 import { FACT_PATHS, PAY_UNITS, factValues, factsPatch, rebaseFacts, type FactKey, type FactValues, type Facts } from "../domain/facts";
 import { isFieldConflict, patchFacts } from "../api";
 
@@ -111,7 +112,7 @@ export function FactsForm({ f, name, employeeStatus, refetch, onClose }: { f: Fa
                   className="num"
                   value={v.base_pay_won == null ? "" : fmtNumber(Number(v.base_pay_won))}
                   onChange={(e) => {
-                    const d = e.target.value.replace(/[^\d]/g, "");
+                    const d = typedWhole(e.target.value, String(v.base_pay_won ?? ""));
                     set("base_pay_won")(d === "" ? null : Number(d));
                   }}
                 />

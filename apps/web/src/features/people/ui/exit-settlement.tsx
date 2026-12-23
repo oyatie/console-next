@@ -8,6 +8,7 @@ import { fmtDate, fmtNumber } from "@console/i18n/format";
 import { buttonClass } from "../../../ui/button/button-class";
 import { DateField } from "../../../ui/date/date-field";
 import { Field, TextInput } from "../../../ui/field/field";
+import { typedWhole } from "../../../ui/number-field/number-format";
 import { CommandError } from "../../../lib/react/command-error";
 import { useCommand } from "../../../lib/react/command";
 import { todayKst } from "../../../lib/pure/today";
@@ -120,7 +121,7 @@ export function SettlementForm({ c, aside, sheet, stale, follow, onSaved, onDone
   );
   const amount = (k: "total" | "ordinary", label: string) => (
     <Field label={label} required unit={t("exit.settlement.unit.won")} error={error(k)}>
-      {(ctl) => <TextInput {...ctl} inputMode="numeric" className="num" value={f[k] ? fmtNumber(Number(f[k])) : ""} onChange={(e) => set(k)(e.target.value.replace(/[^\d]/g, ""))} />}
+      {(ctl) => <TextInput {...ctl} inputMode="numeric" className="num" value={f[k] ? fmtNumber(Number(f[k])) : ""} onChange={(e) => set(k)(typedWhole(e.target.value, f[k]))} />}
     </Field>
   );
   return (
@@ -166,7 +167,7 @@ export function SettlementForm({ c, aside, sheet, stale, follow, onSaved, onDone
           {date("end", t("exit.settlement.periodEnd"))}
         </div>
         <Field label={t("exit.settlement.calendarDays")} required unit={t("exit.settlement.unit.days")}  error={error("days")}>
-          {(ctl) => <TextInput {...ctl} inputMode="numeric" className="num" value={f.days} onChange={(e) => set("days")(e.target.value.replace(/[^\d]/g, ""))} />}
+          {(ctl) => <TextInput {...ctl} inputMode="numeric" className="num" value={f.days} onChange={(e) => set("days")(typedWhole(e.target.value, f.days))} />}
         </Field>
         <div className={s.pair}>
           {amount("total", t("exit.settlement.totalWage"))}

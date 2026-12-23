@@ -8,6 +8,7 @@ import { ChoiceField } from "../../../ui/choice/choice-field";
 import { DateField } from "../../../ui/date/date-field";
 import { Field, TextInput } from "../../../ui/field/field";
 import { MaskedField } from "../../../ui/masked-field/masked-field";
+import { typedWhole } from "../../../ui/number-field/number-format";
 import { QueryState } from "../../../lib/react/query-state";
 import type { DirectorDraft } from "../domain/draft";
 import { problem } from "../present";
@@ -49,7 +50,7 @@ export function RegistryForm({ c }: { c: CreateState }) {
       )}
       <DateField label={t("entityCreate.field.incorporatedOn")} required={false} value={d.incorporatedOn} onChange={(v) => put("incorporatedOn", v)} today={c.today}  error={problem(p.incorporatedOn)} />
       <Field label={t("entityCreate.field.capital")} required={false} unit={t("entity.unit.won")}>
-        {(f) => <TextInput {...f} className="num" inputMode="numeric" value={d.capitalWon ? fmtNumber(Number(d.capitalWon)) : ""} onChange={(e) => put("capitalWon", e.target.value.replace(/\D/g, ""))} />}
+        {(f) => <TextInput {...f} className="num" inputMode="numeric" value={d.capitalWon ? fmtNumber(Number(d.capitalWon)) : ""} onChange={(e) => put("capitalWon", typedWhole(e.target.value, d.capitalWon))} />}
       </Field>
       <ChoiceField
         label={t("entityCreate.field.fiscalYearEnd")}

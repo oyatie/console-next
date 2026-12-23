@@ -2,14 +2,14 @@
 import type { ComponentProps, ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
-import { loadCatalog } from "@console/i18n";
+import { loadCatalog, t } from "@console/i18n";
 import { Field } from "../field/field";
 import { TextInput } from "../field/text-input";
 import {
   formatNumberDisplay,
   krwAffix,
   normalizeNumericInput,
-  parseNumberText,
+  parseNumberText, typedWhole,
   stepNumericValue,
   validationProblem,
 } from "./number-format";
@@ -138,4 +138,15 @@ test("pure parsing, grouping, stepping, and validation handle KRW, full-width di
   expect(validationProblem("1.2.3", { variant: "money", min: 0 })).toBe("badInput");
   expect(validationProblem("99999999999999999999", { variant: "money", min: 0 })).toBe("badInput");
   expect(krwAffix("₩0")).toEqual({ prefix: "₩", suffix: undefined });
+});
+
+// A cell copied from a sheet carries its shown decimals; deleting everything but digits made 3,200,000.00 into 320,000,000.
+test("a whole amount is never read larger or smaller than what was typed or pasted", () => {
+  for (const text of ["3200000", "3,200,000", "3,200,000.00", " 3,200,000.0 ", "\u20a93,200,000", t("format.krw", { amount: 3_200_000 }), "\uff13,200,000"]) expect(typedWhole(text, "7"), text).toBe("3200000");
+  // Not a whole amount: what the field held stays.
+  for (const text of ["3200000.5", "320k", "3.2e6", "-5", "(1,000)", "1,000\t2,000", "1,000 2,000", "12 people", "99999999999999999999"]) expect(typedWhole(text, "7"), text).toBe("7");
+  expect(typedWhole("", "7")).toBe("");
+  expect(parseNumberText("2,800,000.00", "money")).toEqual({ canonical: "2800000", numeric: 2800000, valid: true });
+  expect(parseNumberText("40.00", "integer")).toEqual({ canonical: "40", numeric: 40, valid: true });
+  expect(parseNumberText("40.00", "decimal").canonical).toBe("40.00");
 });
