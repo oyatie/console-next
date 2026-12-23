@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useInfiniteQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, linkOptions } from "@tanstack/react-router";
 import type { components } from "@console/api/schema";
 import { t, type MessageId } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
 import { useCommand } from "../../../lib/react/command";
 import { markNoticeRead } from "../api";
-import { cursorPages } from "../../../lib/query";
+import { cursorPages, invalidatePaths } from "../../../lib/query";
 import { QueryState } from "../../../lib/react/query-state";
 import { codeText } from "../../../lib/code-text";
 import { noticeText } from "../../../lib/notice-text";
@@ -22,24 +22,31 @@ type Done = components["schemas"]["ActionInboxDoneItem"];
 const DONE_KIND: Record<string, MessageId> = { hr_request: "home.part.requests", period_unlock: "home.part.unlocks", identifier_correction: "entityRecord.corrections.title" };
 
 /** Only registered targets become links; a notice's own text never supplies a URL. */
-function NoticeTarget({ link, children }: { link: Notice["link"]; children: string }) {
+function noticeTarget(link: Notice["link"]) {
   const target = link as { kind?: string; id?: string; screen?: string };
-  if (target.kind === "org_change" && target.id) return <Link to="/org/changes/$id" params={{ id: target.id }}>{children}</Link>;
-  if (target.kind === "employee" && target.id) return <Link to="/people/$id" params={{ id: target.id }}>{children}</Link>;
-  if (target.screen === "account" || target.screen === "platform-requests") return <Link to="/account">{children}</Link>;
-  if (target.screen === "settings/company-domain") return <Link to="/settings/company-domain">{children}</Link>;
-  return <>{children}</>;
+  if (target.kind === "org_change" && target.id) return linkOptions({ to: "/org/changes/$id", params: { id: target.id } });
+  if (target.kind === "employee" && target.id) return linkOptions({ to: "/people/$id", params: { id: target.id } });
+  if (target.screen === "account" || target.screen === "platform-requests") return linkOptions({ to: "/account" });
+  if (target.screen === "settings/company-domain") return linkOptions({ to: "/settings/company-domain" });
+  return undefined;
 }
 
 function NoticeRow({ notice }: { notice: Notice }) {
+  const client = useQueryClient();
+  const target = noticeTarget(notice.link);
+  const text = noticeText(notice.text);
+  // Opening it is reading it. A mark that fails leaves it unread, which costs nothing.
+  const opened = () => {
+    if (notice.unread) markNoticeRead(notice.id).then(() => invalidatePaths(client, [REFERENCE]), () => {});
+  };
   const confirm = useCommand({
     run: () => markNoticeRead(notice.id),
     invalidates: [REFERENCE],
     announce: () => t("home.inbox.reference.confirmed"),
   });
   return <li>
-    {notice.unread && <strong>{t("home.inbox.reference.unread")} · </strong>}<NoticeTarget link={notice.link}>{noticeText(notice.text)}</NoticeTarget> · <time className="muted num" dateTime={notice.created_at}>{fmtDateTime(notice.created_at)}</time>{" "}
-    {notice.unread && <Button size="sm" disabled={confirm.isPending} onClick={() => confirm.mutate(undefined)}>{t("home.inbox.reference.confirm")}</Button>}
+    {notice.unread && <strong>{t("home.inbox.reference.unread")} · </strong>}{target ? <Link {...target} onClick={opened}>{text}</Link> : text} · <time className="muted num" dateTime={notice.created_at}>{fmtDateTime(notice.created_at)}</time>{" "}
+    {notice.unread && !target && <Button size="sm" disabled={confirm.isPending} onClick={() => confirm.mutate(undefined)}>{t("home.inbox.reference.confirm")}</Button>}
   </li>;
 }
 

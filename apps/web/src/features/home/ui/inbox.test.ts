@@ -16,7 +16,7 @@ type Page = components["schemas"]["ActionInboxResponse"];
 type Options = ReturnType<typeof cursorPages<"/api/v1/me/action-inbox">>;
 const view = vi.hoisted(() => ({
   get: vi.fn(), filter: "turn" as InboxFilter, applying: false, reads: [] as string[], options: undefined as Options | undefined,
-  buttons: [] as Parameters<typeof Button>[0][], next: vi.fn(), retry: vi.fn(),
+  buttons: [] as Parameters<typeof Button>[0][], linked: false, next: vi.fn(), retry: vi.fn(),
   list: { isPending: false, error: null as unknown, data: undefined as { pages: Page[] } | undefined, hasNextPage: false, isFetchingNextPage: false },
 }));
 vi.mock("@console/api", async (original) => {
@@ -27,7 +27,7 @@ vi.mock("@tanstack/react-query", async (original) => ({
   ...await original<typeof import("@tanstack/react-query")>(),
   useQuery: (options: Parameters<typeof readIdentity>[0]) => {
     view.reads.push(String(JSON.parse(readIdentity(options))[0]));
-    return { data: JSON.parse(readIdentity(options))[0] === "/api/v1/branches" ? [] : { display_name: "사용자", capabilities: [], items: [], is_ops: true }, isPending: false, isFetching: false, isError: false, isSuccess: true, dataUpdatedAt: 1 };
+    return { data: JSON.parse(readIdentity(options))[0] === "/api/v1/branches" ? [] : { display_name: "사용자", capabilities: [], items: [], is_ops: true, employee_link_status: view.linked ? "LINKED" : "UNLINKED" }, isPending: false, isFetching: false, isError: false, isSuccess: true, dataUpdatedAt: 1 };
   },
   useInfiniteQuery: (options: Options) => { view.options = options; return { ...view.list, fetchNextPage: view.next, refetch: view.retry }; },
 }));
@@ -45,7 +45,7 @@ const click = (label: string) => view.buttons.find((button) => button.children =
 beforeAll(() => loadCatalog("ko"));
 beforeEach(() => {
   vi.restoreAllMocks(); vi.clearAllMocks();
-  view.applying = false; view.filter = "turn"; view.reads = []; view.options = undefined; view.buttons = [];
+  view.applying = false; view.linked = false; view.filter = "turn"; view.reads = []; view.options = undefined; view.buttons = [];
   view.list = { isPending: false, error: null, data: { pages: [page([item("명부 확인")])] }, hasNextPage: false, isFetchingNextPage: false };
 });
 test("Home reads all work through the unified inbox and renders its record verb", () => {
@@ -189,6 +189,21 @@ test("no work grant shows the honest account page without dead filters", () => {
   // No chips without work; the relation tabs stay, so 참조 and 완료 are reachable for my own notices and decisions.
   expect(markup).not.toContain("aria-pressed=");
   expect(markup).toContain('href="/inbox?tab=reference"');
+});
+test("an employee with nobody else's work finds their own pages on home, and no claim of an empty list above a task", () => {
+  view.linked = true;
+  view.list.data = { pages: [page([], { has_work: false, available_filters: [] })] };
+  const own = ["/payslips", "/leave", "/me/attendance", "/account"].map((path) => `href="${path}"`);
+  const empty = html();
+  expect(empty).toContain(t("home.noWork.title"));
+  expect(empty).not.toContain(t("home.noWork.reason"));
+  for (const link of own) expect(empty).toContain(link);
+  view.list.data = { pages: [page([item("passkey", { kind: "account_security" })], { has_work: false, available_filters: [] })] };
+  const task = html();
+  expect(task).not.toContain(t("home.noWork.title"));
+  for (const link of own) expect(task).toContain(link);
+  view.linked = false;
+  expect(html()).not.toContain(t("home.noWork.title"));
 });
 test("empty turn offers permitted starts, next scheduled work and the as-of stamp", () => {
   view.list.data = { pages: [page([], { quick_starts: ["register", "import", "org", "invite"], upcoming: [item("next change", { kind: "org_change_scheduled", lane: "scheduled", links: [{ kind: "org_change", id: "next" }] })] })] };

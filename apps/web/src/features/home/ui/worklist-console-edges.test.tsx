@@ -217,6 +217,24 @@ test("ConsoleWorklistTable collapsed folds use fold: rowId and consistent select
   expect(tableHtml).not.toMatch(new RegExp(`aria-label="${t("home.worklist.selectAll")}"[^>]*checked=""`));
 });
 
+test("a review of people is named by its task, and one row for many opens the screen that completes them", () => {
+  const row = (extra: Partial<AttentionInboxItem>) => renderEdge("/", <ConsoleWorklistTable
+    items={[makeItem({ id: "p-1", title: "Hong Gildong", ref: "", can_decide: undefined, ...extra })]}
+    checkedIds={new Set()} onToggleCheck={vi.fn()} onToggleAll={vi.fn()} shownCols={new Set(ALL_OPTIONAL_WORKLIST_COLUMNS)}
+  />);
+  const one = row({ kind: "register_review", links: [{ kind: "employee", id: "e-1" }], context: { review_count: 1 } });
+  expect(one).toContain(`<strong>${t("home.review.register")}</strong>`);
+  expect(one).toContain("Hong Gildong");
+  expect(one).toContain('href="/people/e-1');
+  for (const [kind, id, href] of [["register_review", "register", "/people?review=register"], ["unplaced", "unplaced", "/people/unplaced"]] as const) {
+    const many = row({ kind, links: [{ kind: "people_review", id }], context: { review_count: 25 } });
+    expect(many).toContain(`<strong>${t(`home.review.${id}`)}</strong>`);
+    expect(many).toContain(t("home.worklist.personCount", { count: 25 }));
+    expect(many).not.toContain("Hong Gildong</bdi>");
+    expect(many).toContain(`href="${href}"`);
+  }
+});
+
 // An entity's NTS card links its mismatch to the home row by this anchor: the Console row must carry it, as the Classic one does.
 test("a registration-check row carries the anchor the entity's NTS card links to", () => {
   const html = renderEdge("/", <ConsoleWorklistTable

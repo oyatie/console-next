@@ -4,24 +4,6 @@ import type { AttentionInboxItem } from "./inbox-filter";
 
 type FacetCount = components["schemas"]["EmployeeFacetCount"];
 
-type RegisterFieldLabel =
-  | "empCard.reg.item.birth"
-  | "empCard.reg.item.sex"
-  | "empCard.reg.item.address"
-  | "empCard.reg.item.job"
-  | "empCard.reg.item.contract"
-  | "empCard.reg.item.history";
-
-const REGISTER_FIELD_LABEL: Record<string, RegisterFieldLabel> = {
-  birth: "empCard.reg.item.birth",
-  sex: "empCard.reg.item.sex",
-  address: "empCard.reg.item.address",
-  job: "empCard.reg.item.job",
-  hire: "empCard.reg.item.contract",
-  contractEnd: "empCard.reg.item.contract",
-  career: "empCard.reg.item.history",
-};
-
 export function statusCount(list: readonly FacetCount[] | undefined, ...values: string[]): number | undefined {
   if (!list) return undefined;
   const hits = values
@@ -55,11 +37,10 @@ type PeopleCheckRow = {
     | "home.part.failedActions"
     | "home.worklist.probationEnding"
     | "home.worklist.contractEnding";
-  missingFieldKey?: RegisterFieldLabel;
   indent?: boolean;
   count: number;
   to: "/people" | "/people/unplaced";
-  search?: Record<string, string>;
+  search?: Record<string, string | boolean>;
 };
 
 export function buildPeopleChecks(
@@ -75,26 +56,14 @@ export function buildPeopleChecks(
       to: "/people",
       search: { review: "register" },
     });
-    const missingItems = items.filter(
-      item =>
-        item.kind === "register_review" &&
-        (item.context?.review_count ?? 0) > 0 &&
-        (item.context?.register?.missing_fields?.length ?? 0) > 0,
-    );
-    const seenFields = new Set<string>();
-    for (const item of missingItems) {
-      const fieldKey = item.context?.register?.missing_fields?.[0];
-      const missingFieldKey = fieldKey ? REGISTER_FIELD_LABEL[fieldKey] : undefined;
-      if (!fieldKey || !missingFieldKey || seenFields.has(fieldKey)) continue;
-      seenFields.add(fieldKey);
+    if (review.address_missing) {
       rows.push({
-        key: `register-${fieldKey}`,
+        key: "register-address",
         indent: true,
         labelKey: "home.worklist.peopleSubMissing",
-        missingFieldKey,
-        count: item.context!.review_count!,
+        count: review.address_missing,
         to: "/people",
-        search: { review: "register" },
+        search: { addressMissing: true },
       });
     }
   }

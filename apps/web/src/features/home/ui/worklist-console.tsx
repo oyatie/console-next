@@ -19,11 +19,12 @@ import { WorklistMoreBar, WorklistSearchField, WorklistSegmentBar } from "../../
 import { SortControl } from "../../../ui/sort-control/sort-control";
 import { inboxReadFilter, isAttentionFilter, SNOOZED, type AttentionInboxItem, type AttentionInboxResponse, type InboxView } from "../domain/inbox-filter";
 import { ALL_OPTIONAL_WORKLIST_COLUMNS, hasDistinctTaskLead, isStatutoryDeadline, sortWorklistItems, worklistItemHref, type OptionalWorklistColumn, type WorklistSortField } from "../domain/inline-decide";
-import { reasonLines, taskTitleKey, type RowAction } from "./grouped-queue";
+import { personOrPeople, reasonLines, taskTitleKey, type RowAction } from "./grouped-queue";
 import { DoneList, ReferenceList } from "./inbox-finished";
 import { UnavailableBanners } from "./inbox-queue";
 import { InboxRecord } from "./inbox-record";
 import { InboxTabs } from "./inbox-tabs";
+import { NoWork } from "./no-work";
 import { QuietQueue } from "./quiet-queue";
 import { SnoozeMenu, SnoozedList } from "./snooze";
 import { isInboxRow, useInboxRead } from "./use-inbox-read";
@@ -265,13 +266,7 @@ export function WorklistConsole({
             {showControls && <HeldNotice placement="list" align="start" />}
             <QueryState q={applying ? { ...inbox, isPending: true, data: undefined } : inbox} layout="list">{() => <>
             {banners}
-            {!checklist && noWork && (
-              <EmptyState
-                title={t("home.noWork.title")}
-                reason={t("home.noWork.reason")}
-                actions={visibleRows.some(item => item.kind === "account_security") ? undefined : <Link to="/account" className={buttonClass("primary")}>{t("shell.account")}</Link>}
-              />
-            )}
+            {!checklist && noWork && <NoWork rows={visibleRows.length} />}
             {visibleRows.length > 0 ? (
               rowsTable
             ) : allItems.length > 0 && hasClientFilter ? (
@@ -293,8 +288,8 @@ export function WorklistConsole({
       record={columnsEnabled && recordVisible && !removed && sel ? {
         id: sel,
         label: t("home.inbox.record.title"),
-        title: selectedItem ? [t("home.worklist.selectedMeta"), selectedItem.title, selectedItem.ref].filter(Boolean).join(" · ") : t("home.worklist.selectedMeta"),
-        openInTab: openHref && selectedItem ? { href: openHref, label: selectedItem.title } : undefined,
+        title: selectedItem ? [t("home.worklist.selectedMeta"), personOrPeople(selectedItem), selectedItem.ref].filter(Boolean).join(" · ") : t("home.worklist.selectedMeta"),
+        openInTab: openHref && selectedItem ? { href: openHref, label: personOrPeople(selectedItem) } : undefined,
         onClose: () => select(undefined),
         returnFocus: () => surfaceRef.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(sel)}"]`),
         footer: isInlineApproval && selectedItem && recordFooter

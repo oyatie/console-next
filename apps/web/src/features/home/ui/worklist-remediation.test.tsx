@@ -145,42 +145,41 @@ beforeEach(() => {
   ];
 });
 
-test("buildPeopleChecks and WorklistLower map hire/contractEnd/career safely without crashing", () => {
+test("the people check counts who lacks an address, never everybody incomplete under one field's name", () => {
   const review = {
     identity_review_required: 0,
-    register_review_required: 3,
+    register_review_required: 26,
     home_branch_review_required: 0,
     lifecycle_apply_failed: 0,
     contract_ended: 0,
     contract_ending_before: 0,
+    address_missing: 4,
   };
-  const missingItems: AttentionInboxItem[] = [
-    makeItem({ id: "reg-hire", kind: "register_review", context: { review_count: 1, register: { missing_fields: ["hire"] } } }),
-    makeItem({ id: "reg-contract-end", kind: "register_review", context: { review_count: 1, register: { missing_fields: ["contractEnd"] } } }),
-    makeItem({ id: "reg-career", kind: "register_review", context: { review_count: 1, register: { missing_fields: ["career"] } } }),
+  const items: AttentionInboxItem[] = [
+    makeItem({ id: "reg-birth", kind: "register_review", context: { review_count: 26, register: { missing_fields: ["birth"] } } }),
   ];
-  const rows = buildPeopleChecks(review, missingItems);
-  expect(rows.filter(r => r.indent).map(r => r.missingFieldKey)).toEqual([
-    "empCard.reg.item.contract",
-    "empCard.reg.item.contract",
-    "empCard.reg.item.history",
+  const rows = buildPeopleChecks(review, items);
+  expect(rows.map(r => [r.labelKey, r.count])).toEqual([
+    ["home.worklist.strip.register", 26],
+    ["home.worklist.peopleSubMissing", 4],
   ]);
+  expect(buildPeopleChecks({ ...review, address_missing: 0 }, items)).toHaveLength(1);
 
   state.access = {
     is_ops: false,
     entries: [{ domain: "hr_basic", level: "view", enforcement: "ENFORCED", scope: { kind: "TENANT", include_descendants: true }, grant_id: "g-1", role_id: "r-1", role_name_ko: "HR", valid_from: "2026-01-01T00:00:00Z", caveats: [] }],
   };
   state.facets = {
-    total: 10,
-    status: [{ value: "ACTIVE", count: 10 }],
+    total: 26,
+    status: [{ value: "ACTIVE", count: 26 }],
     employment_type: [],
     legal_entity: [],
     workplace: [],
     review,
   };
-  const html = renderNode("/", <WorklistLower items={missingItems} canOrgStructure={false} />);
-  expect(html).toContain(t("home.worklist.peopleSubMissing", { field: t("empCard.reg.item.contract") }));
-  expect(html).toContain(t("home.worklist.peopleSubMissing", { field: t("empCard.reg.item.history") }));
+  const html = renderNode("/", <WorklistLower items={items} canOrgStructure={false} />);
+  expect(html).toContain(t("home.worklist.peopleSubMissing", { field: t("empCard.reg.item.address") }));
+  expect(html).not.toContain(t("empCard.reg.item.birth"));
 });
 
 test("WorklistLower renders action for exceptionId, distinguishes unlock status, and handles payroll with due", () => {

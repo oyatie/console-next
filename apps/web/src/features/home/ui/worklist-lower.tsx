@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { Link } from "@tanstack/react-router";
 import type { components } from "@console/api/schema";
-import { isMessageId, t } from "@console/i18n";
+import { t } from "@console/i18n";
 import { fmtMonth, fmtNumber } from "@console/i18n/format";
 import type { AccessRequirement } from "../../../reference/authz/domain/access";
 import { domainText, periodText } from "../../../reference/periods/present";
@@ -89,11 +89,7 @@ export function WorklistLower({
   if (!canDirectory && !canOrg && opsItems.length === 0) return null;
 
   const peopleChecks = facets.data
-    ? buildPeopleChecks(facets.data.review, items).filter(
-        row =>
-          row.labelKey !== "home.worklist.peopleSubMissing" ||
-          (row.missingFieldKey != null && isMessageId(row.missingFieldKey)),
-      )
+    ? buildPeopleChecks(facets.data.review, items)
     : [];
   const activeCount = facets.data ? (statusCount(facets.data.status, "ACTIVE") ?? facets.data.total) : 0;
   const leaveCount = facets.data ? (statusCount(facets.data.status, "ON_LEAVE", "LEAVE") ?? 0) : 0;
@@ -200,9 +196,7 @@ export function WorklistLower({
                     cell: row => {
                       const label =
                         row.labelKey === "home.worklist.peopleSubMissing"
-                          ? row.missingFieldKey && isMessageId(row.missingFieldKey)
-                            ? t(row.labelKey, { field: t(row.missingFieldKey) })
-                            : ""
+                          ? t(row.labelKey, { field: t("empCard.reg.item.address") })
                           : t(row.labelKey);
                       return row.indent ? <WorklistSubLabel>{label}</WorklistSubLabel> : <strong className="t-ink">{label}</strong>;
                     },

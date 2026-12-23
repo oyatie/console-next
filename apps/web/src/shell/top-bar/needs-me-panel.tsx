@@ -15,11 +15,15 @@ const PREVIEW_LIMIT = 5;
 function TaskRow({ item, onNavigate }: { item: InboxItem; onNavigate: () => void }) {
   const link = item.links[0];
   const targetId = link?.id.trim();
-  const content = <><span className={s.name}>{item.title}</span>{item.days_remaining != null && <DeadlineChip days={item.days_remaining} severity={item.dueTone === "danger" ? "over" : item.dueTone === "warn" ? "due" : "far"} />}</>;
+  const name = link?.kind === "people_review"
+    ? `${t(targetId === "unplaced" ? "home.review.unplaced" : "home.review.register")} · ${t("home.worklist.personCount", { count: item.context?.review_count ?? 0 })}`
+    : item.title;
+  const content = <><span className={s.name}>{name}</span>{item.days_remaining != null && <DeadlineChip days={item.days_remaining} severity={item.dueTone === "danger" ? "over" : item.dueTone === "warn" ? "due" : "far"} />}</>;
   const props = { className: s.taskLink, onClick: onNavigate, children: content };
   if (!link || !targetId) return <Link to="/inbox" {...props} />;
   switch (link.kind) {
     case "org_change": return <Link to="/org/changes/$id" params={{ id: targetId }} {...props} />;
+    case "people_review": return targetId === "unplaced" ? <Link to="/people/unplaced" {...props} /> : <Link to="/people" search={{ review: "register" }} {...props} />;
     case "employee": return <Link to="/people/$id" params={{ id: targetId }} {...props} />;
     case "exit_case": return <Link to="/people/exits/$id" params={{ id: targetId }} {...props} />;
     case "change_request": return <Link to="/people/requests" search={{ sel: targetId }} {...props} />;

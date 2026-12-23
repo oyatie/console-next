@@ -17,6 +17,7 @@ import { useCardLayout } from "../../../ui/long-table/use-card-layout";
 import { rowStep } from "../../../ui/long-table/row-keys";
 import { DEADLINE_BUCKETS, deadlineBucket } from "../domain/deadline-bucket";
 import type { AttentionInboxItem } from "../domain/inbox-filter";
+import { groupedPeople } from "../domain/inline-decide";
 import { GrantNotice } from "./grant-notices";
 import css from "./grouped-queue.module.css";
 
@@ -173,12 +174,19 @@ export function GroupedQueue({ items, action, extra, selected, onSelect, onOpen 
 
 export function Subject({ item }: { item: InboxItem }) {
   const { unlock, insurance, lifecycle, request, correction } = item.context ?? {};
-  const subject = item.kind === "privacy_request" ? (item.context?.privacy_kinds ?? []).map(code => codeText(`account.privacy.kind.${code}`, t("enum.unknown"))).join(" · ") : unlock ? `${domainText(unlock.domain)} ${periodText(unlock)}` : request ? codeText(`requests.kind.${request.kind}`, t("requests.kind.OTHER")) : item.title;
+  const subject = item.kind === "privacy_request" ? (item.context?.privacy_kinds ?? []).map(code => codeText(`account.privacy.kind.${code}`, t("enum.unknown"))).join(" · ") : unlock ? `${domainText(unlock.domain)} ${periodText(unlock)}` : request ? codeText(`requests.kind.${request.kind}`, t("requests.kind.OTHER")) : personOrPeople(item);
   const facts = correction ? [`${t("entityRecord.corrections.state")}: ${t(`entityRecord.corrections.status.${correction.status}`)}`, item.who && `${t("entityRecord.corrections.requester")}: ${item.who}`] : unlock ? [unlock.requester, unlock.reason_entry || isMessageId(`reason.period_unlock.${unlock.reason_code}`) ? reasonLabel("period_unlock", unlock.reason_code, unlock.reason_entry ?? undefined) : t("enum.unknown")]
     : insurance ? [label(INSURER, insurance.insurer), codeText(`statutory.${insurance.kind}`, t("home.inbox.unknown")), fmtDate(insurance.effective_date)]
     : lifecycle ? [label(LIFECYCLE_EVENT, lifecycle.action_kind), fmtDate(lifecycle.effective_date)]
     : request ? [codeText(`requests.reason.${request.reason_code}`, /^[A-Z][A-Z0-9_]*$/.test(request.reason_code) ? t("enum.unknown") : request.reason_code)] : [];
   return <>{subject}<div className="muted">{[...facts, item.ref, item.site, item.context?.worksite_name && `${t("import.target.worksite_name")}: ${item.context.worksite_name}`].filter(Boolean).join(" · ")}</div></>;
+}
+
+/** The person a review row names, or how many people the row stands for. */
+// oxlint-disable-next-line react/only-export-components -- Queue rows and their record share one presentation.
+export function personOrPeople(item: InboxItem): string {
+  const people = groupedPeople(item);
+  return people ? t("home.worklist.personCount", { count: people }) : item.title;
 }
 
 /** Only registered record kinds become links; source text cannot provide a URL. */
@@ -201,6 +209,7 @@ export function recordAction(item: InboxItem, action?: RowAction, textId?: Messa
     }
     case "identifier_correction": return <Link to="/org/entities" search={{ correction: link.id }} hash="identifier-corrections" className={className}>{text}</Link>;
     case "org_change": return <>{inline}<Link to="/org/changes/$id" params={{ id: link.id }} className={buttonClass(inline ? "ghost" : "secondary", { size: "sm" })}>{inline && item.kind === "org_change_apply" ? t("home.decide.review") : text}</Link></>;
+    case "people_review": return link.id === "unplaced" ? <Link to="/people/unplaced" className={className}>{text}</Link> : link.id === "register" ? <Link to="/people" search={{ review: "register" }} className={className}>{text}</Link> : null;
     case "employee": return <Link to="/people/$id" params={{ id: link.id }} search={item.kind === "contract_renewal" ? { act: "CONTRACT_RENEWAL" } : item.kind === "unplaced" ? { act: "TRANSFER" } : {}} hash={item.kind === "register_review" ? fields[0]?.block ?? "register" : undefined} className={className}>{text}</Link>;
     case "support_session": return <Link to="/audit/support-access" search={{ review: link.id }} className={className}>{text}</Link>;
     case "change_request": return <Link to="/people/requests" search={{ sel: link.id }} className={className}>{text}</Link>;

@@ -102,7 +102,7 @@ export const enHome = {
   "home.inbox.empty.reason": "Work matching this filter will appear here.",
   "home.inbox.unknown": "Work",
 
-  "home.review.register": "Missing register facts",
+  "home.review.register": "Missing details",
 
   "home.part.insurance": "Insurance filings",
   "home.title": "To-dos",
@@ -135,8 +135,8 @@ export const enHome = {
   "home.tiles.invite": "Invite an account",
   "home.empty.partial.title": "Nothing to handle among the items you can see",
   "home.empty.partial.reason": "Items you cannot view or that did not load are listed above.",
-  "home.noWork.title": "This account has no work to handle",
-  "home.noWork.reason": "Work appears here once you are granted a work permission. The operations account or whoever manages permissions grants it. Sign out is at the top of the screen.",
+  "home.noWork.title": "No work to handle",
+  "home.noWork.reason": "Work appears here once you are granted a work permission.",
   "home.inbox.unavailable": "Could not load {part} work.",
   "home.inbox.support": "Support reference {reference}",
   "home.inbox.filterCount": "{filter} {count, number}",
