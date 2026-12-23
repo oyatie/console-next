@@ -154,7 +154,6 @@ test("a scheduled change can be moved or cancelled, frees its unit when cancelle
   await admin.getByRole("button", { name: "예약 취소", exact: true }).click();
   const cancel = admin.getByRole("dialog", { name: /예약 취소$/ });
   await expect(cancel).toContainText("반영되지 않습니다");
-  await cancel.getByRole("textbox", { name: /^취소 사유/ }).fill("통합 보류");
   await cancel.getByRole("button", { name: "조직 변경 취소" }).click();
   await expect(admin.getByRole("button", { name: "예약 취소", exact: true })).toBeHidden();
   const freed = await openUnit(admin, "영업2팀");

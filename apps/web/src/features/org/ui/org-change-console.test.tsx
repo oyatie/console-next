@@ -154,6 +154,8 @@ const blocked: Detail = {
     computedAt: "2026-12-01T00:10:00Z", headcount: 4, dependents: 1,
     blockers: [{ code: "ORG_UNIT_ACTIVE_MEMBERS", label: "People are left", count: 1 }],
     warnings: [{ code: "FREEZE_WINDOW_REVIEW", label: "Overlaps a pay close" }],
+    passed: ["ORG_UNIT_ACTIVE_CHILDREN", "CHANGE_REHEARSED", "A_LATER_CHECK"],
+    effects: [{ code: "ACCESS_SCOPE", count: 2 }, { code: "INSURANCE_WORKPLACE", count: 0 }, { code: "A_LATER_EFFECT", count: 1 }],
   } as unknown as Detail["preflight"],
 };
 const inOrder = (html: string, ...parts: string[]) => {
@@ -199,4 +201,59 @@ test("the approval line names whose turn it is and until when", async () => {
   expect(html).toContain(t("orgChange.until", { date: fmtDate("2099-12-01") }));
   expect(html).not.toContain(t("orgChange.turn.who"));
   expect(await render(routed)).toContain(t("orgChange.turn.who"));
+});
+
+const rowsOf = (html: string, table: string) => [...pane(html, table).split("</table>")[0]!.matchAll(/<tr.*?<\/tr>/g)].slice(1).map(([row]) => row.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
+
+test("the people who block it are named with their numbers and open their records; the rest are only counted", async () => {
+  viewer.canDraft = true;
+  viewer.me = "drafter";
+  const people = [{ employeeId: "p4", name: "Synthetic Lee", employeeNumber: "11208" }, { employeeId: "p5", name: "Synthetic Ha" }];
+  const html = await render({ ...blocked, id: "named", preflight: { ...blocked.preflight!, blockers: [{ ...blocked.preflight!.blockers[0]!, count: 3, people }] } }, [], orgUnits);
+  const named = `Synthetic Lee 11208 · Synthetic Ha · ${t("orgChange.preflight.people.more", { count: 1 })}`;
+  expect(rowsOf(html, t("orgChange.transfers")).at(-1)).toContain(named);
+  const banner = pane(html, t("orgChange.next.title"));
+  expect(banner.replace(/<[^>]+>/g, "")).toContain(named);
+  for (const p of people) expect(html.split(`href="/people/${p.employeeId}"`)).toHaveLength(3);
+});
+
+test("a warning to confirm is said once: as a tick to whoever submits, as a warning to anyone else", async () => {
+  viewer.me = "drafter";
+  for (const canDraft of [true, false]) {
+    viewer.canDraft = canDraft;
+    const html = await render({ ...blocked, id: `asked-${canDraft}`, preflight: { ...blocked.preflight!, warnings: [{ code: "ACCESS_ENDS", label: "Access ends", count: 2, acknowledge: true }] } }, [], orgUnits);
+    expect(html.split(t("orgChange.preflight.code.ACCESS_ENDS", { count: 2 }))).toHaveLength(2);
+    expect(html.includes('type="checkbox"')).toBe(canDraft);
+  }
+});
+
+test("the checks that ran clear and what the change alters are listed by what the server ran, and nothing it does not know", async () => {
+  viewer.canDraft = true;
+  viewer.me = "drafter";
+  const html = await render(blocked, [], orgUnits);
+  const passed = ["ORG_UNIT_ACTIVE_CHILDREN", "CHANGE_REHEARSED"] as const;
+  expect(html).toContain(t("orgChange.preflight.passed", { count: 2 }));
+  expect(html).toContain(passed.map((code) => t(`orgChange.preflight.passed.${code}`)).join(" · "));
+  const effects = [
+    `${t("orgChange.effects.ACCESS_SCOPE")} ${t("orgChange.effects.ACCESS_SCOPE.count", { count: 2 })} ${t("orgChange.effects.changed")}`,
+    `${t("orgChange.effects.INSURANCE_WORKPLACE")} ${t("orgPropose.diff.count", { count: 0 })} ${t("orgChange.effects.same")}`,
+  ];
+  expect(rowsOf(html, t("orgChange.effects"))).toEqual(effects);
+  expect(html).not.toContain("A_LATER");
+  // Whoever approves it reads what it alters from the check it was submitted with.
+  viewer.me = "approver";
+  const submitted = await render({ ...routed, id: "submitted", preflight: blocked.preflight }, [], orgUnits);
+  expect(rowsOf(submitted, t("orgChange.effects"))).toEqual(effects);
+});
+
+test("a draft shows the line it would go through, in order, from its drafter", async () => {
+  viewer.canDraft = true;
+  viewer.me = "drafter";
+  const html = await render({ ...blocked, id: "planned", plannedSteps: [
+    { stepOrder: 1, roleKey: "org_unit_head", assignedUserName: "Synthetic Head", dueAt: "2099-12-04T00:00:00Z" },
+    { stepOrder: 2, roleKey: "hr", dueAt: "2099-12-09T00:00:00Z" },
+  ] }, [], orgUnits);
+  inOrder(pane(html, t("orgChange.chain.planned")), "Synthetic HR", t("orgChange.chain.decidedBy", { role: t("enum.approvalRole.org_unit_head"), name: "Synthetic Head" }),
+    t("orgChange.until", { date: fmtDate("2099-12-04") }), t("enum.approvalRole.hr"), t("orgChange.history"));
+  expect(await render(blocked, [], orgUnits)).not.toContain(t("orgChange.chain.planned"));
 });

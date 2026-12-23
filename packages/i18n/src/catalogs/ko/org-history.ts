@@ -56,6 +56,7 @@ export const koOrgHistory: Record<keyof typeof enOrgHistory, string> = {
   "orgHistory.pane.effect": "되돌리면",
   "orgHistory.pane.effect.created": "{what|을를} 삭제합니다",
   "orgHistory.pane.effect.changed": "{what|을를} 이 변경 전으로 되돌립니다",
+  "orgHistory.pane.effect.people": "{count, plural, =0 {소속이 바뀌는 사람 없음} other {소속이 바뀌는 사람 #명}}",
   "orgHistory.pane.first": "{what} 열기",
   "orgHistory.refused.undo_conflict": "뒤에 바뀐 것을 먼저 되돌리십시오",
   "orgHistory.refused.undo_unit_in_use": "추가한 부서에 하위 부서나 사람이 있습니다 · 그쪽을 먼저 이동하거나 발령하십시오",

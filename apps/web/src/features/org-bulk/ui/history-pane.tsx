@@ -10,6 +10,7 @@ import { PaneHead } from "../../../ui/pane-grid/pane-grid";
 import { WorklistPadded, WorklistSection, WorklistSummaryHead } from "../../../ui/patterns/worklist-parts";
 import { byCompany, undoFirst, type FeedRow } from "../domain/feed";
 import { headline, historyMode, someNames, undoEffect } from "../present";
+import { UndoPeople } from "./undo-batch";
 
 /** The open row: what it recorded, per company, and what undoing it would do or what has to go first. */
 export function HistoryPane({ row, rows, entities, onSelect }: { row: FeedRow; rows: readonly FeedRow[]; entities: Parameters<typeof byCompany>[1]; onSelect: (id: string) => void }) {
@@ -47,9 +48,9 @@ export function HistoryPane({ row, rows, entities, onSelect }: { row: FeedRow; r
         <PaneHead level={3} title={t("orgHistory.pane.records")} meta={t("orgHistory.target.records", { count: row.count })} />
         <WorklistPadded>{row.units.join(", ")}</WorklistPadded>
       </WorklistSection>}
-      {!block && <WorklistSection>
+      {"batchId" in row.undo && <WorklistSection>
         <PaneHead level={3} title={t("orgHistory.pane.effect")} />
-        <WorklistPadded>{undoEffect(row)}</WorklistPadded>
+        <WorklistPadded>{undoEffect(row)}<br /><UndoPeople source={row.source} batchId={row.undo.batchId} /></WorklistPadded>
       </WorklistSection>}
       {first && <WorklistSection padded>
         <Button size="sm" onClick={() => onSelect(first.id)}>{t("orgHistory.pane.first", { what: headline(first, rows) })}</Button>

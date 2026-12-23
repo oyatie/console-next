@@ -1,4 +1,6 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 import { isMessageId, t } from "@console/i18n";
+import { useQuery } from "@tanstack/react-query";
 import { Undo2 } from "lucide-react";
 import { focusSoon } from "../../../lib/react/announce";
 import { useCommand } from "../../../lib/react/command";
@@ -6,8 +8,22 @@ import { CommandError } from "../../../lib/react/command-error";
 import { ActionBar } from "../../../ui/action-bar/action-bar";
 import { Banner } from "../../../ui/banner/banner";
 import { Button } from "../../../ui/button/button";
-import { BATCH_READS, refusalCode, undoEntityBatch, undoOrgBatch } from "../api";
+import { BATCH_READS, entityUndoQuery, orgUndoQuery, refusalCode, undoEntityBatch, undoOrgBatch } from "../api";
 import type { FeedRow } from "../domain/feed";
+
+const refusedText = (error: unknown) => {
+  const id = `orgHistory.refused.${refusalCode(error) ?? ""}`;
+  return isMessageId(id) ? t(id) : undefined;
+};
+
+/** How many people undoing the batch moves, or what has to go first; the line is held while the server rehearses it. */
+export function UndoPeople({ source, batchId }: { source: FeedRow["source"]; batchId: string }) {
+  const org = useQuery({ ...orgUndoQuery(batchId), enabled: source === "org" });
+  const entity = useQuery({ ...entityUndoQuery(batchId), enabled: source === "entity" });
+  const q = source === "org" ? org : entity;
+  if (q.error) return refusedText(q.error) ?? <CommandError read error={q.error} />;
+  return q.data ? t("orgHistory.pane.effect.people", { count: q.data.people }) : "\u00a0";
+}
 
 /** The one control that undoes the open batch (R27). A refusal the server names is said in its own words. */
 export function UndoBatch({ row, target }: { row: FeedRow; target: string }) {
@@ -20,9 +36,9 @@ export function UndoBatch({ row, target }: { row: FeedRow; target: string }) {
   });
   if ("block" in row.undo) return null;
   const { batchId } = row.undo;
-  const code = `orgHistory.refused.${refusalCode(undo.error) ?? ""}`;
+  const refused = refusedText(undo.error);
   return <ActionBar
-    notice={undo.error == null ? undefined : isMessageId(code) ? <Banner tone="danger" live="assertive">{t(code)}</Banner> : <CommandError error={undo.error} />}
+    notice={undo.error == null ? undefined : refused ? <Banner tone="danger" live="assertive">{refused}</Banner> : <CommandError error={undo.error} />}
     actions={<Button id="undo-batch" variant="danger" disabled={undo.isPending} onClick={() => undo.mutate(batchId)}>
       <Undo2 size={16} aria-hidden />{t("orgHistory.undoLabel", { target })}
     </Button>}

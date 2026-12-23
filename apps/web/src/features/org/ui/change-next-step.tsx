@@ -7,15 +7,17 @@ import { fmtDate } from "@console/i18n/format";
 import { focusSoon } from "../../../lib/react/announce";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
+import { failureText } from "../../../lib/refusal";
 import { APPROVAL_ROLE, actor, label } from "../../../lib/labels";
 import { todayKst } from "../../../lib/pure/today";
 import { ORG_READS } from "../../../reference/org/api";
 import { Banner } from "../../../ui/banner/banner";
 import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
+import { Checks } from "../../../ui/choice/checks";
 import { Composer } from "../../../ui/composer/composer";
 import { blockerCount, changeCommands, movedElsewhere, probed, refusalOf } from "../api";
-import { submittedText, submitWords, type Names, type NextStep } from "../present";
+import { findingText, stepWho, submittedText, submitWords, type Names, type NextStep, type PlannedStep } from "../present";
 import { CancelDialog } from "./cancel-dialog";
 import { ChangeApply } from "./change-apply";
 import { ChangeDecision } from "./change-decision";
@@ -37,6 +39,8 @@ export function ChangeNextStep(p: {
   n: Names;
   today: string;
   report?: Report;
+  /** Who decides first once this draft is submitted. */
+  first?: PlannedStep;
   hold: boolean;
   editor: ReactNode;
   refetch: Refetch;
@@ -59,14 +63,14 @@ export function ChangeNextStep(p: {
   const content = (
     <div className={css.next}>
       {d.sole_holder_exception && <SoleHolderReview exception={d.sole_holder_exception} />}
-      {s.kind === "submit" && <Submit d={d} title={title} report={p.report} refetch={p.refetch} onNote={p.onNote} onEdit={p.onEdit} onPreflight={p.onPreflight} />}
+      {s.kind === "submit" && <Submit d={d} title={title} report={p.report} first={p.first} refetch={p.refetch} onNote={p.onNote} onEdit={p.onEdit} onPreflight={p.onPreflight} />}
       {s.kind === "submit" && p.editor}
       {(s.kind === "draftReadOnly" || s.kind === "returnedReadOnly") && (
         <p>{t(s.kind === "returnedReadOnly" ? "orgChange.next.returned.readOnly" : "orgChange.next.draft.readOnly")}</p>
       )}
       {(s.kind === "awaitDecision" || s.kind === "decide") && (
         <>
-          <p>{t("orgChange.turn", { role: s.step.assignedUserName ? t("orgChange.chain.decidedBy", { role: label(APPROVAL_ROLE, s.step.roleKey), name: s.step.assignedUserName }) : label(APPROVAL_ROLE, s.step.roleKey) })}</p>
+          <p>{t("orgChange.turn", { role: stepWho(s.step, s.step.assignedUserName) })}</p>
           {!s.step.assignedUserName && <p className="muted">{t(s.kind === "awaitDecision" && s.drafter ? "orgChange.turn.drafter" : "orgChange.turn.who")}</p>}
           <div className={css.bar}>{openApproval}{withdraw}</div>
         </>
@@ -82,7 +86,6 @@ export function ChangeNextStep(p: {
         </>
       )}
       {s.kind === "redraft" && <Redraft d={d} title={title} memo={memo} />}
-      {s.kind === "rejected" && <p className="muted">{t("orgChange.rejected.readOnly")}</p>}
       {s.kind === "applied" && <p>{t("orgChange.applied", { date: fmtDate(d.effectiveDate) })}</p>}
       {s.kind === "archived" && <p>{t("orgChange.archived", { date: fmtDate(d.updatedAt) })}</p>}
       {s.kind === "cancelled" && <Cancelled d={d} />}
@@ -134,10 +137,11 @@ function Cancelled({ d }: { d: Detail }) {
 /** Submit straight from the record: the live preflight is on the page, so no dialog re-runs it. */
 const SUBMITTED: Detail["status"][] = ["IN_APPROVAL", "APPROVED", "APPLIED", "SETTLING"];
 
-function Submit({ d, title, report, refetch, onNote, onEdit, onPreflight }: {
+function Submit({ d, title, report, first, refetch, onNote, onEdit, onPreflight }: {
   d: Detail;
   title: string;
   report?: Report;
+  first?: PlannedStep;
   refetch: Refetch;
   onNote: (n: Note) => void;
   onEdit: () => void;
@@ -145,22 +149,30 @@ function Submit({ d, title, report, refetch, onNote, onEdit, onPreflight }: {
 }) {
   const routed = useOrgRouted();
   const [cancelling, setCancelling] = useState(false);
+  // Ticks, and being asked for them, belong to the check they were made on: another answer starts without them.
+  const [tried, setTried] = useState<string>();
+  const [ticked, setTicked] = useState<{ on?: string; codes: string[] }>({ codes: [] });
+  const receipt = report?.receipt;
+  const acknowledged = ticked.on === receipt ? ticked.codes : [];
+  const asks = report?.warnings.filter((x) => x.acknowledge) ?? [];
+  const unread = asks.some((x) => !acknowledged.includes(x.code));
   const submit = useCommand({
     run: () =>
       // Submitted: in approval, or (decisions #26, no approval) approved for its effective date, applied, or settling a dissolve.
-      probed(() => changeCommands(d.id).submit(), refetch, (x) => SUBMITTED.includes(x.status), (x) => movedElsewhere(x, SUBMITTED)).then(
-        (other) => ({ blocked: 0, other }),
+      probed(() => changeCommands(d.id).submit({ receipt: receipt ?? "", acknowledged }), refetch, (x) => SUBMITTED.includes(x.status), (x) => movedElsewhere(x, SUBMITTED)).then(
+        (other) => ({ stopped: undefined, other }),
         (e: unknown) => {
-          if (refusalOf(e) !== "preflight_blocked") throw e;
+          const refusal = refusalOf(e);
+          if (refusal !== "preflight_blocked" && refusal !== "unread") throw e;
           onPreflight();
-          return { blocked: Math.max(1, blockerCount(e)), other: undefined };
+          return { stopped: refusal === "unread" ? failureText(e) : t("orgChange.unsent", { count: Math.max(1, blockerCount(e)) }), other: undefined };
         },
       ),
     invalidates: ORG_READS,
-    onSuccess: ({ blocked, other }) =>
+    onSuccess: ({ stopped, other }) =>
       onNote(other ? elsewhereNote(other)
-        : blocked ? { tone: "danger", message: t("orgChange.unsent", { count: blocked }) }
-        : { message: submittedText(d, title, routed, todayKst()) }),
+        : stopped ? { tone: "danger", message: stopped }
+        : { message: submittedText(d, title, routed, todayKst(), first) }),
   });
   const blockers = report?.blockers.length ?? 0;
   const { consequence } = submitWords(d, routed, todayKst());
@@ -169,12 +181,21 @@ function Submit({ d, title, report, refetch, onNote, onEdit, onPreflight }: {
       <Composer layout="inline" headingLevel={3} title="" pending={submit.isPending}
         action={{ kind: "orgChange", mode: routed ? "request" : d.effectiveDate > todayKst() ? "schedule" : "apply" }}
         consequence={consequence}
-        sections={{ approvals: routed ? t("orgPropose.route") : null }}
+        sections={{ approvals: first && t("orgChange.submit.next", { role: stepWho(first, first.assignedUserName) }) }}
         error={submit.error} notice={<CommandError focusOnRefusal error={submit.error} />}
         blocked={blockers > 0 ? { reason: t("orgChange.submit.blocked", { count: blockers }), press: () => focusSoon("preflight") } : undefined}
-        onSubmit={() => submit.mutate(undefined)}
+        onSubmit={() => {
+          setTried(receipt);
+          if (unread) return false;
+          submit.mutate(undefined);
+        }}
         secondary={<><Button onClick={onEdit}>{t("orgChange.edit")}</Button><Button variant="ghost-danger" onClick={() => setCancelling(true)}>{t("orgChange.cancel")}</Button></>}
-      >{null}</Composer>
+      >
+        {asks.length > 0 && (
+          <Checks label={t("orgChange.submit.knowing")} items={asks.map((x) => ({ id: x.code, label: findingText(x) }))} value={acknowledged}
+            onChange={(codes) => setTicked({ on: receipt, codes })} error={tried === receipt && unread ? t("composer.signoffs.missing") : undefined} />
+        )}
+      </Composer>
       <CancelDialog d={d} title={title} scheduled={false} open={cancelling} onClose={() => setCancelling(false)} refetch={refetch} onNote={onNote} />
     </>
   );

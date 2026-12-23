@@ -1,7 +1,7 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { components } from "@console/api/schema";
-import { t } from "@console/i18n";
+import { isMessageId, t } from "@console/i18n";
 import { fmtDate, fmtTimeKst } from "@console/i18n/format";
 import { RefreshCw } from "lucide-react";
 import { ORG_CHANGE_STATUS, labeled } from "../../../lib/labels";
@@ -10,26 +10,35 @@ import { Banner } from "../../../ui/banner/banner";
 import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
 import { Chip } from "../../../ui/chip";
+import { Muted } from "../../../ui/muted/muted";
 import { PaneHead } from "../../../ui/pane-grid/pane-grid";
 import { DocRailBody, DocRailSection } from "../../../ui/patterns/document-decision-parts";
 import { changeQuery, changesByStatusQuery, changeUnitId, OPEN_CHANGE_STATUSES } from "../api";
+import { findingText } from "../present";
+import { ChangePeople } from "./change-people";
 import css from "./org-change.module.css";
 
 type Detail = components["schemas"]["OrgChangeDetail"];
 type Report = components["schemas"]["OrgChangePreflightReport"];
 
 /**
- * The live preflight of a draft: blockers first, each with the fix this screen can offer, then what to check. Until its
- * first answer it only says it is checking.
+ * The live preflight of a draft: blockers first, each with whom it is about and the fix this screen can offer, then what to
+ * check, then the checks that ran clear. Until its first answer it only says it is checking.
  */
-export function ChangePreflight({ d, report, checking, error, onRerun, onEdit }: {
+export function ChangePreflight({ d, submits, report, checking, error, onRerun, onEdit }: {
   d: Detail;
+  /** This viewer submits it, so the submit below asks them to tick each warning to confirm. */
+  submits: boolean;
   report?: Report;
   checking: boolean;
   error?: unknown;
   onRerun: () => void;
   onEdit: () => void;
 }) {
+  const passed = (report?.passed ?? []).flatMap((code) => {
+    const id = `orgChange.preflight.passed.${code}`;
+    return isMessageId(id) ? [t(id)] : [];
+  });
   return (
     <DocRailSection label={t("orgChange.preflight")}>
       <PaneHead
@@ -45,14 +54,16 @@ export function ChangePreflight({ d, report, checking, error, onRerun, onEdit }:
             <div className={css.bar}>
               {report.blockers.length > 0 && <Chip tone="danger">{t("orgChange.preflight.blocked", { count: report.blockers.length })}</Chip>}
               {report.warnings.length > 0 && <Chip tone="warn">{t("orgChange.preflight.warn", { count: report.warnings.length })}</Chip>}
-              {report.blockers.length === 0 && <Chip tone="ok">{t("orgChange.preflight.clear")}</Chip>}
+              {passed.length > 0 && <Chip tone="ok">{t("orgChange.preflight.passed", { count: passed.length })}</Chip>}
             </div>
           )}
-          {report && [...report.blockers.map((x) => ({ ...x, tone: "danger" as const })), ...report.warnings.map((x) => ({ ...x, tone: "warn" as const }))].map((x) => (
-            <Banner key={x.code} tone={x.tone} title={x.count ? t("orgChange.preflight.item", { label: x.label, count: x.count }) : x.label}>
+          {report && [...report.blockers.map((x) => ({ ...x, tone: "danger" as const })), ...report.warnings.filter((x) => !(submits && x.acknowledge)).map((x) => ({ ...x, tone: "warn" as const, people: undefined }))].map((x) => (
+            <Banner key={x.code} tone={x.tone} title={findingText(x)}>
+              {x.people && <div><ChangePeople people={x.people} count={x.count} /></div>}
               {fixFor(d, x.code, x.count ?? 0, onEdit)}
             </Banner>
           ))}
+          {passed.length > 0 && <Muted>{passed.join(" · ")}</Muted>}
         </div>
       </DocRailBody>
     </DocRailSection>

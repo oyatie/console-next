@@ -1,2 +1,3 @@
+/* SPDX-License-Identifier: LicenseRef-Proprietary */
 /* ui/date-range: the range and its clear button stay on one line. Tokens only. */
 .range { display: inline-flex; align-items: center; flex: none; }

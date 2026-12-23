@@ -14,6 +14,7 @@ type Summary = components["schemas"]["OrgChangeSummary"];
 type Op = components["schemas"]["OrgProposalOp"];
 type Step = components["schemas"]["OrgChangeApprovalStep"];
 type Item = components["schemas"]["OrgChangeSettlementItem"];
+export type PlannedStep = NonNullable<Detail["plannedSteps"]>[number];
 
 export { dissolvedName, type Names } from "./domain/change-title";
 
@@ -89,6 +90,19 @@ const CHAIN = 4;
 /** A change goes through approval when it has steps or is, or was, in approval; otherwise (the default) it is written and applied. */
 const isRouted = (d: Pick<Detail, "approvalSteps" | "status">) =>
   d.approvalSteps.length > 0 || d.status === "IN_APPROVAL" || d.status === "REJECTED";
+
+/** An approval step by its role, with the person's name where one is known. */
+export function stepWho(s: { roleKey: string }, name?: string | null) {
+  const role = label(APPROVAL_ROLE, s.roleKey);
+  return name ? t("orgChange.chain.decidedBy", { role, name }) : role;
+}
+
+/** A check's finding: the catalog's words for its code, else the server's. */
+export function findingText(x: { code: string; label: string; count?: number }) {
+  const own = [`orgChange.preflight.code.${x.code}`, `common.failed.code.${x.code}`].find(isMessageId);
+  if (own) return t(own, { count: x.count ?? 0 });
+  return x.count ? t("orgChange.preflight.item", { label: x.label, count: x.count }) : x.label;
+}
 
 /** Who wrote the change and when: an approval document's drafter and drafting date only for a routed change, never on the default path. */
 export const authorLabels = (d: Pick<Detail, "approvalSteps" | "status">) =>
@@ -205,11 +219,11 @@ export function datePresets(today: string): { label: string; date: string }[] {
 }
 
 /**
- * What a submit did, in words. With approval (`approval.policy.org_structure = route`) the HR step is next; without it
+ * What a submit did, in words. With approval (`approval.policy.org_structure = route`) the `first` step is next; without it
  * (decisions #26, the pilot default) today's change applied at once and a later one is scheduled for its date.
  */
-export function submittedText(d: Pick<Detail, "code" | "kind" | "effectiveDate">, title: string, routed: boolean, today: string) {
-  if (routed) return t("orgChange.receipt.submitted", { title, code: d.code, role: label(APPROVAL_ROLE, "hr") });
+export function submittedText(d: Pick<Detail, "code" | "kind" | "effectiveDate">, title: string, routed: boolean, today: string, first?: { roleKey: string; assignedUserName?: string | null }) {
+  if (routed) return t("orgChange.receipt.submitted", { title, code: d.code, role: first ? stepWho(first, first.assignedUserName) : label(APPROVAL_ROLE, "hr") });
   if (d.effectiveDate && d.effectiveDate > today) return t("orgChange.receipt.scheduled", { title, code: d.code, date: fmtDate(d.effectiveDate) });
   return t("orgChange.receipt.applied", { title, code: d.code });
 }

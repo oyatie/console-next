@@ -34,12 +34,12 @@ export function ChangeRedraft({ d, title, memo, onClose }: { d: Detail; title: s
     run: async (submit: boolean, key: string) => {
       const draft = await redraftChange(d, { effectiveDate: date, reason: reason.trim() || d.kind }, key);
       if (!submit) return { id: draft.id, done: "drafted" as const };
-      // Refused by preflight, the draft still exists: its page shows why (the unsent receipt).
+      // Stopped by its check, or by a warning the drafter has not read yet, the draft still exists: its page shows why (the unsent receipt).
       const reread = () => changeQuery(draft.id).queryFn().then((data) => ({ data }));
-      const sent = await landed(() => changeCommands(draft.id).submit(), reread, (x) => x.status === "IN_APPROVAL").then(
+      const sent = await landed(() => changeCommands(draft.id).submit({ receipt: "", acknowledged: [] }), reread, (x) => x.status === "IN_APPROVAL").then(
         () => true,
         (e: unknown) => {
-          if (refusalOf(e) === "preflight_blocked") return false;
+          if (["preflight_blocked", "unread"].includes(refusalOf(e))) return false;
           throw e;
         },
       );

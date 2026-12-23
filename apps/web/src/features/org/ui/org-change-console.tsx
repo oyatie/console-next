@@ -21,7 +21,7 @@ import { DocLinkContent, DocLinkList, DocRailBody, DocRailSection } from "../../
 import { changeQuery, changeUnitId } from "../api";
 import { unitPath } from "../domain/preview";
 import { authorLabels, type Names } from "../present";
-import { ChangeChain } from "./change-chain";
+import { ChangeChain, PlannedChain } from "./change-chain";
 import { ChangeDocument } from "./change-document";
 import { ChangePreflight } from "./change-preflight";
 import { ChangeSettlement } from "./change-settlement";
@@ -102,12 +102,23 @@ export function OrgChangeConsole({
                 </DocRailBody>
               </DocRailSection>
             )}
-            <aside aria-label={t("orgChange.history")}>
-              <PaneHead title={t("orgChange.history")} />
-              <DocRailBody>
-                <OrgChangeHistoryTimeline events={d.events} />
-              </DocRailBody>
-            </aside>
+            {st.planned && (
+              <DocRailSection label={t("orgChange.chain.planned")}>
+                <PaneHead title={t("orgChange.chain.planned")} />
+                <DocRailBody>
+                  <PlannedChain d={d} steps={st.planned} />
+                </DocRailBody>
+              </DocRailSection>
+            )}
+            {/* Drawn once the planned line above it is known, so nothing moves when that lands. */}
+            {!st.settling && (
+              <aside aria-label={t("orgChange.history")}>
+                <PaneHead title={t("orgChange.history")} />
+                <DocRailBody>
+                  <OrgChangeHistoryTimeline events={d.events} />
+                </DocRailBody>
+              </aside>
+            )}
           </>
         ) : undefined
       }
@@ -125,6 +136,7 @@ export function OrgChangeConsole({
             {st.editable && (
               <ChangePreflight
                 d={d}
+                submits={st.s.kind === "submit"}
                 report={st.report}
                 checking={st.checking}
                 error={st.preflight.error}

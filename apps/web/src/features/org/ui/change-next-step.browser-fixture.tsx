@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
@@ -20,7 +21,8 @@ const rejected: Detail = {
 };
 const none = () => undefined;
 // `?flat` is the Console record's pane, which draws the next step without its own card and heading.
-const flat = new URLSearchParams(location.search).has("flat");
+const search = new URLSearchParams(location.search);
+const flat = search.has("flat");
 
 /** A rejected change's next step, offered to its drafter: redraft it. */
 export function Fixture() {
@@ -31,6 +33,24 @@ export function Fixture() {
     </main>
   );
 }
+type Report = components["schemas"]["OrgChangePreflightReport"];
+const checkedAs = (receipt: string, count: number): Report => ({
+  computedAt: "2026-12-01T00:10:00Z", stale: false, headcount: 1, dependentsTotal: 0, blockers: [], receipt,
+  warnings: [{ code: "ACCESS_ENDS", label: "Access ends", count, acknowledge: true }],
+});
+
+/** A draft whose check warns of something to confirm; checked again, it warns of more. */
+function DraftFixture() {
+  const [report, setReport] = useState(checkedAs("first", 1));
+  const [note, setNote] = useState("");
+  return (
+    <main>
+      <ChangeNextStep d={{ ...rejected, id: "draft-change", status: "DRAFT", approvalSteps: [] }} s={{ kind: "submit" }} title="Platform team" n={{ region: none, branch: none, unit: none }} today="2026-12-01"
+        report={report} hold={false} editor={null} refetch={async () => ({ data: rejected })} onNote={(x) => setNote(x.message)} onReopen={none} onEdit={none} onPreflight={() => setReport(checkedAs("second", 2))} flat />
+      <output>{note}</output>
+    </main>
+  );
+}
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-const router = createRouter({ routeTree: createRootRoute({ component: Fixture }), history: createMemoryHistory({ initialEntries: ["/"] }) });
+const router = createRouter({ routeTree: createRootRoute({ component: search.has("draft") ? DraftFixture : Fixture }), history: createMemoryHistory({ initialEntries: ["/"] }) });
 createRoot(document.getElementById("root")!).render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);

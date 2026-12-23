@@ -24,8 +24,8 @@ export function useOrgChangeRecord(d: Detail | undefined, n: Names, can: ReturnT
   const [editing, setEditing] = useState(false);
   const editable = Boolean(d && editableChange(d, me()));
   // The latest answer stays up while the draft is checked again.
-  const [answer, setAnswer] = useState<Detail["preflight"]>();
-  const preflight = useCommand({ run: () => changeCommands(d!.id).preflight(), onSuccess: (x) => setAnswer(x.preflight) });
+  const [answer, setAnswer] = useState<Detail>();
+  const preflight = useCommand({ run: () => changeCommands(d!.id).preflight(), onSuccess: setAnswer });
   const [asked, setAsked] = useState(false);
   const checked = useRef<string>(undefined);
   const updatedAt = d?.updatedAt;
@@ -50,7 +50,7 @@ export function useOrgChangeRecord(d: Detail | undefined, n: Names, can: ReturnT
     if (unsent) return;
     const unit = changeUnitId(d);
     const message =
-      done === "submitted" ? submittedText(d, title, routed, today)
+      done === "submitted" ? submittedText(d, title, routed, today, d.approvalSteps.find((x) => x.decision === "PENDING"))
       : done === "redrafted" ? t("orgChange.receipt.redrafted", { code: d.code })
       : t("orgChange.receipt.drafted", { code: d.code });
     show({
@@ -61,7 +61,7 @@ export function useOrgChangeRecord(d: Detail | undefined, n: Names, can: ReturnT
 
   const settling = asked && !answer && !preflight.error;
   const checking = settling || preflight.isPending;
-  const report = editable && !settling ? (answer ?? d?.preflight) : undefined;
+  const { preflight: report, plannedSteps: planned } = (editable && !settling && (answer ?? d)) || {};
   const leftDraft = editing && !editable;
   const rail = d ? changeRail(d) : undefined;
   const unit = d ? changeUnitId(d) : undefined;
@@ -83,6 +83,7 @@ export function useOrgChangeRecord(d: Detail | undefined, n: Names, can: ReturnT
     checking,
     settling,
     report,
+    planned,
     leftDraft,
     rail,
     place,
