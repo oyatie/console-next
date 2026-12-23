@@ -5558,6 +5558,7 @@ paths:
         '422': { $ref: '#/components/responses/ValidationError' }
   /api/v1/attendance/me/month:
     get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       tags: [attendance]
       operationId: getMyAttendanceMonth
       summary: The signed-in person's own attendance month — each day with its plan, record and marks, each week against its limits, and the month's overtime decisions and corrections
@@ -64979,6 +64980,7 @@ components:
         created_at:
           $ref: '#/components/schemas/Timestamp'
     OwnAttendanceEntry:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       required: [kind, segments]
       properties:
@@ -65002,6 +65004,7 @@ components:
       required: [action, reason, resolved_at]
       properties: { action: { type: string }, reason: { type: string }, ot_hours: { type: string, nullable: true }, resolved_at: { type: string, format: date-time } }
     OwnAttendanceMonth:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       required: [month, days, weeks, overtime, corrections]
       properties:

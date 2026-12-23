@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
 tags: [attendance]
 operationId: getMyAttendanceMonth
 summary: The signed-in person's own attendance month — each day with its plan, record and marks, each week against its limits, and the month's overtime decisions and corrections

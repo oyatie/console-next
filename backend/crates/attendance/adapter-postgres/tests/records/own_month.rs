@@ -24,7 +24,7 @@ use super::support::{TestReads, World, future, key, seed};
 async fn linked(owner: PgPool) -> (World, SelfAttendanceScope) {
     let w = scheduled(owner).await;
     let branch = BranchId::from_uuid(w.branches[0]);
-    let user = *seed_user(&w.owner, "윤하준", "MEMBER", branch)
+    let user = *seed_user(&w.owner, "Hajun Yun", "MEMBER", branch)
         .await
         .as_uuid();
     for (employee, account) in [(w.people[0], user), (w.people[1], w.admin)] {
@@ -107,7 +107,7 @@ async fn a_worked_month_shows_what_the_board_shows_and_every_decision(owner: PgP
         day(2),
         OvertimeAction::PostApproved,
         (1080, 1140),
-        "납기 대응",
+        "Delivery deadline",
         None,
     )
     .await;
@@ -122,14 +122,14 @@ async fn a_worked_month_shows_what_the_board_shows_and_every_decision(owner: PgP
         day(3),
         OvertimeAction::NotWork,
         (1080, 1140),
-        "개인 용무",
+        "Private errand",
         Some(proof),
     )
     .await;
     let fix = CorrectInput {
         value: "9-18".into(),
         long_span_confirmed: false,
-        reason: "출입 기록과 대조".into(),
+        reason: "Checked against the gate log".into(),
         evidence: paper(),
         hours: None,
         approves_minutes: 0,
@@ -199,8 +199,14 @@ async fn a_worked_month_shows_what_the_board_shows_and_every_decision(owner: PgP
         rows,
         [
             (day(1), S::Waiting, Some(1080), 120, None),
-            (day(3), S::NotWork, Some(1080), 60, Some("개인 용무")),
-            (day(2), S::Approved, Some(1080), 60, Some("납기 대응")),
+            (day(3), S::NotWork, Some(1080), 60, Some("Private errand")),
+            (
+                day(2),
+                S::Approved,
+                Some(1080),
+                60,
+                Some("Delivery deadline")
+            ),
         ],
         "what still waits comes first, then the newest decision"
     );
@@ -215,15 +221,18 @@ async fn a_worked_month_shows_what_the_board_shows_and_every_decision(owner: PgP
         (fixed.date, end(&fixed.before), end(&fixed.after)),
         (day(4), 1140, 1080)
     );
-    assert_eq!(fixed.reason.as_deref(), Some("출입 기록과 대조"));
+    assert_eq!(
+        fixed.reason.as_deref(),
+        Some("Checked against the gate log")
+    );
 
     // The projection names nobody: not the person who decided, nor the reader's own record.
     let json = serde_json::to_string(&own).unwrap();
     for leaked in [
         "employee",
         "_by",
-        "문지호",
-        "윤하준",
+        "Jiho Moon",
+        "Hajun Yun",
         "evidence",
         "Gate log",
     ] {
@@ -248,7 +257,7 @@ async fn a_coming_week_projects_the_schedule_and_the_overtime_approved_for_it(ow
         first,
         OvertimeAction::PriorApproved,
         (1080, 1200),
-        "월말 마감",
+        "Month-end close",
         None,
     )
     .await;
@@ -257,7 +266,7 @@ async fn a_coming_week_projects_the_schedule_and_the_overtime_approved_for_it(ow
         second,
         OvertimeAction::PriorRejected,
         (1080, 1140),
-        "작업 계획 없음",
+        "No work order",
         None,
     )
     .await;
@@ -302,8 +311,8 @@ async fn a_coming_week_projects_the_schedule_and_the_overtime_approved_for_it(ow
     assert_eq!(
         rows,
         [
-            (second, S::Rejected, Some("작업 계획 없음")),
-            (first, S::Approved, Some("월말 마감")),
+            (second, S::Rejected, Some("No work order")),
+            (first, S::Approved, Some("Month-end close")),
         ]
     );
 }
