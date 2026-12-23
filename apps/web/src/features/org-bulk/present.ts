@@ -4,7 +4,7 @@ import { fmtDate, fmtDayClock } from "@console/i18n/format";
 import { CHANGE_MODE, ORG_CHANGE_KIND, ORG_HISTORY_ACTION, labeled } from "../../lib/labels";
 import type { FeedRow } from "./domain/feed";
 
-export const NAMED = 3;
+const NAMED = 3;
 /** The first names of a list, and how many more there are. */
 export const someNames = (names: readonly string[], count = names.length) =>
   t("orgHistory.target.units", { names: names.slice(0, NAMED).join(", "), more: count - Math.min(NAMED, names.length) });
