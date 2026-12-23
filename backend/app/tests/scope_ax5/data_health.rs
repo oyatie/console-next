@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 //! The data check offers to record exactly what the same account's write accepts: per detail and
 //! person, for one workplace, for the whole tenant, for the ops account and on one's own record.
 use std::collections::BTreeMap;
