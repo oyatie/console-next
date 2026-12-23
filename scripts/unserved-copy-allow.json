@@ -1,12 +1,6 @@
 [
   {
     "locale": "ko",
-    "id": "attendanceSchedule.preview.nightHint",
-    "lane": "LMG-DEPTH-ATT",
-    "gap": "DEPTH:att"
-  },
-  {
-    "locale": "ko",
     "id": "attendance.refusal.regime_not_supported_yet",
     "lane": "LMG-DEPTH-ATT",
     "gap": "DEPTH:att"
@@ -46,12 +40,6 @@
     "id": "register.rehire.serviceClosed",
     "lane": "LMG-LEGAL",
     "gap": "1340"
-  },
-  {
-    "locale": "en",
-    "id": "attendanceSchedule.preview.nightHint",
-    "lane": "LMG-DEPTH-ATT",
-    "gap": "DEPTH:att"
   },
   {
     "locale": "en",
