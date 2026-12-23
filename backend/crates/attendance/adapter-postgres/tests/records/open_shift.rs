@@ -118,7 +118,8 @@ async fn a_night_planned_past_midnight_is_still_at_work(owner: PgPool) {
         by = w.admin
     );
     seed(&w.owner, sql).await;
-    clocks(&w, 0, yesterday, &[("CLOCK_IN", 1320)]).await;
+    // Clocked in for the day shift before it: without the approval that one would have ended long ago.
+    clocks(&w, 0, yesterday, &[("CLOCK_IN", 480)]).await;
     let row = watched(&w, w.people[0], monday_of(yesterday)).await;
     assert_eq!(row.uncounted[0].mark, Mark::NoRecord);
     let own = read(&w, me, &yesterday.to_string()[..7]).await;

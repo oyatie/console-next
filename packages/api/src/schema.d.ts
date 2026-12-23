@@ -23278,7 +23278,7 @@ export interface components {
                  * @description The date of the clock-in, also after midnight.
                  */
                 work_date: string;
-                /** @description The planned end of the shift has passed. A clock-in no plan covers is held to the stretch the company asks about before recording it. */
+                /** @description It is more than four hours past the planned end of the shift. A clock-in no plan covers is held to the stretch the company asks about before recording it. */
                 missing_out: boolean;
                 /**
                  * @description The record that comes next. CLOCK_IN when the day has its record already or the clock-in is too long ago to clock out of.
@@ -30188,7 +30188,7 @@ export interface components {
                     /** @description Each clock-in to its clock-out, breaks included: clocked, not recognised. Absent when none was closed. */
                     clocked_minutes?: number;
                 };
-                /** @description Clocked in and not out, and the planned end of the shift has passed. Absent otherwise. */
+                /** @description Clocked in and not out, and it is more than four hours past the planned end of the shift. Absent otherwise. */
                 missing_out?: boolean;
                 /** @description Recognised minutes. Absent without a record, and while a record cannot be counted yet: no clock-out, or clock times on a day with no schedule. */
                 worked_minutes?: number;

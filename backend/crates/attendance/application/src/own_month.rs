@@ -49,7 +49,7 @@ const fn is_zero(minutes: &u32) -> bool {
 pub struct OpenShift {
     /// The date of the clock-in, also after midnight.
     pub work_date: Date,
-    /// The planned end of the shift has passed.
+    /// It is more than four hours past the planned end of the shift.
     pub missing_out: bool,
     /// Nothing is left to clock out of: the day has its record, or the clock-in is too long ago.
     pub over: bool,
@@ -64,7 +64,7 @@ pub struct OwnMonthDay {
     pub entry: Option<OwnEntry>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub clock: Option<OwnClock>,
-    /// Clocked in and not out, and the planned end of the shift has passed.
+    /// Clocked in and not out, and more than four hours past the planned end of the shift.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub missing_out: bool,
     /// Recognised minutes; absent without a record, and while a record cannot be counted yet

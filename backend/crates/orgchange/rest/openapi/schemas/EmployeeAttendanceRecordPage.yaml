@@ -19,7 +19,7 @@ properties:
         description: The date of the clock-in, also after midnight.
       missing_out:
         type: boolean
-        description: The planned end of the shift has passed. A clock-in no plan covers is held to the stretch the company asks about before recording it.
+        description: It is more than four hours past the planned end of the shift. A clock-in no plan covers is held to the stretch the company asks about before recording it.
       next:
         type: string
         enum: [CLOCK_OUT, CLOCK_IN]
