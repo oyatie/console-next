@@ -24,6 +24,7 @@ beforeAll(async () => {
     plugins: [{ name: "payroll-register-test", resolveId: id => id === "/payroll-test.js" ? "\0payroll-test" : undefined,
       load: id => id === "\0payroll-test" ? `
         import React from 'react'; import {createRoot} from 'react-dom/client';
+        import {configure,session} from '@console/api';
         import {loadCatalog,i18n} from '@console/i18n';
         import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
         import {createRouter,createRootRoute,createRoute,createMemoryHistory,RouterProvider,Outlet} from '@tanstack/react-router';
@@ -32,6 +33,8 @@ beforeAll(async () => {
         import {ContractWageForm} from '/apps/web/src/features/payroll/ui/contract-wage-form.tsx';
         import {PayslipDraftView} from '/apps/web/src/features/payroll/ui/payslip-draft.tsx';
         import '/apps/web/src/app.css';
+        configure({baseUrl:location.origin,refresh:{kind:'cookie'},passkeys:{get:async()=>null,create:async()=>null}});
+        session.set({access_token:'local.'+btoa(JSON.stringify({sub:'payroll',org:'tenant',platform:false,roles:[],read_only:false}))+'.test',privacy_consent_accepted:true});
         await loadCatalog('ko');
         const draft=${JSON.stringify(draft)}; const root=createRoot(document.getElementById('root'));
         window.draw=(mode)=>root.render(React.createElement(PayslipDraftView,{data:{...draft,issuable:true,gross_won:mode==='unsafe'?Number.MAX_SAFE_INTEGER+1:draft.gross_won,minimum_wage_check:{...draft.minimum_wage_check,instrument:{...draft.minimum_wage_check.instrument,url:mode==='held'?'':draft.minimum_wage_check.instrument.url},hourly_floor_won:mode==='unsafe'?1.5:draft.minimum_wage_check.hourly_floor_won,passes:mode==='below'?false:mode==='incomparable'?null:true},blockers:[...draft.blockers,...(mode==='below'?['최저임금 미달: raw backend sentence']:[])],contract:mode==='no-source'?{...draft.contract,source_note:''}:draft.contract,deductions:draft.deductions.map(row=>({...row,blocked_by:mode==='blocked'?'unresolved':null,share_instrument:mode==='held'?{...row.instrument,url:''}:null,instrument:{...row.instrument,url:mode==='held'?'':row.instrument.url}}))}}));
@@ -47,7 +50,7 @@ beforeAll(async () => {
           await router.load();
           root.render(React.createElement('div',{'data-link-state':String(allowed)+String(ready)},React.createElement(RouterProvider,{router,key:String(allowed)+String(ready)})));
         };
-        window.drawForm=()=>root.render(React.createElement(QueryClientProvider,{client:new QueryClient()},React.createElement(ContractWageForm,{employeeId:'synthetic',onClose:()=>{}})));
+        window.drawForm=()=>root.render(React.createElement(QueryClientProvider,{client:new QueryClient()},React.createElement(ContractWageForm,{employeeId:'synthetic',onClose:()=>root.render(null)})));
         window.draw('held');
       ` : undefined,
       configureServer: vite => { vite.middlewares.use((req, res, next) => {
@@ -100,6 +103,27 @@ test("an incomplete contract focuses its first invalid fact", async () => {
   await form.getByRole("button", { name: commitLabel({ kind: "contractWage", mode: "save" }), exact: false }).click();
   await dom(form.locator("input:invalid").first()).toBeFocused();
   expect(writes).toEqual([]);
+});
+
+test("a contract wage drawer closes without a warning once its entries are saved, and warns before they are", async () => {
+  await page.route("**/api/v1/payroll/employees/*/contract-wages", route => route.fulfill({ status: 201, json: { id: "synthetic" } }));
+  await page.evaluate(() => (window as unknown as { drawForm: () => void }).drawForm());
+  const form = page.getByRole("dialog", { name: t("payroll.employee.record"), exact: true });
+  const field = (key: "effective" | "amount" | "hours" | "source") => form.getByLabel(t(`payroll.employee.${key}`), { exact: false });
+  const close = form.getByRole("button", { name: t("uiSheet.close"), exact: true });
+  await field("effective").fill("2026-10-01");
+  await form.getByRole("combobox").selectOption("MONTHLY");
+  await field("hours").fill("173");
+  await field("amount").fill("3456789");
+  await field("source").fill("Synthetic contract");
+  await close.click();
+  await dom(form.getByText(t("composer.unsaved"), { exact: true })).toBeVisible();
+  await form.getByRole("button", { name: commitLabel({ kind: "contractWage", mode: "save" }), exact: false }).click();
+  await dom(form.getByText(t("payroll.employee.saved"), { exact: true })).toBeVisible();
+  // The basis and the hours stay for the next wage: they are saved, not left behind.
+  await dom(field("hours")).toHaveValue("173");
+  await close.click();
+  await dom(form).toHaveCount(0);
 });
 
 test("blockers list retains attendance and cites the typed minimum-wage failure", async () => {
