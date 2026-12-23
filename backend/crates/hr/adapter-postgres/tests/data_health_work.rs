@@ -2,8 +2,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! What each missing detail blocks and by when: every date is read from the filing register, the
 //! payroll or the contract, and without one of those there is no date.
-#[path = "data_health_work/scale.rs"]
-mod scale;
 mod support;
 #[path = "statutory/world.rs"]
 mod world;
