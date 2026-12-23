@@ -18,6 +18,9 @@ import css from "./org-change.module.css";
 
 type Detail = components["schemas"]["OrgChangeDetail"];
 
+/** What the new draft's page is told of its submission. */
+const ARRIVES = { sent: { done: "redrafted" }, unsent: { done: "drafted", unsent: true }, unread: { done: "unread" } } as const;
+
 /**
  * A rejected change is not a dead end (D7): the same content becomes a new draft that names the rejected one
  * (`supersedesId`), with a date chosen again (empty, never the old one) and the old reason to rework.
@@ -33,9 +36,8 @@ export function ChangeRedraft({ d, title, memo, onClose }: { d: Detail; title: s
     run: async (submit: boolean, key: string) => {
       const draft = await redraftChange(d, { effectiveDate: date, reason: reason.trim() || d.kind }, key);
       if (!submit) return { id: draft.id, done: "drafted" as const };
-      const outcome = await submitUnseen(draft.id);
       // Stopped, the draft still exists: its page shows why.
-      return { id: draft.id, done: outcome === "sent" ? ("redrafted" as const) : ("drafted" as const), unsent: outcome === "unsent" || undefined };
+      return { id: draft.id, ...ARRIVES[await submitUnseen(draft.id)] };
     },
     invalidates: ORG_READS,
     onSuccess: ({ id, ...search }) => void navigate({ to: "/org/changes/$id", params: { id }, search }),

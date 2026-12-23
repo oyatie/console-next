@@ -9,11 +9,19 @@ import { todayKst } from "../../../lib/pure/today";
 import type { useCan } from "../../../reference/authz/ui/use-can";
 import { changeCommands, changeUnitId, me } from "../api";
 import { changeRail, changeTitle, editableChange, nextStep, submittedText, type Names } from "../present";
-import { useNote } from "./use-note";
+import { useNote, type Note } from "./use-note";
 import { useOrgRouted } from "./use-org-routed";
 
 type Detail = components["schemas"]["OrgChangeDetail"];
 const route = getRouteApi("/app/org/changes/$id");
+
+/** What the form that opened this record did, as its receipt. */
+export function arrivedNote(done: NonNullable<ReturnType<typeof route.useSearch>["done"]>, d: Detail, { title, routed, today }: { title: string; routed: boolean; today: string }): Note {
+  if (done === "submitted") return { message: submittedText(d, title, routed, today, d.approvalSteps.find((x) => x.decision === "PENDING")) };
+  if (done === "redrafted") return { message: t("orgChange.receipt.redrafted", { code: d.code }) };
+  const saved = t("orgChange.receipt.drafted", { code: d.code });
+  return done === "unread" ? { tone: "danger", message: `${saved} · ${t("org_change.refuse.warning_unacknowledged")}` } : { message: saved };
+}
 
 export function useOrgChangeRecord(d: Detail | undefined, n: Names, can: ReturnType<typeof useCan>) {
   const today = todayKst();
@@ -49,12 +57,8 @@ export function useOrgChangeRecord(d: Detail | undefined, n: Names, can: ReturnT
     // A draft whose submit was blocked says so itself, with the blockers.
     if (unsent) return;
     const unit = changeUnitId(d);
-    const message =
-      done === "submitted" ? submittedText(d, title, routed, today, d.approvalSteps.find((x) => x.decision === "PENDING"))
-      : done === "redrafted" ? t("orgChange.receipt.redrafted", { code: d.code })
-      : t("orgChange.receipt.drafted", { code: d.code });
     show({
-      message,
+      ...arrivedNote(done, d, { title, routed, today }),
       actions: unit ? createElement(Link, { to: "/org", search: { sel: unit } as never }, t("orgChange.receipt.backToOrg")) : undefined,
     });
   }, [done, unsent, d, title, show, navigate, routed, today]);

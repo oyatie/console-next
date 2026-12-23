@@ -14,10 +14,10 @@ import { unitsQuery } from "../../../reference/org/api";
 
 const toggleState = vi.hoisted(() => ({ orgChrome: false }));
 // The signed-in user and their rights, as a test sets them; by default nobody is signed in and the real rights apply.
-const viewer = vi.hoisted(() => ({ me: undefined as string | undefined, canDraft: false, settling: false }));
+const viewer = vi.hoisted(() => ({ me: undefined as string | undefined, canDraft: false, settling: false, checking: false }));
 vi.mock("./use-org-change-record", async original => {
   const real = await original<typeof import("./use-org-change-record")>();
-  return { useOrgChangeRecord: (...args: Parameters<typeof real.useOrgChangeRecord>) => ({ ...real.useOrgChangeRecord(...args), ...(viewer.settling && { settling: true, report: undefined }) }) };
+  return { useOrgChangeRecord: (...args: Parameters<typeof real.useOrgChangeRecord>) => ({ ...real.useOrgChangeRecord(...args), ...(viewer.settling && { settling: true, report: undefined }), ...(viewer.checking && { checking: true }) }) };
 });
 vi.mock("../api", async original => ({ ...await original<typeof import("../api")>(), me: () => viewer.me }));
 vi.mock("../../../reference/authz/ui/use-can", async original => {
@@ -38,6 +38,7 @@ beforeEach(() => {
   viewer.me = undefined;
   viewer.canDraft = false;
   viewer.settling = false;
+  viewer.checking = false;
 });
 type Detail = components["schemas"]["OrgChangeDetail"];
 const written: Detail = {
@@ -197,6 +198,16 @@ test("a draft still being checked draws no links that its answer would move", as
   expect(await render(blocked, [], orgUnits)).not.toContain(t("orgChange.related"));
   viewer.settling = false;
   expect(await render(blocked, [], orgUnits)).toContain(t("orgChange.related"));
+});
+
+test("the record holds its submit while the check runs again", async () => {
+  viewer.canDraft = true;
+  viewer.me = "drafter";
+  const clear = { ...blocked, id: "clear", preflight: { ...blocked.preflight!, blockers: [], warnings: [] } };
+  const submit = async () => (await render(clear, [], orgUnits)).match(/<button[^>]*type="submit"[^>]*>/)![0];
+  expect(await submit()).not.toContain("disabled");
+  viewer.checking = true;
+  expect(await submit()).toContain("disabled");
 });
 
 test("when the units cannot be read the document says so and offers a retry, never an id for a name", async () => {
