@@ -41,7 +41,7 @@ type Detail = components["schemas"]["EmployeeDetail"];
 type Unit = components["schemas"]["OrgUnitHead"];
 /**
  * One lifecycle action as a side sheet (design §4): what (target), when (the effective date, no default), why (a
- * reason code and its note), then the consequence, the server's sign-offs and the commit. `seed` starts it from a
+ * reason code and its note), then the consequence and the commit. `seed` starts it from a
  * recorded event: a reservation being changed (`edit`: its date kept, replacing it by name), one recorded again
  * (`again`: date empty) or an applied change being corrected (`correct`: kind and date kept, BW-11). The sheet pins
  * the version it read (`head`); a change made since is refused and named, and "read again" re-pins keeping the input.
@@ -163,7 +163,6 @@ export function LifecycleSheet({ d: detail, events, head, units, act, offer, see
     comment: (!setup || demotion) && !v0.comment.trim(),
     voidCode: ((Boolean(replaces) && !setup) || askVoid) && !v0.voidCode,
     voidNote: askVoid && voidNote && !v0.voidNote.trim(),
-    acks: offer.required_signoffs.some((k) => !v0.acks[k]),
   };
   const count = Object.values(missing).filter(Boolean).length;
   const run = useLifecycleCommand({ employeeId: e.id, kind, appointMode, unitName, pin, contractEnd, replaces, corrects: correcting }, v0, (out) => {
@@ -270,12 +269,6 @@ export function LifecycleSheet({ d: detail, events, head, units, act, offer, see
         </>
       }
       consequence={<><LifecycleChanges kind={kind} e={e} units={units} v={{ ...v0, contractEnd }} words={v} site={{ from: fromSite, to: toSite }} />{actionKind && <Consequence kind={actionKind} appointJob={kind === "APPOINT" && appointMode === "job"} when={when} v={v} replaces={replaces ? fmtDayShort(v0.date) : undefined} corrects={correcting ? fmtDayShort(v0.date) : undefined} />}</>}
-      signoffs={{
-        items: offer.required_signoffs.map((k) => ({ id: k, label: t(`people.lifecycle.ack.change.${k}`) })),
-        value: offer.required_signoffs.filter((k) => v0.acks[k]),
-        onChange: (on) => set({ acks: Object.fromEntries(offer.required_signoffs.map((k) => [k, on.includes(k)])) }),
-        missing: show("acks"),
-      }}
       action={{ kind: kind === "PROMOTE" && demotion ? "demotion" : actionKind ?? "appointment", mode: correcting ? "correct" : locked ? "change" : when === "future" || when === "none" ? "schedule" : "apply", count: 1 }}
       // A routine change is not destructive, whenever it applies; only a disciplinary demotion reads as one.
       tone={kind === "PROMOTE" && demotion ? "danger" : "primary"}
