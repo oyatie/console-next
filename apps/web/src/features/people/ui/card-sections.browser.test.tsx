@@ -281,6 +281,34 @@ test.each(["baseline", "console"])("%s: the first frame that names the person dr
 
 // A reported exit answered while the card's own reads were still re-reading: the receipt showed first, and those reads
 // then redrew the card under the next click. The receipt waits for them, so the record and its next step land as one.
+test("console: the record's buttons show once the hire filings above them have answered, so a press is never lost", async () => {
+  Object.assign(reader, { manage: true, restricted: false, placed: false, exit: true });
+  const person = moveDetail.employee;
+  let asked = false;
+  let release!: () => void;
+  const held = new Promise<void>(done => (release = done));
+  const filings = (url: URL) => url.pathname === `/api/v1/employees/${person.id}/lifecycle-cases`;
+  const late = async (route: Route) => { asked = true; await held; await route.fulfill({ json: [{ ...exitTrail(), id: id(8100), kind: "HIRE", employee_id: person.id }] }); };
+  await page.route(filings, late);
+  try {
+    await page.goto(`${server.resolvedUrls!.local[0]}card-sections-test?person=${person.id}&look=console`);
+    await element.poll(() => asked).toBe(true);
+    // Every other read of the card has answered by then, so only the filings hold the record back.
+    await page.waitForLoadState("load");
+    await page.waitForTimeout(1000);
+    const report = page.getByRole("button", { name: t("exit.report"), exact: true });
+    expect(await report.count(), "no button while something above it can still grow").toBe(0);
+    release();
+    await element(report).toBeVisible();
+    const before = await report.boundingBox();
+    await settle();
+    expect(await report.boundingBox()).toEqual(before);
+  } finally {
+    release();
+    await page.unroute(filings, late);
+  }
+}, 90_000);
+
 test("console: the exit report's receipt waits for the card's re-reads, and nothing moves once it shows", async () => {
   Object.assign(reader, { manage: true, restricted: false, placed: false, exit: true });
   const person = moveDetail.employee;
