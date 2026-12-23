@@ -74,7 +74,7 @@ export function FixCorrect({ c, field, onClose, onDone, lead }: { c: Card; field
           <span className={s.s12}>{t(now.first ? "empFix.cons.now.first" : two ? "empFix.cons.two" : c.setup ? "empFix.cons.now.setup" : "empFix.cons.now")} {missing && t("empFix.cons.press")}</span>
         </>
       }
-      action={{ kind: "profile", mode: "correct", count: 1 }}
+      action={{ kind: "profile", mode: now.first ? "record" : "correct", count: 1 }}
       incomplete={Boolean(missing)}
       recovery={stale && keep === false ? <Button onClick={onClose}>{t("composer.dismiss")}</Button> : undefined}
       onSubmit={press}
@@ -96,7 +96,7 @@ export function FixCorrect({ c, field, onClose, onDone, lead }: { c: Card; field
         <ChipChoice label={t("empFix.why")} options={FIX_REASONS.map((r) => ({ value: r, label: t(`empFix.reason.${r}`) }))} value={why} onChange={setWhy} />
       </div>}
       {field === "hire_date" && <Surface look="outline">
-        <b>{t("empFix.follows")}</b>
+        <b>{t(now.first ? "empFix.follows.first" : "empFix.follows")}</b>
         <p className={s.note}>{t("empFix.follows.hire")}</p>
         {span?.[0] && span[1] && <p className={s.note}>{t("empFix.derived.tenure", { from: t("empCard.tenure", span[0]), to: t("empCard.tenure", span[1]) })}</p>}
       </Surface>}

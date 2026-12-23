@@ -117,7 +117,7 @@ export function ModuleNavBar({
 
   const renderContent = (item: ModuleNavItem) => {
     const count = item.count ?? 0;
-    // Room for two digits and a plus; the full count is in the title and the item's name.
+    // Room for two digits and a plus; the full count is in the title and the item's description.
     const badge = count > 0 ? <Badge count={count} more={item.countMore} max={99} tone="attention" /> : null;
     return <>
       <bdi>{item.label}</bdi>

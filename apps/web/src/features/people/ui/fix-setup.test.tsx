@@ -66,6 +66,14 @@ test("a first value is recorded at once: no change-or-correct choice, no reason 
   }
 });
 
+test("recording a first hire date never calls itself a correction", () => {
+  const c = card(true);
+  const html = renderToStaticMarkup(<FixRevise c={{ ...c, e: { ...c.e, hire_date: null } }} field="hire_date" onClose={noop} onCorrected={noop} onChanged={noop} />);
+  expect(html).toContain(t("empFix.follows.first"));
+  expect(html).not.toContain(t("empFix.follows"));
+  expect(html).not.toContain(t("composer.verb.correct"));
+});
+
 test("in setup a high-risk correction applies at once, with no second person", () => {
   expect(correct(true)).not.toContain(t("empFix.review"));
   expect(correct(false)).toContain(t("empFix.review"));
