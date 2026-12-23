@@ -182,7 +182,8 @@ pub struct EmployeeScheduleSpan {
 
 impl PgAttendanceStore {
     /// Resolve per-day schedule obligations and holiday flags for one employee
-    /// over `[start_date, end_date]` (used by leave charge resolution).
+    /// over `[start_date, end_date]` (used by leave charge resolution). The days
+    /// end with the person's last day of work.
     pub async fn resolve_employee_schedule_span(
         &self,
         org_id: Uuid,
@@ -204,14 +205,18 @@ impl PgAttendanceStore {
                         break;
                     }
                 }
+                let exit_on: Option<Date> =
+                    sqlx::query_scalar("SELECT exit_on FROM employees WHERE id = $1")
+                        .bind(employee_id)
+                        .fetch_optional(tx.as_mut())
+                        .await?
+                        .flatten();
                 let mut days = Vec::new();
-                let mut any_placed = false;
                 let mut d = start_date;
-                while d <= end_date {
+                while d <= exit_on.map_or(end_date, |last| last.min(end_date)) {
                     let Some(person) = load_roster(tx, d, Some(employee_id)).await?.pop() else {
                         return Ok(None);
                     };
-                    any_placed = true;
                     let refs = u.layers_for(&person);
                     let (w, plan) = u.day(&person, &refs, d);
                     let minutes = plan.shift.as_ref().map_or(0, |s| s.minutes());
@@ -222,9 +227,6 @@ impl PgAttendanceStore {
                         layer_id: w.map(|w| w.id),
                     });
                     d += Duration::days(1);
-                }
-                if !any_placed {
-                    return Ok(None);
                 }
                 Ok(Some(EmployeeScheduleSpan {
                     holidays_loaded,

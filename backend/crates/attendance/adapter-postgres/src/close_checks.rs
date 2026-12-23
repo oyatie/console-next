@@ -12,15 +12,15 @@ use uuid::Uuid;
 
 use crate::{AttendanceStoreError, ScheduleStoreError, month_after, records};
 
-/// Leave of the month still waiting for a decision. Days after a person's last day of work wait
-/// for nothing.
+/// Leave of the month still waiting for a decision. Leave that starts after a person's last day of
+/// work waits for nothing.
 macro_rules! undecided_leave {
     () => {
         " FROM leave_requests lr JOIN person_employees_current e \
            ON e.org_id = lr.org_id AND e.id = lr.subject_employee_id \
          WHERE lr.status = 'pending' AND lr.start_date < $2 AND lr.end_date >= $1 \
            AND ($3::uuid IS NULL OR lr.branch_id = $3) \
-           AND (e.exit_on IS NULL OR lr.end_date <= e.exit_on)"
+           AND (e.exit_on IS NULL OR lr.start_date <= e.exit_on)"
     };
 }
 
