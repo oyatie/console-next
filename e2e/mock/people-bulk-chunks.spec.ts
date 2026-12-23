@@ -137,6 +137,18 @@ test("a bulk job's receipt lists every refused person a page at a time, and all 
     expect(lines[0]).toBe(`${t("people.col.number")},${t("people.col.name")},${t("crud.bulkJob.refusedWhy")}`);
     expect(lines.at(-1)).toBe(`R-120,Refused Person 120,${t("crud.bulkExit.refusal.out_of_scope")}`);
     await expectAxe(page, "bulk job receipt with every refused person listed");
+    // However long the list, it scrolls inside the docked line: people scroll clear of it, and its own button stays on
+    // screen.
+    const names = page.getByRole("main").getByRole("rowheader");
+    for (const [width, height, people] of [[1440, 900, 8], [1280, 720, 3], [390, 844, 3]] as const) {
+      await page.setViewportSize({ width, height });
+      await expect(page.getByRole("button", { name: t("uiReceipt.dismiss"), exact: true })).toBeInViewport({ ratio: 1 });
+      await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight)); // a phone scrolls the page; a desk keeps it
+      await expect.poll(() => names.evaluateAll((all) => all.filter((name) => {
+        const box = name.getBoundingClientRect();
+        return name.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+      }).length), { message: `people readable above the refused list at ${width}x${height}` }).toBeGreaterThanOrEqual(people);
+    }
     expect(fixture.unexpected).toEqual([]);
   } finally {
     await page.close();
