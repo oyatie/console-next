@@ -2037,7 +2037,7 @@ export interface paths {
         put?: never;
         /**
          * Decide the step of an approval document that awaits the caller
-         * @description An adapter over the source's own decision command, taken only where the document read offered my_actions.kind approve. Hidden and absent documents return 404 not_found first. A seen_fingerprint that no longer matches, or a source version or pending step that moved before the command ran, returns 409 approval_document_changed and decides nothing. Where the read offers none the answer is 409 approval_decision_unavailable. When APPROVE requires passkey step-up (step-up-enabled org changes), missing step_up returns 428 passkey_step_up_required and a failed ceremony returns 401 passkey_step_up_failed. REJECT and RETURN require a reason_code from their respective catalog domain, with a note where required; note and opinion are kept in the step memo. TIME_CHANGE is taken for leave only; without a message in opinion it answers 422 leave_time_change_message_required. A repeated Idempotency-Key answers 409 command_applied.
+         * @description An adapter over the source's own decision command, taken only where the document read offered my_actions.kind approve. Hidden and absent documents return 404 not_found first. A seen_fingerprint that no longer matches, or a source version or pending step that moved before the command ran, returns 409 approval_document_changed and decides nothing. Where the read offers none the answer is 409 approval_decision_unavailable. When APPROVE requires passkey step-up (step-up-enabled org changes), missing step_up returns 428 passkey_step_up_required and a failed ceremony returns 401 passkey_step_up_failed. REJECT and RETURN require a reason_code from their respective catalog domain, with a note where required; note and opinion are kept in the step memo. On leave both are taken only while my_actions.over_balance is present, and without a reason_code. TIME_CHANGE is taken for leave only; without a message in opinion it answers 422 leave_time_change_message_required. A repeated Idempotency-Key answers 409 command_applied.
          */
         post: operations["decideApprovalDocument"];
         delete?: never;
@@ -2057,7 +2057,7 @@ export interface paths {
         put?: never;
         /**
          * Record the review a decision taken alone on a sole-holder exception is due
-         * @description For a decision taken alone on a governed exception, named by its inbox item: a payroll approval step its only holder approved (sole_holder_review:<exception uuid>), or a salary account its only Bank holder confirmed (bank_account_confirm:<exception uuid>, from the inbox item's bank_account_confirm link). Only a holder of the grant the decision needed, as a person other than the one who took it, may record the review: for a payroll step its grant over the run, and never the run's submitter for that approval or anyone who decided an earlier step of its round or had one decided for them; for a salary account Bank edit at the person's place. A caller without that grant, that submitter or earlier decider, an unknown exception or another id answers 404 not_found. Whoever decided, on any of their accounts, answers 403 approvals.refuse.sole_holder_review_own (payroll) or approvals.refuse.bank_sole_holder_review_own (salary account), and an account not linked to its person 403 payroll.refuse.identity_unbound (payroll) or approvals.refuse.identity_unbound (salary account). For a payroll step, any other caller while the account of the approver, the submitter, or anyone who decided an earlier step of its round or had one decided for them is not linked answers 403 approvals.refuse.sole_holder_review_unbound (the item stays in their inbox). Recording needs a passkey step-up bound to the exception (EXCEPTION_DECIDE, object_id the exception, payload_hash the SHA-256 of {"acknowledged":true}): missing answers 428 passkey_step_up_required, and one that fails or binds anything else 403 step_up_failed. Once recorded, a repeat records nothing more and answers the same without a step-up.
+         * @description For a decision taken alone on a governed exception, named by its inbox item: a payroll approval step its only holder approved (sole_holder_review:<exception uuid>), a salary account its only Bank holder confirmed (bank_account_confirm:<exception uuid>, from the inbox item's bank_account_confirm link), or leave its only approver approved for themselves (leave_sole_holder:<exception uuid>, from its leave_sole_holder link). Only a holder of the grant the decision needed, as a person other than the one who took it, may record the review: for a payroll step its grant over the run, and never the run's submitter for that approval or anyone who decided an earlier step of its round or had one decided for them; for a salary account Bank edit at the person's place; for leave the grant that decides it. A caller without that grant, that submitter or earlier decider, an unknown exception or another id answers 404 not_found. Whoever decided, on any of their accounts, answers 403 approvals.refuse.sole_holder_review_own (payroll), approvals.refuse.bank_sole_holder_review_own (salary account) or approvals.refuse.leave_sole_holder_review_own (leave), and an account not linked to its person 403 payroll.refuse.identity_unbound (payroll) or approvals.refuse.identity_unbound (salary account, leave). For a payroll step, any other caller while the account of the approver, the submitter, or anyone who decided an earlier step of its round or had one decided for them is not linked answers 403 approvals.refuse.sole_holder_review_unbound (the item stays in their inbox). Recording needs a passkey step-up bound to the exception (EXCEPTION_DECIDE, object_id the exception, payload_hash the SHA-256 of {"acknowledged":true}): missing answers 428 passkey_step_up_required, and one that fails or binds anything else 403 step_up_failed. Once recorded, a repeat records nothing more and answers the same without a step-up.
          */
         post: operations["reviewSoleHolderApproval"];
         delete?: never;
@@ -17251,6 +17251,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/leave/requests/{id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take back one's own undecided leave request
+         * @description Self-service only: the caller must be the requester. The request leaves every list and its dates can be requested again. Withdrawing it twice changes nothing.
+         */
+        post: operations["withdrawLeaveRequestV2"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/me/leave": {
         parameters: {
             query?: never;
@@ -18419,7 +18439,7 @@ export interface components {
             seen_fingerprint: string;
             /** @description Optional, except with TIME_CHANGE, whose message to the applicant it is; at most the document's opinion_max characters. */
             opinion?: string;
-            /** @description Required to reject or return; a code of the action's reason_domain. */
+            /** @description Required to reject or return, except on leave; a code of the action's reason_domain. */
             reason_code?: string;
             /** @description The reason's note; required where the code requires one. */
             note?: string;
@@ -18552,6 +18572,11 @@ export interface components {
                 time_change?: {
                     available: boolean;
                     on_duty: number;
+                };
+                /** @description Leave only, while the request is for more days than are left: it cannot be approved, and the caller may REJECT or RETURN it. Neither takes a reason code; a message to the applicant goes in opinion. */
+                over_balance?: {
+                    charge_units: string;
+                    remaining_units: string;
                 };
                 /** @description Offered to the only holder of the decision when nobody else could decide it (they submitted it, or decided an earlier step): approve only, with an acknowledgement and a passkey step-up bound to payload_hash. The approval records a governed exception that is due for review at review_due_at, and notice_count people are told. With self_receipt, nobody else can read the notice yet and the one notice is the approver's own copy. */
                 sole_holder?: {
@@ -41860,7 +41885,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description sole_holder_review:<exception uuid> (the payroll inbox item id) or bank_account_confirm:<exception uuid>. */
+                /** @description sole_holder_review:<exception uuid> (the payroll inbox item id), bank_account_confirm:<exception uuid> or leave_sole_holder:<exception uuid>. */
                 id: string;
             };
             cookie?: never;
@@ -75425,6 +75450,47 @@ export interface operations {
             };
             /** @description Missing mandatory comment, unknown decision, or `time_change` without automatic coverage-shortfall eligibility (`leave_decide.time_change_ineligible`). */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The separately credentialed leave command database is not configured or unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    withdrawLeaveRequestV2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request is withdrawn. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The request is already decided (`leave_withdraw_already_decided`). */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
