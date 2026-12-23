@@ -50,9 +50,12 @@ beforeAll(async () => {
 afterAll(async () => { await browser?.close(); await server?.close(); });
 
 type Kind = "CLOCK_IN" | "CLOCK_OUT";
+const label = (kind: Kind) => t(kind === "CLOCK_IN" ? "me.attendance.records.clockIn" : "me.attendance.records.clockOut");
 /** The clock button over a server that keeps what it is sent; `held` answers wait to be let go. */
-async function desk({ records = [], shift, clockOut = true, hold = [] }: { records?: { kind: Kind; minutesAgo: number }[]; shift?: object; clockOut?: boolean; hold?: ("access" | "records" | "post")[] }) {
+async function desk({ records = [], shift, clockOut = true, hold = [], fast = 0 }: { fast?: number; records?: { kind: Kind; minutesAgo: number }[]; shift?: object; clockOut?: boolean; hold?: ("access" | "records" | "post")[] }) {
   const page = await browser.newPage({ viewport: { width: 1024, height: 600 } });
+  // A computer whose clock runs `fast` minutes ahead of the server's.
+  await page.addInitScript(ms => { const now = Date.now; Date.now = () => now() + ms; }, fast * 60_000);
   const waiting: (() => void)[] = [];
   const held = (what: "access" | "records" | "post") => hold.includes(what) ? new Promise<void>(go => waiting.push(go)) : undefined;
   const sent: Kind[] = [];
@@ -77,7 +80,7 @@ async function desk({ records = [], shift, clockOut = true, hold = [] }: { recor
     return route.fulfill({ json: items[0] });
   });
   await page.goto(`${server.resolvedUrls!.local[0]}clock-test`);
-  const button = (kind: Kind) => page.getByRole("button", { name: t(kind === "CLOCK_IN" ? "me.attendance.records.clockIn" : "me.attendance.records.clockOut"), exact: true });
+  const button = (kind: Kind) => page.getByRole("button", { name: label(kind), exact: true });
   return { page, sent, button, months: () => months, release: () => waiting.splice(0).forEach(go => go()) };
 }
 test("one press is one event, and a second one just after clocking in asks before it clocks out", async () => {
@@ -108,11 +111,30 @@ test("one press is one event, and a second one just after clocking in asks befor
   } finally { await page.close(); }
 });
 
-test("later than ten minutes after clocking in, clocking out stays one press", async () => {
-  const { page, sent, button } = await desk({ records: [{ kind: "CLOCK_IN", minutesAgo: 11 }] });
+test.each([
+  ["CLOCK_IN", "CLOCK_OUT", 0],
+  ["CLOCK_OUT", "CLOCK_IN", 0],
+  // Fifteen minutes ahead, the record just made looks old: the page still knows it was just pressed.
+  ["CLOCK_IN", "CLOCK_OUT", 15],
+  ["CLOCK_OUT", "CLOCK_IN", 15],
+] as const)("a press just after a %s asks before it records a %s, on a clock %i minutes fast too", async (first, second, fast) => {
+  const { page, sent, button } = await desk({ records: first === "CLOCK_OUT" ? [{ kind: "CLOCK_IN", minutesAgo: 540 }] : [], fast });
   try {
-    await button("CLOCK_OUT").click();
-    await expect.poll(() => sent).toEqual(["CLOCK_OUT"]);
+    await button(first).click();
+    await button(second).click();
+    const asked = page.getByRole("dialog");
+    await expectElement(asked).toContainText(t(`me.attendance.clock.soon.${first}`, { time: "" }).trim());
+    expect(sent).toEqual([first]);
+    await asked.getByRole("button", { name: label(second) }).click();
+    await expect.poll(() => sent).toEqual([first, second]);
+  } finally { await page.close(); }
+});
+
+test.each([["CLOCK_IN", "CLOCK_OUT"], ["CLOCK_OUT", "CLOCK_IN"]] as const)("later than ten minutes after a %s, a %s stays one press", async (last, next) => {
+  const { page, sent, button } = await desk({ records: [{ kind: last, minutesAgo: 11 }] });
+  try {
+    await button(next).click();
+    await expect.poll(() => sent).toEqual([next]);
     await expectElement(page.getByRole("dialog")).toHaveCount(0);
   } finally { await page.close(); }
 });

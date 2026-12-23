@@ -84,16 +84,18 @@ test.each([1440, 390])("week52 preserves unknown totals and the server tone at %
     // Clock times nobody counted: never zero hours, apart from the counted figure, a day away from being entered.
     const clocked = grid.getByRole("row").filter({ hasText: "Clocked" });
     // A phone's row has no column headers, so there the figure names itself.
-    await expectElement(clocked).toContainText(`${width === 390 ? `${t("me.attendance.desk.state.UNCOUNTED")} ` : ""}${fmtMinutes(3900)}`);
+    await expectElement(clocked).toContainText(`${width === 390 ? `${t("attendance.overtime.clocked")} ` : ""}${fmtMinutes(3900)}`);
     await expectElement(clocked).toContainText(t("attendance.overtime.WARN"));
     await expectElement(clocked.getByText(fmtMinutes(0), { exact: true })).toHaveCount(0);
     await clocked.getByText("Clocked", { exact: true }).click();
-    await expectElement(page.locator("dl").first().getByText(fmtMinutes(0), { exact: true })).toHaveCount(0);
+    await expectElement(page.locator("dl").getByText(fmtMinutes(0), { exact: true })).toHaveCount(0);
     const first = page.locator("dl > *").filter({ hasText: fmtDateShortWeekday("2026-09-28") });
-    await expectElement(first).toContainText(`08:00–21:00 · ${fmtMinutes(780)} ${t("me.attendance.desk.state.UNCOUNTED")}`);
+    await expectElement(first).toContainText(`08:00–21:00 · ${t("attendance.overtime.inclBreaks", { time: fmtMinutes(780) })} ${t("me.attendance.desk.state.UNCOUNTED")}`);
     const entry = new URL((await first.getByRole("link").getAttribute("href"))!, page.url()).searchParams;
     expect(Object.fromEntries(entry)).toEqual({ tab: "day", date: "2026-09-28", kind: "PERSON", id: "clocked" });
-    await expectElement(page.getByText(`${t("me.attendance.desk.uncounted", { count: 5 })} · ${fmtMinutes(3900)}`, { exact: true })).toBeVisible();
+    await expectElement(page.getByText(`${t("me.attendance.desk.uncounted", { count: 5 })} · ${t("attendance.overtime.inclBreaks", { time: fmtMinutes(3900) })}`, { exact: true })).toBeVisible();
+    // Nothing counted or planned, and still a warning: the week with the clocked time is the figure it stands on.
+    await expectElement(page.locator("dl > *").filter({ hasText: t("me.attendance.week52.projected") })).toContainText(`— · ${t("attendance.overtime.withClocked", { time: fmtMinutes(3900) })}`);
     await expectElement(page.getByRole("button", { name: t("attendance.overtime.ackButton") })).toBeEnabled();
     if (process.env.OVERTIME_SHOTS) await page.screenshot({ path: `${process.env.OVERTIME_SHOTS}/overtime-${width}.png` });
   } finally { await page.close(); }

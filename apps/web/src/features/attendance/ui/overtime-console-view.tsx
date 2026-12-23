@@ -31,6 +31,10 @@ const TONES = { OK: "ok", WARN: "warn", DANGER: "danger", UNKNOWN: "neutral" } a
 const hoursLabel = (row: Week52Row, minutes?: number | null) =>
   !minutes && row.uncounted?.length ? "—" : minutes == null ? t("attendance.overtime.notReported") : fmtMinutes(minutes);
 
+/** The week as counted and planned and, while clock times wait to be counted, with them: the sum its warning stands on. */
+const projectedText = (row: Week52Row) =>
+  [hoursLabel(row, row.projected_minutes), row.clocked_minutes && t("attendance.overtime.withClocked", { time: fmtMinutes(row.projected_minutes + row.clocked_minutes) })].filter(Boolean).join(" · ");
+
 /** What keeps a day out of the week's hours; clock times alone wait to be counted. */
 function DayFault({ day: { mark, in_minutes: from, out_minutes: to } }: { day: NonNullable<Week52Row["uncounted"]>[number] }) {
   const waiting = mark === "NO_RECORD" && (from !== undefined || to !== undefined);
@@ -124,7 +128,7 @@ export function OvertimeConsoleView() {
             columns={[
               { id: "person", type: "text", header: t("attendance.col.person"), card: "title", rowHeader: true, cell: row => row.name },
               { id: "current", type: "duration", width: 88, header: t("attendance.week.hours"), card: "fact", cell: row => hoursLabel(row, row.current_minutes) },
-              { id: "clocked", type: "duration", width: 88, header: t("me.attendance.desk.state.UNCOUNTED"), cardHeader: t("me.attendance.desk.state.UNCOUNTED"), card: "fact", cell: row => row.clocked_minutes ? fmtMinutes(row.clocked_minutes) : null },
+              { id: "clocked", type: "duration", width: 128, header: t("attendance.overtime.clocked"), cardHeader: t("attendance.overtime.clocked"), card: "fact", cell: row => row.clocked_minutes ? fmtMinutes(row.clocked_minutes) : null },
               { id: "overtime", type: "duration", width: 88, header: t("attendance.overtime.approved"), card: "fact", cell: row => hoursLabel(row, row.overtime_minutes) },
               {
                 id: "ack",
@@ -170,9 +174,9 @@ export function OvertimeConsoleView() {
                       label={t("attendance.overtime.pane.title")}
                       items={[
                         { key: "current", label: t("attendance.week.hours"), value: hoursLabel(selectedRow, selectedRow.current_minutes) },
-                        ...(selectedRow.clocked_minutes ? [{ key: "clocked", label: t("me.attendance.desk.state.UNCOUNTED"), value: fmtMinutes(selectedRow.clocked_minutes) }] : []),
+                        ...(selectedRow.clocked_minutes ? [{ key: "clocked", label: t("attendance.overtime.clocked"), value: fmtMinutes(selectedRow.clocked_minutes) }] : []),
                         { key: "overtime", label: t("attendance.overtime.approved"), value: hoursLabel(selectedRow, selectedRow.overtime_minutes) },
-                        { key: "projected", label: t("me.attendance.week52.projected"), value: hoursLabel(selectedRow, selectedRow.projected_minutes) },
+                        { key: "projected", label: t("me.attendance.week52.projected"), value: projectedText(selectedRow) },
                         ...(selectedRow.uncounted ?? []).map(day => ({
                           key: day.date,
                           label: (

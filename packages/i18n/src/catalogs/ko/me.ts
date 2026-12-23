@@ -60,9 +60,10 @@ export const koMe: Record<keyof typeof enMe, string> = {
 
   "me.attendance.desk.today": "오늘 · {date}",
   "me.attendance.desk.shiftOf": "{date} 근무",
-  "me.attendance.clock.soon": "{time} 출근 · 지금 퇴근을 기록합니까?",
+  "me.attendance.clock.soon.CLOCK_IN": "{time} 출근 · 지금 퇴근을 기록합니까?",
+  "me.attendance.clock.soon.CLOCK_OUT": "{time} 퇴근 · 지금 다시 출근을 기록합니까?",
   "me.attendance.clock.missed": "{date} 퇴근 누락 · 근태 담당자에게 정정 요청",
-  "me.attendance.clock.barred": "여기서는 퇴근 기록 불가 · 정정은 근태 담당자에게 요청",
+  "me.attendance.clock.barred": "여기서는 퇴근 기록 불가",
   "me.attendance.desk.noClock": "출근 기록 없음",
   "me.attendance.desk.weekWorked": "{week} 근로",
   "me.attendance.desk.toLimit": "상한 {limit}까지 {left}",

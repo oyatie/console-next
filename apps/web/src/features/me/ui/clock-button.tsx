@@ -2,7 +2,6 @@
 import { useState } from "react";
 import { Clock } from "lucide-react";
 import { t } from "@console/i18n";
-import { fmtTimeKst } from "@console/i18n/format";
 import { Button } from "../../../ui/button/button";
 import { Dialog } from "../../../ui/dialog";
 import { CLOCK_NOTE, type useClock } from "./use-clock";
@@ -19,13 +18,13 @@ export function ClockButton({ clock: { next }, size }: { clock: ReturnType<typeo
   return (
     <>
       <Button {...look} pending={next.pending} onClick={() => {
-        const since = next.soonAfter();
-        if (since) setAsked(since);
+        const question = next.question();
+        if (question) setAsked(question);
         else next.record();
       }}>
         {label}
       </Button>
-      <Dialog open={asked !== undefined} size="sm" title={t("me.attendance.clock.soon", { time: fmtTimeKst(asked) })} onClose={() => setAsked(undefined)}>
+      <Dialog open={asked !== undefined} size="sm" title={asked ?? ""} onClose={() => setAsked(undefined)}>
         <div className={s.sectionTools}>
           <Button variant="primary" onClick={() => { setAsked(undefined); next.record(); }}>{next.label}</Button>
           <Button onClick={() => setAsked(undefined)}>{t("composer.dismiss")}</Button>

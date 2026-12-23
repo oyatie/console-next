@@ -55,19 +55,19 @@ export function dayPaneHead(mode: DayDockMode, date: string, person?: { name: st
 export const clockText = (min: number) => (nextDay(min) ? t("attendancePatterns.clock.next", { time: clock(min) }) : clock(min));
 
 type Clock = { in_minutes?: number; out_minutes?: number; clocked_minutes?: number };
-/** Clock times no record has taken in: "08:00–21:00 · 13 hours", or the one that is there. */
+/** Clock times no record has taken in: "08:00–21:00 · 13 hours incl. breaks", or the one that is there. */
 export function clockedText({ in_minutes: from, out_minutes: to, clocked_minutes: clocked }: Clock): string {
   const alone = (kind: "CLOCK_IN" | "CLOCK_OUT", at: number) => `${t(`me.attendance.recordKind.${kind}`)} ${clockText(at)}`;
   const times = from !== undefined && to !== undefined ? t("attendancePatterns.shift.span", { start: clockText(from), end: clockText(to) })
     : from !== undefined ? alone("CLOCK_IN", from)
     : to !== undefined ? alone("CLOCK_OUT", to)
     : "";
-  return [times, clocked && fmtMinutes(clocked)].filter(Boolean).join(" · ");
+  return [times, clocked && t("attendance.overtime.inclBreaks", { time: fmtMinutes(clocked) })].filter(Boolean).join(" · ");
 }
 
 /** What a week's figures leave out: the days not counted yet, and the hours clocked on them. */
 export const weekUncounted = ({ uncounted = [], clocked_minutes: clocked = 0 }: Week52Row) =>
-  [uncounted.length > 0 && t("me.attendance.desk.uncounted", { count: uncounted.length }), clocked > 0 && fmtMinutes(clocked)].filter(Boolean).join(" · ");
+  [uncounted.length > 0 && t("me.attendance.desk.uncounted", { count: uncounted.length }), clocked > 0 && t("attendance.overtime.inclBreaks", { time: fmtMinutes(clocked) })].filter(Boolean).join(" · ");
 
 /** "08:00–17:00 · break 1:00": the window, then its breaks as a duration. */
 export function shiftText(s: Shift): string {

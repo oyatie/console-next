@@ -116,7 +116,7 @@ test("a day that was only clocked opens on recording it, with its clock times ab
   });
   const value = page.getByRole("textbox", { name: new RegExp(`^${t("attendanceRecords.day.recorded")}`) });
   await openBrowserTestPage(page, `${url}?record`, value);
-  await expect(page.getByText(`08:00–21:00 · ${fmtMinutes(780)}`, { exact: true })).toBeVisible();
+  await expect(page.getByText(`08:00–21:00 · ${t("attendance.overtime.inclBreaks", { time: fmtMinutes(780) })}`, { exact: true })).toBeVisible();
   await expect(value).toHaveValue("");
   await expect(page.getByRole("textbox")).toHaveCount(1);
   await value.fill("8-21");
