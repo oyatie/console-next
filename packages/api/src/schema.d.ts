@@ -2037,7 +2037,7 @@ export interface paths {
         put?: never;
         /**
          * Decide the step of an approval document that awaits the caller
-         * @description An adapter over the source's own decision command, taken only where the document read offered my_actions.kind approve. Hidden and absent documents return 404 not_found first. A seen_fingerprint that no longer matches, or a source version or pending step that moved before the command ran, returns 409 approval_document_changed and decides nothing. Where the read offers none the answer is 409 approval_decision_unavailable. When APPROVE requires passkey step-up (step-up-enabled org changes), missing step_up returns 428 passkey_step_up_required and a failed ceremony returns 401 passkey_step_up_failed. REJECT and RETURN require a reason_code from their respective catalog domain, with a note where required; note and opinion are kept in the step memo. A repeated Idempotency-Key answers 409 command_applied.
+         * @description An adapter over the source's own decision command, taken only where the document read offered my_actions.kind approve. Hidden and absent documents return 404 not_found first. A seen_fingerprint that no longer matches, or a source version or pending step that moved before the command ran, returns 409 approval_document_changed and decides nothing. Where the read offers none the answer is 409 approval_decision_unavailable. When APPROVE requires passkey step-up (step-up-enabled org changes), missing step_up returns 428 passkey_step_up_required and a failed ceremony returns 401 passkey_step_up_failed. REJECT and RETURN require a reason_code from their respective catalog domain, with a note where required; note and opinion are kept in the step memo. TIME_CHANGE is taken for leave only; without a message in opinion it answers 422 leave_time_change_message_required. A repeated Idempotency-Key answers 409 command_applied.
          */
         post: operations["decideApprovalDocument"];
         delete?: never;
@@ -18095,6 +18095,12 @@ export interface components {
                     action_kind: string;
                     effective_date: string;
                 };
+                leave?: {
+                    leave_type: string;
+                    partial_day_period?: string | null;
+                    start_date: string;
+                    end_date: string;
+                };
                 request?: {
                     kind: string;
                     reason_code: string;
@@ -18408,10 +18414,10 @@ export interface components {
         };
         ApprovalDecisionRequest: {
             /** @enum {string} */
-            decision: "APPROVE" | "REJECT" | "RETURN";
+            decision: "APPROVE" | "REJECT" | "RETURN" | "TIME_CHANGE";
             /** @description The fingerprint of the document the decision was made on. */
             seen_fingerprint: string;
-            /** @description Optional; at most the document's opinion_max characters. */
+            /** @description Optional, except with TIME_CHANGE, whose message to the applicant it is; at most the document's opinion_max characters. */
             opinion?: string;
             /** @description Required to reject or return; a code of the action's reason_domain. */
             reason_code?: string;
@@ -18456,6 +18462,7 @@ export interface components {
                 label: string;
             };
             status: {
+                /** @description TIME_CHANGE is a leave request whose applicant was asked for another time. */
                 key: components["schemas"]["OrgChangeStatus"];
             };
             requester: {
@@ -18504,6 +18511,7 @@ export interface components {
                     name: string;
                 } | null;
             }[];
+            leave?: components["schemas"]["ApprovalLeave"];
             viewer: {
                 kind: string;
                 /** Format: uuid */
@@ -18539,6 +18547,11 @@ export interface components {
                 return?: {
                     consequence: string;
                     reason_domain: string;
+                };
+                /** @description Leave only. The caller may ask the applicant for another time (TIME_CHANGE, with the message to them in opinion) when nobody would be left on duty at the workplace; on_duty is how many would be. */
+                time_change?: {
+                    available: boolean;
+                    on_duty: number;
                 };
                 /** @description Offered to the only holder of the decision when nobody else could decide it (they submitted it, or decided an earlier step): approve only, with an acknowledgement and a passkey step-up bound to payload_hash. The approval records a governed exception that is due for review at review_due_at, and notice_count people are told. With self_receipt, nobody else can read the notice yet and the one notice is the approver's own copy. */
                 sole_holder?: {
@@ -18620,6 +18633,45 @@ export interface components {
             offset: number;
             /** Format: int64 */
             total: number;
+        };
+        /** @description A leave request as its approver reads it; present on documents of the leave source. Day amounts are exact decimals. days and others come with one document and never in the list. */
+        ApprovalLeave: {
+            leave_type: string;
+            partial_day_period?: string | null;
+            /** Format: date */
+            start_date: string;
+            /** Format: date */
+            end_date: string;
+            workplace?: string | null;
+            unit?: string | null;
+            /** @description Null while the work schedule of the days is unknown. */
+            charge_units?: string | null;
+            remaining_units?: string | null;
+            /** @description The balance if this request is approved; null once it is decided. */
+            remaining_after_units?: string | null;
+            /** @description People working in the applicant's department. */
+            unit_headcount?: number | null;
+            /** @description How many of the others there have leave requested or approved on any of these days. */
+            others_away?: number | null;
+            days?: {
+                /** Format: date */
+                date: string;
+                scheduled_minutes?: number | null;
+                day_off?: string | null;
+                charge_units?: string | null;
+                others_away: number;
+            }[];
+            /** @description Those of the others whose leave the caller may also decide. */
+            others?: {
+                name: string;
+                leave_type: string;
+                partial_day_period?: string | null;
+                /** Format: date */
+                start_date: string;
+                /** Format: date */
+                end_date: string;
+                status: string;
+            }[];
         };
         ApprovalLineOverrideStep: {
             /** @description Existing approval node key to swap; omit when appending an optional approval step. */
@@ -18964,6 +19016,14 @@ export interface components {
             branch_scope: string;
             checks: components["schemas"]["AttendanceCloseCheck"][];
             can_close: boolean;
+            /** @description Whose leave in the month still waits for a decision, the first fifty by day. The pending_leave check carries the full count. */
+            undecided_leave?: {
+                name: string;
+                /** Format: date */
+                start_date: string;
+                /** Format: date */
+                end_date: string;
+            }[];
         };
         AttendanceCloseRequest: {
             month: string;
@@ -57374,7 +57434,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description The request is not pending and cannot be decided again. */
+            /** @description The request is not pending and cannot be decided again, or an approval covers a closed period (`leave_period_closed`). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -75354,7 +75414,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description Not pending, stale expected request_version (`leave_concurrent_modification`), or unresolved calendar/policy evidence. */
+            /** @description Not pending, stale expected request_version (`leave_concurrent_modification`), days inside a closed period (`leave_period_closed`), or unresolved calendar/policy evidence. */
             409: {
                 headers: {
                     [name: string]: unknown;
