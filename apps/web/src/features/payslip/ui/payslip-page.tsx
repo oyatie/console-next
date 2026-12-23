@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Download, History } from "lucide-react";
 import { t } from "@console/i18n";
 import { fmtMonth, fmtNumber } from "@console/i18n/format";
@@ -31,6 +31,7 @@ export function PayslipPage() {
 function PayslipStatement({ c }: { c: PayslipState }) {
   const { listQuery, items, active, month, detailQuery, payload: displayPayload, pay, payLine } = c;
   const [historyOpen, setHistoryOpen] = useState(false);
+  const hero = useRef<HTMLDivElement>(null);
   const { disablePrev, disableNext, latestDoc } = stepBoundaries(month, items);
   const activePayDate = formatShortMonthDay(active?.payslip_meta?.pay_date ?? displayPayload?.payDate);
 
@@ -100,19 +101,25 @@ function PayslipStatement({ c }: { c: PayslipState }) {
       >
         {() =>
           displayPayload ? (
-            <div className={s.heroWrap}>
+            <>
               <div className="t-xs muted">{t("payslip.netPay")}</div>
               <div className="t-2xl t-strong num">
                 {pay(displayPayload.netWon, true)}
               </div>
-              {c.hidden && <Button size="sm" onClick={() => c.setHidden(false)}>{t("payslip.desk.show")}</Button>}
-            </div>
+            </>
           ) : (
             detailUnavailable
           )
         }
       </QueryState>
     );
+
+  // The past payslips keep their amounts hidden too, so the way back stays where no breakdown shows. Pressing it
+  // takes it away: focus stays on what it uncovered.
+  const showAmounts = () => {
+    c.setHidden(false);
+    hero.current?.focus();
+  };
 
   const contextItems = displayPayload ? presentContextStats(displayPayload) : [];
 
@@ -156,7 +163,12 @@ function PayslipStatement({ c }: { c: PayslipState }) {
       head={{ title: t("payslip.title"), titleId: "payslip-title" }}
       period={periodControl}
       periodMeta={periodMeta}
-      hero={heroContent}
+      hero={
+        <div ref={hero} tabIndex={-1} className={s.heroWrap}>
+          {heroContent}
+          {c.hidden && items.length > 0 && <Button size="sm" onClick={showAmounts}>{t("payslip.desk.show")}</Button>}
+        </div>
+      }
       stats={
         displayPayload ? (
           <StatRow items={presentSummaryStats(displayPayload, pay)} label={t("payslip.statsLabel")} />

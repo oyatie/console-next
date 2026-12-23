@@ -22,7 +22,7 @@ export function usePayslip() {
   const printCleanupRef = useRef<(() => void) | null>(null);
   /** The PDF being prepared. It is dropped once another payslip is on screen: nothing prints that nobody waits for. */
   const savingRef = useRef<{ id: string; abort: AbortController } | null>(null);
-  const [unsaved, setUnsaved] = useState<{ id: string; why: string } | null>(null);
+  const [unsaved, setUnsaved] = useState<{ id: string; why: string; at: number } | null>(null);
 
   useEffect(
     () => () => {
@@ -53,6 +53,7 @@ export function usePayslip() {
   const activeId = active?.id;
   useEffect(() => {
     if (savingRef.current?.id !== activeId) savingRef.current?.abort.abort();
+    return () => setUnsaved(last => (last?.id === activeId ? null : last));
   }, [activeId]);
 
   const open = (doc: InboxDocSummary) => {
@@ -62,6 +63,7 @@ export function usePayslip() {
 
   const savePdf = async (doc: InboxDocSummary | null = active) => {
     if (!doc) return;
+    const failed = (why: string) => setUnsaved({ id: doc.id, why, at: Date.now() });
     savingRef.current?.abort.abort();
     const abort = new AbortController();
     savingRef.current = { id: doc.id, abort };
@@ -72,14 +74,16 @@ export function usePayslip() {
         ? payload
         : parsePayslipPayload((await readShared(myPayslipDetailQuery(doc.id), abort.signal))?.payload);
       if (abort.signal.aborted) return;
-      if (!read) return setUnsaved({ id: doc.id, why: t("payslip.detail.unavailable") });
-      if (read.earningItems === null) return setUnsaved({ id: doc.id, why: t("payslip.desk.unsavedItems") });
+      if (!read) return failed(t("payslip.detail.unavailable"));
+      if (read.earningItems === null) return failed(t("payslip.desk.unsavedItems"));
       printCleanupRef.current?.();
       printCleanupRef.current = printPayslip(read, payslipMonth(doc));
     } catch (error) {
-      if (!abort.signal.aborted) setUnsaved({ id: doc.id, why: `${t("payslip.desk.unsaved")} ${readFailureText(error)}` });
+      if (!abort.signal.aborted) failed(`${t("payslip.desk.unsaved")} ${readFailureText(error)}`);
     }
   };
+
+  const canSavePdf = Boolean(payload && payload.earningItems !== null);
 
   return {
     ...hiddenPay,
@@ -89,9 +93,9 @@ export function usePayslip() {
     month,
     detailQuery,
     payload,
-    canSavePdf: Boolean(payload && payload.earningItems !== null),
-    /** Why the payslip on screen could not be saved as PDF. */
-    unsaved: unsaved?.id === activeId ? unsaved?.why : undefined,
+    canSavePdf,
+    /** Why the payslip on screen could not be saved as PDF, until a later read lets it be saved. */
+    unsaved: unsaved && unsaved.id === activeId && !(canSavePdf && detailQuery.dataUpdatedAt > unsaved.at) ? unsaved.why : undefined,
     selectDoc: (doc: InboxDocSummary) => {
       setUnsaved(null);
       open(doc);

@@ -26891,11 +26891,9 @@ export interface components {
             paid_holiday_days?: number | null;
             /**
              * Format: int64
-             * @description Approved overtime in whole minutes; absent on payslips issued before minutes were stated.
+             * @description Approved overtime in whole minutes, from the hours of an older payslip that states only those; absent when its hours are not whole minutes.
              */
             overtime_minutes?: number | null;
-            /** @description Annual leave days used in the period. */
-            leave_used?: number | null;
         };
         IncidentLocation: {
             /** Format: double */
