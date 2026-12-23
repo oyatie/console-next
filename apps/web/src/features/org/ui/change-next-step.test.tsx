@@ -44,6 +44,13 @@ test("a draft says who decides first, and asks to confirm only the warnings the 
   expect(bare).not.toContain('type="checkbox"');
 });
 
+test("a draft waits to be submitted while its check runs again, so an edit just saved is not refused as unread", () => {
+  const draft = { ...d, status: "DRAFT", approvalSteps: [] } as unknown as OrgChangeDetail;
+  const submit = (checking: boolean) => card({ kind: "submit" }, draft, { checking }).match(/<button[^>]*type="submit"[^>]*>/)![0];
+  expect(submit(true)).toContain("disabled");
+  expect(submit(false)).not.toContain("disabled");
+});
+
 test("a change in approval offers Withdraw to its drafter and to whoever administers org changes, and to nobody else", () => {
   expect(card({ kind: "awaitDecision", step, drafter: true, withdraw: true })).toContain(`>${t("orgChange.withdraw")}<`);
   expect(card({ kind: "awaitDecision", step, drafter: false, withdraw: true })).toContain(`>${t("orgChange.withdraw")}<`);

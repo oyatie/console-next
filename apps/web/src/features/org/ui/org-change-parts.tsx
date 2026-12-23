@@ -68,6 +68,7 @@ export function OrgChangeNextStep({
       n={n}
       today={st.today}
       report={st.report}
+      checking={st.checking}
       first={st.planned?.[0]}
       hold={Boolean(st.note?.hold)}
       editor={

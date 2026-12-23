@@ -39,6 +39,8 @@ export function ChangeNextStep(p: {
   n: Names;
   today: string;
   report?: Report;
+  /** The check runs: a submit now would send the answer before it. */
+  checking?: boolean;
   /** Who decides first once this draft is submitted. */
   first?: PlannedStep;
   hold: boolean;
@@ -63,7 +65,7 @@ export function ChangeNextStep(p: {
   const content = (
     <div className={css.next}>
       {d.sole_holder_exception && <SoleHolderReview exception={d.sole_holder_exception} />}
-      {s.kind === "submit" && <Submit d={d} title={title} report={p.report} first={p.first} refetch={p.refetch} onNote={p.onNote} onEdit={p.onEdit} onPreflight={p.onPreflight} />}
+      {s.kind === "submit" && <Submit d={d} title={title} report={p.report} checking={p.checking} first={p.first} refetch={p.refetch} onNote={p.onNote} onEdit={p.onEdit} onPreflight={p.onPreflight} />}
       {s.kind === "submit" && p.editor}
       {(s.kind === "draftReadOnly" || s.kind === "returnedReadOnly") && (
         <p>{t(s.kind === "returnedReadOnly" ? "orgChange.next.returned.readOnly" : "orgChange.next.draft.readOnly")}</p>
@@ -137,10 +139,11 @@ function Cancelled({ d }: { d: Detail }) {
 /** Submit straight from the record: the live preflight is on the page, so no dialog re-runs it. */
 const SUBMITTED: Detail["status"][] = ["IN_APPROVAL", "APPROVED", "APPLIED", "SETTLING"];
 
-function Submit({ d, title, report, first, refetch, onNote, onEdit, onPreflight }: {
+function Submit({ d, title, report, checking, first, refetch, onNote, onEdit, onPreflight }: {
   d: Detail;
   title: string;
   report?: Report;
+  checking?: boolean;
   first?: PlannedStep;
   refetch: Refetch;
   onNote: (n: Note) => void;
@@ -178,7 +181,7 @@ function Submit({ d, title, report, first, refetch, onNote, onEdit, onPreflight 
   const { consequence } = submitWords(d, routed, todayKst());
   return (
     <>
-      <Composer layout="inline" headingLevel={3} title="" pending={submit.isPending}
+      <Composer layout="inline" headingLevel={3} title="" pending={submit.isPending} loading={checking}
         action={{ kind: "orgChange", mode: routed ? "request" : d.effectiveDate > todayKst() ? "schedule" : "apply" }}
         consequence={consequence}
         sections={{ approvals: first && t("orgChange.submit.next", { role: stepWho(first, first.assignedUserName) }) }}
