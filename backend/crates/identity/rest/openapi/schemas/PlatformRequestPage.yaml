@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+required: [items, before]
+properties:
+  items:
+    type: array
+    maxItems: 25
+    items:
+      $ref: '#/components/schemas/PlatformRequestEvent'
+  before:
+    type: [string, 'null']
+    format: uuid

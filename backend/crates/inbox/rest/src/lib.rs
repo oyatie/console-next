@@ -14,10 +14,10 @@ mod openapi;
 pub use openapi::OPENAPI_FRAGMENT;
 
 use axum::extract::{Path, Query, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use axum::{Json, Router};
+use axum::{Extension, Json, Router};
 use console_inbox_adapter_postgres::{PgInboxError, PgInboxStore};
 use console_inbox_application::{
     ConfirmReceiptCommand, GetInboxDocQuery, InboxDocFilter, ListInboxDocsQuery,
@@ -25,7 +25,6 @@ use console_inbox_application::{
 use console_kernel_core::{ErrorKind, InboxDocId, KernelError, TraceContext};
 use console_platform_auth::{JwtVerifier, PasskeyAuthenticationCredential, PasskeyService};
 use console_platform_authz::Principal;
-use console_platform_request_context::RequestContextError;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -80,6 +79,8 @@ pub fn router(state: InboxRestState) -> Router {
         .route(ME_INBOX_DOC_PATH_TEMPLATE, get(get_inbox_doc))
         .route(ME_INBOX_DOC_CONFIRM_PATH_TEMPLATE, post(confirm_receipt))
         .with_state(state);
+    // Resolve and validate the session once on every request. Each handler takes
+    // this request's verified principal and never accepts a recipient from the client.
     console_platform_request_context::with_request_context(router, verifier, pool)
 }
 
@@ -106,10 +107,9 @@ struct StepUpAssertionRequest {
 
 async fn list_inbox_docs(
     State(state): State<InboxRestState>,
-    headers: HeaderMap,
+    Extension(principal): Extension<Principal>,
     Query(params): Query<ListParams>,
 ) -> Result<Response, RestError> {
-    let principal = principal_from_headers(&state, &headers).await?;
     let filter = InboxDocFilter::parse(params.filter.as_deref()).map_err(RestError::from_kernel)?;
     let page = state
         .store
@@ -126,10 +126,9 @@ async fn list_inbox_docs(
 
 async fn get_inbox_doc(
     State(state): State<InboxRestState>,
-    headers: HeaderMap,
+    Extension(principal): Extension<Principal>,
     Path(id): Path<InboxDocId>,
 ) -> Result<Response, RestError> {
-    let principal = principal_from_headers(&state, &headers).await?;
     let detail = state
         .store
         .get(GetInboxDocQuery {
@@ -143,11 +142,10 @@ async fn get_inbox_doc(
 
 async fn confirm_receipt(
     State(state): State<InboxRestState>,
-    headers: HeaderMap,
+    Extension(principal): Extension<Principal>,
     Path(id): Path<InboxDocId>,
     Json(body): Json<ConfirmReceiptRequest>,
 ) -> Result<Response, RestError> {
-    let principal = principal_from_headers(&state, &headers).await?;
     // The receipt IS the legal act, so require a fresh passkey step-up before
     // any state change — even for an idempotent re-confirm.
     verify_step_up(&state, &principal, body.step_up).await?;
@@ -225,10 +223,6 @@ impl RestError {
         }
     }
 
-    fn unauthorized(message: impl Into<String>) -> Self {
-        Self::new(StatusCode::UNAUTHORIZED, "unauthorized", message)
-    }
-
     fn unavailable(message: impl Into<String>) -> Self {
         Self::new(StatusCode::SERVICE_UNAVAILABLE, "unavailable", message)
     }
@@ -278,43 +272,5 @@ impl IntoResponse for RestError {
             }),
         )
             .into_response()
-    }
-}
-
-async fn principal_from_headers(
-    state: &InboxRestState,
-    headers: &HeaderMap,
-) -> Result<Principal, RestError> {
-    let verifier = state.jwt_verifier.as_ref().ok_or_else(|| {
-        RestError::unavailable("JWT verification is not configured for the inbox API")
-    })?;
-    console_platform_request_context::resolve_principal(verifier, state.store.pool(), headers)
-        .await
-        .map_err(rest_error_from_request_context)
-}
-
-fn rest_error_from_request_context(err: RequestContextError) -> RestError {
-    match err {
-        RequestContextError::VerifierUnavailable => {
-            RestError::unavailable("JWT verification is not configured for the inbox API")
-        }
-        RequestContextError::WrongTokenTier => RestError::from_kernel(KernelError::forbidden(
-            "token tier is not valid for this route",
-        )),
-        RequestContextError::AccessScope(error) => RestError::from_kernel(error),
-        RequestContextError::BranchScope(message)
-        | RequestContextError::EffectivePolicy(message) => {
-            RestError::from_kernel(KernelError::internal(message))
-        }
-        RequestContextError::MissingOrg => RestError::from_kernel(KernelError::internal(
-            "no tenant context is bound to the current request",
-        )),
-        RequestContextError::MissingBearer => {
-            RestError::unauthorized("missing or malformed bearer token")
-        }
-        RequestContextError::InvalidToken => RestError::unauthorized("invalid bearer token"),
-        RequestContextError::InvalidClaim(message) => {
-            RestError::unauthorized(format!("token claim is invalid: {message}"))
-        }
     }
 }

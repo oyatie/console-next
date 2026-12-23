@@ -12,7 +12,7 @@ use time::macros::date;
 use super::declared::{allow, day};
 use super::declared_holds::payroll_holds_of;
 use super::save::{cell, save, scheduled};
-use super::support::{future, key, rows, world};
+use super::support::{World, future, key, rows, world};
 
 pub(super) fn marks(
     checks: &[console_attendance_application::CloseCheckRead],
@@ -67,9 +67,26 @@ async fn a_scheduled_workplace_closes_while_an_unscheduled_one_still_blocks_the_
     let w = scheduled(owner).await;
     // A month still ahead has no missing record, so only the schedule decides.
     let month = future().to_string()[..7].to_owned();
+    let tree = w.store.schedule_tree(&w.hr(), None).await.unwrap();
+    let node = tree.nodes.iter().find(|n| n.id == w.workplaces[0]).unwrap();
+    assert_ne!(node.id, w.branches[0]);
+    assert_eq!(node.branch_id, Some(w.branches[0]));
+    let wrong_id = CloseMonth {
+        month: month.clone(),
+        branch_scope: Some(node.id),
+        attest: true,
+    };
+    assert!(matches!(
+        w.store.close_checks(&w.hr(), &wrong_id).await,
+        Err(AttendanceStoreError::NotFound)
+    ));
+    assert!(matches!(
+        w.store.close_month(&w.hr(), wrong_id).await,
+        Err(AttendanceStoreError::NotFound)
+    ));
     let pyeongtaek = CloseMonth {
         month: month.clone(),
-        branch_scope: Some(w.branches[0]),
+        branch_scope: node.branch_id,
         attest: true,
     };
     let preflight = w.store.close_checks(&w.hr(), &pyeongtaek).await.unwrap();
@@ -92,6 +109,14 @@ async fn a_scheduled_workplace_closes_while_an_unscheduled_one_still_blocks_the_
         .await
         .unwrap();
     assert_eq!(marks(&listed[0].checks), [(None, true, Some("0".into()))]);
+}
+
+/// The clock that stamps the approvals; the test host's can run behind it.
+async fn database_now(w: &World) -> OffsetDateTime {
+    sqlx::query_scalar("SELECT clock_timestamp()")
+        .fetch_one(&w.owner)
+        .await
+        .unwrap()
 }
 
 /// A day recorded as hours classifies itself with no schedule (eight hours regular, the rest
@@ -133,7 +158,7 @@ async fn a_typed_day_without_a_schedule_lets_the_month_close_and_its_overtime_be
     .await
     .unwrap();
     let person = [w.people[2]];
-    let (windows, typed) = payroll_holds_of(&w, &person, Some(OffsetDateTime::now_utc())).await;
+    let (windows, typed) = payroll_holds_of(&w, &person, Some(database_now(&w).await)).await;
     assert!(windows.is_empty(), "no window waits for a schedule");
     assert_eq!(
         typed
@@ -178,7 +203,7 @@ async fn a_typed_day_without_a_schedule_lets_the_month_close_and_its_overtime_be
             .collect::<Vec<_>>(),
         [120]
     );
-    let (windows, typed) = payroll_holds_of(&w, &person, Some(OffsetDateTime::now_utc())).await;
+    let (windows, typed) = payroll_holds_of(&w, &person, Some(database_now(&w).await)).await;
     assert!(
         windows.is_empty() && typed.is_empty(),
         "approved, it is payable"

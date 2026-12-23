@@ -322,6 +322,11 @@ pub trait RrnVault: Send + Sync {
         let kek = self.active_kek_id().map(str::to_owned);
         Box::pin(async move { Ok(kek) })
     }
+
+    /// The salary bank account vault over the same keys, when this vault seals accounts too.
+    fn accounts(&self) -> Option<&dyn crate::personal::bank_account::AccountVault> {
+        None
+    }
 }
 
 /// Boxed future returned by [`RrnVault::scoped_for_org`].

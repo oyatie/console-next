@@ -32,6 +32,7 @@ pub(crate) use setup_delete::setup_delete_in_tx;
 pub use setup_delete_bulk::{
     BulkSetupDeleteRequest, BulkSetupDeleteResponse, BulkSetupDeleteResult, MAX_SETUP_DELETES,
 };
+pub(crate) use setup_delete_bulk::{open_setup_delete_batch, setup_delete_one};
 
 /// The worker register period in years (`retention.labor.employee_register`).
 pub(crate) async fn register_years(

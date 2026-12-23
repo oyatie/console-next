@@ -141,6 +141,39 @@ const sampleDetail = {
   },
 };
 
+const savePdfButtonDisabled = (html: string) => {
+  const buttonHtml = html.match(/<button\b[\s\S]*?<\/button>/g)?.find(tag => tag.includes(t("payslip.action.savePdf")));
+  expect(buttonHtml).toBeDefined();
+  return /\bdisabled\b/.test(buttonHtml!);
+};
+
+test("PayslipPage flags inconsistent earnings and blocks PDF export until the statement is corrected", () => {
+  const listData = { items: [sampleDoc], next_cursor: null };
+  const detailData = {
+    ...sampleDetail,
+    payload: {
+      ...sampleDetail.payload,
+      earning_items: [{ codes: ["untrusted"], bucket: "BASE", amount_won: 1 }],
+    },
+  };
+  const warning = t("payslip.item.unreconciled");
+  const html = renderPage({ listData, detailData });
+  expect(html).toContain(warning);
+  expect(html).toContain("3,567,000");
+  expect(html).not.toContain("3,100,000");
+  expect(html).not.toContain("untrusted");
+  expect(savePdfButtonDisabled(html)).toBe(true);
+
+  const denied = renderPage({ listData, detailData, detailError: new ApiError(403, "forbidden", "") });
+  expect(denied).not.toContain(warning);
+  expect(denied).not.toContain("3,567,000");
+  expect(savePdfButtonDisabled(denied)).toBe(true);
+
+  const legacy = renderPage({ listData, detailData: sampleDetail });
+  expect(legacy).not.toContain(warning);
+  expect(savePdfButtonDisabled(legacy)).toBe(false);
+});
+
 test("PayslipPage renders Console PhoneStatement with earnings, deductions, and work summary", () => {
   const consoleHtml = renderPage({ listData: { items: [sampleDoc], next_cursor: null }, detailData: sampleDetail });
   expect(consoleHtml).toContain('data-pattern="phone-statement"');
@@ -227,12 +260,6 @@ test("PayslipPage Console detail loading and 503 states use compact hero layout 
 });
 
 test("PayslipPage preserves cached statement in stale 503 state while suppressing cached payload on 403/404", () => {
-  const savePdfButtonDisabled = (html: string) => {
-    const buttonHtml = html.match(/<button\b[\s\S]*?<\/button>/g)?.find(tag => tag.includes(t("payslip.action.savePdf")));
-    expect(buttonHtml).toBeDefined();
-    return /\bdisabled\b/.test(buttonHtml!);
-  };
-
   const staleHtml = renderPage({
     listData: { items: [sampleDoc], next_cursor: null },
     detailData: sampleDetail,

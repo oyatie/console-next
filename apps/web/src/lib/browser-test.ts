@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { realpathSync } from "node:fs";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { createServer, type DepOptimizationOptions } from "vite";
 import type { Locator, Page } from "@playwright/test";
 import { chromium, expect, firefox, webkit } from "@playwright/test";
@@ -78,5 +78,23 @@ export async function startHarness(name: string, code: string) {
   await server.listen();
   const browser = await browserEngine().launch();
   const page = await browser.newPage();
+  return { url: server.resolvedUrls!.local[0]!, page, close: async () => { await browser.close(); await server.close(); } };
+}
+
+/**
+ * A Vite server for a test whose page loads a `*.browser-fixture` module by its URL, and a page in a browser context
+ * of its own: axe opens a second page, which a browser-owned default context refuses. `name` keys the dependency cache.
+ */
+export async function startFixtureServer(name: string) {
+  const server = await createServer({
+    configFile: false,
+    cacheDir: `.cache/${name}-test`,
+    logLevel: "error",
+    optimizeDeps: browserTestOptimizeDeps,
+    server: { host: "127.0.0.1", port: 0, watch: null, hmr: false, fs: { allow: [resolve("."), dirname(realpathSync("node_modules/pretendard"))] } },
+  });
+  await server.listen();
+  const browser = await chromium.launch();
+  const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
   return { url: server.resolvedUrls!.local[0]!, page, close: async () => { await browser.close(); await server.close(); } };
 }

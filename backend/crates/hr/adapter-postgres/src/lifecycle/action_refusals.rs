@@ -107,7 +107,7 @@ impl crate::HrService {
 }
 
 /// Tenant-wide preflights use one live Cedar snapshot before reading or validating payloads.
-pub(super) async fn require_tenant_permissions(
+pub(crate) async fn require_tenant_permissions(
     tx: &mut Transaction<'_, Postgres>,
     principal: &Principal,
     features: &[Feature],
@@ -119,7 +119,7 @@ pub(super) async fn require_tenant_permissions(
             let access = load_facts(tx, org, *principal.user_id.as_uuid())
                 .await
                 .map_err(HrError::from_kernel)?;
-            return require_tenant_permission_any(&access, principal, &[feature.as_str()]);
+            require_tenant_permission_any(&access, principal, &[feature.as_str()])?;
         }
     }
     Ok(())

@@ -32,3 +32,20 @@ test("a person on file's changed fact reads in words too", () => {
   const r = { sheet: "Roster", row: 3, name: "Synthetic employee", outcome: "update", facts: [{ field: "leave_settlement_basis", from: null, to: "FISCAL_YEAR" }] } as unknown as ImportRow;
   expect(renderToStaticMarkup(<RowDetail r={r} />)).toContain(t("import.rows.change", { field: t("import.target.leave_settlement_basis"), before: t("import.rows.blank"), after: t("rosterFacts.leaveBasis.FISCAL_YEAR") }));
 });
+
+test("the home address, personal email and note a row records are named, never shown", () => {
+  const r = { sheet: "Roster", row: 4, name: "Synthetic employee", outcome: "update", staged_facts: ["personal_email", "register_note"] } as unknown as ImportRow;
+  const html = renderToStaticMarkup(<RowDetail r={r} />);
+  expect(html).toContain(t("import.rows.staged", { field: t("import.target.personal_email") }));
+  expect(html).toContain(t("import.rows.staged", { field: t("import.target.register_note") }));
+});
+
+test("a changed note served live reads as an ordinary before/after row, once", () => {
+  const r = {
+    sheet: "Roster", row: 5, name: "Synthetic employee", outcome: "update",
+    facts: [{ field: "register_note", from: "Prefers nights", to: "Prefers days" }], staged_facts: ["register_note"],
+  } as unknown as ImportRow;
+  const html = renderToStaticMarkup(<RowDetail r={r} />);
+  expect(html).toContain(t("import.rows.change", { field: t("import.target.register_note"), before: "Prefers nights", after: "Prefers days" }));
+  expect(html).not.toContain(t("import.rows.staged", { field: t("import.target.register_note") }));
+});

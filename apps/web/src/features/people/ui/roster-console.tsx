@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { lazy, Suspense, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import type { components } from "@console/api/schema";
@@ -42,7 +42,9 @@ import { RosterIndexTotal } from "./roster-index-range";
 import { RosterSavedViews } from "./roster-saved-views";
 import { BulkRescind, BulkSheet, RosterUnitPanel } from "./roster-actions";
 import { RosterBulk } from "./roster-bulk";
-import { BulkCancelRefused } from "./bulk-cancel-refused";
+import { BulkJobStrip } from "../../../reference/bulk-job/ui/bulk-job-strip";
+import { CANCEL_JOBS, EXIT_JOBS, jobActive, jobsQuery } from "../../../reference/bulk-job/api";
+import { useSetupCancel } from "./use-setup-cancel";
 import { RosterTable } from "./roster-table";
 import { PREFETCH_ROWS } from "./use-roster";
 import { useIdlePrefetch } from "../../../lib/react/idle-prefetch";
@@ -76,7 +78,7 @@ export function RosterConsole({
     empTypes, setEmpTypes, activeChosung, setActiveChosung,
     open, openUnit, select, selectRelated,
     full, expand, restore, unitTrigger, unitItems, selectedUnit, sort, q, exitView, setExitView, sel, setSel,
-    recorded, batches, setBatches, rescinding, setRescinding, setRecorded, rescindReady, refused, r, view, setFilter,
+    recorded, batches, setBatches, rescinding, setRescinding, setRecorded, rescindReady, r, view, setFilter,
     find, reset, viewFilters, applyView, closePaste, bulkDone, openRecord, scroller, scrollRef, onRowFocus, filtered, customFilters, sameName, onRowAction,
   } = screen;
 
@@ -86,6 +88,14 @@ export function RosterConsole({
   const [expandedEntities, setExpandedEntities] = useState<Set<string>>(() => new Set());
   const findInputRef = useRef<HTMLDivElement>(null);
   const access = useQuery(myAccessQuery);
+  const cancelOffered = useSetupCancel();
+  // BulkJobStrip shares this read. Each committed batch invalidates it over the live stream.
+  const cancellations = useQuery({ ...jobsQuery(CANCEL_JOBS.act), enabled: cancelOffered, retry: false });
+  const cancelling = cancelOffered && !cancellations.error && cancellations.data?.items.some(jobActive);
+  // A cancel followed on this visit keeps the console's rail and stats when its last batch empties the roster, so
+  // nothing jumps under the reader; the next visit to an empty roster opens on the first-run panel again.
+  const [followedCancel, setFollowedCancel] = useState(false);
+  if (cancelling && !followedCancel) setFollowedCancel(true);
   const { peopleAccess } = route.useRouteContext();
   const canUnplaced = Boolean(access.data && accessRefusal(access.data, peopleAccess.unplaced) === null);
   const entitiesQ = useQuery(entitiesRef);
@@ -101,7 +111,12 @@ export function RosterConsole({
   // pages the reader asks for by scrolling to the end still join.
   const held = useHeldList(r.list, r.rows, picking);
   const displayedRows = held.rows;
-  const readingAhead = useIdlePrefetch(r.list, r.listRead, { loaded: r.rows.length, cap: PREFETCH_ROWS, settling: r.loading || search.export === "register", holding: picking });
+  // The bulk appointment composer the picked people open: its code is fetched while they are picked, so it opens with
+  // the press (its frame and commit bar first) rather than after a fetch that would move a docked receipt under the reader.
+  useEffect(() => {
+    if (picking) void import("./appointments-content");
+  }, [picking]);
+  const readingAhead = useIdlePrefetch(r.list, r.listRead, { loaded: r.rows.length, cap: PREFETCH_ROWS, settling: r.loading || search.export === "register", holding: picking || Boolean(cancelling) });
 
   if (search.export === "register") {
     return (
@@ -112,7 +127,13 @@ export function RosterConsole({
   }
 
   const voided = status === "EXITED" && exitView === "voided";
-  const firstRun = !r.loading && !r.list.error && !filtered && (r.status.totals.all ?? total) === 0 && !r.changed;
+  // Until the jobs read answers, an empty roster may still be one this caller's cancel is emptying.
+  const jobsUnread = cancelOffered && cancellations.isPending;
+  const emptyFirst = !cancelling && !followedCancel && !r.loading && !r.list.error && !filtered && (r.status.totals.all ?? total) === 0 && !r.changed;
+  const firstRun = emptyFirst && !jobsUnread;
+  // An empty roster waits for that read in the page's loading shape: drawing the console (its rail and stats) and then
+  // the first-run panel would pull the page out from under the reader.
+  if (emptyFirst && jobsUnread) return <ReadSkeleton layout="list" />;
   const toggleEntityExpand = (id: string) => setExpandedEntities(prev => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next; });
   const activeFilterCount = (unit ? 1 : 0) + (ids.length > 0 ? 1 : 0) + empTypes.size + review.length + (inProbation ? 1 : 0) + (addressMissing ? 1 : 0) + (activeChosung ? 1 : 0);
   const registerMissingCount = r.review.totals.register ?? 0;
@@ -174,7 +195,9 @@ export function RosterConsole({
           {status === "EXITED" ? <ExitTabs view={exitView} kept={r.status.totals.EXITED} onView={setExitView} /> : null}
           {notice ? <div className={s.notes}><bdi className="muted t-xs" role="note">{notice}</bdi></div> : null}
           {sameName > 1 ? <RecordBannerBand tone="warn"><bdi role="note">{t("roster.sameName", { count: sameName, name: r.rows[0]!.name })}</bdi></RecordBannerBand> : null}
-          {recorded ? <div className={s.notes}><Receipt state="recorded" message={recorded} actions={batches.length && manage && rescindReady ? <Button variant="ghost" onClick={() => setRescinding(true)}>{t("bulk.rescind.open", { count: batches.reduce((n, b) => n + b.count, 0) })}</Button> : undefined} />{refused.length ? <BulkCancelRefused refused={refused} /> : null}</div> : null}
+          {recorded ? <div className={s.notes}><Receipt state="recorded" message={recorded} actions={batches.length && manage && rescindReady ? <Button variant="ghost" onClick={() => setRescinding(true)}>{t("bulk.rescind.open", { count: batches.reduce((n, b) => n + b.count, 0) })}</Button> : undefined} /></div> : null}
+          <BulkJobStrip of={CANCEL_JOBS} offered={cancelOffered} className={s.notes} />
+          <BulkJobStrip of={EXIT_JOBS} offered={manage && access.data?.phase !== undefined && access.data.phase !== "SETUP"} className={s.notes} />
           {rescinding && batches.length ? <Suspense fallback={null}><BulkRescind batches={batches} onClose={() => setRescinding(false)} onDone={n => { setRescinding(false); setBatches([]); setRecorded(t("bulk.rescind.done", { count: n })); }} /></Suspense> : null}
         </>
       }
@@ -183,6 +206,7 @@ export function RosterConsole({
           <div className={s.tableWrap}>
             <RosterTable
               consoleMode
+              scope={unit}
               mobileLayout="compact"
               hideCardSort
               activeRowId={open}
@@ -200,7 +224,9 @@ export function RosterConsole({
               hasMore={!r.loading && held.hasMore}
               loadingMore={r.list.isFetchingNextPage && !readingAhead}
               onLoadMore={held.loadMore}
-              loading={r.loading}
+              loading={r.loading || jobsUnread}
+              // A running cancel may be acting on any row: none is picked meanwhile (the server refuses one it reached).
+              unselectable={cancelling ? displayedRows.map(row => row.id) : undefined}
               empty={(r.list.error && !r.list.data) ? null : filtered ? <RosterEmpty q={q} narrowed={Boolean(unit || status !== "current" || review.length || inProbation || addressMissing || empTypes.size > 0 || activeChosung)} exited={status === "EXITED"} manage={manage} onReset={customFilters ? reset : undefined} onExited={() => setFilter({ status: "EXITED", review: [], inProbation: false, addressMissing: false, unit: null })} /> : <EmptyState title={t("people.empty.title")} reason={t("people.empty.reason")} actions={manage ? <Link className={buttonClass("primary")} to="/people/new" search={{}}>{t("people.register")}</Link> : undefined} />}
               onRowAction={onRowAction}
               onRowFocus={onRowFocus}
@@ -210,7 +236,7 @@ export function RosterConsole({
               {...(manage && {
                 selection: sel, onSelectionChange: setSel,
                 countUnit: "person" as const,
-                selectionActions: <RosterBulk sel={sel} rows={displayedRows} total={total} query={r.query} onClear={setSel} onDone={bulkDone} setup={access.data?.phase === "SETUP"} />,
+                selectionActions: <RosterBulk sel={sel} rows={displayedRows} total={total} query={r.query} onClear={setSel} setup={access.data?.phase === "SETUP"} />,
               })}
             />
           </div>

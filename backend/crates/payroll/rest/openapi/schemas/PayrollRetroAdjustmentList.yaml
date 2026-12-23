@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+required:
+- run_id
+- items
+- total
+properties:
+  run_id:
+    $ref: '#/components/schemas/Uuid'
+  items:
+    type: array
+    items:
+      $ref: '#/components/schemas/PayrollRetroAdjustment'
+  total:
+    type: integer
+    format: int64

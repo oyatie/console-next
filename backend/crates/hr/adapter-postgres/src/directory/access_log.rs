@@ -37,6 +37,8 @@ pub enum DirectoryAccess {
     RrnRecord,
     FieldReveal,
     PersonBindingReview,
+    /// A salary bank account entered or replaced (never the number itself).
+    BankAccountRecord,
 }
 
 impl DirectoryAccess {
@@ -54,6 +56,7 @@ impl DirectoryAccess {
             Self::RrnRecord => "employee.rrn_record",
             Self::FieldReveal => "employee.field_reveal",
             Self::PersonBindingReview => "person_binding_reviews.read",
+            Self::BankAccountRecord => "employee.bank_account_record",
         }
     }
 
@@ -114,7 +117,8 @@ pub fn access_event(
             | DirectoryAccess::LifecycleHistory
             | DirectoryAccess::RrnReveal
             | DirectoryAccess::RrnRecord
-            | DirectoryAccess::FieldReveal,
+            | DirectoryAccess::FieldReveal
+            | DirectoryAccess::BankAccountRecord,
             [one],
         ) => one.to_string(),
         _ => "query".to_owned(),

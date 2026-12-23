@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! Passkey step-up self-service reveal (`PHONE`, `ADDRESS`, `EMERGENCY_CONTACTS`)
+//! Passkey step-up self-service reveal (`PHONE`, `ADDRESS`, `EMERGENCY_CONTACTS`, `BANK_ACCOUNT`)
 //! with audit-before-read and `"self_read": true` isolation.
 
 use console_kernel_core::{AuditAction, AuditEvent, KernelError, TraceContext};
@@ -25,6 +25,7 @@ pub enum SelfRevealField {
     Phone,
     Address,
     EmergencyContacts,
+    BankAccount,
 }
 
 impl SelfRevealField {
@@ -34,6 +35,7 @@ impl SelfRevealField {
             Self::Phone => "PHONE",
             Self::Address => "ADDRESS",
             Self::EmergencyContacts => "EMERGENCY_CONTACTS",
+            Self::BankAccount => "BANK_ACCOUNT",
         }
     }
 }
@@ -79,6 +81,7 @@ async fn require_self_reveal_value(
     field: SelfRevealField,
 ) -> Result<(), HrError> {
     let exists: bool = match field {
+        SelfRevealField::BankAccount => crate::bank_account::own_on_file(tx, org, employee_id).await?,
         SelfRevealField::Phone => {
             sqlx::query_scalar(
                 "SELECT EXISTS ( \
@@ -135,6 +138,8 @@ async fn read_self_reveal_value(
     field: SelfRevealField,
 ) -> Result<Value, HrError> {
     let value = match field {
+        // Opened with the vault outside this read (`bank_account::open_own`).
+        SelfRevealField::BankAccount => Value::Null,
         SelfRevealField::Phone => {
             let phone: Option<String> = sqlx::query_scalar(
                 "SELECT CASE WHEN console_employee_facts(e.org_id, e.id) ? 'phone' \
@@ -282,20 +287,25 @@ impl HrService {
 
         // Audit-before-read: plaintext is loaded in a separate transaction only
         // after the immutable audit event has committed.
-        let value = with_org_conn::<_, _, HrError>(&self.pool, org, move |tx| {
-            Box::pin(async move {
-                let (_, checked_employee_id) = require_self_employee(tx, &principal).await?;
-                if checked_employee_id != employee_id {
-                    return Err(refused(
-                        StatusCode::FORBIDDEN,
-                        "forbidden",
-                        "self-service employee binding changed",
-                    ));
-                }
-                read_self_reveal_value(tx, org_uuid, employee_id, user_uuid, field).await
+        let vault = self.rrn_vault.as_ref();
+        let value = if field == SelfRevealField::BankAccount {
+            crate::bank_account::open_own(&self.pool, principal, employee_id, vault).await?
+        } else {
+            with_org_conn::<_, _, HrError>(&self.pool, org, move |tx| {
+                Box::pin(async move {
+                    let (_, checked_employee_id) = require_self_employee(tx, &principal).await?;
+                    if checked_employee_id != employee_id {
+                        return Err(refused(
+                            StatusCode::FORBIDDEN,
+                            "forbidden",
+                            "self-service employee binding changed",
+                        ));
+                    }
+                    read_self_reveal_value(tx, org_uuid, employee_id, user_uuid, field).await
+                })
             })
-        })
-        .await?;
+            .await?
+        };
 
         Ok(SelfFieldRevealed {
             employee_id,

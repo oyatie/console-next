@@ -55,7 +55,7 @@ test("solo: emergency contact notice is enforced; evidence survives sibling dele
     expect(Number.isFinite(Date.parse(contact.recorded_at))).toBe(true);
   }
   const contacts = admin.getByRole("list", { name: "비상연락처", exact: true });
-  await expect(contacts).toContainText("응급 상황 대비 (검토 전)");
+  await expect(contacts).toContainText("근거 응급 상황 대비 · 기록");
   await expect(contacts).toContainText(recorded[0]!.recorded_by_name);
   await expect(contacts).toContainText("KST");
   await expect(contacts).not.toContainText(recorded[0]!.basis!);

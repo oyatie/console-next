@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { beforeAll, expect, test } from "vitest";
-import { loadCatalog, i18n } from "@console/i18n";
+import { isMessageId, loadCatalog, i18n, t } from "@console/i18n";
 import { deductionCited, contractCited, blockerText, draftBlockers, insuranceCited } from "./present";
 import { draft } from "../../../../../e2e/mock/employee-pay";
 beforeAll(() => loadCatalog("ko"), 60_000);
@@ -24,12 +24,18 @@ test("deductions require both instruments, provenance and a settled amount", () 
   expect(deductionCited({ ...row, employee_won: 0 })).toBe(true);
 });
 
-test("known blockers are localised without hiding an unknown blocker", () => {
+test("known blockers are localised; an unknown one shows its code, never the server's diagnostics", () => {
   expect(blockerText("ATTENDANCE_INCOMPLETE: backend details")).toBe("근태 기록이 충분하지 않습니다.");
   expect(blockerText("WITHHOLDING_NOT_COMPUTED")).toBe("급여 실행에서 월별 신고 자료 또는 검증된 세액을 입력하여 원천징수액을 계산하십시오.");
   expect(blockerText("CONTRACT_WAGE_NOT_IN_FORCE")).toBe("적용 중인 계약 임금이 없습니다");
   expect(blockerText("HOURLY_WAGE_NOT_SUPPORTED_IN_THIS_SLICE")).toBe("시급제 계약의 초안 계산을 지원하지 않습니다.");
+  expect(blockerText("ATTENDANCE_NOT_CLOSED")).toBe(t("payroll.employee.attendanceNotClosed"));
+  expect(blockerText("ATTENDANCE_NOT_CLOSED")).not.toContain("ATTENDANCE_NOT_CLOSED");
   expect(blockerText("UNKNOWN")).toBe("확인 필요 · UNKNOWN");
+  expect(blockerText("UNKNOWN: worked_days=0, expected_working_days=23")).toBe("확인 필요 · UNKNOWN");
+  const walked = draftBlockers({ ...draft, blockers: ["WITHHOLDING_NOT_COMPUTED", "ATTENDANCE_INCOMPLETE: recorded days fall short (worked_days=0, expected_working_days=23, clock_in=0, clock_out=0)"], minimum_wage_check: undefined });
+  expect(walked).toEqual(["WITHHOLDING_NOT_COMPUTED", "ATTENDANCE_INCOMPLETE"]);
+  expect(walked.map(blockerText).join(" ")).not.toContain("worked_days");
 });
 
 test("minimum-wage blockers use typed codes, never the backend sentence", () => {
@@ -38,7 +44,7 @@ test("minimum-wage blockers use typed codes, never the backend sentence", () => 
   }
   expect(draftBlockers({ ...draft, blockers: ["최저임금 미달: raw sentence"], minimum_wage_check: { ...draft.minimum_wage_check!, passes: false } })).toEqual(["MINIMUM_WAGE_BELOW_FLOOR"]);
   expect(draftBlockers(draft)).toEqual(draft.blockers);
-  expect(draftBlockers({ ...draft, blockers: ["UNKNOWN: details"], minimum_wage_check: undefined })).toEqual(["UNKNOWN: details"]);
+  expect(draftBlockers({ ...draft, blockers: ["UNKNOWN: details"], minimum_wage_check: undefined })).toEqual(["UNKNOWN"]);
   expect(draftBlockers({ ...draft, blockers: [], minimum_wage_check: { ...draft.minimum_wage_check!, passes: false } })).toEqual(["MINIMUM_WAGE_BELOW_FLOOR"]);
   expect(blockerText("MINIMUM_WAGE_BELOW_FLOOR")).toBe("최저임금에 미달합니다.");
 });
@@ -58,7 +64,7 @@ test("minimum-wage findings preserve unknowns, deduplicate codes and distinguish
   for (const passes of [true, false, null] as const) {
     const code = passes === false ? "MINIMUM_WAGE_BELOW_FLOOR" : "MINIMUM_WAGE_NOT_COMPARABLE";
     expect(draftBlockers({ ...draft, blockers: [], minimum_wage_check: { ...draft.minimum_wage_check!, passes } })).toEqual(passes === true ? [] : [code]);
-    expect(draftBlockers({ ...draft, blockers: [code, code, "UNKNOWN: details"], minimum_wage_check: { ...draft.minimum_wage_check!, passes } })).toEqual([code, "UNKNOWN: details"]);
+    expect(draftBlockers({ ...draft, blockers: [code, code, "UNKNOWN: details"], minimum_wage_check: { ...draft.minimum_wage_check!, passes } })).toEqual([code, "UNKNOWN"]);
   }
   expect(blockerText("MINIMUM_WAGE_NOT_COMPARABLE: detail")).toBe("최저임금을 비교할 수 없습니다.");
 });
@@ -93,4 +99,8 @@ test("legacy minimum-wage findings retain typed codes in English", async () => {
     expect(code).toBe("MINIMUM_WAGE_BELOW_FLOOR");
     expect(blockerText(code!)).toBe("Below the minimum wage.");
   } finally { i18n.set("ko"); }
+});
+
+test("the refusal of another year's retro pay says what to change", () => {
+  expect(isMessageId("common.failed.code.retro_source_period_other_year")).toBe(true);
 });

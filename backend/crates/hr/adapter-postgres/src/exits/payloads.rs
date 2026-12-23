@@ -19,6 +19,19 @@ pub fn exit_statutory_basis() -> Value {
             "title": nhis_qualification_loss_form_source().title,
             "url": nhis_qualification_loss_form_source().url,
             "retrieved_on": nhis_qualification_loss_form_source().retrieved_on.to_string()
+        },
+        // Earnings worked out from exact ratios round once, up to the whole won, so a statutory
+        // entitlement is never under its exact value; daily figures are floored, for reading.
+        "rounding": {
+            "payable": {
+                "mode": "CEIL",
+                "unit_won": 1,
+                "applies_to": ["severance_pay_won", "statutory_30_day_wage_won", "notice_pay_won"]
+            },
+            "display": {
+                "mode": "FLOOR",
+                "applies_to": ["ordinary_daily_wage_won", "average_daily_wage_milliwon", "statutory_daily_wage_milliwon"]
+            }
         }
     })
 }
@@ -74,4 +87,29 @@ pub fn build_exit_approval_payload(context: &ExitCaseContext, note: Option<&str>
         },
         "href": format!("/approvals?source=employee-exit&focus={}", context.id)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    /// The package says how its amounts were rounded: the payable amounts once, up to the
+    /// whole won, and the daily figures floored for reading only.
+    #[test]
+    fn the_statutory_basis_records_the_rounding_mode_and_unit() {
+        assert_eq!(
+            super::exit_statutory_basis()["rounding"],
+            json!({
+                "payable": {
+                    "mode": "CEIL",
+                    "unit_won": 1,
+                    "applies_to": ["severance_pay_won", "statutory_30_day_wage_won", "notice_pay_won"]
+                },
+                "display": {
+                    "mode": "FLOOR",
+                    "applies_to": ["ordinary_daily_wage_won", "average_daily_wage_milliwon", "statutory_daily_wage_milliwon"]
+                }
+            })
+        );
+    }
 }

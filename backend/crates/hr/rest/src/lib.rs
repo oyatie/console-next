@@ -46,6 +46,7 @@ pub mod register_facts;
 pub mod personal_facts;
 
 // --- lane: IMPORT-2 ---
+pub mod bank_account;
 pub mod identity;
 
 // --- lane: BE-EMP-UI ---

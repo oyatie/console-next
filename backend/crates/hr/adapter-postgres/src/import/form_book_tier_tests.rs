@@ -75,9 +75,13 @@ fn every_header_and_its_cells_name_the_columns_tier_when_selected() {
                     .unwrap();
                 assert!(help.show_input_message());
                 assert!(help.prompt().starts_with(tier), "{}", help.prompt());
-                assert_eq!(help.prompt_title(), column.label);
-                // Excel's limits on an input message.
-                assert!(help.prompt().chars().count() <= 255 && column.label.chars().count() <= 32);
+                // Excel's limits on an input message: a longer label goes without a title.
+                let fits = column.label.chars().count() <= 32;
+                assert_eq!(
+                    help.prompt_title(),
+                    if fits { column.label.as_str() } else { "" }
+                );
+                assert!(help.prompt().chars().count() <= 255);
             }
         }
     }

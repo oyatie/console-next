@@ -43,7 +43,7 @@ test.each([
 ])("%s displays the server threshold and dated citation without wage inputs", (reason, num, den, label) => {
   const html = form(pkg(reason, num, den));
   expect(html).toContain(`퇴직금 미해당 (${label})`);
-  expect(html).toContain("노무사 검토 전");
+  expect(html).not.toMatch(/노무사|검증 전 초안/);
   expect(html).toContain("검증 법령");
   expect(html).toContain("검증 조항");
   expect(html).toContain(fmtDate("2026-07-01"));
@@ -62,7 +62,7 @@ test.each(["OPEN", "FUTURE_OUTCOME"])("%s cannot bypass wage evidence using a st
 test.each([
   ["UNDER_SERVICE_YEARS", 1, "근속 1년 미만"],
   ["UNDER_WEEKLY_HOURS", 15, "주 15시간 미만"],
-])("certified %s does not display a pending legal review", (reason, threshold, label) => {
+])("certified %s displays the same figures as a draft", (reason, threshold, label) => {
   const p = pkg(reason, threshold);
   p.certification_status = "CERTIFIED";
   const html = renderToStaticMarkup(<SettlementFigures pkg={p} />);
@@ -71,11 +71,11 @@ test.each([
   expect(html).not.toContain("검증 전 초안");
 });
 
-test("English renders the recorded reason and counsel review hold", async () => {
+test("English renders the recorded reason without a counsel review hold", async () => {
   await loadCatalog("en"); i18n.set("en");
   const html = form(pkg("UNDER_WEEKLY_HOURS", 15));
   expect(html).toContain("Severance not applicable (below 15 hours per week)");
-  expect(html).toContain("Pending labor counsel review");
+  expect(html).not.toMatch(/counsel|Unverified draft/);
 });
 
 test.each(["SCHEDULED", "APPLY_FAILED"] as const)("a not applicable decision does not bypass %s", (state) => {
@@ -220,4 +220,14 @@ test("a package that needs wage figures names each one it lists", () => {
   const html = form(p);
   expect(html).toContain(t("exit.settlement.sources.threeMonths"));
   expect(html).not.toContain("pre_exit_three_month_wage_sources");
+});
+
+test("the average daily wage shows the kernel's figure to the 0.001 won it is floored to, never re-rounded", () => {
+  const p = pkg();
+  p.statutory_basis = { severance_eligibility: { outcome: "ELIGIBLE" } };
+  // 114,832.535 won: rounding half up to the won would show 114,833.
+  p.average_daily_wage_milliwon = 114_832_535; p.ordinary_daily_wage_won = 114_832;
+  const html = renderToStaticMarkup(<SettlementFigures pkg={p} />);
+  expect(html).toContain("114,832.535");
+  expect(html).not.toContain("114,833");
 });

@@ -2,7 +2,7 @@
 use super::*;
 use console_kernel_core::{NoticeId, OrgId};
 
-pub const NOTICE_CATEGORY: &str = "공지";
+pub use console_notifications_domain::NOTICE_CATEGORY;
 
 pub struct PublicationAlerts<'a> {
     pub org: OrgId,

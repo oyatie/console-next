@@ -142,13 +142,13 @@ const pay: NonNullable<GuardProps["pay"]> = {
   amount_won: null, unavailable_reason: "ordinary_wage_missing",
 };
 
-test("a refusal's protected period keeps its citation as plain text under the outer disclosure", () => {
+test("a refusal's protected period keeps its citation as plain text under the outer disclosure, without the register's research note", () => {
   const period = { lifecycle_event_id: "leave", leave_type: "CHILDCARE", leave_from: "2026-10-01", leave_until: null, protected_until: null, instrument: "남녀고용평등법", article: "제19조제3항", rule };
   const html = renderToStaticMarkup(<details><summary>{t("exit.refusal.details")}</summary><ProtectedPeriods periods={[period]} disclose={false} /></details>);
   expect(html.match(/<summary>/g)).toHaveLength(1);
   expect(html).toContain("제19조제3항");
   expect(html).toContain(rule.article);
-  expect(html).toContain(rule.provenance);
+  expect(html).not.toContain(rule.provenance);
 });
 const guardProps: GuardProps = {
   c: { effective_exit_date: "2026-11-06", exit_reason_code: "DISCIPLINARY_DISMISSAL", protected_periods: [] } as unknown as GuardProps["c"],
@@ -165,7 +165,7 @@ test("confirmation leaves notice pay to its live preflight while the saved case 
 
 test("an unprotected leave adds no empty placeholder", () => {
   expect(renderToStaticMarkup(<LeaveProtection unavailable={false} />)).toBe("");
-  expect(renderToStaticMarkup(<LeaveProtection unavailable />)).toContain(t("exit.legal.review"));
+  expect(renderToStaticMarkup(<LeaveProtection unavailable />)).toContain(t("format.notComputable"));
 });
 
 test("short-notice fields require a disposition and show the cited HOLD rule before confirmation", () => {
@@ -175,7 +175,6 @@ test("short-notice fields require a disposition and show the cited HOLD rule bef
   }
   expect(html).toContain('aria-required="true"');
   expect(html).toContain("근로기준법 제26조");
-  expect(html).toContain(t("exit.legal.review"));
   expect(html).toContain(t("exit.legal.reason"));
   expect(html).toContain(t("exit.noticePay.reason.ordinary_wage_missing"));
 });

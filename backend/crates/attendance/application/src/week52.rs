@@ -11,8 +11,8 @@ pub const WARN_HOURS_KEY: console_settings_domain::SettingKey =
 
 #[derive(Debug, Clone, Copy)]
 pub struct Week52Limits {
-    pub danger_hours: f64,
-    pub warn_hours: Option<f64>,
+    pub danger_hours: i64,
+    pub warn_hours: Option<i64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -24,12 +24,15 @@ pub enum Week52Tone {
     Unknown,
 }
 
+/// Exact: worked seconds against whole-hour limits, in integers.
 pub fn week52_tone(input: &Week52Input, limits: Week52Limits) -> Week52Tone {
-    if input.current_hours >= limits.danger_hours || input.projected_hours >= limits.danger_hours {
+    let at = |hours: i64| hours.saturating_mul(3600);
+    let danger = at(limits.danger_hours);
+    if input.current_seconds >= danger || input.projected_seconds >= danger {
         Week52Tone::Danger
     } else {
         match limits.warn_hours {
-            Some(warn) if input.projected_hours >= warn => Week52Tone::Warn,
+            Some(warn) if input.projected_seconds >= at(warn) => Week52Tone::Warn,
             Some(_) => Week52Tone::Ok,
             None => Week52Tone::Unknown,
         }
@@ -42,10 +45,11 @@ pub struct Week52Read {
     pub name: String,
     pub team: Option<String>,
     pub week_start: Date,
-    pub current_hours: f64,
-    pub projected_hours: f64,
-    pub recognized_hours: Option<f64>,
-    pub overtime_hours: Option<f64>,
+    /// Whole minutes, rounded down from worked seconds (display only).
+    pub current_minutes: i64,
+    pub projected_minutes: i64,
+    pub recognized_minutes: Option<i64>,
+    pub overtime_minutes: Option<i64>,
     pub tone: Week52Tone,
     pub acknowledged_at: Option<OffsetDateTime>,
 }

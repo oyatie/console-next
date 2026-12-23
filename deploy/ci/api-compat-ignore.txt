@@ -71,3 +71,9 @@ POST /api/v1/leave/promotions added the new required request property `leave_per
 POST /api/v1/leave/promotions added the new required request property `track`
 POST /api/v1/leave/refusal-notices added the new required request property `leave_period_end`
 POST /api/v1/leave/refusal-notices added the new required request property `track`
+
+# Reviewed response change: the self reveal answers with the field it was asked for, and only a
+# client that asks for BANK_ACCOUNT (the employee's own salary account, new in this release) gets
+# it back; released clients ask only for the fields they know. backend/app/tests/bank_account_vault.rs
+# covers the new field. Remove when no supported released baseline declares the closed list.
+POST /api/v1/me/profile/reveal added the new `BANK_ACCOUNT` enum value to the `field` response property for the response status `200`

@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+additionalProperties: false
+description: >-
+  Confirm the account HR recorded as it stands (confirm true), report a change the employee did not make (report true,
+  which no bank transfer file pays until the account is entered again or the employee confirms it, and which tells the
+  Bank edit holders over the employee), or replace it with the four account fields, which seals the new number and
+  confirms it at once. Each needs step_up, a fresh passkey bound to the act (PII_RECORD, the employee, sha256 of
+  "BANK_ACCOUNT:", then CONFIRM, REPORT, or RECORD:{bank_code}:{last four digits} for a replacement, then ":" and the
+  employee id), and is capped per hour for the writer and for the person (429 bank_account_rate_limited). Applies
+  immediately; the employee's accounts are told of a replacement; no number is returned.
+properties:
+  confirm:
+    type: boolean
+  report:
+    type: boolean
+  step_up:
+    $ref: '#/components/schemas/MobilePasskeyStepUpEnvelope'
+  bank_code:
+    type: string
+  bank_name:
+    type: string
+    maxLength: 40
+  account_number:
+    type: string
+    description: Digits, hyphens and spaces as written; 8 to 16 digits.
+  holder_name:
+    type: string
+    maxLength: 100
+  expected_recorded_at:
+    type: [string, 'null']
+    format: date-time
+    description: The recorded_at of the account the employee saw (required to confirm or report); absent or null when they saw none. 409 bank_account_changed when it was replaced since.

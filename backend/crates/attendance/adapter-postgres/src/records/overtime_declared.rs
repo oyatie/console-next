@@ -106,7 +106,7 @@ where
     };
     let access = match load_access(tx).await {
         Err(Error::Forbidden) => return Ok(None),
-        access => access?,
+        access => super::once_per_target(access?),
     };
     // A batch may carry several cells for one day: the day is approved once.
     let mut days: Vec<_> = days.iter().copied().filter(|(e, _)| *e != actor).collect();
@@ -219,6 +219,7 @@ impl PgAttendanceStore {
                 lock_months(tx, caller.org_id, [cmd.work_date]).await?;
                 let access = load_access(tx).await?;
                 let p = person(tx, employee, cmd.work_date, &access).await?;
+                super::overtime::refuse_closed_month(tx, &p, cmd.work_date).await?;
                 let actor = own_employee(tx, caller.user_id)
                     .await?
                     .ok_or(Error::Invalid("overtime_approver_employee_required"))?;

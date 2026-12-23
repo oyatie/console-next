@@ -37,7 +37,6 @@ export type StepParts = {
   waiting?: string;
   /** One line: the remedy and its count, what it waits for, or what it holds once finished. */
   status?: string;
-  why?: string;
   /** Who does the step, as its row shows it: text, so the row's one control stays its action. */
   owner: ReactNode;
   /** The same in the step's pane, where an owner is assigned once step owners are released. */
@@ -47,8 +46,6 @@ export type StepParts = {
   /** Other ways to do the step (paste, import), for its pane. */
   bulk: ReactNode[];
   skip?: "employees" | "roles" | "overtime";
-  /** Facts the pane adds: what a role does once operating, what a skip leaves. */
-  notes: string[];
   blockers?: ReactNode;
 };
 
@@ -144,11 +141,10 @@ export function useStepParts(c: Checklist, formDownload?: ReactNode) {
     const skip = !acts ? undefined
       : s.key === "employees" && s.skippable && s.state === "todo" ? "employees"
       : s.key === "roles" && s.skippable && s.state !== "done" ? "roles"
-      : s.key === "overtime" && s.skippable && s.state === "todo" ? "overtime" : undefined;
-    const notes = s.key === "roles" ? [t("setup.roles.prepared"), ...(s.skippable && s.can_act ? [t("setup.skip.rolesConsequence")] : [])] : [];
+      : s.key === "overtime" && s.skippable && s.state !== "done" ? "overtime" : undefined;
     return {
       step: s, n: i + 1, title: codeText(`setup.step.${s.key}`, s.key), group: t(`setup.group.${s.group}`),
-      waiting, status, why: codeText(`setup.why.${s.key}`, "") || undefined, owner, action, bulk, skip, notes,
+      waiting, status, owner, action, bulk, skip,
       ownerFact: s.can_act && ownersOn ? <StepOwnerControl stepKey={s.key} perm={perm} owner={assigned} accounts={accounts} canAssign /> : owner,
       blockers: s.key === "golive" && blockers?.length ? <ul className="stack" data-setup-blockers>
         {blockers.slice(0, 5).map((b) => {

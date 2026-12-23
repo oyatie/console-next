@@ -1,4 +1,18 @@
 type: object
 additionalProperties: false
 required: [action, reason]
-properties: { action: { type: string }, reason: { type: string }, linked_work_ref: { type: string, nullable: true }, ot_hours: { type: number, nullable: true } }
+properties:
+  action: { type: string }
+  reason: { type: string }
+  linked_work_ref: { type: string, nullable: true }
+  ot_minutes:
+    type: integer
+    format: int32
+    minimum: 1
+    nullable: true
+    description: Approved overtime in whole minutes.
+  ot_hours:
+    type: number
+    nullable: true
+    deprecated: true
+    description: Approved overtime in hours, taken only when it makes whole minutes; use ot_minutes.

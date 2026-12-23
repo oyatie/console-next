@@ -13,6 +13,7 @@ console-attendance-adapter-postgres = { workspace = true }
 console-contracts = { path = "../../contracts" }
 # The payslip draft reads the contract in force through HR's in-transaction API (HR owns the table).
 console-hr-adapter-postgres = { workspace = true }
+console-hr-domain = { workspace = true }
 axum = { workspace = true }
 console-inbox-adapter-postgres = { workspace = true }
 console-inbox-application = { workspace = true }
@@ -23,7 +24,10 @@ console-payroll-domain = { workspace = true }
 console-platform-auth = { path = "../../platform/auth" }
 console-platform-authz = { path = "../../platform/authz" }
 console-platform-db = { workspace = true }
+console-platform-excel = { workspace = true }
 console-platform-request-context = { workspace = true }
+console-settings-adapter-postgres = { path = "../../settings/adapter-postgres" }
+console-settings-domain = { path = "../../settings/domain" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sqlx = { workspace = true }

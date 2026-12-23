@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use console_hr_domain::import::detect::{SheetMappingRequest, WorkbookMappingRequest};
 use console_hr_domain::import::grid::{Cell, GridSheet};
+use console_hr_domain::import::roster_cells::SHEET_CONFIRMED;
 use uuid::Uuid;
 
 use super::SheetContext;
@@ -169,16 +170,19 @@ fn regression_a_skipped_sheet_stays_skipped_until_imported_again() -> Result<(),
     };
     let remapped = parse(std::slice::from_ref(&notes), &memory, &mapped)?;
     assert_eq!(remapped.rows.len(), 1);
+    let (key, answer) = remapped.remembered.first().ok_or("nothing remembered")?;
     assert_eq!(
-        remapped.remembered.first(),
-        Some(&("sheet:메모".to_owned(), Some("import".to_owned()))),
-        "mapping lifts the remembered skip"
+        (Some(key), answer.as_deref()),
+        (memory.keys().next(), Some(SHEET_CONFIRMED)),
+        "mapping lifts the remembered skip, and the person confirmed the sheet"
     );
     let imported = parse(std::slice::from_ref(&notes), &memory, &skip(Some(false)))?;
     assert_eq!(imported.rows.len(), 1);
+    // The fixture confirms the columns of each sheet it reads.
+    let (key, answer) = &imported.remembered[0];
     assert_eq!(
-        imported.remembered[0],
-        ("sheet:메모".to_owned(), Some("import".to_owned()))
+        (Some(key), answer.as_deref()),
+        (memory.keys().next(), Some(SHEET_CONFIRMED))
     );
     Ok(())
 }

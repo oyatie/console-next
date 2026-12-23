@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useParams } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import { myAccessQuery } from "../../../reference/authz/api";
+import { accessRefusal } from "../../../reference/authz/domain/access";
+import { operationAccess } from "../../../reference/authz/domain/operation-access";
+import { ScopedRegister } from "./scoped-register";
+import { useParams, useSearch } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { Chip } from "../../../ui/chip";
@@ -11,7 +16,11 @@ import { RunConsole } from "./run-console";
 
 export function PayrollRunPage() {
   const { id } = useParams({ from: "/app/payroll/runs/$id" });
-  return <RunConsole id={id} />;
+  const { workplace } = useSearch({ from: "/app/payroll/runs/$id" });
+  const access = useQuery(myAccessQuery);
+  if (!access.data) return null;
+  if (accessRefusal(access.data, operationAccess["GET /api/v1/payroll/pay-groups"])) return <ScopedRegister key={id + (workplace ?? "")} id={id} workplace={workplace} />;
+  return <RunConsole id={id} scope={{ workplaceId: workplace }} />;
 }
 
 export function RunHeader({ run, group, entity }: { run: PayrollRun; group?: PayGroup; entity?: string | null }) {

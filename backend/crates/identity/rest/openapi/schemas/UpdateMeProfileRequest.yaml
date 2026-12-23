@@ -11,3 +11,5 @@ properties:
     maxItems: 3
     items:
       $ref: '#/components/schemas/SelfEmergencyContactInput'
+  bank_account:
+    $ref: '#/components/schemas/SelfBankAccountChange'

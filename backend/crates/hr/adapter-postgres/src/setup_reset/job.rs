@@ -11,7 +11,7 @@ use sqlx::{Postgres, Transaction};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::{SetupResetCounts, counts_in_tx, not_setup};
+use super::{SetupResetCounts, counts_changed, counts_in_tx, not_setup};
 use crate::import::apply_job::DriverSlot;
 use crate::lifecycle::close_plan::types::entity_error;
 use crate::registration_void::{SETUP_DELETE, setup_delete_in_tx};
@@ -61,15 +61,15 @@ impl HrService {
                 // The job outlasts the serving role's statement and transaction caps, as an apply does.
                 crate::import::apply_drive_helpers::lift_serving_cap(tx).await?;
                 crate::import::identities::lock_recording(tx, org_uuid).await?;
-                let stored: Option<(Value, Value)> = sqlx::query_as(
-                    "SELECT principal, counts FROM setup_resets \
+                let stored: Option<(Value, Value, Uuid)> = sqlx::query_as(
+                    "SELECT principal, counts, requested_by FROM setup_resets \
                       WHERE org_id = $1 AND id = $2 AND state = 'queued'",
                 )
                 .bind(org_uuid)
                 .bind(id)
                 .fetch_optional(tx.as_mut())
                 .await?;
-                let Some((principal, counts)) = stored else {
+                let Some((principal, counts, requested_by)) = stored else {
                     return Ok(((), Vec::new()));
                 };
                 let principal: Principal = serde_json::from_value(principal)
@@ -77,11 +77,21 @@ impl HrService {
                 if !crate::corrections::in_setup(tx, org_uuid).await? {
                     return Err(not_setup());
                 }
+                if principal.org_id != org || *principal.user_id.as_uuid() != requested_by {
+                    return Err(HrError::internal("start-over requester mismatch"));
+                }
+                super::may_start_over(&principal)?;
+                super::require_live_access(tx, &principal).await?;
                 let port = org_units
                     .ok_or_else(|| HrError::internal("start over has no org-tree writer"))?;
                 let mut events = Vec::new();
-                // What stands now; a rollback takes its own people and places with it.
+                // What stands now; a rollback takes its own people and places with it. It is what the
+                // request counted, or the job removes nothing: a write that got past the queued job's
+                // refusal, or a job resumed long after its request, fails it.
                 let before = counts_in_tx(tx, org_uuid).await?;
+                if serde_json::from_value::<SetupResetCounts>(counts.clone()).ok() != Some(before) {
+                    return Err(counts_changed());
+                }
                 let mut done = SetupResetCounts::default();
                 // Unlinked first: a linked account holds both a rollback and a setup delete.
                 let unlinked = unlink_accounts(tx, org_uuid).await?;
@@ -160,6 +170,12 @@ impl HrService {
                     .await?;
                 sqlx::query("DELETE FROM import_value_memory WHERE org_id = $1")
                     .bind(org_uuid)
+                    .execute(tx.as_mut())
+                    .await?;
+                // What the imports staged and recorded that a file or a person typed: the history
+                // keeps its run ids, statuses, timestamps and counts. Last: the rollbacks above read
+                // the runs' plans.
+                sqlx::query("SELECT setup_reset_forget_imports()")
                     .execute(tx.as_mut())
                     .await?;
                 // Still queued: a failure recorded meanwhile ends the job, and this one rolls back.

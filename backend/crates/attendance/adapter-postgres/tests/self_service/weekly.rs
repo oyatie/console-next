@@ -35,7 +35,7 @@ async fn weekly_limits_drive_both_projections_and_missing_rows_are_unknown(owner
                 tx.commit().await.unwrap();
             }
             let manager = store.week52_inputs(&caller, monday, Some(*branch.as_uuid()), |_| Box::pin(async { Ok(Box::new(|_| Ok(true)) as console_attendance_adapter_postgres::BoardReadAccess) })).await.unwrap();
-            assert_eq!(manager[0].current_hours, 45.0);
+            assert_eq!(manager[0].current_minutes, 45 * 60);
             assert_eq!(serde_json::to_value(manager[0].tone).unwrap(), expected);
             let own = store.read_own_week52(own, ReadOwnWeek52::new(monday).unwrap()).await.unwrap().unwrap();
             assert_eq!(serde_json::to_value(own.tone).unwrap(), expected);
@@ -52,10 +52,10 @@ async fn weekly_limits_drive_both_projections_and_missing_rows_are_unknown(owner
         assert_eq!(serde_json::to_value(projection.tone).unwrap(), "DANGER");
         let after_coverage = date!(2028 - 01 - 03);
         let manager = store.week52_inputs(&caller, after_coverage, Some(*branch.as_uuid()), |_| Box::pin(async { Ok(Box::new(|_| Ok(true)) as console_attendance_adapter_postgres::BoardReadAccess) })).await.unwrap();
-        assert_eq!(manager[0].current_hours, 0.0);
+        assert_eq!(manager[0].current_minutes, 0);
         assert_eq!(serde_json::to_value(manager[0].tone).unwrap(), "UNKNOWN");
         let projection = store.read_own_week52(own, ReadOwnWeek52::new(after_coverage).unwrap()).await.unwrap().unwrap();
-        assert_eq!(projection.current_hours, 0.0);
+        assert_eq!(projection.current_minutes, 0);
         assert_eq!(serde_json::to_value(projection.tone).unwrap(), "UNKNOWN");
         for (code, value, restore, expected) in [("WEEKLY_STANDARD_HOURS", 0_i64, 40_i64, "UNKNOWN"), ("WEEKLY_OVERTIME_MAX_HOURS", 4, 12, "DANGER")] {
             sqlx::query("UPDATE statutory_rules SET value_num=$2 WHERE code=$1 AND effective_from='2026-10-08'")

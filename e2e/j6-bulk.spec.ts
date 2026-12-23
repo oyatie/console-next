@@ -30,6 +30,7 @@ async function fillCommon(sheet: Locator, admin: Page, c: Clicks) {
 
 // J6 일괄 발령: pick people on the roster and transfer them in one all-or-nothing batch.
 test("J6 bulk transfer: a refused person is named and nothing is recorded; retrying without them moves the rest", { tag: ["@hr", "@regression"] }, async ({ browser }) => {
+  test.setTimeout(300_000); // three people registered through the UI before the journey starts
   const { admin } = await staffedTenant(browser, "j6co", "일괄주식회사");
   const api = apiOf(admin, bearerOf(admin));
   const c = clickCounter();

@@ -5,8 +5,6 @@
 
 mod support;
 
-use std::collections::BTreeSet;
-
 use console_kernel_core::{BranchScope, OrgId};
 use console_platform_authz::{Principal, Role};
 use serde_json::json;
@@ -223,7 +221,7 @@ async fn reader_sees_the_work_email_and_never_the_personal_phone(pool: PgPool) {
     let executive = Principal::new(
         hr_user,
         OrgId::from_uuid(t.org),
-        BTreeSet::from([Role::Executive]),
+        [Role::Executive].into(),
         BranchScope::All,
     );
 

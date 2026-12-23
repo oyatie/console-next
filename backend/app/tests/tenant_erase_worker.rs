@@ -6,8 +6,11 @@ use console_platform_test_support::governed_erase;
 use console_app::{AppConfig, AppState, install_metrics_recorder, serve};
 use console_kernel_core::OrgId;
 use console_platform_test_support::seed_org_and_super_admin;
-use sqlx::{ConnectOptions, Connection, PgConnection, PgPool, postgres::PgConnectOptions};
+use sqlx::{ConnectOptions, PgPool};
 use std::time::Duration;
+
+#[path = "support/apalis.rs"]
+mod apalis;
 
 fn serving_url(owner: &PgPool, role: &str, password_env: &str) -> String {
     owner
@@ -22,26 +25,7 @@ fn serving_url(owner: &PgPool, role: &str, password_env: &str) -> String {
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn worker_from_config_runs_a_due_tenant_erase(owner: PgPool) {
-    // Use the adapter's real queue setup so the production worker stays running.
-    sqlx::raw_sql(
-        "DO $$ BEGIN EXECUTE format('ALTER DATABASE %I OWNER TO console_app', current_database()); END $$",
-    )
-    .execute(&owner)
-    .await
-    .unwrap();
-    let options: PgConnectOptions = std::env::var("CONSOLE_APALIS_OWNER_DATABASE_URL")
-        .expect("disposable migration-owner URL is required")
-        .parse()
-        .unwrap();
-    let mut migration = PgConnection::connect_with(
-        &options.database(owner.connect_options().get_database().unwrap()),
-    )
-    .await
-    .unwrap();
-    console_platform_jobs::migrate_and_reconcile_apalis_postgres(&mut migration)
-        .await
-        .unwrap();
-    migration.close().await.unwrap();
+    apalis::provision(&owner).await;
 
     let target = OrgId::new();
     let admin = seed_org_and_super_admin(&owner, *target.as_uuid(), "Erase target").await;

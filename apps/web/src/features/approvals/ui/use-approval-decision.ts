@@ -44,7 +44,7 @@ export function useApprovalDecisionCommand(documentId: string, onReceipt?: (text
  */
 export function useDecisionOffered(d: ApprovalDocument | undefined) {
   const [heldId, setHeldId] = useState<string>();
-  const id = d?.my_actions.kind === "approve" && d.my_actions.reject ? d.id : heldId === d?.id ? heldId : undefined;
+  const id = d?.my_actions.kind === "approve" && (d.my_actions.reject || d.my_actions.sole_holder) ? d.id : heldId === d?.id ? heldId : undefined;
   if (id !== heldId) setHeldId(id);
   return id !== undefined;
 }

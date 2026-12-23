@@ -25,4 +25,6 @@ macro_rules! d26 { ([$($acc:tt)*] $($rest:tt)*) => { roster! { [$($acc)*
     ApprovalStepUpImportRollback => "approval.step_up.import_rollback" = D::bool(false, Lower);
     ApprovalBulkRegistrationVoid => "approval.bulk.registration_void" = D::bool(false, Higher);
     ApprovalStepUpRegistrationVoid => "approval.step_up.registration_void" = D::bool(false, Lower);
+    ApprovalBulkPayrollRun => "approval.bulk.payroll_run" = D::bool(false, Higher);
+    ApprovalStepUpPayrollRun => "approval.step_up.payroll_run" = D::bool(false, Lower);
 ] $($rest)* } }; }

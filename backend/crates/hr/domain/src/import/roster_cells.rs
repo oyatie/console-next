@@ -88,6 +88,11 @@ pub fn sheet_memory_key(sheet: &str) -> String {
     format!("sheet:{}", memory_key(sheet))
 }
 
+/// A sheet's remembered answer once a person confirmed its columns (beside `skip` and `import`,
+/// which only say whether it is read): the same sheet of a later file may be read with the labels
+/// remembered, and no other sheet is on their strength.
+pub const SHEET_CONFIRMED: &str = "mapped";
+
 #[cfg(test)]
 #[path = "roster_cells_tests.rs"]
 mod tests;

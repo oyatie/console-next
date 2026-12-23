@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+additionalProperties: false
+required: [expected_recorded_at]
+properties:
+  expected_recorded_at:
+    type: string
+    format: date-time
+    description: The recorded_at of the account the confirmer saw.
+  step_up:
+    $ref: '#/components/schemas/MobilePasskeyStepUpEnvelope'
+    description: The second person's passkey, bound to the person's salary account. Required unless confirming alone.
+  sole_holder_acknowledged:
+    type: boolean
+    description: The only Bank holder acknowledges that they confirm alone on a recorded exception, reviewed later.
+  sole_holder_step_up:
+    $ref: '#/components/schemas/MobilePasskeyStepUpEnvelope'
+    description: >-
+      Confirming alone: a passkey bound to EXCEPTION_DECIDE over the status's sole_holder.payload_hash, sent in place
+      of step_up.

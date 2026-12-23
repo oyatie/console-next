@@ -83,13 +83,13 @@
       "model": "BranchScope",
       "file": "backend/app/src/workbench.rs",
       "kind": "reference",
-      "count": 10
+      "count": 9
     },
     {
       "model": "BranchScope",
       "file": "backend/crates/attendance/adapter-postgres/src/lib.rs",
       "kind": "reference",
-      "count": 3
+      "count": 2
     },
     {
       "model": "BranchScope",
@@ -275,12 +275,6 @@
       "model": "BranchScope",
       "file": "backend/crates/hr/adapter-postgres/src/lifecycle/bulk_plan.rs",
       "kind": "reference",
-      "count": 2
-    },
-    {
-      "model": "BranchScope",
-      "file": "backend/crates/hr/adapter-postgres/src/lifecycle/bulk_preview.rs",
-      "kind": "reference",
       "count": 1
     },
     {
@@ -288,12 +282,6 @@
       "file": "backend/crates/hr/adapter-postgres/src/lifecycle/bulk_selection.rs",
       "kind": "reference",
       "count": 2
-    },
-    {
-      "model": "BranchScope",
-      "file": "backend/crates/hr/adapter-postgres/src/lifecycle/bulk.rs",
-      "kind": "reference",
-      "count": 1
     },
     {
       "model": "BranchScope",
@@ -341,7 +329,7 @@
       "model": "BranchScope",
       "file": "backend/crates/identity/rest/src/authz.rs",
       "kind": "reference",
-      "count": 9
+      "count": 6
     },
     {
       "model": "BranchScope",
@@ -414,12 +402,6 @@
       "file": "backend/crates/identity/rest/src/users/authz.rs",
       "kind": "reference",
       "count": 5
-    },
-    {
-      "model": "BranchScope",
-      "file": "backend/crates/inbox/rest/src/lib.rs",
-      "kind": "reference",
-      "count": 1
     },
     {
       "model": "BranchScope",
@@ -567,7 +549,7 @@
     },
     {
       "model": "BranchScope",
-      "file": "backend/crates/payroll/rest/src/lib.rs",
+      "file": "backend/crates/payroll/rest/src/error.rs",
       "kind": "reference",
       "count": 1
     },

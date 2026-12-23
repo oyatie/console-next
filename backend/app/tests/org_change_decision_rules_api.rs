@@ -69,8 +69,8 @@ async fn a_return_waits_for_its_release_on_both_routes(pool: PgPool) {
     let (status, refused) = ctx
         .call("POST", &format!("{uri}/decision"), Some(body))
         .await;
-    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
-    assert_eq!(refused["error"]["code"], "approval_return_not_allowed");
+    assert_eq!(status, StatusCode::FORBIDDEN, "{refused}");
+    assert_eq!(refused["error"]["code"], "feature_not_released");
     assert_eq!(state(&pool, id).await, before);
 }
 

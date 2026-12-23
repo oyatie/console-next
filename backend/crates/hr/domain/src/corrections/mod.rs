@@ -32,7 +32,7 @@ const PLACEMENT_VIA_ASSIGNMENT: &str = "the 법인, 사업장 and 부서 change 
 
 /// Every scalar field of the employee record and its route. One table: the
 /// PATCH, a filed PROFILE_CORRECTION and the facts PATCH all read it.
-pub const CORRECTABLE_FIELDS: [(&str, CorrectionRoute); 43] = [
+pub const CORRECTABLE_FIELDS: [(&str, CorrectionRoute); 42] = [
     ("name", CorrectionRoute::Low),
     ("phone", CorrectionRoute::Low),
     ("job", CorrectionRoute::Low),
@@ -90,7 +90,6 @@ pub const CORRECTABLE_FIELDS: [(&str, CorrectionRoute); 43] = [
     ("emergency_contacts", CorrectionRoute::Low),
     ("photo", CorrectionRoute::Low),
     ("group_service_start_date", CorrectionRoute::High),
-    ("bank_account_registered", CorrectionRoute::Low),
     // Roster facts with no calculation behind them yet: the first hire date
     // is informational, never the continuous-service start.
     ("residence_status", CorrectionRoute::Low),

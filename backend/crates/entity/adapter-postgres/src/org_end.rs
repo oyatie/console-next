@@ -3,6 +3,7 @@
 
 use console_entity_application::{Actor, OrgSetupOp, OrgSetupReceipt};
 use console_entity_domain::Refusal;
+use console_entity_domain::head_appointments::HeadTargetKind;
 use console_kernel_core::{ChangeMode, TenantPhase};
 use console_platform_db::{with_audits, with_org_conn};
 use serde::Serialize;
@@ -82,8 +83,19 @@ impl PgEntityStore {
         port: std::sync::Arc<dyn OrgUnitSetupWritePort>,
     ) -> Result<OrgUnitEndOptions, PgEntityError> {
         let org = actor.org;
+        let granted = actor.scope.granted().map(<[Uuid]>::to_vec);
         with_org_conn(&self.pool, org, |tx| {
             Box::pin(async move {
+                if granted.is_some() {
+                    crate::head_appointments_store::ensure_target_in_reach(
+                        tx,
+                        org,
+                        HeadTargetKind::OrgUnit,
+                        id,
+                        granted.as_deref(),
+                    )
+                    .await?;
+                }
                 let phase = read_phase(tx, false).await?;
                 let head = department(tx, id).await?;
                 let u = usage(tx, id).await?;

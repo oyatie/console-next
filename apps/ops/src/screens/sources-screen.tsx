@@ -10,7 +10,9 @@ import { Badge, type BadgeTone } from "../ui/badge";
 import { CompactTable, type TableColumn } from "../ui/compact-table";
 import { O0State } from "../ui/o0-state";
 import { PageHead } from "../ui/page-head";
+import { getStaleClientTag, isLiveDisconnected } from "../ui/stale-tag";
 import { StatRow } from "../ui/stat-row";
+import { StaleCount } from "./now-sections";
 import s from "./running-screen.module.css";
 
 function evidenceTone(state: OpsSource["state"]): BadgeTone {
@@ -66,8 +68,9 @@ export function SourcesScreen() {
   const sources = query.data.sources;
   const counts = { Verified: 0, Monitoring: 0, Stale: 0, Unknown: 0 };
   for (const src of sources) counts[src.state] += 1;
-  const disconnected = live.status === "Reconnecting" || live.status === "Offline";
-  const disconnectedAge = live.disconnectedAgeS > 0 ? formatDuration(live.disconnectedAgeS) : "";
+  const disconnected = isLiveDisconnected(live.status);
+  const staleTag = getStaleClientTag(live.status, live.disconnectedAgeS);
+  const count = (n: number) => (disconnected ? <StaleCount n={n} tag={staleTag} /> : formatCount(n));
 
   const cols: readonly TableColumn<OpsSource>[] = [
     { id: "name", header: COPY.sources.cols.name, mobileSlot: "title", render: (r) => r.name },
@@ -84,7 +87,7 @@ export function SourcesScreen() {
         return disconnected ? <s>{formatted}</s> : formatted;
       },
     },
-    { id: "age", header: COPY.sources.cols.age, nowrap: true, render: (r) => formatDuration(r.age) },
+    { id: "age", header: COPY.sources.cols.age, nowrap: true, render: (r) => disconnected ? <s>{formatDuration(r.age)}</s> : formatDuration(r.age) },
     {
       id: "state",
       header: COPY.sources.cols.state,
@@ -94,7 +97,7 @@ export function SourcesScreen() {
       render: (r) =>
         disconnected && r.state !== "Unknown" ? (
           <Badge tone="unknown">
-            {disconnectedAge ? `${COPY.observed.staleValuePrefix}${disconnectedAge}` : `${COPY.observed.unknownPrefix}${COPY.live.staleClientReason}`}
+            {staleTag}
           </Badge>
         ) : (
           <Badge tone={evidenceTone(r.state)}>{r.state}</Badge>
@@ -113,9 +116,9 @@ export function SourcesScreen() {
       <PageHead title={COPY.sources.title} />
       <StatRow
         items={[
-          { id: "v", label: COPY.now.verifiedLabel, value: formatCount(counts.Verified), tone: counts.Verified > 0 ? "ok" : "default" },
-          { id: "m", label: COPY.now.monitoringLabel, value: formatCount(counts.Monitoring), tone: counts.Monitoring > 0 ? "primary" : "default" },
-          { id: "s", label: COPY.now.staleLabel, value: formatCount(counts.Stale), tone: counts.Stale > 0 ? "warn" : "default" },
+          { id: "v", label: COPY.now.verifiedLabel, value: count(counts.Verified), tone: !disconnected && counts.Verified > 0 ? "ok" : "default" },
+          { id: "m", label: COPY.now.monitoringLabel, value: count(counts.Monitoring), tone: !disconnected && counts.Monitoring > 0 ? "primary" : "default" },
+          { id: "s", label: COPY.now.staleLabel, value: count(counts.Stale), tone: !disconnected && counts.Stale > 0 ? "warn" : "default" },
           { id: "u", label: COPY.now.unknownLabel, value: formatCount(counts.Unknown), tone: counts.Unknown > 0 ? "danger" : "default" },
         ]}
       />

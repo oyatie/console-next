@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, type Page } from "@playwright/test";
 import { t } from "@console/i18n";
+import { fmtMinutes } from "@console/i18n/format";
 import { chooseRadio } from "../flows";
 import { expectAxe, fits } from "../a11y";
 import { attendanceReads, attendanceReference } from "../mock/attendance";
@@ -45,8 +46,8 @@ export async function attendanceReadState(page: Page, screen: typeof attendanceS
       await expect(table.getByText(t("attendance.count", { count: state === "empty" ? 0 : 7 }), { exact: true }).first()).toBeVisible();
       await expect(table.getByText(t("attendance.close.open"), { exact: true })).toBeVisible();
     } else if (screen.key === "attendance-overtime") {
-      await expect(table.getByText(t("attendance.hours", { hours: 32.5 }), { exact: true })).toBeVisible();
-      await expect(table.getByText(t("attendance.hours", { hours: 1.5 }), { exact: true })).toBeVisible();
+      await expect(table.getByText(fmtMinutes(1950), { exact: true })).toBeVisible();
+      await expect(table.getByText(fmtMinutes(90), { exact: true })).toBeVisible();
       await expect(table.getByText(t("attendance.overtime.UNKNOWN"), { exact: true })).toBeVisible();
       await expect(table.getByText(t("attendance.overtime.notReported"), { exact: true })).toHaveCount(2);
     } else {

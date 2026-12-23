@@ -46,3 +46,6 @@ properties:
   muted:
     type: boolean
     description: Whether the caller's mute policies suppress this row's attention (badge counts, realtime). Computed per caller at read time, never stored, and never filters the list.
+  can_mute:
+    type: boolean
+    description: False for a notice about account security or company administration, which always alerts and is never muted. Absent from releases before the rule.

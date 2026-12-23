@@ -6,9 +6,10 @@ import { t } from "@console/i18n";
 import { isFounding, registrationGaps, stepsFor, type CreateField, type WizardStep } from "../domain/create";
 import { useCreate, WIZARD_DRAFT, type Then } from "./use-create";
 
-const FIELD_ORDER: CreateField[] = ["brn", "crn", "openedOn", "incorporatedOn", "eInvoiceEmail", "mainPhone", "certIssuedOn"];
-/** The step that shows a field (company-04: the foot sends the user to it). */
-const stepOf = (f: CreateField): WizardStep => (f === "incorporatedOn" || f === "mainPhone" ? "registry" : "certificate");
+const FIELD_ORDER: CreateField[] = ["brn", "crn", "openedOn", "businessAddress", "headOfficeAddress", "incorporatedOn", "eInvoiceEmail", "mainPhone", "certIssuedOn"];
+/** The step that shows a field (company-04: the foot sends the user to it); a founding entity asks its head office with the registry. */
+const stepIn = (founding: boolean) => (f: CreateField): WizardStep =>
+  f === "incorporatedOn" || f === "mainPhone" || (founding && f === "headOfficeAddress") ? "registry" : "certificate";
 /** After the step renders, the first flagged input takes focus. */
 const focusFlagged = () => requestAnimationFrame(() => document.querySelector<HTMLElement>("main [aria-invalid='true']")?.focus());
 
@@ -25,11 +26,12 @@ export function useEntityWizardController(kind?: BizKind, name?: string) {
   const at = Math.max(0, steps.indexOf(step));
   const go = (to: WizardStep) => void nav({ to: ".", search: true, state: (prev) => ({ ...prev, wizardStep: to }) as typeof prev });
 
+  const stepOf = stepIn(isFounding(c.draft));
   const why = useId();
   // A field on a step this kind of entity does not take (founding skips the certificate) never holds anything.
   const bad = FIELD_ORDER.filter((f) => c.problems[f] && steps.includes(stepOf(f)));
   const basicsOpen = !c.draft.bizKind || c.draft.name.trim() === "";
-  const fieldName = (f: CreateField) => t(`entityCreate.items.${f === "certIssuedOn" ? "issued" : f}`);
+  const fieldName = (f: CreateField) => t(`entityCreate.items.${f === "certIssuedOn" ? "issued" : f === "headOfficeAddress" ? "headOffice" : f}`);
   const checkHold = c.registers && c.preview && ["SUSPENDED", "CLOSED"].includes(c.preview.answer.reported_status ?? "") && (!c.preview.acknowledged || (c.preview.answer.reported_status === "SUSPENDED" && !c.preview.status_since));
   const hold = checkHold
     ? t("nts.preview.ack")

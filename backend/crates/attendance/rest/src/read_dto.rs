@@ -28,6 +28,11 @@ pub(super) struct Week52RowDto {
     #[serde(skip_serializing_if = "Option::is_none")]
     team: Option<String>,
     week_start: String,
+    current_minutes: i64,
+    projected_minutes: i64,
+    recognized_minutes: Option<i64>,
+    overtime_minutes: Option<i64>,
+    // Hours for clients of the previous release, derived here from the minutes.
     current_hours: f64,
     projected_hours: f64,
     recognized_hours: Option<f64>,
@@ -38,6 +43,11 @@ pub(super) struct Week52RowDto {
     #[serde(with = "time::serde::rfc3339::option")]
     acked_at: Option<OffsetDateTime>,
 }
+/// The previous release's decimal hours, for display by its clients only.
+#[allow(clippy::cast_precision_loss)]
+pub(super) fn legacy_hours(minutes: i64) -> f64 {
+    minutes as f64 / 60.0
+}
 impl From<Week52Read> for Week52RowDto {
     fn from(v: Week52Read) -> Self {
         Self {
@@ -45,10 +55,14 @@ impl From<Week52Read> for Week52RowDto {
             name: v.name,
             team: v.team,
             week_start: v.week_start.to_string(),
-            current_hours: v.current_hours,
-            projected_hours: v.projected_hours,
-            recognized_hours: v.recognized_hours,
-            overtime_hours: v.overtime_hours,
+            current_minutes: v.current_minutes,
+            projected_minutes: v.projected_minutes,
+            recognized_minutes: v.recognized_minutes,
+            overtime_minutes: v.overtime_minutes,
+            current_hours: legacy_hours(v.current_minutes),
+            projected_hours: legacy_hours(v.projected_minutes),
+            recognized_hours: v.recognized_minutes.map(legacy_hours),
+            overtime_hours: v.overtime_minutes.map(legacy_hours),
             tone: match v.tone {
                 console_attendance_application::Week52Tone::Ok => "OK",
                 console_attendance_application::Week52Tone::Warn => "WARN",

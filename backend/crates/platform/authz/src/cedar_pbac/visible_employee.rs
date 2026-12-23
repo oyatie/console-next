@@ -21,18 +21,39 @@ pub struct EmployeePlacement {
 }
 
 impl EmployeePlacement {
-    /// Current department, then assignment/department-chain workplace and entity, then tenant.
+    /// A live assignment takes precedence over a conflicting department on the employee row.
+    /// An unassigned employee still inherits their nearest workplace through the department.
+    fn department_matches(&self, facts: &DecisionFacts) -> bool {
+        let path = self
+            .org_unit_id
+            .and_then(|unit| facts.department_placements.get(&unit));
+        [
+            (NodeKind::Workplace, self.workplace_id),
+            (NodeKind::LegalEntity, self.legal_entity_id),
+        ]
+        .into_iter()
+        .all(|(kind, id)| {
+            id.is_none_or(|id| {
+                let node = NodeRef { kind, id };
+                path.is_some_and(|p| p.0.contains(&node)) && facts.current_employee_placement(node)
+            })
+        })
+    }
+
+    /// Current consistent department, then assignment or unassigned workplace and entity, then tenant.
     #[must_use]
     pub fn node(&self, org: OrgId, facts: &DecisionFacts) -> NodeRef {
+        let assigned = self.workplace_id.is_some() || self.legal_entity_id.is_some();
         for (kind, _) in PLACEMENT {
             let id = match kind {
-                NodeKind::Department => self.org_unit_id,
+                NodeKind::Department => self.org_unit_id.filter(|_| self.department_matches(facts)),
                 NodeKind::Workplace => self.workplace_id,
                 NodeKind::LegalEntity => self.legal_entity_id,
                 NodeKind::Tenant => None,
             };
             let inherited = self
                 .org_unit_id
+                .filter(|_| !assigned)
                 .and_then(|unit| facts.department_placements.get(&unit))
                 .and_then(|path| path.0.iter().find(|node| node.kind == kind))
                 .map(|node| node.id);
@@ -63,6 +84,22 @@ impl EmployeeVisibility {
         self.permitted.is_some()
     }
 
+    // Mirror EmployeePlacement::department_matches without a query per person. Both the workplace
+    // and entity must agree when present. Missing paths cannot make stale departments authoritative.
+    fn push_department_match(&self, query: &mut QueryBuilder<Postgres>) {
+        for (kind, column) in &PLACEMENT[1..] {
+            let sites: std::collections::BTreeMap<_, _> = self
+                .inherited
+                .iter()
+                .filter(|(_, node)| node.kind == *kind)
+                .map(|(unit, node)| (unit.to_string(), node.id))
+                .collect();
+            query.push(format!(" AND ({column} IS NULL OR {column}::text = ("));
+            query.push_bind(sqlx::types::Json(sites));
+            query.push("::jsonb ->> e.org_unit_id::text))");
+        }
+    }
+
     /// Compose with the armed tenant floor. Requires the directory's `e` and `ea` aliases.
     pub fn push(&self, query: &mut QueryBuilder<Postgres>) {
         let Some(permitted) = &self.permitted else {
@@ -79,7 +116,11 @@ impl EmployeeVisibility {
                 .collect();
             query.push(format!(" WHEN {column} = ANY("));
             query.push_bind(current);
-            query.push(format!(") THEN '{}:' || {column}::text", kind.as_str()));
+            query.push(")");
+            if kind == NodeKind::Department {
+                self.push_department_match(query);
+            }
+            query.push(format!(" THEN '{}:' || {column}::text", kind.as_str()));
             let (units, nodes): (Vec<_>, Vec<_>) = self
                 .inherited
                 .iter()
@@ -87,7 +128,7 @@ impl EmployeeVisibility {
                 .map(|(unit, node)| (*unit, node.id))
                 .unzip();
             if !units.is_empty() {
-                query.push(" WHEN e.org_unit_id = ANY(");
+                query.push(" WHEN ea.workplace_id IS NULL AND ea.legal_entity_id IS NULL AND e.org_unit_id = ANY(");
                 query.push_bind(units.clone());
                 query.push(format!(") THEN '{}:' || (", kind.as_str()));
                 query.push_bind(nodes);
@@ -103,6 +144,53 @@ impl EmployeeVisibility {
 }
 
 impl DecisionFacts {
+    /// A department permit is useful for a linked account only at its current
+    /// workplace. Keep the pair together so a stale department after a transfer
+    /// cannot admit an employee assigned to a different site.
+    ///
+    /// # Errors
+    /// A Cedar failure must abort the read.
+    pub fn permitted_department_placements(
+        &self,
+        action: &str,
+    ) -> Result<Vec<(Uuid, Uuid)>, AccessEngineError> {
+        let subject = self.access.subject();
+        // Outside ops, Cedar permits a node only through a grant on it or an ancestor, so a
+        // department under none of the reader's grants is skipped before any Cedar call.
+        let granted: Vec<NodeRef> = subject
+            .grants
+            .iter()
+            .filter_map(|g| g.scope.node())
+            .collect();
+        let mut placements = Vec::new();
+        for (&unit, path) in &self.department_placements {
+            let department = NodeRef {
+                kind: NodeKind::Department,
+                id: unit,
+            };
+            let under_grant = subject.is_ops
+                || self
+                    .paths
+                    .get(&department)
+                    .is_some_and(|own| own.0.iter().any(|node| granted.contains(node)));
+            if under_grant
+                && self.authorize(action, department)?
+                && let Some(site) = path.0.iter().find(|node| node.kind == NodeKind::Workplace)
+            {
+                placements.push((unit, site.id));
+            }
+        }
+        Ok(placements)
+    }
+
+    /// Whether this tenant holds `node`, permitted or not: a dissolved or unplaced unit, or a
+    /// voided workplace or legal entity and the units under it, are this tenant's; another
+    /// tenant's node is not.
+    #[must_use]
+    pub fn knows(&self, node: NodeRef) -> bool {
+        self.owned.contains(&node)
+    }
+
     fn current_employee_placement(&self, node: NodeRef) -> bool {
         self.paths
             .get(&node)
@@ -190,11 +278,26 @@ mod tests {
             })
             .collect(),
             roles: Vec::new(),
+            owned: Default::default(),
             department_placements: Default::default(),
             org,
             actor,
             employee_id: None,
         };
+        facts.department_placements.insert(
+            department,
+            NodePath(vec![
+                NodeRef {
+                    kind: NodeKind::Workplace,
+                    id: workplace,
+                },
+                NodeRef {
+                    kind: NodeKind::LegalEntity,
+                    id: entity,
+                },
+                tenant,
+            ]),
+        );
         for (unit, site, company, kind, id) in [
             (
                 Some(department),
@@ -223,6 +326,7 @@ mod tests {
                 NodeRef { kind, id }
             );
         }
+        facts.department_placements.clear();
         let placement = EmployeePlacement {
             org_unit_id: Some(department),
             workplace_id: Some(workplace),
@@ -291,6 +395,15 @@ mod tests {
             assigned_node,
             NodePath(vec![assigned_node, entity_node, tenant]),
         );
+        // The original department is still active. Its direct grant must not follow the transfer.
+        let unit = NodeRef {
+            kind: NodeKind::Department,
+            id: department,
+        };
+        facts.paths.insert(
+            unit,
+            NodePath(vec![unit, workplace_node, entity_node, tenant]),
+        );
         assert_eq!(
             EmployeePlacement {
                 workplace_id: Some(assigned),
@@ -299,9 +412,78 @@ mod tests {
             .node(org, &facts),
             assigned_node
         );
+        facts.paths.remove(&unit);
         facts.paths.remove(&workplace_node);
         assert_eq!(unassigned.node(org, &facts), entity_node);
         facts.paths.remove(&entity_node);
         assert_eq!(unassigned.node(org, &facts), tenant);
+    }
+
+    /// A department reader's search decides only the departments under its grants,
+    /// however many the tenant has.
+    #[test]
+    fn department_placements_decide_only_departments_under_a_grant() {
+        use crate::access::catalog::{Domain, Level, normalize_levels};
+        use crate::access::{AccessSnapshot, AccessSubject, HeldGrant, NodePath, RoleLine};
+        use console_kernel_core::{BranchScope, TenantPhase};
+
+        let org = OrgId::new();
+        let n = |kind, id| NodeRef { kind, id };
+        let tenant = n(NodeKind::Tenant, *org.as_uuid());
+        let entity = n(NodeKind::LegalEntity, Uuid::new_v4());
+        let (site, other_site) = (Uuid::new_v4(), Uuid::new_v4());
+        let (granted, child) = (Uuid::new_v4(), Uuid::new_v4());
+        let wp = |id| NodePath(vec![n(NodeKind::Workplace, id), entity, tenant]);
+        let mut placements = std::collections::BTreeMap::new();
+        let mut paths = std::collections::BTreeMap::new();
+        let mut department = |id, parents: Vec<NodeRef>, workplace: Uuid| {
+            let mut path = vec![n(NodeKind::Department, id)];
+            path.extend(parents);
+            path.extend(wp(workplace).0);
+            paths.insert(n(NodeKind::Department, id), NodePath(path));
+            placements.insert(id, wp(workplace));
+        };
+        department(granted, Vec::new(), site);
+        department(child, vec![n(NodeKind::Department, granted)], site);
+        for _ in 0..8 {
+            department(Uuid::new_v4(), Vec::new(), other_site);
+        }
+        let grant = HeldGrant {
+            grant_id: Uuid::new_v4(),
+            role_id: Uuid::new_v4(),
+            role_version: 1,
+            lines: vec![RoleLine {
+                domain: Domain::HrBasic,
+                levels: normalize_levels(Domain::HrBasic, &[Level::View]).unwrap(),
+            }],
+            scope: paths[&n(NodeKind::Department, granted)].clone(),
+            branches: BranchScope::Branches(Default::default()),
+        };
+        let actor = Uuid::new_v4();
+        let facts = DecisionFacts {
+            access: std::sync::Arc::new(AccessSnapshot::new(AccessSubject {
+                org,
+                account: actor,
+                is_ops: false,
+                phase: TenantPhase::Operating,
+                grants: vec![grant],
+            })),
+            owned: Default::default(),
+            paths,
+            department_placements: placements,
+            roles: Vec::new(),
+            org,
+            actor,
+            employee_id: None,
+        };
+        super::super::DECISIONS.set(0);
+        let mut permitted = facts
+            .permitted_department_placements(crate::Feature::EmployeeDirectoryRead.as_str())
+            .unwrap();
+        permitted.sort_unstable();
+        let mut expected = vec![(granted, site), (child, site)];
+        expected.sort_unstable();
+        assert_eq!(permitted, expected);
+        assert_eq!(super::super::DECISIONS.get(), 2);
     }
 }

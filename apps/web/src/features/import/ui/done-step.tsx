@@ -6,6 +6,8 @@ import { fmtZonedDateTime } from "@console/i18n/format";
 import { downloadCsv } from "../../../lib/csv-download";
 import { QueryState } from "../../../lib/react/query-state";
 import { Button } from "../../../ui/button/button";
+import { buttonClass } from "../../../ui/button/button-class";
+import { Card } from "../../../ui/card/card";
 import { EnumValue } from "../../../ui/enum-value";
 import { SectionHead } from "../../../ui/card/section-head";
 import { applyJobQuery, crewsQuery, runQuery } from "../api";
@@ -31,9 +33,10 @@ export function DoneStep({ report, runId, planned = [], shellActions = false }: 
 }) {
   const run = useQuery({ ...runQuery(runId), refetchOnMount: "always" });
   // The crews card sits above the gaps and the rollback: they draw with its answer, so it never pushes them down.
-  const crews = useQuery({ ...crewsQuery(runId), enabled: run.data?.status === "APPLIED" });
+  const wholeRun = run.data?.status === "APPLIED" && !run.data.scope_limited;
+  const crews = useQuery({ ...crewsQuery(runId), enabled: wholeRun });
   // Opened later (from the import list), the result reads the rows it held back from its finished job, only when it held some.
-  const job = useQuery({ ...applyJobQuery(runId), enabled: !report && run.data?.status === "APPLIED" && (run.data.apply_summary?.skipped ?? 0) > 0 });
+  const job = useQuery({ ...applyJobQuery(runId), enabled: !report && wholeRun && (run.data?.apply_summary?.skipped ?? 0) > 0 });
   const navigate = useNavigate();
   const { refetch } = run;
   const completed = useCallback(() => void refetch(), [refetch]);
@@ -50,6 +53,15 @@ export function DoneStep({ report, runId, planned = [], shellActions = false }: 
   return (
     <QueryState q={run}>
     {(r) => {
+      if (r.scope_limited) return (
+        <Card
+          titleId="import-done"
+          title={r.apply_summary ? t("importRollback.runs.visible", { count: r.apply_summary.inserted }) : t("importRollback.runs.scoped")}
+          tools={!shellActions && <Link to="/people" search={{}} className={buttonClass("secondary")}>{t("import.viewEmployees")}</Link>}
+        >
+          {r.applied_at && <time dateTime={r.applied_at}>{fmtZonedDateTime(r.applied_at)}</time>}
+        </Card>
+      );
       const summarySkipped = (r.apply_summary as ImportReport | null | undefined)?.skipped_rows;
       const skippedRows: NonNullable<ImportReport["skipped_rows"]> = report?.skipped_rows ?? job.data?.report?.skipped_rows ?? summarySkipped ?? [];
       return <>

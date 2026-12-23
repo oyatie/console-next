@@ -57,11 +57,11 @@ export function SetupProgress({ id, title, done, total, progress, jumps, onJump,
 export const setupStepsTable = s.steps!;
 
 /**
- * An open step's pane: its other ways first, then facts that keep their rows, then notes and the list of what holds it.
+ * An open step's pane: its other ways first, then facts that keep their rows, then the list of what holds it.
  * A colleague's change re-draws text under the ways, never moving them.
  */
-export function SetupStepBody({ waysLabel, ways, facts, notes, list }: {
-  waysLabel: string; ways: readonly ReactNode[]; facts: readonly KeyValueItem[]; notes: readonly string[]; list?: ReactNode;
+export function SetupStepBody({ waysLabel, ways, facts, list }: {
+  waysLabel: string; ways: readonly ReactNode[]; facts: readonly KeyValueItem[]; list?: ReactNode;
 }) {
   return (
     <div className={s.pane}>
@@ -70,7 +70,6 @@ export function SetupStepBody({ waysLabel, ways, facts, notes, list }: {
         <div className="row wrap">{ways}</div>
       </section>}
       <KeyValue items={facts} />
-      {notes.map((n) => <p key={n} className={s.note}>{n}</p>)}
       {list}
     </div>
   );

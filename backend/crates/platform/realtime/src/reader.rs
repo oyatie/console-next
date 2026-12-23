@@ -6,36 +6,51 @@ use console_platform_authz::{PlatformFeature, PlatformPrincipal, Principal};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ChangeReader {
-    Tenant(Box<Principal>),
+    Tenant(Box<Principal>, LiveDoors),
     Platform(PlatformPrincipal),
 }
+
+/// Doors decided on the account's live grants when the stream opened, as the REST reads behind them decide; a
+/// built-in role on the session opens none of them.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LiveDoors {
+    /// The bulk-job acts whose key the account holds over the whole tenant: those jobs' progress (`bulk_job`).
+    pub bulk_job_acts: Vec<&'static str>,
+}
+
 impl From<Principal> for ChangeReader {
     fn from(value: Principal) -> Self {
-        Self::Tenant(Box::new(value))
+        Self::Tenant(Box::new(value), LiveDoors::default())
     }
 }
 impl ChangeReader {
     pub(crate) fn user_id(&self) -> UserId {
         match self {
-            Self::Tenant(p) => p.user_id,
+            Self::Tenant(p, _) => p.user_id,
             Self::Platform(p) => p.user_id,
         }
     }
     pub(crate) fn org_id(&self) -> OrgId {
         match self {
-            Self::Tenant(p) => p.org_id,
+            Self::Tenant(p, _) => p.org_id,
             Self::Platform(_) => OrgId::platform(),
         }
     }
     pub(crate) fn branch_scope(&self) -> BranchScope {
         match self {
-            Self::Tenant(p) => p.branch_scope.clone(),
+            Self::Tenant(p, _) => p.branch_scope.clone(),
             Self::Platform(_) => BranchScope::Branches(Default::default()),
         }
     }
     pub(crate) fn may_read(&self, row: &ChangeRow) -> bool {
         match self {
-            Self::Tenant(p) => {
+            Self::Tenant(p, live) => {
+                if row.resource_type == "bulk_job" {
+                    return row
+                        .bulk_job_act
+                        .as_deref()
+                        .is_some_and(|act| live.bulk_job_acts.contains(&act));
+                }
                 matches!(
                     row.resource_type.as_str(),
                     "ops_recovery" | "support_session"
@@ -54,6 +69,39 @@ impl ChangeReader {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A bulk job's progress reaches a stream opened on live tenant-wide grants, and never one whose built-in role
+    /// alone would pass the matrix: the job's REST read refuses that account too.
+    #[test]
+    fn a_bulk_job_reaches_only_a_reader_with_the_live_grant() {
+        let role_only = Principal::new(
+            UserId::new(),
+            OrgId::one(),
+            [console_platform_authz::Role::SuperAdmin].into(),
+            BranchScope::All,
+        );
+        let job = |act: &str| ChangeRow {
+            seq: 1,
+            resource_type: "bulk_job".into(),
+            resource_id: Some(uuid::Uuid::new_v4().to_string()),
+            branch_id: None,
+            ver: None,
+            bulk_job_act: Some(act.into()),
+        };
+        let row = job("setup_delete");
+        assert!(!ChangeReader::from(role_only.clone()).may_read(&row));
+        let live = LiveDoors {
+            bulk_job_acts: vec!["setup_delete"],
+        };
+        let reader = ChangeReader::Tenant(Box::new(role_only), live);
+        assert!(reader.may_read(&row));
+        // Each job reaches the holders of its own act's key: a directory manager never hears of an exit job.
+        assert!(!reader.may_read(&job("exit_report")));
+        assert!(!reader.may_read(&ChangeRow {
+            bulk_job_act: None,
+            ..row
+        }));
+    }
     #[test]
     fn tenant_without_roles_receives_recovery_hints_only() {
         let reader = ChangeReader::from(Principal::new(
@@ -73,6 +121,7 @@ mod tests {
                 resource_id: None,
                 branch_id: None,
                 ver: None,
+                bulk_job_act: None,
             };
             assert_eq!(reader.may_read(&row), allowed, "{kind}");
         }
@@ -91,6 +140,10 @@ mod tests {
             ("workspace", Some(user.to_string()), true),
             ("workspace", Some(UserId::new().to_string()), false),
             ("workspace", None, false),
+            // A bulk job's submitter follows it on their own key, whatever grant they hold.
+            ("bulk_job_own", Some(user.to_string()), true),
+            ("bulk_job_own", Some(UserId::new().to_string()), false),
+            ("bulk_job_own", None, false),
             ("console_rollout", None, true),
             ("tenant_settings", None, true),
             ("console_rollout", Some(user.to_string()), false),
@@ -102,6 +155,7 @@ mod tests {
                 resource_id: id,
                 branch_id: None,
                 ver: None,
+                bulk_job_act: None,
             };
             assert_eq!(reader.may_read(&row), allowed);
         }
@@ -123,6 +177,7 @@ mod tests {
                 resource_id: None,
                 branch_id: None,
                 ver: None,
+                bulk_job_act: None,
             };
             assert_eq!(reader.may_read(&row), allowed);
         }
@@ -147,6 +202,7 @@ mod tests {
                     resource_id: None,
                     branch_id: None,
                     ver: None,
+                    bulk_job_act: None,
                 };
                 assert_eq!(reader.may_read(&row), kind == "tenant_erase" && expected);
             }

@@ -81,3 +81,42 @@ pub(super) async fn verify_step_up(
             message: "passkey step-up failed".to_owned(),
         })
 }
+
+/// The passkey service and the step-up an only holder's approval verifies in its write,
+/// where the step-up's binding to the consent is checked.
+pub(super) fn sole_holder_step_up(
+    state: &Approvals,
+    step_up: Option<serde_json::Value>,
+) -> Result<(console_platform_auth::PasskeyService, serde_json::Value), DecisionErr> {
+    let step_up = step_up.ok_or_else(|| DecisionErr::Http {
+        status: StatusCode::PRECONDITION_REQUIRED,
+        code: "passkey_step_up_required",
+        message: "approving as the only holder requires a passkey step-up bound to the offer"
+            .to_owned(),
+    })?;
+    let passkeys = state
+        .passkey_step_up
+        .clone()
+        .ok_or_else(|| DecisionErr::Http {
+            status: StatusCode::SERVICE_UNAVAILABLE,
+            code: "unavailable",
+            message: "passkey step-up is not configured for approvals".to_owned(),
+        })?;
+    Ok((passkeys, step_up))
+}
+
+/// The only holder may only approve, and only once they acknowledge what it records.
+pub(super) fn admit_sole_holder(approve: bool, acknowledged: bool) -> Result<(), KernelError> {
+    if !approve {
+        return Err(KernelError::conflict("the only holder may only approve")
+            .with_code("approval_decision_unavailable"));
+    }
+    if !acknowledged {
+        return Err(KernelError::validation(
+            "sole_holder_acknowledged: approving as the only holder is acknowledged",
+        )
+        .with_code("acknowledge_sole_holder")
+        .with_field("sole_holder_acknowledged"));
+    }
+    Ok(())
+}

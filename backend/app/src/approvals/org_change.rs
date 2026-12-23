@@ -2,7 +2,8 @@
 use super::sources::{ProjectedItem, SourcePage, source_catalog};
 use super::*;
 use console_kernel_core::OrgId;
-use console_orgchange_adapter_postgres::{StepDecisionScope, step_decision_facts_in_tx};
+pub(super) use console_orgchange_adapter_postgres::StepDecisionScope;
+use console_orgchange_adapter_postgres::step_decision_facts_in_tx;
 use console_platform_authz::cedar_pbac::actions::{approval_document_list, org_change_step_decide};
 use console_settings_adapter_postgres::resolve_in_tx;
 use console_settings_domain::{SettingKey, SettingValue};
@@ -16,13 +17,16 @@ pub(super) struct VisibleRow {
     pub box_name: String,
     pub refusal: Option<String>,
     pub delegated: bool,
+    pub tenant_read: bool,
 }
 
+/// Box membership of the submitted requests `scope` names: all of them, or one document.
 pub(super) async fn visible(
     tx: &mut Tx<'_>,
     p: &Principal,
+    scope: StepDecisionScope,
 ) -> Result<Vec<VisibleRow>, KernelError> {
-    let rows = step_decision_facts_in_tx(tx, p.org_id, p.user_id, StepDecisionScope::Submitted)
+    let rows = step_decision_facts_in_tx(tx, p.org_id, p.user_id, scope)
         .await
         .map_err(db)?;
     let (actor, org) = (p.user_id.to_string(), p.org_id.to_string());
@@ -45,6 +49,7 @@ pub(super) async fn visible(
                     box_name: box_name.to_owned(),
                     refusal: refusal.clone().filter(|_| box_name == "pending"),
                     delegated: row.delegated,
+                    tenant_read: row.tenant_read,
                 });
             }
         }
@@ -141,6 +146,7 @@ LEFT JOIN LATERAL ( \
     (SELECT c.eligible_user_ids FROM org_change_approval_steps c WHERE c.org_id = r.org_id AND c.request_id = r.id AND c.round = lr.round AND c.decision = 'PENDING' ORDER BY c.step_order ASC LIMIT 1) AS current_eligible_ids, \
     jsonb_agg(jsonb_strip_nulls(jsonb_build_object( \
       'id', st.id, 'role_key', st.role_key, 'assignee', coalesce(d.display_name, a.display_name, ''), 'decision', st.decision, \
+      'viewer_step', CASE WHEN coalesce(st.decided_by, st.assigned_user_id) = $16::uuid THEN true END, \
       'due_at', CASE WHEN st.due_at IS NOT NULL THEN to_char(st.due_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') END, \
       'decided_at', CASE WHEN st.decided_at IS NOT NULL THEN to_char(st.decided_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') END, \
       'acted_as_delegate_for', CASE WHEN st.acted_as_delegate_for IS NOT NULL THEN jsonb_build_object('id', st.acted_as_delegate_for, 'name', coalesce(del.display_name, '')) END, \
@@ -241,6 +247,7 @@ pub(super) async fn page(
         .bind(after.map(|(_, id)| id))
         .bind(limit_plus_one)
         .bind(focus_uuid)
+        .bind(p.user_id.as_uuid())
         .fetch_all(tx.as_mut())
         .await
         .map_err(db)?;

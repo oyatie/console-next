@@ -11,6 +11,9 @@ use console_platform_auth::JwtVerifier;
 use console_platform_request_context::RequestContextError;
 use serde::Serialize;
 
+use console_platform_request_context::record_access::live::bulk_job_acts;
+
+use crate::reader::LiveDoors;
 use crate::{ChangeReader, PgRealtimeHub, RealtimePrincipal};
 
 #[derive(Debug, Clone)]
@@ -107,10 +110,15 @@ pub(crate) async fn reader_from_token(
         .map(ChangeReader::Platform)
         .map_err(realtime_error_from_request_context);
     }
-    console_platform_request_context::resolve_principal_from_bearer_token(verifier, pool, token)
-        .await
-        .map(ChangeReader::from)
-        .map_err(realtime_error_from_request_context)
+    let principal = console_platform_request_context::resolve_principal_from_bearer_token(
+        verifier, pool, token,
+    )
+    .await
+    .map_err(realtime_error_from_request_context)?;
+    let live = LiveDoors {
+        bulk_job_acts: bulk_job_acts(pool, &principal).await,
+    };
+    Ok(ChangeReader::Tenant(Box::new(principal), live))
 }
 
 pub(crate) fn bearer_token(headers: &HeaderMap) -> Result<&str, RealtimeApiError> {

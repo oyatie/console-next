@@ -17,5 +17,6 @@ export const enUiAddressField = {
   "uiAddressField.zipLabel": "Postcode (5 digits)",
   "uiAddressField.useManual": "Use this address",
   "uiAddressField.manualNeeds": "A road-name address and a 5-digit postcode are needed.",
+  "uiAddressField.noDistrict": "The city, county or district cannot be read from this address. Search for it, or type it with its city, county or district (for example Gangseo-gu).",
   "uiAddressField.backToSearch": "Back to search",
 } as const;

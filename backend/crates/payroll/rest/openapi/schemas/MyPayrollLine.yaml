@@ -27,21 +27,53 @@ properties:
     - number
     - 'null'
   regular_hours:
+    deprecated: true
+    description: Rounded to two decimals; read regular_minutes.
     type:
     - number
     - 'null'
   overtime_hours:
+    deprecated: true
+    description: Rounded to two decimals; read overtime_minutes.
     type:
     - number
     - 'null'
   night_hours:
+    deprecated: true
+    description: Rounded to two decimals; read night_minutes.
     type:
     - number
     - 'null'
   holiday_hours:
+    deprecated: true
+    description: Rounded to two decimals; read holiday_minutes.
     type:
     - number
     - 'null'
+  regular_minutes:
+    description: Regular working time in whole minutes, exactly as the source stated; null when it was not readable or was written by an older release.
+    type:
+    - integer
+    - 'null'
+    format: int64
+  overtime_minutes:
+    description: Overtime in whole minutes, exactly as the source stated; null when it was not readable or was written by an older release.
+    type:
+    - integer
+    - 'null'
+    format: int64
+  night_minutes:
+    description: Night work in whole minutes, exactly as the source stated; null when it was not readable or was written by an older release.
+    type:
+    - integer
+    - 'null'
+    format: int64
+  holiday_minutes:
+    description: Holiday work in whole minutes, exactly as the source stated; null when it was not readable or was written by an older release.
+    type:
+    - integer
+    - 'null'
+    format: int64
   leave_used:
     type:
     - number

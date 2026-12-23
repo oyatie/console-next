@@ -14,8 +14,9 @@ use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
 use super::BoardAccessFuture;
-use super::cells::{Judged, Judging, Outcome, deltas, judge, refusal_of};
-use super::save_rules::{approve_as_shown, show_approvals};
+use super::cells::{Judged, Judging, Outcome, judge, refusal_of};
+use super::next_month::retire_next_month;
+use super::save_rules::{approve_as_shown, deltas, show_approvals};
 use crate::PgAttendanceStore;
 use crate::schedule::{ScheduleStoreError, audit, claim_key, codes, fingerprint};
 
@@ -50,6 +51,17 @@ pub(crate) fn tally(judged: &[Judged]) -> (i64, i64) {
         i64::try_from(ok).unwrap_or(i64::MAX),
         i64::try_from(same).unwrap_or(i64::MAX),
     )
+}
+
+/// The table refuses an entry of a closed month itself: an unlock window can end after the
+/// cells were judged.
+fn month_closed(error: sqlx::Error) -> ScheduleStoreError {
+    match error.as_database_error() {
+        Some(refused) if refused.message() == codes::ENTRY_MONTH_CLOSED => {
+            ScheduleStoreError::Conflict(codes::ENTRY_MONTH_CLOSED)
+        }
+        _ => error.into(),
+    }
 }
 
 /// Writes one batch with the judged cells that change something.
@@ -111,8 +123,14 @@ pub(crate) async fn write_batch(
         .bind(declared)
         .bind(break_minutes.map(i16::try_from).transpose().map_err(|_| ScheduleStoreError::Corrupt("break_minutes"))?)
         .execute(tx.as_mut())
-        .await?;
+        .await
+        .map_err(month_closed)?;
     }
+    let days: Vec<_> = writes
+        .iter()
+        .map(|(j, ..)| (j.cell.employee_id, j.cell.work_date))
+        .collect();
+    retire_next_month(tx, &days).await?;
     let action = match source {
         "CORRECTION" => "attendance.entry.correct",
         "VOID" => "attendance.entry.void",

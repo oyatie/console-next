@@ -19,6 +19,7 @@ mod policy;
 pub mod second_person;
 pub mod self_binding;
 pub mod self_binding_inbox;
+pub mod self_binding_own;
 mod self_binding_prepare;
 mod self_binding_receipt;
 pub mod self_binding_review;

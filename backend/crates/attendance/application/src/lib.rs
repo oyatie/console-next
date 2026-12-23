@@ -199,8 +199,8 @@ pub struct AcknowledgeWeek52 {
 pub struct Week52Input {
     pub employee_id: Uuid,
     pub week_start: Date,
-    pub current_hours: f64,
-    pub projected_hours: f64,
+    pub current_seconds: i64,
+    pub projected_seconds: i64,
     pub acknowledged_at: Option<OffsetDateTime>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]

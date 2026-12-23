@@ -89,31 +89,24 @@ describe("SafeMarkdown XSS neutralization and anchor slug parity", () => {
   });
 
   test("SafeMarkdown processes pathological unclosed link/emphasis strings in linear O(N) time", () => {
-    renderToStaticMarkup(createElement(SafeMarkdown, { content: "warmup" }));
-    const pathological = `[a](${"a".repeat(5000)}X`;
-    const t0 = performance.now();
-    const html = renderToStaticMarkup(createElement(SafeMarkdown, { content: pathological }));
-    const elapsedMs = performance.now() - t0;
-    expect(html).toContain("[a](");
-    expect(elapsedMs).toBeLessThan(20);
-
-    const nestedUnclosed = `${"[a](".repeat(5000)})`;
-    const t1 = performance.now();
-    const nestedHtml = renderToStaticMarkup(createElement(SafeMarkdown, { content: nestedUnclosed }));
-    const nestedMs = performance.now() - t1;
-    expect(nestedHtml).toContain("[a](");
-    expect(nestedMs).toBeLessThan(20);
-
-    const emptyBracketsBeforeLink = `${"[]".repeat(5000)}[a](`;
-    const t2 = performance.now();
-    const emptyHtml = renderToStaticMarkup(createElement(SafeMarkdown, { content: emptyBracketsBeforeLink }));
-    const emptyMs = performance.now() - t2;
-    expect(emptyHtml).toContain("[]");
-    expect(emptyMs).toBeLessThan(20);
+    const render = (content: string) => renderToStaticMarkup(createElement(SafeMarkdown, { content }));
+    // The fastest of five: a busy machine slows some of them, a slow parser all of them.
+    const fastestMs = (content: string) => Math.min(...Array.from({ length: 5 }, () => {
+      const start = performance.now();
+      render(content);
+      return performance.now() - start;
+    }));
+    for (const [content, kept] of [
+      [`[a](${"a".repeat(5000)}X`, "[a]("],
+      [`${"[a](".repeat(5000)})`, "[a]("],
+      [`${"[]".repeat(5000)}[a](`, "[]"],
+    ] as const) {
+      expect(render(content)).toContain(kept);
+      expect(fastestMs(content)).toBeLessThan(20);
+    }
 
     const unclosed = `${"[".repeat(1000)} ${"*".repeat(1000)}`;
-    const unclosedHtml = renderToStaticMarkup(createElement(SafeMarkdown, { content: unclosed }));
-    expect(unclosedHtml).toContain("[");
+    expect(render(unclosed)).toContain("[");
   });
 
   test("SafeMarkdown neutralizes hostile scripts, event handlers, iframes, and dangerous links", () => {

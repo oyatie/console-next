@@ -42,11 +42,7 @@ impl HrService {
         principal: Principal,
         body: BulkEmployeeLifecycleEventRequest,
     ) -> Result<BulkLifecyclePreview, HrError> {
-        let (org, scope, today) = (
-            principal.org_id,
-            principal.branch_scope.clone(),
-            today_kst(),
-        );
+        let (org, today) = (principal.org_id, today_kst());
         // the preview takes the commit's row locks for its short
         // read transaction (prepare locks each employee); a lock-free prepare
         // comes if a 3,000-person preview ever contends with live writes.
@@ -57,7 +53,7 @@ impl HrService {
                 let scheduled =
                     console_hr_domain::text::parse_yyyy_mm_dd(&input.transition.effective_date)?
                         > today;
-                plan_bulk(tx, org, &input, &scope, today)
+                plan_bulk(tx, org, &input, &principal, today)
                     .await
                     .map(|p| (p, input, scheduled))
             })

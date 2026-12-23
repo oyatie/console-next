@@ -25,7 +25,7 @@ pub(crate) async fn list_regions(
     authorize_org_manage(&principal, Feature::Login)?;
     let regions = state
         .store
-        .list_regions()
+        .list_regions(principal)
         .await
         .map_err(RestError::from_store)?;
     Ok(Json(regions))
@@ -42,11 +42,11 @@ pub(crate) async fn list_branches(
 ) -> Result<impl IntoResponse, RestError> {
     let principal = resolve_request_principal(&state, principal, &headers).await?;
     // Any authenticated user may read the branch list (org pickers + support
-    // triage). Branch-scoped data on the branches themselves is not sensitive.
+    // triage), as far as their grants reach.
     authorize_org_manage(&principal, Feature::Login)?;
     let branches = state
         .store
-        .list_branches()
+        .list_branches(principal)
         .await
         .map_err(RestError::from_store)?;
     Ok(Json(branches))
@@ -66,7 +66,7 @@ pub(crate) async fn get_branch(
     authorize_org_manage(&principal, Feature::Login)?;
     let branch = state
         .store
-        .list_branches()
+        .list_branches(principal)
         .await
         .map_err(RestError::from_store)?
         .into_iter()

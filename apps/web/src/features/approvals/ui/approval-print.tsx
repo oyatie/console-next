@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { renderToStaticMarkup } from "react-dom/server";
+import { printHtml } from "../../../lib/print-frame";
 import { i18n, t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { KeyValue } from "../../../ui/key-value/key-value";
@@ -128,39 +129,5 @@ export function buildApprovalPrintHtml(document: ApprovalDocument): string {
   return `<!doctype html>${markup}`;
 }
 
-const PRINT_CLEANUP_FALLBACK_MS = 60_000;
-
-/**
- * Opens a hidden print iframe (never mounted into the visible UI) so the
- * approval stamp grid renders strictly for print/PDF export.
- */
-export function printApprovalDocument(document: ApprovalDocument): () => void {
-  const frame = window.document.createElement("iframe");
-  frame.className = "sr-only";
-  frame.setAttribute("aria-hidden", "true");
-  let cleaned = false;
-  let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
-  const cleanup = () => {
-    if (cleaned) return;
-    cleaned = true;
-    if (fallbackTimer !== null) {
-      clearTimeout(fallbackTimer);
-      fallbackTimer = null;
-    }
-    window.removeEventListener("pagehide", cleanup);
-    frame.remove();
-  };
-  window.addEventListener("pagehide", cleanup, { once: true });
-  frame.onload = () => {
-    const win = frame.contentWindow;
-    win?.addEventListener("afterprint", cleanup, { once: true });
-    win?.focus();
-    win?.print();
-    if (!cleaned) {
-      fallbackTimer = setTimeout(cleanup, PRINT_CLEANUP_FALLBACK_MS);
-    }
-  };
-  frame.srcdoc = buildApprovalPrintHtml(document);
-  window.document.body.append(frame);
-  return cleanup;
-}
+/** Prints the approval document, stamp grid included, from a hidden frame (never mounted into the visible UI). */
+export const printApprovalDocument = (document: ApprovalDocument): (() => void) => printHtml(buildApprovalPrintHtml(document));

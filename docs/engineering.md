@@ -38,21 +38,26 @@ the journey specs, a pull request runs one (`e2e/performance/home-inbox.spec.ts`
 (`e2e/first-run-solo.spec.ts`, `e2e/authz/write-refusals.spec.ts`, `e2e/error-beacon.spec.ts`); the rest run in
 the nightly production run (`.github/workflows/e2e-live.yml`).
 
-The nightly production run is scheduled at 10:07 and 14:07 KST, often starts hours late, and tests the `dev` tip at
-that moment. GitHub can also skip a schedule; then `gh workflow run nightly.yml --ref dev`, which takes no input, starts
-the same run at the tip under the same rules, and on any other ref it calls no suite. Production moves at most once a
-night, and the production host takes the proven candidate in its
-00:00-05:59 KST window. Only its first attempt calls suites, and it calls a suite only when all of these hold: the
-tip has a green first-attempt `dev` push platform run, and no platform run there, from any event, is red or re-run
-(it waits up to 100 minutes for unfinished ones); the newest `dev` push run of each release-gate workflow at the tip
-is a first attempt; no earlier nightly or suite run refused the tip; production does not already carry the tip and
-was not published since 06:00 KST; no other nightly run is still testing the tip, and the promotion after one that
-proved it has concluded without publishing (it waits for that within the same 100 minutes); and the suite has no
-green `dev` push run there. It leaves the database suite to a `dev` push run still in progress. So a quiet `dev`
-runs no suite once production carries the tip, a tip refused for a red or re-run result is not tested again until
-`dev` moves, and one proven but not published is tested again by the next run. When you add or change a database
-test or a journey spec, run it locally before pushing (see the table), or its first failure shows on `dev` after the
-merge.
+The nightly production run tests the `dev` tip at the moment it starts. A green `dev` push platform run wakes it as
+soon as that run ends, so the tip is proven once its images exist; the wake plans only while that run's commit is
+still the tip, and a wake from any other platform run plans nothing and queues alone. It is also scheduled at 10:07
+and 14:07 KST as the backup for a dropped wake or a tip that moved on; scheduled runs often start hours late, and
+GitHub can skip them. Then `gh workflow run nightly.yml --ref dev`, which takes no input, starts the same run at the
+tip under the same rules, and on any other ref it calls no suite. Runs that plan queue one at a time, and a newer
+one replaces one still pending, so a tip is never tested twice at once. Production moves at most once a night, and
+the production host takes the proven candidate in its 00:00-05:59 KST window. Only its first attempt calls suites,
+and it calls a suite only when all of these hold: the tip has a green first-attempt `dev` push platform run, and no
+platform run there, from any event, is red or re-run (it waits up to 100 minutes for unfinished ones); the newest
+`dev` push run of each release-gate workflow at the tip is a first attempt; no earlier nightly or suite run refused
+the tip; production does not already carry the tip and was not published since 06:00 KST; no other nightly run is
+still testing the tip, and the promotion after one that proved it has concluded without publishing (it waits for
+that within the same 100 minutes); and the suite has no green `dev` push run there. It leaves the database suite to
+a `dev` push run still in progress. So a quiet `dev` runs no suite once production carries the tip, a tip refused
+for a red or re-run result is not tested again until `dev` moves, and one proven but not published is tested again
+by the next run. So the schedule after a wake that proved the tip does nothing while that proof is published or may
+still be; it proves the tip again only when its promotion ended without publishing, for example because the database
+push run had not finished. When you add or change a database test or a journey spec, run it locally before pushing
+(see the table), or its first failure shows on `dev` after the merge.
 
 A check that keeps a baseline (bundle size, standing text, design-system usage and others) lets the baseline
 only go down; the one exception is a standing-text pin under an approved board, described below. When `dev`
@@ -96,6 +101,7 @@ When renaming a check, inspect the active repository rulesets read-only and upda
 | `deploy/gates.json` environment suites | Production selects suite runs by exact workflow filename |
 | `scripts/pull-measured-evidence.sh` and `scripts/pull_measured_evidence_test.py` | Evidence ingestion matches **Collect release test evidence** and reports its job ID in diagnostics |
 | `.github/workflows/promote.yml` | `workflow_run.workflows` and the proof job's `workflow_run.name` conditions match `Platform validation and images` and `Nightly production candidate` |
+| `.github/workflows/nightly.yml` | `workflow_run.workflows` matches `Platform validation and images`, whose green `dev` push run wakes the nightly run |
 | `.github/workflows/db-tests.yml`, `e2e-live.yml` and `route-load.yml` | Each concurrency group puts a run called by `Nightly production candidate` (its `github.workflow`) in the suite's nightly queue |
 | `deploy/gates.json` `suiteCallers` and `.github/workflows/nightly.yml` | Production reads suite jobs under the calling job whose `uses:` names the suite, by its exact display name plus ` / `. Caller files are only added to `suiteCallers`, never removed |
 | `.github/release-admission-policy.json` and `.github/release-admission.cjs` | The production signer binds dev pushes to the workflow name `ci` and path `.github/workflows/ci.yml`. Admission also checks the required job contexts |
@@ -144,13 +150,21 @@ because released clients do not send the field. A response enum that may gain va
 
 ## Database migrations
 
-- Add a new file under `backend/crates/platform/db/migrations/`, named `YYYYMMDDHHMMSS[mmm]_name.sql`;
-  never edit one that has merged. Its header declares `-- migration-class: expand` or
-  `-- migration-class: contract — <reason>`.
+- Add a new file under `backend/crates/platform/db/migrations/`, named `YYYYMMDDHHMMSS[mmm]_name.sql`.
+  A migration on `dev` is immutable: the gate refuses editing, renaming or deleting one, because databases
+  record each applied version with its checksum. Its header declares `-- migration-class: expand` or
+  `-- migration-class: contract — <reason>`. A new table with its row-level security, policies, grants,
+  indexes, triggers and seed rows is expand.
+- A contract names its expand with `-- contract-of: <version>`. The gate refuses a contract whose expand is not
+  already on `dev`, and production promotion refuses one whose expand production does not carry yet
+  (`PROMOTE_CONTRACT`): the release production runs must keep working on the contracted schema. Land the
+  contract only after its expand has shipped. A contract that landed too early is on every later `dev` tip, so
+  production holds until the owner lists it in `contractsWithExpand` in `deploy/ci/promote.mjs`, with why the
+  running release is safe on the contracted schema.
 - The name is a UTC timestamp later than the newest migration on `dev`, and not in the future. CI compares
   against the tip of `dev`, so when `dev` gains a newer migration first, rename yours after merging `dev`.
-- The migration-safety gate checks that order only when `MIGRATION_BASE` names the base. CI sets it; a
-  plain local run skips the check and still passes. After fetching, run it in `backend/` as
+- The migration-safety gate checks that order, immutability and `contract-of` only when `MIGRATION_BASE`
+  names the base. CI sets it; a plain local run skips the check and still passes. After fetching, run it in `backend/` as
   `MIGRATION_BASE=<remote>/dev cargo run -q --locked -p console-gate-migration-safety`.
 - A table that holds tenant data has row-level security, forced. The gates under `backend/ci/gates` check
   this, tenant isolation, personal-data classification and migration safety; run them after writing one.

@@ -29,8 +29,8 @@ Detector fixtures retain historical defects after the product fixes them.
 | BranchScope | backend/app/src/requests/tests.rs | reference | 5 |
 | BranchScope | backend/app/src/wiring/dispatch.rs | reference | 1 |
 | BranchScope | backend/app/src/workbench_native.rs | reference | 5 |
-| BranchScope | backend/app/src/workbench.rs | reference | 10 |
-| BranchScope | backend/crates/attendance/adapter-postgres/src/lib.rs | reference | 3 |
+| BranchScope | backend/app/src/workbench.rs | reference | 9 |
+| BranchScope | backend/crates/attendance/adapter-postgres/src/lib.rs | reference | 2 |
 | BranchScope | backend/crates/attendance/rest/src/lib.rs | reference | 16 |
 | BranchScope | backend/crates/attendance/rest/src/schedule/mod.rs | reference | 4 |
 | BranchScope | backend/crates/benefit/adapter-postgres/src/lib.rs | reference | 20 |
@@ -61,10 +61,8 @@ Detector fixtures retain historical defects after the product fixes them.
 | BranchScope | backend/crates/hr/adapter-postgres/src/directory/read_list.rs | reference | 1 |
 | BranchScope | backend/crates/hr/adapter-postgres/src/exits/queries_service.rs | reference | 2 |
 | BranchScope | backend/crates/hr/adapter-postgres/src/exits/queries.rs | reference | 4 |
-| BranchScope | backend/crates/hr/adapter-postgres/src/lifecycle/bulk_plan.rs | reference | 2 |
-| BranchScope | backend/crates/hr/adapter-postgres/src/lifecycle/bulk_preview.rs | reference | 1 |
+| BranchScope | backend/crates/hr/adapter-postgres/src/lifecycle/bulk_plan.rs | reference | 1 |
 | BranchScope | backend/crates/hr/adapter-postgres/src/lifecycle/bulk_selection.rs | reference | 2 |
-| BranchScope | backend/crates/hr/adapter-postgres/src/lifecycle/bulk.rs | reference | 1 |
 | BranchScope | backend/crates/hr/adapter-postgres/src/scope_sql.rs | reference | 5 |
 | BranchScope | backend/crates/identity/adapter-postgres/src/second_person.rs | reference | 4 |
 | BranchScope | backend/crates/identity/adapter-postgres/src/second_person/holders.rs | reference | 7 |
@@ -72,7 +70,7 @@ Detector fixtures retain historical defects after the product fixes them.
 | BranchScope | backend/crates/identity/adapter-postgres/src/users/read.rs | reference | 6 |
 | BranchScope | backend/crates/identity/adapter-postgres/src/users/scope.rs | reference | 11 |
 | BranchScope | backend/crates/identity/application/src/org.rs | reference | 3 |
-| BranchScope | backend/crates/identity/rest/src/authz.rs | reference | 9 |
+| BranchScope | backend/crates/identity/rest/src/authz.rs | reference | 6 |
 | BranchScope | backend/crates/identity/rest/src/context.rs | reference | 1 |
 | BranchScope | backend/crates/identity/rest/src/me/authz.rs | reference | 17 |
 | BranchScope | backend/crates/identity/rest/src/me/platform.rs | reference | 2 |
@@ -85,7 +83,6 @@ Detector fixtures retain historical defects after the product fixes them.
 | BranchScope | backend/crates/identity/rest/src/policy/runtime.rs | reference | 7 |
 | BranchScope | backend/crates/identity/rest/src/policy/status.rs | reference | 2 |
 | BranchScope | backend/crates/identity/rest/src/users/authz.rs | reference | 5 |
-| BranchScope | backend/crates/inbox/rest/src/lib.rs | reference | 1 |
 | BranchScope | backend/crates/inspection/adapter-postgres/src/lib.rs | reference | 1 |
 | BranchScope | backend/crates/inspection/application/src/lib.rs | reference | 3 |
 | BranchScope | backend/crates/inspection/rest/src/lib.rs | reference | 1 |
@@ -110,7 +107,7 @@ Detector fixtures retain historical defects after the product fixes them.
 | BranchScope | backend/crates/ontology/rest/src/projected_dispatch_derivation.rs | reference | 2 |
 | BranchScope | backend/crates/orgchange/rest/src/access.rs | reference | 1 |
 | BranchScope | backend/crates/orgchange/rest/src/org_units.rs | reference | 1 |
-| BranchScope | backend/crates/payroll/rest/src/lib.rs | reference | 1 |
+| BranchScope | backend/crates/payroll/rest/src/error.rs | reference | 1 |
 | BranchScope | backend/crates/platform/auth-rest/src/context/request.rs | reference | 1 |
 | BranchScope | backend/crates/platform/auth-rest/src/otp.rs | reference | 5 |
 | BranchScope | backend/crates/platform/authz-rest/src/lib.rs | reference | 1 |

@@ -173,9 +173,9 @@ async fn exempt_workplaces_are_finished_while_later_is_counted_with_support(owne
 
 /// The table under the headline counts the same people: everyone employed today, with a person
 /// who has no legal entity in a last row of their own. A pre-hire is counted by neither. That
-/// person blocks go-live, in the decision too: payroll would leave them out.
+/// person is a go-live warning and never in the decision: payroll leaves them out and says so.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn the_table_counts_the_headline_people_and_one_with_no_legal_entity_blocks_go_live(
+async fn the_table_counts_the_headline_people_and_one_with_no_legal_entity_is_a_warning(
     owner: PgPool,
 ) {
     let (store, a) = tenant(&owner).await;
@@ -234,15 +234,17 @@ async fn the_table_counts_the_headline_people_and_one_with_no_legal_entity_block
         .collect();
     assert_eq!(rows, [("legal_entity", 1), ("legal_entity_unknown", 1)]);
     assert_eq!(rows.iter().map(|r| r.1).sum::<i64>(), p.facts.employees);
-    let blocker = p
-        .blockers
+    let line = p
+        .warnings
         .iter()
         .find(|b| b.code == "entity_unknown_people")
         .unwrap();
-    assert_eq!((blocker.count, blocker.records.len()), (Some(1), 1));
+    assert_eq!((line.count, line.records.len()), (Some(1), 1));
+    // Only the terms this fixture never accepted hold it.
     let err = store.go_live(&a, p.digest, false, true).await.unwrap_err();
     assert!(
-        matches!(&err, PgOnboardingError::Refused { fields, .. } if fields.contains(&"entity_unknown_people")),
+        matches!(&err, PgOnboardingError::Refused { fields, .. }
+            if fields == &vec!["terms_accepted"]),
         "{err:?}"
     );
 }

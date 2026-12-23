@@ -2,7 +2,7 @@
 
 use console_attendance_application::CallerScope;
 use console_attendance_application::schedule::{
-    AssignInput, AssignReceipt, Items, LayerRead, ReasonInput, SchedulePreview, layer_state,
+    AssignInput, AssignReceipt, Items, LayerRead, ReasonInput, SchedulePreview,
 };
 use console_attendance_domain::schedule::{Level, PatternSpec, ScheduleRefusal, check_cancel};
 use console_kernel_core::OrgId;
@@ -20,89 +20,10 @@ use super::{
 use crate::PgAttendanceStore;
 use crate::records::day::owing_no_schedule;
 
-const READ_SQL: &str = "SELECT l.id, l.scope_kind, COALESCE(l.legal_entity_id, l.workplace_id, l.org_unit_id, l.crew_id, l.employee_id) AS scope_id, \
-     l.pattern_id, p.name AS pattern_name, l.effective_from, l.effective_to, l.rotation_start, l.start_choice, l.reason, \
-     l.evidence_ref, l.version, l.status, l.cancel_reason, l.created_at, COALESCE(cu.display_name, '') AS created_by_name, \
-     cu.id AS created_by, xu.id AS cancelled_by, l.cancelled_at, xu.display_name AS cancelled_by_name, e.name AS person_name, \
-     (SELECT min(n.effective_from) FROM attendance_schedule_layers n WHERE n.status = 'ACTIVE' AND n.effective_to IS NULL \
-        AND n.scope_kind = l.scope_kind AND n.effective_from > l.effective_from \
-        AND COALESCE(n.legal_entity_id, n.workplace_id, n.org_unit_id, n.crew_id, n.employee_id) \
-          = COALESCE(l.legal_entity_id, l.workplace_id, l.org_unit_id, l.crew_id, l.employee_id)) AS next_from \
-     FROM attendance_schedule_layers l JOIN attendance_work_patterns p ON p.id = l.pattern_id AND p.org_id = l.org_id \
-     LEFT JOIN person_accounts_current cu ON cu.id = l.created_by AND cu.org_id = l.org_id \
-     LEFT JOIN person_accounts_current xu ON xu.id = l.cancelled_by AND xu.org_id = l.org_id \
-     LEFT JOIN person_employees_current e ON e.id = l.employee_id AND e.org_id = l.org_id";
-
-pub(crate) fn scope_name(u: &Universe, level: Level, id: Uuid, person: Option<String>) -> String {
-    match level {
-        Level::LegalEntity => u.org.entities.get(&id).cloned(),
-        Level::Workplace => u.org.workplaces.get(&id).map(|w| w.name.clone()),
-        Level::Department => u.org.units.get(&id).map(|x| x.name.clone()),
-        Level::Crew => u.org.crews.get(&id).map(|(_, n)| n.clone()),
-        Level::Person => person,
-    }
-    .unwrap_or_default()
-}
-
-async fn reads(
-    tx: &mut Transaction<'_, Postgres>,
-    u: &Universe,
-    filter: &str,
-    bind: Uuid,
-    text: Option<&str>,
-) -> Result<Vec<LayerRead>, ScheduleStoreError> {
-    let today = today_kst();
-    let sql = format!("{READ_SQL} WHERE {filter} ORDER BY l.effective_from DESC, l.version DESC");
-    let rows = sqlx::query(sqlx::AssertSqlSafe(&*sql))
-        .bind(bind)
-        .bind(text)
-        .fetch_all(tx.as_mut())
-        .await?;
-    rows.iter()
-        .map(|r| {
-            let kind: String = r.try_get("scope_kind")?;
-            let level = Level::parse(&kind).ok_or(ScheduleStoreError::Corrupt("scope_kind"))?;
-            let scope_id: Uuid = r.try_get("scope_id")?;
-            let status: String = r.try_get("status")?;
-            let from = r.try_get("effective_from")?;
-            let to = r.try_get("effective_to")?;
-            Ok(LayerRead {
-                access_subject_users: [
-                    r.try_get::<Option<Uuid>, _>("created_by")?,
-                    r.try_get("cancelled_by")?,
-                ]
-                .into_iter()
-                .flatten()
-                .collect(),
-                id: r.try_get("id")?,
-                scope_kind: level,
-                scope_id,
-                scope_name: scope_name(u, level, scope_id, r.try_get("person_name")?),
-                pattern_id: r.try_get("pattern_id")?,
-                pattern_name: r.try_get("pattern_name")?,
-                effective_from: from,
-                effective_to: to,
-                rotation_start: r.try_get("rotation_start")?,
-                start_choice: r.try_get("start_choice")?,
-                reason: r.try_get("reason")?,
-                evidence_ref: r.try_get("evidence_ref")?,
-                version: r.try_get("version")?,
-                state: layer_state(
-                    status == "CANCELLED",
-                    from,
-                    to,
-                    r.try_get("next_from")?,
-                    today,
-                ),
-                cancel_reason: r.try_get("cancel_reason")?,
-                created_at: r.try_get("created_at")?,
-                created_by_name: r.try_get("created_by_name")?,
-                cancelled_at: r.try_get("cancelled_at")?,
-                cancelled_by_name: r.try_get("cancelled_by_name")?,
-            })
-        })
-        .collect()
-}
+#[path = "layers_read.rs"]
+mod projection;
+use projection::reads;
+pub(crate) use projection::scope_name;
 
 /// The refusal behind a preview code, so a commit answers 409 or 422 alike.
 fn refusal(code: &str) -> ScheduleStoreError {
@@ -213,7 +134,7 @@ impl PgAttendanceStore {
                     if *f != print {
                         return Err(ScheduleStoreError::Conflict(codes::IDEMPOTENCY_KEY_REUSED));
                     }
-                    let layers = reads(tx, &u, "l.idempotency_key = $2 AND $1::uuid IS NOT NULL", Uuid::nil(), Some(&key)).await?;
+                    let layers = reads(tx, &u, caller.org_wide, "l.idempotency_key = $2 AND $1::uuid IS NOT NULL", Uuid::nil(), Some(&key)).await?;
                     return Ok(((AssignReceipt { layers, people_changed: preview.people_changed }, false), vec![]));
                 }
                 if let Some(r) = preview.refusals.first() {
@@ -247,7 +168,7 @@ impl PgAttendanceStore {
                     events.push(audit(&caller, "attendance.schedule.assign", "attendance_schedule_layer", id,
                         json!({"scope_kind": t.scope_kind, "scope_id": t.scope_id, "pattern_id": input.pattern_id, "effective_from": input.effective_from.to_string()}))?);
                 }
-                let layers = reads(tx, &u, "l.idempotency_key = $2 AND $1::uuid IS NOT NULL", Uuid::nil(), Some(&key)).await?;
+                let layers = reads(tx, &u, caller.org_wide, "l.idempotency_key = $2 AND $1::uuid IS NOT NULL", Uuid::nil(), Some(&key)).await?;
                 Ok(((AssignReceipt { layers, people_changed: preview.people_changed }, true), events))
             })
         })
@@ -282,7 +203,7 @@ impl PgAttendanceStore {
                 sqlx::query("UPDATE attendance_schedule_layers SET status = 'CANCELLED', cancel_reason = $2, cancelled_by = $3, cancelled_at = now() WHERE id = $1")
                     .bind(id).bind(&reason).bind(caller.user_id).execute(tx.as_mut()).await?;
                 let event = audit(&caller, "attendance.schedule.cancel", "attendance_schedule_layer", id, json!({"reason": reason}))?;
-                let read = reads(tx, &u, "l.id = $1 AND $2::text IS NULL", id, None).await?.pop().ok_or(ScheduleStoreError::NotFound(codes::LAYER_NOT_FOUND))?;
+                let read = reads(tx, &u, caller.org_wide, "l.id = $1 AND $2::text IS NULL", id, None).await?.pop().ok_or(ScheduleStoreError::NotFound(codes::LAYER_NOT_FOUND))?;
                 Ok((read, vec![event]))
             })
         })
@@ -303,7 +224,7 @@ impl PgAttendanceStore {
                 let u = Universe::load(tx, org, (today.year(), today.year())).await?;
                 let roster = load_roster(tx, today, (level == Level::Person).then_some(scope_id)).await?;
                 authorize_scope(&caller, &u, &roster, level, scope_id)?;
-                let items = reads(tx, &u, "l.scope_kind = $2 AND COALESCE(l.legal_entity_id, l.workplace_id, l.org_unit_id, l.crew_id, l.employee_id) = $1", scope_id, Some(level.as_str())).await?;
+                let items = reads(tx, &u, caller.org_wide, "l.scope_kind = $2 AND COALESCE(l.legal_entity_id, l.workplace_id, l.org_unit_id, l.crew_id, l.employee_id) = $1", scope_id, Some(level.as_str())).await?;
                 Ok(Items { items })
             })
         })

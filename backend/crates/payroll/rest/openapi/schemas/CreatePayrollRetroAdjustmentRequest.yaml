@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+additionalProperties: false
+required:
+- employee_id
+- source_period
+- reason
+properties:
+  employee_id:
+    $ref: '#/components/schemas/Uuid'
+  adjustment_kind:
+    type: string
+    enum: [RETRO, PROVISIONAL_SETTLEMENT]
+    default: RETRO
+  source_period:
+    type: string
+    pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'
+  source_period_end:
+    description: The last month retro pay covers, from source_period, in the run's year. Required for RETRO, which withholds pay for several months apart from one month's wage. A withdrawal covers its original's months and may leave it out.
+    anyOf:
+    - type: string
+      pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'
+    - type: 'null'
+  reason:
+    type: string
+    minLength: 1
+    maxLength: 500
+  delta_base_won:
+    type: integer
+    format: int64
+    default: 0
+  delta_overtime_won:
+    type: integer
+    format: int64
+    default: 0
+  delta_other_taxable_won:
+    description: Taxable earnings delta other than base and overtime. The four deltas are additive; the taxable total is base + overtime + this, and gross adds the non-taxable delta.
+    type: integer
+    format: int64
+    default: 0
+  delta_nontaxable_won:
+    type: integer
+    format: int64
+    default: 0
+  source_run_id:
+    description: A provisional settlement's source run. Optional when the person has exactly one paid run for the source period. The settlement amount is derived from that run's recorded difference, less what is already settled; typed deltas, if any, must equal it.
+    anyOf:
+    - $ref: '#/components/schemas/Uuid'
+    - type: 'null'
+  withdraws_adjustment_id:
+    description: Withdraws this earlier adjustment of the same run by recording its exact reversal. Name its person, kind and source period, a reason, and no amount. An adjustment is withdrawn once.
+    anyOf:
+    - $ref: '#/components/schemas/Uuid'
+    - type: 'null'

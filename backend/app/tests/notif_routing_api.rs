@@ -46,9 +46,9 @@ async fn notification_routing_is_isolated_over_http_as_runtime_role(pool: PgPool
     seed_user(&pool, outsider, OTHER_ORG).await;
 
     // A: two rows pointing at the same approval object + one screen row.
-    let approval_link = r#"{"type":"object","kind":"approval","id":"ap-2026-042"}"#;
+    let approval_link = r#"{"type":"object","kind":"workflow_run","id":"ap-2026-042"}"#;
     seed_notification(&pool, user_a, "결재", approval_link).await;
-    seed_notification(&pool, user_a, "멘션", approval_link).await;
+    seed_notification(&pool, user_a, "공지", approval_link).await;
     let toggle_id = seed_notification(
         &pool,
         user_a,
@@ -174,7 +174,7 @@ async fn notification_routing_is_isolated_over_http_as_runtime_role(pool: PgPool
         "PUT",
         "/api/v1/me/notification-policies",
         &token_a,
-        json!({ "scope": "object", "link": { "type": "object", "kind": "approval", "id": "ap-2026-042" } }),
+        json!({ "scope": "object", "link": { "type": "object", "kind": "workflow_run", "id": "ap-2026-042" } }),
     )
     .await;
     assert_eq!(upserted.status, StatusCode::OK, "{:?}", upserted.json);

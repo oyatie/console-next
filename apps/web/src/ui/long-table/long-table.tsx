@@ -1,6 +1,6 @@
 import { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEventHandler, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Button, Cell, Checkbox, Collection, Column, Input, Label, ResizableTableContainer, Row, SearchField, Table, TableBody, TableHeader, TableLoadMoreItem, Virtualizer, type CellProps, type ColumnProps, type SortDescriptor } from "react-aria-components";
+import { Button, Cell, Checkbox, Collection, Column, Input, Label, Row, SearchField, Table, TableBody, TableHeader, TableLoadMoreItem, Virtualizer, type CellProps, type ColumnProps, type SortDescriptor } from "react-aria-components";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { t } from "@console/i18n";
 import { applyKeys, shownKeys, type Selection } from "./selection";
@@ -86,6 +86,8 @@ export function LongTable<R>(p: {
   rowKeys?: { onOpen?: (id: string) => void };
   selection?: Selection;
   onSelectionChange?: (s: Selection) => void;
+  /** Rows that cannot be picked now (their boxes disabled, as any disabled item in a collection); they still open. */
+  unselectable?: readonly string[];
   /** What to do with the selection (the bulk command), after the count. */
   selectionActions?: ReactNode;
   /** "person": the selection counts people, not items. */
@@ -174,6 +176,7 @@ export function LongTable<R>(p: {
   const loaded = p.rows.map(p.rowId);
   const indices = new Map(p.rows.map((r, i) => [p.rowId(r), p.rowIndex?.(r) ?? i + 1]));
   const sel = p.selection;
+  const unpickable = new Set(p.unselectable);
   const selected = sel ? shownKeys(sel, loaded) : NONE;
   const toggleLabel = t("uiLongTable.selection.toggleAll", { count: loaded.length, unit: p.countUnit ?? "item" });
   const titleId = (r: R) => `${captionId}-${encodeURIComponent(p.rowId(r))}-title`;
@@ -227,7 +230,9 @@ export function LongTable<R>(p: {
       {sel && p.onSelectionChange && (
         <SelectionBar sel={sel} loaded={loaded.length} total={p.total ?? undefined} hasMore={p.hasMore} actions={p.selectionActions} unit={p.countUnit ?? "item"} onChange={p.onSelectionChange} />
       )}
-      <ResizableTableContainer>
+      {/* A plain box, not React Aria's ResizableTableContainer: that learns a new width a frame late, so the columns moved
+          twice when a pane beside the table opened or closed. The layout sizes them from the scroller before that frame paints. */}
+      <div>
       <Virtualizer layout={tableLayout} layoutOptions={layout}>
         <Table
           ref={el => { grid.current = el; p.scrollRef?.(el); }}
@@ -255,11 +260,14 @@ export function LongTable<R>(p: {
           // An empty virtualized body is as tall as the viewport, so give the empty and loading states a height.
           data-state={p.rows.length ? undefined : p.loading ? "loading" : "empty"}
           selectionMode={sel ? "multiple" : "none"}
+          disabledKeys={p.unselectable?.map(rowKey)}
+          disabledBehavior="selection"
           selectionBehavior="toggle"
           // Always controlled (empty without a selection): a selection that arrives with the permissions would otherwise
           // switch React Aria from uncontrolled to controlled.
           selectedKeys={selected === "all" ? selected : new Set([...selected].map(rowKey))}
-          onSelectionChange={(keys) => sel && p.onSelectionChange?.(applyKeys(sel, keys === "all" ? keys : new Set([...keys].map(rowId)), loaded))}
+          // A select-all reaches the rows that can be picked; React Aria answers it as "all" whatever is disabled.
+          onSelectionChange={(keys) => sel && p.onSelectionChange?.(applyKeys(sel, keys === "all" ? keys : new Set([...keys].map(rowId)), p.unselectable?.length ? loaded.filter(id => !unpickable.has(id)) : loaded))}
           onRowAction={p.onRowAction && ((k) => p.onRowAction?.(rowId(k)))}
           // Esc never drops a selection that took many clicks to build; the caller's Esc (closing a panel) runs.
           {...({ escapeKeyBehavior: "none" } as object)}
@@ -316,7 +324,7 @@ export function LongTable<R>(p: {
           </TableBody>
         </Table>
       </Virtualizer>
-      </ResizableTableContainer>
+      </div>
     </section>
   );
 }

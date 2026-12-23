@@ -15,6 +15,7 @@ pub enum RevealField {
     Address,
     Phone,
     PersonalEmail,
+    BankAccount,
 }
 
 impl RevealField {
@@ -25,6 +26,7 @@ impl RevealField {
             Self::Address => "ADDRESS",
             Self::Phone => "PHONE",
             Self::PersonalEmail => "PERSONAL_EMAIL",
+            Self::BankAccount => "BANK_ACCOUNT",
         }
     }
 
@@ -50,7 +52,7 @@ impl RevealField {
             Self::BirthDate => birth().to_owned(),
             Self::Address => address("", ""),
             Self::Phone => phone(value),
-            Self::PersonalEmail => DOTS.to_owned(),
+            Self::PersonalEmail | Self::BankAccount => DOTS.to_owned(),
         }
     }
 }

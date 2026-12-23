@@ -47,7 +47,8 @@ export function operationAccess(spec = yaml.load(readFileSync(new URL("backend/o
     }
     const allowed = scopes[auth.scope];
     const permissions = auth.permissions ?? [auth.permission];
-    if (!Array.isArray(permissions) || !permissions.length || (auth.permissions && auth.permission)) throw new Error(`Invalid permission list: ${method} ${path}`);
+    if (!Array.isArray(permissions) || !permissions.length || (auth.permissions && auth.permission) ||
+      (auth.all !== undefined && (auth.all !== true || permissions.length < 2))) throw new Error(`Invalid permission list: ${method} ${path}`);
     const needs = permissions.map(name => {
       const [domain, level] = name.split(":");
       const permission = featureAccess()[name] ?? (level ? { domain, level } : null);
@@ -56,7 +57,8 @@ export function operationAccess(spec = yaml.load(readFileSync(new URL("backend/o
         !spec.components.schemas.AccessLevel.enum.includes(permission.level)) throw new Error(`Invalid authz contract: ${method} ${path}`);
       return { ...permission, ...(auth.scope === "tenant" || auth.scope === "ops" ? { tenant: true } : {}), ...(allowed.length !== kinds.length ? { scopes: allowed } : {}) };
     });
-    return [[`${method.toUpperCase()} ${path}`, needs.length === 1 ? needs[0] : { destinations: needs }]];
+    // A permission list is alternatives unless `all` says each one is needed.
+    return [[`${method.toUpperCase()} ${path}`, needs.length === 1 ? needs[0] : auth.all ? { allOf: needs } : { destinations: needs }]];
   })));
 }
 

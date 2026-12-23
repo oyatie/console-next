@@ -67,6 +67,18 @@
   border-inline-end: 0;
 }
 
+.publicMeta {
+  padding: var(--space-3) var(--space-4);
+}
+
+.warning {
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  background: var(--warn-bg);
+  color: var(--warn-tx);
+  font-size: var(--text-sm);
+}
+
 .emptyNote {
   margin: 0;
   padding: var(--space-3) var(--space-4);
@@ -76,6 +88,7 @@
 
 @media (--phone) {
   .bandHead {
+    flex-wrap: wrap;
     padding-inline: var(--space-3);
   }
 

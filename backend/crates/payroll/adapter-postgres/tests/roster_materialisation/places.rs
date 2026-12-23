@@ -167,9 +167,24 @@ pub(crate) async fn close(pool: &PgPool, f: &Fixture) -> Result<(), String> {
     Ok(())
 }
 
-/// The close preflight in its own committed transaction, as the read endpoint runs it.
-pub(crate) async fn preflight(pool: &PgPool, f: &Fixture) -> ClosePreflight {
+/// A transaction as the read endpoint opens it: one snapshot, read only, so the database
+/// itself refuses a row lock or a write, and a lock wait fails instead of hanging.
+pub(crate) async fn read_tx(pool: &PgPool) -> sqlx::Transaction<'static, sqlx::Postgres> {
     let mut tx = pool.begin().await.unwrap();
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+        .execute(tx.as_mut())
+        .await
+        .unwrap();
+    sqlx::query("SET LOCAL lock_timeout = '2s'")
+        .execute(tx.as_mut())
+        .await
+        .unwrap();
+    tx
+}
+
+/// The close preflight as the read endpoint runs it.
+pub(crate) async fn preflight(pool: &PgPool, f: &Fixture) -> ClosePreflight {
+    let mut tx = read_tx(pool).await;
     let verdict = close_preflight_in_tx(&mut tx, f.run)
         .await
         .unwrap()

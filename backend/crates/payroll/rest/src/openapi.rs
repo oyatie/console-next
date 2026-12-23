@@ -16,7 +16,7 @@ pub const OPENAPI_FRAGMENT: Fragment = Fragment {
     external_schemas: EXTERNAL_SCHEMAS,
 };
 
-const EXTERNAL_SCHEMAS: &[&str] = &["Timestamp", "Uuid"];
+const EXTERNAL_SCHEMAS: &[&str] = &["PasskeyStepUpAssertion", "Timestamp", "Uuid"];
 
 const PATHS: &[PathItem] = &[
     PathItem {
@@ -75,6 +75,13 @@ const PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/payroll/payslips/me/annual",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!("../openapi/paths/api__v1__payroll__payslips__me__annual.get.yaml"),
+        }],
+    },
+    PathItem {
         path: "/api/v1/payroll/reference/rates",
         operations: &[Operation {
             method: "get",
@@ -106,6 +113,15 @@ const PATHS: &[PathItem] = &[
         operations: &[Operation {
             method: "get",
             body: include_str!("../openapi/paths/api__v1__payroll__runs__id.get.yaml"),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/payroll/runs/{id}/bank-transfer-export",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!(
+                "../openapi/paths/api__v1__payroll__runs__id__bank-transfer-export.get.yaml"
+            ),
         }],
     },
     PathItem {
@@ -201,6 +217,32 @@ const PATHS: &[PathItem] = &[
         ],
     },
     PathItem {
+        path: "/api/v1/payroll/runs/{id}/provisional-settlement",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!(
+                "../openapi/paths/api__v1__payroll__runs__id__provisional-settlement.get.yaml"
+            ),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/payroll/runs/{id}/retro-adjustments",
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!(
+                    "../openapi/paths/api__v1__payroll__runs__id__retro-adjustments.get.yaml"
+                ),
+            },
+            Operation {
+                method: "post",
+                body: include_str!(
+                    "../openapi/paths/api__v1__payroll__runs__id__retro-adjustments.post.yaml"
+                ),
+            },
+        ],
+    },
+    PathItem {
         path: "/api/v1/payroll/runs/{id}/schedule-disbursement",
         operations: &[Operation {
             method: "post",
@@ -214,6 +256,13 @@ const PATHS: &[PathItem] = &[
         operations: &[Operation {
             method: "post",
             body: include_str!("../openapi/paths/api__v1__payroll__runs__id__submit.post.yaml"),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/payroll/runs/{id}/wage-ledger",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!("../openapi/paths/api__v1__payroll__runs__id__wage-ledger.get.yaml"),
         }],
     },
     PathItem {
@@ -256,12 +305,20 @@ const SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../openapi/schemas/CreatePayGroup.yaml"),
     },
     NamedYaml {
+        name: "CreatePayrollRetroAdjustmentRequest",
+        body: include_str!("../openapi/schemas/CreatePayrollRetroAdjustmentRequest.yaml"),
+    },
+    NamedYaml {
         name: "CreatePayrollRun",
         body: include_str!("../openapi/schemas/CreatePayrollRun.yaml"),
     },
     NamedYaml {
         name: "DecidePayrollRunRequest",
         body: include_str!("../openapi/schemas/DecidePayrollRunRequest.yaml"),
+    },
+    NamedYaml {
+        name: "IssuedWithholdingAmounts",
+        body: include_str!("../openapi/schemas/IssuedWithholdingAmounts.yaml"),
     },
     NamedYaml {
         name: "MyPayrollLine",
@@ -296,6 +353,22 @@ const SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../openapi/schemas/PayGroupRules.yaml"),
     },
     NamedYaml {
+        name: "PayrollBankTransferBatch",
+        body: include_str!("../openapi/schemas/PayrollBankTransferBatch.yaml"),
+    },
+    NamedYaml {
+        name: "PayrollBankTransferExclusion",
+        body: include_str!("../openapi/schemas/PayrollBankTransferExclusion.yaml"),
+    },
+    NamedYaml {
+        name: "PayrollBankTransferItem",
+        body: include_str!("../openapi/schemas/PayrollBankTransferItem.yaml"),
+    },
+    NamedYaml {
+        name: "PayrollBankTransferSummary",
+        body: include_str!("../openapi/schemas/PayrollBankTransferSummary.yaml"),
+    },
+    NamedYaml {
         name: "PayrollCalculationDeduction",
         body: include_str!("../openapi/schemas/PayrollCalculationDeduction.yaml"),
     },
@@ -308,6 +381,10 @@ const SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../openapi/schemas/PayrollDisbursement.yaml"),
     },
     NamedYaml {
+        name: "PayrollEmployeeProvisionalSettlement",
+        body: include_str!("../openapi/schemas/PayrollEmployeeProvisionalSettlement.yaml"),
+    },
+    NamedYaml {
         name: "PayrollException",
         body: include_str!("../openapi/schemas/PayrollException.yaml"),
     },
@@ -318,6 +395,10 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "PayrollLineSummary",
         body: include_str!("../openapi/schemas/PayrollLineSummary.yaml"),
+    },
+    NamedYaml {
+        name: "PayrollLinesCalcSummary",
+        body: include_str!("../openapi/schemas/PayrollLinesCalcSummary.yaml"),
     },
     NamedYaml {
         name: "PayrollLinkedRef",
@@ -356,12 +437,28 @@ const SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../openapi/schemas/PayrollProfessionalReviewCommand.yaml"),
     },
     NamedYaml {
+        name: "PayrollProvisionalLineDifference",
+        body: include_str!("../openapi/schemas/PayrollProvisionalLineDifference.yaml"),
+    },
+    NamedYaml {
+        name: "PayrollProvisionalSettlementReport",
+        body: include_str!("../openapi/schemas/PayrollProvisionalSettlementReport.yaml"),
+    },
+    NamedYaml {
         name: "PayrollRate",
         body: include_str!("../openapi/schemas/PayrollRate.yaml"),
     },
     NamedYaml {
         name: "PayrollRates",
         body: include_str!("../openapi/schemas/PayrollRates.yaml"),
+    },
+    NamedYaml {
+        name: "PayrollRetroAdjustment",
+        body: include_str!("../openapi/schemas/PayrollRetroAdjustment.yaml"),
+    },
+    NamedYaml {
+        name: "PayrollRetroAdjustmentList",
+        body: include_str!("../openapi/schemas/PayrollRetroAdjustmentList.yaml"),
     },
     NamedYaml {
         name: "PayrollRunCalcSummary",
@@ -406,6 +503,18 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "PayrollEmployerPremium",
         body: include_str!("../openapi/schemas/PayrollEmployerPremium.yaml"),
+    },
+    NamedYaml {
+        name: "PayrollUnlinkedPayslipRecipient",
+        body: include_str!("../openapi/schemas/PayrollUnlinkedPayslipRecipient.yaml"),
+    },
+    NamedYaml {
+        name: "PayrollWageLedgerReport",
+        body: include_str!("../openapi/schemas/PayrollWageLedgerReport.yaml"),
+    },
+    NamedYaml {
+        name: "PayrollWageLedgerRow",
+        body: include_str!("../openapi/schemas/PayrollWageLedgerRow.yaml"),
     },
     NamedYaml {
         name: "PayrollWageSourceInput",

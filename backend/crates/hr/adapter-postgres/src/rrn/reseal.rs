@@ -26,12 +26,14 @@ const MAX_BATCHES_PER_ORG_PER_TICK: usize = 10;
 pub struct RrnResealStats {
     pub employee_rrn_updated: usize,
     pub staged_identities_updated: usize,
+    /// Salary account numbers, sealed with the same keys.
+    pub bank_accounts_updated: usize,
 }
 
 impl RrnResealStats {
     #[must_use]
     pub const fn total_updated(&self) -> usize {
-        self.employee_rrn_updated + self.staged_identities_updated
+        self.employee_rrn_updated + self.staged_identities_updated + self.bank_accounts_updated
     }
 }
 
@@ -88,6 +90,7 @@ impl HrService {
                 Ok(org_stats) => {
                     stats.employee_rrn_updated += org_stats.employee_rrn_updated;
                     stats.staged_identities_updated += org_stats.staged_identities_updated;
+                    stats.bank_accounts_updated += org_stats.bank_accounts_updated;
                 }
                 Err(error) => tracing::warn!(
                     org = %org_uuid,
@@ -134,6 +137,15 @@ impl HrService {
                 .reseal_staged_identities_batch(org, vault.clone(), batch_size)
                 .await?;
             stats.staged_identities_updated += batch_updated;
+            if batch_updated == 0 {
+                break;
+            }
+        }
+        for _ in 0..max_batches {
+            let batch_updated = self
+                .reseal_bank_account_batch(org, vault.clone(), batch_size)
+                .await?;
+            stats.bank_accounts_updated += batch_updated;
             if batch_updated == 0 {
                 break;
             }

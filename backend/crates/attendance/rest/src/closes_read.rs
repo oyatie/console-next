@@ -91,7 +91,12 @@ pub(crate) async fn list_closes(
                 .branch_id
                 .map(|id| id.to_string())
                 .unwrap_or_else(|| "org".into()),
-            closed: false,
+            // A covering organization close locks this branch but its receipt belongs to
+            // the wider scope. A local reader sees only the branch's own counts.
+            closed: preflight
+                .checks
+                .iter()
+                .any(|check| check.key == "not_already_closed" && !check.ok),
             close: None,
             open_exceptions: open(&preflight.checks, "open_exceptions")?,
             pending_leave: open(&preflight.checks, "pending_leave")?,

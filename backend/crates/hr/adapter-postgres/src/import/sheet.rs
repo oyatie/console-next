@@ -13,7 +13,8 @@ use console_hr_domain::import::classification::{
     normalize_header_label,
 };
 use console_hr_domain::import::detect::ColumnPlan;
-use console_hr_domain::import::grid::{Cell, GridSheet, cell_ref, column_letter};
+use console_hr_domain::import::facts::{STAGED_FACTS, read_staged};
+use console_hr_domain::import::grid::{Cell, GridRow, GridSheet, cell_ref, column_letter};
 use console_hr_domain::import::review::Note;
 use console_hr_domain::import::roster_cells::{import_phone, is_summary_row};
 use console_hr_domain::import::rrn_value::{RrnVault, SealedRrn};
@@ -46,6 +47,8 @@ pub struct SheetRows {
     pub notes: Vec<Note>,
     /// W12: `(source_key, E.164)` of the rows with a mobile phone.
     pub phones: Vec<(String, String)>,
+    /// The rows' home address, personal email and note, staged apart like the phone.
+    pub staged_facts: Vec<crate::import::staged_facts::StagedFact>,
 }
 
 /// Where the cells of one row come from.
@@ -187,6 +190,30 @@ pub fn sheet_rows(
                 }
             }
         }
+        if name.is_some() {
+            for target in STAGED_FACTS {
+                let cell = match (targets.column(target), targets.text(row, target)) {
+                    (Some(column), Some(text)) => Some((column, text)),
+                    _ if target == "emergency_contacts" => contact_columns(&targets, row),
+                    _ => None,
+                };
+                let Some((column, text)) = cell else {
+                    continue;
+                };
+                match staged_value(target, &text) {
+                    Some(value) => {
+                        out.staged_facts
+                            .push((source_key.clone(), target.to_owned(), value))
+                    }
+                    // A cell that does not read is left out and named by its place, never its text.
+                    None => out.notes.push(note(
+                        "fact_invalid",
+                        Some(source_row),
+                        Some(cell_ref(column, row.index)),
+                    )),
+                }
+            }
+        }
         let mut cells: BTreeMap<&str, String> = plans
             .iter()
             .filter_map(|p| Some((p.target?, p.column)))
@@ -283,3 +310,42 @@ mod tests;
 #[cfg(test)]
 #[path = "sheet_w12_tests.rs"]
 mod w12_tests;
+
+/// A staged fact cell in the form the record keeps: an address through the register's
+/// own address check.
+fn staged_value(target: &str, text: &str) -> Option<String> {
+    let value = read_staged(target, text)?;
+    let value = if target == "address" {
+        let checked =
+            crate::register_facts::normalize("address", &serde_json::Value::String(value))
+                .ok()??;
+        crate::import::fact_catalogs::canonical_address(&checked)?
+    } else {
+        value
+    };
+    // The stage's own bound (data_import_row_facts.value).
+    (value.chars().count() <= 2000).then_some(value)
+}
+
+/// An emergency contact in three columns (name, relation, phone), read as its one cell.
+fn contact_columns(targets: &Targets<'_>, row: &GridRow) -> Option<(u32, String)> {
+    let (name, phone) = (
+        targets.text(row, "emergency_contact_name"),
+        targets.text(row, "emergency_contact_phone"),
+    );
+    let column = (targets.column("emergency_contact_name"))
+        .or_else(|| targets.column("emergency_contact_phone"))?;
+    (name.is_some() || phone.is_some()).then(|| {
+        let relation = targets
+            .text(row, "emergency_contact_relation")
+            .unwrap_or_default();
+        (
+            column,
+            format!(
+                "{}/{relation}/{}",
+                name.unwrap_or_default(),
+                phone.unwrap_or_default()
+            ),
+        )
+    })
+}

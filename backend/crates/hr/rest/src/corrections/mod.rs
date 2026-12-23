@@ -99,7 +99,11 @@ pub fn setup_router(hr: HrService) -> Router {
         .route(SETUP_DELETES_PATH, post(bulk_setup_delete))
         .route(
             SETUP_START_OVER_PATH,
-            get(setup_reset_view).post(start_setup_reset),
+            get(setup_reset_view)
+                .post(start_setup_reset)
+                .layer(axum::middleware::map_request(
+                    setup_removal::reset_content_type,
+                )),
         )
         .with_state(hr)
 }
@@ -168,12 +172,24 @@ async fn setup_delete(
     Ok(Json(hr.setup_delete_employee(principal, id, body).await?))
 }
 
+/// With `Prefer: respond-async` the people are cancelled as a job (202 and the job); without it, one synchronous
+/// request of up to 550 ids, as released clients send it.
 async fn bulk_setup_delete(
     State(hr): State<HrService>,
     Extension(principal): Extension<Principal>,
+    headers: axum::http::HeaderMap,
     Json(body): Json<BulkSetupDeleteRequest>,
-) -> Result<Json<BulkSetupDeleteResponse>, HrApiError> {
-    Ok(Json(hr.bulk_setup_delete_employees(principal, body).await?))
+) -> Result<axum::response::Response, HrApiError> {
+    use axum::response::IntoResponse;
+    if crate::lifecycle_bulk_job::prefers_async(&headers) {
+        let key = crate::lifecycle_bulk_job::idempotency_key(&headers)?;
+        let (job, _) = hr
+            .submit_setup_delete_job(principal.clone(), key, body)
+            .await?;
+        return Ok(crate::lifecycle_bulk_job::accepted(&hr, &principal, job));
+    }
+    let done: BulkSetupDeleteResponse = hr.bulk_setup_delete_employees(principal, body).await?;
+    Ok(Json(done).into_response())
 }
 
 async fn void(

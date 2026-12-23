@@ -3,7 +3,8 @@ import { beforeAll, expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { LegalEntity, Workplace } from "@console/api/pending";
-import { loadCatalog } from "@console/i18n";
+import { loadCatalog, t } from "@console/i18n";
+import { fmtDate } from "@console/i18n/format";
 import { WorkplaceFacts } from "./workplace-facts";
 
 vi.mock("@tanstack/react-router", async (original) => ({ ...await original<object>(), useNavigate: () => () => {} }));
@@ -29,3 +30,25 @@ for (const abstract of [false, true]) {
     if (abstract) expect(html).not.toContain("소재지 수정");
   });
 }
+
+// During setup an opening date nobody entered (the day the workplace was saved) is never shown as a fact: the earliest placement
+// stands in for it, or the row reads as not entered and offers to enter one.
+test("during setup the opening date shows what is known, never the day the workplace was saved", () => {
+  const render = (basis: string) => {
+    const w = {
+      id: "w1", registration_id: null, registration_todo: false, not_registered_reason: null, is_abstract: false, can_manage: true, withholding: {},
+      placement_opens_on: "2024-09-01", opened_on_basis: basis,
+      current: { name: "Plant", status: "CONTINUING", opened_on: "2026-12-15", address: null },
+    } as unknown as Workplace;
+    const e = { id: "e1", workplaces: [w], registrations: [] } as unknown as LegalEntity;
+    return renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}><WorkplaceFacts e={e} w={w} /></QueryClientProvider>);
+  };
+  const [saved, placed] = [fmtDate("2026-12-15"), fmtDate("2024-09-01")];
+  const enter = t("uiRecordActions.of", { field: t("workplace.field.openedOn"), verb: t("composer.verb.enter") });
+  expect(render("ENTERED")).toContain(saved);
+  expect(render("EARLIEST_PLACEMENT")).toContain(placed);
+  expect(render("EARLIEST_PLACEMENT")).not.toContain(saved);
+  expect(render("EARLIEST_PLACEMENT")).toContain(enter);
+  expect(render("NOT_ENTERED")).not.toContain(saved);
+  expect(render("NOT_ENTERED")).toContain(enter);
+});

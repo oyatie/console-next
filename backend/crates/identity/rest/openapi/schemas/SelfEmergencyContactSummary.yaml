@@ -12,3 +12,7 @@ properties:
     enum: [SPOUSE, PARENT, CHILD, SIBLING, RELATIVE, OTHER]
   phone_masked:
     type: string
+  pending:
+    type: boolean
+    description: Recorded by a roster import and not yet confirmed by the employee; the employee's own save
+      confirms it.

@@ -100,6 +100,13 @@ export const OPS_COPY_KO_OC1 = {
     noSlos: "구성된 내부 SLO가 없습니다.",
     noTruth: "보고된 출처 응답 시리즈가 없습니다.",
     noTextfiles: "보고된 텍스트파일 수집기 지표가 없습니다.",
+    refreshPublic: "관측 정보 새로고침",
+    publicWarning: {
+      unavailable: "공개 상태를 확인할 수 없습니다. 피드 수신기와 게시 시스템에서 누락된 관측 정보를 확인하세요.",
+      expired: "공개 상태 관측 정보가 만료되었습니다. 서비스 상태를 안내하기 전에 게시 시스템과 상태 점검기를 확인하세요.",
+      incomplete: "일부 구성 요소의 공개 상태를 알 수 없습니다. 복구를 안내하기 전에 해당 상태 점검기를 확인하세요.",
+    },
+    lastReported: "마지막 보고값",
     noPublicComponents: "보고된 외부 공개 구성 요소가 없습니다.",
     boolOk: "정상",
     boolFail: "실패",
@@ -108,7 +115,7 @@ export const OPS_COPY_KO_OC1 = {
       exhaustion: "소진 예상", reqs30d: "30일 요청", source: "출처", status: "상태", file: "수집 파일", age: "경과", maxAge: "허용 경과", component: "구성 요소",
     },
     publicMeta: {
-      feedOk: "피드 정상", revision: "리비전", publishedAt: "게시 시각", observedAt: "관측 시각", expiresAt: "만료 시각", unknownCount: "미확인 구성 요소",
+      feedOk: "피드 수신", revision: "리비전", publishedAt: "게시 시각", observedAt: "관측 시각", expiresAt: "만료 시각", unknownCount: "미확인 구성 요소",
     },
   },
   oncall: {

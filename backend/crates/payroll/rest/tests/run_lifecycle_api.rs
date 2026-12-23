@@ -42,7 +42,7 @@ use console_payroll_adapter_postgres::PgPayrollStore;
 use console_payroll_adapter_postgres::pay_run::{PayRunCommand, PayRunQuery, PgPayRunPort};
 use console_payroll_rest::{PayrollRestState, router};
 use console_platform_auth::{AccessTokenInput, JwtIssuer, JwtSettings, JwtVerifier};
-use console_platform_test_support::seed_org_and_super_admin;
+use console_platform_test_support::{seed_org_and_super_admin, soft_passkey};
 use http::{Request, StatusCode, header};
 use p256::ecdsa::SigningKey;
 use p256::elliptic_curve::Generate;
@@ -570,10 +570,10 @@ fn app(pool: PgPool, public_key: &str) -> axum::Router {
         public_key.as_bytes(),
     )
     .unwrap();
-    router(PayrollRestState::new(
-        PgPayrollStore::new(pool),
-        Some(verifier),
-    ))
+    router(
+        PayrollRestState::new(PgPayrollStore::new(pool), Some(verifier))
+            .with_passkey_step_up(Some(soft_passkey::passkey_service())),
+    )
 }
 
 async fn send(
@@ -584,15 +584,16 @@ async fn send(
     token: &str,
     body: Option<Value>,
 ) -> (StatusCode, Value) {
-    let request = Request::builder()
+    let mut request = Request::builder()
         .method(method)
         .uri(uri)
-        .header(header::AUTHORIZATION, format!("Bearer {token}"))
-        .header(header::CONTENT_TYPE, "application/json")
-        .body(
-            body.map(|v| Body::from(serde_json::to_vec(&v).unwrap()))
-                .unwrap_or_else(Body::empty),
-        )
+        .header(header::AUTHORIZATION, format!("Bearer {token}"));
+    // As the web client does: only a request with a body names its type.
+    if body.is_some() {
+        request = request.header(header::CONTENT_TYPE, "application/json");
+    }
+    let request = request
+        .body(body.map_or_else(Body::empty, |v| Body::from(v.to_string())))
         .unwrap();
     let response = app(pool.clone(), &keys.public_pem)
         .oneshot(request)
@@ -688,7 +689,7 @@ async fn seed_verified_import_row(pool: &PgPool, org: OrgId) -> Uuid {
         "payroll": {
             "monthly_gross_pay_won": 3_000_000,
             "nts_tax_row": {
-                "table_version": "NTS-간이세액표-fixture-row-v1",
+                "table_version": run_detail_assertions::FIXTURE_TAX_TABLE,
                 "monthly_income_tax_won": 74_350,
                 "local_income_tax_won": 7_430,
             },
@@ -734,17 +735,6 @@ async fn seed_period_lock(pool: &PgPool, org: OrgId) {
     .execute(pool)
     .await
     .unwrap();
-}
-
-/// Register a release-gate record that satisfies
-/// `console_payroll_domain::validate_release_gate` on the run's `legal_basis`.
-async fn register_release_gate(pool: &PgPool, run: Uuid) {
-    sqlx::query("UPDATE payroll_draft_runs SET legal_basis=legal_basis || $2 WHERE id=$1")
-        .bind(run)
-        .bind(professional_validation::test_professional_record())
-        .execute(pool)
-        .await
-        .unwrap();
 }
 
 struct EmptyTenantAppointedRun {

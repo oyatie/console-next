@@ -19,23 +19,6 @@ impl PgOrgChangeStore {
         self.decide_step_command(actor, id, step_id, cmd).await
     }
 
-    pub async fn has_active_org_change_delegation(
-        &self,
-        actor: UserId,
-    ) -> Result<bool, PgOrgChangeError> {
-        let org = current_org().map_err(KernelError::from)?;
-        with_org_conn(&self.pool, org, move |tx| {
-            Box::pin(async move {
-                Ok(
-                    super::approval_policy::delegated_approver_in_tx(tx, org, actor)
-                        .await?
-                        .is_some(),
-                )
-            })
-        })
-        .await
-    }
-
     pub async fn decide_step_command(
         &self,
         actor: UserId,
@@ -119,11 +102,11 @@ impl PgOrgChangeStore {
                     );
                 }
 
-                let acted_as_delegate_for = super::step_authority::decision_authority_in_tx(
+                let (acted_as_delegate_for, tenant_read) = super::step_authority::decision_authority_in_tx(
                     tx,
                     org,
                     actor,
-                    (id, latest_round, request.drafted_by),
+                    (id, latest_round, &request),
                     &gate,
                 )
                 .await?;
@@ -251,6 +234,9 @@ impl PgOrgChangeStore {
                     &mut detail,
                 )
                 .await?;
+                if !tenant_read {
+                    super::detail::conceal_participants(&mut detail, actor);
+                }
                 Ok((
                     detail,
                     vec![audit(

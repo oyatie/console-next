@@ -149,7 +149,9 @@ fn every_fixed_value_column_and_the_tenants_places_get_a_list() {
             "org_unit",
             "employment_status",
             "employment_type",
-            "leave_type"
+            "leave_type",
+            "leave_settlement_basis",
+            "work_arrangement"
         ]
     );
     assert_eq!(lists.len(), listed.len());
@@ -162,7 +164,10 @@ fn every_fixed_value_column_and_the_tenants_places_get_a_list() {
         .filter(|v| matches!(v.get_type(), DataValidationValues::List))
         .map(|v| v.show_error_message())
         .collect();
-    assert_eq!(strict, [true, false, false, false, true, true, true]);
+    assert_eq!(
+        strict,
+        [true, false, false, false, true, true, true, true, true]
+    );
     let unit = column_of(&form, "org_unit");
     let (_, range) = lists
         .iter()
@@ -210,8 +215,8 @@ fn a_tenant_without_units_or_workplaces_types_them_freely() {
         .filter(|v| matches!(v.get_type(), DataValidationValues::List))
         .count();
     assert_eq!(
-        lists, 4,
-        "id type, status, employment type and leave type only"
+        lists, 6,
+        "id type, status, employment type, leave type, leave settlement and work pattern only"
     );
 }
 

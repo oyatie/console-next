@@ -143,12 +143,7 @@ pub(super) fn task(
         can_record_sensitive_facts: false,
         applicability: assessment.applicability,
         applicability_facts: assessment.facts,
-        state: if row.try_get::<Option<bool>, _>("recording_held")? == Some(true) {
-            "LEGAL_REVIEW"
-        } else {
-            assessment.state
-        }
-        .into(),
+        state: assessment.state.into(),
         record_action: row.try_get("action")?,
         not_applicable_reason: not_applicable_reason.or(assessment.reason),
         total_remuneration_won: row.try_get("total_remuneration_won")?,

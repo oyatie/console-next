@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { configure, session } from "@console/api";
 import type { BulkRequest } from "./api";
-import { appointInChunks, commitInChunks, previewInChunks, remainingOf, reportExits, rescindBatches } from "./api/bulk-chunks";
+import { appointInChunks, CHANGE_SET_MAX, commitInChunks, LIFECYCLE_BULK_MAX, previewInChunks, remainingOf, rescindBatches } from "./api/bulk-chunks";
 
 type Sent = { path: string; key: string | null; body: Record<string, unknown> };
 let sent: Sent[] = [];
@@ -25,42 +27,41 @@ afterEach(() => {
   session.set(null);
 });
 
-describe("bulk exit over the server's per-request cap", () => {
-  const exitAnswer = (s: Sent) => json({ results: (s.body.items as { employee_id: string }[]).map((x) => ({ employee_id: x.employee_id, ok: true })) });
+// Each request holds a third of what fits in the 30 s request deadline at the measured cost per person (debug build,
+// 500 people beside 100 colleagues): a change-set commit 16.65 ms a line, a bulk lifecycle request 17.60 ms; rounded
+// down to a multiple of 50.
+test("a request holds a third of what fits in the request deadline at the measured cost per person", () => {
+  const third = (ms: number) => Math.floor(30_000 / 3 / ms / 50) * 50;
+  expect([CHANGE_SET_MAX, LIFECYCLE_BULK_MAX]).toEqual([third(16.65), third(17.6)]);
+  expect([CHANGE_SET_MAX, LIFECYCLE_BULK_MAX]).toEqual([600, 550]);
+});
 
-  test("1,029 people go as three requests of 500, 500 and 29, one key each, and every answer is listed", async () => {
-    answer = exitAnswer;
-    const out = await reportExits(people(1029), "2026-12-31", "closing", new Map());
-    expect(sent.map((s) => (s.body.items as unknown[]).length)).toEqual([500, 500, 29]);
-    expect(new Set(sent.map((s) => s.key)).size).toBe(3);
-    expect(out.rows).toHaveLength(1029);
-    expect(out.failed).toBeNull();
-    expect(out.unsent).toEqual([]);
-  });
-
-  test("a 5xx on the second request stops the third; sending the rest again replays that request under its own key", async () => {
-    answer = (s) => (sent.length === 2 ? json({ error: { code: "internal", message: "boom" } }, 503) : exitAnswer(s));
-    const keys = new Map<string, string>();
-    const first = await reportExits(people(1029), "2026-12-31", "closing", keys);
-    expect(sent).toHaveLength(2);
-    expect(first.rows.map((r) => r.name)).toEqual(people(500).map((p) => p.name));
-    expect(first.failed?.items).toEqual(people(1000).slice(500));
-    expect(first.unsent).toEqual(people(1029).slice(1000));
-
-    const lostKey = sent[1]!.key;
-    answer = exitAnswer;
-    const rest = await reportExits([...first.failed!.items, ...first.unsent], "2026-12-31", "closing", keys);
-    expect(sent.slice(2).map((s) => (s.body.items as unknown[]).length)).toEqual([500, 29]);
-    expect(sent[2]!.key).toBe(lostKey);
-    expect(rest.rows).toHaveLength(529);
-    expect(rest.failed).toBeNull();
-  });
+// A request the server refuses for its size would stop every bulk command at its first request: each chunk is at most
+// the most the contract lets the endpoint it feeds take (equal is fine, the server's caps are inclusive).
+test("no chunk is larger than the contract lets the endpoint it feeds take", () => {
+  type Node = { $ref?: string; allOf?: Node[]; properties?: Record<string, Node>; maxItems?: number };
+  type Op = { requestBody?: { content: Record<string, { schema: Node }> }; responses: Record<string, { content?: Record<string, { schema: Node }> }> };
+  type Spec = { components: { schemas: Record<string, Node> }; paths: Record<string, Record<string, Op>> };
+  const spec = (createRequire(import.meta.url)("js-yaml") as { load: (source: string) => Spec }).load(readFileSync("backend/openapi/openapi.yaml", "utf8"));
+  const deref = (node: Node): Node => (node.$ref ? deref(spec.components.schemas[node.$ref.split("/").at(-1)!]!) : node);
+  const field = (node: Node, name: string): Node | undefined => {
+    const at = deref(node);
+    return at.properties?.[name] ?? at.allOf?.map((part) => field(part, name)).find(Boolean);
+  };
+  const cap = (node: Node, name: string) => deref(field(node, name) ?? {}).maxItems;
+  const body = (path: string) => spec.paths[path]!.post!.requestBody!.content["application/json"]!.schema;
+  // A change set's lines are drafted one at a time and committed together: the set itself holds at most its cap.
+  expect(CHANGE_SET_MAX).toBeLessThanOrEqual(cap(spec.paths["/api/v1/change-sets/{id}"]!.get!.responses["200"]!.content!["application/json"]!.schema, "lines")!);
+  for (const path of ["/api/v1/employees/lifecycle-events/bulk", "/api/v1/employees/lifecycle-events/bulk/preview"]) {
+    expect(LIFECYCLE_BULK_MAX).toBeLessThanOrEqual(cap(body(path), "employee_ids")!);
+  }
 });
 
 describe("bulk lifecycle acts (contract renewal) over the server's per-request cap", () => {
+  const N = LIFECYCLE_BULK_MAX;
   const ids = (from: number, n: number) => people(from + n).slice(from).map((p) => p.id);
-  const renew: BulkRequest = { event_type: "CONTRACT_RENEWAL", employee_ids: ids(0, 1029), effective_date: "2027-01-01", contract_end_date: "2027-12-31", comment: "renewed" };
-  const convert: BulkRequest = { event_type: "EMPLOYMENT_TYPE_CHANGE", employee_ids: ids(1029, 2), effective_date: "2027-01-01", to_employment_type: "REGULAR", comment: "renewed" };
+  const renew: BulkRequest = { event_type: "CONTRACT_RENEWAL", employee_ids: ids(0, 2 * N + 29), effective_date: "2027-01-01", contract_end_date: "2027-12-31", comment: "renewed" };
+  const convert: BulkRequest = { event_type: "EMPLOYMENT_TYPE_CHANGE", employee_ids: ids(2 * N + 29, 2), effective_date: "2027-01-01", to_employment_type: "REGULAR", comment: "renewed" };
   const batchAnswer = (s: Sent) => json({ batch_id: crypto.randomUUID(), items: (s.body.employee_ids as string[]).map((employee_id) => ({ employee_id, state: "SCHEDULED" })) });
 
   test("previews and sends at most the cap per request, never two acts in one", async () => {
@@ -68,15 +69,15 @@ describe("bulk lifecycle acts (contract renewal) over the server's per-request c
     expect(await previewInChunks([renew, convert])).toEqual([]);
     const run = await appointInChunks([renew, convert], new Map());
     const sizes = (path: string) => sent.filter((s) => s.path === path).map((s) => [s.body.event_type, (s.body.employee_ids as string[]).length]);
-    expect(sizes("/api/v1/employees/lifecycle-events/bulk/preview")).toEqual([["CONTRACT_RENEWAL", 500], ["CONTRACT_RENEWAL", 500], ["CONTRACT_RENEWAL", 29], ["EMPLOYMENT_TYPE_CHANGE", 2]]);
-    expect(sizes("/api/v1/employees/lifecycle-events/bulk")).toEqual([["CONTRACT_RENEWAL", 500], ["CONTRACT_RENEWAL", 500], ["CONTRACT_RENEWAL", 29], ["EMPLOYMENT_TYPE_CHANGE", 2]]);
+    expect(sizes("/api/v1/employees/lifecycle-events/bulk/preview")).toEqual([["CONTRACT_RENEWAL", N], ["CONTRACT_RENEWAL", N], ["CONTRACT_RENEWAL", 29], ["EMPLOYMENT_TYPE_CHANGE", 2]]);
+    expect(sizes("/api/v1/employees/lifecycle-events/bulk")).toEqual([["CONTRACT_RENEWAL", N], ["CONTRACT_RENEWAL", N], ["CONTRACT_RENEWAL", 29], ["EMPLOYMENT_TYPE_CHANGE", 2]]);
     expect(run.failed).toBeNull();
-    expect(run.sent).toHaveLength(1031);
+    expect(run.sent).toHaveLength(2 * N + 31);
   });
 
   test("every refusal from every preview is named, so nothing is sent", async () => {
     answer = (s) => json({ refusals: (s.body.employee_ids as string[]).slice(0, 1).map((employee_id) => ({ employee_id, code: "fixed_term_limit", message: "" })) });
-    expect((await previewInChunks([renew])).map((r) => r.employee_id)).toEqual([ids(0, 1)[0], ids(500, 1)[0], ids(1000, 1)[0]]);
+    expect((await previewInChunks([renew])).map((r) => r.employee_id)).toEqual([ids(0, 1)[0], ids(N, 1)[0], ids(2 * N, 1)[0]]);
   });
 
   test("a lost answer stops the rest; sending the remaining again replays that request under its key first", async () => {
@@ -84,24 +85,25 @@ describe("bulk lifecycle acts (contract renewal) over the server's per-request c
     const keys = new Map<string, string>();
     const first = await appointInChunks([renew, convert], keys);
     expect(sent).toHaveLength(2);
-    expect(first.sent).toHaveLength(500);
-    expect(first.failed?.items).toHaveLength(500);
+    expect(first.sent).toHaveLength(N);
+    expect(first.failed?.items).toHaveLength(N);
     expect(first.unsent).toHaveLength(31);
     const lostKey = sent[1]!.key;
 
     answer = batchAnswer;
     // The rest is frozen from what was sent, not rebuilt from records the applied requests may have changed.
     const rest = remainingOf([renew, convert], first);
-    expect(rest.map((b) => [b.event_type, b.employee_ids!.length])).toEqual([["CONTRACT_RENEWAL", 529], ["EMPLOYMENT_TYPE_CHANGE", 2]]);
+    expect(rest.map((b) => [b.event_type, b.employee_ids!.length])).toEqual([["CONTRACT_RENEWAL", N + 29], ["EMPLOYMENT_TYPE_CHANGE", 2]]);
     const again = await appointInChunks(rest, keys);
     expect(sent[2]!.key).toBe(lostKey);
-    expect(sent.slice(2).map((s) => (s.body.employee_ids as string[]).length)).toEqual([500, 29, 2]);
+    expect(sent.slice(2).map((s) => (s.body.employee_ids as string[]).length)).toEqual([N, 29, 2]);
     expect(again.failed).toBeNull();
   });
 });
 
 describe("bulk transfer through change sets over the server's per-set cap", () => {
-  const lines = people(1029).map((p) => ({ employee_id: p.id, effective_date: "2027-01-01", to_org_unit_id: "00000000-0000-4000-8000-0000000000aa", comment: "moved" }));
+  const N = CHANGE_SET_MAX;
+  const lines = people(2 * N + 29).map((p) => ({ employee_id: p.id, effective_date: "2027-01-01", to_org_unit_id: "00000000-0000-4000-8000-0000000000aa", comment: "moved" }));
   const signoffs = { privacy_notice_ack: false, korean_labor_law_ack: false, payroll_cutoff_ack: false, retirement_settlement_ack: false };
   let sets = 0;
   const changeSets = (s: Sent) => {
@@ -112,16 +114,16 @@ describe("bulk transfer through change sets over the server's per-set cap", () =
   };
   const commits = () => sent.filter((s) => s.path.endsWith("/commit"));
 
-  test("1,029 people are drafted and committed as three sets of 500, 500 and 29, one after another", async () => {
+  test("two caps and 29 people are drafted and committed as three sets, one after another", async () => {
     sets = 0;
     answer = changeSets;
     const run = await commitInChunks(lines, "TRANSFER", signoffs, new Map());
     expect(commits().map((c) => c.path)).toEqual(["/api/v1/change-sets/set-1/commit", "/api/v1/change-sets/set-2/commit", "/api/v1/change-sets/set-3/commit"]);
-    expect(sent.filter((s) => s.path.endsWith("/lines")).map((s) => s.path.split("/")[4])).toEqual([...Array(500).fill("set-1"), ...Array(500).fill("set-2"), ...Array(29).fill("set-3")]);
+    expect(sent.filter((s) => s.path.endsWith("/lines")).map((s) => s.path.split("/")[4])).toEqual([...Array(N).fill("set-1"), ...Array(N).fill("set-2"), ...Array(29).fill("set-3")]);
     // Every set is committed before the next one is opened.
     expect(sent.findIndex((s) => s.path === "/api/v1/change-sets/set-1/commit")).toBeLessThan(sent.findIndex((s) => s.path === "/api/v1/change-sets" && sent.indexOf(s) > 0));
     expect(run.answers.map((a) => a.batch.batch_id)).toEqual(["batch-of-set-1", "batch-of-set-2", "batch-of-set-3"]);
-    expect(run.answers.map((a) => a.ids.length)).toEqual([500, 500, 29]);
+    expect(run.answers.map((a) => a.ids.length)).toEqual([N, N, 29]);
     expect(new Set(commits().map((c) => c.key)).size).toBe(3);
   });
 
@@ -132,8 +134,8 @@ describe("bulk transfer through change sets over the server's per-set cap", () =
     const first = await commitInChunks(lines, "TRANSFER", signoffs, keys);
     expect(commits()).toHaveLength(2);
     expect(first.answers).toHaveLength(1);
-    expect(first.failed?.items).toEqual(lines.slice(500, 1000));
-    expect(first.unsent).toEqual(lines.slice(1000));
+    expect(first.failed?.items).toEqual(lines.slice(N, 2 * N));
+    expect(first.unsent).toEqual(lines.slice(2 * N));
     const lost = commits()[1]!;
 
     const before = sent.length;

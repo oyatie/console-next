@@ -70,6 +70,31 @@ beforeAll(async () => {
 
 afterAll(async () => { await Promise.all(sessions.map(({ browser }) => browser.close())); await server?.close(); });
 
+test.each(ENGINES.map((_, engine) => ({ engine })))("the account link form is offered only to the sole operator in engine $engine", async ({ engine }) => {
+  const { page } = sessions[engine]!;
+  let sole = false;
+  // The server decides who may create their own record; the form never infers it.
+  await page.route("**/api/v1/users/me/own-record", route => sole
+    ? route.fulfill({ json: { offered: true } })
+    : route.fulfill({ status: 403, json: { error: { code: "account_link.refuse.solo_ineligible", message: "refused" } } }));
+  await page.route("**/api/v1/users/me", route => route.fulfill({ json: { id: "account-1", display_name: "Avery Synthetic", employee_id: null } }));
+  for (const offered of [false, true]) {
+    sole = offered;
+    await page.goto(`${server.resolvedUrls!.local[0]}approvals-view-test?route=${encodeURIComponent("/approvals/approval-1")}&refusal=org_change.refuse.identity_unbound&locale=en`);
+    await page.getByRole("button", { name: "Link your account to a person", exact: true }).click();
+    const create = page.getByRole("button", { name: "Confirm with a passkey and Create my person record and link it", exact: true });
+    if (offered) {
+      await expect(page.getByRole("textbox", { name: "Your name" })).toHaveValue("Avery Synthetic");
+      await expect(create).toBeVisible();
+    } else {
+      await expect(page.getByText("Ask another account manager to link it.", { exact: false })).toBeVisible();
+      await expect(page.getByRole("textbox")).toHaveCount(0);
+      await expect(create).toHaveCount(0);
+    }
+  }
+  await page.unrouteAll();
+});
+
 test.each(ENGINES.map((_, engine) => ({ engine })))("read-only document explains its server refusal in engine $engine", async ({ engine }) => {
   const { page } = sessions[engine]!;
   const refusal = "org_change.refuse.identity_unbound";
@@ -86,7 +111,9 @@ test.each(ENGINES.map((_, engine) => ({ engine })))("read-only document explains
     const chain = page.getByRole("region", { name: locale === "ko" ? "결재선" : "Approval route", exact: true });
     await expect(chain).not.toContainText("내 차례");
     await expect(chain).toContainText("11. 3. 10:00");
-    await expect(page.getByRole("button")).toHaveCount(0);
+    // Nothing to decide; the one control offers the link that would let the reader decide.
+    await expect(page.getByRole("button")).toHaveCount(1);
+    if (locale === "en") await expect(page.getByRole("button", { name: "Link your account to a person", exact: true })).toBeVisible();
     await expect(page.getByRole("region", { name: body, exact: true })).toContainText("영업1팀과 영업2팀을 영업팀으로 통합");
   }
 });

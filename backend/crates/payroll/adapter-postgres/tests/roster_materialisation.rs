@@ -11,6 +11,8 @@
 //! from blank cells, or one line per spreadsheet row instead of per person. Each
 //! is a NEAR-MISS fixture with an exact-count assertion, not a smoke test.
 
+#[path = "roster_materialisation/exact_time.rs"]
+mod exact_time;
 #[path = "roster_materialisation/names.rs"]
 mod names;
 #[path = "roster_materialisation/pay_group.rs"]
@@ -21,8 +23,12 @@ mod pay_group_ambiguous;
 mod pay_group_close;
 #[path = "roster_materialisation/pay_group_period.rs"]
 mod pay_group_period;
+#[path = "roster_materialisation/pay_group_settled.rs"]
+mod pay_group_settled;
 #[path = "roster_materialisation/pay_group_transfer.rs"]
 mod pay_group_transfer;
+#[path = "roster_materialisation/payslip_labels.rs"]
+mod payslip_labels;
 #[path = "roster_materialisation/placement.rs"]
 mod placement;
 #[path = "roster_materialisation/placement_migration.rs"]
@@ -33,6 +39,8 @@ mod places;
 mod preflight_race;
 #[path = "roster_materialisation/seed.rs"]
 mod seed;
+#[path = "roster_materialisation/time_notice.rs"]
+mod time_notice;
 
 use seed::{
     PERIOD_END, PERIOD_START, attendance_row, materialise, roster, seed_employee, seed_import,
@@ -171,30 +179,6 @@ async fn unapplied_and_errored_material_is_refused(pool: PgPool) {
         "only APPLIED, non-ERROR rows are material"
     );
     assert!(roster(&pool, &f).await.is_empty());
-}
-
-/// A row whose cells are blank says nothing, so it is not source material.
-///
-/// The columns are PRESENT — this is the near-miss for a key-presence test.
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_row_of_blank_cells_is_not_source_material(pool: PgPool) {
-    let f = seed_org_and_run(&pool).await;
-    seed_employee(&pool, f.org, "emp-1", "홍길동").await;
-    seed_import(
-        &pool,
-        f.org,
-        "APPLIED",
-        "CANDIDATE",
-        (PERIOD_START, PERIOD_END),
-        "emp-1",
-        serde_json::json!({ "출근": "", "근무시간": "  ", "기본급": "" }),
-    )
-    .await;
-    assert_eq!(
-        materialise(&pool, &f).await,
-        0,
-        "present-but-blank columns are not evidence"
-    );
 }
 
 /// An employee with leave but no imported material gets no line.

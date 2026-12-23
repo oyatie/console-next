@@ -67,7 +67,7 @@ test("capture: the district comes from the bundled list, other lists say they ar
   await registerEntity(a, "캡처솔루션");
   const headcount = a.getByRole("group", { name: "상시근로자수" });
   await expect(headcount).toContainText("산정 보류");
-  await expect(headcount).toContainText("노무사 확인 전");
+  await expect(headcount).not.toContainText("노무사");
   await expect(headcount).toContainText(`${shownDate(kstDate())} 재직 0명`);
 
   // Its workplace asks the NHIS branch office from its list, which has no verified source yet.

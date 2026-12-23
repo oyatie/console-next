@@ -104,14 +104,13 @@ test("a future item shows when it starts without a duplicate target", () => {
   expect(html).not.toContain(t("statutory.target"));
 });
 
-test.each(["HOLD", "UNKNOWN"])("an unverified %s rule retains its citation and legal review state", (due_disposition) => {
+test.each(["HOLD", "UNKNOWN"])("an unverified %s rule retains its citation and names no legal review", (due_disposition) => {
   const value = dossier([item({ due_disposition, due_rule_ref: "register-rule-1", basis: { instrument: "Synthetic instrument", article: "Synthetic article", legal_review_required: true } })]);
   const html = renderToStaticMarkup(<TrailItems value={value} />);
-  expect(html).toContain("법무 검토 전");
+  expect(html + renderToStaticMarkup(<ItemWindow item={value.items[0]!} />)).not.toMatch(/법무 검토|노무사/);
   expect(html).toContain("register-rule-1");
   expect(html).toContain("Synthetic instrument");
   expect(html).toContain("Synthetic article");
-  expect(renderToStaticMarkup(<ItemWindow item={value.items[0]!} />)).toContain(t("statutory.hold"));
 });
 
 test("a filing row names the scheme and acquisition supplied by the register", () => {
@@ -121,11 +120,10 @@ test("a filing row names the scheme and acquisition supplied by the register", (
   expect(html).not.toContain("Synthetic document");
 });
 
-test("a filing awaiting legal review has no record link or attestation control", () => {
+test("a filing whose rule awaits review links to its record and has no attestation control", () => {
   const value = { ...dossier([item({ kind: "FIL", filing_kind: "CHANGE", insurer: "NPS", filing_obligation_id: "filing-1", status: "BLOCKED", status_code: "LEGAL_REVIEW", basis: { legal_review_required: true }, blocks_close: false })]), state: "OPEN" };
   const html = renderToStaticMarkup(<TrailItems value={value} />);
-  expect(html).toContain("법무 검토 전");
-  expect(html).not.toContain(t("lifecycle.trail.openFiling"));
+  expect(html).toContain(t("lifecycle.trail.openFiling"));
   expect(html).not.toContain(t("lifecycle.trail.attest"));
 });
 

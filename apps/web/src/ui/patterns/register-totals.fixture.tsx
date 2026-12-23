@@ -172,7 +172,7 @@ export default function RegisterTotalsExample({ q = READY }: { q?: ReadState }) 
           consequence={null}
           actions={<Button onClick={() => setSubmitOpen(false)}>{t("common.cancel")}</Button>}
         >
-          {t("payroll.alpha")}
+          {t("payroll.run.submitSheetConsequence")}
         </Sheet>
       }
     />

@@ -105,7 +105,6 @@ export const WORKPLACE_CLOSE_STATE = toned<S["WorkplaceCloseJob"]["state"]>("wor
 export const STRUCTURE_RECORD_STATE = toned("structureRecordState", {
   registration_missing: "warn", needs_confirmation: "warn", unverified: "warn", suspended: "neutral", closed: "neutral",
 }, v => `structure.chip.${v}`);
-export const SETTLEMENT_CERTIFICATION_STATE = toned("settlementCertificationState", { UNCERTIFIED_DRAFT: "warn" }, () => "exit.settlement.uncertified");
 export const IMPORT_TARGET = values<NonNullable<S["EmployeeImportColumn"]["target"]>>("importTarget", [
   "name",
   "employee_number",

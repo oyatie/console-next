@@ -88,8 +88,10 @@ export function CalendarView({ tree, search, onScope, onMonth, onAssign, onCance
     // History sets the shared grid row's height; settle both reads before exposing the action below it.
     <QueryState q={calendarRead} layout="grid">{() => {
       const c = cal.data!;
+      // While the picked scope's month loads, the calendar still holds the last scope's: assign to what was picked.
+      const name = c.scope_id === scope.id ? c.scope_name : tree.nodes.find((n) => n.id === scope.id)?.name;
       const assignButton = (
-        <Button variant="primary" size={consoleMode ? "sm" : undefined} onClick={() => onAssign([{ kind: c.scope_kind, id: c.scope_id, name: c.scope_name }])}>
+        <Button variant="primary" size={consoleMode ? "sm" : undefined} disabled={name === undefined} onClick={() => name !== undefined && onAssign([{ kind: scope.kind, id: scope.id, name }])}>
           <Plus size={16} aria-hidden /> {t("attendanceSchedule.assign.open")}
         </Button>
       );

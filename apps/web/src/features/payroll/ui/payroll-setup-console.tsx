@@ -87,7 +87,8 @@ export function PayrollSetupConsole() {
 
   const body =
     entities.length === 0 ? (
-      <EmptyState title={t("payroll.setup.noEntities")} reason={t("payroll.setup.entityDetail")} />
+      <EmptyState title={t("payroll.setup.noEntities")} reason={t("payroll.setup.entityDetail")}
+        actions={<Link to="/org/entities/new" className={buttonClass("primary", { size: "sm" })}>{t("payroll.setup.addEntity")}</Link>} />
     ) : (
       <div className={s.sectionStack}>
         {Boolean(groups.data?.manageable_group_ids?.length) &&

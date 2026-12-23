@@ -5,6 +5,7 @@ properties:
   id: { $ref: '#/components/schemas/Uuid' }
   parent_id: { $ref: '#/components/schemas/Uuid', nullable: true }
   workplace_id: { $ref: '#/components/schemas/Uuid', nullable: true, description: The workplace containing this department }
+  branch_id: { type: string, format: uuid, nullable: true, description: The branch backing this workplace for attendance close and branch filters. Other nodes have no branch. }
   name: { type: string }
   people: { type: integer, description: People placed in this scope's subtree on the date }
   layer: { $ref: '#/components/schemas/AttendanceLayerSummary', nullable: true }

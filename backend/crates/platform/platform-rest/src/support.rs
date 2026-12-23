@@ -109,16 +109,7 @@ async fn request(
             .await
             .map_err(|e| SupportError::Refused(e.kind.code()))?,
     )?;
-    support::arm(&mut tx, org).await?;
-    let active: Option<bool> =
-        sqlx::query_scalar("SELECT status='ACTIVE' FROM organizations WHERE id=$1")
-            .bind(body.org_id)
-            .fetch_optional(tx.as_mut())
-            .await
-            .map_err(SupportError::from)?;
-    if active != Some(true) {
-        return Err(SupportError::Refused("not_found").into());
-    }
+    store::arm_active_customer(&mut tx, org).await?;
     if !store::has_tenant_approver(&mut tx, org).await? {
         return Err(SupportError::Refused("support.refuse.no_tenant_approver").into());
     }

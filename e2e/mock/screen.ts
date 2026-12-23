@@ -5,7 +5,7 @@ import type { BrowserContext, Page, Request } from "@playwright/test";
 import { attendanceBoardReads } from "./attendance-board";
 import { attendanceBoardScreens } from "../states/attendance";
 import { mockRoute } from "./route";
-import { AT, authz, checklist, employees, facets, failure, id, inbox, modules, screenAccess, structure, token, user } from "./fixtures";
+import { AT, authz, checklist, employees, facets, failure, id, inbox, modules, queuedJob, screenAccess, structure, token, user } from "./fixtures";
 import { orgChange, orgChanges } from "./org-changes";
 import { mockOrgChangeCounts } from "./org-changes-web";
 import { mockPayroll } from "./payroll";
@@ -187,13 +187,14 @@ export async function mockScreen(page: Page, screen: Screen, state: State | OrgC
   const rows = employees(count, state === "long");
   const queue = inbox(count, state === "long");
   const tree = structure(count, state === "long");
-  // Register hover/focus detail prefetch before facets: Playwright tries later routes first.
   await mockRoute(page, "get", "/api/v1/employees/{id}", { status: 404, json: failure("not_found") });
   await mockRoute(page, "get", "/api/v1/employees/{id}/unit-position", {
     status: 200,
     json: { org_unit_id: null, index: 0, total: 0, prev_id: null, next_id: null, pre_hire_count: 0 },
   });
   await mockRoute(page, "get", "/api/v1/employees/facets", { status: 200, json: facets(count) });
+  // The roster follows the caller's registration cancel jobs while the tenant sets up; none by default.
+  await mockRoute(page, "get", "/api/v1/employees/bulk-jobs", { status: 200, json: { items: [] } });
   const error = state === "failed" ? { status: 503 as const, json: failure("service_unavailable") } : state === "refused" ? { status: 403 as const, json: failure("forbidden") } : null;
   const beforeReply = async (path: Screen["read"]) => {
     if (path !== screen.read) return null;
@@ -247,9 +248,10 @@ export async function mockScreen(page: Page, screen: Screen, state: State | OrgC
     status: 200,
     json: { all: 0, open: 0, closed: 0, reported: 0, hr_confirmed: 0, hq_confirmed: 0, settlement_ready: 0, approval_drafted: 0, submitted: 0, rejected: 0, cancelled: 0 },
   });
+  // The web sends a bulk exit only as a job, answered at once.
   await mockRoute(page, "post", "/api/v1/hr/exit-cases/bulk", request => {
-    const body = request.postDataJSON() as { items?: { employee_id: string }[] } | null;
-    return { status: 200, json: { results: (body?.items ?? []).map(item => ({ employee_id: item.employee_id, ok: true })) } };
+    const body = request.postDataJSON() as { items?: unknown[]; selection?: { expected_count: number } } | null;
+    return { status: 202, json: queuedJob("exit_report", body?.selection?.expected_count ?? body?.items?.length ?? 0) };
   });
   await mockRoute(page, "get", "/api/v1/appointment-notices/{id}", { status: 404, json: failure("not_found") });
   await mockRoute(page, "get", "/api/v1/appointment-notices/candidates", { status: 200, json: { items: [], next_cursor: null } });

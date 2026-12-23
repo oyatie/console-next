@@ -7,6 +7,7 @@ import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { ApiError } from "@console/api";
 import { loadCatalog, t } from "@console/i18n";
 import { queryPath } from "../../../lib/query";
+import { fmtWon } from "../present";
 import { EmployeePayConsole } from "./employee-pay-console";
 
 const state = vi.hoisted(() => ({ refused: false }));
@@ -58,4 +59,24 @@ test("the minimum-wage section names the hours it used and says when the contrac
     expect(html).toContain(t("payroll.employee.standardHours.workingDay", { hours: 174 }));
     expect(html).toContain(t("payroll.employee.standardHours.differ", { stored: 209, hours: 174 }));
   } finally { Object.assign(draft, { contract: null, minimum_wage_check: null }); }
+});
+
+test("the draft shows its sources without the register's research notes or addresses, and the hourly wage as an amount", () => {
+  const instrument = { name_ko: "Minimum Wage Act", article_ko: "Article 6", promulgation_ko: "Notice", url: "https://www.law.go.kr/%EB%B2%95%EB%A0%B9", enforced_on: "2026-01-01", retrieved_on: "2026-10-01" };
+  const note = "Read the enforced file directly, HIGH; the kernel emits NULL rather than 0";
+  Object.assign(draft, {
+    contract: { id: "w1", effective_from: "2025-03-02", wage_kind: "MONTHLY", amount_won: 3_000_000, monthly_standard_hours: 209, source_note: "Synthetic contract" },
+    minimum_wage_check: { hourly_floor_won: 10_320, monthly_209h_floor_won: 2_156_880, monthly_standard_hours: 209, monthly_standard_hours_source: "CONTRACT_WAGE", effective_hourly_won: 14_354, passes: true, instrument },
+    deductions: [{ code: "HealthInsurance", label_ko: "Health insurance", basis_kind: "MonthlyRemuneration", basis_won: 3_000_000, rate_num: 719, rate_den: 10000, total_won: 215_700, employee_won: 107_850, employer_only: false, blocked_by: "HEALTH_PREMIUM_BAND_MISSING", total_rounding: "TRUNC_10_WON", employee_rounding: "TRUNC_10_WON", instrument, share_instrument: null, provenance_ko: note }],
+    not_computed: [{ code: "IncomeTax", label_ko: "Income tax", reason_ko: note, instrument }],
+  });
+  try {
+    const html = render();
+    // The hourly figure alone, as every other amount on the card.
+    expect(html).toContain(`>${fmtWon(14_354)}<`);
+    expect(html).toContain(instrument.name_ko);
+    expect(html).not.toContain(note);
+    expect(html).not.toContain("law.go.kr");
+    expect(html).toContain(t("payroll.employee.blocker", { code: "HEALTH_PREMIUM_BAND_MISSING" }));
+  } finally { Object.assign(draft, { contract: null, minimum_wage_check: null, deductions: [], not_computed: [] }); }
 });

@@ -135,7 +135,7 @@ async fn days(
     let (org, actor) = (p.org_id, *p.user_id.as_uuid());
     let board = s
         .store
-        .day_board_with_access(&c, query, access::load!(org, actor))
+        .day_board_with_access(&c, query, access::load!(roster: org, actor))
         .await
         .map_err(RestError::schedule)?;
     let rows = || board.groups.iter().flat_map(|group| &group.rows);
@@ -171,7 +171,7 @@ async fn month(
     let (org, actor) = (p.org_id, *p.user_id.as_uuid());
     let grid = s
         .store
-        .month_grid_with_access(&c, query, access::load!(org, actor))
+        .month_grid_with_access(&c, query, access::load!(roster: org, actor))
         .await
         .map_err(RestError::schedule)?;
     let subjects = grid
@@ -207,7 +207,7 @@ async fn person_month(
     let (org, actor) = (p.org_id, *p.user_id.as_uuid());
     let detail = s
         .store
-        .person_month_with_access(&c, id, q.month, access::load!(org, actor))
+        .person_month_with_access(&c, id, q.month, access::load!(roster: org, actor))
         .await
         .map_err(RestError::schedule)?;
     audit::read(

@@ -95,7 +95,7 @@ test("draftProblem flags disallowed restricted column bindings", () => {
 });
 
 test("our own form's restricted columns keep their target in both languages, with or without the required mark", () => {
-  const restricted = form.columns.filter((c) => c.key === "rrn" || c.key === "phone");
+  const restricted = form.columns.filter((c) => ["rrn", "phone", "address", "personal_email", "register_note"].includes(c.key));
   expect(Object.fromEntries(restricted.map((c) => [c.key, [c.label.ko, c.label.en]]))).toEqual(rules.formLabels);
   for (const c of restricted) {
     for (const header of [c.label.ko, c.label.en].flatMap((l) => [l, `${l} *`])) {
@@ -124,4 +124,21 @@ test("a field's own label is read as that field even when it holds a restricted 
   // The restricted word alone, or under another field's words, stays restricted.
   const word = rules.restrictedFragmentsKo.find((w) => own.includes(w))!;
   for (const header of [word, `${word} ${koImport["import.target.hire_date"]}`]) expect(isDroppedEmployeeImportHeader(header), header).toBe(true);
+});
+
+test("the home-address headers map to the home address only, as the server reads them", () => {
+  expect(rules.addressAliases.length).toBeGreaterThan(0);
+  for (const header of rules.addressAliases) {
+    expect(isAllowedTargetForHeader(header, "address"), header).toBe(true);
+    expect(isAllowedTargetForHeader(header, "name"), header).toBe(false);
+  }
+});
+
+test("an emergency contact header maps to the contact only, never to the employee's own phone", () => {
+  for (const [target, headers] of Object.entries(rules.emergencyContactAliases)) {
+    for (const header of headers) {
+      expect(isAllowedTargetForHeader(header, target), header).toBe(true);
+      expect(isAllowedTargetForHeader(header, "phone"), header).toBe(false);
+    }
+  }
 });

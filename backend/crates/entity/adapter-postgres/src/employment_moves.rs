@@ -86,7 +86,9 @@ pub async fn placement_on(
     row.as_ref().map(placement).transpose().map_err(internal)
 }
 
-/// The legal entity of an open workplace (neither closed nor voided, nor its legal entity).
+/// The legal entity of an open workplace (neither closed nor voided, nor its legal entity), checked
+/// on `on` against the first day the workplace admits a placement (during setup, only an opening a
+/// person entered).
 ///
 /// # Errors
 /// 422 `workplace_not_open` on `to_workplace_id`; internal on a database fault.
@@ -97,7 +99,7 @@ pub async fn open_workplace_entity(
     on: Option<Date>,
 ) -> Result<Uuid, KernelError> {
     let entity: Option<(Uuid, Option<Date>)> = sqlx::query_as(
-        "SELECT w.legal_entity_id, entity_workplace_opens_on(w.id) FROM workplaces w JOIN legal_entities e \
+        "SELECT w.legal_entity_id, entity_workplace_admits_from(w.id) FROM workplaces w JOIN legal_entities e \
            ON e.org_id = w.org_id AND e.id = w.legal_entity_id \
          WHERE w.org_id = $1 AND w.id = $2 AND w.voided_at IS NULL AND w.closed_on IS NULL \
            AND e.voided_at IS NULL AND e.closed_on IS NULL",

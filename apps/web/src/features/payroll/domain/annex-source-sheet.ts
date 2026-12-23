@@ -4,7 +4,7 @@ export const annexHeaders = ["withholding_wage_won", "family_count", "children_8
 
 type Column = typeof annexHeaders[number] | "table_version" | "monthly_income_tax_won" | "local_income_tax_won";
 
-export function readTaxSource(field: (column: Column) => string, gross: number, taxable?: number) {
+export function readTaxSource(field: (column: Column) => string, gross: number | undefined, taxable?: number) {
   const integer = (key: Column) => /^\d+$/.test(field(key)) ? Number(field(key)) : NaN;
   const bool = (key: Column) => field(key) === "true" ? true : field(key) === "false" ? false : undefined;
   const manual = ["table_version", "monthly_income_tax_won", "local_income_tax_won"] as const;
@@ -20,7 +20,7 @@ export function readTaxSource(field: (column: Column) => string, gross: number, 
   const percent = integer("election_percent");
   const secondary = bool("secondary_workplace");
   const discard = bool("local_discard_sub_ten_won");
-  if (![wage, family, children].every(Number.isSafeInteger) || wage > (taxable ?? gross) || family < 1
+  if (![wage, family, children].every(Number.isSafeInteger) || wage > (taxable ?? gross ?? Number.MAX_SAFE_INTEGER) || family < 1
     || family > 4294967295 || children >= family || (percent !== 80 && percent !== 100 && percent !== 120)
     || secondary === undefined || discard === undefined) return null;
   return { resident_monthly_annex: { withholding_wage_won: wage, family_count: family, children_8_to_20: children,

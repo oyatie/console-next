@@ -4466,6 +4466,9 @@ E-001,홍길동,본사,2026-07-01,abc
             work_email: None,
             next_event: None,
             failed_event: None,
+            grade_label: None,
+            job_title_label: None,
+            position_kind_label: None,
             created_at: time::OffsetDateTime::UNIX_EPOCH,
             updated_at: time::OffsetDateTime::UNIX_EPOCH,
         })

@@ -51,6 +51,9 @@ impl PgOrgChangeStore {
                 {
                     return Err(not_found().into());
                 }
+                if scoped.is_some() {
+                    super::detail::conceal_participants(&mut detail, actor);
+                }
                 attach_offer(tx, org, actor, id, port.as_deref(), &mut detail).await?;
                 Ok(detail)
             })

@@ -111,7 +111,8 @@ async fn a_settle_chunk_opens_employments_and_placements_without_a_round_trip_pe
 ) {
     let i = importer(pool).await;
     shared::setup_headquarters(&i, i.f.branch).await;
-    // Hired before the workplace opened (2020-01-01): placed from its opening.
+    // Hired before the draft workplace's placeholder opening (2020-01-01): during setup a draft's
+    // opening holds no one, so placed from the hire date.
     let few = drive(
         &i,
         start(&i, staged(&i, "FEW", &["2019-06-03"; 10]).await).await,
@@ -136,7 +137,7 @@ async fn a_settle_chunk_opens_employments_and_placements_without_a_round_trip_pe
             70,
         ),
         (
-            "SELECT count(*) FROM employment_assignments WHERE org_id = $1 AND valid_from = '2020-01-01'",
+            "SELECT count(*) FROM employment_assignments WHERE org_id = $1 AND valid_from = '2019-06-03'",
             10,
         ),
         (

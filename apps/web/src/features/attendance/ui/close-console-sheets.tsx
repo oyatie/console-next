@@ -22,11 +22,12 @@ export function CloseConfirmSheet({
   month: string;
   branchScope: string;
   scopeLabel: string;
-  preflight: ClosePreflight | null;
+  preflight: ClosePreflight;
   onClose: () => void;
 }) {
   const [attest, setAttest] = useState<string[]>([]);
-  const blocked = preflight !== null && !preflight.can_close;
+  const blocked = !preflight.can_close || preflight.branch_scope !== branchScope
+    || (preflight.month !== month && preflight.month !== month + "-01");
   const cmd = useCommand({
     run: () => confirmClose(month, branchScope),
     invalidates: ["/api/v1/attendance", "/api/v1/period-locks"],
@@ -55,7 +56,7 @@ export function CloseConfirmSheet({
             : undefined
       }
       onSubmit={() => {
-        cmd.mutate(undefined);
+        if (!blocked && attest.includes("attest")) cmd.mutate(undefined);
       }}
     >
       {branchScope === "org" && <Banner tone="info">{t("attendance.close.attestNote")}</Banner>}

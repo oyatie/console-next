@@ -3,78 +3,22 @@
 //! Exercise the real authenticated router as console_rt; refused batches leave no decisions.
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, StatusCode};
-use console_kernel_core::OrgId;
-use console_platform_auth::{AccessTokenInput, JwtIssuer, JwtSettings, JwtVerifier};
-use console_platform_authz_rest::{
-    CedarPolicyRestState, POLICY_AUTHORIZE_BULK_PATH, POLICY_DECISIONS_PATH, PgCedarPolicyStore,
-    router,
-};
-use console_platform_test_support::{
-    issue_session_token, runtime_role_pool, seed_org_and_super_admin,
-};
-use p256::ecdsa::SigningKey;
-use p256::elliptic_curve::Generate;
-use p256::pkcs8::{EncodePrivateKey, EncodePublicKey, LineEnding};
+use console_platform_authz_rest::{POLICY_AUTHORIZE_BULK_PATH, POLICY_DECISIONS_PATH};
+use console_platform_test_support::seed_org_and_super_admin;
 use serde_json::{Value, json};
 use sqlx::PgPool;
-use time::{Duration, OffsetDateTime};
 use tower::ServiceExt;
 use uuid::Uuid;
+
+#[path = "support/http.rs"]
+mod http;
 
 async fn app(pool: &PgPool) -> (axum::Router, String, Uuid) {
     let org = Uuid::new_v4();
     let user = seed_org_and_super_admin(pool, org, "bulk-limits").await;
-    let key = SigningKey::generate();
-    let settings = JwtSettings {
-        issuer: "bulk-limit-test".to_owned(),
-        audience: "bulk-limit-test".to_owned(),
-        access_token_ttl: Duration::minutes(15),
-    };
-    let issuer = JwtIssuer::from_es256_pem(
-        settings.clone(),
-        key.to_pkcs8_pem(LineEnding::LF).unwrap().as_bytes(),
-        key.verifying_key()
-            .to_public_key_pem(LineEnding::LF)
-            .unwrap()
-            .as_bytes(),
-    )
-    .unwrap();
-    let verifier = JwtVerifier::from_es256_public_pem(
-        settings,
-        key.verifying_key()
-            .to_public_key_pem(LineEnding::LF)
-            .unwrap()
-            .as_bytes(),
-    )
-    .unwrap();
-    let token = issue_session_token(
-        pool,
-        &issuer,
-        AccessTokenInput {
-            subject: user,
-            org_id: OrgId::from_uuid(org),
-            roles: vec!["SUPER_ADMIN".to_owned()],
-            branches: vec![],
-            platform: false,
-            support: None,
-            read_only: false,
-            display_name: None,
-            feature_grants: vec![],
-            authz_subject_version: 0,
-            authz_policy_version: 0,
-            session_generation: 0,
-            issued_at: OffsetDateTime::now_utc(),
-        },
-        None,
-        vec![],
-    )
-    .await;
-    let store = PgCedarPolicyStore::new(runtime_role_pool(pool).await);
-    (
-        router(CedarPolicyRestState::new(store, Some(verifier))),
-        token,
-        org,
-    )
+    let (router, issuer) = http::policy_router(pool).await;
+    let token = http::administrator_token(pool, &issuer, org, user).await;
+    (router, token, org)
 }
 
 fn batch(org: Uuid, count: usize) -> Value {

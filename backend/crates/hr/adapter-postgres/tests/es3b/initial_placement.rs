@@ -4,6 +4,8 @@ use super::*;
 use console_hr_adapter_postgres::lifecycle::requests::BulkEmployeeLifecycleEventRequest;
 use sqlx::Row;
 
+/// A legal entity and workplace confirmed with the opening dates a person entered (during setup a
+/// draft's dates are placeholders that hold no one).
 async fn target(f: &Fixture, entity_open: &str, workplace_open: &str) -> (Uuid, Uuid) {
     let (entity, workplaces) = f.entity(1).await;
     let workplace = workplaces[0];
@@ -12,6 +14,8 @@ async fn target(f: &Fixture, entity_open: &str, workplace_open: &str) -> (Uuid, 
          VALUES ('{}','{entity}',1,gen_random_uuid(),'{entity_open}','Co','MIGRATION','TEST',sha256('x'::bytea),'{{}}'); \
          INSERT INTO workplace_revisions (org_id,workplace_id,version,command_id,effective_from,name,status,change_mode,reason_code,payload_digest,settings_snapshot) \
          VALUES ('{}','{workplace}',1,gen_random_uuid(),'{workplace_open}','본사','CONTINUING','MIGRATION','TEST',sha256('x'::bytea),'{{}}'); \
+         UPDATE legal_entities SET needs_confirmation=false, biz_kind='CORPORATION' WHERE id='{entity}'; \
+         UPDATE workplaces SET needs_confirmation=false, default_branch_id=gen_random_uuid() WHERE id='{workplace}'; \
          UPDATE employees SET hire_date='2008-01-01' WHERE id='{}';",
         f.org, f.org, f.employee
     )).await;

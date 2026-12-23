@@ -87,7 +87,16 @@ async fn staffed(
     .unwrap();
 }
 
+/// Every line the preview lists, blockers and warnings.
 fn codes(p: &console_onboarding_domain::Preview) -> Vec<&'static str> {
+    p.blockers
+        .iter()
+        .chain(&p.warnings)
+        .map(|b| b.code)
+        .collect()
+}
+
+fn blockers(p: &console_onboarding_domain::Preview) -> Vec<&'static str> {
     p.blockers.iter().map(|b| b.code).collect()
 }
 
@@ -124,6 +133,8 @@ async fn an_imported_tenant_goes_live_after_one_registration_per_legal_entity(ow
     let before = onboarding.preview(&founder).await.unwrap();
     let first = codes(&before);
     assert!(first.contains(&"entity_without_registration"), "{first:?}");
+    // Listed, never held: a missing registration is asked for where it is used.
+    assert_eq!(blockers(&before), ["terms_not_accepted"]);
 
     // The one backfill: a registration per legal entity, as its certificate reads.
     for ((entity, _), brn) in made.iter().zip(["000-81-00009", "000-81-00014"]) {
@@ -133,12 +144,8 @@ async fn an_imported_tenant_goes_live_after_one_registration_per_legal_entity(ow
             .unwrap();
     }
     let ready = onboarding.preview(&founder).await.unwrap();
-    assert_eq!(
-        codes(&ready),
-        ["terms_not_accepted"],
-        "{:?}",
-        ready.blockers
-    );
+    assert!(!codes(&ready).contains(&"entity_without_registration"));
+    assert_eq!(blockers(&ready), ["terms_not_accepted"]);
 
     let terms: String = sqlx::query_scalar(
         "INSERT INTO terms_documents (version, body, published_at) \

@@ -144,6 +144,7 @@ export const COPY_EN = {
     costTitle: "Cost",
     costEmpty: "No cost records reported · checked billing sources at ",
     evidenceTitle: "Evidence",
+    evidenceIncomplete: "Verification is incomplete. Review the source list before proceeding.",
     evidenceAllFresh: "All monitored sources are fresh and verified.",
     viewSources: "All sources",
     cols: {

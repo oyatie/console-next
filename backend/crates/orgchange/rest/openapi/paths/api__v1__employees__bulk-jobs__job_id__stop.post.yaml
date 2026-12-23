@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+x-console-authz: {"permission": "EmployeeDirectoryManage", "scope": "any"}
+tags:
+  - employees
+operationId: stopEmployeeBulkJob
+summary: Stop a bulk job
+description: >-
+  A queued job is cancelled at once, nobody touched. A running one finishes the batch it is in and then stops (stopping,
+  then stopped); the people it did not reach are left as they were and listed as pending. A job that already ended, or is
+  stopping, is answered as it is.
+  A job is readable by its submitter and by holders of employee_directory_manage tenant-wide; to anyone else it does not
+  exist (404).
+security:
+- bearerAuth: []
+parameters:
+- name: job_id
+  in: path
+  required: true
+  schema:
+    $ref: '#/components/schemas/Uuid'
+responses:
+  '200':
+    description: The job after the stop.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/EmployeeBulkJob'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '404':
+    $ref: '#/components/responses/NotFound'

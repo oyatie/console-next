@@ -225,6 +225,24 @@ test("Console /payroll/setup enforces zero preselection and /payroll/runs/new su
   }
 });
 
+test("/payroll/runs/new names the people with no legal entity the run leaves out and links to placing them", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { fixture, groups } = await setupSaeonPayroll(page);
+  await mockRoute(page, "get", "/api/v1/payroll/runs/preview", { status: 200, json: { ...saeonRunPreview(groups.items[0]!.id), people_without_legal_entity: 3 } });
+  try {
+    await page.goto("/payroll/runs/new");
+    await page.getByText(new RegExp(groups.items[0]!.name)).click();
+    await page.getByText(t("payroll.create.kind.REGULAR"), { exact: true }).click();
+    const main = page.getByRole("main");
+    await expect(main.getByText(t("payroll.create.leftOut"), { exact: true })).toBeVisible();
+    await expect(main.getByRole("link", { name: t("payroll.create.leftOutCount", { count: 3 }), exact: true })).toHaveAttribute("href", "/people/unplaced");
+    expect(fixture.unexpected).toEqual([]);
+  } finally {
+    await page.close();
+    fixture.release();
+  }
+});
+
 test("payroll creation checks the refreshed preview month before retry", async ({ page }) => {
   const { fixture, groups } = await setupSaeonPayroll(page);
   const initial = saeonRunPreview(groups.items[0]!.id);

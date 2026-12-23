@@ -82,6 +82,8 @@ pub(crate) fn holds(principal: &Principal, feature: Feature) -> bool {
         .iter()
         .any(|role| permission_for(*role, feature) == PermissionLevel::Allow)
         || authorize_capability(principal, Action::new(feature)).is_ok()
+        || (feature == Feature::OrgChangeApprove
+            && console_orgchange_rest::scoped_approver(principal))
 }
 
 pub(crate) async fn page(
@@ -91,16 +93,20 @@ pub(crate) async fn page(
     policy: Option<DecisionPolicy>,
     authorization: &console_platform_request_context::Authorization,
 ) -> Result<ActionInboxSourcePage, KernelError> {
-    if !holds(principal, Feature::OrgChangeRead) {
+    let reader = holds(principal, Feature::OrgChangeRead);
+    if !reader && !console_orgchange_rest::scoped_approver(principal) {
         return Ok(super::super::empty_source_page());
     }
     let principal = principal.clone();
     let authorization = authorization.clone();
     let org = principal.org_id;
+    // A branchless reviewer receives only the pending IDs admitted below.
+    // A NULL requester cannot match any draft, waiting or scheduled row.
     let me = *principal.user_id.as_uuid();
+    let requester = reader.then_some(me);
     let confined = console_orgchange_rest::confined(&principal);
-    let draft = holds(&principal, Feature::OrgChangeDraft);
-    let apply_others = holds(&principal, Feature::OrgChangeApply);
+    let draft = reader && holds(&principal, Feature::OrgChangeDraft);
+    let apply_others = reader && holds(&principal, Feature::OrgChangeApply);
     let filter = match query.filter {
         console_action_inbox_application::InboxFilter::Turn => "turn",
         console_action_inbox_application::InboxFilter::Waiting => "waiting",
@@ -133,7 +139,7 @@ pub(crate) async fn page(
             let count: i64 =
                 sqlx::query_scalar(concat!(eligible!(), "SELECT count(*) FROM eligible"))
                     .bind(org.as_uuid())
-                    .bind(principal.user_id.as_uuid())
+                    .bind(requester)
                     .bind(query.as_of)
                     .bind(today)
                     .bind(draft)
@@ -145,14 +151,14 @@ pub(crate) async fn page(
                     .bind(&applicable)
                     .fetch_one(tx.as_mut())
                     .await?;
-            let rows = sqlx::query_as::<_, Change>(concat!(
+            let mut rows = sqlx::query_as::<_, Change>(concat!(
                 eligible!(),
                 "SELECT * FROM eligible WHERE ($13::text IS NULL \
                  OR inbox_due > $12 OR (inbox_due = $12 AND (created_at, ('org_change:' || id::text)) > ($14, $13))) \
                  ORDER BY inbox_due ASC NULLS LAST, created_at, id LIMIT $15"
             ))
             .bind(org.as_uuid())
-            .bind(principal.user_id.as_uuid())
+            .bind(requester)
             .bind(query.as_of)
             .bind(today)
             .bind(draft)
@@ -168,6 +174,11 @@ pub(crate) async fn page(
             .bind(i64::try_from(query.limit.saturating_add(1)).unwrap_or(i64::MAX))
             .fetch_all(tx.as_mut())
             .await?;
+            for row in &mut rows {
+                if row.kind == "org_change_approve" && !facts.get(&row.id).is_some_and(|f| f.tenant_read) {
+                    row.drafted_by_name = None;
+                }
+            }
             let ids = rows.iter().take(query.limit)
                 .filter(|row| matches!(row.kind.as_str(), "org_change_approve" | "org_change_waiting"))
                 .map(|row| row.id).collect();

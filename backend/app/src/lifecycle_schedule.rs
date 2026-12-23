@@ -85,6 +85,7 @@ pub fn spawn(
     tokio::spawn(async move {
         // LC-B3: the day the case clock tick last finished in every tenant.
         let mut case_clock_day: Option<Date> = None;
+        let mut staged_ttl_day: Option<Date> = None;
         let mut ticker = tokio::time::interval(period);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
@@ -150,6 +151,13 @@ pub fn spawn(
                         Ok(finished) => tracing::info!(finished, "stale bulk lifecycle jobs finished"),
                         Err(error) => tracing::warn!(%error, "stale bulk lifecycle job pass failed"),
                     }
+                    // A bulk job of people with no batch for a minute (its driver died, or none was free at
+                    // submit) gets a driver; each batch is its own transaction, so it goes on from what committed.
+                    match console_hr_adapter_postgres::HrService::new(pool.clone()).resume_bulk_jobs().await {
+                        Ok(0) => {},
+                        Ok(resumed) => tracing::info!(resumed, "bulk jobs resumed"),
+                        Err(error) => tracing::warn!(%error, "bulk job resume pass failed"),
+                    }
                     // MR-26: voided registrations past people.void_pii_retention
                     // become tombstones. Worker role only (lane correction #14).
                     if worker {
@@ -206,6 +214,17 @@ pub fn spawn(
                                     }
                                 }
                                 Err(error) => tracing::warn!(%error, "lifecycle case clock tick failed"),
+                            }
+                        }
+                        // Once per KST day, a run never applied loses its staged import values at the TTL, though
+                        // its tenant never previews again.
+                        if staged_ttl_day != Some(today) {
+                            match console_hr_adapter_postgres::HrService::new(pool.clone())
+                                .purge_expired_import_stages()
+                                .await
+                            {
+                                Ok(()) => staged_ttl_day = Some(today),
+                                Err(error) => tracing::warn!(%error, "staged import TTL pass failed"),
                             }
                         }
                         // Clock recovery requests not applied within their 24 hours.

@@ -19,6 +19,8 @@ mod access;
 mod employee_views;
 #[path = "record_access/hr.rs"]
 mod hr;
+#[path = "record_access/live.rs"]
+pub mod live;
 #[path = "record_access/observed.rs"]
 mod observed;
 #[path = "record_access/operation.rs"]
@@ -40,6 +42,9 @@ pub async fn may_read(
     }
     if kind == "access_log_review" {
         return access::may_read_log_review(pool, principal).await;
+    }
+    if kind == "employee_bulk_job" {
+        return live::bulk_job(pool, principal, id).await;
     }
     if hr::handles(kind) {
         return hr::may_read(pool, principal, kind, id).await;

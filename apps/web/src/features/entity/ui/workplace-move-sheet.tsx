@@ -15,6 +15,7 @@ import { addressLine, workplaceInput, workplaceName } from "../domain/view";
 import { moveChange } from "../domain/workplace-change";
 import { AddressEdit } from "./record-address-edit";
 import { EntityError } from "./entity-error";
+import { lacksDistrict } from "../../../reference/entity/domain/address";
 
 const FOOT = "move-reason";
 type Mode = "MOVE" | "CORRECTION";
@@ -38,7 +39,7 @@ export function WorkplaceMoveSheet({ e: initialEntity, w: initialWorkplace, setu
   const base = workplaceInput(e, w);
   const next = toKr(addr, w.current?.address);
   const changed = Boolean(next) && addressLine(next) !== addressLine(w.current?.address);
-  const ready = mode !== null && changed && (mode === "CORRECTION" || on !== "") && base !== null;
+  const ready = mode !== null && changed && !lacksDistrict(addr) && (mode === "CORRECTION" || on !== "") && base !== null;
   const save = useCommand({
     run: (_: undefined, key: string) =>
       reviseWorkplace(key, w.id, { ...moveChange((mode === "MOVE" && workplaceInput(e, w, on)) || base!, next!, mode!, on, w.current?.effective_from ?? today), expected_version: readVersion(w) }),

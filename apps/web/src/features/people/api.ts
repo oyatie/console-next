@@ -379,8 +379,6 @@ export const createEmployee = (body: CreateEmployee) => unwrap(api.POST("/api/v1
 const ENDS: readonly string[] = [];
 export const setupDeleteEmployee = (id: string, body: components["schemas"]["SetupDeleteEmployeeRequest"]) =>
   pinned(employeeRecord(id), body.expected_updated_at, ENDS, (at) => unwrap(api.DELETE("/api/v1/employees/{id}", { params: { path: { id } }, body: { ...body, expected_updated_at: at } })));
-/** Setup only: the picked people's registrations removed as one by one; each person is answered, and a refusal stops nobody else. */
-export const bulkSetupDelete = (employee_ids: string[]) => unwrap(api.POST("/api/v1/employees/setup-deletes", { body: { employee_ids } }));
 /** The same person starts a new period after an exit (same employee number and history; REHIRE event). */
 export const rehireEmployee = (id: string, body: components["schemas"]["RehireEmployeeRequest"]) =>
   unwrap(api.POST("/api/v1/employees/{id}/rehire", { params: { path: { id } }, body }));

@@ -49,3 +49,19 @@ test("a column no field takes stays listed under its letter as not imported and 
     client.clear();
   }
 });
+
+test("days and hours left out for want of a pay period offer the period to read the file again with", () => {
+  const client = new QueryClient();
+  const render = (p: ImportPreview) => renderToStaticMarkup(<QueryClientProvider client={client}>
+    <PreviewStep preview={p} picks={initialPicks()} mapping={{}} rereading={false} onRemap={noop} onPeriod={noop} onDryRun={noop} onExpired={noop} onRestart={noop} />
+  </QueryClientProvider>);
+  try {
+    const missing = render({ ...preview, mapping_profile: { notes: [{ reason: "work_period_missing", blocking: false, sheet: "근태" }] } });
+    expect(missing).toContain(t("importReview.reason.work_period_missing"));
+    expect(missing).toContain(t("import.period.reread"));
+    // A file with no days or hours, or one read with its period, asks for none.
+    expect(render(preview)).not.toContain(t("import.period.reread"));
+  } finally {
+    client.clear();
+  }
+});

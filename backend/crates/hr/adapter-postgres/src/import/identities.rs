@@ -2,7 +2,8 @@
 //! import rows. Staged at the preview (`data_import_row_identities`, never in
 //! a raw row), read as keyed hashes by the plan, and moved to `employee_rrn`
 //! when the run is applied. A run never applied loses them after
-//! `import.staged_identity.ttl_days` (purged at the tenant's next preview).
+//! `import.staged_identity.ttl_days` (purged by the schedule loop's daily
+//! pass, and at the tenant's next preview).
 
 use std::collections::BTreeMap;
 
@@ -156,6 +157,7 @@ pub async fn purge_expired(
         .ok_or_else(|| HrError::internal("staged identity TTL did not resolve"))?;
     let days = i32::try_from(days).unwrap_or(i32::MAX);
     crate::import::phones::drop_staged(tx, org, None, days).await?;
+    crate::import::staged_facts::drop_staged(tx, org, None, days).await?;
     Ok(sqlx::query(
         "DELETE FROM data_import_row_identities WHERE org_id = $1 \
            AND created_at < now() - make_interval(days => $2::INT)",

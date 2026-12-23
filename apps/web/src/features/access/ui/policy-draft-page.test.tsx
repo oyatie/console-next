@@ -38,7 +38,8 @@ vi.mock("@tanstack/react-query", () => ({
           id: "draft-1",
           draft_key: "hr.bad_rule",
           title: "Broken HR rule",
-          normalized_row: { effect: "permit", action: "view", resource_type: "employee", conditions: [] },
+          normalized_row: { effect: "permit", action: "view", resource_type: "employee",
+            conditions: [{ attr: "cost_center", op: "ne", value: { kind: "subject_attr", value: "org" } }] },
           generated_policy_text: 'permit(principal, action == Action::"view", resource);',
           validation_status: "invalid",
           validation_errors: ["Unknown action foo", "Missing resource scope predicate"],
@@ -65,4 +66,11 @@ test("PolicyDraftPage wraps validation errors list inside div[role=alert] to pre
   expect(html).toContain(t("accessPolicies.draft.validationErrors"));
   expect(html).toContain('<div role="alert"><ul><li>Unknown action foo</li><li>Missing resource scope predicate</li></ul></div>');
   expect(html).not.toContain('<ul role="alert">');
+});
+
+test("a rule reads in words: its effect, and a condition this screen cannot edit", () => {
+  const html = renderToStaticMarkup(<PolicyDraftPage />);
+  for (const word of ["accessCheck.effect.allow", "accessCheck.effect.deny"] as const) expect(html).toContain(t(word));
+  expect(html).not.toMatch(/>(permit|forbid)</);
+  expect(html).toContain(`<code>cost_center</code> ${t("accessPolicies.condition.except")} <code>principal.org</code>`);
 });

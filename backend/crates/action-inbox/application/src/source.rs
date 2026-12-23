@@ -30,6 +30,8 @@ pub enum ActionInboxSource {
     SupportAccess,
     PrivacyRequests,
     AccountBindingReview,
+    /// A decision taken alone on a sole-holder exception, until someone else reviews it.
+    SoleHolderReview,
     /// A to-do request the caller was asked to do, while it is open.
     TodoAssigned,
     /// A to-do request the caller made, while it is open or sent back.
@@ -37,7 +39,7 @@ pub enum ActionInboxSource {
 }
 
 impl ActionInboxSource {
-    pub const ALL: [Self; 25] = [
+    pub const ALL: [Self; 26] = [
         Self::Workflow,
         Self::Dispatch,
         Self::Support,
@@ -61,6 +63,7 @@ impl ActionInboxSource {
         Self::SupportAccess,
         Self::PrivacyRequests,
         Self::AccountBindingReview,
+        Self::SoleHolderReview,
         Self::TodoAssigned,
         Self::TodoRequested,
     ];

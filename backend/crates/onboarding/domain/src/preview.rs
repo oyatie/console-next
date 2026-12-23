@@ -85,60 +85,10 @@ pub fn preview(f: &SetupFacts, records: &Records) -> Preview {
     if f.access_admin_holders == 0 {
         blockers.push(item("no_access_admin", 0, "grant_access_admin"));
     }
-    if f.entities == 0 {
-        blockers.push(item("no_legal_entity", 0, "create_legal_entity"));
-    }
-    if f.entities_needing_confirmation > 0 {
-        blockers.push(item(
-            "entity_needs_confirmation",
-            f.entities_needing_confirmation,
-            "confirm_legal_entity",
-        ));
-    }
-    if f.phase_is_setup && f.entities_without_registration > 0 {
-        blockers.push(item(
-            "entity_without_registration",
-            f.entities_without_registration,
-            "add_registration",
-        ));
-    }
-    if f.registrations_needing_confirmation > 0 {
-        blockers.push(item(
-            "registration_needs_confirmation",
-            f.registrations_needing_confirmation,
-            "confirm_registration",
-        ));
-    }
-    if f.entities > 0 && f.workplaces == 0 {
-        blockers.push(item("no_workplace", 0, "create_workplace"));
-    }
-    if f.entities_without_primary_workplace > 0 {
-        blockers.push(item(
-            "no_primary_workplace",
-            f.entities_without_primary_workplace,
-            "set_primary_workplace",
-        ));
-    }
-    if f.workplaces_incomplete > 0 {
-        blockers.push(item(
-            "workplace_incomplete",
-            f.workplaces_incomplete,
-            "complete_workplace",
-        ));
-    }
-    if f.org_units == 0 {
-        blockers.push(item("no_department", 0, "add_department"));
-    }
+    // Routed org changes after go-live need someone who can decide them, or none could ever
+    // apply. The active ops account always counts, so only a tenant without one is held here.
     if !f.org_change_route_resolvable() {
         blockers.push(item("no_org_change_approver", 0, "invite_executive"));
-    }
-    // Payroll leaves out a person with no legal entity, so go-live waits for one (owner).
-    if f.entity_unknown_people > 0 {
-        blockers.push(item(
-            "entity_unknown_people",
-            f.entity_unknown_people,
-            "place_people",
-        ));
     }
 
     let mut warnings = Vec::new();
@@ -147,6 +97,52 @@ pub fn preview(f: &SetupFacts, records: &Records) -> Preview {
             warnings.push(item(code, count, remedy));
         }
     };
+    // Structure is asked for where it is used (payroll, filings, org changes), never to start (owner).
+    warn(f.entities == 0, "no_legal_entity", 0, "create_legal_entity");
+    warn(
+        f.entities_needing_confirmation > 0,
+        "entity_needs_confirmation",
+        f.entities_needing_confirmation,
+        "confirm_legal_entity",
+    );
+    warn(
+        f.phase_is_setup && f.entities_without_registration > 0,
+        "entity_without_registration",
+        f.entities_without_registration,
+        "add_registration",
+    );
+    warn(
+        f.registrations_needing_confirmation > 0,
+        "registration_needs_confirmation",
+        f.registrations_needing_confirmation,
+        "confirm_registration",
+    );
+    warn(
+        f.entities > 0 && f.workplaces == 0,
+        "no_workplace",
+        0,
+        "create_workplace",
+    );
+    warn(
+        f.entities_without_primary_workplace > 0,
+        "no_primary_workplace",
+        f.entities_without_primary_workplace,
+        "set_primary_workplace",
+    );
+    warn(
+        f.workplaces_incomplete > 0,
+        "workplace_incomplete",
+        f.workplaces_incomplete,
+        "complete_workplace",
+    );
+    warn(f.org_units == 0, "no_department", 0, "add_department");
+    // Payroll leaves out a person with no legal entity and says how many (owner).
+    warn(
+        f.entity_unknown_people > 0,
+        "entity_unknown_people",
+        f.entity_unknown_people,
+        "place_people",
+    );
     // decisions #26: a sole holder matters only where a second person is
     // asked for; under approval.policy.org_structure = none nobody is.
     warn(
@@ -200,6 +196,17 @@ pub fn preview(f: &SetupFacts, records: &Records) -> Preview {
         "insurance_numbers_pending",
         f.insurance_numbers_pending,
         "enter_insurance_numbers",
+    );
+    // An opening date nobody entered never holds go-live: the earliest placement opens the
+    // workplace until someone enters the real date. Counted from its records, not from the facts.
+    let unentered = records
+        .get("workplace_opening_not_entered")
+        .map_or(0, Vec::len);
+    warn(
+        unentered > 0,
+        "workplace_opening_not_entered",
+        i64::try_from(unentered).unwrap_or(i64::MAX),
+        "complete_workplace",
     );
     warn(
         f.org_changes_in_approval > 0,
@@ -271,13 +278,6 @@ pub fn backstop(
         (super_admin, "super_admin"),
         (step_up, "step_up"),
         (f.phase_is_setup, "phase"),
-        (f.entities_ready(), "entities_ready"),
-        (
-            f.entities_without_registration == 0,
-            "entities_without_registration",
-        ),
-        (f.primary_workplaces_ready(), "primary_workplaces_ready"),
-        (f.org_units > 0, "org_units"),
         (
             f.org_change_route_resolvable(),
             "org_change_route_resolvable",
@@ -292,7 +292,6 @@ pub fn backstop(
         ),
         (f.terms_accepted, "terms_accepted"),
         (f.access_admin_holders > 0, "access_admin_holders"),
-        (f.entity_unknown_people == 0, "entity_unknown_people"),
         (digest_matches, "preview_digest_matches"),
     ];
     checks

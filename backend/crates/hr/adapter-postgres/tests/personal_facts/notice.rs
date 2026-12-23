@@ -31,7 +31,7 @@ async fn production_corrections_refuse_false_confirmation_even_in_a_ui_note(pool
                 .unwrap_err();
         assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
         assert_eq!(err.code, "emergency_contact_notice_unconfirmed");
-        assert!(err.message.contains("검토 전"));
+        assert!(err.message.contains("conservative basis"));
     }
     for notified in [Value::Null, json!(false)] {
         let err = correct_on(&pool, &w, w.in_a, json!({ "emergency_contacts": [{
@@ -39,7 +39,7 @@ async fn production_corrections_refuse_false_confirmation_even_in_a_ui_note(pool
         }] })).await.unwrap_err();
         assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
         assert_eq!(err.code, "emergency_contact_notice_unconfirmed");
-        assert!(err.message.contains("검토 전"));
+        assert!(err.message.contains("conservative basis"));
     }
     let count: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM employee_emergency_contacts WHERE employee_id = $1",
@@ -107,7 +107,7 @@ async fn bulk_and_requests_cannot_bypass_notice_confirmation(pool: PgPool) {
             .unwrap_err();
         assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
         assert_eq!(err.code, "emergency_contact_notice_unconfirmed");
-        assert!(err.message.contains("검토 전"));
+        assert!(err.message.contains("conservative basis"));
     }
     assert!(ledger(&pool, w.in_a).await.is_empty());
 

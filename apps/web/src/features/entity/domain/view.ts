@@ -3,6 +3,13 @@
 import type { DirectorRole, KrAddress, LegalEntity, LegalEntityInput, RegistrationInput, Workplace, WorkplaceInput } from "@console/api/pending";
 
 export const workplaceName = (w: Workplace) => w.current?.name ?? "";
+
+/** The opening date as known: during setup one nobody entered is the earliest placement there, or none (never the day it was saved). */
+export function openingOf(w: Workplace): { on: string | null; entered: boolean } {
+  if (w.opened_on_basis === "EARLIEST_PLACEMENT") return { on: w.placement_opens_on ?? null, entered: false };
+  if (w.opened_on_basis === "NOT_ENTERED") return { on: null, entered: false };
+  return { on: w.current?.opened_on ?? null, entered: true };
+}
 export const registrationOf = (e: LegalEntity, id?: string | null) => (id ? e.registrations.find((r) => r.id === id) : undefined);
 /** The representative workplace's certificate, else the first one. */
 export const primaryRegistration = (e: LegalEntity) => registrationOf(e, e.workplaces.find((w) => w.is_primary)?.registration_id) ?? e.registrations[0];

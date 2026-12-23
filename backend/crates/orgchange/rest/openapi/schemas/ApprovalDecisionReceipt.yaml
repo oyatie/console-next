@@ -2,5 +2,5 @@
 type: object
 required: [decision, status]
 properties:
-  decision: {type: string, x-extensible-enum: [APPROVED, REJECTED]}
+  decision: {type: string, x-extensible-enum: [APPROVED, REJECTED, RETURNED]}
   status: {type: string, description: The source document's status key after the decision.}

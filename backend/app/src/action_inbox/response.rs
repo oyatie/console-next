@@ -51,6 +51,7 @@ pub(super) async fn project(
             .into_iter()
             .any(can);
     let org_work = can(F::OrgChangeRead);
+    let review = can(F::OrgChangeApprove);
     let people_work = [
         F::EmployeeDirectoryRead,
         F::EmployeeDirectoryManage,
@@ -66,13 +67,23 @@ pub(super) async fn project(
         [
             (
                 "turn",
-                org_work || people_work || support_work || correction_work || privacy_work
+                org_work
+                    || review
+                    || people_work
+                    || support_work
+                    || correction_work
+                    || privacy_work
             ),
             ("waiting", org_work || correction_work),
             ("scheduled", org_work),
             (
                 "deadlines",
-                org_work || people_work || support_work || correction_work || privacy_work
+                org_work
+                    || review
+                    || people_work
+                    || support_work
+                    || correction_work
+                    || privacy_work
             ),
             (
                 "failures",

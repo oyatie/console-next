@@ -12,7 +12,7 @@ import { Spine, type SpineItem } from "../../../ui/record/spine";
 import type { LifecycleEvent } from "../api";
 import { cancellable, verbStates } from "../domain/lifecycle";
 import { retirementDate } from "../domain/employment";
-import { describeEvent, eventLine, reasonText } from "../present";
+import { describeEvent, eventLine, reasonText, titleLine } from "../present";
 import { correctionFieldLabel, correctionValueText } from "./correction-ledger-format";
 import { focusSoon } from "../../../lib/react/announce";
 import { useReleaseToggle } from "../../../lib/release-toggles";
@@ -80,7 +80,7 @@ export function CardSpine({ c, onAct, onLedger, onHistory }: { c: Card; onAct: (
   });
   const combined = view === "acts" ? actEntries : view === "fixes" ? fixEntries : [...actEntries, ...fixEntries];
   const items: SpineItem[] = [...combined].sort((a, b) => b.sortAt.localeCompare(a.sortAt)).map((entry) => entry.item);
-  const now = [c.place.workplace, c.place.path.at(-1) ?? e.org_unit, c.title(d.classification.grade_id) ?? e.position, c.title(d.classification.position_kind_id), d.employment?.employment_type && label(EMPLOYMENT_TYPE, d.employment.employment_type)].filter(Boolean).join(" · ");
+  const now = [c.place.workplace, c.place.path.at(-1) ?? e.org_unit, titleLine(e), d.employment?.employment_type && label(EMPLOYMENT_TYPE, d.employment.employment_type)].filter(Boolean).join(" · ");
   return (
     <QueryState q={c.events}>{() => <Spine
       title={t("empCard.spine.title")}

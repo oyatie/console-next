@@ -155,7 +155,8 @@ pub fn normalize_create_employee_request(
 }
 
 /// Produces a fixed-scale decimal accepted by PostgreSQL `NUMERIC(14,2)` without
-/// float rounding, exponent notation, leading zeros, or silent truncation.
+/// float rounding, exponent notation, leading zeros, or silent truncation. The won has
+/// no minor unit, so a non-zero fraction is refused rather than stored or rounded.
 pub fn normalize_employee_base_pay(value: String) -> Result<String, HrError> {
     let value = value.trim();
     let (whole, fraction) = value
@@ -175,8 +176,12 @@ pub fn normalize_employee_base_pay(value: String) -> Result<String, HrError> {
             "base_pay must be a canonical NUMERIC(14,2) decimal",
         ));
     }
-    let fraction = fraction.unwrap_or("0");
-    Ok(format!("{whole}.{fraction:0<2}"))
+    if fraction.is_some_and(|fraction| fraction.chars().any(|digit| digit != '0')) {
+        return Err(HrError::validation(
+            "base_pay must be a whole number of won",
+        ));
+    }
+    Ok(format!("{whole}.00"))
 }
 
 #[cfg(test)]
@@ -194,5 +199,18 @@ mod tests {
             assert!(required_employee_text(character.repeat(201), "name").is_err());
         }
         assert!(required_employee_text(" \t\n ".to_owned(), "name").is_err());
+    }
+
+    /// The won has no minor unit: a whole amount is stored exactly, a fractional one is
+    /// refused, never rounded.
+    #[test]
+    fn base_pay_is_whole_won() {
+        use super::normalize_employee_base_pay as pay;
+        assert_eq!(pay("3000000".into()).ok().as_deref(), Some("3000000.00"));
+        assert_eq!(pay("3000000.0".into()).ok().as_deref(), Some("3000000.00"));
+        assert_eq!(pay("3000000.00".into()).ok().as_deref(), Some("3000000.00"));
+        for fractional in ["3000000.50", "3000000.05", "0.5", "1.001"] {
+            assert!(pay(fractional.into()).is_err(), "{fractional}");
+        }
     }
 }

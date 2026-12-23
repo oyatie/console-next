@@ -102,7 +102,12 @@ pub(super) async fn insert_lifecycle_rows(
             from_job_id uuid, to_job_id uuid, from_job_family_id uuid, to_job_family_id uuid,
             from_job text, to_job text, from_employment_type text, to_employment_type text,
             from_contract_start_date date)
-        LEFT JOIN employee_employment_profiles p ON p.org_id=r.org_id AND p.employee_id=r.employee_id
+        LEFT JOIN LATERAL (
+            -- One key lookup per recorded event. As a join, planned for the 100 rows a record
+            -- set is assumed to hold, it read every profile of the tenant for each event.
+            SELECT p.contract_end_date FROM employee_employment_profiles p
+            WHERE p.org_id=r.org_id AND p.employee_id=r.employee_id OFFSET 0
+        ) p ON true
         "#,
     )
     .bind(Value::Array(values))

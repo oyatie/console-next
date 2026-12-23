@@ -7,7 +7,8 @@ async fn hung_source_times_out_while_other_envelopes_remain_authoritative() {
     let mut readers = ok_readers();
     readers.pending_action = true;
     let started = tokio::time::Instant::now();
-    let json = serde_json::to_value(compose(&readers, context()).await.unwrap()).unwrap();
+    let json =
+        serde_json::to_value(compose(&readers, context(), SOURCE_TIMEOUT).await.unwrap()).unwrap();
     assert_eq!(started.elapsed(), std::time::Duration::from_millis(750));
     assert_eq!(json["partial"], true);
     assert_eq!(

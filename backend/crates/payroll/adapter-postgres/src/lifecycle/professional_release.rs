@@ -3,7 +3,6 @@ mod proof;
 pub(crate) mod status;
 use super::{LifecycleError as Error, RunHead, parse_release_gate, run_head};
 use console_payroll_domain::{KR_RATE_TABLE_VERSION, validate_release_gate};
-pub use proof::verify_release;
 use proof::{applicable, original};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};

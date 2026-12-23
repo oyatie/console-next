@@ -32,7 +32,7 @@ export function FilingList({ site, event, filing, workplaces }: { site?: string;
   const opened = useRef<string | undefined>(undefined);
   useEffect(() => {
     const linked = filing && tasks.data?.items.find((task) => task.filing_obligation_id === filing);
-    if (linked && linked.state !== "LEGAL_REVIEW" && opened.current !== filing) { opened.current = filing; setSelected(linked); }
+    if (linked && opened.current !== filing) { opened.current = filing; setSelected(linked); }
   }, [filing, tasks.data]);
   const undo = useCommand({
     run: (task: FilingTask, key) => recordFiling(task, { expected_version: task.version, action: "UNDO" }, key),

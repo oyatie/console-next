@@ -131,13 +131,12 @@ describe("EmergencyContacts privacy basis and notification confirmation", () => 
   test("the personal card describes emergency response without asking for contact consent", () => {
     const basis = t("empCard.personal.basis");
     expect(basis).toContain("비상연락처는 응급 상황 대비로 기록합니다");
-    expect(basis).toContain("검토 전 · 동의 기반 아님");
+    expect(basis).toContain("(동의 기반 아님)");
     expect(basis).not.toContain("비상연락처·사진은 동의를 받아");
   });
 
-  test("renders conservative basis labelled 검토 전 (not consent) and requires confirmation that the contact was told", () => {
+  test("renders the conservative basis (not consent) and requires confirmation that the contact was told", () => {
     const html = renderToStaticMarkup(<EmergencyContacts c={makeCard()} quick={quickStub} />);
-    expect(html).toContain("검토 전");
     expect(html).toContain("동의 기반 아님");
     expect(html).toContain("연락처 당사자 안내 확인");
     expect(html).toContain("직원이 이 비상연락처 대상자에게 등록 사실을 알렸음을 확인했습니다");
@@ -204,7 +203,7 @@ describe("EmergencyContacts privacy basis and notification confirmation", () => 
     expect(correctEmployeeMock).not.toHaveBeenCalled();
   });
 
-  test("displays recorded basis, recorder, and timestamp labelled 검토 전 on existing emergency contacts", () => {
+  test("displays recorded basis, recorder, and timestamp on existing emergency contacts", () => {
     searchState.act = undefined;
     const html = renderToStaticMarkup(
       <EmergencyContacts
@@ -224,8 +223,7 @@ describe("EmergencyContacts privacy basis and notification confirmation", () => 
       />,
     );
     expect(html).not.toContain("VITAL_INTEREST_PENDING_COUNSEL");
-    expect(html).toContain("응급 상황 대비");
-    expect(html).toContain("검토 전");
+    expect(html).toContain("근거 응급 상황 대비 · 기록");
     expect(html).not.toContain("00000000-0000-0000-0000-000000000099");
     expect(html).toContain("김인사");
     expect(html).not.toContain("2026-10-20T05:00:00Z");

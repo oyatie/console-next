@@ -105,6 +105,7 @@ pub fn exit_case_from_row(row: sqlx::postgres::PgRow) -> Result<EmployeeExitCase
             submitted_by: row.try_get("submitted_by")?,
             submitted_at: row.try_get("submitted_at")?,
             figures_withheld: false,
+            package_digest: recomputed_digest,
         })
     } else {
         None

@@ -6,12 +6,13 @@ import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
 import type { components } from "@console/api/schema";
-import { queryPath } from "../../../lib/query";
+import { queryPath, readIdentity } from "../../../lib/query";
 import { branchesQuery } from "../../../reference/org/api";
+import { closesQuery } from "../api";
 import { CloseTab } from "./close-tab";
 
 type Row = components["schemas"]["AttendanceMonthCloseItem"];
-const state = vi.hoisted(() => ({ wp: undefined as string | undefined, items: [] as Row[] }));
+const state = vi.hoisted(() => ({ wp: undefined as string | undefined, items: [] as Row[], closeRead: "" }));
 vi.mock("@tanstack/react-router", () => ({
   getRouteApi: () => ({ useSearch: () => ({ month: "2026-10", wp: state.wp }), useNavigate: () => vi.fn() }),
   Link: ({ children, to, search }: { children: ReactNode; to: string; search?: Record<string, string> }) => (
@@ -20,16 +21,19 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 vi.mock("@tanstack/react-query", async original => ({
   ...await original<typeof import("@tanstack/react-query")>(),
-  useQuery: (q: Parameters<typeof queryPath>[0]) => ({
-    isPending: false,
-    error: null,
-    refetch: () => {},
-    data: q === branchesQuery
-      ? [{ id: "branch", name: "부산사업장" }]
-      : queryPath(q)?.includes("closes")
-        ? { month: "2026-10", items: state.items }
-        : undefined,
-  }),
+  useQuery: (q: Parameters<typeof queryPath>[0]) => {
+    if (queryPath(q).includes("closes")) state.closeRead = readIdentity(q);
+    return {
+      isPending: false,
+      error: null,
+      refetch: () => {},
+      data: queryPath(q) === queryPath(branchesQuery)
+        ? [{ id: "branch", name: "부산사업장" }]
+        : queryPath(q)?.includes("closes")
+          ? { month: "2026-10", items: state.items }
+          : { nodes: [{ kind: "WORKPLACE", id: "workplace", branch_id: "branch", name: "Busan Office" }] },
+    };
+  },
 }));
 vi.mock("./scope-picker", () => ({ ScopePicker: () => null }));
 vi.mock("../../../lib/react/query-state", () => ({ QueryState: ({ children }: { children: () => ReactNode }) => children() }));
@@ -38,17 +42,31 @@ vi.mock("../../../ui/long-table/long-table", () => ({ LongTable: ({ rows, column
 beforeAll(() => loadCatalog("ko"));
 beforeEach(() => {
   state.wp = undefined;
+  state.closeRead = "";
   state.items = [{ branch_scope: "branch", closed: false, open_exceptions: 7, pending_leave: 2 }];
 });
 const render = () => renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}><CloseTab /></QueryClientProvider>);
 
 test("workplace labels follow each served row even without a workplace filter", () => {
-  expect(render()).toContain("부산사업장");
+  expect(render()).toContain("Busan Office");
+});
+
+test("a workplace URL reads the backing branch and labels it with the picker's name", () => {
+  state.wp = "workplace";
+  expect(render()).toContain("Busan Office");
+  expect(state.closeRead).toBe(readIdentity(closesQuery("2026-10", "branch")));
+});
+
+test("a different open branch never becomes the filtered workplace's close target", () => {
+  state.wp = "workplace";
+  state.items[0]!.branch_scope = "other";
+  expect(render()).not.toContain(t("attendance.count", { count: 7 }));
 });
 
 test.each([undefined, "branch"])("only the server's org scope uses the all-workplaces label (filter %s)", wp => {
   state.wp = wp;
   state.items[0]!.branch_scope = "org";
+  state.items[0]!.closed = true;
   expect(render()).toContain(t("attendanceRecords.scope.allUnknown"));
 });
 

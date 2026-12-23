@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test } from "vitest";
-import { amountOf, bucketsOf, hoursBody, durationOf, lineRefusal, linesOf, totals, type Line } from "./buckets";
+import { amountOf, bucketsOf, hoursBody, durationOf, lineRefusal, linesOf, overtimeMinutesOf, totals, type Line } from "./buckets";
 
 const line = (id: number, amount: string, flags: Partial<Pick<Line, "overtime" | "night" | "holiday">> = {}): Line =>
   ({ id, amount, overtime: false, night: false, holiday: false, ...flags });
@@ -55,4 +55,10 @@ test("totals count every line carrying a flag, so overtime at night counts as bo
 test("an entry opens as one line per bucket entered, or one blank plain line", () => {
   expect(linesOf({ plain: 480, holiday_overtime_night: 120 }).map((l) => [l.amount, l.overtime, l.night, l.holiday])).toEqual([["8h", false, false, false], ["2h", true, true, true]]);
   expect(linesOf(undefined)).toEqual([line(0, "")]);
+});
+
+test("approved overtime is whole minutes, typed as hours and minutes or hours that make whole minutes, never rounded", () => {
+  expect(["1:20", "1.5", "1h20m", "80m"].map(overtimeMinutesOf)).toEqual([80, 90, 80, 80]);
+  // 1.3333 hours is 79.998 minutes: refused rather than rounded to 80.
+  expect(["1.3333", "0", "", "abc", "18-19"].map(overtimeMinutesOf)).toEqual([null, null, null, null, null]);
 });

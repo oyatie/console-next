@@ -55,7 +55,7 @@ for (const state of Object.keys(employeePayScreen.states)) for (const [width, co
       } else {
         await expect(deductions.getByText("34,567원", { exact: true })).toHaveCount(2);
         await expect(deductions.getByRole("link")).toHaveCount(0);
-        await expect(deductions.getByText(/https:\/\/example.com\/payroll-source/).first()).toBeVisible();
+        await expect(deductions.getByText(/https:\/\/example.com\/payroll-source/)).toHaveCount(0);
       }
       if (state !== "empty") {
         const earnings = main.getByRole("region", { name: t("payroll.employee.earnings"), exact: true });
@@ -69,8 +69,10 @@ for (const state of Object.keys(employeePayScreen.states)) for (const [width, co
           await expect(deductions.getByText("3,422,222원", { exact: true })).toHaveCount(0);
         } else {
           await expect(minimum.getByText("12,345원", { exact: true })).toBeVisible();
+          // The hourly wage, as an amount like every other on the card.
+          if (state !== "incomparable") await expect(minimum.getByText(t("payroll.employee.won", { amount: state === "below" ? "12,222" : "19,981" }), { exact: true })).toBeVisible();
           await expect(minimum.getByRole("link")).toHaveCount(0);
-          await expect(minimum.getByText(/https:\/\/example.com\/payroll-source/)).toBeVisible();
+          await expect(minimum.getByText(/https:\/\/example.com\/payroll-source/)).toHaveCount(0);
           await expect(minimum).toContainText(rateDate);
           await expect(deductions.getByText("3,422,222원", { exact: true })).toBeVisible();
         }
@@ -81,7 +83,7 @@ for (const state of Object.keys(employeePayScreen.states)) for (const [width, co
           const refusal = blockers.getByRole("listitem").filter({ hasText: t(state === "below" ? "payroll.employee.minimumBelow" : "payroll.employee.minimumIncomparable") });
           await expect(refusal).toBeVisible();
           await expect(refusal.getByRole("link")).toHaveCount(0);
-          await expect(refusal.getByText(/https:\/\/example.com\/payroll-source/)).toBeVisible();
+          await expect(refusal.getByText(/https:\/\/example.com\/payroll-source/)).toHaveCount(0);
           await expect(refusal).toContainText(rateDate);
           await expect(main).not.toContainText("backend sentence must not render");
           await expect(main).not.toContainText("월 소정근로시간이 근로계약에 없다");
@@ -124,11 +126,20 @@ test("recording a contract requires explicit facts and refreshes the selected dr
     await expect(form.getByRole("combobox")).toHaveValue("");
     await form.getByRole("button", { name: commitLabel({ kind: "contractWage", mode: "save" }), exact: false }).click();
     expect(bodies).toEqual([]);
+    // Every other fact valid: KRW has no unit below the won, so the fraction alone holds the save, with that reason under
+    // the field, and nothing is sent or rounded.
     await form.getByLabel(t("payroll.employee.effective"), { exact: false }).fill("2026-10-01");
     await form.getByRole("combobox").selectOption("MONTHLY");
-    await form.getByLabel(t("payroll.employee.amount"), { exact: false }).fill("3456789");
     await form.getByLabel(t("payroll.employee.hours"), { exact: false }).fill("173");
     await form.getByLabel(t("payroll.employee.source"), { exact: false }).fill("모의 근로계약서 제3조");
+    await form.getByLabel(t("payroll.employee.amount"), { exact: false }).fill("2,800,000.5");
+    await expect(form.getByText(t("uiField.moneyFraction"), { exact: true })).toBeVisible();
+    await expect(form.getByLabel(t("payroll.employee.amount"), { exact: false })).toHaveAttribute("aria-invalid", "true");
+    await form.getByRole("button", { name: commitLabel({ kind: "contractWage", mode: "save" }), exact: false }).click();
+    await expect(form.getByText(t("uiField.moneyFraction"), { exact: true })).toBeVisible();
+    expect(bodies).toEqual([]);
+    // Corrected to whole won, the exact amount is sent.
+    await form.getByLabel(t("payroll.employee.amount"), { exact: false }).fill("3456789");
     const refreshed = page.waitForResponse(response => response.url().includes("payslip-draft") && response.request().method() === "GET");
     await form.getByRole("button", { name: commitLabel({ kind: "contractWage", mode: "save" }), exact: false }).click();
     await refreshed;
@@ -240,16 +251,13 @@ for (const [width, colorScheme] of [[1440, "light"], [1440, "dark"], [390, "ligh
       const row = section.getByRole("row").filter({ hasText: deduction.label_ko });
       await row.scrollIntoViewIfNeeded();
       await expect(row.getByText(t("payroll.employee.won", { amount: fmtNumber(deduction.employee_won) }), { exact: true })).toBeVisible();
+      // Each source names its statute, article and number; neither its address nor the register's notes are shown.
       for (const instrument of [deduction.instrument, deduction.share_instrument]) {
-        const citation = row.locator("cite").filter({ hasText: instrument.name_ko });
-        await expect(citation).toBeVisible();
-        await expect(citation).toHaveText(`${instrument.name_ko} · ${instrument.article_ko} · ${instrument.promulgation_ko} · ${instrument.url}`);
-        await expect(citation.getByRole("link")).toHaveCount(0);
-        const copy = citation.getByRole("button", { name: t("uiField.copyUrl"), exact: true });
-        await copy.focus();
-        await expect(copy).toBeFocused();
+        await expect(row.getByText(`${instrument.name_ko} · ${instrument.article_ko} · ${instrument.promulgation_ko}`, { exact: true })).toBeVisible();
+        await expect(row.getByText(instrument.url)).toHaveCount(0);
       }
-      await expect(row.getByText(deduction.provenance_ko, { exact: true })).toHaveCount(1);
+      await expect(row.getByRole("link")).toHaveCount(0);
+      await expect(row.getByText(deduction.provenance_ko, { exact: true })).toHaveCount(0);
       await expect(row.getByRole("cell")).toHaveCount(3);
       expect(await row.getByRole("cell").evaluateAll(cells => cells.every(cell => cell.scrollWidth <= cell.clientWidth + 1 && cell.scrollHeight <= cell.clientHeight + 1))).toBe(true);
     }

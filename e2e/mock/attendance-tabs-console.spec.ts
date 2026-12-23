@@ -4,6 +4,7 @@ import { loadCatalog, t } from "@console/i18n";
 import { expectAxe, fits } from "../a11y";
 import { test } from "../locale-fixture";
 import { screenAccess } from "./fixtures";
+import { mockNavigate } from "./navigation";
 import { mockRoute } from "./route";
 import { saeonAdminToken, saeonAdminUser, saeonLegalEntities, saeonUniverse } from "./saeon";
 import { saeonAttendancePersonMonth, saeonAttendanceScheduleTree } from "./attendance-saeon";
@@ -112,38 +113,38 @@ for (const width of [1440, 390] as const) {
       await page.setViewportSize({ width, height: 900 });
       const { fixture } = await setupAttendanceTabs(page, theme);
       try {
-        await page.goto("/attendance?tab=day&date=2026-10-15");
+        await mockNavigate(page, "/attendance?tab=day&date=2026-10-15");
         await expect(page.getByRole("heading", { level: 1, name: t("attendance.title"), exact: true })).toBeVisible();
         await fits(page, `att-day ${width} ${theme}`);
         await expectAxe(page, `att-day ${width} ${theme}`);
         await captureBuiltConsoleShot(page, width, "attendance-day", theme);
 
-        await page.goto("/attendance?tab=overtime&date=2026-10-15");
+        await mockNavigate(page, "/attendance?tab=overtime&date=2026-10-15");
         await expect(page.getByRole("grid", { name: t("attendance.tab.overtime"), exact: true })).toBeVisible();
         await expect(page.getByText(t("attendance.monthConsole.grid.footer.approvedOvertime"))).toHaveCount(0);
         await fits(page, `att-overtime ${width} ${theme}`);
         await expectAxe(page, `att-overtime ${width} ${theme}`);
         await captureBuiltConsoleShot(page, width, "attendance-overtime", theme);
 
-        await page.goto("/attendance?tab=issues&month=2026-10");
+        await mockNavigate(page, "/attendance?tab=issues&month=2026-10");
         await expect(page.getByRole("grid", { name: t("attendance.tab.issues"), exact: true })).toBeVisible();
         await fits(page, `att-issues ${width} ${theme}`);
         await expectAxe(page, `att-issues ${width} ${theme}`);
         await captureBuiltConsoleShot(page, width, "attendance-issues", theme);
 
-        await page.goto("/attendance?tab=close&month=2026-10");
+        await mockNavigate(page, "/attendance?tab=close&month=2026-10");
         await expect(page.getByRole("grid", { name: t("attendance.tab.close"), exact: true })).toBeVisible();
         await fits(page, `att-close ${width} ${theme}`);
         await expectAxe(page, `att-close ${width} ${theme}`);
         await captureBuiltConsoleShot(page, width, "attendance-close", theme);
 
-        await page.goto("/attendance?tab=schedule&month=2026-10");
+        await mockNavigate(page, "/attendance?tab=schedule&month=2026-10");
         await expect(page.getByRole("navigation", { name: t("attendance.views"), exact: true })).toBeVisible();
         await fits(page, `att-schedule ${width} ${theme}`);
         await expectAxe(page, `att-schedule ${width} ${theme}`);
         await captureBuiltConsoleShot(page, width, "attendance-schedule", theme);
 
-        await page.goto("/attendance?tab=leave&month=2026-10");
+        await mockNavigate(page, "/attendance?tab=leave&month=2026-10");
         await expect(page.getByRole("navigation", { name: t("attendance.tabs"), exact: true })).toBeVisible();
         await fits(page, `att-leave ${width} ${theme}`);
         await expectAxe(page, `att-leave ${width} ${theme}`);
@@ -163,13 +164,13 @@ test("Console /attendance Issues opens detail pane via exceptionDetailQuery and 
   await page.setViewportSize({ width: 1440, height: 900 });
   const { fixture, exceptionsPage, dayBoard } = await setupAttendanceTabs(page, "light");
   try {
-    await page.goto("/attendance?tab=issues&month=2026-10");
+    await mockNavigate(page, "/attendance?tab=issues&month=2026-10");
     await page.getByRole("grid", { name: t("attendance.tab.issues"), exact: true }).locator('[data-row-id] [role="gridcell"]').first().click();
     const pane = page.locator('aside[data-pane="record"]');
     await expect(pane).toBeVisible();
     await expect(pane).toContainText(exceptionsPage.items[0]!.detail);
 
-    await page.goto(`/attendance?tab=month&month=2026-10&person=${dayBoard.groups[0]!.rows[0]!.employee_id}`);
+    await mockNavigate(page, `/attendance?tab=month&month=2026-10&person=${dayBoard.groups[0]!.rows[0]!.employee_id}`);
     await expect(page.locator('[data-pattern="record"]')).toBeVisible();
     expect(fixture.unexpected).toEqual([]);
   } finally {

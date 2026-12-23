@@ -1,17 +1,14 @@
 // The register sheet's draft of a legal entity and its first business registration (design §3.2, §3.3, as
 // amended by the challenge). Pure: values as typed, codes for problems; the view adds copy. The server
 // re-validates everything; these rules only tell the user early.
-import type { BizKind, CodeRef, CorrectionReason, DirectorRole, IssueReasonKind, KrAddress, NtsTaxType, RegistrationInput, RepresentationMode } from "@console/api/pending";
+import type { BizKind, CodeRef, CorrectionReason, DirectorRole, IssueReasonKind, NtsTaxType, RegistrationInput, RepresentationMode } from "@console/api/pending";
 import { FORMATS, phoneE164, validEmail } from "../../../lib/pure/formats";
+import { lacksDistrict, type AddrDraft } from "../../../reference/entity/domain/address";
 import { brnNeedsLook } from "./brn";
 
 export { validEmail };
 
-/**
- * An address as the address field holds it. `verified` false: typed by hand while search was down. `juso`: the
- * search result it came from, with its codes, so the server stores the structured address and not the text.
- */
-export type AddrDraft = { key?: string; road: string; jibun?: string; zip: string; detail: string; verified: boolean; juso?: KrAddress; district?: CodeRef | null };
+export type { AddrDraft };
 export type BusinessTypeDraft = { sector: string; item: string; ntsCode: string | null; ksic: CodeRef | null };
 /** One officer as the registry extract prints it (Commercial Act s317(2)8): role, name and appointment date. */
 export type DirectorDraft = { role: DirectorRole | null; name: string; appointedOn: string };
@@ -79,7 +76,7 @@ export type Section = (typeof SECTIONS)[number];
 export const OWNER: Record<Section, "entity" | "certificate" | "both"> = { identity: "both", address: "both", business: "certificate", certificate: "certificate", registry: "entity" };
 
 export type FieldKey = keyof Draft | "representatives.0";
-export type Problem = "required" | "brnLength" | "brnChecksum" | "crnLength" | "emailInvalid" | "phoneInvalid" | "unitTaxationMismatch" | "issuedBeforeOpened" | "future";
+export type Problem = "required" | "district" | "brnLength" | "brnChecksum" | "crnLength" | "emailInvalid" | "phoneInvalid" | "unitTaxationMismatch" | "issuedBeforeOpened" | "future";
 
 const corp = (d: Draft) => d.bizKind === "CORPORATION";
 const own = (d: Draft) => d.scope === "entity";
@@ -134,5 +131,7 @@ export function problems(d: Draft, opts: { withDocument: boolean; showRequired: 
   if (d.mainPhone && !phoneE164(d.mainPhone)) out.mainPhone = "phoneInvalid";
   if (d.openedOn > opts.today) out.openedOn = "future";
   if (d.certIssuedOn && d.openedOn && d.certIssuedOn < d.openedOn) out.certIssuedOn = "issuedBeforeOpened";
+  if (lacksDistrict(d.businessAddress)) out.businessAddress = "district";
+  if (own(d) && corp(d) && d.headOffice === "OTHER" && lacksDistrict(d.headOfficeAddress)) out.headOfficeAddress = "district";
   return out;
 }

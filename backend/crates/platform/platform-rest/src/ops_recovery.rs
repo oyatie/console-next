@@ -81,9 +81,11 @@ pub(crate) async fn tenant_read(
     State(state): State<PlatformRestState>,
     Extension(p): Extension<Principal>,
 ) -> Result<Response, PlatformError> {
+    // Every account needs the recovery notice. Only the tenant operator and
+    // tenant-wide account managers may learn the number of other accounts.
     let result = state
         .provisioner
-        .read_ops_recovery(&state.pool, p.org_id, false, OffsetDateTime::now_utc())
+        .read_member_recovery(&state.pool, &p, OffsetDateTime::now_utc())
         .await
         .map_err(PlatformError::from_provisioning)?;
     Ok(Json(result).into_response())

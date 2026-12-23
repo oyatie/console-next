@@ -32,7 +32,8 @@ impl From<&SetupFacts> for ModulePrerequisites {
 #[must_use]
 pub fn readiness(facts: impl Into<ModulePrerequisites>, phase: TenantPhase) -> Vec<Module> {
     let f = facts.into();
-    let people = if !f.has_entity {
+    // Schedules sit at a workplace, so attendance waits for the structure it places people in.
+    let structure = if !f.has_entity {
         Some("create_legal_entity")
     } else if !f.has_workplace {
         Some("create_workplace")
@@ -47,12 +48,13 @@ pub fn readiness(facts: impl Into<ModulePrerequisites>, phase: TenantPhase) -> V
         None
     };
     // Schedules carry no phase rule, so attendance is set up alongside the people it places.
-    let attendance = people.or((!f.has_employee).then_some("register_employee"));
+    let attendance = structure.or((!f.has_employee).then_some("register_employee"));
     [
         ("home", None),
         ("org", None),
         ("access", None),
-        ("people", people),
+        // People are registered from the start and land unplaced; placement is asked where needed (owner).
+        ("people", None),
         ("exits", operating),
         ("attendance", attendance),
         ("statutory", operating),

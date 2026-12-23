@@ -1,12 +1,15 @@
 # SPDX-License-Identifier: LicenseRef-Proprietary
 type: object
 additionalProperties: false
-required: [employee_ids]
+description: Exactly one of employee_ids or selection. A selection, or more than 550 ids, is sent as a job (Prefer respond-async).
 properties:
   employee_ids:
     type: array
     minItems: 1
-    maxItems: 550
-    description: The people whose registrations are deleted; a repeated id counts once.
+    maxItems: 50000
+    description: The people whose registrations are deleted; a repeated id counts once. At most 550 in one synchronous
+      request, 50,000 as a job.
     items:
       $ref: '#/components/schemas/Uuid'
+  selection:
+    $ref: '#/components/schemas/BulkJobSelection'

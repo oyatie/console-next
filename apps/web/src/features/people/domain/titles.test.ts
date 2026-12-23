@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { components } from "@console/api/schema";
-import { activeTitles, currentTitle, isDemotion, suggestTitle, type JobTitle } from "./titles";
+import { activeTitles, currentTitle, isDemotion, SUGGESTED_TITLES, suggestTitle, titleSuggestions, type JobTitle } from "./titles";
 
 type LifecycleEvent = components["schemas"]["EmployeeLifecycleEvent"];
 const lead = { id: "t1", kind: "GRADE" as const, label: "Lead", grade_rank: 30, active: true };
@@ -43,4 +43,23 @@ test("each picker offers only its active catalog kind", () => {
   expect(activeTitles(items, "GRADE").map((x) => x.label)).toEqual(["G1"]);
   expect(activeTitles(items, "TITLE").map((x) => x.label)).toEqual(["Staff"]);
   expect(activeTitles(items, "POSITION").map((x) => x.label)).toEqual(["Lead"]);
+});
+
+test("an empty list is offered its common entries, junior first and ranked on a ranked list", () => {
+  const name = (key: string) => `#${key}`;
+  const grades = titleSuggestions("GRADE", [], name);
+  expect(grades.map((x) => x.label)).toEqual(SUGGESTED_TITLES.GRADE.map(name));
+  expect(grades.map((x) => x.grade_rank)).toEqual(SUGGESTED_TITLES.GRADE.map((_, i) => i + 1));
+  expect(titleSuggestions("POSITION", [], name).every((x) => x.grade_rank === null)).toBe(true);
+  expect(titleSuggestions("JOB", [], name)).toEqual([]);
+});
+
+test("accepted suggestions leave the rest offered; an entry of the tenant's own ends the offer", () => {
+  const name = (key: string) => `#${key}`;
+  const [first] = SUGGESTED_TITLES.GRADE.map(name);
+  expect(titleSuggestions("GRADE", [t(first!, 1, "GRADE")], name).map((x) => x.label)).not.toContain(first);
+  expect(titleSuggestions("GRADE", [t(first!, 1, "GRADE")], name)).toHaveLength(SUGGESTED_TITLES.GRADE.length - 1);
+  // Another list's entries never count against this one.
+  expect(titleSuggestions("GRADE", [t("Own title", 1, "TITLE")], name)).toHaveLength(SUGGESTED_TITLES.GRADE.length);
+  expect(titleSuggestions("GRADE", [t("Own grade", 1, "GRADE")], name)).toEqual([]);
 });

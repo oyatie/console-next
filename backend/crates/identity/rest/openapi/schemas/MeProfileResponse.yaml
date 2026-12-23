@@ -53,6 +53,11 @@ properties:
     - 'null'
   bank_account_registered:
     type: boolean
+  bank_account:
+    description: The salary account as its holder sees it without a reveal; null when none is recorded.
+    oneOf:
+      - $ref: '#/components/schemas/SelfBankAccount'
+      - type: 'null'
   open_change_requests:
     type: array
     items:

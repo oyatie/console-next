@@ -245,7 +245,8 @@ pub(crate) fn push_employee_row_select(builder: &mut QueryBuilder<Postgres>, as_
          fe.id AS failed_event_id, fe.event_type AS failed_event_type, \
          fe.effective_date AS failed_event_date, fe.failure_code AS failed_event_code, ",
         crate::register_review_sql!(),
-        " AS register_review_required, cp.employee_id IS NULL AS home_branch_review_required"
+        " AS register_review_required, cp.employee_id IS NULL AS home_branch_review_required, \
+         NULL::TEXT AS grade_label, NULLIF(btrim(ao.position), '') AS job_title_label, NULL::TEXT AS position_kind_label"
     ));
 }
 

@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+required:
+- code
+- label_ko
+- provisional_won
+- confirmed_won
+- delta_won
+properties:
+  code:
+    type: string
+  label_ko:
+    type: string
+  provisional_won:
+    type: integer
+    format: int64
+  confirmed_won:
+    type: integer
+    format: int64
+  delta_won:
+    type: integer
+    format: int64

@@ -20,7 +20,10 @@ pub(super) fn new_hr_state(pool: PgPool, jwt_verifier: Option<JwtVerifier>) -> s
     super::HrState {
         hr: HrService::new(pool.clone())
             .with_rrn_vault(rrn_vault.clone())
-            .with_org_units(crate::entity_wiring::org_unit_port()),
+            .with_org_units(crate::entity_wiring::org_unit_port())
+            .with_bank_sole_holder(std::sync::Arc::new(
+                crate::wiring::bank_sole_holder::PgBankSoleHolderPort,
+            )),
         pool,
         leave_command_store: None,
         jwt_verifier,
@@ -131,6 +134,20 @@ impl EnvRrnVault {
             hmac_ring: std::sync::Arc::clone(&self.hmac_ring),
             tenant_keys: None,
         }
+    }
+}
+
+fn credential(sealed: &SealedRrn) -> SealedCredential {
+    SealedCredential {
+        ciphertext: sealed.ciphertext.clone(),
+        nonce: sealed.nonce.clone(),
+        dek_wrapped: sealed.dek_wrapped.clone(),
+        dek_nonce: sealed.dek_nonce.clone(),
+        key_version: sealed.key_version,
+        alg_id: sealed.alg_id.clone(),
+        kek_id: sealed.kek_id.clone(),
+        msg_id: sealed.msg_id.clone(),
+        commitment_tag: sealed.commitment_tag.clone(),
     }
 }
 
@@ -268,17 +285,7 @@ impl RrnVault for EnvRrnVault {
 
     fn reseal(&self, org: Uuid, sealed: &SealedRrn) -> Result<SealedRrn, VaultError> {
         let org_str = org.to_string();
-        let credential = SealedCredential {
-            ciphertext: sealed.ciphertext.clone(),
-            nonce: sealed.nonce.clone(),
-            dek_wrapped: sealed.dek_wrapped.clone(),
-            dek_nonce: sealed.dek_nonce.clone(),
-            key_version: sealed.key_version,
-            alg_id: sealed.alg_id.clone(),
-            kek_id: sealed.kek_id.clone(),
-            msg_id: sealed.msg_id.clone(),
-            commitment_tag: sealed.commitment_tag.clone(),
-        };
+        let credential = credential(sealed);
         let fresh = self
             .cipher
             .reseal(&credential, aad(&org_str))
@@ -303,17 +310,7 @@ impl RrnVault for EnvRrnVault {
 
     fn open(&self, org: Uuid, sealed: &SealedRrn) -> Result<Rrn, VaultError> {
         let org_str = org.to_string();
-        let credential = SealedCredential {
-            ciphertext: sealed.ciphertext.clone(),
-            nonce: sealed.nonce.clone(),
-            dek_wrapped: sealed.dek_wrapped.clone(),
-            dek_nonce: sealed.dek_nonce.clone(),
-            key_version: sealed.key_version,
-            alg_id: sealed.alg_id.clone(),
-            kek_id: sealed.kek_id.clone(),
-            msg_id: sealed.msg_id.clone(),
-            commitment_tag: sealed.commitment_tag.clone(),
-        };
+        let credential = credential(sealed);
         self.cipher
             .open_with(&credential, aad(&org_str), |plain| {
                 let text = std::str::from_utf8(plain).map_err(|_| VaultError)?;
@@ -334,6 +331,10 @@ impl RrnVault for EnvRrnVault {
         org: Uuid,
     ) -> console_hr_domain::import::rrn_value::TargetRrnKekFuture<'a> {
         Box::pin(crate::rrn_vault_tenant::target_kek_for_org(self, org))
+    }
+
+    fn accounts(&self) -> Option<&dyn console_hr_domain::personal::bank_account::AccountVault> {
+        Some(self)
     }
 }
 

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { edit, isConflict, load, type Fields } from "../../../lib/pure/three-way";
-import { contractIssues, factValues, factsPatch, rebaseFacts, weeklyMinutes, type FactKey, type FactValues, type Facts } from "./facts";
+import { contractIssues, draftOf, factValues, factsPatch, rebaseFacts, weeklyMinutes, type FactKey, type FactValues, type Facts } from "./facts";
 
 const base: FactValues = { birth_date: null, work_email: "a@x.kr", id_type: null, base_pay_won: null, pay_unit: null, probation_end_date: "2026-12-31" };
 
@@ -67,11 +67,13 @@ test("a working day is recorded whole or not at all, and fits its week", () => {
   expect(contractIssues(cleared, true)).toEqual({ daily: "scheduleKept", days: "scheduleKept", paid: "scheduleKept" });
 });
 
-test("weekly hours become minutes", () => {
-  expect(weeklyMinutes("40")).toBe(2400);
-  expect(weeklyMinutes("37.5")).toBe(2250);
-  expect(weeklyMinutes("0")).toBeNull();
-  expect(weeklyMinutes("")).toBeNull();
+test("weekly hours become whole minutes, counted in integers and never rounded", () => {
+  expect(["40", "37.5", "36:40", "14.4", " 40 "].map(weeklyMinutes)).toEqual([2400, 2250, 2200, 864, 2400]);
+  // 37.33 hours is 2,239.8 minutes: refused rather than rounded to 2,240.
+  expect(["37.33", "36.666666666666664", "0", "", "36:60", "1e2", "-1"].map(weeklyMinutes)).toEqual([null, null, null, null, null, null, null]);
+  // A correction opens on what was recorded, in a form that reads back to the same minutes.
+  const draft = draftOf({ kind: "PART_TIME", start_date: "2026-01-01", end_date: null, wage_won: 1, pay_unit: "MONTHLY", weekly_minutes: 2200, daily_minutes: 440, scheduled_days_per_week: 5, weekly_paid_minutes: 0 } as Parameters<typeof draftOf>[0]);
+  expect([draft.hours, draft.daily, draft.paid]).toEqual(["36:40", "7:20", "0"]);
 });
 
 test("a birth date recorded meanwhile is taken as recorded, and the one entered is handed back to name it", () => {

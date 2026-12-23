@@ -315,7 +315,7 @@ pub fn build_settlement_calculation(
             average_wage_period_end: period_end,
             average_wage_calendar_days: input.average_wage_calendar_days,
             average_wage_total_won: input.average_wage_total_won,
-            ordinary_daily_wage_won: ordinary.won,
+            ordinary_daily_wage: ordinary.exact,
         },
         years,
     )

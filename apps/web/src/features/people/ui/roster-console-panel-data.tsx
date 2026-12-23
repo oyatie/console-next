@@ -4,9 +4,11 @@ import { Link } from "@tanstack/react-router";
 import { Clock } from "lucide-react";
 import type { components, paths } from "@console/api/schema";
 import { t } from "@console/i18n";
-import { fmtKrw } from "@console/i18n/format";
+import { fmtKrw, fmtMinutes } from "@console/i18n/format";
+import { leaveDaysText } from "../../../lib/pure/leave-days";
 import { Chip } from "../../../ui/chip";
 import { serviceSpan } from "../domain/card";
+import { titleSlots } from "../present";
 import { FieldValue } from "./field-value";
 import { RrnValue } from "./rrn-value";
 import type { Card } from "./use-card";
@@ -27,12 +29,11 @@ export function buildPanelBasicItems(opts: {
   c: CardData;
   who: string;
   today: string;
-  gradeRole: string;
   phone?: string | null;
   rrnRecorded?: boolean;
   rrnMasked?: string | null;
 }) {
-  const { e, c, who, today, gradeRole, phone, rrnRecorded, rrnMasked } = opts;
+  const { e, c, who, today, phone, rrnRecorded, rrnMasked } = opts;
   const span = e.hire_date ? serviceSpan(e.hire_date, today) : null;
   const r = c.register.data;
   const p = c.personal.data;
@@ -61,7 +62,7 @@ export function buildPanelBasicItems(opts: {
         DASH
       ),
     },
-    ...(gradeRole ? [{ key: "gradeRole", label: t("people.field.jobPosition"), value: gradeRole }] : []),
+    ...titleSlots(e).map(slot => ({ key: `title:${slot.kind}`, label: slot.label, value: slot.value })),
     ...(e.worksite_name ? [{ key: "worksite", label: t("people.panel.worksite"), value: e.worksite_name }] : []),
     ...customFor("JOB"),
   ];
@@ -107,18 +108,17 @@ export function buildPanelSummaryItems(opts: {
   const summaryItems: { key: string; label: ReactNode; value: ReactNode }[] = [];
   if (attMonth) {
     const workedDays = attMonth.days.filter(day => day.recognition.recognised > 0).length;
-    const approvedOtHours = Math.round((attMonth.totals.approved / 60) * 10) / 10;
     summaryItems.push({
       key: "att",
       label: <Link to="/attendance" search={{}}>{t("people.panel.summary.monthAtt", { month: monthNum })}</Link>,
-      value: t("people.panel.summary.attDetail", { work: workedDays, ot: approvedOtHours }),
+      value: t("people.panel.summary.attDetail", { work: workedDays, ot: fmtMinutes(attMonth.totals.approved) }),
     });
   }
   if (e.leave_remaining != null) {
     summaryItems.push({
       key: "leave",
       label: <Link to="/people/$id" params={{ id: e.id }} search={{}}>{t("people.field.leave")}</Link>,
-      value: t("people.field.leaveLeft", { days: e.leave_remaining }),
+      value: t("people.field.leaveLeft", { days: leaveDaysText(e.leave_remaining) ?? e.leave_remaining }),
     });
   }
   if (payDraft && payDraft.gross_won != null) {

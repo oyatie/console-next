@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+tags:
+  - identity
+operationId: listVendorRequests
+summary: Read submitted messages for one tenant
+description: Lists the latest event per request, newest first. Supply request_id for its conversation. Continue with before. Each read is audited to the customer.
+security:
+  - bearerAuth: []
+parameters:
+  - in: query
+    name: org_id
+    required: true
+    schema:
+      type: string
+      format: uuid
+  - in: query
+    name: request_id
+    required: false
+    schema:
+      type: string
+      format: uuid
+  - in: query
+    name: before
+    required: false
+    schema:
+      type: string
+      format: uuid
+responses:
+  '200':
+    description: Visible events
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/PlatformRequestPage'
+  '400':
+    description: Invalid query or body
+  '401':
+    description: Authentication required
+  '403':
+    description: Account cannot perform this action
+  '500':
+    description: Storage unavailable

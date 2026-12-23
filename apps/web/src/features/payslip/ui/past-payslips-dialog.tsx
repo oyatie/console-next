@@ -6,6 +6,7 @@ import { Dialog } from "../../../ui/dialog";
 import { EmptyState } from "../../../ui/empty-state";
 import type { InboxDocSummary } from "../api";
 import { formatShortMonthDay, payslipMonth } from "../domain/payslip";
+import { AnnualWithholding } from "./annual-withholding";
 import s from "./payslip-page.module.css";
 
 /** Modal picker for previously issued employee payslips. */
@@ -28,6 +29,7 @@ export function PastPayslipsDialog({
         <EmptyState title={t("payslip.past.empty")} reason={null} />
       ) : (
         <div className={s.historyList}>
+          {open && <AnnualWithholding items={items} activeId={activeId} onSelect={onSelect} />}
           <ul className="list-divided">
             {items.map(item => {
               const month = payslipMonth(item);

@@ -37,7 +37,7 @@
     "@types/node": "^26.6.12",
     "exceljs": "^4.4.0",
     "openapi-typescript": "^7.13.0",
-    "oxlint": "^1.97.0",
+    "oxlint": "^1.98.0",
     "stylelint": "^17.15.0",
     "stylelint-declaration-strict-value": "^1.13.0",
     "typescript": "~5.9",

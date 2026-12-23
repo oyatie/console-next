@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! One admission snapshot for the decision transaction and inbox approval membership.
 use crate::*;
-use console_platform_authz::{
-    access::{NodeKind, NodeRef},
-    cedar_pbac::{
-        actions::org_change_step_decide::Facts,
-        visible::{DecisionFacts, load_facts},
-    },
+use console_platform_authz::cedar_pbac::{
+    actions::org_change_step_decide::Facts,
+    visible::{DecisionFacts, load_facts},
 };
 
 #[derive(Clone)]
@@ -15,6 +12,8 @@ pub enum StepDecisionScope {
     Requests(Vec<Uuid>),
     OpenQueue,
     Submitted,
+    /// One submitted request, as its approval document reads it.
+    Document(Uuid),
 }
 
 pub struct StepDecisionFacts {
@@ -24,6 +23,7 @@ pub struct StepDecisionFacts {
     pub participant: bool,
     pub completed: bool,
     pub read: bool,
+    pub tenant_read: bool,
     pub delegated: bool,
 }
 
@@ -61,6 +61,14 @@ pub async fn step_decision_facts_in_tx(
     step_decision_facts_with_access_in_tx(tx, org, actor, scope, &access).await
 }
 
+/// Whether `actor` reads org changes over the whole tenant, which alone discloses their
+/// participants. A snapshot that does not load reads as no.
+pub async fn reads_tenant_in_tx(tx: Tx<'_, '_>, org: OrgId, actor: UserId) -> bool {
+    load_facts(tx, org, *actor.as_uuid())
+        .await
+        .is_ok_and(|facts| super::step_authority::reads_tenant(&facts, org))
+}
+
 /// Keep record/person decisions live while sharing a read request's account facts.
 pub async fn step_decision_facts_with_access_in_tx(
     tx: Tx<'_, '_>,
@@ -70,54 +78,22 @@ pub async fn step_decision_facts_with_access_in_tx(
     access: &DecisionFacts,
 ) -> Result<Vec<StepDecisionFacts>, PgOrgChangeError> {
     access.access_permissions(org, *actor.as_uuid())?;
-    let node = NodeRef {
-        kind: NodeKind::Tenant,
-        id: *org.as_uuid(),
-    };
-    let direct = access
-        .authorize("org_change_approve", node)
-        .map_err(|_| KernelError::forbidden("org approval facts unavailable"))?;
-    let mut read = access
-        .authorize("org_change_read", node)
-        .map_err(|_| KernelError::forbidden("org read facts unavailable"))?;
-    let mut authority = super::step_authority::Authority::new(org, actor);
-    let delegated_any = !direct && !authority.delegators(tx).await?.is_empty();
-    read |= delegated_any;
-    let base = Facts {
-        holds_permission: direct || delegated_any,
-        identities_bound: false,
-        actor_is_drafter: false,
-        actor_decided_prior_step: false,
-        merge_requested: false,
-    };
+    let tenant_read = super::step_authority::reads_tenant(access, org);
+    let mut authority = super::step_authority::Authority::new(org, actor, access);
     let (requests, submitted) = match scope {
         StepDecisionScope::Request(id) => (Some(vec![id]), false),
         StepDecisionScope::Requests(ids) => (Some(ids), false),
         StepDecisionScope::OpenQueue => (None, false),
         StepDecisionScope::Submitted => (None, true),
+        StepDecisionScope::Document(id) => (Some(vec![id]), true),
     };
-    if !base.holds_permission && !submitted {
-        return Ok(requests
-            .unwrap_or_default()
-            .into_iter()
-            .map(|id| StepDecisionFacts {
-                id,
-                decision: base,
-                requester: false,
-                participant: false,
-                completed: false,
-                read,
-                delegated: false,
-            })
-            .collect());
-    }
     let rows: Vec<FactRow> = sqlx::query_as(
         "SELECT r.id, d.maker_person IS NOT NULL AND d.checker_person IS NOT NULL \
-                AND coalesce(p.bound,true), \
-                coalesce(d.maker_person=d.checker_person,false), coalesce(p.repeated,false), \
-                coalesce(any_r.participant,false), \
-                r.drafted_by=$2, r.status <> 'IN_APPROVAL', \
-                cur.assigned_user_id, cur.eligible_user_ids, cur.required_grant \
+                AND coalesce(p.bound,true) AS bound, \
+                coalesce(d.maker_person=d.checker_person,false) AS drafter, coalesce(p.repeated,false) AS repeated, \
+                coalesce(any_r.participant,false) AS participant, \
+                r.drafted_by=$2 AS requester, r.status <> 'IN_APPROVAL' AS completed, \
+                cur.assigned_user_id, cur.eligible_user_ids, cur.required_grant, r.target_kind, r.target_ref, r.proposal \
          FROM org_change_requests r \
          CROSS JOIN LATERAL public.console_decision_people($1,r.drafted_by,$2) d \
          LEFT JOIN LATERAL ( \
@@ -151,9 +127,10 @@ pub async fn step_decision_facts_with_access_in_tx(
                             WHERE m.org_id=$1 AND m.request_id=r.id) \
            ORDER BY c.step_order LIMIT 1 \
          ) cur ON r.status = 'IN_APPROVAL' \
-         WHERE r.org_id=$1 AND (r.id=ANY($3::uuid[]) OR ($3 IS NULL AND NOT $4 AND r.status='IN_APPROVAL') \
-           OR ($4 AND r.status NOT IN ('DRAFT','PRECHECKED') AND EXISTS \
-             (SELECT 1 FROM org_change_approval_steps s WHERE s.org_id=r.org_id AND s.request_id=r.id)))",
+         WHERE r.org_id=$1 AND ($3 IS NULL OR r.id=ANY($3::uuid[])) \
+           AND CASE WHEN $4 THEN r.status NOT IN ('DRAFT','PRECHECKED') AND EXISTS \
+               (SELECT 1 FROM org_change_approval_steps s WHERE s.org_id=r.org_id AND s.request_id=r.id) \
+             ELSE $3 IS NOT NULL OR r.status='IN_APPROVAL' END",
     )
     .bind(org.as_uuid())
     .bind(actor.as_uuid())
@@ -167,37 +144,63 @@ pub async fn step_decision_facts_with_access_in_tx(
     })?;
     let mut facts = Vec::with_capacity(rows.len());
     for row in rows {
-        // The pending step's deciders and grant decide who holds permission for it.
-        let gate = super::step_authority::StepGate::new(row.7, row.8, row.9);
-        let admitting = authority.admitting(tx, access, &gate).await?;
+        let parsed = TargetKind::from_db(&row.target_kind)
+            .map_err(PgOrgChangeError::from)
+            .and_then(|kind| Ok((kind, crate::rows::parse_proposal(&row.proposal)?)));
+        let (kind, proposal) = match parsed {
+            Ok(parsed) => parsed,
+            Err(error) => {
+                // One unreadable stored request is left out, never the whole page.
+                tracing::warn!(request = %row.id, error = %error, "org change left out: it cannot be read");
+                continue;
+            }
+        };
+        // A unit named by label reaches no node, so only a tenant-wide holder keeps the request.
+        let nodes =
+            super::draft_admission::request_nodes(access, org, kind, &row.target_ref, &proposal)
+                .unwrap_or_default();
+        let gate = super::step_authority::StepGate::new(
+            row.assigned_user_id,
+            row.eligible_user_ids,
+            row.required_grant,
+        );
+        let admitting = authority.admitting(tx, &nodes, &gate).await?;
+        let delegated = !admitting.is_empty() && !admitting.contains(&None);
         facts.push(StepDecisionFacts {
-            id: row.0,
-            requester: row.5,
-            participant: row.4,
-            completed: row.6,
-            read,
-            delegated: !admitting.is_empty() && !admitting.contains(&None),
+            id: row.id,
+            requester: row.requester,
+            participant: row.participant,
+            completed: row.completed,
+            tenant_read,
+            // Its drafter and those who decided it keep the record, whatever later
+            // happens to the units it names.
+            read: authority.reads(&nodes) || delegated || row.requester || row.participant,
+            delegated,
             decision: Facts {
                 holds_permission: !admitting.is_empty(),
-                identities_bound: row.1,
-                actor_is_drafter: row.2,
-                actor_decided_prior_step: row.3,
-                ..base
+                identities_bound: row.bound,
+                actor_is_drafter: row.drafter,
+                actor_decided_prior_step: row.repeated,
+                merge_requested: false,
             },
         });
     }
     Ok(facts)
 }
 
-type FactRow = (
-    Uuid,
-    bool,
-    bool,
-    bool,
-    bool,
-    bool,
-    bool,
-    Option<Uuid>,
-    Option<Vec<Uuid>>,
-    Option<String>,
-);
+#[derive(sqlx::FromRow)]
+struct FactRow {
+    id: Uuid,
+    bound: bool,
+    drafter: bool,
+    repeated: bool,
+    participant: bool,
+    requester: bool,
+    completed: bool,
+    assigned_user_id: Option<Uuid>,
+    eligible_user_ids: Option<Vec<Uuid>>,
+    required_grant: Option<String>,
+    target_kind: String,
+    target_ref: String,
+    proposal: serde_json::Value,
+}

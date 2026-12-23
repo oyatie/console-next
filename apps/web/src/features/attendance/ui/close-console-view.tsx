@@ -7,9 +7,8 @@ import { fmtDateTime } from "@console/i18n/format";
 import { chunk } from "../../../lib/chunk-guard";
 import { todayKst } from "../../../lib/pure/today";
 import { useCommand } from "../../../lib/react/command";
-import { readGroup } from "../../../lib/react/query-view";
+import { useAttendanceBranch } from "./use-attendance-branch";
 import { useIsDesktop } from "../../../lib/react/use-desktop";
-import { branchesQuery } from "../../../reference/org/api";
 import { Chip } from "../../../ui/chip";
 import { KeyValue, StatRow } from "../../../ui/key-value/key-value";
 import { LongTable, type LongColumn } from "../../../ui/long-table/long-table";
@@ -30,52 +29,34 @@ const CloseAmendSheet = lazy(() => chunk(import("./close-console-sheets")).then(
 const route = getRouteApi("/app/attendance");
 
 export function CloseConsoleView() {
-  const isDesktop = useIsDesktop();
   const search = route.useSearch();
-  const navigate = route.useNavigate();
   const month = search.month ?? (search.date ?? todayKst()).slice(0, 7);
-  const board = useQuery(closesQuery(month, search.wp));
-  const branches = useQuery(branchesQuery);
+  const scope = useAttendanceBranch(search.wp, true);
+  return <CloseBoard key={JSON.stringify([month, search.wp, scope.branch])} month={month} scope={scope} />;
+}
+
+// A change of month or workplace retires the selection, preflight and any pending confirmation together.
+function CloseBoard({ month, scope }: { month: string; scope: ReturnType<typeof useAttendanceBranch> }) {
+  const isDesktop = useIsDesktop();
+  const navigate = route.useNavigate();
+  const board = useQuery({ ...closesQuery(month, scope.branch), enabled: scope.enabled });
   const [selectedScope, setSelectedScope] = useState<string>();
   const [dismissedAuto, setDismissedAuto] = useState(false);
-  const [preflightByScope, setPreflightByScope] = useState<Record<string, ClosePreflight>>({});
-  const [sheet, setSheet] = useState<"confirm" | "amend" | null>(null);
   const go = (patch: Record<string, unknown>) => void navigate({ search: prev => ({ ...prev, ...patch }) });
-
-  const combined = readGroup([board, branches]);
-  const items = board.data?.items ?? [];
-  const workplaceItems = items.filter(row => row.branch_scope !== "org");
-  const displayItems = workplaceItems.length > 0 ? workplaceItems : items;
-  const places = branches.data ?? [];
-  const placeName = (scope: string) =>
-    scope === "org"
-      ? t("attendanceRecords.scope.allUnknown")
-      : places.find(place => place.id === scope)?.name ?? t("attendance.close.unavailable");
-
+  const combined = scope.read(board);
+  const items = scope.enabled && !combined.error && !combined.isPlaceholderData && board.data?.month === month
+    ? board.data.items : [];
+  // A closed organization receipt covers any workplace. An open organization row never does.
+  const filtered = scope.branch ? items.filter(row =>
+    row.branch_scope === scope.branch || (row.branch_scope === "org" && row.closed)) : items;
+  const workplaceItems = filtered.filter(row => row.branch_scope !== "org");
+  const displayItems = workplaceItems.length > 0 ? workplaceItems : filtered;
+  const placeName = (id: string) => id === "org"
+    ? t("attendanceRecords.scope.allUnknown")
+    : scope.name(id) ?? t("attendance.close.unavailable");
   const effectiveSelectedScope = selectedScope ?? (isDesktop && !dismissedAuto ? displayItems[0]?.branch_scope : undefined);
   const selectedRow = displayItems.find(r => r.branch_scope === effectiveSelectedScope);
-  const preflightKey = selectedRow ? `${month}:${selectedRow.branch_scope}` : "";
-  const activePreflight = preflightKey ? (preflightByScope[preflightKey] ?? null) : null;
-
-  const runPreflight = useCommand({
-    run: async (branchScope: string) => {
-      const res = await preflightClose(month, branchScope);
-      setPreflightByScope((prev) => ({ ...prev, [`${month}:${branchScope}`]: res }));
-      return res;
-    },
-  });
-
-  const openConfirm = async () => {
-    if (!selectedRow) return;
-    if (!activePreflight) {
-      try {
-        await runPreflight.mutateAsync(selectedRow.branch_scope);
-      } catch {
-        return;
-      }
-    }
-    setSheet("confirm");
-  };
+  const unavailable = scope.unavailable || (items.length > 0 && filtered.length === 0);
 
   const hasLocks = displayItems.some(row => row.close?.period_lock_id);
   const closedCount = displayItems.filter(r => r.closed).length;
@@ -96,7 +77,7 @@ export function CloseConsoleView() {
       filters={
         <div className={s.filterPair}>
           <PeriodStepper unit="month" variant="boxed" value={month} onChange={nextMonth => go({ month: nextMonth })} />
-          <ScopePicker compact value={search.wp} onChange={wp => go({ wp, unit: undefined })} />
+          <ScopePicker compact value={scope.picker} onChange={wp => go({ wp, unit: undefined })} />
         </div>
       }
       stats={
@@ -128,7 +109,7 @@ export function CloseConsoleView() {
               setDismissedAuto(false);
               setSelectedScope(id);
             }}
-            empty={t("attendance.close.empty")}
+            empty={t(unavailable ? "attendanceRecords.scope.unavailable" : "attendance.close.empty")}
             columns={[
               { id: "place", header: t("attendance.col.workplace"), card: "title", rowHeader: true, cell: row => placeName(row.branch_scope) },
               {
@@ -244,33 +225,21 @@ export function CloseConsoleView() {
                       />
                     </RecordPaneSection>
                   ) : null}
-                  <CloseConsoleActions
-                    row={selectedRow}
-                    activePreflight={activePreflight}
-                    preflightError={runPreflight.error}
-                    preflightPending={runPreflight.isPending}
-                    onRunPreflight={() => runPreflight.mutate(selectedRow.branch_scope)}
-                    onOpenConfirm={() => void openConfirm()}
-                    onOpenAmend={() => setSheet("amend")}
-                  />
+                  {(selectedRow.branch_scope === "org" || scope.name(selectedRow.branch_scope)) && (!selectedRow.closed || selectedRow.close) && (
+                    <CloseActions
+                      key={selectedRow.close?.id ?? selectedRow.branch_scope}
+                      row={selectedRow}
+                      month={month}
+                      label={placeName(selectedRow.branch_scope)}
+                    />
+                  )}
                 </div>
               ),
             }
           : null
       }
-      overlays={
-        sheet && selectedRow ? (
-          <Suspense fallback={null}>
-            {sheet === "confirm" ? (
-              <CloseConfirmSheet month={month} branchScope={selectedRow.branch_scope} scopeLabel={placeName(selectedRow.branch_scope)} preflight={activePreflight} onClose={() => setSheet(null)} />
-            ) : selectedRow.close ? (
-              <CloseAmendSheet closeId={selectedRow.close.id} scopeLabel={placeName(selectedRow.branch_scope)} onClose={() => setSheet(null)} />
-            ) : null}
-          </Suspense>
-        ) : undefined
-      }
       statusSegments={
-        board.data
+        displayItems.length
           ? [
               { id: "closed", content: t("attendance.close.statusRatio", { closed: closedCount, total: displayItems.length }) },
               ...(selectedRow ? [{ id: "selected", tone: "strong" as const, content: placeName(selectedRow.branch_scope) }] : []),
@@ -278,5 +247,45 @@ export function CloseConsoleView() {
           : undefined
       }
     />
+  );
+}
+
+function CloseActions({ row, month, label }: { row: AttendanceMonthCloseItem; month: string; label: string }) {
+  const [sheet, setSheet] = useState<"confirm" | "amend" | null>(null);
+  const [preflight, setPreflight] = useState<ClosePreflight | null>(null);
+  const check = useCommand({
+    run: async (confirm: boolean) => {
+      setPreflight(null);
+      const result = await preflightClose(month, row.branch_scope);
+      if (result.branch_scope !== row.branch_scope || (result.month !== month && result.month !== month + "-01")) {
+        throw new Error(t("attendanceRecords.scope.unavailable"));
+      }
+      return { result, confirm };
+    },
+    onSuccess: ({ result, confirm }) => {
+      setPreflight(result);
+      if (confirm && result.can_close) setSheet("confirm");
+    },
+  });
+  return (
+    <>
+      <CloseConsoleActions
+        row={row}
+        activePreflight={preflight}
+        preflightError={check.error}
+        preflightPending={check.isPending}
+        onRunPreflight={() => check.mutate(false)}
+        onOpenConfirm={() => check.mutate(true)}
+        onOpenAmend={() => setSheet("amend")}
+      />
+      <Suspense fallback={null}>
+        {sheet === "confirm" && preflight?.can_close && !row.closed && (
+          <CloseConfirmSheet month={month} branchScope={row.branch_scope} scopeLabel={label} preflight={preflight} onClose={() => setSheet(null)} />
+        )}
+        {sheet === "amend" && row.close && (
+          <CloseAmendSheet closeId={row.close.id} scopeLabel={label} onClose={() => setSheet(null)} />
+        )}
+      </Suspense>
+    </>
   );
 }

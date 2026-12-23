@@ -66,10 +66,12 @@ pub(crate) async fn refresh_many(
             "opens_ref":row.try_get::<Option<String>,_>("opens_rule_ref")?,"due":due.map(|d|d.to_string()),
             "disposition":disposition,"basis":basis}));
     }
-    // Keep each JSON row a point lookup before the bulk transaction has table statistics.
+    // A draft obligation never traps its case, and nothing waits on its review: an item an
+    // older release held for review opens again. Keep each JSON row a point lookup before the
+    // bulk transaction has table statistics.
     sqlx::query("UPDATE lifecycle_case_items i SET blocks_close=s.blocks_close AND NOT r.held, \
-      status=CASE WHEN r.held THEN 'BLOCKED' WHEN i.status_code='LEGAL_REVIEW' THEN 'OPEN' ELSE i.status END, \
-      status_code=CASE WHEN r.held THEN 'LEGAL_REVIEW' WHEN i.status_code='LEGAL_REVIEW' THEN NULL ELSE i.status_code END,version=i.version+1 \
+      status=CASE WHEN i.status_code='LEGAL_REVIEW' THEN 'OPEN' ELSE i.status END, \
+      status_code=CASE WHEN i.status_code='LEGAL_REVIEW' THEN NULL ELSE i.status_code END,version=i.version+1 \
       FROM jsonb_to_recordset($3) r(id uuid,case_id uuid,held boolean) CROSS JOIN LATERAL ( \
         SELECT source.id,t.blocks_close FROM lifecycle_case_items source \
         JOIN lifecycle_cases c ON c.org_id=source.org_id AND c.id=source.case_id \
@@ -77,7 +79,7 @@ pub(crate) async fn refresh_many(
         WHERE source.org_id=$1 AND source.id=r.id AND source.case_id=r.case_id AND source.case_id=ANY($2) OFFSET 0 \
       ) s WHERE i.org_id=$1 AND i.case_id=ANY($2) AND i.id=s.id \
       AND (i.blocks_close,i.status_code) IS DISTINCT FROM (s.blocks_close AND NOT r.held, \
-        CASE WHEN r.held THEN 'LEGAL_REVIEW' WHEN i.status_code='LEGAL_REVIEW' THEN NULL ELSE i.status_code END)")
+        CASE WHEN i.status_code='LEGAL_REVIEW' THEN NULL ELSE i.status_code END)")
         .bind(org).bind(cases).bind(serde_json::Value::Array(holds)).execute(tx.as_mut()).await?;
     sqlx::query("UPDATE lifecycle_case_items i SET opens_on=r.opens, \
       opens_rule_ref=CASE WHEN r.disposition='PRE_CONSOLE' THEN i.opens_rule_ref ELSE r.opens_ref END,due_date=r.due, \

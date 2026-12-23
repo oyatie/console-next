@@ -84,16 +84,20 @@ pub fn minimum_wage_floor(
     weekly_minutes: Option<i32>,
 ) -> Option<i64> {
     let week = weekly_minutes.map_or(STATUTORY_WEEK_MINUTES, i64::from);
-    let monthly = || {
+    // The exact floor `months × monthly_209h × week / 2400`, rounded up to the whole won: a
+    // wage meets it exactly when it is at least that figure, so no won below the floor passes.
+    // Every operand is non-negative, so adding den - 1 before dividing rounds up.
+    let floor_of = |months: i64| {
         (week >= WEEKLY_REST_THRESHOLD_MINUTES).then(|| {
-            floors.monthly_209h_won * week.min(STATUTORY_WEEK_MINUTES) / STATUTORY_WEEK_MINUTES
+            let exact = floors.monthly_209h_won * months * week.min(STATUTORY_WEEK_MINUTES);
+            (exact + STATUTORY_WEEK_MINUTES - 1) / STATUTORY_WEEK_MINUTES
         })
     };
     match unit {
         PayUnit::Hourly => Some(floors.hourly_won),
         PayUnit::Daily => Some(floors.daily_8h_won),
-        PayUnit::Monthly => monthly(),
-        PayUnit::Annual => monthly().map(|floor| floor * 12),
+        PayUnit::Monthly => floor_of(1),
+        PayUnit::Annual => floor_of(12),
     }
 }
 
@@ -174,6 +178,26 @@ mod tests {
             minimum_wage_floor(FLOORS, PayUnit::Annual, None),
             Some(25_882_560)
         );
+    }
+
+    /// A legal floor is never rounded down: 2,156,880 × 1,234 / 2,400 = 1,108,995.8 a month and
+    /// 13,307,949.6 a year, so the smallest whole-won wage that meets them is 1,108,996 and
+    /// 13,307,950 (flooring let 9 won a year below the floor pass without a warning).
+    #[test]
+    fn a_part_time_floor_is_the_smallest_whole_won_that_meets_it() {
+        assert_eq!(
+            minimum_wage_floor(FLOORS, PayUnit::Monthly, Some(1234)),
+            Some(1_108_996)
+        );
+        assert_eq!(
+            minimum_wage_floor(FLOORS, PayUnit::Annual, Some(1234)),
+            Some(13_307_950)
+        );
+        assert!(below_minimum_wage(
+            EmploymentType::PartTime,
+            13_307_949,
+            minimum_wage_floor(FLOORS, PayUnit::Annual, Some(1234))
+        ));
     }
 
     #[test]

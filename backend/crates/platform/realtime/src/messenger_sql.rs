@@ -3,7 +3,7 @@
 use console_kernel_core::{BranchId, BranchScope, MessageId, NotificationId, ThreadId, UserId};
 use console_messenger_application::MessageSummary;
 use console_notifications_application::NotificationSummary;
-use console_notifications_domain::NotificationLink;
+use console_notifications_domain::{NotificationLink, can_mute};
 use sqlx::{Postgres, QueryBuilder, Row};
 
 pub(crate) fn message_select_builder() -> QueryBuilder<Postgres> {
@@ -85,10 +85,12 @@ pub(crate) fn notification_summary_from_row(
     let link_json: serde_json::Value = row.try_get("link")?;
     let link: NotificationLink =
         serde_json::from_value(link_json).map_err(|err| sqlx::Error::Decode(Box::new(err)))?;
+    let category: String = row.try_get("category")?;
     Ok(NotificationSummary {
         id: NotificationId::from_uuid(row.try_get("id")?),
         recipient_user_id: UserId::from_uuid(row.try_get("recipient_user_id")?),
-        category: row.try_get("category")?,
+        can_mute: can_mute(&category),
+        category,
         kind: row.try_get("kind")?,
         text: row.try_get("body")?,
         link,

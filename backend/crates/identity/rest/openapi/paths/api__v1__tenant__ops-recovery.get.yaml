@@ -32,6 +32,7 @@ responses:
               type: boolean
             active_accounts:
               type: integer
+              description: Tenant operators and tenant-wide account managers see the tenant count. Other readers see only their own active account.
             hold_hours:
               type: integer
             code_ttl_minutes:

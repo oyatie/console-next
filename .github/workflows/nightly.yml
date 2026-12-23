@@ -1,14 +1,18 @@
 # SPDX-License-Identifier: LicenseRef-Proprietary
-# Prove this run's own commit, the dev tip when the schedule fires or a dispatch on dev starts it, with the database, live
-# browser and route load suites. A dispatch takes no input, so it chooses no commit, run or image; on any other ref the run
-# plans nothing and calls no suite.
-# It is scheduled at 10:07 and 14:07 KST: GitHub starts scheduled runs hours late, and the first run should be proven
-# before the production host's 00:00-05:59 KST window closes. The second run is the backup when GitHub drops the first, and
-# proves a newer tip the same day when dev moved. A run calls no suite, and names why, when its commit is the one
-# production publishes, when production was already published this host night, or when another run at the commit is still
-# in progress; it waits while the promotion after a green run at the commit can still publish it. Promotion starts when a
-# run that called a suite completes green and publishes production, at most once a host night, only from the evidence.
-# Planning waits, reading only, for an unfinished platform run at the commit rather than ship nothing that day.
+# Prove this run's own commit, the dev tip, with the database, live browser and route load suites. A green dev push
+# platform run wakes it as soon as it ends, so a commit is proven once its images exist rather than at the next schedule;
+# the wake plans only while that run's commit is still the dev tip, which is the commit this run tests, so it chooses no
+# commit, run or image. The schedule at 10:07 and 14:07 KST is the backup when GitHub drops a wake or dev moved before its
+# platform run ended: GitHub starts scheduled runs hours late, and the first should be proven before the production host's
+# 00:00-05:59 KST window closes. A dispatch on dev, which takes no input, starts the same run; on any other ref, and for
+# any other wake, the run plans nothing and calls no suite.
+# Runs that plan share one queue: one runs at a time, and a newer one, at the same or a newer tip, replaces one still
+# pending. A run calls no suite, and names why, when its commit is the one production publishes, when production was
+# already published this host night, or when another run at the commit is still in progress; it waits while the promotion
+# after a green run at the commit can still publish it. So two starts at one commit, a wake and the schedule after it,
+# publish it once. Promotion starts when a run that called a suite completes green and publishes production, at most once
+# a host night, only from the evidence. Planning waits, reading only, for an unfinished platform run at the commit rather
+# than ship nothing that day.
 name: Nightly production candidate
 on:
   schedule:
@@ -16,15 +20,32 @@ on:
     - cron: '7 5 * * *'
   # GitHub runs schedules best effort and can drop them; a dispatch on dev proves the tip as a scheduled run does.
   workflow_dispatch:
+  # The branch filter keeps pull request and merge queue platform runs from starting a run at all.
+  workflow_run:
+    workflows: [Platform validation and images]
+    types: [completed]
+    branches: [dev]
 permissions: {}
 concurrency:
-  group: nightly-production
+  # The planning job's condition: a run that would plan nothing queues alone, so it never replaces a pending run that plans.
+  group: >-
+    ${{ (github.repository == 'oyatie/console-next' && github.ref == 'refs/heads/dev' &&
+    (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' &&
+    github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'dev' &&
+    github.event.workflow_run.head_repository.full_name == github.repository &&
+    github.event.workflow_run.head_sha == github.sha))) && 'nightly-production' || format('nightly-unplanned-{0}', github.run_id) }}
   cancel-in-progress: false
 
 jobs:
   candidate:
     name: Plan the nightly production candidate
-    if: github.repository == 'oyatie/console-next' && github.ref == 'refs/heads/dev'
+    # A wake plans only for a green dev push platform run in this repository whose commit is still the dev tip.
+    if: >-
+      github.repository == 'oyatie/console-next' && github.ref == 'refs/heads/dev' &&
+      (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'dev' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_sha == github.sha))
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     permissions: {contents: read, actions: read}

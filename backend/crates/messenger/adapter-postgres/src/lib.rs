@@ -21,7 +21,7 @@ use console_messenger_domain::{
     presence_status_for_age,
 };
 use console_notifications_application::{EmitNotificationCommand, NotificationSink};
-use console_notifications_domain::NotificationLink;
+use console_notifications_domain::{MESSENGER_CATEGORY, NotificationLink};
 use console_platform_db::{DbError, with_audit, with_org_conn};
 use console_platform_request_context::current_org;
 use console_workorder_application::{
@@ -366,7 +366,7 @@ impl PgMessengerStore {
                 let emit = EmitNotificationCommand {
                     actor: Some(command.actor),
                     recipient,
-                    category: "메신저".to_owned(),
+                    category: MESSENGER_CATEGORY.to_owned(),
                     // unrelated-lane unblock (BE-ingest-checklist-gates
                     // needed a green `cargo check -p console-app`) — `kind` landed on
                     // `EmitNotificationCommand` without updating this call site;

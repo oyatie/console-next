@@ -2,6 +2,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { components } from "@console/api";
 import { loadCatalog, t } from "@console/i18n";
+import { commitLabel } from "../../apps/web/src/ui/composer/actions";
 import { expectAxe, fits } from "../a11y";
 import { attendanceReads } from "../mock/attendance";
 import { AT, id } from "../mock/fixtures";
@@ -93,16 +94,58 @@ for (const width of [1440, 390]) for (const scope of ["all", "unavailable"] as c
     }
     await page.goto(path.pathname + path.search);
     const table = page.getByRole("grid", { name: t("attendance.tab.close"), exact: true });
-    await expect(table.getByText(t(scope === "all" ? "attendanceRecords.scope.allUnknown" : "attendance.close.unavailable"), { exact: true })).toBeVisible();
+    await expect(table.getByText(t(scope === "all" ? "attendanceRecords.scope.allUnknown" : "attendanceRecords.scope.unavailable"), { exact: true })).toBeVisible();
     if (scope === "all") {
       await expect(table.getByText(t("attendance.close.unavailable"), { exact: true })).toHaveCount(0);
       expect(fixture.requests.filter(request => request.path === screen.read).map(request => request.query.branch_id)).toEqual([undefined]);
     }
-    await expect(table.getByText(t("attendance.close.open"), { exact: true })).toBeVisible();
-    await expect(table.getByText(t("attendance.count", { count: scope === "all" ? 7 : 0 }), { exact: true }).first()).toBeVisible();
+    if (scope === "all") {
+      await expect(table.getByText(t("attendance.close.open"), { exact: true })).toBeVisible();
+      await expect(table.getByText(t("attendance.count", { count: 7 }), { exact: true }).first()).toBeVisible();
+    } else {
+      expect(fixture.requests.filter(request => request.path === screen.read)).toEqual([]);
+      await expect(page.getByRole("button", { name: t("attendance.close.confirmButton") })).toHaveCount(0);
+    }
     await fits(page, `month-close/${scope}/${width}`);
     await expectAxe(page, `month-close/${scope}/${width}`);
     expect(fixture.forbidden).toEqual([]);
+    expect(fixture.unexpected).toEqual([]);
+  });
+}
+
+for (const width of [1440, 1280, 390]) for (const theme of ["light", "dark"]) {
+  test(`workplace selection, preflight and receipt agree at ${width}px in ${theme} @ui-state`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.addInitScript(value => localStorage.setItem("console.theme", value), theme);
+    const fixture = { ...await mockScreen(page, screens[0], "populated"), ...await attendanceReads(page, screen, "populated") };
+    const month = "2026-10", wp = id(42), branch = id(5);
+    await mockRoute(page, "get", "/api/v1/attendance/schedule/tree", { status: 200, json: {
+      date: "2026-10-04", people_total: 4, people_unscheduled: 0, holidays_loaded: true,
+      nodes: [{ id: wp, branch_id: branch, kind: "WORKPLACE", name: "Jeju Office", people: 4, unscheduled: 0 }],
+    } });
+    const sent: unknown[] = [];
+    await mockRoute(page, "post", "/api/v1/attendance/closes/preflight", request => {
+      sent.push(request.postDataJSON());
+      return { status: 200, json: { month: month + "-01", branch_scope: branch, checks: [], can_close: true } };
+    });
+    await mockRoute(page, "post", "/api/v1/attendance/closes", request => {
+      sent.push(request.postDataJSON());
+      return { status: 201, json: { ...closed, branch_scope: branch } };
+    });
+    await page.goto("/attendance?tab=close&month=" + month);
+    await scope(page).click();
+    await page.getByRole("option", { name: /Jeju Office/ }).click();
+    await expect(page).toHaveURL(url => url.searchParams.get("wp") === wp);
+    const grid = page.getByRole("grid", { name: t("attendance.tab.close") });
+    await grid.getByText("Jeju Office", { exact: true }).click();
+    expect(fixture.requests.filter(r => r.path === screen.read).at(-1)?.query.branch_id).toBe(branch);
+    await page.getByRole("button", { name: t("attendance.close.confirmButton"), exact: true }).click();
+    const sheet = page.getByRole("dialog", { name: t("attendance.close.confirmButton") });
+    await expect(sheet).toContainText(month + " · Jeju Office");
+    await sheet.getByRole("checkbox").locator("xpath=ancestor::label[1]").click();
+    await sheet.getByRole("button", { name: commitLabel({ kind: "attendanceClose", mode: "complete" }), exact: true }).click();
+    await expect(sheet).toBeHidden();
+    expect(sent).toEqual([{ month, branch_scope: branch }, { month, branch_scope: branch, attest: true }]);
     expect(fixture.unexpected).toEqual([]);
   });
 }

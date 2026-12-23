@@ -24,10 +24,18 @@ use uuid::Uuid;
 
 #[path = "scope_ax5/attendance.rs"]
 mod attendance;
+#[path = "scope_ax5/entity_reads.rs"]
+mod entity_reads;
+#[path = "scope_ax5/entity_writes.rs"]
+mod entity_writes;
+#[path = "scope_ax5/exits.rs"]
+mod exits;
 #[path = "scope_ax5/export.rs"]
 mod export;
 #[path = "support/go_live.rs"]
 mod go_live;
+#[path = "scope_ax5/grant_reach.rs"]
+mod grant_reach;
 #[path = "scope_ax5/org_change_apply.rs"]
 mod org_change_apply;
 #[path = "scope_ax5/org_change_home.rs"]
@@ -36,6 +44,8 @@ mod org_change_home;
 mod org_change_nodes;
 #[path = "scope_ax5/org_units.rs"]
 mod org_units;
+#[path = "support/places.rs"]
+mod places;
 #[path = "support/refusals.rs"]
 mod refusals;
 #[path = "support/http.rs"]
@@ -62,6 +72,10 @@ async fn route_first_reads_keep_the_legacy_org_boundaries(pool: PgPool) {
         ]),
     )
     .await;
+    let beside = w
+        .person("A-003", &w.branch_a, &w.dept_y, Some((&w.le_a, &w.wp_a)))
+        .await;
+    let foreign = places::other_tenant(&w.pool).await;
     for (kind, node) in [
         ("TENANT", None),
         ("LEGAL_ENTITY", Some(w.le_a.clone())),
@@ -80,7 +94,7 @@ async fn route_first_reads_keep_the_legacy_org_boundaries(pool: PgPool) {
             let (status, body) = reader.call("GET", &format!("/api/v1{path}"), None).await;
             assert_eq!(
                 status,
-                if kind == "DEPARTMENT" {
+                if kind == "DEPARTMENT" && path != "/org-structure" {
                     FORBIDDEN
                 } else {
                     StatusCode::OK
@@ -99,13 +113,24 @@ async fn route_first_reads_keep_the_legacy_org_boundaries(pool: PgPool) {
             let (status, body) = reader.call("GET", &path, None).await;
             assert_eq!(
                 status,
-                if kind == "DEPARTMENT" {
+                // A department reads its own people's days; the schedule tree is the workplace's.
+                if kind == "DEPARTMENT" && path.ends_with("/tree") {
                     FORBIDDEN
                 } else {
                     StatusCode::OK
                 },
                 "{kind} {path}: {body}"
             );
+        }
+        if kind == "DEPARTMENT" {
+            attendance::reads_only(
+                &reader,
+                &[&w.a1],
+                &[&w.dept_y, &w.dept_b],
+                &[&beside, &w.b1],
+                &foreign,
+            )
+            .await;
         }
     }
 }
@@ -296,48 +321,4 @@ async fn regression_a_legal_entity_grant_reaches_its_people_and_only_them(pool: 
         (StatusCode::NOT_FOUND, "not_found"),
         "{body}"
     );
-}
-
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_department_grant_reaches_its_subtree_only(pool: PgPool) {
-    let mut w = world(pool).await;
-    let dept = w.dept_x.clone();
-    let team = w.holder("DEPARTMENT", Some(&dept)).await;
-    let (total, ids) = roster(&team).await;
-    assert_eq!((total, ids), (1, sorted(&[&w.a1])), "인사부 only");
-    reads_ok(&team, &w.a1).await;
-    reads_refused(&w, &team, &w.a2).await;
-    reads_refused(&w, &team, &w.b1).await;
-    let a1 = format!("/api/v1/employees/{}/lifecycle-events", w.a1);
-    refused(
-        &w.pool,
-        &team,
-        "POST",
-        &a1,
-        Some(transfer(&w.dept_y)),
-        FORBIDDEN,
-        "out_of_scope",
-    )
-    .await;
-}
-
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_workplace_grant_reaches_the_people_placed_there(pool: PgPool) {
-    let mut w = world(pool).await;
-    let (status, a) = w
-        .ops
-        .call("GET", &format!("/api/v1/employees/{}", w.a1), None)
-        .await;
-    assert_eq!(status, StatusCode::OK, "{a}");
-    let wp: String = sqlx::query_scalar(
-        "SELECT workplace_id::text FROM employment_assignments WHERE employee_id = $1::uuid",
-    )
-    .bind(&w.a1)
-    .fetch_one(&w.pool)
-    .await
-    .unwrap();
-    let site = w.holder("WORKPLACE", Some(&wp)).await;
-    let (total, ids) = roster(&site).await;
-    assert_eq!((total, ids), (2, sorted(&[&w.a1, &w.a2])), "본사's people");
-    reads_refused(&w, &site, &w.b1).await;
 }

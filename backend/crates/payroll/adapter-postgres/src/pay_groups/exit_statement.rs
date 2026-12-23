@@ -64,11 +64,35 @@ pub struct ExitRunSubject {
     pub employee: Uuid,
     pub last_day: Date,
     pub pay_date: Date,
-    pub certified_digest: Option<String>,
+    pub package_digest: Option<String>,
 }
 
-/// The HR caller locks the exit and component, authorizes settlement management
-/// and verifies the selected date and severance certification in this transaction.
+/// Waits for the closes that may hold the leaver of `case`, and holds later ones off until the
+/// settlement is committed, so each sees the other. A close locks its people's rows after this
+/// lock: the caller takes it before it locks the employee's.
+pub async fn lock_closes_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+    case: Uuid,
+) -> Result<(), PgPayrollError> {
+    let leaver: Option<(Uuid, Date)> = sqlx::query_as(
+        "SELECT employee_id, effective_exit_date FROM employee_exit_cases WHERE org_id = $1 AND id = $2",
+    )
+    .bind(org.as_uuid())
+    .bind(case)
+    .fetch_optional(tx.as_mut())
+    .await?;
+    if let Some((employee, last_day)) = leaver
+        && let Some((group, _)) =
+            super::exit_payday::employee_cycle(tx, org, employee, last_day).await?
+    {
+        crate::roster::lock_entity_months_around_in_tx(tx, group, last_day).await?;
+    }
+    Ok(())
+}
+
+/// The HR caller takes [`lock_closes_in_tx`], locks the exit and component, authorizes settlement management
+/// and verifies the selected date and severance package in this transaction.
 pub async fn submit_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     org: OrgId,
@@ -85,6 +109,8 @@ pub async fn submit_in_tx(
                     "an unambiguous employee pay group is required for settlement",
                 )
             })?;
+    // Held already, unless the last day or the pay group changed while the caller waited.
+    crate::roster::lock_entity_months_around_in_tx(tx, group, subject.last_day).await?;
     let facts = load_facts(tx, org, *actor.as_uuid()).await?;
     let groups = super::manageable_pay_groups_in_tx(tx, &facts, org).await?;
     if !groups.as_ref().is_some_and(|v| v.contains(&group)) {
@@ -118,7 +144,7 @@ pub async fn submit_in_tx(
             )
             .into());
         }
-        if existing == data && digest == subject.certified_digest {
+        if existing == data && digest == subject.package_digest {
             return Ok((id, false));
         }
         if status != "REJECTED" {
@@ -161,8 +187,12 @@ pub async fn submit_in_tx(
         VALUES ($1,$2,'EXIT_SETTLEMENT',$3,date_trunc('month',$4::date)::date,$5,$4,$4,$4,$4,$6,'SUBMITTED',$7,$7,now())")
         .bind(org.as_uuid()).bind(id).bind(group).bind(subject.last_day).bind(subject.pay_date).bind(id.to_string()).bind(actor.as_uuid()).execute(tx.as_mut()).await?;
     let line: Uuid = sqlx::query_scalar("INSERT INTO payroll_draft_lines(org_id,run_id,employee_id,employee_source_key,employee_display_name,employee_company,gross_pay_source_present,net_pay_source_present,bank_account_registered,calculation_status)
-        SELECT org_id,$2,id,id::text,name,company,true,true,true,'READY_FOR_REVIEW' FROM person_employees_current WHERE org_id=$1 AND id=$3 RETURNING id")
+        SELECT org_id,$2,id,id::text,name,company,true,true,
+               EXISTS (SELECT 1 FROM employee_bank_accounts b WHERE b.org_id=$1 AND b.employee_id=$3),'READY_FOR_REVIEW'
+        FROM person_employees_current WHERE org_id=$1 AND id=$3 RETURNING id")
         .bind(org.as_uuid()).bind(id).bind(subject.employee).fetch_one(tx.as_mut()).await?;
+    // Placed as of the last day, like any run line, so a scoped approver can decide it.
+    crate::roster::place_lines_in_tx(tx, *org.as_uuid(), id, None).await?;
     let deductions = if statement.deductions_won == 0 {
         json!([])
     } else {
@@ -177,7 +207,15 @@ pub async fn submit_in_tx(
     sqlx::query("INSERT INTO payroll_exit_payment_statements(org_id,case_id,component,run_id,statement_evidence_id,destination_evidence_id,package_digest,statement,verified_by)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)")
         .bind(org.as_uuid()).bind(subject.case).bind(statement.kind.as_str()).bind(id).bind(statement.statement_evidence_id)
-        .bind(statement.destination_evidence_id).bind(subject.certified_digest).bind(data).bind(actor.as_uuid()).execute(tx.as_mut()).await?;
+        .bind(statement.destination_evidence_id).bind(subject.package_digest).bind(data).bind(actor.as_uuid()).execute(tx.as_mut()).await?;
+    crate::approval_steps::seed_steps_for_exit_run_in_tx(
+        tx,
+        *org.as_uuid(),
+        id,
+        Some(subject.pay_date),
+        *actor.as_uuid(),
+    )
+    .await?;
     Ok((id, true))
 }
 
@@ -185,7 +223,7 @@ pub async fn review_statement(
     tx: &mut Transaction<'_, Postgres>,
     run: Uuid,
 ) -> Result<Option<Value>, PgPayrollError> {
-    Ok(sqlx::query_scalar("SELECT statement || jsonb_build_object('case_id',case_id,'verified_by',verified_by,'certified_package_digest',package_digest) FROM payroll_exit_payment_statements WHERE run_id=$1")
+    Ok(sqlx::query_scalar("SELECT statement || jsonb_build_object('case_id',case_id,'verified_by',verified_by,'package_digest',package_digest) FROM payroll_exit_payment_statements WHERE run_id=$1")
         .bind(run).fetch_optional(tx.as_mut()).await?)
 }
 

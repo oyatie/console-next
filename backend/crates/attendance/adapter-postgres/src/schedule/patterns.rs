@@ -150,7 +150,11 @@ impl PgAttendanceStore {
                         .iter()
                         .map(|r| {
                             let id: Uuid = r.try_get("id")?;
-                            read_row(r, counts.get(&id).copied().unwrap_or(0))
+                            let mut pattern = read_row(r, counts.get(&id).copied().unwrap_or(0))?;
+                            if !caller.org_wide {
+                                pattern.created_by_name.clear();
+                            }
+                            Ok(pattern)
                         })
                         .collect::<Result<_, ScheduleStoreError>>()?;
                     Ok(Items { items })

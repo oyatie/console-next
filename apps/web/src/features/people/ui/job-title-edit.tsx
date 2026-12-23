@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { t } from "@console/i18n";
+import { JOB_TITLE_KIND, label as enumLabel } from "../../../lib/labels";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { Button, Form } from "../../../ui/button/button";
@@ -24,7 +25,7 @@ export function JobTitleEdit({ entry, onClose }: { entry: JobTitle; onClose: () 
   const missing = !label.trim() || bad;
   const changed = label.trim() !== opened.label || (ranked && (n ?? null) !== opened.grade_rank);
   return <Form aria-label={t("titles.edit.title", { label: entry.label })} noValidate onSubmit={() => { setTried(true); if (!missing) { if (changed) run.mutate(undefined); else onClose(); } }}>
-    <Field label={t("titles.col.label")} required error={tried && !label.trim() ? t("titles.label.missing") : undefined}>
+    <Field label={t("titles.col.labelOf", { kind: enumLabel(JOB_TITLE_KIND, entry.kind) })} required error={tried && !label.trim() ? t("titles.label.missing") : undefined}>
       {(p) => <TextInput {...p} value={label} maxLength={rules.label.maxLength} onChange={(e) => setLabel(e.target.value)} />}
     </Field>
     {ranked && <Field label={t("titles.col.rank")} required={entry.grade_rank !== null} error={bad ? t("titles.rank.bad", { min: rules.grade_rank.minimum, max: rules.grade_rank.maximum }) : undefined}>

@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+additionalProperties: false
+required: [employee_id, state, processed_at]
+properties:
+  employee_id:
+    $ref: '#/components/schemas/Uuid'
+  name:
+    type: string
+    description: The person's current name, for a reader of the whole roster while the record stands.
+  employee_number:
+    type: string
+    description: The person's employee number, for the same readers as name, so two people of one name can be told apart.
+  state:
+    type: string
+    x-extensible-enum: [pending, done, refused, failed]
+  code:
+    type: string
+    description: The refusal a single act gives this person (refused), or the failure code (failed).
+  message:
+    type: string
+  processed_at:
+    type: [string, 'null']
+    format: date-time

@@ -2,6 +2,9 @@
 use super::ops_recovery_types::*;
 use crate::{PlatformProvisioner, ProvisioningError, recovery_state};
 use console_kernel_core::OrgId;
+use console_platform_authz::access::{NodeKind, NodeRef};
+use console_platform_authz::cedar_pbac::visible::load_facts;
+use console_platform_authz::{Feature, Principal};
 use console_settings_domain::{SettingKey, SettingValue};
 use sqlx::{PgPool, Postgres, Transaction};
 use time::OffsetDateTime;
@@ -68,6 +71,29 @@ impl PlatformProvisioner {
         vendor: bool,
         now: OffsetDateTime,
     ) -> Result<OpsRecoveryRead, ProvisioningError> {
+        self.recovery_read(pool, org, vendor, None, now).await
+    }
+
+    /// The notice is tenant-wide. A member's count is personal unless Cedar
+    /// authorizes account management on the tenant in the read transaction.
+    pub async fn read_member_recovery(
+        &self,
+        pool: &PgPool,
+        member: &Principal,
+        now: OffsetDateTime,
+    ) -> Result<OpsRecoveryRead, ProvisioningError> {
+        self.recovery_read(pool, member.org_id, false, Some(member), now)
+            .await
+    }
+
+    async fn recovery_read(
+        &self,
+        pool: &PgPool,
+        org: OrgId,
+        vendor: bool,
+        member: Option<&Principal>,
+        now: OffsetDateTime,
+    ) -> Result<OpsRecoveryRead, ProvisioningError> {
         let mut tx = pool.begin().await?;
         arm(&mut tx, OrgId::platform()).await?;
         let operators:i64=sqlx::query_scalar("SELECT count(*) FROM person_accounts_current u WHERE org_id=$1 AND is_active AND 'SUPER_ADMIN'=ANY(roles) AND EXISTS(SELECT 1 FROM auth_webauthn_credentials c WHERE c.user_id=u.id)").bind(OrgId::platform().as_uuid()).fetch_one(tx.as_mut()).await?;
@@ -124,10 +150,32 @@ impl PlatformProvisioner {
         let ops_has_passkey:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM person_accounts_current u JOIN auth_webauthn_credentials c ON c.user_id=u.id WHERE u.org_id=$1 AND u.is_tenant_ops)").bind(org.as_uuid()).fetch_one(tx.as_mut()).await?;
         let recovery_available:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM person_accounts_current u WHERE u.org_id=$1 AND u.is_tenant_ops AND (EXISTS(SELECT 1 FROM auth_webauthn_credentials c WHERE c.user_id=u.id) OR EXISTS(SELECT 1 FROM ops_recovery_requests r WHERE r.target_user_id=u.id AND r.issued_at IS NOT NULL)))").bind(org.as_uuid()).fetch_one(tx.as_mut()).await?;
         let ops_enrolled = admin_enrolled_tx(&mut tx, *org.as_uuid()).await?;
+        let mut account = member.map(|p| p.user_id);
+        if let Some(p) = member
+            && p.support.is_none()
+        {
+            let tenant = NodeRef {
+                kind: NodeKind::Tenant,
+                id: *org.as_uuid(),
+            };
+            if p.is_tenant_ops
+                || load_facts(&mut tx, org, *p.user_id.as_uuid())
+                    .await
+                    .is_ok_and(|facts| {
+                        facts
+                            .authorize(Feature::UserManage.as_str(), tenant)
+                            .unwrap_or(false)
+                    })
+            {
+                account = None;
+            }
+        }
         let active_accounts: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM person_accounts_current WHERE org_id=$1 AND is_active",
+            "SELECT count(*) FROM person_accounts_current WHERE org_id=$1 AND is_active
+             AND ($2::uuid IS NULL OR id=$2)",
         )
         .bind(org.as_uuid())
+        .bind(account.map(|user| *user.as_uuid()))
         .fetch_one(tx.as_mut())
         .await?;
         tx.commit().await?;

@@ -42,7 +42,7 @@
     "apps/web/src/features/people/ui/register-run-page.tsx#RegisterRunPage": 75,
     "apps/web/src/features/people/ui/company-mappings.tsx#CompanyMappings": 37,
     "apps/web/src/features/attendance/ui/person-schedule-sheet.tsx#PersonScheduleSheet": 51,
-    "apps/web/src/features/entity/ui/entity-record.tsx#EntityScreen": 253,
+    "apps/web/src/features/entity/ui/entity-record.tsx#EntityScreen": 251,
     "apps/web/src/features/entity/ui/entity-wizard.tsx#NewEntityScreen": 97
   },
   "newScreens": {
@@ -71,10 +71,10 @@
       "EXPLANATION": 0
     },
     "apps/web/src/features/entity/ui/entity-record.tsx#EntityScreen": {
-      "FACT": 214,
+      "FACT": 213,
       "REFUSAL": 25,
       "EMPTY": 7,
-      "LEGAL": 8,
+      "LEGAL": 7,
       "RECEIPT": 2,
       "EXPLANATION": 0
     },

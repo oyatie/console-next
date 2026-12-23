@@ -13,7 +13,7 @@ properties:
       refusal).
   employee_ids:
     type: array
-    maxItems: 500
+    maxItems: 550
     uniqueItems: true
     items:
       $ref: '#/components/schemas/Uuid'
@@ -21,7 +21,7 @@ properties:
       selection names the employees.
   lines:
     type: array
-    maxItems: 500
+    maxItems: 550
     items:
       $ref: '#/components/schemas/BulkTransferLine'
     description: TRANSFER only, without to_org_unit_id. Each employee's own destination unit (a pasted sheet across

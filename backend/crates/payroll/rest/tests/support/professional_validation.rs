@@ -5,7 +5,7 @@ mod verified_storage;
 use verified_storage::seed_verified_storage_attestation;
 #[path = "professional_fixture.rs"]
 mod fixture;
-pub(super) use fixture::{qualify, test_professional_record};
+pub(super) use fixture::test_professional_record;
 
 async fn command(
     rt: &PgPool,
@@ -33,7 +33,7 @@ async fn command(
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn independently_reviewed_professional_record_qualifies_only_the_verified_payroll_run(
+async fn independently_reviewed_professional_record_marks_the_run_payable_and_gates_nothing(
     pool: PgPool,
 ) {
     let keys = Keys::generate();
@@ -83,6 +83,7 @@ async fn independently_reviewed_professional_record_qualifies_only_the_verified_
         .0,
         StatusCode::CREATED
     );
+    // Bank submission does not wait for the professional review.
     let bank = format!("{prefix}/disbursement/attest");
     assert_eq!(
         send(
@@ -95,7 +96,7 @@ async fn independently_reviewed_professional_record_qualifies_only_the_verified_
         )
         .await
         .0,
-        StatusCode::CONFLICT
+        StatusCode::OK
     );
     let path = format!("{prefix}/professional-validation");
     for (role, grant_pay) in [("MEMBER", true), ("SUPER_ADMIN", false)] {
@@ -194,16 +195,7 @@ async fn independently_reviewed_professional_record_qualifies_only_the_verified_
     let (status, detail) = send(&rt, &keys, "GET", &prefix, &a, None).await;
     assert_eq!(status, StatusCode::OK, "{detail}");
     assert_eq!(detail["calculation"]["payable"], true, "{detail}");
-    let (status, detail) = send(
-        &rt,
-        &keys,
-        "POST",
-        &bank,
-        &a,
-        Some(json!({"status":"SUBMITTED_TO_BANK"})),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{detail}");
+    // Neither payment nor issuance waits on the record's evidence staying admissible.
     sqlx::query("UPDATE docs_evidence_objects SET admissibility_status='BLOCKED' WHERE id=$1")
         .bind(original)
         .execute(&pool)
@@ -219,22 +211,6 @@ async fn independently_reviewed_professional_record_qualifies_only_the_verified_
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{detail}");
-    let (status, detail) = send(
-        &rt,
-        &keys,
-        "POST",
-        &format!("{prefix}/issue-payslips"),
-        &b,
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::CONFLICT, "{detail}");
-    assert_eq!(detail["error"]["code"], "legal_gate", "{detail}");
-    sqlx::query("UPDATE docs_evidence_objects SET admissibility_status='ADMISSIBLE' WHERE id=$1")
-        .bind(original)
-        .execute(&pool)
-        .await
-        .unwrap();
     let (status, detail) = send(
         &rt,
         &keys,

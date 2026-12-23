@@ -37,13 +37,22 @@ async fn two_thousand_product_hires_open_two_thousand_cases_in_one_bulk_appointm
     let hiring = Instant::now();
     let employees = registration_hires::hires(&f, people).await;
     eprintln!("product hires: {people}, {:?}", hiring.elapsed());
+    let stamp =
+        f.hr.list_employees(
+            f.principal.clone(),
+            serde_json::from_value(json!({"with_roster_stamp":true,"limit":1})).unwrap(),
+        )
+        .await
+        .unwrap()
+        .roster_stamp;
     let started = Instant::now();
     let (job, _) =
         f.hr.accept_bulk_lifecycle_job(
             &f.principal,
             Uuid::new_v4().to_string(),
             json!({"event_type":"APPOINT","to_job":"개발","effective_date":today_kst().to_string(),
-            "comment":"합성 직원 일괄 발령","selection":{"query":{},"expected_count":people}}),
+            "comment":"Synthetic bulk appointment",
+            "selection":{"query":{},"expected_count":people,"expected_roster_stamp":stamp}}),
         )
         .await
         .unwrap();

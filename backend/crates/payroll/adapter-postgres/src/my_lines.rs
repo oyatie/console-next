@@ -29,13 +29,14 @@ pub async fn list_my_lines_in_tx(
         r#"
             SELECT r.id AS run_id, r.period_start, r.period_end, r.status AS run_status,
                    l.calculation_status,
-                   l.work_days::float8 AS work_days,
-                   l.regular_hours::float8 AS regular_hours,
-                   l.overtime_hours::float8 AS overtime_hours,
-                   l.night_hours::float8 AS night_hours,
-                   l.holiday_hours::float8 AS holiday_hours,
-                   l.leave_used::float8 AS leave_used,
-                   l.leave_remaining::float8 AS leave_remaining,
+                   COALESCE(l.work_days_exact, l.work_days)::float8 AS work_days,
+                   COALESCE(ROUND(l.regular_minutes / 60.0, 2), l.regular_hours)::float8 AS regular_hours,
+                   COALESCE(ROUND(l.overtime_minutes / 60.0, 2), l.overtime_hours)::float8 AS overtime_hours,
+                   COALESCE(ROUND(l.night_minutes / 60.0, 2), l.night_hours)::float8 AS night_hours,
+                   COALESCE(ROUND(l.holiday_minutes / 60.0, 2), l.holiday_hours)::float8 AS holiday_hours,
+                   l.regular_minutes, l.overtime_minutes, l.night_minutes, l.holiday_minutes,
+                   COALESCE(l.leave_used_exact, l.leave_used)::float8 AS leave_used,
+                   COALESCE(l.leave_remaining_exact, l.leave_remaining)::float8 AS leave_remaining,
                    l.gross_pay_source_present, l.net_pay_source_present
             FROM payroll_draft_lines l
             JOIN payroll_draft_runs r ON r.id = l.run_id

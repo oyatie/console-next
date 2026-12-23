@@ -71,19 +71,20 @@ pub struct MonthlyStandardHours {
     pub denominator: i64,
 }
 
-impl MonthlyStandardHours {
-    /// Payroll states monthly standard hours in whole hours, rounded half up (208.57… is 209).
-    #[must_use]
-    pub const fn whole_hours(self) -> i64 {
-        (self.numerator + self.denominator / 2) / self.denominator
-    }
-}
+/// The monthly standard hours a 40-hour week with 8 paid weekly-holiday hours takes.
+pub const CONVENTION_209: MonthlyStandardHours = MonthlyStandardHours {
+    numerator: 209,
+    denominator: 1,
+};
 
-/// The contractual working day an ordinary daily wage is derived from.
+/// The contractual working day an ordinary daily wage is derived from. The monthly standard
+/// hours are the exact ratio, except for a 40-hour week with 8 paid weekly-holiday hours, which
+/// takes the 209 hours of the Ministry of Employment and Labor's published convention. No other
+/// schedule is rounded (173.8… hours stay 173.8…, never 174).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OrdinaryDay {
     pub daily_minutes: i32,
-    pub monthly_standard_hours: i64,
+    pub monthly_standard_hours: MonthlyStandardHours,
 }
 
 /// 근로기준법 시행령 §6②3·4: (weekly scheduled + paid minutes) × 365 / (7 × 12 × 60).
@@ -117,8 +118,14 @@ pub fn ordinary_day(terms: &ContractTerms) -> Result<Option<OrdinaryDay>, Kernel
         )
         .with_code("contract_schedule_incomplete"));
     };
-    let monthly_standard_hours = hours.whole_hours();
-    if monthly_standard_hours < 1 {
+    // The Ministry of Employment and Labor publishes 209 hours for this week (2,880 × 365 /
+    // 5,040 = 208.57…); every other schedule keeps the exact ratio.
+    let hours = if terms.weekly_minutes == Some(2400) && terms.weekly_paid_minutes == Some(480) {
+        CONVENTION_209
+    } else {
+        hours
+    };
+    if hours.numerator < hours.denominator {
         return Err(KernelError::validation(
             "the contract schedule makes less than an hour a month",
         )
@@ -126,7 +133,7 @@ pub fn ordinary_day(terms: &ContractTerms) -> Result<Option<OrdinaryDay>, Kernel
     }
     Ok(Some(OrdinaryDay {
         daily_minutes,
-        monthly_standard_hours,
+        monthly_standard_hours: hours,
     }))
 }
 

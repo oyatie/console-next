@@ -25,6 +25,9 @@ pub(crate) const DEPARTMENT_MISSING: &str = "(e.merged_into_employee_id IS NULL 
 
 #[derive(Debug, Default, Deserialize, Serialize)]
 pub struct EmployeeListQuery {
+    /// Include a confirmation stamp covering all matching IDs before pagination.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub with_roster_stamp: Option<bool>,
     pub company: Option<String>,
     pub search: Option<String>,
     /// Deprecated compatibility name: true means no current workplace placement.

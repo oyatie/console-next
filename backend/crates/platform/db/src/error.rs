@@ -81,6 +81,7 @@ mod tests {
     use super::{DbError, watch_pool_timeouts};
     use crate::with_org_conn;
     use console_kernel_core::{ErrorKind, OrgId};
+    use console_platform_test_support::starvable_pool::{starvable_pool, until_idle};
     use sqlx::PgPool;
     use sqlx::postgres::PgPoolOptions;
 
@@ -124,12 +125,13 @@ mod tests {
     /// request, so the app sheds it 503 even when the crate's error is opaque.
     #[sqlx::test]
     async fn regression_a_helper_pool_timeout_marks_the_watched_request(pool: PgPool) {
-        let starved = PgPoolOptions::new()
-            .max_connections(1)
-            .acquire_timeout(std::time::Duration::from_millis(200))
-            .connect_with(pool.connect_options().as_ref().clone())
-            .await
-            .unwrap();
+        let starved = starvable_pool(
+            PgPoolOptions::new()
+                .max_connections(1)
+                .acquire_timeout(std::time::Duration::from_millis(200)),
+            pool.connect_options().as_ref().clone(),
+        )
+        .await;
         let org = OrgId::new();
         let read = || {
             with_org_conn::<_, _, super::DbError>(&starved, org, |tx| {
@@ -141,6 +143,7 @@ mod tests {
         };
         let (ok, timed_out) = watch_pool_timeouts(read()).await;
         assert!(ok.is_ok() && !timed_out, "a served read is not marked");
+        until_idle(&starved, 1).await;
         let held = starved.acquire().await.unwrap();
         let (err, timed_out) = watch_pool_timeouts(read()).await;
         assert!(err.is_err() && timed_out, "the starved read is marked");

@@ -45,7 +45,7 @@ mod support_problem;
 pub mod tenant_module;
 pub use principal::resolve_principal_from_bearer_token;
 
-use audit_context::{request_audit_context, session_family_id};
+use audit_context::request_audit_context;
 use error_response::{error_response, error_response_for};
 use std::{collections::BTreeSet, net::IpAddr, net::SocketAddr, str::FromStr, sync::Arc};
 
@@ -303,9 +303,8 @@ pub async fn resolve_principal(
     pool: &PgPool,
     headers: &HeaderMap,
 ) -> Result<Principal, RequestContextError> {
-    let token = bearer_token(headers)?;
-    let resolved = resolve_principal_from_bearer_token(verifier, pool, token);
-    idle::with_last_interaction(headers, resolved).await
+    let (principal, _) = principal::tenant_session(verifier, pool, headers).await?;
+    Ok(principal)
 }
 
 // ---------------------------------------------------------------------------
@@ -363,15 +362,15 @@ where
                             "JWT verification is not configured",
                         );
                     };
-                    let principal =
-                        match resolve_principal(verifier, &pool, request.headers()).await {
-                            Ok(principal) => principal,
+                    let (principal, claims) =
+                        match principal::tenant_session(verifier, &pool, request.headers()).await {
+                            Ok(session) => session,
                             Err(err) => return error_response_for(&err),
                         };
                     request
                         .extensions_mut()
                         .insert(RequestBodyLimit(max_body_bytes));
-                    privacy::run_tenant(&pool, verifier, principal, request, next).await
+                    privacy::run_tenant(&pool, &claims, principal, request, next).await
                 }
             },
         ))

@@ -256,6 +256,6 @@ async fn settlement_uses_linked_employment_instead_of_latest_employee_hire(pool:
     .await
     .unwrap();
     assert_eq!(context.hire_date.as_deref(), Some("2023-01-01"));
-    assert_eq!(package.severance_pay_won, Some(9_438));
+    assert_eq!(package.severance_pay_won, Some(9_439));
     assert!(package.statutory_basis["severance_eligibility"].is_null());
 }

@@ -82,6 +82,11 @@ impl PgAttendanceStore {
                             kind,
                             id,
                             parent_id: parent,
+                            branch_id: if kind == Level::Workplace {
+                                u.org.workplaces.get(&id).and_then(|w| w.branch_id)
+                            } else {
+                                None
+                            },
                             workplace_id: if kind == Level::Department {
                                 u.org.workplace_of_unit(id)
                             } else {

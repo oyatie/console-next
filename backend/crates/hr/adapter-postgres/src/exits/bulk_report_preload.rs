@@ -34,9 +34,12 @@ pub(crate) async fn load_bulk_preload(
     org: OrgId,
     actor: UserId,
     items: &[BulkExitCaseItemInput],
+    live: bool,
 ) -> Result<BulkPreload, HrError> {
     let org_uuid = *org.as_uuid();
     let scoped = holds_scoped(principal, Feature::ExitCaseReport);
+    // Live: the grants as they stand now decide each person, never the session's role.
+    let by_grants = scoped || live;
     let mut emp_ids: Vec<Uuid> = items.iter().map(|i| i.employee_id).collect();
     emp_ids.sort_unstable();
     emp_ids.dedup();
@@ -108,12 +111,12 @@ pub(crate) async fn load_bulk_preload(
     .into_iter()
     .collect();
 
-    let case_facts = if scoped {
+    let case_facts = if by_grants {
         Some(HrCaseFacts::load(tx, *actor.as_uuid(), &emp_ids).await?)
     } else {
         None
     };
-    let access = if scoped {
+    let access = if by_grants {
         Some(
             load_facts(tx, org, *actor.as_uuid())
                 .await
@@ -126,7 +129,8 @@ pub(crate) async fn load_bulk_preload(
         own_record_decisions_many(tx, org, actor, &emp_ids, Feature::ExitCaseReport).await?;
 
     Ok(BulkPreload {
-        scoped,
+        // Read by grants, an id nobody holds and a person out of reach answer alike.
+        scoped: by_grants,
         employees,
         alerts,
         attendance_branches,

@@ -37,7 +37,7 @@ pub async fn register(
         .await
         .unwrap();
     let (detail, _, warning) =
-        register_in_tx(&mut tx, org, f.principal.user_id, &request, Uuid::new_v4()).await?;
+        register_in_tx(&mut tx, &f.principal, &request, Uuid::new_v4()).await?;
     tx.commit().await.unwrap();
     Ok((detail, warning))
 }

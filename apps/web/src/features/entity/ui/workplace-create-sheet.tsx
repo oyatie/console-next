@@ -51,7 +51,7 @@ export function WorkplaceCreateSheet({ e, kinds, setup, onClose, onSaved }: { e:
         <Field label={t("workplace.field.name")} required warning={twin ? t("entityOps.create.twin", { name: typed, address: addressLine(twin.current?.address) || t("entityOps.info.none") }) : undefined}>
           {(p) => <TextInput {...p} maxLength={200} placeholder={t("workplace.create.namePlaceholder")} value={c.w.name} onChange={(x) => c.set("name", x.target.value)} />}
         </Field>
-        {!own && <DateField label={t("workplace.field.openedOn")} required={false} value={c.w.openedOn} onChange={(v) => c.set("openedOn", v)} today={c.today}  />}
+        {!own && <DateField label={t("workplace.field.openedOn")} required={!setup} value={c.w.openedOn} onChange={(v) => c.set("openedOn", v)} today={c.today}  />}
       </div>
       {kinds && <KindChoice kinds={kinds} value={c.kind} onChange={c.setKind} headOffice={head ? workplaceName(head) : undefined} />}
       <RegistrationChoice e={e} c={c} />
@@ -91,13 +91,22 @@ function Foot({ c, e, setup }: { c: WorkplaceCreate; e: LegalEntity; setup: bool
     c.mode === "LATER" && t("workplace.create.todo.registration"),
     c.mode === "LATER" && c.w.address && !c.w.address.verified && t("workplace.create.todo.addressVerify"),
     c.ins === "ALL_ESTABLISHED_NUMBERS_LATER" && t("workplace.create.todo.numbers"),
-    c.mode === "LATER" && !c.w.openedOn && t("workplace.create.todo.opened", { date: c.today }),
+    c.mode === "LATER" && !c.w.openedOn && t("workplace.create.todo.opened"),
+  ].filter(Boolean);
+  // In setup what is unanswered is saved as not entered, beside what was answered: named here so nothing is left out unseen.
+  const blank = c.complete ? [] : [
+    c.notEntered.kind && t("workplace.create.kind"),
+    c.notEntered.address && t("workplace.create.address"),
+    c.notEntered.openedOn && t("workplace.field.openedOn"),
+    c.notEntered.withholding && t("workplace.create.withholding"),
+    c.notEntered.headOffice && t(e.biz_kind === "CORPORATION" ? "workplace.field.headOffice" : "workplace.field.mainPlace"),
+    c.notEntered.insurance && t("workplace.field.insurance"),
   ].filter(Boolean);
   return (
     <>
       <span>{future ? t("workplace.create.consequenceFuture", { entity: entityName(e), name: c.w.name.trim(), date: fmtDate(c.w.openedOn) }) : t("workplace.create.consequence", { entity: entityName(e), name: c.w.name.trim() })}</span>
       <span className="muted">
-        {c.named ? t("workplace.create.named") : todo.length > 0 && t("workplace.create.todo", { items: todo.join(" · ") })}
+        {blank.length > 0 ? t("workplace.create.notEntered", { items: blank.join(" · ") }) : todo.length > 0 && t("workplace.create.todo", { items: todo.join(" · ") })}
         {setup && ` ${t("workplace.create.undoable")}`}
       </span>
     </>

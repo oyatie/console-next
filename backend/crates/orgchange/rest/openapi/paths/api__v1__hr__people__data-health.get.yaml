@@ -30,6 +30,7 @@ parameters:
     - register_incomplete
     - nationality_missing
     - residence_missing
+    - emergency_contact_pending
   description: Filter drilldown items to employees missing the specified category.
 - name: limit
   in: query

@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+description: What the run's bank transfer file pays and the approved net pay it leaves unpaid.
+required:
+- transfer_count
+- total_transfer_won
+- outstanding_won
+- unpaid
+properties:
+  transfer_count:
+    type: integer
+    minimum: 0
+  total_transfer_won:
+    type: integer
+    format: int64
+  outstanding_won:
+    type: integer
+    format: int64
+    description: The approved net pay the file leaves unpaid.
+  unpaid:
+    type: array
+    description: The lines left out with approved net pay, each with its reason. Their payslips are held once the run is paid.
+    items:
+      $ref: '#/components/schemas/PayrollBankTransferExclusion'

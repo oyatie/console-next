@@ -105,7 +105,6 @@ const remaining = [
   [enums.ENTITY_LIFECYCLE, "entityRecord.status", ["ok", "neutral", "info"]],
   [enums.IDENTIFIER_CORRECTION_STATUS, "entityRecord.corrections.status", ["warn", "neutral", "neutral", "warn", "neutral", "neutral", "neutral"]],
   [enums.STRUCTURE_RECORD_STATE, "structure.chip", ["warn", "warn", "warn", "neutral", "neutral"]],
-  [enums.SETTLEMENT_CERTIFICATION_STATE, "exit.settlement", ["warn"]],
 ] as const;
 
 test.each(remaining.map(([e, prefix, tones]) => ({ e, prefix, tones })))("$e.type replaces local tones without changing catalog words", ({ e, prefix, tones }) => {
@@ -113,7 +112,7 @@ test.each(remaining.map(([e, prefix, tones]) => ({ e, prefix, tones })))("$e.typ
   expectTones(e);
   expect(Object.values(e.tone ?? {})).toEqual(tones);
   for (const value of e.values) {
-    const key = value === "founding" ? "entityOps.founding.chip" : value === "UNCERTIFIED_DRAFT" ? "exit.settlement.uncertified" : `${prefix}.${value}`;
+    const key = value === "founding" ? "entityOps.founding.chip" : `${prefix}.${value}`;
     expect(label(e, value)).toBe(t(key as Parameters<typeof t>[0]));
   }
 });

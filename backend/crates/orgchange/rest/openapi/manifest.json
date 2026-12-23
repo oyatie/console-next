@@ -80,6 +80,18 @@
       "get",
       "post"
     ],
+    "/api/v1/employees/bulk-jobs": [
+      "get"
+    ],
+    "/api/v1/employees/bulk-jobs/{job_id}": [
+      "get"
+    ],
+    "/api/v1/employees/bulk-jobs/{job_id}/items": [
+      "get"
+    ],
+    "/api/v1/employees/bulk-jobs/{job_id}/stop": [
+      "post"
+    ],
     "/api/v1/employees/by-number/{number}": [
       "get"
     ],
@@ -484,6 +496,7 @@
     "BulkEmployeeLifecycleEventResponse",
     "BulkExitCaseItemInput",
     "BulkExitCaseItemResult",
+    "BulkJobSelection",
     "BulkLifecyclePreview",
     "BulkLifecycleRefusalBody",
     "BulkRegisterFactsOutcome",
@@ -527,6 +540,10 @@
     "Employee",
     "EmployeeAttendanceRecord",
     "EmployeeAttendanceRecordPage",
+    "EmployeeBulkJob",
+    "EmployeeBulkJobItem",
+    "EmployeeBulkJobItemPage",
+    "EmployeeBulkJobList",
     "EmployeeCareer",
     "EmployeeCorrection",
     "EmployeeCreateWarning",

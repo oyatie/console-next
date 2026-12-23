@@ -2,6 +2,8 @@
 import type { components } from "@console/api/schema";
 import { readDelimited } from "../../../lib/pure/sheet-text";
 
+import { deductionHeaders, readRegister, registerHeaders } from "./register-sheet";
+import { earningHeaders, mergeSource, readEarning } from "./earnings-sheet";
 import { employerHeaders, readEmployerInsurance } from "./employer-insurance-sheet";
 import { annexHeaders, readTaxSource } from "./annex-source-sheet";
 import { overtimeHeaders, readReconciliation, uuidPattern } from "./overtime-source-sheet";
@@ -12,13 +14,18 @@ const wageHeaders = ["employee_id", "employee_number", "expected_revision", "sou
   "table_version", "monthly_income_tax_won", "local_income_tax_won", ...optionalAmounts] as const;
 const priorHeaders = [...wageHeaders, ...overtimeHeaders] as const;
 const withholdingHeaders = [...priorHeaders, ...annexHeaders] as const;
-export const sourceHeaders = [...withholdingHeaders, ...employerHeaders] as const;
+const assessmentHeaders = [...withholdingHeaders, ...employerHeaders] as const;
+const itemizedHeaders = [...assessmentHeaders, ...earningHeaders, ...registerHeaders] as const;
+const deductionSheetHeaders = [...itemizedHeaders, ...deductionHeaders] as const;
+const quantityHeaders = [...deductionSheetHeaders, "earning_units_divisor"] as const;
+export const sourceHeaders = [...quantityHeaders, "time_offset_for"] as const;
 
 export function parseWageSheet(raw: string): { rows: WageSource[] } | { invalidRow: number } {
   const [header, ...records] = readDelimited(raw.replace(/^\uFEFF/, ""), { delimiter: "," });
-  if (!header || ![wageHeaders, priorHeaders, withholdingHeaders, sourceHeaders].some(keys => header.length === keys.length && keys.every(key => header.includes(key)))) return { invalidRow: 1 };
+  if (!header || ![wageHeaders, priorHeaders, withholdingHeaders, assessmentHeaders, itemizedHeaders, deductionSheetHeaders, quantityHeaders, sourceHeaders].some(keys => header.length === keys.length && keys.every(key => header.includes(key)))) return { invalidRow: 1 };
   const rows: WageSource[] = [];
   const employees = new Map<string, WageSource>();
+  const offsets: { source: WageSource; target: string; row: number }[] = [];
   let count = 0;
   for (const [index, cells] of records.entries()) {
     if (cells.every(cell => !cell.trim())) continue;
@@ -27,7 +34,11 @@ export function parseWageSheet(raw: string): { rows: WageSource[] } | { invalidR
     const employee_id = field("employee_id").toLowerCase();
     const source_ref = field("source_ref");
     const expected_revision = integer("expected_revision");
-    const gross = integer("monthly_gross_pay_won");
+    const prior = employees.get(employee_id);
+    const earnings = readEarning(field);
+    const expected = readRegister(field);
+    const gross = field("monthly_gross_pay_won") ? integer("monthly_gross_pay_won") : undefined;
+    if (expected === false || earnings === false || (gross === undefined && !earnings && !prior?.payroll.earnings)) return { invalidRow: index + 2 };
     const optional = Object.fromEntries(optionalAmounts.filter(key => field(key)).map(key => [key, integer(key)]));
     const employer = readEmployerInsurance(field);
     const tax = readTaxSource(field, gross, optional.taxable_won);
@@ -35,24 +46,25 @@ export function parseWageSheet(raw: string): { rows: WageSource[] } | { invalidR
     if (cells.length < wageHeaders.length || cells.length > header.length || ++count > 1000 || reconciliation === false
       || !uuidPattern.test(employee_id)
       || !source_ref || [...source_ref].length > 200 || employer === false || !tax
-      || expected_revision > 2147483647 || ![expected_revision, gross, ...Object.values(optional)].every(Number.isSafeInteger)
-      || (optional.base_pay_won ?? 0) + (optional.overtime_pay_won ?? 0) + (optional.meal_allowance_won ?? 0) > gross
-      || (optional.taxable_won ?? 0) > gross) return { invalidRow: index + 2 };
+      || expected_revision > 2147483647 || ![expected_revision, ...Object.values(optional)].every(Number.isSafeInteger)
+      || (gross !== undefined && (!Number.isSafeInteger(gross) || (optional.base_pay_won ?? 0) + (optional.overtime_pay_won ?? 0) + (optional.meal_allowance_won ?? 0) > gross
+      || (optional.taxable_won ?? 0) > gross))) return { invalidRow: index + 2 };
     const source: WageSource = { employee_id, employee_number: field("employee_number") || null, expected_revision, source_ref, payroll: {
-      monthly_gross_pay_won: gross, ...optional,
+      ...(gross === undefined ? {} : { monthly_gross_pay_won: gross }), ...optional,
+      ...(earnings ? { earnings } : {}), ...(expected ? { expected_register: expected } : {}),
       ...tax, ...(employer ? { employer_insurance: employer } : {}),
     }, ...(reconciliation ? { reconciliation } : {}) };
-    const prior = employees.get(employee_id);
+    const target = earnings?.items[0]?.time_offset_for;
+    if (target) offsets.push({ source: prior ?? source, target, row: index + 2 });
     if (!prior) {
       employees.set(employee_id, source);
       rows.push(source);
-    } else {
-      if (!reconciliation?.items.length || !prior.reconciliation?.items.length
-        || prior.reconciliation.imported_gross_won !== reconciliation.imported_gross_won
-        || prior.source_ref !== source_ref || prior.employee_number !== source.employee_number || prior.expected_revision !== expected_revision
-        || JSON.stringify(prior.payroll) !== JSON.stringify(source.payroll)) return { invalidRow: index + 2 };
-      prior.reconciliation.items.push(...reconciliation.items);
-    }
+    } else if (!mergeSource(prior, source)) return { invalidRow: index + 2 };
+  }
+  // A target may appear later in the sheet, but always belongs to this employee.
+  for (const { source, target, row } of offsets) {
+    const base = source.payroll.earnings?.items.find(item => item.code === target);
+    if (source.payroll.base_pay_won === undefined || base?.bucket !== "BASE" || base.time_offset_for) return { invalidRow: row };
   }
   return rows.length ? { rows } : { invalidRow: 2 };
 }

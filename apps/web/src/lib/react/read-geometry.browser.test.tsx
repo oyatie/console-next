@@ -60,7 +60,7 @@ test.each([1440, 390])("a dialog read keeps its height through loading, failure,
     for (const state of ["loading", "failed", "loading", "ready"] as const) {
       const ready = state === "ready";
       const content = await markup(<Dialog open read title={t("statutory.complete")} onClose={() => {}}><QueryState q={{ isPending: state === "loading", error: state === "failed" ? new ApiError(503, "unavailable", "", [], "read-reference") : null, data: ready ? true : undefined, refetch: () => {} }}>{() => <form className="form">
-        <p>{t("statutory.openingHold")}</p><p>{t("statutory.target")}</p><p>{t("statutory.basis")}</p>
+        <p>{t("statutory.conservative")}</p><p>{t("statutory.target")}</p><p>{t("statutory.basis")}</p>
         <label>{t("statutory.resolution")}<select><option>{t("statutory.complete")}</option></select></label>
         <div className="row"><button className="btn">{t("statutory.cancel")}</button><button className="btn">{t("statutory.preview")}</button></div>
       </form>}</QueryState></Dialog>);

@@ -29,6 +29,8 @@ pub const BATCH_NOT_FOUND: &str = "batch_not_found";
 pub const BATCH_TOO_LARGE: &str = "batch_too_large";
 pub const ENTRY_CONFLICT: &str = "entry_conflict";
 pub const ENTRY_MONTH_CLOSED: &str = "entry_month_closed";
+/// A decision dated into a closed attendance month: the month is reopened first.
+pub const MONTH_CLOSED: &str = "month_closed";
 pub const ENTRY_NOT_FOUND: &str = "entry_not_found";
 pub const ENTRY_SUPERSEDED: &str = "entry_superseded";
 pub const EVIDENCE_CONFIRMER_REQUIRED: &str = "evidence_confirmer_required";

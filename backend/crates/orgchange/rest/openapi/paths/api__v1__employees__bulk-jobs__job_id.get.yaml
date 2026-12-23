@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+x-console-authz: {"permission": "EmployeeDirectoryManage", "scope": "any"}
+tags:
+  - employees
+operationId: getEmployeeBulkJob
+summary: A bulk job's progress
+description: >-
+  The job and its counts. Each batch it applies is announced by an audited employee.bulk_job.progress event on the
+  employee_bulk_job topic.
+  A job is readable by its submitter and by holders of employee_directory_manage tenant-wide; to anyone else it does not
+  exist (404).
+security:
+- bearerAuth: []
+parameters:
+- name: job_id
+  in: path
+  required: true
+  schema:
+    $ref: '#/components/schemas/Uuid'
+responses:
+  '200':
+    description: The job.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/EmployeeBulkJob'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '404':
+    $ref: '#/components/responses/NotFound'

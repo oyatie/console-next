@@ -8,7 +8,8 @@ import metadata from "./receipt-meta.module.css";
 /**
  * What an action did, in the order it happens (components.html §11, post-decision-receipt-and-advance):
  * - `draft`: a local change not sent yet; the only state with undo.
- * - `sending`: sent, no record yet. Nothing shows as done (no optimistic success).
+ * - `sending`: sent, no record yet. Nothing shows as done (no optimistic success). Work the server runs on its own
+ *   (a bulk job) gives its own `meta` and `actions` (its stop), so the card keeps its shape when it turns `recorded`.
  * - `recorded`: the server's receipt. `actions` holds the audit link, the server's follow-up verbs
  *   (change, withdraw) and any open-next link, which goes here, away from the primary decision button.
  * - `checking`: the response was lost; the caller looks the request up again with the same key.
@@ -22,7 +23,7 @@ import metadata from "./receipt-meta.module.css";
 type Placement = { placement?: "inline" | "docked" };
 export type ReceiptProps = Placement & (
   | { state: "draft"; message: string; onUndo: () => void }
-  | { state: "sending"; message: string }
+  | { state: "sending"; message: string; meta?: ReactNode; actions?: ReactNode }
   | { state: "recorded"; message: string; meta?: ReactNode; actions?: ReactNode }
   | { state: "checking"; message?: string }
   | { state: "applied"; message: string; onUndo?: () => void; onDismiss: () => void; undoing?: boolean; actions?: ReactNode });
@@ -53,7 +54,8 @@ function Body(props: ReceiptProps) {
       return (
         <div className={`${s.card} ${s.pending}`}>
           <p className={s.top}><Loader2 className={s.icon} size={16} aria-hidden />{props.message}</p>
-          <p className={metadata.meta}>{t("uiReceipt.sending")}</p>
+          <p className={metadata.meta}>{props.meta ?? t("uiReceipt.sending")}</p>
+          {props.actions != null && <div className={s.actions}>{props.actions}</div>}
         </div>
       );
     case "recorded":

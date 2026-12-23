@@ -109,6 +109,12 @@ pub fn global_table_allowlist() -> &'static [(&'static str, &'static str)] {
             "attendance_break_floors",
             "statutory §54 break-floor rows, global, SELECT-only to console_rt",
         ),
+        // The month each attendance recognition rule takes effect, the same for every tenant.
+        // Migration-only, SELECT-only to console_rt.
+        (
+            "attendance_recognition_rules",
+            "recognition rule effective months, global, SELECT-only to console_rt",
+        ),
         ("insurance_loss_codes", "BW-30 law reference rows, global"),
         // Pre-auth throttle: keyed on (ip, purpose), exists before any user/org
         // is resolved. Transient, no tenant.

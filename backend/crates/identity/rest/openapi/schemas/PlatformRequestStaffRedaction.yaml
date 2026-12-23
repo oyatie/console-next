@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+required: [step_up, reason_code]
+properties:
+  step_up:
+    $ref: '#/components/schemas/PasskeyStepUpAssertion'
+  reason_code:
+    type: string
+    enum: [ERASURE_REQUEST, SHARED_IN_ERROR]
+    description: ERASURE_REQUEST = the person or the customer asked for it; SHARED_IN_ERROR = personal data shared by mistake.

@@ -7,9 +7,10 @@ use uuid::Uuid;
 
 use super::day::evaluate_day;
 use super::decisions::DayRecords;
+use super::overtime_holds::lock_payroll_months;
 use super::roster::load_members;
 use crate::schedule::{
-    ScheduleStoreError, lock_months,
+    ScheduleStoreError,
     org::load_org,
     universe::{Universe, today_kst},
 };
@@ -56,7 +57,7 @@ async fn verify(
         return Ok(false);
     }
     let date = work.work_date;
-    lock_months(tx, org, [date]).await?;
+    lock_payroll_months(tx, org, date, date, &[]).await?;
     let records = DayRecords::load(tx, org, date, date, &[work.employee_id]).await?;
     let key = (work.employee_id, date);
     let Some(entry) = records

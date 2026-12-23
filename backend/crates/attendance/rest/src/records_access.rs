@@ -25,8 +25,8 @@ pub(crate) fn target_node(
             },
             id,
         },
+        BoardReadTarget::Department { .. } => return Err(ScheduleStoreError::Forbidden),
         BoardReadTarget::Person { workplace } => NodeRef {
-            // Keep the board's workplace boundary until all attendance surfaces move together.
             kind: if workplace.is_some() {
                 NodeKind::Workplace
             } else {
@@ -41,6 +41,7 @@ pub(crate) fn access_for(
     facts: DecisionFacts,
     org: OrgId,
     feature: Feature,
+    dated_roster: bool,
 ) -> Result<BoardReadAccess, ScheduleStoreError> {
     let action = feature.as_str();
     let mut admitted = false;
@@ -50,16 +51,42 @@ pub(crate) fn access_for(
             .map_err(unavailable)?
             .is_deny_all();
     }
-    if !admitted {
+    let departments: std::collections::HashMap<_, _> = if dated_roster {
+        facts
+            .permitted_department_placements(action)
+            .map_err(unavailable)?
+            .into_iter()
+            .collect()
+    } else {
+        Default::default()
+    };
+    let sites: std::collections::HashSet<_> = departments.values().copied().collect();
+    if !admitted && departments.is_empty() {
         return Err(ScheduleStoreError::Forbidden);
     }
     Ok(Box::new(move |target| {
+        match target {
+            BoardReadTarget::Department { unit, workplace } => {
+                return Ok(departments.get(&unit) == Some(&workplace));
+            }
+            // A site may be selected as a filter without granting its other people.
+            BoardReadTarget::Scope(Level::Workplace, id) if sites.contains(&id) => return Ok(true),
+            _ => {}
+        }
         let node = target_node(org, target)?;
         facts.authorize(action, node).map_err(unavailable)
     }))
 }
 
 macro_rules! load {
+    (roster: $org:expr, $actor:expr) => {
+        $crate::records::access::load!(
+            $org,
+            $actor,
+            console_platform_authz::Feature::EmployeeDirectoryRead,
+            true
+        )
+    };
     ($org:expr, $actor:expr) => {
         $crate::records::access::load!(
             $org,
@@ -67,14 +94,17 @@ macro_rules! load {
             console_platform_authz::Feature::EmployeeDirectoryRead
         )
     };
-    ($org:expr, $actor:expr, $feature:expr) => {{
+    ($org:expr, $actor:expr, $feature:expr) => {
+        $crate::records::access::load!($org, $actor, $feature, false)
+    };
+    ($org:expr, $actor:expr, $feature:expr, $dated:expr) => {{
         let (org, actor) = ($org, $actor);
         move |tx| {
             Box::pin(async move {
                 let facts = console_platform_authz::cedar_pbac::visible::load_facts(tx, org, actor)
                     .await
                     .map_err($crate::records::access::unavailable)?;
-                $crate::records::access::access_for(facts, org, $feature)
+                $crate::records::access::access_for(facts, org, $feature, $dated)
             })
         }
     }};

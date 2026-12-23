@@ -14,6 +14,7 @@ export const enAccessLog = {
   "accessLog.action.employee.lifecycle_read": "View personnel history",
   "accessLog.action.employee.org_chart_read": "View organization chart",
   "accessLog.action.employee.rrn_record": "Record resident registration number",
+  "accessLog.action.employee.bank_account_record": "Record salary bank account",
   "accessLog.action.employee_exit_case.list_read": "View exit cases",
   "accessLog.action.employee_exit_case.read": "View exit case",
   "accessLog.action.person_binding_reviews.read": "View identity review",

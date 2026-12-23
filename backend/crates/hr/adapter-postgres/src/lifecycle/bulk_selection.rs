@@ -10,10 +10,12 @@ use std::collections::BTreeSet;
 use console_kernel_core::BranchScope;
 use http::StatusCode;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use super::requests::MAX_BULK_EMPLOYEES;
 use crate::HrError;
+use crate::authz::HrReach;
 use crate::directory::read_filters::{EmployeeListFilters, EmployeeListQuery, counted_employees};
 
 /// The most employees one selection by query may name.
@@ -40,6 +42,23 @@ pub struct BulkSelection {
     pub exclude_employee_ids: Vec<Uuid>,
     /// The count the confirmation showed; a different resolved count is 409.
     pub expected_count: usize,
+    /// The roster stamp (`GET /employees?with_roster_stamp=true`) of the people the confirmation showed: required
+    /// wherever the caller is the reader, so a same-count swap since the review is refused like a changed count.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_roster_stamp: Option<String>,
+}
+
+/// Versioned, fixed-width inputs. IDs are in PostgreSQL UUID order, before exclusions and paging.
+/// This is a comparison with the confirmation screen. Live authorization always runs separately.
+pub(crate) fn roster_stamp(reader: &console_platform_authz::Principal, ids: &[Uuid]) -> String {
+    let mut hash = Sha256::new();
+    hash.update(b"console-employee-roster-v1");
+    hash.update(reader.org_id.as_uuid().as_bytes());
+    hash.update(reader.user_id.as_uuid().as_bytes());
+    for id in ids {
+        hash.update(id.as_bytes());
+    }
+    hex::encode(hash.finalize())
 }
 
 /// Exactly one of `employee_ids`, `lines` or `selection`, within its cap and
@@ -112,15 +131,47 @@ pub async fn resolve_selection(
     selection: &BulkSelection,
     scope: &BranchScope,
 ) -> Result<Vec<Uuid>, HrError> {
-    let filters = EmployeeListFilters::from_query(&selection.query, scope)?;
+    resolve_selection_in(tx, selection, HrReach::from(scope), None).await
+}
+
+/// [`resolve_selection`] within `reach`, the caller's reach for the act's key. With `seen_by`, only the people that
+/// reader's roster shows (its live visibility), so the count is the one the roster showed them.
+pub async fn resolve_selection_in(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    selection: &BulkSelection,
+    reach: HrReach,
+    seen_by: Option<&console_platform_authz::Principal>,
+) -> Result<Vec<Uuid>, HrError> {
+    let mut filters = EmployeeListFilters::from_query_for_reach(&selection.query, reach)?;
+    if let Some(reader) = seen_by {
+        filters
+            .load_visibility(
+                tx,
+                reader,
+                console_platform_authz::Feature::EmployeeDirectoryRead,
+            )
+            .await?;
+    }
     let mut query = counted_employees("SELECT e.id", &filters);
-    if !selection.exclude_employee_ids.is_empty() {
+    if seen_by.is_none() && !selection.exclude_employee_ids.is_empty() {
         query.push(" AND NOT (e.id = ANY(");
         query.push_bind(selection.exclude_employee_ids.clone());
         query.push("))");
     }
     query.push(" ORDER BY e.id");
-    let ids: Vec<Uuid> = query.build_query_scalar().fetch_all(tx.as_mut()).await?;
+    let mut ids: Vec<Uuid> = query.build_query_scalar().fetch_all(tx.as_mut()).await?;
+    if let Some(reader) = seen_by {
+        let stamp = roster_stamp(reader, &ids);
+        if selection.expected_roster_stamp.as_deref() != Some(stamp.as_str()) {
+            return Err(HrError {
+                message: "roster membership changed or was not confirmed; refresh the selection"
+                    .to_owned(),
+                ..bulk_selection_changed(selection.expected_count, ids.len())
+            });
+        }
+        let excluded: BTreeSet<_> = selection.exclude_employee_ids.iter().copied().collect();
+        ids.retain(|id| !excluded.contains(id));
+    }
     if ids.len() == selection.expected_count {
         Ok(ids)
     } else {

@@ -14,7 +14,7 @@
 //! caller can render an actionable "period closed" error.
 
 use console_kernel_core::KernelError;
-use sqlx::{Postgres, Row, Transaction};
+use sqlx::{Acquire, Postgres, Row, Transaction};
 use time::format_description::well_known::Rfc3339;
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
@@ -104,9 +104,7 @@ pub async fn assert_employee_payroll_period_open(
     date: Date,
 ) -> Result<(), KernelError> {
     let domain = PeriodLockDomain::Payroll;
-    sqlx::query("SELECT pg_advisory_xact_lock_shared(hashtextextended($1, 0))")
-        .bind(period_lock_key(domain, org))
-        .execute(tx.as_mut())
+    share_period_lock_key(tx, domain, org)
         .await
         .map_err(sqlx_internal)?;
     let groups: Vec<Uuid> = sqlx::query_scalar(
@@ -192,6 +190,31 @@ pub async fn lock_period_lock_key(
         .execute(tx.as_mut())
         .await?;
     Ok(())
+}
+
+/// Waits until every write that has the key now, or asked for it before, has ended, and keeps
+/// nothing: a savepoint holds the shared key and is rolled back. The caller may hold attendance
+/// months, which a writer takes before the key and never after it.
+pub async fn await_period_lock_key(
+    tx: &mut Transaction<'_, Postgres>,
+    domain: PeriodLockDomain,
+    org_id: Uuid,
+) -> Result<(), sqlx::Error> {
+    let mut wait = tx.begin().await?;
+    share_period_lock_key(&mut wait, domain, org_id).await?;
+    wait.rollback().await
+}
+
+async fn share_period_lock_key(
+    tx: &mut Transaction<'_, Postgres>,
+    domain: PeriodLockDomain,
+    org_id: Uuid,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("SELECT pg_advisory_xact_lock_shared(hashtextextended($1, 0))")
+        .bind(period_lock_key(domain, org_id))
+        .execute(tx.as_mut())
+        .await
+        .map(drop)
 }
 
 fn period_lock_key(domain: PeriodLockDomain, org: Uuid) -> String {

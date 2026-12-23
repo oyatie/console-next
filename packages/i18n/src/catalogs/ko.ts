@@ -12,11 +12,11 @@ import { koPrivacyRefusals } from "./ko/privacy";
 import { koLeave } from "./ko/leave";
 import { koOrgChangeRefusals } from "./ko/org_change";
 import { koPayroll } from "./ko/payroll";
-import { koPayrollReview } from "./ko/payroll-review";
 import { koPayrollRun } from "./ko/payroll-run";
 import { koPayslip } from "./ko/payslip";
 import { koUiShiftBar } from "./ko/ui-shift-bar";
 import { koNts } from "./ko/nts";
+import { koCases } from "./ko/cases";
 import { koSupport } from "./ko/support";
 import { koSupportAccess } from "./ko/support-access";
 import { koCommon } from "./ko/common";
@@ -290,10 +290,9 @@ export const ko: Record<ScreenMessageId, string> = {
   ...koEmpDoc,
   ...koPeopleJump,
   ...koOpsRecovery,
-  ...koNts, ...koPayroll, ...koPayrollRun, ...koPayrollReview, ...koPayslip,
+  ...koNts, ...koPayroll, ...koPayrollRun, ...koPayslip,
   ...koCommon,
-  ...koSupport,
-  ...koSupportAccess,
+  ...koCases, ...koSupport, ...koSupportAccess,
   ...koPrivacyRefusals,
   ...koDirectoryViews,
   ...koUiWorklist,

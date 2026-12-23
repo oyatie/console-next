@@ -166,6 +166,7 @@ impl LockedEmployee {
             ]
             .contains(&field.as_str())
                 && !console_hr_domain::import::facts::FACT_TARGETS.contains(&field.as_str())
+                && !console_hr_domain::import::facts::STAGED_FACTS.contains(&field.as_str())
         }) {
             return Err(HrError::internal("unsupported import inverse field"));
         }

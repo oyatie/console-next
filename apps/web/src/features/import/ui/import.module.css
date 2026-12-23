@@ -47,3 +47,4 @@
   .phoneOnly { display: inline; }
   .desktopOnly { display: none; }
 }
+.periodRow { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); }

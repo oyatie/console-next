@@ -84,7 +84,6 @@ pub(super) async fn assert_second_gate(
     .await
     .unwrap();
     pay_view::grant_manage(pool, org, actor, None).await;
-    // The caller retries with renewed authority and proves delivery is deduplicated.
 }
 
 pub(super) async fn assert_missing_recipient(pool: &PgPool, org: OrgId, run: Uuid) {
@@ -122,11 +121,197 @@ pub(super) async fn assert_missing_recipient(pool: &PgPool, org: OrgId, run: Uui
         .execute(tx.as_mut())
         .await
         .unwrap();
-    let result =
+    let (_, deliverable) =
         console_payroll_adapter_postgres::lifecycle::load_payslip_issuance_in_tx(&mut tx, run)
-            .await;
-    assert!(
-        matches!(result, Err(console_payroll_adapter_postgres::lifecycle::LifecycleError::InvalidState(message)) if message.contains("1 calculated payroll line"))
+            .await
+            .expect("mixed linked + unlinked lines must deliver linked recipients");
+    assert_eq!(deliverable.len(), 1);
+    assert_ne!(deliverable[0].line_id, line);
+    let summary = console_payroll_adapter_postgres::lifecycle::payslip_delivery_in_tx(
+        &mut tx, run, None, None,
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(summary.unlinked_employees.len(), 1);
+    assert_eq!(summary.unlinked_employees[0].line_id, line);
+    assert_eq!(
+        summary.unlinked_employees[0].employee_display_name,
+        "Unlinked"
     );
     tx.rollback().await.unwrap();
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn partial_issuance_reissues_after_linking_and_refuses_when_nobody_is_deliverable(
+    pool: PgPool,
+) {
+    let keys = Keys::generate();
+    let rt = runtime_role_pool(&pool).await;
+    let org = OrgId::one();
+    seed_org(&pool, org).await;
+
+    let manager = seed_user(&pool, org, "EXECUTIVE", None).await;
+    pay_view::grant_manage(&pool, org, manager, None).await;
+    let token = keys.token(&pool, manager, org, "EXECUTIVE").await;
+
+    let alice = seed_employee(&pool, org, "Alice").await;
+    let bob = seed_employee(&pool, org, "Bob").await;
+    let run = seed_run(&pool, org, manager).await;
+    seed_period_lock(&pool, org).await;
+
+    // Seed calculation and move directly to PAID with release gate (only unlinked Bob).
+    let bob_line: Uuid = sqlx::query_scalar(
+        "INSERT INTO payroll_draft_lines \
+         (org_id, run_id, employee_id, employee_source_key, employee_display_name, \
+          employee_company, gross_pay_source_present, nts_tax_row_status, calculation_status) \
+         VALUES ($1, $2, $3, $4, 'Bob', 'SAE', true, 'VERIFIED_SOURCE_ROW', 'READY_FOR_REVIEW') \
+         RETURNING id",
+    )
+    .bind(org.as_uuid())
+    .bind(run)
+    .bind(bob)
+    .bind(format!("src-{bob}"))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO payroll_line_calculations \
+         (org_id, run_id, line_id, version, gross_won, deductions, total_deductions_won, net_won, tax_table_version) \
+         VALUES ($1, $2, $3, 1, 3000000, '[]'::jsonb, 373300, 2626700, 'NTS-2026-v1')",
+    )
+    .bind(org.as_uuid())
+    .bind(run)
+    .bind(bob_line)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE payroll_draft_runs SET status = 'PAID' WHERE id = $1")
+        .bind(run)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    // 1. 0-deliverable refusal: only unlinked Bob exists -> 409 no_deliverable_payslips, run stays PAID.
+    let (status, refused) = send(
+        &rt,
+        &keys,
+        "POST",
+        &format!("/api/v1/payroll/runs/{run}/issue-payslips"),
+        &token,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+    assert_eq!(refused["error"]["code"], "no_deliverable_payslips");
+    let run_status: String =
+        sqlx::query_scalar("SELECT status FROM payroll_draft_runs WHERE id = $1")
+            .bind(run)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(run_status, "PAID");
+
+    // 2. Mixed linked (Alice) + unlinked (Bob): succeeds for Alice, reports Bob in unlinked_employees.
+    let _alice_user = seed_user(&pool, org, "MEMBER", Some(alice)).await;
+    let alice_line: Uuid = sqlx::query_scalar(
+        "INSERT INTO payroll_draft_lines \
+         (org_id, run_id, employee_id, employee_source_key, employee_display_name, \
+          employee_company, gross_pay_source_present, nts_tax_row_status, calculation_status) \
+         VALUES ($1, $2, $3, $4, 'Alice', 'SAE', true, 'VERIFIED_SOURCE_ROW', 'READY_FOR_REVIEW') \
+         RETURNING id",
+    )
+    .bind(org.as_uuid())
+    .bind(run)
+    .bind(alice)
+    .bind(format!("src-{alice}"))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO payroll_line_calculations \
+         (org_id, run_id, line_id, version, gross_won, deductions, total_deductions_won, net_won, tax_table_version) \
+         VALUES ($1, $2, $3, 1, 3000000, '[]'::jsonb, 373300, 2626700, 'NTS-2026-v1')",
+    )
+    .bind(org.as_uuid())
+    .bind(run)
+    .bind(alice_line)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (status, partial) = send(
+        &rt,
+        &keys,
+        "POST",
+        &format!("/api/v1/payroll/runs/{run}/issue-payslips"),
+        &token,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{partial}");
+    assert_eq!(partial["issued"], 1);
+    assert_eq!(partial["unlinked_employees"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        partial["unlinked_employees"][0]["employee_display_name"],
+        "Bob"
+    );
+
+    let (status, delivery) = send(
+        &rt,
+        &keys,
+        "GET",
+        &format!("/api/v1/payroll/runs/{run}/payslip-delivery"),
+        &token,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{delivery}");
+    assert_eq!(delivery["issued"], 1);
+    assert_eq!(delivery["unlinked_employees"].as_array().unwrap().len(), 1);
+    // Each delivery names its person, not only the ids a screen would have to look up.
+    assert_eq!(
+        delivery["items"][0]["employee_display_name"], "Alice",
+        "{delivery}"
+    );
+    assert!(
+        delivery["items"][0].get("employee_number").is_some(),
+        "{delivery}"
+    );
+
+    // 3. Re-issue after linking Bob on the ISSUED run delivers ONLY Bob (no duplicates).
+    let _bob_user = seed_user(&pool, org, "MEMBER", Some(bob)).await;
+    let (status, reissued) = send(
+        &rt,
+        &keys,
+        "POST",
+        &format!("/api/v1/payroll/runs/{run}/issue-payslips"),
+        &token,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{reissued}");
+    assert_eq!(reissued["issued"], 2);
+    assert_eq!(reissued["unlinked_employees"], json!([]));
+    let docs: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM inbox_docs WHERE kind = 'payslip' AND source_id = $1",
+    )
+    .bind(run.to_string())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(docs, 2);
+
+    // Subsequent re-issue with nobody left returns 409 no_deliverable_payslips.
+    let (status, done) = send(
+        &rt,
+        &keys,
+        "POST",
+        &format!("/api/v1/payroll/runs/{run}/issue-payslips"),
+        &token,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{done}");
+    assert_eq!(done["error"]["code"], "no_deliverable_payslips");
 }

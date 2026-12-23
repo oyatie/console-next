@@ -142,6 +142,11 @@ properties:
       residence_missing:
         type: integer
         format: int64
+  emergency_contacts_pending:
+    type: integer
+    format: int64
+    description: People with an emergency contact a roster import recorded that the employee has not confirmed. Only
+      for a caller who manages the records; absent otherwise, and its drilldown category lists nobody.
   drilldown_items:
     type: array
     items:

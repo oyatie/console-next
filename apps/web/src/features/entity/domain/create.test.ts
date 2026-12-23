@@ -70,3 +70,11 @@ test("individual certificate body sends the printed trade name; a corporation om
   expect(registrationBody(corp({ bizKind: "INDIVIDUAL", name: " 가나상회 ", unitTaxation: false }))).toHaveProperty("trade_name", "가나상회");
   expect(registrationBody(corp({ unitTaxation: false }))).not.toHaveProperty("trade_name");
 });
+
+test("a typed place of business or head office that names no district holds the wizard on the step that shows it", () => {
+  const typed = { road: "Busan Noksan-ro 100", zip: "46752", detail: "", verified: false };
+  const corp = { ...emptyDraft("entity"), bizKind: "CORPORATION" as const, businessAddress: typed, headOffice: "OTHER" as const, headOfficeAddress: typed };
+  expect(createProblems(corp, { today: "2026-12-21", taken: null })).toMatchObject({ businessAddress: "district", headOfficeAddress: "district" });
+  // The same head office is not sent for an individual, so nothing hidden holds the save.
+  expect(createProblems({ ...corp, bizKind: "INDIVIDUAL", businessAddress: { ...typed, road: "Busan Gangseo-gu Noksan-ro 100" } }, { today: "2026-12-21", taken: null })).toEqual({});
+});

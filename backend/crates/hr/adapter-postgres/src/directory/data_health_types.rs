@@ -120,6 +120,10 @@ pub struct PeopleDataHealthResponse {
     /// Only for a manager of the records (personal facts).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub foreign_worker: Option<ForeignWorkerHealth>,
+    /// Emergency contacts a roster import recorded and the employee has not confirmed; only
+    /// for a manager of the records.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub emergency_contacts_pending: Option<i64>,
     pub drilldown_items: Vec<DataHealthDrilldownItem>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub latest_import: Option<LatestImportRunHealth>,

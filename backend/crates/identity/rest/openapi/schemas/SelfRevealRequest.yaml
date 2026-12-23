@@ -6,7 +6,7 @@ required:
 properties:
   field:
     type: string
-    enum: [PHONE, ADDRESS, EMERGENCY_CONTACTS]
+    enum: [PHONE, ADDRESS, EMERGENCY_CONTACTS, BANK_ACCOUNT]
   step_up:
     anyOf:
     - $ref: '#/components/schemas/MobilePasskeyStepUpEnvelope'

@@ -230,8 +230,10 @@ impl PgOrgChangeStore {
                     let heads = revisions.iter().filter_map(|r| r.head_employee_id).collect();
                     let seen = visible_ids(tx, people, heads).await?;
                     for revision in &mut revisions {
+                        revision.actor_name = None;
                         if revision.head_employee_id.is_some_and(|h| !seen.contains(&h)) {
                             revision.head_name = None;
+                            revision.head_employee_id = None;
                         }
                     }
                 }

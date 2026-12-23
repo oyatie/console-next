@@ -193,3 +193,23 @@ test.each(["user", "role"])("a held form refreshes grants once for a burst of %s
     expect(staff).not.toHaveBeenCalled();
   } finally { stopStaff(); stopGrants(); release(); }
 });
+
+test("a bulk job's batches are read during this tab's own-write window, with the people they changed", async () => {
+  const job = get("/api/v1/employees/bulk-jobs/{job_id}", { params: { path: { job_id: "j1" } } });
+  let state = "queued";
+  const observer = new QueryObserver(qc, { ...job, queryFn: async () => ({ state }) as never });
+  const off = observer.subscribe(() => undefined);
+  const roster = vi.fn(async () => ({}) as never);
+  const person = get("/api/v1/employees/{id}", { params: { path: { id: "e1" } } });
+  const rows = new QueryObserver(qc, { ...person, queryFn: roster }).subscribe(() => undefined);
+  await vi.advanceTimersByTimeAsync(0);
+  roster.mockClear();
+  await qc.getMutationCache().build(qc, { mutationFn: async () => 1 }).execute(undefined);
+  state = "done";
+  frame("change", { type: "bulk_job", id: "j1" });
+  await vi.advanceTimersByTimeAsync(250);
+  expect(observer.getCurrentResult().data).toEqual({ state: "done" });
+  expect(roster).toHaveBeenCalledTimes(1);
+  off();
+  rows();
+});

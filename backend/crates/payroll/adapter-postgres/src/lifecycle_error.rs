@@ -25,13 +25,31 @@ pub enum LifecycleError {
     AlreadyResolved,
     #[error("{0}")]
     InvalidTransition(String),
-    #[error("payslip release gate is not satisfied: {0}")]
+    #[error("professional validation record refused: {0}")]
     LegalGate(String),
+    #[error("no deliverable calculated payslip lines with linked recipients remain")]
+    NoDeliverablePayslips,
+    #[error("payroll run changed after it was read")]
+    StaleVersion,
+    #[error("{0}")]
+    ApprovalHeadUnresolved(String),
+    /// The tenant approves payroll runs only with a fresh passkey step-up, and none was verified.
+    #[error("approval requires a fresh passkey step-up")]
+    StepUpRequired,
+    #[error("{0}")]
+    ApprovalDelegationSodViolation(String),
     #[error("{0}")]
     Validation(String),
     /// A domain refusal that answers with its own stable code.
     #[error("{}", .0.message)]
     Refused(KernelError),
+    /// The refusal of one employee's payroll source, so an upload of many says whose to correct.
+    #[error("payroll source refused for employee {employee_id}: {}", .refusal.message)]
+    SourceRefused {
+        employee_id: uuid::Uuid,
+        employee_display_name: String,
+        refusal: KernelError,
+    },
     /// The base period ends in another year than the attribution month: employee premiums
     /// (period end) and employer premiums (attribution month) would read two years' rates.
     #[error(
@@ -79,9 +97,23 @@ impl LifecycleError {
             Self::NothingCalculated => {
                 KernelError::conflict(message).with_code("nothing_calculated")
             }
+            Self::NoDeliverablePayslips => {
+                KernelError::conflict(message).with_code("no_deliverable_payslips")
+            }
+            Self::StaleVersion => KernelError::conflict(message).with_code("stale_version"),
+            Self::ApprovalHeadUnresolved(_) => {
+                KernelError::conflict(message).with_code("approval_head_unresolved")
+            }
+            Self::StepUpRequired => {
+                KernelError::validation(message).with_code("passkey_step_up_required")
+            }
+            Self::ApprovalDelegationSodViolation(_) => {
+                KernelError::conflict(message).with_code("approval_delegation_sod_violation")
+            }
             Self::NotFound => KernelError::not_found("run not found"),
             Self::Validation(_) => KernelError::validation(message),
             Self::Refused(err) => err,
+            Self::SourceRefused { refusal, .. } => KernelError { message, ..refusal },
             Self::AssessmentYearSplit { .. } => {
                 KernelError::validation(message).with_code("assessment_year_split")
             }

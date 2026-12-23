@@ -13,8 +13,9 @@ const exceptions: S["AttendanceException"][] = ["LATE", "UNAPPROVED_OVERTIME", "
   employee_name: `검증직원 ${i + 1}`, branch_id: id(4), work_date: `2026-10-0${i + 1}`, occurred_at: AT, detail: "근태 확인", evidence: [], links: [], created_at: AT,
 }));
 const weekRows: Week52Row[] = (["OK", "WARN", "DANGER", "UNKNOWN"] as const).map((tone, i) => ({
-  employee_id: id(100 + i), name: `검증직원 ${i + 1}`, week_start: "2026-09-28", current_hours: 20 + i, projected_hours: 30 + i, tone, acked: false,
-  ...(tone === "UNKNOWN" ? {} : { recognized_hours: 32.5 + i, overtime_hours: 1.5 + i }),
+  employee_id: id(100 + i), name: `검증직원 ${i + 1}`, week_start: "2026-09-28",
+  current_minutes: (20 + i) * 60, projected_minutes: (30 + i) * 60, current_hours: 20 + i, projected_hours: 30 + i, tone, acked: false,
+  ...(tone === "UNKNOWN" ? {} : { recognized_minutes: 1950 + i * 60, overtime_minutes: 90 + i * 60, recognized_hours: 32.5 + i, overtime_hours: 1.5 + i }),
 }));
 
 /** Attendance reads only; the common shell remains owned by mockScreen. */

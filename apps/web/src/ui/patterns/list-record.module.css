@@ -51,3 +51,12 @@
     overflow: hidden;
   }
 }
+/* With the status dock up, a list frame from 1024 px is held to the window and scrolls inside itself: reserving the
+   dock's room under it ended the list mid-screen over a bare band, so the dock floats over the list's foot instead. */
+@media (min-width: 1024px) {
+  :global(body):has([data-status-dock]) :global(#main):has(.frame) { padding-bottom: 0; scroll-padding-bottom: 0; }
+  /* The list's summary foot rises above the dock (by the dock's own height: its reserved space also counts the status
+     bar under the frame), and a row taking keyboard focus scrolls clear of it. */
+  :global(body):has([data-status-dock]) .frame footer { padding-block-end: calc(var(--space-1-5) + var(--status-dock-space, 0px) - var(--frame-bottom, 0px)); }
+  :global(body):has([data-status-dock]) .frame :is([role="grid"], [role="treegrid"]) { scroll-padding-bottom: var(--status-dock-space, 0px); }
+}

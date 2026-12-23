@@ -24,8 +24,13 @@ test.each([["X1", "approval"], ["X18", "handover"], ["X5", "settlement"], ["X8",
 test("only unfinished, verified, non-payroll deadlines inside the configured window flag a leg", () => {
   expect(exitLegAtRisk([exitItem()], 3)).toBe(true);
   expect(exitLegAtRisk([exitItem({ due_in_days: -2 })], 3)).toBe(true);
-  for (const patch of [{ due_in_days: 4 }, { due_in_days: null }, { due_date: null }, { due_disposition: "UNKNOWN" }, { due_disposition: "HOLD" }, { status: "DONE_ATTESTED" }, { status: "NOT_APPLICABLE" }, { basis: { payroll_pending: true } }, { status_code: "LEGAL_REVIEW" }]) {
+  for (const patch of [{ due_in_days: 4 }, { due_in_days: null }, { due_date: null }, { due_disposition: "UNKNOWN" }, { status: "DONE_ATTESTED" }, { status: "NOT_APPLICABLE" }, { basis: { payroll_pending: true } }]) {
     expect(exitLegAtRisk([exitItem(patch)], 3)).toBe(false);
+  }
+});
+test("a deadline whose rule awaits the vendor's legal review still flags its leg", () => {
+  for (const patch of [{ due_disposition: "HOLD" }, { basis: { legal_review_required: true } }]) {
+    expect(exitLegAtRisk([exitItem(patch)], 3)).toBe(true);
   }
 });
 test("six named legs and a dated ribbon retain every record without guessed dates or payroll urgency", async () => {
@@ -90,5 +95,4 @@ test("register metadata works with arbitrary item keys and invalid metadata fall
 test("missing settings flag only overdue legs and never invent a due-soon window", () => {
   expect(exitLegAtRisk([exitItem()], null)).toBe(false);
   expect(exitLegAtRisk([exitItem({ due_in_days: -1 })], null)).toBe(true);
-  expect(exitLegAtRisk([exitItem({ basis: { legal_review_required: true } })], 12)).toBe(false);
 });

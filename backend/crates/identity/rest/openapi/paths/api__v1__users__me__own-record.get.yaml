@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+tags: [users]
+operationId: getOwnRecordOffer
+summary: Whether the caller may create and link their own person record
+description: Cedar checks current server facts. Only an unlinked sole operator is offered the command; anyone else gets the refusal that says why. Writes nothing.
+security:
+- bearerAuth: []
+responses:
+  '200':
+    description: The caller may create and link their own person record.
+    content:
+      application/json:
+        schema:
+          type: object
+          additionalProperties: false
+          required: [offered]
+          properties:
+            offered:
+              type: boolean
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    description: account_link.refuse.solo_ineligible
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/SelfBindingError'

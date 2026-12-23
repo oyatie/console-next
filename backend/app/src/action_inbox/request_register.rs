@@ -99,16 +99,18 @@ fn db(error: sqlx::Error) -> KernelError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use console_platform_test_support::starvable_pool::{starvable_pool, until_idle};
     use tracing::instrument::WithSubscriber;
 
     #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
     async fn register_pool_timeout_logs_its_typed_cause_and_is_cached(pool: PgPool) {
-        let starved = sqlx::postgres::PgPoolOptions::new()
-            .max_connections(1)
-            .acquire_timeout(std::time::Duration::from_secs(1))
-            .connect_with(pool.connect_options().as_ref().clone())
-            .await
-            .unwrap();
+        let starved = starvable_pool(
+            sqlx::postgres::PgPoolOptions::new()
+                .max_connections(1)
+                .acquire_timeout(std::time::Duration::from_secs(1)),
+            pool.connect_options().as_ref().clone(),
+        )
+        .await;
         let held = starved.acquire().await.unwrap();
         let cache = Register::default();
         let org = OrgId::new();
@@ -132,6 +134,7 @@ mod tests {
             sqlx::Error::PoolTimedOut.to_string()
         );
         drop(held);
+        until_idle(&starved, 1).await;
         assert_eq!(get(&starved, &cache, org, as_of).await.unwrap_err(), error);
         assert!(
             get(&starved, &Register::default(), org, as_of)

@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+tags: [users]
+operationId: prepareOwnRecord
+summary: Prepare creating and linking the caller's own person record
+description: Cedar checks current server facts and returns the binding over the authenticated account and the trimmed name. Start the passkey step-up ceremony with this binding when the user confirms. Writes nothing; the command rechecks eligibility in its transaction.
+security:
+- bearerAuth: []
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        $ref: '#/components/schemas/OwnRecordPrepareRequest'
+responses:
+  '200':
+    description: Start a passkey step-up ceremony with this exact binding.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/MobilePasskeyStepUpBinding'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    description: account_link.refuse.solo_ineligible
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/SelfBindingError'
+  '422':
+    $ref: '#/components/responses/ValidationError'

@@ -21,6 +21,7 @@ test("adding and switching a job title report only once the list has re-read", a
   await client.prefetchQuery({ ...jobTitlesQuery, queryFn: async () => ({ can_manage: true, items: [{ id: "jt-1", kind: "TITLE", label: "Lead", grade_rank: 10, active: true }] }) });
   const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory({ initialEntries: ["/people/job-titles"] }) });
   renderToStaticMarkup(<RouterContextProvider router={router}><QueryClientProvider client={client}><JobTitlesPage /></QueryClientProvider></RouterContextProvider>);
-  expect(commands).toHaveLength(2);
+  // Add, the row's switch, and the one-by-one and all-at-once accepts of the two lists still offered suggestions (grade, position).
+  expect(commands).toHaveLength(2 + 2 * 2);
   for (const command of commands) expect(command.settle).toBe(true);
 });

@@ -131,5 +131,11 @@ test("pure parsing, grouping, stepping, and validation handle KRW, full-width di
   expect(validationProblem("13", { variant: "integer", min: 1, max: 12 })).toBe("rangeOverflow");
   expect(validationProblem("abc", { variant: "integer", min: 1, max: 12 })).toBe("badInput");
   expect(validationProblem("", { variant: "integer", min: 1, max: 12 })).toBeNull();
+  // KRW has no unit below the won: a fraction is refused for that reason, not as an unreadable value.
+  expect(validationProblem(normalizeNumericInput("2,800,000.5"), { variant: "money", min: 0 })).toBe("moneyFraction");
+  expect(validationProblem("12.", { variant: "money", min: 0 })).toBe("moneyFraction");
+  expect(validationProblem("12.5", { variant: "integer", min: 0 })).toBe("badInput");
+  expect(validationProblem("1.2.3", { variant: "money", min: 0 })).toBe("badInput");
+  expect(validationProblem("99999999999999999999", { variant: "money", min: 0 })).toBe("badInput");
   expect(krwAffix("₩0")).toEqual({ prefix: "₩", suffix: undefined });
 });

@@ -188,7 +188,10 @@ fn roster_sheet(
         let mut pick = validation(cells);
         for help in [&mut head_help, &mut pick] {
             help.set_show_input_message(true);
-            help.set_prompt_title(column.label.clone());
+            // Excel refuses a title over 32 characters; the header cell names the column anyway.
+            if column.label.chars().count() <= 32 {
+                help.set_prompt_title(column.label.clone());
+            }
             help.set_prompt(prompt.clone());
         }
         validations.add_data_validation_list(head_help);

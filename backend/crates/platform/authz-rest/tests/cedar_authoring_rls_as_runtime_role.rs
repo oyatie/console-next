@@ -33,6 +33,16 @@ use support::{
     seed_catalog_entry, seed_org, seed_user, view_request,
 };
 
+#[path = "../../../../test-support/person_fixtures.rs"]
+mod person_fixtures;
+
+#[path = "cedar_authoring/review.rs"]
+mod review;
+#[path = "cedar_authoring/review_people.rs"]
+mod review_people;
+#[path = "cedar_authoring/simulation.rs"]
+mod simulation;
+
 // (a) A no-code draft is always a reviewable draft, never an enforced/shadow row.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn draft_cannot_create_enforced_row(pool: PgPool) {
@@ -150,6 +160,7 @@ async fn draft_fields_outside_the_table_rules_are_validation(pool: PgPool) {
         ("long note", None, Some("é".repeat(513))),
     ] {
         let edit = UpdateDraftCommand {
+            expected_updated_at: None,
             actor: author,
             draft_id: limits.id,
             title,
@@ -166,13 +177,17 @@ async fn draft_fields_outside_the_table_rules_are_validation(pool: PgPool) {
 
     // The reviewer's note is the reviewer's input to correct, on the same table.
     let reviewer = seed_user(&pool, ORG_A, "Reviewer").await;
+    for user in [author, reviewer] {
+        person_fixtures::bind_user_to_distinct_person(&pool, user).await;
+    }
     scope_org(
         OrgId::from_uuid(ORG_A),
-        store.submit_draft(author, limits.id),
+        store.submit_draft(author, limits.id, None),
     )
     .await
     .unwrap();
     let review = |note: String| ReviewDraftCommand {
+        expected_updated_at: None,
         reviewer,
         draft_id: limits.id,
         decision: ReviewDecision::Reject,

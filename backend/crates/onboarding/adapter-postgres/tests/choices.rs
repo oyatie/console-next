@@ -11,7 +11,7 @@ async fn roles_skip_is_recorded_and_refusals_leave_choices_unchanged(owner: PgPo
     let c = store.checklist(&a).await.unwrap();
     let roles = c.steps.iter().find(|s| s.key == "roles").unwrap();
     assert_eq!(roles.state, console_onboarding_domain::StepState::Done);
-    assert_eq!(roles.remedy, Some("roles_skipped"));
+    assert_eq!(roles.remedy, None);
     let before = snapshot(&owner, &a).await;
     refused(
         &owner,
@@ -188,7 +188,7 @@ async fn stale_preview_returns_a_fresh_digest_and_changed_codes_before_any_write
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn two_thousand_unplaced_people_have_a_named_setup_blocker_and_consistent_summary(
+async fn two_thousand_unplaced_people_have_a_named_setup_warning_and_consistent_summary(
     owner: PgPool,
 ) {
     let (store, a) = tenant(&owner).await;
@@ -215,9 +215,10 @@ async fn two_thousand_unplaced_people_have_a_named_setup_blocker_and_consistent_
     assert_eq!(reminder.records.len(), 2000);
     assert_eq!(reminder.remedy, Some("assign_department"));
     assert!(!p.warnings.iter().any(|w| w.code == "unplaced_people"));
-    // Payroll would leave them out: a blocker, not a reminder.
+    // Payroll leaves them out and says how many: a warning, never a blocker.
+    assert!(p.blockers.iter().all(|b| b.code != "entity_unknown_people"));
     let warning = p
-        .blockers
+        .warnings
         .iter()
         .find(|w| w.code == "entity_unknown_people")
         .unwrap();

@@ -146,6 +146,16 @@ fn without_samples(preview: &mut Value) {
     }
 }
 
+/// The employee import dry run's changed note is served once: the kept answer, and so a
+/// replay, holds none.
+fn without_notes(plan: &mut Value) {
+    let rows = plan.get_mut("rows").and_then(Value::as_array_mut);
+    for facts in (rows.into_iter().flatten()).filter_map(|row| row.get_mut("facts")?.as_array_mut())
+    {
+        facts.retain(|fact| fact["field"] != "register_note");
+    }
+}
+
 async fn capture(response: Response, path: &str) -> (Response, Option<Value>, Option<i16>) {
     let status = response.status();
     if !status.is_success() {
@@ -177,6 +187,12 @@ async fn capture(response: Response, path: &str) -> (Response, Option<Value>, Op
             {
                 without_samples(preview);
             }
+            if path.starts_with("/api/v1/employees/import/")
+                && path.ends_with("/dry-run")
+                && let Some(plan) = result.as_mut()
+            {
+                without_notes(plan);
+            }
             (
                 Response::from_parts(parts, Body::from(bytes)),
                 result,
@@ -188,5 +204,25 @@ async fn capture(response: Response, path: &str) -> (Response, Option<Value>, Op
             None,
             None,
         ),
+    }
+}
+
+#[cfg(test)]
+mod note_tests {
+    use serde_json::json;
+
+    /// The dry run's changed note is served once: the kept answer, and so a replay, holds none.
+    #[test]
+    fn a_kept_dry_run_holds_no_note() {
+        let mut plan = json!({"rows": [{"facts": [
+            {"field": "residence_status", "from": "E-9", "to": "F-4"},
+            {"field": "register_note", "from": "Prefers nights", "to": "Prefers days"}
+        ], "staged_facts": ["register_note"]}]});
+        super::without_notes(&mut plan);
+        assert_eq!(
+            plan,
+            json!({"rows": [{"facts": [{"field": "residence_status", "from": "E-9", "to": "F-4"}],
+                             "staged_facts": ["register_note"]}]})
+        );
     }
 }

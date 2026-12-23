@@ -119,14 +119,16 @@ for (const width of [1440, 390] as const) {
         await expect(dialog).toBeVisible();
         await dialog.getByRole("textbox").first().fill("2026-11-30");
         await dialog.getByRole("textbox").last().fill("Batch resignation report");
+        await fits(page, `Console bulk exit sheet ${width} ${theme}`);
+        await expectAxe(page, `Console bulk exit sheet ${width} ${theme}`);
+        await capture(page, width, "people-bulk-exit", theme);
         bulkExitCalls.length = 0;
         singleExitCalls.length = 0;
         await page.locator("#crud-bulk-exit").click();
         await expect.poll(() => bulkExitCalls.length).toBe(1);
         expect(singleExitCalls).toEqual([]);
-        await fits(page, `Console bulk exit sheet ${width} ${theme}`);
-        await expectAxe(page, `Console bulk exit sheet ${width} ${theme}`);
-        await capture(page, width, "people-bulk-exit", theme);
+        // Accepted as one job: the sheet closes and the roster follows the job.
+        await expect(dialog).toBeHidden();
 
         expect(fixture.unexpected).toEqual([]);
       } finally {

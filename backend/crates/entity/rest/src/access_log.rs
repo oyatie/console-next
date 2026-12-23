@@ -171,6 +171,7 @@ mod tests {
         let id = Uuid::from_u128(7);
         let workplace = WorkplaceView {
             placement_opens_on: None,
+            opened_on_basis: "ENTERED".into(),
             read: ReadStamp {
                 as_of: "2026-01-01".into(),
                 known_at: None,

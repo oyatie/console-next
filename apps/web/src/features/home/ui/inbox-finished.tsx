@@ -9,6 +9,7 @@ import { markNoticeRead } from "../api";
 import { cursorPages } from "../../../lib/query";
 import { QueryState } from "../../../lib/react/query-state";
 import { codeText } from "../../../lib/code-text";
+import { noticeText } from "../../../lib/notice-text";
 import { Button } from "../../../ui/button/button";
 import { EmptyState } from "../../../ui/empty-state";
 import { GrantNotice } from "./grant-notices";
@@ -25,7 +26,7 @@ function NoticeTarget({ link, children }: { link: Notice["link"]; children: stri
   const target = link as { kind?: string; id?: string; screen?: string };
   if (target.kind === "org_change" && target.id) return <Link to="/org/changes/$id" params={{ id: target.id }}>{children}</Link>;
   if (target.kind === "employee" && target.id) return <Link to="/people/$id" params={{ id: target.id }}>{children}</Link>;
-  if (target.screen === "account") return <Link to="/account">{children}</Link>;
+  if (target.screen === "account" || target.screen === "platform-requests") return <Link to="/account">{children}</Link>;
   if (target.screen === "settings/company-domain") return <Link to="/settings/company-domain">{children}</Link>;
   return <>{children}</>;
 }
@@ -37,7 +38,7 @@ function NoticeRow({ notice }: { notice: Notice }) {
     announce: () => t("home.inbox.reference.confirmed"),
   });
   return <li>
-    {notice.unread && <strong>{t("home.inbox.reference.unread")} · </strong>}<NoticeTarget link={notice.link}>{notice.text}</NoticeTarget> · <time className="muted num" dateTime={notice.created_at}>{fmtDateTime(notice.created_at)}</time>{" "}
+    {notice.unread && <strong>{t("home.inbox.reference.unread")} · </strong>}<NoticeTarget link={notice.link}>{noticeText(notice.text)}</NoticeTarget> · <time className="muted num" dateTime={notice.created_at}>{fmtDateTime(notice.created_at)}</time>{" "}
     {notice.unread && <Button size="sm" disabled={confirm.isPending} onClick={() => confirm.mutate(undefined)}>{t("home.inbox.reference.confirm")}</Button>}
   </li>;
 }

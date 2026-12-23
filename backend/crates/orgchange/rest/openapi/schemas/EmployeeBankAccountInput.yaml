@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+additionalProperties: false
+required: [bank_code, bank_name, account_number, holder_name]
+properties:
+  bank_code:
+    type: string
+    description: The bank's standard three-digit code.
+  bank_name:
+    type: string
+    maxLength: 40
+  account_number:
+    type: string
+    description: Digits, hyphens and spaces as written; 8 to 16 digits. Sealed before it is stored, never returned.
+  holder_name:
+    type: string
+    maxLength: 100
+  step_up:
+    $ref: '#/components/schemas/MobilePasskeyStepUpEnvelope'
+    description: 'A fresh passkey bound to this entry (PII_RECORD, the employee, sha256 of "BANK_ACCOUNT:RECORD:", the bank code, ":", the last four digits of the number, ":" and the employee id), so it proves no other number or act.'
+  expected_recorded_at:
+    type: [string, 'null']
+    format: date-time
+    description: The recorded_at of the account the writer saw; absent or null when they saw none. 409 bank_account_changed when it was replaced since.

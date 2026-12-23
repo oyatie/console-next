@@ -23,10 +23,10 @@ export function LeaveProtection({ rule, unavailable }: { rule?: components["sche
   if (!rule && !unavailable) return null;
   return <div>
     {rule && <div className={s.fact} role="note">
-      <p>{rule.value == null ? t("exit.legal.review") : t("exit.leave.protection", { days: rule.value })}{rule.value != null && rule.release_disposition !== "RELEASED" && <> · {t("exit.legal.review")}</>}</p>
+      <p>{rule.value == null ? t("format.notComputable") : t("exit.leave.protection", { days: rule.value })}</p>
       <details><summary>{t("exit.legal.reason")}</summary><p>{[rule.instrument, rule.article].filter(Boolean).join(" ")}</p></details>
     </div>}
-    {unavailable && <p role="status">{t("exit.legal.review")}</p>}
+    {unavailable && <p role="status">{t("format.notComputable")}</p>}
   </div>;
 }
 
@@ -38,13 +38,13 @@ export function FixedTermRule({ f, end = "", unavailable = false, hold = false }
   const over = Boolean(f?.two_year_date && end && end > f.two_year_date);
   const warning = f?.two_year_date ? t("lifecycle.fixedTerm.over", { date: fmtDayShort(f.two_year_date), years: f.rule?.value ?? "—" }) : null;
   return <>
-    {(unavailable || (f?.applies && (!f.two_year_date || f.rule?.value == null))) && <p role="status">{t("exit.legal.review")}</p>}
+    {(unavailable || (f?.applies && (!f.two_year_date || f.rule?.value == null))) && <p role="status">{t("format.notComputable")}</p>}
     {f?.applies && f.cumulative_days != null && <div className={s.block} role="group" aria-label={t("lifecycle.fixedTerm.title")}>
       <p className={s.fact}>
         {t("lifecycle.fixedTerm.service", { days: f.cumulative_days })}
         {f.two_year_date && <> · {t("lifecycle.fixedTerm.limit", { date: fmtDayShort(f.two_year_date), years: f.rule?.value ?? "—" })}</>}
       </p>
-      {f.rule && <details><summary>{t("exit.legal.reason")}</summary><p>{[f.rule.instrument, f.rule.article].filter(Boolean).join(" ")}</p><p>{f.rule.release_disposition !== "RELEASED" && t("exit.legal.review")}</p></details>}
+      {f.rule && <details><summary>{t("exit.legal.reason")}</summary><p>{[f.rule.instrument, f.rule.article].filter(Boolean).join(" ")}</p></details>}
       {f.basis === "HIRE_DATE_FALLBACK" && <p className={s.note}>{t("lifecycle.fixedTerm.fallback")}</p>}
       {/* Keyed by state: the status mounts anew when the date goes over (a new live region is announced); held, it only keeps its height. */}
       {warning && (over || hold) && <p key={over ? "over" : "held"} className={s.warn} role={over ? "status" : undefined} data-held={!over || undefined} aria-hidden={!over || undefined}>{warning}</p>}

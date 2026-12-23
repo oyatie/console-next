@@ -27,8 +27,8 @@ test("wrong-kind, inactive and missing catalog IDs are refused visibly without c
   await go(admin, "/people/job-titles");
   for (const [kind, label] of [["직급", "Valid"], ["직급", "Inactive"], ["직위", "Wrong kind"]]) {
     await option(admin, "목록", kind!).click();
-    await admin.getByRole("textbox", { name: /^직위 이름/ }).fill(label!);
-    await admin.getByRole("button", { name: "직위 추가", exact: true }).click();
+    await admin.getByRole("textbox", { name: new RegExp(`^${kind} 이름`) }).fill(label!);
+    await admin.getByRole("button", { name: "추가", exact: true }).click();
     await expect(admin.getByRole("row").filter({ hasText: label! })).toBeVisible();
   }
   await admin.getByRole("button", { name: "Inactive 사용 중지", exact: true }).click();

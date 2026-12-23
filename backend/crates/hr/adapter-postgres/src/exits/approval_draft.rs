@@ -15,7 +15,9 @@ use crate::exits::audit::exit_case_audit_event;
 use crate::exits::payloads::build_exit_approval_payload;
 use crate::exits::queries::load_exit_case_by_id;
 use crate::exits::settlement::with_ordinary_wage_basis;
-use crate::exits::settlement_store::{inputs_fingerprint, upsert_exit_settlement_package};
+use crate::exits::settlement_store::{
+    inputs_fingerprint, stale_inputs, upsert_exit_settlement_package,
+};
 use crate::exits::store::load_exit_case_context;
 use crate::exits::types::{DraftEmployeeExitApprovalRequest, EmployeeExitCaseResponse};
 use crate::lifecycle::rules::lifecycle_refusal;
@@ -114,22 +116,28 @@ impl HrService {
                 if computed_from.as_deref() == Some(now.as_str()) {
                     current_package_id = Some(package_id);
                 } else if body.submit || keeps_wage_figures {
-                    return Err(HrError::from_kernel(if computed_from.is_none() {
-                        KernelError::conflict(
-                            "the settlement was computed before its inputs were kept for this check; compute it again, then submit",
-                        )
-                        .with_code("settlement_inputs_unverified")
-                    } else {
-                        KernelError::conflict(
-                            "the contract or wage figures changed after the settlement was computed; compute it again, then submit",
-                        )
-                        .with_code("settlement_inputs_changed")
-                    }));
+                    return Err(stale_inputs(computed_from.as_deref()));
                 }
             }
             let package_id = match current_package_id {
                 Some(package_id) => package_id,
                 None => {
+                    // A severance run bound to these figures pays them: computing them again waits until
+                    // that run is rejected, so the figures paid and the figures on record never part.
+                    let bound: bool = sqlx::query_scalar(
+                        "SELECT EXISTS (SELECT 1 FROM payroll_exit_payment_statements s JOIN payroll_draft_runs r \
+                         ON r.org_id = s.org_id AND r.id = s.run_id WHERE s.org_id = $1 AND s.case_id = $2 \
+                         AND s.component = 'SEVERANCE_PAY' AND s.superseded_at IS NULL AND r.status <> 'REJECTED')",
+                    )
+                    .bind(org_uuid)
+                    .bind(case_id)
+                    .fetch_one(tx.as_mut())
+                    .await?;
+                    if bound {
+                        return Err(HrError::from_kernel(KernelError::conflict(
+                            "a severance run already pays these figures; reject it before computing them again",
+                        )));
+                    }
                     upsert_exit_settlement_package(
                         tx,
                         org_uuid,

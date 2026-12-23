@@ -5,7 +5,7 @@ test("a hand-typed address takes its codes and names from a picked district, els
   const typed = { road: "서울특별시 종로구 세종대로 209", zip: "03154", detail: "", verified: false };
   expect(krAddress({ ...typed, district: { code: "1111000000", label: "서울특별시 종로구", version: "2026-10-01" } })).toMatchObject({ source: "MANUAL_UNVERIFIED", adm_cd: "1111000000", si_nm: "서울특별시", sgg_nm: "종로구", emd_nm: null });
   expect(krAddress({ ...typed, district: { code: "4113500000", label: "경기도 성남시 분당구", version: "2026-10-01" } })).toMatchObject({ si_nm: "경기도", sgg_nm: "성남시 분당구", emd_nm: null });
-  expect(krAddress({ ...typed, district: { code: "3611000000", label: "세종특별자치시", version: "2026-10-01" } })).toMatchObject({ si_nm: "세종특별자치시", sgg_nm: null, emd_nm: null });
+  expect(krAddress({ ...typed, district: { code: "3611000000", label: "세종특별자치시", version: "2026-10-01" } })).toMatchObject({ si_nm: "세종특별자치시", sgg_nm: "세종특별자치시", emd_nm: null }); // Sejong stands for its own district, as the server requires one
   expect(krAddress(typed)).not.toHaveProperty("adm_cd");
 });
 

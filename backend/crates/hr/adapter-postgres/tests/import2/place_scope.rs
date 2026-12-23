@@ -19,6 +19,9 @@ const HEAD: &str = "Head Office";
 const PLANT: &str = "Plant";
 const NEW_TEAM: &str = "New Team";
 
+#[path = "place_scope_receipt.rs"]
+mod receipt;
+
 struct Org {
     a_head: Uuid,
     a_plant: Uuid,

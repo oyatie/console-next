@@ -148,6 +148,40 @@ async fn a_retry_with_a_fresh_passkey_replays_and_a_different_number_is_refused(
     .await;
 }
 
+/// Two account numbers that share their last four digits are different requests: the whole number is
+/// bound by the keyed fingerprint, wherever the body nests it, and no stored column holds either.
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn an_account_number_is_bound_whole_and_stored_nowhere(pool: PgPool) {
+    let f = Fixture::new(pool).await;
+    let key = "whole-account-number-1";
+    let entry = |number: &str, ceremony: &str| {
+        json!({
+            "mode": "echo",
+            "value": "v",
+            "bank_account": {"bank_code": "088", "account_number": number, "step_up": {"ceremony_id": ceremony}},
+        })
+    };
+    let first = f.send(key, entry(ACCOUNT, "first")).await;
+    assert_eq!(first.status(), StatusCode::CREATED);
+    let retry = f.send(key, entry(ACCOUNT, "second")).await;
+    assert_eq!(retry.status(), StatusCode::OK);
+    assert_eq!(
+        body(retry).await["bank_account"],
+        json!({"bank_code": "088"})
+    );
+    let same_last_four = "110999456789";
+    f.refused(
+        f.send(key, entry(same_last_four, "third")).await,
+        StatusCode::CONFLICT,
+        "idempotency_key_reused",
+        1,
+        1,
+    )
+    .await;
+    let numbers = [ACCOUNT.to_owned(), same_last_four.to_owned()];
+    assert_eq!(tables_holding(&f, &numbers).await, Vec::<String>::new());
+}
+
 /// Lets a test rewrite a settled row's identity, as only a migration could.
 async fn immutable(f: &Fixture, on: bool) {
     let toggle = if on { "ENABLE" } else { "DISABLE" };

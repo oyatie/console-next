@@ -110,8 +110,20 @@ export const underPath = (prefix: string) => ([k]: readonly unknown[]) => typeof
  */
 const invalidatePath = (qc: QueryClient, prefix: PathPrefix, done: readonly PathPrefix[] = []) =>
   invalidate(qc, (q) => underPath(prefix)(q.queryKey) && !done.some((d) => underPath(d)(q.queryKey)));
-/** Each command's reads once, by the first of `prefixes` that covers it; one promise per prefix, in order. */
-export const invalidatePaths = (qc: QueryClient, prefixes: readonly PathPrefix[]) => prefixes.map((p, i) => invalidatePath(qc, p, prefixes.slice(0, i)));
+/** The shown reads the menu is drawn from (`meta.rail`) under any of `prefixes`. */
+const railReads = (qc: QueryClient, prefixes: readonly PathPrefix[], fetchStatus?: "fetching") =>
+  qc.getQueryCache().findAll({ type: "active", fetchStatus, predicate: (q) => q.meta?.rail === true && prefixes.some((prefix) => underPath(prefix)(q.queryKey)) });
+/**
+ * Each command's reads once, by the first of `prefixes` that covers it; one promise per prefix, in order. The menu's
+ * reads are asked first: the command stays pending on them (landRail), and a browser sends only a few reads at a time.
+ */
+export const invalidatePaths = (qc: QueryClient, prefixes: readonly PathPrefix[]) => {
+  const reads: Promise<void>[] = [];
+  const ask = (p: PathPrefix, i: number) => (reads[i] ??= invalidatePath(qc, p, prefixes.slice(0, i)));
+  prefixes.forEach((p, i) => railReads(qc, [p])[0] && ask(p, i));
+  prefixes.forEach(ask);
+  return reads;
+};
 
 let railRevision = 0;
 const railListeners = new Set<() => void>();
@@ -128,8 +140,7 @@ export const railRefreshed = {
  * the command made ready lands with its result instead of moving the menu at a later screen.
  */
 export async function landRail(qc: QueryClient, prefixes: readonly PathPrefix[]) {
-  const fetching = () => qc.getQueryCache().findAll({ type: "active", fetchStatus: "fetching",
-    predicate: (q) => q.meta?.rail === true && prefixes.some((prefix) => underPath(prefix)(q.queryKey)) });
+  const fetching = () => railReads(qc, prefixes, "fetching");
   let rail = fetching();
   if (!rail.length) return;
   // The live stream's echo of this command's write can cancel the re-read awaited here for a newer one: wait for that.

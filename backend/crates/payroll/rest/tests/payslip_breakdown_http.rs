@@ -11,6 +11,7 @@ mod person_accounts;
 use console_kernel_core::{OrgId, UserId};
 use console_ontology_canonical_domain::{CanonicalPort, CommandId, CommandReceipt};
 use console_payroll_adapter_postgres::pay_run::{PayRunCommand, PayRunQuery, PgPayRunPort};
+use console_platform_test_support::bank_account::seed_bank_account;
 use fx::{SHA256_FIXTURE, runtime_role_pool, send, token_for};
 use http::StatusCode;
 use p256::ecdsa::SigningKey;
@@ -114,6 +115,9 @@ async fn run_detail_bank_filters_breakdown_rbac_and_readiness_me(pool: PgPool) {
             "INSERT INTO payroll_draft_lines (org_id, run_id, employee_id, employee_source_key, employee_display_name, employee_company, attendance_source_row_count, overtime_hours, gross_pay_source_present, nts_tax_row_status, bank_account_registered, source_data_import_row_ids) \
              VALUES ($1, $2, $3, $4, $5, 'SAE', 20, 2.0, true, 'VERIFIED_SOURCE_ROW', $6, $7)",
         ).bind(*org.as_uuid()).bind(run).bind(emp).bind(format!("s-{emp}")).bind(name).bind(bank).bind(vec![row_id]).execute(&pool).await.unwrap();
+        if bank {
+            seed_bank_account(&pool, *org.as_uuid(), emp, *hr.as_uuid(), true).await;
+        }
     }
 
     sqlx::query("INSERT INTO period_locks (org_id, domain, period_start, period_end, reason) VALUES ($1, 'payroll', $2, $3, 'lock')")
@@ -189,6 +193,27 @@ async fn run_detail_bank_filters_breakdown_rbac_and_readiness_me(pool: PgPool) {
     assert_eq!(q_res["missing_bank_account_count"], 1);
     assert_eq!(q_res["lines"].as_array().unwrap().len(), 1);
     assert_eq!(q_res["lines"][0]["employee_display_name"], "Alice");
+
+    // An account entered after the lines froze is on file: the count and the filter both follow it.
+    seed_bank_account(&pool, *org.as_uuid(), emp_missing_bank, *hr.as_uuid(), true).await;
+    let missing_only = format!("/api/v1/payroll/runs/{run}?missing_bank_only=true");
+    let (st, entered) = send(&rt, &pub_pem, "GET", &missing_only, &hr_tok, None).await;
+    assert_eq!(st, StatusCode::OK, "{entered}");
+    assert_eq!(entered["missing_bank_account_count"], 0);
+    assert_eq!(entered["lines"], json!([]));
+
+    // A change the employee reported pays nothing until it is entered again: it counts as missing.
+    sqlx::query("UPDATE employee_bank_accounts SET reported_at = now() WHERE employee_id = $1")
+        .bind(emp_with_bank)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (st, reported) = send(&rt, &pub_pem, "GET", &missing_only, &hr_tok, None).await;
+    assert_eq!(st, StatusCode::OK, "{reported}");
+    assert_eq!(reported["missing_bank_account_count"], 1);
+    assert_eq!(reported["lines"].as_array().unwrap().len(), 1);
+    assert_eq!(reported["lines"][0]["employee_display_name"], "Alice");
+    assert_eq!(reported["lines"][0]["bank_account_registered"], false);
 
     assert_eq!(
         send(

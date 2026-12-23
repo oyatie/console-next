@@ -43,7 +43,7 @@ pub(super) fn own_layer(u: &Universe, level: Level, id: Uuid, date: Date) -> Opt
         .max_by_key(|l| (l.from, l.version))
 }
 
-fn month_range(month: &str) -> Result<(Date, Date), ScheduleStoreError> {
+pub(crate) fn month_range(month: &str) -> Result<(Date, Date), ScheduleStoreError> {
     let bad = || ScheduleStoreError::Invalid(codes::MONTH_INVALID);
     let (y, m) = month.split_once('-').ok_or_else(bad)?;
     let y: i32 = y.parse().map_err(|_| bad())?;

@@ -4,7 +4,7 @@ import type { components } from "@console/api/schema";
 export type PayrollRunDetail = components["schemas"]["PayrollRunDetail"];
 export type PayrollLineSummary = components["schemas"]["PayrollLineSummary"];
 type PayrollCalculationDeduction = components["schemas"]["PayrollCalculationDeduction"];
-export type DeductionCode = PayrollCalculationDeduction["code"];
+type DeductionCode = PayrollCalculationDeduction["code"];
 type PayrollRunSummary = components["schemas"]["PayrollRunSummary"];
 type PayrollRunStatus = PayrollRunSummary["status"];
 type PayrollRate = components["schemas"]["PayrollRate"];
@@ -23,6 +23,8 @@ export const DEDUCTION_CODES = [
   "EMPLOYMENT_INSURANCE",
   "INCOME_TAX",
   "LOCAL_INCOME_TAX",
+  // Signed: a refund of a provisional premium is negative and lowers the total.
+  "PROVISIONAL_SETTLEMENT",
 ] as const satisfies readonly DeductionCode[];
 
 export type RegisterFilterMode = "all" | "attention";
@@ -36,10 +38,12 @@ type PageSubtotals = {
   basePayWon: number | null;
   overtimePayWon: number | null;
   mealAllowanceWon: number | null;
+  retroAdjustmentWon: number | null;
+  otherPayWon: number | null;
   grossWon: number | null;
   totalDeductionsWon: number | null;
   netWon: number | null;
-  deductions: Record<DeductionCode, number | null>;
+  deductions: Record<(typeof DEDUCTION_CODES)[number], number | null>;
 };
 
 export function deductionAmount(line: PayrollLineSummary, code: DeductionCode): number | null {
@@ -48,7 +52,15 @@ export function deductionAmount(line: PayrollLineSummary, code: DeductionCode): 
   return hit.amount_won;
 }
 
-function blockerCode(entry: unknown): string {
+/** Gross less the itemized earnings (base, overtime, meal, retro): pay the server did not itemize. Null when nothing is itemized or the items exceed gross. */
+export function otherPayWon(line: PayrollLineSummary): number | null {
+  if (line.gross_won == null || (line.base_pay_won == null && line.overtime_pay_won == null && line.meal_allowance_won == null)) return null;
+  const rest = line.gross_won - (line.base_pay_won ?? 0) - (line.overtime_pay_won ?? 0) - (line.meal_allowance_won ?? 0) - (line.retro_adjustment_won ?? 0);
+  return rest >= 0 ? rest : null;
+}
+
+/** A stored line blocker's code, whether the server kept it as a string or as an object. */
+export function blockerCode(entry: unknown): string {
   if (typeof entry === "string") return entry;
   if (entry && typeof entry === "object") {
     const rec = entry as Record<string, unknown>;
@@ -119,8 +131,18 @@ function findEffectiveRate(
   return matches.find(item => item.status === "ACTIVE") ?? matches[0];
 }
 
-function formatRatePct(percent: number): string {
-  return String(Math.round(percent * 1000) / 1000);
+/** `num/den` as an exact percent ("7.19" for 719/10000), or null when it has no finite decimal: never rounded. */
+export function exactPercent(num: number, den: number): string | null {
+  if (!Number.isSafeInteger(num) || !Number.isSafeInteger(den) || num < 0 || den <= 0) return null;
+  const d = BigInt(den);
+  let n = BigInt(num) * 100n, places = 0;
+  // A denominator with a factor other than 2 or 5 never divides: stop once no statutory precision could need more.
+  while (n % d !== 0n) {
+    if (++places > 18) return null;
+    n *= 10n;
+  }
+  const digits = (n / d).toString().padStart(places + 1, "0");
+  return places ? `${digits.slice(0, -places)}.${digits.slice(-places)}` : digits;
 }
 
 /** Derives the statutory rate/basis note metadata for a deduction row without hardcoding locale prose. */
@@ -146,12 +168,12 @@ export function deductionRateBasis(
   if (!item || item.status === "HELD" || item.rate_num == null || item.rate_den == null || item.rate_den <= 0) {
     return null;
   }
-  const rawPct = (item.rate_num / item.rate_den) * 100;
   if (code === "LONG_TERM_CARE" && item.basis === "HEALTH_INSURANCE_PREMIUM") {
-    return { kind: "healthInsurance", rate: formatRatePct(rawPct) };
+    const rate = exactPercent(item.rate_num, item.rate_den);
+    return rate === null ? null : { kind: "healthInsurance", rate };
   }
-  const employeePct = item.bearer === "HALF_EACH" ? rawPct / 2 : rawPct;
-  return { kind: "taxable", rate: formatRatePct(employeePct) };
+  const rate = exactPercent(item.rate_num, item.bearer === "HALF_EACH" ? item.rate_den * 2 : item.rate_den);
+  return rate === null ? null : { kind: "taxable", rate };
 }
 
 export function shortMonthDay(isoDate: string | null | undefined): string {
@@ -229,12 +251,14 @@ function sumNullable(values: readonly (number | null | undefined)[]): number | n
 export function computePageSubtotals(lines: readonly PayrollLineSummary[]): PageSubtotals {
   const deductions = Object.fromEntries(
     DEDUCTION_CODES.map(code => [code, sumNullable(lines.map(line => deductionAmount(line, code)))]),
-  ) as Record<DeductionCode, number | null>;
+  ) as PageSubtotals["deductions"];
 
   return {
     basePayWon: sumNullable(lines.map(line => line.base_pay_won)),
     overtimePayWon: sumNullable(lines.map(line => line.overtime_pay_won)),
     mealAllowanceWon: sumNullable(lines.map(line => line.meal_allowance_won)),
+    retroAdjustmentWon: sumNullable(lines.map(line => line.retro_adjustment_won)),
+    otherPayWon: sumNullable(lines.map(otherPayWon)),
     grossWon: sumNullable(lines.map(line => line.gross_won)),
     totalDeductionsWon: sumNullable(lines.map(line => line.total_deductions_won)),
     netWon: sumNullable(lines.map(line => line.net_won)),
@@ -242,19 +266,19 @@ export function computePageSubtotals(lines: readonly PayrollLineSummary[]): Page
   };
 }
 
-export const RUN_CSV_COLUMN_COUNT = 13;
+export const RUN_CSV_COLUMN_COUNT = 19;
 
 export function buildRunCsvMatrix(lines: readonly PayrollLineSummary[]): (string | number)[][] {
   return lines.map(line => [
     line.employee_display_name,
     line.org_unit || line.employee_company,
+    line.base_pay_won ?? "",
+    line.overtime_pay_won ?? "",
+    line.meal_allowance_won ?? "",
+    line.retro_adjustment_won || "",
+    otherPayWon(line) || "",
     line.gross_won ?? "",
-    deductionAmount(line, "NATIONAL_PENSION") ?? "",
-    deductionAmount(line, "HEALTH_INSURANCE") ?? "",
-    deductionAmount(line, "LONG_TERM_CARE") ?? "",
-    deductionAmount(line, "EMPLOYMENT_INSURANCE") ?? "",
-    deductionAmount(line, "INCOME_TAX") ?? "",
-    deductionAmount(line, "LOCAL_INCOME_TAX") ?? "",
+    ...DEDUCTION_CODES.map(code => deductionAmount(line, code) ?? ""),
     line.total_deductions_won ?? "",
     line.net_won ?? "",
     line.work_days ?? "",

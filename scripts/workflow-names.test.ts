@@ -52,6 +52,7 @@ test("required check contexts stay stable and workflow-name consumers match", ()
   const policy = JSON.parse(readFileSync(".github/release-admission-policy.json", "utf8"));
   expect(policy.push_ci.name).toBe(workflows[policy.push_ci.workflow].name);
   expect(workflows["promote.yml"].on.workflow_run.workflows).toEqual([workflows["platform.yml"].name, workflows["nightly.yml"].name]);
+  expect(workflows["nightly.yml"].on.workflow_run.workflows).toEqual([workflows["platform.yml"].name]);
 });
 
 test("release gate policies select declared display names and steps", () => {

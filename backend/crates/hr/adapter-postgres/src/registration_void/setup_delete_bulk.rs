@@ -14,7 +14,11 @@ use uuid::Uuid;
 
 use super::facts::admit;
 use super::{SETUP_DELETE, setup_delete_in_tx};
+use crate::authz::Tier;
 use crate::authz::authorize_hr_org_wide;
+use crate::bulk_job::{BulkAct, EmployeeBulkJob, insert, replay, resolve_targets};
+use crate::lifecycle::action_refusals::require_tenant_permissions;
+use crate::lifecycle::bulk_selection::BulkSelection;
 use crate::rrn::govern::refused;
 use crate::{HrError, HrService};
 
@@ -27,11 +31,14 @@ use crate::{HrError, HrService};
 /// requests of this size.
 pub const MAX_SETUP_DELETES: usize = 550;
 
-/// `POST /api/v1/employees/setup-deletes`.
-#[derive(Debug, Deserialize)]
+/// `POST /api/v1/employees/setup-deletes`: the people by id, or (as a job only) by the roster's filter.
+#[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct BulkSetupDeleteRequest {
+    #[serde(default)]
     pub employee_ids: Vec<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub selection: Option<BulkSelection>,
 }
 
 /// One person's answer: cancelled, or refused with the code a single delete would give.
@@ -62,6 +69,11 @@ impl HrService {
         body: BulkSetupDeleteRequest,
     ) -> Result<BulkSetupDeleteResponse, HrError> {
         authorize_hr_org_wide(&principal, Feature::EmployeeDirectoryManage)?;
+        if body.selection.is_some() {
+            return Err(HrError::validation(
+                "a selection is cancelled as a job: send it with Prefer: respond-async",
+            ));
+        }
         if body.employee_ids.is_empty() || body.employee_ids.len() > MAX_SETUP_DELETES {
             return Err(HrError::validation(format!(
                 "employee_ids must name between 1 and {MAX_SETUP_DELETES} people"
@@ -77,25 +89,7 @@ impl HrService {
         let org = *principal.org_id.as_uuid();
         with_audits::<_, _, HrError>(&self.pool, principal.org_id, move |tx| {
             Box::pin(async move {
-                // The tenant's recording lock before any person, as an import's apply, its
-                // rollback and a setup removal take it, so none interleave. Waited for two
-                // seconds at most: an apply holds it longer than a request may wait.
-                if !crate::import::identities::lock_recording_within(tx, org, "2s").await? {
-                    return Err(refused(
-                        StatusCode::CONFLICT,
-                        "import_applying",
-                        "an import is applying or rolling back; cancel the registrations once it has finished",
-                    ));
-                }
-                admit(tx, org, WriteClass::SetupVoid).await?;
-                // An apply releases the lock between its chunks; its job state says it is still running.
-                if let Some(code) = crate::setup_removal::people::busy(tx, org).await? {
-                    return Err(refused(
-                        StatusCode::CONFLICT,
-                        code,
-                        "an import is applying or rolling back; cancel the registrations once it has finished",
-                    ));
-                }
+                open_setup_delete_batch(tx, org).await?;
                 let mut results = Vec::with_capacity(ids.len());
                 let mut events = Vec::with_capacity(ids.len() + 1);
                 for &id in &ids {
@@ -109,6 +103,86 @@ impl HrService {
         })
         .await
     }
+    /// `POST /employees/setup-deletes` with `Prefer: respond-async`: the people (any number, by id or by the
+    /// roster's filter) cancelled as a background job, and the job answered at once. The same Idempotency-Key and
+    /// body answer the same job.
+    ///
+    /// # Errors
+    /// 403 without org-wide `employee_directory_manage`; 409 `phase_not_setup` after go-live; 409
+    /// `bulk_selection_changed` when the filter no longer matches the confirmed count; 409 `idempotency_key_reused`;
+    /// 422 for no people, both ids and a selection, or more than [`crate::bulk_job::MAX_JOB_ITEMS`].
+    pub async fn submit_setup_delete_job(
+        &self,
+        principal: Principal,
+        idempotency_key: String,
+        body: BulkSetupDeleteRequest,
+    ) -> Result<(EmployeeBulkJob, bool), HrError> {
+        authorize_hr_org_wide(&principal, Feature::EmployeeDirectoryManage)?;
+        let act = BulkAct::SetupDelete;
+        let fingerprint = format!("{}:{}", act.code(), json!(&body));
+        let org = *principal.org_id.as_uuid();
+        with_audits::<_, _, HrError>(&self.pool, principal.org_id, move |tx| {
+            Box::pin(async move {
+                let user = *principal.user_id.as_uuid();
+                if let Some(job) = replay(tx, (org, user), &idempotency_key, &fingerprint).await? {
+                    return Ok(((job, false), Vec::new()));
+                }
+                // The grants each batch will read, read now: a role without a grant is refused here, not later.
+                require_tenant_permissions(tx, &principal, &[Feature::EmployeeDirectoryManage])
+                    .await?;
+                admit(tx, org, WriteClass::SetupVoid).await?;
+                let caller = (&principal, Feature::EmployeeDirectoryManage, Tier::Tenant);
+                let ids = resolve_targets(tx, caller, &body.employee_ids, body.selection.as_ref())
+                    .await?;
+                let key = (idempotency_key.as_str(), fingerprint.as_str());
+                let (job, created, events) =
+                    insert(tx, &principal, act, key, json!({}), &ids).await?;
+                Ok(((job, created), events))
+            })
+        })
+        .await
+    }
+}
+
+/// A batch's checks before any person: the tenant's recording lock (as an import's apply, its rollback and a setup
+/// removal take it, so none interleave; waited for two seconds at most, since an apply holds it longer), the setup
+/// phase, and no import applying or rolling back.
+///
+/// # Errors
+/// 409 `import_applying` or `import_rollback_queued`; 409 `phase_not_setup`.
+pub(crate) async fn open_setup_delete_batch(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    org: Uuid,
+) -> Result<(), HrError> {
+    if !crate::import::identities::lock_recording_within(tx, org, "2s").await? {
+        return Err(refused(
+            StatusCode::CONFLICT,
+            "import_applying",
+            "an import is applying or rolling back; cancel the registrations once it has finished",
+        ));
+    }
+    admit(tx, org, WriteClass::SetupVoid).await?;
+    // An apply releases the lock between its chunks; its job state says it is still running.
+    if let Some(code) = crate::setup_removal::people::busy(tx, org).await? {
+        return Err(refused(
+            StatusCode::CONFLICT,
+            code,
+            "an import is applying or rolling back; cancel the registrations once it has finished",
+        ));
+    }
+    Ok(())
+}
+
+/// One person's setup delete inside a batch, with no version to check (its event records the setup phase as the
+/// register's basis).
+pub(crate) async fn setup_delete_one(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    principal: &Principal,
+    id: Uuid,
+) -> Result<AuditEvent, HrError> {
+    setup_delete_in_tx(tx, principal, id, SETUP_DELETE, (None, false))
+        .await
+        .map(|(_, event)| event)
 }
 
 /// One person, as a single setup delete with no version to check (its event records the setup
@@ -122,8 +196,8 @@ async fn cancel_one(
     sqlx::query("SAVEPOINT setup_delete_one")
         .execute(tx.as_mut())
         .await?;
-    match setup_delete_in_tx(tx, principal, id, SETUP_DELETE, (None, false)).await {
-        Ok((_, event)) => {
+    match setup_delete_one(tx, principal, id).await {
+        Ok(event) => {
             sqlx::query("RELEASE SAVEPOINT setup_delete_one")
                 .execute(tx.as_mut())
                 .await?;

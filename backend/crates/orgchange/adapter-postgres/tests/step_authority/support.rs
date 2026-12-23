@@ -4,6 +4,8 @@
 #![allow(dead_code)]
 #[path = "../../../../../test-support/org_change_fixtures.rs"]
 pub mod org_change_fixtures;
+#[path = "../../../../../test-support/org_change_scope.rs"]
+pub mod org_change_scope;
 #[path = "../../../../../test-support/person_fixtures.rs"]
 pub mod person_fixtures;
 
@@ -118,23 +120,7 @@ pub async fn policy(w: &World, steps: &[(&str, Option<&str>, Option<Uuid>)]) {
 /// `workplace_head` the workplace, each as PRIMARY from today.
 pub async fn unit(w: &World, unit_head: Option<Uuid>, workplace_head: Option<Uuid>) -> Uuid {
     let (org, pool) = (*w.org.as_uuid(), &w.pool);
-    let (entity, workplace) = (Uuid::new_v4(), Uuid::new_v4());
-    sqlx::query("INSERT INTO legal_entities (org_id,id,needs_confirmation,created_change_mode) VALUES ($1,$2,true,'MIGRATION')")
-        .bind(org).bind(entity).execute(pool).await.unwrap();
-    sqlx::query("INSERT INTO workplaces (org_id,id,legal_entity_id,needs_confirmation,created_change_mode) VALUES ($1,$2,$3,true,'MIGRATION')")
-        .bind(org).bind(workplace).bind(entity).execute(pool).await.unwrap();
-    let unit: Uuid = sqlx::query_scalar("INSERT INTO org_units (org_id) VALUES ($1) RETURNING id")
-        .bind(org)
-        .fetch_one(pool)
-        .await
-        .unwrap();
-    sqlx::query("INSERT INTO org_unit_revisions (org_id,org_unit_id,version,command_id,actor_id,payload_digest,attributes,receipt) VALUES ($1,$2,1,$3,$4,$5,$6,'{}')")
-        .bind(org).bind(unit).bind(Uuid::new_v4()).bind(*w.admin.as_uuid())
-        .bind(vec![0_u8; 32]).bind(json!({ "name": "Eng", "kind": "department", "status": "active" }))
-        .execute(pool).await.unwrap();
-    sqlx::query("INSERT INTO org_unit_placements (org_id,org_unit_id,legal_entity_id,workplace_id,valid_from,change_mode,command_id) VALUES ($1,$2,$3,$4,'2026-01-01','MIGRATION',$5)")
-        .bind(org).bind(unit).bind(entity).bind(workplace).bind(Uuid::new_v4())
-        .execute(pool).await.unwrap();
+    let (unit, workplace) = org_change_scope::department(pool, org, w.admin).await;
     for (kind, target, head) in [
         ("ORG_UNIT", unit, unit_head),
         ("WORKPLACE", workplace, workplace_head),

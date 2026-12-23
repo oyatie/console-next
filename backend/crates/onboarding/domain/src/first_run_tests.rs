@@ -22,7 +22,7 @@ fn roles_can_be_prepared_or_skipped_and_counts_add_up_at_two_thousand_people() {
     assert_eq!(employees.paths, ["one", "paste", "import"]);
     assert_eq!(employees.state, StepState::Attention);
     for (grant, skip, expected) in [
-        (0, false, StepState::Todo),
+        (0, false, StepState::Attention),
         (1, false, StepState::Done),
         (0, true, StepState::Done),
     ] {
@@ -169,4 +169,79 @@ fn an_unresolved_department_has_its_own_remedy_without_counting_as_unplaced() {
         .unwrap();
     assert_eq!(warning.remedy, Some("assign_departments"));
     assert!(!preview.warnings.iter().any(|w| w.code == "unplaced_people"));
+}
+
+#[test]
+fn optional_roles_and_overtime_steps_read_as_attention_until_done() {
+    let f = SetupFacts {
+        phase_is_setup: true,
+        overtime_rule_store_available: true,
+        ..SetupFacts::default()
+    };
+    let step = |f: &SetupFacts, key: &str| {
+        checklist(f)
+            .steps
+            .into_iter()
+            .find(|s| s.key == key)
+            .unwrap()
+    };
+    for key in ["roles", "overtime"] {
+        let open = step(&f, key);
+        assert_eq!(
+            (open.state, open.skippable, open.remedy),
+            (crate::StepState::Attention, true, None),
+            "{key}"
+        );
+    }
+    let skipped = SetupFacts {
+        roles_step_skipped: true,
+        overtime_step_skipped: true,
+        ..f
+    };
+    for key in ["roles", "overtime"] {
+        let later = step(&skipped, key);
+        assert_eq!(
+            (later.state, later.remedy),
+            (crate::StepState::Done, None),
+            "{key}"
+        );
+    }
+}
+
+/// With no workplace the step opens on the roster import, and it still finishes once people are
+/// registered or deferred: structure is never what holds it.
+#[test]
+fn the_employees_step_finishes_without_a_workplace() {
+    let f = SetupFacts {
+        phase_is_setup: true,
+        employees_step_deferred: true,
+        ..SetupFacts::default()
+    };
+    let step = |f: &SetupFacts| {
+        checklist(f)
+            .steps
+            .into_iter()
+            .find(|s| s.key == "employees")
+            .unwrap()
+    };
+    let deferred = step(&f);
+    assert_eq!(
+        (deferred.state, deferred.action),
+        (crate::StepState::Done, "import_roster")
+    );
+    let registered = step(&SetupFacts {
+        employees_step_deferred: false,
+        employees: 2,
+        entity_unknown_people: 2,
+        ..f
+    });
+    assert_eq!(
+        (registered.state, registered.remedy),
+        (crate::StepState::Attention, Some("place_people"))
+    );
+    let empty = step(&SetupFacts {
+        employees_step_deferred: false,
+        ..f
+    });
+    assert_eq!(empty.state, crate::StepState::Todo);
 }

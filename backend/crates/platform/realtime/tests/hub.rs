@@ -124,6 +124,7 @@ async fn notification_fans_out_only_to_its_recipient() {
         read_at: None,
         resolved_at: None,
         muted: false,
+        can_mute: true,
     };
     hub.dispatch_notification_for_test(OrgId::one(), summary.clone())
         .await;

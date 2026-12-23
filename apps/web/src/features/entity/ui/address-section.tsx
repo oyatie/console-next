@@ -1,13 +1,15 @@
 import { t } from "@console/i18n";
 import { AddressField, type AddressValue } from "../../../ui/address-field/address-field";
 import { ChoiceField } from "../../../ui/choice/choice-field";
-import type { AddrDraft } from "../domain/draft";
+import type { AddrDraft, Problem } from "../domain/draft";
 import { problemText } from "../present";
 import { DistrictPick } from "./district-pick";
 import { useAddressSearch } from "./use-ref";
 import type { EntityDraftState } from "./use-entity-draft";
 
 const toValue = (a: AddrDraft | null): AddressValue | null => a && { ...a };
+// An unread district is said once, at the district list where it is fixed.
+const inPlace = (p: Problem | undefined) => (p === "district" ? undefined : p);
 
 /**
  * Section 2: where the business is (the certificate's item 5) and, for a corporation, its head office
@@ -31,7 +33,7 @@ export function AddressSection({ s }: { s: EntityDraftState }) {
         hits={place.hits}
         loading={place.loading}
         problem={place.problem}
-        error={problemText(p.businessAddress)}
+        error={problemText(inPlace(p.businessAddress))}
       >
         <DistrictPick a={d.businessAddress} onChange={(a) => set("businessAddress", a)} />
       </AddressField>
@@ -60,7 +62,7 @@ export function AddressSection({ s }: { s: EntityDraftState }) {
                 hits={head.hits}
                 loading={head.loading}
                 problem={head.problem}
-                error={problemText(p.headOfficeAddress)}
+                error={problemText(inPlace(p.headOfficeAddress))}
               >
                 <DistrictPick a={d.headOfficeAddress} onChange={(a) => set("headOfficeAddress", a)} />
               </AddressField>

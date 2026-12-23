@@ -66,7 +66,8 @@ afterAll(async () => { await browser?.close(); await server?.close(); });
 
 test("draft never claims completeness and only shows sourced, settled amounts", async () => {
   await dom(page.getByText("미완성 초안", { exact: true })).toBeVisible();
-  await dom(page.getByText("원천징수 미계산", { exact: true })).toHaveCount(1);
+  // The server's reason for an uncomputed line is not shown: the blocker list says what to do.
+  await dom(page.getByText("원천징수 미계산", { exact: true })).toHaveCount(0);
   await dom(page.getByText("34,567원", { exact: true })).toHaveCount(0);
   for (const mode of ["cited", "blocked", "no-source"]) {
     await page.evaluate(value => (window as unknown as { draw: (value: string) => void }).draw(value), mode);
@@ -109,7 +110,7 @@ test("blockers list retains attendance and cites the typed minimum-wage failure"
     const minimum = blockers.getByRole("listitem").filter({ hasText: label });
     await dom(minimum).toBeVisible();
     await dom(minimum.getByRole("link")).toHaveCount(0);
-    await dom(minimum.getByText(/https:\/\/example.com\/payroll-source/)).toBeVisible();
+    await dom(minimum.getByText(/https:\/\/example.com\/payroll-source/)).toHaveCount(0);
     await dom(minimum).toContainText("2026. 01. 01.");
     await dom(page.getByText(/raw backend sentence/)).toHaveCount(0);
   }
@@ -149,20 +150,21 @@ test("draft facts hold unsafe amounts", async () => {
   await dom(page.getByText("1.5원", { exact: true })).toHaveCount(0);
 });
 
-test("deductions show identical sources once, preserve distinct facts and share one provenance note", async () => {
+test("deductions show identical sources once, preserve distinct facts and never show the register's notes or addresses", async () => {
   await page.waitForFunction(() => "drawSources" in window);
   const deduction = draft.deductions![0]!;
   const identical = Object.fromEntries(Object.entries(deduction.instrument).reverse()) as Instrument;
   const different: Instrument = { name_ko: "모의 분담 고시", article_ko: "모의 제2조", promulgation_ko: "모의 제2호", enforced_on: "2027-01-01", url: "https://example.com/share-source", retrieved_on: "2026-11-01" };
   const variants: [Instrument | null, number][] = [[null, 1], [identical, 1],
-    ...(Object.keys(different) as (keyof Instrument)[]).map((key): [Instrument, number] => [{ ...deduction.instrument, [key]: different[key] }, 2]),
+    // The address is not shown, so two sources that differ only there read as one.
+    ...(Object.keys(different) as (keyof Instrument)[]).map((key): [Instrument, number] => [{ ...deduction.instrument, [key]: different[key] }, key === "url" ? 1 : 2]),
   ];
   const row = page.getByRole("region", { name: "공제 초안과 근거", exact: true }).getByRole("row").filter({ hasText: deduction.label_ko });
   for (const [share, count] of variants) {
     await page.evaluate(value => (window as unknown as { drawSources: (share: Instrument | null) => void }).drawSources(value), share);
-    await dom(row.locator("cite")).toHaveCount(count);
-    await dom(row.getByRole("button", { name: "주소 복사", exact: true })).toHaveCount(count);
-    await dom(row.getByText(deduction.provenance_ko, { exact: true })).toHaveCount(1);
+    await dom(row.getByText(/^시행 .+ · 확인 /)).toHaveCount(count);
+    await dom(row.getByRole("button", { name: "주소 복사", exact: true })).toHaveCount(0);
+    await dom(row.getByText(deduction.provenance_ko, { exact: true })).toHaveCount(0);
   }
   expect(errors).toEqual([]);
 });

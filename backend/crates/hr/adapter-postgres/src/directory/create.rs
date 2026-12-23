@@ -2,7 +2,7 @@
 
 use console_hr_domain::profile::enums::EmploymentType;
 use console_hr_domain::text::parse_yyyy_mm_dd;
-use console_kernel_core::{KernelError, OrgId, UserId};
+use console_kernel_core::KernelError;
 use console_leave_adapter_postgres::PgLeaveStore;
 use console_ontology_canonical_adapter_postgres::employment;
 use console_platform_authz::{Feature, Principal};
@@ -97,18 +97,18 @@ pub use super::employee_number::{
 /// Returns the employee, whether this was a replay, and the warning.
 pub async fn register_in_tx(
     tx: &mut sqlx::Transaction<'_, Postgres>,
-    org: OrgId,
-    actor: UserId,
+    principal: &Principal,
     request: &NormalizedCreateEmployeeRequest,
     employee_id: Uuid,
 ) -> Result<(EmployeeDetailResponse, bool, Option<EmployeeCreateWarning>), HrError> {
+    let (org, actor) = (principal.org_id, principal.user_id);
     let org_uuid = *org.as_uuid();
     let request_hash = sha256_hex(
         serde_json::to_string(request)
             .map_err(|_| HrError::validation("employee request could not be serialized"))?
             .as_bytes(),
     );
-    let duplicate_override = registration_checks(tx, org_uuid, request).await?;
+    let duplicate_override = registration_checks(tx, principal, request).await?;
     let (detail, replayed) =
         create_employee_core(tx, org_uuid, actor, request, &request_hash, employee_id).await?;
     if !replayed && let Some(given) = duplicate_override.as_ref() {
@@ -142,6 +142,52 @@ pub async fn register_in_tx(
     .await?;
     Ok((detail, replayed, warning))
 }
+
+/// One People & Workforce registration in the caller's transaction: authority over the
+/// place, the setup-reset guard, the registration, the warnings the caller may see, and the
+/// `employee.create` audit (none on a replay). Returns the employee, whether this was a
+/// replay, the warnings, and the audit events.
+pub async fn create_in_tx(
+    tx: &mut sqlx::Transaction<'_, Postgres>,
+    principal: &Principal,
+    request: &NormalizedCreateEmployeeRequest,
+    employee_id: Uuid,
+) -> Result<CreatedInTx, HrError> {
+    let (org, actor) = (principal.org_id, principal.user_id);
+    hr_reach(principal, Feature::EmployeeDirectoryManage)?;
+    let place = (
+        request.legal_entity_id,
+        request.workplace_id,
+        request.org_unit_id,
+    );
+    authorize_hr_place(tx, principal, Feature::EmployeeDirectoryManage, place).await?;
+    crate::setup_reset::refuse_resetting(tx).await?;
+    let (detail, replayed, hire_warning) =
+        register_in_tx(tx, principal, request, employee_id).await?;
+    let employee = &detail.employee;
+    let mut warnings = same_name_in_unit(
+        tx,
+        *org.as_uuid(),
+        employee.id,
+        &employee.name,
+        employee.org_unit_id,
+    )
+    .await?;
+    warnings.extend(hire_warning);
+    visible_warnings(tx, principal, &mut warnings).await?;
+    let audits = if replayed {
+        Vec::new()
+    } else {
+        vec![employee_create_audit(org, actor, request, &detail)?]
+    };
+    Ok(((detail, replayed, warnings), audits))
+}
+
+/// A registration made in the caller's transaction, and its audit events.
+pub type CreatedInTx = (
+    (EmployeeDetailResponse, bool, Vec<EmployeeCreateWarning>),
+    Vec<console_kernel_core::AuditEvent>,
+);
 
 impl HrService {
     pub async fn create_employee(
@@ -182,38 +228,9 @@ impl HrService {
         // post-commit by [`assign_home_branch_if_unset`], exactly like the recruiting
         // hire handshake.
         let (created, replayed, warnings) = with_audits::<_, _, HrError>(&self.pool, org, |tx| {
-            Box::pin(async move {
-                let place = (
-                    request.legal_entity_id,
-                    request.workplace_id,
-                    request.org_unit_id,
-                );
-                let manage = Feature::EmployeeDirectoryManage;
-                authorize_hr_place(tx, &principal, manage, place).await?;
-                crate::setup_reset::refuse_resetting(tx).await?;
-                let (detail, replayed, hire_warning) =
-                    register_in_tx(tx, org, actor, &request, employee_id).await?;
-                let employee = &detail.employee;
-                let mut warnings = same_name_in_unit(
-                    tx,
-                    *org.as_uuid(),
-                    employee.id,
-                    &employee.name,
-                    employee.org_unit_id,
-                )
-                .await?;
-                warnings.extend(hire_warning);
-                visible_warnings(tx, &principal, &mut warnings).await?;
-                let audits = if replayed {
-                    Vec::new()
-                } else {
-                    vec![employee_create_audit(org, actor, &request, &detail)?]
-                };
-                Ok(((detail, replayed, warnings), audits))
-            })
+            Box::pin(async move { create_in_tx(tx, &principal, &request, employee_id).await })
         })
         .await?;
-
         let employee_id = created.employee_id();
         let mut detail = if let Some(home_branch_id) = home_branch_id {
             assign_home_branch_if_unset(

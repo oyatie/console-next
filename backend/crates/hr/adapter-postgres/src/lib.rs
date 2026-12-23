@@ -8,6 +8,7 @@ pub use error::{FieldError, HrError};
 mod service;
 pub use service::HrService;
 pub mod authz;
+pub mod bulk_job;
 pub mod clock;
 pub mod digest;
 pub mod directory;
@@ -38,6 +39,7 @@ pub mod requests;
 // --- lane: EMP-FACTS ---
 pub mod register_facts;
 // --- lane: EMP-FACTS MR-34 ---
+pub mod bank_account;
 pub mod personal_facts;
 // --- lane: IMPORT-2 ---
 pub mod employee_number;

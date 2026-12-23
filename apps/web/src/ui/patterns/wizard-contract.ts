@@ -27,4 +27,9 @@ export type WizardPatternProps = PatternBaseProps & {
   actions: ReactNode;
   /** Pin `ActionBar` to the bottom of the scroll viewport (`true` by default). */
   stickyActions?: boolean;
+  /**
+   * Draw the frame (head, steps and `ActionBar`) at once and let `q` gate only the step's workspace: a composer opened
+   * over a docked receipt has its commit bar from the first frame, so the status dock never jumps when the read lands.
+   */
+  frameFirst?: boolean;
 };

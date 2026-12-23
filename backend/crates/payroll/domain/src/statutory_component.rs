@@ -167,6 +167,7 @@ mod tests {
             crate::LineCalculationInput {
                 pay_date: date!(2027 - 01 - 05),
                 gross_won: 3_000_000,
+                taxable_won: None,
                 pension_standard_monthly_income_won: None,
                 tax_row: crate::VerifiedNtsTaxRow {
                     table_version: "v1".to_owned(),

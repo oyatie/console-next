@@ -1,30 +1,20 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { realpathSync } from "node:fs";
-import { dirname } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { expect as element } from "@playwright/test";
 import { AxeBuilder } from "@axe-core/playwright";
-import { createServer, type ViteDevServer } from "vite";
 import { loadCatalog, t } from "@console/i18n";
-import { browserTestOptimizeDeps, chromium, type Browser, type Page } from "../../../lib/browser-test";
+import { startFixtureServer, type Page } from "../../../lib/browser-test";
 import { commitLabel } from "../../../ui/composer/actions";
 
 const [fixture] = Object.values(import.meta.glob<string>("./approval-decision.browser-fixture.tsx", { query: "?url", import: "default", eager: true }));
-let server: ViteDevServer;
-let browser: Browser;
+let harness: Awaited<ReturnType<typeof startFixtureServer>>;
 let page: Page;
 beforeAll(async () => {
   await loadCatalog("ko");
-  server = await createServer({ configFile: false, cacheDir: ".cache/approval-decision-test", logLevel: "error",
-    optimizeDeps: browserTestOptimizeDeps,
-    server: { host: "127.0.0.1", port: 0, watch: null, hmr: false, fs: { allow: [process.cwd(), dirname(realpathSync("node_modules/pretendard"))] } },
-  });
-  await server.listen();
-  browser = await chromium.launch();
-  // A context of its own: axe opens a second page, which a browser-owned default context refuses.
-  page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  harness = await startFixtureServer("approval-decision");
+  page = harness.page;
 }, 60_000);
-afterAll(async () => { await browser?.close(); await server?.close(); });
+afterAll(async () => { await harness?.close(); });
 
 // The document as the API serves it: the server names the decisions it offers and the reason catalog of each.
 const served = {
@@ -39,7 +29,7 @@ const other = { ...served, id: "approval-2", title: "Purchase request", document
 const RECORDED = {
   APPROVE: { answer: { decision: "APPROVED", status: "APPROVED" }, receipt: "approvals.receipt.approvedFinal" },
   REJECT: { answer: { decision: "REJECTED", status: "REJECTED" }, receipt: "approvals.receipt.rejected" },
-  RETURN: { answer: { decision: "RETURNED", status: "DRAFT" }, receipt: "approvals.receipt.returned" },
+  RETURN: { answer: { decision: "RETURNED", status: "RETURNED" }, receipt: "approvals.receipt.returned" },
 } as const;
 type Decision = keyof typeof RECORDED;
 /**
@@ -90,7 +80,7 @@ async function open({ stillOffered = false, hold = false, refuse = false, host =
     decided = true;
     await route.fulfill({ json: RECORDED[(route.request().postDataJSON() as { decision: Decision }).decision].answer });
   });
-  await page.goto(`${server.resolvedUrls!.local[0]}approval-decision-test?host=${host}`);
+  await page.goto(`${harness.url}approval-decision-test?host=${host}`);
   await approve().waitFor();
   return { release, withdraw, offer, sent: () => posts };
 }

@@ -60,7 +60,11 @@ fn every_word_the_korean_form_writes_plans_as_its_code() {
         world.plan(&[r], &Decisions::default()).remove(0)
     };
     let mut planned = 0;
-    for column in form_spec().columns.iter().filter(|c| c.options.is_some()) {
+    // A roster fact's list words reach the planner already read (the form tests read each one).
+    let planned_here = |key: &str| !crate::import::facts::FACT_TARGETS.contains(&key);
+    for column in
+        (form_spec().columns.iter()).filter(|c| c.options.is_some() && planned_here(&c.key))
+    {
         for option in column.options.iter().flat_map(|o| &o.values) {
             let word = korean_word(&column.key, &option.code);
             assert_eq!(

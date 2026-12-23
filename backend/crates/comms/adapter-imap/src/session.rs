@@ -460,7 +460,7 @@ mod tests {
         ));
         for (uid, subject) in [(3, "A"), (4, "B")] {
             let Ok(ImapFetch::Message(message)) = imap.fetch_message(uid).await else {
-                panic!("expected the complete literal of UID {uid} to be accepted");
+                panic!("expected each complete literal to be accepted");
             };
             assert_eq!(message.subject, subject);
         }

@@ -73,7 +73,7 @@ impl DayRecords {
                AND ($5 IS NULL OR r.resolved_at < $5) AND e.status = 'RESOLVED' AND e.kind IN ('UNAPPROVED_OVERTIME', 'HOLIDAY_WORK')
                AND e.from_minutes IS NOT NULL AND e.to_minutes IS NOT NULL
                AND (r.action IN ('POST_APPROVAL', 'NOT_WORK', 'PAID_OVER_CAP')
-                    OR (r.action = 'APPROVE_OVERTIME' AND round(r.ot_hours * 60) = e.to_minutes - e.from_minutes))",
+                    OR (r.action = 'APPROVE_OVERTIME' AND COALESCE(r.ot_minutes, round(r.ot_hours * 60)) = e.to_minutes - e.from_minutes))",
         )
         .bind(org)
         .bind(first)

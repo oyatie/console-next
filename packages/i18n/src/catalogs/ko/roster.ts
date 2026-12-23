@@ -122,7 +122,7 @@ export const koRoster: Record<keyof typeof enRoster, string> = {
   "roster.columns.local": "이 기기에만 남습니다 · 이름 붙인 보기 저장은 아직 없습니다",
   "roster.columns.entity": "법인",
   "roster.columns.unit": "소속",
-  "roster.columns.position": "직위",
+  "roster.columns.position": "직위 · 직책 · 직급",
   "roster.columns.type": "고용형태",
   "roster.columns.hired": "입사일",
   "roster.columns.status": "상태",

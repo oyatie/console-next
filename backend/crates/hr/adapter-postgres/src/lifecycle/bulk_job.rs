@@ -19,11 +19,12 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::requests::BulkEmployeeLifecycleEventRequest;
-use super::{bulk_plan::bulk_input, normalize::setup_note};
-use crate::idempotency::idempotency_key_reused;
 use crate::{HrError, HrService};
 
 pub use super::bulk_job_slot::{DriverSlot, MAX_DRIVERS, RETRY_AFTER_SECS};
+
+#[path = "bulk_job_accept.rs"]
+mod accept;
 
 /// Employees between two progress steps.
 pub(crate) const PROGRESS_EVERY: usize = 100;
@@ -204,61 +205,6 @@ impl BulkProgress {
 }
 
 impl HrService {
-    /// Accepts a bulk personnel order as a job: the request's own checks
-    /// refuse at once (422, nothing written); the job row is the
-    /// Idempotency-Key's, so the same key and body answer the same job
-    /// (`false`: nothing to drive) and another body is 409
-    /// `idempotency_key_reused`.
-    pub async fn accept_bulk_lifecycle_job(
-        &self,
-        principal: &Principal,
-        idempotency_key: String,
-        request: Value,
-    ) -> Result<(BulkLifecycleJob, bool), HrError> {
-        let body: BulkEmployeeLifecycleEventRequest = serde_json::from_value(request.clone())
-            .map_err(|_| HrError::validation("bulk request is not readable"))?;
-        let (org, actor, principal) = (principal.org_id, principal.user_id, principal.clone());
-        with_audits::<_, _, HrError>(&self.pool, org, move |tx| {
-            Box::pin(async move {
-                super::action_refusals::require_bulk_permission(tx, &principal).await?;
-                setup_note(tx, *org.as_uuid(), &mut bulk_input(body)?.transition).await?;
-                let text = request.to_string();
-                let inserted = sqlx::query(sqlx::AssertSqlSafe(format!(
-                    "INSERT INTO employee_lifecycle_bulk_jobs \
-                       (org_id, idempotency_key, request_fingerprint, request, requested_by) \
-                     VALUES ($1, $2, encode(sha256(convert_to($3, 'UTF8')), 'hex'), $3::jsonb, $4) \
-                     ON CONFLICT (org_id, idempotency_key) DO NOTHING RETURNING {JOB_COLUMNS}"
-                )))
-                .bind(*org.as_uuid())
-                .bind(&idempotency_key)
-                .bind(&text)
-                .bind(*actor.as_uuid())
-                .fetch_optional(tx.as_mut())
-                .await?;
-                if let Some(row) = inserted {
-                    let job = job_from_row(&row)?;
-                    let audit = progress_audit(org, actor, &job)?;
-                    return Ok(((job, true), vec![audit]));
-                }
-                let row = sqlx::query(sqlx::AssertSqlSafe(format!(
-                    "SELECT {JOB_COLUMNS}, request_fingerprint = \
-                       encode(sha256(convert_to($3, 'UTF8')), 'hex') AS same \
-                     FROM employee_lifecycle_bulk_jobs WHERE org_id = $1 AND idempotency_key = $2"
-                )))
-                .bind(*org.as_uuid())
-                .bind(&idempotency_key)
-                .bind(&text)
-                .fetch_one(tx.as_mut())
-                .await?;
-                if !row.try_get::<bool, _>("same")? {
-                    return Err(idempotency_key_reused());
-                }
-                Ok(((job_from_row(&row)?, false), Vec::new()))
-            })
-        })
-        .await
-    }
-
     /// Drives the job on its own task, holding `slot` until it ends.
     pub fn spawn_bulk_lifecycle_job(self, principal: Principal, job: Uuid, slot: DriverSlot) {
         tokio::spawn(async move {

@@ -59,7 +59,7 @@ export function ConfirmForm({ c, hq, aside, sheet, stale, follow, onDone }: {
 
   const protectedBlock = !hq && involuntary && periods.length > 0;
   const missingNotice = !hq && noticeRequired ? noticeMissing(notice, c.effective_exit_date) : [];
-  const blockReason = protectedBlock ? t("exit.error.exit_protected_period") : !hq && !reason ? t("exit.error.exit_reason_required") : missingNotice.length ? t("exit.notice.required") : dispositionMissing ? t("exit.error.dismissal_notice_short") : !hq && (guards.isPending || guards.isError || pay?.owed === null) ? t("exit.legal.review") : null;
+  const blockReason = protectedBlock ? t("exit.error.exit_protected_period") : !hq && !reason ? t("exit.error.exit_reason_required") : missingNotice.length ? t("exit.notice.required") : dispositionMissing ? t("exit.error.dismissal_notice_short") : !hq && (guards.isPending || guards.isError || pay?.owed === null) ? t("exit.noticePay.reason.statutory_basis_unavailable") : null;
   const [tried, setTried] = useState(false);
   const formId = useId();
   const name = c.employee_name;

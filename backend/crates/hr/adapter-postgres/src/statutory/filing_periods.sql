@@ -22,7 +22,8 @@ WITH source_bounds AS (
            recording_held, requires_workplace_change, trigger_event_kinds,
            filing_rule->>'filing_kind' AS filing_kind, filing_rule->>'insurer' AS insurer,
            COALESCE((filing_rule->>'loss_offset_days')::int, 0) AS loss_days
-    FROM lifecycle_filing_rules WHERE filing_rule IS NOT NULL
+    -- A draft rule (not released, or its applicability unverified) is not yet a filing anyone must make.
+    FROM lifecycle_filing_rules WHERE filing_rule IS NOT NULL AND recording_held IS NOT TRUE
 ), periods AS (
     SELECT r.*, r.effective_from AS event_from, r.effective_to_exclusive AS event_until
     FROM versions r WHERE filing_kind <> 'LOSE'

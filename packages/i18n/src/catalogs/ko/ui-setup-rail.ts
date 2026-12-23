@@ -12,7 +12,6 @@ export const koUiSetupRail: Record<keyof typeof enUiSetupRail, string> = {
   "uiSetupRail.col.state": "상태",
   "uiSetupRail.col.detail": "현황",
   "uiSetupRail.col.owner": "담당",
-  "uiSetupRail.fact.why": "근거",
   "uiSetupRail.progress.step": "{n, number} {step} · {state}",
   "uiSetupRail.status.selected": "선택 {n, number} {step}",
   "uiSetupRail.status.remaining": "{locked, plural, =0 {남은 {count, number}단계} other {남은 {count, number}단계 중 잠김 {locked, number}}}",

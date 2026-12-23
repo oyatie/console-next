@@ -71,6 +71,23 @@ async fn tenant_with_support_session_can_be_archived_and_erased(owner: PgPool) {
         "expected request/approve/decide/end decisions"
     );
 
+    // Leave an unanswered request behind. Its platform worklist entry must not
+    // block the governed erase or survive its source conversation.
+    let id = uuid::Uuid::new_v4();
+    ok(
+        h.send(
+            "POST",
+            "/api/v1/tenant/platform-requests",
+            json!({ "id":id,"request_id":id,"expected_revision":0,"category":"SUPPORT","action":"OPEN","message":"A customer question" }),
+            &h.reader,
+        )
+        .await,
+        StatusCode::OK,
+    );
+    let pending = "/api/platform/requests/waiting";
+    let before = h.send("GET", pending, Value::Null, &h.a.token).await;
+    assert_eq!(before.1["items"][0]["request_id"], id.to_string());
+
     // Archive and fulfill dual-control cooling erasure.
     ok(
         h.send(
@@ -81,6 +98,13 @@ async fn tenant_with_support_session_can_be_archived_and_erased(owner: PgPool) {
         )
         .await,
         StatusCode::OK,
+    );
+    let archived = h.send("GET", pending, Value::Null, &h.a.token).await;
+    assert_eq!(archived.1["items"], json!([]));
+    let saved_link = format!("/api/platform/requests?org_id={}&request_id={id}", h.org);
+    assert_eq!(
+        h.send("GET", &saved_link, Value::Null, &h.a.token).await.0,
+        StatusCode::NOT_FOUND
     );
     governed_erase::due(&owner, h.org, *h.b.id.as_uuid()).await;
 
@@ -97,6 +121,17 @@ async fn tenant_with_support_session_can_be_archived_and_erased(owner: PgPool) {
         .execute(&mut *tx)
         .await
         .unwrap();
+    for sql in [
+        "SELECT count(*) FROM platform_request_events WHERE org_id=$1",
+        "SELECT count(*) FROM platform_request_waiting WHERE customer_id=$1",
+    ] {
+        let left: i64 = sqlx::query_scalar(sql)
+            .bind(h.org)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        assert_eq!(left, 0);
+    }
     let org_left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM organizations WHERE id = $1")
         .bind(h.org)
         .fetch_one(&mut *tx)

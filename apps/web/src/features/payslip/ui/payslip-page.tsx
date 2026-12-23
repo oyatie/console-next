@@ -62,6 +62,7 @@ export function PayslipPage() {
   const payload = detailMatchesActive ? parsePayslipPayload(detailQuery.data?.payload) : null;
   const displayPayload =
     detailMatchesActive && detailView !== "denied" && detailView !== "not-found" ? payload : null;
+  const breakdownInvalid = displayPayload?.earningItems === null;
   const activePayDate = formatShortMonthDay(active?.payslip_meta?.pay_date ?? displayPayload?.payDate);
 
   const selectDoc = (doc: InboxDocSummary) => {
@@ -82,7 +83,7 @@ export function PayslipPage() {
   };
 
   const handleSavePdf = () => {
-    if (!displayPayload) return;
+    if (!displayPayload || breakdownInvalid) return;
     printCleanupRef.current?.();
     printCleanupRef.current = printPayslip(displayPayload, month);
   };
@@ -169,7 +170,7 @@ export function PayslipPage() {
         <Button
           variant="primary"
           size="lg"
-          disabled={!displayPayload}
+          disabled={!displayPayload || breakdownInvalid}
           onClick={handleSavePdf}
         >
           <Download size={16} aria-hidden="true" />

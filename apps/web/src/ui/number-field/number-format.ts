@@ -93,9 +93,11 @@ export function stepNumericValue(
 export function validationProblem(
   canonical: string,
   opts: { variant: NumberVariant; min?: number; max?: number },
-): "badInput" | "rangeUnderflow" | "rangeOverflow" | null {
+): "badInput" | "moneyFraction" | "rangeUnderflow" | "rangeOverflow" | null {
   if (canonical === "") return null;
   const parsed = parseNumberText(canonical, opts.variant);
+  // KRW has no unit below the won, so a readable decimal is refused for that reason rather than as unreadable.
+  if (!parsed.valid && opts.variant === "money" && canonical.includes(".") && parseNumberText(canonical, "decimal").valid) return "moneyFraction";
   if (!parsed.valid || parsed.numeric === null) return "badInput";
   if (opts.min !== undefined && Number.isFinite(opts.min) && parsed.numeric < opts.min) return "rangeUnderflow";
   if (opts.max !== undefined && Number.isFinite(opts.max) && parsed.numeric > opts.max) return "rangeOverflow";

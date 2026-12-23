@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+description: A salary bank account as shown without a reveal. The number itself is never in this object.
+required: [bank_code, bank_name, account_last4, holder_name, source, recorded_at]
+properties:
+  bank_code:
+    type: string
+    pattern: '^[0-9]{3}$'
+  bank_name:
+    type: string
+  account_last4:
+    type: string
+    pattern: '^[0-9]{4}$'
+  holder_name:
+    type: string
+  source:
+    type: string
+    x-extensible-enum: [HR, SELF, IMPORT]
+  recorded_at:
+    type: string
+    format: date-time
+  confirmed_at:
+    type: [string, 'null']
+    format: date-time
+    description: When the employee confirmed it; null while unconfirmed.

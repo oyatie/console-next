@@ -12,6 +12,7 @@ use console_hr_adapter_postgres::import::form_book::{EmployeeImportForm, form_fo
 use console_hr_adapter_postgres::import::sheet::SheetContext;
 use console_hr_adapter_postgres::import::workbook::parse_workbook;
 use console_hr_domain::import::detect::WorkbookMappingRequest;
+use console_hr_domain::import::facts::{FactCatalogs, read_fact};
 use console_hr_domain::import::form::form_spec;
 use console_hr_domain::import::normalize::{employment_type_code, leave_type_code, status_code};
 use console_hr_domain::import::rrn_value::{Rrn, RrnVault, SealedRrn, VaultError};
@@ -96,6 +97,9 @@ fn read_as(key: &str, text: &str) -> Option<String> {
         "employment_status" => status_code(text).map(str::to_owned),
         "employment_type" => employment_type_code(text).map(str::to_owned),
         "leave_type" => leave_type_code(text).map(str::to_owned),
+        "leave_settlement_basis" | "work_arrangement" => {
+            read_fact(key, text, &FactCatalogs::default())
+        }
         other => panic!("no list reader for {other}"),
     }
 }
@@ -197,6 +201,7 @@ fn a_filled_form_maps_every_column_by_key_and_imports_with_no_question() {
                     // The status cell is kept as written; the dry run types it.
                     "employment_status" => fields.status.clone(),
                     "employment_type" => fields.employment_type.clone(),
+                    "leave_settlement_basis" | "work_arrangement" => fields.facts.get(key).cloned(),
                     _ => fields.leave_type.clone(),
                 };
                 let code = &values[person % values.len()].1;

@@ -49,6 +49,17 @@ async fn accepted_rrn_spellings_are_dropped_before_storage(pool: PgPool) {
                 .await
                 .unwrap();
         assert!(!mapping.to_string().contains(&cell));
+        // A note column holding the number stages nothing of it either.
+        let staged: Vec<String> =
+            sqlx::query_scalar("SELECT value FROM data_import_row_facts WHERE run_id = $1")
+                .bind(preview.run_id)
+                .fetch_all(&i.owner)
+                .await
+                .unwrap();
+        assert!(
+            staged.iter().all(|value| !value.contains(&digits[..6])),
+            "{staged:?}"
+        );
     }
 }
 

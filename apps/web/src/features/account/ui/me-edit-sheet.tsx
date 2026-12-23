@@ -14,6 +14,8 @@ interface SelfChangeRequestSheetProps {
   isPending: boolean;
   error: unknown;
   submitDisabled?: boolean;
+  /** What the submit does: a change applied at once names its object; a request is a request. */
+  submitLabel?: string;
   onOpen: () => void;
   onClose: () => void;
   onSubmit: () => void;
@@ -28,6 +30,7 @@ export function SelfChangeRequestSheet({
   isPending,
   error,
   submitDisabled = false,
+  submitLabel = t("account.selfEdit.addressSubmit"),
   onOpen,
   onClose,
   onSubmit,
@@ -47,7 +50,7 @@ export function SelfChangeRequestSheet({
               {t("composer.dismiss")}
             </Button>
             <Button type="submit" variant="primary" disabled={submitDisabled || isPending}>
-              {t("account.selfEdit.addressSubmit")}
+              {submitLabel}
             </Button>
           </div>
         </Form>

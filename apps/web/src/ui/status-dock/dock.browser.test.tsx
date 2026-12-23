@@ -32,6 +32,7 @@ beforeAll(async () => {
         import { createRoot } from 'react-dom/client';
         import { ActionBar } from '/apps/web/src/ui/action-bar/action-bar.tsx';
         import { StatusDock } from '/apps/web/src/ui/status-dock/status-dock.tsx';
+        import { WizardPattern } from '/apps/web/src/ui/patterns/wizard.tsx';
         import '/apps/web/src/app.css';
         const bar = new URLSearchParams(location.search).get('bar');
         const h = React.createElement;
@@ -42,13 +43,22 @@ beforeAll(async () => {
               h('div', { style: { flex: '1 1 0%', minHeight: 0, overflow: 'auto' } },
                 h('div', { style: { display: 'flex', flexDirection: 'column' } }, h('div', { style: { height: '160px' } }, 'Editor'), bar === 'pane' && commit()),
                 h('div', { style: { height: '900px' } }, 'Notices')));
+        // A composer opened over a docked receipt (the roster's bulk appointment): its read is out until window.land().
+        const reading = { isPending: true, error: null, data: undefined, refetch: () => {} };
+        const read = { isPending: false, error: null, data: true, refetch: () => {} };
+        function Composer() {
+          const [q, setQ] = React.useState(reading);
+          React.useEffect(() => { window.land = () => setQ(read); }, []);
+          return h(WizardPattern, { q, frameFirst: true, head: { title: 'Bulk appointment' }, body: h('div', { style: { height: '900px' } }, 'People'),
+            consequence: '3 people', actions: h('button', null, 'Apply') });
+        }
         const flow = h('main', { id: 'main' },
           h('section', { style: { display: 'flex', flexDirection: 'column' } }, h('div', { style: { height: '1400px' } }, 'Form'), commit()),
           h('div', { style: { height: '900px' } }, 'Below'));
         createRoot(document.getElementById('root')).render(h(React.Fragment, null,
           bar === 'flow' ? flow : h('div', { style: { position: 'fixed', inset: 0, display: 'grid', gridTemplateRows: '72px minmax(0, 1fr) 24px' } },
             h('header'),
-            h('main', { id: 'main', style: { display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'auto' } }, workspace),
+            h('main', { id: 'main', style: { display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'auto' } }, bar === 'composer' ? h(Composer) : workspace),
             h('footer')),
           bar === 'foot' && h('div', { style: { position: 'fixed', insetInline: 0, bottom: 0 } }, commit()),
           h(StatusDock, null, h('div', { 'data-receipt': '', style: { height: '126px', width: '400px' } }, 'Recorded'))));
@@ -129,3 +139,20 @@ test("a commit bar scrolled up off the viewport foot lets the dock come back to 
   await frames();
   expect(await read()).toEqual(rest);
 }, 90_000);
+
+// The roster's bulk appointment opens with a receipt docked: the composer's commit bar is drawn with the open, so the
+// dock rests above it from the first frame and does not jump when the composer's read lands.
+test("a composer opened over a docked receipt draws its commit bar with the open, so the receipt never moves", async () => {
+  await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}dock-test?bar=composer`, page.locator("[data-receipt]"));
+  const frames = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  const dock = () => page.evaluate(() => document.querySelector("[data-status-dock]")!.getBoundingClientRect().bottom);
+  await frames();
+  await frames();
+  const opened = await dock();
+  expect(await page.locator("[data-sticky]").count(), "the commit bar while the read is out").toBe(1);
+  await page.evaluate(() => (window as unknown as { land: () => void }).land());
+  await page.getByText("People", { exact: true }).waitFor();
+  await frames();
+  await frames();
+  expect(await dock()).toBe(opened);
+});

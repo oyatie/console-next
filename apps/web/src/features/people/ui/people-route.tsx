@@ -1,8 +1,13 @@
-import { AccessGate } from "../../../reference/authz/ui/access-gate";
+import { useQuery } from "@tanstack/react-query";
 import { Outlet, useChildMatches } from "@tanstack/react-router";
+import { myAccessQuery } from "../../../reference/authz/api";
+import { accessRefusal, type AccessRequirement } from "../../../reference/authz/domain/access";
+import { AccessGate } from "../../../reference/authz/ui/access-gate";
 import { People } from "../People";
 import { RegisterToast } from "./register-toast";
 import s from "./roster.module.css";
+
+const REGISTER: AccessRequirement = { domain: "hr_basic", level: "edit" };
 
 /**
  * The /people route: the People page (roster or accounts), the action a child route opens over it (the registration
@@ -22,5 +27,9 @@ export function PeopleRoute() {
       {!sheet && <RegisterToast />}
     </>
   );
-  return sheet ? <AccessGate domain="hr_basic" level="edit">{content}</AccessGate> : content;
+  // Only a gate with something to show (its wait, its refusal) wraps the page: wrapping it for a reader the route's own
+  // guard already read as allowed would remount the roster under the opening sheet and move its foot.
+  const access = useQuery({ ...myAccessQuery, enabled: false });
+  const allowed = access.data !== undefined && accessRefusal(access.data, REGISTER) === null;
+  return sheet && !allowed ? <AccessGate {...REGISTER}>{content}</AccessGate> : content;
 }

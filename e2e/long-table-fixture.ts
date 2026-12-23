@@ -36,6 +36,13 @@ export async function tableTest() {
         }
         function Fixture({location=window.location}){
           if(location.search==='?hidden-selection') return React.createElement(HiddenSelection);
+          // A text cell narrower than its text: the column keeps its width and the text ends in an ellipsis.
+          if(location.search==='?ellipsis') return React.createElement(LongTable,{
+            label:'Rows',rows:[{id:'a',name:'Alpha',entity:'Journey Holdings Incorporated Logistics and Distribution'}],rowId:r=>r.id,empty:null,hasMore:false,onLoadMore:()=>{},
+            columns:[{id:'name',header:'Name',rowHeader:true,card:'title',cell:r=>r.name,width:120},
+              {id:'entity',header:'Entity',card:'fact',cell:r=>React.createElement('bdi',{id:'cut',title:r.entity},r.entity),width:120},
+              {id:'last',header:'Note',card:'fact',cell:()=>'-'}]
+          });
           if(location.search==='?find') return React.createElement(LongTable,{
             label:'Rows',rows:[{id:'a',name:'Alpha'}],rowId:r=>r.id,empty:null,hasMore:false,onLoadMore:()=>{},
             columns:[{id:'name',header:'Name',rowHeader:true,card:'title',cell:r=>r.name}],

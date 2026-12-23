@@ -6,7 +6,7 @@ import { wizardBrn, fillEntity, finishWorkplace, startOperations, typeBusiness, 
 import { forgetResize } from "./stability";
 import { addDepartments } from "./structure-flows";
 
-test("a solo administrator fixes a missing business registration before starting operations", async ({ browser }) => {
+test("a solo administrator sees a missing business registration listed, never held, and adds it", async ({ browser }) => {
   const vendor = await vendorPage(browser);
   await go(vendor, "/platform");
   await vendor.getByRole("button", { name: "고객 계정 개설" }).click();
@@ -25,15 +25,16 @@ test("a solo administrator fixes a missing business registration before starting
   await expect(admin.getByRole("heading", { name: "주식회사 등록준비", level: 1 })).toBeVisible();
   await go(admin, "/");
   const entityStep = admin.locator('[data-step]').filter({ hasText: "법인 등록" });
-  await expect(entityStep.locator('[data-step-state]')).toHaveText("필요");
+  // Structure is asked for where it is used: the step reads as something to look at, never as required.
+  await expect(entityStep.locator('[data-step-state]')).toHaveText("확인");
   await expect(entityStep.getByRole("link", { name: "사업자등록 추가", exact: true })).toHaveCount(1);
   await expect(entityStep).toContainText("법인에 사업자등록을 추가합니다");
   await go(admin, "/setup/go-live");
-  const blocker = admin.locator('[data-blocker-row="entity_without_registration"]');
-  await expect(blocker).toContainText("사업자등록이 없는 법인 1곳");
-  await expect(blocker.getByRole("link")).toHaveCount(1);
-  const fix = blocker.getByRole("link", { name: /사업자등록 추가.*등록준비/ });
-  await expect(admin.getByRole("button", { name: "운영 시작", exact: true })).toHaveAttribute("aria-disabled", "true");
+  await expect(admin.locator('[data-blocker-row="entity_without_registration"]')).toHaveCount(0);
+  const line = admin.getByRole("main").getByText("사업자등록이 없는 법인 1곳", { exact: true });
+  await expect(line).toBeVisible();
+  const fix = admin.getByRole("main").getByRole("link", { name: /사업자등록 추가.*등록준비/ });
+  await expect(fix).toHaveCount(1);
   await admin.setViewportSize({ width: 390, height: 844 });
   await forgetResize(admin);
   await admin.locator("html").evaluate(el => { el.dataset.theme = "dark"; });
@@ -52,11 +53,11 @@ test("a solo administrator fixes a missing business registration before starting
   expect(response.status()).toBe(201);
   expect((await response.json()).record).toMatchObject({ brn: null, brn_pending_reason: "NEW_REGISTRATION_PENDING" });
   await go(admin, "/");
-  await expect(entityStep.locator('[data-step-state]')).not.toHaveText("필요");
+  await expect(entityStep).not.toContainText("법인에 사업자등록을 추가합니다");
   await expect(entityStep.getByRole("link", { name: "사업자등록 추가", exact: true })).toHaveCount(0);
   await go(admin, "/org");
   await addDepartments(admin, "본점", ["본사"]);
   await go(admin, "/setup/go-live");
-  await expect(admin.locator('[data-blocker-row="entity_without_registration"]')).toHaveCount(0);
+  await expect(line).toHaveCount(0);
   await startOperations(admin);
 });

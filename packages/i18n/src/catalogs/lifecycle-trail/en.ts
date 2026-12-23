@@ -17,7 +17,6 @@ export const enLifecycleTrail = {
   "lifecycle.trail.waive": "Waive with reason",
   "lifecycle.trail.close": "Close case",
   "lifecycle.trail.linked": "Linked group transfer case",
-  "lifecycle.trail.unverified": "Pending legal review",
   "lifecycle.trail.status.PENDING_TRIGGER": "Pending trigger",
   "lifecycle.trail.status.OPEN": "Open",
   "lifecycle.trail.status.BLOCKED": "Blocked",

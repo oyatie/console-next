@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! Employee import history, behind the import's org-wide management gate.
+//! Scoped registration counts. Full import history and rollback require tenant-wide management.
 
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};

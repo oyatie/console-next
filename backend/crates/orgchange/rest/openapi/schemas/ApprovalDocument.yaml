@@ -72,5 +72,5 @@ properties:
     type: object
     required: [kind, id]
     properties:
-      kind: {type: string, x-extensible-enum: [org_change]}
+      kind: {type: string, x-extensible-enum: [org_change, payroll_run]}
       id: {type: string, format: uuid}

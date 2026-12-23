@@ -26,6 +26,7 @@ export const DATA_HEALTH_CATEGORIES: readonly DataHealthCategory[] = [
   "failed_action",
   "nationality_missing",
   "residence_missing",
+  "emergency_contact_pending",
 ];
 
 type CategoryDestination = "roster" | "unplaced" | "grid";
@@ -90,7 +91,7 @@ export function kpiSummary(data: PeopleDataHealthResponse): Record<KpiBucket, nu
     unplaced: data.placement_summary.unplaced + data.placement_summary.department_missing,
     identity: data.id_summary.missing + data.id_summary.not_issued + data.identity_review.needs_review
       + foreignGaps(data).nationality_missing + foreignGaps(data).residence_missing,
-    actionsContracts: data.failed_actions.count + data.bank_account.missing,
+    actionsContracts: data.failed_actions.count + data.bank_account.missing + (data.emergency_contacts_pending ?? 0),
   };
 }
 
@@ -119,6 +120,7 @@ export function buildCategorySummaries(data: PeopleDataHealthResponse): Category
     { id: "failed_action", kpi: "actionsContracts", missing: data.failed_actions.count, total, destination: "roster", rosterReview: "failed" },
     { id: "nationality_missing", kpi: "identity", missing: foreignGaps(data).nationality_missing, total, destination: "grid", drilldownIds: idsFor("nationality_missing") },
     { id: "residence_missing", kpi: "identity", missing: foreignGaps(data).residence_missing, total, destination: "grid", drilldownIds: idsFor("residence_missing") },
+    { id: "emergency_contact_pending", kpi: "actionsContracts", missing: data.emergency_contacts_pending ?? 0, total, destination: "roster", drilldownIds: idsFor("emergency_contact_pending") },
   ];
 
   return specs.map((item) => ({ ...item, rate: completenessRate(item.total, item.missing) }));

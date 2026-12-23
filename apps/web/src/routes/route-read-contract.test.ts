@@ -78,22 +78,23 @@ for (const [path, contract] of Object.entries(routeReads)) {
 test("attendance record reads use one Cedar fact snapshot; schedule keeps its projected caller", () => {
   const records = source("attendance/rest/src/records.rs");
   for (const [handler, read] of [["days", "day_board"], ["month", "month_grid"], ["person_month", "person_month"]]) {
-    expect(records).toMatch(new RegExp(`async fn ${handler}[\\s\\S]*?let c = read_scope\\(&p\\)[\\s\\S]*?\\.${read}_with_access\\(&c,[\\s\\S]*?access::load!\\(org, actor\\)`));
+    expect(records).toMatch(new RegExp(`async fn ${handler}[\\s\\S]*?let c = read_scope\\(&p\\)[\\s\\S]*?\\.${read}_with_access\\(&c,[\\s\\S]*?access::load!\\(roster: org, actor\\)`));
   }
   expect(records).not.toContain("caller(&p, READ)");
   expect(source("attendance/rest/src/records_access.rs").match(/load_facts/g)).toHaveLength(1);
   expect(source("attendance/rest/src/schedule/mod.rs")).toMatch(/const READ: Feature = Feature::EmployeeDirectoryRead/);
   expect(source("attendance/rest/src/schedule/mod.rs")).toContain("if branch_ids.is_empty()");
-  for (const op of routeReads["/attendance"].reads) expect(operationAccess[op]).toEqual({ domain: "hr_basic", level: "view", scopes: ["TENANT", "LEGAL_ENTITY", "WORKPLACE"] });
+  for (const op of routeReads["/attendance"].reads) expect(operationAccess[op]).toEqual({ domain: "hr_basic", level: "view" });
+  expect(operationAccess["GET /api/v1/attendance/schedule/tree"]).toEqual({ domain: "hr_basic", level: "view", scopes: ["TENANT", "LEGAL_ENTITY", "WORKPLACE"] });
 });
 
 test("the exit list uses the existing branch capability gate, including its department refusal", () => {
   expect(source("hr/adapter-postgres/src/exits/queries_service.rs")).toMatch(/fn list_exit_cases[\s\S]*?authorize_hr_scoped\(&principal, Feature::EmployeeDirectoryRead\)/);
   expect(source("hr/adapter-postgres/src/authz.rs")).toMatch(/fn authorize_hr_scoped[\s\S]*?authorize_capability\(principal, action\)/);
-  expect(operationAccess["GET /api/v1/hr/exit-cases"]).toEqual({ domain: "hr_basic", level: "view", scopes: operationAccess["GET /api/v1/attendance/month"].scopes });
+  expect(operationAccess["GET /api/v1/hr/exit-cases"]).toEqual({ domain: "hr_basic", level: "view", scopes: operationAccess["GET /api/v1/attendance/schedule/tree"].scopes });
 });
 
-test("org reads use entity reach or the branch-less capability floor; neither widens a department", () => {
+test("current organization chart admits department readers while adjacent organization reads stay confined", () => {
   expect(source("entity/rest/src/auth.rs")).toMatch(/Need::Read => Feature::OrgChangeRead/);
   expect(source("entity/rest/src/handlers.rs")).toMatch(/fn list_entities[\s\S]*?Need::Read, Target::Tenant/);
   expect(source("orgchange/rest/src/org_units.rs")).toMatch(/fn list_org_units[\s\S]*?allow_read\(&p\)/);
@@ -101,7 +102,9 @@ test("org reads use entity reach or the branch-less capability floor; neither wi
   const decision = source("platform/authz/src/decide.rs");
   expect(decision).toMatch(/None => \{\s*if !has_branch_scope\(principal\) \{\s*return Err\(KernelError::forbidden/);
   expect(decision).toMatch(/fn has_branch_scope\(principal: &Principal\) -> bool \{\s*!principal\.branch_scope\.is_empty\(\)/);
-  for (const op of ["GET /api/v1/legal-entities", "GET /api/v1/org-structure", "GET /api/v1/org-changes", "GET /api/v1/org-structure/batches"] as const) {
+  expect(operationAccess["GET /api/v1/org-structure"]).toEqual({ domain: "org", level: "view" });
+  expect(source("entity/rest/src/department_chart.rs")).toContain(".permitted_department_placements(");
+  for (const op of ["GET /api/v1/legal-entities", "GET /api/v1/org-changes", "GET /api/v1/org-structure/batches"] as const) {
     expect(operationAccess[op]).toEqual({ domain: "org", level: "view", scopes: ["TENANT", "LEGAL_ENTITY", "WORKPLACE"] });
   }
 });

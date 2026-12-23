@@ -30,7 +30,7 @@ where
     >,
     E: From<DbError>,
 {
-    with_audits_inner(pool, org, false, f).await
+    with_audits_inner(pool, org, Mode::Command, f).await
 }
 
 /// Run an audited mutation that locks or changes the tenant phase.
@@ -48,15 +48,30 @@ where
     >,
     E: From<DbError>,
 {
-    with_audits_inner(pool, org, true, f).await
+    with_audits_inner(pool, org, Mode::LockPhase, f).await
 }
 
-async fn with_audits_inner<F, T, E>(
-    pool: &PgPool,
-    org: OrgId,
-    lock_phase: bool,
-    f: F,
-) -> Result<T, E>
+/// Read Cedar facts, page data and aggregates from one immutable snapshot.
+/// Keep the regular command context and commit the read audit with the result.
+pub async fn with_audited_snapshot<F, T, E>(pool: &PgPool, org: OrgId, f: F) -> Result<T, E>
+where
+    F: for<'tx> FnOnce(
+        &'tx mut Transaction<'_, Postgres>,
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = Result<(T, Vec<AuditEvent>), E>> + Send + 'tx>,
+    >,
+    E: From<DbError>,
+{
+    with_audits_inner(pool, org, Mode::Snapshot, f).await
+}
+
+enum Mode {
+    Command,
+    LockPhase,
+    Snapshot,
+}
+
+async fn with_audits_inner<F, T, E>(pool: &PgPool, org: OrgId, mode: Mode, f: F) -> Result<T, E>
 where
     F: for<'tx> FnOnce(
         &'tx mut Transaction<'_, Postgres>,
@@ -66,11 +81,17 @@ where
     E: From<DbError>,
 {
     let mut tx = pool.begin().await.map_err(|e| E::from(DbError::begin(e)))?;
+    if matches!(mode, Mode::Snapshot) {
+        sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+            .execute(tx.as_mut())
+            .await
+            .map_err(|e| E::from(DbError::Sqlx(e)))?;
+    }
     set_current_org(&mut tx, org).await.map_err(E::from)?;
     crate::command_outcomes::lock_current(&mut tx)
         .await
         .map_err(E::from)?;
-    if lock_phase {
+    if matches!(mode, Mode::LockPhase) {
         sqlx::query("SELECT phase FROM tenant_phase WHERE org_id = $1 FOR UPDATE")
             .bind(org.as_uuid())
             .fetch_optional(tx.as_mut())

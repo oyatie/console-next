@@ -2,7 +2,7 @@ x-console-authz: {"permission": "pay:edit", "scope": "tenant"}
 tags:
 - payroll
 operationId: issuePayrollPayslips
-summary: Issue payslips for a PAID run into each recipient's inbox vault; hard-gated by the registered labor attorney / tax accountant release-gate record (409 legal_gate otherwise)
+summary: Issue payslips for a PAID run into each recipient's inbox vault
 security:
 - bearerAuth: []
 parameters:
@@ -11,6 +11,16 @@ parameters:
   required: true
   schema:
     $ref: '#/components/schemas/Uuid'
+requestBody:
+  required: false
+  content:
+    application/json:
+      schema:
+        type: object
+        properties:
+          step_up:
+            $ref: '#/components/schemas/PasskeyStepUpAssertion'
+            description: Fresh passkey step-up assertion when approval.step_up.payroll_run is enabled (428 passkey_step_up_required when absent).
 responses:
   '200':
     description: The delivery summary after issuance; the run moves to ISSUED.
@@ -28,3 +38,5 @@ responses:
     $ref: '#/components/responses/Conflict'
   '422':
     $ref: '#/components/responses/ValidationError'
+  '428':
+    $ref: '#/components/responses/PreconditionRequired'

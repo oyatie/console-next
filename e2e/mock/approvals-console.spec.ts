@@ -163,7 +163,7 @@ async function setupConsoleApprovals(
           ? { decision: "APPROVED", status: "APPROVED" }
           : body.decision === "REJECT"
             ? { decision: "REJECTED", status: "REJECTED" }
-            : { decision: "RETURNED", status: "DRAFT" },
+            : { decision: "RETURNED", status: "RETURNED" },
     };
   });
 

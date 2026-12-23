@@ -117,7 +117,9 @@ async fn one_person_goes_from_an_empty_tenant_to_operating(pool: PgPool) {
     assert_eq!(status, StatusCode::OK, "{rail}");
     assert_eq!(rail["phase"], "SETUP");
     assert_eq!(rail["steps"][0]["key"], "entity");
-    assert_eq!(rail["steps"][1]["state"], "blocked");
+    // Structure is asked for where it is used, never to start: the workplace step is something to look at,
+    // with the legal entity it needs first as its fix.
+    assert_eq!(rail["steps"][1]["state"], "attention");
     assert_eq!(rail["steps"][1]["remedy"], "create_legal_entity");
     // regression (W10): no approval line step while approval.policy.org_structure = none.
     assert!(!rail.to_string().contains("\"approval\""), "{rail}");

@@ -1,0 +1,80 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+tags:
+  - payroll
+operationId: reviewMyAnnualWithholding
+summary: Review my issued payroll withholding by employer and attribution year
+description: >
+  Only the original recipient with a current employee link and Cedar self-read can read this
+  summary. It covers reconciled issued receipts in Console. It excludes drafts and final
+  settlements, which issue no payslip, and does not determine annual tax liability. A missing attribution month is counted as unresolved for
+  the period-end year. When unresolved_count is positive, employers is empty and
+  all annual amounts are withheld. Ask payroll to check the issued records.
+security:
+  - bearerAuth: []
+parameters:
+  - name: year
+    in: query
+    required: true
+    schema:
+      type: integer
+      minimum: 1000
+      maximum: 9998
+responses:
+  '200':
+    description: Issued receipts grouped by legal entity. Amounts are exact integer won.
+    content:
+      application/json:
+        schema:
+          type: object
+          required: [year, employers, unresolved_count]
+          properties:
+            year:
+              type: integer
+            unresolved_count:
+              type: integer
+              minimum: 0
+            employers:
+              type: array
+              items:
+                type: object
+                required: [legal_entity_id, company, amounts, receipts]
+                properties:
+                  legal_entity_id:
+                    type: string
+                    format: uuid
+                  company:
+                    description: The employer name on the latest payslip that states one. Null when none does, because the business registration was not confirmed.
+                    type: [string, 'null']
+                  amounts:
+                    $ref: '#/components/schemas/IssuedWithholdingAmounts'
+                  receipts:
+                    type: array
+                    items:
+                      type: object
+                      required: [document_id, month, calculation_version, amounts]
+                      properties:
+                        document_id:
+                          type: string
+                          format: uuid
+                        month:
+                          type: string
+                          pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'
+                        calculation_version:
+                          type: integer
+                          minimum: 1
+                        amounts:
+                          $ref: '#/components/schemas/IssuedWithholdingAmounts'
+  '400':
+    description: Malformed query or unexpected field
+  '401':
+    description: Sign-in required
+  '403':
+    description: No active employee link or self-service authority
+  '409':
+    description: Total outside the exact supported range
+  '422':
+    $ref: '#/components/responses/ValidationError'
+  '500':
+    description: Storage error
+  '503':
+    description: Authorization unavailable

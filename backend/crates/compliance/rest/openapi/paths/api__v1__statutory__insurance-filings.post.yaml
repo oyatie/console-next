@@ -17,5 +17,5 @@ responses:
       application/json:
         schema: { $ref: '#/components/schemas/InsuranceFilingPage' }
   '403': { description: Cedar denies this scope or own-record guard }
-  '409': { description: Source event inactive or idempotency conflict }
+  '409': { description: Source event inactive, idempotency conflict, or provisional statutory rates unconfirmed }
   '422': { description: Invalid filing request }

@@ -11,6 +11,15 @@ mod run_wage_sources;
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn executive_drives_full_lifecycle_with_audit_readback(pool: PgPool) {
+    full_lifecycle(pool, false).await;
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn itemized_earnings_reconcile_through_approval_and_payslip_delivery(pool: PgPool) {
+    full_lifecycle(pool, true).await;
+}
+
+async fn full_lifecycle(pool: PgPool, itemized: bool) {
     let keys = Keys::generate();
     let rt = runtime_role_pool(&pool).await;
     let org = OrgId::one();
@@ -23,46 +32,27 @@ async fn executive_drives_full_lifecycle_with_audit_readback(pool: PgPool) {
     let submitter_token = keys.token(&pool, submitter, org, "EXECUTIVE").await;
     let decider_token = keys.token(&pool, decider, org, "EXECUTIVE").await;
 
-    let employee = seed_employee(&pool, org, "Alice").await;
+    let (employee, interval) = if itemized {
+        let (employee, entry, decision) = run_overtime_settlement::approved_hour(&pool).await;
+        (employee, Some((entry, decision)))
+    } else {
+        (seed_employee(&pool, org, "Alice").await, None)
+    };
     let recipient = seed_user(&pool, org, "MEMBER", Some(employee)).await;
     let run = seed_run(&pool, org, submitter).await;
     let import_row = seed_verified_import_row(&pool, org).await;
     seed_calculable_line(&pool, org, run, employee, import_row).await;
+    if itemized {
+        sqlx::query("UPDATE payroll_draft_lines SET overtime_hours=1 WHERE run_id=$1")
+            .bind(run)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
     run_detail_assertions::assert_uncalculated_run_detail(&rt, &keys, run, &submitter_token).await;
 
-    // ---- Close preflight: fail-closed while the payroll period lock is
-    // missing; the check names itself and close 409s with the receipt.
-    let (status, preflight) = send(
-        &rt,
-        &keys,
-        "GET",
-        &format!("/api/v1/payroll/runs/{run}/close-preflight"),
-        &submitter_token,
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{preflight}");
-    assert_eq!(preflight["can_close"], false);
-    let lock_check = preflight["checks"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|check| check["key"] == "period_lock")
-        .expect("period_lock check present");
-    assert_eq!(lock_check["ok"], false);
-
-    let (status, blocked) = send(
-        &rt,
-        &keys,
-        "POST",
-        &format!("/api/v1/payroll/runs/{run}/close-attendance"),
-        &submitter_token,
-        Some(json!({"attest": true})),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CONFLICT, "{blocked}");
-    assert_eq!(blocked["error"]["code"], "preflight_blocked");
-    assert_eq!(blocked["error"]["details"]["can_close"], false);
+    run_detail_assertions::assert_missing_lock_blocks_close(&rt, &keys, run, &submitter_token)
+        .await;
 
     seed_period_lock(&pool, org).await;
 
@@ -95,14 +85,20 @@ async fn executive_drives_full_lifecycle_with_audit_readback(pool: PgPool) {
         "close receipt records the attestor"
     );
 
-    // ---- Calculate: real kernel math from the verified source ledger row.
+    // Both sources must reach the same independently asserted pay amounts.
+    let (operation, body) = if let Some((entry, decision)) = interval {
+        let source = run_detail_assertions::itemized_source(employee, entry, decision);
+        ("wage-sources", Some(source))
+    } else {
+        ("calculate", None)
+    };
     let (status, calculated) = send(
         &rt,
         &keys,
         "POST",
-        &format!("/api/v1/payroll/runs/{run}/calculate"),
+        &format!("/api/v1/payroll/runs/{run}/{operation}"),
         &submitter_token,
-        None,
+        body,
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{calculated}");
@@ -277,11 +273,6 @@ async fn executive_drives_full_lifecycle_with_audit_readback(pool: PgPool) {
     // after the real one collapses into it and the `leaked == 0` assertion below
     // becomes vacuously true. Order is load-bearing here, not stylistic.
     //
-    // The release gate is registered FIRST so that the PAID check is the guard
-    // actually under test: without it the request is refused by the legal gate
-    // and this proves nothing about status. The gate is removed again
-    // afterwards, so the legal-gate refusal below still exercises its own path.
-    //
     // The status assertion alone would NOT catch a missing PAID check.
     // `record_payslip_deliveries_in_tx` raises the identical `invalid_state`
     // error, so the 409 survives even with the guard deleted. What does not
@@ -289,7 +280,6 @@ async fn executive_drives_full_lifecycle_with_audit_readback(pool: PgPool) {
     // refusing transaction, so a payslip for an unpaid run reaches the
     // employee's inbox while the caller sees a clean refusal. That is what the
     // count asserts.
-    register_release_gate(&pool, run).await;
     let (status, premature) = send(
         &rt,
         &keys,
@@ -347,14 +337,6 @@ async fn executive_drives_full_lifecycle_with_audit_readback(pool: PgPool) {
     assert_eq!(status, StatusCode::NOT_FOUND, "{omitted}");
     assert_eq!(omitted["error"]["code"], "not_found");
 
-    sqlx::query(
-        "UPDATE payroll_draft_runs SET legal_basis = legal_basis - 'release_gate' WHERE id = $1",
-    )
-    .bind(run)
-    .execute(&pool)
-    .await
-    .unwrap();
-
     // ---- Disbursement: past date 422; then the operator-attested FSM.
     let past = (OffsetDateTime::now_utc() - Duration::hours(1))
         .format(&Rfc3339)
@@ -396,7 +378,7 @@ async fn executive_drives_full_lifecycle_with_audit_readback(pool: PgPool) {
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "{skipped}");
     assert_eq!(skipped["error"]["code"], "invalid_transition");
-    professional_validation::qualify(&pool, org, run, submitter, decider).await;
+    // Bank submission and payslip issuance carry no professional release record.
     let (status, _) = send(
         &rt,
         &keys,
@@ -418,26 +400,6 @@ async fn executive_drives_full_lifecycle_with_audit_readback(pool: PgPool) {
     .await;
     assert_eq!(status, StatusCode::OK, "{paid}");
     assert_eq!(paid["status"], "PAID");
-
-    sqlx::query("UPDATE payroll_draft_runs SET legal_basis=legal_basis-'release_gate' WHERE id=$1")
-        .bind(run)
-        .execute(&pool)
-        .await
-        .unwrap();
-    // ---- Payslip issuance is hard-gated by the registered release gate.
-    let (status, gate) = send(
-        &rt,
-        &keys,
-        "POST",
-        &format!("/api/v1/payroll/runs/{run}/issue-payslips"),
-        &submitter_token,
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::CONFLICT, "{gate}");
-    assert_eq!(gate["error"]["code"], "legal_gate");
-
-    register_release_gate(&pool, run).await;
 
     issue_revocation::assert_missing_recipient(&pool, org, run).await;
     issue_revocation::assert_second_gate(&pool, &rt, &keys, org, submitter, run, &submitter_token)
@@ -475,7 +437,7 @@ async fn executive_drives_full_lifecycle_with_audit_readback(pool: PgPool) {
     .await
     .unwrap();
     assert_eq!(docs, 1);
-    run_detail_assertions::assert_issued_payslip_payload(&pool, run).await;
+    run_detail_assertions::assert_issued_payslip_payload(&pool, run, itemized).await;
     let emits: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM audit_events a JOIN inbox_docs d ON a.target_id=d.id::text
          WHERE a.action='inbox_doc.emit' AND d.kind='payslip' AND d.source_id=$1",

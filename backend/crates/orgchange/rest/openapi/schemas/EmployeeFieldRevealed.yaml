@@ -6,7 +6,7 @@ properties:
     $ref: '#/components/schemas/Uuid'
   field:
     type: string
-    x-extensible-enum: [RRN, BIRTH_DATE, ADDRESS, PHONE, PERSONAL_EMAIL]
+    x-extensible-enum: [RRN, BIRTH_DATE, ADDRESS, PHONE, PERSONAL_EMAIL, BANK_ACCOUNT]
   value:
     oneOf:
       - type: string

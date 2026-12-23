@@ -16,8 +16,11 @@ function importHeaderMatchKey(header: string): string {
 
 const rrnKeys = new Set(rules.rrnAliases.map(importHeaderMatchKey));
 const phoneKeys = new Set(rules.phoneAliases.map(importHeaderMatchKey));
-// Our own form's labels, with or without its required mark (backend `form_target_for_header`); a test keeps them equal to the form.
-const formKeys = new Map(Object.entries(rules.formLabels).flatMap(([target, labels]) => labels.map((l) => [importHeaderMatchKey(l), target as "rrn" | "phone"] as const)));
+const addressKeys = new Set(rules.addressAliases.map(importHeaderMatchKey));
+const contactKeys = new Map(Object.entries(rules.emergencyContactAliases).flatMap(([target, headers]) => headers.map((h) => [importHeaderMatchKey(h), target] as const)));
+// Our own form's restricted columns (identity number, mobile phone, home address, personal email, note), with or
+// without the required mark, each kept to its own target (backend `form_target_for_header`); a test keeps them equal to the form.
+const formKeys = new Map(Object.entries(rules.formLabels).flatMap(([target, labels]) => labels.map((l) => [importHeaderMatchKey(l), target] as const)));
 const dobKeys = new Set(rules.canonicalDobAliases.map(importHeaderMatchKey));
 // A field's own label that holds a restricted word (a home address, the severance interim-settlement date) is that
 // field's header: never dropped, and mapped to that field only.
@@ -50,23 +53,25 @@ function isRestrictedEmployeeImportHeader(header: string): boolean {
   );
 }
 
-export function allowedRestrictedTarget(header: string): "rrn" | "phone" | null {
+export function allowedRestrictedTarget(header: string): string | null {
   const key = importHeaderMatchKey(header);
   if (key === "rrn" || rrnKeys.has(key)) return "rrn";
   if (key === "phone" || phoneKeys.has(key)) return "phone";
+  if (addressKeys.has(key)) return "address";
+  if (contactKeys.has(key)) return contactKeys.get(key)!;
   return formKeys.get(key.replace(/\*+$/, "")) ?? null;
 }
 
 export function isDroppedEmployeeImportHeader(header: string): boolean {
   const key = importHeaderMatchKey(header);
   if (allowedRestrictedTarget(header) !== null) return true;
-  if (dobKeys.has(key) || worksiteAddressKeys.has(key) || ownLabelKeys.has(key)) return false;
+  if (dobKeys.has(key) || worksiteAddressKeys.has(key) || ownLabelKeys.has(key.replace(/\*+$/, ""))) return false;
   return isRestrictedEmployeeImportHeader(header);
 }
 
 export function restrictedKind(header: string): RestrictedKind | null {
   if (!isDroppedEmployeeImportHeader(header)) {
-    const own = ownLabelTargets.get(importHeaderMatchKey(header));
+    const own = ownLabelTargets.get(importHeaderMatchKey(header).replace(/\*+$/, ""));
     return own && isRestrictedEmployeeImportHeader(header) ? own : null;
   }
   return allowedRestrictedTarget(header) ?? "unmapped";

@@ -1,4 +1,5 @@
 import { EntityName } from "../../../reference/entity/ui/entity-name";
+import { entityNames } from "../../../reference/entity/domain/names";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle } from "lucide-react";
 import type { components } from "@console/api/schema";
@@ -42,11 +43,13 @@ function Next({ e, today, soonDays }: { e: Employee; today: string; soonDays?: n
   );
 }
 
-function splitPosition(pos?: string | null): { grade: string; role: string } {
-  if (!pos) return { grade: "—", role: "" };
-  const parts = pos.split(" · ");
-  return { grade: parts[0] ?? "—", role: parts[1] ?? "" };
-}
+/** A catalog label as sent; nothing at all when there is none, so a mostly empty position-kind column stays quiet. */
+const Label = ({ value }: { value?: string | null }) => (value ? <bdi title={value}>{value}</bdi> : null);
+/** The legal name and its secondary names as EntityName draws them, for the cell's tooltip. */
+const wholeName = (e: Parameters<typeof entityNames>[0]) => { const v = entityNames(e); return [v.name, ...v.aliases].filter(Boolean).join(" · ") || undefined; };
+
+/** The one look for a value not recorded: muted, as every empty cell. */
+const Empty = ({ text = "—" }: { text?: string }) => <bdi className={s.steel}>{text}</bdi>;
 
 /** A quiet per-row mark: the gap is counted once in the summary strip and the foot, which lead to filling it. */
 function MissingBadge({ e }: { e: Employee }) {
@@ -71,6 +74,7 @@ function useColumns(
   consoleMode: boolean,
   rowIndex: (e: Employee) => number,
   rows: readonly Employee[],
+  drop: ReadonlySet<string>,
 ): LongColumn<Employee>[] {
   const customFieldsEnabled = useReleaseToggle("hr-custom-fields");
   const customDefs = useQuery({ ...rosterFieldsQuery, enabled: customFieldsEnabled, retry: false }).data?.items.filter((f) => Boolean(f.active) && typeof f.label === "string") ?? [];
@@ -120,8 +124,9 @@ function useColumns(
       header: t("people.col.name"),
       cell: (e) => <bdi className={s.nm} title={e.name}>{e.name}</bdi>,
       rowHeader: true,
-      width: 68,
-      minWidth: 60,
+      // Fixed, never a share of the row: six Hangul syllables and the cell's padding, even in the open row's heavier weight.
+      width: 104,
+      minWidth: 104,
     };
     const numCol: LongColumn<Employee> = {
       id: "number",
@@ -140,19 +145,22 @@ function useColumns(
       // With no entity decided (an import's usual setup state) the company text the person came with is the one state,
       // quietly, not "unconfirmed" beside it; with no text either, a dash.
       cell: (e) => entity(e) || e.legal_entity_id
-        ? <EntityName entity={entity(e)} alias={entity(e) ? undefined : e.company} />
+        ? <bdi title={entity(e) ? wholeName(entity(e)) : e.company ?? undefined}><EntityName entity={entity(e)} alias={entity(e) ? undefined : e.company} /></bdi>
         : <bdi className={s.steel} title={e.company ?? undefined}>{e.company || "—"}</bdi>,
-      width: "1.1fr",
-      minWidth: 68,
+      // Bounded: a long legal name ends in an ellipsis (whole in its title) and leaves the room to the placement.
+      width: 120,
+      minWidth: 96,
     };
     if (exited) return [seqCol, nameCol, numCol, entityCol, ...kept];
     const consoleOptional: LongColumn<Employee>[] = [
       entityCol,
-      { id: "unit", card: "fact", header: t("roster.col.place"), cell: (e) => <bdi title={place(e)}>{place(e)}</bdi>, width: "1.5fr", minWidth: 84 },
-      { id: "position", card: "fact", header: t("people.col.grade"), cell: (e) => <bdi>{splitPosition(e.position).grade}</bdi>, width: 48, minWidth: 42 },
-      { id: "role", card: "omit", header: t("people.col.role"), cell: (e) => <bdi className={s.steel}>{splitPosition(e.position).role}</bdi>, width: 52, minWidth: 44 },
-      { id: "type", card: "fact", header: t("roster.col.type"), cell: (e) => (e.employment_type ? label(EMPLOYMENT_TYPE, e.employment_type) : <bdi className={s.steel}>{t("roster.type.missing")}</bdi>), width: 58, minWidth: 50 },
-      { id: "hired", card: "fact", header: t("people.col.hired"), cell: (e) => <bdi className="num">{e.hire_date ? e.hire_date : "—"}</bdi>, width: 84, minWidth: 76 },
+      // The only column with a share of the row: it takes whatever the fixed ones leave.
+      { id: "unit", card: "fact", header: t("roster.col.place"), cell: (e) => <bdi title={place(e)}>{place(e)}</bdi>, width: "1fr", minWidth: 120 },
+      { id: "position", card: "fact", header: t("enum.jobTitleKind.TITLE"), cell: (e) => <Label value={e.job_title_label} />, width: 60, minWidth: 52 },
+      { id: "role", card: "omit", header: t("enum.jobTitleKind.POSITION"), cell: (e) => <Label value={e.position_kind_label} />, width: 60, minWidth: 52 },
+      { id: "grade", card: "omit", header: t("enum.jobTitleKind.GRADE"), cell: (e) => <Label value={e.grade_label} />, width: 52, minWidth: 48 },
+      { id: "type", card: "fact", header: t("roster.col.type"), cell: (e) => (e.employment_type ? label(EMPLOYMENT_TYPE, e.employment_type) : <Empty text={t("roster.type.missing")} />), width: 60, minWidth: 52 },
+      { id: "hired", card: "fact", header: t("people.col.hired"), cell: (e) => (e.hire_date ? <bdi className="num">{e.hire_date}</bdi> : <Empty />), width: 84, minWidth: 76 },
       {
         id: "status",
         card: "status",
@@ -167,7 +175,7 @@ function useColumns(
       seqCol,
       nameCol,
       numCol,
-      ...consoleOptional.filter(col => col.id === "role" ? shown.includes("position") : shown.includes(col.id as ColumnId)),
+      ...consoleOptional.filter(col => (col.id === "role" || col.id === "grade" ? shown.includes("position") : shown.includes(col.id as ColumnId)) && !drop.has(col.id)),
       ...customCols,
     ];
   }
@@ -226,6 +234,7 @@ export function RosterTable({
   onSort,
   consoleMode = false,
   rowIndex,
+  scope,
   ...p
 }: Omit<TableProps, "columns" | "density" | "rowId" | "sortDescriptor" | "onSortChange"> & {
   today: string;
@@ -236,11 +245,16 @@ export function RosterTable({
   sort?: RosterOrder;
   onSort?: (sort: RosterOrder) => void;
   consoleMode?: boolean;
+  /** The list's scope (a legal entity, a workplace or a department): all of one entity, so its column says nothing. */
+  scope?: string;
 }) {
   const indexById = new Map(p.rows.map((row, idx) => [row.id, idx + 1]));
   const resolveIndex = rowIndex ?? ((e: Employee) => indexById.get(e.id) ?? 1);
+  // Scoped to one legal entity, its column says nothing. With the record open beside the list, the record's head carries
+  // the entity and the list keeps to the columns that tell people apart, so it still fits beside the record at 1440.
+  const drop = new Set([...(scope || p.activeRowId ? ["entity"] : []), ...(p.activeRowId ? ["grade"] : [])]);
   const activeKey = SORTS.find(key => sort === key || sort === `-${key}`)!;
-  const columns = useColumns(today, soonDays, exited, shown, consoleMode, resolveIndex, p.rows).map(column => ({ ...column, allowsSorting: Boolean(onSort) && Object.values(SORT_COLUMNS).includes(column.id) }));
+  const columns = useColumns(today, soonDays, exited, shown, consoleMode, resolveIndex, p.rows, drop).map(column => ({ ...column, allowsSorting: Boolean(onSort) && Object.values(SORT_COLUMNS).includes(column.id) }));
   return <LongTable {...p} rowIndex={rowIndex} density={density} columns={columns} rowId={(e) => e.id}
     sortDescriptor={onSort ? { column: SORT_COLUMNS[activeKey], direction: sort.startsWith("-") ? "descending" : "ascending" } : undefined}
     onSortChange={onSort && (descriptor => {

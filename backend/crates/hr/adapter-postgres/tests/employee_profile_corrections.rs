@@ -190,3 +190,25 @@ async fn invalid_profile_values_are_422(pool: PgPool) {
         assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY, "{changes}");
     }
 }
+
+/// Whether a salary bank account is on file follows the sealed account (payroll's roster reads
+/// the account itself): HR records the account, never the flag. A correction naming the flag is
+/// refused, and nothing is written and nobody told.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_correction_of_the_bank_account_flag_is_refused(pool: PgPool) {
+    let w = world(&pool).await;
+    let err = correct(&w, &pool, json!({"bank_account_registered": true}), SECOND)
+        .await
+        .unwrap_err();
+    assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let written: (i64, i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM employee_bank_account_attestations WHERE employee_id = $1), \
+                (SELECT count(*) FROM employee_corrections WHERE employee_id = $1), \
+                (SELECT count(*) FROM notifications WHERE category = 'employee.bank_account')",
+    )
+    .bind(w.in_a)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(written, (0, 0, 0));
+}

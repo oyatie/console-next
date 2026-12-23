@@ -9,6 +9,7 @@ use console_hr_domain::import::classification::{
 };
 use console_hr_domain::import::detect::ColumnPlan;
 use console_hr_domain::import::grid::GridRow;
+use console_hr_domain::import::rrn::is_rrn_value;
 
 /// The formal name another legal entity column gives a row whose mapped column does not.
 pub(super) struct Formal {
@@ -23,7 +24,9 @@ pub(super) struct Formal {
 /// entity, when the mapped column's is not one. Only one column maps to the legal entity, so
 /// the others stay unmapped whether detected or confirmed; one mapped elsewhere is not read.
 pub(super) fn formal(row: &GridRow, plans: &[ColumnPlan], mapped: Option<u32>) -> Option<Formal> {
-    let text = |column: u32| Some(row.text(column)).filter(|t| !t.trim().is_empty());
+    // Both texts are staged with the row, so a national ID in either is never read.
+    let text =
+        |column: u32| Some(row.text(column)).filter(|t| !t.trim().is_empty() && !is_rrn_value(t));
     let short = mapped.and_then(text);
     if short.as_deref().is_some_and(is_formal) {
         return None;

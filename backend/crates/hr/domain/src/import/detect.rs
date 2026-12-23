@@ -292,7 +292,8 @@ pub fn detect(
         if sheet.rows.last().is_none_or(|last| index > last.index) {
             return Err(MappingError::HeaderRowOutOfRange);
         }
-        let columns = plan_row(row, memory, &fixed);
+        let mut columns = plan_row(row, memory, &fixed);
+        super::detect_values::withhold_id_columns(sheet, index, &mut columns);
         reject_restricted_remapping(&columns)?;
         return if has_name(&columns) {
             Ok(SheetDetection::Mapped {
@@ -315,6 +316,7 @@ pub fn detect(
     Ok(match best {
         Some((header_row, mut columns)) => {
             super::detect_values::suggest_from_values(sheet, header_row, &mut columns);
+            super::detect_values::withhold_id_columns(sheet, header_row, &mut columns);
             reject_restricted_remapping(&columns)?;
             SheetDetection::Mapped {
                 header_row,

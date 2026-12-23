@@ -803,6 +803,8 @@ function rowToEmployee(
     workplace_id: unplaced ? null : row.workplaceId,
     org_unit: unplaced ? null : row.place,
     position: row.roleLabel ? `${row.gradeLabel} · ${row.roleLabel}` : row.gradeLabel,
+    job_title_label: row.gradeLabel,
+    position_kind_label: row.roleLabel || null,
     status: "ACTIVE",
     hire_date: row.hireDate,
     employment_type: row.employmentTypeCode,
@@ -1106,13 +1108,14 @@ function toLineSummary(
 
 /** OpenAPI-typed `PayrollRunDetail` matching the boarded 2026-10 Saeon payroll run and window rows. */
 export function saeonPayrollRunDetail(
-  options: { offset?: number; limit?: number; missing_bank_only?: boolean; q?: string } = {},
+  options: { offset?: number; limit?: number; missing_bank_only?: boolean; attention_only?: boolean; q?: string } = {},
 ): S["PayrollRunDetail"] {
   const { payrollRun, attendanceMonth } = saeonUniverse;
   const entity = saeonUniverse.entities[payrollRun.entityIndex]!;
   const offset = Math.max(0, options.offset ?? 0);
   const limit = Math.max(1, options.limit ?? 50);
   const missingBankOnly = Boolean(options.missing_bank_only);
+  const attentionOnly = Boolean(options.attention_only);
   const needle = options.q?.trim().toLowerCase() ?? "";
   const paidHolidayDays = attendanceMonth.weekdayHolidays;
   const roster = generateSaeonRoster();
@@ -1164,6 +1167,14 @@ export function saeonPayrollRunDetail(
   const allLines = [...headLines, ...tailLines];
   const filtered = allLines.filter(line => {
     if (missingBankOnly && line.bank_account_registered) return false;
+    if (
+      attentionOnly &&
+      line.bank_account_registered &&
+      line.blockers.length === 0 &&
+      line.calculation_status !== "BLOCKED_LEGAL_GATE"
+    ) {
+      return false;
+    }
     if (!needle) return true;
     return (
       line.employee_display_name.toLowerCase().includes(needle) ||
@@ -1173,7 +1184,7 @@ export function saeonPayrollRunDetail(
     );
   });
 
-  const isInitialBoardWindow = !missingBankOnly && !needle && offset === 0;
+  const isInitialBoardWindow = !missingBankOnly && !attentionOnly && !needle && offset === 0;
   const lines = isInitialBoardWindow
     ? filtered.slice(0, Math.min(headLines.length, limit))
     : filtered.slice(offset, offset + limit);
@@ -1241,6 +1252,8 @@ export function saeonPayrollEmployees(): S["Employee"][] {
       workplace_id: site.id,
       org_unit: row.place,
       position: match?.roleLabel ? `${row.gradeLabel} \u00B7 ${match.roleLabel}` : row.gradeLabel,
+      job_title_label: row.gradeLabel,
+      position_kind_label: match?.roleLabel || null,
       status: "ACTIVE",
       hire_date: match?.hireDate ?? "2020-01-01",
       employment_type: match?.employmentTypeCode ?? "REGULAR",
@@ -1374,6 +1387,8 @@ function saeonStatusSampleEmployees(): Record<"onLeave" | "preHire" | "exited", 
       workplace_id: site.id,
       org_unit: sample.place,
       position: roleLabel ? `${gradeLabel} · ${roleLabel}` : gradeLabel,
+      job_title_label: gradeLabel,
+      position_kind_label: roleLabel || null,
       status,
       hire_date: sample.hireDate,
       exit_date: sample.exitDate ?? null,

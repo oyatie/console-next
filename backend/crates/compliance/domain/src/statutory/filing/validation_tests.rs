@@ -81,6 +81,19 @@ fn rule_metadata_rejects_invalid_intervals_citations_and_clock_values() {
 }
 
 #[test]
+fn completion_of_a_rule_whose_applicability_is_unverified_is_recorded() {
+    let mut r = rule("NPS", "ACQUIRE");
+    r.applicability_unverified = true;
+    let on = date!(2026 - 10 - 12);
+    let a = FilingAnchors {
+        acquire_date: Some(on),
+        effective_date: Some(on),
+        ..FilingAnchors::default()
+    };
+    assert!(resolution::validate_completion(&r, &a, &FilingFacts::default(), on, on, None).is_ok());
+}
+
+#[test]
 fn actual_completion_requires_an_open_window_applicability_and_required_remuneration() {
     let mut r = rule("NPS", "ACQUIRE");
     let on = date!(2026 - 10 - 12);

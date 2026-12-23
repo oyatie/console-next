@@ -24,7 +24,9 @@ beforeAll(async () => {
           h(OrgNode, { level: 'dept', box: { x: 20, y: 20, w: 190, h: 64 }, states: ['sel'] },
             h(NodeRow, { name: 'Planning and management team', count: h('span', { id: 'count' }, '1,234 people') }),
             h(NodeLine, null, 'No head'),
-            h(NodeActions, null, h('button', { id: 'menu', className: 'btn', type: 'button' }, '...')))));
+            h(NodeActions, null, h('button', { id: 'menu', className: 'btn', type: 'button' }, '...'))),
+          h(OrgNode, { level: 'site', box: { x: 240, y: 20, w: 190, h: 64 } },
+            h(NodeRow, { name: 'Journey Incheon Distribution and Logistics Depot', count: '0' }))));
     `,
   });
 }, 60_000);
@@ -43,4 +45,11 @@ test("a selected box's corner menu never covers its headcount", async () => {
   expect(overlap, JSON.stringify({ count, menu })).toBe(false);
   // Still read whole, not cut to a fragment.
   expect(await page.locator("#count").evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+});
+
+// A box is a fixed size, so a long name ends in an ellipsis; the whole name stays one hover away.
+test("a box whose name is cut keeps the whole name in its tooltip", async () => {
+  const name = mounted.page.getByText("Journey Incheon Distribution and Logistics Depot", { exact: true });
+  expect(await name.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+  expect(await name.getAttribute("title")).toBe("Journey Incheon Distribution and Logistics Depot");
 });

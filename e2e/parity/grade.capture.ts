@@ -94,7 +94,7 @@ test("parity grade: catalog-backed change, correction, promotion, roster and set
   await assertRankRefusal(a, edit, "대리", api);
   await expect(a.getByRole("row").filter({ hasText: "대리" }).getByRole("cell", { name: "대리", exact: true })).toBeVisible();
   await supplement(a, "grade-catalog-refused", "Client rank refusal retains input and original label; authenticated API independently returns 422 job_title_rank_invalid without storing the invalid rank.");
-  await edit.getByRole("textbox", { name: /^직위 이름/ }).fill("선임");
+  await edit.getByRole("textbox", { name: / 이름/ }).fill("선임");
   await edit.getByRole("textbox", { name: /^서열/ }).fill("20");
   await edit.getByRole("button", { name: "목록 항목 저장", exact: true }).click();
   await expect(edit).toBeHidden();

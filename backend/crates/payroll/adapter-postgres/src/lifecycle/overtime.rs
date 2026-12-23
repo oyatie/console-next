@@ -169,8 +169,18 @@ pub type RefreshHolds = for<'a, 'c> fn(
     Box<dyn std::future::Future<Output = Result<bool, LifecycleError>> + Send + 'a>,
 >;
 
+pub type LockMonths = for<'a, 'c> fn(
+    &'a mut Transaction<'c, Postgres>,
+    Uuid,
+    &'a [Date],
+) -> std::pin::Pin<
+    Box<dyn std::future::Future<Output = Result<(), LifecycleError>> + Send + 'a>,
+>;
+
 #[derive(Debug, Clone, Copy)]
 pub struct OvertimeChecks {
+    /// Every attendance month the two checks below read, taken before the run's row.
+    pub lock_months: LockMonths,
     pub source: VerifyWork,
     pub refresh_holds: RefreshHolds,
 }

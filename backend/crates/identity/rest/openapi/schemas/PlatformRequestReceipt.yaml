@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+required: [id, request_id, revision]
+properties:
+  id:
+    type: string
+    format: uuid
+  request_id:
+    type: string
+    format: uuid
+  revision:
+    type: integer
+    minimum: 1

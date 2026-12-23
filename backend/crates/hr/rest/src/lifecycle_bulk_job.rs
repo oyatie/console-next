@@ -4,11 +4,14 @@
 //! `GET …/bulk/jobs/{job_id}` reads it. Without the header the request stays
 //! synchronous (200, as before).
 
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
+use console_hr_adapter_postgres::bulk_job::{
+    BulkAct, BulkJobItemPage, BulkJobItemsQuery, BulkJobList, EmployeeBulkJob,
+};
 use console_hr_adapter_postgres::lifecycle::bulk_job::{
     BulkLifecycleJob, DriverSlot, RETRY_AFTER_SECS,
 };
@@ -16,18 +19,108 @@ use console_hr_adapter_postgres::lifecycle::requests::BulkEmployeeLifecycleEvent
 use console_hr_adapter_postgres::{HrError, HrService};
 use console_platform_authz::Principal;
 use console_platform_db::idempotency::{IDEMPOTENCY_KEY_HEADER, validate_idempotency_key};
+use serde::Deserialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::HrApiError;
 
 pub const BULK_JOB_PATH_TEMPLATE: &str = "/api/v1/employees/lifecycle-events/bulk/jobs/{job_id}";
-pub const LIFECYCLE_BULK_JOB_ROUTE_PATHS: &[&str] = &[BULK_JOB_PATH_TEMPLATE];
+/// A bulk act on people run as a background job (`bulk_job`): the caller's jobs, one job, its people, its stop.
+pub const EMPLOYEE_BULK_JOBS_PATH: &str = "/api/v1/employees/bulk-jobs";
+pub const EMPLOYEE_BULK_JOB_PATH: &str = "/api/v1/employees/bulk-jobs/{job_id}";
+pub const EMPLOYEE_BULK_JOB_ITEMS_PATH: &str = "/api/v1/employees/bulk-jobs/{job_id}/items";
+pub const EMPLOYEE_BULK_JOB_STOP_PATH: &str = "/api/v1/employees/bulk-jobs/{job_id}/stop";
+pub const LIFECYCLE_BULK_JOB_ROUTE_PATHS: &[&str] = &[
+    BULK_JOB_PATH_TEMPLATE,
+    EMPLOYEE_BULK_JOBS_PATH,
+    EMPLOYEE_BULK_JOB_PATH,
+    EMPLOYEE_BULK_JOB_ITEMS_PATH,
+    EMPLOYEE_BULK_JOB_STOP_PATH,
+];
 
 pub fn router(service: HrService) -> Router {
     Router::new()
         .route(BULK_JOB_PATH_TEMPLATE, get(job))
+        .route(EMPLOYEE_BULK_JOBS_PATH, get(my_jobs))
+        .route(EMPLOYEE_BULK_JOB_PATH, get(bulk_job))
+        .route(EMPLOYEE_BULK_JOB_ITEMS_PATH, get(bulk_job_items))
+        .route(EMPLOYEE_BULK_JOB_STOP_PATH, post(stop_bulk_job))
         .with_state(service)
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MyJobsQuery {
+    act: Option<String>,
+}
+
+async fn my_jobs(
+    State(service): State<HrService>,
+    Extension(principal): Extension<Principal>,
+    Query(query): Query<MyJobsQuery>,
+) -> Result<Json<BulkJobList>, HrApiError> {
+    Ok(Json(
+        service
+            .my_bulk_jobs(&principal, query.act.as_deref())
+            .await?,
+    ))
+}
+
+async fn bulk_job(
+    State(service): State<HrService>,
+    Extension(principal): Extension<Principal>,
+    Path(job_id): Path<Uuid>,
+) -> Result<Json<EmployeeBulkJob>, HrApiError> {
+    Ok(Json(service.bulk_job(&principal, job_id).await?))
+}
+
+async fn bulk_job_items(
+    State(service): State<HrService>,
+    Extension(principal): Extension<Principal>,
+    Path(job_id): Path<Uuid>,
+    Query(query): Query<BulkJobItemsQuery>,
+) -> Result<Json<BulkJobItemPage>, HrApiError> {
+    Ok(Json(
+        service.bulk_job_items(&principal, job_id, query).await?,
+    ))
+}
+
+async fn stop_bulk_job(
+    State(service): State<HrService>,
+    Extension(principal): Extension<Principal>,
+    Path(job_id): Path<Uuid>,
+) -> Result<Json<EmployeeBulkJob>, HrApiError> {
+    Ok(Json(service.stop_bulk_job(&principal, job_id).await?))
+}
+
+/// The request's Idempotency-Key, required for a job.
+///
+/// # Errors
+/// 422 when it is missing or malformed.
+pub fn idempotency_key(headers: &HeaderMap) -> Result<String, HrApiError> {
+    validate_idempotency_key(
+        headers
+            .get(IDEMPOTENCY_KEY_HEADER)
+            .and_then(|v| v.to_str().ok()),
+    )
+    .map_err(|message| HrApiError(HrError::validation(message)))
+}
+
+/// 202 with the job and its `Location`, after starting a driver for it (the schedule loop drives it when every
+/// driver slot is taken). A job that already ended is answered as it is.
+pub fn accepted(service: &HrService, principal: &Principal, job: EmployeeBulkJob) -> Response {
+    if let Some(act) = BulkAct::from_code(&job.act)
+        && job.finished_at.is_none()
+    {
+        service.spawn_bulk_jobs(principal.org_id, act);
+    }
+    let location = EMPLOYEE_BULK_JOB_PATH.replace("{job_id}", &job.id.to_string());
+    let mut response = (StatusCode::ACCEPTED, Json(job)).into_response();
+    if let Ok(location) = HeaderValue::from_str(&location) {
+        response.headers_mut().insert(header::LOCATION, location);
+    }
+    response
 }
 
 async fn job(

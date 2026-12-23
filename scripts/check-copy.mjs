@@ -395,7 +395,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   // The gallery is dev-only but still copy; the crash screen's strings ship outside the catalogs by necessity.
   const tree = [...walk("packages/i18n/src"), ...walk("apps/web/public"), ...(existsSync("backend") ? walk("backend") : [])];
   const copyFiles = tree.filter(isCopyFile);
-  const entries = copyFiles.flatMap((f) => copyEntries(f, readFileSync(f, "utf8")));
+  // The operator guide is JSON because the published pages are built from it too; its Korean follows the same rules.
+  const guide = glossaryEntries(tree.filter((f) => f === `${CATALOGS}/tenant-reference.json`), (f) => readFileSync(f, "utf8")).ko;
+  const entries = [...copyFiles.flatMap((f) => copyEntries(f, readFileSync(f, "utf8"))), ...guide];
   composerFindings.push(...copyFiles.flatMap((f) => checkComposer(f, readFileSync(f, "utf8"))));
   const composerAllow = JSON.parse(readFileSync(COMPOSER_ALLOW, "utf8")).allow;
   const previousComposer = atBase(process.cwd(), gitBase, COMPOSER_ALLOW);

@@ -65,6 +65,9 @@ pub struct ImportRow {
     pub facts: BTreeMap<String, String>,
     /// Fact targets whose cell could not be read: left off the person, named in the plan.
     pub facts_unread: Vec<String>,
+    /// The staged facts the row gives (home address, personal email, note), by name: their
+    /// values stay in the stage and never reach the planner.
+    pub staged_facts: Vec<String>,
 }
 
 impl std::fmt::Debug for ImportRow {

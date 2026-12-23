@@ -64,7 +64,7 @@ async fn items(
       LEFT JOIN filing_obligations f ON f.org_id=i.org_id AND f.id=i.filing_obligation_id \
       LEFT JOIN LATERAL (SELECT s.filing_rule,s.recording_held FROM lifecycle_filing_rules s WHERE s.code=COALESCE(i.due_rule_ref,t.due_register_code) ORDER BY (s.effective_from<=c.effective_date AND (s.effective_to_exclusive IS NULL OR c.effective_date<s.effective_to_exclusive)) DESC,s.effective_from DESC LIMIT 1) s ON true \
       CROSS JOIN LATERAL (SELECT (now() AT TIME ZONE lifecycle_time_zone(c.org_id,c.employee_id,c.effective_date,c.workplace_id))::date AS today) local \
-      WHERE i.org_id=$1 AND i.case_id=$2 ORDER BY t.ord NULLS LAST,i.item_key")
+      WHERE i.org_id=$1 AND i.case_id=$2 AND s.recording_held IS NOT TRUE ORDER BY t.ord NULLS LAST,i.item_key")
         .bind(p.org_id.as_uuid()).bind(id).fetch_all(tx.as_mut()).await?;
     for item in &mut items {
         item.completion_risk = item

@@ -8,7 +8,9 @@ mod facts;
 pub mod membership;
 mod work_calendar;
 pub(crate) use facts::require_run_command_in_tx;
-pub use facts::{RlsPayGroupFacts, manageable_pay_groups_in_tx, run_pay_group_in_tx};
+pub use facts::{
+    RlsPayGroupFacts, incomplete_runs_in_tx, manageable_pay_groups_in_tx, run_pay_group_in_tx,
+};
 pub mod run_preview;
 mod wire;
 use console_kernel_core::{AuditAction, AuditEvent, KernelError, OrgId, TraceContext, UserId};

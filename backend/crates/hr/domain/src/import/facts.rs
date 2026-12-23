@@ -29,6 +29,21 @@ pub const FACT_TARGETS: [&str; 8] = [
     "severance_interim_date",
 ];
 
+/// Facts staged apart from the stored row, like a mobile phone: a home address, a personal
+/// email and the note. Their headers are restricted to their own field, their cells never
+/// reach the stored row, and the plan names them without their values (`staged_facts`),
+/// weighed at the uploader's read level; the settle takes the values from the stage.
+pub const STAGED_FACTS: [&str; 4] = [
+    "address",
+    "personal_email",
+    "register_note",
+    "emergency_contacts",
+];
+
+/// How the note shows in a rollback preview (the reveal masks the address and the
+/// email): one constant, whatever the value.
+pub const STAGED_MASK: &str = "\u{2022}\u{2022}\u{2022}";
+
 /// The reference catalogs a fact cell is read against.
 #[derive(Debug, Clone, Default)]
 pub struct FactCatalogs {
@@ -65,6 +80,8 @@ pub fn country_keys(code: &str, ko: &str, en: &str, terms: &str) -> Vec<(String,
 struct FactRules {
     field_labels: BTreeMap<String, String>,
     fact_value_words: BTreeMap<String, BTreeMap<String, Vec<String>>>,
+    /// Sejong's province as an address may name it (no city, county or district).
+    sejong_provinces: Vec<String>,
 }
 
 static RULES: LazyLock<FactRules> = LazyLock::new(|| {
@@ -89,6 +106,9 @@ pub fn label_target(header: &str) -> Option<&'static str> {
 }
 
 fn coded(target: &str, raw: &str) -> Option<String> {
+    if let Some(code) = super::form::form_option_code(target, raw) {
+        return Some(code.to_owned());
+    }
     if let Ok(Some(code)) = normalize_coded(target, &raw.replace([' ', '-'], "_")) {
         return Some(code);
     }
@@ -131,6 +151,100 @@ pub fn read_fact(target: &str, raw: &str, catalogs: &FactCatalogs) -> Option<Str
         }
         _ => None,
     }
+}
+
+/// One staged fact cell in the form the record keeps, or `None` when it cannot be read: a
+/// personal email as the record keeps it, a one-line address as the record form reads one
+/// (the register's address check then runs where it lives), a note within its bound.
+#[must_use]
+pub fn read_staged(target: &str, raw: &str) -> Option<String> {
+    let text = raw.trim();
+    // A registration number is never kept as a note, an address or an email, nor a whole
+    // number that may be one Excel stripped of its zeros.
+    if text.is_empty()
+        || super::rrn::is_rrn_value(text)
+        || super::pii::may_be_stripped_zero_rrn(&super::rrn_value::number_text(text))
+    {
+        return None;
+    }
+    match target {
+        "personal_email" => crate::profile::facts::normalize_email(text, target).ok(),
+        "address" => manual_address(text),
+        "register_note" => crate::register::normalize_register_note(text)
+            .ok()
+            .flatten(),
+        "emergency_contacts" => emergency_contact(text),
+        _ => None,
+    }
+}
+
+/// One emergency contact typed as name/relation/phone (or name/phone), as the record keeps
+/// one the employee has not confirmed. An unknown or missing relation word reads as OTHER.
+fn emergency_contact(text: &str) -> Option<String> {
+    const RELATIONS: [&str; 6] = ["SPOUSE", "PARENT", "CHILD", "SIBLING", "RELATIVE", "OTHER"];
+    let parts: Vec<&str> = text.split('/').map(str::trim).collect();
+    let (name, relation, phone) = match parts.as_slice() {
+        [name, phone] => (*name, "", *phone),
+        [name, relation, phone] => (*name, *relation, *phone),
+        _ => return None,
+    };
+    let phone = super::roster_cells::import_phone(phone)?;
+    let relation = (RELATIONS
+        .iter()
+        .find(|code| code.eq_ignore_ascii_case(relation)))
+    .map(|code| (*code).to_owned())
+    .or_else(|| coded("emergency_contact_relation", relation))
+    .unwrap_or_else(|| "OTHER".into());
+    (1..=50).contains(&name.chars().count()).then(|| {
+        serde_json::json!([{"name": name, "relation": relation, "phone": phone, "contact_notified": false}])
+            .to_string()
+    })
+}
+
+/// A home address typed on one line, read as the record form reads one (an unverified
+/// manual address): the province is the first word and the district the next one or two
+/// words ending in si, gun or gu (in Hangul or romanized).
+fn manual_address(text: &str) -> Option<String> {
+    // A postal code written ahead of the address ("06236", "(06236)", "[135-080]") is not
+    // its province.
+    let zip = |word: &str| {
+        let code = word.trim_matches(['(', ')', '[', ']']);
+        let digits =
+            |part: &str, n: usize| part.len() == n && part.bytes().all(|b| b.is_ascii_digit());
+        digits(code, 5)
+            || code
+                .split_once('-')
+                .is_some_and(|(a, b)| digits(a, 3) && digits(b, 3))
+    };
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let road = words[usize::from(words.first().is_some_and(|w| zip(w)))..].join(" ");
+    let mut words = road.split(' ');
+    let si = words.next()?;
+    let district = |word: &str| {
+        // si, gun, gu: the last syllable's code point (the source stays free of Hangul).
+        word.chars()
+            .last()
+            .is_some_and(|c| [0xC2DC, 0xAD70, 0xAD6C].contains(&u32::from(c)))
+            || ["-si", "-gun", "-gu"]
+                .iter()
+                .any(|end| word.to_ascii_lowercase().ends_with(end))
+    };
+    let mut sgg: Vec<&str> = words.take_while(|word| district(word)).take(2).collect();
+    // Sejong has no city, county or district: its province stands for its district too.
+    let sejong = RULES
+        .sejong_provinces
+        .iter()
+        .any(|name| name.eq_ignore_ascii_case(si));
+    if sgg.is_empty() && sejong {
+        sgg.push(si);
+    }
+    (!sgg.is_empty()).then(|| {
+        serde_json::json!({
+            "source": "MANUAL_UNVERIFIED", "road_addr_part1": road, "si_nm": si,
+            "sgg_nm": sgg.join(" "),
+        })
+        .to_string()
+    })
 }
 
 /// A row's fact cells: what reads, and the targets that do not.

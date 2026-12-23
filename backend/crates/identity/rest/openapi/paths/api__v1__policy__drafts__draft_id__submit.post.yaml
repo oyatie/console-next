@@ -1,6 +1,8 @@
 operationId: submitPolicyDraft
 summary: Submit a policy draft for review
-description: Moves a validated draft to review_pending (validation must be valid).
+description: >-
+  Moves a validated draft to review_pending (validation must be valid). With expected_updated_at, a draft
+  changed since that version answers 409 and is not submitted; without it, the draft is submitted as it stands.
 tags:
 - Policy
 security:
@@ -11,6 +13,12 @@ parameters:
   required: true
   schema:
     $ref: '#/components/schemas/Uuid'
+requestBody:
+  required: false
+  content:
+    application/json:
+      schema:
+        $ref: '#/components/schemas/PolicySubmitRequest'
 responses:
   '200':
     description: Draft submitted for review.

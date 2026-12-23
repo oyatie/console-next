@@ -200,4 +200,63 @@ describe("payslip domain", () => {
       { kind: "gross_fallback", amountWon: 3_000_000 },
     ]);
   });
+
+  test("a retro item is itemized, the unitemized rest of gross is its own other-allowance line, and items above gross show gross alone", () => {
+    const parsed = parsePayslipPayload({
+      gross_won: 3_700_000, total_deductions_won: 0, net_won: 3_700_000, deductions: [],
+      base_pay_won: 3_000_000, overtime_pay_won: 0, meal_allowance_won: 200_000, retro_adjustment_won: 500_000,
+    });
+    expect(buildEarningLines(parsed!)).toEqual([
+      { kind: "base", amountWon: 3_000_000 },
+      { kind: "meal", amountWon: 200_000 },
+      { kind: "retro", amountWon: 500_000 },
+    ]);
+
+    // Gross above the items: the rest is other pay the server did not itemize, and the lines still add up to gross.
+    const withOther = parsePayslipPayload({
+      gross_won: 3_500_000, total_deductions_won: 0, net_won: 3_500_000, deductions: [],
+      base_pay_won: 3_000_000, meal_allowance_won: 200_000,
+    });
+    expect(buildEarningLines(withOther!)).toEqual([
+      { kind: "base", amountWon: 3_000_000 },
+      { kind: "meal", amountWon: 200_000 },
+      { kind: "other", amountWon: 300_000 },
+    ]);
+    // A server-sent remainder is used only when it is that same remainder.
+    const sent = (other: number) => parsePayslipPayload({
+      gross_won: 3_500_000, total_deductions_won: 0, net_won: 3_500_000, deductions: [],
+      base_pay_won: 3_000_000, meal_allowance_won: 200_000, other_allowance_won: other,
+    });
+    expect(buildEarningLines(sent(300_000)!)).toEqual(buildEarningLines(withOther!));
+    expect(buildEarningLines(sent(250_000)!)).toEqual([{ kind: "gross_fallback", amountWon: 3_500_000 }]);
+    // Items above gross explain nothing: gross alone.
+    const over = parsePayslipPayload({ gross_won: 2_800_000, total_deductions_won: 0, net_won: 2_800_000, deductions: [], base_pay_won: 3_000_000 });
+    expect(buildEarningLines(over!)).toEqual([{ kind: "gross_fallback", amountWon: 2_800_000 }]);
+
+    const reduced = parsePayslipPayload({
+      gross_won: 2_900_000, total_deductions_won: 0, net_won: 2_900_000, deductions: [],
+      base_pay_won: 3_000_000, retro_adjustment_won: -100_000,
+    });
+    expect(buildEarningLines(reduced!)).toEqual([
+      { kind: "base", amountWon: 3_000_000 },
+      { kind: "retro", amountWon: -100_000 },
+    ]);
+  });
+
+  test("a provisional settlement keeps its sign so a refund still counts toward total deductions", () => {
+    const refund = parsePayslipPayload({
+      gross_won: 3_000_000, total_deductions_won: 197_050, net_won: 2_802_950,
+      deductions: [
+        { code: "NATIONAL_PENSION", label_ko: "NATIONAL_PENSION", amount_won: 200_000 },
+        { code: "PROVISIONAL_SETTLEMENT", label_ko: "PROVISIONAL_SETTLEMENT", amount_won: -2_950 },
+        { code: "INCOME_TAX", amount_won: -10 },
+      ],
+    });
+    expect(refund!.deductions).toEqual([
+      { code: "NATIONAL_PENSION", labelKo: "NATIONAL_PENSION", amountWon: 200_000, provisional: false },
+      { code: "PROVISIONAL_SETTLEMENT", labelKo: "PROVISIONAL_SETTLEMENT", amountWon: -2_950, provisional: false },
+    ]);
+    expect(refund!.deductions.reduce((sum, item) => sum + item.amountWon, 0)).toBe(refund!.totalDeductionsWon);
+    expect(isKnownDeductionCode("PROVISIONAL_SETTLEMENT")).toBe(true);
+  });
 });

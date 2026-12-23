@@ -89,7 +89,7 @@ async fn department_filter_and_selection_share_one_department_set_at_scale(pool:
         assert_eq!(units, [dept], "the department set must exclude other tenants");
         let filters = EmployeeListFilters::from_query(&query(json!({"department_missing":true})),&BranchScope::All).unwrap();
         let expected: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM employees WHERE merged_into_employee_id IS NULL AND org_unit_id IS DISTINCT FROM $1 AND entity_employed_on(entity_today(),hire_on,exit_on,employment_status) ORDER BY id").bind(dept).fetch_all(tx.as_mut()).await.unwrap();
-        let selection = |expected_count| BulkSelection { query: query(json!({"department_missing":true})), exclude_employee_ids: vec![], expected_count };
+        let selection = |expected_count| BulkSelection { query: query(json!({"department_missing":true})), exclude_employee_ids: vec![], expected_count, expected_roster_stamp: None };
         assert_eq!(resolve_selection(tx,&selection(1334),&BranchScope::All).await.unwrap(),expected);
         let changed = resolve_selection(tx,&selection(1333),&BranchScope::All).await.unwrap_err();
         assert_eq!((changed.status.as_u16(),changed.code),(409,"bulk_selection_changed"));

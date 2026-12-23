@@ -2,7 +2,8 @@
 //! Bulk exit-case command and status counts routes.
 
 use axum::extract::{Query, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::HeaderMap;
+use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 use console_hr_adapter_postgres::HrService;
@@ -10,7 +11,6 @@ use console_hr_adapter_postgres::exits::bulk_report::BulkReportExitCasesRequest;
 use console_hr_adapter_postgres::exits::counts::{ExitCaseCountsQuery, ExitCaseCountsResponse};
 use console_platform_authz::Principal;
 use console_platform_db::idempotency::{IDEMPOTENCY_KEY_HEADER, validate_idempotency_key};
-use serde_json::Value;
 
 use crate::HrApiError;
 
@@ -25,12 +25,21 @@ pub fn router(hr: HrService) -> Router {
         .with_state(hr)
 }
 
+/// With `Prefer: respond-async` the people are reported as a job (202 and the job); without it, one synchronous
+/// request of up to 500 items, as released clients send it.
 async fn bulk_report(
     State(hr): State<HrService>,
     Extension(principal): Extension<Principal>,
     headers: HeaderMap,
     Json(body): Json<BulkReportExitCasesRequest>,
-) -> Result<(StatusCode, Json<Value>), HrApiError> {
+) -> Result<Response, HrApiError> {
+    if crate::lifecycle_bulk_job::prefers_async(&headers) {
+        let key = crate::lifecycle_bulk_job::idempotency_key(&headers)?;
+        let (job, _) = hr
+            .submit_exit_report_job(principal.clone(), key, body)
+            .await?;
+        return Ok(crate::lifecycle_bulk_job::accepted(&hr, &principal, job));
+    }
     let raw_key = headers
         .get(IDEMPOTENCY_KEY_HEADER)
         .and_then(|v| v.to_str().ok());
@@ -39,7 +48,7 @@ async fn bulk_report(
     let (status, payload) = hr
         .bulk_report_exit_cases(principal, idempotency_key, body)
         .await?;
-    Ok((status, Json(payload)))
+    Ok((status, Json(payload)).into_response())
 }
 
 async fn counts(

@@ -68,38 +68,38 @@ pub(crate) async fn load_limits(
         return Ok(None);
     }
     Ok(Some(Week52Limits {
-        danger_hours: danger as f64,
-        warn_hours: (warn >= standard && warn < danger).then_some(warn as f64),
+        danger_hours: danger,
+        warn_hours: (warn >= standard && warn < danger).then_some(warn),
     }))
 }
 
 pub(super) fn week52_inputs_for_active(
     active_employees: impl IntoIterator<Item = (Uuid, String, Option<String>)>,
     week_start: Date,
-    hours: BTreeMap<Uuid, f64>,
+    seconds: BTreeMap<Uuid, i64>,
     acknowledgements: BTreeMap<Uuid, OffsetDateTime>,
     limits: Option<app::Week52Limits>,
 ) -> Vec<Week52Read> {
     active_employees
         .into_iter()
         .map(|(employee_id, name, team)| {
-            let current_hours = hours.get(&employee_id).copied().unwrap_or(0.0);
+            let current_seconds = seconds.get(&employee_id).copied().unwrap_or(0);
             Week52Read {
                 employee_id,
                 name,
                 team,
                 week_start,
-                current_hours,
-                projected_hours: current_hours,
-                recognized_hours: None,
-                overtime_hours: None,
+                current_minutes: current_seconds / 60,
+                projected_minutes: current_seconds / 60,
+                recognized_minutes: None,
+                overtime_minutes: None,
                 tone: limits.map_or(app::Week52Tone::Unknown, |limits| {
                     app::week52_tone(
                         &app::Week52Input {
                             employee_id,
                             week_start,
-                            current_hours,
-                            projected_hours: current_hours,
+                            current_seconds,
+                            projected_seconds: current_seconds,
                             acknowledged_at: acknowledgements.get(&employee_id).copied(),
                         },
                         limits,
@@ -111,81 +111,80 @@ pub(super) fn week52_inputs_for_active(
         .collect()
 }
 
-/// Load the same dated plans and current entry revisions as the attendance grid.
+/// Each member's recognised and overtime minutes of the week of `first`, day by day as the
+/// board shows them.
 async fn load_totals(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     first: Date,
     tenant: Uuid,
     members: Vec<crate::records::roster::Member>,
     org: crate::schedule::org::OrgModel,
-) -> Result<BTreeMap<Uuid, Option<(f64, f64)>>, crate::ScheduleStoreError> {
+) -> Result<BTreeMap<Uuid, Option<(i64, i64)>>, crate::ScheduleStoreError> {
     use crate::{
         records::{
-            day::{add, evaluate_day},
+            day::add,
             decisions::DayRecords,
             thresholds::RecordSettings,
+            weekly_limit::{FirstRuleMonths, PartTime, lead, person_days},
         },
         schedule::universe::{Universe, today_kst},
     };
     use app::records_read::GridTotals;
     use console_attendance_domain::{records::EntryKind, schedule::DayKind};
 
-    let last = first + time::Duration::days(6);
-    let universe = Universe::load(tx, org, (first.year(), last.year())).await?;
+    let (lead, last) = (lead(first), first + Duration::days(6));
+    let universe = Universe::load(tx, org, (lead.year(), last.year())).await?;
     let people: Vec<_> = members.iter().map(|m| m.id).collect();
-    let records = DayRecords::load(tx, tenant, first, last, &people).await?;
+    let mut records = DayRecords::load(tx, tenant, lead, last, &people).await?;
     let settings = RecordSettings::load(
         tx,
         tenant,
         members.iter().flat_map(|m| m.setting_entities()),
     )
     .await?;
+    let rules = FirstRuleMonths::load(tx).await?;
+    let part_time = PartTime::load(tx, &people, lead, last).await?;
     let today = today_kst();
     let mut totals = BTreeMap::new();
     for member in members {
         let mut total = Some(GridTotals::default());
         let mut reported = false;
-        for offset in 0..7 {
-            let date = first + time::Duration::days(offset);
-            let Some(entry) = records.entries.get(&(member.id, date)) else {
+        for (date, _, day, entry) in person_days(
+            &universe,
+            &member,
+            lead,
+            last,
+            &mut records,
+            &settings,
+            today,
+            &part_time,
+            |d| rules.weekly(d),
+        )? {
+            let Some(entry) = entry.filter(|e| date >= first && e.kind != EntryKind::Void) else {
                 continue;
             };
-            if entry.kind == EntryKind::Void {
-                continue;
-            }
             reported = true;
-            let Some(person) = member.on(date) else {
-                total = None;
-                break;
-            };
-            let day = evaluate_day(
-                &universe,
-                &person,
-                date,
-                Some(entry),
-                &records,
-                today,
-                settings.for_entity(person.legal_entity_id)?,
-            );
             // Declared hours classify themselves; clock times need the schedule.
             if (day.plan.kind == DayKind::NoSchedule && !day.declared)
                 || entry.kind == EntryKind::ClockInOnly
             {
                 total = None;
-                break;
             }
             if let Some(total) = &mut total {
                 add(total, &day);
             }
         }
+        // What is left was recorded on a day the person was placed nowhere.
+        let unplaced = (0..7).any(|n| {
+            let day = (member.id, first + Duration::days(n));
+            let entry = records.entries.get(&day);
+            entry.is_some_and(|e| e.kind != EntryKind::Void)
+        });
         totals.insert(
             member.id,
-            total.filter(|_| reported).map(|t| {
-                (
-                    f64::from(t.recognised) / 60.0,
-                    f64::from(t.outside_scheduled) / 60.0,
-                )
-            }),
+            total
+                .filter(|_| reported && !unplaced)
+                .map(|t| (i64::from(t.recognised), i64::from(t.overtime_minutes))),
         );
     }
     Ok(totals)
@@ -212,7 +211,7 @@ impl PgAttendanceStore {
         let week_start_at = week52_boundary(week_start)?;
         let week_end_at = week52_boundary(end)?;
         with_org_snapshot::<_, _, AttendanceStoreError>(&self.pool, org, move |tx| Box::pin(async move {
-            let access = load_access(tx).await?;
+            let access = crate::records::once_per_target(load_access(tx).await?);
             let limits = load_limits(tx.as_mut(), org, week_start).await?;
             let org_model = schedule::org::load_org(tx).await?;
             if let Some(branch) = branch_id {
@@ -229,12 +228,13 @@ impl PgAttendanceStore {
             let active_employees = sqlx::query_as::<_, (Uuid, String, Option<String>)>("SELECT id,name,org_unit FROM person_employees_current WHERE employment_status='ACTIVE' AND ($1::uuid IS NULL OR home_branch_id=$1) ORDER BY id")
                 .bind(branch_id).fetch_all(tx.as_mut()).await?;
             let ids: Vec<_> = active_employees.iter().map(|(id, _, _)| *id).collect();
-            let mut members: BTreeMap<_, _> = records::roster::load_members(tx, week_start, end - Duration::days(1), Some(&ids)).await?.into_iter().map(|m| (m.id, m)).collect();
+            let mut members: BTreeMap<_, _> = records::roster::load_members(tx, records::weekly_limit::lead(week_start), end - Duration::days(1), Some(&ids)).await?.into_iter().map(|m| (m.id, m)).collect();
             let mut visible = Vec::new();
             for employee in active_employees {
                 let member = members.get(&employee.0);
                 let mut workplaces: BTreeSet<_> = (0..7).filter_map(|offset| member.and_then(|m| m.on(week_start + Duration::days(offset)))).map(|p| p.workplace_id).collect();
-                if workplaces.is_empty() { workplaces.insert(None); }
+                // Loaded for the days before the week too: someone placed on none of its days is nowhere.
+                workplaces.insert(member.filter(|_| !workplaces.is_empty()).and_then(|m| m.current_workplace));
                 let mut allowed = true;
                 for workplace in workplaces {
                     allowed &= access(BoardReadTarget::Person { workplace })?;
@@ -251,8 +251,8 @@ impl PgAttendanceStore {
             let mut rows = week52_inputs_for_active(active_employees, week_start, hours, acknowledgements, limits);
             for row in &mut rows {
                 let total = totals.get(&row.employee_id).copied().flatten();
-                row.recognized_hours = total.map(|(r, _)| r);
-                row.overtime_hours = total.map(|(_, o)| o);
+                row.recognized_minutes = total.map(|(r, _)| r);
+                row.overtime_minutes = total.map(|(_, o)| o);
             }
             Ok(rows)
         })).await

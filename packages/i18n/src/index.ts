@@ -19,7 +19,7 @@ const cache = new Map<string, IntlMessageFormat>();
 export const INTL_LOCALE: Record<Locale, string> = { ko: "ko-KR", en: "en-US" };
 // Counts in the shell should not load or initialize the date and time formatters.
 const numbers = new Map<Locale, Intl.NumberFormat>();
-export function fmtNumber(n: number) {
+export function fmtNumber(n: number | bigint) {
   let formatter = numbers.get(locale);
   if (!formatter) {
     formatter = new Intl.NumberFormat(INTL_LOCALE[locale]);

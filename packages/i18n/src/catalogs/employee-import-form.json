@@ -1,7 +1,7 @@
 {
   "_license": "LicenseRef-Proprietary",
   "id": "console.employee_import_form",
-  "version": 3,
+  "version": 4,
   "sheets": {
     "roster": {
       "en": "Employees",
@@ -353,6 +353,164 @@
         "en": "Expected return",
         "ko": "복직 예정일"
       }
+    },
+    {
+      "key": "nationality",
+      "label": {
+        "en": "Nationality",
+        "ko": "국적"
+      }
+    },
+    {
+      "key": "residence_status",
+      "label": {
+        "en": "Visa status",
+        "ko": "비자분류"
+      }
+    },
+    {
+      "key": "first_hire_date",
+      "label": {
+        "en": "First hire date",
+        "ko": "최초입사일"
+      }
+    },
+    {
+      "key": "leave_base_date",
+      "label": {
+        "en": "Leave base date",
+        "ko": "연차적용일"
+      }
+    },
+    {
+      "key": "leave_settlement_basis",
+      "label": {
+        "en": "Leave settlement",
+        "ko": "연차정산"
+      },
+      "options": {
+        "enum": "rosterFacts.leaveBasis",
+        "values": [
+          {
+            "code": "HIRE_DATE",
+            "label": {
+              "en": "By hire date",
+              "ko": "입사일 기준"
+            }
+          },
+          {
+            "code": "FISCAL_YEAR",
+            "label": {
+              "en": "By fiscal year",
+              "ko": "회계연도 기준"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "key": "work_arrangement",
+      "label": {
+        "en": "Work pattern",
+        "ko": "근무형태"
+      },
+      "options": {
+        "enum": "attendancePatterns.kind",
+        "values": [
+          {
+            "code": "WEEKLY",
+            "label": {
+              "en": "Fixed",
+              "ko": "통상"
+            }
+          },
+          {
+            "code": "STAGGERED",
+            "label": {
+              "en": "Staggered",
+              "ko": "시차출퇴근"
+            }
+          },
+          {
+            "code": "ROTATION",
+            "label": {
+              "en": "Shifts",
+              "ko": "교대"
+            }
+          },
+          {
+            "code": "FLEXIBLE",
+            "label": {
+              "en": "Flexible",
+              "ko": "탄력적"
+            }
+          },
+          {
+            "code": "SELECTIVE",
+            "label": {
+              "en": "Selective",
+              "ko": "선택적"
+            }
+          },
+          {
+            "code": "DEEMED",
+            "label": {
+              "en": "Deemed (off-site)",
+              "ko": "간주 (사업장 밖)"
+            }
+          },
+          {
+            "code": "DISCRETIONARY",
+            "label": {
+              "en": "Discretionary",
+              "ko": "재량"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "key": "qualifications",
+      "label": {
+        "en": "Qualifications",
+        "ko": "자격증"
+      },
+      "prompt": {
+        "en": "Separate with commas.",
+        "ko": "쉼표로 구분합니다."
+      }
+    },
+    {
+      "key": "severance_interim_date",
+      "label": {
+        "en": "Severance interim settlement date",
+        "ko": "퇴직금 중도정산일"
+      }
+    },
+    {
+      "key": "address",
+      "label": {
+        "en": "Home address",
+        "ko": "주소"
+      },
+      "prompt": {
+        "en": "Province, then district, for example Seoul Gangnam-gu …",
+        "ko": "시·도, 시·군·구 순서로 적습니다(예: 서울특별시 강남구 …)."
+      }
+    },
+    {
+      "key": "personal_email",
+      "label": {
+        "en": "Personal email",
+        "ko": "개인 이메일"
+      }
+    },
+    {
+      "key": "register_note",
+      "label": {
+        "en": "Note",
+        "ko": "비고"
+      }
     }
   ],
   "tiers": {
@@ -399,8 +557,8 @@
       "Status: a former employee needs an exit date; one on leave needs a leave start date and leave type, and a return date for childcare or maternity leave.",
       "Mobile phone: 010-1234-5678 or 01012345678.",
       {
-        "listed": "Columns with a list (identity type, status, employment type, department, legal entity, workplace, leave type): pick a value from the list.",
-        "unlisted": "Identity type, status, employment type and leave type: pick a value from the list."
+        "listed": "Columns with a list (identity type, status, employment type, department, legal entity, workplace, leave type, leave settlement, work pattern): pick a value from the list.",
+        "unlisted": "Identity type, status, employment type, leave type, leave settlement and work pattern: pick a value from the list."
       },
       {
         "listed": "Departments, legal entities and workplaces in the lists are the ones set up in the console when this form was downloaded. A workplace is read within the row's legal entity, so two entities may each have a workplace of the same name.",
@@ -421,8 +579,8 @@
       "재직 상태: 퇴직자는 퇴직일이, 휴직자는 휴직 시작일과 휴직 유형이 필요하고, 육아휴직과 출산휴가는 복직 예정일도 필요합니다.",
       "휴대전화: 010-1234-5678 또는 01012345678.",
       {
-        "listed": "목록이 있는 열(신분증 유형, 재직 상태, 고용형태, 부서, 법인, 사업장, 휴직 유형)은 목록에서 선택하십시오.",
-        "unlisted": "신분증 유형, 재직 상태, 고용형태, 휴직 유형은 목록에서 선택하십시오."
+        "listed": "목록이 있는 열(신분증 유형, 재직 상태, 고용형태, 부서, 법인, 사업장, 휴직 유형, 연차정산, 근무형태)은 목록에서 선택하십시오.",
+        "unlisted": "신분증 유형, 재직 상태, 고용형태, 휴직 유형, 연차정산, 근무형태는 목록에서 선택하십시오."
       },
       {
         "listed": "목록의 부서, 법인, 사업장은 이 양식을 내려받을 때 콘솔에 등록된 것입니다. 사업장은 그 행의 법인 안에서 찾으므로, 법인마다 같은 이름의 사업장이 있어도 됩니다.",

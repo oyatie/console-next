@@ -111,6 +111,7 @@ export const OPS_COPY_KO = {
     budgetsTitle: "오류 예산", budgetsEmpty: "구성된 오류 예산 없음 · 점검 시각 ",
     dataSafetyTitle: "데이터 안전", dataSafetyEmpty: "보고된 백업 저장소 없음 · 점검 시각 ",
     costTitle: "비용", costEmpty: "보고된 비용 내역 없음 · 점검 시각 ",
+    evidenceIncomplete: "확인이 끝나지 않았습니다. 진행하기 전에 자료 출처 목록을 확인하세요.",
     evidenceTitle: "근거 출처", evidenceAllFresh: "모든 모니터링 출처가 최신 상태로 검증되었습니다.", viewSources: "전체 출처",
     cols: {
       kind: "분류", title: "항목", component: "구성 요소", state: "상태", since: "발생 시각",

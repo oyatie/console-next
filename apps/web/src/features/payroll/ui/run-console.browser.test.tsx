@@ -91,7 +91,6 @@ test("RunPayslipPreview renders Earnings and Deductions Ledgers without employee
   expect(markup).toContain("151,515");
   expect(markup).toContain("3,141,755");
   expect(markup).toContain("2026-11-25");
-  expect(markup).toContain(t("payroll.run.unreviewedPreviewTag"));
   expect(markup).not.toContain(t("payroll.run.openCard"));
 });
 

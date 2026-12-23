@@ -33,7 +33,8 @@ pub(crate) async fn inverse(
     .await?;
     let (mut fields, mut blockers) = (Vec::new(), Vec::new());
     for change in recorded {
-        let Some(field) = change["field"].as_str() else {
+        // A planned fact (`{field, from, to}`) or a staged fact the plan named.
+        let Some(field) = change["field"].as_str().or_else(|| change.as_str()) else {
             continue;
         };
         let Some((_, old, new)) = wrote.iter().find(|(f, _, _)| f == field) else {
@@ -67,7 +68,7 @@ fn fact_text(field: &str, stored: Option<&str>) -> Option<String> {
     let stored = stored?;
     match field {
         "address" => crate::import::fact_catalogs::canonical_address(stored),
-        "qualifications" => serde_json::from_str::<Value>(stored)
+        "qualifications" | "emergency_contacts" => serde_json::from_str::<Value>(stored)
             .ok()
             .map(|v| v.to_string()),
         _ => Some(stored.to_owned()),

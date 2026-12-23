@@ -15,7 +15,7 @@ use crate::{SetupFacts, preview};
 pub enum StepState {
     Todo,
     Done,
-    /// Done, with something to look at (count + remedy).
+    /// Nothing required: finished, or optional and open, with what to look at (count + remedy).
     Attention,
     /// Cannot proceed yet; `remedy` opens the missing prerequisite in place.
     Blocked,
@@ -127,21 +127,20 @@ fn step(key: &'static str, group: &'static str, state: StepState, action: &'stat
 pub fn checklist(f: &SetupFacts) -> Checklist {
     use StepState::{Attention, Blocked, Done, Todo};
     let mut steps = Vec::with_capacity(7);
-    // After go-live the checklist no longer reports preview blockers.
+    // Only go-live itself waits on the preview's blockers; after go-live there are none.
     let blockers = if f.phase_is_setup {
         preview(f, &crate::Records::new()).blockers
     } else {
         Vec::new()
     };
 
-    let mut entity = step("entity", "company", Todo, "register_legal_entity");
-    if let Some(blocker) = blockers
-        .iter()
-        .find(|b| b.code == "entity_without_registration")
-    {
+    // Structure is asked for where it is used, never to start (owner): an empty or incomplete
+    // legal entity, workplace or department step is attention with its fix, never todo.
+    let mut entity = step("entity", "company", Attention, "register_legal_entity");
+    if f.phase_is_setup && f.entities_without_registration > 0 {
         entity.action = "add_registration";
-        entity.remedy = blocker.remedy;
-        entity.count = blocker.count;
+        entity.remedy = Some("add_registration");
+        entity.count = Some(f.entities_without_registration);
     } else if f.entities > 0 {
         let pending = f.entities_needing_confirmation + f.registrations_needing_confirmation;
         entity.state = if pending > 0 { Attention } else { Done };
@@ -156,9 +155,13 @@ pub fn checklist(f: &SetupFacts) -> Checklist {
     }
     steps.push(entity);
 
-    let mut workplace = step("workplace", "company", Todo, "create_primary_workplace");
+    let mut workplace = step(
+        "workplace",
+        "company",
+        Attention,
+        "create_primary_workplace",
+    );
     if f.entities == 0 {
-        workplace.state = Blocked;
         workplace.remedy = Some("create_legal_entity");
     } else if f.workplaces > 0 {
         let gaps = f.entities_without_primary_workplace + f.workplaces_incomplete;
@@ -174,10 +177,8 @@ pub fn checklist(f: &SetupFacts) -> Checklist {
     }
     steps.push(workplace);
 
-    let mut org = step("org", "operations", Todo, "add_department");
-    org.skippable = false;
+    let mut org = step("org", "operations", Attention, "add_department");
     if f.workplaces == 0 {
-        org.state = Blocked;
         org.remedy = Some("create_workplace");
     } else if f.org_units > 0 && f.people_without_department > 0 {
         org.state = Attention;
@@ -227,7 +228,8 @@ pub fn checklist(f: &SetupFacts) -> Checklist {
         // The one-person form needs a workplace; a roster import creates the
         // legal entities and workplaces it names, so the step opens on it.
         employees.action = "import_roster";
-    } else if f.employees > 0 || f.employees_starting_later > 0 || f.employees_step_deferred {
+    }
+    if f.employees > 0 || f.employees_starting_later > 0 || f.employees_step_deferred {
         employees.state = Done;
         employees.count = Some(f.employees);
         if f.unmapped_assignments > 0 || f.unplaced_people > 0 || f.entity_unknown_people > 0 {
@@ -240,19 +242,17 @@ pub fn checklist(f: &SetupFacts) -> Checklist {
     }
     steps.push(employees);
 
-    let mut roles = step("roles", "operations", Todo, "add_role");
+    // Optional steps read as attention until done or skipped, never as required.
+    let mut roles = step("roles", "operations", Attention, "add_role");
     roles.skippable = !f.roles_step_skipped;
     roles.count = Some(f.tenant_roles);
     if f.non_ops_grants > 0 || f.roles_step_skipped {
         roles.state = Done;
-        if f.roles_step_skipped && f.non_ops_grants == 0 {
-            roles.remedy = Some("roles_skipped");
-        }
     }
     steps.push(roles);
 
     if f.overtime_rule_store_available {
-        let mut overtime = step("overtime", "operations", Todo, "confirm_overtime_rule");
+        let mut overtime = step("overtime", "operations", Attention, "confirm_overtime_rule");
         overtime.skippable = !f.overtime_step_skipped;
         if f.overtime_rule_attested || f.overtime_step_skipped {
             overtime.state = Done;
@@ -270,10 +270,8 @@ pub fn checklist(f: &SetupFacts) -> Checklist {
     }
     steps.push(golive);
 
-    let done = steps
-        .iter()
-        .filter(|s| matches!(s.state, Done | Attention))
-        .count();
+    // Progress counts real completion: a step with something to look at is not done.
+    let done = steps.iter().filter(|s| s.state == Done).count();
     let total = steps.len();
     let counts = Counts {
         entities: f.entities,

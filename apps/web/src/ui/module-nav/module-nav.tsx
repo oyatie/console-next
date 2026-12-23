@@ -6,6 +6,7 @@ import { fmtNumber } from "@console/i18n/format";
 import { BarOverflowLinks } from "../bar-overflow-links";
 import { partitionBarOverflow } from "../bar-overflow";
 import { Badge } from "../badge/badge";
+import { DisabledReason } from "../disabled-reason/disabled-reason";
 import s from "./module-nav.module.css";
 
 export type ModuleNavItem = {
@@ -25,6 +26,11 @@ export type ModuleNavItem = {
   name?: string;
   /** What the count means, read after the name. */
   description?: string;
+  /**
+   * Why this destination cannot open yet. It stands in its place, muted and `aria-disabled`, described by this reason
+   * (shown under it on hover or focus), and opens there once the reason is gone, so the items after it never move.
+   */
+  locked?: string;
 };
 
 type ModuleNavLinkRenderProps = {
@@ -106,7 +112,7 @@ export function ModuleNavBar({
       ? overflowState
       : { visibleIndices: items.map((_, idx) => idx), overflowIndices: [] };
   const visibleIndices = partition.visibleIndices.filter(idx => idx >= 0 && idx < items.length);
-  const overflowIndices = partition.overflowIndices.filter(idx => idx >= 0 && idx < items.length);
+  const overflowIndices = partition.overflowIndices.filter(idx => idx >= 0 && idx < items.length && !items[idx]!.locked);
   const resolvedMoreLabel = moreLabel ?? t("shell.nav.more");
 
   const renderContent = (item: ModuleNavItem) => {
@@ -168,6 +174,13 @@ export function ModuleNavBar({
       <ul className={s.list}>
         {visibleIndices.map(idx => {
           const item = items[idx]!;
+          if (item.locked) return (
+            <li key={item.id} className={`${s.entry} ${s.lockedEntry}`}>
+              <DisabledReason reason={item.locked} control={p => <div role="link" tabIndex={0} aria-disabled={p["aria-disabled"]} aria-describedby={p["aria-describedby"]} className={`${s.link} ${s.locked}`}>{renderContent(item)}</div>}>
+                {({ control, reason }) => <>{control}<div className={s.lockedWhy}>{reason}</div></>}
+              </DisabledReason>
+            </li>
+          );
           return (
             <li key={item.id} className={s.entry}>
               {renderItem(item, idx)}

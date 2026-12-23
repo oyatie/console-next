@@ -31,14 +31,11 @@ export async function filingRow(page: Page, insurer: string, kind: string, emplo
 export const pendingView = (page: Page) =>
   page.getByRole("group", { name: t("statutory.action"), exact: true }).getByRole("button", { name: new RegExp(`^${t("statutory.pending")}`) });
 
-/**
- * A filing still to do in the wide list: listed under the pressed 해야 함 view, its 완료 증빙 reading 해야 함, or 법령 검토
- * 대기 while the law's deadline is held, and never a completion.
- */
+/** A filing still to do in the wide list: listed under the pressed 해야 함 view, its 완료 증빙 reading 해야 함, and never a completion. */
 export async function expectToDo(row: Locator) {
   await loadCatalog("ko");
   await expect(pendingView(row.page())).toHaveAttribute("aria-pressed", "true");
-  await expect(row).toContainText(new RegExp(`${t("statutory.pending")}|${t("statutory.codeHold")}`));
+  await expect(row).toContainText(t("statutory.pending"));
 }
 
 /**

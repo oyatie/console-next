@@ -109,7 +109,8 @@ fn approvals_inventory_includes_every_mounted_route() {
             "/api/v1/approvals",
             "/api/v1/approvals/bulk-decision",
             "/api/v1/approvals/{id}",
-            "/api/v1/approvals/{id}/decision"
+            "/api/v1/approvals/{id}/decision",
+            "/api/v1/approvals/{id}/sole-holder-review"
         ]
     );
 }

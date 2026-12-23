@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use super::*;
+#[path = "directory_department.rs"]
+mod directory_department;
 #[path = "self_binding.rs"]
 mod self_binding;
 

@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+required:
+- line_id
+- employee_display_name
+properties:
+  line_id:
+    $ref: '#/components/schemas/Uuid'
+  employee_id:
+    type:
+    - string
+    - 'null'
+    format: uuid
+  employee_display_name:
+    type: string

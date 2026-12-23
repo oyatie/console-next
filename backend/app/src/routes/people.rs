@@ -52,6 +52,12 @@ pub(super) fn mount(router: Router, deps: &TenantDeps<'_>) -> Router {
                 ),
             )),
         )
+        // A sole operator's own record, created and bound in one command (HR and identity).
+        .merge(crate::own_record::router(
+            pool.clone(),
+            state.jwt_verifier.clone(),
+            state.policy_step_up.clone(),
+        ))
         // EMP-RECORD HR record card sections (MR-31/33/35), behind the request context.
         .merge(console_platform_request_context::with_request_context(
             console_hr_rest::record::router(console_hr_adapter_postgres::HrService::new(
@@ -156,6 +162,11 @@ pub(super) fn mount_payroll(router: Router, deps: &TenantDeps<'_>) -> Router {
         console_payroll_rest::PayrollRestState::new(
             console_payroll_adapter_postgres::PgPayrollStore::new(deps.pool.clone()),
             deps.state.jwt_verifier.clone(),
-        ),
+        )
+        .with_passkey_step_up(deps.state.policy_step_up.clone())
+        .with_release_toggles(deps.state.config.release_toggles.clone())
+        .with_account_vault(crate::rrn_vault_tenant::from_env_logged_for_pool(
+            deps.pool.clone(),
+        )),
     ))
 }

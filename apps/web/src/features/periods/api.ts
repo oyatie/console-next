@@ -1,15 +1,13 @@
 import { ApiError, api, assertBoundPasskey, unwrap, type components } from "@console/api";
 import { get } from "../../lib/query";
 import type { PeriodLock } from "../../reference/periods/api";
-import type { Window } from "./domain/period";
 
 export type { PeriodLock, UnlockRequest } from "../../reference/periods/api";
+export { LOCK_READS, lockPeriod } from "../../reference/periods/api";
 export type Domain = PeriodLock["domain"];
 
 /** Every lock, newest first; `active` (BW-15) says whether it is in force now (never unlocked, or its unlock window passed). */
 export const locksQuery = get("/api/v1/period-locks", { params: { query: { limit: 200 } } });
-/** What a lock, unlock or re-lock makes stale: the locks, and whether a closed attendance month takes writes. */
-export const LOCK_READS = ["/api/v1/period-locks", "/api/v1/attendance"] as const;
 
 /**
  * Org changes a lock can strand: effectuate (APPROVED) and archive (SETTLING) are refused while their
@@ -17,9 +15,6 @@ export const LOCK_READS = ["/api/v1/period-locks", "/api/v1/attendance"] as cons
  */
 export const strandableChangesQuery = get("/api/v1/org-changes", { params: { query: { status: ["APPROVED", "SETTLING"], limit: 200 } } });
 
-/** Locks a period with a reason code (BW-07) and its note; one user intent per key (an exact replay returns the lock). */
-export const lockPeriod = (body: { domain: Domain; payGroupId?: string; reasonCode?: string; reason?: string } & Window, key: string) =>
-  unwrap(api.POST("/api/v1/period-locks", { params: { header: { "Idempotency-Key": key } }, body: { ...body, payGroupId: body.payGroupId || undefined, reason: body.reason || undefined } }));
 
 export type UnlockOutcome = components["schemas"]["PeriodUnlockOutcome"];
 /**

@@ -7,7 +7,7 @@
 use crate::{
     GateResult, Violation, ViolationKind, config, order, sanitize_sql, tokenize_table_reference_sql,
 };
-use std::{collections::BTreeMap, path::Path, process::Command};
+use std::{collections::BTreeMap, path::Path};
 
 #[path = "expand.rs"]
 mod expand;
@@ -21,7 +21,7 @@ fn applies(version: i64) -> bool {
     normalized > config::GRANDFATHERED_THROUGH
 }
 
-fn header<'a>(content: &'a str, key: &str) -> Vec<&'a str> {
+pub(crate) fn header<'a>(content: &'a str, key: &str) -> Vec<&'a str> {
     content
         .lines()
         .map(str::trim)
@@ -90,10 +90,15 @@ fn minimum(content: &str) -> &'static str {
                 statement.trim_end().ends_with(')') && statement.contains('(')
             }
             ["create", "index", ..] => {
-                words.contains(&"on")
-                    && statement.trim_end().ends_with(')')
-                    && statement.contains('(')
+                fresh.target(&words, "on")
+                    || (words.contains(&"on")
+                        && statement.trim_end().ends_with(')')
+                        && statement.contains('('))
             }
+            ["create", "unique", "index", ..] | ["create", "trigger", ..] => {
+                fresh.target(&words, "on")
+            }
+            ["insert", "into", ..] => fresh.target(&words, "into"),
             ["create", "or", "replace", "function" | "view", _, ..]
             | ["create", "function" | "view", _, ..] => words
                 .iter()
@@ -190,19 +195,11 @@ pub fn summary(root: &Path, base: &str) -> Result<String, String> {
     let previous = order::migration_versions(root, base)?;
     let current = order::migration_versions(root, "HEAD")?;
     let mut entries = BTreeMap::new();
-    for (file, version) in current {
+    for (file, (version, _)) in current {
         if previous.contains_key(&file) || !applies(version) {
             continue;
         }
-        let output = Command::new("git")
-            .args(["show", &format!("HEAD:{}", file.display())])
-            .current_dir(root)
-            .output()
-            .map_err(|error| error.to_string())?;
-        if !output.status.success() {
-            return Err(String::from_utf8_lossy(&output.stderr).into_owned());
-        }
-        let content = String::from_utf8(output.stdout).map_err(|error| error.to_string())?;
+        let content = order::committed(root, "HEAD", &file)?;
         let (class, reason) =
             classify(&content).map_err(|(_, detail)| format!("{}: {detail}", file.display()))?;
         let value = format!(

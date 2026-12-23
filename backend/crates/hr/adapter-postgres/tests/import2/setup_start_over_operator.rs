@@ -49,11 +49,7 @@ async fn a_self_bound_operator_keeps_a_person_of_its_own(pool: PgPool) {
         "while bound, the account shows the record's name"
     );
 
-    let job =
-        i.f.hr
-            .start_setup_reset(i.f.principal.clone())
-            .await
-            .unwrap();
+    let job = crate::setup_start_over::start_over(&i).await;
     assert_eq!(job.state.as_str(), "done", "{:?}", job.error);
     let destroyed: bool =
         sqlx::query_scalar("SELECT pii_destroyed_at IS NOT NULL FROM employees WHERE id = $1")

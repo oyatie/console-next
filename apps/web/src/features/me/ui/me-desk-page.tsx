@@ -2,7 +2,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
-import { fmtDate, fmtMonth } from "@console/i18n/format";
+import { fmtDate, fmtMonth, fmtMinutes } from "@console/i18n/format";
 import { CHANGE_REQUEST_STATUS, EMPLOYEE_STATUS, codeText, labeled } from "../../../lib/labels";
 import { todayKst } from "../../../lib/pure/today";
 import { QueryState } from "../../../lib/react/query-state";
@@ -15,6 +15,7 @@ import { KeyValue, StatRow } from "../../../ui/key-value/key-value";
 import { LongTable } from "../../../ui/long-table/long-table";
 import { SettingsPattern } from "../../../ui/patterns/settings";
 import { RecordSection } from "../../../ui/record/record-section";
+import { Skeleton } from "../../../ui/skeleton/skeleton";
 import {
   meUserQuery,
   myAttendanceExceptionsQuery,
@@ -26,6 +27,7 @@ import {
   myPayslipsQuery,
   myProfileQuery,
 } from "../api";
+import { leaveDaysText } from "../../../lib/pure/leave-days";
 import { isoMondayOf } from "../domain/week";
 import { MeAttendanceSections } from "./me-attendance-sections";
 import s from "./me.module.css";
@@ -35,6 +37,8 @@ export type MeDeskSearch = { view?: MeDeskView };
 
 const route = getRouteApi("/app/me/desk");
 const VIEWS: readonly MeDeskView[] = ["overview", "attendance", "requests", "documents"];
+/** The overview shows each list's newest rows, as many as its held box takes; its link opens the whole list. */
+const PREVIEW_ROWS = 4;
 
 export function MeDeskPage() {
   const search = route.useSearch();
@@ -55,6 +59,8 @@ export function MeDeskPage() {
   const exceptions = useQuery({ ...myAttendanceExceptionsQuery(month), enabled: isLinked, retry: false });
   const schedule = useQuery({ ...myAttendanceScheduleQuery(month), enabled: isLinked, retry: false });
 
+  // Each panel draws as its own read lands, in space held for it from the first frame (the profile in its final
+  // rows, each list in a box of its own), so a slow read holds back only itself and moves nothing already drawn.
   const primary = readGroup([me]);
   const availableWeek52 = week52.data?.status === "available" ? week52.data.projection : undefined;
 
@@ -68,14 +74,14 @@ export function MeDeskPage() {
           key: "leave",
           label: t("me.desk.stat.leave"),
           value: leave.data?.balance?.remaining_units != null
-            ? t("me.desk.stat.leaveValue", { days: Number(leave.data.balance.remaining_units) })
+            ? t("me.desk.stat.leaveValue", { days: leaveDaysText(leave.data.balance.remaining_units) ?? "—" })
             : "—",
         },
         {
           key: "week52",
           label: t("me.attendance.week52.current"),
           value: availableWeek52
-            ? t("me.attendance.week52.hours", { hours: availableWeek52.current_hours })
+            ? fmtMinutes(availableWeek52.current_minutes)
             : t("me.attendance.week52.notAvailable"),
           tone: availableWeek52 ? undefined : "muted",
         },
@@ -114,6 +120,19 @@ export function MeDeskPage() {
     </nav>
   );
 
+  const profileItems = (p?: { employment_status?: string | null; phone_masked?: string | null; address_masked?: string | null }) => {
+    const pending = <Skeleton decorative bones={["short"]} />;
+    const badge = labeled(EMPLOYEE_STATUS, p?.employment_status ?? me.data?.employee_employment_status ?? "ACTIVE");
+    return [
+      { key: "name", label: t("account.field.name"), value: me.data?.employee_name ?? me.data?.display_name ?? "—" },
+      { key: "empNo", label: t("account.stat.employeeNumber"), value: me.data?.employee_number ?? "—" },
+      { key: "unit", label: t("account.field.unit"), value: me.data?.employee_org_unit ?? "—" },
+      { key: "status", label: t("attendance.col.state"), value: <Chip tone={badge.tone}>{badge.label}</Chip> },
+      { key: "phone", label: t("account.selfEdit.phone"), value: p ? p.phone_masked ?? "—" : pending },
+      { key: "address", label: t("account.selfEdit.address"), value: p ? p.address_masked ?? "—" : pending },
+    ];
+  };
+
   const profileSection = (
     <RecordSection
       id="me-desk-profile"
@@ -123,47 +142,52 @@ export function MeDeskPage() {
       {!isLinked ? (
         <EmptyState compact title={t("account.status.unlinked")} reason={t("me.desk.profile.unlinked")} />
       ) : (
-        <QueryState q={profile} compact>
-          {p => (
-            <KeyValue
-              label={t("me.desk.profile.title")}
-              items={[
-                { key: "name", label: t("account.field.name"), value: me.data?.employee_name ?? me.data?.display_name ?? "—" },
-                { key: "empNo", label: t("account.stat.employeeNumber"), value: me.data?.employee_number ?? "—" },
-                { key: "unit", label: t("account.field.unit"), value: me.data?.employee_org_unit ?? "—" },
-                { key: "status", label: t("attendance.col.state"), value: (() => {
-                  const badge = labeled(EMPLOYEE_STATUS, p.employment_status ?? me.data?.employee_employment_status ?? "ACTIVE");
-                  return <Chip tone={badge.tone}>{badge.label}</Chip>;
-                })() },
-                { key: "phone", label: t("account.selfEdit.phone"), value: p.phone_masked ?? "—" },
-                { key: "address", label: t("account.selfEdit.address"), value: p.address_masked ?? "—" },
-              ]}
-            />
-          )}
+        <QueryState
+          q={profile}
+          compact
+          // The same six rows with the profile's own values still on their way: nothing below moves when they land.
+          loading={<div role="status" aria-busy="true" aria-label={t("common.loading")}><KeyValue label={t("me.desk.profile.title")} items={profileItems()} /></div>}
+        >
+          {p => <KeyValue label={t("me.desk.profile.title")} items={profileItems(p)} />}
         </QueryState>
       )}
     </RecordSection>
   );
 
+  // The overview ends with my requests and my payslips, each only when it has something. They wait for both reads so
+  // neither lands above the other once drawn; nothing follows them, so their arrival moves nothing.
+  const tailKnown = !changes.isPending && !payslips.isPending;
+  // On the requests view the leave list is full length, so my requests are drawn once it has answered.
   const showChanges =
-    view === "requests" ||
-    (view === "overview" && (changes.isPending || changes.isError || (changes.data?.items.length ?? 0) > 0));
+    (view === "requests" && !leave.isPending) ||
+    (view === "overview" && tailKnown && (changes.isError || (changes.data?.items.length ?? 0) > 0));
   const showPayslips =
     view === "documents" ||
-    (view === "overview" && (payslips.isPending || payslips.isError || (payslips.data?.items.length ?? 0) > 0));
+    (view === "overview" && tailKnown && (payslips.isError || (payslips.data?.items.length ?? 0) > 0));
+  const preview = view === "overview";
+  const shown = <T,>(rows: readonly T[]) => (preview ? rows.slice(0, PREVIEW_ROWS) : [...rows]);
+  // A preview that leaves rows out says so: by the read's own total where it has one, else (a cursor page) only that
+  // more exist. The section's own link opens them all.
+  const more = (page?: { items: readonly unknown[]; total?: number; next_cursor?: string | null }) => {
+    if (!preview || !page) return undefined;
+    if (page.total === undefined && page.next_cursor) return t("me.desk.previewMore", { shown: PREVIEW_ROWS });
+    const total = page.total ?? page.items.length;
+    return total > PREVIEW_ROWS ? t("me.desk.previewCount", { shown: PREVIEW_ROWS, total }) : undefined;
+  };
 
   const requestsSection = (
     <div className={s.panelSections}>
       <RecordSection
         id="me-desk-leave"
         title={t("me.desk.leave.title")}
+        meta={more(leave.data?.requests)}
         tools={<Link to="/leave" className={buttonClass("primary", { size: "sm", className: s.nowrap })}>{t("me.desk.links.leave")}</Link>}
       >
-        <QueryState q={leave} compact>
+        <div className={s.reserve}><QueryState q={leave} compact>
           {data => (
             <LongTable
               label={t("me.desk.leave.title")}
-              rows={data.requests.items}
+              rows={shown(data.requests.items)}
               rowId={r => r.id}
               hasMore={false}
               onLoadMore={() => {}}
@@ -180,19 +204,20 @@ export function MeDeskPage() {
               ]}
             />
           )}
-        </QueryState>
+        </QueryState></div>
       </RecordSection>
       {showChanges ? (
         <RecordSection
           id="me-desk-changes"
           title={t("me.desk.requests.title")}
+          meta={more(changes.data)}
           tools={<Link to="/people/requests" search={{ lane: "filed" }} className={buttonClass("secondary", { size: "sm", className: s.nowrap })}>{t("me.desk.links.requests")}</Link>}
         >
-          <QueryState q={changes} compact>
+          <div className={s.reserve}><QueryState q={changes} compact>
             {data => (
               <LongTable
                 label={t("me.desk.requests.title")}
-                rows={data.items}
+                rows={shown(data.items)}
                 rowId={r => r.id}
                 hasMore={false}
                 onLoadMore={() => {}}
@@ -208,7 +233,7 @@ export function MeDeskPage() {
                 ]}
               />
             )}
-          </QueryState>
+          </QueryState></div>
         </RecordSection>
       ) : null}
     </div>
@@ -218,13 +243,14 @@ export function MeDeskPage() {
     <RecordSection
       id="me-desk-payslips"
       title={t("me.desk.payslips.title")}
+      meta={more(payslips.data)}
       tools={<Link to="/payslips" className={buttonClass("secondary", { size: "sm", className: s.nowrap })}>{t("shell.title.payslip")}</Link>}
     >
-      <QueryState q={payslips} compact>
+      <div className={s.reserve}><QueryState q={payslips} compact>
         {data => (
           <LongTable
             label={t("me.desk.payslips.title")}
-            rows={data.items}
+            rows={shown(data.items)}
             rowId={d => d.id}
             hasMore={false}
             onLoadMore={() => {}}
@@ -236,7 +262,7 @@ export function MeDeskPage() {
             ]}
           />
         )}
-      </QueryState>
+      </QueryState></div>
     </RecordSection>
   ) : null;
 
@@ -249,8 +275,9 @@ export function MeDeskPage() {
           recordsQuery={records}
           exceptions={exceptions.data?.items ?? []}
           exceptionsQuery={exceptions}
-          compactScheduleWeekStart={view === "overview" ? week : undefined}
-          fullScheduleLink={view === "overview"}
+          compactScheduleWeekStart={preview ? week : undefined}
+          fullScheduleLink={preview}
+          preview={preview ? PREVIEW_ROWS : undefined}
         />
       )}
       {(view === "overview" || view === "requests") && requestsSection}

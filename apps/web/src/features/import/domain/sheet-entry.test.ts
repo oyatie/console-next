@@ -2,6 +2,7 @@
 import { expect, test } from "vitest";
 import catalogForm from "../../../../../../packages/i18n/src/catalogs/employee-import-form.json" with { type: "json" };
 import spellings from "../../../../../../packages/i18n/src/catalogs/import-value-spellings.json" with { type: "json" };
+import rules from "../../../../../../packages/i18n/src/catalogs/import-restricted-headers.json" with { type: "json" };
 import { readDelimited } from "../../../lib/pure/sheet-text";
 import { isAllowedTargetForHeader } from "./restricted";
 import {
@@ -136,7 +137,9 @@ test.each(["en", "ko"] as const)("no spelling the importer reads for a choice co
     }))],
   };
   const check = problemsOf(sheetForm);
-  const read = spellings as unknown as Record<string, string[]>;
+  // The roster facts' coded columns are read by their value words.
+  const facts = Object.fromEntries(Object.entries(rules.factValueWords).map(([key, words]) => [key, Object.values(words).flat()]));
+  const read = { ...(spellings as unknown as Record<string, string[]>), ...facts };
   for (const c of choices) {
     // The importer also reads the form's own words in either language, whichever sheet typed them.
     const words = [...read[c.key]!, ...c.values.flatMap((o) => [o.code, o.label.en, o.label.ko, ...("ko" in o && o.ko ? [o.ko] : [])])];
@@ -222,6 +225,17 @@ test("the draft never holds a registration number, not even one typed into anoth
   expect(fromDraft(form, draftText(form, only.rows)).rows).toHaveLength(2);
   expect(fromDraft(form, "{not json").rows).toHaveLength(1);
   expect(fromDraft(form, JSON.stringify([{ name: 3, rrn: number, unknown: "x" }])).rows.map((r) => r.cells)).toEqual([{}]);
+});
+
+test("a home address, a personal email and a note are never kept in the tab's draft", () => {
+  const extra: Form["columns"] = (["address", "personal_email", "register_note"] as const).map((key) => (
+    { key, label: key, header: key, required: false, tier: "optional" as const, kind: "text", format: "text" }));
+  const wide: Form = { ...form, columns: [...form.columns, ...extra] };
+  const cells = { name: "Quinn Synthetic", address: "Seoul Jongno-gu Sejong-daero 1", personal_email: "quinn@example.com", register_note: "Prefers mornings" };
+  const s = change(wide, sheetOf(), Object.entries(cells).map(([key, text]) => ({ id: sheetOf().rows[0]!.id, key, text })));
+  const text = draftText(wide, s.rows);
+  for (const kept of ["Sejong-daero", "quinn@example.com", "Prefers mornings"]) expect(text).not.toContain(kept);
+  expect(fromDraft(wide, JSON.stringify([cells])).rows[0]!.cells).toEqual({ name: "Quinn Synthetic" });
 });
 
 test("a number typed with full-width digits or a Unicode dash stays out of the draft too, even one with no real birth date", () => {

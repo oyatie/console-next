@@ -34,3 +34,11 @@
     padding: var(--space-2) var(--space-3);
   }
 }
+
+/* The register's filters wrap onto the next row at desktop density. Reserve that row while the request resolves so
+   the phase receipt stays under the pointer (the page head's first child is its title row). */
+@media (--tablet) {
+  [data-pattern="register-totals"] header:has(> [data-phase-band], > [data-phase-slot]) > :first-child {
+    min-block-size: calc(2 * var(--control-h) + var(--space-2));
+  }
+}

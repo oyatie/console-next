@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! What a save checks across its cells: each person-day is sent at most once, and typed
-//! overtime is approved in the caller's name only as the preview showed it.
+//! What a save checks and reports across its cells: each person-day is sent at most once,
+//! typed overtime is approved in the caller's name only as the preview showed it, and the
+//! marks it closes and opens are counted.
 
 use std::collections::{BTreeMap, HashSet};
 
 use console_attendance_application::CallerScope;
 use console_attendance_application::records::CellInput;
+use console_attendance_application::records_read::MarkCounts;
 use console_attendance_domain::records::EntryKind;
 use console_kernel_core::AuditEvent;
 use sqlx::{Postgres, Transaction};
@@ -95,4 +97,18 @@ where
         }
     }
     Ok(())
+}
+
+/// Marks a set of judged cells would close and open, by tone.
+pub(crate) fn deltas(judged: &[Judged]) -> (MarkCounts, MarkCounts) {
+    let (mut closes, mut opens) = (MarkCounts::default(), MarkCounts::default());
+    for j in judged {
+        closes.blocking += (j.before.blocking - j.after.blocking).max(0);
+        closes.decision += (j.before.decision - j.after.decision).max(0);
+        closes.info += (j.before.info - j.after.info).max(0);
+        opens.blocking += (j.after.blocking - j.before.blocking).max(0);
+        opens.decision += (j.after.decision - j.before.decision).max(0);
+        opens.info += (j.after.info - j.before.info).max(0);
+    }
+    (closes, opens)
 }

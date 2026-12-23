@@ -127,6 +127,7 @@ impl HrService {
                         purpose_given: false,
                         step_up_verified: step_up.is_ok(),
                         within_rate,
+                        bank_grant_at_subject: false,
                     },
                 )
                 .map_err(HrError::internal)?;

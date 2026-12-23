@@ -113,7 +113,7 @@ export async function gradeJourney(page: Page, setup = false) {
   const edit = page.getByRole("form", { name: "G3 목록 항목 수정" });
   await assertRankRefusal(page, edit, "G3", api);
   await expect(row.getByRole("cell", { name: "G3", exact: true })).toBeVisible();
-  await edit.getByRole("textbox", { name: /^직위 이름/ }).fill("Senior grade");
+  await edit.getByRole("textbox", { name: / 이름/ }).fill("Senior grade");
   await edit.getByRole("textbox", { name: /^서열/ }).fill("20");
   await expectAccessible(page, "catalog: rename and rank");
   await edit.getByRole("button", { name: "목록 항목 저장", exact: true }).click();

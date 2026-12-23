@@ -81,16 +81,20 @@ async fn scoped_decisions_follow_actual_work_through_preview_day_month_and_week(
             UPDATE attendance_exceptions SET status='RESOLVED' WHERE org_id='{org}' AND id='{id}';
         ")).await;
     }
-    // Only the first legacy decision identifies its full interval.
-    for (start, end, minutes) in [(1140, 1155, 15), (1170, 1200, 10)] {
+    // Only the first legacy decision identifies its full interval, by its exact
+    // minutes; the second, an hours-only row of an earlier release, does not.
+    for (start, end, column, value) in [
+        (1140, 1155, "ot_minutes", "15"),
+        (1170, 1200, "ot_hours", "10/60.0"),
+    ] {
         let id = exception(&w, start, end).await;
         // Historical bounded records predate the verified post-work command.
         seed(
             &w.owner,
             format!(
                 "INSERT INTO attendance_exception_resolutions
-              (org_id,exception_id,action,reason,linked_work_ref,ot_hours,actor_user_id)
-            VALUES ('{org}','{id}','APPROVE_OVERTIME','verified','work',{minutes}/60.0,'{actor}');
+              (org_id,exception_id,action,reason,linked_work_ref,{column},actor_user_id)
+            VALUES ('{org}','{id}','APPROVE_OVERTIME','verified','work',{value},'{actor}');
             UPDATE attendance_exceptions SET status='RESOLVED' WHERE org_id='{org}' AND id='{id}';"
             ),
         )
@@ -257,7 +261,7 @@ async fn scoped_decisions_follow_actual_work_through_preview_day_month_and_week(
         .unwrap();
     let row = week.iter().find(|r| r.employee_id == employee).unwrap();
     assert_eq!(
-        (row.recognized_hours, row.overtime_hours),
-        (Some(9.75), Some(1.75))
+        (row.recognized_minutes, row.overtime_minutes),
+        (Some(585), Some(105))
     );
 }

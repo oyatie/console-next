@@ -62,6 +62,16 @@ test("BellDrawer hides notification center link when only notifications-bell is 
         delivery_state: "delivered",
         source_kind: "leave_request",
         source_id: "req-1",
+      }, {
+        id: "00000000-0000-0000-0000-000000000002",
+        text: "platform_request.updated.v1",
+        category: "platform.request.update",
+        created_at: "2026-12-09T09:01:00Z",
+        read_at: null,
+        muted: false,
+        delivery_state: "delivered",
+        source_kind: "screen",
+        source_id: "account",
       }],
       next_before: null,
       muted_unread: 0,
@@ -69,6 +79,10 @@ test("BellDrawer hides notification center link when only notifications-bell is 
   });
   const withoutCenter = await renderInRouter(client, () => <BellDrawer onClose={() => undefined} />);
   expect(withoutCenter).toContain("Leave request approved");
+  expect(withoutCenter).toContain(t("notificationCenter.template.platform_request.updated.v1"));
+  expect(withoutCenter).toContain(t("cases.title"));
+  expect(withoutCenter).not.toContain("platform_request.updated.v1");
+  expect(withoutCenter).not.toContain("platform.request.update");
   expect(withoutCenter).toContain(t("notificationCenter.readAll"));
   expect(withoutCenter).not.toContain(t("notificationCenter.openCenter"));
   expect(withoutCenter).not.toContain('href="/notifications"');

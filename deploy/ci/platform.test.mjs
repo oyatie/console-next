@@ -48,6 +48,34 @@ test('native builds cannot publish or sign a PR; only dev pushes publish', () =>
   assert.match(wf.jobs['exit-test'].if, /workflow_dispatch/);
 });
 
+test('an image push the registry fails is tried again, and one that keeps failing stops the publish', () => {
+  const {run} = yaml.load(read('.github/workflows/platform.yml')).jobs.publish.steps.find(s => s.id === 'image');
+  const publish = failures => {
+    const dir = mkdtempSync(join(tmpdir(), 'image-push-'));
+    try {
+      const stub = (name, body) => writeFileSync(join(dir, name), `#!/usr/bin/env bash\n${body}\n`, {mode:0o755});
+      stub('flux', 'echo "MANIFEST_UNKNOWN" >&2; exit 1');
+      stub('sleep', 'echo "sleep $*" >> calls');
+      // The registry answers "unknown blob" for the arm64 image's first pushes.
+      stub('docker', `[[ "$1" == push ]] || exit 0
+echo "push \${2##*-}" >> calls
+[[ "$2" == example/image:*arm64 ]] || exit 0
+(( $(grep -c '^push arm64$' calls) > ${failures} )) || { echo "unknown blob" >&2; exit 1; }`);
+      // The step is followed as far as the merged index.
+      stub('buildx', `[[ "$2" == inspect ]] && { echo '{"digest":"sha256:d"}'; exit 0; }
+echo index >> calls; exit 7`);
+      const {status} = spawnSync('bash', ['-e', '-o', 'pipefail', '-c', run], {cwd:dir, encoding:'utf8', env:{
+        ...process.env, PATH:`${dir}:${process.env.PATH}`, IMAGE:'example/image', DEPLOY:'ghcr.io/example/deploy',
+        GITHUB_SHA:'sha', GITHUB_RUN_ID:'1'}});
+      return {status, calls:readFileSync(join(dir, 'calls'), 'utf8').trim().split('\n')};
+    } finally { rmSync(dir, {recursive:true, force:true}); }
+  };
+  const amd64 = ['push amd64', 'push amd64'];
+  assert.deepEqual(publish(0), {status:7, calls:[...amd64, 'push arm64', 'push arm64', 'index']});
+  assert.deepEqual(publish(2), {status:7, calls:[...amd64, 'push arm64', 'sleep 10', 'push arm64', 'sleep 30', 'push arm64', 'push arm64', 'index']});
+  assert.deepEqual(publish(9), {status:1, calls:[...amd64, 'push arm64', 'sleep 10', 'push arm64', 'sleep 30', 'push arm64']});
+});
+
 test('every GitHub attestation retries through a transparency-log outage and its last try fails the job', () => {
   // `conclusion` reads success under continue-on-error, so only `outcome` can guard a retry.
   const failed = id => `steps.${id}.outcome == 'failure'`;
@@ -375,6 +403,52 @@ for (const environment of ['exit-test','template']) test(`${environment}: render
   } finally { rmSync(dir, {recursive:true,force:true}); }
 });
 
+// Resolve the locked images before creating the fixture. A retry must never
+// start a second container or replay an archive, restore or integrity check.
+function prepareArchiveImage(image, run, pause = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)) {
+  assert.match(image, /@sha256:[a-f0-9]{64}$/);
+  const cached = run(['image', 'inspect', '--format', '{{.Id}}', image], 5000);
+  if (cached.error) throw cached.error;
+  if (cached.status === 0) return;
+  const deadline = performance.now() + 45_000;
+  const delays = [1000, 4000];
+  for (let attempt = 0; ; attempt++) {
+    const remaining = Math.floor(deadline - performance.now());
+    assert.ok(remaining > 0, 'backup fixture image pull deadline exceeded');
+    const result = run(['pull', '--quiet', image], remaining);
+    if (result.error) throw result.error;
+    if (result.status === 0) return;
+    const delay = delays[attempt];
+    if (!delay || !/toomanyrequests|429 too many requests/i.test(result.stderr)) {
+      assert.fail(`backup fixture image pull failed for ${image}: ${result.stderr}`);
+    }
+    pause(delay);
+  }
+}
+
+test('backup fixture retries only rate-limited pulls of pinned images before running any container', () => {
+  const image = `example.invalid/backup@sha256:${'a'.repeat(64)}`;
+  const limited = {status: 1, stderr: 'error pulling image configuration: toomanyrequests: retry-after: 572.383µs'};
+  const calls = [], waits = [];
+  const run = (args, timeout) => {
+    assert.ok(timeout > 0 && timeout <= 45_000);
+    assert.equal(args.at(-1), image);
+    calls.push(args[0]);
+    return calls.length < 4 ? limited : {status: 0};
+  };
+  prepareArchiveImage(image, run, ms => waits.push(ms));
+  assert.deepEqual(calls, ['image','pull','pull','pull']);
+  assert.deepEqual(waits, [1000,4000]);
+  prepareArchiveImage(image, run);
+  assert.equal(calls.at(-1), 'image');
+  assert.throws(() => prepareArchiveImage('example.invalid/backup:latest', run));
+  const failures = [];
+  assert.throws(() => prepareArchiveImage(image, () => limited, ms => failures.push(ms)), /toomanyrequests/);
+  assert.deepEqual(failures, [1000,4000]);
+  assert.throws(() => prepareArchiveImage(image, () => ({status: 1, stderr: 'authentication required'}), assert.fail), /authentication required/);
+  assert.throws(() => prepareArchiveImage(image, () => ({error: new Error('Docker unavailable')}), assert.fail), /Docker unavailable/);
+});
+
 test('rendered object storage archives and restores WAL beyond the former two-volume ceiling', {timeout:180_000}, () => {
   // Docker must see the bind-mounted credentials, so keep the fixture under the checkout.
   mkdirSync(join(root, '.tmp'), {recursive:true});
@@ -397,6 +471,11 @@ test('rendered object storage archives and restores WAL beyond the former two-vo
       assert.ok(reconcile.find(doc => doc.metadata.name === consumer).spec.dependsOn.some(ref => ref.name === dependency));
       assert.equal(reconcile.find(doc => doc.metadata.name === dependency).spec.wait, true);
     }
+    const lock = JSON.parse(read('deploy/versions.json'));
+    const sidecar = Object.entries(lock.platformImages).find(([ref]) => ref.includes('/plugin-barman-cloud-sidecar:'))[1];
+    for (const image of [container.image, sidecar]) {
+      prepareArchiveImage(image, (args, timeout) => spawnSync('docker', args, {encoding:'utf8',timeout}));
+    }
     const access = randomBytes(16).toString('hex'), secret = randomBytes(32).toString('hex');
     const auth = {identities:[{name:'fixture',credentials:[{accessKey:access,secretKey:secret}],actions:['Admin','Read','Write','List','Tagging']}]};
     mkdirSync(join(dir, 'auth'));
@@ -404,7 +483,7 @@ test('rendered object storage archives and restores WAL beyond the former two-vo
     const capacity = docs.find(doc => doc.kind === 'PersistentVolumeClaim').spec.resources.requests.storage;
     assert.match(capacity, /^\d+Gi$/);
     docker(['network','create',name]); networkCreated = true;
-    docker(['run','-d','--name',name,'--network',name,'--network-alias',endpoint.hostname,
+    docker(['run','--pull=never','-d','--name',name,'--network',name,'--network-alias',endpoint.hostname,
       '--user',`${deployment.spec.template.spec.securityContext.runAsUser}`,'--read-only',
       '--tmpfs',`/data:uid=${deployment.spec.template.spec.securityContext.runAsUser},size=${capacity.replace('Gi','g')}`,
       '--tmpfs','/tmp','-w',container.workingDir,'-v',`${dir}/auth:/run/s3:ro`,
@@ -417,13 +496,11 @@ test('rendered object storage archives and restores WAL beyond the former two-vo
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000);
     }
     assert.equal(bootstrap.status, 0, bootstrap.stdout + bootstrap.stderr);
-    const lock = JSON.parse(read('deploy/versions.json'));
-    const sidecar = Object.entries(lock.platformImages).find(([ref]) => ref.includes('/plugin-barman-cloud-sidecar:'))[1];
     const env = {AWS_ACCESS_KEY_ID:access,AWS_SECRET_ACCESS_KEY:secret,
       BACKUP_ENDPOINT:store.spec.configuration.endpointURL,BACKUP_DESTINATION:store.spec.configuration.destinationPath,
       BACKUP_COMPRESSION:store.spec.configuration.wal.compression};
     for (const item of store.spec.instanceSidecarConfiguration.env ?? []) env[item.name] = item.value;
-    const result = spawnSync('docker', ['run','--rm','-i','--name',`${name}-client`,'--network',name,
+    const result = spawnSync('docker', ['run','--pull=never','--rm','-i','--name',`${name}-client`,'--network',name,
       ...Object.entries(env).flatMap(([key,value]) => ['-e',`${key}=${value}`]),'--entrypoint','python3',sidecar,'-'], {
       encoding:'utf8',timeout:120_000,input:`import hashlib, os, pathlib, subprocess
 payload = os.urandom(16 * 1024 * 1024)

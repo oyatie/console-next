@@ -50,6 +50,7 @@ export const enSettingsHub = {
   "settingsHub.code.SEMIANNUAL": "Semiannual",
   "settingsHub.code.queue": "Queue for manual numbering",
   "settingsHub.code.assign_by_rule": "Assign automatically by rule",
+  "settingsHub.code.GENERIC_CSV": "Generic CSV (bank code, account, holder, amount)",
   "settingsHub.code.Asia/Seoul": "Asia/Seoul",
   "settingsHub.code.true": "Required",
   "settingsHub.code.false": "Not required",

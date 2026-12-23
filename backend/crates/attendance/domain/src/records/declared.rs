@@ -148,7 +148,7 @@ pub fn holiday_kind(kind: DayKind) -> bool {
 }
 
 /// Moves up to `minutes` from bucket `from` to bucket `to`; returns what moved.
-fn shift_minutes(b: &mut [u32; 8], from: usize, to: usize, minutes: u32) -> u32 {
+pub(super) fn shift_minutes(b: &mut [u32; 8], from: usize, to: usize, minutes: u32) -> u32 {
     let moved = b[from].min(minutes);
     b[from] -= moved;
     b[to] += moved;

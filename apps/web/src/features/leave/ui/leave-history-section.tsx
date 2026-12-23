@@ -10,6 +10,7 @@ import { Meter } from "../../../ui/meter/meter";
 import { MeterBand, MeterLegend, type MeterLegendItem } from "../../../ui/meter/meter-legend";
 import { FormRow, FormRowList, FormSection } from "../../../ui/patterns/form-section";
 import { leaveOptionLabel, type LeaveRequestView } from "../api";
+import { leaveDaysText } from "../../../lib/pure/leave-days";
 import { formatLeaveDays, type LeaveOptionKind } from "../domain/leave-form";
 import s from "./leave-request-page.module.css";
 
@@ -125,7 +126,8 @@ export function LeaveHistorySection({ items }: { items: readonly LeaveRequestVie
                   start: fmtDateShortWeekday(item.start_date),
                   end: fmtDateShortWeekday(item.end_date),
                 });
-          const daysLabel = t("leave.balance.days", { days: formatLeaveDays(item.days) });
+          // The exact charge when the server sent one; a request without one carries whole or half days.
+          const daysLabel = t("leave.balance.days", { days: leaveDaysText(item.charge_units) ?? String(item.days) });
           return (
             <FormRow
               key={item.id}

@@ -4,14 +4,16 @@ use super::{govern, require_employee, unavailable};
 use crate::{
     HrError, HrService,
     authz::authorize_hr_person,
+    bank_account::bank_level_at,
     directory::access_log::{DirectoryAccess, access_event, actor_employee_id},
     import::identities::sealed_from_row,
 };
 use console_hr_domain::import::rrn_value::{RrnVault, SealedRrn};
+use console_hr_domain::personal::bank_account::SealedAccount;
 pub use console_hr_domain::profile::mask::RevealField;
 use console_kernel_core::KernelError;
 use console_platform_auth::{MobilePasskeyStepUpEnvelope, PasskeyService};
-use console_platform_authz::{Feature, Principal};
+use console_platform_authz::{Feature, Principal, access::Level};
 use console_platform_db::{with_audits, with_org_conn};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -64,7 +66,8 @@ impl HrService {
                     govern::authorize(tx, &authorized, employee, request, passkeys.as_ref())
                         .await?;
                 require_employee(tx, *org.as_uuid(), employee).await?;
-                if field == RevealField::Rrn && !vault_available {
+                if matches!(field, RevealField::Rrn | RevealField::BankAccount) && !vault_available
+                {
                     return Err(unavailable());
                 }
                 require_value(tx, *org.as_uuid(), employee, field).await?;
@@ -88,8 +91,15 @@ impl HrService {
         // No plaintext or sealed value is loaded until the access record is durable.
         let value = with_org_conn::<_, _, HrError>(&self.pool, org, move |tx| {
             Box::pin(async move {
-                authorize_hr_person(tx, &principal, Feature::EmployeeDirectoryManage, employee)
-                    .await?;
+                if field == RevealField::BankAccount {
+                    // The grant the authorization checked: Bank export at the person.
+                    if !bank_level_at(tx, &principal, employee, Level::Export).await? {
+                        return Err(crate::bank_account::out_of_scope());
+                    }
+                } else {
+                    authorize_hr_person(tx, &principal, Feature::EmployeeDirectoryManage, employee)
+                        .await?;
+                }
                 read_value(tx, *org.as_uuid(), employee, field).await
             })
         })
@@ -112,6 +122,23 @@ impl HrService {
                 let digits = rrn.digits();
                 json!(format!("{}-{}", &digits[..6], &digits[6..]))
             }
+            ReadValue::Bank(sealed) => {
+                let scoped = match vault {
+                    Some(v) => v
+                        .scoped_for_org(*org.as_uuid())
+                        .await
+                        .map_err(|_| unavailable())?,
+                    None => None,
+                };
+                let number = scoped
+                    .as_deref()
+                    .or(vault)
+                    .and_then(RrnVault::accounts)
+                    .ok_or_else(unavailable)?
+                    .open_account(*org.as_uuid(), employee, &sealed)
+                    .map_err(|_| unavailable())?;
+                json!(number.digits())
+            }
             ReadValue::Field(value) => value,
         };
         metrics::counter!("hr_employee_pii_total", "operation"=>"reveal", "outcome"=>"allowed")
@@ -127,6 +154,7 @@ impl HrService {
 
 enum ReadValue {
     Rrn(SealedRrn),
+    Bank(SealedAccount),
     Field(Value),
 }
 
@@ -153,6 +181,9 @@ async fn require_value(
         RevealField::PersonalEmail => {
             "SELECT EXISTS(SELECT 1 FROM employee_personal_facts WHERE org_id=$1 AND employee_id=$2 AND personal_email IS NOT NULL)"
         }
+        RevealField::BankAccount => {
+            "SELECT EXISTS(SELECT 1 FROM employee_bank_accounts WHERE org_id=$1 AND employee_id=$2)"
+        }
     };
     if sqlx::query_scalar::<_, bool>(sql)
         .bind(org)
@@ -177,6 +208,11 @@ async fn read_value(
             let row=sqlx::query("SELECT rrn_hmac,hmac_key_version,rrn_hmac_v2,blind_index_version,ciphertext,nonce,dek_wrapped,dek_nonce,key_version,masked,alg_id,kek_id,msg_id,commitment_tag FROM employee_rrn WHERE org_id=$1 AND employee_id=$2")
                 .bind(org).bind(employee).fetch_optional(tx.as_mut()).await?.ok_or_else(missing)?;
             return Ok(ReadValue::Rrn(sealed_from_row(&row)?));
+        }
+        RevealField::BankAccount => {
+            let row = sqlx::query("SELECT ciphertext,nonce,dek_wrapped,dek_nonce,key_version,alg_id,kek_id,msg_id,commitment_tag FROM employee_bank_accounts WHERE org_id=$1 AND employee_id=$2")
+                .bind(org).bind(employee).fetch_optional(tx.as_mut()).await?.ok_or_else(missing)?;
+            return Ok(ReadValue::Bank(crate::bank_account::sealed_from_row(&row)?));
         }
         RevealField::BirthDate => json!(
             crate::profile::load_facts(tx, org, employee, false)

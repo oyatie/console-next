@@ -8,11 +8,11 @@ import { enPrivacyRefusals } from "./en/privacy";
 import { enLeave } from "./en/leave";
 import { enOrgChangeRefusals } from "./en/org_change";
 import { enPayroll } from "./en/payroll";
-import { enPayrollReview } from "./en/payroll-review";
 import { enPayrollRun } from "./en/payroll-run";
 import { enPayslip } from "./en/payslip";
 import { enUiShiftBar } from "./en/ui-shift-bar";
 import { enNts } from "./en/nts";
+import { enCases } from "./en/cases";
 import { enSupport } from "./en/support";
 import { enSupportAccess } from "./en/support-access";
 import { enCommon } from "./en/common";
@@ -287,10 +287,9 @@ export const en = {
   ...enEmpDoc,
   ...enPeopleJump,
   ...enOpsRecovery,
-  ...enNts, ...enPayroll, ...enPayrollRun, ...enPayrollReview, ...enPayslip,
+  ...enNts, ...enPayroll, ...enPayrollRun, ...enPayslip,
   ...enCommon,
-  ...enSupport,
-  ...enSupportAccess,
+  ...enCases, ...enSupport, ...enSupportAccess,
   ...enPrivacyRefusals,
   ...enDirectoryViews,
   ...enUiWorklist,

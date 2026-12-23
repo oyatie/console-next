@@ -21,7 +21,7 @@ import { payslipDraftPeekQuery, personMonthPeekQuery } from "../api/peek";
 import { rrnStatusQuery } from "../api/record";
 import { retirementDate } from "../domain/employment";
 import { offeredVerbs } from "../domain/roster";
-import { plannedWhat } from "../present";
+import { plannedWhat, titleLine } from "../present";
 import { EndActions } from "./end-actions";
 import { ExitPeek } from "./exit-peek";
 import { buildPanelBasicItems, buildPanelSummaryItems } from "./roster-console-panel-data";
@@ -97,9 +97,6 @@ function ConsolePeek({
 
   const placeParts = [c.place.entity, ...(e.workplace_id ? [c.place.workplace, ...c.place.path] : [t("empCard.unplaced")])].filter(Boolean);
   const place = placeParts.join(" › ");
-  const gradeLabel = c.title(d.classification.grade_id);
-  const roleLabel = c.title(d.classification.position_kind_id);
-  const gradeRole = [gradeLabel ?? e.position, roleLabel].filter(Boolean).join(" · ");
   const empTypeLabel = d.employment?.employment_type ? label(EMPLOYMENT_TYPE, d.employment.employment_type) : null;
   const verbs = offeredVerbs(d);
   const firstAct = verbs[0];
@@ -146,7 +143,6 @@ function ConsolePeek({
     c,
     who,
     today,
-    gradeRole,
     phone: m?.phone_e164 ?? d.phone_e164,
     rrnRecorded: rrnRead.data?.recorded,
     rrnMasked: rrnRead.data?.masked,
@@ -173,7 +169,7 @@ function ConsolePeek({
             {empTypeLabel ? <Chip>{empTypeLabel}</Chip> : null}
           </>
         }
-        roleLine={gradeRole}
+        roleLine={titleLine(e)}
         path={
           e.org_unit_id && onOpenUnit ? (
             <Button ref={unitTriggerRef} size="sm" variant="ghost" onClick={() => onOpenUnit(e.org_unit_id!)}>

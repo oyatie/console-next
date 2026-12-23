@@ -108,6 +108,22 @@ test("classifies major, partial, and degraded outages with incident title and af
   }
 });
 
+test("the earlier publication deadline wins and gaps cannot yield a healthy verdict", () => {
+  const base = { schema: 1, evidence_expires_at: FUTURE, components: { web: { status: "ok" } } };
+  for (const publication_expires_at of [PAST, "invalid", 0]) {
+    expect(parseActiveStatus({ ...base, publication_expires_at }, NOW)).toEqual({ kind: "unknown" });
+  }
+  // The external probe reads null as absent too: the evidence deadline alone bounds the verdict.
+  expect(parseActiveStatus({ ...base, publication_expires_at: null }, NOW)).toEqual(parseActiveStatus(base, NOW));
+  expect(parseActiveStatus({ ...base, publication_expires_at: null }, NOW).kind).toBe("ok");
+  const expiresAtMs = NOW + 5_000;
+  expect(parseActiveStatus({ ...base, publication_expires_at: new Date(expiresAtMs).toISOString() }, NOW))
+    .toEqual({ kind: "ok", expiresAtMs });
+  const partial = { ...base.components, auth: { status: "unknown" } };
+  expect(parseActiveStatus({ ...base, components: partial }, NOW)).toEqual({ kind: "unknown" });
+  expect(parseActiveStatus({ ...base, components: { ...partial, api: { status: "major" } } }, NOW).kind).toBe("outage");
+});
+
 test("ok and maint states return ok without outage banner", () => {
   expect(
     parseActiveStatus(
@@ -240,4 +256,26 @@ test("unmount during pending healthStatus.retry() aborts fetch and never leaks o
   } finally {
     unmount2();
   }
+});
+
+test("healthStatus keeps whether the last public read verified service health", async () => {
+  const unknownPayload = { ...OK_PAYLOAD, components: { ...OK_PAYLOAD.components, auth: { status: "unknown" } } };
+  let payload: unknown = unknownPayload;
+  vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(jsonResponse(payload))));
+  const unmount = healthStatus.mount(true);
+  try {
+    await vi.waitFor(() => expect(healthStatus.get().unverified).toBe(true));
+    payload = OK_PAYLOAD;
+    await healthStatus.retry();
+    expect(healthStatus.get().unverified).toBe(false);
+    payload = MAJOR_PAYLOAD;
+    await healthStatus.retry();
+    expect(healthStatus.get()).toMatchObject({ unverified: false, outage: { severity: "major" } });
+    payload = unknownPayload;
+    await healthStatus.retry();
+    expect(healthStatus.get()).toMatchObject({ unverified: true, outage: null });
+  } finally {
+    unmount();
+  }
+  expect(healthStatus.get().unverified).toBe(false);
 });

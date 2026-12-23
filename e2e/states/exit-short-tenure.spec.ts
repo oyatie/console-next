@@ -65,7 +65,7 @@ for (const theme of ["light", "dark"]) for (const [reason, num, den, label] of [
       const figures = page.getByRole("region", { name: "산정 결과", exact: true });
       await expect(figures).toHaveCount(1);
       await expect(figures).toContainText(`퇴직금 미해당 (${label})`);
-      await expect(figures).toContainText("노무사 검토 전");
+      await expect(figures).not.toContainText("노무사");
       await figures.locator("summary").click();
       await expect(figures.getByRole("group", { name: "검증 법령 · 검증 조항", exact: true })).toHaveCount(1);
       await expect(figures.getByRole("group", { name: "임금 법령 · 임금 조항", exact: true })).toHaveCount(1);
@@ -129,7 +129,7 @@ test("not applicable settlement is discoverable in the gallery @ui-state", async
     await mockNavigate(page, "/_gallery?entry=exit-settlement");
     const gallery = page.locator("#gallery-exit-settlement");
     await expect(gallery).toContainText("퇴직금 미해당 (근속 1년 미만)");
-    await expect(gallery).toContainText("노무사 검토 전");
+    await expect(gallery).not.toContainText("노무사");
   } finally { await page.close(); fixture.release(); }
 });
 

@@ -6,6 +6,10 @@ required:
 - offset
 - next_cursor
 properties:
+  roster_stamp:
+    type: string
+    pattern: '^[a-f0-9]{64}$'
+    description: Opaque membership stamp returned with with_roster_stamp. Keep it with the original bulk job confirmation.
   items:
     type: array
     items:

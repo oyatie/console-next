@@ -39,6 +39,9 @@ pub fn employee_from_row(row: sqlx::postgres::PgRow) -> Result<EmployeeResponse,
         worksite: row.try_get("worksite_address")?,
         job: row.try_get("job")?,
         position: row.try_get("position")?,
+        grade_label: row.try_get("grade_label")?,
+        job_title_label: row.try_get("job_title_label")?,
+        position_kind_label: row.try_get("position_kind_label")?,
         hire_date: row.try_get("hire_date")?,
         exit_date: row.try_get("exit_date")?,
         status: row.try_get("employment_status")?,
@@ -87,8 +90,22 @@ pub const EMPLOYEE_ROW_SELECT: &str = concat!(
     " AS identity_review_required, e.identity_name_only_merge, e.work_email, e.created_at, e.updated_at, ea.legal_entity_id, ea.workplace_id, p.contract_end_date::TEXT AS contract_end_date, p.employment_type, lr.expected_return_date, ss.status_since, ne.id AS next_event_id, ne.event_type AS next_event_type, ne.effective_date AS next_event_date, fe.id AS failed_event_id, fe.event_type AS failed_event_type, fe.effective_date AS failed_event_date, fe.failure_code AS failed_event_code",
     ", ",
     crate::register_review_sql!(),
-    " AS register_review_required, cp.employee_id IS NULL AS home_branch_review_required"
+    " AS register_review_required, cp.employee_id IS NULL AS home_branch_review_required, ",
+    crate::classification_labels_sql!()
 );
+
+/// The grade, job title and position kind in effect, each from its own catalog entry. The free-text `position` is the
+/// job title's text twin (an import or a free-text promotion writes only it), so it stands in when no catalog title is
+/// set, as the profile read does; a position kind never shows as the job title.
+#[macro_export]
+macro_rules! classification_labels_sql {
+    () => {
+        "(SELECT t.label FROM job_titles t WHERE t.org_id = e.org_id AND t.id = e.grade_id) AS grade_label, \
+         COALESCE((SELECT NULLIF(btrim(t.label), '') FROM job_titles t WHERE t.org_id = e.org_id AND t.id = e.job_title_id), \
+                  NULLIF(btrim(e.position), '')) AS job_title_label, \
+         (SELECT t.label FROM job_titles t WHERE t.org_id = e.org_id AND t.id = e.position_kind_id) AS position_kind_label"
+    };
+}
 
 impl HrService {
     pub async fn list_employees(
@@ -111,13 +128,21 @@ impl HrService {
         let mut filters =
             EmployeeListFilters::from_query(&query, &principal.branch_scope)?.with_reach(reach);
 
-        let (items, total, next_cursor) = with_audits::<_, _, HrError>(&self.pool, org, move |tx| {
+        let stamped = query.with_roster_stamp == Some(true);
+        let (items, total, next_cursor, roster_stamp) = with_audits::<_, _, HrError>(&self.pool, org, move |tx| {
         Box::pin(async move {
             filters.load_visibility(tx, &principal, Feature::EmployeeDirectoryRead).await?;
-            let total: i64 = counted_employees("SELECT count(*)", &filters)
-                .build_query_scalar()
-                .fetch_one(tx.as_mut())
-                .await?;
+            let (total, roster_stamp) = if stamped {
+                // The number and identity confirmed must come from the same statement.
+                let ids: Vec<Uuid> = counted_employees("SELECT e.id", &filters)
+                    .push(" ORDER BY e.id").build_query_scalar().fetch_all(tx.as_mut()).await?;
+                let stamp = crate::lifecycle::bulk_selection::roster_stamp(&principal, &ids);
+                (i64::try_from(ids.len()).map_err(|_| HrError::internal("roster too large"))?, Some(stamp))
+            } else {
+                let total: i64 = counted_employees("SELECT count(*)", &filters)
+                    .build_query_scalar().fetch_one(tx.as_mut()).await?;
+                (total, None)
+            };
 
             let (mut rows, keyset) = match &paging {
                 RosterPaging::Offset(offset) => {
@@ -194,12 +219,13 @@ impl HrService {
                 None => json!({}),
             };
             let event = access_event(&principal, DirectoryAccess::List, &subjects, me, meta)?;
-            Ok(((items, total, next_cursor), vec![event]))
+            Ok(((items, total, next_cursor, roster_stamp), vec![event]))
         })
     })
     .await?;
 
         Ok(EmployeePage {
+            roster_stamp,
             items,
             total,
             limit,
