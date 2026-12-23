@@ -132,10 +132,12 @@ test("quick clicks inside the form each count while the warning shows", async ()
   await register();
   await runLink().click();
   await element(warning()).toBeVisible();
-  const more = form().getByRole("switch", { name: t("register.createMore"), exact: true });
-  const was = await more.isChecked();
-  await more.click({ clickCount: 3 });
-  expect(await more.isChecked()).toBe(!was);
+  // Opens and closes the further rows, and changes nothing typed.
+  const further = form().getByRole("group", { name: t("register.extra.title"), exact: true }).locator("button[aria-expanded]").first();
+  const was = await further.getAttribute("aria-expanded");
+  await further.dblclick();
+  await element(warning()).toBeVisible();
+  await element(further).toHaveAttribute("aria-expanded", was!);
 });
 
 // Keys pressed while the page is held go nowhere; the field that took the focus among them would keep the end of a name.
