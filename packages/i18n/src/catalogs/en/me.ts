@@ -57,6 +57,10 @@ export const enMe = {
   "me.attendance.status.records": "{count, number} clock records",
 
   "me.attendance.desk.today": "Today · {date}",
+  "me.attendance.desk.shiftOf": "Shift of {date}",
+  "me.attendance.clock.soon": "Clocked in at {time}. Clock out now?",
+  "me.attendance.clock.missed": "No clock-out on {date} · ask your attendance manager to correct it",
+  "me.attendance.clock.barred": "No clock-out from here · ask your attendance manager for a correction",
   "me.attendance.desk.noClock": "Not clocked in",
   "me.attendance.desk.weekWorked": "{week} worked",
   "me.attendance.desk.toLimit": "{left} to the {limit} limit",

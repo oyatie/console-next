@@ -53,7 +53,6 @@ export const koAttendance: Record<keyof typeof enAttendance, string> = {
   "attendance.close.periodLock": "기간 잠금",
   "attendance.overtime.heading": "{date} 시작 주 · 주 52시간",
   "attendance.overtime.empty": "이 주의 근로시간 기록이 없습니다",
-  "attendance.overtime.recognized": "인정",
   "attendance.overtime.approved": "연장",
   "attendance.overtime.line": "주 52시간 상태",
   "attendance.overtime.notReported": "미제공",

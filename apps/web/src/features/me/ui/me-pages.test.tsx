@@ -32,7 +32,7 @@ vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, to }: { children: ReactNode; to: string }) => <span data-link={to}>{children}</span>,
 }));
 
-vi.mock("../../../lib/release-toggles", () => ({ useReleaseToggle: (name: string) => name === "attendance-self-clock" && state.selfClockReleased }));
+vi.mock("../../../lib/release-toggles", () => ({ useReleaseToggle: (name: string) => name === "attendance-self-clock" && state.selfClockReleased, useReleaseTogglesReady: () => true }));
 
 vi.mock("../../../experience/dom", () => ({
   useActiveExperienceId: () => state.experience,
@@ -209,10 +209,11 @@ test("me attendance renders week52 hours, schedule, and gated clock action in co
 test.each(["console", "baseline"] as const)("the %s attendance screen follows the employee clock-out policy", (experience) => {
   state.experience = experience;
   state.consoleClockOut = false;
-  const unavailable = render(<MeAttendancePage />);
-  expect(unavailable).not.toContain(`>${t("me.attendance.records.clockOut")}<`);
+  const barred = new RegExp(`<button[^>]*aria-disabled="true"[^>]*>(<svg.*?</svg>)?${t("me.attendance.records.clockOut")}<.*${t("me.attendance.clock.barred")}`, "s");
+  expect(render(<MeAttendancePage />)).toMatch(barred);
   state.consoleClockOut = true;
-  expect(render(<MeAttendancePage />)).toContain(`>${t("me.attendance.records.clockOut")}<`);
+  expect(render(<MeAttendancePage />)).toContain(`${t("me.attendance.records.clockOut")}</button>`);
+  expect(render(<MeAttendancePage />)).not.toMatch(barred);
 });
 
 test("the desk withholds the clock action when the previous attendance record is unreadable", () => {

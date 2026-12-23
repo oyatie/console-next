@@ -3,10 +3,8 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { fmtDate, fmtDateTime, fmtMinutes } from "@console/i18n/format";
-import { todayKst } from "../../../lib/pure/today";
 import { QueryState } from "../../../lib/react/query-state";
 import { ReadReference } from "../../../lib/react/read-reference";
-import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
 import { Chip } from "../../../ui/chip";
 import { addDays } from "../../../ui/date/days";
@@ -24,6 +22,7 @@ import {
 } from "../api";
 import { countOpenOwnExceptions, countScheduledWorkDays, openClockIns } from "../domain/week";
 import { uncountedText } from "../present";
+import { ClockButton } from "./clock-button";
 import { ClockKind } from "./clock-kind";
 import { ClockOutcome } from "./clock-outcome";
 import { useClock, type OwnClockRecords } from "./use-clock";
@@ -126,7 +125,7 @@ export function MeAttendanceSections({
   };
   const clock = useClock(recordsQuery);
 
-  const open = openClockIns(recordsQuery.data?.items ?? [], todayKst());
+  const open = openClockIns(recordsQuery.data?.items ?? [], recordsQuery.data?.open_shift);
   const recordCols: LongColumn<OwnAttendanceRecord>[] = [
     { id: "date", header: t("me.attendance.records.col.date"), type: "date", card: "fact", rowHeader: true, cell: r => <bdi className="num">{fmtDate(r.work_date)}</bdi> },
     { id: "kind", header: t("me.attendance.records.col.kind"), card: "title", cell: r => <ClockKind record={r} open={open} /> },
@@ -174,21 +173,7 @@ export function MeAttendanceSections({
         id="me-att-records"
         title={t("me.attendance.records.title")}
         meta={more(recordsQuery.data)}
-        tools={
-          clock.next ? (
-            <div className={s.sectionTools}>
-              <Button
-                size="sm"
-                variant="primary"
-                className={s.nowrap}
-                disabled={clock.next.pending}
-                onClick={clock.next.record}
-              >
-                {clock.next.label}
-              </Button>
-            </div>
-          ) : undefined
-        }
+        tools={clock.next ? <div className={s.sectionTools}><ClockButton clock={clock} size="sm" /></div> : undefined}
       >
         <div className={s.sectionWrap}>
           <ClockOutcome clock={clock} />

@@ -82,7 +82,7 @@ test("nextPunchKind toggles between CLOCK_IN and CLOCK_OUT from latest state", (
   ).toBe("CLOCK_OUT");
 });
 
-test("a clock-in is open until a clock-out of its day or the next, and one left behind is missing its clock-out", () => {
+test("a clock-in is open until a clock-out of its day or the next, and the planned end of its shift says when it is missing one", () => {
   const at = (kind: "CLOCK_IN" | "CLOCK_OUT" | "OUT_FOR_WORK", work_date: string) => ({
     id: `${kind} ${work_date}`, employee_id: "e1", employee_display_name: "Test", kind, occurred_at: `${work_date}T00:00:00Z`, work_date,
     state_after: "CLOCKED_IN" as const, payroll_material_ref_id: "p1", payroll_link_status: "LINKED" as const, duplicate: false,
@@ -93,9 +93,10 @@ test("a clock-in is open until a clock-out of its day or the next, and one left 
     at("CLOCK_IN", "2026-11-05"),
     at("CLOCK_OUT", "2026-11-04"), at("CLOCK_IN", "2026-11-01"),
   ];
-  expect([...openClockIns(newestFirst, "2026-11-10")]).toEqual([
-    ["CLOCK_IN 2026-11-10", "WORKING"], ["CLOCK_IN 2026-11-05", "MISSING_OUT"], ["CLOCK_IN 2026-11-01", "MISSING_OUT"],
-  ]);
-  expect(openClockIns([at("CLOCK_IN", "2026-11-08")], "2026-11-10").get("CLOCK_IN 2026-11-08")).toBe("MISSING_OUT");
-  expect(openClockIns([at("CLOCK_IN", "2026-11-09")], "2026-11-10").get("CLOCK_IN 2026-11-09")).toBe("WORKING");
+  const left = { work_date: "2026-11-10", missing_out: false, next: "CLOCK_OUT" } as const;
+  const missed = [["CLOCK_IN 2026-11-05", "MISSING_OUT"], ["CLOCK_IN 2026-11-01", "MISSING_OUT"]];
+  expect([...openClockIns(newestFirst, left)]).toEqual([["CLOCK_IN 2026-11-10", "WORKING"], ...missed]);
+  expect([...openClockIns(newestFirst, { ...left, missing_out: true })]).toEqual([["CLOCK_IN 2026-11-10", "MISSING_OUT"], ...missed]);
+  // The day has its record since: nothing is left open.
+  expect([...openClockIns(newestFirst, { ...left, next: "CLOCK_IN" })]).toEqual(missed);
 });

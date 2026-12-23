@@ -26,8 +26,8 @@ const planGlyph = ({ plan, off_work, half_leave }: OwnDay): ReactNode => {
   return t(plan.shift.end > 1440 ? "me.attendance.desk.shift.night" : "me.attendance.desk.shift.day");
 };
 
-function recordGlyph(day: OwnDay, refused: number, today: string): ReactNode {
-  const state = dayState(day, today);
+function recordGlyph(day: OwnDay, refused: number): ReactNode {
+  const state = dayState(day);
   if (state === "WORKING") return <RecordNow>{NOW}</RecordNow>;
   if (state === "UNCOUNTED") return UNCOUNTED;
   if (state && NEEDS_FIXING.has(state)) return <GridCellBadge tone="blocking">{FIX}</GridCellBadge>;
@@ -63,7 +63,7 @@ export function MeMonthGrid({ data, today, day: chosen, onDay }: { data: OwnMont
   const describe = (row: Row, index: number) => {
     const day = byDate.get(dates[index]!);
     if (!day) return fmtDateShortWeekday(dates[index]);
-    const state = dayState(day, today);
+    const state = dayState(day);
     const parts = row === "plan"
       ? [planText(day)]
       : [
@@ -91,7 +91,7 @@ export function MeMonthGrid({ data, today, day: chosen, onDay }: { data: OwnMont
           tail={[]}
           cell={(row, index) => {
             const day = byDate.get(dates[index]!);
-            return day && (row === "plan" ? planGlyph(day) : recordGlyph(day, refused.get(day.date) ?? 0, today));
+            return day && (row === "plan" ? planGlyph(day) : recordGlyph(day, refused.get(day.date) ?? 0));
           }}
           look={() => undefined}
           describe={describe}

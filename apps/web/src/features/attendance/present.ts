@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { isMessageId, t } from "@console/i18n";
 import { useReleaseToggle } from "../../lib/release-toggles";
-import { fmtDate, fmtDateTime, fmtMonth, fmtWeekday } from "@console/i18n/format";
+import { fmtDate, fmtDateTime, fmtMinutes, fmtMonth, fmtWeekday } from "@console/i18n/format";
+import { commitLabel } from "../../ui/composer/actions";
 import { clock, duration, nextDay, signedDuration, workMinutes, type Shift } from "./domain/minutes";
 import type { PageState } from "./domain/month-state";
 import type { DaySpec } from "./domain/pattern";
-import { closeBlockedOf, type AttendancePlannedVsActual, type BoardRow, type ClosePreflight, type ContractualHoliday, type DayBoard, type DeclaredHours, type Entry, type Pattern } from "./api";
+import { closeBlockedOf, type AttendancePlannedVsActual, type BoardRow, type ClosePreflight, type ContractualHoliday, type DayBoard, type DeclaredHours, type Entry, type Pattern, type Week52Row } from "./api";
 import { declaredText, markTone } from "./domain/day";
 import { BUCKETS, totals, typedHours, type BucketKey } from "./domain/buckets";
 
@@ -41,17 +42,32 @@ export const dayText = (d: string) => fmtDate(d);
 export const weekdayText = (d: string) => fmtWeekday(d);
 export const dateText = (d: string) => fmtDate(d, { weekday: "short" });
 
-/** What the day sheet is doing to one person-day: reading it, correcting it, voiding it, or entering its hours as work lines. */
-export type DayDockMode = "view" | "correct" | "void" | "hours";
+/** What the day sheet is doing to one person-day: reading it, recording it, correcting it, voiding it, or entering its hours as work lines. */
+export type DayDockMode = "view" | "record" | "correct" | "void" | "hours";
 
 /** The record pane head of a person-day in each mode: its title (also the pane's name) and whose day it is. */
 export function dayPaneHead(mode: DayDockMode, date: string, person?: { name: string; employee_number?: string | null }) {
-  const title = mode === "correct" ? t("attendanceRecords.correct.title") : mode === "void" ? t("attendanceRecords.void.title") : mode === "hours" ? t("attendance.hours.title") : t("attendanceRecords.day.title", { date: dateText(date) });
+  const title = mode === "record" ? commitLabel({ kind: "attendanceHours", mode: "record" }) : mode === "correct" ? t("attendanceRecords.correct.title") : mode === "void" ? t("attendanceRecords.void.title") : mode === "hours" ? t("attendance.hours.title") : t("attendanceRecords.day.title", { date: dateText(date) });
   return { label: title, title, meta: person && (mode === "view" ? `${person.name} ${person.employee_number ?? ""}`.trim() : `${person.name} · ${dateText(date)}`) };
 }
 
 /** A clock with the next-day mark: "06:00 (+1)". */
 export const clockText = (min: number) => (nextDay(min) ? t("attendancePatterns.clock.next", { time: clock(min) }) : clock(min));
+
+type Clock = { in_minutes?: number; out_minutes?: number; clocked_minutes?: number };
+/** Clock times no record has taken in: "08:00–21:00 · 13 hours", or the one that is there. */
+export function clockedText({ in_minutes: from, out_minutes: to, clocked_minutes: clocked }: Clock): string {
+  const alone = (kind: "CLOCK_IN" | "CLOCK_OUT", at: number) => `${t(`me.attendance.recordKind.${kind}`)} ${clockText(at)}`;
+  const times = from !== undefined && to !== undefined ? t("attendancePatterns.shift.span", { start: clockText(from), end: clockText(to) })
+    : from !== undefined ? alone("CLOCK_IN", from)
+    : to !== undefined ? alone("CLOCK_OUT", to)
+    : "";
+  return [times, clocked && fmtMinutes(clocked)].filter(Boolean).join(" · ");
+}
+
+/** What a week's figures leave out: the days not counted yet, and the hours clocked on them. */
+export const weekUncounted = ({ uncounted = [], clocked_minutes: clocked = 0 }: Week52Row) =>
+  [uncounted.length > 0 && t("me.attendance.desk.uncounted", { count: uncounted.length }), clocked > 0 && fmtMinutes(clocked)].filter(Boolean).join(" · ");
 
 /** "08:00–17:00 · break 1:00": the window, then its breaks as a duration. */
 export function shiftText(s: Shift): string {

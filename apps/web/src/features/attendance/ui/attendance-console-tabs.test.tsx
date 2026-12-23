@@ -6,7 +6,8 @@ import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 // oxlint-disable-next-line no-restricted-imports -- A refused day read is a transport refusal.
 import { ApiError } from "@console/api";
 import { loadCatalog, t } from "@console/i18n";
-import { refusalText } from "../present";
+import { commitLabel } from "../../../ui/composer/actions";
+import { dateText, refusalText } from "../present";
 import { CalendarView } from "./calendar-view";
 import { CloseConsoleView } from "./close-console-view";
 import { DayConsoleView } from "./day-console-view";
@@ -20,6 +21,7 @@ import { ScheduleConsoleView } from "./schedule-console-view";
 const state = vi.hoisted(() => ({
   search: { date: "2026-11-16", month: "2026-11", person: "e1" } as Record<string, unknown>,
   refuseDay: false,
+  ownRow: false,
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -153,7 +155,7 @@ vi.mock("@tanstack/react-query", async original => {
                     employee_id: "e1",
                     name: "Hajun Yun",
                     month_state: { state: "OPEN" },
-                    own: false,
+                    own: state.ownRow,
                     day: { recognition: { recognised: 480 }, marks: [], plan: { kind: "WORK" } },
                   },
                 ],
@@ -217,6 +219,7 @@ beforeAll(() => loadCatalog("ko"));
 beforeEach(() => {
   state.search = { date: "2026-11-16", month: "2026-11", person: "e1" };
   state.refuseDay = false;
+  state.ownRow = false;
 });
 
 function render(node: ReactNode) {
@@ -238,6 +241,18 @@ test("issues, close, day, schedule console views and person card render without 
   expect(render(<DayConsoleView />)).toContain("Prod Team 1");
   expect(render(<ScheduleConsoleView />)).toContain(t("attendance.view.calendar"));
   expect(render(<PersonCard id="e1" month="2026-11" />)).toContain("Hajun Yun");
+});
+
+test("a link to one person's day opens the board on recording that day", () => {
+  const record = commitLabel({ kind: "attendanceHours", mode: "record" });
+  expect(render(<DayConsoleView />)).not.toContain(record);
+  state.search = { date: "2026-11-16", kind: "PERSON", id: "e1" };
+  expect(render(<DayConsoleView />)).toContain(`>${record}</button>`);
+  // Someone who may not enter that day reads it.
+  state.ownRow = true;
+  const read = render(<DayConsoleView />);
+  expect(read).toContain(t("attendanceRecords.day.title", { date: dateText("2026-11-16") }));
+  expect(read).not.toContain(record);
 });
 
 const tree = { date: "2026-11-16", people_total: 12, people_unscheduled: 0, holidays_loaded: true, nodes: [{ id: "wp-1", kind: "WORKPLACE", name: "Plant", people: 12, unscheduled: 0 }] } as never;

@@ -50,7 +50,6 @@ export const enAttendance = {
   "attendance.close.periodLock": "Period lock",
   "attendance.overtime.heading": "Week starting {date} · 52-hour limit",
   "attendance.overtime.empty": "No working hours recorded this week",
-  "attendance.overtime.recognized": "Recognized",
   "attendance.overtime.approved": "Overtime",
   "attendance.overtime.line": "52-hour status",
   "attendance.overtime.notReported": "Not reported",

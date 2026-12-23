@@ -76,7 +76,7 @@ export function MeWeekTable({ data, week, title, range, today, day: chosen, onDa
         </span>
       ),
     },
-    { header: t("me.attendance.records.col.state"), type: "status", cell: d => { const state = dayState(d, today); return state ? stateText(state) : "—"; } },
+    { header: t("me.attendance.records.col.state"), type: "status", cell: d => { const state = dayState(d); return state ? stateText(state) : "—"; } },
   ];
   const overtime = days.reduce((n, d) => n + d.approved_minutes + d.planned_overtime_minutes, 0);
   return (

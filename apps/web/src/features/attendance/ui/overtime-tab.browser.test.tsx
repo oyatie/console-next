@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { expect as expectElement } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
+import { fmtDateShortWeekday, fmtMinutes } from "@console/i18n/format";
 import { createServer, type ViteDevServer } from "vite";
 import { browserTestOptimizeDeps, chromium, type Browser, type Page } from "../../../lib/browser-test";
 
@@ -35,9 +36,10 @@ beforeAll(async () => {
         const client = new QueryClient({defaultOptions:{queries:{staleTime:Infinity, retry:false}}});
         await client.fetchQuery({...treeQuery(), queryFn:async()=>({nodes:[]})});
         await client.fetchQuery({...week52Query('2026-10-04'), queryFn:async()=>({week_start:'2026-09-28',items:[
-          {employee_id:'known', name:'Known', week_start:'2026-09-28', current_minutes:60, projected_minutes:60, recognized_minutes:2235, overtime_minutes:135, current_hours:1, projected_hours:1, recognized_hours:37.25, overtime_hours:2.25, tone:'DANGER', acked:false},
+          {employee_id:'known', name:'Known', week_start:'2026-09-28', current_minutes:2235, projected_minutes:60, recognized_minutes:2235, overtime_minutes:135, current_hours:1, projected_hours:1, recognized_hours:37.25, overtime_hours:2.25, tone:'DANGER', acked:false},
           {employee_id:'unknown', name:'Unknown', week_start:'2026-09-28', current_minutes:0, projected_minutes:0, recognized_minutes:null, overtime_minutes:null, current_hours:0, projected_hours:0, recognized_hours:null, overtime_hours:null, tone:'UNKNOWN', acked:false},
-          {employee_id:'odd', name:'Odd', week_start:'2026-09-28', current_minutes:480, projected_minutes:480, recognized_minutes:480, overtime_minutes:0, current_hours:8, projected_hours:8, recognized_hours:8, overtime_hours:0, uncounted:[{date:'2026-09-29',mark:'MISSING_OUT'},{date:'2026-10-01',mark:'NO_RECORD'}], tone:'UNKNOWN', acked:false}
+          {employee_id:'odd', name:'Odd', week_start:'2026-09-28', current_minutes:480, projected_minutes:480, recognized_minutes:480, overtime_minutes:0, current_hours:8, projected_hours:8, recognized_hours:8, overtime_hours:0, uncounted:[{date:'2026-09-29',mark:'MISSING_OUT'},{date:'2026-10-01',mark:'NO_RECORD'}], tone:'UNKNOWN', acked:false},
+          {employee_id:'clocked', name:'Clocked', week_start:'2026-09-28', current_minutes:0, projected_minutes:0, recognized_minutes:0, overtime_minutes:0, current_hours:0, projected_hours:0, recognized_hours:0, overtime_hours:0, clocked_minutes:3900, uncounted:[28,29,30].map(d=>({date:'2026-09-'+d,mark:'NO_RECORD',in_minutes:480,out_minutes:1260,clocked_minutes:780})).concat([1,2].map(d=>({date:'2026-10-0'+d,mark:'NO_RECORD',in_minutes:480,out_minutes:1260,clocked_minutes:780}))), tone:'WARN', acked:false}
         ]})});
         await client.fetchQuery({...myAccessQuery,queryFn:async()=>({is_ops:true,entries:[]})});
         const decisions=() => h(OvertimeDecisions,{employee:'00000000-0000-4000-8000-000000000001',initialDate:'2026-10-06'});
@@ -67,16 +69,33 @@ test.each([1440, 390])("week52 preserves unknown totals and the server tone at %
     await page.goto(`${server.resolvedUrls!.local[0]}overtime-test`);
     const grid = page.getByRole("grid");
     await expectElement(grid).toBeVisible();
-    await expectElement(grid.getByText("37시간 15분", { exact: true })).toBeVisible();
+    // Once: what was recorded and what was recognised are the same time.
+    await expectElement(grid.getByText("37시간 15분", { exact: true })).toHaveCount(1);
     await expectElement(grid.getByText("2시간 15분", { exact: true })).toBeVisible();
     await expectElement(grid.getByText("위험", { exact: true })).toBeVisible();
-    await expectElement(grid.getByText("미제공", { exact: true })).toHaveCount(2);
+    await expectElement(grid.getByText("미제공", { exact: true })).toHaveCount(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
     // A day that could not be counted is named on its own row, and every one of them in the record.
-    await expectElement(grid.getByText("퇴근 누락", { exact: true })).toBeVisible();
+    await expectElement(grid.getByText(t("attendanceRecords.mark.MISSING_OUT"), { exact: true })).toBeVisible();
     await expectElement(grid.getByText(t("attendance.overtime.UNKNOWN"), { exact: true })).toHaveCount(1);
     await grid.getByText("Odd", { exact: true }).click();
-    for (const day of ["09-29 (화)퇴근 누락", "10-01 (목)미기록"]) await expectElement(page.locator("dl > *").filter({ hasText: day })).toBeVisible();
+    for (const [day, mark] of [["2026-09-29", "MISSING_OUT"], ["2026-10-01", "NO_RECORD"]] as const) await expectElement(page.locator("dl > *").filter({ hasText: fmtDateShortWeekday(day) + t(`attendanceRecords.mark.${mark}`) })).toBeVisible();
+    await page.reload(); // on a phone the open record covers the list
+    // Clock times nobody counted: never zero hours, apart from the counted figure, a day away from being entered.
+    const clocked = grid.getByRole("row").filter({ hasText: "Clocked" });
+    // A phone's row has no column headers, so there the figure names itself.
+    await expectElement(clocked).toContainText(`${width === 390 ? `${t("me.attendance.desk.state.UNCOUNTED")} ` : ""}${fmtMinutes(3900)}`);
+    await expectElement(clocked).toContainText(t("attendance.overtime.WARN"));
+    await expectElement(clocked.getByText(fmtMinutes(0), { exact: true })).toHaveCount(0);
+    await clocked.getByText("Clocked", { exact: true }).click();
+    await expectElement(page.locator("dl").first().getByText(fmtMinutes(0), { exact: true })).toHaveCount(0);
+    const first = page.locator("dl > *").filter({ hasText: fmtDateShortWeekday("2026-09-28") });
+    await expectElement(first).toContainText(`08:00–21:00 · ${fmtMinutes(780)} ${t("me.attendance.desk.state.UNCOUNTED")}`);
+    const entry = new URL((await first.getByRole("link").getAttribute("href"))!, page.url()).searchParams;
+    expect(Object.fromEntries(entry)).toEqual({ tab: "day", date: "2026-09-28", kind: "PERSON", id: "clocked" });
+    await expectElement(page.getByText(`${t("me.attendance.desk.uncounted", { count: 5 })} · ${fmtMinutes(3900)}`, { exact: true })).toBeVisible();
+    await expectElement(page.getByRole("button", { name: t("attendance.overtime.ackButton") })).toBeEnabled();
+    if (process.env.OVERTIME_SHOTS) await page.screenshot({ path: `${process.env.OVERTIME_SHOTS}/overtime-${width}.png` });
   } finally { await page.close(); }
 });
 

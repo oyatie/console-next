@@ -60,7 +60,8 @@ export function DayConsoleView() {
   const store = useDrafts(`day:${date}:${entityId ?? ""}`, rows);
   const online = useOnline();
   const [save, setSave] = useState(false);
-  const [open, setOpen] = useState<{ id: string; own: boolean; mode: DayDockMode } | null>(null);
+  // A link to one person's day opens on recording it.
+  const [open, setOpen] = useState<{ id: string; own: boolean; mode: DayDockMode } | null>(search.kind === "PERSON" && search.id ? { id: search.id, own: false, mode: "record" } : null);
   const [note, setNote] = useState<string | null>(null);
   const [assign, setAssign] = useState<AssignTarget | null>(null);
   const [subsOpen, setSubsOpen] = useState(false);

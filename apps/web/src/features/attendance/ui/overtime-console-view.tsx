@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { getRouteApi } from "@tanstack/react-router";
+import { getRouteApi, Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { fmtDateShortWeekday, fmtMinutes } from "@console/i18n/format";
 import { ATTENDANCE_MARK, label } from "../../../lib/labels";
@@ -14,7 +14,7 @@ import { ListRecord } from "../../../ui/patterns/list-record";
 import { RecordIdentityBar, RecordPaneSection } from "../../../ui/patterns/list-record-parts";
 import { RecordBannerBand } from "../../../ui/patterns/record-banner-band";
 import { acknowledgeWeek52, week52Query, type Week52Row } from "../api";
-import { dateText } from "../present";
+import { clockedText, dateText } from "../present";
 import { AttendanceTabNav } from "./attendance-head";
 import { useAttendancePhaseLine } from "./use-attendance-phase-line";
 import { OvertimeDecisions } from "./overtime-decisions";
@@ -27,13 +27,20 @@ import s from "./attendance-console.module.css";
 const route = getRouteApi("/app/attendance");
 const TONES = { OK: "ok", WARN: "warn", DANGER: "danger", UNKNOWN: "neutral" } as const;
 
-const hoursLabel = (minutes?: number | null) =>
-  minutes == null ? t("attendance.overtime.notReported") : fmtMinutes(minutes);
+/** Nothing counted yet is not zero hours. */
+const hoursLabel = (row: Week52Row, minutes?: number | null) =>
+  !minutes && row.uncounted?.length ? "—" : minutes == null ? t("attendance.overtime.notReported") : fmtMinutes(minutes);
+
+/** What keeps a day out of the week's hours; clock times alone wait to be counted. */
+function DayFault({ day: { mark, in_minutes: from, out_minutes: to } }: { day: NonNullable<Week52Row["uncounted"]>[number] }) {
+  const waiting = mark === "NO_RECORD" && (from !== undefined || to !== undefined);
+  return <Chip tone="warn">{waiting ? t("me.attendance.desk.state.UNCOUNTED") : label(ATTENDANCE_MARK, mark)}</Chip>;
+}
 
 /** Where the week stands, or what keeps it from being counted; the pane names each such day. */
 function WeekLine({ row }: { row: Week52Row }) {
   const fault = row.tone === "UNKNOWN" ? row.uncounted?.[0] : undefined;
-  if (fault) return <Chip tone="warn">{label(ATTENDANCE_MARK, fault.mark)}</Chip>;
+  if (fault) return <DayFault day={fault} />;
   return <Chip tone={TONES[row.tone]}>{t(`attendance.overtime.${row.tone}`)}</Chip>;
 }
 
@@ -116,9 +123,9 @@ export function OvertimeConsoleView() {
             empty={t(scope.unavailable ? "attendanceRecords.scope.unavailable" : "attendance.overtime.empty")}
             columns={[
               { id: "person", type: "text", header: t("attendance.col.person"), card: "title", rowHeader: true, cell: row => row.name },
-              { id: "current", type: "duration", width: 88, header: t("attendance.week.hours"), card: "fact", cell: row => hoursLabel(row.current_minutes) },
-              { id: "recognized", type: "duration", width: 88, header: t("attendance.overtime.recognized"), card: "fact", cell: row => hoursLabel(row.recognized_minutes) },
-              { id: "overtime", type: "duration", width: 88, header: t("attendance.overtime.approved"), card: "fact", cell: row => hoursLabel(row.overtime_minutes) },
+              { id: "current", type: "duration", width: 88, header: t("attendance.week.hours"), card: "fact", cell: row => hoursLabel(row, row.current_minutes) },
+              { id: "clocked", type: "duration", width: 88, header: t("me.attendance.desk.state.UNCOUNTED"), cardHeader: t("me.attendance.desk.state.UNCOUNTED"), card: "fact", cell: row => row.clocked_minutes ? fmtMinutes(row.clocked_minutes) : null },
+              { id: "overtime", type: "duration", width: 88, header: t("attendance.overtime.approved"), card: "fact", cell: row => hoursLabel(row, row.overtime_minutes) },
               {
                 id: "ack",
                 type: "status",
@@ -162,14 +169,18 @@ export function OvertimeConsoleView() {
                       density="dense"
                       label={t("attendance.overtime.pane.title")}
                       items={[
-                        { key: "current", label: t("attendance.week.hours"), value: hoursLabel(selectedRow.current_minutes) },
-                        { key: "recognized", label: t("attendance.overtime.recognized"), value: hoursLabel(selectedRow.recognized_minutes) },
-                        { key: "overtime", label: t("attendance.overtime.approved"), value: hoursLabel(selectedRow.overtime_minutes) },
-                        { key: "projected", label: t("me.attendance.week52.projected"), value: hoursLabel(selectedRow.projected_minutes) },
+                        { key: "current", label: t("attendance.week.hours"), value: hoursLabel(selectedRow, selectedRow.current_minutes) },
+                        ...(selectedRow.clocked_minutes ? [{ key: "clocked", label: t("me.attendance.desk.state.UNCOUNTED"), value: fmtMinutes(selectedRow.clocked_minutes) }] : []),
+                        { key: "overtime", label: t("attendance.overtime.approved"), value: hoursLabel(selectedRow, selectedRow.overtime_minutes) },
+                        { key: "projected", label: t("me.attendance.week52.projected"), value: hoursLabel(selectedRow, selectedRow.projected_minutes) },
                         ...(selectedRow.uncounted ?? []).map(day => ({
                           key: day.date,
-                          label: fmtDateShortWeekday(day.date),
-                          value: <Chip tone="warn">{label(ATTENDANCE_MARK, day.mark)}</Chip>,
+                          label: (
+                            <Link to="/attendance" search={{ tab: "day", date: day.date, wp: search.wp, kind: "PERSON", id: selectedRow.employee_id }}>
+                              {fmtDateShortWeekday(day.date)}
+                            </Link>
+                          ),
+                          value: <>{clockedText(day) && `${clockedText(day)} `}<DayFault day={day} /></>,
                         })),
                         {
                           key: "ack",

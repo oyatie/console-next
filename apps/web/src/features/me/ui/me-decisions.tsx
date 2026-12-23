@@ -11,7 +11,7 @@ import { RecordEvent, RecordEvents } from "../../../ui/patterns/record-days-part
 import { Table } from "../../../ui/table";
 import type { OwnAttendanceRecord, OwnException } from "../api";
 import { monthFigures, type OwnMonth, type OwnOvertime } from "../domain/own-month";
-import { openClockIns } from "../domain/week";
+import { openClockIns, type OpenShift } from "../domain/week";
 import { entryText, planText, spanText } from "../present";
 import { ClockKind } from "./clock-kind";
 import s from "./me.module.css";
@@ -132,9 +132,9 @@ export function MeDecisions({ data, exceptions, today }: { data: OwnMonth; excep
 }
 
 /** My latest clock records; the rest of what the read holds is one press away. */
-export function MeClocks({ records, today }: { records: readonly OwnAttendanceRecord[]; today: string }) {
+export function MeClocks({ records, shift }: { records: readonly OwnAttendanceRecord[]; shift: OpenShift | undefined }) {
   const [all, setAll] = useState(false);
-  const open = openClockIns(records, today);
+  const open = openClockIns(records, shift);
   return (
     <section aria-labelledby={CLOCKS}>
       <PaneHead

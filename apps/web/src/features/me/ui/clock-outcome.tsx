@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { t } from "@console/i18n";
+import { fmtDateShortWeekday } from "@console/i18n/format";
 import { CommandError } from "../../../lib/react/command-error";
+import { RecordBannerBand } from "../../../ui/patterns/record-banner-band";
 import { Receipt } from "../../../ui/receipt/receipt";
-import type { useClock } from "./use-clock";
+import { CLOCK_NOTE, type useClock } from "./use-clock";
 
-/** What the last clock-in or clock-out came to: its receipt, or why it was refused. */
+/** What the last clock-in or clock-out came to: its receipt, or why it was refused. Above it, who can record what this page cannot. */
 export function ClockOutcome({ clock }: { clock: ReturnType<typeof useClock> }) {
+  const note = clock.missed ? t("me.attendance.clock.missed", { date: fmtDateShortWeekday(clock.missed) }) : clock.next?.barred && !clock.next.undecided ? t("me.attendance.clock.barred") : undefined;
   return (
     <>
+      {note && <RecordBannerBand tone={clock.missed ? "warn" : "neutral"}><bdi id={CLOCK_NOTE}>{note}</bdi></RecordBannerBand>}
       {clock.receipt ? <Receipt state="recorded" message={clock.receipt} /> : null}
       <CommandError
         error={clock.error}

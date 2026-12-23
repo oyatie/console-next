@@ -62,31 +62,30 @@ test("a week's bar splits what is still to come at the standard and never goes b
 });
 
 test("a day's state is its record, then its leave, then what is still to come", () => {
-  const today = "2026-11-10";
-  const inOnly = { kind: "CLOCK_IN_ONLY", segments: [{ start: 472, end: 472 }] } as const;
-  expect(dayState(day(today, { entry: { ...inOnly, segments: [...inOnly.segments] }, marks: ["MISSING_OUT"] }), today)).toBe("WORKING");
-  expect(dayState(day("2026-11-09", { entry: { ...inOnly, segments: [...inOnly.segments] }, marks: ["MISSING_OUT"] }), today)).toBe("MISSING_OUT");
-  expect(dayState(day("2026-11-09", { entry: { kind: "TIMES", segments: [] }, marks: ["UNAPPROVED_EXCESS"] }), today)).toBe("DONE");
-  expect(dayState(day("2026-11-09", { entry: { kind: "TIMES", segments: [] }, marks: ["UNAPPROVED_EXCESS", "LATE"] }), today)).toBe("LATE");
-  expect(dayState(day("2026-11-09", { entry: { kind: "BUSINESS_TRIP", segments: [] } }), today)).toBe("BUSINESS_TRIP");
-  expect(dayState(day("2026-11-09", { off_work: "ANNUAL_LEAVE" }), today)).toBe("ANNUAL_LEAVE");
-  expect(dayState(day("2026-11-09", { marks: ["NO_RECORD"] }), today)).toBe("NO_RECORD");
-  expect(dayState(day("2026-11-11", { expected_minutes: 480 }), today)).toBe("PLANNED");
-  expect(dayState(day("2026-11-15", { plan: rest }), today)).toBeNull();
+  const inOnly = { kind: "CLOCK_IN_ONLY" as const, segments: [{ start: 472, end: 472 }] };
+  expect(dayState(day("2026-11-10", { entry: inOnly, marks: ["MISSING_OUT"] }))).toBe("WORKING");
+  expect(dayState(day("2026-11-10", { entry: inOnly, marks: ["MISSING_OUT"], missing_out: true }))).toBe("MISSING_OUT");
+  expect(dayState(day("2026-11-09", { entry: { kind: "TIMES", segments: [] }, marks: ["UNAPPROVED_EXCESS"] }))).toBe("DONE");
+  expect(dayState(day("2026-11-09", { entry: { kind: "TIMES", segments: [] }, marks: ["UNAPPROVED_EXCESS", "LATE"] }))).toBe("LATE");
+  expect(dayState(day("2026-11-09", { entry: { kind: "BUSINESS_TRIP", segments: [] } }))).toBe("BUSINESS_TRIP");
+  expect(dayState(day("2026-11-09", { off_work: "ANNUAL_LEAVE" }))).toBe("ANNUAL_LEAVE");
+  expect(dayState(day("2026-11-09", { marks: ["NO_RECORD"] }))).toBe("NO_RECORD");
+  expect(dayState(day("2026-11-11", { expected_minutes: 480 }))).toBe("PLANNED");
+  expect(dayState(day("2026-11-15", { plan: rest }))).toBeNull();
 });
 
-test("clock times with no record say so, and today's say the person is at work", () => {
-  const today = "2026-11-10";
+test("clock times with no record say so, and a clock-in alone is at work until its shift should have ended", () => {
   const clock = { in_minutes: 475, out_minutes: 1148 };
-  expect(dayState(day("2026-11-09", { clock, marks: ["NO_RECORD"] }), today)).toBe("UNCOUNTED");
-  expect(dayState(day(today, { clock: { in_minutes: 472 }, expected_minutes: 480 }), today)).toBe("WORKING");
-  expect(dayState(day(today, { clock, expected_minutes: 480 }), today)).toBe("UNCOUNTED");
-  expect(dayState(day("2026-11-09", { clock: { in_minutes: 472 }, marks: ["NO_RECORD"] }), today)).toBe("UNCOUNTED");
+  expect(dayState(day("2026-11-09", { clock, marks: ["NO_RECORD"] }))).toBe("UNCOUNTED");
+  expect(dayState(day("2026-11-09", { clock: { out_minutes: 1148 }, marks: ["NO_RECORD"] }))).toBe("UNCOUNTED");
+  // A night shift is still at work on the date after its own.
+  expect(dayState(day("2026-11-09", { clock: { in_minutes: 1320 } }))).toBe("WORKING");
+  expect(dayState(day("2026-11-10", { clock: { in_minutes: 472 }, missing_out: true, expected_minutes: 480 }))).toBe("MISSING_OUT");
 });
 
 test("typed hours need no schedule, and still show what else is wrong with them", () => {
   const entry = { kind: "DECLARED", segments: [], declared: { plain: 480 } } as OwnDay["entry"];
-  const shown = (marks: OwnDay["marks"]) => dayState(day("2026-11-09", { entry, marks }), "2026-11-10");
+  const shown = (marks: OwnDay["marks"]) => dayState(day("2026-11-09", { entry, marks }));
   expect(shown(["NO_SCHEDULE"])).toBe("DONE");
   expect(shown(["NO_SCHEDULE", "LATE"])).toBe("LATE");
 });

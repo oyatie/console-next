@@ -34,16 +34,22 @@ export function nextPunchKind(records: readonly S["EmployeeAttendanceRecord"][] 
   return latest.state_after === "OFF_DUTY" ? "CLOCK_IN" : "CLOCK_OUT";
 }
 
+/** The shift this person has not clocked out of, as the server judges it by the planned end. */
+export type OpenShift = { work_date: string; missing_out: boolean; next: "CLOCK_OUT" | "CLOCK_IN" };
+
 /**
  * The clock-ins with no clock-out after them, from records newest first: at work still, or never clocked out.
  * As the server pairs them, a clock-out closes a clock-in of its own work date or of the day before.
  */
-export function openClockIns(records: readonly S["EmployeeAttendanceRecord"][], today: string): ReadonlyMap<string, "WORKING" | "MISSING_OUT"> {
+export function openClockIns(records: readonly S["EmployeeAttendanceRecord"][], shift: OpenShift | undefined): ReadonlyMap<string, "WORKING" | "MISSING_OUT"> {
   const open = new Map<string, "WORKING" | "MISSING_OUT">();
   let next: S["EmployeeAttendanceRecord"] | undefined;
   for (const r of records) {
-    if (r.kind === "CLOCK_IN" && !(next?.kind === "CLOCK_OUT" && next.work_date <= addDays(r.work_date, 1)))
-      open.set(r.id, !next && today <= addDays(r.work_date, 1) ? "WORKING" : "MISSING_OUT");
+    if (r.kind === "CLOCK_IN" && !(next?.kind === "CLOCK_OUT" && next.work_date <= addDays(r.work_date, 1))) {
+      if (next || shift?.missing_out) open.set(r.id, "MISSING_OUT");
+      // Nothing is left open once the day has its record.
+      else if (shift?.next !== "CLOCK_IN") open.set(r.id, "WORKING");
+    }
     if (r.kind === "CLOCK_IN" || r.kind === "CLOCK_OUT") next = r;
   }
   return open;

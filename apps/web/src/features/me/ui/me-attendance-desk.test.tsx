@@ -38,10 +38,10 @@ const month: OwnMonth = {
 };
 const clockIn = { id: "c1", kind: "CLOCK_IN", work_date: "2026-11-10", occurred_at: "2026-11-09T22:52:00Z", state_after: "CLOCKED_IN" };
 
-const state = vi.hoisted(() => ({ month: undefined as unknown, clocks: [] as unknown[], level: "edit", released: true, reads: [] as string[], failed: undefined as unknown, exceptions: [] as unknown[] }));
+const state = vi.hoisted(() => ({ month: undefined as unknown, clocks: [] as unknown[], shift: undefined as unknown, level: "edit", released: true, reads: [] as string[], failed: undefined as unknown, exceptions: [] as unknown[] }));
 
 vi.mock("../../../lib/react/use-desktop", () => ({ useIsDesktop: () => true }));
-vi.mock("../../../lib/release-toggles", () => ({ useReleaseToggle: () => state.released }));
+vi.mock("../../../lib/release-toggles", () => ({ useReleaseToggle: () => state.released, useReleaseTogglesReady: () => true }));
 vi.mock("@tanstack/react-router", () => ({
   getRouteApi: () => ({ useSearch: () => ({}), useNavigate: () => vi.fn() }),
   Link: ({ children, to }: { children: ReactNode; to: string }) => <span data-link={to}>{children}</span>,
@@ -55,7 +55,7 @@ vi.mock("@tanstack/react-query", async original => ({
     state.reads.push(path);
     if (state.failed && path.endsWith("/attendance/me/month")) return { isPending: false, error: state.failed, data: undefined, refetch: vi.fn() };
     const data = path.endsWith("/attendance/me/month") ? state.month
-      : path.endsWith("/attendance-records/me") ? { items: state.clocks, console_clock_out: true }
+      : path.endsWith("/attendance-records/me") ? { items: state.clocks, console_clock_out: true, open_shift: state.shift }
       : path.endsWith("/attendance/me/exceptions") ? { items: state.exceptions }
       : path.endsWith("/access/me") ? { is_ops: false, entries: [{ domain: "attendance", enforcement: "ENFORCED", level: state.level, scope: { kind: "TENANT" } }] }
       : path.endsWith("/users/me") ? { employee_id: "e1", employee_link_status: "LINKED" }
@@ -69,7 +69,7 @@ beforeAll(async () => {
   vi.useFakeTimers({ now: new Date("2026-11-10T00:12:00Z") });
 });
 afterAll(() => void vi.useRealTimers());
-beforeEach(() => Object.assign(state, { month, clocks: [clockIn], level: "edit", released: true, reads: [], failed: undefined, exceptions: [] }));
+beforeEach(() => Object.assign(state, { month, clocks: [clockIn], shift: undefined, level: "edit", released: true, reads: [], failed: undefined, exceptions: [] }));
 
 /** The page as its reader hears it: text only, one space between elements. */
 const text = () => renderToStaticMarkup(<MeAttendancePage />).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
@@ -141,11 +141,44 @@ test("a day without a clock record says so beside the shift that is owed", () =>
   expect(text()).toContain(`${t("me.attendance.desk.noClock")} 08:00–17:00`);
 });
 
+test("a night shift stays the one it began as after midnight", () => {
+  const night: OwnDay["plan"] = { kind: "WORK", holiday_work: false, shift: { start: 1320, end: 1800, breaks: [], minutes: 480 } };
+  state.month = { ...month, days: [day("2026-11-09", { plan: night, clock: { in_minutes: 1315 } }), day("2026-11-10", { plan: night, expected_minutes: 480 })] };
+  state.clocks = [{ ...clockIn, work_date: "2026-11-09", occurred_at: "2026-11-09T12:55:00Z" }];
+  state.shift = { work_date: "2026-11-09", missing_out: false, next: "CLOCK_OUT" };
+  const page = text();
+  const working = t("me.attendance.recordState.CLOCKED_IN");
+  expect(page).toContain(`${t("me.attendance.desk.shiftOf", { date: fmtDateShortWeekday("2026-11-09") })} ${working} 22:00–06:00 (+1) · ${t("me.attendance.recordKind.CLOCK_IN")} 21:55 KST`);
+  expect(page).not.toContain(t("me.attendance.desk.noClock"));
+  expect(page.split(working)).toHaveLength(4); // the strip, the day's row and the clock list
+});
+
+test("a forgotten clock-out is missing once its shift should have ended, and today starts afresh", () => {
+  const missing = t("attendanceRecords.mark.MISSING_OUT");
+  const note = t("me.attendance.clock.missed", { date: fmtDateShortWeekday("2026-11-10") });
+  state.month = { ...month, days: [day("2026-11-10", { clock: { in_minutes: 472 }, missing_out: true })] };
+  state.shift = { work_date: "2026-11-10", missing_out: true, next: "CLOCK_OUT" };
+  const page = text();
+  expect(page).toContain(`${t("me.attendance.desk.today", { date: fmtDateShortWeekday("2026-11-10") })} ${missing}`);
+  expect(page).not.toContain(t("me.attendance.recordState.CLOCKED_IN"));
+  // It can still be clocked out here, so nobody else is asked.
+  expect(page).toContain(t("me.attendance.records.clockOut"));
+  expect(page).not.toContain(note);
+
+  state.month = { ...month, days: [day("2026-11-09", { clock: { in_minutes: 472 }, missing_out: true }), day("2026-11-10")] };
+  state.clocks = [{ ...clockIn, work_date: "2026-11-09" }];
+  state.shift = { work_date: "2026-11-09", missing_out: true, next: "CLOCK_IN" };
+  const next = text();
+  expect(next).toContain(t("me.attendance.clock.missed", { date: fmtDateShortWeekday("2026-11-09") }));
+  expect(next).toContain(`${t("me.attendance.desk.today", { date: fmtDateShortWeekday("2026-11-10") })} ${t("me.attendance.desk.noClock")} 08:00–17:00`);
+  expect(next).toContain(t("me.attendance.records.clockIn"));
+});
+
 test("clock times without a record show on their day, and no figure of the week passes for complete", () => {
   state.month = {
     ...month,
     days: [
-      day("2026-11-09", { clock: { in_minutes: 475, out_minutes: 1148 }, marks: ["NO_RECORD"] }),
+      day("2026-11-09", { clock: { in_minutes: 475, out_minutes: 1148, clocked_minutes: 673 }, marks: ["NO_RECORD"] }),
       day("2026-11-10", { clock: { in_minutes: 472 }, expected_minutes: 480 }),
     ],
     weeks: [{ ...month.weeks[0], worked_minutes: 0, projected_minutes: 1920, uncounted_days: 2, tone: "UNKNOWN" }],
