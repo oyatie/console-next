@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import type { ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
@@ -7,6 +8,9 @@ import { fmtDateShortWeekday, fmtMinutes } from "@console/i18n/format";
 import { codeText } from "../../../lib/labels";
 import { todayKst } from "../../../lib/pure/today";
 import { leaveKindText, leavePeriodText, leavePlaceText, leaveUnitsText } from "../../../lib/leave-text";
+import { myAccessQuery } from "../../../reference/authz/api";
+import { accessRefusal } from "../../../reference/authz/domain/access";
+import { operationAccess } from "../../../reference/authz/domain/operation-access";
 import { Chip } from "../../../ui/chip";
 import { Table, type Column } from "../../../ui/table";
 import type { ApprovalItem } from "../api";
@@ -36,7 +40,7 @@ export function LeaveDays({ leave }: { leave: ApprovalLeave }) {
                 : "—",
         },
         { header: t("approvals.leave.charge"), card: "fact", type: "num", cell: day => leaveUnitsText(day.charge_units) },
-        { header: t("approvals.leave.away"), card: "fact", type: "num", cell: day => t("approvals.leave.people", { count: day.others_away }) },
+        { header: t("approvals.leave.away"), card: "fact", type: "num", cell: day => day.others_away == null ? "—" : t("approvals.leave.people", { count: day.others_away }) },
       ]}
     />
   );
@@ -67,6 +71,13 @@ export function LeaveOthers({ leave }: { leave: ApprovalLeave }) {
       ]}
     />
   );
+}
+
+/** Where a balance is entered, for whoever may import the roster. */
+export function BalanceImportLink() {
+  const access = useQuery(myAccessQuery);
+  if (!access.data || accessRefusal(access.data, operationAccess["GET /api/v1/employees/import/form"]) !== null) return null;
+  return <>{" "}<Link className="link" to="/people/import">{t("setup.action.import")}</Link></>;
 }
 
 /** The inbox columns of leave requests, drawn when every row shown is one; the last three are amounts. */

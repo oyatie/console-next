@@ -33,7 +33,8 @@ export function formatApprovalSteps(steps: readonly ApprovalPreviewStep[]): stri
   return [...new Set(steps.map(step => step.order))].map(order => {
     const group = steps.filter(step => step.order === order);
     const names = group.map(step => [step.approver_name, step.approver_position].filter(Boolean).join(" ")).filter(Boolean);
-    if (names.length === 0) return t(group[0]!.step_kind === "unit_lead" ? "leave.approval.unitLead" : "leave.approval.branchHr");
+    const kind = group[0]!.step_kind;
+    if (names.length === 0) return t(kind === "unit_lead" ? "leave.approval.unitLead" : kind === "nobody" ? "leave.approval.nobody" : "leave.approval.branchHr");
     return names.length <= 2 ? names.join(", ") : t("leave.teamOverlap.membersAndMore", { names: names.slice(0, 2).join(", "), count: names.length - 2 });
   });
 }

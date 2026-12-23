@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
+import { myAccessQuery } from "../../../reference/authz/api";
 import type { ApprovalDocument, ApprovalItem } from "../api";
 import { bulkReleased, bulkSelectAll, decisionRefusalText } from "../present";
 import { ApprovalDecisionPanel } from "./approval-decision-panel";
@@ -20,13 +21,13 @@ beforeAll(() => loadCatalog("ko"));
 beforeAll(() => { vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-20T00:30:00+09:00") }); });
 afterAll(() => { vi.useRealTimers(); });
 
-async function html(element: React.JSX.Element) {
+async function html(element: React.JSX.Element, client = new QueryClient()) {
   const root = createRootRoute();
   const page = createRoute({ getParentRoute: () => root, path: "/approvals", component: () => element });
   const detail = createRoute({ getParentRoute: () => root, path: "/approvals/$approvalId", component: () => null });
   const router = createRouter({ routeTree: root.addChildren([page, detail]), history: createMemoryHistory({ initialEntries: ["/approvals"] }) });
   await router.load();
-  return renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}><RouterProvider router={router} /></QueryClientProvider>);
+  return renderToStaticMarkup(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);
 }
 
 const leave = (id: string, more: Partial<NonNullable<ApprovalItem["leave"]>> = {}, item: Partial<ApprovalItem> = {}): ApprovalItem => ({
@@ -79,7 +80,7 @@ test("bulk approval takes a leave request only with a known charge and no refusa
 });
 
 test("each reason a leave request is left has its own words", () => {
-  const codes = ["leave_balance_insufficient", "leave_calendar_review_required", "leave_decide_requester_forbidden", "leave_decide_resolver_forbidden", "leave_period_closed", "leave_no_scheduled_workdays", "leave.refuse.identity_unbound", "approval_document_changed"];
+  const codes = ["leave_balance_insufficient", "leave_balance_unknown", "leave_calendar_review_required", "leave_decide_requester_forbidden", "leave_decide_resolver_forbidden", "leave_period_closed", "leave_no_scheduled_workdays", "leave.refuse.identity_unbound", "approval_document_changed"];
   const texts = codes.map(decisionRefusalText);
   expect(new Set(texts).size).toBe(codes.length);
   expect(texts).not.toContain(t("approvals.viewer.blockedHint"));
@@ -147,6 +148,7 @@ test("leave that cannot be approved says why, and is returned or rejected as the
   const buttons = (markup: string) => [...markup.matchAll(/<button([^>]*)>(.*?)<\/button>/g)].map(found => [found[2]!.replace(/<[^>]*>/g, ""), found[1]!.includes("disabled")]);
   for (const [code, why, reject] of [
     ["leave_balance_insufficient", t("common.failed.code.leave_balance_insufficient"), true],
+    ["leave_balance_unknown", t("common.failed.code.leave_balance_unknown"), false],
     ["leave_no_scheduled_workdays", t("approvals.leave.noWorkday"), true],
     ["leave_period_closed", t("approvals.leave.periodClosed"), false],
   ] as const) {
@@ -158,4 +160,22 @@ test("leave that cannot be approved says why, and is returned or rejected as the
     expect(markup).not.toContain(code);
     expect(markup).not.toContain(t("approvals.consequence.final"));
   }
+});
+
+test("a balance nobody entered leads to the roster import, for whoever may use it", async () => {
+  const refused = document({ decision_refusal: "leave_balance_unknown" });
+  const panel = (kind: "TENANT" | "WORKPLACE") => {
+    const client = new QueryClient();
+    client.setQueryData(myAccessQuery.queryKey, { is_ops: false, entries: [{ domain: "hr_basic", level: "edit", enforcement: "ENFORCED", scope: { kind } }] } as never);
+    return html(<ApprovalDecisionPanel docked document={refused} />, client);
+  };
+  expect(await panel("TENANT")).toContain('href="/people/import"');
+  expect(await panel("WORKPLACE")).not.toContain('href="/people/import"');
+});
+
+test("a day whose other absences the reader may not see shows a dash, not nobody", async () => {
+  const leaveOnly = document();
+  const markup = await html(<ConsoleApprovalSideView document={{ ...leaveOnly, leave: { ...leaveOnly.leave!, days: [{ date: "2026-12-24", scheduled_minutes: 480, charge_units: "1.000000", others_away: null }] } }} />);
+  expect(markup).not.toContain(t("approvals.leave.people", { count: 0 }));
+  expect(markup).toContain("—");
 });

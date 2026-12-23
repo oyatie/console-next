@@ -22,6 +22,7 @@ import { ReasonField } from "../../../ui/reason/reason-field";
 import { reasonProblem, type Reason } from "../../../ui/reason/reason";
 import type { ApprovalDecision, ApprovalDocument } from "../api";
 import { decisionRefusalText, relatedApprovalLinks } from "../present";
+import { BalanceImportLink } from "./leave-document";
 import { SoleHolderApproval } from "./sole-holder-approval";
 import { useApprovalDecisionCommand, useDecisionOffered } from "./use-approval-decision";
 
@@ -231,7 +232,7 @@ export function ApprovalDecisionPanel({
         reasonComplete={form => timeChange || form === "timeChange" ? form !== "timeChange" || opinion.trim() !== "" : Boolean(reject) && catalog[form].codes.length > 0 && reasonProblem(reasons[form], catalog[form].other) === null}
         onApprove={() => submit("APPROVE")}
         pending={command.isPending ? PENDING[command.variables?.decision ?? "APPROVE"] : undefined}
-        approveBlocked={stale ? t("approvals.viewer.changed") : timeChange && d.decision_refusal ? decisionRefusalText(d.decision_refusal) : undefined}
+        approveBlocked={stale ? t("approvals.viewer.changed") : timeChange && d.decision_refusal ? <>{decisionRefusalText(d.decision_refusal)}{d.decision_refusal === "leave_balance_unknown" && <BalanceImportLink />}</> : undefined}
         staleBlocked={stale ? t("approvals.viewer.changed") : undefined}
         meta={docked ? stepMeta : t("approvals.viewer.revision", { revision: d.revision })}
         receipt={statusLine}

@@ -121,6 +121,7 @@ export const enCommon = {
   "common.failed.code.leave_overlapping_request": "A pending or approved leave request already covers the selected dates.",
   "common.failed.code.leave_period_closed": "Leave cannot be requested for dates inside a closed attendance or payroll period.",
   "common.failed.code.leave_balance_insufficient": "The deduction is larger than the leave balance.",
+  "common.failed.code.leave_balance_unknown": "No leave balance has been entered.",
   "common.failed.code.leave_decide_resolver_forbidden": "The person who confirmed the deduction cannot approve the same request.",
   "common.failed.code.leave_decide.time_change_ineligible": "Somebody would still be at work on these days, so the dates cannot be changed.",
   "common.failed.code.leave_time_change_message_required": "Write a message to the applicant.",

@@ -57,5 +57,6 @@ export const enLeave = {
   "leave.approval.label": "Approval chain",
   "leave.approval.unitLead": "Team lead",
   "leave.approval.branchHr": "Leave approver",
+  "leave.approval.nobody": "Nobody can approve",
   "leave.approval.unavailable": "Approval chain unavailable",
 } as const;

@@ -259,6 +259,7 @@ test("the approval row names who may decide, or a neutral wording when nobody ca
   expect(formatApprovalSteps([step(1, "Kim"), step(1, "Lee"), step(1, "Park"), step(1, "Choi")]))
     .toEqual([t("leave.teamOverlap.membersAndMore", { names: "Kim, Lee", count: 2 })]);
   expect(formatApprovalSteps([step(1, null, "branch_hr")])).toEqual([t("leave.approval.branchHr")]);
+  expect(formatApprovalSteps([step(1, null, "nobody")])).toEqual([t("leave.approval.nobody")]);
   // A server from before this change still sends its two steps in order.
   expect(formatApprovalSteps([step(1, "Song", "unit_lead"), step(2, null, "branch_hr")])).toEqual(["Song", t("leave.approval.branchHr")]);
 });

@@ -59,5 +59,6 @@ export const koLeave: Record<keyof typeof enLeave, string> = {
   "leave.approval.label": "결재선",
   "leave.approval.unitLead": "팀장",
   "leave.approval.branchHr": "휴가 결재 담당자",
+  "leave.approval.nobody": "결재자 없음",
   "leave.approval.unavailable": "결재선을 불러오지 못했습니다",
 };
