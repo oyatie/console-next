@@ -188,13 +188,15 @@ pub(super) async fn explain_register(pool: &PgPool, org: Uuid, page: &Value, eve
     }
 }
 
+/// The insurance list reads an exit too, for the start of the employment it closed; only the exit
+/// source reads where the exit stands.
 pub(super) async fn assert_source_isolation(pool: &PgPool, ctx: &http::Ctx) {
-    sqlx::query("ALTER TABLE employee_exit_cases RENAME TO unavailable_exit_cases")
+    sqlx::query("ALTER TABLE employee_exit_cases RENAME COLUMN status TO unavailable_status")
         .execute(pool)
         .await
         .unwrap();
     let (status, page) = ctx.call("GET", super::FIRST, None).await;
-    sqlx::query("ALTER TABLE unavailable_exit_cases RENAME TO employee_exit_cases")
+    sqlx::query("ALTER TABLE employee_exit_cases RENAME COLUMN unavailable_status TO status")
         .execute(pool)
         .await
         .unwrap();
