@@ -145,9 +145,11 @@ beforeEach(() => {
   ];
 });
 
-test("people without a place open the roster's list, which every reader of the count may open", () => {
+test("people without a place open the roster's list of whoever was counted, which every reader of the count may open", () => {
   const review = { identity_review_required: 0, register_review_required: 0, home_branch_review_required: 3, lifecycle_apply_failed: 0, contract_ended: 0, contract_ending_before: 0 };
-  expect(buildPeopleChecks(review, []).map(({ count, to, search }) => ({ count, to, search }))).toEqual([{ count: 3, to: "/people", search: { review: "unplaced" } }]);
+  const opened = (counts: typeof review & { department_missing?: number }) => buildPeopleChecks(counts, []).map(({ count, to, search }) => ({ count, to, search }));
+  expect(opened(review)).toEqual([{ count: 3, to: "/people", search: { review: "unplaced" } }]);
+  expect(opened({ ...review, department_missing: 5 })).toEqual([{ count: 5, to: "/people", search: { review: "department" } }]);
 });
 
 test("a row that moved between two pages is listed once, as last read", () => {
