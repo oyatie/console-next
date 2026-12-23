@@ -265,6 +265,31 @@ async fn a_wage_is_due_at_the_attendance_cutoff_and_an_account_at_the_payday(poo
     assert_eq!(due(&late, "contract_wage_missing"), [(Step::Payday, on(9))]);
     let paid = read(&w, &payday(None, true), serde_json::json!({})).await;
     assert_eq!(due(&paid, "contract_wage_missing"), []);
+
+    // An approved payroll still pays into the account; the wage is wanted for the one after it.
+    let payroll = |pay_on, has_wage| NextPayday {
+        employee_id: w.employee,
+        pay_group: "Office".into(),
+        month: today.replace_day(1).unwrap(),
+        cutoff_on: None,
+        pay_on,
+        has_wage,
+    };
+    let approved = vec![
+        payroll(today + day * 2, true),
+        payroll(today + day * 32, false),
+    ];
+    let hr = w
+        .tenant
+        .hr
+        .clone()
+        .with_next_paydays(Arc::new(Paydays(approved)));
+    let work = read(&w, &hr, serde_json::json!({})).await;
+    assert_eq!(due(&work, "bank_account_missing"), [(Step::Payday, on(2))]);
+    assert_eq!(
+        due(&work, "contract_wage_missing"),
+        [(Step::Payday, on(32))]
+    );
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

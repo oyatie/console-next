@@ -10,7 +10,7 @@ use time::Date;
 use uuid::Uuid;
 
 use super::{PayGroup, RlsPayGroupFacts, work_calendar::WorkCalendar};
-use crate::PgPayrollError;
+use crate::{PgPayrollError, exports::EXPORTABLE_STATUSES};
 
 /// shortcut: someone who starts more than a year ahead has no payroll here; raise it if hires are
 /// ever recorded that early.
@@ -24,7 +24,7 @@ pub struct NextPayday {
     pub month: Date,
     pub cutoff_on: Option<Date>,
     pub pay_on: Date,
-    /// A contract or a contract wage covers that payroll's period.
+    /// That payroll needs no wage: a contract or a contract wage covers its period, or its amounts are approved.
     pub has_wage: bool,
 }
 
@@ -35,12 +35,15 @@ struct Cycle {
     pay_on: Date,
     start: Date,
     end: Date,
+    /// Its run is approved: what is earned no longer changes.
+    approved: bool,
 }
 
-/// A run already made keeps its own dates, past its payday too, until it or a later one is paid; the
-/// rest come from the group's rules, as the run preview derives them, from today on: a past month with
-/// no run can no longer get one here, and may have been paid elsewhere. Membership is the run roster's:
-/// the company's only group, or the group the person is assigned to.
+/// The first payroll each person is on that can still change, passed payday or not: a run being
+/// worked on, or a month the run preview still offers. An approved run comes before it until its
+/// payday, as its transfer file reads the salary account on the day it is made; nothing here says
+/// when it was paid, so after that day it is taken to be. Membership is the run roster's: the
+/// company's only group, or the group the person is assigned to.
 pub async fn next_paydays_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     org: OrgId,
@@ -67,18 +70,25 @@ pub async fn next_paydays_in_tx(
     Ok(all
         .people
         .iter()
-        .filter_map(|&(employee_id, hire_on, exit_on)| {
-            let cycle = cycles.iter().find(|cycle| {
-                all.on_payroll(employee_id, hire_on, exit_on, &groups[cycle.group].0, cycle)
-            })?;
-            Some(NextPayday {
-                employee_id,
-                pay_group: groups[cycle.group].0.name.clone(),
-                month: cycle.month,
-                cutoff_on: cycle.cutoff_on,
-                pay_on: cycle.pay_on,
-                has_wage: all.has_wage(employee_id, cycle),
-            })
+        .flat_map(|&(employee_id, hire_on, exit_on)| {
+            let mut mine = Vec::new();
+            for cycle in &cycles {
+                if !all.on_payroll(employee_id, hire_on, exit_on, &groups[cycle.group].0, cycle) {
+                    continue;
+                }
+                mine.push(NextPayday {
+                    employee_id,
+                    pay_group: groups[cycle.group].0.name.clone(),
+                    month: cycle.month,
+                    cutoff_on: cycle.cutoff_on,
+                    pay_on: cycle.pay_on,
+                    has_wage: cycle.approved || all.has_wage(employee_id, cycle),
+                });
+                if !cycle.approved {
+                    break;
+                }
+            }
+            mine
         })
         .collect())
 }
@@ -223,22 +233,27 @@ async fn group_cycles(
     group: &PayGroup,
     today: Date,
 ) -> Result<Vec<Cycle>, PgPayrollError> {
-    let made: Vec<(Date, Date, Date, Date, Option<Date>, bool)> = sqlx::query_as(
-        "SELECT attribution_month,pay_date,period_start,period_end,attendance_cutoff_date,status IN ('PAID','ISSUED')
-         FROM payroll_draft_runs r WHERE org_id=$1 AND pay_group_id=$2 AND kind='REGULAR' AND status<>'VOID'
-           AND NOT EXISTS (SELECT 1 FROM payroll_draft_runs later WHERE later.org_id=$1 AND later.pay_group_id=$2
-             AND later.kind='REGULAR' AND later.status IN ('PAID','ISSUED') AND later.attribution_month>r.attribution_month)",
+    let made: Vec<(Date, Date, Date, Date, Option<Date>, String)> = sqlx::query_as(
+        "SELECT attribution_month,pay_date,period_start,period_end,attendance_cutoff_date,status
+         FROM payroll_draft_runs WHERE org_id=$1 AND pay_group_id=$2 AND kind='REGULAR' AND status<>'VOID'",
     )
     .bind(org.as_uuid())
     .bind(group.id)
     .fetch_all(tx.as_mut())
     .await?;
+    let last_paid = made
+        .iter()
+        .filter(|(.., status)| matches!(status.as_str(), "PAID" | "ISSUED"))
+        .map(|run| run.0)
+        .max();
+    let occupied: Vec<Date> = made.iter().map(|run| run.0).collect();
     let derived = match WorkCalendar::load(tx, org, group.id).await? {
         Some(calendar) => upcoming_schedules(
             today,
             group.pay_date_rule,
             group.base_period,
             group.variable_period,
+            &occupied,
             CYCLES,
             |day| calendar.business_day(day),
         )?,
@@ -246,23 +261,22 @@ async fn group_cycles(
     };
     let mut cycles: Vec<Cycle> = made
         .iter()
-        .filter(|(.., paid)| !paid)
-        .map(|&(month, pay_on, start, end, cutoff_on, _)| Cycle {
-            group: index,
-            month,
-            cutoff_on,
-            pay_on,
-            start,
-            end,
-        })
+        // An old run nobody finished is behind everyone once a later one is paid.
+        .filter(|run| last_paid.is_none_or(|paid| run.0 > paid))
+        .map(
+            |&(month, pay_on, start, end, cutoff_on, ref status)| Cycle {
+                group: index,
+                month,
+                cutoff_on,
+                pay_on,
+                start,
+                end,
+                approved: EXPORTABLE_STATUSES.contains(&status.as_str()),
+            },
+        )
+        .filter(|cycle| !cycle.approved || cycle.pay_on >= today)
         .collect();
     for (month, run) in derived {
-        if made
-            .iter()
-            .any(|&(made, .., paid)| made == month || (paid && made > month))
-        {
-            continue;
-        }
         cycles.push(Cycle {
             group: index,
             month,
@@ -273,6 +287,7 @@ async fn group_cycles(
             pay_on: run.pay_date,
             start: run.base_start,
             end: run.base_end,
+            approved: false,
         });
     }
     Ok(cycles)

@@ -7,8 +7,10 @@ use console_platform_authz::{Feature, Principal};
 use console_settings_domain::SettingKey;
 use sqlx::{Postgres, QueryBuilder, Row, Transaction};
 use time::Duration;
+use uuid::Uuid;
 
 use super::data_health_work::{PersonGaps, Steps};
+use super::next_payday::NextPayday;
 use crate::authz::{Tier, hr_reach_in};
 use crate::clock::today_kst;
 use crate::directory::read_filters::{EmployeeListFilters, FacetGroup};
@@ -137,14 +139,12 @@ impl HrService {
         } else {
             HashMap::new()
         };
-        let paydays = match &self.next_paydays {
-            Some(port) => port.next_paydays(tx, org, principal.user_id, today).await?,
-            None => Vec::new(),
-        };
-        let paydays = paydays
-            .into_iter()
-            .map(|payday| (payday.employee_id, payday))
-            .collect();
+        let mut paydays = HashMap::<Uuid, Vec<NextPayday>>::new();
+        if let Some(port) = &self.next_paydays {
+            for payday in port.next_paydays(tx, org, principal.user_id, today).await? {
+                paydays.entry(payday.employee_id).or_default().push(payday);
+            }
+        }
         Ok((
             people,
             Steps {

@@ -17,7 +17,7 @@ pub struct NextPayday {
     pub month: Date,
     pub cutoff_on: Option<Date>,
     pub pay_on: Date,
-    /// A contract states the wage for that payroll.
+    /// That payroll needs no wage recorded: one is, or its amounts are approved.
     pub has_wage: bool,
 }
 
@@ -26,7 +26,8 @@ pub type NextPaydayFuture<'a> =
     Pin<Box<dyn Future<Output = Result<Vec<NextPayday>, KernelError>> + Send + 'a>>;
 
 pub trait NextPaydayPort: Send + Sync {
-    /// Everyone on a payroll `reader` may see, each with the first one not yet paid on `today`.
+    /// Everyone on a payroll `reader` may see, with those still waiting for a detail of theirs on `today`,
+    /// soonest first: approved ones to be paid, then the first that can still change.
     fn next_paydays<'tx>(
         &self,
         tx: &'tx mut Transaction<'_, Postgres>,

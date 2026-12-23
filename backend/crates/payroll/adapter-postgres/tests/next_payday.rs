@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! Whose next regular payroll is which, read in one pass for everyone the reader may pay.
+#[path = "next_payday/offered.rs"]
+mod offered;
 #[path = "next_payday/unpaid.rs"]
 mod unpaid;
 
@@ -114,9 +116,13 @@ impl World {
     }
 
     async fn next(&self, reader: UserId) -> Vec<NextPayday> {
+        self.next_on(reader, TODAY).await
+    }
+
+    async fn next_on(&self, reader: UserId, today: Date) -> Vec<NextPayday> {
         let org = self.org;
         with_org_conn(&self.runtime, org, move |tx| {
-            Box::pin(async move { next_paydays_in_tx(tx, org, reader, TODAY).await })
+            Box::pin(async move { next_paydays_in_tx(tx, org, reader, today).await })
         })
         .await
         .unwrap()

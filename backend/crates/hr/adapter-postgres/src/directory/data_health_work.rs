@@ -126,7 +126,8 @@ impl PersonGaps {
 pub(super) struct Steps {
     pub today: Date,
     pub enrolments: HashMap<Uuid, AcquisitionDue>,
-    pub paydays: HashMap<Uuid, NextPayday>,
+    /// Soonest first.
+    pub paydays: HashMap<Uuid, Vec<NextPayday>>,
 }
 
 /// What makes two people one row; it sorts dated work first, soonest first.
@@ -166,19 +167,19 @@ impl<'a> Need<'a> {
 impl Steps {
     /// The step `field` blocks for this person; `None` when nothing coming asks for it.
     fn need<'a>(&'a self, person: &'a PersonGaps, field: &'a str) -> Option<Need<'a>> {
-        let payday = self.paydays.get(&person.employee_id);
+        let paydays = self.paydays.get(&person.employee_id);
         Some(match field {
             _ if REGISTER.contains(&field) => Need::on(None, Step::Register, field),
             "contract_ending" => Need::on(person.contract_ends_on, Step::ContractEnd, field),
             "contract_wage_missing" => {
-                let payday = payday.filter(|payday| !payday.has_wage)?;
+                let payday = paydays?.iter().find(|payday| !payday.has_wage)?;
                 // The figures close at the cutoff; once that has passed, the payment still waits.
                 match payday.cutoff_on.filter(|on| *on >= self.today) {
                     Some(on) => Need::pay(payday, on, Step::AttendanceCutoff, field),
                     None => Need::pay(payday, payday.pay_on, Step::Payday, field),
                 }
             }
-            "bank_account_missing" if let Some(payday) = payday => {
+            "bank_account_missing" if let Some(payday) = paydays.and_then(|all| all.first()) => {
                 Need::pay(payday, payday.pay_on, Step::Payday, field)
             }
             _ if ENROLMENT.contains(&field)

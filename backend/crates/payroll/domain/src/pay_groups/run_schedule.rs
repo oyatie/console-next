@@ -27,11 +27,26 @@ fn calendar_error(_: impl std::fmt::Display) -> KernelError {
     KernelError::validation("run schedule is outside the supported calendar")
 }
 
-/// Every run kind owns an independent month sequence: regular, off-cycle and
-/// correction runs all use the first month at or after today not already used
-/// by that kind for the pay group.
-pub fn next_attribution_month(today: Date, occupied: &[Date]) -> Result<Date, KernelError> {
-    let mut month = today.replace_day(1).map_err(calendar_error)?;
+/// The month the next run is for: the first without one whose payday falls in the month of `today`
+/// or later. A payday that has passed this month still counts, as its run can be made late. Every
+/// run kind owns an independent month sequence, so `occupied` holds the months of one kind.
+pub fn next_attribution_month(
+    today: Date,
+    pay: PayDateRule,
+    occupied: &[Date],
+    is_business_day: impl FnMut(Date) -> Result<bool, KernelError>,
+) -> Result<Date, KernelError> {
+    pay.validate()?;
+    let this_month = today.replace_day(1).map_err(calendar_error)?;
+    let month = shift_month(this_month, -(pay.month_offset as i8))?;
+    // A payday on a holiday can move past the end of its own month, into this one.
+    let earlier = shift_month(month, -1)?;
+    let moved = pay.non_business_day == NonBusinessDay::Next
+        && pay_date(earlier, pay, is_business_day)?.0 >= this_month;
+    first_free(if moved { earlier } else { month }, occupied)
+}
+
+fn first_free(mut month: Date, occupied: &[Date]) -> Result<Date, KernelError> {
     while occupied.contains(&month) {
         month = shift_month(month, 1)?;
     }
@@ -53,21 +68,12 @@ fn period(month: Date, rule: PeriodRule) -> Result<(Date, Date), KernelError> {
     Ok((start, end))
 }
 
-pub fn derive_schedule(
+/// The day `month` is paid, and whether its month was too short for the day the rule names.
+fn pay_date(
     month: Date,
     pay: PayDateRule,
-    base: PeriodRule,
-    variable: PeriodRule,
     mut is_business_day: impl FnMut(Date) -> Result<bool, KernelError>,
-) -> Result<RunSchedule, KernelError> {
-    if month.day() != 1 {
-        return Err(KernelError::validation(
-            "attribution month must start on day one",
-        ));
-    }
-    pay.validate()?;
-    base.validate("base_period")?;
-    variable.validate("variable_period")?;
+) -> Result<(Date, bool), KernelError> {
     let pay_month = shift_month(month, pay.month_offset as i8)?;
     let last = shift_month(pay_month, 1)?
         .previous_day()
@@ -88,11 +94,30 @@ pub fn derive_schedule(
             .checked_add(Duration::days(step))
             .ok_or_else(|| calendar_error("pay date"))?;
     }
+    Ok((pay_date, requested > last.day()))
+}
+
+pub fn derive_schedule(
+    month: Date,
+    pay: PayDateRule,
+    base: PeriodRule,
+    variable: PeriodRule,
+    is_business_day: impl FnMut(Date) -> Result<bool, KernelError>,
+) -> Result<RunSchedule, KernelError> {
+    if month.day() != 1 {
+        return Err(KernelError::validation(
+            "attribution month must start on day one",
+        ));
+    }
+    pay.validate()?;
+    base.validate("base_period")?;
+    variable.validate("variable_period")?;
+    let (pay_date, pay_date_clamped) = pay_date(month, pay, is_business_day)?;
     let (base_start, base_end) = period(month, base)?;
     let (variable_start, variable_end) = period(month, variable)?;
     Ok(RunSchedule {
         pay_date,
-        pay_date_clamped: requested > last.day(),
+        pay_date_clamped,
         base_start,
         base_end,
         variable_start,
@@ -125,28 +150,32 @@ pub fn exit_regular_pay_date(
     }
 }
 
-/// The next `count` regular payrolls whose payday is not before `today`, each with its attribution
-/// month. It ends where the holiday calendar does: a payday past it would be a guess.
+/// The next `count` months a run can be made for, each as its run would be made. It ends where the
+/// holiday calendar does: a payday past it would be a guess.
 pub fn upcoming_schedules(
     today: Date,
     pay: PayDateRule,
     base: PeriodRule,
     variable: PeriodRule,
+    occupied: &[Date],
     count: usize,
     mut is_business_day: impl FnMut(Date) -> Result<bool, KernelError>,
 ) -> Result<Vec<(Date, RunSchedule)>, KernelError> {
-    let this_month = today.replace_day(1).map_err(calendar_error)?;
-    // One month early: a payday moved off a holiday can land in the month after its own.
-    let mut month = shift_month(this_month, -(pay.month_offset as i8) - 1)?;
     let mut upcoming = Vec::with_capacity(count);
+    let mut next = next_attribution_month(today, pay, occupied, &mut is_business_day);
     while upcoming.len() < count {
-        match derive_schedule(month, pay, base, variable, &mut is_business_day) {
-            Ok(run) if run.pay_date >= today => upcoming.push((month, run)),
-            Ok(_) => {}
+        let run = next.and_then(|month| {
+            let run = derive_schedule(month, pay, base, variable, &mut is_business_day)?;
+            Ok((month, run))
+        });
+        match run {
+            Ok((month, run)) => {
+                next = shift_month(month, 1).and_then(|month| first_free(month, occupied));
+                upcoming.push((month, run));
+            }
             Err(e) if e.code == Some("holiday_calendar_missing") => break,
             Err(e) => return Err(e),
         }
-        month = shift_month(month, 1)?;
     }
     Ok(upcoming)
 }
