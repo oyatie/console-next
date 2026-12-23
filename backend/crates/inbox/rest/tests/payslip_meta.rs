@@ -58,7 +58,12 @@ async fn payslip_meta_is_projected_for_payslips_with_dates_and_withheld_for_noti
                         "period_end": "2026-06-30",
                         "pay_date": "2026-06-25",
                         "gross_won": 3_200_000,
+                        "total_deductions_won": 300_000,
                         "net_won": 2_900_000,
+                        "work_days": 19.5,
+                        "paid_holiday_days": 2,
+                        "overtime_minutes": 485,
+                        "leave_used": 1.5,
                     }),
                     legal_basis: Some("LSA Art. 48".to_owned()),
                     source_kind: Some("payroll_run".to_owned()),
@@ -222,6 +227,11 @@ async fn payslip_meta_is_projected_for_payslips_with_dates_and_withheld_for_noti
     assert_eq!(full["payslip_meta"]["pay_date"], "2026-06-25");
     assert_eq!(full["payslip_meta"]["gross_won"], 3_200_000);
     assert_eq!(full["payslip_meta"]["net_won"], 2_900_000);
+    assert_eq!(full["payslip_meta"]["total_deductions_won"], 300_000);
+    assert_eq!(full["payslip_meta"]["work_days"], json!(19.5));
+    assert_eq!(full["payslip_meta"]["paid_holiday_days"], 2);
+    assert_eq!(full["payslip_meta"]["overtime_minutes"], 485);
+    assert_eq!(full["payslip_meta"]["leave_used"], json!(1.5));
 
     let floated = items
         .iter()
@@ -229,6 +239,7 @@ async fn payslip_meta_is_projected_for_payslips_with_dates_and_withheld_for_noti
         .unwrap();
     assert_eq!(floated["payslip_meta"]["period_start"], "2026-07-01");
     assert_eq!(floated["payslip_meta"]["period_end"], "2026-07-31");
+    assert!(floated["payslip_meta"].get("work_days").is_none());
     assert!(
         floated["payslip_meta"].get("gross_won").is_none()
             || floated["payslip_meta"]["gross_won"].is_null()
