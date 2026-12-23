@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! One leave request opened as an approval document: its days as they cost now, who else is away, and
 //! what the viewer can do.
-use super::leave::days;
+use super::leave::{current_charges, days};
 use super::leave_query::{Filter, LeaveRow, others, rows};
 use super::leave_sole_holder::{self, Alone};
 use super::sources::source_catalog;
@@ -10,8 +10,7 @@ use console_kernel_core::Date;
 use console_leave_adapter_postgres::decisions::{CurrentCharge, DecisionScope};
 use console_leave_adapter_postgres::{PgLeaveStore, ResolveLeaveChargeQuery};
 use console_leave_domain::{
-    COMMENT_MAX, LeaveChargeEvidence, LeaveDateCharge, LeaveType, NonWorkBasis, PartialDayPeriod,
-    WorkObligation,
+    COMMENT_MAX, LeaveDateCharge, LeaveType, NonWorkBasis, PartialDayPeriod, WorkObligation,
 };
 use console_platform_authz::cedar_pbac::actions::approval_document_read;
 use serde_json::json;
@@ -24,7 +23,7 @@ pub(super) struct Opened {
     /// Why the viewer cannot approve it now.
     pub refusal: Option<&'static str>,
     /// What the days cost now, where the request carries another charge or none.
-    pub recharge: Option<LeaveChargeEvidence>,
+    pub recharge: Option<CurrentCharge>,
 }
 
 fn day(date: Date, charge: Option<&LeaveDateCharge>, others_away: i64) -> Value {
@@ -93,25 +92,19 @@ pub(super) async fn open(
                 let alone = leave_sole_holder::alone_in_tx(tx, &reader, &row)
                     .await
                     .map_err(|e| failed(e.to_string()))?;
-                Ok(Some((row, others, away, duty, alone)))
+                let now = current_charges(tx, &reader, std::slice::from_ref(&row))
+                    .await
+                    .map_err(|e| failed(e.to_string()))?
+                    .pop()
+                    .flatten();
+                Ok(Some((row, now, others, away, duty, alone)))
             })
         },
     )
     .await
     .map_err(db)?;
-    let Some((row, others, away, duty, alone)) = found else {
+    let Some((row, now, others, away, duty, alone)) = found else {
         return Ok(None);
-    };
-    // The schedule or a holiday may have changed since the request was filed.
-    let now = if row.status == "pending" && row.in_scope && !row.charge_by_hand {
-        Some(
-            store
-                .current_charge(charge_query(p, &row)?)
-                .await
-                .map_err(db)?,
-        )
-    } else {
-        None
     };
     let (document, refusal) = document(
         &row,
@@ -120,14 +113,12 @@ pub(super) async fn open(
         &duty,
         (p, alone.as_ref()),
     )?;
-    let recharge = match now {
-        Some(CurrentCharge::Days(now))
-            if row.date_charges.as_ref().map(|days| &days.0) != Some(&now.date_charges) =>
-        {
-            Some(*now)
-        }
-        _ => None,
-    };
+    let recorded = row.date_charges.as_ref().map(|days| &days.0);
+    let recharge = now.filter(|now| match now {
+        CurrentCharge::Days(now) => recorded != Some(&now.date_charges),
+        CurrentCharge::NoWorkday => true,
+        CurrentCharge::Unknown => false,
+    });
     Ok(Some(Opened {
         row,
         document,
@@ -203,27 +194,18 @@ fn document(
     duty: &Duty,
     (p, alone): (&Principal, Option<&Alone>),
 ) -> Result<(Value, Option<&'static str>), KernelError> {
-    let recorded = || row.date_charges.as_ref().map(|json| json.0.as_slice());
-    let (charges, charge) = match now {
-        None => (recorded(), row.charge_micros),
-        Some(CurrentCharge::Days(now)) => {
-            (Some(now.date_charges.as_slice()), Some(now.total_micros()))
-        }
-        Some(CurrentCharge::NoWorkday) => (None, Some(0)),
-        Some(CurrentCharge::Unknown) => (None, None),
+    let charge = row.charge(now);
+    let charges = match now {
+        None => row.date_charges.as_ref().map(|json| json.0.as_slice()),
+        Some(CurrentCharge::Days(now)) => Some(now.date_charges.as_slice()),
+        Some(_) => None,
     };
     let consent = match alone {
         Some(Alone::Consent(terms)) => Some(terms),
         _ => None,
     };
     let mine = row.box_name == "pending";
-    let refusal = row.refusal(charge, consent.is_some()).or(
-        match charge.filter(|_| mine || consent.is_some()) {
-            Some(0) => Some("leave_no_scheduled_workdays"),
-            None if mine || consent.is_some() => Some("leave_calendar_review_required"),
-            _ => None,
-        },
-    );
+    let refusal = row.refusal(charge, consent.is_some());
     let bound = mine && row.bound;
     let days: Vec<Value> = away
         .iter()
@@ -236,10 +218,8 @@ fn document(
         })
         .collect();
 
-    let mut document = row.document(&source_catalog()?.leave.ko);
+    let mut document = row.document(&source_catalog()?.leave.ko, charge);
     document["decision_refusal"] = json!(refusal);
-    document["leave"]["charge_units"] = json!(charge.map(super::leave::days));
-    document["leave"]["remaining_after_units"] = json!(row.remaining_after(charge));
     // Who else is away changes without the request changing, so it stays out of the token.
     let fingerprint = hex::encode(Sha256::digest(
         json!([
@@ -272,11 +252,10 @@ fn document(
     } else if acts {
         let mut actions = json!({ "kind": "approve", "step_up_required": false,
             "time_change": { "available": bound && duty.short(), "on_duty": duty.left().max(0) } });
-        if bound && row.over_balance(charge) {
-            actions["over_balance"] = json!({
-                "charge_units": charge.map(super::leave::days),
-                "remaining_units": super::leave::days(row.remaining_micros.unwrap_or(0)),
-            });
+        // Leave a person has is not rejected: only days they do not have, or that cost nothing any more.
+        let reject = charge == Some(0) || row.over_balance(charge);
+        if bound && (reject || row.period_closed) {
+            actions["send_back"] = json!({ "reject": reject });
         }
         actions
     } else if let Some(Alone::AskToLink(actions)) = alone {

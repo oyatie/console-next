@@ -401,7 +401,6 @@ async fn perform_decide(
         .decide(DecideLeaveRequestCommand {
             request_id: id,
             decider: principal.user_id,
-            branch_scope: principal.branch_scope.clone(),
             expected_version,
             decision,
             comment,

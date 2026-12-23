@@ -213,16 +213,7 @@ async fn a_close_counts_where_the_person_works_on_the_day(owner: PgPool) {
           WHERE b.org_id = $1 AND NOT EXISTS (SELECT 1 FROM attendance_month_closes c WHERE c.branch_id = b.id)";
     // The workplace they worked at closes July, and they move to another one from 1 July.
     set(&w.owner, close).await;
-    for sql in [
-        "INSERT INTO branches (org_id, id, region_id, name) SELECT org_id, gen_random_uuid(), region_id, 'Annex' FROM branches WHERE org_id = $1",
-        "INSERT INTO workplaces (org_id, id, legal_entity_id, default_branch_id, needs_confirmation, created_change_mode) \
-         SELECT w.org_id, gen_random_uuid(), w.legal_entity_id, b.id, true, 'MIGRATION' FROM workplaces w JOIN branches b ON b.org_id = w.org_id AND b.name = 'Annex' WHERE w.org_id = $1",
-        "UPDATE employment_assignments a SET valid_to = '2026-07-01' FROM employees e WHERE a.org_id = $1 AND e.id = a.employee_id AND e.name = 'Requester'",
-        "INSERT INTO employment_assignments (org_id, employee_id, legal_entity_id, workplace_id, valid_from, cause, actor_id, command_id) \
-         SELECT a.org_id, a.employee_id, a.legal_entity_id, w.id, '2026-07-01', 'TRANSFER', a.actor_id, gen_random_uuid() \
-           FROM employment_assignments a JOIN employees e ON e.id = a.employee_id AND e.name = 'Requester' \
-           JOIN branches b ON b.org_id = a.org_id AND b.name = 'Annex' JOIN workplaces w ON w.default_branch_id = b.id WHERE a.org_id = $1",
-    ] {
+    for sql in crate::moved::TRANSFER {
         assert_eq!(
             w.open(&w.lead, &first).await["decision_refusal"],
             "leave_period_closed"

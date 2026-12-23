@@ -11,7 +11,7 @@ description: >-
   step-up (step-up-enabled org changes), missing step_up returns 428 passkey_step_up_required and a failed ceremony
   returns 401 passkey_step_up_failed. REJECT and RETURN require a reason_code from their respective catalog domain,
   with a note where required; note and opinion are kept in the step memo. On leave both are taken only while
-  my_actions.over_balance is present, and without a reason_code. TIME_CHANGE is taken for leave only; without a
+  my_actions.send_back offers them, and without a reason_code. TIME_CHANGE is taken for leave only; without a
   message in opinion it answers 422 leave_time_change_message_required. A repeated Idempotency-Key answers 409
   command_applied.
 parameters:

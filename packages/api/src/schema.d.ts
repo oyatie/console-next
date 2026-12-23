@@ -1975,7 +1975,7 @@ export interface paths {
         };
         /**
          * List visible approval documents
-         * @description Projects canonical org-change records. Cedar approval_document_list filters every box, count, facet and focus under one snapshot. Assigned upcoming and reference relationships are not stored by this source. A document is in one box per viewer: a person who decided a step keeps it under completed while later steps are pending, and its requester under requested until it is finished. Search and source apply to counts before descending created-at/UUID keyset paging.
+         * @description Projects canonical org-change records. Cedar approval_document_list filters every box, count, facet and focus under one snapshot. Assigned upcoming and reference relationships are not stored by this source. A document is in one box per viewer: a person who decided a step keeps it under completed while later steps are pending, and its requester under requested until it is finished. Search and source apply to counts before descending created-at/UUID keyset paging; under pending, leave requests come first, the one that starts soonest at the top.
          */
         get: operations["listApprovalDocuments"];
         put?: never;
@@ -2037,7 +2037,7 @@ export interface paths {
         put?: never;
         /**
          * Decide the step of an approval document that awaits the caller
-         * @description An adapter over the source's own decision command, taken only where the document read offered my_actions.kind approve. Hidden and absent documents return 404 not_found first. A seen_fingerprint that no longer matches, or a source version or pending step that moved before the command ran, returns 409 approval_document_changed and decides nothing. Where the read offers none the answer is 409 approval_decision_unavailable. When APPROVE requires passkey step-up (step-up-enabled org changes), missing step_up returns 428 passkey_step_up_required and a failed ceremony returns 401 passkey_step_up_failed. REJECT and RETURN require a reason_code from their respective catalog domain, with a note where required; note and opinion are kept in the step memo. On leave both are taken only while my_actions.over_balance is present, and without a reason_code. TIME_CHANGE is taken for leave only; without a message in opinion it answers 422 leave_time_change_message_required. A repeated Idempotency-Key answers 409 command_applied.
+         * @description An adapter over the source's own decision command, taken only where the document read offered my_actions.kind approve. Hidden and absent documents return 404 not_found first. A seen_fingerprint that no longer matches, or a source version or pending step that moved before the command ran, returns 409 approval_document_changed and decides nothing. Where the read offers none the answer is 409 approval_decision_unavailable. When APPROVE requires passkey step-up (step-up-enabled org changes), missing step_up returns 428 passkey_step_up_required and a failed ceremony returns 401 passkey_step_up_failed. REJECT and RETURN require a reason_code from their respective catalog domain, with a note where required; note and opinion are kept in the step memo. On leave both are taken only while my_actions.send_back offers them, and without a reason_code. TIME_CHANGE is taken for leave only; without a message in opinion it answers 422 leave_time_change_message_required. A repeated Idempotency-Key answers 409 command_applied.
          */
         post: operations["decideApprovalDocument"];
         delete?: never;
@@ -18415,6 +18415,8 @@ export interface components {
                 decision: "APPROVE" | "REJECT" | "RETURN";
                 reason_code?: string | null;
                 comment?: string | null;
+                /** @description On leave, the charge_units the list showed. A request that costs something else by now is refused as approval_document_changed. */
+                charge_units?: string | null;
             }[];
         };
         ApprovalBulkDecisionResponse: {
@@ -18573,10 +18575,9 @@ export interface components {
                     available: boolean;
                     on_duty: number;
                 };
-                /** @description Leave only, while the request is for more days than are left: it cannot be approved, and the caller may REJECT or RETURN it. Neither takes a reason code; a message to the applicant goes in opinion. */
-                over_balance?: {
-                    charge_units: string;
-                    remaining_units: string;
+                /** @description Leave only, while the request cannot be approved and would otherwise stay open: the caller may RETURN it, and with reject also REJECT it. That is for more days than are left and for days that cost nothing any more; one that meets a closed attendance month or payroll period is only returned. Neither decision takes a reason code; a message to the applicant goes in opinion. */
+                send_back?: {
+                    reject: boolean;
                 };
                 /** @description Offered to the only holder of the decision when nobody else could decide it (they submitted it, or decided an earlier step): approve only, with an acknowledgement and a passkey step-up bound to payload_hash. The approval records a governed exception that is due for review at review_due_at, and notice_count people are told. With self_receipt, nobody else can read the notice yet and the one notice is the approver's own copy. */
                 sole_holder?: {

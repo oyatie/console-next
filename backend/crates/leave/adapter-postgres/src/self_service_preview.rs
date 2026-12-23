@@ -50,7 +50,7 @@ impl PgLeaveStore {
 
                 // Any one of them decides, so they share one step; nobody is named rather than
                 // naming someone the decision would refuse.
-                let mut steps: Vec<_> = deciders(tx, org, requester, employee_id)
+                let mut steps: Vec<_> = deciders(tx, org, requester, (employee_id, home_branch_id))
                     .await?
                     .unwrap_or_default()
                     .into_iter()

@@ -13,14 +13,15 @@ pub enum OthersWhoDecide {
     Somebody,
 }
 
+/// Whoever else could decide the leave of `employee` routed to `branch`.
 pub async fn others_who_decide_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     org: OrgId,
     requester: UserId,
-    employee: uuid::Uuid,
+    (employee, branch): (uuid::Uuid, uuid::Uuid),
 ) -> Result<OthersWhoDecide, PgLeaveError> {
     // shortcut: more accounts than `deciders` evaluates count as somebody, until it takes them all.
-    let Some(found) = deciders(tx, org, requester, employee).await? else {
+    let Some(found) = deciders(tx, org, requester, (employee, branch)).await? else {
         return Ok(OthersWhoDecide::Somebody);
     };
     Ok(if found.is_empty() {
@@ -51,13 +52,10 @@ pub async fn approve_as_sole_holder_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     command: &DecideLeaveRequestCommand,
     request: &ResolveLeaveChargeQuery,
-    shown: Option<LeaveChargeEvidence>,
+    shown: Option<CurrentCharge>,
     exception: uuid::Uuid,
 ) -> Result<(), PgLeaveError> {
-    let charge = shown
-        .map(|evidence| charge_json(request, evidence))
-        .transpose()?
-        .map(|charge| serde_json::Value::Array(charge.into()));
+    let charge = shown_charge(request, shown)?.map(|c| serde_json::Value::Array(c.into()));
     let outcome: String =
         sqlx::query_scalar("SELECT hr_api.approve_leave_as_sole_holder($1,$2,$3,$4,$5,$6,$7,$8)")
             .bind(request.org_id.as_uuid())

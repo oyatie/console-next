@@ -31,27 +31,29 @@ async fn a_request_filed_before_its_schedule_is_charged_when_it_is_approved(owne
         (&json!("leave_calendar_review_required"), &Value::Null)
     );
 
+    let row = w.listed(&w.lead).await;
+    assert_eq!(
+        (&row["decision_refusal"], &row["leave"]["charge_units"]),
+        (&json!("leave_calendar_review_required"), &Value::Null)
+    );
+
     schedule_2025(&w).await;
     let known = w.open(&w.lead, &id).await;
-    assert_eq!(
-        (&known["decision_refusal"], &known["leave"]["charge_units"]),
-        (&Value::Null, &json!("2.000000")),
-        "{known}"
-    );
-    // In bulk nobody has seen that charge, so it is approved on the document only.
-    let bulk = json!({ "items": [{ "id": id, "revision": 1, "decision": "APPROVE" }] });
-    let (_, result) = w
-        .call(
-            &w.lead,
-            "POST",
-            "/api/v1/approvals/bulk-decision",
-            Some(bulk),
-        )
-        .await;
-    assert_eq!(
-        result["results"][0]["error_code"], "leave_calendar_review_required",
-        "{result}"
-    );
+    let row = w.listed(&w.lead).await;
+    for shown in [&known, &row] {
+        assert_eq!(
+            (&shown["decision_refusal"], &shown["leave"]["charge_units"]),
+            (&Value::Null, &json!("2.000000")),
+            "{shown}"
+        );
+    }
+    // Whoever saw no charge, or another one, approves nothing.
+    for charge in ["", "1.000000"] {
+        assert_eq!(
+            w.bulk(&w.lead, &[(&id, 1, charge)]).await,
+            ["approval_document_changed"]
+        );
+    }
     let (status, receipt) = w.decide(&w.lead, &id, &known, "APPROVE", "").await;
     assert_eq!(status, StatusCode::OK, "one administrator alone: {receipt}");
     let origin: String = one(
@@ -76,37 +78,31 @@ async fn a_bulk_approval_names_each_one_it_leaves(owner: PgPool) {
         .request(&w.requester, "2026-07-08", "2026-07-08", None)
         .await;
     balance(&w.owner, "Teammate", 1).await;
-    let item = |id: &str, revision: i64, decision: &str| json!({ "id": id, "revision": revision, "decision": decision });
-    let body = json!({ "items": [item(&fine, 1, "APPROVE"), item(&short, 1, "APPROVE"), item(&stale, 9, "APPROVE"), item(&stale, 1, "RETURN"), item(&Uuid::new_v4().to_string(), 1, "APPROVE")] });
-    let (status, result) = w
-        .call(
-            &w.lead,
-            "POST",
-            "/api/v1/approvals/bulk-decision",
-            Some(body),
-        )
-        .await;
-    assert_eq!(status, StatusCode::OK, "{result}");
-    let outcomes: Vec<_> = result["results"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|r| {
-            r["error_code"]
-                .as_str()
-                .or(r["document_status"].as_str())
-                .unwrap()
-        })
-        .collect();
+    let unknown = Uuid::new_v4().to_string();
     assert_eq!(
-        outcomes,
+        w.bulk(
+            &w.lead,
+            &[
+                (&fine, 1, "1.000000"),
+                (&short, 1, "3.000000"),
+                (&stale, 9, "1.000000"),
+                (&unknown, 1, "")
+            ]
+        )
+        .await,
         [
             "APPROVED",
             "leave_balance_insufficient",
             "approval_document_changed",
-            "approval_decision_unavailable",
             "bulk_decision_disabled"
         ]
+    );
+    let returned = json!({ "items": [{ "id": stale, "revision": 1, "decision": "RETURN" }] });
+    let path = "/api/v1/approvals/bulk-decision";
+    let (_, result) = w.call(&w.lead, "POST", path, Some(returned)).await;
+    assert_eq!(
+        result["results"][0]["error_code"],
+        "approval_decision_unavailable"
     );
     assert_eq!(w.status(&fine).await, ("approved".into(), 1));
     assert_eq!(w.status(&short).await, ("pending".into(), 0));
@@ -122,8 +118,8 @@ async fn a_january_request_is_charged_when_it_is_approved(owner: PgPool) {
     schedule_2025(&w).await;
     let seen = w.open(&w.lead, &id).await;
     assert_eq!(seen["leave"]["charge_units"], "2.000000");
-    let (status, receipt) = w.decide(&w.lead, &id, &seen, "APPROVE", "").await;
-    assert_eq!(status, StatusCode::OK, "{receipt}");
+    // At once too: the list shows the charge it approves.
+    assert_eq!(w.bulk(&w.lead, &[(&id, 1, "2.000000")]).await, ["APPROVED"]);
     assert_eq!(w.status(&id).await, ("approved".into(), 2));
 }
 
@@ -150,18 +146,18 @@ async fn an_approval_deducts_the_days_as_they_cost_now(owner: PgPool) {
         (StatusCode::CONFLICT, "approval_document_changed"),
         "{body}"
     );
-    let bulk = json!({ "items": [{ "id": id, "revision": 1, "decision": "APPROVE" }] });
-    let (_, result) = w
-        .call(
-            &w.lead,
-            "POST",
-            "/api/v1/approvals/bulk-decision",
-            Some(bulk),
-        )
-        .await;
     assert_eq!(
-        result["results"][0]["error_code"], "approval_document_changed",
-        "{result}"
+        w.bulk(&w.lead, &[(&id, 1, "2.000000")]).await,
+        ["approval_document_changed"]
+    );
+    let row = w.listed(&w.lead).await;
+    assert_eq!(
+        (
+            &row["leave"]["charge_units"],
+            &row["leave"]["remaining_after_units"]
+        ),
+        (&json!("1.000000"), &json!("14.000000")),
+        "the list shows what the document does"
     );
     // The older decision route shows no charge, so it deducts none that is out of date.
     let older = format!(
@@ -202,21 +198,43 @@ async fn an_approval_deducts_the_days_as_they_cost_now(owner: PgPool) {
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn days_that_cost_nothing_any_more_are_not_approved(owner: PgPool) {
+async fn days_that_cost_nothing_any_more_are_sent_back_and_never_approved(owner: PgPool) {
     let w = world(owner).await;
-    let id = w
-        .request(&w.requester, "2026-07-07", "2026-07-07", None)
-        .await;
+    let ids = [
+        w.request(&w.requester, "2026-07-07", "2026-07-07", None)
+            .await,
+        w.request(&w.teammate, "2026-07-07", "2026-07-07", None)
+            .await,
+    ];
     added_holiday(&w, "2026-07-07").await;
-    let seen = w.open(&w.lead, &id).await;
-    assert_eq!(
-        (&seen["decision_refusal"], &seen["leave"]["charge_units"]),
-        (&json!("leave_no_scheduled_workdays"), &json!("0.000000"))
-    );
-    let (status, body) = w.decide(&w.lead, &id, &seen, "APPROVE", "").await;
-    assert_eq!(
-        (status, code(&body)),
-        (StatusCode::CONFLICT, "leave_no_scheduled_workdays")
-    );
-    assert_eq!(w.status(&id).await, ("pending".into(), 0));
+    for (id, (decision, status)) in ids
+        .iter()
+        .zip([("RETURN", "returned"), ("REJECT", "rejected")])
+    {
+        let seen = w.open(&w.lead, id).await;
+        let (_, page) = w.call(&w.lead, "GET", PENDING, None).await;
+        for shown in [&seen, &page["items"][0]] {
+            assert_eq!(
+                (&shown["decision_refusal"], &shown["leave"]["charge_units"]),
+                (&json!("leave_no_scheduled_workdays"), &json!("0.000000"))
+            );
+        }
+        assert_eq!(seen["my_actions"]["send_back"], json!({ "reject": true }));
+        let (answer, body) = w.decide(&w.lead, id, &seen, "APPROVE", "").await;
+        assert_eq!(
+            (answer, code(&body)),
+            (StatusCode::CONFLICT, "leave_no_scheduled_workdays")
+        );
+        assert_eq!(w.status(id).await, ("pending".into(), 0));
+        let (answer, receipt) = w.decide(&w.lead, id, &seen, decision, "A holiday").await;
+        assert_eq!(answer, StatusCode::OK, "{decision}: {receipt}");
+        assert_eq!(w.status(id).await, (status.into(), 0));
+    }
+    // What was decided on is on record: the days cost nothing.
+    let recorded: i64 = one(
+        &w.owner,
+        "SELECT count(*) FROM audit_events WHERE org_id = $1 AND action = 'leave_request.decide' AND before_snap->'ledger'->'charge_units' = '0'",
+    )
+    .await;
+    assert_eq!(recorded, 2);
 }

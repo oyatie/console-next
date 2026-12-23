@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Leave requests as approval documents: listed to exactly the accounts whose decision the leave
 //! store admits, to the employee who filed one, and to whoever decided it.
+use super::leave_document::charge_query;
 use super::leave_query::{Filter, LeaveRow, counts, rows};
 use super::sources::{ProjectedItem, SourcePage, source_catalog};
 use super::*;
-use console_leave_adapter_postgres::decisions::DecisionScope;
+use crate::wiring::leave_calendar::current_charges_in_tx;
+use console_leave_adapter_postgres::decisions::{CurrentCharge, DecisionScope};
 use console_platform_authz::cedar_pbac::actions::approval_document_list;
 use serde_json::json;
 use sqlx::{Postgres, Transaction};
@@ -40,6 +42,11 @@ impl LeaveRow {
         charge.is_some_and(|charge| charge > self.remaining_micros.unwrap_or(0))
     }
 
+    /// What approving deducts: the days as they cost now, or the charge on record.
+    pub(super) fn charge(&self, now: Option<&CurrentCharge>) -> Option<i64> {
+        now.map_or(self.charge_micros, CurrentCharge::micros)
+    }
+
     /// Why this viewer cannot approve now. `charge` is what the approval would deduct; `alone`,
     /// that nobody else can decide leave, so their own waits for them.
     pub(super) fn refusal(&self, charge: Option<i64>, alone: bool) -> Option<&'static str> {
@@ -53,6 +60,10 @@ impl LeaveRow {
             Some("leave_period_closed")
         } else if self.resolved_by_viewer {
             Some("leave_decide_resolver_forbidden")
+        } else if charge.is_none() {
+            Some("leave_calendar_review_required")
+        } else if charge == Some(0) {
+            Some("leave_no_scheduled_workdays")
         } else if self.over_balance(charge) {
             Some("leave_balance_insufficient")
         } else {
@@ -60,7 +71,7 @@ impl LeaveRow {
         }
     }
 
-    pub(super) fn document(&self, label: &str) -> Value {
+    pub(super) fn document(&self, label: &str, charge: Option<i64>) -> Value {
         let status = match self.status.as_str() {
             "pending" => "IN_APPROVAL",
             "approved" => "APPROVED",
@@ -75,7 +86,7 @@ impl LeaveRow {
             "title": self.name,
             "summary": self.decision_comment.as_deref().unwrap_or_default(),
             "document_no": self.document_no,
-            "decision_refusal": self.refusal(self.charge_micros, false),
+            "decision_refusal": self.refusal(charge, false),
             "source": { "key": "leave", "label": label },
             "status": { "key": status },
             "requester": { "id": self.requester_user_id, "name": self.name },
@@ -100,16 +111,16 @@ impl LeaveRow {
                 "end_date": self.end_date.to_string(),
                 "workplace": self.workplace,
                 "unit": self.unit,
-                "charge_units": self.charge_micros.map(days),
+                "charge_units": charge.map(days),
                 "remaining_units": self.remaining_micros.map(days),
-                "remaining_after_units": self.remaining_after(self.charge_micros),
+                "remaining_after_units": self.remaining_after(charge),
                 "unit_headcount": self.unit_headcount,
                 "others_away": self.others_away,
             },
         })
     }
 
-    pub(super) fn remaining_after(&self, charge: Option<i64>) -> Option<String> {
+    fn remaining_after(&self, charge: Option<i64>) -> Option<String> {
         // Once approved the balance has already moved.
         (self.status == "pending")
             .then(|| Some(days(self.remaining_micros? - charge?)))
@@ -126,6 +137,26 @@ fn rfc3339(at: OffsetDateTime) -> String {
 pub(super) fn days(micros: i64) -> String {
     let (sign, micros) = (if micros < 0 { "-" } else { "" }, micros.unsigned_abs());
     format!("{sign}{}.{:06}", micros / 1_000_000, micros % 1_000_000)
+}
+
+/// What the days of each request cost now, where the viewer may decide it and nobody set its charge
+/// by hand: the schedule or a holiday may have changed since it was filed.
+pub(super) async fn current_charges(
+    tx: &mut Tx<'_>,
+    p: &Principal,
+    rows: &[LeaveRow],
+) -> Result<Vec<Option<CurrentCharge>>, KernelError> {
+    let computed = |row: &LeaveRow| row.status == "pending" && row.in_scope && !row.charge_by_hand;
+    let queries = rows
+        .iter()
+        .filter(|row| computed(row))
+        .map(|row| charge_query(p, row))
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut now = current_charges_in_tx(tx, &queries).await?.into_iter();
+    Ok(rows
+        .iter()
+        .map(|row| computed(row).then(|| now.next()).flatten())
+        .collect())
 }
 
 pub(super) async fn page(
@@ -165,23 +196,28 @@ pub(super) async fn page(
         approval_document_list::decide(&actor, &org, &org, row.facts(), &q.box_name).map_err(db)
     };
     if page.in_box_count > 0 {
-        for row in rows(tx, p, &scope, &filter).await.map_err(db)? {
-            if admitted(&row)? {
+        let found = rows(tx, p, &scope, &filter).await.map_err(db)?;
+        let now = current_charges(tx, p, &found).await?;
+        for (row, now) in found.iter().zip(&now) {
+            if admitted(row)? {
                 page.items.push(ProjectedItem {
-                    sort_at: row.created_at,
+                    sort_at: row.sort_at,
                     sort_id: row.id,
-                    document: row.document(&label),
+                    document: row.document(&label, row.charge(now.as_ref())),
                 });
             }
         }
     }
     if let Some(id) = q.focus.as_deref().and_then(key) {
         (filter.id, filter.after) = (Some(id), None);
-        if let Some(row) = rows(tx, p, &scope, &filter).await.map_err(db)?.first()
+        let found = rows(tx, p, &scope, &filter).await.map_err(db)?;
+        if let Some(row) = found.first()
             && row.box_name == q.box_name
             && admitted(row)?
         {
-            page.focused = Some(row.document(&label));
+            let now = current_charges(tx, p, &found).await?;
+            let charge = row.charge(now.first().and_then(Option::as_ref));
+            page.focused = Some(row.document(&label, charge));
         }
     }
     Ok(page)

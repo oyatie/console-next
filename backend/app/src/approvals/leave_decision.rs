@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! The decisions on one leave request: approve, or ask for another time. The law gives the employer
-//! no refusal of leave a person has; only a request for more days than are left may be rejected or
-//! returned.
+//! no refusal of leave a person has; only a request for more days than are left, or for days that
+//! cost nothing any more, may be rejected or returned, and one in a closed period returned.
 use super::decision::changed;
 use super::decision::step_up::{DecisionErr, admit_sole_holder, sole_holder_step_up};
 use super::decision_request::{Decision, DecisionRequest};
 use super::leave_document::{Opened, charge_query, open};
 use super::leave_sole_holder;
 use super::*;
-use console_kernel_core::{BranchScope, ErrorKind, LeaveRequestId, TraceContext};
+use console_kernel_core::{ErrorKind, LeaveRequestId, TraceContext};
 use console_leave_adapter_postgres::PgLeaveStore;
 use console_leave_adapter_postgres::decisions::DecideLeaveRequestCommand;
 use console_leave_domain::{LeaveDecision, validate_decision_comment};
@@ -41,7 +41,6 @@ pub(super) async fn decide(
     let command = DecideLeaveRequestCommand {
         request_id: LeaveRequestId::from_uuid(id),
         decider: p.user_id,
-        branch_scope: BranchScope::All,
         expected_version: Some(opened.row.request_version),
         decision,
         comment,
@@ -100,8 +99,11 @@ fn admit(
     let (decision, offered) = match body.decision {
         Decision::Approve => (LeaveDecision::Approve, opened.refusal.is_none()),
         Decision::TimeChange => (LeaveDecision::TimeChange, true),
-        Decision::Reject => (LeaveDecision::Reject, !actions["over_balance"].is_null()),
-        Decision::Return => (LeaveDecision::Return, !actions["over_balance"].is_null()),
+        Decision::Reject => (
+            LeaveDecision::Reject,
+            actions["send_back"]["reject"] == true,
+        ),
+        Decision::Return => (LeaveDecision::Return, actions["send_back"].is_object()),
     };
     if actions["kind"] != "approve" || !offered {
         return Err(opened.refusal.map_or_else(unavailable, |code| {
@@ -121,25 +123,18 @@ fn admit(
     Ok((decision, comment))
 }
 
-/// One request of a bulk approval: only as the list showed it, charge included.
+/// One request of a bulk approval: only as the list showed it, at the charge it showed.
 pub(super) async fn approve_listed(
     state: &Approvals,
     store: &PgLeaveStore,
     p: &Principal,
     id: Uuid,
-    (revision, comment): (i64, Option<String>),
+    (revision, charge, comment): (i64, Option<String>, Option<String>),
 ) -> Result<Value, KernelError> {
     let opened = open(store, p, id).await?.ok_or_else(document::missing)?;
-    if opened.row.request_version != revision {
-        return Err(changed());
-    }
-    if opened.row.status == "pending" && opened.row.charge_micros.is_none() {
-        return Err(
-            KernelError::conflict("the charge is confirmed on the document itself")
-                .with_code("leave_calendar_review_required"),
-        );
-    }
-    if opened.recharge.is_some() {
+    if opened.row.request_version != revision
+        || opened.document["leave"]["charge_units"] != json!(charge)
+    {
         return Err(changed());
     }
     let body = DecisionRequest {

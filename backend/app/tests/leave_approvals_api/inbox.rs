@@ -20,12 +20,11 @@ async fn a_request_reaches_its_approver_and_is_approved_in_one_decision(owner: P
 
     let (_, page) = w.call(&w.lead, "GET", PENDING, None).await;
     assert_eq!(page["counts"]["pending"], 2, "{page}");
-    assert_eq!(
-        w.pending(&w.lead).await,
-        [half.clone(), id.clone()],
-        "newest first"
-    );
-    let row = &page["items"][1];
+    let row = |id: &str| {
+        let items = page["items"].as_array().unwrap();
+        items.iter().find(|item| item["id"] == *id).unwrap()
+    };
+    let (row, shown) = (row(&id), &row(&half)["leave"]);
     assert_eq!(row["title"], "Requester");
     assert_eq!(row["revision"], 1);
     assert_eq!(row["decision_refusal"], Value::Null);
@@ -41,7 +40,6 @@ async fn a_request_reaches_its_approver_and_is_approved_in_one_decision(owner: P
         (&leave["unit_headcount"], &leave["others_away"]),
         (&json!(4), &json!(1))
     );
-    let shown = &page["items"][0]["leave"];
     assert_eq!(
         (
             &shown["leave_type"],
@@ -103,6 +101,36 @@ async fn a_request_reaches_its_approver_and_is_approved_in_one_decision(owner: P
         )
         .await;
     assert_eq!(mine["items"][0]["status"]["key"], "APPROVED", "{mine}");
+}
+
+/// Whoever has twelve to decide meets the leave that starts first at the top, page by page; what
+/// is decided reads newest first, as everywhere.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn the_leave_that_starts_first_waits_at_the_top(owner: PgPool) {
+    let w = world(owner).await;
+    let mut ids = Vec::new();
+    for day in ["2026-07-15", "2026-07-06", "2026-07-22", "2026-07-08"] {
+        ids.push(w.request(&w.requester, day, day, None).await);
+    }
+    let sooner = [&ids[1], &ids[3], &ids[0], &ids[2]];
+    assert_eq!(w.pending(&w.lead).await, sooner.map(Clone::clone));
+    let (mut met, mut cursor) = (Vec::new(), String::new());
+    while met.len() < 4 {
+        let uri = format!("{PENDING}&limit=1{cursor}");
+        let (_, page) = w.call(&w.lead, "GET", &uri, None).await;
+        met.push(page["items"][0]["id"].as_str().unwrap().to_owned());
+        cursor = format!("&cursor={}", page["next_cursor"].as_str().unwrap_or(""));
+    }
+    assert_eq!(met, sooner.map(Clone::clone));
+    let (_, mine) = w
+        .call(
+            &w.requester,
+            "GET",
+            "/api/v1/approvals?box=requested&source=leave",
+            None,
+        )
+        .await;
+    assert_eq!(mine["items"][0]["id"], json!(ids[3]), "newest first");
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

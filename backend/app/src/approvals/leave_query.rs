@@ -31,6 +31,8 @@ pub(super) struct LeaveRow {
     pub same_person: bool,
     pub bound: bool,
     pub created_at: OffsetDateTime,
+    /// Where the row stands in its box: the latest first.
+    pub sort_at: OffsetDateTime,
     pub document_no: String,
     pub status: String,
     pub request_version: i64,
@@ -79,7 +81,17 @@ fn candidates(
     filter: &Filter<'_>,
 ) {
     let viewer = *p.user_id.as_uuid();
-    query.push("WITH candidate AS (SELECT lr.id, lr.created_at, d.*, CASE \
+    // The boxes of all sources read latest first. What waits for a decision is wanted soonest first,
+    // so its first day stands mirrored at a distant one; that also keeps it above the other sources.
+    let sort_at = if filter.box_name == "pending" {
+        "TIMESTAMPTZ 'epoch' + (DATE '2200-01-01' - lr.start_date) * INTERVAL '1 day'"
+    } else {
+        "lr.created_at"
+    };
+    query.push(format!(
+        "WITH candidate AS (SELECT lr.id, lr.created_at, {sort_at} AS sort_at, "
+    ));
+    query.push("d.*, CASE \
         WHEN d.requester AND lr.status = 'pending' THEN 'requested' \
         WHEN d.requester OR d.participant THEN 'completed' \
         WHEN lr.status = 'pending' AND d.in_scope AND NOT people.same_person \
@@ -200,11 +212,11 @@ pub(super) async fn rows(
             .push_bind(filter.box_name.to_owned());
     }
     if let Some((at, id)) = filter.after {
-        query.push(" AND (created_at, id) < (").push_bind(at);
+        query.push(" AND (sort_at, id) < (").push_bind(at);
         query.push(", ").push_bind(id).push(")");
     }
     query
-        .push(" ORDER BY created_at DESC, id DESC LIMIT ")
+        .push(" ORDER BY sort_at DESC, id DESC LIMIT ")
         .push_bind(filter.limit);
     query.push(format!(") SELECT c.*, {DOCUMENT_NO} AS document_no, lr.status, lr.request_version, lr.leave_type, \
         lr.partial_day_period, lr.start_date, lr.end_date, lr.branch_id, lr.subject_employee_id, \
@@ -232,7 +244,7 @@ pub(super) async fn rows(
                 AND o.status IN ('pending', 'approved') AND o.start_date <= lr.end_date AND o.end_date >= lr.start_date)) AS away \
             FROM person_employees_current te WHERE te.org_id = e.org_id AND te.merged_into_employee_id IS NULL \
               AND te.employment_status = 'ACTIVE' AND ", same_unit!(), ") team ON team.headcount > 0 \
-        ORDER BY c.created_at DESC, c.id DESC"));
+        ORDER BY c.sort_at DESC, c.id DESC"));
     query.build_query_as().fetch_all(tx.as_mut()).await
 }
 

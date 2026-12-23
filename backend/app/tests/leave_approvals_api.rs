@@ -2,6 +2,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! Leave requests in the approval inbox: who meets one, what they are shown, and what each
 //! decision writes or refuses.
+#[path = "leave_approvals_api/alone.rs"]
+mod alone;
 #[path = "leave_approvals_api/charge.rs"]
 mod charge;
 #[path = "leave_approvals_api/closing.rs"]
@@ -10,6 +12,8 @@ mod closing;
 mod decisions;
 #[path = "leave_approvals_api/inbox.rs"]
 mod inbox;
+#[path = "leave_approvals_api/moved.rs"]
+mod moved;
 #[path = "leave_approvals_api/own.rs"]
 mod own;
 #[path = "../../test-support/person_fixtures.rs"]

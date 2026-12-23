@@ -25,10 +25,10 @@ struct BulkDecisionItem {
     id: String,
     revision: i64,
     decision: Decision,
-    #[serde(default)]
     reason_code: Option<String>,
-    #[serde(default)]
     comment: Option<String>,
+    /// What the list said a leave request costs; it is approved at no other charge.
+    charge_units: Option<String>,
 }
 
 enum Precheck {
@@ -171,7 +171,7 @@ async fn process_leave(
                 .with_code("approval_decision_unavailable"))
         }
         Some(store) => {
-            let shown = (item.revision, item.comment);
+            let shown = (item.revision, item.charge_units, item.comment);
             super::leave_decision::approve_listed(state, store, principal, id, shown).await
         }
     };

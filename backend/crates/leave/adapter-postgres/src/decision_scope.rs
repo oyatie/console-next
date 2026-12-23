@@ -72,13 +72,13 @@ pub(crate) struct Decider {
     pub position: Option<String>,
 }
 
-/// The people who may decide `requester`'s leave, or `None` when there are too many accounts to
-/// evaluate each one.
+/// The people who may decide `requester`'s leave routed to `branch`, or `None` when there are too
+/// many accounts to evaluate each one.
 pub(crate) async fn deciders(
     tx: &mut Transaction<'_, Postgres>,
     org: OrgId,
     requester: UserId,
-    employee: Uuid,
+    (employee, branch): (Uuid, Uuid),
 ) -> Result<Option<Vec<Decider>>, PgLeaveError> {
     let candidates: Vec<(Uuid, String, Option<String>, bool)> = sqlx::query_as(
         "SELECT u.id, COALESCE(NULLIF(btrim(te.name), ''), u.display_name), \
@@ -115,10 +115,13 @@ pub(crate) async fn deciders(
         let mut query = QueryBuilder::<Postgres>::new(
             "SELECT EXISTS (SELECT 1 FROM person_employees_current e \
              LEFT JOIN employment_resolved_assignments ea ON ea.org_id = e.org_id AND ea.employee_id = e.id \
-             WHERE e.id = ",
+             CROSS JOIN (SELECT ",
         );
+        query
+            .push_bind(branch)
+            .push("::uuid AS branch_id) request WHERE e.id = ");
         query.push_bind(employee).push(" AND ");
-        scope.push(&mut query, "e.home_branch_id");
+        scope.push(&mut query, "request.branch_id");
         query.push(")");
         if query.build_query_scalar().fetch_one(tx.as_mut()).await? {
             found.push(Decider {

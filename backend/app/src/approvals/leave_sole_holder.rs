@@ -11,12 +11,11 @@ use crate::wiring::orgchange_sole_holder::{
 use console_governance_domain::exception::{RuleCode, SubjectType};
 use console_identity_adapter_postgres::second_person::HolderCapability;
 use console_kernel_core::BranchId;
-use console_leave_adapter_postgres::decisions::DecideLeaveRequestCommand;
 use console_leave_adapter_postgres::decisions::own_request::{
     OthersWhoDecide, approve_as_sole_holder_in_tx, lock_approval_in_tx, others_who_decide_in_tx,
 };
+use console_leave_adapter_postgres::decisions::{CurrentCharge, DecideLeaveRequestCommand};
 use console_leave_adapter_postgres::{PgLeaveError, ResolveLeaveChargeQuery};
-use console_leave_domain::LeaveChargeEvidence;
 use console_platform_authz::Feature;
 use console_platform_db::{OpenFinding, run_best_effort_finding_tx, upsert_open_finding_tx};
 use console_settings_adapter_postgres::resolve_in_tx;
@@ -65,7 +64,8 @@ pub(super) async fn alone_in_tx(
         return Ok(None);
     }
     let requester = console_kernel_core::UserId::from_uuid(row.requester_user_id);
-    match others_who_decide_in_tx(tx, p.org_id, requester, row.subject_employee_id).await? {
+    let routed = (row.subject_employee_id, row.branch_id);
+    match others_who_decide_in_tx(tx, p.org_id, requester, routed).await? {
         OthersWhoDecide::Somebody => return Ok(None),
         OthersWhoDecide::OnlyUnlinked(holders) => {
             return Ok(Some(Alone::AskToLink(
@@ -134,7 +134,7 @@ pub(super) async fn approve(
     (command, query, recharge): (
         DecideLeaveRequestCommand,
         ResolveLeaveChargeQuery,
-        Option<LeaveChargeEvidence>,
+        Option<CurrentCharge>,
     ),
     (passkeys, step_up): (PasskeyService, Value),
 ) -> Result<(), KernelError> {

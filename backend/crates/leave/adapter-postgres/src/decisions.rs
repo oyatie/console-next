@@ -19,6 +19,29 @@ pub enum CurrentCharge {
     Unknown,
 }
 
+impl CurrentCharge {
+    /// # Errors
+    /// Whatever kept the calendar from being read.
+    pub fn of(assessed: Result<LeaveChargeAssessment, KernelError>) -> Result<Self, KernelError> {
+        match assessed {
+            Ok(LeaveChargeAssessment::Resolved { evidence }) => Ok(Self::Days(Box::new(evidence))),
+            Ok(LeaveChargeAssessment::ReviewRequired { .. }) => Ok(Self::Unknown),
+            Err(error) if error.code == Some("leave_no_scheduled_workdays") => Ok(Self::NoWorkday),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// The charge in millionths of a day, where the schedule can say.
+    #[must_use]
+    pub fn micros(&self) -> Option<i64> {
+        match self {
+            Self::Days(evidence) => Some(evidence.total_micros()),
+            Self::NoWorkday => Some(0),
+            Self::Unknown => None,
+        }
+    }
+}
+
 impl PgLeaveStore {
     /// Decide on the charge the request carries. An approval stops when the days cost something else
     /// by now: this caller was never shown that.
@@ -34,11 +57,9 @@ impl PgLeaveStore {
             let computed =
                 request.charge_resolution_origin == Some(LeaveChargeResolutionOrigin::Automated);
             if computed && request.status == LeaveStatus::Pending {
-                let now = match self.current_charge(charge_query(org, &request)).await? {
-                    CurrentCharge::Days(evidence) => Some(evidence.total_micros()),
-                    CurrentCharge::NoWorkday => Some(0),
-                    CurrentCharge::Unknown => None,
-                };
+                let query = charge_query(org, &request);
+                let now =
+                    CurrentCharge::of(self.work_calendar.resolve_charge(query).await)?.micros();
                 if now.is_some() && now != request.charge_units.map(LeaveUnits::micros) {
                     return Err(PgLeaveError::ChargeReviewRequired(Vec::new()));
                 }
@@ -47,27 +68,11 @@ impl PgLeaveStore {
         self.decide_as_shown(command, None).await
     }
 
-    pub async fn current_charge(
-        &self,
-        query: ResolveLeaveChargeQuery,
-    ) -> Result<CurrentCharge, PgLeaveError> {
-        match self.work_calendar.resolve_charge(query).await {
-            Ok(LeaveChargeAssessment::Resolved { evidence }) => {
-                Ok(CurrentCharge::Days(Box::new(evidence)))
-            }
-            Ok(LeaveChargeAssessment::ReviewRequired { .. }) => Ok(CurrentCharge::Unknown),
-            Err(error) if error.code == Some("leave_no_scheduled_workdays") => {
-                Ok(CurrentCharge::NoWorkday)
-            }
-            Err(error) => Err(error.into()),
-        }
-    }
-
     /// Decide on the charge the decider was shown: `shown` where the request carries another or none.
     pub async fn decide_as_shown(
         &self,
         command: DecideLeaveRequestCommand,
-        shown: Option<LeaveChargeEvidence>,
+        shown: Option<CurrentCharge>,
     ) -> Result<LeaveRequestView, PgLeaveError> {
         let org = current_org().map_err(KernelError::from)?;
         let request_id = command.request_id;
@@ -90,9 +95,8 @@ impl PgLeaveStore {
         }
 
         let decision = command.decision;
-        let charge = shown
-            .map(|evidence| charge_json(&charge_query(org, &existing), evidence))
-            .transpose()?;
+        let no_workday = matches!(shown, Some(CurrentCharge::NoWorkday));
+        let charge = shown_charge(&charge_query(org, &existing), shown)?;
         let mut tx = self.command_pool()?.begin().await?;
         sqlx::query("SELECT set_config('app.current_org',$1,true)")
             .bind(org.to_string())
@@ -132,6 +136,10 @@ impl PgLeaveStore {
         }
 
         console_platform_db::command_outcomes::execution::bind(&mut tx).await?;
+        if no_workday {
+            // No charge can be recorded for no days, so the decision itself is told.
+            charge_origin(&mut tx, "no_workday").await?;
+        }
         let expected_version = match charge {
             Some(charge) => {
                 Some(record_charge(&mut tx, org, &command, existing.request_version, charge).await?)
@@ -219,9 +227,7 @@ async fn record_charge(
     current_version: i64,
     [days, calendar, policy, sources]: [serde_json::Value; 4],
 ) -> Result<i64, PgLeaveError> {
-    sqlx::query("SELECT set_config('app.leave_charge_origin','schedule',true)")
-        .execute(tx.as_mut())
-        .await?;
+    charge_origin(tx, "schedule").await?;
     sqlx::query_scalar(
         "SELECT request_version FROM leave_api.resolve_charge($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
     )
@@ -240,11 +246,26 @@ async fn record_charge(
     .map_err(map_leave_command_sqlx)
 }
 
+async fn charge_origin(
+    tx: &mut sqlx::Transaction<'_, Postgres>,
+    origin: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("SELECT set_config('app.leave_charge_origin',$1,true)")
+        .bind(origin)
+        .execute(tx.as_mut())
+        .await?;
+    Ok(())
+}
+
 /// The JSON a charge is stored from: the per-day charges and the revisions they were read at.
-fn charge_json(
+/// Nothing where no day is charged.
+fn shown_charge(
     request: &ResolveLeaveChargeQuery,
-    evidence: LeaveChargeEvidence,
-) -> Result<[serde_json::Value; 4], PgLeaveError> {
+    shown: Option<CurrentCharge>,
+) -> Result<Option<[serde_json::Value; 4]>, PgLeaveError> {
+    let Some(CurrentCharge::Days(evidence)) = shown else {
+        return Ok(None);
+    };
     let snapshot = canonical_snapshot(
         request.branch_id,
         request.leave_type,
@@ -257,10 +278,10 @@ fn charge_json(
         evidence.supporting_source_refs,
     )?;
     let failed = |error: serde_json::Error| KernelError::internal(error.to_string());
-    Ok([
+    Ok(Some([
         serde_json::to_value(&snapshot.date_charges).map_err(failed)?,
         serde_json::to_value(&snapshot.calendar_revision_ref).map_err(failed)?,
         serde_json::to_value(&snapshot.policy_revision_ref).map_err(failed)?,
         serde_json::to_value(&snapshot.supporting_source_refs).map_err(failed)?,
-    ])
+    ]))
 }

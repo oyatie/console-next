@@ -266,6 +266,33 @@ impl World {
         .await
     }
 
+    /// What became of each request approved at once, as `(id, revision, charge shown)` rows.
+    pub(crate) async fn bulk(&self, token: &str, shown: &[(&str, i64, &str)]) -> Vec<String> {
+        let items: Vec<_> = shown
+            .iter()
+            .map(|(id, revision, charge)| {
+                json!({ "id": id, "revision": revision, "decision": "APPROVE", "charge_units": charge })
+            })
+            .collect();
+        let body = Some(json!({ "items": items }));
+        let (status, result) = self
+            .call(token, "POST", "/api/v1/approvals/bulk-decision", body)
+            .await;
+        assert_eq!(status, StatusCode::OK, "{result}");
+        let results = result["results"].as_array().unwrap().iter();
+        results
+            .map(|r| r["error_code"].as_str().or(r["document_status"].as_str()))
+            .map(|outcome| outcome.unwrap().to_owned())
+            .collect()
+    }
+
+    /// The one row the pending box lists.
+    pub(crate) async fn listed(&self, token: &str) -> Value {
+        let (_, page) = self.call(token, "GET", PENDING, None).await;
+        assert_eq!(page["items"].as_array().unwrap().len(), 1, "{page}");
+        page["items"][0].clone()
+    }
+
     pub(crate) async fn pending(&self, token: &str) -> Vec<String> {
         let (status, page) = self.call(token, "GET", PENDING, None).await;
         assert_eq!(status, StatusCode::OK, "{page}");
