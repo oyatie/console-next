@@ -6,7 +6,7 @@ import { expectAccessible } from "./a11y";
 import { clickCounter } from "./clicks";
 import { go, option } from "./flows";
 import { openTenant } from "./helpers/tenant";
-import { tenantInSetup } from "./setup-flows";
+import { SETUP_DEPARTMENT, tenantInSetup } from "./setup-flows";
 
 // The org sheet import from an empty tenant, through the UI only: an .xlsx read in the browser, its columns mapped by
 // header (a department code column kept as the code), the legal entity named exactly taken as the default answer and a
@@ -111,8 +111,10 @@ test("import an org sheet: columns, exact-only values, preview with an error row
   // One line for each batch and one for its undo.
   const table = page.getByRole("grid", { name: t("orgHistory.title") });
   await expect(table.getByText(t("orgHistory.block.undone"), { exact: true })).toHaveCount(2);
-  await expect(table.getByRole("button", { name: t("orgHistory.undo") })).toHaveCount(0);
-
+  // Nothing of the import is left to take back; setup's own department still is.
+  const undo = table.getByRole("button", { name: t("orgHistory.undo") });
+  await expect(undo).toHaveCount(1);
+  await expect(table.getByRole("row", { name: new RegExp(SETUP_DEPARTMENT) }).filter({ has: undo })).toHaveCount(1);
 });
 
 test("a legal entity added by its name alone takes the sheet's rows by that name, and its new workplace and departments are added @org", async ({ browser }) => {
