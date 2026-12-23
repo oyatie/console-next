@@ -198,7 +198,7 @@ pub struct DataHealthWork {
 pub struct PeopleDataHealthResponse {
     pub cohort: DataHealthCohort,
     pub statutory_register: StatutoryRegisterHealth,
-    /// Only for a manager of the records: over one named person the kinds tell who is a foreigner.
+    /// Only for a manager of every record: over one named person the kinds tell who is a foreigner.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id_summary: Option<IdHealthSummary>,
     pub placement_summary: PlacementHealthSummary,

@@ -61,7 +61,7 @@ properties:
             type: integer
             format: int64
   id_summary:
-    description: Kinds of registration number on record; only for a manager of the records.
+    description: Kinds of registration number on record; only for a manager of every record.
     type: object
     required: [rrn_recorded, not_issued, missing, by_type]
     properties:
