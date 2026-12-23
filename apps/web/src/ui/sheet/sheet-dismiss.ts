@@ -67,11 +67,14 @@ export function useSheetDismiss<E extends HTMLElement>({ onClose, pending, dirty
   const lastSnapshot = useRef<string | null>(null);
   const [armed, setArmedState] = useState(false);
   const armedRef = useRef(false);
+  // Whether the clicks under way, a double click or more, are the ones that raised the warning.
+  const raisedNow = useRef(false);
   const [held, setHeld] = useState(false);
   if (held && !pending) setHeld(false);
   const dirty = controlled ? Boolean(dirtyProp) : changed;
   const arm = useCallback(() => {
     armedRef.current = true;
+    raisedNow.current = true;
     setArmedState(true);
   }, []);
   const disarm = useCallback(() => {
@@ -109,7 +112,7 @@ export function useSheetDismiss<E extends HTMLElement>({ onClose, pending, dirty
     disarm();
   };
   const onBackdrop = () => {
-    if (!isTop()) return;
+    if (pending || !isTop()) return;
     if (controlled || dirty || ref.current?.querySelector(FORM_CONTROL)) {
       if (dirty) arm();
       return;
@@ -151,8 +154,11 @@ export function useSheetDismiss<E extends HTMLElement>({ onClose, pending, dirty
   // The press that raised the warning lasts while its key is held, wherever the focus went, and a double click is one
   // press too: neither is the second one.
   useEffect(() => {
+    const onFirstPress = (event: MouseEvent) => {
+      if (event.detail < 2) raisedNow.current = false;
+    };
     const onDoubleClick = (event: MouseEvent) => {
-      if (event.detail < 2 || !armedRef.current) return;
+      if (event.detail < 2 || !armedRef.current || !raisedNow.current) return;
       event.preventDefault();
       event.stopPropagation();
     };
@@ -163,9 +169,11 @@ export function useSheetDismiss<E extends HTMLElement>({ onClose, pending, dirty
     };
     document.addEventListener("keydown", onHeldKey, true);
     // Ahead of whatever holds the page's links, which listens on the document.
+    window.addEventListener("mousedown", onFirstPress, true);
     window.addEventListener("click", onDoubleClick, true);
     return () => {
       document.removeEventListener("keydown", onHeldKey, true);
+      window.removeEventListener("mousedown", onFirstPress, true);
       window.removeEventListener("click", onDoubleClick, true);
     };
   }, []);

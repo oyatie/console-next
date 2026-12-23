@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { lazy, Suspense, useCallback, useEffect, useId, useRef } from "react";
+import { lazy, Suspense, useCallback, useEffect, useId, useRef, type RefObject } from "react";
 import { Link } from "@tanstack/react-router";
 import { X } from "lucide-react";
 import { t } from "@console/i18n";
@@ -35,27 +35,30 @@ const PAUSE = 500;
 const unfocused = () => document.activeElement === document.body || document.activeElement?.closest("[inert]") != null;
 
 /**
- * Runs `focus` at once or, while keys are being pressed with nothing focused (a send holds the fields), once they pause:
- * those keys are lost, and a field that took the focus among them would keep the end of a name. Whoever put the focus
- * somewhere meanwhile keeps it. Returns its cancel.
+ * Runs `focus` at once or, while keys are being pressed with nothing focused (a send holds the fields, or the shell the
+ * whole page around `form` as it opens), once they pause: those keys are lost, and a field that took the focus among them
+ * would keep the end of a name. Whoever put the focus somewhere meanwhile keeps it. Returns its cancel.
  */
-function useWhenQuiet() {
+function useWhenQuiet(form: RefObject<HTMLElement | null>) {
   const lostKey = useRef(-PAUSE);
+  const closed = useCallback(() => form.current?.closest("[inert]") != null, [form]);
   useEffect(() => {
-    const onKey = () => { if (unfocused()) lostKey.current = performance.now(); };
+    const onKey = () => { if (unfocused() || closed()) lostKey.current = performance.now(); };
     document.addEventListener("keydown", onKey, true);
     return () => document.removeEventListener("keydown", onKey, true);
-  }, []);
+  }, [closed]);
   return useCallback((focus: () => void) => {
+    // The link that led to a page still opening keeps the focus until the page can take it.
+    const from = closed() ? document.activeElement : null;
     let timer = 0;
     const land = () => {
-      const wait = lostKey.current + PAUSE - performance.now();
+      const wait = closed() ? 20 : lostKey.current + PAUSE - performance.now();
       if (wait > 0) timer = window.setTimeout(land, wait);
-      else if (!timer || unfocused()) focus();
+      else if (!timer || unfocused() || document.activeElement === from) focus();
     };
     land();
     return () => clearTimeout(timer);
-  }, []);
+  }, [closed]);
 }
 
 /**
@@ -79,7 +82,7 @@ export function RegisterDesk({ form: f, onInvite }: { form: RegisterForm; onInvi
   useKeys({ "registerDesk.save": submit }, { region: () => (onRadio() ? null : ref.current) });
   useKeys({ "registerDesk.save": submit }, { region: () => (onRadio() ? ref.current : null), capture: true });
   const begun = useRef(-1);
-  const whenQuiet = useWhenQuiet();
+  const whenQuiet = useWhenQuiet(ref);
   // Each person starts at the name, once the rows are free again. After a refusal the focus goes back where the send came
   // from, or to the name where that is gone; after a lost answer the rows stay held, so it goes to the check.
   useEffect(() => {

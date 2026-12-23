@@ -120,7 +120,39 @@ test("a warning about leaving gives way to what the server says once the registr
     await element(warning()).toHaveCount(0);
     await element(form().getByRole("button", { name: t("requestOutcome.check"), exact: true })).toHaveCount(status === 500 ? 1 : 0);
     await element(nameField()).toHaveValue("Hong Gildong");
+    if (status === 500) continue;
+    // The warning went with the send, so the next way out asks again.
+    await runLink().click();
+    await element(warning()).toBeVisible();
+    await element(nameField()).toHaveValue("Hong Gildong");
   }
+});
+
+test("quick clicks inside the form each count while the warning shows", async () => {
+  await register();
+  await runLink().click();
+  await element(warning()).toBeVisible();
+  const more = form().getByRole("switch", { name: t("register.createMore"), exact: true });
+  const was = await more.isChecked();
+  await more.click({ clickCount: 3 });
+  expect(await more.isChecked()).toBe(!was);
+});
+
+// Keys pressed while the page is held go nowhere; the field that took the focus among them would keep the end of a name.
+test("a name typed on while the page is still held as it opens is never cut into the form", async () => {
+  await shell.open("LINKED", { width: 1440 });
+  await page.evaluate(() => {
+    const root = document.getElementById("root")!;
+    root.inert = true;
+    [...document.querySelectorAll("button")].find(button => button.textContent === "go-register")!.click();
+    let keys = 0;
+    addEventListener("keydown", () => { if (++keys === 4) root.inert = false; });
+  });
+  const name = page.locator('input[name="name"]');
+  await element(name).toBeVisible();
+  await page.keyboard.type("Kim Taejun Second", { delay: 60 });
+  await element(name).toBeFocused();
+  await element(name).toHaveValue("");
 });
 
 test("the name takes the focus once a page still held as it opens is freed, unless the focus went elsewhere", async () => {
