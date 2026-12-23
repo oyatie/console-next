@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! The next regular payroll each person is on, for everyone the reader may pay, in one pass.
+use std::collections::{HashMap, HashSet};
+
 use console_kernel_core::{OrgId, UserId};
 use console_payroll_domain::pay_groups::run_schedule::{derive_cutoff_date, upcoming_schedules};
 use console_platform_authz::{Feature, cedar_pbac::visible::load_facts};
@@ -35,9 +37,10 @@ struct Cycle {
     end: Date,
 }
 
-/// A run already made keeps its own dates; the rest come from the group's rules, as the run
-/// preview derives them. Membership is the run roster's: the company's only group, or the group
-/// the person is assigned to.
+/// A run already made keeps its own dates, past its payday too, until it or a later one is paid; the
+/// rest come from the group's rules, as the run preview derives them, from today on: a past month with
+/// no run can no longer get one here, and may have been paid elsewhere. Membership is the run roster's:
+/// the company's only group, or the group the person is assigned to.
 pub async fn next_paydays_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     org: OrgId,
@@ -58,51 +61,157 @@ pub async fn next_paydays_in_tx(
     for (index, Json(group)) in groups.iter().enumerate() {
         cycles.extend(group_cycles(tx, org, index, group, today).await?);
     }
-    let column = |of: fn(&Cycle) -> Date| cycles.iter().map(of).collect::<Vec<_>>();
-    let rows: Vec<(Uuid, i64, bool)> = sqlx::query_as(
-        "WITH next AS (
-           SELECT DISTINCT ON (m.id) m.id, c.ord, c.start_on, c.end_on
-           FROM unnest($2::uuid[],$3::date[],$4::date[],$5::date[]) WITH ORDINALITY c(group_id,start_on,end_on,pay_on,ord)
-           JOIN pay_groups g ON g.org_id=$1 AND g.id=c.group_id
-           JOIN employment_assignments a ON a.org_id=$1 AND a.legal_entity_id=g.legal_entity_id
-             AND a.superseded_at IS NULL AND a.valid_from<=c.end_on AND (a.valid_to IS NULL OR a.valid_to>c.start_on)
-           JOIN employees m ON m.org_id=$1 AND m.id=a.employee_id
-             AND m.merged_into_employee_id IS NULL AND m.employment_status<>'VOIDED'
-             AND (m.hire_on IS NULL OR m.hire_on<=c.end_on) AND (m.exit_on IS NULL OR m.exit_on>=c.start_on)
-             AND NOT (m.employment_status='EXITED' AND m.exit_on IS NULL)
-           WHERE NOT EXISTS (SELECT 1 FROM pay_groups o WHERE o.org_id=$1 AND o.legal_entity_id=g.legal_entity_id AND o.id<>g.id)
-              OR EXISTS (SELECT 1 FROM employee_pay_group_assignments p WHERE p.org_id=$1 AND p.employee_id=m.id
-                AND p.pay_group_id=g.id AND p.superseded_at IS NULL AND p.effective_from<=LEAST(c.end_on,m.exit_on)
-                AND (p.effective_to_exclusive IS NULL OR p.effective_to_exclusive>GREATEST(c.start_on,m.hire_on)))
-           ORDER BY m.id, c.pay_on, c.ord)
-         SELECT n.id, n.ord,
-           EXISTS (SELECT 1 FROM employee_contract_wages w WHERE w.org_id=$1 AND w.employee_id=n.id AND w.effective_from<=n.end_on)
-           OR EXISTS (SELECT 1 FROM employee_contracts k WHERE k.org_id=$1 AND k.employee_id=n.id
-             AND k.start_date<=n.end_on AND (k.end_date IS NULL OR k.end_date>=n.start_on)
-             AND NOT EXISTS (SELECT 1 FROM employee_contracts s WHERE s.org_id=$1 AND s.supersedes_id=k.id))
-         FROM next n",
-    )
-    .bind(org.as_uuid())
-    .bind(cycles.iter().map(|c| groups[c.group].0.id).collect::<Vec<_>>())
-    .bind(column(|c| c.start))
-    .bind(column(|c| c.end))
-    .bind(column(|c| c.pay_on))
-    .fetch_all(tx.as_mut())
-    .await?;
-    Ok(rows
-        .into_iter()
-        .filter_map(|(employee_id, ord, has_wage)| {
-            let cycle = cycles.get(usize::try_from(ord - 1).ok()?)?;
+    // The soonest payday first; on the same day, in the order of the groups.
+    cycles.sort_by_key(|cycle| cycle.pay_on);
+    let all = Members::load(tx, org).await?;
+    Ok(all
+        .people
+        .iter()
+        .filter_map(|&(employee_id, hire_on, exit_on)| {
+            let cycle = cycles.iter().find(|cycle| {
+                all.on_payroll(employee_id, hire_on, exit_on, &groups[cycle.group].0, cycle)
+            })?;
             Some(NextPayday {
                 employee_id,
                 pay_group: groups[cycle.group].0.name.clone(),
                 month: cycle.month,
                 cutoff_on: cycle.cutoff_on,
                 pay_on: cycle.pay_on,
-                has_wage,
+                has_wage: all.has_wage(employee_id, cycle),
             })
         })
         .collect())
+}
+
+/// Rows of one table by the person they are of.
+type ByPerson<T> = HashMap<Uuid, Vec<T>>;
+/// From a day, until another that is no longer in it.
+type Span = (Date, Option<Date>);
+
+/// Everyone the payrolls may cover. Read one table at a time and matched here: until the server has statistics it
+/// plans a join of these tables as if they were empty, and reads them again for every person.
+struct Members {
+    people: Vec<(Uuid, Option<Date>, Option<Date>)>,
+    placed: ByPerson<(Uuid, Span)>,
+    assigned: ByPerson<(Uuid, Span)>,
+    /// Companies with one pay group, whose people need no assignment.
+    one_group: HashSet<Uuid>,
+    wages: HashMap<Uuid, Date>,
+    /// Contracts in force, with their last day.
+    contracts: ByPerson<Span>,
+}
+
+impl Members {
+    async fn load(tx: &mut Transaction<'_, Postgres>, org: OrgId) -> Result<Self, PgPayrollError> {
+        let org = *org.as_uuid();
+        let people = sqlx::query_as(
+            "SELECT id,hire_on,exit_on FROM employees WHERE org_id=$1 AND merged_into_employee_id IS NULL
+               AND employment_status<>'VOIDED' AND NOT (employment_status='EXITED' AND exit_on IS NULL)",
+        )
+        .bind(org)
+        .fetch_all(tx.as_mut())
+        .await?;
+        let placed = spans(
+            tx,
+            org,
+            "SELECT employee_id,legal_entity_id,valid_from,valid_to FROM employment_assignments
+             WHERE org_id=$1 AND superseded_at IS NULL AND legal_entity_id IS NOT NULL",
+        )
+        .await?;
+        let assigned = spans(
+            tx,
+            org,
+            "SELECT employee_id,pay_group_id,effective_from,effective_to_exclusive FROM employee_pay_group_assignments
+             WHERE org_id=$1 AND superseded_at IS NULL",
+        )
+        .await?;
+        let one_group = sqlx::query_scalar(
+            "SELECT legal_entity_id FROM pay_groups WHERE org_id=$1 GROUP BY legal_entity_id HAVING count(*)=1",
+        )
+        .bind(org)
+        .fetch_all(tx.as_mut())
+        .await?;
+        let wages: Vec<(Uuid, Date)> = sqlx::query_as(
+            "SELECT employee_id,min(effective_from) FROM employee_contract_wages WHERE org_id=$1 GROUP BY employee_id",
+        )
+        .bind(org)
+        .fetch_all(tx.as_mut())
+        .await?;
+        let written: Vec<(Uuid, Option<Uuid>, Uuid, Date, Option<Date>)> = sqlx::query_as(
+            "SELECT id,supersedes_id,employee_id,start_date,end_date FROM employee_contracts WHERE org_id=$1",
+        )
+        .bind(org)
+        .fetch_all(tx.as_mut())
+        .await?;
+        let replaced: HashSet<Uuid> = written.iter().filter_map(|contract| contract.1).collect();
+        let mut contracts = ByPerson::<Span>::new();
+        for (id, _, employee, start, end) in written {
+            if !replaced.contains(&id) {
+                contracts.entry(employee).or_default().push((start, end));
+            }
+        }
+        Ok(Self {
+            people,
+            placed,
+            assigned,
+            one_group: one_group.into_iter().collect(),
+            wages: wages.into_iter().collect(),
+            contracts,
+        })
+    }
+
+    fn on_payroll(
+        &self,
+        employee: Uuid,
+        hire_on: Option<Date>,
+        exit_on: Option<Date>,
+        group: &PayGroup,
+        cycle: &Cycle,
+    ) -> bool {
+        let of = |spans: &ByPerson<(Uuid, Span)>, id: Uuid, first: Date, last: Date| {
+            spans.get(&employee).is_some_and(|spans| {
+                spans.iter().any(|&(at, (from, until))| {
+                    at == id && from <= last && until.is_none_or(|until| until > first)
+                })
+            })
+        };
+        let first = hire_on.map_or(cycle.start, |on| on.max(cycle.start));
+        let last = exit_on.map_or(cycle.end, |on| on.min(cycle.end));
+        hire_on.is_none_or(|on| on <= cycle.end)
+            && exit_on.is_none_or(|on| on >= cycle.start)
+            && of(&self.placed, group.legal_entity_id, cycle.start, cycle.end)
+            && (self.one_group.contains(&group.legal_entity_id)
+                || of(&self.assigned, group.id, first, last))
+    }
+
+    fn has_wage(&self, employee: Uuid, cycle: &Cycle) -> bool {
+        self.wages.get(&employee).is_some_and(|on| *on <= cycle.end)
+            || self.contracts.get(&employee).is_some_and(|contracts| {
+                contracts.iter().any(|&(start, end)| {
+                    start <= cycle.end && end.is_none_or(|end| end >= cycle.start)
+                })
+            })
+    }
+}
+
+/// What each person belongs to, and when.
+async fn spans(
+    tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
+    query: &'static str,
+) -> Result<ByPerson<(Uuid, Span)>, PgPayrollError> {
+    let rows: Vec<(Uuid, Uuid, Date, Option<Date>)> = sqlx::query_as(query)
+        .bind(org)
+        .fetch_all(tx.as_mut())
+        .await?;
+    let mut by_person = ByPerson::<(Uuid, Span)>::new();
+    for (employee, id, from, until) in rows {
+        by_person
+            .entry(employee)
+            .or_default()
+            .push((id, (from, until)));
+    }
+    Ok(by_person)
 }
 
 async fn group_cycles(
@@ -114,12 +223,12 @@ async fn group_cycles(
 ) -> Result<Vec<Cycle>, PgPayrollError> {
     let made: Vec<(Date, Date, Date, Date, Option<Date>, bool)> = sqlx::query_as(
         "SELECT attribution_month,pay_date,period_start,period_end,attendance_cutoff_date,status IN ('PAID','ISSUED')
-         FROM payroll_draft_runs WHERE org_id=$1 AND pay_group_id=$2 AND kind='REGULAR' AND status<>'VOID'
-           AND attribution_month>=date_trunc('month',$3::date)-interval '3 months'",
+         FROM payroll_draft_runs r WHERE org_id=$1 AND pay_group_id=$2 AND kind='REGULAR' AND status<>'VOID'
+           AND NOT EXISTS (SELECT 1 FROM payroll_draft_runs later WHERE later.org_id=$1 AND later.pay_group_id=$2
+             AND later.kind='REGULAR' AND later.status IN ('PAID','ISSUED') AND later.attribution_month>r.attribution_month)",
     )
     .bind(org.as_uuid())
     .bind(group.id)
-    .bind(today)
     .fetch_all(tx.as_mut())
     .await?;
     let derived = match WorkCalendar::load(tx, org, group.id).await? {
@@ -135,7 +244,7 @@ async fn group_cycles(
     };
     let mut cycles: Vec<Cycle> = made
         .iter()
-        .filter(|(_, pay_on, .., paid)| *pay_on >= today && !paid)
+        .filter(|(.., paid)| !paid)
         .map(|&(month, pay_on, start, end, cutoff_on, _)| Cycle {
             group: index,
             month,
@@ -146,7 +255,10 @@ async fn group_cycles(
         })
         .collect();
     for (month, run) in derived {
-        if made.iter().any(|(made, ..)| *made == month) {
+        if made
+            .iter()
+            .any(|&(made, .., paid)| made == month || (paid && made > month))
+        {
             continue;
         }
         cycles.push(Cycle {

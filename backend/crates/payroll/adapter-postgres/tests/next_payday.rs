@@ -6,6 +6,7 @@ use console_payroll_adapter_postgres::{
     PgPayrollStore,
     pay_groups::{CreatePayGroup, NextPayday, next_paydays_in_tx},
 };
+use console_payroll_domain::pay_groups::PayDay;
 use console_platform_db::with_org_conn;
 use console_platform_test_support::{
     runtime_role_pool, seed_active_user, seed_org_and_super_admin,
@@ -43,13 +44,17 @@ fn group(entity: Uuid, name: &str) -> CreatePayGroup {
     .unwrap()
 }
 
+async fn company(pool: &PgPool, org: OrgId) -> Uuid {
+    // rls-arming: ok owner creates prerequisites; the reads under test use console_rt.
+    sqlx::query_scalar("INSERT INTO legal_entities(org_id,id,needs_confirmation,created_change_mode) VALUES ($1,gen_random_uuid(),true,'MIGRATION') RETURNING id")
+        .bind(org.as_uuid()).fetch_one(pool).await.unwrap()
+}
+
 async fn world(pool: &PgPool) -> World {
     let org = OrgId::from_uuid(Uuid::new_v4());
     let admin = seed_org_and_super_admin(pool, *org.as_uuid(), "next-payday").await;
     pay_access::grant_manage(pool, org, admin, None).await;
-    // rls-arming: ok owner creates prerequisites; the reads under test use console_rt.
-    let entity: Uuid = sqlx::query_scalar("INSERT INTO legal_entities(org_id,id,needs_confirmation,created_change_mode) VALUES ($1,gen_random_uuid(),true,'MIGRATION') RETURNING id")
-        .bind(org.as_uuid()).fetch_one(pool).await.unwrap();
+    let entity = company(pool, org).await;
     let runtime = runtime_role_pool(pool).await;
     let store = PgPayrollStore::new(runtime.clone());
     let group = store
@@ -114,6 +119,43 @@ impl World {
         .unwrap()
     }
 
+    /// A regular run of `self.group` in review, for the whole of `month`.
+    async fn run(&self, pool: &PgPool, month: Date, pay_on: Date) -> Uuid {
+        sqlx::query_scalar(
+            "INSERT INTO payroll_draft_runs (org_id,pay_group_id,kind,attribution_month,pay_date,period_start,period_end,\
+             variable_period_start,variable_period_end,attendance_cutoff_date,source_label,created_by) \
+             SELECT $1,$2,'REGULAR',$3,$4::date,$3,last,$3,last,$4::date-8,gen_random_uuid()::text,$5 \
+             FROM (SELECT ($3::date + interval '1 month' - interval '1 day')::date AS last) period RETURNING id",
+        )
+        .bind(self.org.as_uuid())
+        .bind(self.group)
+        .bind(month)
+        .bind(pay_on)
+        .bind(self.admin.as_uuid())
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    }
+
+    async fn set_status(&self, pool: &PgPool, run: Uuid, status: &str) {
+        let mut tx = pool.begin().await.unwrap();
+        sqlx::query("SET LOCAL session_replication_role = replica")
+            .execute(tx.as_mut())
+            .await
+            .unwrap();
+        sqlx::query("UPDATE payroll_draft_runs SET status = $2 WHERE id = $1")
+            .bind(run)
+            .bind(status)
+            .execute(tx.as_mut())
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    async fn month_of(&self, employee: Uuid) -> Option<Date> {
+        self.of(employee).await.map(|(month, ..)| month)
+    }
+
     async fn of(&self, employee: Uuid) -> Option<(Date, Option<Date>, Date)> {
         self.next(self.admin)
             .await
@@ -159,41 +201,70 @@ async fn each_person_is_on_the_first_payroll_that_covers_them(pool: PgPool) {
 async fn a_run_already_made_keeps_its_own_dates_and_a_paid_one_is_behind_us(pool: PgPool) {
     let w = world(&pool).await;
     let working = w.hire(&pool, 1, date!(2026 - 01 - 01), None).await[0];
-    let run: Uuid = sqlx::query_scalar(
-        "INSERT INTO payroll_draft_runs (org_id,pay_group_id,kind,attribution_month,pay_date,period_start,period_end,\
-         variable_period_start,variable_period_end,attendance_cutoff_date,source_label,created_by) \
-         VALUES ($1,$2,'REGULAR','2026-10-01','2026-11-20','2026-10-01','2026-10-31','2026-10-01','2026-10-31','2026-11-12','r',$3) \
-         RETURNING id",
-    )
-    .bind(w.org.as_uuid())
-    .bind(w.group)
-    .bind(w.admin.as_uuid())
-    .fetch_one(&pool)
-    .await
-    .unwrap();
+    let run = w
+        .run(&pool, date!(2026 - 10 - 01), date!(2026 - 11 - 20))
+        .await;
+    let october = Some((
+        date!(2026 - 10 - 01),
+        Some(date!(2026 - 11 - 12)),
+        date!(2026 - 11 - 20),
+    ));
+    assert_eq!(w.of(working).await, october);
+    for paid in ["PAID", "ISSUED"] {
+        w.set_status(&pool, run, paid).await;
+        assert_eq!(w.month_of(working).await, Some(date!(2026 - 11 - 01)));
+    }
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_payday_that_passed_is_still_the_persons_own_until_its_run_is_paid(pool: PgPool) {
+    let w = world(&pool).await;
+    let working = w.hire(&pool, 1, date!(2026 - 01 - 01), None).await[0];
+    let joined_after = w.hire(&pool, 1, date!(2026 - 11 - 02), None).await[0];
+    let yesterday = date!(2026 - 11 - 09);
+    let run = w.run(&pool, date!(2026 - 10 - 01), yesterday).await;
+    for unpaid in ["READY_FOR_REVIEW", "APPROVED", "DISBURSEMENT_SCHEDULED"] {
+        w.set_status(&pool, run, unpaid).await;
+        let (month, _, pay_on) = w.of(working).await.unwrap();
+        assert_eq!(
+            (month, pay_on),
+            (date!(2026 - 10 - 01), yesterday),
+            "{unpaid}"
+        );
+    }
+    assert_eq!(w.month_of(joined_after).await, Some(date!(2026 - 11 - 01)));
+
+    // A voided run pays nobody: the month is the group's own payday again, until another run takes its place.
+    w.set_status(&pool, run, "VOID").await;
+    let (month, _, pay_on) = w.of(working).await.unwrap();
     assert_eq!(
-        w.of(working).await,
-        Some((
-            date!(2026 - 10 - 01),
-            Some(date!(2026 - 11 - 12)),
-            date!(2026 - 11 - 20)
-        ))
+        (month, pay_on),
+        (date!(2026 - 10 - 01), date!(2026 - 11 - 25))
     );
-    let mut tx = pool.begin().await.unwrap();
-    sqlx::query("SET LOCAL session_replication_role = replica")
-        .execute(tx.as_mut())
-        .await
-        .unwrap();
-    sqlx::query("UPDATE payroll_draft_runs SET status = 'PAID' WHERE id = $1")
-        .bind(run)
-        .execute(tx.as_mut())
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
-    assert_eq!(
-        w.of(working).await.map(|(month, ..)| month),
-        Some(date!(2026 - 11 - 01))
-    );
+    let replacement = w
+        .run(&pool, date!(2026 - 10 - 01), date!(2026 - 11 - 06))
+        .await;
+    assert_eq!(w.of(working).await.unwrap().2, date!(2026 - 11 - 06));
+    w.set_status(&pool, replacement, "PAID").await;
+    assert_eq!(w.month_of(working).await, Some(date!(2026 - 11 - 01)));
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn an_old_run_nobody_marked_paid_is_behind_us_once_a_later_one_is_paid(pool: PgPool) {
+    let w = world(&pool).await;
+    let working = w.hire(&pool, 1, date!(2026 - 01 - 01), None).await[0];
+    let april = w
+        .run(&pool, date!(2026 - 04 - 01), date!(2026 - 05 - 25))
+        .await;
+    let september = w
+        .run(&pool, date!(2026 - 09 - 01), date!(2026 - 10 - 23))
+        .await;
+    assert_eq!(w.month_of(working).await, Some(date!(2026 - 04 - 01)));
+    w.set_status(&pool, september, "PAID").await;
+    assert_eq!(w.month_of(working).await, Some(date!(2026 - 10 - 01)));
+    w.set_status(&pool, april, "PAID").await;
+    w.set_status(&pool, september, "APPROVED").await;
+    assert_eq!(w.month_of(working).await, Some(date!(2026 - 09 - 01)));
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -226,6 +297,52 @@ async fn only_a_reader_of_the_group_sees_it_and_a_shared_company_needs_a_named_g
     let next = w.next(w.admin).await;
     assert_eq!(next.len(), 1);
     assert_eq!(next[0].pay_group, "Plant");
+}
+
+/// Two companies of one tenant, each with one payroll of its own.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn two_companies_each_keep_their_own_payroll(pool: PgPool) {
+    let w = world(&pool).await;
+    let entity = company(&pool, w.org).await;
+    let mut early = group(entity, "Early");
+    early.pay_date_rule.day = PayDay::Day(15);
+    let other = World {
+        entity,
+        group: w
+            .store
+            .create_pay_group(w.org, w.admin, early)
+            .await
+            .unwrap()
+            .id,
+        runtime: w.runtime.clone(),
+        store: w.store.clone(),
+        ..w
+    };
+    let here = w.hire(&pool, 1, date!(2026 - 01 - 01), None).await[0];
+    let there = other.hire(&pool, 1, date!(2026 - 01 - 01), None).await[0];
+    // 15 November is a Sunday, so that company pays on the Friday before it.
+    assert_eq!(w.of(here).await.unwrap().2, date!(2026 - 11 - 25));
+    assert_eq!(w.of(there).await.unwrap().2, date!(2026 - 11 - 13));
+
+    // One company's unpaid run says nothing of the other's people.
+    let late = other
+        .run(&pool, date!(2026 - 09 - 01), date!(2026 - 10 - 15))
+        .await;
+    assert_eq!(w.of(here).await.unwrap().2, date!(2026 - 11 - 25));
+    assert_eq!(w.of(there).await.unwrap().2, date!(2026 - 10 - 15));
+    w.run(&pool, date!(2026 - 10 - 01), date!(2026 - 11 - 25))
+        .await;
+    other.set_status(&pool, late, "PAID").await;
+    assert_eq!(w.of(there).await.unwrap().2, date!(2026 - 11 - 13));
+
+    // Someone who may see one company's payroll is given that company's dates only.
+    let reader = seed_active_user(&pool, *w.org.as_uuid(), "MEMBER", "one-company-pay").await;
+    pay_access::grant_view(&pool, w.org, reader, Some(entity)).await;
+    let seen = w.next(reader).await;
+    assert_eq!(
+        seen.iter().map(|next| next.employee_id).collect::<Vec<_>>(),
+        [there]
+    );
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
