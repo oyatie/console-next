@@ -45,6 +45,8 @@ export const enNotificationCenter = {
   "notificationCenter.template.org_change.sole_holder.recorded.v1": "The only approver approved an organization change on a recorded exception after confirming with a passkey. It is due for review.",
   "notificationCenter.template.employee_bank_account.sole_holder.recorded.v1": "The only Bank holder confirmed a salary account they entered, after confirming with a passkey, on a recorded exception. It is due for review.",
   "notificationCenter.template.employee_bank_account.sole_holder.self_receipt.v1": "Your own copy: you confirmed a salary account you entered alone, on a recorded exception. Nobody else can read this notice yet; it is reviewed once a second Bank holder exists.",
+  "notificationCenter.template.leave_request.sole_holder.recorded.v1": "The only leave approver approved their own leave on a recorded exception after confirming their identity. It needs a later review.",
+  "notificationCenter.template.leave_request.sole_holder.self_receipt.v1": "Your own copy: you approved your own leave on a recorded exception. Nobody else can read this notice yet, and it is reviewed once there is a second approver.",
   "notificationCenter.bellUnread": "Notifications, {count, number} unread",
   "notificationCenter.drawerTitle": "Notifications",
   "notificationCenter.openCenter": "Open notification center"

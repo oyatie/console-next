@@ -17,6 +17,10 @@ type ClassRule = {
   readonly matches: (item: AttentionInboxItem) => boolean;
 };
 
+/** The link that names a decision taken alone, by the kind of review that carries one. */
+const SOLE_HOLDER_LINKS: Record<string, string> = { bank_account_sole_holder_review: "bank_account_confirm", leave_sole_holder_review: "leave_sole_holder" };
+export const soleHolderLink = (item: AttentionInboxItem) => item.links?.find(link => link.kind === SOLE_HOLDER_LINKS[item.kind]);
+
 /**
  * Explicit registry of inbox item classes that expose an authorized inline command on the worklist row.
  * Every entry requires both the server-emitted command/context fact and its registered canonical link kind.
@@ -47,7 +51,7 @@ const INLINE_DECIDABLE_CLASSES: readonly ClassRule[] = [
   {
     id: "sole_holder_review",
     matches: item => (item.kind === "payroll_sole_holder_review" && item.links?.[0]?.kind === "pay_run")
-      || (item.kind === "bank_account_sole_holder_review" && Boolean(item.links?.some(l => l.kind === "bank_account_confirm"))),
+      || Boolean(soleHolderLink(item)),
   },
   {
     id: "passkey",

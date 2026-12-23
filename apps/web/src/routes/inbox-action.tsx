@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
-import { isInlineApprovalDecidable, shortMonthDay } from "../features/home/domain/inline-decide";
+import { isInlineApprovalDecidable, shortMonthDay, soleHolderLink } from "../features/home/domain/inline-decide";
 import type { AttentionInboxItem } from "../features/home/domain/inbox-filter";
 import type { RowAction } from "../features/home/ui/grouped-queue";
 import { InboxActivity } from "../features/home/ui/inbox-activity";
@@ -32,8 +32,9 @@ export const inboxAction: RowAction = (item, focusAfter = "inbox-title") => {
   }
   if (link?.kind === "period_lock" && item.context?.unlock?.exceptionId) return <UnlockReview lockId={link.id} exceptionId={item.context.unlock.exceptionId} />;
   if (item.kind === "payroll_sole_holder_review" && item.id.startsWith("sole_holder_review:")) return <SoleHolderReview id={item.id} />;
-  const confirmation = item.kind === "bank_account_sole_holder_review" ? item.links?.find(l => l.kind === "bank_account_confirm") : undefined;
-  if (confirmation) return <SoleHolderReview id={`bank_account_confirm:${confirmation.id}`} />;
+  // Its own link names the decision taken alone; the first one opens the record.
+  const taken = soleHolderLink(item);
+  if (taken) return <SoleHolderReview id={`${taken.kind}:${taken.id}`} />;
   return null;
 };
 

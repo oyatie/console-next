@@ -225,3 +225,22 @@ test("a salary account confirmed alone shows the review action on its row and li
   // Without its confirmation link the row offers nothing to record.
   expect(inboxAction({ ...review, links: review.links!.slice(0, 1) })).toBeNull();
 });
+
+test("leave approved alone shows the review action on its row and links to the leave", () => {
+  const review: AttentionInboxItem = {
+    id: "sole_holder_review:00000000-0000-4000-8000-000000000907",
+    kind: "leave_sole_holder_review",
+    lane: "turn",
+    title: "Kim Synthetic",
+    ref: "",
+    urg: "today",
+    dueTone: "warn",
+    done: false,
+    days_remaining: 30,
+    links: [{ kind: "approval_run", id: "leave:00000000-0000-4000-8000-000000000908" }, { kind: "leave_sole_holder", id: "00000000-0000-4000-8000-000000000907" }],
+  };
+  const html = renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}>{inboxAction(review)}</QueryClientProvider>);
+  expect(html).toContain(t("periodLocks.review.acknowledge"));
+  expect(inlineDecisionClass(review)).toBe("sole_holder_review");
+  expect(worklistItemHref(review)).toBe("/approvals/leave%3A00000000-0000-4000-8000-000000000908");
+});
