@@ -39,7 +39,7 @@ export function PathPicker({ options, value, onChange, placeholder, label, inval
         {chosen?.count != null && <span className={s.count}>{chosen.count}</span>}
         <Button className={s.button} aria-label={openLabel}><ChevronDown size={16} aria-hidden /></Button>
       </div>
-      <Popover ref={popover} className="popover">
+      <Popover ref={popover} className={`popover ${s.pop}`}>
         <ListBox className="listbox" renderEmptyState={() => <p className={s.empty}>{empty ?? t("uiChoice.noMatch")}</p>}>
           {(o: PathOption) => (
             <ListBoxItem id={o.id} textValue={o.text} className="listbox__item">

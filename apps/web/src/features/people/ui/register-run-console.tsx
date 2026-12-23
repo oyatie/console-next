@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { modHint } from "../../../lib/mod-hint";
@@ -10,7 +10,6 @@ import { Kbd } from "../../../ui/kbd/kbd";
 import { Crumbs } from "../../../ui/page-head/crumbs";
 import { PhaseLine } from "../../../ui/page-head/phase-line";
 import { WizardPattern } from "../../../ui/patterns/wizard";
-import { useMountFocus } from "../../../ui/page/use-mount-focus";
 import type { PathOption } from "../../../ui/path-picker/path-picker";
 import type { CarryKey } from "../domain/register";
 import { RegisterDup } from "./register-dup";
@@ -20,6 +19,7 @@ import { RegisterToast } from "./register-toast";
 import { RunCarry } from "./register-run-carry";
 import { RunSide } from "./register-run-side";
 import { RunTable, type RunRow } from "./register-run-table";
+import { focusFirstInput } from "./use-register-focus";
 import type { RegisterForm } from "./use-register-form";
 import s from "./register-run.module.css";
 
@@ -68,7 +68,8 @@ export function RegisterRunConsole({
   const unit = f.place?.unit;
   // Held while a person is sent, and while what became of them is unknown.
   const held = reg.isPending || undefined;
-  useMountFocus(q.data !== undefined, () => body.current?.querySelector<HTMLElement>('[data-run="name"]') ?? null);
+  const drawn = q.data !== undefined;
+  useEffect(() => { if (drawn) focusFirstInput(body); }, [drawn, body]);
   const actions: ReactNode = (
     <>
       {liveCount > 0 && (

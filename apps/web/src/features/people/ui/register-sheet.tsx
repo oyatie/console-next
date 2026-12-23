@@ -13,7 +13,8 @@ import { RegisterFoot } from "./register-foot";
 import { RegisterPerson } from "./register-person";
 import { RegisterPlace } from "./register-place";
 import { RegisterTerms } from "./register-terms";
-import { focusFirstInput, type RegisterForm } from "./use-register-form";
+import { focusFirstInput } from "./use-register-focus";
+import type { RegisterForm } from "./use-register-form";
 import { useReceipts } from "./use-register-receipts";
 import s from "./register.module.css";
 

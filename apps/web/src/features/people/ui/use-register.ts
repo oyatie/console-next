@@ -1,4 +1,6 @@
+import { ApiError } from "@console/api";
 import type { components } from "@console/api/schema";
+import { t } from "@console/i18n";
 import { localChunk } from "../../../lib/chunk-guard";
 import { useCommand } from "../../../lib/react/command";
 import { phoneE164, FORMATS } from "../../../lib/pure/formats";
@@ -52,13 +54,23 @@ export async function registerThenRecord(
 }
 
 /**
+ * shortcut: a server of the release before refuses a namesake's bare answer unread, for its missing reason; the one it
+ * takes is sent then, under a key of its own (the first names the refused request). Call createEmployee again, and drop
+ * this, once every server runs the release that takes the bare answer.
+ */
+const createOnEitherServer = (body: Parameters<typeof createEmployee>[0]) => createEmployee(body).catch((error: unknown) => {
+  if (!body.duplicate_override || !(error instanceof ApiError) || error.code !== "validation" || error.errors.length > 0) throw error;
+  return createEmployee({ ...body, idempotency_key: `${body.idempotency_key}-reason`, duplicate_override: { ...body.duplicate_override, reason_code: "OTHER", note: t("register.dup.otherLabel") } });
+});
+
+/**
  * One registration in one call (MR-22): the person, their company · workplace from the chosen place, and the BW-19 exception
  * when the user said a candidate is someone else. Company and site texts are display snapshots of that place. `number`
  * holds the registration number's digits outside the draft and the command's input, as the card's own entry does.
  */
 export function useRegister(d: Draft, place: ReturnType<typeof resolvePlace>, number: NumberHolder, onSuccess: (out: Registration, input: RegisterInput) => void) {
   return useCommand({
-    run: ({ override }: RegisterInput, key: string) => registerThenRecord(number, (id_type) => createEmployee({
+    run: ({ override }: RegisterInput, key: string) => registerThenRecord(number, (id_type) => createOnEitherServer({
             name: d.name.trim(),
             employee_number: d.numberMode === "manual" ? d.number.trim() : undefined,
             company: place?.entity || undefined,

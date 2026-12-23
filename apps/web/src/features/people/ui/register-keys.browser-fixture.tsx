@@ -35,7 +35,7 @@ export function Fixture() {
   if (which === "run") return <RegisterRun />;
   if (which === "desk") return <Desk />;
   return which === "table"
-    ? <RunTable rows={[]} showAll={false} onShowAll={noop} d={EMPTY} set={noop} hireText="" onHire={noop} today="2026-11-19" places={[]} carried={() => false} invalid={new Set()} undoable={false} onUndo={noop} onSave={noop} />
+    ? <RunTable rows={[]} showAll={false} onShowAll={noop} d={EMPTY} set={noop} hireText="" onHire={noop} today="2026-11-19" places={["Assembly team 1", "Assembly team 2"].map(text => ({ id: text, text: `${text} · Example Precision Company › Seoul head office` }))} carried={() => false} invalid={new Set()} undoable={false} onUndo={noop} onSave={noop} />
     : <Sheet />;
 }
 const router = createRouter({ routeTree: createRootRoute({ component: Fixture }), history: createMemoryHistory({ initialEntries: ["/"] }) });

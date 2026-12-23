@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
@@ -17,16 +17,6 @@ import { missedNumberText } from "../present";
 import { useRegister, type NumberHolder } from "./use-register";
 import { receipts } from "./use-register-receipts";
 
-/** The name field, once the fields under `body` are drawn and free: a page that is opening holds them, unless the focus went elsewhere meanwhile. */
-export const focusFirstInput = (body: RefObject<HTMLElement | null>) => {
-  const from = document.activeElement;
-  const focus = () => {
-    const input = body.current?.querySelector<HTMLElement>("input");
-    if (!input?.closest("[inert]")) return input?.focus();
-    if (document.activeElement === from || document.activeElement === document.body) requestAnimationFrame(focus);
-  };
-  requestAnimationFrame(focus);
-};
 // A radio group is invalid as a whole but takes no focus: its first radio does.
 const focusGap = (root: HTMLElement | null) =>
   requestAnimationFrame(() => root?.querySelector<HTMLElement>('[aria-invalid="true"]:not([role="radiogroup"]), [data-invalid] input, [data-invalid] button, [data-invalid] [role="radio"]')?.focus());

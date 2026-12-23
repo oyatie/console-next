@@ -1,6 +1,17 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useCallback, useEffect, useRef, type RefObject } from "react";
-import { focusFirstInput, type RegisterForm } from "./use-register-form";
+import type { RegisterForm } from "./use-register-form";
+
+/** The name field, once the fields under `body` are drawn and free: a page that is opening holds them, unless the focus went elsewhere meanwhile. */
+export const focusFirstInput = (body: RefObject<HTMLElement | null>) => {
+  const from = document.activeElement;
+  const focus = () => {
+    const input = body.current?.querySelector<HTMLElement>("input");
+    if (!input?.closest("[inert]")) return input?.focus();
+    if (document.activeElement === from || document.activeElement === document.body) requestAnimationFrame(focus);
+  };
+  requestAnimationFrame(focus);
+};
 
 /** How long typing rests before the form takes the focus. */
 const PAUSE = 500;

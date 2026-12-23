@@ -7,7 +7,7 @@ import { label } from "../../../lib/labels";
 import { modHint } from "../../../lib/mod-hint";
 import { Button } from "../../../ui/button/button";
 import { DateInput } from "../../../ui/date/date-input";
-import { TextInput } from "../../../ui/field/field";
+import { Field, TextInput } from "../../../ui/field/field";
 import { SelectInput } from "../../../ui/field/select-input";
 import { Kbd } from "../../../ui/kbd/kbd";
 import { PathPicker, type PathOption } from "../../../ui/path-picker/path-picker";
@@ -88,9 +88,6 @@ export function RunTable(p: Props) {
           <option value="">{t("register.run.typePick")}</option>
           {EMPLOYMENT_TYPES.map((v) => <option key={v} value={v}>{label(TYPE, v)}</option>)}
         </SelectInput>
-        {p.d.type === "CONTRACT" && (
-          <DateInput className="num" min={p.d.hire || undefined} label={aria(t("register.contractEnd"))} aria-invalid={bad("contractEnd")} value={p.d.contractEnd} onChange={(v) => p.set("contractEnd", v)} />
-        )}
         {tag("type")}
       </span>
     )),
@@ -104,6 +101,11 @@ export function RunTable(p: Props) {
       <span className={s.cell}>
         <DateInput className="num" label={aria(t("register.run.col.hire"))} aria-invalid={bad("hire")} value={p.hireText} onDraftChange={p.onHire} onChange={p.onHire} onKeyDown={today} />
         {tag("hire")}
+        {p.d.type === "CONTRACT" && (
+          <Field label={t("register.contractEnd")} required={null}>
+            {({ id }) => <DateInput id={id} className="num" min={p.d.hire || undefined} label={aria(t("register.contractEnd"))} aria-invalid={bad("contractEnd")} value={p.d.contractEnd} onChange={(v) => p.set("contractEnd", v)} />}
+          </Field>
+        )}
       </span>
     ), true),
     col(t("register.run.col.phone"), (r) => <span className="num">{FORMATS.phone.display(r.phone)}</span>, () => (
