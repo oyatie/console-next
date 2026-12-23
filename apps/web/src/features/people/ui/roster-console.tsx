@@ -196,8 +196,8 @@ export function RosterConsole({
           {notice ? <div className={s.notes}><bdi className="muted t-xs" role="note">{notice}</bdi></div> : null}
           {sameName > 1 ? <RecordBannerBand tone="warn"><bdi role="note">{t("roster.sameName", { count: sameName, name: r.rows[0]!.name })}</bdi></RecordBannerBand> : null}
           {recorded ? <div className={s.notes}><Receipt state="recorded" message={recorded} actions={batches.length && manage && rescindReady ? <Button variant="ghost" onClick={() => setRescinding(true)}>{t("bulk.rescind.open", { count: batches.reduce((n, b) => n + b.count, 0) })}</Button> : undefined} /></div> : null}
-          <BulkJobStrip of={CANCEL_JOBS} offered={cancelOffered} className={s.notes} />
-          <BulkJobStrip of={EXIT_JOBS} offered={manage && access.data?.phase !== undefined && access.data.phase !== "SETUP"} className={s.notes} />
+          <BulkJobStrip of={CANCEL_JOBS} offered={cancelOffered} />
+          <BulkJobStrip of={EXIT_JOBS} offered={manage && access.data?.phase !== undefined && access.data.phase !== "SETUP"} />
           {rescinding && batches.length ? <Suspense fallback={null}><BulkRescind batches={batches} onClose={() => setRescinding(false)} onDone={n => { setRescinding(false); setBatches([]); setRecorded(t("bulk.rescind.done", { count: n })); }} /></Suspense> : null}
         </>
       }

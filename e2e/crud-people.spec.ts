@@ -115,12 +115,12 @@ test("등록 취소 for a mistaken registration, refused for a used one, and 퇴
   await bulk.getByRole("textbox", { name: /^마지막 근무일/ }).fill(kstDate(0));
   await bulk.getByLabel("퇴직 경위").fill("사업 정리");
   await bulk.getByRole("button", { name: "퇴직 보고 2명 적용" }).click();
-  await expect(bulk.getByRole("status")).toContainText("보고 2명 · 거절 0명");
+  // The sheet closes once the job is accepted; the roster's line follows it to its counts and lets the picks go.
+  await expect(bulk).toHaveCount(0);
+  await expect(admin.getByRole("status").filter({ hasText: "보고 2명 · 거절 0명" })).toBeVisible({ timeout: 60_000 });
   await expectAccessible(admin, "CRUD: bulk 퇴직 results");
-  await bulk.getByRole("button", { name: "닫기", exact: true }).last().click();
 
   // The row's side panel: 퇴직 is refused for 갑순 now (open case), and 등록 취소 says why it is not offered.
-  await admin.getByRole("button", { name: "선택 해제" }).click();
   await admin.getByRole("row", { name: /갑순/ }).getByRole("rowheader", { name: "갑순" }).click();
   const peek = admin.getByRole("complementary", { name: "직원 상세" }).filter({ hasText: "갑순" });
   await expect(peek).toContainText("진행 중인 퇴직 건이 있습니다");
@@ -130,8 +130,9 @@ test("등록 취소 for a mistaken registration, refused for a used one, and 퇴
   await bulk.getByRole("textbox", { name: /^마지막 근무일/ }).fill(kstDate(0));
   await bulk.getByLabel("퇴직 경위").fill("다시");
   await bulk.getByRole("button", { name: "퇴직 보고 2명 적용" }).click();
-  await expect(bulk.getByRole("status")).toContainText("보고 0명 · 거절 2명");
-  await expect(bulk).toContainText("진행 중인 퇴직 건이 있습니다");
+  await expect(admin.getByRole("status").filter({ hasText: "보고 0명 · 거절 2명" })).toBeVisible({ timeout: 60_000 });
+  const refused = admin.getByRole("list", { name: ko["crud.bulkExit.refused"].replace("{count, number}", "2"), exact: true });
+  for (const name of ["갑순", "을순"]) await expect(refused.getByRole("listitem").filter({ hasText: name })).toContainText("진행 중인 퇴직 건이 있습니다");
 });
 
 test("an account without the permission sees 퇴직 and 등록 취소 refused with the reason, and nothing opens", { tag: ["@hr"] }, async ({ browser }) => {

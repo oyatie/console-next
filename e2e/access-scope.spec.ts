@@ -62,9 +62,11 @@ async function showWhy(page: Page) {
   if (await denied(page).locator("details").getAttribute("open") === null) await denied(page).getByText("이유 보기", { exact: true }).click();
 }
 
+// The scoped holder's workplace and department, and a department beside it.
+const [SITE, OWN, OTHER] = ["본점", "인사부", "생산부"] as const;
 for (const { key, scope } of [
-  { key: "department", scope: /^인사부/ },
-  { key: "workplace", scope: /^본점/ },
+  { key: "department", scope: new RegExp(`^${OWN}`) },
+  { key: "workplace", scope: new RegExp(`^${SITE}`) },
   { key: "legal-entity", scope: /주식회사 범위 확인/ },
 ]) test(`a ${key}-only HR holder agrees with every initial scoped read and tenant-wide numbering refusal`, async ({ browser }) => {
   test.setTimeout(300_000);
@@ -73,7 +75,7 @@ for (const { key, scope } of [
   const readAsHr = apiOf(hr, bearerOf(hr));
   try {
     await go(admin, "/org");
-    await addDepartments(admin, "본점", ["인사부"]);
+    await addDepartments(admin, SITE, [OWN, OTHER]);
     await role(admin, "부서 인사", ["인사기본 조회", "인사기본 등록·수정", "발령 등록·수정", "조직 조회"]);
     await go(admin, "/access/grants");
     await admin.getByRole("button", { name: ko["access.grant.title"], exact: true }).click();
@@ -111,45 +113,50 @@ for (const { key, scope } of [
       expect(response.status()).toBe(403);
       expect((await response.json()).error.code).toBe("scope_tenant_wide_only");
     }
-    if (key === "department") for (const path of ["/org", "/org/entities", "/org/changes", "/org/history", "/setup/org", "/setup/company-names", "/people/exits"]) {
+    if (key === "department") for (const path of ["/org/entities", "/org/changes", "/org/history", "/setup/company-names", "/people/exits"]) {
       await go(hr, path, path.startsWith("/setup/"));
       const main = hr.getByRole("main");
-      await expect(denied(hr)).toHaveCount(1);
+      await expect(denied(hr), path).toHaveCount(1);
       await expect(denied(hr)).toContainText(path === "/people/exits" ? "인사기본 · 조회" : "조직 · 조회");
-      expect(await main.innerText()).toBe(await denied(hr).innerText());
+      // The section's own tabs stay above a refused screen; nothing it holds does.
+      await expect(main.getByRole("table").or(main.getByRole("grid"))).toHaveCount(0);
+      await expect(main).not.toContainText(OTHER);
       await showWhy(hr);
       await expect(denied(hr).getByText("out_of_scope", { exact: true })).toBeVisible();
     }
-    if (key !== "department") for (const [path, read] of [["/org", "/api/v1/org-structure"], ["/org/entities", "/api/v1/legal-entities"], ["/org/changes", "/api/v1/org-changes"], ["/org/history", "/api/v1/org-structure/batches"]]) {
+    for (const [path, read] of [["/org", "/api/v1/org-structure"], ...(key === "department" ? [] : [["/org/entities", "/api/v1/legal-entities"], ["/org/changes", "/api/v1/org-changes"], ["/org/history", "/api/v1/org-structure/batches"]])]) {
       const response = hr.waitForResponse(r => r.request().method() === "GET" && new URL(r.url()).pathname === read);
       await hr.goto(path!);
       expect((await response).status()).toBe(200);
       await routeReady(hr);
       await expect(denied(hr)).toHaveCount(0);
     }
-    await expect(shell(hr).navigation.locator("a[href='/org']")).toHaveCount(key === "department" ? 0 : 1);
+    // A department's holder reads the chart of that department and neither its workplace nor the department beside it.
+    const chart = await (await readAsHr("/org-structure")).text();
+    expect(chart).toContain(OWN);
+    for (const name of [SITE, OTHER]) {
+      if (key === "department") expect(chart).not.toContain(name);
+      else expect(chart).toContain(name);
+    }
+    await expect(shell(hr).navigation.locator("a[href='/org']")).toHaveCount(1);
     await expect(shell(hr).navigation.locator("a[href='/org/entities']")).toHaveCount(0);
     await expect(shell(hr).navigation.locator("a[href='/attendance']")).toHaveCount(0);
-    for (const read of ["/org-structure", "/legal-entities", "/org-units", "/org-changes", "/org-structure/batches"]) expect((await readAsHr(read)).status()).toBe(key === "department" ? 403 : 200);
+    for (const read of ["/legal-entities", "/org-units", "/org-changes", "/org-structure/batches"]) expect((await readAsHr(read)).status()).toBe(key === "department" ? 403 : 200);
     expect((await readAsHr("/hr/exit-cases")).status()).toBe(key === "department" ? 403 : 200);
     for (const [tab, read] of [
       ["month", `/attendance/month?month=${todayKst().slice(0, 7)}`],
       ["day", `/attendance/days?date=${todayKst()}`],
       ["schedule", "/attendance/schedule/tree"],
     ]) {
-      const response = key === "department" ? null : hr.waitForResponse(r => r.request().method() === "GET" && new URL(r.url()).pathname === `/api/v1${read!.split("?")[0]}`);
+      // A department's holder reads the monthly register on every tab: the day board and the schedule are planned for a
+      // whole workplace.
+      const drawn = key === "department" ? "/attendance/month" : read!.split("?")[0];
+      const response = hr.waitForResponse(r => r.request().method() === "GET" && new URL(r.url()).pathname === `/api/v1${drawn}`);
       await hr.goto(`/attendance?tab=${tab}`);
       await routeReady(hr);
-      if (key === "department") {
-        await expect(denied(hr)).toHaveCount(1);
-        expect(await hr.getByRole("main").innerText()).toBe(await denied(hr).innerText());
-        await showWhy(hr);
-        await expect(denied(hr).getByText("out_of_scope", { exact: true })).toBeVisible();
-      } else {
-        expect((await response!).status()).toBe(200);
-        await expect(denied(hr)).toHaveCount(0);
-      }
-      expect((await readAsHr(read!)).status()).toBe(key === "department" ? 403 : 200);
+      expect((await response).status()).toBe(200);
+      await expect(denied(hr)).toHaveCount(0);
+      expect((await readAsHr(read!)).status()).toBe(key === "department" && tab === "schedule" ? 403 : 200);
     }
     // In setup a holder narrower than the tenant registers people into its own scope.
     if (key === "legal-entity") {

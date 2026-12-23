@@ -158,7 +158,7 @@ test("J5 exit case: two-person confirmation, settlement submission, and a reject
   await expect(submit).toHaveClass(/btn--danger/);
   await c.click(settle.getByRole("button", { name: "퇴직 정산 1명 계산" }));
   await expect(settle).toContainText(/퇴직금 산정액\D*[\d,]+원/);
-  await expect(settle).toContainText("검증 전 초안");
+  await expect(settle).not.toContainText("검증 전 초안");
   // The figures show once: beside the form, not again in the facts column.
   await expect(admin.getByRole("region", { name: "산정 결과" })).toHaveCount(1);
   await expect(submit).not.toHaveAttribute("aria-disabled");
