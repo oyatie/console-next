@@ -23,8 +23,8 @@ export function FixRevise({ c, field, onClose, onCorrected, onChanged }: { c: Ca
   const label = t(`empFix.field.${field}`);
   const now = currentOf(c, field);
   const act = CHANGE_ACT[field];
-  // A field no dated change serves is only ever corrected, in setup and after go-live: there is no choice to make.
-  if (step === "cor" || !act) return <FixCorrect c={c} field={field} onClose={onClose} onDone={onCorrected} />;
+  // A field no dated change serves is only ever corrected, and a first value changes nothing: there is no choice to make.
+  if (step === "cor" || !act || now.first) return <FixCorrect c={c} field={field} onClose={onClose} onDone={onCorrected} />;
   if (step === "rev" && act) return <FixChange c={c} field={field} act={act} onClose={onClose} onDone={onChanged} onCorrect={() => setStep("cor")} />;
   const next = () => (pick ? setStep(pick) : document.getElementById("fix-verb")?.querySelector<HTMLElement>("input")?.focus());
   return (

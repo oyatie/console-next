@@ -156,11 +156,11 @@ async fn check_record(
     }
     super::id_type::check_id_type_for_status(head, fields)?;
     super::hire_follow::check(tx, org, employee_id, head, fields).await?;
-    let Some(current) = head.profile.as_ref() else {
-        return Ok(());
-    };
+    // With no profile yet (the first employment type creates it) nothing is recorded or confirmed.
+    let profile = head.profile.as_ref();
+    let confirmed = profile.is_some_and(|current| current.probation_confirmed);
     if value_of(fields, "pay_unit").is_some()
-        && current.pay_unit.is_none()
+        && profile.is_none_or(|current| current.pay_unit.is_none())
         && value_of(fields, "base_pay").is_none()
     {
         return Err(HrError::validation(
@@ -169,9 +169,10 @@ async fn check_record(
     }
     if let Some(end) = value_of(fields, "probation_end_date") {
         match day(end) {
-            Some(end) => validate_probation_end(end, hire, current.probation_confirmed)
-                .map_err(HrError::from_kernel)?,
-            None if current.probation_confirmed => {
+            Some(end) => {
+                validate_probation_end(end, hire, confirmed).map_err(HrError::from_kernel)?
+            }
+            None if confirmed => {
                 return Err(HrError::from_kernel(
                     console_kernel_core::KernelError::invalid_transition(
                         "probation is already confirmed as ended; it cannot be removed",

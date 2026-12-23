@@ -40,7 +40,8 @@ export function FixCorrect({ c, field, onClose, onDone, lead }: { c: Card; field
   const catalogPending = useCatalogPending(field in CATALOG_FIELD);
   const change = toChange(field, v, c);
   // In setup a correction applies at once (owner): no second person.
-  const two = !c.setup && HIGH_RISK.has(field) && (field !== "group_service_start_date" || now.raw != null);
+  const asks = !c.setup && !now.first;
+  const two = asks && HIGH_RISK.has(field);
   const run = useCommand({
     run: () => correctEmployee(c.e.id, keep ? c.e.updated_at : opened.at, change as CorrectionChanges, why ?? undefined),
     invalidates: ["/api/v1/employees", "/api/v1/change-requests"],
@@ -48,7 +49,7 @@ export function FixCorrect({ c, field, onClose, onDone, lead }: { c: Card; field
     onSuccess: onDone,
   });
   const stale = run.isError && isStale(run.error);
-  const missing = !change ? "value" : !why && !c.setup ? "why" : stale && keep === null ? "conflict" : null;
+  const missing = !change ? "value" : !why && asks ? "why" : stale && keep === null ? "conflict" : null;
   const press = () => {
     if (missing) return void document.getElementById(`fix-${missing}`)?.querySelector<HTMLElement>("input, select, textarea, button")?.focus();
     if (stale && keep === false) return onClose();
@@ -62,15 +63,15 @@ export function FixCorrect({ c, field, onClose, onDone, lead }: { c: Card; field
     <Composer
       open
       kicker={<Who c={c} />}
-      title={t("empFix.title", { field: label })}
+      title={t(now.first ? "empFix.title.first" : "empFix.title", { field: label })}
       onClose={onClose}
       pending={run.isPending}
       loading={catalogPending}
       notice={stale ? <div id="fix-conflict"><SheetConflict field={label} opened={opened.text} now={now.text} mine={draftText(field, v, c)} error={run.error} onChoose={setKeep} /></div> : run.isError && <CommandError error={run.error} own={refusalText} />}
       consequence={
         <>
-          <span><b>{change ? t("empFix.cons.what", { field: label, from: now.text, to: draftText(field, v, c) }) : t(c.setup ? "empFix.cons.pick.setup" : "empFix.cons.pick")}</b></span>
-          <span className={s.s12}>{t(two ? "empFix.cons.two" : c.setup ? "empFix.cons.now.setup" : "empFix.cons.now")} {missing && t("empFix.cons.press")}</span>
+          <span><b>{change ? t(now.first ? "empFix.cons.what.first" : "empFix.cons.what", { field: label, from: now.text, to: draftText(field, v, c) }) : t(now.first ? "empFix.cons.pick.first" : c.setup ? "empFix.cons.pick.setup" : "empFix.cons.pick", { field: label })}</b></span>
+          <span className={s.s12}>{t(now.first ? "empFix.cons.now.first" : two ? "empFix.cons.two" : c.setup ? "empFix.cons.now.setup" : "empFix.cons.now")} {missing && t("empFix.cons.press")}</span>
         </>
       }
       action={{ kind: "profile", mode: "correct", count: 1 }}
@@ -79,25 +80,26 @@ export function FixCorrect({ c, field, onClose, onDone, lead }: { c: Card; field
       onSubmit={press}
     >
       {lead}
-      <div className="row"><Chip tone="warn">{t("uiRecord.mark.cor")}</Chip>{REGISTER_NO[field] && <Chip>{t("empFix.registerItem", { no: REGISTER_NO[field] })}</Chip>}{two && <Chip tone="info">{t("empFix.review")}</Chip>}</div>
-      {FIELD_CLASS[field] !== "rev" && <Surface look="dashed"><span className={s.stackHead}><PencilLine size={13} aria-hidden /> {t(`empFix.explain.${field === "hire_date" ? "hire" : "other"}`, { field: label })}</span></Surface>}
+      <div className="row">{!now.first && <Chip tone="warn">{t("uiRecord.mark.cor")}</Chip>}{REGISTER_NO[field] && <Chip>{t("empFix.registerItem", { no: REGISTER_NO[field] })}</Chip>}{two && <Chip tone="info">{t("empFix.review")}</Chip>}</div>
+      {FIELD_CLASS[field] !== "rev" && !now.first && <Surface look="dashed"><span className={s.stackHead}><PencilLine size={13} aria-hidden /> {t(`empFix.explain.${field === "hire_date" ? "hire" : "other"}`, { field: label })}</span></Surface>}
       <Surface look="outline"><div className={s.nowNew}>
-        <span className={s.s12}>{t("empFix.now")}</span>
-        <span><s className={s.num}>{now.text}</s></span>
-        <span className={s.s12}>{t("empFix.to")}</span>
+        {!now.first && <>
+          <span className={s.s12}>{t("empFix.now")}</span>
+          <span><s className={s.num}>{now.text}</s></span>
+        </>}
+        <span className={s.s12}>{now.first ? label : t("empFix.to")}</span>
         <div id="fix-value"><FixValue c={c} field={field} value={v} onChange={setV} focus /></div>
         {shift != null && typedDate && <><span /><span className={s.ok}>{t("empFix.shift", { date: fmtDay(typedDate), days: Math.abs(shift), dir: shift < 0 ? "earlier" : "later" })}</span></>}
       </div></Surface>
-      {/* In setup no reason is asked (owner): the server records its own. */}
-      {!c.setup && <div id="fix-why">
+      {/* In setup (owner), and for a first value, no reason is asked: the server records its own. */}
+      {asks && <div id="fix-why">
         <ChipChoice label={t("empFix.why")} options={FIX_REASONS.map((r) => ({ value: r, label: t(`empFix.reason.${r}`) }))} value={why} onChange={setWhy} />
       </div>}
-      <Surface look="outline">
+      {field === "hire_date" && <Surface look="outline">
         <b>{t("empFix.follows")}</b>
-        <p className={s.note}>{t(field !== "hire_date" ? "empFix.follows.none" : "empFix.follows.hire")}</p>
+        <p className={s.note}>{t("empFix.follows.hire")}</p>
         {span?.[0] && span[1] && <p className={s.note}>{t("empFix.derived.tenure", { from: t("empCard.tenure", span[0]), to: t("empCard.tenure", span[1]) })}</p>}
-      </Surface>
-      <p className={s.note}>{t("empFix.evidence")}</p>
+      </Surface>}
     </Composer>
   );
 }
