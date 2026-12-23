@@ -5,7 +5,8 @@ import { t } from "@console/i18n";
 import type { Page } from "../../lib/browser-test";
 import { phoneShellFixture } from "./shell-phone.browser-fixture";
 
-// What the bar, the tabs and the search around a form that is a page of its own do to its unsaved input.
+// What the shell around a form that is a page of its own does to its focus and its unsaved input: the page held as it
+// opens, the bar, the tabs and the search.
 let shell: Awaited<ReturnType<typeof phoneShellFixture>>;
 let page: Page;
 beforeAll(async () => {
@@ -102,6 +103,46 @@ test("a link pressed while the registration is being sent says why it waits", as
   await element(waits).toHaveCount(0);
   await runLink().click();
   await element(screen("Run")).toBeVisible();
+});
+
+test("a warning about leaving gives way to what the server says once the registration is sent", async () => {
+  for (const status of [403, 500]) {
+    await register();
+    await page.route("**/api/v1/employees", route => route.request().method() === "POST"
+      ? route.fulfill({ status, json: { error: { code: status === 403 ? "forbidden" : "internal", message: "", support_ref: "019a0000-0000-7000-8000-000000000001" } } })
+      : route.fallback());
+    await hireField().fill("2027-01-04");
+    await runLink().click();
+    await element(warning()).toBeVisible();
+    await nameField().focus();
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await element(form().getByRole("alert")).toBeVisible();
+    await element(warning()).toHaveCount(0);
+    await element(form().getByRole("button", { name: t("requestOutcome.check"), exact: true })).toHaveCount(status === 500 ? 1 : 0);
+    await element(nameField()).toHaveValue("Hong Gildong");
+  }
+});
+
+test("the name takes the focus once a page still held as it opens is freed, unless the focus went elsewhere", async () => {
+  const settle = () => page.evaluate(() => new Promise(resolve => setTimeout(resolve, 100)));
+  for (const elsewhere of [false, true]) {
+    await shell.open("LINKED", { width: 1440 });
+    await page.evaluate(() => {
+      const go = [...document.querySelectorAll("button")].find(button => button.textContent === "go-register")!;
+      document.body.append(Object.assign(document.createElement("button"), { textContent: "Elsewhere" }));
+      document.getElementById("root")!.inert = true;
+      go.click();
+    });
+    const name = page.locator('input[name="name"]');
+    const other = page.locator("button", { hasText: "Elsewhere" });
+    await element(name).toBeVisible();
+    if (elsewhere) await other.focus();
+    await settle();
+    await element(name).not.toBeFocused();
+    await page.evaluate(() => { document.getElementById("root")!.inert = false; });
+    if (elsewhere) await settle();
+    await element(elsewhere ? other : name).toBeFocused();
+  }
 });
 
 test("closing the page's own tab from the keyboard keeps the focus on its X while the page holds, and a second press closes it", async () => {

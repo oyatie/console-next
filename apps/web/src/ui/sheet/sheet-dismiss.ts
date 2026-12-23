@@ -143,9 +143,10 @@ export function useSheetDismiss<E extends HTMLElement>({ onClose, pending, dirty
   }, [isTop, requestClose, disarm, pending, dirty, nativeEscape, page, arm]);
 
   // Sending is going on with the form: what the server says next is not hidden behind the warning.
+  if (armed && pending) setArmedState(false);
   useEffect(() => {
-    if (pending) disarm();
-  }, [pending, disarm]);
+    if (pending) armedRef.current = false;
+  }, [pending]);
 
   // The press that raised the warning lasts while its key is held, wherever the focus went, and a double click is one
   // press too: neither is the second one.

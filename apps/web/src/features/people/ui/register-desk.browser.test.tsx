@@ -22,7 +22,7 @@ beforeAll(async () => {
   await loadCatalog("ko");
   ({ url, page, close } = await startFixtureServer("register-desk"));
   await platformFromAddress(page);
-  await page.route("**/register-desk-test*", route => route.fulfill({ contentType: "text/html", body: `<html lang="ko"><title>Register</title><button>Elsewhere</button><div id="root" ${route.request().url().includes("&inert") ? "inert" : ""}></div><script type="module" src="${fixture}"></script></html>` }));
+  await page.route("**/register-desk-test*", route => route.fulfill({ contentType: "text/html", body: `<html lang="ko"><title>Register</title><div id="root"></div><script type="module" src="${fixture}"></script></html>` }));
   await page.route("**/api/v1/**", route => route.fulfill({ json: { items: [], entities: [], total: 0, limit: 100, offset: 0, next_cursor: null } }));
   await page.route("**/api/v1/access/me", route => route.fulfill({ json: { is_ops: true, entries: [] } }));
   await page.route("**/api/v1/reason-codes*", route => route.fulfill({ json: REASONS }));
@@ -256,38 +256,6 @@ test("on the page, after a lost answer the focus is on the check, and the chord 
   await element(form.getByRole("status").filter({ hasText: "Hong Gildong" })).toBeVisible();
   await element(field).toBeFocused();
   expect(sent).toBe(2);
-});
-
-test("on the page, a warning about leaving gives way to what the server says once the form is sent", async () => {
-  for (const lost of [false, true]) {
-    reply = () => lost ? refused(500, "internal", { support_ref: "019a0000-0000-7000-8000-000000000001" }) : refused(403, "forbidden");
-    const { form, name, hire } = await open();
-    await page.keyboard.type("Hong Gildong");
-    await hire.fill("2027-01-04");
-    await form.getByRole("button", { name: t("common.cancel"), exact: true }).click();
-    const unsaved = form.getByText(t("register.unsaved"), { exact: true });
-    await element(unsaved).toBeVisible();
-    await page.keyboard.press("Control+Enter");
-    await element(form.getByRole("alert")).toBeVisible();
-    await element(unsaved).toHaveCount(0);
-    if (lost) await element(form.getByRole("button", { name: t("requestOutcome.check"), exact: true })).toBeVisible();
-    await element(name).toHaveValue("Hong Gildong");
-  }
-});
-
-test("on the page, the name takes the focus once a page still held as it opens is freed, unless the focus went elsewhere", async () => {
-  for (const elsewhere of [false, true]) {
-    await page.goto(`${url}register-desk-test?case=desk&look=console&platform=Win32&inert`);
-    const name = page.locator('input[name="name"]');
-    const other = page.getByRole("button", { name: "Elsewhere" });
-    await element(name).toBeVisible();
-    if (elsewhere) await other.focus();
-    await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 100)));
-    await element(name).not.toBeFocused();
-    await page.locator("#root").evaluate(root => root.removeAttribute("inert"));
-    if (elsewhere) await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 100)));
-    await element(elsewhere ? other : name).toBeFocused();
-  }
 });
 
 test("on the page, an answered duplicate refused for something else keeps the keyboard in the form", async () => {
