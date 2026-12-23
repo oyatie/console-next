@@ -31552,7 +31552,7 @@ export interface components {
                     career: number;
                 };
             };
-            /** @description Kinds of registration number on record; only for a manager of the records. */
+            /** @description Kinds of registration number on record; only for a manager of every record. */
             id_summary?: {
                 /** Format: int64 */
                 rrn_recorded: number;
