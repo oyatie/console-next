@@ -92,7 +92,7 @@ export async function startDataHealth(name: string) {
   };
   const grid = () => page.getByRole("grid", { name: t("dataHealth.list.title") });
   const pane = () => page.getByRole("complementary", { name: t("dataHealth.pane.label") });
-  /** Loads the page again, for what the test has set. */
+  /** Loads the page for what the test has set. */
   const open = async (set: Partial<Pick<typeof now, "gaps" | "mine">> = {}) => {
     Object.assign(now, set);
     await page.goto(harness.url);
@@ -123,7 +123,6 @@ export async function startDataHealth(name: string) {
       return route.fulfill({ json: answer });
     });
     await page.setViewportSize({ width: 1440, height: 900 });
-    await open();
   };
   return {
     page, now, open, reset, grid, pane, close: harness.close,

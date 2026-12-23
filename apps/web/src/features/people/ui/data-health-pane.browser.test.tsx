@@ -12,11 +12,11 @@ beforeEach(() => dh.reset());
 describe("a half-filled wage", () => {
   const wage = () => dh.pane().getByRole("textbox", { name: t("facts.contract.wage") });
   const warning = () => dh.pane().getByRole("status").filter({ hasText: t("composer.unsaved") });
-  beforeEach(async () => {
+  const halfFilled = async () => {
     await dh.open({ gaps: [WAGE, JOB] });
     await dh.act(t("dataHealth.field.contract_wage_missing"), listed(2)).click();
     await wage().fill("3000000");
-  });
+  };
 
   const leaving = {
     "another row": { press: () => dh.grid().getByRole("row", { name: new RegExp(t("dataHealth.field.job")) }).click(), gone: () => element(dh.person(3)).toBeVisible() },
@@ -28,6 +28,7 @@ describe("a half-filled wage", () => {
   };
   test.each(Object.keys(leaving) as (keyof typeof leaving)[])("is kept on the first press of %s, and left on the second", async (from) => {
     const { press, gone } = leaving[from];
+    await halfFilled();
     await press();
     await element(warning()).toBeVisible();
     await element(dh.person(1)).toBeVisible();
@@ -38,6 +39,7 @@ describe("a half-filled wage", () => {
   }, 60_000);
 
   test("is asked about again once more is typed", async () => {
+    await halfFilled();
     await dh.next().click();
     await element(warning()).toBeVisible();
     await wage().fill("3100000");

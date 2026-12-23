@@ -11,6 +11,7 @@ afterAll(() => dh?.close(), 60_000);
 beforeEach(() => dh.reset());
 
 test("filling a detail records it at once and brings up the next person, then the next detail", async () => {
+  await dh.open();
   await dh.act(visaName(), listed(2)).click();
   await element(dh.person(1)).toBeVisible();
   const choice = dh.pane().getByRole("combobox", { name: visaName() });
@@ -40,6 +41,7 @@ test("filling a detail records it at once and brings up the next person, then th
 }, 60_000);
 
 test("a saved detail is read again on the filing list and Home", async () => {
+  await dh.open();
   const reads = (path: string) => dh.now.asked.filter((url) => url.pathname === path).length;
   await dh.act(visaName(), listed(2)).click();
   await dh.pane().getByRole("combobox", { name: visaName() }).selectOption("E-9");
@@ -51,6 +53,7 @@ test("a saved detail is read again on the filing list and Home", async () => {
 }, 60_000);
 
 test("the next person can be opened without filling this one, and a row selected to look at keeps the focus", async () => {
+  await dh.open();
   await dh.grid().getByRole("row", { name: new RegExp(NAMES[1]!) }).click();
   await element(dh.person(1)).toBeVisible();
   await element(dh.pane().getByRole("combobox")).toBeVisible();
@@ -64,6 +67,7 @@ test("the next person can be opened without filling this one, and a row selected
 const dataHealthReads = () => dh.now.asked.filter((url) => url.pathname === "/api/v1/hr/people/data-health" && !url.searchParams.has("employee_id"));
 
 test("a step and a status are asked of the server, the last step stays, and clearing brings everything back", async () => {
+  await dh.open();
   await dh.rail().getByRole("checkbox", { name: t("dataHealth.step.ENROLMENT") }).uncheck();
   await expect.poll(() => dataHealthReads().at(-1)?.searchParams.get("steps")).toBe("ATTENDANCE_CUTOFF,PAYDAY,CONTRACT_END,REGISTER,RECORD");
   await element(dh.grid()).not.toContainText(visaName());
@@ -79,6 +83,7 @@ test("a step and a status are asked of the server, the last step stays, and clea
 }, 60_000);
 
 test("a figure keeps its own group of the list", async () => {
+  await dh.open();
   await dh.figure("undated").click();
   await element(dh.grid()).not.toContainText(visaName());
   await element(dh.grid()).toContainText(t("dataHealth.list.register"));
@@ -111,6 +116,7 @@ test("a contract about to end offers its renewal and never something to fill", a
 }, 60_000);
 
 test("several people missing one value are handed to the bulk edit with that one column", async () => {
+  await dh.open();
   await dh.act(visaName(), listed(2)).click();
   await dh.pane().getByRole("button", { name: t("dataHealth.action.bulkEdit") }).click();
   const grid = dh.page.getByRole("grid");
