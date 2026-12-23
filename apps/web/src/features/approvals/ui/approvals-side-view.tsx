@@ -42,7 +42,8 @@ export function ConsoleApprovalSideView({ document: d }: { document: ApprovalDoc
   const routeSteps = approvalRouteSteps(d);
   const chainSteps: WorklistChainStep[] = d.route.map((step, index) => ({
     key: step.id,
-    role: `${index + 1} ${step.label}`,
+    // A step nobody is named for shows its role as the actor, once.
+    role: step.assignee ? `${index + 1} ${step.label}` : `${index + 1}`,
     actor: [
       step.assignee || step.label,
       proposed && step.acted_as_delegate_for?.name ? t("approvals.delegate.for", { name: step.acted_as_delegate_for.name }) : null,

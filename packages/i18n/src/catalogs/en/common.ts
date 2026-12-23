@@ -123,6 +123,7 @@ export const enCommon = {
   "common.failed.code.leave_decide_resolver_forbidden": "The person who confirmed the deduction cannot approve the same request.",
   "common.failed.code.leave_decide.time_change_ineligible": "Somebody would still be at work on these days, so the dates cannot be changed.",
   "common.failed.code.leave_time_change_message_required": "Write a message to the applicant.",
+  "common.failed.code.leave_withdraw_already_decided": "This request is already decided, so it cannot be withdrawn.",
   "common.failed.code.leave_no_scheduled_workdays": "The selected dates contain no scheduled workdays.",
   "common.failed.code.leave_create.idempotency_conflict": "A different request was already submitted with this request key. Review your input and try again.",
   "common.failed.code.login_taken": "This login ID is already in use.",

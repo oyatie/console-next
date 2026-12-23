@@ -51,6 +51,9 @@
 /* The selection and what to do with it share one row above the list. */
 .consoleTable > :has(> [data-consequence]) { flex-direction: row; align-items: center; justify-content: space-between; padding: var(--space-1) var(--space-3); }
 .consoleTable[data-leave] :is(th, td):nth-last-child(-n + 3) { text-align: end; }
+/* The dates stay on one line and the workplace gives way to them. */
+.leavePlace { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.consoleTable[data-leave] td:has(> .leavePlace) { inline-size: 100%; max-inline-size: 0; min-inline-size: 4rem; }
 /* The requester and request date give way first; the due column, once released, sits just before them. */
 @container list-table (481px <= width < 920px) {
   .consoleTable:not([data-selectable="true"], [data-due], [data-leave]) :is(th, td):is(:nth-child(6), :nth-child(7)) { display: none; }

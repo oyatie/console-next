@@ -14,6 +14,16 @@ const item = (n: number): ApprovalItem => ({
   requester: null, requested_at: "2026-11-03T01:00:00Z", due_at: null, facts: [], route: [], viewer: { kind: "org_change", id: `change-${n}` },
 } as unknown as ApprovalItem);
 
+// A person whose legal name and department are both long, as many foreign staff's are.
+const leaveItem = {
+  ...item(3), id: "leave:3", document_no: "LV-2026-12-A00B4C", source: { key: "leave", label: "Leave" }, status: { key: "IN_APPROVAL", label: "In approval", tone: "info" },
+  requester: { id: "u-3", name: "NGUYEN THI PHUONG THAO" },
+  leave: {
+    leave_type: "annual", partial_day_period: null, start_date: "2026-12-28", end_date: "2026-12-31", workplace: "Synthetic Plant Number Two", unit: "Outbound Logistics Quality Section",
+    charge_units: "4.000000", remaining_units: "13.000000", remaining_after_units: "9.000000", unit_headcount: 31, others_away: 1,
+  },
+} as unknown as ApprovalItem;
+
 let server: ViteDevServer, browser: Browser, page: Page;
 beforeAll(async () => {
   await loadCatalog("en");
@@ -31,7 +41,7 @@ beforeAll(async () => {
         import { ConsoleApprovalsTable } from '/apps/web/src/features/approvals/ui/approvals-console.tsx';
         import '/apps/web/src/app.css';
         await loadCatalog('en'); i18n.set('en');
-        const start = ${JSON.stringify([item(1), item(2)])};
+        const start = new URL(location.href).searchParams.has('leave') ? ${JSON.stringify([leaveItem])} : ${JSON.stringify([item(1), item(2)])};
         // With settle, the inbox reads its list again after an approval and the approved rows leave it.
         const settle = new URL(location.href).searchParams.has('settle');
         function Demo() {
@@ -116,4 +126,26 @@ test("when an approval empties the list, focus lands on the search box", { timeo
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "None", exact: true })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Find", exact: true })).toBeFocused();
+});
+
+test("a long name and department leave the dates of a request on one line and every column in view", async () => {
+  await page.goto(`${server.resolvedUrls!.local[0]}approvals-bulk-focus-test?leave=1`);
+  await page.locator("html").evaluate(html => { html.dataset.experience = "console"; });
+  const row = page.locator("tbody tr[data-id]");
+  await expect(row).toContainText("NGUYEN THI PHUONG THAO");
+  const place = page.getByTitle("Synthetic Plant Number Two › Outbound Logistics Quality Section", { exact: true });
+  // What the shell leaves the list beside an open request at 1280 px, and room for the document number as well.
+  for (const width of [840, 1020]) {
+    await page.setViewportSize({ width, height: 900 });
+    // A row holds one line of text, so its dates did not wrap.
+    const lines = await row.locator("td").evaluateAll(cells => cells.map(cell => {
+      const text = document.createRange();
+      text.selectNodeContents(cell);
+      return new Set([...text.getClientRects()].filter(box => box.width > 1).map(box => Math.round(box.bottom))).size;
+    }));
+    expect(Math.max(...lines), `${width}px: ${lines.join()}`).toBe(1);
+    expect(await page.locator("main").evaluate(main => Math.max(0, ...[...main.querySelectorAll("td")].map(cell => cell.getBoundingClientRect().right)) - main.getBoundingClientRect().right), `${width}px`).toBeLessThanOrEqual(0);
+    // The workplace gives way, and is whole in its title.
+    expect(await place.evaluate(node => node.scrollWidth > node.clientWidth), `${width}px`).toBe(true);
+  }
 });

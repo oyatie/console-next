@@ -118,3 +118,24 @@ test("the open request shows each day's planned work and deduction, and who else
   for (const text of [t("approvals.leave.off.public_holiday"), t("approvals.leave.people", { count: 5 }), "Teammate", t("leave.type.halfPm"), t("leave.status.approved")])
     expect(markup).toContain(text);
 });
+
+test("a step nobody is named for shows its role once in the approval line", async () => {
+  const role = t("leave.approval.branchHr");
+  const step = { id: "s", label: role, assignee: "", state: "current" as const };
+  const markup = await html(<ConsoleApprovalSideView document={document({ route: [step] })} />);
+  expect(markup.split(role)).toHaveLength(2);
+  expect(await html(<ConsoleApprovalSideView document={document({ route: [{ ...step, assignee: "Kim" }] })} />)).toContain(`1 ${role}`);
+});
+
+test("leave for more days than are left can still be refused or sent back, and says the figures", async () => {
+  const over = document({
+    decision_refusal: "leave_balance_insufficient",
+    my_actions: { kind: "approve", step_up_required: false, time_change: { available: true, on_duty: 0 }, over_balance: { charge_units: "2.000000", remaining_units: "1.500000" } },
+  });
+  const markup = await html(<ApprovalDecisionPanel document={over} docked />);
+  const buttons = [...markup.matchAll(/<button([^>]*)>(.*?)<\/button>/g)].map(found => [found[2]!.replace(/<[^>]*>/g, ""), found[1]!.includes("disabled")]);
+  expect(buttons).toEqual([
+    [t("uiApprovalCard.reject"), false], [t("uiApprovalCard.return"), false], [t("approvals.leave.timeChange"), false], [t("composer.verb.approve"), true],
+  ]);
+  expect(markup).toContain(t("approvals.leave.overBalance", { charge: t("leave.balance.days", { days: "2" }), remaining: t("leave.balance.days", { days: "1.5" }) }));
+});

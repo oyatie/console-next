@@ -9,8 +9,9 @@ import { leaveKindText, leavePeriodText, leavePlaceText, leaveUnitsText } from "
 import { Chip } from "../../../ui/chip";
 import { Table, type Column } from "../../../ui/table";
 import type { ApprovalItem } from "../api";
+import s from "./approvals-page.module.css";
 
-export type ApprovalLeave = components["schemas"]["ApprovalLeave"];
+type ApprovalLeave = components["schemas"]["ApprovalLeave"];
 
 /** What each day of the request takes, beside the work planned for it and who else is away. */
 export function LeaveDays({ leave }: { leave: ApprovalLeave }) {
@@ -77,9 +78,9 @@ export function leaveColumns(items: readonly ApprovalItem[]): Column<ApprovalIte
     column(t("approvals.leave.applicant"), (_leave, item) => (
       <Link to="/approvals/$approvalId" params={{ approvalId: item.id }} onClick={event => event.stopPropagation()}><bdi>{item.requester?.name}</bdi></Link>
     ), { card: "title" }),
-    column(t("approvals.leave.place"), leave => leavePlaceText(leave), { card: "omit" }),
+    column(t("approvals.leave.place"), leave => <bdi className={s.leavePlace} title={leavePlaceText(leave)}>{leavePlaceText(leave)}</bdi>, { card: "omit", fit: false }),
     column(t("approvals.leave.kind"), leaveKindText),
-    column(t("approvals.leave.period"), leave => <bdi className="num">{leavePeriodText(leave)}</bdi>, { fit: false }),
+    column(t("approvals.leave.period"), leave => <bdi className="num">{leavePeriodText(leave)}</bdi>),
     // Waiting is what the pending box means; the other boxes say how each request ended.
     ...(items.some(item => item.status.key !== "IN_APPROVAL")
       ? [column(t("approvals.col.status"), (_leave, item) => <Chip tone={item.status.tone}>{item.status.label}</Chip>, { card: "status" })]

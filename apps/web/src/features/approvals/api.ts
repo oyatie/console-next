@@ -129,7 +129,9 @@ type WireApprovalDocument = components["schemas"]["ApprovalDocument"] & {
   })[];
   viewer?: ApprovalViewer | null;
 };
-const presentStatus = (key: string): ApprovalItem["status"] => {
+const presentStatus = (key: string, leave: boolean): ApprovalItem["status"] => {
+  // Approved leave is approved, not an organization change scheduled for its date.
+  if (key === "APPROVED" && leave) return { key, label: t("leave.status.approved"), tone: "ok" };
   if (key === "RETURNED") {
     return { key: "RETURNED", label: t("approvals.status.returned"), tone: "warn" };
   }
@@ -161,10 +163,10 @@ const present = (raw: WireApprovalDocument): ApprovalItem => {
         ? [{ key: "effective_date", label: t("approvals.field.effectiveDate"), value: fmtDate(raw.effective_date) }]
         : []),
     ],
-    status: presentStatus(raw.status.key),
+    status: presentStatus(raw.status.key, raw.source.key === "leave"),
     route: raw.route.map(step => ({
       ...step,
-      label: step.role_key === "leave_approve" ? t("approvals.source.leave") : label(APPROVAL_ROLE, step.role_key),
+      label: step.role_key === "leave_approve" ? t("leave.approval.branchHr") : label(APPROVAL_ROLE, step.role_key),
     })),
     // Deciding leave does not grant the personnel record, so no link leads there.
     viewer: raw.leave ? null : raw.viewer ?? null,

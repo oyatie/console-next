@@ -124,6 +124,7 @@ export const koCommon: Record<keyof typeof enCommon, string> = {
   "common.failed.code.leave_decide_resolver_forbidden": "차감을 확정한 사람은 같은 신청을 승인할 수 없습니다.",
   "common.failed.code.leave_decide.time_change_ineligible": "남는 근무 인원이 있어 시기를 변경할 수 없습니다.",
   "common.failed.code.leave_time_change_message_required": "신청자에게 보낼 내용을 입력하십시오.",
+  "common.failed.code.leave_withdraw_already_decided": "이미 결재된 신청은 회수할 수 없습니다.",
   "common.failed.code.leave_no_scheduled_workdays": "선택한 기간에 소정근로일이 포함되어 있지 않습니다.",
   "common.failed.code.leave_create.idempotency_conflict": "이미 다른 내용으로 접수된 요청입니다. 입력 내용을 확인한 뒤 다시 시도하십시오.",
   "common.failed.code.login_taken": "이미 사용 중인 로그인 아이디입니다.",
