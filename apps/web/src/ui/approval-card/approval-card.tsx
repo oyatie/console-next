@@ -24,8 +24,8 @@ type RejectProps =
 type ReturnProps =
   | { returnLabel: string; returnConsequence: ReactNode; onReturn: () => void }
   | { returnLabel?: never; returnConsequence?: never; onReturn?: never };
-/** Asking for other dates (leave): the button that opens its form, what sends it, and why it cannot be opened now. */
-type TimeChange = { trigger: string; label: string; consequence: ReactNode; blocked?: ReactNode; onSend: () => void };
+/** Asking for other dates (leave): the button that opens its form, and what sends it. */
+type TimeChange = { trigger: string; label: string; consequence: ReactNode; onSend: () => void };
 
 /**
  * Desktop executive approval card: one item, only the step this person holds. The consequence sentence sits
@@ -197,16 +197,13 @@ export function ApprovalCard(p: RejectProps & ReturnProps & {
         <>
           <div id={`${id}-then`} className={css.consequence} role="note">{p.consequence}</div>
           <div className={css.bar}>
-            {/* Why a decision below cannot be pressed now, one line each. */}
-            {([["blocked", blocked], ["timeChange", p.timeChange?.blocked]] as const).map(([key, why]) => why && (
-              <span key={key} id={`${id}-${key}`} className={`${css.why} ${css.whyLine}`}>{why}</span>
-            ))}
+            {blocked && <span id={`${id}-blocked`} className={`${css.why} ${css.whyLine}`}>{blocked}</span>}
             {!p.docked && p.meta && <span className={css.meta}>{p.meta}</span>}
             <span className={css.spacer} />
             {p.onReject && <Button ref={button => { triggers.current.reject = button; }} className="btn" isDisabled={busy} onPress={() => setForm("reject")}>{t("uiApprovalCard.reject")}</Button>}
             {p.onReturn && <Button ref={button => { triggers.current.return = button; }} className="btn" isDisabled={busy} onPress={() => setForm("return")}>{t("uiApprovalCard.return")}</Button>}
             {p.timeChange && (
-              <Button ref={button => { triggers.current.timeChange = button; }} className="btn" isDisabled={busy || Boolean(p.timeChange.blocked)} aria-describedby={p.timeChange.blocked ? `${id}-timeChange` : undefined} onPress={() => setForm("timeChange")}>
+              <Button ref={button => { triggers.current.timeChange = button; }} className="btn" isDisabled={busy} onPress={() => setForm("timeChange")}>
                 {p.timeChange.trigger}
               </Button>
             )}

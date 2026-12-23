@@ -58,6 +58,8 @@ export type BulkApprovalDecisionItem = {
   decision: Exclude<ApprovalDecision["decision"], "TIME_CHANGE">;
   reason_code?: string;
   comment?: string;
+  /** What the list said a leave request costs; it is approved at no other charge. */
+  charge_units?: string | null;
 };
 
 export type BulkApprovalDecisionResult = {

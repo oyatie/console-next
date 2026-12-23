@@ -23,6 +23,8 @@ export const decisionRefusalText = (code: string) =>
                 ? t("approvals.viewer.changed")
               : code === "leave_period_closed"
                 ? t("approvals.leave.periodClosed")
+              : code === "leave_no_scheduled_workdays"
+                ? t("approvals.leave.noWorkday")
               : catalogRefusal(code) ?? codeText(`requestOutcome.code.${code}`, codeText(`common.failed.code.${code}`, t("approvals.viewer.blockedHint")));
 
 /** The server decides at most this many items in one bulk request and refuses a larger batch whole. */

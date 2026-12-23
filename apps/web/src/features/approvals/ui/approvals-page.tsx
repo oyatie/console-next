@@ -41,6 +41,8 @@ export { ApprovalInboxView } from "./approval-inbox-view";
 const route = getRouteApi("/app/approvals");
 const ALL_SOURCES = "all";
 const CLOSED = { sel: undefined, full: undefined };
+/** How long the receipt of a decision stands before the next request takes its place: read, and past a double click. */
+const NEXT_OPENS_MS = 800;
 
 function useApprovalsSearch() {
   const search = route.useSearch();
@@ -85,7 +87,9 @@ export function ApprovalsPage() {
   const allowReturnBulkPrint = useReleaseToggle("approvals-return-bulk-print");
   const [dismissedKey, setDismissedKey] = useState<string | null>(null);
   const [blockedKey, setBlockedKey] = useState<string | null>(null);
-  const [receiptState, setReceiptState] = useState<{ id: string; text: string }>();
+  const [receiptState, setReceiptState] = useState<{ id: string; text: string; leave?: boolean; below?: string }>();
+  // The row below the request being decided, noted before the decision takes that one off the list.
+  const below = useRef<string>(undefined);
   const [checkedIds, setCheckedIds] = useState<string[]>([]);
   const [bulkReceipt, setBulkReceipt] = useState<{ view: string; results: BulkApprovalDecisionResult[]; names: Record<string, string> } | null>(null);
   const rows = useRef<HTMLDivElement>(null);
@@ -120,7 +124,7 @@ export function ApprovalsPage() {
     const chosen = visibleItems.filter(item => activeCheckedIds.includes(item.id) && item.revision != null);
     if (chosen.length === 0) return;
     bulkApproveCmd.mutate({
-      items: chosen.map(item => ({ id: item.id, revision: item.revision!, decision: "APPROVE" as const })),
+      items: chosen.map(item => ({ id: item.id, revision: item.revision!, decision: "APPROVE" as const, ...(item.leave ? { charge_units: item.leave.charge_units } : {}) })),
       names: Object.fromEntries(chosen.map(item => [item.id, item.leave ? item.title : item.document_no || item.title])),
       view: baseFilterKey,
     });
@@ -132,6 +136,21 @@ export function ApprovalsPage() {
   const selected = available ? openedDoc ?? visibleItems.find(item => item.id === effectiveSel) ?? items.find(item => item.id === effectiveSel) : undefined;
   const offered = useDecisionOffered(openedDoc);
   const showFooterDecision = Boolean(openedDoc && (offered || receiptState?.id === openedDoc.id));
+  // Once leave is decided the request below it opens, or the first that still waits.
+  const next = box === "pending" && receiptState?.leave && effectiveSel === receiptState.id
+    ? (visibleItems.find(item => item.id === receiptState.below) ?? visibleItems.find(item => item.id !== receiptState.id))?.id
+    : undefined;
+  useEffect(() => {
+    if (!next) return;
+    const timer = setTimeout(() => {
+      const at = document.activeElement;
+      // Focus was on the decision that is gone; anywhere else the person put it, it stays.
+      if (at === document.body || at?.closest('[data-pane="record"]')) rows.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(next)}"]`)?.focus();
+      setReceiptState(undefined);
+      set({ sel: next });
+    }, NEXT_OPENS_MS);
+    return () => clearTimeout(timer);
+  }, [next, set]);
   const filtered = Boolean(urlQuery || source || blockedOnly);
   const reset = () => { setBlockedKey(null); setDismissedKey(null); setQuery(""); set({ q: undefined, source: undefined, ...CLOSED }); };
   const handleSelect = (id: string) => { setDismissedKey(null); select(id); };
@@ -204,8 +223,11 @@ export function ApprovalsPage() {
             key={openedDoc.id}
             document={openedDoc}
             receipt={receiptState?.id === openedDoc.id ? receiptState.text : undefined}
-            onReceipt={text => setReceiptState({ id: openedDoc.id, text })}
-            onDecisionStart={() => { if (!sel) select(openedDoc.id); }}
+            onReceipt={text => setReceiptState({ id: openedDoc.id, text, leave: Boolean(openedDoc.leave), below: below.current })}
+            onDecisionStart={() => {
+              below.current = visibleItems[visibleItems.findIndex(item => item.id === openedDoc.id) + 1]?.id;
+              if (!sel) select(openedDoc.id);
+            }}
             docked
             compact
           />

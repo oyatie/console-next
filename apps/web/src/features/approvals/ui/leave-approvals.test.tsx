@@ -2,7 +2,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
-import { beforeAll, expect, test, vi } from "vitest";
+import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import type { ApprovalDocument, ApprovalItem } from "../api";
 import { bulkReleased, bulkSelectAll, decisionRefusalText } from "../present";
@@ -16,6 +16,9 @@ vi.mock("../../../lib/release-toggles", async (original) => ({
 }));
 
 beforeAll(() => loadCatalog("ko"));
+// The day the list is read, against which a leave has begun or not.
+beforeAll(() => { vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-20T00:30:00+09:00") }); });
+afterAll(() => { vi.useRealTimers(); });
 
 async function html(element: React.JSX.Element) {
   const root = createRootRoute();
@@ -76,10 +79,11 @@ test("bulk approval takes a leave request only with a known charge and no refusa
 });
 
 test("each reason a leave request is left has its own words", () => {
-  const codes = ["leave_balance_insufficient", "leave_calendar_review_required", "leave_decide_requester_forbidden", "leave_decide_resolver_forbidden", "leave_period_closed", "leave.refuse.identity_unbound", "approval_document_changed"];
+  const codes = ["leave_balance_insufficient", "leave_calendar_review_required", "leave_decide_requester_forbidden", "leave_decide_resolver_forbidden", "leave_period_closed", "leave_no_scheduled_workdays", "leave.refuse.identity_unbound", "approval_document_changed"];
   const texts = codes.map(decisionRefusalText);
   expect(new Set(texts).size).toBe(codes.length);
   expect(texts).not.toContain(t("approvals.viewer.blockedHint"));
+  expect(texts).toContain(t("approvals.leave.noWorkday"));
 });
 
 test("a list of leave alone shows whose, which days, what they take and who else is away", async () => {
@@ -100,17 +104,25 @@ test("a list of leave alone shows whose, which days, what they take and who else
   expect(mixed).not.toContain(t("approvals.select.row", { title: "Team split" }));
 });
 
-test("leave is approved or sent back for another time: no refusal, no opinion, and why the time cannot be changed", async () => {
+test("a waiting request whose first day has passed is marked, a decided one is not", async () => {
+  const table = (...items: ApprovalItem[]) => html(<ConsoleApprovalsTable items={items} onSelect={() => {}} emptyTitle="" />);
+  const begun = { start_date: "2026-12-19", end_date: "2026-12-21" }, mark = t("approvals.leave.begun");
+  expect(await table(leave("A", begun))).toContain(mark);
+  expect(await table(leave("A", { ...begun, start_date: "2026-12-20" }))).not.toContain(mark);
+  expect(await table(leave("A", begun, { status: { key: "APPROVED", label: "Approved", tone: "ok" } }))).not.toContain(mark);
+});
+
+test("leave is approved, with no refusal, no opinion and no figure the document already gives", async () => {
   const markup = await html(<ApprovalDecisionPanel document={document()} docked />);
   const buttons = [...markup.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map(found => found[1]!.replace(/<[^>]*>/g, ""));
-  expect(buttons).toEqual([t("approvals.leave.timeChange"), t("composer.verb.approve")]);
+  expect(buttons).toEqual([t("composer.verb.approve")]);
   expect(markup).not.toContain("<textarea");
-  expect(markup).toContain(t("approvals.leave.onDuty", { count: 27 }));
-  expect(markup).toContain(t("approvals.leave.consequence", { charge: t("leave.balance.days", { days: "1" }), after: t("leave.balance.days", { days: "15.5" }) }));
+  expect(markup).not.toContain(t("leave.balance.days", { days: "15.5" }));
 
-  const closed = await html(<ApprovalDecisionPanel document={document({ decision_refusal: "leave_period_closed" })} docked />);
-  expect(closed).toContain(t("approvals.leave.periodClosed"));
-  expect(closed).not.toContain("leave_period_closed");
+  const short = await html(<ApprovalDecisionPanel document={document({ my_actions: { kind: "approve", step_up_required: false, time_change: { available: true, on_duty: 0 } } })} docked />);
+  expect(short).toContain(t("approvals.leave.timeChange"));
+  expect(short).toContain(t("approvals.leave.nobodyOnDuty"));
+
 });
 
 test("the open request shows each day's planned work and deduction, and who else is away", async () => {
@@ -127,15 +139,23 @@ test("a step nobody is named for shows its role once in the approval line", asyn
   expect(await html(<ConsoleApprovalSideView document={document({ route: [{ ...step, assignee: "Kim" }] })} />)).toContain(`1 ${role}`);
 });
 
-test("leave for more days than are left can still be refused or sent back, and says the figures", async () => {
-  const over = document({
-    decision_refusal: "leave_balance_insufficient",
-    my_actions: { kind: "approve", step_up_required: false, time_change: { available: true, on_duty: 0 }, over_balance: { charge_units: "2.000000", remaining_units: "1.500000" } },
-  });
-  const markup = await html(<ApprovalDecisionPanel document={over} docked />);
-  const buttons = [...markup.matchAll(/<button([^>]*)>(.*?)<\/button>/g)].map(found => [found[2]!.replace(/<[^>]*>/g, ""), found[1]!.includes("disabled")]);
-  expect(buttons).toEqual([
-    [t("uiApprovalCard.reject"), false], [t("uiApprovalCard.return"), false], [t("approvals.leave.timeChange"), false], [t("composer.verb.approve"), true],
-  ]);
-  expect(markup).toContain(t("approvals.leave.overBalance", { charge: t("leave.balance.days", { days: "2" }), remaining: t("leave.balance.days", { days: "1.5" }) }));
+test("leave that cannot be approved says why, and is returned or rejected as the server offers", async () => {
+  const panel = (decision_refusal: string, reject: boolean) => html(<ApprovalDecisionPanel docked document={document({
+    decision_refusal,
+    my_actions: { kind: "approve", step_up_required: false, time_change: { available: false, on_duty: 27 }, send_back: { reject } },
+  })} />);
+  const buttons = (markup: string) => [...markup.matchAll(/<button([^>]*)>(.*?)<\/button>/g)].map(found => [found[2]!.replace(/<[^>]*>/g, ""), found[1]!.includes("disabled")]);
+  for (const [code, why, reject] of [
+    ["leave_balance_insufficient", t("common.failed.code.leave_balance_insufficient"), true],
+    ["leave_no_scheduled_workdays", t("approvals.leave.noWorkday"), true],
+    ["leave_period_closed", t("approvals.leave.periodClosed"), false],
+  ] as const) {
+    const markup = await panel(code, reject);
+    expect(buttons(markup)).toEqual([
+      ...(reject ? [[t("uiApprovalCard.reject"), false]] : []), [t("uiApprovalCard.return"), false], [t("composer.verb.approve"), true],
+    ]);
+    expect(markup).toContain(why);
+    expect(markup).not.toContain(code);
+    expect(markup).not.toContain(t("approvals.consequence.final"));
+  }
 });

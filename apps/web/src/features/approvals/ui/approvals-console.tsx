@@ -5,13 +5,12 @@ import { ChevronDown } from "lucide-react";
 import { t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { useReleaseToggle } from "../../../lib/release-toggles";
-import { ActionBar } from "../../../ui/action-bar/action-bar";
 import { Button, Check } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
 import { Chip } from "../../../ui/chip";
 import { DueCell } from "../../../ui/due-cell/due-cell";
 import { EmptyState } from "../../../ui/empty-state";
-import { WorklistMoreBar } from "../../../ui/patterns/worklist-parts";
+import { WorklistMoreBar, WorklistSelectionBar } from "../../../ui/patterns/worklist-parts";
 import { Table, type Column } from "../../../ui/table";
 import type { ApprovalItem } from "../api";
 import { bulkEligible, dueDaysRemaining, MAX_BULK_APPROVALS } from "../present";
@@ -93,6 +92,7 @@ export function ConsoleApprovalsTable({
   const allChecked = eligibleCount > 0 && checkedSet.size >= Math.min(eligibleCount, MAX_BULK_APPROVALS);
   const atCap = checkedSet.size >= MAX_BULK_APPROVALS;
 
+  const ticks = Boolean(selectable && onToggleCheck && onToggleAll);
   const selectColumn: Column<ApprovalItem>[] =
     selectable && onToggleCheck && onToggleAll
       ? [
@@ -259,14 +259,12 @@ export function ConsoleApprovalsTable({
   ];
 
   return (
-    <div ref={root} className={s.consoleTable} data-selectable={selectable && onToggleCheck && onToggleAll ? "true" : undefined} data-due={proposed || undefined} data-leave={leaveOnly || undefined}>
-      {selectable && checkedIds.length > 0 && onBulkApprove ? (
-        <ActionBar
-          consequence={<>
+    <div ref={root} className={s.consoleTable} data-selectable={ticks ? "true" : undefined} data-due={proposed || undefined} data-leave={leaveOnly || undefined}>
+      {ticks && onBulkApprove ? (
+        <WorklistSelectionBar>
+          {checkedIds.length > 0 ? <>
             <bdi>{t("approvals.bulk.selected", { count: checkedIds.length })}</bdi>
             {atCap ? <bdi data-bulk-cap="">{t("approvals.bulk.cap", { max: MAX_BULK_APPROVALS })}</bdi> : null}
-          </>}
-          actions={
             <div ref={keepFocus} className={s.bulkActions}>
               {onClearSelection ? (
                 <Button variant="ghost" size="sm" disabled={bulkPending} onClick={onClearSelection}>
@@ -277,17 +275,18 @@ export function ConsoleApprovalsTable({
                 {t("approvals.bulk.approve")}
               </Button>
             </div>
-          }
-        />
+          </> : null}
+        </WorklistSelectionBar>
       ) : null}
       <Table
         label={t("approvals.list")}
         density="compact"
-        mobileLayout="compact"
+        mobileLayout={leaveOnly ? "cards" : "compact"}
         rows={items}
         rowId={item => item.id}
         selected={sel}
         onSelect={onSelect}
+        onToggle={ticks ? id => { if (checkable.some(item => item.id === id && bulkEligible(item))) onToggleCheck?.(id, !checkedSet.has(id)); } : undefined}
         columns={columns}
       />
       {hasNext && (

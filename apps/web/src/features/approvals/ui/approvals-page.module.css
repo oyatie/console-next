@@ -46,20 +46,22 @@
 @container list-table (max-width: 480px) {
   .consolePhoneMeta { display: inline; }
   .consoleDesktopSource { display: none; }
+  /* A card of a leave request reads one fact to a line. */
+  .consoleTable[data-leave] td[data-card="fact"] { flex-direction: row; justify-content: space-between; grid-column: 1 / -1; }
 }
-.bulkReceipt { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2) var(--space-3); }
-/* The selection and what to do with it share one row above the list. */
-.consoleTable > :has(> [data-consequence]) { flex-direction: row; align-items: center; justify-content: space-between; padding: var(--space-1) var(--space-3); }
 .consoleTable[data-leave] :is(th, td):nth-last-child(-n + 3) { text-align: end; }
 /* The dates stay on one line and the workplace gives way to them. */
 .leavePlace { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.consoleTable[data-leave] td:has(> .leavePlace) { inline-size: 100%; max-inline-size: 0; min-inline-size: 4rem; }
+.consoleTable[data-leave] td:has(> .leavePlace) { inline-size: 100%; max-inline-size: 0; min-inline-size: calc(var(--target) * 2); }
 /* The requester and request date give way first; the due column, once released, sits just before them. */
 @container list-table (481px <= width < 920px) {
   .consoleTable:not([data-selectable="true"], [data-due], [data-leave]) :is(th, td):is(:nth-child(6), :nth-child(7)) { display: none; }
   .consoleTable[data-selectable="true"]:not([data-due], [data-leave]) :is(th, td):is(:nth-child(7), :nth-child(8)),
   .consoleTable[data-due]:not([data-selectable="true"], [data-leave]) :is(th, td):is(:nth-child(7), :nth-child(8)) { display: none; }
   .consoleTable[data-selectable="true"][data-due]:not([data-leave]) :is(th, td):is(:nth-child(8), :nth-child(9)) { display: none; }
+  /* The number of a leave request is in the head of the open document. */
+  .consoleTable[data-leave]:not([data-selectable="true"]) :is(th, td):nth-child(1),
+  .consoleTable[data-leave][data-selectable="true"] :is(th, td):nth-child(2) { display: none; }
 }
 @container list-table (481px <= width < 720px) {
   .consoleTable:not([data-selectable="true"], [data-leave]) :is(th, td):is(:nth-child(2), :nth-child(5)) { display: none; }
@@ -69,5 +71,4 @@
   .consoleTable[data-leave][data-selectable="true"] :is(th, td):nth-child(4) { display: none; }
 }
 
-/* Holds the bulk bar's buttons for focus without a box of its own. */
-.bulkActions { display: contents; }
+.bulkActions { display: inline-flex; align-items: center; gap: var(--space-2); }

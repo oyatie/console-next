@@ -5,6 +5,7 @@ import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
 import { fmtDateShortWeekday, fmtMinutes } from "@console/i18n/format";
 import { codeText } from "../../../lib/labels";
+import { todayKst } from "../../../lib/pure/today";
 import { leaveKindText, leavePeriodText, leavePlaceText, leaveUnitsText } from "../../../lib/leave-text";
 import { Chip } from "../../../ui/chip";
 import { Table, type Column } from "../../../ui/table";
@@ -73,6 +74,8 @@ export function LeaveOthers({ leave }: { leave: ApprovalLeave }) {
 export function leaveColumns(items: readonly ApprovalItem[]): Column<ApprovalItem>[] {
   const column = (header: string, cell: (leave: ApprovalLeave, item: ApprovalItem) => ReactNode, more?: Partial<Column<ApprovalItem>>): Column<ApprovalItem> =>
     ({ header, card: "fact", fit: true, cell: item => item.leave ? cell(item.leave, item) : null, ...more });
+  // Waiting for a decision although its first day has passed.
+  const begun = (item: ApprovalItem) => item.status.key === "IN_APPROVAL" && item.leave != null && item.leave.start_date < todayKst();
   return [
     column(t("approvals.field.documentNo"), (_leave, item) => <bdi className="num muted">{item.document_no}</bdi>, { card: "omit", wide: true }),
     column(t("approvals.leave.applicant"), (_leave, item) => (
@@ -80,7 +83,9 @@ export function leaveColumns(items: readonly ApprovalItem[]): Column<ApprovalIte
     ), { card: "title" }),
     column(t("approvals.leave.place"), leave => <bdi className={s.leavePlace} title={leavePlaceText(leave)}>{leavePlaceText(leave)}</bdi>, { card: "omit", fit: false }),
     column(t("approvals.leave.kind"), leaveKindText),
-    column(t("approvals.leave.period"), leave => <bdi className="num">{leavePeriodText(leave)}</bdi>),
+    column(t("approvals.leave.period"), (leave, item) => (
+      <bdi className="num">{leavePeriodText(leave)} {begun(item) ? <Chip tone="warn">{t("approvals.leave.begun")}</Chip> : null}</bdi>
+    )),
     // Waiting is what the pending box means; the other boxes say how each request ended.
     ...(items.some(item => item.status.key !== "IN_APPROVAL")
       ? [column(t("approvals.col.status"), (_leave, item) => <Chip tone={item.status.tone}>{item.status.label}</Chip>, { card: "status" })]

@@ -2,9 +2,9 @@
 import { t } from "@console/i18n";
 import { CommandError } from "../../../lib/react/command-error";
 import { Band } from "../../../ui/band/band";
+import { WorklistPadded } from "../../../ui/patterns/worklist-parts";
 import type { BulkApprovalDecisionResult } from "../api";
 import { decisionRefusalText } from "../present";
-import s from "./approvals-page.module.css";
 
 /**
  * A bulk approval's failure (kept apart from the selection, so an uncertain outcome's check survives clearing it) and
@@ -16,11 +16,13 @@ export function BulkOutcome({ error, receipt }: { error: unknown; receipt: { res
     <>
       {error ? <CommandError error={error} /> : null}
       {receipt ? (
-        <Band role="status" className={s.bulkReceipt}>
-          <strong>{t("approvals.bulk.receipt", { decided: receipt.results.length - refused.length, refused: refused.length })}</strong>
-          {refused.map(r => (
-            <bdi key={r.id}>{t("approvals.bulk.refusedItem", { name: receipt.names[r.id] ?? t("approvals.document.title"), reason: r.error_code ? decisionRefusalText(r.error_code) : r.message ?? t("approvals.viewer.unavailable") })}</bdi>
-          ))}
+        <Band role="status">
+          <WorklistPadded>
+            <strong>{t("approvals.bulk.receipt", { decided: receipt.results.length - refused.length, refused: refused.length })}</strong>
+            {refused.map(r => (
+              <div key={r.id}>{t("approvals.bulk.refusedItem", { name: receipt.names[r.id] ?? t("approvals.document.title"), reason: r.error_code ? decisionRefusalText(r.error_code) : r.message ?? t("approvals.viewer.unavailable") })}</div>
+            ))}
+          </WorklistPadded>
         </Band>
       ) : null}
     </>

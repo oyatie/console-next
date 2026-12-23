@@ -4,7 +4,6 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { isMessageId, t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
-import { leaveUnitsText } from "../../../lib/leave-text";
 import { reasonCodesQuery, reasonOptions, type ReasonDomain } from "../../../lib/reason-codes";
 import { useReleaseToggle } from "../../../lib/release-toggles";
 import { announce } from "../../../lib/react/announce";
@@ -37,18 +36,6 @@ const consequenceText = (key: string) => {
   const id = `approvals.consequence.${key}`;
   return isMessageId(id) ? t(id) : key;
 };
-
-/** What approving leave does to the balance; nothing while the charge is unknown. */
-const leaveConsequence = (leave: NonNullable<ApprovalDocument["leave"]>) =>
-  leave.remaining_after_units == null
-    ? ""
-    : t("approvals.leave.consequence", { charge: leaveUnitsText(leave.charge_units), after: leaveUnitsText(leave.remaining_after_units) });
-
-/** Why the leave cannot be approved; more days than are left are said in figures. */
-const leaveRefusal = (code: string, over: ApprovalDocument["my_actions"]["over_balance"]) =>
-  code === "leave_balance_insufficient" && over
-    ? t("approvals.leave.overBalance", { charge: leaveUnitsText(over.charge_units), remaining: leaveUnitsText(over.remaining_units) })
-    : decisionRefusalText(code);
 
 /**
  * A line that replaces the card takes the focus the card held, which the browser has left on the page by then. Focus
@@ -101,11 +88,11 @@ export function ApprovalDecisionPanel({
   const [soloReceipt, setSoloReceipt] = useState<string>();
   const receipt = controlledReceipt ?? localReceipt ?? soloReceipt;
   const actions = d.my_actions;
-  // Leave a person has is not refused: approve, or ask for another time. More days than are left are rejected or returned.
+  // Leave a person has is not refused: approve, or ask for another time. One that cannot be approved is sent back.
   const timeChange = actions.kind === "approve" ? actions.time_change : undefined;
   const allowReturnBulkPrint = useReleaseToggle("approvals-return-bulk-print");
   const returnAction = allowReturnBulkPrint && actions.kind === "approve" ? actions.return : undefined;
-  const overBalance = timeChange ? actions.over_balance : undefined;
+  const sendBack = timeChange ? actions.send_back : undefined;
   const requiresStepUp = Boolean(d.step_up_required || (actions.kind === "approve" && actions.step_up_required));
   const catalog = {
     reject: useDecisionReasons(actions.reject?.reason_domain),
@@ -137,7 +124,7 @@ export function ApprovalDecisionPanel({
             ? t("approvals.viewer.headUnresolved")
             : code === "approval_delegation_sod_violation"
               ? t("approvals.viewer.delegationSod")
-              : code === "approval_decision_unavailable" || code === "leave_period_closed"
+              : code === "approval_decision_unavailable" || code === "leave_period_closed" || code === "leave_no_scheduled_workdays"
                 ? decisionRefusalText(code)
                 : undefined;
   // Only the action the server offers is drawn; nothing is inferred from the document's status.
@@ -187,29 +174,29 @@ export function ApprovalDecisionPanel({
         step={!compact && currentStep ? t("orgChange.turn", { role: currentStep.label }) : undefined}
         due={!compact && docked && dueDate ? t("approvals.console.due", { date: dueDate }) : undefined}
         title={docked ? t("approvals.console.myDecision") : t("approvals.viewer.decision")}
-        consequence={d.leave ? leaveConsequence(d.leave) : consequenceText(d.consequence)}
+        // What approving does is not said of leave that cannot be approved.
+        consequence={d.leave && d.decision_refusal ? "" : timeChange?.available ? t("approvals.leave.nobodyOnDuty") : consequenceText(d.consequence)}
         approveLabel={commitLabel({ kind: "entityRecord", mode: "approve" })}
-        {...(d.leave && !overBalance
+        {...(d.leave && !sendBack?.reject
           ? { rejectLabel: undefined, rejectConsequence: undefined, onReject: undefined }
           : {
               rejectLabel: t("uiApprovalCard.reject"),
-              rejectConsequence: overBalance ? t("approvals.leave.rejectThen") : reject ? consequenceText(reject.consequence) : "",
+              rejectConsequence: sendBack ? t("approvals.leave.rejectThen") : reject ? consequenceText(reject.consequence) : "",
               onReject: () => submit("REJECT"),
             })}
-        {...(overBalance || (reject && returnAction)
+        {...(sendBack || (reject && returnAction)
           ? {
               returnLabel: t("uiApprovalCard.return"),
-              returnConsequence: overBalance ? t("approvals.leave.timeChangeThen") : consequenceText(returnAction!.consequence),
+              returnConsequence: sendBack ? t("approvals.leave.timeChangeThen") : consequenceText(returnAction!.consequence),
               onReturn: () => submit("RETURN"),
             }
           : { returnLabel: undefined, returnConsequence: undefined, onReturn: undefined })}
-        timeChange={timeChange && {
+        timeChange={timeChange?.available ? {
           trigger: t("approvals.leave.timeChange"),
-          blocked: timeChange.available ? undefined : t("approvals.leave.onDuty", { count: timeChange.on_duty }),
           label: t("approvals.leave.timeChangeSend"),
           consequence: t("approvals.leave.timeChangeThen"),
           onSend: () => submit("TIME_CHANGE"),
-        }}
+        } : undefined}
         reason={form =>
           timeChange || form === "timeChange" ? opinionField(t("approvals.leave.timeChangeMessage"), form === "timeChange") : reject && (form === "reject" || returnAction) ? (
             <ReasonField
@@ -226,7 +213,7 @@ export function ApprovalDecisionPanel({
         reasonComplete={form => timeChange || form === "timeChange" ? form !== "timeChange" || opinion.trim() !== "" : Boolean(reject) && catalog[form].codes.length > 0 && reasonProblem(reasons[form], catalog[form].other) === null}
         onApprove={() => submit("APPROVE")}
         pending={command.isPending ? PENDING[command.variables?.decision ?? "APPROVE"] : undefined}
-        approveBlocked={stale ? t("approvals.viewer.changed") : timeChange && d.decision_refusal ? leaveRefusal(d.decision_refusal, overBalance) : undefined}
+        approveBlocked={stale ? t("approvals.viewer.changed") : timeChange && d.decision_refusal ? decisionRefusalText(d.decision_refusal) : undefined}
         staleBlocked={stale ? t("approvals.viewer.changed") : undefined}
         meta={docked ? stepMeta : t("approvals.viewer.revision", { revision: d.revision })}
         receipt={statusLine}
