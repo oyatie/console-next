@@ -112,9 +112,9 @@ test("import an org sheet: columns, exact-only values, preview with an error row
   const table = page.getByRole("grid", { name: t("orgHistory.title") });
   await expect(table.getByText(t("orgHistory.block.undone"), { exact: true })).toHaveCount(2);
   // Nothing of the import is left to take back; setup's own department still is.
-  const undo = table.getByRole("button", { name: t("orgHistory.undo") });
-  await expect(undo).toHaveCount(1);
-  await expect(table.getByRole("row", { name: new RegExp(SETUP_DEPARTMENT) }).filter({ has: undo })).toHaveCount(1);
+  const undo = { name: t("orgHistory.undo") };
+  await expect(table.getByRole("button", undo)).toHaveCount(1);
+  await expect(table.getByRole("row", { name: new RegExp(SETUP_DEPARTMENT) }).getByRole("button", undo)).toHaveCount(1);
 });
 
 test("a legal entity added by its name alone takes the sheet's rows by that name, and its new workplace and departments are added @org", async ({ browser }) => {
