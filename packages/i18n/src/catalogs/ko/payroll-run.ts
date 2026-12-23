@@ -24,7 +24,7 @@ export const koPayrollRun: Record<keyof typeof enPayrollRun, string> = {
   "payrollRun.source.guide": "열 입력 안내",
   "payrollRun.source.guide.tax": "소득세: 확인한 세액을 입력하거나, 본인을 포함한 공제대상가족 수, 8~20세 자녀 수, 원천징수 비율(80·100·120), 종된 근무지와 지방소득세 10원 미만 절사 여부(true/false)를 입력하십시오.",
   "payrollRun.source.guide.overtime": "연장근로: 구간마다 한 행을 추가하고, 임금 금액은 같은 직원의 다른 행과 같게 입력하십시오.",
-  "payrollRun.source.guide.employer": "사업주 보험료 적용 방식: PUBLISHED(고시 요율), INDIVIDUAL(개별 요율, ppm), AGENCY_AMOUNT(공단 고지 금액), EXEMPT(면제).",
+  "payrollRun.source.guide.employer": "사업주 보험료: 법인 ID, 사업장 ID, 귀속 월(insurance_assessment_month, YYYY-MM), 근거 문서(insurance_evidence_ref)를 함께 입력하십시오. 적용 방식은 PUBLISHED(고시 요율), INDIVIDUAL(개별 업종 요율. 출퇴근 요율을 제외한 ppm), AGENCY_AMOUNT(공단 고지 금액), EXEMPT(면제)입니다.",
   "payrollRun.source.fileError": "1MB 이하의 CSV 파일을 선택하십시오.",
   "payrollRun.source.rowError": "{row, number}번째 행을 확인하십시오. 단가는 원 단위 정수로 입력하십시오. 급여 항목이나 근무 구간을 추가할 때만 같은 원천자료로 행을 반복하십시오.",
   "payrollRun.source.reading": "급여 원천자료를 읽고 있습니다.",

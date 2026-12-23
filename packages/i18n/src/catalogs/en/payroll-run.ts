@@ -23,7 +23,7 @@ export const enPayrollRun = {
   "payrollRun.source.guide": "How to fill in the columns",
   "payrollRun.source.guide.tax": "Income tax: enter the verified amount, or the family members including the employee, children aged 8–20, the 80/100/120 election, and true/false for a secondary workplace and for local ten-won truncation.",
   "payrollRun.source.guide.overtime": "Overtime: add one row per interval, with the same wage figures as the person's other rows.",
-  "payrollRun.source.guide.employer": "Employer insurance method: PUBLISHED (published rate), INDIVIDUAL (own rate, ppm), AGENCY_AMOUNT (amount billed by the agency) or EXEMPT.",
+  "payrollRun.source.guide.employer": "Employer insurance: also enter legal_entity_id, workplace_id, insurance_assessment_month (YYYY-MM) and insurance_evidence_ref. Methods: PUBLISHED (published rate), INDIVIDUAL (your own industry rate in ppm, without the commuting rate), AGENCY_AMOUNT (amount billed by the agency) or EXEMPT.",
   "payrollRun.source.fileError": "Choose a readable CSV file up to 1 MB.",
   "payrollRun.source.rowError": "Check row {row, number}. Use whole won for rates. Repeat the same source for another earning code or work interval.",
   "payrollRun.source.reading": "Reading payroll sources…",

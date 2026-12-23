@@ -45,6 +45,7 @@ export const koEmpFix: Record<keyof typeof enEmpFix, string> = {
   "empFix.reason.SELF_REQUEST": "본인 확인 요청",
   "empFix.reason.OTHER": "기타",
   "empFix.follows": "이 정정으로 함께 바뀌는 기록",
+  "empFix.follows.first": "이 날짜로 시작하는 기록",
   "empFix.follows.hire": "입사 기록·계약 시작일·수습 시작일·근로자 명부가 이 날짜를 따릅니다. 이미 신고한 4대보험 취득일은 바뀌지 않습니다.",
   "empFix.derived.tenure": "계산값 · 근속 {from} → {to} (저장하지 않고 다시 셉니다)",
   "empFix.cons.what": "{field} {from} → {to} 정정",

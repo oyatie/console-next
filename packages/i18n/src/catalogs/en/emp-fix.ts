@@ -44,6 +44,7 @@ export const enEmpFix = {
   "empFix.reason.SELF_REQUEST": "Employee's request",
   "empFix.reason.OTHER": "Other",
   "empFix.follows": "Records that follow this correction",
+  "empFix.follows.first": "Records that start from this date",
   "empFix.follows.hire": "The hire record, contract start, probation start and employee register follow this date. Social-insurance acquisition dates already reported do not change.",
   "empFix.derived.tenure": "Derived · service {from} → {to} (recomputed, not stored)",
   "empFix.cons.what": "Correct {field} {from} → {to}",
