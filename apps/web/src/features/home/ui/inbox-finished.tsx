@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link, linkOptions } from "@tanstack/react-router";
 import type { components } from "@console/api/schema";
 import { t, type MessageId } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
 import { useCommand } from "../../../lib/react/command";
 import { markNoticeRead } from "../api";
-import { cursorPages, invalidatePaths } from "../../../lib/query";
+import { cursorPages } from "../../../lib/query";
 import { QueryState } from "../../../lib/react/query-state";
 import { codeText } from "../../../lib/code-text";
 import { noticeText } from "../../../lib/notice-text";
@@ -32,21 +32,18 @@ function noticeTarget(link: Notice["link"]) {
 }
 
 function NoticeRow({ notice }: { notice: Notice }) {
-  const client = useQueryClient();
   const target = noticeTarget(notice.link);
   const text = noticeText(notice.text);
-  // Opening it is reading it. A mark that fails leaves it unread, which costs nothing.
-  const opened = () => {
-    if (notice.unread) markNoticeRead(notice.id).then(() => invalidatePaths(client, [REFERENCE]), () => {});
-  };
-  const confirm = useCommand({
+  // Opening it is reading it, said by the page that opens. A mark that fails leaves it unread, which costs nothing.
+  const read = useCommand({
     run: () => markNoticeRead(notice.id),
     invalidates: [REFERENCE],
-    announce: () => t("home.inbox.reference.confirmed"),
+    announce: target ? undefined : () => t("home.inbox.reference.confirmed"),
   });
+  const mark = () => { if (notice.unread) read.mutate(undefined); };
   return <li>
-    {notice.unread && <strong>{t("home.inbox.reference.unread")} · </strong>}{target ? <Link {...target} onClick={opened}>{text}</Link> : text} · <time className="muted num" dateTime={notice.created_at}>{fmtDateTime(notice.created_at)}</time>{" "}
-    {notice.unread && !target && <Button size="sm" disabled={confirm.isPending} onClick={() => confirm.mutate(undefined)}>{t("home.inbox.reference.confirm")}</Button>}
+    {notice.unread && <strong>{t("home.inbox.reference.unread")} · </strong>}{target ? <Link {...target} onClick={mark}>{text}</Link> : text} · <time className="muted num" dateTime={notice.created_at}>{fmtDateTime(notice.created_at)}</time>{" "}
+    {notice.unread && !target && <Button size="sm" disabled={read.isPending} onClick={mark}>{t("home.inbox.reference.confirm")}</Button>}
   </li>;
 }
 
