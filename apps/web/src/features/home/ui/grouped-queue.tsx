@@ -18,6 +18,7 @@ import { rowStep } from "../../../ui/long-table/row-keys";
 import { DEADLINE_BUCKETS, deadlineBucket } from "../domain/deadline-bucket";
 import type { AttentionInboxItem } from "../domain/inbox-filter";
 import { groupedPeople } from "../domain/inline-decide";
+import { peopleReviewSearch } from "../domain/people-review";
 import { GrantNotice } from "./grant-notices";
 import css from "./grouped-queue.module.css";
 
@@ -53,7 +54,7 @@ const VERB_TEXT: Record<string, MessageId> = {
   support_access: "supportAccess.review", period_unlock: "periodLocks.request.review", hr_request: "home.requests.review",
   payroll_sole_holder_review: "periodLocks.review.acknowledge", bank_account_sole_holder_review: "periodLocks.review.acknowledge",
 };
-const REVIEW_FILTER: Record<string, string> = { unplaced: "unplaced", register_review: "register", identity_review: "identity", lifecycle_apply_failed: "failed" };
+const REVIEW_LIST: Record<string, { review: string; status?: string } | null> = { unplaced: peopleReviewSearch("unplaced"), register_review: peopleReviewSearch("register"), identity_review: { review: "identity" }, lifecycle_apply_failed: { review: "failed", status: "all" } };
 const REGISTER_FIELDS: Record<string, { label: MessageId; block: string }> = {
   birth: { label: "empCard.reg.item.birth", block: "s1" }, sex: { label: "empCard.reg.item.sex", block: "s1" }, address: { label: "empCard.reg.item.address", block: "s1" },
   job: { label: "empCard.reg.item.job", block: "s2" }, hire: { label: "empCard.reg.item.contract", block: "s3" }, contractEnd: { label: "empCard.reg.item.contract", block: "s3" }, career: { label: "empCard.reg.item.history", block: "s5" },
@@ -125,8 +126,8 @@ export function GroupedQueue({ items, action, extra, selected, onSelect, onOpen 
       {item.kind === "org_change_apply" && item.days_remaining != null && item.days_remaining <= 0 && <div className="muted num">{t("home.due.since", { days: -item.days_remaining })}</div>}
     </> : item.age_days != null ? <div className="muted num">{t("home.inbox.aging", { days: item.age_days })}</div> : null },
     { id: "source", header: t("home.inbox.column.source"), width: "code", cell: item => {
-      if (item.kind === "unplaced") return <Link to="/people/unplaced" onClick={e => e.stopPropagation()}>{t(KIND_TEXT[item.kind]!)}</Link>;
-      if (REVIEW_FILTER[item.kind]) return <Link to="/people" onClick={e => e.stopPropagation()} search={{ review: REVIEW_FILTER[item.kind], ...(item.kind === "lifecycle_apply_failed" ? { status: "all" } : {}) }}>{t(KIND_TEXT[item.kind]!)}</Link>;
+      const list = REVIEW_LIST[item.kind];
+      if (list) return <Link to="/people" onClick={e => e.stopPropagation()} search={list}>{t(KIND_TEXT[item.kind]!)}</Link>;
       return t(RECORD_SOURCE[item.links[0]?.kind ?? ""] ?? "home.inbox.unknown");
     } },
     { id: "owner", header: t("home.inbox.column.owner"), width: "code", cell: item => item.kind.startsWith("org_change") ? label(APPROVAL_ROLE, item.who!) : item.who },
@@ -161,11 +162,11 @@ export function GroupedQueue({ items, action, extra, selected, onSelect, onOpen 
     if (!rows.length) return null;
     return <section key={bucket} aria-label={t(`home.inbox.bucket.${bucket}`)}>
       <h3>{t(`home.inbox.bucket.${bucket}`)}</h3>
-      {bucket === "undated" && Object.keys(REVIEW_FILTER).map(kind => {
+      {bucket === "undated" && Object.entries(REVIEW_LIST).map(([kind, list]) => {
         const reviews = normalized.filter(item => item.kind === kind);
         if (!reviews.length) return null;
         const count = Math.max(reviews.length, ...reviews.map(item => item.context?.review_count ?? 0));
-        return <div key={kind} className={css.reviewCount}><strong>{t("home.inbox.reviewCount", { kind: t(KIND_TEXT[kind]!), count })}</strong>{kind === "unplaced" ? <Link to="/people/unplaced">{t("home.inbox.viewAll")}</Link> : <Link to="/people" search={{ review: REVIEW_FILTER[kind], ...(kind === "lifecycle_apply_failed" ? { status: "all" } : {}) }}>{t("home.inbox.viewAll")}</Link>}</div>;
+        return <div key={kind} className={css.reviewCount}><strong>{t("home.inbox.reviewCount", { kind: t(KIND_TEXT[kind]!), count })}</strong><Link to="/people" search={list ?? {}}>{t("home.inbox.viewAll")}</Link></div>;
       })}
       <div className={css.scroll}>{renderRows(rows, t(`home.inbox.bucket.${bucket}`))}</div>
     </section>;
@@ -200,6 +201,7 @@ export function recordAction(item: InboxItem, action?: RowAction, textId?: Messa
   const text = t(textId ?? defaultVerb, unlock ? { domain: domainText(unlock.domain), period: periodText(unlock) } : {});
   const className = buttonClass("secondary", { size: "sm" });
   const inline = action?.(item, focusAfter);
+  const review = peopleReviewSearch(link.id);
   switch (link.kind) {
     case "privacy_request": return <Link to="/account/privacy/intake/$id" params={{ id: link.id }} className={className}>{text}</Link>;
     case "registration_check": {
@@ -209,7 +211,7 @@ export function recordAction(item: InboxItem, action?: RowAction, textId?: Messa
     }
     case "identifier_correction": return <Link to="/org/entities" search={{ correction: link.id }} hash="identifier-corrections" className={className}>{text}</Link>;
     case "org_change": return <>{inline}<Link to="/org/changes/$id" params={{ id: link.id }} className={buttonClass(inline ? "ghost" : "secondary", { size: "sm" })}>{inline && item.kind === "org_change_apply" ? t("home.decide.review") : text}</Link></>;
-    case "people_review": return link.id === "unplaced" ? <Link to="/people/unplaced" className={className}>{text}</Link> : link.id === "register" ? <Link to="/people" search={{ review: "register" }} className={className}>{text}</Link> : null;
+    case "people_review": return review && <Link to="/people" search={review} className={className}>{text}</Link>;
     case "employee": return <Link to="/people/$id" params={{ id: link.id }} search={item.kind === "contract_renewal" ? { act: "CONTRACT_RENEWAL" } : item.kind === "unplaced" ? { act: "TRANSFER" } : {}} hash={item.kind === "register_review" ? fields[0]?.block ?? "register" : undefined} className={className}>{text}</Link>;
     case "support_session": return <Link to="/audit/support-access" search={{ review: link.id }} className={className}>{text}</Link>;
     case "change_request": return <Link to="/people/requests" search={{ sel: link.id }} className={className}>{text}</Link>;
@@ -232,7 +234,7 @@ export function reasonLines(item: InboxItem) {
       ? ""
       : item.kind === "account_security"
         ? t(item.context?.is_ops ? "account.second.whyOps" : "account.second.why")
-        : REVIEW_FILTER[item.kind] || (item.kind === "contract_renewal" && !item.due)
+        : REVIEW_LIST[item.kind] || (item.kind === "contract_renewal" && !item.due)
           ? ""
           : codeText(`home.inbox.reason.${item.kind}`, "");
   return [...new Set([reason, contextReason])]

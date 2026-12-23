@@ -226,7 +226,7 @@ test("a review of people is named by its task, and one row for many opens the sc
   expect(one).toContain(`<strong>${t("home.review.register")}</strong>`);
   expect(one).toContain("Hong Gildong");
   expect(one).toContain('href="/people/e-1');
-  for (const [kind, id, href] of [["register_review", "register", "/people?review=register"], ["unplaced", "unplaced", "/people/unplaced"]] as const) {
+  for (const [kind, id, href] of [["register_review", "register", "/people?review=register&amp;status=all"], ["unplaced", "unplaced", "/people?review=unplaced"]] as const) {
     const many = row({ kind, links: [{ kind: "people_review", id }], context: { review_count: 25 } });
     expect(many).toContain(`<strong>${t(`home.review.${id}`)}</strong>`);
     expect(many).toContain(t("home.worklist.personCount", { count: 25 }));

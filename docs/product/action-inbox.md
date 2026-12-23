@@ -23,7 +23,7 @@ register, and the renewal horizon uses `hr.contract_soon_days`.
 | Open correction request | HrRequests / hr_request | Change request selected by id |
 | Incomplete statutory register, one row for everybody | HrRegister / register_review | Personnel card, or the roster filtered to them |
 | Identity confirmation | HrIdentity / identity_review | Personnel card |
-| Missing home branch | HrBranch / home_branch_review | Personnel card |
+| Not placed in a department, one row for everybody | HrUnplaced / unplaced | Personnel card, or the roster filtered to them |
 | Contract ending in reminder window | HrContract / contract_renewal | Personnel card, renewal sheet (`j3-renewal.spec.ts`) |
 | Pending insurance filing | HrInsurance / insurance_filing | Statutory filing panel |
 | Unlock needing a second person | PeriodUnlock / period_unlock | Period lock, selected request (`period-unlock-approve.spec.ts`, live arrival / reject / approve) |

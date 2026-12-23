@@ -54,7 +54,8 @@ export function buildPeopleChecks(
       labelKey: "home.worklist.strip.register",
       count: review.register_review_required,
       to: "/people",
-      search: { review: "register" },
+      // The count is of every status, leavers included.
+      search: { review: "register", status: "all" },
     });
     if (review.address_missing) {
       rows.push({
@@ -63,7 +64,7 @@ export function buildPeopleChecks(
         labelKey: "home.worklist.peopleSubMissing",
         count: review.address_missing,
         to: "/people",
-        search: { addressMissing: true },
+        search: { addressMissing: true, status: "all" },
       });
     }
   }

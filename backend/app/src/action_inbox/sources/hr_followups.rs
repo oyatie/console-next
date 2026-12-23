@@ -117,7 +117,11 @@ pub(crate) async fn page(
                     .as_ref()
                     .filter(|_| !grouped)
                     .map(|after| (after.due, after.created_at, after.id.clone())),
-                i64::try_from(query.limit).unwrap_or(200),
+                if grouped {
+                    0
+                } else {
+                    i64::try_from(query.limit).unwrap_or(200)
+                },
             );
             let rows: Vec<Row> = sql.build_query_as().fetch_all(tx.as_mut()).await?;
             let has_more = rows.len() > query.limit;
@@ -151,7 +155,7 @@ pub(crate) async fn page(
                 .collect();
             if grouped {
                 return Ok(match items.drain(..).next() {
-                    Some(first) => super::one_row(first, "unplaced", people, &query),
+                    Some(first) => super::one_row(first, "unplaced", people, org, &query),
                     None => super::super::empty_source_page(),
                 });
             }
