@@ -3,7 +3,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { hasUnsavedInput } from "../../experience/dirty-guard";
 import { isImeKey } from "../../lib/pure/ime";
 import { popupOpen } from "../../lib/pure/popup";
-import { editable, FOCUS_SETTLE_MS, ROW_SELECTOR, rowStep } from "../long-table/row-keys";
+import { ROW_SELECTOR } from "../../lib/pure/row-selector";
+import { editable, FOCUS_SETTLE_MS, rowStep } from "../long-table/row-keys";
 import { PaneSplitter, SidePane, type SidePaneSpec } from "./pane-grid-side";
 import s from "./pane-grid.module.css";
 

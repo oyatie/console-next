@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
-import { isImeKey } from "../../lib/pure/ime";
+import { editable, isImeKey } from "../../lib/pure/ime";
 import { popupOpen } from "../../lib/pure/popup";
 import { useBackBlock } from "../../lib/react/navigation-block";
-import { editable } from "../long-table/row-keys";
 
 const FORM_CONTROL = "form, .form, input, select, textarea, [contenteditable=true], [data-form-value]";
 const VALUE_CONTROL = 'input:not([type="search"]):not([type="file"]):not([role="searchbox"]):not([role="combobox"]), select, textarea, [contenteditable="true"], [data-form-value]';
