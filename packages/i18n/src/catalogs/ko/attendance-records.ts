@@ -32,7 +32,7 @@ export const koAttendanceRecords: Record<keyof typeof enAttendanceRecords, strin
   "attendanceRecords.fill.done": "소정대로 {filled, number}칸을 초안으로 입력했습니다 · 일정 없음 {unscheduled, number} · 휴일·휴무 {rest, number} · 휴가·휴직 {leave, number} · 이미 기록 {recorded, number} · 본인·마감 {locked, number}칸은 건너뛰었습니다",
   "attendanceRecords.offWork.ANNUAL_LEAVE": "연차",
   "attendanceRecords.offWork.LEAVE_OF_ABSENCE": "휴직",
-  "attendanceRecords.paste.matched": "붙여넣은 {rows, number}행을 사번으로 맞췄습니다 · 일치 {matched, number} · 없음 {missing, number} · 본인 줄 {locked, number}칸은 입력하지 않았습니다",
+  "attendanceRecords.paste.matched": "붙여넣은 {rows, number}행을 사번으로 맞췄습니다 · 일치 {matched, number} · 없음 {missing, number} · 잠긴 {locked, number}칸은 입력하지 않았습니다",
   "attendanceRecords.paste.preview.title": "붙여넣기 미리보기",
   "attendanceRecords.paste.preview.summary": "{month} · {people, number}명 · 전체 {cells, number}칸 · 반영 {writable, number}칸 · 잠김 {locked, number}칸",
   "attendanceRecords.paste.preview.accept": "초안에 {cells, number}칸 반영",

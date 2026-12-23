@@ -29,7 +29,7 @@ export const enAttendanceRecords = {
   "attendanceRecords.fill.done": "Drafted {filled, number} cells as scheduled · skipped no schedule {unscheduled, number} · rest days {rest, number} · on leave {leave, number} · already recorded {recorded, number} · own or closed {locked, number}",
   "attendanceRecords.offWork.ANNUAL_LEAVE": "Annual leave",
   "attendanceRecords.offWork.LEAVE_OF_ABSENCE": "Leave of absence",
-  "attendanceRecords.paste.matched": "Matched {rows, number} pasted rows by employee number · matched {matched, number} · not found {missing, number} · own row {locked, number} left out",
+  "attendanceRecords.paste.matched": "Matched {rows, number} pasted rows by employee number · matched {matched, number} · not found {missing, number} · {locked, number} locked cells left out",
   "attendanceRecords.paste.preview.title": "Paste preview",
   "attendanceRecords.paste.preview.summary": "{month} · {people, number} people · {cells, number} cells · {writable, number} to add · {locked, number} locked",
   "attendanceRecords.paste.preview.accept": "Add {cells, number} cells as drafts",
