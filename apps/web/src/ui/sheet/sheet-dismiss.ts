@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
-import { editable, isImeKey } from "../../lib/pure/ime";
+import { editable } from "../../lib/editable";
+import { isImeKey } from "../../lib/pure/ime";
 import { popupOpen } from "../../lib/pure/popup";
 import { useBackBlock } from "../../lib/react/navigation-block";
 

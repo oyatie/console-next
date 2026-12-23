@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { pick, type KeyId } from "../pure/keys";
-import { editable } from "../pure/ime";
+import { editable } from "../editable";
 import { singleKeysOn } from "../prefs";
 
 /**
