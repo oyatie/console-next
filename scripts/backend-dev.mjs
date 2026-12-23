@@ -146,8 +146,7 @@ function rrnKeys() {
     CONSOLE_RRN_MASTER_KEY: process.env.CONSOLE_RRN_MASTER_KEY ?? key("rrn-master.key"),
     CONSOLE_RRN_HMAC_KEY: process.env.CONSOLE_RRN_HMAC_KEY ?? key("rrn-hmac.key"),
     CONSOLE_OTP_HMAC_KEY: process.env.CONSOLE_OTP_HMAC_KEY ?? key("otp-hmac.key"),
-    ...(process.env.CONSOLE_REQUEST_FINGERPRINT_KEYRING || process.env.CONSOLE_REQUEST_FINGERPRINT_KEYRING_FILE
-      ? {} : { CONSOLE_REQUEST_FINGERPRINT_KEYRING: JSON.stringify({ active: 2, keys: { 2: key("request-fingerprint.key") } }) }),
+    CONSOLE_REQUEST_FINGERPRINT_KEY: process.env.CONSOLE_REQUEST_FINGERPRINT_KEY ?? key("request-fingerprint.key"),
   };
 }
 

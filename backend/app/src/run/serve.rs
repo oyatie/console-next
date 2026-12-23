@@ -21,10 +21,10 @@ pub async fn serve(config: AppConfig, state: AppState) -> Result<(), AppError> {
     }
     // Both roles admit idempotent writes: the API's commands and the worker's resumed import rollbacks.
     if matches!(config.role, AppRole::Api | AppRole::Worker) {
-        crate::run::fingerprint_key::install_keyring(
-            crate::config::secret_files::secret_env(
-                console_platform_db::request_fingerprint::KEYRING_ENV,
-            )?,
+        use crate::{config::secret_files::secret_env, run::fingerprint_key};
+        fingerprint_key::install_keyring(
+            secret_env(console_platform_db::request_fingerprint::KEYRING_ENV)?,
+            secret_env(fingerprint_key::KEY_ENV)?,
             matches!(state.database, DatabaseDependency::Postgres(_)),
             crate::coldstart_guard::BuildProfile::current(),
         )?;
