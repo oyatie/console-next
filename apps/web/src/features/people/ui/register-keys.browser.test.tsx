@@ -148,6 +148,8 @@ test("in the registration sheet, a press outside while sending is no way out, an
     refuse();
     await element(close).toBeEnabled();
     await close.dblclick();
+    // A press the sheet blocked is sent again a moment later; it must not close the sheet either.
+    await page.waitForTimeout(200);
     await element(sheet.getByText(t("composer.unsaved"), { exact: true })).toBeVisible();
     expect(await closed()).toBeUndefined();
     await close.click();

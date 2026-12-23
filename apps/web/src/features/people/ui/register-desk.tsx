@@ -41,24 +41,26 @@ const unfocused = () => document.activeElement === document.body || document.act
  */
 function useWhenQuiet(form: RefObject<HTMLElement | null>) {
   const lostKey = useRef(-PAUSE);
+  // The link that led to a page still opening keeps the focus until the page can take it; keys pressed on it are lost too.
+  const from = useRef<Element | null>(null);
   const closed = useCallback(() => form.current?.closest("[inert]") != null, [form]);
+  const idle = useCallback(() => unfocused() || document.activeElement === from.current, []);
   useEffect(() => {
-    const onKey = () => { if (unfocused() || closed()) lostKey.current = performance.now(); };
+    const onKey = () => { if (idle() || closed()) lostKey.current = performance.now(); };
     document.addEventListener("keydown", onKey, true);
     return () => document.removeEventListener("keydown", onKey, true);
-  }, [closed]);
+  }, [idle, closed]);
   return useCallback((focus: () => void) => {
-    // The link that led to a page still opening keeps the focus until the page can take it.
-    const from = closed() ? document.activeElement : null;
+    from.current = closed() ? document.activeElement : null;
     let timer = 0;
     const land = () => {
       const wait = closed() ? 20 : lostKey.current + PAUSE - performance.now();
       if (wait > 0) timer = window.setTimeout(land, wait);
-      else if (!timer || unfocused() || document.activeElement === from) focus();
+      else if (!timer || idle()) focus();
     };
     land();
     return () => clearTimeout(timer);
-  }, [closed]);
+  }, [idle, closed]);
 }
 
 /**
@@ -81,6 +83,7 @@ export function RegisterDesk({ form: f, onInvite }: { form: RegisterForm; onInvi
   const onRadio = () => document.activeElement?.matches('[type="radio"]');
   useKeys({ "registerDesk.save": submit }, { region: () => (onRadio() ? null : ref.current) });
   useKeys({ "registerDesk.save": submit }, { region: () => (onRadio() ? ref.current : null), capture: true });
+  // The person whose rows have had the focus, given by the page or taken by whoever pressed a field first.
   const begun = useRef(-1);
   const whenQuiet = useWhenQuiet(ref);
   // Each person starts at the name, once the rows are free again. After a refusal the focus goes back where the send came
@@ -124,7 +127,7 @@ export function RegisterDesk({ form: f, onInvite }: { form: RegisterForm; onInvi
         <div className={s.desk} data-sheet-grid-step data-asked={asked || undefined}>
           {/* The form is the work and draws first; the list's column is held for it. */}
           <Suspense fallback={<Pane edge="end" className={s.upcoming}>{null}</Pane>}><RegisterUpcoming today={f.today} /></Suspense>
-          <section ref={ref} aria-labelledby={titleId} className={s.work} onInputCapture={onInput} onChangeCapture={onInput}>
+          <section ref={ref} aria-labelledby={titleId} className={s.work} onInputCapture={onInput} onChangeCapture={onInput} onFocusCapture={() => { begun.current = turn; }}>
             <div ref={body} className={s.panes}>
               <div className={s.form}>
                 <PaneHead title={t("register.one")} />
