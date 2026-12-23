@@ -74,6 +74,9 @@ export const ATTENDANCE_MARK = toned<S["AttendanceMark"]>("attendanceMark", {
 }, v => `attendanceRecords.mark.${v}`);
 /** The half of a day taken as leave, by its attendance code. */
 export const halfLeaveText = (half: string) => t(half === "PM" ? "leave.type.halfPm" : "leave.type.halfAm");
+/** What a leave request takes; one from before the half was recorded names none. */
+export const leaveKindText = ({ leave_type, partial_day_period: half }: Pick<S["LeaveRequestV2View"], "leave_type" | "partial_day_period">) =>
+  t(leave_type !== "half_day" ? "leave.type.annual" : half === "am" ? "leave.type.halfAm" : half === "pm" ? "leave.type.halfPm" : "leave.type.half");
 export const ATTENDANCE_LAYER_STATE = toned<S["AttendanceScheduleLayer"]["state"]>("attendanceLayerState", {
   SCHEDULED: "info", IN_EFFECT: "ok", ENDED: "neutral", CANCELLED: "neutral",
 }, v => `attendance.state.${v}`);
