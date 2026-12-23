@@ -1060,7 +1060,7 @@ mod tests {
             Date::from_calendar_date(2026, Month::July, 6).unwrap(),
             BTreeMap::new(),
             BTreeMap::new(),
-            None,
+            |_| None,
         );
         assert_eq!(rows[0].name, "Kim");
         assert_eq!(rows[0].team.as_deref(), Some("Operations"));
@@ -1252,7 +1252,7 @@ mod tests {
             week_start,
             BTreeMap::new(),
             BTreeMap::from([(employee, acknowledged_at)]),
-            None,
+            |_| None,
         );
         assert_eq!(inputs.len(), 1);
         assert_eq!(inputs[0].employee_id, employee);
@@ -1266,7 +1266,7 @@ mod tests {
             week_start,
             BTreeMap::new(),
             BTreeMap::from([(employee, acknowledged_at)]),
-            None,
+            |_| None,
         );
         assert_eq!(replay[0].acknowledged_at, inputs[0].acknowledged_at);
     }

@@ -19075,6 +19075,8 @@ export interface components {
             planned_vs_actual?: components["schemas"]["AttendancePlannedVsActual"];
             /** @description Why the person owed no record on the day: a whole day of approved annual leave, or a day within an applied leave of absence. Absent when a record was owed. */
             off_work?: string;
+            /** @description The halves of the day taken as approved leave: no late arrival or early leave is counted for them. Absent when none. */
+            half_leave?: string[];
         };
         AttendanceDayBoard: {
             /** @description Requested-day issue counts before row filters or pagination; earliest_date is the oldest matching issue in the authorized scope within that calendar month, through the requested day, including people who left earlier in the month. */
@@ -19234,6 +19236,8 @@ export interface components {
             marks?: components["schemas"]["AttendanceMark"][];
             /** @description Why the person owed no record on the day: a whole day of approved annual leave, or a day within an applied leave of absence. Absent when a record was owed. */
             off_work?: string;
+            /** @description The halves of the day taken as approved leave: no late arrival or early leave is counted for them. Absent when none. */
+            half_leave?: string[];
         };
         AttendanceGridRow: {
             employee_id: components["schemas"]["Uuid"];
@@ -30134,19 +30138,28 @@ export interface components {
                 date: string;
                 plan: components["schemas"]["AttendancePlan"];
                 entry?: components["schemas"]["OwnAttendanceEntry"];
+                /** @description The day's clock-ins and clock-outs while no record holds them; their time is in no sum yet. Empty for other clock events. */
+                clock?: {
+                    /** @description The first clock-in */
+                    in_minutes?: number;
+                    /** @description The last clock-out, past 1440 after midnight. Absent while the person is clocked in. */
+                    out_minutes?: number;
+                };
                 /** @description Recognised minutes. Absent without a record, and while a record cannot be counted yet: no clock-out, or clock times on a day with no schedule. */
                 worked_minutes?: number;
-                /** @description Still to come today or later: the schedule and the overtime approved for the day. */
+                /** @description Still to come today or later: the schedule, less leave of half a day, and the overtime approved for the day. */
                 expected_minutes: number;
                 /** @description Worked outside the schedule and approved. */
                 approved_minutes: number;
                 /** @description Approved for today or later and not worked yet. */
                 planned_overtime_minutes: number;
-                /** @description Worked outside the schedule with no decision yet. */
+                /** @description Worked outside the schedule with no decision yet, before the work or after it. */
                 waiting_minutes: number;
                 marks: components["schemas"]["AttendanceMark"][];
                 /** @description Why the person owed no record on the day. Absent when a record was owed. */
                 off_work?: string;
+                /** @description The halves of the day taken as approved leave. Absent when none. */
+                half_leave?: string[];
             }[];
             /** @description The Monday-to-Sunday weeks touching the month. */
             weeks: {
@@ -30159,16 +30172,18 @@ export interface components {
                 standard_minutes: number;
                 /**
                  * Format: int64
-                 * @description The statutory weekly maximum in force. Absent when the register holds none for the date.
+                 * @description The most the week may hold: the contract's weekly minutes, 40 hours at most, and the overtime the law adds. Absent when the register holds no limit for the date.
                  */
                 limit_minutes?: number;
+                /** @description Days worked or clocked whose time is in neither sum yet. */
+                uncounted_days: number;
                 /**
-                 * @description The projected week against the warning and the limit. UNKNOWN: no register or warning on file.
+                 * @description The projected week against the warning and the limit. UNKNOWN: no register or warning on file, or below them with a past day not counted yet.
                  * @enum {string}
                  */
                 tone: "OK" | "WARN" | "DANGER" | "UNKNOWN";
             }[];
-            /** @description The month's overtime, what still waits first and then the newest decision. */
+            /** @description The month's overtime, what still waits first, in one row a day, and then the newest decision. */
             overtime: {
                 /** Format: date */
                 date: string;
@@ -30177,7 +30192,7 @@ export interface components {
                  * @enum {string}
                  */
                 status: "WAITING" | "APPROVED" | "REJECTED" | "NOT_WORK";
-                /** @description Absent for hours recorded without clock times. */
+                /** @description Absent for hours recorded without clock times and for more than one stretch of them. */
                 from_minutes?: number;
                 to_minutes?: number;
                 minutes: number;
@@ -30201,12 +30216,12 @@ export interface components {
             week_start: string;
             /**
              * Format: int64
-             * @description Clocked time this week in whole minutes, rounded down from seconds. The tone is decided on the exact seconds.
+             * @description Recognised minutes of the week's records: no breaks, and nothing for a day still without a record.
              */
             current_minutes: number;
             /**
              * Format: int64
-             * @description Projected time this week in whole minutes, rounded down from seconds.
+             * @description Worked plus the schedule and the approved overtime still to come this week.
              */
             projected_minutes: number;
             /**
@@ -30219,8 +30234,10 @@ export interface components {
              * @description projected_minutes in hours; use projected_minutes.
              */
             projected_hours: number;
+            /** @description Days worked or clocked whose time is in neither sum yet. */
+            uncounted_days?: number;
             /**
-             * @description UNKNOWN: cannot be determined — no statutory working-hours register on file
+             * @description The projected week against the person's own limit. UNKNOWN: no register or warning on file, or below them with a past day not counted yet.
              * @enum {string}
              */
             tone: "OK" | "WARN" | "DANGER" | "UNKNOWN";

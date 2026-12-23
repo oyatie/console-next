@@ -53,9 +53,10 @@ pub(crate) fn month_range(month: &str) -> Result<(Date, Date), ScheduleStoreErro
         .and_then(|m| Month::try_from(m).ok())
         .ok_or_else(bad)?;
     let first = Date::from_calendar_date(y, m, 1).map_err(|_| bad())?;
-    let next = (first.replace_day(28).map_err(|_| bad())? + Duration::days(4))
-        .replace_day(1)
-        .map_err(|_| bad())?;
+    let next = first
+        .checked_add(Duration::days(31))
+        .and_then(|d| d.replace_day(1).ok())
+        .ok_or_else(bad)?;
     Ok((first, next - Duration::days(1)))
 }
 
@@ -320,5 +321,7 @@ mod tests {
         );
         assert!(month_range("2026-13").is_err());
         assert!(month_range("x").is_err());
+        // The last month the calendar can hold has no day after it to work back from.
+        assert!(month_range("9999-12").is_err());
     }
 }

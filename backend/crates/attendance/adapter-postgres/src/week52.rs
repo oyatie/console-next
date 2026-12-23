@@ -17,6 +17,7 @@ use uuid::Uuid;
 #[path = "week52_window.rs"]
 pub(crate) mod window;
 
+use crate::records::weekly_limit::PartTime;
 use crate::{
     AttendanceStoreError, BoardReadTarget, PgAttendanceStore, ScheduleStoreError, records,
     schedule, week52_boundary, week52_hours,
@@ -68,8 +69,9 @@ pub(crate) async fn load_limits(
         return Ok(None);
     }
     Ok(Some(Week52Limits {
-        danger_hours: danger,
-        warn_hours: (warn >= standard && warn < danger).then_some(warn),
+        standard_minutes: standard.saturating_mul(60),
+        danger_minutes: danger.saturating_mul(60),
+        warn_minutes: (warn >= standard && warn < danger).then(|| warn.saturating_mul(60)),
     }))
 }
 
@@ -78,7 +80,7 @@ pub(super) fn week52_inputs_for_active(
     week_start: Date,
     seconds: BTreeMap<Uuid, i64>,
     acknowledgements: BTreeMap<Uuid, OffsetDateTime>,
-    limits: Option<app::Week52Limits>,
+    limits: impl Fn(Uuid) -> Option<app::Week52Limits>,
 ) -> Vec<Week52Read> {
     active_employees
         .into_iter()
@@ -93,7 +95,7 @@ pub(super) fn week52_inputs_for_active(
                 projected_minutes: current_seconds / 60,
                 recognized_minutes: None,
                 overtime_minutes: None,
-                tone: limits.map_or(app::Week52Tone::Unknown, |limits| {
+                tone: limits(employee_id).map_or(app::Week52Tone::Unknown, |limits| {
                     app::week52_tone(
                         &app::Week52Input {
                             employee_id,
@@ -119,13 +121,14 @@ async fn load_totals(
     tenant: Uuid,
     members: Vec<crate::records::roster::Member>,
     org: crate::schedule::org::OrgModel,
+    part_time: &PartTime,
 ) -> Result<BTreeMap<Uuid, Option<(i64, i64)>>, crate::ScheduleStoreError> {
     use crate::{
         records::{
             day::{add, counted},
             decisions::DayRecords,
             thresholds::RecordSettings,
-            weekly_limit::{FirstRuleMonths, PartTime, lead, person_days},
+            weekly_limit::{FirstRuleMonths, lead, person_days},
         },
         schedule::universe::{Universe, today_kst},
     };
@@ -143,7 +146,6 @@ async fn load_totals(
     )
     .await?;
     let rules = FirstRuleMonths::load(tx).await?;
-    let part_time = PartTime::load(tx, &people, lead, last).await?;
     let today = today_kst();
     let mut totals = BTreeMap::new();
     for member in members {
@@ -157,7 +159,7 @@ async fn load_totals(
             &mut records,
             &settings,
             today,
-            &part_time,
+            part_time,
             |d| rules.weekly(d),
         )? {
             let Some(entry) = entry.filter(|e| date >= first && e.kind != EntryKind::Void) else {
@@ -240,12 +242,21 @@ impl PgAttendanceStore {
             }
             let active_employees = visible;
             let ids: Vec<_> = active_employees.iter().map(|(id, _, _)| *id).collect();
-            let totals = load_totals(tx, week_start, *org.as_uuid(), ids.iter().filter_map(|id| members.remove(id)).collect(), org_model).await?;
+            let part_time = PartTime::load(tx, &ids, records::weekly_limit::lead(week_start), end - Duration::days(1)).await?;
+            // A week takes the contract in force on its first day the person was placed on.
+            let weekly: BTreeMap<_, _> = ids.iter().map(|id| {
+                let mut days = (0..7).map(|n| week_start + Duration::days(n));
+                let first = days.find(|d| members.get(id).is_some_and(|m| m.on(*d).is_some()));
+                (*id, part_time.weekly_minutes(*id, first.unwrap_or(week_start)))
+            }).collect();
+            let totals = load_totals(tx, week_start, *org.as_uuid(), ids.iter().filter_map(|id| members.remove(id)).collect(), org_model, &part_time).await?;
             let events = window::load_week52_events(tx, org, &ids, week_start_at, week_end_at).await?;
             let hours = week52_hours(&events, week_start_at, week_end_at)?;
             let acknowledgements = sqlx::query("SELECT a.employee_id,a.acknowledged_at FROM attendance_week52_acknowledgements a JOIN employees e ON e.id=a.employee_id AND e.org_id=a.org_id WHERE a.week_start=$1 AND e.employment_status='ACTIVE' AND ($2::uuid IS NULL OR e.home_branch_id=$2)")
                 .bind(week_start).bind(branch_id).fetch_all(tx.as_mut()).await?.into_iter().map(|row| Ok((row.try_get::<Uuid,_>("employee_id")?, row.try_get::<OffsetDateTime,_>("acknowledged_at")?))).collect::<Result<BTreeMap<_,_>, AttendanceStoreError>>()?;
-            let mut rows = week52_inputs_for_active(active_employees, week_start, hours, acknowledgements, limits);
+            let mut rows = week52_inputs_for_active(active_employees, week_start, hours, acknowledgements, |id| {
+                limits.map(|l| weekly.get(&id).map_or(l, |minutes| l.for_contract(*minutes)))
+            });
             for row in &mut rows {
                 let total = totals.get(&row.employee_id).copied().flatten();
                 row.recognized_minutes = total.map(|(r, _)| r);

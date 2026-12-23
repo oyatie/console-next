@@ -160,6 +160,7 @@ async fn linked_member_reads_only_own_attendance_console_data(pool: PgPool) {
                 "projected_minutes": 0,
                 "current_hours": 0.0,
                 "projected_hours": 0.0,
+                "uncounted_days": 0,
                 "tone": "UNKNOWN"
             }
         })

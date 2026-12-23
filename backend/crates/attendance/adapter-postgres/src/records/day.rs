@@ -7,9 +7,9 @@ use console_attendance_application::records_read::{
     RecognitionRead,
 };
 use console_attendance_domain::records::{
-    BUCKET_KEYS, EntryKind, IntervalCategory, Mark, OffWork, PlannedVsActual, RecognitionInterval,
-    Thresholds, Tone, compute_planned_vs_actual, declared_planned_vs_actual, evaluate_declared,
-    evaluate_with_decisions, marks, with_break,
+    BUCKET_KEYS, EntryKind, HalfLeave, IntervalCategory, Mark, OffWork, PlannedVsActual,
+    RecognitionInterval, Thresholds, Tone, compute_planned_vs_actual, declared_planned_vs_actual,
+    evaluate_declared, evaluate_with_decisions, marks, with_break,
 };
 use console_attendance_domain::schedule::{DayKind, DayPlan, Window};
 use sqlx::{Postgres, Transaction};
@@ -29,6 +29,10 @@ pub(crate) struct Evaluated {
     pub marks: Vec<Mark>,
     pub planned_vs_actual: PlannedVsActual,
     pub off_work: Option<OffWork>,
+    pub half_leave: Vec<HalfLeave>,
+    /// The minutes missing late, early and between with no leave taken out of them: what a month
+    /// close stores and payroll reads.
+    pub missing: [u32; 3],
     /// Recorded as hours without clock times.
     pub declared: bool,
 }
@@ -130,6 +134,15 @@ pub(crate) fn evaluate_day(
         rec.early_out = 0;
         rec.away = 0;
     }
+    let missing = [rec.late_in, rec.early_out, rec.away];
+    let half_leave = records.half_leave.get(&(p.id, date));
+    let half_leave = half_leave.cloned().unwrap_or_default();
+    let shift = plan.shift.as_ref().filter(|_| plan.kind == DayKind::Work);
+    // Typed hours carry only the lateness their author meant.
+    if declared.is_none() {
+        let scheduled = shift.map_or(0, |s| u32::from(s.minutes()));
+        super::half_leave::excuse(&half_leave, scheduled, &mut rec);
+    }
     // A record is owed for a day that has ended, unless leave or a leave of absence took the person off work.
     let off_work = records.off_work.get(&(p.id, date)).copied();
     let owed = date < today && off_work.is_none();
@@ -156,6 +169,8 @@ pub(crate) fn evaluate_day(
         marks,
         planned_vs_actual,
         off_work,
+        half_leave,
+        missing,
         declared: declared.is_some(),
     }
 }
@@ -220,6 +235,7 @@ pub(crate) fn day_read(date: Date, e: Evaluated, entry: Option<EntryRead>) -> Da
         marks: e.marks,
         planned_vs_actual: Some(pva),
         off_work: e.off_work,
+        half_leave: e.half_leave,
     }
 }
 
@@ -240,6 +256,7 @@ pub(crate) fn grid_cell(date: Date, e: &Evaluated, entry: Option<&EntryRead>) ->
         not_worked: r.late_in + r.early_out + r.away,
         marks: e.marks.clone(),
         off_work: e.off_work,
+        half_leave: e.half_leave.clone(),
     }
 }
 

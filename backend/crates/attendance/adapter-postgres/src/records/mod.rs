@@ -15,6 +15,7 @@ mod edits;
 pub(crate) mod entries;
 mod grid;
 mod grid_summary;
+mod half_leave;
 pub(crate) mod next_month;
 mod off_work;
 pub(crate) mod overtime;
@@ -28,8 +29,9 @@ pub use overtime_holds::{
 };
 mod overtime_source;
 pub use overtime_source::{verify_overtime_component, verify_overtime_source};
+mod own_days;
 mod own_decisions;
-mod own_month;
+pub(crate) mod own_month;
 mod preview_week;
 mod punch_import;
 pub(crate) mod roster;

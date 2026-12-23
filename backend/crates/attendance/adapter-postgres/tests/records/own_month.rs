@@ -6,7 +6,7 @@ use console_attendance_application::overtime::{
 use console_attendance_application::own_month::{
     OwnAttendanceMonth, OwnMonthDay, OwnOvertimeStatus,
 };
-use console_attendance_application::records::CorrectInput;
+use console_attendance_application::records::{CellInput, CorrectInput};
 use console_attendance_application::{SelfAttendanceScope, Week52Tone};
 use console_attendance_domain::records::Mark;
 use console_attendance_domain::schedule::DayKind;
@@ -21,7 +21,7 @@ use super::save::{cell, paper, save, scheduled};
 use super::support::{TestReads, World, future, key, seed};
 
 /// The month as the account linked to the first person reads it; HR's own account is the second's.
-async fn linked(owner: PgPool) -> (World, SelfAttendanceScope) {
+pub(super) async fn linked(owner: PgPool) -> (World, SelfAttendanceScope) {
     let w = scheduled(owner).await;
     let branch = BranchId::from_uuid(w.branches[0]);
     let user = *seed_user(&w.owner, "Hajun Yun", "MEMBER", branch)
@@ -38,11 +38,16 @@ async fn linked(owner: PgPool) -> (World, SelfAttendanceScope) {
     (w, scope)
 }
 
-async fn read(w: &World, scope: SelfAttendanceScope, month: &str) -> OwnAttendanceMonth {
+pub(super) async fn read(w: &World, scope: SelfAttendanceScope, month: &str) -> OwnAttendanceMonth {
     w.store.own_month(scope, month.into()).await.unwrap()
 }
 
-fn on(month: &OwnAttendanceMonth, date: Date) -> &OwnMonthDay {
+pub(super) async fn record(w: &World, cells: Vec<CellInput>) {
+    let saved = w.store.save_entries(&w.hr(), &key(), save(cells)).await;
+    saved.unwrap();
+}
+
+pub(super) fn on(month: &OwnAttendanceMonth, date: Date) -> &OwnMonthDay {
     month.days.iter().find(|d| d.date == date).unwrap()
 }
 
@@ -179,7 +184,8 @@ async fn a_worked_month_shows_what_the_board_shows_and_every_decision(owner: PgP
         (week.standard_minutes, week.limit_minutes),
         (2400, Some(3120))
     );
-    assert_eq!(week.tone, Week52Tone::Ok);
+    // The day with no clock-out could still take the week over its line.
+    assert_eq!((week.uncounted_days, week.tone), (1, Week52Tone::Unknown));
 
     let rows: Vec<_> = own
         .overtime
@@ -327,5 +333,10 @@ async fn an_account_with_no_record_reads_an_empty_month(owner: PgPool) {
     let own = read(&w, nobody, "2026-10").await;
     assert_eq!(own.employee_id, None);
     assert!(own.days.is_empty() && own.weeks.is_empty() && own.overtime.is_empty());
-    assert!(w.store.own_month(nobody, "2026-13".into()).await.is_err());
+    for month in ["2026-13", "9999-12"] {
+        assert!(
+            w.store.own_month(nobody, month.into()).await.is_err(),
+            "{month}"
+        );
+    }
 }

@@ -16,7 +16,7 @@ use uuid::Uuid;
 use super::day::{Evaluated, as_shown};
 use super::decisions::DayDecisions;
 use super::overtime_minutes::minutes_approvals;
-use super::own_month::own_entry;
+use super::own_days::own_entry;
 use crate::schedule::ScheduleStoreError;
 
 fn row(date: Date, status: Status, window: Option<Window>, minutes: u32) -> OwnOvertime {
@@ -31,13 +31,22 @@ fn row(date: Date, status: Status, window: Option<Window>, minutes: u32) -> OwnO
     }
 }
 
-/// The day's open overtime: its windows, or its minutes when hours were typed without clock times.
-pub(super) fn waiting(date: Date, day: &Evaluated) -> Vec<OwnOvertime> {
-    let open = day.recognition.excess_open;
-    if day.declared && open > 0 {
-        return vec![row(date, Status::Waiting, None, open)];
+/// The day's open overtime in one row, less what was refused before it was worked: the person has
+/// had that answer. Clock times are given for a single stretch; hours typed without them have none.
+pub(super) fn waiting(
+    date: Date,
+    day: &Evaluated,
+    decisions: &DayDecisions,
+) -> Option<OwnOvertime> {
+    let length = |w: &Window| u32::from(w.end - w.start);
+    let refused = decisions.rejected.iter().map(|(_, w, _)| w);
+    if day.declared {
+        let refused = refused.map(length).sum();
+        let open = day.recognition.excess_open.saturating_sub(refused);
+        return (open > 0).then(|| row(date, Status::Waiting, None, open));
     }
-    day.intervals
+    let mut open: Vec<Window> = day
+        .intervals
         .iter()
         .filter(|i| {
             matches!(
@@ -45,14 +54,26 @@ pub(super) fn waiting(date: Date, day: &Evaluated) -> Vec<OwnOvertime> {
                 IntervalReason::OpenOvertime | IntervalReason::HolidayWork
             )
         })
-        .map(|i| {
-            let window = Window {
-                start: i.start,
-                end: i.end,
-            };
-            row(date, Status::Waiting, Some(window), i.minutes)
+        .map(|i| Window {
+            start: i.start,
+            end: i.end,
         })
-        .collect()
+        .collect();
+    for cut in refused {
+        let sides = open.iter().flat_map(|w| {
+            let before = (w.start, w.end.min(cut.start));
+            [before, (w.start.max(cut.end), w.end)]
+        });
+        open = sides
+            .filter(|(start, end)| start < end)
+            .map(|(start, end)| Window { start, end })
+            .collect();
+    }
+    let only = (open.len() == 1).then(|| open[0]);
+    (!open.is_empty()).then(|| {
+        let minutes = open.iter().map(length).sum();
+        row(date, Status::Waiting, only, minutes)
+    })
 }
 
 /// The day's decisions in force over a window, each with its evidence's id.

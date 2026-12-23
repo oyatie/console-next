@@ -96,6 +96,7 @@ mod tests {
             marks: Vec::new(),
             planned_vs_actual: None,
             off_work,
+            half_leave: Vec::new(),
         }
     }
 

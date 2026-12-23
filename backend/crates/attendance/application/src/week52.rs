@@ -9,10 +9,26 @@ use uuid::Uuid;
 pub const WARN_HOURS_KEY: console_settings_domain::SettingKey =
     console_settings_domain::SettingKey::AttendanceWeek52WarnHours;
 
+/// What a full-time week is held to; [`Week52Limits::for_contract`] holds a shorter contract.
 #[derive(Debug, Clone, Copy)]
 pub struct Week52Limits {
-    pub danger_hours: i64,
-    pub warn_hours: Option<i64>,
+    pub standard_minutes: i64,
+    pub danger_minutes: i64,
+    pub warn_minutes: Option<i64>,
+}
+
+impl Week52Limits {
+    /// The limits of a contract for `weekly` minutes: the overtime the law allows comes on top of
+    /// the contract's own hours, and the warning keeps its distance below the limit.
+    #[must_use]
+    pub fn for_contract(self, weekly: u32) -> Self {
+        let less = (self.standard_minutes - i64::from(weekly)).max(0);
+        Self {
+            standard_minutes: self.standard_minutes - less,
+            danger_minutes: self.danger_minutes - less,
+            warn_minutes: self.warn_minutes.map(|warn| warn - less),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -24,14 +40,14 @@ pub enum Week52Tone {
     Unknown,
 }
 
-/// Exact: worked seconds against whole-hour limits, in integers.
+/// Exact: worked seconds against whole-minute limits, in integers.
 pub fn week52_tone(input: &Week52Input, limits: Week52Limits) -> Week52Tone {
-    let at = |hours: i64| hours.saturating_mul(3600);
-    let danger = at(limits.danger_hours);
+    let at = |minutes: i64| minutes.saturating_mul(60);
+    let danger = at(limits.danger_minutes);
     if input.current_seconds >= danger || input.projected_seconds >= danger {
         Week52Tone::Danger
     } else {
-        match limits.warn_hours {
+        match limits.warn_minutes {
             Some(warn) if input.projected_seconds >= at(warn) => Week52Tone::Warn,
             Some(_) => Week52Tone::Ok,
             None => Week52Tone::Unknown,
@@ -55,7 +71,9 @@ pub struct Week52Read {
 }
 
 pub fn validate_week52_start(week_start: Date) -> Result<Date, crate::AttendanceApplicationError> {
-    if week_start.weekday() == time::Weekday::Monday {
+    // The week's end must be a date too.
+    let ends = week_start.checked_add(time::Duration::days(7));
+    if week_start.weekday() == time::Weekday::Monday && ends.is_some() {
         Ok(week_start)
     } else {
         Err(crate::AttendanceApplicationError::InvalidWeekStart)

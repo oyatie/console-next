@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use super::{seed_attendance_record, seed_employee};
 use console_attendance_adapter_postgres::PgAttendanceStore;
-use console_attendance_application::{CallerScope, ReadOwnWeek52, SelfAttendanceScope};
+use console_attendance_application::CallerScope;
 use console_kernel_core::OrgId;
 use console_platform_request_context::scope_org;
 use console_platform_test_support::{runtime_role_pool, seed_branch, seed_user};
@@ -9,7 +9,7 @@ use sqlx::PgPool;
 use time::{Duration, UtcOffset, macros::date};
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn weekly_limits_drive_both_projections_and_missing_rows_are_unknown(owner: PgPool) {
+async fn weekly_limits_drive_the_watched_week_and_missing_rows_are_unknown(owner: PgPool) {
     scope_org(OrgId::one(), async move {
         let branch = seed_branch(&owner, "weekly-limits", "operations").await;
         let actor = seed_user(&owner, "Weekly monitor", "SUPER_ADMIN", branch).await;
@@ -25,7 +25,6 @@ async fn weekly_limits_drive_both_projections_and_missing_rows_are_unknown(owner
         }
         let store = PgAttendanceStore::new(runtime_role_pool(&owner).await);
         let caller = CallerScope { org_id: *OrgId::one().as_uuid(), user_id: *actor.as_uuid(), branch_ids: vec![*branch.as_uuid()], org_wide: true };
-        let own = SelfAttendanceScope { org_id: caller.org_id, user_id: caller.user_id };
         for (warn, expected) in [(None, "OK"), (Some(45), "WARN")] {
             if let Some(warn) = warn {
                 let mut tx = owner.begin().await.unwrap();
@@ -37,10 +36,8 @@ async fn weekly_limits_drive_both_projections_and_missing_rows_are_unknown(owner
             let manager = store.week52_inputs(&caller, monday, Some(*branch.as_uuid()), |_| Box::pin(async { Ok(Box::new(|_| Ok(true)) as console_attendance_adapter_postgres::BoardReadAccess) })).await.unwrap();
             assert_eq!(manager[0].current_minutes, 45 * 60);
             assert_eq!(serde_json::to_value(manager[0].tone).unwrap(), expected);
-            let own = store.read_own_week52(own, ReadOwnWeek52::new(monday).unwrap()).await.unwrap().unwrap();
-            assert_eq!(serde_json::to_value(own.tone).unwrap(), expected);
         }
-        // Change only the register and raw hours: both read paths must derive Danger.
+        // Change only the register and raw hours: the read must derive Danger.
         let saturday = start + Duration::days(5);
         seed_attendance_record(&owner, employee, *actor.as_uuid(), "CLOCK_IN", saturday, "CLOCKED_IN").await;
         seed_attendance_record(&owner, employee, *actor.as_uuid(), "CLOCK_OUT", saturday + Duration::hours(5), "OFF_DUTY").await;
@@ -48,22 +45,15 @@ async fn weekly_limits_drive_both_projections_and_missing_rows_are_unknown(owner
             .execute(&owner).await.unwrap();
         let manager = store.week52_inputs(&caller, monday, Some(*branch.as_uuid()), |_| Box::pin(async { Ok(Box::new(|_| Ok(true)) as console_attendance_adapter_postgres::BoardReadAccess) })).await.unwrap();
         assert_eq!(serde_json::to_value(manager[0].tone).unwrap(), "DANGER");
-        let projection = store.read_own_week52(own, ReadOwnWeek52::new(monday).unwrap()).await.unwrap().unwrap();
-        assert_eq!(serde_json::to_value(projection.tone).unwrap(), "DANGER");
         let after_coverage = date!(2028 - 01 - 03);
         let manager = store.week52_inputs(&caller, after_coverage, Some(*branch.as_uuid()), |_| Box::pin(async { Ok(Box::new(|_| Ok(true)) as console_attendance_adapter_postgres::BoardReadAccess) })).await.unwrap();
         assert_eq!(manager[0].current_minutes, 0);
         assert_eq!(serde_json::to_value(manager[0].tone).unwrap(), "UNKNOWN");
-        let projection = store.read_own_week52(own, ReadOwnWeek52::new(after_coverage).unwrap()).await.unwrap().unwrap();
-        assert_eq!(projection.current_minutes, 0);
-        assert_eq!(serde_json::to_value(projection.tone).unwrap(), "UNKNOWN");
         for (code, value, restore, expected) in [("WEEKLY_STANDARD_HOURS", 0_i64, 40_i64, "UNKNOWN"), ("WEEKLY_OVERTIME_MAX_HOURS", 4, 12, "DANGER")] {
             sqlx::query("UPDATE statutory_rules SET value_num=$2 WHERE code=$1 AND effective_from='2026-10-08'")
                 .bind(code).bind(value).execute(&owner).await.unwrap();
             let manager = store.week52_inputs(&caller, monday, Some(*branch.as_uuid()), |_| Box::pin(async { Ok(Box::new(|_| Ok(true)) as console_attendance_adapter_postgres::BoardReadAccess) })).await.unwrap();
             assert_eq!(serde_json::to_value(manager[0].tone).unwrap(), expected);
-            let projection = store.read_own_week52(own, ReadOwnWeek52::new(monday).unwrap()).await.unwrap().unwrap();
-            assert_eq!(serde_json::to_value(projection.tone).unwrap(), expected);
             sqlx::query("UPDATE statutory_rules SET value_num=$2 WHERE code=$1 AND effective_from='2026-10-08'")
                 .bind(code).bind(restore).execute(&owner).await.unwrap();
         }
@@ -72,8 +62,6 @@ async fn weekly_limits_drive_both_projections_and_missing_rows_are_unknown(owner
                 .bind(code).fetch_all(&owner).await.unwrap();
             let manager = store.week52_inputs(&caller, monday, Some(*branch.as_uuid()), |_| Box::pin(async { Ok(Box::new(|_| Ok(true)) as console_attendance_adapter_postgres::BoardReadAccess) })).await.unwrap();
             assert_eq!(serde_json::to_value(manager[0].tone).unwrap(), "UNKNOWN");
-            let projection = store.read_own_week52(own, ReadOwnWeek52::new(monday).unwrap()).await.unwrap().unwrap();
-            assert_eq!(serde_json::to_value(projection.tone).unwrap(), "UNKNOWN");
             sqlx::query("INSERT INTO statutory_rules SELECT * FROM jsonb_populate_recordset(NULL::statutory_rules,$1)")
                 .bind(serde_json::json!(removed)).execute(&owner).await.unwrap();
         }

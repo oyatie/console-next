@@ -117,8 +117,8 @@ async fn self_service_reads_only_the_linked_employee_and_ignores_other_malformed
             .await
             .unwrap()
             .expect("linked employee has a 200-compatible Week52 projection");
-        assert_eq!(week.current_minutes, 480);
-        assert_eq!(week.projected_minutes, 480);
+        // Clock times count once a record holds them; until then the week says a day is missing.
+        assert_eq!((week.current_minutes, week.uncounted_days), (0, 1));
         assert_self_service_json_omits_directory_fields(
             &serde_json::to_value(&week).expect("own week52 DTO serializes"),
         );

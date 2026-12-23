@@ -3,7 +3,7 @@
 //! evaluates it. Like the other self-service projections it names nobody: not who recorded or
 //! decided anything, nor the reader's own directory facts.
 
-use console_attendance_domain::records::{Declared, EntryKind, Mark, OffWork};
+use console_attendance_domain::records::{Declared, EntryKind, HalfLeave, Mark, OffWork};
 use console_attendance_domain::schedule::Window;
 use serde::Serialize;
 use time::{Date, OffsetDateTime};
@@ -25,6 +25,16 @@ pub struct OwnEntry {
     pub break_minutes: Option<u16>,
 }
 
+/// Clock-ins and clock-outs that no record of the day has taken in: the first in and the last out,
+/// in minutes of the work date. No `out_minutes`: not clocked out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
+pub struct OwnClock {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub in_minutes: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub out_minutes: Option<u16>,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct OwnMonthDay {
     #[serde(with = "iso_date")]
@@ -32,6 +42,8 @@ pub struct OwnMonthDay {
     pub plan: PlanRead,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub entry: Option<OwnEntry>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clock: Option<OwnClock>,
     /// Recognised minutes; absent without a record, and while a record cannot be counted yet
     /// (no clock-out, or clock times on a day with no schedule).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -47,6 +59,8 @@ pub struct OwnMonthDay {
     pub marks: Vec<Mark>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub off_work: Option<OffWork>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub half_leave: Vec<HalfLeave>,
 }
 
 /// A Monday-to-Sunday week touching the month.
@@ -62,6 +76,9 @@ pub struct OwnMonthWeek {
     /// The statutory weekly maximum in force; absent when the register holds none for the date.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub limit_minutes: Option<i64>,
+    /// Days worked or clocked whose minutes are in neither sum yet. While there are any, `tone`
+    /// never says the week is safe.
+    pub uncounted_days: u32,
     pub tone: Week52Tone,
 }
 

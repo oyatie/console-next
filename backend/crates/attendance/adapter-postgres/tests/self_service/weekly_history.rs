@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use super::{seed_attendance_record, seed_employee};
 use console_attendance_adapter_postgres::PgAttendanceStore;
-use console_attendance_application::{CallerScope, ReadOwnWeek52, SelfAttendanceScope, Week52Tone};
+use console_attendance_application::{CallerScope, Week52Tone};
 use console_kernel_core::OrgId;
 use console_platform_request_context::scope_org;
 use console_platform_test_support::{runtime_role_pool, seed_branch, seed_user};
@@ -28,7 +28,6 @@ async fn weekly_policy_uses_week_start_and_preserves_known_danger(owner: PgPool)
         tx.commit().await.unwrap();
         let store = PgAttendanceStore::new(runtime_role_pool(&owner).await);
         let caller = CallerScope { org_id: *OrgId::one().as_uuid(), user_id: *actor.as_uuid(), branch_ids: vec![*branch.as_uuid()], org_wide: true };
-        let own = SelfAttendanceScope { org_id: caller.org_id, user_id: caller.user_id };
         for (standard, overtime, expected) in [
             (40_i64, 12_i64, Week52Tone::Ok),
             // Non-positive standard must be rejected independently of the warning guard.
@@ -43,8 +42,6 @@ async fn weekly_policy_uses_week_start_and_preserves_known_danger(owner: PgPool)
                 .bind(standard).bind(overtime).execute(&owner).await.unwrap();
             let manager = store.week52_inputs(&caller, monday, Some(*branch.as_uuid()), |_| Box::pin(async { Ok(Box::new(|_| Ok(true)) as console_attendance_adapter_postgres::BoardReadAccess) })).await.unwrap();
             assert_eq!(manager[0].tone, expected, "standard={standard}, overtime={overtime}");
-            let projection = store.read_own_week52(own, ReadOwnWeek52::new(monday).unwrap()).await.unwrap().unwrap();
-            assert_eq!(projection.tone, expected);
         }
         let thursday = start + Duration::days(3);
         seed_attendance_record(&owner, employee, *actor.as_uuid(), "CLOCK_IN", thursday, "CLOCKED_IN").await;
@@ -53,7 +50,6 @@ async fn weekly_policy_uses_week_start_and_preserves_known_danger(owner: PgPool)
             sqlx::query("UPDATE statutory_rules SET value_num=$1 WHERE code='WEEKLY_OVERTIME_MAX_HOURS' AND effective_from='2026-10-08'").bind(overtime).execute(&owner).await.unwrap();
             let manager = store.week52_inputs(&caller, monday, Some(*branch.as_uuid()), |_| Box::pin(async { Ok(Box::new(|_| Ok(true)) as console_attendance_adapter_postgres::BoardReadAccess) })).await.unwrap();
             assert_eq!(manager[0].tone, expected);
-            assert_eq!(store.read_own_week52(own, ReadOwnWeek52::new(monday).unwrap()).await.unwrap().unwrap().tone, expected);
         }
     }).await;
 }
