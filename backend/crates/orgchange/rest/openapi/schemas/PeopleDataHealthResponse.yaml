@@ -164,6 +164,106 @@ properties:
           type: array
           items:
             type: string
+  work:
+    type: object
+    description: Missing details by the step they block. `overdue`, `within_seven_days`, `dated` and `undated` count people, each once.
+    required: [overdue, within_seven_days, dated, dated_rows, undated, rows, steps, places, complete]
+    properties:
+      overdue:
+        type: integer
+        format: int64
+      within_seven_days:
+        type: integer
+        format: int64
+      dated:
+        type: integer
+        format: int64
+      dated_rows:
+        type: integer
+        description: Every dated row, of which `rows` holds the soonest 100.
+      undated:
+        type: integer
+        format: int64
+      rows:
+        type: array
+        description: Dated rows, soonest first, then the undated ones.
+        items:
+          type: object
+          required: [step, field, statutory, people_count, first, employee_ids]
+          properties:
+            step:
+              type: string
+              x-extensible-enum: [ENROLMENT, ATTENDANCE_CUTOFF, PAYDAY, CONTRACT_END, REGISTER, RECORD]
+            field:
+              type: string
+              description: A drilldown category, or `employment_type_missing`, `contract_wage_missing` or `contract_ending`.
+            due_on:
+              type: string
+              format: date
+              description: Absent when no step with a day of its own waits for the detail.
+            due_in_days:
+              type: integer
+              format: int64
+            statutory:
+              type: boolean
+            insurer:
+              type: string
+              description: The insurer whose acquisition report is due first.
+            pay_group:
+              type: string
+            pay_month:
+              type: string
+              description: The month the payroll is for, YYYY-MM.
+            people_count:
+              type: integer
+              format: int64
+            first:
+              type: object
+              required: [employee_id, name]
+              properties:
+                employee_id:
+                  $ref: '#/components/schemas/Uuid'
+                employee_number:
+                  type: string
+                name:
+                  type: string
+            employee_ids:
+              type: array
+              description: The first 50 of the people counted.
+              maxItems: 50
+              items:
+                $ref: '#/components/schemas/Uuid'
+      steps:
+        type: array
+        items:
+          type: object
+          required: [step, people]
+          properties:
+            step:
+              type: string
+              x-extensible-enum: [ENROLMENT, ATTENDANCE_CUTOFF, PAYDAY, CONTRACT_END, REGISTER, RECORD]
+            people:
+              type: integer
+              format: int64
+      places:
+        type: array
+        description: People with dated work by place, whichever place is chosen.
+        items:
+          type: object
+          required: [people]
+          properties:
+            legal_entity_id:
+              $ref: '#/components/schemas/Uuid'
+            workplace_id:
+              $ref: '#/components/schemas/Uuid'
+            people:
+              type: integer
+              format: int64
+      complete:
+        type: array
+        description: Details nobody is missing.
+        items:
+          type: string
   latest_import:
     type: object
     required: [run_id, status, candidate_rows, created_at]
