@@ -14,6 +14,7 @@ use serde_json::json;
 use sqlx::{Postgres, QueryBuilder, Row};
 use uuid::Uuid;
 
+use super::data_health_people::push_scoped_cte;
 use super::data_health_rights::mark_recordable;
 pub use super::data_health_types::*;
 use super::data_health_work::{Asked, MAX_PEOPLE};
@@ -21,7 +22,6 @@ pub use super::next_payday::{NextPayday, NextPaydayFuture, NextPaydayPort};
 use crate::authz::{Tier, hr_reach_in};
 use crate::directory::access_log::{DirectoryAccess, access_event, actor_employee_id};
 use crate::directory::read_filters::{EmployeeListFilters, EmployeeListQuery, FacetGroup};
-use crate::directory::read_from::push_facets_from;
 use crate::rrn::record::directory;
 use crate::{HrError, HrService};
 
@@ -46,56 +46,6 @@ const ALLOWED_CATEGORIES: [&str; 17] = [
     "residence_missing",
     "emergency_contact_pending",
 ];
-
-/// `groups`: which of the reader's own choices narrow the cohort.
-pub(super) fn push_scoped_cte(
-    q: &mut QueryBuilder<Postgres>,
-    filters: &EmployeeListFilters,
-    groups: &[FacetGroup],
-) {
-    q.push(concat!(
-        "WITH scoped AS ( \
-           SELECT e.id, e.employee_number, e.name, ea.legal_entity_id, ea.workplace_id, \
-                  p.employment_type, p.base_pay_won, p.contract_end_date, \
-                  entity_employment_status_on(entity_today(), e.hire_on, e.exit_on, e.employment_status) AS live_status, \
-                  e.id_type, ",
-        crate::register_review_sql!(),
-        " AS register_gap, ",
-        crate::register_missing_fields_sql!(),
-        " AS reg_missing, ",
-        crate::identity_review_sql!(),
-        " AS identity_gap, \
-                  EXISTS (SELECT 1 FROM employee_rrn er WHERE er.org_id = e.org_id AND er.employee_id = e.id) AS rrn_recorded, \
-                  (cp.employee_id IS NOT NULL) AS is_placed, \
-                  (e.merged_into_employee_id IS NULL \
-                    AND entity_employed_on(entity_today(), e.hire_on, e.exit_on, e.employment_status) \
-                    AND (e.org_unit_id IS NULL OR e.org_unit_id NOT IN (SELECT department_unit_ids())) \
-                    AND e.id NOT IN (SELECT supervised_without_department_employee_ids())) AS no_department, \
-                  EXISTS (SELECT 1 FROM employee_bank_accounts b \
-                    WHERE b.org_id = e.org_id AND b.employee_id = e.id) AS bank_ok, \
-                  (SELECT epf.nationality FROM employee_personal_facts epf \
-                    WHERE epf.org_id = e.org_id AND epf.employee_id = e.id) AS nationality, \
-                  (SELECT epf.residence_status FROM employee_personal_facts epf \
-                    WHERE epf.org_id = e.org_id AND epf.employee_id = e.id) AS residence_status, \
-                  (fe.id IS NOT NULL) AS has_failed, \
-                  EXISTS (SELECT 1 FROM employee_emergency_contacts c WHERE c.org_id = e.org_id \
-                    AND c.employee_id = e.id AND c.voided_at IS NULL AND c.source = 'IMPORT' \
-                    AND NOT c.contact_notified) AS contact_pending",
-    ));
-    push_facets_from(q, filters);
-    for group in groups {
-        q.push(" AND ");
-        filters.push_group(*group, q);
-    }
-    // A foreign registration with no nationality; a foreign nationality with no residence status.
-    q.push(
-        "), gaps AS ( \
-           SELECT scoped.*, \
-                  (id_type IN ('ARC', 'DOMESTIC_RESIDENCE') AND nationality IS NULL) AS nationality_gap, \
-                  (nationality IS NOT NULL AND nationality <> 'KR' AND residence_status IS NULL) AS residence_gap \
-           FROM scoped)",
-    );
-}
 
 fn parse_steps(raw: Option<&str>) -> Result<BTreeSet<Step>, HrError> {
     raw.unwrap_or_default()
