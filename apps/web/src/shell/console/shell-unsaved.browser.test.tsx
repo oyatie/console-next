@@ -49,6 +49,17 @@ test("holding Enter on Cancel or on a link warns without leaving, and a second p
   }
 });
 
+test("a double click on Cancel or on a link is one press: it warns without leaving", async () => {
+  for (const way of [() => form().getByRole("button", { name: t("common.cancel"), exact: true }), runLink]) {
+    await register();
+    await way().dblclick();
+    await element(warning()).toBeVisible();
+    await element(nameField()).toHaveValue("Hong Gildong");
+    await way().click();
+    await element(form()).toHaveCount(0);
+  }
+});
+
 test("the search is a way out: it warns once, and the same destination again leaves", async () => {
   await register();
   const search = async () => {

@@ -142,15 +142,31 @@ export function useSheetDismiss<E extends HTMLElement>({ onClose, pending, dirty
     return () => layer.removeEventListener("keydown", onKeyDown);
   }, [isTop, requestClose, disarm, pending, dirty, nativeEscape, page, arm]);
 
-  // The press that raised the warning lasts while its key is held, wherever the focus went: it is never the second one.
+  // Sending is going on with the form: what the server says next is not hidden behind the warning.
   useEffect(() => {
+    if (pending) disarm();
+  }, [pending, disarm]);
+
+  // The press that raised the warning lasts while its key is held, wherever the focus went, and a double click is one
+  // press too: neither is the second one.
+  useEffect(() => {
+    const onDoubleClick = (event: MouseEvent) => {
+      if (event.detail < 2 || !armedRef.current) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
     const onHeldKey = (event: KeyboardEvent) => {
       if (!event.repeat || !armedRef.current || !(event.key === "Enter" || event.key === "Escape" || event.altKey || event.metaKey)) return;
       event.preventDefault();
       event.stopPropagation();
     };
     document.addEventListener("keydown", onHeldKey, true);
-    return () => document.removeEventListener("keydown", onHeldKey, true);
+    // Ahead of whatever holds the page's links, which listens on the document.
+    window.addEventListener("click", onDoubleClick, true);
+    return () => {
+      document.removeEventListener("keydown", onHeldKey, true);
+      window.removeEventListener("click", onDoubleClick, true);
+    };
   }, []);
 
   const guarded = Boolean(pending || (dirty && !armed));
