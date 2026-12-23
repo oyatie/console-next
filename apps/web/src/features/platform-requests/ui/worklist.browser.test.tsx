@@ -12,7 +12,7 @@ beforeAll(async () => {
   h = await startHarness("request-worklist", requestsHarness);
   h.page.setDefaultTimeout(9000);
 }, 60_000);
-beforeEach(() => h.page.unrouteAll());
+beforeEach(() => h.page.unrouteAll({ behavior: "wait" }));
 afterAll(async () => { await h?.close(); });
 
 const now = "2026-12-21T00:00:00Z";

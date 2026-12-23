@@ -42,7 +42,7 @@ async function serve(slowReads = 0, status = "draft") {
   const submitted: unknown[] = [];
   const reviewed: unknown[] = [];
   const server = tabs[0].context();
-  await server.unrouteAll();
+  await server.unrouteAll({ behavior: "wait" });
   await server.route("**/api/v1/**", async route => {
     const request = route.request();
     const { pathname } = new URL(request.url());

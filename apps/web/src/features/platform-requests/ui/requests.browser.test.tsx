@@ -35,7 +35,7 @@ test("the guide offers each account the topics it can open, each with its screen
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => (window as never as { path: () => string }).path())).toBe("/attendance");
   } finally {
-    await page.unrouteAll();
+    await page.unrouteAll({ behavior: "wait" });
   }
 }, 45_000);
 
