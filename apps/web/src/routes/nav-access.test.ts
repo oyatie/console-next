@@ -35,6 +35,8 @@ const WORD: Readonly<Record<string, string>> = {
   "/approvals": "shell.link.approvals",
   "/org": "shell.link.org",
   "/team": "shell.link.team",
+  "/people/appointments": "shell.link.appointments",
+  "/people/certificates": "shell.link.certificates",
   "/people": "shell.link.people",
   "/attendance": "shell.link.attendance",
   "/payroll": "shell.link.payroll",
@@ -61,9 +63,9 @@ test("an evidence-only reader can enter Audit through the served vault", () => {
 
 test.each([
   { viewer: "a full admin", held: admin, at: live(),
-    bar: ["/", "/people", "/org", "/attendance", "/payroll", "/approvals", "/statutory", "/settings"] },
+    bar: ["/", "/people", "/org", "/people/appointments", "/attendance", "/payroll", "/approvals", "/statutory", "/people/certificates", "/settings"] },
   { viewer: "an HR reader at DEPARTMENT", held: access("hr_basic", "view", "DEPARTMENT"), at: live(),
-    bar: ["/", "/people", "/attendance", "/approvals", "/settings"] },
+    bar: ["/", "/people", "/people/appointments", "/attendance", "/approvals", "/settings"] },
   { viewer: "a department pay reader", held: access("pay", "view", "DEPARTMENT"), at: live(),
     bar: ["/", "/payroll", "/approvals"] },
   { viewer: "a tenant-wide pay reader", held: access("pay", "view"), at: live(),
@@ -81,7 +83,7 @@ test.each([
   { viewer: "an admin in SETUP with no targets", held: admin, at: live("SETUP", []),
     bar: ["/", "/attendance"] },
   { viewer: "a full admin whose modules read is refused", held: admin, at: context(),
-    bar: ["/", "/people", "/org", "/attendance", "/statutory", "/settings"] },
+    bar: ["/", "/people", "/org", "/people/appointments", "/attendance", "/statutory", "/people/certificates", "/settings"] },
   { viewer: "a full admin whose modules read faulted", held: admin, at: { ...context(), modules: null },
     bar: ["/", "/settings"] },
 ])("navigation entries per viewer: $viewer", ({ held, support = false, at, bar }) => {
@@ -114,8 +116,7 @@ test("SETUP follows non-blocked checklist targets, with safe destinations on a r
 
 test("OPERATING uses one group in board order with distinct icons and no standalone subviews", () => {
   const groups = tenantNav(admin, routes, false, live());
-  expect(top(groups)).toEqual(["/", "/people", "/org", "/attendance", "/payroll", "/approvals", "/statutory", "/settings"]);
-  expect(top(groups).length).toBeLessThanOrEqual(10);
+  expect(top(groups)).toEqual(["/", "/people", "/org", "/people/appointments", "/attendance", "/payroll", "/approvals", "/statutory", "/people/certificates", "/settings"]);
   expect(groups).toHaveLength(1);
   const entries = groups[0]!.links;
   const icons = entries.map(l => l.icon);
@@ -123,7 +124,7 @@ test("OPERATING uses one group in board order with distinct icons and no standal
   expect(entries.find(l => l.to === "/payroll")?.icon).toBe(Wallet);
   const auditFallback = tenantNav(noGrants, routes, true, live()).flatMap(g => g.links).find(l => l.to === "/audit/support-access");
   expect(auditFallback?.icon).toBe(ShieldCheck);
-  expect(top(tenantNav(admin, routes, true, context()))).toHaveLength(6);
+  expect(top(tenantNav(admin, routes, true, context()))).toHaveLength(8);
 });
 
 test("the notification center enters the bar only when released and served, and stays out of setup", () => {
@@ -132,7 +133,7 @@ test("the notification center enters the bar only when released and served, and 
   expect(top(tenantNav(admin, routes, false, { ...live(), served }))).not.toContain("/notifications");
   expect(top(tenantNav(admin, routes, false, { ...live(), releases: released }))).not.toContain("/notifications");
   expect(top(tenantNav(admin, routes, false, { ...live(), served, releases: released })))
-    .toEqual(["/", "/people", "/org", "/attendance", "/payroll", "/approvals", "/statutory", "/notifications", "/settings"]);
+    .toEqual(["/", "/people", "/org", "/people/appointments", "/attendance", "/payroll", "/approvals", "/statutory", "/people/certificates", "/notifications", "/settings"]);
   expect(top(tenantNav(admin, routes, false, { ...live("SETUP"), served, releases: released }))).not.toContain("/notifications");
 });
 
@@ -143,7 +144,7 @@ test.each([{ targets: undefined }, { targets: [] }, { targets: ["/org", "/people
 
 test.each([
   ["/people/exits/x", "/people"],
-  ["/people/appointments", "/people"],
+  ["/people/appointments", "/people/appointments"],
   ["/team", "/people"],
   ["/people/requests", "/"],
   ["/inbox", "/"],
@@ -206,7 +207,7 @@ test("loading links stay a fixed prefix when access and support finish in either
 });
 
 test.each(["TENANT", "LEGAL_ENTITY", "WORKPLACE", "DEPARTMENT"])("HR readers at %s see only directory destinations their reads admit", kind => {
-  expect(links(access("hr_basic", "view", kind), false, "/people")).toEqual(["/", "/people", "/attendance", "/settings"]);
+  expect(links(access("hr_basic", "view", kind), false, "/people")).toEqual(["/", "/people", "/people/appointments", "/attendance", "/settings"]);
 });
 
 test("an account manager or audit reader reaches settings without a directory grant", () => {

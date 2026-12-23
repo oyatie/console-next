@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
-import { useCan } from "../../../reference/authz/ui/use-can";
-import { buttonClass } from "../../../ui/button/button-class";
 import { Card } from "../../../ui/card/card";
 import { Chip } from "../../../ui/chip";
 import { Table } from "../../../ui/table";
@@ -12,7 +9,8 @@ import { Table } from "../../../ui/table";
 type PayrollUnlinkedPayslipRecipient = components["schemas"]["PayrollUnlinkedPayslipRecipient"];
 type People = readonly PayrollUnlinkedPayslipRecipient[];
 
-function WithoutPayslip({ people, title, action }: { people: People; title: string; action?: (person: PayrollUnlinkedPayslipRecipient) => ReactNode }) {
+/** Each name opens the person's card, where whoever may invite them to an account does. */
+function WithoutPayslip({ people, title }: { people: People; title: string }) {
   if (people.length === 0) return null;
   return (
     <Card title={title} meta={<Chip tone="warn">{t("payrollRun.delivery.unlinkedTag")}</Chip>}>
@@ -22,22 +20,17 @@ function WithoutPayslip({ people, title, action }: { people: People; title: stri
         rowId={(person) => person.line_id}
         density="compact"
         mobileLayout="compact"
-        columns={[
-          { header: t("payroll.run.col.name"), card: "title", cell: (person) => person.employee_display_name },
-          ...(action ? [{ header: t("people.account.invite"), fit: true, cell: action }] : []),
-        ]}
+        columns={[{ header: t("payroll.run.col.name"), card: "title", cell: (person) => person.employee_id
+          ? <Link to="/people/$id" params={{ id: person.employee_id }}>{person.employee_display_name}</Link> : person.employee_display_name }]}
       />
     </Card>
   );
 }
 
-/** People the run could not deliver a payslip to, because no account is linked to them yet: each is invited from here. */
-export function UnlinkedRecipients({ people }: { people: People }) {
-  const invites = useCan()("user_manage");
-  return <WithoutPayslip people={people} title={t("payrollRun.delivery.unlinkedTitle", { count: people.length })}
-    action={invites ? (person) => person.employee_id && <Link to="/people" search={{ view: "accounts", act: "invite", employee: person.employee_id }}
-      aria-label={`${t("people.account.invite")} · ${person.employee_display_name}`} className={buttonClass("ghost", { size: "sm" })}>{t("people.account.invite")}</Link> : undefined} />;
-}
+/** People the run could not deliver a payslip to, because no account is linked to them yet. */
+export const UnlinkedRecipients = ({ people }: { people: People }) => (
+  <WithoutPayslip people={people} title={t("payrollRun.delivery.unlinkedTitle", { count: people.length })} />
+);
 
 /** People whose payslip is held because the bank file attested paid did not pay them. */
 export const UnpaidHeld = ({ people }: { people: People }) => (

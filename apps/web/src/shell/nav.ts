@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { Bell, Building, Building2, ClipboardCheck, Clock, Home, KeyRound, ScrollText, Settings, ShieldCheck, Users, Wallet, type LucideIcon } from "lucide-react";
+import { Bell, Building, Building2, ClipboardCheck, Clock, FileBadge, Home, KeyRound, ScrollText, Settings, ShieldCheck, UserCog, Users, Wallet, type LucideIcon } from "lucide-react";
 import type { StaticDataRouteOption } from "@tanstack/react-router";
 import type { MessageId } from "@console/i18n";
 import type { AllPaths } from "@console/api/pending";
@@ -21,12 +21,14 @@ type NavContext = { served?: readonly ServedCapability[]; releases?: ReadonlySet
 export const TENANT_NAV: readonly NavHub[] = [
   { hub: "shell.hub.work", links: [
     { to: "/", label: "shell.link.todo", icon: Home, countKey: "inbox", views: [{ to: "/inbox" }, { to: "/people/requests" }] },
-    { to: "/people", label: "shell.link.people", icon: Users, module: "people", views: [{ to: "/team" }, { to: "/people/appointments" }] },
+    { to: "/people", label: "shell.link.people", icon: Users, module: "people", views: [{ to: "/team" }] },
     { to: "/org", label: "shell.link.org", icon: Building2, module: "org" },
+    { to: "/people/appointments", label: "shell.link.appointments", icon: UserCog, module: "people" },
     { to: "/attendance", label: "shell.link.attendance", icon: Clock, module: "attendance", beforeGoLive: true },
     { to: "/payroll", label: "shell.link.payroll", icon: Wallet, module: PAYROLL_MODULE, requireReadiness: true },
     { to: "/approvals", label: "shell.link.approvals", icon: ClipboardCheck, countKey: "approvals", module: APPROVALS_MODULE, requireReadiness: true },
     { to: "/statutory", label: "shell.link.statutory", icon: ScrollText, module: "statutory" },
+    { to: "/people/certificates", label: "shell.link.certificates", icon: FileBadge, module: "people" },
     { to: "/notifications", label: "notificationCenter.title", icon: Bell, release: "notification-center" },
     { to: "/access", label: "shell.link.access", icon: KeyRound, module: "access", setupOnly: true },
     { to: "/settings", label: "shell.link.settings", icon: Settings, supportApproval: true, views: SETTINGS_NAV_VIEWS },
