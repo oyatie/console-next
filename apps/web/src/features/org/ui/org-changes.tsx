@@ -3,8 +3,8 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
-import { fmtDate, fmtDateTime } from "@console/i18n/format";
-import { APPROVAL_ROLE, ORG_CHANGE_STATUS, actor, labeled } from "../../../lib/labels";
+import { fmtDate, fmtDayClock } from "@console/i18n/format";
+import { APPROVAL_ROLE, ORG_CHANGE_STATUS, actor, label, labeled } from "../../../lib/labels";
 import { QueryState } from "../../../lib/react/query-state";
 import { todayKst } from "../../../lib/pure/today";
 import { buttonClass } from "../../../ui/button/button-class";
@@ -18,7 +18,7 @@ import { ListRecord } from "../../../ui/patterns/list-record";
 import { ReadSkeleton } from "../../../ui/skeleton/skeleton";
 import { Table } from "../../../ui/table";
 import { CHANGES_PAGE, changesViewQuery, myChangesQuery, type ChangeView } from "../api";
-import { awaitingRedraft, changeTitle } from "../present";
+import { awaitingRedraft, changeTitle, stepName } from "../present";
 import { orgChangeCountsQuery } from "../api/counts";
 import { OrgChangeLanes } from "./org-change-lanes";
 import { useChangeNames } from "./use-change-names";
@@ -27,7 +27,7 @@ import css from "./org-change.module.css";
 
 const route = getRouteApi("/app/org");
 type OrgChangeSummary = components["schemas"]["OrgChangeSummary"];
-type Head = { views: ReactNode; tools: ReactNode };
+type Head = { views: ReactNode; tools?: ReactNode; routed: boolean };
 
 /**
  * Org changes in saved views, each with the server's count. There is no text search: the API filters by
@@ -35,8 +35,9 @@ type Head = { views: ReactNode; tools: ReactNode };
  */
 export function OrgChanges({ history }: { history?: (head: Head) => ReactNode }) {
   const { filter: view = "open", effective_from, effective_to, as_of, known_at } = route.useSearch();
-  const range = { effective_from, effective_to };
   const showingHistory = view === "history";
+  // A recorded batch has no effective date: the history is neither filtered nor counted by one.
+  const range = showingHistory ? {} : { effective_from, effective_to };
   // decisions #26: the approval view exists only for a tenant that routes org changes.
   const routed = useOrgRouted();
   // org-21 (#26): with approval off nothing is ever rejected, so the closed view reads as cancelled only.
@@ -55,9 +56,9 @@ export function OrgChanges({ history }: { history?: (head: Head) => ReactNode })
   const lead = view === "open" && offset === 0 ? redraft : [];
   const n = useChangeNames();
   const today = todayKst();
-  const head: Head = {
+  const head = {
     views: <OrgChangeLanes view={view} routed={routed} totals={counts.data} failed={counts.isError} redrafts={mine.data ? redraft.length : undefined} redraftsFailed={mine.isError} keep={{ ...range, as_of, known_at }} />,
-    tools: <DateRangeFilter label={t("orgChange.date")} startLabel={t("orgChange.list.range.from")} endLabel={t("orgChange.list.range.to")} value={{ start: effective_from ?? "", end: effective_to ?? "" }}
+    tools: showingHistory ? undefined : <DateRangeFilter label={t("orgChange.date")} startLabel={t("orgChange.list.range.from")} endLabel={t("orgChange.list.range.to")} value={{ start: effective_from ?? "", end: effective_to ?? "" }}
       onChange={({ start, end }) => void navigate({ search: q => ({ ...q, effective_from: start || undefined, effective_to: end || undefined }), replace: true })} />,
   };
   const countsNotice = counts.isError && !list.isError
@@ -93,12 +94,12 @@ export function OrgChanges({ history }: { history?: (head: Head) => ReactNode })
           },
         },
         { header: t("orgChange.list.col.drafter"), cell: (c) => <span className={css.nowrap}>{actor(c.draftedByName)}</span>, fit: true, wide: true },
-        { header: t("orgChange.list.col.updated"), cell: (c) => <time dateTime={c.updatedAt} className={`num ${css.nowrap}`}>{fmtDateTime(c.updatedAt)}</time>, fit: true, wide: true },
+        { header: t("orgChange.list.col.updated"), cell: (c) => <time dateTime={c.updatedAt} className={`num ${css.nowrap}`}>{fmtDayClock(c.updatedAt)}</time>, fit: true, wide: true },
       ]}
     />
   );
   const title = { title: t("orgChange.list.title") };
-  if (showingHistory) return <Suspense fallback={<ListRecord q={list} head={title} {...head} list={<ReadSkeleton layout="list" />} />}>{history?.(head)}</Suspense>;
+  if (showingHistory) return <Suspense fallback={<ListRecord q={list} head={title} {...head} list={<ReadSkeleton layout="list" />} />}>{history?.({ ...head, routed } satisfies Head)}</Suspense>;
   return (
     <ListRecord
       q={list}
@@ -114,5 +115,5 @@ export function OrgChanges({ history }: { history?: (head: Head) => ReactNode })
 /** Whose decision a change in approval waits on, and the days left for it. */
 function Waiting({ step, today }: { step: NonNullable<OrgChangeSummary["waitingOn"]>; today: string }) {
   const due = step.dueAt && todayKst(new Date(step.dueAt));
-  return <div className={css.waiting}><bdi>{step.assignedUserName ?? labeled(APPROVAL_ROLE, step.roleKey).label}</bdi>{due && <DueCell days={daysBetween(today, due)} />}</div>;
+  return <div className={css.waiting}><bdi>{stepName(step) ?? label(APPROVAL_ROLE, step.roleKey)}</bdi>{due && <DueCell days={daysBetween(today, due)} />}</div>;
 }

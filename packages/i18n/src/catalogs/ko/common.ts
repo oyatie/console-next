@@ -101,6 +101,7 @@ export const koCommon: Record<keyof typeof enCommon, string> = {
   "common.failed.code.undo_conflict": "이 변경 뒤에 같은 조직이 또 바뀌어 되돌리지 않았습니다. 나중 변경부터 되돌리십시오.",
   "common.failed.code.undo_unit_in_use": "새로 추가한 부서에 그 뒤 직원이나 하위 부서가 들어와 되돌리지 않았습니다. 직원은 먼저 발령하고 하위 부서는 이동하십시오.",
   "common.failed.code.batch_not_undoable": "되돌리기는 다시 되돌릴 수 없습니다. 필요하면 같은 변경을 새로 하십시오.",
+  "common.failed.code.undo_blocked": "지금은 이 변경을 되돌릴 수 없습니다.",
   "common.failed.code.batch_already_undone": "이미 되돌린 변경입니다.",
   "common.failed.code.org_setup_batch_not_found": "되돌릴 변경을 찾지 못했습니다. 화면을 다시 불러오십시오.",
   "common.failed.code.phase_not_setup": "운영이 시작되어 바로 변경할 수 없습니다. 조직 변경을 기안하십시오.",

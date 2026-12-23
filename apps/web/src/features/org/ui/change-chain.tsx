@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
 import type { components } from "@console/api/schema";
 import { isMessageId, t } from "@console/i18n";
-import { fmtDate, fmtDateTime } from "@console/i18n/format";
-import { APPROVAL_ROLE, STEP_DECISION, label } from "../../../lib/labels";
+import { fmtDate, fmtDayClock } from "@console/i18n/format";
+import { STEP_DECISION, label } from "../../../lib/labels";
 import { ChainStepper, type ChainStep } from "../../../ui/chain-stepper/chain-stepper";
+import { stepName, stepWho } from "../present";
 
 type Detail = components["schemas"]["OrgChangeDetail"];
 
@@ -17,12 +18,11 @@ export function ChangeChain({ d }: { d: Detail }) {
   const ended = d.status === "REJECTED" || d.status === "CANCELLED";
   const current = d.status === "IN_APPROVAL" ? d.approvalSteps.find((s) => s.decision === "PENDING")?.id : undefined;
   const steps: ChainStep[] = d.approvalSteps.map((s) => {
-    const role = label(APPROVAL_ROLE, s.roleKey);
-    const name = s.decision === "PENDING" ? s.assignedUserName : s.decidedByName;
-    const step = (state: ChainStep["state"], line: ReactNode): ChainStep => ({ key: s.id, state, who: <><strong>{name ? t("orgChange.chain.decidedBy", { role, name }) : role}</strong><br />{line}</> });
+    const who = stepWho(s, s.decision === "PENDING" ? stepName(s) : s.decidedByName);
+    const step = (state: ChainStep["state"], line: ReactNode): ChainStep => ({ key: s.id, state, who: <><strong>{who}</strong><br />{line}</> });
     if (s.decision !== "PENDING") {
       const msgKey = `orgChange.chain.${s.decision}`;
-      const decidedLabel = isMessageId(msgKey) ? t(msgKey, { at: fmtDateTime(s.decidedAt) }) : `${label(STEP_DECISION, s.decision)} · ${fmtDateTime(s.decidedAt)}`;
+      const decidedLabel = isMessageId(msgKey) ? t(msgKey, { at: fmtDayClock(s.decidedAt) }) : `${label(STEP_DECISION, s.decision)} · ${fmtDayClock(s.decidedAt)}`;
       return s.decision === "APPROVED" ? step("done", <>{decidedLabel}{s.memo && <> · {s.memo}</>}</>) : step("failed", decidedLabel);
     }
     if (s.id !== current) return step("waiting", t(ended ? "orgChange.chain.skipped" : "orgChange.chain.waiting"));

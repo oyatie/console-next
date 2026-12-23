@@ -2,7 +2,7 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
-import { fmtDate, fmtTimeKst } from "@console/i18n/format";
+import { fmtClock, fmtDate } from "@console/i18n/format";
 import { RefreshCw } from "lucide-react";
 import { ORG_CHANGE_STATUS, labeled } from "../../../lib/labels";
 import { CommandError } from "../../../lib/react/command-error";
@@ -22,20 +22,19 @@ type Report = components["schemas"]["OrgChangePreflightReport"];
  * The live preflight of a draft: blockers first, each with the fix this screen can offer, then what to check. Until its
  * first answer it only says it is checking.
  */
-export function ChangePreflight({ d, report, checking, error, onRerun, onEdit }: {
+export function ChangePreflight({ d, report, checking, error, onRerun }: {
   d: Detail;
   report?: Report;
   checking: boolean;
   error?: unknown;
   onRerun: () => void;
-  onEdit: () => void;
 }) {
   return (
     <DocRailSection label={t("orgChange.preflight")}>
       <PaneHead
         level={3}
         title={t("orgChange.preflight")}
-        meta={checking ? t("orgChange.preflight.rerunning") : report && t("orgChange.preflight.at", { at: fmtTimeKst(report.computedAt) })}
+        meta={checking ? t("orgChange.preflight.rerunning") : report && t("orgChange.preflight.at", { at: fmtClock(report.computedAt) })}
         actions={<Button size="sm" disabled={checking} onClick={onRerun}><RefreshCw size={14} aria-hidden />{t("orgChange.preflight.rerun")}</Button>}
       />
       <DocRailBody>
@@ -50,7 +49,7 @@ export function ChangePreflight({ d, report, checking, error, onRerun, onEdit }:
           )}
           {report && [...report.blockers.map((x) => ({ ...x, tone: "danger" as const })), ...report.warnings.map((x) => ({ ...x, tone: "warn" as const }))].map((x) => (
             <Banner key={x.code} tone={x.tone} title={x.count ? t("orgChange.preflight.item", { label: x.label, count: x.count }) : x.label}>
-              {fixFor(d, x.code, x.count ?? 0, onEdit)}
+              {fixFor(d, x.code, x.count ?? 0)}
             </Banner>
           ))}
         </div>
@@ -59,13 +58,12 @@ export function ChangePreflight({ d, report, checking, error, onRerun, onEdit }:
   );
 }
 
-/** The fix this screen knows for a code; any other code shows its label and count only. */
-function fixFor(d: Detail, code: string, count: number, onEdit: () => void) {
+/** The fix this screen knows for a code; any other shows its label and count only. A date is changed beside the submit. */
+function fixFor(d: Detail, code: string, count: number) {
   const unit = changeUnitId(d);
   if (code === "ORG_UNIT_ACTIVE_MEMBERS" && unit) return <MoveMembersFix d={d} unit={unit} count={count} />;
   if (code === "ORG_UNIT_ACTIVE_CHILDREN" && unit)
     return <div className={css.bar}><Link to="/org" search={{ sel: unit }} className={buttonClass()}>{t("orgChange.preflight.fix.children")}</Link></div>;
-  if (code === "FREEZE_WINDOW_REVIEW") return <div className={css.bar}><Button onClick={onEdit}>{t("orgChange.edit")}</Button></div>;
   return null;
 }
 

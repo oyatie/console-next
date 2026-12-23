@@ -69,12 +69,13 @@ export function OrgChangeConsole({
             <bdi className="num t-semibold">{d.code}</bdi>
             {orgChrome && <bdi>{t("orgChange.docType", { kind: label(ORG_CHANGE_KIND, d.kind) })}</bdi>}
             <Chip tone={statusChip.tone}>{statusChip.label}</Chip>
-            {st.rail && <GateRail steps={st.rail.steps} current={st.rail.current} failed={st.rail.failed} />}
+            {st.rail && <GateRail steps={st.rail.steps.map((x, i) => ({ ...x, label: `${i + 1} ${x.label}` }))} current={st.rail.current} failed={st.rail.failed} />}
           </>
         ) : undefined,
         actions: st.place && <Link to="/org" search={st.place} className={buttonClass("secondary", { size: "sm" })}>{t("orgChange.openUnit")}</Link>,
       }}
-      startWidth="calc(var(--panel-w) * 0.6)"
+      startWidth="calc(var(--queue-w) * 0.72)"
+      decisionWidth="calc(var(--queue-w) * 0.85)"
       start={
         d ? (
           <>
@@ -89,7 +90,7 @@ export function OrgChangeConsole({
                     { key: "date", label: t("orgChange.date"), value: effective },
                     { key: "headcount", label: t("orgChange.headcount"), value: t("orgPropose.diff.count", { count: st.report?.headcount ?? d.headcount }) },
                     { key: "drafter", label: authorLabels(d).by, value: actor(d.draftedByName) },
-                    { key: "created", label: authorLabels(d).on, value: fmtDate(d.createdAt.slice(0, 10)) },
+                    { key: "created", label: authorLabels(d).on, value: fmtDate(d.createdAt) },
                   ]}
                 />
               </DocRailBody>
@@ -129,7 +130,6 @@ export function OrgChangeConsole({
                 checking={st.checking}
                 error={st.preflight.error}
                 onRerun={() => st.preflight.mutate(undefined)}
-                onEdit={() => st.setEditing(true)}
               />
             )}
             {!st.settling && (
@@ -137,7 +137,8 @@ export function OrgChangeConsole({
                 <OrgChangeNextStep d={d} st={st} n={n} refetch={refetch} flat />
               </DocRailBody>
             )}
-            <Related d={d} />
+            {/* The check's answer changes the height above these links: drawn before it, they would move under the pointer. */}
+            {!st.settling && <Related d={d} />}
           </>
         ) : undefined
       }
@@ -167,8 +168,8 @@ function Related({ d }: { d: Detail }) {
   });
   if (!links.length && !d.supersedesId) return null;
   return (
-    <DocRailSection label={t("approvals.related.title")}>
-      <PaneHead title={t("approvals.related.title")} meta={t("approvals.related.meta")} level={3} />
+    <DocRailSection label={t("orgChange.related")}>
+      <PaneHead title={t("orgChange.related")} meta={t("approvals.related.meta")} level={3} />
       <DocLinkList>
         {links.map((x) => (
           <Link key={x.id} to="/org" search={{ sel: x.id }} target="_blank" rel="noopener noreferrer" className={docLinkClass}>

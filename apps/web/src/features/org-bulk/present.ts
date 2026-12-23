@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { t } from "@console/i18n";
-import { fmtDate, fmtDateTime } from "@console/i18n/format";
+import { fmtDate, fmtDayClock } from "@console/i18n/format";
 import { CHANGE_MODE, ORG_CHANGE_KIND, ORG_HISTORY_ACTION, labeled } from "../../lib/labels";
 import type { FeedRow } from "./domain/feed";
 
@@ -30,7 +30,7 @@ export function headline(row: FeedRow, rows: readonly FeedRow[]): string {
 export function detail(row: FeedRow, rows: readonly FeedRow[]): string | undefined {
   if (row.change) return t("orgHistory.batch.effective", { change: changeName(row.change), date: fmtDate(row.change.effectiveDate) });
   const undone = row.undoes && rows.find(r => r.id === row.undoes);
-  if (undone) return t("orgHistory.batch.undoneAt", { at: fmtDateTime(undone.at) });
+  if (undone) return t("orgHistory.batch.undoneAt", { at: fmtDayClock(undone.at) });
   return row.units.length ? someNames(row.units, row.count) : undefined;
 }
 

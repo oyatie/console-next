@@ -34,8 +34,8 @@
   overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
-  flex: 0 0 var(--queue-w);
-  width: var(--queue-w);
+  flex: 0 0 var(--decision-w, var(--queue-w));
+  width: var(--decision-w, var(--queue-w));
   min-width: 0;
   border-inline-start: 1px solid var(--border-strong);
   background: var(--surface);

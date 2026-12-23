@@ -216,13 +216,13 @@ export function WorklistSummaryHead({
   title,
   status,
 }: {
-  kicker: ReactNode;
+  kicker?: ReactNode;
   title: ReactNode;
   status?: ReactNode;
 }) {
   return (
     <div className={s.summaryHead}>
-      <div className={s.kicker}>{kicker}</div>
+      {kicker ? <div className={s.kicker}>{kicker}</div> : null}
       <h3 className={s.docTitle}>{title}</h3>
       {status ? <div className={s.statusLine}>{status}</div> : null}
     </div>

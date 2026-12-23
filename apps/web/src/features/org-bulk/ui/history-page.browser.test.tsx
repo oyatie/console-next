@@ -41,6 +41,10 @@ beforeAll(async () => {
         const path = new URL(new Request(input, init).url).pathname;
         if (path === '/api/v1/org-structure/batches/b1/undo') {
           window.undone.push(path);
+          if (window.refuse) {
+            reads['/api/v1/org-structure/batches'].items[0] = { ...reads['/api/v1/org-structure/batches'].items[0], undo_blocked_by: 'LATER_CHANGE' };
+            return Promise.resolve(Response.json({ error: { code: 'undo_conflict', message: 'undo_conflict' } }, { status: 409 }));
+          }
           reads['/api/v1/org-structure/batches'].items[0] = { ...reads['/api/v1/org-structure/batches'].items[0], undoable: false, undone_by: 'b2' };
           return Promise.resolve(Response.json({ batch_id: 'b2' }));
         }
@@ -90,6 +94,7 @@ test("the row's undo opens what goes and where, and only the pane's button undoe
   await element(pane).toContainText(t("orgHistory.pane.companyUnits", { count: 2, names: "Quality, Safety" }));
   await element(pane).toContainText(t("orgHistory.pane.effect.created", { what: t("orgHistory.target.departments", { count: 3 }) }));
   expect(await top(), "opening a batch does not move the list").toBe(before);
+  expect((await pane.innerText()).match(/\d{2}:\d{2}/g), "the pane tells its time once").toHaveLength(1);
   expect(await page.evaluate(() => (window as unknown as { undone: string[] }).undone)).toEqual([]);
   const commit = pane.getByRole("button", { name: undo, exact: true });
   await element(commit).toBeFocused();
@@ -98,6 +103,52 @@ test("the row's undo opens what goes and where, and only the pane's button undoe
   await element(pane).toContainText(t("orgHistory.block.undone"));
   expect(await page.evaluate(() => (window as unknown as { undone: string[] }).undone)).toHaveLength(1);
   await element(page.locator("#history-batch")).toBeFocused();
+});
+
+const opened = async () => {
+  const { page } = mounted;
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.reload();
+  const made = t("orgHistory.batch.org", { count: 3, actions: t("enum.orgHistoryAction.org_unit.setup_create") });
+  const undo = t("orgHistory.undoLabel", { target: made });
+  return { page, row: page.locator("[data-pane-grid] table").getByRole("button", { name: undo, exact: true }), pane: page.getByRole("complementary", { name: made, exact: true }), undo };
+};
+const undone = () => mounted.page.evaluate(() => (window as unknown as { undone: string[] }).undone);
+
+test("Enter held on the row's undo opens the batch and undoes nothing", async () => {
+  const { page, row, pane, undo } = await opened();
+  await row.focus();
+  await page.keyboard.down("Enter");
+  await element(pane.getByRole("button", { name: undo, exact: true })).toBeFocused();
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  expect(await undone()).toEqual([]);
+  await page.keyboard.press("Enter");
+  await element.poll(undone).toHaveLength(1);
+});
+
+test("a refused undo says why after its button is gone, and the keyboard stays with the batch", async () => {
+  const { page, row, pane, undo } = await opened();
+  await page.evaluate(() => { (window as unknown as { refuse: boolean }).refuse = true; });
+  await row.click();
+  await pane.getByRole("button", { name: undo, exact: true }).press("Enter");
+  await element(pane.getByRole("button", { name: undo, exact: true })).toHaveCount(0);
+  await element(pane.getByRole("alert")).toContainText(t("orgHistory.refused.undo_conflict"));
+  await element(pane).toContainText(t("orgHistory.block.later"));
+  await element(page.locator("#history-batch")).toBeFocused();
+});
+
+test("an undone batch stays open under the filter it no longer meets", async () => {
+  const { page, row, pane, undo } = await opened();
+  await page.getByRole("checkbox", { name: t("orgHistory.filter.undoable") }).check();
+  await row.click();
+  await pane.getByRole("button", { name: undo, exact: true }).press("Enter");
+  await element(page.locator("[data-pane-grid] table")).toHaveCount(0);
+  await element(pane).toContainText(t("orgHistory.block.undone"));
+  await element(page.locator("#history-batch")).toBeFocused();
+  await pane.getByRole("button", { name: t("common.closePanel") }).click();
+  await element(page.getByRole("status").filter({ hasText: t("orgHistory.filter.undoable") })).toBeFocused();
 });
 
 const closeDates = async () => {

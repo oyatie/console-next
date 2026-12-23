@@ -24,22 +24,42 @@ function focus(units: Unit[], op: Op): { ids: string[]; flat: boolean } {
   return { ids: ids.filter((x): x is string => Boolean(x)), flat: op.op === "REASSIGN_ORG_UNIT" };
 }
 
-function tree(units: Unit[], roots: string[], flat: boolean, marks: Map<string, OpMark[]>, delta: (id: string) => number | undefined): PreviewNode[] {
+/** The units to draw from, and those drawn with what is under them: one that sits under another is drawn inside it. */
+function forest(units: Unit[], ids: string[], rootId?: string) {
+  const named = new Set(ids), open = new Set(ids);
+  const parent = new Map(units.map((u) => [u.id, parentOf(u, rootId)]));
+  const roots = ids.filter((id) => {
+    const way: string[] = [];
+    for (let at = parent.get(id); at && way.length < units.length; at = parent.get(at)) {
+      if (named.has(at)) {
+        way.forEach((x) => open.add(x));
+        return false;
+      }
+      way.push(at);
+    }
+    return true;
+  });
+  return { roots, open };
+}
+
+function tree(units: Unit[], ids: string[], flat: boolean, marks: Map<string, OpMark[]>, delta: (id: string) => number | undefined): PreviewNode[] {
   const rootId = units.find((u) => u.kind === "COMPANY")?.id;
-  const counts = rollupHeadcount(units);
+  // Whoever is left in a unit the change dissolves is still one of the people above it.
+  const counts = rollupHeadcount(units.map((u) => (marks.has(u.id) ? { ...u, status: "ACTIVE" } : u)));
+  const { roots, open } = flat ? { roots: ids, open: new Set<string>() } : forest(units, ids, rootId);
   const shown = (u: Unit) => u.status === "ACTIVE" || marks.has(u.id);
-  const node = (u: Unit, deep: boolean): PreviewNode => ({
+  const node = (u: Unit): PreviewNode => ({
     id: u.id,
     name: u.name,
     kind: u.kind,
     count: counts.get(u.id) ?? u.headcount,
     mark: marks.get(u.id)?.find((m): m is Mark => m !== "gained" && m !== "lost"),
     delta: delta(u.id),
-    children: deep ? units.filter((c) => c.kind !== "COMPANY" && shown(c) && parentOf(c, rootId) === u.id).map((c) => node(c, false)) : [],
+    children: open.has(u.id) ? units.filter((c) => c.kind !== "COMPANY" && shown(c) && parentOf(c, rootId) === u.id).map(node) : [],
   });
   return roots.flatMap((id) => {
     const u = units.find((x) => x.id === id);
-    return u ? [node(u, !flat)] : [];
+    return u ? [node(u)] : [];
   });
 }
 

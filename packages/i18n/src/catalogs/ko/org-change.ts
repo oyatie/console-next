@@ -26,6 +26,7 @@ export const koOrgChange: Record<keyof typeof enOrgChange, string> = {
   "orgChange.title.fallback": "조직 변경 {code}",
   // Head
   "orgChange.rel.ahead": "{days, plural, =0 {오늘} other {D-#}}",
+  "orgChange.related": "함께 열어 보기",
   "orgChange.supersedes": "반려된 {code}의 재기안",
   "orgChange.openUnit": "이 조직 보기",
   // Rail
@@ -143,6 +144,7 @@ export const koOrgChange: Record<keyof typeof enOrgChange, string> = {
   "orgChange.preflight.fix.open": "{code} 구성원 전보 · {status} · {date} 시행 예정",
   "orgChange.preflight.fix.children": "하위 조직 보기",
   "orgChange.chain.title": "결재 {n}/{total}",
+  "orgChange.delegate": "{name} ({for} 대결)",
   "orgChange.chain.decidedBy": "{role} · {name}",
   "orgChange.chain.APPROVED": "{at} 승인",
   "orgChange.chain.REJECTED": "{at} 반려",
@@ -226,7 +228,6 @@ export const koOrgChange: Record<keyof typeof enOrgChange, string> = {
   "orgChange.title.dissolve": "{name} 폐지",
   "orgChange.title.create": "{name} 신설",
   "orgChange.title.reassign": "{from} 구성원 {to|으로로} 전보",
-  "orgChange.rail.recorded": "작성",
   "orgChange.rail.scheduled": "예약 · {date}",
   "orgChange.scheduled.title": "{date}에 반영됩니다 · D-{days, number}",
   "orgChange.scheduled.due": "오늘({date}) 반영할 변경입니다",

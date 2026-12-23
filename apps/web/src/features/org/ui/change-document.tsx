@@ -7,6 +7,7 @@ import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { label, UNIT_KIND } from "../../../lib/labels";
+import { QueryState } from "../../../lib/react/query-state";
 import { unitsQuery } from "../../../reference/org/api";
 import { Chip } from "../../../ui/chip";
 import { addDays } from "../../../ui/date/days";
@@ -27,7 +28,8 @@ const PENDING = new Set<string>(["DRAFT", "PRECHECKED", "RETURNED", "IN_APPROVAL
 
 /** The change as a document, read top to bottom: what changes, whom it transfers, why, then `settlement` where one is kept. */
 export function ChangeDocument({ d, n, report, settlement }: { d: Detail; n: Names; report?: Report; settlement?: { title: string; body: ReactNode } }) {
-  const units = useQuery(unitsQuery).data?.items;
+  const read = useQuery(unitsQuery);
+  const units = read.data?.items;
   // Today's units show what a change will do only until it is done; after that its steps say what it did.
   const ops = units && PENDING.has(d.status) ? d.proposal.filter((op) => PREVIEWED.has(op.op)) : [];
   // The trees do not say a new unit's kind, nor which unit a merged one lives on in.
@@ -40,9 +42,9 @@ export function ChangeDocument({ d, n, report, settlement }: { d: Detail; n: Nam
   const sections: { title: string; body: ReactNode }[] = [
     {
       title: t("orgChange.proposal"),
-      body: <>
+      body: !units ? <QueryState q={read} inline>{() => null}</QueryState> : <>
         {told.length > 0 && <ol className={css.ops}>{told.map((op, i) => <li key={i}>{describeOp(op, n)}</li>)}</ol>}
-        {units && ops.length > 0 && <Trees units={units} ops={ops} date={d.effectiveDate} />}
+        {ops.length > 0 && <Trees units={units} ops={ops} date={d.effectiveDate} />}
       </>,
     },
     ...(moves.length > 0 ? [{ title: t("orgChange.transfers"), body: <Table label={t("orgChange.transfers")} rows={moves} rowId={(x) => x.key} columns={transferColumns()} mobileLayout="compact" /> }] : []),
@@ -80,15 +82,16 @@ function Trees({ units, ops, date }: { units: Unit[]; ops: Detail["proposal"]; d
 
 const unitName = (n: PreviewNode) => (n.kind === "COMPANY" ? label(UNIT_KIND, n.kind) : n.name);
 const treeColumns = (header: string, when: string): Column<Line>[] => [
-  { header, cell: ({ node, depth }) => <div className={css.unit} data-depth={depth || undefined} data-gone={node.mark === "dissolved" || undefined}>{node.mark || node.delta ? <strong>{unitName(node)}</strong> : unitName(node)}</div> },
+  { header, cell: ({ node, depth }) => <div className={css.unit} data-depth={Math.min(depth, 3) || undefined} data-gone={node.mark === "dissolved" || undefined}>{node.mark || node.delta ? <strong>{unitName(node)}</strong> : unitName(node)}</div> },
   {
     header: <bdi className={css.nowrap}>{when}</bdi>,
     fit: true,
     type: "num",
     cell: ({ node }) => (
       <div className={css.counted}>
-        {node.delta ? <Chip tone="info">{t(node.delta > 0 ? "orgPropose.diff.chip.plus" : "orgPropose.diff.chip.minus", { count: Math.abs(node.delta) })}</Chip> : null}
-        {node.mark && <Chip tone={node.mark === "dissolved" ? "warn" : "info"}>{t(`orgPropose.diff.chip.${node.mark}`)}</Chip>}
+        {node.mark === "dissolved" && node.count > 0 ? <Chip tone="danger">{t("orgChange.transfers.stuck")}</Chip>
+          : node.delta ? <Chip tone="info">{t(node.delta > 0 ? "orgPropose.diff.chip.plus" : "orgPropose.diff.chip.minus", { count: Math.abs(node.delta) })}</Chip> : null}
+        {node.mark && <Chip tone={node.mark === "dissolved" ? "neutral" : "info"}>{t(`orgPropose.diff.chip.${node.mark}`)}</Chip>}
         <data className="num" value={node.count}>{t("orgPropose.diff.count", { count: node.count })}</data>
       </div>
     ),

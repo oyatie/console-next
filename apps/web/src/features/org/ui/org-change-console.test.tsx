@@ -14,7 +14,11 @@ import { unitsQuery } from "../../../reference/org/api";
 
 const toggleState = vi.hoisted(() => ({ orgChrome: false }));
 // The signed-in user and their rights, as a test sets them; by default nobody is signed in and the real rights apply.
-const viewer = vi.hoisted(() => ({ me: undefined as string | undefined, canDraft: false }));
+const viewer = vi.hoisted(() => ({ me: undefined as string | undefined, canDraft: false, settling: false }));
+vi.mock("./use-org-change-record", async original => {
+  const real = await original<typeof import("./use-org-change-record")>();
+  return { useOrgChangeRecord: (...args: Parameters<typeof real.useOrgChangeRecord>) => ({ ...real.useOrgChangeRecord(...args), ...(viewer.settling && { settling: true, report: undefined }) }) };
+});
 vi.mock("../api", async original => ({ ...await original<typeof import("../api")>(), me: () => viewer.me }));
 vi.mock("../../../reference/authz/ui/use-can", async original => {
   const real = await original<typeof import("../../../reference/authz/ui/use-can")>();
@@ -33,6 +37,7 @@ beforeEach(() => {
   toggleState.orgChrome = false;
   viewer.me = undefined;
   viewer.canDraft = false;
+  viewer.settling = false;
 });
 type Detail = components["schemas"]["OrgChangeDetail"];
 const written: Detail = {
@@ -47,10 +52,10 @@ const routed: Detail = {
   approvalSteps: [{ id: "step-1", stepOrder: 1, roleKey: "hr", decision: "PENDING", decidedByName: null }],
 };
 
-async function render(record: Detail, cached: Detail[] = [], items: components["schemas"]["OrgUnitHead"][] = []) {
+async function render(record: Detail, cached: Detail[] = [], items: components["schemas"]["OrgUnitHead"][] | "failed" = []) {
   const client = new QueryClient({ defaultOptions: { queries: { enabled: false, retry: false } } });
   for (const other of [record, ...cached]) await client.fetchQuery({ ...changeQuery(other.id), queryFn: async () => other });
-  await client.fetchQuery({ ...unitsQuery, queryFn: async () => ({ items }) });
+  await client.fetchQuery({ ...unitsQuery, queryFn: async () => { if (items === "failed") throw new ApiError(503, "unavailable", "down"); return { items }; } }).catch(() => undefined);
   const root = createRootRoute();
   const app = createRoute({ getParentRoute: () => root, id: "app" });
   const detail = createRoute({ getParentRoute: () => app, path: "/org/changes/$id", component: OrgChange });
@@ -92,10 +97,10 @@ test("a redraft's Console record links to the rejected change it replaces, by th
 test("until the replaced change is read, and for a change that replaces none, the record links to no other change", async () => {
   const waiting = await render(redraft);
   expect(recordLinks(waiting)).toEqual([]);
-  expect(waiting).toContain(t("approvals.related.title"));
+  expect(waiting).toContain(t("orgChange.related"));
   const none = await render(routed, [rejected]);
   expect(recordLinks(none)).toEqual([]);
-  expect(none).not.toContain(t("approvals.related.title"));
+  expect(none).not.toContain(t("orgChange.related"));
 });
 
 // Returned for changes, the change is back with its drafter: anyone else reads that, never that it was taken further.
@@ -169,10 +174,33 @@ test("a draft is decided from the right: what blocks it with its fix, then what 
   const right = pane(await render(blocked, [], orgUnits), t("orgChange.next.title"));
   inOrder(right,
     t("orgChange.preflight"), "People are left", t("orgChange.preflight.fix.members", { count: 1 }), "Overlaps a pay close",
-    t("orgChange.submit.blocked", { count: 1 }), t("orgChange.cancel"), t("approvals.related.title"), "North plant › Dispatch");
-  const related = right.slice(right.indexOf(t("approvals.related.title")));
+    t("orgChange.submit.blocked", { count: 1 }), t("orgChange.cancel"), t("orgChange.related"), "North plant › Dispatch");
+  const related = right.slice(right.indexOf(t("orgChange.related")));
   expect(related.match(/<a /g)).toHaveLength(2);
   expect(related.match(/target="_blank"/g)).toHaveLength(2);
+});
+
+// The check's answer changes the height above the links: until it lands they are not drawn, so none moves under the pointer.
+test("a draft still being checked draws no links that its answer would move", async () => {
+  viewer.canDraft = true;
+  viewer.me = "drafter";
+  viewer.settling = true;
+  expect(await render(blocked, [], orgUnits)).not.toContain(t("orgChange.related"));
+  viewer.settling = false;
+  expect(await render(blocked, [], orgUnits)).toContain(t("orgChange.related"));
+});
+
+test("when the units cannot be read the document says so and offers a retry, never an id for a name", async () => {
+  const ids = JSON.parse(JSON.stringify(blocked).replaceAll('"stores"', '"0a1b2c3d-0000-4000-8000-000000000001"')) as Detail;
+  const html = await render(ids, [], "failed");
+  expect(pane(html, t("orgChange.proposal")).split("</section>")[0]).toContain(t("common.retry"));
+  expect(html.replace(/<[^>]+>/g, " ")).not.toContain("0a1b2c3d");
+});
+
+test("a change written early in the day is dated by that day in the business calendar", async () => {
+  const html = await render({ ...written, createdAt: "2026-12-09T23:30:00Z" });
+  expect(html.slice(html.indexOf(t("orgChange.field.writtenOn")))).toContain(fmtDate("2026-12-10"));
+  expect(html).not.toContain(fmtDate("2026-12-09"));
 });
 
 test("the document reads as it will be: both trees, the transfers with those who have nowhere to go, then why", async () => {
@@ -191,6 +219,24 @@ test("the document reads as it will be: both trees, the transfers with those who
   expect(done).toContain("Dispatch");
 });
 
+test("the people a dissolution leaves behind are told in red in the tree, and the fix for a date stands once", async () => {
+  viewer.canDraft = true;
+  viewer.me = "drafter";
+  const html = await render(blocked, [], orgUnits);
+  const row = html.split(`>${t("orgChange.after")}</caption>`)[1]!.match(/<tr data-id="[^"]*stores".*?<\/tr>/s)![0];
+  expect(row).toMatch(new RegExp(`chip--danger[^>]*>${t("orgChange.transfers.stuck")}<`));
+  expect(row).not.toContain("chip--warn");
+  expect(html.split(`>${t("orgChange.edit")}<`)).toHaveLength(2);
+  expect(html).not.toContain("KST");
+});
+
+test("the steps are numbered and the first is the state's own word", async () => {
+  const html = await render({ ...blocked, preflight: undefined }, [], orgUnits);
+  const steps = [...html.slice(html.indexOf('class="rail-steps"')).split("</ol>")[0]!.matchAll(/<li[^>]*>(.*?)<\/li>/g)].map(([, x]) => x);
+  expect(steps[0]).toBe(`1 ${t("enum.orgChangeStatus.DRAFT")}`);
+  expect(steps[1]).toBe(`2 ${t("orgChange.rail.scheduled", { date: fmtDate("2099-12-01") })}`);
+});
+
 test("the approval line names whose turn it is and until when", async () => {
   const html = await render({ ...routed, id: "assigned", approvalSteps: [{ ...routed.approvalSteps[0]!, assignedUserName: "Synthetic approver", dueAt: "2099-12-01T00:00:00Z" }] });
   const who = t("orgChange.chain.decidedBy", { role: t("enum.approvalRole.hr"), name: "Synthetic approver" });
@@ -199,4 +245,10 @@ test("the approval line names whose turn it is and until when", async () => {
   expect(html).toContain(t("orgChange.until", { date: fmtDate("2099-12-01") }));
   expect(html).not.toContain(t("orgChange.turn.who"));
   expect(await render(routed)).toContain(t("orgChange.turn.who"));
+  const decided = await render({ ...routed, id: "decided", status: "APPLIED", approvalSteps: [{ ...routed.approvalSteps[0]!, decision: "APPROVED", decidedByName: "Synthetic approver", decidedAt: "2026-11-10T05:00:00Z" }] });
+  expect(decided).toContain(t("orgChange.chain.APPROVED", { at: `${fmtDate("2026-11-10")} 14:00` }));
+  const delegated = await render({ ...routed, id: "delegated", approvalSteps: [{ ...routed.approvalSteps[0]!, assignedUserName: "Synthetic approver", assignedDelegateName: "Kim Dongsu" }] });
+  const both = t("orgChange.chain.decidedBy", { role: t("enum.approvalRole.hr"), name: t("orgChange.delegate", { name: "Kim Dongsu", for: "Synthetic approver" }) });
+  expect(delegated).toContain(`<strong>${both}</strong>`);
+  expect(delegated).toContain(t("orgChange.turn", { role: both }));
 });

@@ -12393,7 +12393,7 @@ export interface paths {
         put?: never;
         /**
          * Undo a setup department batch
-         * @description SETUP only. Puts every unit the batch touched back (a unit it created is dissolved; a department moved back takes its people's workplace placement back). Refused, applying nothing, when a unit no longer holds what the batch left (undo_conflict, remedy undo_later_batches_first; errors[].field = the unit id), when a created unit has people or departments of its own (undo_unit_in_use), or when the batch is an undo (batch_not_undoable) or was undone (batch_already_undone).
+         * @description SETUP only. Puts every unit the batch touched back (a unit it created is dissolved; a department moved back takes its people's workplace placement back). Refused, applying nothing, when a unit no longer holds what the batch left or its former parent was dissolved (undo_conflict, remedy undo_later_batches_first; errors[].field = the unit id), when a created unit has people or departments of its own (undo_unit_in_use), when what stands in the way is out of the caller's scope (undo_blocked), or when the batch is an undo (batch_not_undoable) or was undone (batch_already_undone).
          */
         post: operations["undoOrgSetupBatch"];
         delete?: never;
@@ -25120,8 +25120,13 @@ export interface components {
             /** Format: date-time */
             created_at: string;
             undoable: boolean;
-            /** @description What has to be undone or moved before this batch; absent when it can be undone now. */
+            /** @description What has to be undone or moved before this batch (OTHER when the reader may not see it); absent when it can be undone now. */
             undo_blocked_by?: string;
+            /**
+             * Format: uuid
+             * @description The batch whose undo clears the way; absent when no undo surely does. A scoped reader's own lists may leave that batch out.
+             */
+            undo_first?: string;
             /** Format: uuid */
             actor_id?: string | null;
             actor_name?: string | null;
@@ -29424,6 +29429,8 @@ export interface components {
             dueAt?: components["schemas"]["Timestamp"];
             assignedUserId?: components["schemas"]["Uuid"];
             assignedUserName?: string;
+            /** @description Who may decide the pending step today in the assignee's place; omitted without a delegation in force, and for a reader confined to part of the tenant. */
+            assignedDelegateName?: string;
             actedAsDelegateFor?: components["schemas"]["Uuid"];
             actedAsDelegateForName?: string;
             memo?: string;
@@ -29564,6 +29571,8 @@ export interface components {
                 roleKey: components["schemas"]["OrgChangeApprovalRoleKey"];
                 /** @description The person the route names for the step; omitted when any holder of the role may decide, and for a reader confined to part of the tenant. */
                 assignedUserName?: string;
+                /** @description Who may decide the step today in that person's place; omitted without a delegation in force, and for a reader confined to part of the tenant. */
+                assignedDelegateName?: string;
                 dueAt?: components["schemas"]["Timestamp"];
             };
         };
@@ -29731,8 +29740,13 @@ export interface components {
             /** Format: uuid */
             undone_by: string | null;
             undoable: boolean;
-            /** @description What has to be undone or moved before this batch; absent when it can be undone now. */
+            /** @description What has to be undone or moved before this batch (OTHER when the reader may not see it); absent when it can be undone now. */
             undo_blocked_by?: string;
+            /**
+             * Format: uuid
+             * @description The batch whose undo clears the way; absent when no undo surely does. A scoped reader's own lists may leave that batch out.
+             */
+            undo_first?: string;
             units: components["schemas"]["OrgSetupUnit"][];
             /** Format: uuid */
             actor_id: string;
@@ -51325,7 +51339,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description phase_not_setup, batch_not_undoable, batch_already_undone, undo_conflict (remedy undo_later_batches_first: a record or a representative / head-office role changed after the batch), or record_in_use. */
+            /** @description phase_not_setup, batch_not_undoable, batch_already_undone, undo_conflict (remedy undo_later_batches_first: a record or a representative / head-office role changed after the batch, or a later workplace or department stands under it), record_in_use, or undo_blocked (what stands in the way is out of the caller's scope). */
             409: {
                 headers: {
                     [name: string]: unknown;

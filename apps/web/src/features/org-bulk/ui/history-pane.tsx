@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
-import { fmtDate, fmtDateTime, fmtNumber } from "@console/i18n/format";
+import { fmtDate, fmtDayClock, fmtNumber } from "@console/i18n/format";
 import { ORG_CHANGE_STATUS, actor, labeled } from "../../../lib/labels";
 import { Button } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
@@ -28,13 +28,12 @@ export function HistoryPane({ row, rows, entities, onSelect }: { row: FeedRow; r
     { key: "drafter", label: t("orgChange.list.col.drafter"), value: actor(row.actor?.name) },
     { key: "headcount", label: t("orgChange.headcount"), value: fmtNumber(c.headcount) },
   ] : [
-    { key: "recorded", label: t("orgHistory.pane.recorded"), value: <>{fmtDateTime(row.at)} · {actor(row.actor?.name)}</> },
+    { key: "recorded", label: t("orgHistory.pane.recorded"), value: <>{fmtDayClock(row.at)} · {actor(row.actor?.name)}</> },
     { key: "mode", label: t("orgHistory.pane.mode"), value: historyMode(row) },
   ];
   return (
     <div id="history-batch" tabIndex={-1}>
       <WorklistSummaryHead
-        kicker={t(`orgHistory.filter.source.${row.source}`)}
         title={headline(row, rows)}
         status={status ? <Chip tone={status.tone}>{status.label}</Chip> : <Chip tone={block ? "neutral" : "ok"}>{t(block ? `orgHistory.block.${block}` : "orgHistory.can")}</Chip>}
       />

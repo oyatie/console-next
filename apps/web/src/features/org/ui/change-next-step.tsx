@@ -15,7 +15,7 @@ import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
 import { Composer } from "../../../ui/composer/composer";
 import { blockerCount, changeCommands, movedElsewhere, probed, refusalOf } from "../api";
-import { submittedText, submitWords, type Names, type NextStep } from "../present";
+import { stepName, stepWho, submittedText, submitWords, type Names, type NextStep } from "../present";
 import { CancelDialog } from "./cancel-dialog";
 import { ChangeApply } from "./change-apply";
 import { ChangeDecision } from "./change-decision";
@@ -66,7 +66,7 @@ export function ChangeNextStep(p: {
       )}
       {(s.kind === "awaitDecision" || s.kind === "decide") && (
         <>
-          <p>{t("orgChange.turn", { role: s.step.assignedUserName ? t("orgChange.chain.decidedBy", { role: label(APPROVAL_ROLE, s.step.roleKey), name: s.step.assignedUserName }) : label(APPROVAL_ROLE, s.step.roleKey) })}</p>
+          <p>{t("orgChange.turn", { role: stepWho(s.step, stepName(s.step)) })}</p>
           {!s.step.assignedUserName && <p className="muted">{t(s.kind === "awaitDecision" && s.drafter ? "orgChange.turn.drafter" : "orgChange.turn.who")}</p>}
           <div className={css.bar}>{openApproval}{withdraw}</div>
         </>

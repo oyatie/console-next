@@ -22,4 +22,6 @@ export type DocumentDecisionProps = PatternBaseProps &
     decision?: SidePaneSpec | ReactNode | false | null;
     /** Accessible `<aside>` label when `decision` is passed as a docked `ReactNode`. */
     decisionLabel?: string;
+    /** Width of the docked `<aside>`; the queue's width by default. */
+    decisionWidth?: string;
   };
