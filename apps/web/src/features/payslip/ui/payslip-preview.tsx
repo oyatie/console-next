@@ -12,18 +12,14 @@ import { RegisterNetBox, RegisterPreviewCols } from "../../../ui/patterns/regist
 import { Skeleton } from "../../../ui/skeleton/skeleton";
 import { formatShortMonthDay } from "../domain/payslip";
 import { presentContextStats, presentDeductionRows, presentEarningRows } from "../present";
-import type { ShowPay } from "./payslip-desk";
 import type { PayslipState } from "./use-payslip";
 
 const MINUS = " − ";
 
 /** The chosen payslip in three columns: what was paid, what was taken off, and what arrived. */
-export function PayslipPreview({ c, pay, days }: { c: PayslipState; pay: ShowPay; days: (value: number | null) => string }) {
-  const { payload, detailQuery, month } = c;
+export function PayslipPreview({ c }: { c: PayslipState }) {
+  const { payload, detailQuery, month, pay, payLine } = c;
   const period = payload && [payload.periodStart, payload.periodEnd].map(formatShortMonthDay);
-  const work = payload && presentContextStats(payload).find(item => item.key === "work");
-  // Hidden amounts leave the page, not only the eye: no figure stays in a machine-readable value.
-  const line = <R extends { numericValue: number }>({ numericValue, ...rest }: R) => ({ ...rest, amount: pay(numericValue) });
   return (
     <>
       <PaneHead
@@ -50,7 +46,7 @@ export function PayslipPreview({ c, pay, days }: { c: PayslipState; pay: ShowPay
             left={
               <Ledger
                 title={t("payslip.earnings")}
-                rows={presentEarningRows(payload).map(line)}
+                rows={presentEarningRows(payload).map(payLine)}
                 totals={[
                   { key: "gross", label: t("payslip.grossTotal"), amount: pay(payload.grossWon), kind: "total" },
                   ...(payload.taxableWon === null ? [] : [{ key: "taxable", label: t("payslip.desk.taxable"), amount: pay(payload.taxableWon), kind: "note" as const, tone: "muted" as const }]),
@@ -60,7 +56,7 @@ export function PayslipPreview({ c, pay, days }: { c: PayslipState; pay: ShowPay
             middle={
               <Ledger
                 title={t("payslip.deductions")}
-                rows={presentDeductionRows(payload).map(line)}
+                rows={presentDeductionRows(payload).map(payLine)}
                 empty={t("payslip.deductionsEmpty")}
                 totals={[{ key: "deductions", label: t("payslip.deductionsTotal"), amount: pay(payload.totalDeductionsWon), kind: "total" }]}
               />
@@ -77,7 +73,7 @@ export function PayslipPreview({ c, pay, days }: { c: PayslipState; pay: ShowPay
                     items={[
                       { key: "payDate", label: t("payslip.payDateLabel"), value: payload.payDate ?? "—" },
                       ...(payload.bankRegistered === null ? [] : [{ key: "bank", label: t("payslip.desk.bank"), value: t(payload.bankRegistered ? "payslip.desk.bankOn" : "payslip.desk.bankOff") }]),
-                      { key: "work", label: t("payslip.desk.work"), value: <>{work?.value ?? "—"} · {days(payload.leaveUsed)}{work?.meta && <> <bdi className="muted">{work.meta}</bdi></>}</> },
+                      ...presentContextStats(payload).map(({ key, label, value, meta }) => ({ key, label, value: meta ? <>{value} <bdi className="muted">{meta}</bdi></> : value })),
                     ]}
                   />
                 }

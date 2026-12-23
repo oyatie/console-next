@@ -17,7 +17,7 @@ import { HeldNotice } from "../../../ui/live/held-notice";
 import { Worklist } from "../../../ui/patterns/worklist";
 import { WorklistMoreBar, WorklistSearchField, WorklistSegmentBar } from "../../../ui/patterns/worklist-parts";
 import { SortControl } from "../../../ui/sort-control/sort-control";
-import { inboxReadFilter, isAttentionFilter, SNOOZED, type AttentionInboxItem, type AttentionInboxResponse, type InboxView } from "../domain/inbox-filter";
+import { inboxReadFilter, inboxRows, isAttentionFilter, SNOOZED, type AttentionInboxItem, type AttentionInboxResponse, type InboxView } from "../domain/inbox-filter";
 import { ALL_OPTIONAL_WORKLIST_COLUMNS, hasDistinctTaskLead, isStatutoryDeadline, sortWorklistItems, worklistItemHref, type OptionalWorklistColumn, type WorklistSortField } from "../domain/inline-decide";
 import { personOrPeople, reasonLines, taskTitleKey, type RowAction } from "./grouped-queue";
 import { DoneList, ReferenceList } from "./inbox-finished";
@@ -99,8 +99,7 @@ export function WorklistConsole({
   const first = pages[0];
   const checklist = first?.setup;
   const inSetup = setupPhase || Boolean(checklist);
-  const allItems = pages
-    .flatMap(page => page.items)
+  const allItems = inboxRows(pages)
     .filter(item => isInboxRow(item.kind, Boolean(checklist)))
     .filter(item => !(mode === "inbox" && inSetup) || item.kind === "privacy_request");
 

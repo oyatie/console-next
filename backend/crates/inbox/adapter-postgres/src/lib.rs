@@ -45,8 +45,10 @@ macro_rules! inbox_columns {
                   'net_won', CASE WHEN jsonb_typeof(payload->'net_won') = 'number' AND (payload->>'net_won') ~ '^-?[0-9]+$' THEN payload->'net_won' ELSE NULL END, \
                   'work_days', CASE WHEN jsonb_typeof(payload->'work_days') = 'number' THEN payload->'work_days' ELSE NULL END, \
                   'paid_holiday_days', CASE WHEN jsonb_typeof(payload->'paid_holiday_days') = 'number' THEN payload->'paid_holiday_days' ELSE NULL END, \
-                  'overtime_minutes', CASE WHEN jsonb_typeof(payload->'overtime_minutes') = 'number' AND (payload->>'overtime_minutes') ~ '^-?[0-9]+$' THEN payload->'overtime_minutes' ELSE NULL END, \
-                  'leave_used', CASE WHEN jsonb_typeof(payload->'leave_used') = 'number' THEN payload->'leave_used' ELSE NULL END \
+                  'overtime_minutes', CASE WHEN jsonb_typeof(payload->'overtime_minutes') = 'number' AND (payload->>'overtime_minutes') ~ '^-?[0-9]+$' THEN payload->'overtime_minutes' \
+                      WHEN jsonb_typeof(payload->'overtime_hours') = 'number' \
+                      THEN CASE WHEN mod((payload->>'overtime_hours')::numeric * 60, 1) = 0 THEN to_jsonb(trunc((payload->>'overtime_hours')::numeric * 60)) END \
+                      ELSE NULL END \
               ) \
               ELSE NULL END AS payslip_meta"
     };

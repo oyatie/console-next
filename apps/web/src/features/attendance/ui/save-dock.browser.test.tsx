@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, test } from "vitest";
 import { expect, type Route } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
-import { chromium, openBrowserTestPage, type Browser, type Page } from "../../../lib/browser-test";
+import { chromium, openBrowserTestPage, type Browser, type Page, dropRoutes } from "../../../lib/browser-test";
 import { pickerTestServer } from "../../../ui/server-picker/browser-test";
 
 const PERSON = "00000000-0000-4000-8000-000000000001";
@@ -35,7 +35,7 @@ const receipt = { batch_id: "b", saved: 1, unchanged: 0, closes: { blocking: 0, 
 /** Hours entry is released; the preview gives `approves()`; the first `refusals` saves find it out of date. */
 async function serve(approves: () => number, refusals = 0) {
   const sent: { cells: { approves_minutes?: number }[] }[] = [];
-  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await dropRoutes(page);
   await page.route("**/api/v1/**", (route) => route.fulfill({ status: 404, json: { code: "not_found" } }));
   await page.route("**/api/v1/release-toggles", (route) => route.fulfill({ json: { enabled: ["attendance-declared-hours"] } }));
   await page.route("**/api/v1/attendance/entries/preview", (route: Route) => route.fulfill({ json: {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Download, History } from "lucide-react";
 import { t } from "@console/i18n";
 import { fmtMonth, fmtNumber } from "@console/i18n/format";
@@ -29,8 +29,9 @@ export function PayslipPage() {
 }
 
 function PayslipStatement({ c }: { c: PayslipState }) {
-  const { listQuery, items, active, month, detailQuery, payload: displayPayload } = c;
+  const { listQuery, items, active, month, detailQuery, payload: displayPayload, pay, payLine } = c;
   const [historyOpen, setHistoryOpen] = useState(false);
+  const hero = useRef<HTMLDivElement>(null);
   const { disablePrev, disableNext, latestDoc } = stepBoundaries(month, items);
   const activePayDate = formatShortMonthDay(active?.payslip_meta?.pay_date ?? displayPayload?.payDate);
 
@@ -100,18 +101,25 @@ function PayslipStatement({ c }: { c: PayslipState }) {
       >
         {() =>
           displayPayload ? (
-            <div className={s.heroWrap}>
+            <>
               <div className="t-xs muted">{t("payslip.netPay")}</div>
               <div className="t-2xl t-strong num">
-                {t("payslip.netAmount", { amount: fmtNumber(displayPayload.netWon) })}
+                {pay(displayPayload.netWon, true)}
               </div>
-            </div>
+            </>
           ) : (
             detailUnavailable
           )
         }
       </QueryState>
     );
+
+  // The past payslips keep their amounts hidden too, so the way back stays where no breakdown shows. Pressing it
+  // takes it away: focus stays on what it uncovered.
+  const showAmounts = () => {
+    c.setHidden(false);
+    hero.current?.focus();
+  };
 
   const contextItems = displayPayload ? presentContextStats(displayPayload) : [];
 
@@ -143,6 +151,7 @@ function PayslipStatement({ c }: { c: PayslipState }) {
       open={historyOpen}
       items={items}
       activeId={active?.id ?? null}
+      pay={pay}
       onSelect={selectDoc}
       onClose={() => setHistoryOpen(false)}
     />
@@ -154,10 +163,15 @@ function PayslipStatement({ c }: { c: PayslipState }) {
       head={{ title: t("payslip.title"), titleId: "payslip-title" }}
       period={periodControl}
       periodMeta={periodMeta}
-      hero={heroContent}
+      hero={
+        <div ref={hero} tabIndex={-1} className={s.heroWrap}>
+          {heroContent}
+          {c.hidden && items.length > 0 && <Button size="sm" onClick={showAmounts}>{t("payslip.desk.show")}</Button>}
+        </div>
+      }
       stats={
         displayPayload ? (
-          <StatRow items={presentSummaryStats(displayPayload)} label={t("payslip.statsLabel")} />
+          <StatRow items={presentSummaryStats(displayPayload, pay)} label={t("payslip.statsLabel")} />
         ) : undefined
       }
       ledgers={
@@ -168,15 +182,15 @@ function PayslipStatement({ c }: { c: PayslipState }) {
               unit={t("payslip.unitWon")}
               headerSurface="muted"
               detailLayout="inline"
-              rows={presentEarningRows(displayPayload)}
+              rows={presentEarningRows(displayPayload).map(payLine)}
               totals={[
-                {
+                payLine({
                   key: "gross",
                   label: t("payslip.grossTotal"),
                   amount: fmtNumber(displayPayload.grossWon),
                   numericValue: displayPayload.grossWon,
-                  kind: "total",
-                },
+                  kind: "total" as const,
+                }),
               ]}
             />
             <Ledger
@@ -184,16 +198,16 @@ function PayslipStatement({ c }: { c: PayslipState }) {
               unit={t("payslip.unitWon")}
               headerSurface="muted"
               detailLayout="inline"
-              rows={presentDeductionRows(displayPayload)}
+              rows={presentDeductionRows(displayPayload).map(payLine)}
               empty={t("payslip.deductionsEmpty")}
               totals={[
-                {
+                payLine({
                   key: "deductions",
                   label: t("payslip.deductionsTotal"),
                   amount: fmtNumber(displayPayload.totalDeductionsWon),
                   numericValue: displayPayload.totalDeductionsWon,
-                  kind: "total",
-                },
+                  kind: "total" as const,
+                }),
               ]}
             />
           </>

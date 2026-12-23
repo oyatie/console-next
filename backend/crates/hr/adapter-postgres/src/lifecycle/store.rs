@@ -10,6 +10,11 @@ use super::guards::RecordGuardFacts;
 use crate::HrError;
 use std::collections::BTreeMap;
 
+/// Locks the person `FOR NO KEY UPDATE`, as a new edit of a person should: two edits still take
+/// turns, while a payroll or attendance write, whose rows only refer to the person, goes on beside
+/// them. That write may already have the payroll key, which the edit asks for next, so `FOR UPDATE`
+/// here would deadlock with it. Voiding or removing the person takes `FOR UPDATE`: no row may start
+/// to refer to them meanwhile.
 pub async fn load_employee_for_lifecycle(
     tx: &mut sqlx::Transaction<'_, Postgres>,
     org_uuid: Uuid,
@@ -24,7 +29,7 @@ pub async fn load_employee_for_lifecycle(
         LEFT JOIN employee_employment_profiles p
           ON p.employee_id = e.id AND p.org_id = e.org_id
         WHERE e.org_id = $1 AND e.id = $2
-        FOR UPDATE OF e
+        FOR NO KEY UPDATE OF e
         "#,
     )
     .bind(org_uuid)
@@ -97,7 +102,7 @@ pub(crate) async fn load_employee_heads(
         e.grade_id,e.position_kind_id,e.job_id,e.job_family_id,e.job,e.hire_date,e.head_version, \
         p.employment_type,p.contract_start_date,p.contract_end_date,p.contract_end_date::text AS guard_contract_end \
         FROM employees e LEFT JOIN employee_employment_profiles p ON p.employee_id=e.id AND p.org_id=e.org_id \
-        WHERE e.org_id=$1 AND e.id=ANY($2) ORDER BY e.id FOR UPDATE OF e")
+        WHERE e.org_id=$1 AND e.id=ANY($2) ORDER BY e.id FOR NO KEY UPDATE OF e")
         .bind(org).bind(employees).fetch_all(tx.as_mut()).await?;
     rows.into_iter()
         .map(|row| {

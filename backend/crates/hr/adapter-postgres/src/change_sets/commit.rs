@@ -111,7 +111,7 @@ impl HrService {
                             l.to_employment_type, l.contract_end_date \
                      FROM change_set_lines l JOIN employees e ON e.org_id = l.org_id AND e.id = l.employee_id \
                      WHERE l.org_id = $1 AND l.change_set_id = $2 \
-                     ORDER BY l.employee_id FOR UPDATE OF e",
+                     ORDER BY l.employee_id FOR NO KEY UPDATE OF e",
                 )
                 .bind(org_uuid)
                 .bind(set)

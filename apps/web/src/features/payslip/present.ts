@@ -8,6 +8,7 @@ import {
   type KnownDeductionCode,
   type PayslipPayload,
 } from "./domain/payslip";
+import type { ShowPay } from "./ui/hidden-pay";
 
 const DEDUCTION_KEY_MAP: Record<KnownDeductionCode, MessageId> = {
   NATIONAL_PENSION: "payslip.deduction.NATIONAL_PENSION",
@@ -119,10 +120,10 @@ export function presentDeductionRows(payload: PayslipPayload): PresentedLedgerRo
   }));
 }
 
-export function presentSummaryStats(payload: PayslipPayload): PresentedStatItem[] {
+export function presentSummaryStats(payload: PayslipPayload, pay: ShowPay) {
   return [
-    { key: "gross", label: t("payslip.grossTotal"), value: fmtNumber(payload.grossWon) },
-    { key: "deductions", label: t("payslip.deductionsMinus"), value: fmtNumber(payload.totalDeductionsWon) },
+    { key: "gross", label: t("payslip.grossTotal"), value: pay(payload.grossWon) },
+    { key: "deductions", label: t("payslip.deductionsMinus"), value: pay(payload.totalDeductionsWon) },
   ];
 }
 

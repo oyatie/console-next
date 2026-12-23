@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test } from "vitest";
 import type { components } from "@console/api/schema";
-import { payslipYearRows, payslipYearSteps, payslipYearTotals } from "./payslip-year";
+import { issuedOn, payslipYearRows, payslipYearSteps, payslipYearTotals } from "./payslip-year";
 
 type Doc = components["schemas"]["InboxDocSummary"];
 type Meta = NonNullable<Doc["payslip_meta"]>;
@@ -16,7 +16,7 @@ const slip = (id: string, month: string, meta: Partial<Meta> = {}): Doc => ({
   payslip_meta: {
     attribution_month: month, period_start: `${month}-01`, period_end: `${month}-28`, pay_date: `${month}-25`,
     gross_won: 1_000_000, total_deductions_won: 100_000, net_won: 900_000,
-    work_days: 19, paid_holiday_days: 2, overtime_minutes: 485, leave_used: 0,
+    work_days: 19, paid_holiday_days: 2, overtime_minutes: 485,
     ...meta,
   },
 } as Doc);
@@ -24,7 +24,7 @@ const slip = (id: string, month: string, meta: Partial<Meta> = {}): Doc => ({
 test("a year lists its own months, newest first, with worked days and paid holidays together", () => {
   const rows = payslipYearRows([slip("a", "2026-01"), slip("b", "2026-10"), slip("c", "2025-12")], "2026");
   expect(rows.map(row => row.month)).toEqual(["2026-10", "2026-01"]);
-  expect(rows[0]).toMatchObject({ workDays: 21, overtimeMinutes: 485, leaveUsed: 0, deductionsWon: 100_000 });
+  expect(rows[0]).toMatchObject({ workDays: 21, overtimeMinutes: 485, deductionsWon: 100_000 });
 });
 
 test("two payslips of one month are both listed and both counted", () => {
@@ -35,10 +35,10 @@ test("two payslips of one month are both listed and both counted", () => {
 
 test("part days add up exactly", () => {
   const rows = payslipYearRows(
-    ["01", "02", "03"].map(month => slip(month, `2026-${month}`, { work_days: 0.1, paid_holiday_days: null, leave_used: 0.7 })),
+    ["01", "02", "03"].map(month => slip(month, `2026-${month}`, { work_days: 0.1, paid_holiday_days: null, gross_won: 4_000_000_000 })),
     "2026",
   );
-  expect(payslipYearTotals(rows)).toMatchObject({ workDays: 0.3, leaveUsed: 2.1 });
+  expect(payslipYearTotals(rows)).toMatchObject({ workDays: 0.3, overtimeMinutes: 1455, grossWon: 12_000_000_000 });
 });
 
 test("a figure one payslip leaves out has no total, and the others keep theirs", () => {
@@ -53,4 +53,8 @@ test("a step passes over years without a payslip and stops at the ends", () => {
   expect(payslipYearSteps(items, "2023")).toMatchObject({ earlier: { id: "old" }, later: { id: "new" } });
   expect(payslipYearSteps(items, "2026")).toMatchObject({ earlier: { id: "mid" }, later: null });
   expect(payslipYearSteps(items, "2020")).toMatchObject({ earlier: null, later: { id: "mid" } });
+});
+
+test("a payslip issued after midnight in Korea is dated that day", () => {
+  expect(issuedOn({ ...slip("a", "2026-12"), created_at: "2026-12-31T15:30:00Z" })).toBe("2027-01-01");
 });

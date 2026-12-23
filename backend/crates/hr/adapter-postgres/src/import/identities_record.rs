@@ -107,7 +107,7 @@ pub async fn record(
         // One locked read of everyone recorded: a new person the run inserted already carries
         // the planned type, so only a person on file whose type changes is written (and audited).
         let current: BTreeMap<Uuid, Option<String>> = sqlx::query_as::<_, (Uuid, Option<String>)>(
-            "SELECT id, id_type FROM employees WHERE org_id = $1 AND id = ANY($2) FOR UPDATE",
+            "SELECT id, id_type FROM employees WHERE org_id = $1 AND id = ANY($2) FOR NO KEY UPDATE",
         )
         .bind(org)
         .bind(recorded_set.iter().copied().collect::<Vec<_>>())

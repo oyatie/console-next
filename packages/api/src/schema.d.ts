@@ -8936,7 +8936,7 @@ export interface paths {
         put?: never;
         /**
          * Submit a single employee settlement component for independent payroll approval
-         * @description Requires the verified outstanding settlement statement and receiving destination evidence. Deducts prior reconciled gross amounts, preserves reviewed deductions, checks severance against the current package figure and uses the saved payment date.
+         * @description Requires the verified outstanding settlement statement and receiving destination evidence. Deducts prior reconciled gross amounts, preserves reviewed deductions, checks severance against the current package figure and uses the saved payment date. Refused with 409 settlement_pay_group_changed, with nothing saved, when the employee's pay group changes while the submission waits for a payroll close; submit it again with a new Idempotency-Key.
          */
         post: operations["submitExitSettlementRun"];
         delete?: never;
@@ -26911,11 +26911,9 @@ export interface components {
             paid_holiday_days?: number | null;
             /**
              * Format: int64
-             * @description Approved overtime in whole minutes; absent on payslips issued before minutes were stated.
+             * @description Approved overtime in whole minutes, from the hours of an older payslip that states only those; absent when its hours are not whole minutes.
              */
             overtime_minutes?: number | null;
-            /** @description Annual leave days used in the period. */
-            leave_used?: number | null;
         };
         IncidentLocation: {
             /** Format: double */
