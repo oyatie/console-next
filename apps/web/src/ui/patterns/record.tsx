@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { Band } from "../band/band";
 import { shown } from "../shown";
 import { PatternShell } from "./pattern-shell";
 import type { RecordProps } from "./record-contract";
@@ -15,7 +16,7 @@ const holdClear = (bar: HTMLDivElement | null) => {
 };
 
 /**
- * Record (`P3`) arrangement: `PageHead`, optional sticky `secNav`, optional `strip`, ordered `sections`,
+ * Record (`P3`) arrangement: `PageHead`, optional sticky `secNav`, optional `summary` and `strip`, ordered `sections`,
  * and an optional sticky right-hand `spine` timeline.
  */
 export function RecordPattern({
@@ -24,6 +25,7 @@ export function RecordPattern({
   tabs,
   secNav,
   notes,
+  summary,
   strip,
   sections,
   spine,
@@ -55,6 +57,7 @@ export function RecordPattern({
       {() => (
         <>
           {shown(secNav) ? <div ref={holdClear} className={s.secNavBar} data-pinned-bar>{secNav}</div> : null}
+          {shown(summary) ? <Band>{summary}</Band> : null}
           <div className={s.body} data-has-spine={hasSpine || undefined}>
             <div className={s.main}>
               {notes}
