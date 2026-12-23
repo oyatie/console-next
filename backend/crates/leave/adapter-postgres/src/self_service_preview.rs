@@ -50,10 +50,12 @@ impl PgLeaveStore {
 
                 // Any one of them decides, so they share one step; nobody is named rather than
                 // naming someone the decision would refuse.
-                let mut steps: Vec<_> = deciders(tx, org, requester, (employee_id, home_branch_id))
-                    .await?
-                    .unwrap_or_default()
+                let found = deciders(tx, org, requester, (employee_id, home_branch_id)).await?;
+                let too_many = found.is_none();
+                let mut steps: Vec<_> = found
                     .into_iter()
+                    .flatten()
+                    .filter(|decider| decider.linked)
                     .map(|decider| LeaveApprovalPreviewStepView {
                         order: 1,
                         step_kind: "approver".to_owned(),
@@ -65,7 +67,7 @@ impl PgLeaveStore {
                 if steps.is_empty() {
                     steps.push(LeaveApprovalPreviewStepView {
                         order: 1,
-                        step_kind: "branch_hr".to_owned(),
+                        step_kind: if too_many { "branch_hr" } else { "nobody" }.to_owned(),
                         role_label: "Leave approver".to_owned(),
                         approver_name: None,
                         approver_position: None,

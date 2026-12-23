@@ -64,6 +64,7 @@ impl DecisionScope {
     }
 }
 
+#[derive(sqlx::FromRow)]
 pub(crate) struct Decider {
     pub id: Uuid,
     /// Whether the account is linked to its person record, which a decision needs.
@@ -80,10 +81,32 @@ pub(crate) async fn deciders(
     requester: UserId,
     (employee, branch): (Uuid, Uuid),
 ) -> Result<Option<Vec<Decider>>, PgLeaveError> {
-    let candidates: Vec<(Uuid, String, Option<String>, bool)> = sqlx::query_as(
-        "SELECT u.id, COALESCE(NULLIF(btrim(te.name), ''), u.display_name), \
-                COALESCE(NULLIF(btrim(title.label), ''), NULLIF(btrim(te.position), '')), \
-                people.checker_person IS NOT NULL \
+    let asked = accounts(tx, org, requester, employee, Some(MAX_CANDIDATES + 1)).await?;
+    if asked.len() > MAX_CANDIDATES {
+        return Ok(None);
+    }
+    let mut found = Vec::new();
+    for account in asked {
+        if decides(tx, org, account.id, (employee, branch)).await? {
+            found.push(account);
+        }
+    }
+    Ok(Some(found))
+}
+
+/// The accounts that may hold a decision on `requester`'s leave anywhere, their colleagues first. An
+/// account can outlive the employment of its person, who then decides nothing.
+pub(crate) async fn accounts(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+    requester: UserId,
+    employee: Uuid,
+    limit: Option<usize>,
+) -> Result<Vec<Decider>, PgLeaveError> {
+    Ok(sqlx::query_as(
+        "SELECT u.id, COALESCE(NULLIF(btrim(te.name), ''), u.display_name) AS name, \
+                COALESCE(NULLIF(btrim(title.label), ''), NULLIF(btrim(te.position), '')) AS position, \
+                people.checker_person IS NOT NULL AS linked \
          FROM person_accounts_current u \
          CROSS JOIN LATERAL console_decision_people($1, $2, u.id) people \
          LEFT JOIN person_employees_current te ON te.org_id = u.org_id AND te.id = u.employee_id \
@@ -91,6 +114,7 @@ pub(crate) async fn deciders(
          LEFT JOIN person_employees_current own ON own.org_id = u.org_id AND own.id = $3 \
          WHERE u.org_id = $1 AND u.is_active AND u.id <> $2 \
            AND (people.maker_person = people.checker_person) IS NOT TRUE \
+           AND (te.id IS NULL OR entity_employment_status_on(entity_today(), te.hire_on, te.exit_on, te.employment_status) NOT IN ('EXITED', 'VOIDED')) \
            AND (u.roles && ARRAY['ADMIN', 'SUPER_ADMIN'] OR EXISTS ( \
                SELECT 1 FROM access_grants ag \
                JOIN access_role_lines line ON line.org_id = ag.org_id AND line.role_id = ag.role_id \
@@ -103,34 +127,29 @@ pub(crate) async fn deciders(
     .bind(org.as_uuid())
     .bind(requester.as_uuid())
     .bind(employee)
-    .bind(i64::try_from(MAX_CANDIDATES + 1).unwrap_or(i64::MAX))
+    .bind(limit.map(|limit| i64::try_from(limit).unwrap_or(i64::MAX)))
     .fetch_all(tx.as_mut())
-    .await?;
-    if candidates.len() > MAX_CANDIDATES {
-        return Ok(None);
-    }
-    let mut found = Vec::new();
-    for (id, name, position, linked) in candidates {
-        let scope = DecisionScope::load(tx, org, UserId::from_uuid(id)).await?;
-        let mut query = QueryBuilder::<Postgres>::new(
-            "SELECT EXISTS (SELECT 1 FROM person_employees_current e \
-             LEFT JOIN employment_resolved_assignments ea ON ea.org_id = e.org_id AND ea.employee_id = e.id \
-             CROSS JOIN (SELECT ",
-        );
-        query
-            .push_bind(branch)
-            .push("::uuid AS branch_id) request WHERE e.id = ");
-        query.push_bind(employee).push(" AND ");
-        scope.push(&mut query, "request.branch_id");
-        query.push(")");
-        if query.build_query_scalar().fetch_one(tx.as_mut()).await? {
-            found.push(Decider {
-                id,
-                linked,
-                name,
-                position,
-            });
-        }
-    }
-    Ok(Some(found))
+    .await?)
+}
+
+/// Whether `account` may decide the leave of `employee` routed to `branch`.
+pub(crate) async fn decides(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+    account: Uuid,
+    (employee, branch): (Uuid, Uuid),
+) -> Result<bool, PgLeaveError> {
+    let scope = DecisionScope::load(tx, org, UserId::from_uuid(account)).await?;
+    let mut query = QueryBuilder::<Postgres>::new(
+        "SELECT EXISTS (SELECT 1 FROM person_employees_current e \
+         LEFT JOIN employment_resolved_assignments ea ON ea.org_id = e.org_id AND ea.employee_id = e.id \
+         CROSS JOIN (SELECT ",
+    );
+    query
+        .push_bind(branch)
+        .push("::uuid AS branch_id) request WHERE e.id = ");
+    query.push_bind(employee).push(" AND ");
+    scope.push(&mut query, "request.branch_id");
+    query.push(")");
+    Ok(query.build_query_scalar().fetch_one(tx.as_mut()).await?)
 }

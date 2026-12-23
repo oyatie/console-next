@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! What a person does with their own leave request: take it back while nobody has decided it, or,
 //! as the only one who can decide leave, approve it on the governed exception they recorded for it.
-use super::scope::deciders;
+use super::scope::{accounts, decides};
 use super::*;
 use sqlx::Transaction;
 
@@ -20,16 +20,20 @@ pub async fn others_who_decide_in_tx(
     requester: UserId,
     (employee, branch): (uuid::Uuid, uuid::Uuid),
 ) -> Result<OthersWhoDecide, PgLeaveError> {
-    // shortcut: more accounts than `deciders` evaluates count as somebody, until it takes them all.
-    let Some(found) = deciders(tx, org, requester, (employee, branch)).await? else {
-        return Ok(OthersWhoDecide::Somebody);
-    };
-    Ok(if found.is_empty() {
+    let routed = (employee, branch);
+    let mut unlinked = Vec::new();
+    for account in accounts(tx, org, requester, employee, None).await? {
+        if decides(tx, org, account.id, routed).await? {
+            if account.linked {
+                return Ok(OthersWhoDecide::Somebody);
+            }
+            unlinked.push(account.id);
+        }
+    }
+    Ok(if unlinked.is_empty() {
         OthersWhoDecide::Nobody
-    } else if found.iter().any(|decider| decider.linked) {
-        OthersWhoDecide::Somebody
     } else {
-        OthersWhoDecide::OnlyUnlinked(found.into_iter().map(|decider| decider.id).collect())
+        OthersWhoDecide::OnlyUnlinked(unlinked)
     })
 }
 

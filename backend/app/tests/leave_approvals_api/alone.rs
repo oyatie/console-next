@@ -10,7 +10,7 @@ use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-async fn account(w: &World, name: &str) -> UserId {
+pub(crate) async fn account(w: &World, name: &str) -> UserId {
     let id: Uuid =
         sqlx::query_scalar("SELECT id FROM users WHERE org_id = $1 AND display_name = $2")
             .bind(OrgId::one().as_uuid())
@@ -21,9 +21,11 @@ async fn account(w: &World, name: &str) -> UserId {
     UserId::from_uuid(id)
 }
 
-/// The lead's approval of their own request, its passkey bound to the offer in `seen`.
-async fn approve_alone(
+/// The approval of the approver's own request on `token`, `user`'s, its passkey bound to the offer in
+/// `seen`.
+pub(crate) async fn approve_alone(
     w: &World,
+    (token, user): (&str, UserId),
     keys: &mut Keys,
     id: &str,
     seen: &Value,
@@ -39,27 +41,22 @@ async fn approve_alone(
             .unwrap_or(&"0".repeat(64))
             .to_owned(),
     );
-    let lead = account(w, "TeamLead").await;
     let proof = keys
-        .assert_json(&w.owner, OrgId::one(), lead, binding)
+        .assert_json(&w.owner, OrgId::one(), user, binding)
         .await;
     let body = json!({
         "decision": "APPROVE", "seen_fingerprint": seen["fingerprint"],
         "sole_holder_acknowledged": acknowledged, "sole_holder_step_up": proof,
     });
-    w.call(
-        &w.lead,
-        "POST",
-        &format!("/api/v1/approvals/{id}/decision"),
-        Some(body),
-    )
-    .await
+    let path = format!("/api/v1/approvals/{id}/decision");
+    w.call(token, "POST", &path, Some(body)).await
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn the_only_approver_approves_their_own_leave_on_a_recorded_exception(owner: PgPool) {
     let w = world(owner).await;
     let mut keys = Keys::new();
+    let lead = (w.lead.as_str(), account(&w, "TeamLead").await);
     set(&w.owner, "INSERT INTO tenant_module_enrollments (org_id, module_key, enabled, change_ref) VALUES ($1, 'integrity', true, 'test')").await;
     let id = w.request(&w.lead, "2026-07-06", "2026-07-07", None).await;
     let seen = w.open(&w.lead, &id).await;
@@ -74,7 +71,7 @@ async fn the_only_approver_approves_their_own_leave_on_a_recorded_exception(owne
     );
 
     // Without the acknowledgement or the passkey nothing is written, and never in bulk.
-    let (status, body) = approve_alone(&w, &mut keys, &id, &seen, false).await;
+    let (status, body) = approve_alone(&w, lead, &mut keys, &id, &seen, false).await;
     assert_eq!(
         (status, code(&body)),
         (StatusCode::UNPROCESSABLE_ENTITY, "acknowledge_sole_holder"),
@@ -96,7 +93,7 @@ async fn the_only_approver_approves_their_own_leave_on_a_recorded_exception(owne
     assert_ne!(result["results"][0]["document_status"], "APPROVED");
     assert_eq!(w.status(&id).await, ("pending".into(), 0));
 
-    let (status, body) = approve_alone(&w, &mut keys, &id, &seen, true).await;
+    let (status, body) = approve_alone(&w, lead, &mut keys, &id, &seen, true).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(w.status(&id).await, ("approved".into(), 2));
     // One spent exception, one finding, one notice and one decision, all of this request.
@@ -126,10 +123,11 @@ async fn the_only_approver_approves_their_own_leave_on_a_recorded_exception(owne
 async fn another_approver_ends_the_offer_and_reviews_what_was_approved_alone(owner: PgPool) {
     let w = world(owner).await;
     let mut keys = Keys::new();
+    let lead = (w.lead.as_str(), account(&w, "TeamLead").await);
     let first = w.request(&w.lead, "2026-07-06", "2026-07-06", None).await;
     let next = w.request(&w.lead, "2026-07-08", "2026-07-08", None).await;
     let seen = w.open(&w.lead, &first).await;
-    let (status, body) = approve_alone(&w, &mut keys, &first, &seen, true).await;
+    let (status, body) = approve_alone(&w, lead, &mut keys, &first, &seen, true).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let offered = w.open(&w.lead, &next).await;
 
@@ -142,7 +140,7 @@ async fn another_approver_ends_the_offer_and_reviews_what_was_approved_alone(own
     );
     people::bind_user_to_distinct_person(&w.owner, second_id).await;
 
-    let (status, body) = approve_alone(&w, &mut keys, &next, &offered, true).await;
+    let (status, body) = approve_alone(&w, lead, &mut keys, &next, &offered, true).await;
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
     assert_eq!(w.status(&next).await.0, "pending");
     assert_eq!(
@@ -171,10 +169,9 @@ async fn another_approver_ends_the_offer_and_reviews_what_was_approved_alone(own
     );
     let exception = Uuid::parse_str(waiting[0]["links"][1]["id"].as_str().unwrap()).unwrap();
     let path = format!("/api/v1/approvals/leave_sole_holder:{exception}/sole-holder-review");
-    let lead = account(&w, "TeamLead").await;
-    for (token, user, expected) in [
-        (&w.lead, lead, StatusCode::FORBIDDEN),
-        (&second, second_id, StatusCode::OK),
+    for ((token, user), expected) in [
+        (lead, StatusCode::FORBIDDEN),
+        ((&second, second_id), StatusCode::OK),
     ] {
         let hash = hex::encode(Sha256::digest(br#"{"acknowledged":true}"#));
         let binding = MobilePasskeyStepUpBinding::bound(

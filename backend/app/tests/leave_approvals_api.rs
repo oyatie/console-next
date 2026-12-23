@@ -4,6 +4,8 @@
 //! decision writes or refuses.
 #[path = "leave_approvals_api/alone.rs"]
 mod alone;
+#[path = "leave_approvals_api/alone_accounts.rs"]
+mod alone_accounts;
 #[path = "leave_approvals_api/charge.rs"]
 mod charge;
 #[path = "leave_approvals_api/closing.rs"]
@@ -27,7 +29,7 @@ mod seed;
 mod step_up;
 #[path = "support/self_service_harness.rs"]
 mod support;
-#[path = "leave_approvals_api/world.rs"]
-mod world;
 #[path = "leave_approvals_api/unapprovable.rs"]
 mod unapprovable;
+#[path = "leave_approvals_api/world.rs"]
+mod world;

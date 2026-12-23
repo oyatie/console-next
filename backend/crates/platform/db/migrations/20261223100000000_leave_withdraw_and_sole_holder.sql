@@ -99,8 +99,8 @@ GRANT SELECT (org_id, role_id, version, domain, levels) ON access_role_lines TO 
 
 -- The sole holder's exception, passkey assertion and approval commit together, so the runtime role that
 -- records the first two calls the approval here. The function trusts none of its caller: it wants the
--- caller's own tenant, the applicant's own spent exception for this very request, and an applicant who
--- decides leave there. p_charge is the charge the document showed, where the request does not carry it:
+-- caller's own tenant, the decider's own spent exception for this very request, and a decider who is the
+-- applicant, on whichever of their accounts, and decides leave there. p_charge is the charge the document showed, where the request does not carry it:
 -- the charged days and the calendar, policy and source references.
 CREATE FUNCTION hr_api.approve_leave_as_sole_holder(
     p_org_id UUID, p_request_id UUID, p_decider UUID, p_expected_version BIGINT, p_exception UUID,
@@ -117,8 +117,11 @@ BEGIN
        OR NOT public.leave_sole_holder_receipt(p_org_id, p_request_id, p_decider, p_exception)
        OR NOT EXISTS (
            SELECT 1 FROM public.leave_requests r
-             JOIN public.users u ON u.org_id = r.org_id AND u.id = r.requester_user_id
-            WHERE r.org_id = p_org_id AND r.id = p_request_id AND u.id = p_decider AND u.is_active
+             JOIN public.users u ON u.org_id = r.org_id AND u.id = p_decider
+            WHERE r.org_id = p_org_id AND r.id = p_request_id AND u.is_active
+              AND (u.id = r.requester_user_id OR EXISTS (
+                  SELECT 1 FROM public.console_decision_people(p_org_id, r.requester_user_id, u.id) people
+                   WHERE people.maker_person = people.checker_person))
               AND ('SUPER_ADMIN' = ANY(u.roles)
                 OR ('ADMIN' = ANY(u.roles) AND EXISTS (
                     SELECT 1 FROM public.user_branches ub

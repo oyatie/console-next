@@ -59455,6 +59455,7 @@ components:
           format: int32
         step_kind:
           type: string
+          description: approver names one who can decide; nobody, that no account can; any other kind names no one.
         role_label:
           type: string
         approver_name:
