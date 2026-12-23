@@ -241,18 +241,22 @@ impl HrService {
                             career: row.try_get("miss_career")?,
                         },
                     },
-                    id_summary: IdHealthSummary {
-                        rrn_recorded: row.try_get("rrn_recorded")?,
-                        not_issued: row.try_get("not_issued")?,
-                        missing: row.try_get("id_missing")?,
-                        by_type: IdTypeBreakdown {
-                            rrn: row.try_get("id_rrn")?,
-                            arc: row.try_get("id_arc")?,
-                            domestic_residence: row.try_get("id_dom")?,
-                            not_issued: row.try_get("not_issued")?,
-                            unset: row.try_get("id_unset")?,
-                        },
-                    },
+                    id_summary: manages
+                        .then(|| -> Result<IdHealthSummary, sqlx::Error> {
+                            Ok(IdHealthSummary {
+                                rrn_recorded: row.try_get("rrn_recorded")?,
+                                not_issued: row.try_get("not_issued")?,
+                                missing: row.try_get("id_missing")?,
+                                by_type: IdTypeBreakdown {
+                                    rrn: row.try_get("id_rrn")?,
+                                    arc: row.try_get("id_arc")?,
+                                    domestic_residence: row.try_get("id_dom")?,
+                                    not_issued: row.try_get("not_issued")?,
+                                    unset: row.try_get("id_unset")?,
+                                },
+                            })
+                        })
+                        .transpose()?,
                     placement_summary: PlacementHealthSummary {
                         placed: row.try_get("placed")?,
                         unplaced: row.try_get("unplaced")?,

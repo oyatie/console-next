@@ -279,12 +279,26 @@ async fn data_health_enforces_tenant_cedar_branch_zero_pii_and_category_parity(p
         BTreeSet::from([Role::Executive]),
         BranchScope::All,
     );
-    let (s_ro, b_ro) = get_health(app(hr, p_ro), "/api/v1/hr/people/data-health").await;
+    let (s_ro, b_ro) = get_health(
+        app(hr.clone(), p_ro.clone()),
+        "/api/v1/hr/people/data-health",
+    )
+    .await;
     assert_eq!(s_ro, StatusCode::OK, "{b_ro}");
     assert!(b_ro["latest_import"].is_null() && b_ro["foreign_worker"].is_null());
     // The filing list is a record manager's, so a reader sees the gaps without a filing date.
-    assert_eq!(b_ro["work"]["dated"], 0, "{b_ro}");
-    assert!(b_ro["work"]["undated"].as_i64().unwrap() > 0);
+    assert_eq!(b_ro["work"]["dated"]["people"], 0, "{b_ro}");
+    assert!(b_ro["work"]["undated"]["people"].as_i64().unwrap() > 0);
+    // Counted over one named person, the kinds of registration number would tell who is a foreigner.
+    for person in [e1, e2] {
+        let (_, one) = get_health(
+            app(hr.clone(), p_ro.clone()),
+            &format!("/api/v1/hr/people/data-health?employee_id={person}"),
+        )
+        .await;
+        assert_eq!(one["cohort"]["total"], 1);
+        assert!(one["id_summary"].is_null(), "{one}");
+    }
 
     let audit_count: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM audit_events WHERE org_id = $1 AND action = 'employee.list_read' AND after_snap->>'surface' = 'data_health'",

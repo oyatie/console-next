@@ -53,6 +53,14 @@ POST /api/v1/location-consent/suspend the response property `branch_id` became o
 POST /api/v1/location-consent/resume the response property `branch_id` became optional for the status `200`
 POST /api/v1/location-consent/withdraw the response property `branch_id` became optional for the status `200`
 
+# Reviewed response change: how many people have each kind of registration number is told only to a
+# manager of the records, because counted over one named person it says who is a foreigner. The
+# released data check screen read it and is replaced in the same release; nothing else does. A
+# reader's tab still open from before shows that screen's error until it is reloaded.
+# backend/crates/hr/rest/tests/data_health_http.rs covers both readers. Keep this exact line; other
+# properties and endpoints remain errors. Remove when no supported released baseline requires it.
+GET /api/v1/hr/people/data-health the response property `id_summary` became optional for the status `200`
+
 # Reviewed response widening: a planned new person's hire date is null when the
 # file gave none; the person comes in flagged missing_hire_date. Released web
 # clients never read new_person.hire_date (they show the row's cells and its
