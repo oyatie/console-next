@@ -12,7 +12,7 @@
 //!   when it is rescinded or corrected: the row the move started and the row
 //!   it ended are superseded, and one row spanning both takes their place.
 //!
-//! The caller holds the employee row `FOR UPDATE`, which serialises every
+//! The caller holds the employee's row lock, which serialises every
 //! writer; the no-overlap trigger is the backstop.
 
 use console_kernel_core::KernelError;

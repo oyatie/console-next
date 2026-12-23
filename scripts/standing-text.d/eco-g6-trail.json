@@ -1,6 +1,6 @@
 {
   "baseline": {
-    "apps/web/src/features/people/ui/lifecycle-trail.tsx#LifecycleTrail": 19,
+    "apps/web/src/features/people/ui/lifecycle-trail.tsx#LifecycleTrail": 18,
     "apps/web/src/features/people/ui/lifecycle-trail-attest.tsx#AttestSheet": 49,
     "apps/web/src/features/people/ui/lifecycle-trail-preview.tsx#useTrailPreview": 1
   },
@@ -9,7 +9,7 @@
       "FACT": 17,
       "REFUSAL": 0,
       "EMPTY": 1,
-      "LEGAL": 1,
+      "LEGAL": 0,
       "RECEIPT": 2,
       "EXPLANATION": 0
     },

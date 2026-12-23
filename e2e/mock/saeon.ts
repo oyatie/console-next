@@ -704,6 +704,7 @@ export function saeonEmployeeFacets(params = new URLSearchParams()): S["Employee
     review: {
       identity_review_required: 0,
       register_review_required: counts.missingInfo,
+      address_missing: counts.missingAddress,
       home_branch_review_required: 0,
       lifecycle_apply_failed: 0,
       contract_ended: 0,

@@ -182,13 +182,12 @@ test("one failed source keeps healthy rows, names the outage and offers retry wi
   expect(view.retry).toHaveBeenCalledOnce();
 });
 test("no work grant shows the honest account page without dead filters", () => {
-  view.list.data = { pages: [page([], { has_work: false, available_filters: [] })] };
-  const markup = html();
-  expect(markup).toContain(t("home.noWork.title"));
-  expect(markup).toContain('href="/account"');
+  const account = (...items: Item[]) => { view.list.data = { pages: [page(items, { has_work: false, available_filters: [] })] }; return html(); };
+  const markup = account();
+  for (const shown of [t("home.noWork.title"), 'href="/account"', 'href="/inbox?tab=reference"']) expect(markup).toContain(shown);
   // No chips without work; the relation tabs stay, so 참조 and 완료 are reachable for my own notices and decisions.
   expect(markup).not.toContain("aria-pressed=");
-  expect(markup).toContain('href="/inbox?tab=reference"');
+  expect(account(item("passkey", { kind: "account_security" })), "a task of my own is not under 'no work'").not.toContain(t("home.noWork.title"));
 });
 test("empty turn offers permitted starts, next scheduled work and the as-of stamp", () => {
   view.list.data = { pages: [page([], { quick_starts: ["register", "import", "org", "invite"], upcoming: [item("next change", { kind: "org_change_scheduled", lane: "scheduled", links: [{ kind: "org_change", id: "next" }] })] })] };
@@ -234,7 +233,7 @@ test.each(["unplaced", "home_branch_review"])("%s opens placement with no legacy
   view.list.data = { pages: [page([item("person", { kind })])] };
   const markup = html();
   expect(markup).toContain('href="/people/person?act=TRANSFER"');
-  expect(markup).toContain('href="/people/unplaced"');
+  expect(markup).toContain('href="/people?review=unplaced"');
   expect(markup).toContain(t("home.inbox.place"));
   expect(markup).not.toContain("지점");
 });

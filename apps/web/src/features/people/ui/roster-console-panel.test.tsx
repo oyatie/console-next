@@ -41,7 +41,7 @@ const rows = {
   events: [eventsQuery("emp-1"), { items: [{ id: "ev-1", event_type: "ONBOARD", state: "APPLIED", effective_date: "2026-01-02" }] }],
 } as const;
 
-async function pane({ modules, certificates, answer = [], person = {} }: { modules: boolean; certificates?: number; answer?: readonly (keyof typeof rows)[]; person?: object }) {
+async function pane({ modules, certificates, answer = [], person = {}, facts = {} }: { modules: boolean; certificates?: number; answer?: readonly (keyof typeof rows)[]; person?: object; facts?: Partial<Record<keyof typeof rows, object>> }) {
   const client = new QueryClient();
   // Each read answered as the server would, before the pane draws.
   const answered = (query: object, data: unknown) => client.fetchQuery({ ...query, queryFn: async () => data } as never);
@@ -51,7 +51,7 @@ async function pane({ modules, certificates, answer = [], person = {} }: { modul
   if (certificates !== undefined) await answered(certificatesQuery("emp-1"), { items: Array.from({ length: certificates }, (_, n) => ({ id: `c${n}` })) });
   for (const read of answer) {
     const [query, data] = rows[read];
-    await answered(query, data);
+    await answered(query, facts[read] ?? data);
   }
   return renderToStaticMarkup(<QueryClientProvider client={client}><RosterConsolePanel id="emp-1" today="2026-12-01" /></QueryClientProvider>);
 }
@@ -81,6 +81,16 @@ test("the record pane draws its end actions once every row above them has landed
     expect(await pane({ modules: true, certificates: 0, answer: all.filter(read => read !== pending) }), `${pending} pending`).not.toContain(ends);
   }
   expect(await pane({ modules: true, answer: all }), "certificates pending").not.toContain(ends);
+});
+
+test.each([
+  [{}, { sex: "FEMALE" }, "empCard.f.sex"],
+  [{ nationality: "KR" }, {}, "import.target.nationality"],
+] as const)("the record pane names the one fact it shows, nationality or sex", async (personal, register, label) => {
+  const html = await pane({ modules: true, certificates: 0, answer: Object.keys(rows) as (keyof typeof rows)[], facts: { personal, register } });
+  const other = label === "empCard.f.sex" ? "import.target.nationality" : "empCard.f.sex";
+  expect(html).toContain(t(label));
+  expect(html).not.toContain(t(other));
 });
 
 test("the record pane shows a phone kept on the person when there is no employment profile", async () => {

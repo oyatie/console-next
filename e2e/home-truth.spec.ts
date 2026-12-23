@@ -167,8 +167,8 @@ test("an account with no work grant gets an honest home, and the period-locks ro
     kind: "account_security", links: [expect.objectContaining({ kind: "account", id: me.id })],
   })]);
   const inbox = worklist(exec).main;
-  await expect(inbox.getByRole("heading", { name: "이 계정으로 처리할 업무가 없습니다", exact: true })).toBeVisible();
-  await expect(inbox.getByRole("link", { name: "내 계정", exact: true })).toHaveAttribute("href", "/account");
+  // The account has a task of its own, so the page does not say there is none.
+  await expect(inbox.getByRole("heading", { name: "이 계정으로 처리할 업무가 없습니다", exact: true })).toHaveCount(0);
   await expect(inbox.getByRole("button", { name: "패스키 등록", exact: true })).toBeVisible();
   await expect(inbox).not.toContainText("이임원");
   await expect(inbox.getByRole("group", { name: "확인 필요" }).getByRole("button")).toHaveCount(0);

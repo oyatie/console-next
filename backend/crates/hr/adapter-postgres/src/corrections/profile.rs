@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use super::refusal;
 use crate::HrError;
+use crate::digest::sha256_hex;
 
 pub(crate) const PROFILE_FIELDS: [&str; 5] = [
     "phone",
@@ -64,7 +65,8 @@ impl ProfileValues {
 /// in the correction and `Some(None)` for one cleared (only the probation end
 /// date). base_pay also fills base_pay_won once a pay unit is (or becomes)
 /// recorded (the E5 pair). With no profile, a phone alone is kept on the
-/// person (as self-service keeps it); any other field needs the profile.
+/// person (as self-service keeps it), and the first employment type creates the
+/// profile; any other field needs the profile.
 pub(crate) async fn update_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     (org, actor, employee_id): (Uuid, Uuid, Uuid),
@@ -87,7 +89,9 @@ pub(crate) async fn update_in_tx(
         .await?;
         return Ok(());
     }
-    if !has_profile {
+    if let (false, Some(Some(kind))) = (has_profile, value_of("employment_type")) {
+        first_in_tx(tx, (org, actor, employee_id), &kind).await?;
+    } else if !has_profile {
         return Err(refusal(
             StatusCode::CONFLICT,
             "employee_profile_missing",
@@ -114,6 +118,31 @@ pub(crate) async fn update_in_tx(
     .bind(set("pay_unit"))
     .bind(probation.is_some())
     .bind(probation.flatten())
+    .execute(tx.as_mut())
+    .await?;
+    Ok(())
+}
+
+/// An imported person's first employment type is their profile, as a roster
+/// import that names it makes one. The key is the person: a second writer
+/// waiting on the locked record finds the profile and corrects it.
+async fn first_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    (org, actor, employee_id): (Uuid, Uuid, Uuid),
+    kind: &str,
+) -> Result<(), HrError> {
+    let key = format!("first-employment-type:{employee_id}");
+    sqlx::query(
+        "INSERT INTO employee_employment_profiles \
+           (employee_id, org_id, employment_type, idempotency_key, request_hash, created_by) \
+         VALUES ($1, $2, $3, $4, $5, $6)",
+    )
+    .bind(employee_id)
+    .bind(org)
+    .bind(kind)
+    .bind(&key)
+    .bind(sha256_hex(key.as_bytes()))
+    .bind(actor)
     .execute(tx.as_mut())
     .await?;
     Ok(())

@@ -89,7 +89,7 @@ export const enRoster = {
   "roster.exitPeek.fixValue": "Register items, confirmed by another admin",
   "roster.exitPeek.ways": "Other ways",
   "roster.exitPeek.cert": "Issue a certificate",
-  "roster.exitPeek.cert.d": "Employment or exit certificate, on request even after leaving (§39)",
+  "roster.exitPeek.cert.d": "Employment or exit certificate, on request even after leaving",
   "roster.exitPeek.correct": "Correct register items",
   "roster.exitPeek.correct.d": "When an exit date or reason was recorded wrong",
   "roster.exitTabs.label": "Exited lists",

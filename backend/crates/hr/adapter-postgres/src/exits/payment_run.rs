@@ -93,16 +93,6 @@ pub async fn require_current_severance_inputs(
     .await
 }
 
-/// The refusals of [`authorize_statement_subject`] for a case the caller cannot settle, before
-/// they may wait for a payroll close. It locks no row.
-pub async fn authorize_statement_case(
-    tx: &mut Transaction<'_, Postgres>,
-    principal: &Principal,
-    case: Uuid,
-) -> Result<(), HrError> {
-    authorized_case(tx, principal, case, false).await.map(drop)
-}
-
 async fn authorized_case(
     tx: &mut Transaction<'_, Postgres>,
     principal: &Principal,
@@ -127,6 +117,9 @@ pub async fn authorize_statement_subject(
     case: Uuid,
 ) -> Result<ExitCaseContext, HrError> {
     let org = principal.org_id;
+    // Someone without settlement rights for the case is refused before the wait for the leaver's
+    // row. The refusals of one's own record and of a pay group one does not manage come after it.
+    authorized_case(tx, principal, case, false).await?;
     let context = authorized_case(tx, principal, case, true).await?;
     own_record_guard(
         tx,

@@ -19,6 +19,7 @@ mod hire_follow_assignment;
 mod hire_follow_reads;
 mod hire_follow_refusals;
 mod hire_follow_transfer;
+mod hire_follow_unrecorded;
 #[allow(dead_code)]
 #[path = "../support/lifecycle_grant.rs"]
 mod lifecycle_grant;

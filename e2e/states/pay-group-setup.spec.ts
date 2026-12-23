@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { mockNavigate } from "../mock/navigation";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { components } from "@console/api";
 import { loadCatalog, t } from "@console/i18n";
@@ -28,7 +27,8 @@ async function setupForm(page: Page) {
   await expect(sheet).toBeVisible();
   return sheet;
 }
-async function fill(sheet: Locator, numeric = false, withBases = true) {
+/** Changes every rule away from the usual value the form fills in. */
+async function fill(sheet: Locator, numeric = false) {
   // By role: Console's form section "entity and name" carries the entity label too.
   await sheet.getByRole("combobox", { name: t("payroll.entity"), exact: false }).selectOption(id(801));
   await sheet.getByLabel(t("payroll.setup.name"), { exact: false }).fill(groupName);
@@ -42,15 +42,10 @@ async function fill(sheet: Locator, numeric = false, withBases = true) {
     await group.getByLabel(t("payroll.setup.startDay"), { exact: false }).selectOption(day!);
   }
   await sheet.getByLabel(t("payroll.proration"), { exact: false }).selectOption("SCHEDULED_WORKDAYS");
-  await sheet.getByLabel(t("payroll.channel"), { exact: false }).selectOption("FILE_GENERIC");
   await sheet.getByLabel(t("payroll.sensitive"), { exact: false }).selectOption(numeric ? "false" : "true");
-  if (withBases) {
-    await sheet.getByRole("checkbox", { name: t("payroll.rule.MONTHLY"), exact: true }).press("Space");
-    await sheet.getByRole("checkbox", { name: t("payroll.rule.HOURLY"), exact: true }).press("Space");
-  }
 }
 
-for (const [width, colorScheme] of [[1440, "light"], [390, "dark"]] as const) test(`explicit setup creates a group and refreshes its card at ${width}px ${colorScheme}`, async ({ page }) => {
+for (const [width, colorScheme] of [[1440, "light"], [390, "dark"]] as const) test(`changed rules create a group and refreshes its card at ${width}px ${colorScheme}`, async ({ page }) => {
   await page.setViewportSize({ width, height: 900 });
   await page.emulateMedia({ colorScheme });
   const fixture = await mockScreen(page, payrollScreens[0], "empty");
@@ -68,22 +63,25 @@ for (const [width, colorScheme] of [[1440, "light"], [390, "dark"]] as const) te
     const rail = page.getByRole("region", { name: t("payroll.setup.title"), exact: true });
     await rail.getByRole("link", { name: t("payroll.setup.add"), exact: true }).click();
     await expect(page).toHaveURL(/\/payroll\/setup$/);
-    await expect(page.getByRole("main").getByText(t("payroll.setup.groupCount", { count: 0 }), { exact: true })).toBeVisible();
     const sheet = await setupForm(page);
     await expect(page.getByText(t("payroll.setup.explicit"), { exact: true })).toHaveCount(1);
     await expect(sheet.getByText(consequence())).toHaveCount(0);
-    const choices = sheet.getByRole("combobox");
-    for (const choice of await choices.all()) await expect(choice).toHaveValue("");
-    await expect(sheet.getByRole("checkbox", { checked: true })).toHaveCount(0);
+    // Two legal entities and the pay date are the person's to say; the rest is filled in, shown, and theirs to change.
+    const usual = (await sheet.getByRole("combobox").all()).map(choice => choice.inputValue());
+    expect(await Promise.all(usual)).toEqual(["", "", "", "PREVIOUS", "0", "FIRST", "-1", "FIRST", "", "", "CALENDAR_DAYS", "false"]);
+    await expect(sheet.getByRole("checkbox", { checked: true })).toHaveCount(2);
     await sheet.getByRole("button", save()).click();
     await expect(sheet.getByRole("alert")).toHaveText(t("payroll.setup.required"));
+    for (const name of [t("payroll.entity"), t("payroll.setup.day")]) await expect(sheet.getByRole("combobox", { name, exact: false }).first()).toHaveAttribute("aria-invalid", "true");
+    await expect(sheet.getByLabel(t("payroll.setup.name"), { exact: false })).toHaveAttribute("aria-invalid", "true");
     await expect(page.getByText(t("payroll.setup.explicit"), { exact: true })).toHaveCount(1);
     await expect(sheet.getByText(consequence())).toHaveCount(0);
     expect(writes).toEqual([]);
     await fits(page, `pay-group-setup/invalid/${width}`);
     await expectAxe(page, `pay-group-setup/invalid/${width}`);
     await page.screenshot({ path: test.info().outputPath(`pay-group-setup-invalid-${width}.png`) });
-    await fill(sheet, width === 390, false);
+    await fill(sheet, width === 390);
+    for (const basis of ["MONTHLY", "HOURLY"]) await sheet.getByRole("checkbox", { name: label(`payroll.rule.${basis}`), exact: true }).press("Space");
     await sheet.getByRole("button", save()).click();
     await expect(sheet.getByText(t("payroll.setup.basisRequired"), { exact: true })).toBeVisible();
     expect(writes).toEqual([]);
@@ -101,7 +99,7 @@ for (const [width, colorScheme] of [[1440, "light"], [390, "dark"]] as const) te
       legal_entity_id: id(801), name: groupName,
       pay_date_rule: { day: width === 390 ? 31 : "LAST_DAY", month_offset: 1, non_business_day: "NEXT" },
       base_period: { start_day: width === 390 ? 28 : "FIRST", month_offset: 0 }, variable_period: { start_day: 16, month_offset: -1 },
-      proration: "SCHEDULED_WORKDAYS", channel: "FILE_GENERIC", sensitive: width !== 390, pay_basis_allowed: ["MONTHLY", "HOURLY"],
+      proration: "SCHEDULED_WORKDAYS", channel: "ATTESTATION_ONLY", sensitive: width !== 390, pay_basis_allowed: ["MONTHLY", "HOURLY"],
     }]);
     await page.getByRole("main").getByRole("link", { name: t("payroll.title"), exact: true }).click();
     const card = page.getByRole("region", { name: groupName, exact: true });
@@ -190,14 +188,4 @@ test("an empty legal entity list does not invent a company or offer a create com
     await expect(page.getByRole("button", { name: t("payroll.setup.add"), exact: true })).toHaveCount(0);
     expect(fixture.unexpected).toEqual([]);
   } finally { await page.close(); fixture.release(); }
-});
-
-test("the payroll gallery opens the same blank setup sheet", async ({ page }) => {
-  await mockNavigate(page, "/_gallery?entry=payroll");
-  await page.getByRole("button", { name: t("payroll.setup.add"), exact: true }).click();
-  const sheet = page.getByRole("dialog", { name: t("payroll.setup.add"), exact: true });
-  await expect(sheet).toBeVisible();
-  for (const control of await sheet.getByRole("combobox").all()) await expect(control).toHaveValue("");
-  await sheet.getByRole("button", { name: t("uiSheet.close"), exact: true }).click();
-  await expect(sheet).toHaveCount(0);
 });

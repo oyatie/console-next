@@ -155,7 +155,7 @@ export const koStatutory: Record<keyof typeof enStatutory, string> = {
   "statutory.nationality": "국적",
   "statutory.income_threshold_pending": "2027년 소득기준 금액 공포 대기",
   "statutory.rule": "적용 법령 행 확인",
-  "statutory.coverageRule": "고용보험 신고로 갈음 가능 · 고용보험 및 산업재해보상보험의 보험료징수 등에 관한 법률 제16조의10제7항",
+  "statutory.coverageRule": "고용보험 신고로 갈음할 수 있습니다",
   "statutory.birthDateRestricted": "생년월일 확인은 전체 직원 관리 권한이 필요합니다. 인사카드에서 확인을 요청하십시오.",
   "statutory.preparing": "준비",
   "statutory.pension_lecturer_covered": "연금 강사 예외 요건 충족",

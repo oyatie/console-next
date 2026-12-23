@@ -24,7 +24,7 @@ export function FixValue({ c, field, value, onChange, focus }: { c: Card; field:
   if (field === "sex")
     return <ChipChoice label={name} options={[{ value: "MALE", label: t("empCard.sex.MALE") }, { value: "FEMALE", label: t("empCard.sex.FEMALE") }].filter((o) => o.value !== c.register.data?.sex)} value={typeof value === "string" ? value : null} onChange={onChange} />;
   if (field === "employment_type")
-    return <ChipChoice label={name} options={TYPES.filter((x) => x !== c.d.employment?.employment_type).map((x) => ({ value: x, label: label(EMPLOYMENT_TYPE, x) }))} value={typeof value === "string" ? value : null} onChange={onChange} />;
+    return <ChipChoice label={name} options={TYPES.filter((x) => x !== (c.d.employment ?? c.d.pending_employment)?.employment_type).map((x) => ({ value: x, label: label(EMPLOYMENT_TYPE, x) }))} value={typeof value === "string" ? value : null} onChange={onChange} />;
   if (field === "address")
     return (
       <AddressField

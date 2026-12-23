@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { kstDayIso, shortMonthDay } from "../../../lib/pure/kst-day";
 import type { AttentionInboxItem } from "./inbox-filter";
+import { peopleReviewSearch } from "./people-review";
 
 export { kstDayIso, shortMonthDay };
 
@@ -74,12 +75,20 @@ export function isStatutoryDeadline(item: AttentionInboxItem): boolean {
   return item.due_basis === "statutory";
 }
 
+/** Reviews of people: the row's title is a person, so the task is named by its kind. */
+const PEOPLE_REVIEW = new Set(["unplaced", "register_review", "identity_review"]);
+
+/** How many people one row stands for, when it stands for more than the person its title names. */
+export function groupedPeople(item: AttentionInboxItem): number | undefined {
+  return item.links?.[0]?.kind === "people_review" ? item.context?.review_count : undefined;
+}
+
 /** True when `item.title` carries the specific task/subject lead rather than a generic ref or structured label. */
 export function hasDistinctTaskLead(item: AttentionInboxItem): boolean {
   const title = item.title?.trim();
   if (!title || title === item.ref) return false;
   // An account-security row's title is the account's own name, not its task.
-  if (item.kind === "privacy_request" || item.kind === "account_security" || item.kind === "leave_request" || item.context?.unlock || item.context?.request) return false;
+  if (PEOPLE_REVIEW.has(item.kind) || item.kind === "privacy_request" || item.kind === "account_security" || item.kind === "leave_request" || item.context?.unlock || item.context?.request) return false;
   return true;
 }
 
@@ -181,11 +190,14 @@ export function sortWorklistItems(
 export function worklistItemHref(item: AttentionInboxItem): string | null {
   const link = item.links?.[0];
   if (!link) return null;
+  const review = peopleReviewSearch(link.id);
   switch (link.kind) {
     case "org_change":
       return `/org/changes/${encodeURIComponent(link.id)}`;
     case "approval_run":
       return `/approvals/${encodeURIComponent(link.id)}`;
+    case "people_review":
+      return review && `/people?review=${review.review}${review.status ? `&status=${review.status}` : ""}`;
     case "employee":
       return `/people/${encodeURIComponent(link.id)}`;
     case "privacy_request":

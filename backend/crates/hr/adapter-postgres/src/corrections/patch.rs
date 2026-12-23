@@ -16,9 +16,9 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::{
-    CheckedChange, CorrectEmployeeRequest, CorrectionOutcome, FieldValue, LedgerMeta,
-    LockedEmployee, SecondPersonContext, apply_fields_in_tx, check_against_record, check_change,
-    in_setup, lock_employee, reason_in_phase, refusal,
+    CheckedChange, CorrectEmployeeRequest, CorrectionOutcome, FIRST_RECORD_REASON, FieldValue,
+    LedgerMeta, LockedEmployee, SecondPersonContext, apply_fields_in_tx, check_against_record,
+    check_change, in_setup, lock_employee, reason_in_phase, refusal,
 };
 use crate::authz::{authorize_hr_person, hr_reach};
 use crate::digest::sha256_hex;
@@ -120,7 +120,12 @@ impl HrService {
                     )));
                 }
                 let setup = in_setup(tx, org_uuid).await?;
-                let reason = reason_in_phase(&raw_reason, setup)?;
+                let first = checked.iter().all(|change| head.current(&change.value.0).is_none());
+                let reason = if first && !setup && raw_reason.trim().is_empty() {
+                    FIRST_RECORD_REASON.to_owned()
+                } else {
+                    reason_in_phase(&raw_reason, setup)?
+                };
                 let (low, high) = if setup {
                     (checked.into_iter().map(|c| c.value).collect(), Vec::new())
                 } else {

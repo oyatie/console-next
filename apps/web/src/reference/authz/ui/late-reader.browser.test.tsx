@@ -5,7 +5,7 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { chromium, expect as browserExpect, type Browser, type Page } from "@playwright/test";
 import { createServer, type ViteDevServer } from "vite";
 import { loadCatalog, t } from "@console/i18n";
-import { browserTestOptimizeDeps } from "../../../lib/browser-test";
+import { browserTestOptimizeDeps, dropRoutes } from "../../../lib/browser-test";
 
 const [fixture] = Object.values(import.meta.glob<string>("../../../lib/react/late-reader.browser-fixture.tsx", { query: "?url", import: "default", eager: true }));
 const refused = { status: 403, json: { error: { code: "forbidden", message: "refused" } } };
@@ -70,7 +70,7 @@ test("a refused access read stays refused when a late reader joins: the drawn sc
     expect(await drawn!.evaluate(element => element.isConnected)).toBe(true);
     expect(await page.evaluate(() => (window as unknown as { seen: { loading: boolean } }).seen.loading)).toBe(false);
   } finally {
-    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await dropRoutes(page);
   }
 });
 
@@ -96,7 +96,7 @@ test("a person's Retry on a failed access read still shows loading, then the ans
     releaseAnswer();
     await browserExpect(page.getByText("0 grants")).toBeVisible();
   } finally {
-    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await dropRoutes(page);
   }
 });
 
@@ -128,6 +128,6 @@ test("when the shell's route load ends, a refused settings read stays refused fo
     expect(workspaceReads).toBe(2);
     expect(await policy.innerHTML()).toBe(answer);
   } finally {
-    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await dropRoutes(page);
   }
 });

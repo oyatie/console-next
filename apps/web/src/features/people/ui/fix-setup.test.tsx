@@ -58,6 +58,22 @@ test("after go-live a field a dated change serves keeps the change-or-correct ch
   expect(html).toContain(t("empFix.revise.what"));
 });
 
+test("a first value is recorded at once: no change-or-correct choice, no reason and no review", () => {
+  for (const setup of [true, false]) {
+    const html = renderToStaticMarkup(<FixRevise c={card(setup)} field="employment_type" onClose={noop} onCorrected={noop} onChanged={noop} />);
+    for (const asked of ["empFix.revise.what", "empFix.why", "empFix.review", "empFix.now"] as const) expect(html, `${setup} ${asked}`).not.toContain(t(asked));
+    expect(html).toContain(t("empFix.cons.now.first"));
+  }
+});
+
+test("recording a first hire date never calls itself a correction", () => {
+  const c = card(true);
+  const html = renderToStaticMarkup(<FixRevise c={{ ...c, e: { ...c.e, hire_date: null } }} field="hire_date" onClose={noop} onCorrected={noop} onChanged={noop} />);
+  expect(html).toContain(t("empFix.follows.first"));
+  expect(html).not.toContain(t("empFix.follows"));
+  expect(html).not.toContain(t("composer.verb.correct"));
+});
+
 test("in setup a high-risk correction applies at once, with no second person", () => {
   expect(correct(true)).not.toContain(t("empFix.review"));
   expect(correct(false)).toContain(t("empFix.review"));
@@ -76,7 +92,7 @@ test("in setup the hire-date copy promises neither a second person nor a reason;
   expect(setup).not.toContain(t("empFix.cons.two"));
   expect(setup).toContain(t("empFix.cons.pick.setup"));
   expect(setup).toContain(t("empFix.cons.now.setup"));
-  expect(setup).toContain(t("empFix.follows.hire.setup"));
+  expect(setup).toContain(t("empFix.follows.hire"));
   const live = correct(false);
   expect(live).toContain(t("empFix.cons.two"));
   expect(live).toContain(t("empFix.cons.pick"));

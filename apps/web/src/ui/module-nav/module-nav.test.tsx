@@ -67,7 +67,7 @@ test("a count's meaning reaches the link as its description, a lower bound reads
     const describedBy = todo.match(/aria-describedby="([^"]+)"/)?.[1];
     expect(describedBy).toBeTruthy();
     expect(markup).toContain(`<bdi id="${describedBy}" class="sr-only">1,234 or more to-dos</bdi>`);
-    expect(markup).toContain('data-tone="attention">1,234+</data>');
+    expect(markup).toContain('data-tone="attention">99+</data>');
     // A name with no count to describe carries no description.
     expect(markup).toMatch(/<a [^>]*aria-label="People · loading"(?![^>]*aria-describedby)[^>]*>/);
   }

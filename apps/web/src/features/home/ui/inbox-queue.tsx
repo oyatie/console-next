@@ -17,6 +17,7 @@ import { FlexibleColumns } from "../../../ui/flexible-columns/flexible-columns";
 import { columnSelection } from "../../../lib/react/use-column-selection";
 import { InboxRecord } from "./inbox-record";
 import { SnoozeMenu } from "./snooze";
+import { NoWork } from "./no-work";
 import { QuietQueue } from "./quiet-queue";
 import { Card } from "../../../ui/card/card";
 import { TabNav } from "../../../ui/tabs/tabs";
@@ -126,7 +127,7 @@ function Queue({ preview = false, filter = "turn", setup, setupPhase = false, se
           return <>
             <UnavailableBanners unavailable={unavailable} onRetry={() => void inbox.refetch()} retrying={inbox.isFetching} />
             {checklist && setup?.(checklist)}
-            {!checklist && noWork && <EmptyState title={t("home.noWork.title")} reason={t("home.noWork.reason")} actions={rows.some((item) => item.kind === "account_security") ? undefined : <Link to="/account" className={buttonClass("primary")}>{t("shell.account")}</Link>} />}
+            {!checklist && noWork && <NoWork rows={rows.length} />}
             {rows.length > 0 ? <GroupedQueue items={preview ? rows.slice(0, HOME_PREVIEW_ROWS) : rows} action={action} extra={snooze} selected={columns ? sel : undefined} onSelect={columns ? selectItem : undefined} onOpen={focusRecord} /> : !checklist && !noWork && head && <QuietQueue page={head} filter={preview && attention !== "all" ? attention : filter} partial={unavailable.length > 0} />}
             {!preview && inbox.hasNextPage && <Button disabled={inbox.isFetchingNextPage} onClick={() => void inbox.fetchNextPage()}>{t("home.inbox.more")}</Button>}
           </>;

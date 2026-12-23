@@ -102,7 +102,7 @@ export const enHome = {
   "home.inbox.empty.reason": "Work matching this filter will appear here.",
   "home.inbox.unknown": "Work",
 
-  "home.review.register": "Missing register facts",
+  "home.review.register": "Missing details",
 
   "home.part.insurance": "Insurance filings",
   "home.title": "To-dos",
@@ -137,7 +137,7 @@ export const enHome = {
   "home.empty.partial.title": "Nothing to handle among the items you can see",
   "home.empty.partial.reason": "Items you cannot view or that did not load are listed above.",
   "home.noWork.title": "This account has no work to handle",
-  "home.noWork.reason": "Work appears here once you are granted a work permission. The operations account or whoever manages permissions grants it. Sign out is at the top of the screen.",
+  "home.noWork.reason": "Work appears here once whoever manages permissions grants you a work permission.",
   "home.inbox.unavailable": "Could not load {part} work.",
   "home.inbox.support": "Support reference {reference}",
   "home.inbox.filterCount": "{filter} {count, number}",
@@ -185,7 +185,7 @@ export const enHome = {
   "home.worklist.entityCol.entity": "Legal entity",
   "home.worklist.entityCol.sites": "Workplaces",
   "home.worklist.siteCount": "{count, number} sites",
-  "home.worklist.personCount": "{count, number}",
+  "home.worklist.personCount": "{count, plural, one {# person} other {# people}}",
   "home.worklist.statusTotal": "Work {count, number}",
   "home.worklist.statusShown": "Shown {count, number}",
   "home.worklist.statusSelected": "Selected {count, number} · {title}",

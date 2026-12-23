@@ -160,7 +160,7 @@ export const enLifecycle = {
   "lifecycle.blocker.replace.body": "{actor} already scheduled the {action} for {date}. To replace it with this one, select a reason",
   "lifecycle.blocker.replace.do": "Replace it with this one",
   "lifecycle.blocker.fixedTerm.title": "Past the two-year fixed-term limit",
-  "lifecycle.blocker.fixedTerm.body": "The Fixed-term Act Art. 4(1) allows fixed-term work for two years. It may run longer only on these grounds.",
+  "lifecycle.blocker.fixedTerm.body": "Fixed-term work is limited to two years. It may run longer only on these grounds.",
   "lifecycle.blocker.fixedTerm.exception": "Recording a statutory exception is not available here yet. Choose an end date within the limit or convert to regular employment. Verify and retain the legal grounds separately if an exception is needed.",
   "lifecycle.blocker.fixedTerm.fix": "Select the new end again",
   "lifecycle.blocker.effective_date_before_hire": "A record cannot predate the hire date",

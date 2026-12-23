@@ -79,7 +79,7 @@ export const enImport = {
   "import.target.address": "Home address", "import.target.personal_email": "Personal email", "import.target.register_note": "Note",
   "import.target.emergency_contacts": "Emergency contact", "import.target.emergency_contact_name": "Emergency contact name", "import.target.emergency_contact_relation": "Emergency contact relation", "import.target.emergency_contact_phone": "Emergency contact phone",
   "import.gaps.title": "Still missing from the employee register",
-  "import.gaps.note": "For the {people, number} people this import brought in. To complete the employee register (Labor Standards Act Enforcement Decree art. 20), pick them on the roster and fill them in with bulk edit.",
+  "import.gaps.note": "For the {people, number} people this import brought in. To fill the gaps, pick them on the roster and use bulk edit.",
   "import.gaps.sex": "Sex {n, number}",
   "import.gaps.address": "Address {n, number}",
   "import.gaps.careers": "Career history {n, number}",
