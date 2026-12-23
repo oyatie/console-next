@@ -274,13 +274,7 @@ test("me attendance tells an account with no employee record why, and sends no a
   expect(html).toContain(t("me.desk.profile.unlinked"));
   expect(html).not.toContain(t("me.attendance.records.title"));
   expect(html).toContain(`<span data-link="/account">${t("shell.profile")}</span>`);
-  expect(attendanceReads().map(([path]) => path).sort()).toEqual([
-    "/api/v1/attendance/me/exceptions",
-    "/api/v1/attendance/me/schedule",
-    "/api/v1/attendance/me/week52",
-    "/api/v1/hr/attendance-records/me",
-  ]);
-  expect(attendanceReads().every(([, enabled]) => enabled === false)).toBe(true);
+  expect(attendanceReads()).toEqual([]);
 });
 
 test("me attendance in Classic tells an unlinked account why, under the page's own title and crumb", () => {

@@ -1,0 +1,176 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+import { useState, type ComponentProps } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { CalendarDays, Clock } from "lucide-react";
+import { t } from "@console/i18n";
+import { fmtDateShortWeekday, fmtMinutes, fmtMonth, fmtTimeKst } from "@console/i18n/format";
+import { todayKst } from "../../../lib/pure/today";
+import { readGroup, type ReadState } from "../../../lib/react/query-view";
+import { buttonClass } from "../../../ui/button/button-class";
+import { addDays } from "../../../ui/date/days";
+import { EmptyState } from "../../../ui/empty-state";
+import { StatRow, type StatRowItem } from "../../../ui/key-value/key-value";
+import { RecordPattern } from "../../../ui/patterns/record";
+import { PeriodStepper } from "../../../ui/period-stepper";
+import { myAttendanceExceptionsQuery, myAttendanceMonthQuery, myAttendanceRecordsQuery, type OwnAttendanceRecord } from "../api";
+import { dayState, monthFigures, monthOfWeek, weekShown, type OwnDay, type OwnMonth, type OwnWeek } from "../domain/own-month";
+import { isoMondayOf } from "../domain/week";
+import { clockText, planText, stateText } from "../present";
+import { ClockOutcome } from "./clock-outcome";
+import type { MeAttendanceSearch } from "./me-attendance-page";
+import { MeClocks, MeDecisions } from "./me-decisions";
+import { MeMonthGrid, MeMonthKey } from "./me-month-grid";
+import { MeWeekBar, MeWeekTable } from "./me-week";
+import { useClock } from "./use-clock";
+import s from "./me.module.css";
+
+/** My month on a desktop: today, the chosen week against its limits, the month's grid, and what was decided about my days. */
+export function MeAttendanceDesk({ me, linked, head, search, go }: {
+  me: ReadState;
+  linked: boolean;
+  head: ComponentProps<typeof RecordPattern>["head"];
+  search: MeAttendanceSearch;
+  go: (search: MeAttendanceSearch) => void;
+}) {
+  const today = todayKst();
+  const thisMonth = today.slice(0, 7);
+  const month = search.month ?? thisMonth;
+  const week = weekShown(month, search.week, today);
+  const monthRead = useQuery({ ...myAttendanceMonthQuery(month), enabled: linked });
+  const todayRead = useQuery({ ...myAttendanceMonthQuery(thisMonth), enabled: linked });
+  const records = useQuery({ ...myAttendanceRecordsQuery(), enabled: linked });
+  const exceptions = useQuery({ ...myAttendanceExceptionsQuery(month), enabled: linked });
+  const clock = useClock(records);
+  const [picked, setPicked] = useState(today);
+
+  const primary = readGroup(linked ? [monthRead, records, exceptions] : [me]);
+  const data = monthRead.data;
+  const placed = data && data.days.length > 0 ? data : undefined;
+  const shown = placed?.weeks.find(w => w.week_start === week);
+  // The day the grid stands on: the picked one while its week is shown, else the week's first day of this month.
+  const inWeek = [0, 1, 2, 3, 4, 5, 6].map(n => addDays(week, n)).filter(date => date.startsWith(month));
+  const day = inWeek.includes(picked) ? picked : inWeek[0]!;
+  const range = `${fmtDateShortWeekday(week)} – ${fmtDateShortWeekday(addDays(week, 6))}`;
+  const title = week === isoMondayOf(today) ? t("attendance.period.thisWeek") : range;
+
+  const openWeek = (next: string) => go({ week: next, month: monthOfWeek(next, month) });
+  const pick = (date: string) => {
+    setPicked(date);
+    if (isoMondayOf(date) !== week) openWeek(isoMondayOf(date));
+  };
+
+  return (
+    <RecordPattern
+      q={primary}
+      head={{
+        ...head,
+        filters: (
+          <div className={s.filters}>
+            <PeriodStepper unit="month" variant="boxed" showCurrent={false} value={month} onChange={next => go({ month: next })} />
+            <PeriodStepper unit="week" variant="boxed" showCurrent={false} value={week} onChange={next => openWeek(isoMondayOf(next))} />
+          </div>
+        ),
+        tools: linked ? <Link to="/leave" className={buttonClass("secondary")}><CalendarDays size={14} aria-hidden="true" />{t("me.desk.links.leave")}</Link> : undefined,
+        primary: clock.next ? { id: "clock", label: clock.next.label, icon: <Clock size={14} aria-hidden="true" />, disabled: clock.next.pending, onAction: clock.next.record } : undefined,
+      }}
+      notes={<ClockOutcome clock={clock} />}
+      summary={data && <StatRow label={t("me.attendance.stripLabel")} items={[todayItem(todayRead.data?.days.find(d => d.date === today), records.data?.items[0], today), ...figures(data, shown, title, today)]} />}
+      sections={placed ? (
+        <>
+          {shown && <MeWeekBar week={shown} range={range} />}
+          <MeMonthGrid data={placed} today={today} day={day} onDay={pick} />
+          {shown && <MeWeekTable data={placed} week={shown} title={title} range={range} today={today} day={day} onDay={pick} />}
+          <MeMonthKey />
+        </>
+      ) : (
+        <EmptyState title={t("me.attendance.schedule.refusedTitle")} reason={t("me.attendance.schedule.refusedReason")} />
+      )}
+      spine={(
+        <>
+          {data && <MeDecisions data={data} exceptions={exceptions.data?.items ?? []} today={today} />}
+          <MeClocks records={records.data?.items ?? []} />
+        </>
+      )}
+      statusSegments={
+        primary.data
+          ? [
+              { id: "month", content: t("me.attendance.status.month", { month }) },
+              { id: "week", content: t("me.attendance.status.week", { week }) },
+              { id: "records", tone: "strong", content: t("me.attendance.status.records", { count: records.data?.items.length ?? 0 }) },
+            ]
+          : undefined
+      }
+    />
+  );
+}
+
+/** Now: the latest clock record of today, else what is recorded or planned for the day. */
+function todayItem(day: OwnDay | undefined, latest: OwnAttendanceRecord | undefined, today: string): StatRowItem {
+  const label = t("me.attendance.desk.today", { date: fmtDateShortWeekday(today) });
+  if (latest?.work_date === today) {
+    return {
+      key: "today",
+      label,
+      value: t(`me.attendance.recordState.${latest.state_after}`),
+      meta: `${t(`me.attendance.recordKind.${latest.kind}`)} ${fmtTimeKst(latest.occurred_at)}`,
+    };
+  }
+  if (!day) return { key: "today", label, value: t("me.attendance.desk.noClock") };
+  const from = day.entry?.segments[0]?.start;
+  if (day.entry) return { key: "today", label, value: stateText(dayState(day, today) ?? "DONE"), meta: from === undefined ? undefined : `${t("me.attendance.desk.week.in")} ${clockText(from)}` };
+  const owed = !day.off_work && day.plan.kind === "WORK";
+  return { key: "today", label, value: owed ? t("me.attendance.desk.noClock") : planText(day), meta: owed ? planText(day) : undefined };
+}
+
+const WEEK_TONE = { OK: undefined, WARN: "warn", DANGER: "danger", UNKNOWN: "muted" } as const;
+
+function figures(data: OwnMonth, week: OwnWeek | undefined, title: string, today: string): StatRowItem[] {
+  const month = fmtMonth(data.month, "name");
+  const sums = monthFigures(data, today);
+  const join = (...parts: (string | false)[]) => parts.filter(Boolean).join(" · ") || undefined;
+  // A day whose record cannot be counted yet is missing from the week's sum, so the sum says so.
+  const uncounted = week ? data.days.filter(d => isoMondayOf(d.date) === week.week_start && d.date < today && d.entry && d.worked_minutes === undefined && d.entry.kind !== "ABSENT").length : 0;
+  const limit = week?.limit_minutes;
+  const toLimit = week && limit !== undefined ? limit - week.projected_minutes : undefined;
+  return [
+    {
+      key: "worked",
+      label: t("me.attendance.desk.weekWorked", { week: title }),
+      value: week ? fmtMinutes(week.worked_minutes) : "—",
+      meta: join(uncounted > 0 && t("me.attendance.desk.uncounted", { count: uncounted })),
+    },
+    {
+      key: "projected",
+      label: t("me.attendance.week52.projected"),
+      value: week ? fmtMinutes(week.projected_minutes) : "—",
+      tone: week ? WEEK_TONE[week.tone] : undefined,
+      meta: !week ? undefined
+        : toLimit === undefined ? t("attendance.overtime.UNKNOWN")
+        : toLimit >= 0 ? t("me.attendance.desk.toLimit", { limit: fmtMinutes(limit), left: fmtMinutes(toLimit) })
+        : t("me.attendance.desk.pastLimit", { limit: fmtMinutes(limit), over: fmtMinutes(-toLimit) }),
+    },
+    {
+      key: "scheduled",
+      label: t("me.attendance.desk.scheduled", { month }),
+      value: data.days.length > 0 ? t("me.attendance.schedule.daysValue", { count: sums.scheduled }) : t("me.attendance.schedule.unplaced"),
+      meta: join(sums.elapsed > 0 && sums.elapsed < sums.scheduled && t("me.attendance.desk.elapsed", { count: sums.elapsed })),
+    },
+    {
+      key: "approved",
+      label: t("me.attendance.desk.approved", { month }),
+      value: fmtMinutes(sums.approved),
+      meta: join(
+        sums.planned > 0 && t("me.attendance.desk.planned", { time: fmtMinutes(sums.planned) }),
+        sums.plannedOnRestDays > 0 && t("me.attendance.desk.plannedOnRestDays", { time: fmtMinutes(sums.plannedOnRestDays) }),
+      ),
+    },
+    {
+      key: "waiting",
+      label: t("me.attendance.desk.waiting"),
+      value: fmtMinutes(sums.waiting),
+      tone: sums.waiting > 0 ? "warn" : undefined,
+      meta: join(sums.refused > 0 && t("me.attendance.desk.refusedCount", { count: sums.refused })),
+    },
+  ];
+}

@@ -2396,6 +2396,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/attendance/me/month": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The signed-in person's own attendance month — each day with its plan, record and marks, each week against its limits, and the month's overtime decisions and corrections
+         * @description Evaluated by the same rules as the manager's month board. An account with no placed employee record reads an empty month. Nobody else is named.
+         */
+        get: operations["getMyAttendanceMonth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/attendance/me/schedule": {
         parameters: {
             query?: never;
@@ -30068,6 +30088,13 @@ export interface components {
             recorded_by_name: string | null;
             created_at: components["schemas"]["Timestamp"];
         };
+        OwnAttendanceEntry: {
+            kind: components["schemas"]["AttendanceEntryKind"];
+            segments: components["schemas"]["AttendanceWindow"][];
+            declared?: components["schemas"]["AttendanceDeclaredHours"];
+            /** @description The break taken out of clock times on a day with no work schedule. */
+            break_minutes?: number;
+        };
         OwnAttendanceException: {
             id: components["schemas"]["Uuid"];
             code: string;
@@ -30100,6 +30127,76 @@ export interface components {
             ot_hours?: string | null;
             /** Format: date-time */
             resolved_at: string;
+        };
+        OwnAttendanceMonth: {
+            month: string;
+            /** @description Every day of `weeks` the person was placed on, so the days of a neighbouring month in the first and last week too. */
+            days: {
+                /** Format: date */
+                date: string;
+                plan: components["schemas"]["AttendancePlan"];
+                entry?: components["schemas"]["OwnAttendanceEntry"];
+                /** @description Recognised minutes. Absent without a record, and while a record cannot be counted yet: no clock-out, or clock times on a day with no schedule. */
+                worked_minutes?: number;
+                /** @description Still to come today or later: the schedule and the overtime approved for the day. */
+                expected_minutes: number;
+                /** @description Worked outside the schedule and approved. */
+                approved_minutes: number;
+                /** @description Approved for today or later and not worked yet. */
+                planned_overtime_minutes: number;
+                /** @description Worked outside the schedule with no decision yet. */
+                waiting_minutes: number;
+                marks: components["schemas"]["AttendanceMark"][];
+                /** @description Why the person owed no record on the day. Absent when a record was owed. */
+                off_work?: string;
+            }[];
+            /** @description The Monday-to-Sunday weeks touching the month. */
+            weeks: {
+                /** Format: date */
+                week_start: string;
+                worked_minutes: number;
+                /** @description Worked plus still expected. */
+                projected_minutes: number;
+                /** @description Work past these minutes is overtime: the weekly minutes of a part-time contract, else 40 hours. */
+                standard_minutes: number;
+                /**
+                 * Format: int64
+                 * @description The statutory weekly maximum in force. Absent when the register holds none for the date.
+                 */
+                limit_minutes?: number;
+                /**
+                 * @description The projected week against the warning and the limit. UNKNOWN: no register or warning on file.
+                 * @enum {string}
+                 */
+                tone: "OK" | "WARN" | "DANGER" | "UNKNOWN";
+            }[];
+            /** @description The month's overtime, what still waits first and then the newest decision. */
+            overtime: {
+                /** Format: date */
+                date: string;
+                /**
+                 * @description WAITING: worked and undecided. REJECTED: refused before the work. NOT_WORK: decided after the work to have been no work.
+                 * @enum {string}
+                 */
+                status: "WAITING" | "APPROVED" | "REJECTED" | "NOT_WORK";
+                /** @description Absent for hours recorded without clock times. */
+                from_minutes?: number;
+                to_minutes?: number;
+                minutes: number;
+                reason?: string;
+                /** Format: date-time */
+                decided_at?: string;
+            }[];
+            /** @description Records of the month that were corrected or removed, newest first. */
+            corrections: {
+                /** Format: date */
+                date: string;
+                before?: components["schemas"]["OwnAttendanceEntry"];
+                after?: components["schemas"]["OwnAttendanceEntry"];
+                reason?: string;
+                /** Format: date-time */
+                corrected_at: string;
+            }[];
         };
         OwnAttendanceWeek52: {
             /** Format: date */
@@ -42591,6 +42688,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OwnAttendanceExceptionPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
+    getMyAttendanceMonth: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Own month */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnAttendanceMonth"];
                 };
             };
             400: components["responses"]["BadRequest"];

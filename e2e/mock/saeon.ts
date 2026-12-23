@@ -126,6 +126,7 @@ export const saeonUniverse = {
   worklist: raw.worklist,
   approval: raw.approval,
   attendanceMonth: raw.attendanceMonth,
+  ownMonth: raw.ownMonth,
   payrollRun: {
     ...raw.payrollRun,
     entityName: entities[raw.payrollRun.entityIndex]!.name,

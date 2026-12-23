@@ -15,6 +15,7 @@ import {
   saeonMyLeaveOverview,
 } from "../mock/saeon";
 import { saeonOwnAttendanceRecords, saeonOwnExceptions, saeonOwnWeek52 } from "../mock/saeon-mod5-6";
+import { mockOwnMonth } from "../mock/saeon-own-month";
 import { mockScreen } from "../mock/screen";
 import { faultAttempts } from "./fault-clock";
 import type { MeState } from "./me";
@@ -63,6 +64,7 @@ for (const screen of meScreens) {
           status: 200,
           json: isPopulated ? saeonHeroPayslipDocs() : { items: [], next_cursor: null },
         });
+        if (isPopulated) await mockOwnMonth(page);
         await mockRoute(page, "get", "/api/v1/attendance/me/week52", {
           status: 200,
           json: saeonOwnWeek52(isPopulated),
@@ -122,7 +124,9 @@ for (const screen of meScreens) {
             await fits(page, `${screen.key}/empty/${width}`);
             await expectAxe(page, `${screen.key}/empty/${width}`);
           } else {
-            await expect(main.getByText(fmtMinutes(2070), { exact: false })).toBeVisible();
+            // The attendance page reads the whole month on a desktop; everywhere else the week read's hours are shown.
+            const monthShown = screen.key === "me-attendance" && width === 1440;
+            await expect(monthShown ? main.getByText(t("me.attendance.desk.month.record"), { exact: true }) : main.getByText(fmtMinutes(2070), { exact: false })).toBeVisible();
             await fits(page, `${screen.key}/populated/${width}`);
             await expectAxe(page, `${screen.key}/populated/${width}`);
           }
