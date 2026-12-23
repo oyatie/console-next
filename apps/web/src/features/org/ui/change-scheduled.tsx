@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
-import { fmtDate, fmtDateTime } from "@console/i18n/format";
+import { fmtDate, fmtDayClock } from "@console/i18n/format";
 import { Banner } from "../../../ui/banner/banner";
 import { Button } from "../../../ui/button/button";
 import type { NextStep } from "../present";
@@ -28,7 +28,7 @@ export function ChangeScheduled({ d, s, title, refetch, onNote, effectuate }: {
 }) {
   const [editing, setEditing] = useState(false);
   const [cancelling, setCancelling] = useState(false);
-  const date = d.applies_at ? fmtDateTime(d.applies_at) : fmtDate(d.effectiveDate);
+  const date = d.applies_at ? fmtDayClock(d.applies_at) : fmtDate(d.effectiveDate);
   const refused = [...d.events].reverse().find((e) => e.action === "effectuate.refused");
   return (
     <>

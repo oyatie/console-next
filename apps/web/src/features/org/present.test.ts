@@ -165,13 +165,6 @@ test("an immediate applied change has no reservation step", () => {
   const d = change({ status: "APPLIED", effectiveDate: "2026-11-02", createdAt: "2026-11-01T15:00:00Z" });
   expect(changeRail(d).steps.map(s => s.label).join(" ")).not.toContain("예약");
 });
-test("the shown apply time comes from the server instant and includes its zone", () => {
-  const d = { ...change({ status: "APPROVED" }), applies_at: "2026-11-01T17:30:00Z" };
-  const label = changeRail(d).steps.at(-1)?.label;
-  expect(label).toContain("02:30 KST");
-  expect(label).not.toContain("00:05");
-});
-
 test.each(["NEW", "REORG", "DISSOLVE"] as const)("a %s reason code reads as its label and is not an editable note", kind => {
   const d = change({ kind, reason: kind });
   expect(reasonText(d)).toBe(t(`enum.orgChangeKind.${kind}`));

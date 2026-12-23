@@ -2,7 +2,7 @@
 // changeTitle may move to reference/org/present.ts when the tree (W0) needs it too.
 import type { components } from "@console/api/schema";
 import { isMessageId, t } from "@console/i18n";
-import { fmtDate, fmtDateTime } from "@console/i18n/format";
+import { fmtDate } from "@console/i18n/format";
 import { APPROVAL_ROLE, ORG_CHANGE_KIND, ORG_CHANGE_STATUS, actor, label, labeled } from "../../lib/labels";
 import { labelTitle, opsTitle, subjectOf, type Names } from "./domain/change-title";
 import { todayKst } from "../../lib/pure/today";
@@ -119,7 +119,6 @@ export function changeRail(d: Detail): { steps: { key: string; label: string }[]
   const date = fmtDate(d.effectiveDate);
   const submitted = d.events.find((e) => e.action === "submit")?.at ?? d.createdAt;
   const scheduled = d.status === "APPROVED" || d.effectiveDate > todayKst(new Date(submitted));
-  const applies = d.applies_at ? fmtDateTime(d.applies_at) : date;
   // A change withdrawn from approval stopped at its approval, not at its draft.
   const withdrawn = routed && d.status === "CANCELLED" && [...d.events].reverse().find((e) => e.action === "cancel")?.fromStatus === "IN_APPROVAL";
   const steps = [
@@ -130,7 +129,7 @@ export function changeRail(d: Detail): { steps: { key: string; label: string }[]
           { key: "approved", label: t("orgChange.rail.approved") },
         ]
       : scheduled ? [{ key: "approved", label: t("orgChange.rail.scheduled", { date }) }] : []),
-    { key: "applied", label: d.status === "APPROVED" ? t("orgChange.rail.ready", { date: applies }) : t("orgChange.rail.applied", { date }) },
+    { key: "applied", label: d.status === "APPROVED" ? t("orgChange.rail.ready", { date }) : t("orgChange.rail.applied", { date }) },
     ...(d.settlementItems.length > 0
       ? [
           { key: "settling", label: t("orgChange.rail.settling", { n: settled, total: d.settlementItems.length }) },

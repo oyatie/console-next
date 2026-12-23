@@ -82,6 +82,13 @@ test("a routed change's Console record keeps the approval document's drafter and
   expect(html).not.toContain(t("orgChange.field.author"));
 });
 
+test("a scheduled change says once when it applies, by the server's own instant", async () => {
+  const html = await render({ ...written, id: "scheduled", status: "APPROVED", effectiveDate: "2099-12-01", applies_at: "2099-11-30T17:30:00Z" });
+  expect(html).toContain(`${fmtDate("2099-12-01")} 02:30`);
+  expect(html.match(/02:30/g)).toHaveLength(1);
+  expect(html).not.toContain("KST");
+});
+
 // A redraft names the rejected change it replaces: the record links back to it, so the approver can read why it was rejected.
 const rejected: Detail = { ...written, id: "rejected-change", code: "OC-2026-0001", status: "REJECTED" };
 const redraft: Detail = { ...routed, id: "redraft-change", code: "OC-2026-0002", supersedesId: rejected.id };
