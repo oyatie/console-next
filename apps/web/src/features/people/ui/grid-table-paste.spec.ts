@@ -146,6 +146,8 @@ for (const [width, locale] of [[1440, "en"], [390, "ko"]] as const) {
 test("GridPage keeps a recorded value under a blank pasted cell and writes the cell below it", async ({ page }) => {
   await mount(page, true, "page");
   const [blank, below] = [page.locator("#grid-0-2"), page.locator("#grid-1-2")];
+  await blank.click();
+  await below.click({ modifiers: ["Shift"] });
   const before = await blank.innerText();
   expect(before).not.toBe("");
   await pasteClipboard(blank, { "text/plain": "\nLine lead" });
@@ -268,4 +270,56 @@ test("paste reports read-only and out-of-grid cells", async ({ page }) => {
   await expect(announcer).toHaveText("Not pasted · 1 read-only · 1 outside the grid");
   await expect(banner).toHaveText("Not pasted · 1 read-only · 1 outside the grid");
   await expectAxe(page, "partly refused grid paste", { include: "#gallery-grid-table" });
+});
+
+// A sheet in another order, with someone who has left and without someone who is on screen: every value lands on the
+// person whose number is beside it, and nobody else changes.
+test("GridPage puts a pasted sheet on the people its numbers name, whatever its order", async ({ page }) => {
+  await mount(page, true, "page");
+  const job = (r: number) => page.locator(`#grid-${r}-2`);
+  const second = await job(1).innerText();
+  await pasteClipboard(job(0), { "text/plain": ["0003\tEmployee 3\tWelder", "L-77\tGone Person\tLeaver", "0001\tEmployee 1\tDriver"].join("\n") });
+  await expect(job(2)).toContainText("Welder");
+  await expect(job(0)).toContainText("Driver");
+  await expect(job(1)).toHaveText(second);
+  await expect(page.getByRole("grid", { name: "Bulk edit" })).not.toContainText("Leaver");
+  await expect(page.getByRole("grid", { name: "1 row not found" })).toContainText("Leaver");
+});
+
+test("GridPage shows whose each line is before it writes lines that name nobody, and takes a number typed over", async ({ page }) => {
+  await mount(page, true, "page");
+  const job = (r: number) => page.locator(`#grid-${r}-2`);
+  const waiting = page.getByRole("grid", { name: "2 rows to match" });
+  await pasteClipboard(job(0), { "text/plain": "Welder\nDriver" });
+  await expect(waiting.locator("#waiting-0-2")).toContainText("0001");
+  await expect(waiting.locator("#waiting-1-2")).toContainText("0002");
+  await expect(job(0)).not.toContainText("Welder");
+  // Opened and left as it is, a cell decides nothing.
+  await waiting.locator("#waiting-0-0").click();
+  for (const key of ["Enter", "Enter"]) await page.keyboard.press(key);
+  await expect(waiting.locator("#waiting-0-2")).toContainText("0001");
+  await waiting.locator("#waiting-0-0").click();
+  await page.keyboard.type("0004");
+  await page.keyboard.press("Enter");
+  await expect(job(3)).toContainText("Welder");
+  await page.getByRole("button", { name: "Paste 1 row" }).click();
+  await expect(job(1)).toContainText("Driver");
+  await expect(job(0)).not.toContainText("Welder");
+  await expect(waiting).toHaveCount(0);
+});
+
+test("GridPage keeps a line nobody on screen fits under the grid until its number is put right", async ({ page }) => {
+  await mount(page, true, "page");
+  await pasteClipboard(page.locator("#grid-0-2"), { "text/plain": ["0002\tEmployee 2\tWelder", "L-77\tGone Person\tDriver", "0005\tEmployee 9\tCook"].join("\n") });
+  await expect(page.locator("#grid-1-2")).toContainText("Welder");
+  await expect(page.locator("#waiting-0-0")).toHaveText("L-77");
+  await expect(page.locator("#waiting-1-1")).toHaveText("Employee 9");
+  await expect(page.locator("#grid-4-2")).not.toContainText("Cook");
+  await page.locator("#waiting-1-2").click();
+  for (const key of ["Enter", "ArrowDown", "ArrowDown", "Enter"]) await page.keyboard.press(key);
+  await expect(page.locator("#grid-8-2")).toContainText("Cook");
+  await expect(page.getByRole("grid", { name: "1 row not found" })).toBeVisible();
+  await expectAxe(page, "lines waiting under the grid", { include: "#gallery-grid-table" });
+  await page.getByRole("button", { name: "Leave out 1 row" }).click();
+  await expect(page.locator("#waiting-0-0")).toHaveCount(0);
 });

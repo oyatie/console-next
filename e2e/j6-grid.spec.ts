@@ -27,7 +27,8 @@ test("J6 bulk edit: a pasted block shows old → new, an error blocks only itsel
   const grid = admin.getByRole("grid");
   await expect(grid.getByRole("row")).toHaveCount(4);
 
-  // A block pasted from row 1 성별: sex, address, job; row 3's sex is not a value, row 2's address has no district.
+  // A sheet in another order with someone who has left: number, sex, address, job. Each line lands on its own person;
+  // row 3's sex is not a value, row 2's address has no district.
   const first = admin.getByRole("gridcell", { name: "1행 성별" });
   await first.focus();
   await first.evaluate((el, text) => {
@@ -37,7 +38,8 @@ test("J6 bulk edit: a pasted block shows old → new, an error blocks only itsel
     const ev = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
     Object.defineProperty(ev, "clipboardData", { value: dt });
     el.dispatchEvent(ev);
-  }, `남\t경기 평택시 고덕동 31\t생산·조립\n여\t고덕동 9\t${LONG_JOB}\n남자?\t\t생산 관리\n`);
+  }, `G-0003\t남자?\t\t생산 관리\nG-0099\t\t\t퇴직자 직무\nG-0002\t여\t고덕동 9\t${LONG_JOB}\nG-0001\t남\t경기 평택시 고덕동 31\t생산·조립\n`);
+  await expect(admin.getByRole("grid", { name: "찾지 못한 1행" })).toContainText("G-0099");
   await expect(admin.getByRole("gridcell", { name: "1행 주소" })).toContainText("경기 평택시 고덕동 31");
   await expect(admin.getByRole("gridcell", { name: "3행 성별" })).toHaveAttribute("aria-invalid", "true");
   await expect(admin.getByRole("gridcell", { name: "2행 주소" })).toHaveAttribute("aria-invalid", "true");
