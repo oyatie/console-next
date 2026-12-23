@@ -13,11 +13,13 @@ export type Draft = string | AddressValue | null;
 
 /**
  * A field's value now, raw (for the change) and as shown in the sheet (dates formatted). Birth date and address arrive
- * as the server's mask and are shown as is: with no raw value, any typed value is a change.
+ * as the server's mask and are shown as is: with no raw value, any typed value is a change. `first`: the record holds no
+ * value yet, so one typed now corrects nothing: it applies at once, and nobody is asked why.
  */
-export function currentOf(c: Card, field: FixField): { raw: string | null; text: string } {
+export function currentOf(c: Card, field: FixField): { raw: string | null; text: string; first?: boolean } {
   const r = c.register.data;
-  const date = (d: string | null | undefined) => ({ raw: d ?? null, text: d ? fmtDate(d) : t("empCard.missing") });
+  const job = c.d.employment ?? c.d.pending_employment;
+  const date = (d: string | null | undefined, read = true) => ({ raw: d ?? null, text: d ? fmtDate(d) : t("empCard.missing"), first: read && !d });
   const masked = (m: string | null | undefined) => ({ raw: null, text: m ?? t("empCard.missing") });
   switch (field) {
     case "grade": case "position": case "title": case "family": {
@@ -25,14 +27,14 @@ export function currentOf(c: Card, field: FixField): { raw: string | null; text:
       return { raw: id ?? null, text: c.title(id) ?? (field === "position" ? c.e.position : null) ?? t("empCard.missing") };
     }
     case "name": return { raw: c.e.name, text: c.e.name };
-    case "employee_number": return { raw: c.e.employee_number ?? null, text: c.e.employee_number ?? t("empCard.missing") };
+    case "employee_number": return { raw: c.e.employee_number ?? null, text: c.e.employee_number ?? t("empCard.missing"), first: !c.e.employee_number };
     case "birth_date": return masked(c.facts.data?.birth_date);
     case "hire_date": return date(c.e.hire_date);
-    case "group_service_start_date": return date(c.personal.data?.group_service_start_date);
-    case "probation_end_date": return date(c.facts.data?.employment?.probation_end_date);
+    case "group_service_start_date": return date(c.personal.data?.group_service_start_date, Boolean(c.personal.data));
+    case "probation_end_date": return date(c.facts.data?.employment?.probation_end_date, Boolean(c.facts.data));
     case "sex": return { raw: r?.sex ?? null, text: r?.sex ? t(`empCard.sex.${r.sex}`) : t("empCard.missing") };
     case "address": return masked(r?.address);
-    case "employment_type": return { raw: c.d.employment?.employment_type ?? null, text: c.d.employment?.employment_type ? label(EMPLOYMENT_TYPE, c.d.employment.employment_type) : t("empCard.missing") };
+    case "employment_type": return { raw: job?.employment_type ?? null, text: job?.employment_type ? label(EMPLOYMENT_TYPE, job.employment_type) : t("empCard.missing"), first: !job?.employment_type };
     case "job": return { raw: c.e.job ?? null, text: c.e.job ?? t("empCard.missing") };
     default: return { raw: c.e.position ?? null, text: c.e.position ?? t("empCard.missing") };
   }

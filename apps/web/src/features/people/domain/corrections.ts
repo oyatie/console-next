@@ -24,5 +24,5 @@ export function changes(current: Current, draft: Draft): Partial<Record<Field, s
   return out;
 }
 
-/** Whether a correction with these changes waits for a second person (any of the dated or paid facts). */
-export const needsSecond = (c: Partial<Record<Field, string>>) => SECOND_PERSON.some((f) => f in c);
+/** The changes that wait for a second person: a dated or paid fact the record already holds (a first value corrects nothing). */
+export const secondPersonFields = (c: Partial<Record<Field, string>>, current: Current) => SECOND_PERSON.filter((f) => f in c && current[f]);

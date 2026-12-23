@@ -75,7 +75,7 @@ test("regression M22: a transfer never reaches another 법인's 부서 (TR-33)",
   // The way to the other 법인 is the 전적 sheet itself (decisions #30), never a dead link.
   await expect(refused.getByRole("button", { name: "전적으로 ›" })).toBeEnabled();
   await expectAccessible(admin, "TR-33: cross-법인 transfer refused");
-  await admin.unrouteAll();
+  await admin.unrouteAll({ behavior: "ignoreErrors" });
 
   // The same request straight to the API, single and bulk: the typed 422 naming the target; nothing recorded.
   const post = (url: string, data: Body) => admin.request.post(url, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data });

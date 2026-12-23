@@ -51,7 +51,7 @@ const GRANT = { ...inbox(1).items[0]!, id: "grant_notice:g1", kind: "grant_notic
 } as const] } };
 
 for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
-  test(`참조 lists my notices and 확인 marks one read at ${width}px ${theme}`, async ({ page }, info) => {
+  test(`참조 lists my notices and opening one marks it read at ${width}px ${theme}`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 900 });
     await page.addInitScript(value => localStorage.setItem("console.theme", value), theme);
     const mock = await mockScreen(page, screens[0], "populated");
@@ -65,18 +65,22 @@ for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
       confirmed = true;
       return { status: 200, json: { grant_id: "g1", noticed_at: "2026-11-12T00:00:00Z", channel: "IN_APP" } };
     });
-    let read = false;
+    const read = new Set<string>();
     const unreadId = "10000000-0000-4000-8000-000000000001";
-    await mockRoute(page, "get", "/api/v1/me/action-inbox/reference", () => ({ status: 200, json: { next_cursor: null, items: [
-      notice(unreadId, "조직 변경 안내", { type: "object", kind: "org_change", id: "c1" }, !read),
+    const plainId = "10000000-0000-4000-8000-000000000004";
+    const notices = () => [
+      notice(unreadId, "조직 변경 안내", { type: "object", kind: "org_change", id: "c1" }, !read.has(unreadId)),
       notice("10000000-0000-4000-8000-000000000002", "계정 연결 안내", { type: "object", kind: "employee", id: "e1" }),
       notice("10000000-0000-4000-8000-000000000003", "운영 복구 안내", { type: "screen", screen: "account" }),
-      notice("10000000-0000-4000-8000-000000000004", "모르는 화면 안내", { type: "screen", screen: "somewhere/else" }),
-    ] } }));
+      notice(plainId, "모르는 화면 안내", { type: "screen", screen: "somewhere/else" }, !read.has(plainId)),
+    ];
+    await mockRoute(page, "get", "/api/v1/me/action-inbox/reference", () => ({ status: 200, json: { next_cursor: null, items: notices() } }));
     await mockRoute(page, "post", "/api/v1/me/action-inbox/reference/{id}/read", request => {
-      writes.push(new URL(request.url()).pathname);
-      read = true;
-      return { status: 200, json: notice(unreadId, "조직 변경 안내", { type: "object", kind: "org_change", id: "c1" }) };
+      const path = new URL(request.url()).pathname;
+      writes.push(path);
+      const id = path.split("/").at(-2)!;
+      read.add(id);
+      return { status: 200, json: notices().find(row => row.id === id)! };
     });
     await page.goto("/");
     const grantNotice = await openGrantNotice(page, "full");
@@ -97,10 +101,15 @@ for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
     await fits(page, `inbox reference ${width}px ${theme}`);
     await expectAxe(page, `inbox reference ${width}px ${theme}`);
     await page.screenshot({ path: info.outputPath(`inbox-reference-${width}-${theme}.png`), fullPage: true });
-    await list.nth(0).getByRole("button", { name: t("home.inbox.reference.confirm"), exact: true }).click();
-    await expect(list.nth(0)).not.toContainText(t("home.inbox.reference.unread"));
+    // Only a notice with nowhere to go has a button.
+    await expect(list.getByRole("button")).toHaveCount(1);
+    await list.nth(3).getByRole("button", { name: t("home.inbox.reference.confirm"), exact: true }).click();
     await expect(list.getByRole("button")).toHaveCount(0);
-    expect(writes).toEqual(["/api/v1/access/grants/g1/notice", `/api/v1/me/action-inbox/reference/${unreadId}/read`]);
+    await list.nth(0).getByRole("link", { name: "조직 변경 안내", exact: true }).click();
+    await expect(page).toHaveURL(/\/org\/changes\/c1$/);
+    await page.goBack();
+    await expect(list.nth(0)).not.toContainText(t("home.inbox.reference.unread"));
+    expect(writes).toEqual(["/api/v1/access/grants/g1/notice", `/api/v1/me/action-inbox/reference/${plainId}/read`, `/api/v1/me/action-inbox/reference/${unreadId}/read`]);
     expect(mock.unexpected).toEqual([]);
   });
 }

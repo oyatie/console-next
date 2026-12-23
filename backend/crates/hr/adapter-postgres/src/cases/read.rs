@@ -51,20 +51,27 @@ async fn items(
     p: &Principal,
     id: Uuid,
 ) -> Result<Vec<CaseItem>, HrError> {
-    let mut items: Vec<CaseItem> = sqlx::query_as("SELECT i.id,i.case_id,i.item_key,COALESCE(i.label_ko,t.label_ko) AS label,t.label_key,i.kind,COALESCE(i.owner_line,t.owner_line) AS owner_line,\
-      i.status,i.status_code,t.completion_rule_ref,t.waiver_rule_ref,t.record_target,i.completion_reason,COALESCE(f.filing_kind,s.filing_rule->>'filing_kind') AS filing_kind,COALESCE(f.insurer,s.filing_rule->>'insurer') AS insurer,i.opens_on::text,(i.opens_on-local.today)::bigint AS opens_in_days,\
+    // Until the hire date is recorded an enrolment step offers nothing to open: the filing is not listed either.
+    let mut items: Vec<CaseItem> = sqlx::query_as(concat!("SELECT i.id,i.case_id,i.item_key,COALESCE(i.label_ko,t.label_ko) AS label,t.label_key,i.kind,COALESCE(i.owner_line,t.owner_line) AS owner_line,\
+      i.status,i.status_code,CASE WHEN filing.listed THEN t.completion_rule_ref END AS completion_rule_ref,t.waiver_rule_ref,t.record_target,i.completion_reason,COALESCE(f.filing_kind,s.filing_rule->>'filing_kind') AS filing_kind,agency.insurer,i.opens_on::text,(i.opens_on-local.today)::bigint AS opens_in_days,\
       CASE WHEN i.due_disposition<>'UNKNOWN' THEN i.due_date::text END AS due_date,\
       CASE WHEN i.due_disposition<>'UNKNOWN' THEN (i.due_date-local.today)::bigint END AS due_in_days,\
       i.due_disposition,i.due_rule_ref,i.opens_rule_ref,\
       i.due_basis||jsonb_build_object('instrument',t.instrument_ko,'article',t.article_ko,'legal_review_required',i.legal AND COALESCE(s.recording_held,ct.release_disposition='HOLD')) AS basis,\
-      i.blocks_close,i.observed_ref,i.exception_id,i.filing_obligation_id,i.version \
+      i.blocks_close,i.observed_ref,i.exception_id,CASE WHEN filing.listed THEN i.filing_obligation_id END AS filing_obligation_id,i.version \
       FROM lifecycle_case_items i JOIN lifecycle_cases c ON c.org_id=i.org_id AND c.id=i.case_id \
       JOIN case_templates ct ON ct.template_key=c.template_key AND ct.version=c.template_version \
       LEFT JOIN case_template_items t ON t.template_key=c.template_key AND t.version=c.template_version AND t.item_key=i.item_key \
       LEFT JOIN filing_obligations f ON f.org_id=i.org_id AND f.id=i.filing_obligation_id \
       LEFT JOIN LATERAL (SELECT s.filing_rule,s.recording_held FROM lifecycle_filing_rules s WHERE s.code=COALESCE(i.due_rule_ref,t.due_register_code) ORDER BY (s.effective_from<=c.effective_date AND (s.effective_to_exclusive IS NULL OR c.effective_date<s.effective_to_exclusive)) DESC,s.effective_from DESC LIMIT 1) s ON true \
+      LEFT JOIN employees x ON x.org_id=c.org_id AND x.id=c.employee_id \
+      LEFT JOIN employee_lifecycle_events l ON l.org_id=c.org_id AND l.id=c.trigger_id \
+      CROSS JOIN LATERAL (SELECT COALESCE(f.insurer,s.filing_rule->>'insurer') AS insurer) agency \
+      CROSS JOIN LATERAL (SELECT COALESCE(COALESCE(f.filing_kind,s.filing_rule->>'filing_kind')<>'ACQUIRE' OR NOT",
+      crate::hire_day_unrecorded!("l", "x.hire_date", "agency.insurer"), "OR",
+      crate::acquisition_requested!("l", "agency.insurer"), ",true) AS listed) filing \
       CROSS JOIN LATERAL (SELECT (now() AT TIME ZONE lifecycle_time_zone(c.org_id,c.employee_id,c.effective_date,c.workplace_id))::date AS today) local \
-      WHERE i.org_id=$1 AND i.case_id=$2 AND s.recording_held IS NOT TRUE ORDER BY t.ord NULLS LAST,i.item_key")
+      WHERE i.org_id=$1 AND i.case_id=$2 AND s.recording_held IS NOT TRUE ORDER BY t.ord NULLS LAST,i.item_key"))
         .bind(p.org_id.as_uuid()).bind(id).fetch_all(tx.as_mut()).await?;
     for item in &mut items {
         item.completion_risk = item

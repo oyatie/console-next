@@ -90,8 +90,10 @@ pub(crate) async fn page(
             };
             let mut count = counted_employees("SELECT count(*)", &filters);
             boundary(&mut count);
-            let total: i64 = count.build_query_scalar().fetch_one(tx.as_mut()).await?;
-            let total = usize::try_from(total).unwrap_or(0);
+            let people: i64 = count.build_query_scalar().fetch_one(tx.as_mut()).await?;
+            let total = usize::try_from(people).unwrap_or(0);
+            // The placement screen places everybody, so they are one row.
+            let grouped = source == ActionInboxSource::HrUnplaced;
             let due = if contract {
                 "((p.contract_end_date + TIME '23:59:59.999999') AT TIME ZONE 'Asia/Seoul')"
             } else {
@@ -112,16 +114,22 @@ pub(crate) async fn page(
                 id,
                 query
                     .after
-                    .map(|after| (after.due, after.created_at, after.id)),
-                i64::try_from(query.limit).unwrap_or(200),
+                    .as_ref()
+                    .filter(|_| !grouped)
+                    .map(|after| (after.due, after.created_at, after.id.clone())),
+                if grouped {
+                    0
+                } else {
+                    i64::try_from(query.limit).unwrap_or(200)
+                },
             );
             let rows: Vec<Row> = sql.build_query_as().fetch_all(tx.as_mut()).await?;
             let has_more = rows.len() > query.limit;
-            if source == ActionInboxSource::HrUnplaced {
+            if grouped {
                 metrics::counter!("hr_unplaced_flags_emitted_total", "surface" => "inbox")
                     .increment(u64::try_from(total).unwrap_or(0));
             }
-            let items = rows
+            let mut items: Vec<_> = rows
                 .into_iter()
                 .take(query.limit)
                 .map(|(id, name, created_at, due)| ActionInboxSourceItem {
@@ -145,6 +153,12 @@ pub(crate) async fn page(
                     }],
                 })
                 .collect();
+            if grouped {
+                return Ok(match items.drain(..).next() {
+                    Some(first) => super::one_row(first, "unplaced", people, org, &query),
+                    None => super::super::empty_source_page(),
+                });
+            }
             Ok(ActionInboxSourcePage {
                 items,
                 total,

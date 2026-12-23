@@ -50,18 +50,55 @@ async fn effective_exit_dates_keep_unplaced_counts_and_people_consistent(pool: P
         .collect();
     assert_eq!(queued, current, "{queue}");
 
+    // One row for both: it counts them, links no single record and names nobody's gaps as everybody's.
     let page = inbox(&ctx).await;
-    let rows = items_of(&page, "unplaced");
-    assert_eq!(rows.len(), 2, "{page}");
-    let shown: BTreeSet<_> = rows
+    for (kind, review) in [("unplaced", "unplaced"), ("register_review", "register")] {
+        let rows = items_of(&page, kind);
+        assert_eq!(rows.len(), 1, "{page}");
+        let count = &rows[0]["context"]["review_count"];
+        assert_eq!(rows[0]["title"], count.to_string(), "{page}");
+        assert_eq!(rows[0]["links"][0]["kind"], "people_review", "{page}");
+        assert_eq!(rows[0]["links"][0]["id"], review, "{page}");
+        assert_eq!(rows[0]["links"].as_array().unwrap().len(), 1, "{page}");
+        assert!(rows[0]["context"].get("register").is_none(), "{page}");
+        // The company's row, not the longest-waiting person's.
+        let id = rows[0]["id"].as_str().unwrap();
+        assert!(id.ends_with(&format!(":{org}")), "{page}");
+    }
+    assert_eq!(items_of(&page, "unplaced")[0]["context"]["review_count"], 2);
+
+    // Read a row at a time, the pages hold exactly the rows of the whole list.
+    let whole: Vec<_> = page["items"]
+        .as_array()
+        .unwrap()
         .iter()
-        .map(|row| row["links"][0]["id"].as_str().unwrap().to_owned())
+        .map(|i| i["id"].clone())
         .collect();
-    assert_eq!(shown, current, "{page}");
-    assert!(
-        rows.iter().all(|row| row["context"]["review_count"] == 2),
-        "{page}"
-    );
+    let (mut walked, mut cursor) = (Vec::new(), String::new());
+    loop {
+        let (status, one) = ctx
+            .call("GET", &format!("{INBOX}?limit=1{cursor}"), None)
+            .await;
+        assert_eq!(status, StatusCode::OK, "{one}");
+        walked.extend(
+            one["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|i| i["id"].clone()),
+        );
+        let Some(next) = one["next_cursor"].as_str() else {
+            break;
+        };
+        assert!(walked.len() <= whole.len(), "{walked:?}");
+        cursor = format!(
+            "&{}",
+            url::form_urlencoded::Serializer::new(String::new())
+                .append_pair("cursor", next)
+                .finish()
+        );
+    }
+    assert_eq!(walked, whole);
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -174,12 +211,13 @@ async fn placed_people_with_null_routing_copies_do_not_emit_unplaced_followups(p
         "a physical worksite is not a statutory placement"
     );
     assert_eq!(rows[0]["context"]["worksite_name"], "본사");
-    for row in items_of(&page, "register_review")
-        .into_iter()
-        .filter(|row| row["id"] != format!("hr_register:{missing}"))
-    {
-        assert_eq!(row["site"], "주식회사 가나 › 본사");
-    }
+    let register = items_of(&page, "register_review");
+    assert_eq!(register.len(), 1, "{page}");
+    assert_eq!(register[0]["title"], "4");
+    assert!(
+        register[0]["site"].is_null(),
+        "one person's workplace is not everybody's"
+    );
     assert!(items_of(&page, "home_branch_review").is_empty(), "{page}");
 }
 

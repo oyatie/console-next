@@ -271,16 +271,8 @@ export async function recordRoutes(admin: Page, urls: Record<string, string>, de
   const pay = setup.getByRole("group", { name: t("payroll.payDateRule"), exact: false });
   await pay.getByLabel(t("payroll.setup.month"), { exact: false }).selectOption("0");
   await pay.getByLabel(t("payroll.setup.day"), { exact: false }).selectOption("LAST_DAY");
-  await pay.getByLabel(t("payroll.setup.holiday"), { exact: false }).selectOption("PREVIOUS");
-  for (const period of ["basePeriod", "variablePeriod"] as const) {
-    const group = setup.getByRole("group", { name: t(`payroll.${period}`), exact: false });
-    await group.getByLabel(t("payroll.setup.month"), { exact: false }).selectOption("0");
-    await group.getByLabel(t("payroll.setup.startDay"), { exact: false }).selectOption("FIRST");
-  }
-  await setup.getByLabel(t("payroll.proration"), { exact: false }).selectOption("CALENDAR_DAYS");
-  await setup.getByLabel(t("payroll.channel"), { exact: false }).selectOption("ATTESTATION_ONLY");
-  await setup.getByLabel(t("payroll.sensitive"), { exact: false }).selectOption("false");
-  await setup.getByRole("checkbox", { name: t("payroll.rule.MONTHLY"), exact: true }).press("Space");
+  await setup.getByRole("group", { name: t("payroll.variablePeriod"), exact: false }).getByLabel(t("payroll.setup.month"), { exact: false }).selectOption("0");
+  await setup.getByRole("checkbox", { name: t("payroll.rule.HOURLY"), exact: true }).press("Space");
   const groupSaved = admin.waitForResponse(r => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/v1/payroll/pay-groups");
   await setup.getByRole("button", { name: commitLabel({ kind: "payGroup", mode: "save" }), exact: true }).click();
   expect((await groupSaved).status()).toBe(201);

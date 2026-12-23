@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! A sole operator on no roster creates their own person record and links their account to
-//! it in one command: HR registers the person (unplaced, hired today) and identity binds the
+//! it in one command: HR registers the person (unplaced, the hire date still to be recorded) and identity binds the
 //! account, in one transaction behind one passkey. The passkey binds the name before the
 //! record exists, so a cancelled ceremony writes nothing, and a refusal leaves no record.
 use axum::{
@@ -10,7 +10,6 @@ use axum::{
     routing::{get, post},
 };
 use console_hr_adapter_postgres::HrError;
-use console_hr_adapter_postgres::clock::today_kst;
 use console_hr_adapter_postgres::directory::create::create_in_tx;
 use console_hr_adapter_postgres::directory::normalize::normalize_create_employee_request;
 use console_hr_adapter_postgres::directory::types::CreateEmployeeRequest;
@@ -120,7 +119,6 @@ async fn create(
     let (org, actor) = (principal.org_id, principal.user_id);
     let request = normalize_create_employee_request(CreateEmployeeRequest {
         name: name.clone(),
-        hire_date: Some(today_kst().to_string()),
         idempotency_key: format!("own-record-{actor}"),
         ..Default::default()
     })?;

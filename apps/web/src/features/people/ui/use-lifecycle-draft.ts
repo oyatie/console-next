@@ -11,7 +11,6 @@ export type Draft = {
   endDate: string;
   exceptionId?: string;
   comment: string;
-  acks: Record<string, boolean>;
   /** BW-07 reason code of a transfer or promotion (the comment is its note). */
   reasonCode: string | null;
   /** BW-13 catalog title of a promotion (empty: typed position). */
@@ -36,7 +35,7 @@ export type Draft = {
   successionRef: string;
   groupStart: string;
 };
-export const EMPTY: Draft = { date: "", unit: "", position: "", leaveType: null, returnDate: "", endDate: "", comment: "", acks: {}, reasonCode: null, titleId: "", gradeId: "", voidCode: null, voidNote: "", roleId: "", jobId: "", familyId: "", toType: null, workplaceId: "", severance: null, annualLeave: null, seniority: null, consentDate: "", consentRef: "", successionRef: "", groupStart: "" };
+export const EMPTY: Draft = { date: "", unit: "", position: "", leaveType: null, returnDate: "", endDate: "", comment: "", reasonCode: null, titleId: "", gradeId: "", voidCode: null, voidNote: "", roleId: "", jobId: "", familyId: "", toType: null, workplaceId: "", severance: null, annualLeave: null, seniority: null, consentDate: "", consentRef: "", successionRef: "", groupStart: "" };
 
 // One draft per (employee, act) for this page session, so a sheet closed by Back, by a refusal's
 // "cancel that reservation" detour or by a re-render keeps what was typed (challenge C3, C11). Never stored: a reload drops it.

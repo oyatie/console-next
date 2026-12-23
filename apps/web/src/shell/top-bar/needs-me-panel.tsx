@@ -6,6 +6,7 @@ import { QueryState } from "../../lib/react/query-state";
 import type { ReadState } from "../../lib/react/query-view";
 import { DeadlineChip } from "../../ui/deadline-chip/deadline-chip";
 import { EmptyState } from "../../ui/empty-state";
+import { peopleReviewSearch } from "../../features/home/domain/people-review";
 import s from "./top-bar.module.css";
 
 type InboxPage = components["schemas"]["ActionInboxResponse"];
@@ -15,11 +16,16 @@ const PREVIEW_LIMIT = 5;
 function TaskRow({ item, onNavigate }: { item: InboxItem; onNavigate: () => void }) {
   const link = item.links[0];
   const targetId = link?.id.trim();
-  const content = <><span className={s.name}>{item.title}</span>{item.days_remaining != null && <DeadlineChip days={item.days_remaining} severity={item.dueTone === "danger" ? "over" : item.dueTone === "warn" ? "due" : "far"} />}</>;
+  const name = link?.kind === "people_review"
+    ? `${t(targetId === "unplaced" ? "home.review.unplaced" : "home.review.register")} · ${t("home.worklist.personCount", { count: item.context?.review_count ?? 0 })}`
+    : item.title;
+  const content = <><span className={s.name}>{name}</span>{item.days_remaining != null && <DeadlineChip days={item.days_remaining} severity={item.dueTone === "danger" ? "over" : item.dueTone === "warn" ? "due" : "far"} />}</>;
   const props = { className: s.taskLink, onClick: onNavigate, children: content };
   if (!link || !targetId) return <Link to="/inbox" {...props} />;
+  const review = peopleReviewSearch(targetId);
   switch (link.kind) {
     case "org_change": return <Link to="/org/changes/$id" params={{ id: targetId }} {...props} />;
+    case "people_review": return review ? <Link to="/people" search={review} {...props} /> : <Link to="/inbox" {...props} />;
     case "employee": return <Link to="/people/$id" params={{ id: targetId }} {...props} />;
     case "exit_case": return <Link to="/people/exits/$id" params={{ id: targetId }} {...props} />;
     case "change_request": return <Link to="/people/requests" search={{ sel: targetId }} {...props} />;
