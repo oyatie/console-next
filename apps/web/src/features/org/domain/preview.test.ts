@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { components } from "@console/api/schema";
-import { preview, type PreviewNode } from "./preview";
+import { preview, previewChange, transfers, type PreviewNode } from "./preview";
 
 type Unit = components["schemas"]["OrgUnitHead"];
 const u = (id: string, kind: Unit["kind"], parentId: string | null, headcount = 0, status: Unit["status"] = "ACTIVE"): Unit =>
@@ -34,4 +34,30 @@ test("reassign: the two units alone, with −n and +n", () => {
 test("reassign up into the parent: the parent's roll-up stays, the chips still say who moves", () => {
   const p = preview(units, { op: "REASSIGN_ORG_UNIT", fromOrgUnit: "rec", toOrgUnit: "hr", scope: { company: "co" } });
   expect(show(p.after)).toEqual([["rec:0:-2", []], ["hr:3:+2", []]]);
+});
+
+test("a transfer of named people moves them alone, not everyone in the unit", () => {
+  const p = preview(units, { op: "REASSIGN_ORG_UNIT", fromOrgUnit: "ops", toOrgUnit: "rec", scope: { company: "co" }, employeeIds: ["p1", "p2", "p3"] });
+  expect(show(p.after)).toEqual([["ops:1:-3", []], ["rec:5:+3", []]]);
+});
+
+test("a whole change is one before and after: its ops replayed together under each parent they touch", () => {
+  const p = previewChange(units, [
+    { op: "REASSIGN_ORG_UNIT", fromOrgUnit: "ops", toOrgUnit: "hr", scope: { company: "co" }, employeeIds: ["p1", "p2", "p3"] },
+    { op: "DISSOLVE_ORG_UNIT", orgUnitId: "ops" },
+  ]);
+  expect(show(p.before)).toEqual([["hq:7", ["hr:3", "ops:4"]]]);
+  // Someone left in a dissolved unit has nowhere to go: the unit keeps the count and its parent loses it.
+  expect(show(p.after)).toEqual([["hq:6", ["hr:6:+3", "ops:1:dissolved:-3"]]]);
+});
+
+test("the people a change transfers, by where they are now and where they go", () => {
+  expect(transfers(units, [
+    { op: "REASSIGN_ORG_UNIT", fromOrgUnit: "rec", toOrgUnit: "ops", scope: { company: "co" }, employeeIds: ["p1"] },
+    { op: "REASSIGN_ORG_UNIT", fromOrgUnit: "ops", toOrgUnit: "hr", scope: { company: "co" } },
+    { op: "RENAME_ORG_UNIT", orgUnitId: "hr", name: "HR" },
+  ])).toEqual([
+    { unit: "rec", count: 1, from: ["hr", "rec"], to: ["hq", "ops"] },
+    { unit: "ops", count: 4, from: ["hq", "ops"], to: ["hq", "hr"] },
+  ]);
 });

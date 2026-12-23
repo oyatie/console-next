@@ -65,6 +65,8 @@ export const enCommon = {
   "common.steps": "Progress",
   "common.headcount": "{count, plural, one {# person} other {# people}}",
   "common.page.label": "Pages",
+  "common.dateRange": "{from} – {to}",
+  "common.dateRange.all": "any date",
   "common.page.range": "{from, number}–{to, number} of {total, number}",
   "common.page.prev": "Previous page",
   "common.page.next": "Next page",

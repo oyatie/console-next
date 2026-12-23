@@ -1,35 +1,41 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import type { ReactNode } from "react";
+import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
-import { ToggleButton } from "../../../ui/button/button";
+import { focusSoon } from "../../../lib/react/announce";
 import { Count } from "../../../ui/count/count";
-import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
+import { TabCount, TabNav } from "../../../ui/tabs/tabs";
+import { tabClass } from "../../../ui/tabs/tab-class";
 import { CHANGE_VIEWS, type ChangeView } from "../api";
+import css from "./org-change.module.css";
 
-/** Saved views keep their names and focus while their count or list read is unavailable. */
-export function OrgChangeViews({ view, routed, totals, failed, redrafts, redraftsFailed, unavailable, className, onPick, children }: {
-  view: ChangeView | "history";
-  children?: ReactNode;
+type Lane = ChangeView | "history";
+
+/** One lane per saved view with the server's count, and the history beside them. Each keeps the date range. */
+export function OrgChangeLanes({ view, routed, totals, failed, redrafts, redraftsFailed, keep }: {
+  view: Lane;
   routed: boolean;
   totals?: Record<ChangeView, number>;
   failed: boolean;
   redrafts: number | undefined;
   redraftsFailed?: boolean;
-  unavailable?: string;
-  className: string;
-  onPick: (view: ChangeView) => void;
+  /** What a lane keeps of the page's address. */
+  keep?: { effective_from?: string; effective_to?: string; as_of?: string; known_at?: string };
 }) {
-  const views = (Object.keys(CHANGE_VIEWS) as ChangeView[]).filter(v => routed || v !== "approval");
-  // Keep one reason line for the group so completing the initial read never moves the list below it.
-  return <DisabledReason reason={unavailable ?? "\u00a0"} control={disabled => <span className={className}>
-    {views.map(v => {
-      const countFailed = failed || (v === "open" && redraftsFailed);
-      const total = countFailed ? undefined : totals?.[v];
+  const lane = (id: Lane, label: React.ReactNode) => <Link
+    key={id} id={`org-lane-${id}`} to="/org" search={{ ...keep, tab: "changes", filter: id === "open" ? undefined : id }} activeOptions={{ exact: true, includeSearch: true }}
+    className={id === "history" ? `${tabClass} ${css.history}` : tabClass} aria-current={view === id ? "page" : undefined} replace resetScroll={false}
+    // The history is a screen of its own: to and from it the lanes are new ones, and the keyboard stays on the one pressed.
+    onClick={(id === "history") === (view === "history") ? undefined : () => focusSoon(`org-lane-${id}`)}
+  >{label}</Link>;
+  return <TabNav label={t("orgChange.list.views")} overflow="scroll">
+    {(Object.keys(CHANGE_VIEWS) as ChangeView[]).filter(v => routed || v !== "approval").map(v => {
+      const total = totals?.[v];
       const extra = v === "open" ? redrafts : 0;
-      const n = total === undefined || extra === undefined ? undefined : total + extra;
-      const label = <>{t(`orgChange.list.view.${v === "closed" && !routed ? "cancelled" : v}`, { count: "" })}<Count n={n} failed={countFailed ? t("orgChange.list.countFailed") : undefined} /></>;
-      return <ToggleButton key={v} pressed={v === view} {...(unavailable ? disabled : { onClick: () => onPick(v) })}>{label}</ToggleButton>;
+      const name = t(`orgChange.list.view.${v === "closed" && !routed ? "cancelled" : v}`);
+      return lane(v, <>{name}{failed || (v === "open" && redraftsFailed)
+        ? <Count n={undefined} failed={t("orgChange.list.countFailed")} />
+        : <TabCount>{total === undefined || extra === undefined ? undefined : total + extra}</TabCount>}</>);
     })}
-    {children}
-  </span>} />;
+    {lane("history", t("orgChange.list.view.history"))}
+  </TabNav>;
 }

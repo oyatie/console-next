@@ -108,11 +108,11 @@ test("import an org sheet: columns, exact-only values, preview with an error row
   await expect(receipt).toContainText("되돌렸습니다");
   await receipt.getByRole("link", { name: "변경 이력" }).click();
   await loadCatalog("ko");
-  const table = page.getByRole("table", { name: t("orgHistory.title") });
-  for (const source of ["org", "entity"] as const) {
-    const kind = t(`orgHistory.kind.${source}`, { actions: t("orgHistory.kind.UNDO") });
-    await expect(table.getByRole("cell", { name: kind, exact: true })).toHaveCount(1);
-  }
+  // One line for each batch and one for its undo.
+  const table = page.getByRole("grid", { name: t("orgHistory.title") });
+  await expect(table.getByText(t("orgHistory.block.undone"), { exact: true })).toHaveCount(2);
+  await expect(table.getByRole("button", { name: t("orgHistory.undo") })).toHaveCount(0);
+
 });
 
 test("a legal entity added by its name alone takes the sheet's rows by that name, and its new workplace and departments are added @org", async ({ browser }) => {

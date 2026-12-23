@@ -87,7 +87,7 @@ test("an org change moves its people with the unit, stays on the chart with a re
   await go(admin, "/org/changes?view=done");
   await admin.getByRole("row", { name: /개발팀을 경영지원본부 아래로 이동/ }).getByRole("link").first().click();
   await expect(admin).toHaveURL(/\/org\/changes\/[0-9a-f-]+/);
-  await expect(admin.getByRole("main")).toContainText("1명 · 이 변경으로 소속이나 사업장이 바뀐 사람");
+  await expect(admin.getByRole("region", { name: t("approvals.preview.facts"), exact: true })).toContainText(t("orgChange.headcount") + t("orgPropose.diff.count", { count: 1 }));
   await expect(admin.getByRole("main")).not.toContainText(APPROVAL);
   await expect(admin.getByRole("list", { name: "진행 단계" })).not.toContainText("예약");
   await expectAccessible(admin, "ORGCHANGE: an applied move's record");

@@ -403,7 +403,7 @@ The text of the key hint is formatted by `modHint("↵")` in `apps/web/src/lib/m
 | --- | --- | --- | --- | --- |
 | `action` | yes | `ActionDescription` |  |  |
 | `children` | yes | `ReactNode` |  |  |
-| `title` | yes | `string` |  |  |
+| `title` | yes | `string` |  | Empty for an inline form whose place on the page already names it. |
 | `blocked` | no | `{ reason: ReactNode; remedy?: ReactNode; press?: (() => void) \| undefined; }` |  |  |
 | `commitId` | no | `string` |  |  |
 | `consequence` | no | `ReactNode` |  |  |

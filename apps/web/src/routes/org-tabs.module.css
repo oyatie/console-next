@@ -50,6 +50,20 @@
 }
 
 @media (min-width: 1024px) {
+  /* The list fills what the page head leaves of the window: at the window's own height its foot and the side pane's
+     buttons ended below the fold. */
+  .consoleFrame:has([data-pattern="list-record"]) {
+    height: calc(100dvh - var(--frame-top) - var(--frame-bottom));
+    min-height: 0;
+  }
+
+  .consoleFrame:has([data-pattern="list-record"]) > [data-read-region],
+  .consoleFrame [data-pattern="list-record"] {
+    flex: 1 1 0%;
+    height: auto;
+    min-height: 0;
+  }
+
   .consoleFrame:has([data-pattern="canvas"]) {
     min-height: calc(100dvh - var(--frame-top) - var(--frame-bottom));
   }

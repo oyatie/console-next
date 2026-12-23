@@ -217,9 +217,10 @@ export function submittedText(d: Pick<Detail, "code" | "kind" | "effectiveDate">
 /** The draft's submit button and what pressing it does: submit into approval, or (decisions #26) apply now / on its effective date. */
 export function submitWords(d: Pick<Detail, "effectiveDate">, routed: boolean, today: string) {
   if (routed) return { consequence: t("orgChange.next.draft.consequence") };
-  const later = Boolean(d.effectiveDate && d.effectiveDate > today);
   return {
-    consequence: [later ? t("orgPropose.consequence.directDated", { date: fmtDate(d.effectiveDate) }) : t("orgPropose.consequence.direct"), t("orgPropose.consequence.directUndo")].join(" "),
+    consequence: d.effectiveDate && d.effectiveDate > today
+      ? t("orgPropose.consequence.directDated", { date: fmtDate(d.effectiveDate) })
+      : [t("orgPropose.consequence.direct"), t("orgPropose.consequence.directUndo")].join(" "),
   };
 }
 

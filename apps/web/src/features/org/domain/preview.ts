@@ -43,12 +43,41 @@ function tree(units: Unit[], roots: string[], flat: boolean, marks: Map<string, 
   });
 }
 
-/** Today's and the proposed structure around `op`, with roll-up headcounts, the changed node marked and members moved as ±n. */
-export function preview(units: Unit[], op: Op): { before: PreviewNode[]; after: PreviewNode[] } {
-  const { ids, flat } = focus(units, op);
-  const next = applyOps(units, [op]);
+const drawn = (units: Unit[], ops: Op[], ids: string[], flat: boolean) => {
+  const next = applyOps(units, ops);
   // The chip says who moves: the direct change. The roll-up of a unit receiving from its own sub-unit does not move.
   const direct = (list: Unit[], id: string) => list.find((u) => u.id === id)?.headcount ?? 0;
   const moved = (id: string) => (next.marks.get(id)?.some((m) => m === "gained" || m === "lost") ? direct(next.units, id) - direct(units, id) : undefined);
   return { before: tree(units, ids, flat, new Map(), () => undefined), after: tree(next.units, ids, flat, next.marks, moved) };
+};
+
+/** Today's and the proposed structure around `op`, with roll-up headcounts, the changed node marked and members moved as ±n. */
+export function preview(units: Unit[], op: Op): { before: PreviewNode[]; after: PreviewNode[] } {
+  const { ids, flat } = focus(units, op);
+  return drawn(units, [op], ids, flat);
 }
+
+/** The same for a whole change: its ops replayed in order, under every parent they touch. */
+export function previewChange(units: Unit[], ops: Op[]): { before: PreviewNode[]; after: PreviewNode[] } {
+  const rootId = units.find((u) => u.kind === "COMPANY")?.id;
+  const above = (id: string) => {
+    const u = units.find((x) => x.id === id);
+    return u ? parentOf(u, rootId) : null;
+  };
+  const ids = ops.flatMap((op) => (op.op === "REASSIGN_ORG_UNIT" ? [above(op.fromOrgUnit), above(op.toOrgUnit)] : focus(units, op).ids));
+  return drawn(units, ops, [...new Set(ids)].filter((x): x is string => Boolean(x)), false);
+}
+
+/** Where a unit sits, for a reader: its parent (unless that is the whole company) and its name. */
+export function unitPath(units: Unit[], id: string): string[] | undefined {
+  const u = units.find((x) => x.id === id);
+  const parent = u && units.find((x) => x.id === u.parentId);
+  return u && [...(parent && parent.kind !== "COMPANY" ? [parent.name] : []), u.name];
+}
+
+/** The people a change transfers: whose unit they are in, how many, and the paths they leave and join. */
+export const transfers = (units: Unit[], ops: Op[]) => ops.flatMap((op) => {
+  if (op.op !== "REASSIGN_ORG_UNIT") return [];
+  const from = unitPath(units, op.fromOrgUnit), to = unitPath(units, op.toOrgUnit);
+  return from && to ? [{ unit: op.fromOrgUnit, count: op.employeeIds?.length ?? units.find((u) => u.id === op.fromOrgUnit)!.headcount, from, to }] : [];
+});

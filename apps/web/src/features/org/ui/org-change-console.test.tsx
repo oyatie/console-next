@@ -5,6 +5,7 @@ import { createMemoryHistory, createRootRoute, createRoute, createRouter, Router
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import type { components } from "@console/api/schema";
 import { loadCatalog, t } from "@console/i18n";
+import { fmtDate } from "@console/i18n/format";
 import { changeQuery } from "../api";
 import { ApiError } from "../../../reference/authz/api";
 import { DecisionRefusal } from "./change-decision";
@@ -46,10 +47,10 @@ const routed: Detail = {
   approvalSteps: [{ id: "step-1", stepOrder: 1, roleKey: "hr", decision: "PENDING", decidedByName: null }],
 };
 
-async function render(record: Detail, cached: Detail[] = []) {
+async function render(record: Detail, cached: Detail[] = [], items: components["schemas"]["OrgUnitHead"][] = []) {
   const client = new QueryClient({ defaultOptions: { queries: { enabled: false, retry: false } } });
   for (const other of [record, ...cached]) await client.fetchQuery({ ...changeQuery(other.id), queryFn: async () => other });
-  await client.fetchQuery({ ...unitsQuery, queryFn: async () => ({ items: [] }) });
+  await client.fetchQuery({ ...unitsQuery, queryFn: async () => ({ items }) });
   const root = createRootRoute();
   const app = createRoute({ getParentRoute: () => root, id: "app" });
   const detail = createRoute({ getParentRoute: () => app, path: "/org/changes/$id", component: OrgChange });
@@ -89,10 +90,12 @@ test("a redraft's Console record links to the rejected change it replaces, by th
 });
 
 test("until the replaced change is read, and for a change that replaces none, the record links to no other change", async () => {
-  for (const html of [await render(redraft), await render(routed, [rejected])]) {
-    expect(recordLinks(html)).toEqual([]);
-    expect(html).toContain(t("approvals.related.title"));
-  }
+  const waiting = await render(redraft);
+  expect(recordLinks(waiting)).toEqual([]);
+  expect(waiting).toContain(t("approvals.related.title"));
+  const none = await render(routed, [rejected]);
+  expect(recordLinks(none)).toEqual([]);
+  expect(none).not.toContain(t("approvals.related.title"));
 });
 
 // Returned for changes, the change is back with its drafter: anyone else reads that, never that it was taken further.
@@ -124,13 +127,76 @@ test("an org decision the tenant guards with a passkey points to the same docume
   expect(other).not.toContain(t("orgChange.decide.openInInbox"));
 });
 
-test("org-chrome toggle gates document kind label and state eyebrow", async () => {
+test("org-chrome toggle gates document kind label", async () => {
   const offHtml = await render(routed);
   expect(offHtml).not.toContain(t("orgChange.docType", { kind: t("enum.orgChangeKind.REORG") }));
-  expect(offHtml).not.toContain(t("orgChange.docState", { status: t("enum.orgChangeStatus.IN_APPROVAL") }));
 
   toggleState.orgChrome = true;
   const onHtml = await render(routed);
   expect(onHtml).toContain(t("orgChange.docType", { kind: t("enum.orgChangeKind.REORG") }));
-  expect(onHtml).toContain(t("orgChange.docState", { status: t("enum.orgChangeStatus.IN_APPROVAL") }));
+});
+
+// A dissolution that moves three of its four people: one is left, so it cannot be submitted yet.
+const site = { kind: "SITE" as const, parentId: undefined, headcount: 0 };
+const orgUnits = [
+  { ...site, id: "plant", name: "North plant" },
+  { id: "stores", name: "Stores", kind: "TEAM" as const, parentId: "plant", headcount: 4 },
+  { id: "dispatch", name: "Dispatch", kind: "TEAM" as const, parentId: "plant", headcount: 5 },
+] as unknown as components["schemas"]["OrgUnitHead"][];
+const blocked: Detail = {
+  ...written, id: "blocked-draft", code: "OC-2026-0003", kind: "DISSOLVE", status: "DRAFT", draftedBy: "drafter", effectiveDate: "2099-12-01",
+  target: { kind: "ORG_UNIT", ref: "stores", label: "Stores" },
+  proposal: [
+    { op: "REASSIGN_ORG_UNIT", fromOrgUnit: "stores", toOrgUnit: "dispatch", scope: { company: "co" }, employeeIds: ["p1", "p2", "p3"] },
+    { op: "DISSOLVE_ORG_UNIT", orgUnitId: "stores" },
+  ],
+  preflight: {
+    computedAt: "2026-12-01T00:10:00Z", headcount: 4, dependents: 1,
+    blockers: [{ code: "ORG_UNIT_ACTIVE_MEMBERS", label: "People are left", count: 1 }],
+    warnings: [{ code: "FREEZE_WINDOW_REVIEW", label: "Overlaps a pay close" }],
+  } as unknown as Detail["preflight"],
+};
+const inOrder = (html: string, ...parts: string[]) => {
+  const at = parts.map((part) => html.indexOf(part));
+  expect(at, parts.join(" < ")).not.toContain(-1);
+  expect(at).toEqual([...at].sort((a, b) => a - b));
+};
+const pane = (html: string, name: string) => html.slice(html.indexOf(`aria-label="${name}"`));
+
+test("a draft is decided from the right: what blocks it with its fix, then what to check, then submit, then what to open", async () => {
+  viewer.canDraft = true;
+  viewer.me = "drafter";
+  const right = pane(await render(blocked, [], orgUnits), t("orgChange.next.title"));
+  inOrder(right,
+    t("orgChange.preflight"), "People are left", t("orgChange.preflight.fix.members", { count: 1 }), "Overlaps a pay close",
+    t("orgChange.submit.blocked", { count: 1 }), t("orgChange.cancel"), t("approvals.related.title"), "North plant › Dispatch");
+  const related = right.slice(right.indexOf(t("approvals.related.title")));
+  expect(related.match(/<a /g)).toHaveLength(2);
+  expect(related.match(/target="_blank"/g)).toHaveLength(2);
+});
+
+test("the document reads as it will be: both trees, the transfers with those who have nowhere to go, then why", async () => {
+  viewer.canDraft = true;
+  viewer.me = "drafter";
+  const html = await render(blocked, [], orgUnits);
+  inOrder(html, `1. ${t("orgChange.proposal")}`, `2. ${t("orgChange.transfers")}`, `3. ${t("orgChange.reason")}`, written.reason);
+  const rows = [...pane(html, t("orgChange.transfers")).split("</table>")[0]!.matchAll(/<tr.*?<\/tr>/g)].map(([row]) => row.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
+  expect(rows.slice(1)).toEqual([
+    `${t("orgChange.transfers.people", { unit: "Stores", count: 3 })} North plant › Stores North plant › Dispatch ${t("approvals.related.roster")}`,
+    `${t("orgChange.transfers.people", { unit: "Stores", count: 1 })} North plant › Stores ${t("orgChange.transfers.stuck")} ${t("approvals.related.roster")}`,
+  ]);
+  // Once applied, today's units already hold the result: the change is told in words, never replayed on top of it.
+  const done = await render({ ...blocked, id: "done", status: "APPLIED", preflight: undefined }, [], orgUnits);
+  expect(done).not.toContain(t("orgChange.transfers"));
+  expect(done).toContain("Dispatch");
+});
+
+test("the approval line names whose turn it is and until when", async () => {
+  const html = await render({ ...routed, id: "assigned", approvalSteps: [{ ...routed.approvalSteps[0]!, assignedUserName: "Synthetic approver", dueAt: "2099-12-01T00:00:00Z" }] });
+  const who = t("orgChange.chain.decidedBy", { role: t("enum.approvalRole.hr"), name: "Synthetic approver" });
+  expect(html).toContain(who);
+  expect(html).toContain(t("orgChange.turn", { role: who }));
+  expect(html).toContain(t("orgChange.until", { date: fmtDate("2099-12-01") }));
+  expect(html).not.toContain(t("orgChange.turn.who"));
+  expect(await render(routed)).toContain(t("orgChange.turn.who"));
 });

@@ -59,6 +59,8 @@ export const koCommon: Record<keyof typeof enCommon, string> = {
   "common.steps": "진행 단계",
   "common.headcount": "{count, number}명",
   "common.page.label": "페이지 이동",
+  "common.dateRange": "{from} ~ {to}",
+  "common.dateRange.all": "전체",
   "common.page.range": "{total, number}건 중 {from, number}–{to, number}",
   "common.page.prev": "이전 페이지",
   "common.page.next": "다음 페이지",

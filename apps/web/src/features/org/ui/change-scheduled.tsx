@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
 import { fmtDate, fmtDateTime } from "@console/i18n/format";
+import { Banner } from "../../../ui/banner/banner";
 import { Button } from "../../../ui/button/button";
 import type { NextStep } from "../present";
 import { CancelDialog } from "./cancel-dialog";
@@ -32,8 +33,8 @@ export function ChangeScheduled({ d, s, title, refetch, onNote, effectuate }: {
   return (
     <>
       <p>{s.days > 0 ? t("orgChange.scheduled.title", { date, days: s.days }) : t("orgChange.scheduled.due", { date })}</p>
-      <p className="muted">{s.canTouch ? t("orgChange.scheduled.note", { at: date }) : t("orgChange.scheduled.readOnly")}</p>
-      {refused?.reason && <p className={css.caution} role="status">{t("orgChange.scheduled.refused", { reason: refused.reason })}</p>}
+      {!s.canTouch && <p className="muted">{t("orgChange.scheduled.readOnly")}</p>}
+      {refused?.reason && <Banner tone="warn" live="polite">{t("orgChange.scheduled.refused", { reason: refused.reason })}</Banner>}
       {s.canTouch && s.days <= 0 && effectuate}
       {s.canTouch && !editing && (
         <div className={css.bar}>

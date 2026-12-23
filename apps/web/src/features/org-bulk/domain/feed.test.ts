@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { feedRows, filterRows, scheduled, unitNames } from "./feed";
+import { byCompany, byDay, feedRows, filterRows, scheduled, sourceCounts, undoFirst, unitNames } from "./feed";
 
 const batch = (id: string, at: string, over: object = {}) => ({
   id, kind: "APPLY" as const, undoes: null, undone_by: null, undoable: true, actor_id: "me", created_at: at,
@@ -73,5 +73,52 @@ describe("scheduled and unitNames", () => {
   it("names a 사업장 by its own unit as well", () => {
     const m = unitNames([{ id: "W", name: "오송공장", org_unit_id: "WU", children: [{ id: "D", name: "생산부", children: [] }] }]);
     expect([m.get("WU"), m.get("D")]).toEqual(["오송공장", "생산부"]);
+  });
+});
+
+describe("what stands before an undo", () => {
+  const entity = (id: string, at: string, over: object = {}) => ({ id, kind: "APPLY" as const, undoes: null, undone_by: null, change_mode: "SETUP" as const, records: 1, created_at: at, undoable: true, ...over });
+  const rows = feedRows({
+    org: [batch("depts", "2026-10-05T00:00:00Z"), batch("older", "2026-10-04T00:00:00Z", { undo_blocked_by: "LATER_CHANGE" })],
+    entity: [
+      entity("places", "2026-10-03T00:00:00Z", { undo_blocked_by: "DEPARTMENTS" }),
+      entity("entities", "2026-10-02T00:00:00Z", { undo_blocked_by: "WORKPLACES" }),
+      entity("staffed", "2026-10-01T00:00:00Z", { undo_blocked_by: "PEOPLE" }),
+      entity("newer", "2026-09-30T00:00:00Z", { undo_blocked_by: "SOMETHING_NEW" }),
+    ],
+    changes: [], nameOf: () => undefined, me: "me",
+  });
+  it("offers undo only where nothing the server names stands before it", () => {
+    expect(rows.map(r => ("block" in r.undo ? r.undo.block : "ok"))).toEqual(["ok", "later", "departments", "workplaces", "people", "later"]);
+    expect(filterRows(rows, { source: "all", undoable: true, from: "", to: "", actorId: "" }).map(r => r.id)).toEqual(["org:depts"]);
+  });
+  it("names the batch to undo first: the newest of the kind in the way that can go now", () => {
+    const of = (id: string) => undoFirst(rows.find(r => r.id === id)!, rows)?.id;
+    expect(of("entity:places")).toBe("org:depts");
+    expect(of("entity:entities")).toBeUndefined();
+    expect(of("org:older")).toBe("org:depts");
+    expect(of("entity:staffed")).toBeUndefined();
+    expect(of("org:depts")).toBeUndefined();
+  });
+  it("counts the rows of each source", () => {
+    expect(sourceCounts(rows)).toEqual({ all: 6, org: 2, entity: 4, change: 0 });
+  });
+  it("groups the rows under the business day they were recorded", () => {
+    const days = byDay([{ ...rows[0]!, at: "2026-10-05T15:30:00Z" }, { ...rows[1]!, at: "2026-10-05T14:59:00Z" }, { ...rows[2]!, at: "2026-10-04T15:00:00Z" }]);
+    expect(days.map(d => [d.id, d.rows.length])).toEqual([["2026-10-06", 1], ["2026-10-05", 2]]);
+  });
+});
+
+describe("byCompany", () => {
+  const dept = (id: string, children: object[] = []) => ({ id, kind: "DEPARTMENT", name: id.toUpperCase(), children });
+  const tree = [
+    { id: "E1", kind: "LEGAL_ENTITY", name: "Alpha", children: [{ id: "W1", kind: "WORKPLACE", name: "HQ", org_unit_id: "WU1", children: [dept("a", [dept("b")]), dept("c")] }] },
+    { id: "E2", kind: "LEGAL_ENTITY", name: "Beta", children: [{ id: "W2", kind: "WORKPLACE", name: "Plant", children: [dept("d")] }] },
+  ];
+  it("counts a batch's departments under the company each stands in, and those that stand nowhere", () => {
+    expect(byCompany(["b", "d", "a", "gone"], tree)).toEqual({
+      companies: [{ id: "E1", name: "Alpha", units: ["A", "B"] }, { id: "E2", name: "Beta", units: ["D"] }],
+      gone: 1,
+    });
   });
 });

@@ -8,27 +8,37 @@ import { todayKst } from "../../../lib/pure/today";
 type Change = components["schemas"]["OrgChangeSummary"];
 
 /** Why a row cannot be undone here, each with its own words (R27). */
-export type UndoBlock = "isUndo" | "undone" | "governed" | "phase" | "registration";
+export type UndoBlock = "isUndo" | "undone" | "governed" | "phase" | "registration" | "departments" | "workplaces" | "people" | "later";
+export type FeedSource = "org" | "entity" | "change";
 export type FeedRow = {
   id: string;
-  source: "org" | "entity" | "change";
+  source: FeedSource;
   at: string;
   /** org/entity: APPLY or UNDO; change: the change's status. */
   kind: string;
   actions?: string[];
   mode?: string;
   registration?: string;
+  /** The row this one undid. */
+  undoes?: string;
+  /** org: the units the batch wrote. */
+  unitIds?: string[];
   /** org: the units the batch wrote, by name where they still stand; entity: the record count. */
   units: string[];
   count: number;
   /** null when the record does not say who (entity batches). */
   actor: { id?: string; mine: boolean; name: string | null } | null;
-  change?: { code: string; label: string; effectiveDate: string; kind?: string };
+  change?: Change;
   undo: { batchId: string } | { block: UndoBlock };
 };
 
-const blockOf = (b: { kind: string; undone_by?: string | null; undoable: boolean }): UndoBlock =>
-  b.kind === "UNDO" ? "isUndo" : b.undone_by ? "undone" : "phase";
+const WAITS: Record<string, UndoBlock> = { DEPARTMENTS: "departments", WORKPLACES: "workplaces", PEOPLE: "people" };
+type Batch = { id: string; kind: string; undone_by?: string | null; undoable: boolean; undo_blocked_by?: string };
+const undoOf = (b: Batch): FeedRow["undo"] =>
+  b.kind === "UNDO" ? { block: "isUndo" }
+    : b.undone_by ? { block: "undone" }
+      : !b.undoable ? { block: "phase" }
+        : b.undo_blocked_by ? { block: WAITS[b.undo_blocked_by] ?? "later" } : { batchId: b.id };
 
 export function feedRows(input: {
   org: OrgSetupBatchView[];
@@ -51,7 +61,9 @@ export function feedRows(input: {
         units: b.unit_names ?? ids.map(input.nameOf).filter((n): n is string => Boolean(n)),
         count: ids.length,
         actor: { id: b.actor_id, mine: b.actor_id === input.me, name: b.actor_name ?? null },
-        undo: b.undoable ? { batchId: b.id } : { block: blockOf(b) },
+        undoes: b.undoes ? `org:${b.undoes}` : undefined,
+        unitIds: ids,
+        undo: undoOf(b),
       };
     }),
     ...input.entity.map((b): FeedRow => ({
@@ -65,7 +77,8 @@ export function feedRows(input: {
       units: b.target_names ?? [],
       count: b.records,
       actor: b.actor_id || b.actor_name ? { id: b.actor_id ?? undefined, mine: b.actor_id === input.me, name: b.actor_name ?? null } : null,
-      undo: b.registration_action ? { block: "registration" } : b.undoable ? { batchId: b.id } : { block: blockOf(b) },
+      undoes: b.undoes ? `entity:${b.undoes}` : undefined,
+      undo: b.registration_action ? { block: "registration" } : undoOf(b),
     })),
     ...input.changes.map((c): FeedRow => ({
       id: `change:${c.id}`,
@@ -75,7 +88,7 @@ export function feedRows(input: {
       units: [c.target.label],
       count: c.headcount,
       actor: { id: c.draftedBy, mine: c.draftedBy === input.me, name: c.draftedByName },
-      change: { code: c.code, label: c.target.label, effectiveDate: c.effectiveDate, kind: c.kind },
+      change: c,
       undo: { block: "governed" },
     })),
   ];
@@ -84,7 +97,7 @@ export function feedRows(input: {
 
 /** Recorded dates use the same business calendar as the displayed timestamp. */
 // shortcut: existing server caps bound these filters; move them server-side when feed pagination is added.
-export function filterRows(rows: FeedRow[], filter: { source: FeedRow["source"] | "all"; undoable: boolean; from: string; to: string; actorId: string }): FeedRow[] {
+export function filterRows(rows: FeedRow[], filter: { source: FeedSource | "all"; undoable: boolean; from: string; to: string; actorId: string }): FeedRow[] {
   return rows.filter(r => {
     const date = todayKst(new Date(r.at));
     return (filter.source === "all" || r.source === filter.source)
@@ -93,6 +106,41 @@ export function filterRows(rows: FeedRow[], filter: { source: FeedRow["source"] 
       && (!filter.to || date <= filter.to)
       && (!filter.actorId || r.actor?.id === filter.actorId);
   });
+}
+
+export const sourceCounts = (rows: readonly FeedRow[]) => {
+  const of = (source: FeedSource) => rows.filter(r => r.source === source).length;
+  return { all: rows.length, org: of("org"), entity: of("entity"), change: of("change") };
+};
+
+/** Rows under the business day each was recorded, in the order they come. */
+export function byDay(rows: readonly FeedRow[]): { id: string; rows: FeedRow[] }[] {
+  const days = new Map<string, FeedRow[]>();
+  for (const r of rows) {
+    const day = todayKst(new Date(r.at));
+    days.set(day, [...(days.get(day) ?? []), r]);
+  }
+  return [...days].map(([id, of]) => ({ id, rows: of }));
+}
+
+/** The batch to undo before `row`: the newest one of the kind standing in its way that can go now. */
+export function undoFirst(row: FeedRow, rows: readonly FeedRow[]): FeedRow | undefined {
+  const block = "block" in row.undo ? row.undo.block : undefined;
+  const source = block === "departments" ? "org" : block === "workplaces" ? "entity" : block === "later" ? row.source : undefined;
+  return source && rows.find(r => r.source === source && r.at > row.at && "batchId" in r.undo);
+}
+
+type TreeNode = { id: string; kind: string; name: string; children: readonly unknown[] };
+/** Where a batch's departments stand now: each company's, by name, and how many stand nowhere any more. */
+export function byCompany(unitIds: readonly string[], entities: readonly TreeNode[]) {
+  const wanted = new Set(unitIds);
+  const companies = entities.flatMap(e => {
+    const units: string[] = [];
+    const walk = (nodes: readonly TreeNode[]) => nodes.forEach(n => { if (wanted.has(n.id)) units.push(n.name); walk(n.children as TreeNode[]); });
+    walk(e.children as TreeNode[]);
+    return units.length ? [{ id: e.id, name: e.name, units }] : [];
+  });
+  return { companies, gone: wanted.size - companies.reduce((n, c) => n + c.units.length, 0) };
 }
 
 /** Approved changes dated after today: the "scheduled changes" banner, nearest first. */

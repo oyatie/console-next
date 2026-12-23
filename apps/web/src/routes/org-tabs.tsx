@@ -11,7 +11,6 @@ import { useTabSearch } from "../lib/react/use-tab-search";
 import { PageHead } from "../ui/page-head/page-head";
 import { PageHeadingLevel, PageScope } from "../ui/page/page-scope";
 import { PageTabs } from "../ui/tabs/page-tabs";
-import { ToggleButton } from "../ui/button/button";
 import { ReadSkeleton } from "../ui/skeleton/skeleton";
 import { myAccessQuery } from "../reference/authz/api";
 import { accessRefusal } from "../reference/authz/domain/access";
@@ -41,16 +40,12 @@ function Entities() {
 /** Mounted reads stay behind access and never run during intent preloading. */
 function Changes() {
   const { filter } = route.useSearch();
-  const navigate = route.useNavigate();
   const enabled = filter === "history";
   useQuery({ ...orgBatchesQuery, enabled });
   useQuery({ ...entityBatchesQuery, enabled });
   useQuery({ ...changesQuery, enabled });
   useQuery({ ...structureQuery, enabled });
-  return <Suspense fallback={<ReadSkeleton layout="list" />}><ChangeContent history={{
-    chip: <ToggleButton pressed={enabled} onClick={() => void navigate({ search: q => ({ ...q, filter: "history" }), replace: true })}>{t("orgChange.list.view.history")}</ToggleButton>,
-    body: <Suspense fallback={<ReadSkeleton layout="list" />}><History /></Suspense>,
-  }} /></Suspense>;
+  return <Suspense fallback={<ReadSkeleton layout="list" />}><ChangeContent history={head => <History {...head} />} /></Suspense>;
 }
 
 function OrgTabsContent({ current }: { current: string }) {

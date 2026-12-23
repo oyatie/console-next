@@ -25120,6 +25120,8 @@ export interface components {
             /** Format: date-time */
             created_at: string;
             undoable: boolean;
+            /** @description What has to be undone or moved before this batch; absent when it can be undone now. */
+            undo_blocked_by?: string;
             /** Format: uuid */
             actor_id?: string | null;
             actor_name?: string | null;
@@ -29557,6 +29559,13 @@ export interface components {
             createdAt: components["schemas"]["Timestamp"];
             updatedAt: components["schemas"]["Timestamp"];
             supersedesId?: components["schemas"]["Uuid"];
+            /** @description The approval step a request in approval waits on now; omitted in every other status. */
+            waitingOn?: {
+                roleKey: components["schemas"]["OrgChangeApprovalRoleKey"];
+                /** @description The person the route names for the step; omitted when any holder of the role may decide, and for a reader confined to part of the tenant. */
+                assignedUserName?: string;
+                dueAt?: components["schemas"]["Timestamp"];
+            };
         };
         OrgChangeTarget: {
             kind: components["schemas"]["OrgChangeTargetKind"];
@@ -29722,6 +29731,8 @@ export interface components {
             /** Format: uuid */
             undone_by: string | null;
             undoable: boolean;
+            /** @description What has to be undone or moved before this batch; absent when it can be undone now. */
+            undo_blocked_by?: string;
             units: components["schemas"]["OrgSetupUnit"][];
             /** Format: uuid */
             actor_id: string;

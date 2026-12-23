@@ -2,82 +2,70 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
-import { fmtDate, fmtDateTime } from "@console/i18n/format";
+import { fmtDate, fmtTimeKst } from "@console/i18n/format";
+import { RefreshCw } from "lucide-react";
 import { ORG_CHANGE_STATUS, labeled } from "../../../lib/labels";
+import { CommandError } from "../../../lib/react/command-error";
+import { Banner } from "../../../ui/banner/banner";
 import { Button } from "../../../ui/button/button";
+import { buttonClass } from "../../../ui/button/button-class";
 import { Chip } from "../../../ui/chip";
+import { PaneHead } from "../../../ui/pane-grid/pane-grid";
+import { DocRailBody, DocRailSection } from "../../../ui/patterns/document-decision-parts";
 import { changeQuery, changesByStatusQuery, changeUnitId, OPEN_CHANGE_STATUSES } from "../api";
 import css from "./org-change.module.css";
-import { Muted } from "../../../ui/muted/muted";
 
 type Detail = components["schemas"]["OrgChangeDetail"];
 type Report = components["schemas"]["OrgChangePreflightReport"];
 
 /**
- * The live preflight of a draft: blockers first, each with the server's label, its code and the fix this
- * screen can offer. The footer holds the only affected-people number shown while the change is a draft (D3).
+ * The live preflight of a draft: blockers first, each with the fix this screen can offer, then what to check. Until its
+ * first answer it only says it is checking.
  */
-export function ChangePreflight({ d, report, checking, onRerun, onEdit, flat = false }: {
+export function ChangePreflight({ d, report, checking, error, onRerun, onEdit }: {
   d: Detail;
-  report: Report;
+  report?: Report;
   checking: boolean;
+  error?: unknown;
   onRerun: () => void;
   onEdit: () => void;
-  flat?: boolean;
 }) {
-  const statusRow = (
-    <div className="row">
-      {!flat && <h2 id="preflight" className="panel__title" tabIndex={-1}>{t("orgChange.preflight")}</h2>}
-      {report.blockers.length > 0 && <Chip tone="danger">{t("orgChange.preflight.blocked", { count: report.blockers.length })}</Chip>}
-      {report.warnings.length > 0 && <Chip tone="warn">{t("orgChange.preflight.warn", { count: report.warnings.length })}</Chip>}
-      {report.blockers.length === 0 && <Chip tone="ok">{t("orgChange.preflight.clear")}</Chip>}
-      <span className="muted num">{checking ? t("orgChange.preflight.rerunning") : t("orgChange.preflight.at", { at: fmtDateTime(report.computedAt) })}</span>
-      <Button variant="ghost" disabled={checking} onClick={onRerun}>{t("orgChange.preflight.rerun")}</Button>
-    </div>
-  );
-  const body = (
-    <>
-      {statusRow}
-      <ul className="list-plain">
-        {report.blockers.map((b) => (
-          <li key={b.code} className={css.check}>
-            <span className="row">
-              <Chip tone="danger">{b.label}</Chip>
-              <span className="muted num">{b.dependentKind} · {b.count}</span>
-              <code className="code">{b.code}</code>
-            </span>
-            <Fix d={d} code={b.code} count={b.count} onEdit={onEdit} />
-          </li>
-        ))}
-        {report.warnings.map((w) => (
-          <li key={w.code} className={css.check}>
-            <span className="row">
-              <Chip tone="warn">{w.label}</Chip>
-              {w.dependentKind && <span className="muted num">{w.dependentKind} · {w.count}</span>}
-              <code className="code">{w.code}</code>
-            </span>
-            <Fix d={d} code={w.code} count={w.count ?? 0} onEdit={onEdit} />
-          </li>
-        ))}
-      </ul>
-      <p className="muted num">{t("orgChange.preflight.footer", { count: report.headcount, deps: report.dependentsTotal })}</p>
-    </>
-  );
-  if (flat) return <div id="preflight" tabIndex={-1} aria-busy={checking || undefined}>{body}</div>;
   return (
-    <section className="card panel" aria-labelledby="preflight" aria-busy={checking || undefined}>
-      {body}
-    </section>
+    <DocRailSection label={t("orgChange.preflight")}>
+      <PaneHead
+        level={3}
+        title={t("orgChange.preflight")}
+        meta={checking ? t("orgChange.preflight.rerunning") : report && t("orgChange.preflight.at", { at: fmtTimeKst(report.computedAt) })}
+        actions={<Button size="sm" disabled={checking} onClick={onRerun}><RefreshCw size={14} aria-hidden />{t("orgChange.preflight.rerun")}</Button>}
+      />
+      <DocRailBody>
+        <div id="preflight" tabIndex={-1} className={css.next} aria-busy={checking || undefined}>
+          <CommandError error={error} />
+          {report && (
+            <div className={css.bar}>
+              {report.blockers.length > 0 && <Chip tone="danger">{t("orgChange.preflight.blocked", { count: report.blockers.length })}</Chip>}
+              {report.warnings.length > 0 && <Chip tone="warn">{t("orgChange.preflight.warn", { count: report.warnings.length })}</Chip>}
+              {report.blockers.length === 0 && <Chip tone="ok">{t("orgChange.preflight.clear")}</Chip>}
+            </div>
+          )}
+          {report && [...report.blockers.map((x) => ({ ...x, tone: "danger" as const })), ...report.warnings.map((x) => ({ ...x, tone: "warn" as const }))].map((x) => (
+            <Banner key={x.code} tone={x.tone} title={x.count ? t("orgChange.preflight.item", { label: x.label, count: x.count }) : x.label}>
+              {fixFor(d, x.code, x.count ?? 0, onEdit)}
+            </Banner>
+          ))}
+        </div>
+      </DocRailBody>
+    </DocRailSection>
   );
 }
 
 /** The fix this screen knows for a code; any other code shows its label and count only. */
-function Fix({ d, code, count, onEdit }: { d: Detail; code: string; count: number; onEdit: () => void }) {
+function fixFor(d: Detail, code: string, count: number, onEdit: () => void) {
   const unit = changeUnitId(d);
   if (code === "ORG_UNIT_ACTIVE_MEMBERS" && unit) return <MoveMembersFix d={d} unit={unit} count={count} />;
   if (code === "ORG_UNIT_ACTIVE_CHILDREN" && unit)
-    return <Link to="/org" search={{ sel: unit }} className="btn">{t("orgChange.preflight.fix.children")}</Link>;
-  if (code === "FREEZE_WINDOW_REVIEW") return <Button onClick={onEdit}>{t("orgChange.edit")}</Button>;
+    return <div className={css.bar}><Link to="/org" search={{ sel: unit }} className={buttonClass()}>{t("orgChange.preflight.fix.children")}</Link></div>;
+  if (code === "FREEZE_WINDOW_REVIEW") return <div className={css.bar}><Button onClick={onEdit}>{t("orgChange.edit")}</Button></div>;
   return null;
 }
 
@@ -98,12 +86,9 @@ function MoveMembersFix({ d, unit, count }: { d: Detail; unit: string; count: nu
       </Link>
     );
   return (
-    <span className={css.fix}>
-      <span className="row">
-        <Link to="/org" search={{ sel: unit, act: "reassign" }} className="btn">{t("orgChange.preflight.fix.members", { count })}</Link>
-        <Link to="/people" search={{ unit }}>{t("orgChange.preflight.fix.split")}</Link>
-      </span>
-      <Muted>{t("orgChange.preflight.fix.membersNote")}</Muted>
-    </span>
+    <div className={css.bar}>
+      <Link to="/org" search={{ sel: unit, act: "reassign" }} className={buttonClass()}>{t("orgChange.preflight.fix.members", { count })}</Link>
+      <Link to="/people" search={{ unit }}>{t("orgChange.preflight.fix.split")}</Link>
+    </div>
   );
 }
