@@ -29,6 +29,8 @@ mod pay_group_settled;
 mod pay_group_transfer;
 #[path = "roster_materialisation/payslip_labels.rs"]
 mod payslip_labels;
+#[path = "roster_materialisation/pending_leave.rs"]
+mod pending_leave;
 #[path = "roster_materialisation/placement.rs"]
 mod placement;
 #[path = "roster_materialisation/placement_migration.rs"]

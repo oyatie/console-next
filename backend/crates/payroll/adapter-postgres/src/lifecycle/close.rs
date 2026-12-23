@@ -209,11 +209,14 @@ async fn preflight_for(
     };
 
     // 3. Soft warn: pending leave requests overlapping the period may still
-    //    change attendance figures. Never blocks — surfaced for the attestor.
+    //    change attendance figures, up to the person's last day of work.
+    //    Never blocks — surfaced for the attestor.
     let pending_leave: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM leave_requests \
-         WHERE status = 'pending' AND start_date <= $1 AND end_date >= $2 \
-         ORDER BY start_date LIMIT $3",
+        "SELECT lr.id FROM leave_requests lr \
+         JOIN employees e ON e.org_id = lr.org_id AND e.id = lr.subject_employee_id \
+         WHERE lr.status = 'pending' AND lr.start_date <= LEAST($1, e.exit_on) \
+           AND LEAST(lr.end_date, e.exit_on) >= $2 \
+         ORDER BY lr.start_date LIMIT $3",
     )
     .bind(last)
     .bind(first)
