@@ -7,7 +7,8 @@ use std::collections::HashMap;
 
 use console_attendance_application::{calendar::ContractualHoliday, schedule::StoredSpec};
 use console_attendance_domain::schedule::{
-    BreakFloorRow, DayPlan, HolidayFact, HolidayKind, LayerRef, Level, plan_day, week_start, winner,
+    BreakFloorRow, DayPlan, HolidayFact, HolidayKind, LayerReason, LayerRef, Level, plan_day,
+    week_start, winner,
 };
 use sqlx::{Postgres, Row, Transaction};
 use time::{Date, OffsetDateTime};
@@ -33,6 +34,7 @@ pub(crate) struct StoredLayer {
     pub version: i32,
     pub rotation_start: Option<Date>,
     pub start_choice: Option<u16>,
+    pub temporary: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -54,13 +56,14 @@ pub(crate) struct Universe {
 }
 
 pub(crate) const LAYER_COLUMNS: &str = "id, scope_kind, COALESCE(legal_entity_id, workplace_id, org_unit_id, crew_id, employee_id) AS scope_id, \
-     pattern_id, effective_from, effective_to, version, rotation_start, start_choice";
+     pattern_id, effective_from, effective_to, version, rotation_start, start_choice, reason";
 
 pub(crate) fn layer_from_row(
     row: &sqlx::postgres::PgRow,
 ) -> Result<StoredLayer, ScheduleStoreError> {
     let kind: String = row.try_get("scope_kind")?;
     let choice: Option<i16> = row.try_get("start_choice")?;
+    let reason: String = row.try_get("reason")?;
     Ok(StoredLayer {
         id: row.try_get("id")?,
         level: Level::parse(&kind).ok_or(ScheduleStoreError::Corrupt("scope_kind"))?,
@@ -71,6 +74,9 @@ pub(crate) fn layer_from_row(
         version: row.try_get("version")?,
         rotation_start: row.try_get("rotation_start")?,
         start_choice: choice.and_then(|c| u16::try_from(c).ok()),
+        temporary: LayerReason::parse(&reason)
+            .ok_or(ScheduleStoreError::Corrupt("reason"))?
+            .is_temporary(),
     })
 }
 
@@ -178,10 +184,11 @@ impl Universe {
         (Some(w.clone()), plan)
     }
 
-    /// The first day of the week `date` falls in for `p`, as the deciding layer's pattern
-    /// counts its weeks.
+    /// The first day of the week `date` falls in for `p`, as the pattern of the schedule they
+    /// keep counts its weeks. Covering a shift or a week on other hours does not start a new one.
     pub(crate) fn week_start(&self, p: &Person, date: Date) -> Date {
-        let refs = self.layers_for(p);
+        let mut refs = self.layers_for(p);
+        refs.retain(|l| !l.temporary);
         let deciding = winner(&refs, date).and_then(|w| {
             self.patterns
                 .get(&w.pattern_id)

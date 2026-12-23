@@ -170,6 +170,7 @@ pub(crate) fn preview(
                     version: i32::MAX,
                     rotation_start: t.rotation_start,
                     start_choice: t.start_choice,
+                    temporary: reason.is_temporary(),
                 });
             }
         }

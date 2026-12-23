@@ -73,13 +73,11 @@ async fn weekly_overtime_counts_the_week_as_the_board_does(owner: PgPool) {
     assert_eq!(weekly[&w.people[1]], (Some(2400), Some(0), 0), "full time");
 }
 
-/// A rotation counts its week from the day it started on, so the list's Monday can be the sixth
-/// day of the week. The five days before it count wherever the person was placed on them.
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_week_begun_in_a_former_workplace_still_fills_the_limit(owner: PgPool) {
+/// The first person works five days on, two off, from a Wednesday, and has worked the five.
+async fn five_on_from_wednesday(owner: PgPool) -> World {
     let w = scheduled(owner).await;
     super::recognition_rule::weekly_limit_from(&w, date!(2026 - 10 - 01)).await;
-    let (wednesday, monday) = (date!(2026 - 10 - 14), date!(2026 - 10 - 19));
+    let wednesday = date!(2026 - 10 - 14);
     let mut pattern = office("Five on, two off");
     let days = pattern.days.take().unwrap();
     let days = days.as_array().unwrap().iter().enumerate();
@@ -99,14 +97,50 @@ async fn a_week_begun_in_a_former_workplace_still_fills_the_limit(owner: PgPool)
         .assign_schedule(&w.hr(), &key(), assignment)
         .await
         .unwrap();
-    let mut cells: Vec<_> = (0..5)
+    let cells = (0..5)
         .map(|day| cell(&w, 0, wednesday + Duration::days(day), "="))
         .collect();
-    cells.push(cell(&w, 0, monday, "9:00-17:00"));
     w.store
         .save_entries(&w.hr(), &key(), save(cells))
         .await
         .unwrap();
+    w
+}
+
+/// Covering for someone on a rest day is the sixth day of the same week, whatever pattern the day
+/// was covered with.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_day_covered_for_someone_else_stays_in_the_persons_own_week(owner: PgPool) {
+    let w = five_on_from_wednesday(owner).await;
+    let (monday, covered) = (date!(2026 - 10 - 19), date!(2026 - 10 - 20));
+    let (pattern, _) = w
+        .store
+        .create_pattern(&w.hr(), &key(), office("Covered"))
+        .await
+        .unwrap();
+    let mut cover = assign(Level::Person, w.people[0], pattern.id, covered);
+    cover.effective_to = Some(covered + Duration::days(1));
+    cover.reason = "SUBSTITUTE".into();
+    w.store
+        .assign_schedule(&w.hr(), &key(), cover)
+        .await
+        .unwrap();
+    let worked = save(vec![cell(&w, 0, covered, "=")]);
+    w.store.save_entries(&w.hr(), &key(), worked).await.unwrap();
+    assert_eq!(
+        shown(&w, monday).await[&w.people[0]],
+        (Some(480), Some(480), 480)
+    );
+}
+
+/// A rotation counts its week from the day it started on, so the list's Monday can be the sixth
+/// day of the week. The five days before it count wherever the person was placed on them.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_week_begun_in_a_former_workplace_still_fills_the_limit(owner: PgPool) {
+    let w = five_on_from_wednesday(owner).await;
+    let monday = date!(2026 - 10 - 19);
+    let sixth = save(vec![cell(&w, 0, monday, "9:00-17:00")]);
+    w.store.save_entries(&w.hr(), &key(), sixth).await.unwrap();
     assert_eq!(
         shown(&w, monday).await[&w.people[0]],
         (Some(480), Some(480), 480)
