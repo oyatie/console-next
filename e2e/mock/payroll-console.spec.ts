@@ -197,7 +197,7 @@ test("Console /payroll supports server pay_group_id filtering and >100 runs pagi
   }
 });
 
-test("Console /payroll/setup enforces zero preselection and /payroll/runs/new surfaces 409 refusal", async ({ page }) => {
+test("Console /payroll/setup asks for the pay date it cannot know, and /payroll/runs/new surfaces 409 refusal", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const { fixture, groups } = await setupSaeonPayroll(page, { createConflict: true });
   try {
