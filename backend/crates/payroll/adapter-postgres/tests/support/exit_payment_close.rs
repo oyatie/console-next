@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! A final-pay settlement and a close of the last day's roster never run at the same moment.
 use super::*;
+use console_kernel_core::KernelError;
+use console_payroll_adapter_postgres::PgPayrollError;
 use console_payroll_adapter_postgres::pay_groups::membership::AssignMembership;
 use console_payroll_adapter_postgres::roster::materialise_roster_in_tx;
 use console_platform_test_support::overlap::overlap;
@@ -39,31 +41,27 @@ async fn a_close_waits_for_a_settlement_of_its_roster(pool: PgPool) {
     };
     let statement = statement(f.evidence, 4900);
     let owner = pool.clone();
-    with_org_conn::<_, _, console_payroll_adapter_postgres::PgPayrollError>(
-        &f.runtime,
-        org,
-        move |tx| {
-            Box::pin(async move {
-                submit_in_tx(tx, org, verifier, subject, &statement).await?;
-                for run in runs {
-                    let mut close = owner.begin().await?;
-                    sqlx::query("SET LOCAL lock_timeout = '300ms'")
-                        .execute(close.as_mut())
-                        .await?;
-                    let waited = lifecycle::close_attendance_in_tx(
-                        &mut close,
-                        run,
-                        *verifier.as_uuid(),
-                        datetime!(2026-11-20 01:00 UTC),
-                    )
-                    .await;
-                    let waited = format!("{waited:?}");
-                    assert!(waited.contains("lock timeout"), "{waited}");
-                }
-                Ok(())
-            })
-        },
-    )
+    with_org_conn::<_, _, PgPayrollError>(&f.runtime, org, move |tx| {
+        Box::pin(async move {
+            submit_in_tx(tx, org, verifier, subject, &statement).await?;
+            for run in runs {
+                let mut close = owner.begin().await?;
+                sqlx::query("SET LOCAL lock_timeout = '300ms'")
+                    .execute(close.as_mut())
+                    .await?;
+                let waited = lifecycle::close_attendance_in_tx(
+                    &mut close,
+                    run,
+                    *verifier.as_uuid(),
+                    datetime!(2026-11-20 01:00 UTC),
+                )
+                .await;
+                let waited = format!("{waited:?}");
+                assert!(waited.contains("lock timeout"), "{waited}");
+            }
+            Ok(())
+        })
+    })
     .await
     .unwrap();
 }
@@ -202,6 +200,21 @@ async fn group_of(pool: &PgPool, run: Uuid) -> Uuid {
         .unwrap()
 }
 
+/// Submits the final pay while a close that takes the leaver off `run` is yet to commit.
+async fn refused_after_the_close(pool: &PgPool, f: &Fixture, run: Uuid) -> KernelError {
+    assert!(f.is_on(pool, run).await);
+    let close = f.closing(pool, run).await;
+    let settled = overlap(pool, close, submit_final_pay(f, 4900), ready(())).await;
+    assert!(
+        settled.overlapped,
+        "the settlement did not wait for the close"
+    );
+    match settled.first.expect_err("filed under the group they left") {
+        PgPayrollError::Domain(refused) => refused,
+        other => panic!("{other:?}"),
+    }
+}
+
 /// The leaver is on the first group's staged run and has since moved to the second. The close
 /// that takes them off that run commits while the settlement waits for it.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -211,21 +224,34 @@ async fn a_settlement_is_refused_when_the_close_it_waited_for_changes_its_group(
     f.colleague(&pool, first).await;
     f.assign(f.employee, None, first, HIRED).await;
     let run = f.staged(&pool, first, PERIOD.1).await;
-    assert!(f.is_on(&pool, run).await);
     f.assign(f.employee, Some(first), second, HIRED).await;
 
-    let close = f.closing(&pool, run).await;
-    let settled = overlap(&pool, close, submit_final_pay(&f, 4900), ready(())).await;
-    assert!(
-        settled.overlapped,
-        "the settlement did not wait for the close"
-    );
-    let refused = settled.first.expect_err("filed under the group they left");
-    assert_eq!(refused.kind(), ErrorKind::Conflict, "{refused:?}");
+    let refused = refused_after_the_close(&pool, &f, run).await;
+    assert_eq!(refused.code, Some("settlement_pay_group_changed"));
 
     let (again, created) = submit_final_pay(&f, 4900).await.unwrap();
     assert!(created);
     assert_eq!(group_of(&pool, again).await, second);
+}
+
+/// The leaver is on their group's staged run, and the assignment that put them there has since been
+/// withdrawn: once the close takes them off, submitting again cannot help.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_settlement_left_without_a_group_by_the_close_asks_for_one(pool: PgPool) {
+    let f = leaver(&pool, "exit-groupless", None).await;
+    let group = f.first_group().await;
+    f.colleague(&pool, group).await;
+    let run = f.staged(&pool, group, PERIOD.1).await;
+    // rls-arming: ok owner withdraws the assignment before the runtime submit.
+    sqlx::query("UPDATE employment_assignments SET superseded_at = now() WHERE employee_id = $1")
+        .bind(f.employee)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let refused = refused_after_the_close(&pool, &f, run).await;
+    assert_eq!((refused.kind, refused.code), (ErrorKind::Conflict, None));
+    assert!(refused.message.contains("unambiguous"), "{refused:?}");
 }
 
 /// The final pay is filed, so the close takes the leaver off their group's run while the
@@ -254,7 +280,7 @@ async fn staged_during_the_wait(
     pool: &PgPool,
     slug: &str,
     pay_date: Date,
-) -> Result<Uuid, console_payroll_adapter_postgres::PgPayrollError> {
+) -> Result<Uuid, PgPayrollError> {
     let f = leaver(pool, slug, None).await;
     let (own, other) = (f.first_group().await, f.second_group().await);
     f.colleague(pool, other).await;
