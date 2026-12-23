@@ -55,6 +55,6 @@ export const koLeave: Record<keyof typeof enLeave, string> = {
   "leave.teamOverlap.unavailable": "팀 휴가 현황을 불러오지 못했습니다",
   "leave.approval.label": "결재선",
   "leave.approval.unitLead": "팀장",
-  "leave.approval.branchHr": "인사팀",
+  "leave.approval.branchHr": "휴가 결재 담당자",
   "leave.approval.unavailable": "결재선을 불러오지 못했습니다",
 };

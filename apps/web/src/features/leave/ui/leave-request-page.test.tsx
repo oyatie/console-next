@@ -7,6 +7,7 @@ import { loadCatalog, t } from "@console/i18n";
 import { fmtDateShortWeekday } from "@console/i18n/format";
 import { readIdentity } from "../../../lib/query";
 import { ApiError, leaveSubmitError } from "../api";
+import { formatApprovalSteps } from "../present";
 import { LeaveRequestPage } from "./leave-request-page";
 
 type MockLeaveState = {
@@ -244,4 +245,14 @@ test("until users/me answers, the page shows that read, not a leave read it neve
   for (const path of ["/api/v2/me/leave", "/api/v1/attendance/me/schedule", "/api/v2/me/leave/team-overlap", "/api/v2/me/leave/approval-preview"]) {
     expect(mockState.enabled![path], path).toBe(false);
   }
+});
+
+test("the approval row names who may decide, or a neutral wording when nobody can be named", () => {
+  const step = (order: number, approver_name: string | null, step_kind = "approver") => ({ order, step_kind, role_label: "RAW", approver_name, approver_position: null });
+  expect(formatApprovalSteps([step(1, "Kim"), step(1, "Lee")])).toEqual(["Kim, Lee"]);
+  expect(formatApprovalSteps([step(1, "Kim"), step(1, "Lee"), step(1, "Park"), step(1, "Choi")]))
+    .toEqual([t("leave.teamOverlap.membersAndMore", { names: "Kim, Lee", count: 2 })]);
+  expect(formatApprovalSteps([step(1, null, "branch_hr")])).toEqual([t("leave.approval.branchHr")]);
+  // A server from before this change still sends its two steps in order.
+  expect(formatApprovalSteps([step(1, "Song", "unit_lead"), step(2, null, "branch_hr")])).toEqual(["Song", t("leave.approval.branchHr")]);
 });

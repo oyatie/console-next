@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import type { ComponentProps } from "react";
 import { t } from "@console/i18n";
-import { fmtDate, fmtDateShortWeekday } from "@console/i18n/format";
+import { fmtDate } from "@console/i18n/format";
 import { Banner } from "../../../ui/banner/banner";
 import { Button } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
@@ -10,16 +10,10 @@ import { Meter } from "../../../ui/meter/meter";
 import { MeterBand, MeterLegend, type MeterLegendItem } from "../../../ui/meter/meter-legend";
 import { FormRow, FormRowList, FormSection } from "../../../ui/patterns/form-section";
 import { leaveOptionLabel, type LeaveRequestView } from "../api";
+import { leaveKindText, leavePeriodText } from "../../../lib/leave-text";
 import { leaveDaysText } from "../../../lib/pure/leave-days";
 import { formatLeaveDays, type LeaveOptionKind } from "../domain/leave-form";
 import s from "./leave-request-page.module.css";
-
-function requestKindLabel(request: LeaveRequestView): string {
-  if (request.leave_type === "half_day") {
-    return request.partial_day_period === "pm" ? t("leave.type.halfPm") : t("leave.type.halfAm");
-  }
-  return t("leave.type.annual");
-}
 
 function requestStatusMeta(status: LeaveRequestView["status"]): { label: string; tone: ComponentProps<typeof Chip>["tone"] } {
   switch (status) {
@@ -119,21 +113,14 @@ export function LeaveHistorySection({ items }: { items: readonly LeaveRequestVie
       <FormRowList label={t("leave.history.title")}>
         {items.slice(0, 5).map((item) => {
           const meta = requestStatusMeta(item.status);
-          const period =
-            item.start_date === item.end_date
-              ? fmtDateShortWeekday(item.start_date)
-              : t("leave.history.period", {
-                  start: fmtDateShortWeekday(item.start_date),
-                  end: fmtDateShortWeekday(item.end_date),
-                });
           // The exact charge when the server sent one; a request without one carries whole or half days.
           const daysLabel = t("leave.balance.days", { days: leaveDaysText(item.charge_units) ?? String(item.days) });
           return (
             <FormRow
               key={item.id}
-              primary={`${requestKindLabel(item)} · ${daysLabel}`}
+              primary={`${leaveKindText(item)} · ${daysLabel}`}
               end={<Chip tone={meta.tone}>{meta.label}</Chip>}
-              secondary={period}
+              secondary={item.decision_comment ? `${leavePeriodText(item)} · ${item.decision_comment}` : leavePeriodText(item)}
             />
           );
         })}

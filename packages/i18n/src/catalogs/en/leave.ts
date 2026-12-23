@@ -53,6 +53,6 @@ export const enLeave = {
   "leave.teamOverlap.unavailable": "Team overlap unavailable",
   "leave.approval.label": "Approval chain",
   "leave.approval.unitLead": "Team lead",
-  "leave.approval.branchHr": "HR",
+  "leave.approval.branchHr": "Leave approver",
   "leave.approval.unavailable": "Approval chain unavailable",
 } as const;

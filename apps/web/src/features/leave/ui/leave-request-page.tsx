@@ -81,7 +81,7 @@ export function LeaveRequestPage() {
   const command = useCommand({
     run: (input: { kind: LeaveOptionKind; startDate: string; endDate: string; days: number }, idempotencyKey) =>
       createLeaveRequest(buildLeaveCreatePayload({ idempotencyKey, ...input })),
-    invalidates: ["/api/v2/me/leave", "/api/v1/me/action-inbox"],
+    invalidates: ["/api/v2/me/leave", "/api/v1/me/action-inbox", "/api/v1/approvals"],
     settle: true,
     onSuccess: (_out, input) => {
       setReceipt(input);
@@ -185,8 +185,7 @@ export function LeaveRequestPage() {
   const spanItems = leaveSpanItems(spanMode);
 
   const handleSubmit = () => {
-    if (!canSubmit || command.isPending) return;
-    setReceipt(null);
+    if (!canSubmit || command.isPending || receipt) return;
     command.mutate({ kind, startDate, endDate, days: requestedDays });
   };
 
@@ -209,7 +208,8 @@ export function LeaveRequestPage() {
       variant="primary"
       size="lg"
       block
-      disabled={!canSubmit || command.isPending}
+      // Once sent, the same request would only be refused as overlapping; a changed date or type clears the receipt.
+      disabled={!canSubmit || command.isPending || receipt !== null}
       data-pending={command.isPending || undefined}
     >
       {t("leave.submit")}
