@@ -58321,11 +58321,35 @@ components:
           - integer
           - 'null'
           format: int64
+        total_deductions_won:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: Total deductions the payslip states.
         net_won:
           type:
           - integer
           - 'null'
           format: int64
+        work_days:
+          type:
+          - number
+          - 'null'
+          description: Days worked, as the payslip states them; absent when it states none.
+        paid_holiday_days:
+          type:
+          - number
+          - 'null'
+          description: Paid public holidays on weekdays, as the payslip states them.
+        overtime_minutes:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: >-
+            Approved overtime in whole minutes, from the hours of an older payslip that states only those; absent when its
+            hours are not whole minutes.
     IncidentLocation:
       type: object
       required:
