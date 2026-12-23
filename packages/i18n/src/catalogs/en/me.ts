@@ -105,6 +105,7 @@ export const enMe = {
   "me.attendance.desk.noDays": "No attendance this month.",
   "me.attendance.desk.decisions.title": "My overtime · decisions",
   "me.attendance.desk.decisions.empty": "No overtime or corrected records this month.",
+  "me.attendance.desk.decisions.more": "{count, plural, one {{count, number} earlier day} other {{count, number} earlier days}} waiting",
   "me.attendance.desk.decisions.reason": "Reason: {reason}",
   "me.attendance.desk.decisions.corrected": "Record corrected",
   "me.attendance.desk.decisions.removed": "Record removed",

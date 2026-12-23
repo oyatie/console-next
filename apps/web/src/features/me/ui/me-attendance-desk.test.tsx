@@ -3,9 +3,10 @@ import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
-import { fmtMinutes, fmtMonth } from "@console/i18n/format";
+import { fmtDateShortWeekday, fmtMinutes, fmtMonth } from "@console/i18n/format";
 import { ApiError } from "../../../reference/authz/api";
 import type { OwnDay, OwnMonth } from "../domain/own-month";
+import { spanText } from "../present";
 import { MeAttendancePage } from "./me-attendance-page";
 
 const day = (date: string, over: Partial<OwnDay> = {}): OwnDay => ({
@@ -90,6 +91,39 @@ test("each decision shows its overtime, and a refusal and a correction show thei
   expect(page).toContain(`17:00–18:30 ${fmtMinutes(90)} ${t("me.attendance.desk.status.WAITING")}`);
   expect(page).toContain(`17:00–18:00 ${fmtMinutes(60)} ${t("me.attendance.desk.status.REJECTED")} ${t("me.attendance.desk.decisions.reason", { reason: "Stayed for a private errand" })}`);
   expect(page).toContain(`07:58–19:40 → 07:58–19:00 ${t("me.attendance.desk.decisions.corrected")} ${t("me.attendance.desk.decisions.reason", { reason: "Late tag" })}`);
+});
+
+const waitingOn = (date: string, minutes: number) => ({ date, status: "WAITING" as const, from_minutes: 480 - minutes, to_minutes: 480, minutes });
+
+test("many days waiting show the newest three and one row with the number and the time of the rest", () => {
+  // As the server sends them: the oldest first, then what was decided.
+  const waiting = ["02", "03", "04", "05", "06"].map((d, i) => waitingOn(`2026-11-${d}`, 5 + i));
+  state.month = { ...month, corrections: [], overtime: [...waiting, ...month.overtime.slice(1)] };
+  const page = text();
+  const row = (at: number) => `${fmtDateShortWeekday(waiting[at]!.date)} · ${spanText(waiting[at]!.from_minutes, 480)} ${fmtMinutes(waiting[at]!.minutes)}`;
+  const more = `${t("me.attendance.desk.decisions.more", { count: 2 })} ${fmtMinutes(11)} ${t("register.run.showAll")}`;
+  const order = [row(4), row(3), row(2), more, `17:00–18:00 ${fmtMinutes(60)}`].map(part => page.indexOf(part));
+  expect(order).not.toContain(-1);
+  expect(order).toEqual(order.toSorted((a, b) => a - b));
+  for (const at of [0, 1]) expect(page).not.toContain(row(at));
+  expect(page).toContain(t("me.attendance.desk.waitingCount", { count: 5 }));
+});
+
+test("up to three days waiting stand alone", () => {
+  expect(text()).not.toContain(t("register.run.showAll"));
+});
+
+test("a clock record says a state only while it is open or was never closed", () => {
+  const at = (id: string, kind: string, date: string, time: string) => ({ id, kind, work_date: date, occurred_at: `${date}T${time}:00+09:00`, state_after: kind === "CLOCK_IN" ? "CLOCKED_IN" : "OFF_DUTY" });
+  state.clocks = [clockIn, at("c2", "CLOCK_OUT", "2026-11-09", "19:00"), at("c3", "CLOCK_IN", "2026-11-09", "08:00"), at("c4", "CLOCK_IN", "2026-11-05", "07:58")];
+  const list = text().split(t("me.attendance.records.title")).at(-1)!;
+  const [clockedIn, clockedOut, working, missing] = [t("me.attendance.recordKind.CLOCK_IN"), t("me.attendance.recordKind.CLOCK_OUT"), t("me.attendance.recordState.CLOCKED_IN"), t("attendanceRecords.mark.MISSING_OUT")];
+  expect(list).toContain(`${clockedIn} ${working} 07:52 KST`);
+  expect(list).toContain(`${clockedOut} 19:00 KST`);
+  expect(list).toContain(`${clockedIn} 08:00 KST`);
+  expect(list).toContain(`${clockedIn} ${missing} 07:58 KST`);
+  expect(list.split(working)).toHaveLength(2);
+  expect(list).not.toContain(t("me.attendance.records.col.state"));
 });
 
 test("the clock button is offered only where clocking is released and granted", () => {

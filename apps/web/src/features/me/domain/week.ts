@@ -33,3 +33,18 @@ export function nextPunchKind(records: readonly S["EmployeeAttendanceRecord"][] 
   if (!latest) return "CLOCK_IN";
   return latest.state_after === "OFF_DUTY" ? "CLOCK_IN" : "CLOCK_OUT";
 }
+
+/**
+ * The clock-ins with no clock-out after them, from records newest first: at work still, or never clocked out.
+ * As the server pairs them, a clock-out closes a clock-in of its own work date or of the day before.
+ */
+export function openClockIns(records: readonly S["EmployeeAttendanceRecord"][], today: string): ReadonlyMap<string, "WORKING" | "MISSING_OUT"> {
+  const open = new Map<string, "WORKING" | "MISSING_OUT">();
+  let next: S["EmployeeAttendanceRecord"] | undefined;
+  for (const r of records) {
+    if (r.kind === "CLOCK_IN" && !(next?.kind === "CLOCK_OUT" && next.work_date <= addDays(r.work_date, 1)))
+      open.set(r.id, !next && today <= addDays(r.work_date, 1) ? "WORKING" : "MISSING_OUT");
+    if (r.kind === "CLOCK_IN" || r.kind === "CLOCK_OUT") next = r;
+  }
+  return open;
+}

@@ -3,6 +3,7 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { fmtDate, fmtDateTime, fmtMinutes } from "@console/i18n/format";
+import { todayKst } from "../../../lib/pure/today";
 import { QueryState } from "../../../lib/react/query-state";
 import { ReadReference } from "../../../lib/react/read-reference";
 import { Button } from "../../../ui/button/button";
@@ -21,20 +22,15 @@ import {
   type OwnScheduleCalendar,
   type OwnWeek52,
 } from "../api";
-import { countOpenOwnExceptions, countScheduledWorkDays } from "../domain/week";
+import { countOpenOwnExceptions, countScheduledWorkDays, openClockIns } from "../domain/week";
 import { uncountedText } from "../present";
+import { ClockKind } from "./clock-kind";
 import { ClockOutcome } from "./clock-outcome";
 import { useClock, type OwnClockRecords } from "./use-clock";
 import s from "./me.module.css";
 
 const WEEK_TONE = { OK: "ok", WARN: "warn", DANGER: "danger", UNKNOWN: "muted" } as const;
 const EXC_TONE = { OPEN: "warn", RESOLVED: "ok" } as const;
-const STATE_TONE = {
-  CLOCKED_IN: "ok",
-  OUT_FOR_WORK: "info",
-  BUSINESS_TRIP: "info",
-  OFF_DUTY: "neutral",
-} as const;
 
 function padTime(mins: number): string {
   const h = Math.floor(mins / 60);
@@ -130,11 +126,11 @@ export function MeAttendanceSections({
   };
   const clock = useClock(recordsQuery);
 
+  const open = openClockIns(recordsQuery.data?.items ?? [], todayKst());
   const recordCols: LongColumn<OwnAttendanceRecord>[] = [
     { id: "date", header: t("me.attendance.records.col.date"), type: "date", card: "fact", rowHeader: true, cell: r => <bdi className="num">{fmtDate(r.work_date)}</bdi> },
-    { id: "kind", header: t("me.attendance.records.col.kind"), card: "title", cell: r => t(`me.attendance.recordKind.${r.kind}`) },
+    { id: "kind", header: t("me.attendance.records.col.kind"), card: "title", cell: r => <ClockKind record={r} open={open} /> },
     { id: "time", header: t("me.attendance.records.col.time"), card: "fact", cell: r => <time className="num" dateTime={r.occurred_at}>{fmtDateTime(r.occurred_at)}</time> },
-    { id: "state", header: t("me.attendance.records.col.state"), card: "status", cell: r => <Chip tone={STATE_TONE[r.state_after]}>{t(`me.attendance.recordState.${r.state_after}`)}</Chip> },
     { id: "note", header: t("me.attendance.records.col.note"), card: "omit", cell: r => r.note ?? "—" },
   ];
 

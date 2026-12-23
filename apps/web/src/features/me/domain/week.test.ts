@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test } from "vitest";
-import { countOpenOwnExceptions, countScheduledWorkDays, isoMondayOf, nextPunchKind, shiftIsoWeek } from "./week";
+import { countOpenOwnExceptions, countScheduledWorkDays, isoMondayOf, nextPunchKind, openClockIns, shiftIsoWeek } from "./week";
 
 test("isoMondayOf snaps any day of the week to its ISO Monday", () => {
   expect(isoMondayOf("2026-11-09")).toBe("2026-11-09");
@@ -80,4 +80,22 @@ test("nextPunchKind toggles between CLOCK_IN and CLOCK_OUT from latest state", (
       },
     ]),
   ).toBe("CLOCK_OUT");
+});
+
+test("a clock-in is open until a clock-out of its day or the next, and one left behind is missing its clock-out", () => {
+  const at = (kind: "CLOCK_IN" | "CLOCK_OUT" | "OUT_FOR_WORK", work_date: string) => ({
+    id: `${kind} ${work_date}`, employee_id: "e1", employee_display_name: "Test", kind, occurred_at: `${work_date}T00:00:00Z`, work_date,
+    state_after: "CLOCKED_IN" as const, payroll_material_ref_id: "p1", payroll_link_status: "LINKED" as const, duplicate: false,
+  });
+  const newestFirst = [
+    at("OUT_FOR_WORK", "2026-11-10"), at("CLOCK_IN", "2026-11-10"),
+    at("CLOCK_OUT", "2026-11-09"), at("CLOCK_IN", "2026-11-08"), // out after midnight
+    at("CLOCK_IN", "2026-11-05"),
+    at("CLOCK_OUT", "2026-11-04"), at("CLOCK_IN", "2026-11-01"),
+  ];
+  expect([...openClockIns(newestFirst, "2026-11-10")]).toEqual([
+    ["CLOCK_IN 2026-11-10", "WORKING"], ["CLOCK_IN 2026-11-05", "MISSING_OUT"], ["CLOCK_IN 2026-11-01", "MISSING_OUT"],
+  ]);
+  expect(openClockIns([at("CLOCK_IN", "2026-11-08")], "2026-11-10").get("CLOCK_IN 2026-11-08")).toBe("MISSING_OUT");
+  expect(openClockIns([at("CLOCK_IN", "2026-11-09")], "2026-11-10").get("CLOCK_IN 2026-11-09")).toBe("WORKING");
 });

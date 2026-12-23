@@ -107,6 +107,7 @@ export const koMe: Record<keyof typeof enMe, string> = {
   "me.attendance.desk.noDays": "이 달의 근태가 없습니다.",
   "me.attendance.desk.decisions.title": "내 연장근로 · 결정",
   "me.attendance.desk.decisions.empty": "이 달의 연장근로와 기록 정정이 없습니다.",
+  "me.attendance.desk.decisions.more": "이전 승인 대기 {count, number}건",
   "me.attendance.desk.decisions.reason": "사유 {reason}",
   "me.attendance.desk.decisions.corrected": "기록 정정",
   "me.attendance.desk.decisions.removed": "기록 취소",
