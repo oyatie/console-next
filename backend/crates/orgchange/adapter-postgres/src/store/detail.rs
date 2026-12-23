@@ -138,6 +138,7 @@ pub(crate) async fn load_detail(
         proposal,
         preflight,
         approval_steps,
+        planned_steps: None,
         settlement_items,
         events,
         sole_holder_decision: None,

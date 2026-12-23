@@ -1,13 +1,27 @@
 use crate::*;
+use console_platform_authz::cedar_pbac::visible::EmployeeVisibility;
+
+/// The codes of the checks a preflight ran, whatever they found.
+pub(crate) type ChecksRun = std::collections::BTreeSet<&'static str>;
 
 #[derive(Default)]
 pub(crate) struct OrgUnitBlockers(BTreeMap<&'static str, (&'static str, Vec<Uuid>, i64)>);
 
 impl OrgUnitBlockers {
-    pub(crate) fn push(&mut self, code: &'static str, label: &'static str, id: Uuid, count: i64) {
-        let entry = self.0.entry(code).or_insert((label, Vec::new(), 0));
-        entry.1.push(id);
-        entry.2 += count;
+    /// Records that the check ran, and what it found on `id` when `count` is not 0.
+    pub(crate) fn check(
+        &mut self,
+        ran: &mut ChecksRun,
+        (code, label): (&'static str, &'static str),
+        id: Uuid,
+        count: i64,
+    ) {
+        ran.insert(code);
+        if count > 0 {
+            let entry = self.0.entry(code).or_insert((label, Vec::new(), 0));
+            entry.1.push(id);
+            entry.2 += count;
+        }
     }
 }
 
@@ -20,10 +34,15 @@ pub(crate) async fn org_unit_preflight(
     tx: Tx<'_, '_>,
     org: OrgId,
     proposal: &[OrgProposalOp],
-    blockers: &mut Vec<PreflightBlocker>,
-    restrict: &mut Vec<Dependent>,
+    reader: Option<&EmployeeVisibility>,
+    (blockers, restrict, ran): (
+        &mut Vec<PreflightBlocker>,
+        &mut Vec<Dependent>,
+        &mut ChecksRun,
+    ),
 ) -> Result<i64, PgOrgChangeError> {
     let mut found = OrgUnitBlockers::default();
+    let mut left = Vec::new();
     const UNAVAILABLE: (&str, &str) = (
         "ORG_UNIT_UNAVAILABLE",
         "대상 조직을 찾을 수 없거나 해산된 상태입니다.",
@@ -70,22 +89,23 @@ pub(crate) async fn org_unit_preflight(
             }
             OrgProposalOp::CreateOrgUnit {
                 kind, parent_id, ..
-            } => match resolve_parent(tx, org, *parent_id).await? {
-                Err(()) => found.push(PARENT.0, PARENT.1, parent_id.unwrap_or_default(), 1),
-                Ok(parent) => {
-                    if !kind.admits_parent(parent.as_ref().map(|p| p.kind)) {
-                        found.push(NESTING.0, NESTING.1, parent_id.unwrap_or_default(), 1);
-                    }
+            } => {
+                let id = parent_id.unwrap_or_default();
+                let parent = resolve_parent(tx, org, *parent_id).await?;
+                found.check(ran, PARENT, id, i64::from(parent.is_err()));
+                if let Ok(parent) = parent {
+                    let nests = kind.admits_parent(parent.as_ref().map(|p| p.kind));
+                    found.check(ran, NESTING, id, i64::from(!nests));
                 }
-            },
+            }
             OrgProposalOp::RenameOrgUnit { org_unit_id, .. } => {
-                if !load_unit_head(tx, *org_unit_id)
+                let live = load_unit_head(tx, *org_unit_id)
                     .await?
-                    .is_some_and(|head| !head.dissolved)
-                {
-                    found.push(UNAVAILABLE.0, UNAVAILABLE.1, *org_unit_id, 1);
-                } else if represents_workplace(tx, *org_unit_id).await? {
-                    found.push(WORKPLACE.0, WORKPLACE.1, *org_unit_id, 1);
+                    .is_some_and(|head| !head.dissolved);
+                found.check(ran, UNAVAILABLE, *org_unit_id, i64::from(!live));
+                if live {
+                    let site = represents_workplace(tx, *org_unit_id).await?;
+                    found.check(ran, WORKPLACE, *org_unit_id, i64::from(site));
                 }
             }
             OrgProposalOp::MoveOrgUnit {
@@ -93,57 +113,57 @@ pub(crate) async fn org_unit_preflight(
                 parent_id,
             } => {
                 carried_units.push(*org_unit_id);
-                let Some(head) = load_unit_head(tx, *org_unit_id)
+                let head = load_unit_head(tx, *org_unit_id)
                     .await?
-                    .filter(|head| !head.dissolved)
-                else {
-                    found.push(UNAVAILABLE.0, UNAVAILABLE.1, *org_unit_id, 1);
-                    continue;
-                };
-                match resolve_parent(tx, org, Some(*parent_id)).await? {
-                    Err(()) => found.push(PARENT.0, PARENT.1, *parent_id, 1),
-                    Ok(parent) => {
-                        if !head.kind.admits_parent(parent.as_ref().map(|p| p.kind)) {
-                            found.push(NESTING.0, NESTING.1, *parent_id, 1);
-                        } else if parent.is_some()
-                            && creates_cycle(tx, *org_unit_id, *parent_id).await?
-                        {
-                            found.push(CYCLE.0, CYCLE.1, *parent_id, 1);
-                        }
-                    }
+                    .filter(|head| !head.dissolved);
+                found.check(ran, UNAVAILABLE, *org_unit_id, i64::from(head.is_none()));
+                let Some(head) = head else { continue };
+                let parent = resolve_parent(tx, org, Some(*parent_id)).await?;
+                found.check(ran, PARENT, *parent_id, i64::from(parent.is_err()));
+                let Ok(parent) = parent else { continue };
+                let nests = head.kind.admits_parent(parent.as_ref().map(|p| p.kind));
+                found.check(ran, NESTING, *parent_id, i64::from(!nests));
+                if nests && parent.is_some() {
+                    let cycle = creates_cycle(tx, *org_unit_id, *parent_id).await?;
+                    found.check(ran, CYCLE, *parent_id, i64::from(cycle));
                 }
             }
             OrgProposalOp::DissolveOrgUnit { org_unit_id, .. } => {
-                if !load_unit_head(tx, *org_unit_id)
+                let live = load_unit_head(tx, *org_unit_id)
                     .await?
-                    .is_some_and(|head| !head.dissolved)
-                {
-                    found.push(UNAVAILABLE.0, UNAVAILABLE.1, *org_unit_id, 1);
+                    .is_some_and(|head| !head.dissolved);
+                found.check(ran, UNAVAILABLE, *org_unit_id, i64::from(!live));
+                if !live {
                     continue;
                 }
-                if represents_workplace(tx, *org_unit_id).await? {
-                    found.push(WORKPLACE.0, WORKPLACE.1, *org_unit_id, 1);
-                }
+                let site = represents_workplace(tx, *org_unit_id).await?;
+                found.check(ran, WORKPLACE, *org_unit_id, i64::from(site));
                 let all = carried_all.contains(org_unit_id);
                 let members = members_left(tx, *org_unit_id, (all, &carried_people)).await?;
+                found.check(ran, MEMBERS, *org_unit_id, members);
                 if members > 0 {
-                    found.push(MEMBERS.0, MEMBERS.1, *org_unit_id, members);
+                    left.push(*org_unit_id);
                 }
                 let children = children_left(tx, *org_unit_id, &carried_units).await?;
-                if children > 0 {
-                    found.push(CHILDREN.0, CHILDREN.1, *org_unit_id, children);
-                }
+                found.check(ran, CHILDREN, *org_unit_id, children);
             }
             _ => {}
         }
     }
     let mut total = 0;
     for (code, (label, ids, count)) in found.0 {
+        let people = match reader {
+            Some(reader) if code == MEMBERS.0 => {
+                people_left(tx, &left, &carried_people, reader).await?
+            }
+            _ => Vec::new(),
+        };
         blockers.push(PreflightBlocker {
             code: code.to_owned(),
             label: label.to_owned(),
             dependent_kind: "org_unit".to_owned(),
             count,
+            people,
         });
         total += count;
         restrict.extend(ids.into_iter().map(|id| Dependent {

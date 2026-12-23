@@ -32,10 +32,10 @@ use console_orgchange_domain::{
     OrgChangeDetail, OrgChangeEventView, OrgChangeKind, OrgChangePage, OrgChangeStatus,
     OrgChangeSummary, OrgChangeTarget, OrgEntitySummary, OrgProposalOp, OrgTreeNodeKind,
     OrgUnitDetailView, OrgUnitHeadView, OrgUnitKind, OrgUnitListView, OrgUnitMemberView,
-    OrgUnitMembersView, OrgUnitReference, OrgUnitRevisionView, OrgUnitStatus, PreflightBlocker,
-    PreflightReport, PreflightWarning, SITE_IS_A_WORKPLACE, SettlementItemView, SettlementKey,
-    StepDecision, TargetKind, TreeEntry, WaitingStep, refuse_retired, tree_order,
-    validate_proposal,
+    OrgUnitMembersView, OrgUnitReference, OrgUnitRevisionView, OrgUnitStatus, PlannedStepView,
+    PreflightBlocker, PreflightEffect, PreflightPerson, PreflightReport, PreflightWarning,
+    SITE_IS_A_WORKPLACE, SettlementItemView, SettlementKey, StepDecision, TargetKind, TreeEntry,
+    WaitingStep, refuse_retired, tree_order, validate_proposal,
 };
 use console_platform_db::{
     DbError, PeriodLockDomain, assert_period_open, with_audit, with_audits, with_org_conn,
@@ -94,6 +94,8 @@ pub struct PgOrgChangeStore {
     /// composition root. `None` fails the `*_ORG_UNIT` ops closed at apply.
     org_unit_write: Option<Arc<dyn OrgUnitWritePort>>,
     sole_holder_decision: Option<Arc<dyn SoleHolderDecisionPort>>,
+    /// What follows from people's placement; without it a check names no such effect.
+    placed_facts: Option<Arc<dyn PlacedFactsPort>>,
     releases: OrgChangeReleases,
 }
 
@@ -113,6 +115,7 @@ impl PgOrgChangeStore {
             employment_transfer: None,
             org_unit_write: None,
             sole_holder_decision: None,
+            placed_facts: None,
             releases: OrgChangeReleases::default(),
         }
     }
@@ -133,6 +136,13 @@ impl PgOrgChangeStore {
     #[must_use]
     pub fn with_sole_holder_decision(mut self, port: Arc<dyn SoleHolderDecisionPort>) -> Self {
         self.sole_holder_decision = Some(port);
+        self
+    }
+
+    /// Wire the owners' reads of what follows from people's placement.
+    #[must_use]
+    pub fn with_placed_facts(mut self, port: Arc<dyn PlacedFactsPort>) -> Self {
+        self.placed_facts = Some(port);
         self
     }
 

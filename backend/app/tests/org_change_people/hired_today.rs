@@ -55,7 +55,12 @@ async fn regression_a_move_on_a_placement_day_is_named_before_submit_and_refused
     // Submit refuses with the same code; nothing moved, nothing applied, no submit audit.
     let (status, refused) = t
         .ops
-        .send("POST", &format!("{CHANGES}/{id}/submit"), None, false)
+        .send(
+            "POST",
+            &format!("{CHANGES}/{id}/submit"),
+            Some(json!({})),
+            false,
+        )
         .await;
     assert_eq!(status, StatusCode::CONFLICT, "{refused}");
     assert_eq!(refused["error"]["code"], json!("preflight_blocked"));
@@ -90,7 +95,12 @@ async fn regression_a_move_on_a_placement_day_is_named_before_submit_and_refused
     assert_eq!(status, StatusCode::OK, "{body}");
     let (status, sent) = t
         .ops
-        .send("POST", &format!("{CHANGES}/{id}/submit"), None, false)
+        .send(
+            "POST",
+            &format!("{CHANGES}/{id}/submit"),
+            Some(json!({})),
+            false,
+        )
         .await;
     assert_eq!(status, StatusCode::OK, "{sent}");
     assert_eq!(sent["status"], json!("APPROVED"));

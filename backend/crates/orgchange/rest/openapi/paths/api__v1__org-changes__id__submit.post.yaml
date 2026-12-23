@@ -7,7 +7,10 @@ description: DRAFT or PRECHECKED only — running preflight first is optional an
   `preflight_blocked` and every blocker code in `error.reasons`; other state conflicts keep code `conflict`) and is what stores
   it, before seeding the ordered hr → finance → legal → executive approval chain. PRECHECKED is still accepted
   only so requests written before preflight became read-only keep working; their stored receipt is replaced,
-  never trusted.
+  never trusted. With a receipt from preflight in the body the submission goes through only on what that check
+  showed - 409 org_change.refuse.check_changed when the change, its warnings, its effects or its approval line
+  differ now, and 409 org_change.refuse.warning_unacknowledged when a warning marked acknowledge is not named.
+  Nothing is written by either refusal. Without a body the current state alone decides.
 security:
 - bearerAuth: []
 parameters:
@@ -16,6 +19,22 @@ parameters:
   required: true
   schema:
     $ref: '#/components/schemas/Uuid'
+requestBody:
+  required: false
+  content:
+    application/json:
+      schema:
+        type: object
+        additionalProperties: false
+        properties:
+          receipt:
+            type: string
+            description: preflight.receipt of the check the drafter read.
+          acknowledged:
+            type: array
+            description: Codes of the warnings the drafter confirmed. Kept with the submission.
+            items:
+              type: string
 responses:
   '200':
     description: Now IN_APPROVAL with the pending approval chain.

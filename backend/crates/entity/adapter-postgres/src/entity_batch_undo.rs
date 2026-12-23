@@ -56,55 +56,92 @@ impl PgEntityStore {
         let actor = actor.clone();
         with_audits(&self.pool, actor.org, move |tx| {
             Box::pin(async move {
-                if let Some(done) = claim(tx, &actor, "entity_setup.undo", json!({ "batch": batch })).await? {
-                    let id = done.target.ok_or_else(|| Refusal::not_found("entity_setup_batch_not_found"))?;
-                    return Ok((view(tx, id).await?, vec![]));
-                }
-                let admitted = admit(tx, WriteClass::SetupVoid).await?;
-                let row = sqlx::query("SELECT kind, undone_by, steps, roles FROM entity_setup_batches WHERE id = $1 FOR UPDATE")
-                    .bind(batch)
-                    .fetch_optional(tx.as_mut())
-                    .await?
-                    .ok_or_else(|| Refusal::not_found("entity_setup_batch_not_found"))?;
-                if row.try_get::<String, _>("kind")? != "APPLY" {
-                    return Err(Refusal::conflict("batch_not_undoable", "an undo cannot be undone").into());
-                }
-                if row.try_get::<Option<Uuid>, _>("undone_by")?.is_some() {
-                    return Err(Refusal::conflict("batch_already_undone", "the batch was undone already").into());
-                }
-                let steps: Vec<Value> = serde_json::from_value(row.try_get("steps")?)?;
-                let pins: Vec<Value> = serde_json::from_value(row.try_get("roles")?)?;
-                let mut events = Vec::new();
-                ensure_unchanged(tx, &steps, &pins).await?;
-                for step in steps.iter().rev() {
-                    let op_actor = Actor { command_id: Some(Uuid::new_v4()), ..actor.clone() };
-                    events.push(revert(tx, &op_actor, admitted, step, port.as_ref()).await?);
-                }
-                restore_roles(tx, &pins).await?;
-                let id: Uuid = sqlx::query_scalar(
-                    "INSERT INTO entity_setup_batches (org_id, command_id, kind, undoes, change_mode, steps, actor_id) \
-                     VALUES (NULLIF(current_setting('app.current_org', true), '')::uuid, $1, 'UNDO', $2, $3, $4, $5) RETURNING id",
-                )
-                .bind(crate::command::command_id(&actor)?)
-                .bind(batch)
-                .bind(admitted.mode.as_str())
-                .bind(Value::Array(steps.clone()))
-                .bind(*actor.user.as_uuid())
-                .fetch_one(tx.as_mut())
-                .await?;
-                sqlx::query("UPDATE entity_setup_batches SET undone_by = $2 WHERE id = $1")
-                    .bind(batch)
-                    .bind(id)
-                    .execute(tx.as_mut())
-                    .await?;
-                events.push(audit(&actor, "entity_setup.undo", "entity_setup_batch", batch, admitted,
-                    json!({ "undo_batch_id": id, "records": steps.len() }))?);
-                finish(tx, &actor, &Outcome { target: Some(id), change_mode: Some(admitted.mode.as_str().into()), count: None }).await?;
-                Ok((view(tx, id).await?, events))
+                undo_entity_setup_batch_in_tx(tx, &actor, batch, port.as_ref()).await
             })
         })
         .await
     }
+}
+
+/// [`PgEntityStore::undo_entity_setup_batch`] inside the caller's transaction.
+///
+/// # Errors
+/// As [`PgEntityStore::undo_entity_setup_batch`].
+pub(crate) async fn undo_entity_setup_batch_in_tx(
+    tx: &mut Tx<'_>,
+    actor: &Actor,
+    batch: Uuid,
+    port: &dyn OrgUnitSetupWritePort,
+) -> Result<(EntitySetupBatchView, Vec<AuditEvent>), PgEntityError> {
+    if let Some(done) = claim(tx, actor, "entity_setup.undo", json!({ "batch": batch })).await? {
+        let id = done
+            .target
+            .ok_or_else(|| Refusal::not_found("entity_setup_batch_not_found"))?;
+        return Ok((view(tx, id).await?, vec![]));
+    }
+    let admitted = admit(tx, WriteClass::SetupVoid).await?;
+    let row = sqlx::query(
+        "SELECT kind, undone_by, steps, roles FROM entity_setup_batches WHERE id = $1 FOR UPDATE",
+    )
+    .bind(batch)
+    .fetch_optional(tx.as_mut())
+    .await?
+    .ok_or_else(|| Refusal::not_found("entity_setup_batch_not_found"))?;
+    if row.try_get::<String, _>("kind")? != "APPLY" {
+        return Err(Refusal::conflict("batch_not_undoable", "an undo cannot be undone").into());
+    }
+    if row.try_get::<Option<Uuid>, _>("undone_by")?.is_some() {
+        return Err(
+            Refusal::conflict("batch_already_undone", "the batch was undone already").into(),
+        );
+    }
+    let steps: Vec<Value> = serde_json::from_value(row.try_get("steps")?)?;
+    let pins: Vec<Value> = serde_json::from_value(row.try_get("roles")?)?;
+    let mut events = Vec::new();
+    ensure_unchanged(tx, &steps, &pins).await?;
+    for step in steps.iter().rev() {
+        let op_actor = Actor {
+            command_id: Some(Uuid::new_v4()),
+            ..actor.clone()
+        };
+        events.push(revert(tx, &op_actor, admitted, step, port).await?);
+    }
+    restore_roles(tx, &pins).await?;
+    let id: Uuid = sqlx::query_scalar(
+        "INSERT INTO entity_setup_batches (org_id, command_id, kind, undoes, change_mode, steps, actor_id) \
+         VALUES (NULLIF(current_setting('app.current_org', true), '')::uuid, $1, 'UNDO', $2, $3, $4, $5) RETURNING id",
+    )
+    .bind(crate::command::command_id(actor)?)
+    .bind(batch)
+    .bind(admitted.mode.as_str())
+    .bind(Value::Array(steps.clone()))
+    .bind(*actor.user.as_uuid())
+    .fetch_one(tx.as_mut())
+    .await?;
+    sqlx::query("UPDATE entity_setup_batches SET undone_by = $2 WHERE id = $1")
+        .bind(batch)
+        .bind(id)
+        .execute(tx.as_mut())
+        .await?;
+    events.push(audit(
+        actor,
+        "entity_setup.undo",
+        "entity_setup_batch",
+        batch,
+        admitted,
+        json!({ "undo_batch_id": id, "records": steps.len() }),
+    )?);
+    finish(
+        tx,
+        actor,
+        &Outcome {
+            target: Some(id),
+            change_mode: Some(admitted.mode.as_str().into()),
+            count: None,
+        },
+    )
+    .await?;
+    Ok((view(tx, id).await?, events))
 }
 
 fn conflict(id: Option<Uuid>) -> PgEntityError {

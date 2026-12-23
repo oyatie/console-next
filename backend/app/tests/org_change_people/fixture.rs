@@ -237,7 +237,12 @@ impl Tenant {
     ) -> (StatusCode, Value) {
         let id = self.draft(kind, unit, ops, on).await;
         self.ops
-            .send("POST", &format!("{CHANGES}/{id}/submit"), None, false)
+            .send(
+                "POST",
+                &format!("{CHANGES}/{id}/submit"),
+                Some(json!({})),
+                false,
+            )
             .await
     }
 

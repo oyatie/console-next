@@ -17,7 +17,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::EntityRestState;
-use crate::auth::{Need, actor, writer};
+use crate::auth::{Need, actor, rehearser, writer};
 use crate::error::RestError;
 
 type Result<T> = std::result::Result<T, RestError>;
@@ -112,6 +112,15 @@ pub(crate) async fn undo_batch(
     let a = writer(&s, &h, Need::Structure).await?;
     let receipt = s.store.undo_org_setup_batch(&a, id, port(&s)?).await?;
     Ok((StatusCode::CREATED, Json(receipt)).into_response())
+}
+
+pub(crate) async fn rehearse_undo(
+    State(s): State<EntityRestState>,
+    h: HeaderMap,
+    Path(id): Path<Uuid>,
+) -> Result<Response> {
+    let a = rehearser(&s, &h, Need::Structure).await?;
+    Ok(Json(s.store.rehearse_org_setup_undo(&a, id, port(&s)?).await?).into_response())
 }
 
 pub(crate) async fn list_batches(

@@ -137,7 +137,12 @@ async fn refusals_write_nothing(pool: PgPool) {
     let id = t.draft("REORG", dev, ops, &day(0)).await;
     let (status, body) = t
         .ops
-        .send("POST", &format!("{CHANGES}/{id}/submit"), None, false)
+        .send(
+            "POST",
+            &format!("{CHANGES}/{id}/submit"),
+            Some(json!({})),
+            false,
+        )
         .await;
     // UX-R3 org-01: submit's own dry run names it (preflight == submit), with the code as the reason.
     assert_eq!(status, StatusCode::CONFLICT, "{body}");

@@ -1,35 +1,42 @@
 use crate::*;
 
+/// What the rehearsal borrows from other contexts: the transfer, the unit write, the placed facts.
+type RehearsalPorts<'a> = (
+    Option<&'a dyn EmploymentTransferPort>,
+    Option<&'a dyn OrgUnitWritePort>,
+    Option<&'a dyn PlacedFactsPort>,
+);
+
 /// UX-R3 STRUCT org-01: the preflight runs what submit runs. A change that
 /// would apply is replayed inside a savepoint and rolled back, and a refusal becomes a
 /// named blocker with its fix, so "preflight passed" is never followed by a 409.
-/// A freeze stays the compute's warning (the hard stop is effectuate's).
+/// A freeze stays the compute's warning (the hard stop is effectuate's). What it alters is
+/// read inside the savepoint and again after the rollback. `routed`: the change goes through
+/// approval, so it does not apply with the submission.
 pub(crate) async fn dry_run_apply(
     tx: Tx<'_, '_>,
     (org, actor, now): (OrgId, UserId, OffsetDateTime),
     id: Uuid,
     request: &RequestRow,
-    ports: (
-        Option<&dyn EmploymentTransferPort>,
-        Option<&dyn OrgUnitWritePort>,
-    ),
+    ports: RehearsalPorts<'_>,
+    routed: bool,
     report: &mut PreflightReport,
 ) -> Result<(), PgOrgChangeError> {
     if !report.blockers.is_empty() {
         return Ok(());
     }
-    let immediate = today_kst() >= request.effective_date
-        && !console_settings_adapter_postgres::approval_routes_for_read_in_tx(
-            tx.as_mut(),
-            org,
-            SettingKey::ApprovalPolicyOrgStructure,
-        )
-        .await?;
+    let immediate = today_kst() >= request.effective_date && !routed;
     sqlx::query("SAVEPOINT org_change_dry_run")
         .execute(tx.as_mut())
         .await?;
     // The freeze gate remains a warning here; the live apply still enforces it.
-    let outcome = replay_ops(tx, (org, actor, now), id, request, ports.0, ports.1).await;
+    let outcome = match replay_ops(tx, (org, actor, now), id, request, ports.0, ports.1).await {
+        Ok(applied) => {
+            let after = read_side(tx, org, &applied.people, request, ports.2).await;
+            after.map(|after| (applied, after))
+        }
+        Err(refusal) => Err(refusal),
+    };
     sqlx::query("ROLLBACK TO SAVEPOINT org_change_dry_run")
         .execute(tx.as_mut())
         .await?;
@@ -37,8 +44,11 @@ pub(crate) async fn dry_run_apply(
         .execute(tx.as_mut())
         .await?;
     match outcome {
-        Ok(applied) => {
-            report.headcount = applied.people;
+        Ok((applied, after)) => {
+            report.headcount = applied.headcount();
+            report.passed.push("CHANGE_REHEARSED".to_owned());
+            let before = read_side(tx, org, &applied.people, request, ports.2).await?;
+            report.effects = effects(tx, request, (&before, &after)).await?;
             Ok(())
         }
         Err(PgOrgChangeError::Frozen(_)) => Ok(()),
@@ -53,6 +63,7 @@ pub(crate) async fn dry_run_apply(
                 label: blocker_label(code, request.effective_date).unwrap_or(refusal.message),
                 dependent_kind: "employee".to_owned(),
                 count: 1,
+                people: Vec::new(),
             });
             Ok(())
         }

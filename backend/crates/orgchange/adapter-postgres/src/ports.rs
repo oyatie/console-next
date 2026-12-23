@@ -89,6 +89,34 @@ pub trait EmploymentTransferPort: Send + Sync {
     ) -> TransferPortFuture<'tx>;
 }
 
+/// One fact that follows from where a person is placed, such as the workplace one insurer
+/// covers them at. A record nobody has made is `Unrecorded` at the place it would be about, so
+/// a person who stays there is unchanged and one who leaves is not claimed either way.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PlacedFact {
+    Recorded(Option<Uuid>),
+    Unrecorded(Uuid),
+}
+
+/// The facts of each person, by effect code and part (one insurer, say).
+pub type PlacedFacts = BTreeMap<Uuid, BTreeMap<(&'static str, String), PlacedFact>>;
+
+/// What follows from people's placement on `on`, as the owners of those records resolve it in
+/// this transaction: read before and after a rehearsed change, the difference is its effect.
+pub trait PlacedFactsPort: Send + Sync {
+    fn placed_facts<'tx>(
+        &self,
+        tx: &'tx mut Transaction<'_, Postgres>,
+        people: Vec<Uuid>,
+        on: Date,
+    ) -> PlacedFactsFuture<'tx>;
+}
+
+/// The future a [`PlacedFactsPort::placed_facts`] call returns.
+pub type PlacedFactsFuture<'a> = std::pin::Pin<
+    Box<dyn std::future::Future<Output = Result<PlacedFacts, KernelError>> + Send + 'a>,
+>;
+
 /// The future an [`OrgUnitWritePort::write`] call returns; borrows the apply
 /// transaction for its whole duration, like [`TransferPortFuture`].
 pub type OrgUnitWriteFuture<'a> =
