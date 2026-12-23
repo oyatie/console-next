@@ -377,23 +377,24 @@ export const option = (page: Page, group: string, name: string) => page.getByRol
 /** `number` omitted: the server assigns the next one. */
 export type NewEmployee = { name: string; number?: string; unit?: string; position?: string; hired?: string; contractEnd?: string };
 /**
- * Registers an employee from their unit's panel (the 직원 등록 sheet opens over the roster with the unit chosen), then
- * opens their record from the roster by the 사번 the receipt names.
+ * Registers an employee from their unit's panel (직원 등록 opens with the unit chosen), then opens their record from the
+ * receipt, by the 사번 it names.
  */
 export async function registerEmployee(admin: Page, e: NewEmployee, c: Pick<Clicks, "click" | "select"> = plain) {
   const registered = admin.waitForResponse((response) => new URL(response.url()).pathname === "/api/v1/employees" && response.request().method() === "POST");
-  await submitRegistration(admin, e, c);
+  // The receipt opens the record from the form too, so whether it goes on to the next person stays as it stands.
+  await submitRegistration(admin, e, c, null);
   expect((await registered).ok()).toBe(true);
   await expect(receiptOf(admin, e.name)).toBeVisible();
-  await routeReady(admin, "/people");
+  await routeReady(admin);
   await openRegistered(admin, e.name, e.number);
   await expect(admin.getByRole("heading", { name: new RegExp(e.name), level: 1 })).toBeVisible();
 }
 
 export { registerSheet };
 
-/** Fills the 직원 등록 sheet from the unit's row and presses 「등록하고 닫기」, without waiting for the record (it may be refused). */
-export async function submitRegistration(admin: Page, e: NewEmployee, c: Pick<Clicks, "click" | "select"> = plain) {
+/** Fills the 직원 등록 form from the unit's row and registers, closing it unless `next` says otherwise, without waiting for the record (it may be refused). */
+export async function submitRegistration(admin: Page, e: NewEmployee, c: Pick<Clicks, "click" | "select"> = plain, next: boolean | null = false) {
   const unit = e.unit ?? "인사부";
   // An open inspector is part of the current chart. Find the hiring unit there without first closing it.
   const current = new URL(admin.url());
@@ -402,7 +403,7 @@ export async function submitRegistration(admin: Page, e: NewEmployee, c: Pick<Cl
   await c.click(admin.getByRole("complementary", { name: unit, exact: true }).getByRole("link", { name: `${unit}에 직원 등록` }));
   await fillRegister(admin, { name: e.name, number: e.number, hired: e.hired ?? kstDate(), contractEnd: e.contractEnd }, c);
   if (e.position) await registerSheet(admin).getByRole("textbox", { name: /^직위/ }).fill(e.position);
-  await pressRegister(admin, false, c);
+  await pressRegister(admin, next, c);
 }
 
 /** A YYYY-MM-DD business date in the Korean keyboard form ("2026. 10. 06."): a date field's value, and the day of a timestamp, in every style. */
