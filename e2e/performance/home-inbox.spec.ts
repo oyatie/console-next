@@ -6,7 +6,7 @@ import type { components } from "@console/api/schema";
 import { COMPANY, importPeople } from "../people-directory.fixture";
 import { tenantWithExecutive } from "../setup-flows";
 import { apiOf, bearerOf, headcount } from "../helpers/api";
-import { seedUnlockReview } from "./sole-unlock-fixture";
+import { seedUnlockReviews } from "./sole-unlock-fixture";
 
 test.beforeAll(() => loadCatalog("ko"));
 
@@ -22,7 +22,8 @@ test("served 2,000-person Home and its inbox stay within 2 seconds under burst",
     await importPeople(admin);
     const api = apiOf(admin, bearer);
     expect(await headcount(api)).toBe(2000);
-    const review = seedUnlockReview(bearer());
+    // The people are one row between them; the reviews are a row each, so the inbox still runs past its first page.
+    const review = seedUnlockReviews(bearer(), 120);
     const settings = await api("/settings");
     expect(settings.status()).toBe(200);
     const { items } = await settings.json() as { items: { key: string; value: unknown }[] };
@@ -63,7 +64,7 @@ test("served 2,000-person Home and its inbox stay within 2 seconds under burst",
       expect(body.items.length).toBeGreaterThan(0);
       expect(body.items.some(item => item.id === `period_unlock:${review}`)).toBe(true);
       if (run === 1) {
-        expect(body.next_cursor, "2,000 people require a continuation").not.toBeNull();
+        expect(body.next_cursor, "120 reviews require a continuation").not.toBeNull();
         const continuation = await api(`/me/action-inbox?filter=turn&limit=50&cursor=${encodeURIComponent(body.next_cursor!)}`);
         expect(continuation.status()).toBe(200);
         const next = await continuation.json() as components["schemas"]["ActionInboxResponse"];
@@ -71,6 +72,7 @@ test("served 2,000-person Home and its inbox stay within 2 seconds under burst",
         const firstIds = new Set(body.items.map(item => item.id));
         expect(next.items.length).toBeGreaterThan(0);
         expect(next.items.every(item => !firstIds.has(item.id))).toBe(true);
+        expect([...body.items, ...next.items].filter(item => item.kind === "register_review").map(item => item.context?.review_count)).toEqual([2000]);
       }
       await expect(admin.getByRole("region", { name: t("home.inbox.title"), exact: true }).or(admin.getByRole("grid", { name: t("home.inbox.title"), exact: true })).first().locator("[data-id]").first()).toBeVisible();
       await admin.waitForFunction(() => performance.getEntriesByName("home:first-rows").length > 0, undefined, { timeout: 10_000 });
