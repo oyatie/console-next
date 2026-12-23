@@ -156,7 +156,7 @@ async fn less_than_two_approved_halves_still_owes_the_record(owner: PgPool) {
 async fn a_month_closed_before_keeps_its_rows_and_its_payroll_minutes(owner: PgPool) {
     let w = scheduled(owner).await;
     // What had to be entered to close it: the second person's day is the control.
-    record_october(&w, |day| (day == OFF).then_some("\u{acb0}")).await;
+    record_october(&w, |day| (day == OFF).then_some("x")).await;
     w.store.close_month(&w.hr(), close(&w)).await.unwrap();
     let month = || async {
         sqlx::query_as::<_, (Value, Value)>(

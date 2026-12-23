@@ -13,15 +13,19 @@ properties:
   projected_hours: { type: number, deprecated: true, description: "projected_minutes in hours; use projected_minutes." }
   recognized_hours: { type: number, nullable: true, deprecated: true, description: "recognized_minutes in hours; use recognized_minutes." }
   overtime_hours: { type: number, nullable: true, deprecated: true, description: "overtime_minutes in hours; use overtime_minutes." }
+  clocked_minutes: { type: integer, format: int64, description: "Minutes clocked on the uncounted days before today, breaks included. In no other figure of this row, and approved by nobody." }
   uncounted:
     type: array
-    description: "Days before today that were worked or clocked and are in no figure of this row, and what each lacks."
+    description: "Days before today, and today once a clock-out is missing, that were worked or clocked and are in no figure of this row: what each lacks, and its clock times."
     items:
       type: object
       required: [date, mark]
       properties:
         date: { type: string, format: date }
         mark: { $ref: '#/components/schemas/AttendanceMark' }
-  tone: { type: string, enum: [OK, WARN, DANGER, UNKNOWN], description: "UNKNOWN: cannot be determined; no statutory working-hours register is on file, or a day in uncounted could still take the week over a limit." }
+        in_minutes: { type: integer, description: The first clock-in, in minutes of the date. }
+        out_minutes: { type: integer, description: 'The last clock-out, past 1440 after midnight.' }
+        clocked_minutes: { type: integer, description: 'Each clock-in to its clock-out, breaks included. Absent when none was closed.' }
+  tone: { type: string, enum: [OK, WARN, DANGER, UNKNOWN], description: "The counted week against the warning and the limit; WARN too when clocked_minutes on top of it reach the warning. UNKNOWN: no statutory working-hours register is on file, or a day in uncounted could still take the week over a limit." }
   acked: { type: boolean }
   acked_at: { type: string, format: date-time, nullable: true }

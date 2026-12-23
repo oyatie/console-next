@@ -36,7 +36,8 @@ async fn weekly_totals_rest_contract_is_nullable_tenant_isolated_and_cedar_scope
             "employee_id": employee, "name": name, "week_start": "2026-10-26",
             "current_minutes": 0, "projected_minutes": 0, "recognized_minutes": null,
             "overtime_minutes": null, "current_hours": 0.0, "projected_hours": 0.0,
-            "recognized_hours": null, "overtime_hours": null, "uncounted": [], "tone": "OK",
+            "recognized_hours": null, "overtime_hours": null, "clocked_minutes": 0, "uncounted": [],
+            "tone": "OK",
             "acked": false
         })
     );

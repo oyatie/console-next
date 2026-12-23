@@ -30,10 +30,11 @@ pub(super) async fn clocks(w: &World, who: usize, day: Date, events: &[(&str, i6
     }
 }
 
-fn times(in_minutes: u16, out_minutes: u16) -> Option<OwnClock> {
+pub(super) fn times(in_minutes: u16, out_minutes: u16, clocked: u32) -> Option<OwnClock> {
     Some(OwnClock {
         in_minutes: Some(in_minutes),
         out_minutes: Some(out_minutes),
+        clocked_minutes: clocked,
     })
 }
 
@@ -61,8 +62,8 @@ async fn a_day_with_only_clock_times_shows_them_and_leaves_the_week_incomplete(o
         shown,
         [
             None,
-            times(475, 1148),
-            times(1320, 1800),
+            times(475, 1148, 613),
+            times(1320, 1800, 480),
             None,
             Some(OwnClock::default())
         ],
@@ -105,7 +106,7 @@ async fn a_week_reads_while_the_person_is_clocked_in(owner: PgPool) {
         today.clock,
         Some(OwnClock {
             in_minutes: Some(0),
-            out_minutes: None
+            ..OwnClock::default()
         })
     );
 }

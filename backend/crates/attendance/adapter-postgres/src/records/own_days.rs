@@ -4,13 +4,17 @@
 
 use std::collections::{BTreeMap, HashMap};
 
+use console_attendance_application::UncountedDay;
 use console_attendance_application::own_month::{OwnClock, OwnEntry, OwnMonthDay};
 use console_attendance_application::records_read::EntryRead;
-use console_attendance_domain::records::{EntryKind, Mark, evaluate_with_decisions};
+use console_attendance_domain::records::{
+    EntryKind, Mark, OpenClockIn, evaluate_with_decisions, open_clock_in,
+};
 use sqlx::{Postgres, Transaction};
-use time::{Date, Duration, OffsetDateTime};
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
+use super::clocks::{Clocks, clocks, kst};
 use super::day::{Evaluated, as_shown, counted, plan_read};
 use super::decisions::{DayDecisions, DayRecords};
 use super::half_leave::covered;
@@ -20,10 +24,8 @@ use super::thresholds::RecordSettings;
 use super::weekly_limit::{FirstRuleMonths, PartTime, PersonDay, lead, person_days};
 use crate::AttendanceStoreError;
 use crate::schedule::ScheduleStoreError;
-use crate::schedule::org::OrgModel;
-use crate::schedule::universe::{Universe, today_kst};
-
-type Clocks = BTreeMap<Date, OwnClock>;
+use crate::schedule::org::{OrgModel, Person};
+use crate::schedule::universe::Universe;
 
 /// What everyone's days from `range.0` to `range.1` are evaluated from, read once.
 pub(crate) struct DaySource {
@@ -36,6 +38,8 @@ pub(crate) struct DaySource {
     clocks: HashMap<Uuid, Clocks>,
     range: (Date, Date),
     pub(crate) today: Date,
+    /// The minute of today it is now.
+    minute: i64,
 }
 
 /// One person's days of the range.
@@ -45,9 +49,10 @@ pub(crate) struct OwnDays {
     pub evaluated: Vec<PersonDay>,
     /// Those days as the person reads them.
     pub shown: Vec<OwnMonthDay>,
-    /// The dates whose time is in no sum, and what each lacks: a record that cannot be counted,
-    /// or clock events alone.
-    pub uncounted: BTreeMap<Date, Mark>,
+    /// The days whose time is in no sum: a record that cannot be counted, or clock events alone.
+    pub uncounted: BTreeMap<Date, UncountedDay>,
+    /// The latest clock-in with no clock-out.
+    pub open: Option<(Date, OpenClockIn)>,
     /// Overtime on the recorded days; none without a record, or with one that cannot be counted.
     pub overtime_minutes: Option<u32>,
 }
@@ -63,7 +68,12 @@ impl DaySource {
         (from, to): (Date, Date),
     ) -> Result<Self, AttendanceStoreError> {
         let lead = lead(from);
-        let entities: Vec<_> = members.flat_map(Member::setting_entities).collect();
+        // The company's own settings too, for a day the person was placed nowhere.
+        let entities: Vec<_> = members
+            .flat_map(Member::setting_entities)
+            .chain([None])
+            .collect();
+        let (today, minute) = kst(OffsetDateTime::now_utc());
         Ok(Self {
             universe: Universe::load(tx, model, (lead.year(), to.year())).await?,
             records: DayRecords::load(tx, org, lead, to, ids).await?,
@@ -72,7 +82,8 @@ impl DaySource {
             part_time: PartTime::load(tx, ids, lead, to).await?,
             clocks: clocks(tx, ids, from, to).await?,
             range: (from, to),
-            today: today_kst(),
+            today,
+            minute,
         })
     }
 
@@ -101,19 +112,29 @@ impl DaySource {
         let mut clocks = self.clocks.remove(&id).unwrap_or_default();
         let live = |e: &&EntryRead| e.kind != EntryKind::Void;
         let mut overtime = None;
-        for (date, _, day, entry) in &own.evaluated {
+        for (date, person, day, entry) in &own.evaluated {
             let Some(entry) = entry.as_ref().filter(live) else {
                 continue;
             };
             clocks.remove(date);
-            if entry.kind == EntryKind::Absent || counted(day, entry) {
+            let mark = if entry.kind == EntryKind::Absent || counted(day, entry) {
                 *overtime.get_or_insert(0) += day.planned_vs_actual.overtime_minutes;
+                continue;
             } else if entry.kind != EntryKind::ClockInOnly {
-                own.uncounted.insert(*date, Mark::NoSchedule);
-            } else if *date != today {
-                // Today's is still being worked.
-                own.uncounted.insert(*date, Mark::MissingOut);
-            }
+                Mark::NoSchedule
+            } else {
+                let clock_in = entry.segments.first().map_or(0, |s| s.start);
+                let stands = self.stands(id, *date, Some((person, day)), clock_in)?;
+                own.open = Some((*date, stands));
+                match stands {
+                    // Today's is still being worked, and projected as planned.
+                    OpenClockIn::AtWork if *date == today => continue,
+                    OpenClockIn::AtWork => Mark::NoRecord,
+                    _ => Mark::MissingOut,
+                }
+            };
+            own.uncounted
+                .insert(*date, uncounted(*date, mark, recorded_clock(entry)));
         }
         // What is left was recorded on a day the person was placed nowhere.
         for date in from.to_julian_day()..=to.to_julian_day() {
@@ -122,81 +143,85 @@ impl DaySource {
             if let Some(entry) = entry.as_ref().filter(live) {
                 clocks.remove(&date);
                 if entry.kind != EntryKind::Absent {
-                    own.uncounted.insert(date, Mark::NoSchedule);
+                    let day = uncounted(date, Mark::NoSchedule, recorded_clock(entry));
+                    own.uncounted.insert(date, day);
                 }
             }
         }
         own.overtime_minutes = overtime.filter(|_| own.uncounted.is_empty());
         let latest = clocks.keys().next_back().copied();
         for (date, clock) in &clocks {
-            let open = clock.in_minutes.is_some() && clock.out_minutes.is_none();
-            // A night begun yesterday may still be going on.
-            let at_work = Some(*date) == latest && *date + Duration::days(1) >= today;
-            let mark = if open && !at_work {
-                Mark::MissingOut
-            } else {
-                Mark::NoRecord
-            };
-            own.uncounted.insert(*date, mark);
+            let mut mark = Mark::NoRecord;
+            if let (Some(clock_in), None) = (clock.in_minutes, clock.out_minutes) {
+                let placed = own.evaluated.iter().find(|(d, ..)| d == date);
+                let placed = placed.map(|(_, person, day, _)| (person, day));
+                let mut stands = self.stands(id, *date, placed, clock_in)?;
+                // Clocked in again since: this one was never closed.
+                if Some(*date) != latest {
+                    stands = OpenClockIn::Over;
+                }
+                if own.open.is_none_or(|(open, _)| open < *date) {
+                    own.open = Some((*date, stands));
+                }
+                if stands != OpenClockIn::AtWork {
+                    mark = Mark::MissingOut;
+                }
+            }
+            own.uncounted.insert(*date, uncounted(*date, mark, *clock));
         }
         let none = DayDecisions::default();
         let shown = own.evaluated.iter().map(|(date, _, day, entry)| {
             let decisions = self.records.decisions.get(&(id, *date)).unwrap_or(&none);
             let clock = clocks.get(date).copied();
-            own_day(*date, day, entry.clone(), clock, decisions, today)
+            let missing_out = own.uncounted.get(date).map(|d| d.mark) == Some(Mark::MissingOut);
+            OwnMonthDay {
+                missing_out,
+                ..own_day(*date, day, entry.clone(), clock, decisions, today)
+            }
         });
         own.shown = shown.collect();
         Ok(own)
     }
+
+    /// Where a clock-in of `date` with no clock-out stands now, by the plan of the day.
+    fn stands(
+        &self,
+        id: Uuid,
+        date: Date,
+        placed: Option<(&Person, &Evaluated)>,
+        clock_in: u16,
+    ) -> Result<OpenClockIn, ScheduleStoreError> {
+        let entity = placed.and_then(|(person, _)| person.legal_entity_id);
+        let shift = placed.and_then(|(_, day)| day.plan.shift.as_ref());
+        let decisions = self.records.decisions.get(&(id, date)).into_iter();
+        let approved = decisions.flat_map(|d| &d.prior).map(|w| w.end);
+        Ok(open_clock_in(
+            clock_in,
+            shift.map(|s| s.end).into_iter().chain(approved).max(),
+            self.settings.for_entity(entity)?.long_span_minutes,
+            (self.today - date).whole_minutes() + self.minute,
+        ))
+    }
 }
 
-/// Each person's first clock-in and last clock-out of each date. What follows a clock-in belongs
-/// to its date until the clock-out, so a night's clock-out does not start a day of its own.
-async fn clocks(
-    tx: &mut Transaction<'_, Postgres>,
-    people: &[Uuid],
-    from: Date,
-    to: Date,
-) -> Result<HashMap<Uuid, Clocks>, AttendanceStoreError> {
-    let day = Duration::days(1);
-    let events: Vec<(Uuid, String, OffsetDateTime, Date)> = sqlx::query_as(
-        "SELECT employee_id, kind, occurred_at, work_date FROM employee_attendance_records \
-         WHERE employee_id = ANY($1) AND work_date BETWEEN $2 AND $3 \
-         ORDER BY employee_id, occurred_at, id",
-    )
-    .bind(people)
-    .bind(from - day)
-    .bind(to + day)
-    .fetch_all(tx.as_mut())
-    .await?;
-    let mut people = HashMap::<Uuid, Clocks>::new();
-    let mut open: Option<(Uuid, Date)> = None;
-    for (person, kind, at, work_date) in events {
-        // An open clock-in older than the day before was never clocked out.
-        let since = open
-            .filter(|(who, date)| *who == person && kind != "CLOCK_IN" && work_date - *date <= day);
-        let date = since.map_or(work_date, |(_, date)| date);
-        let minutes = (at - crate::week52_boundary(date)?).whole_minutes();
-        let minutes = u16::try_from(minutes).ok();
-        let clocks = people.entry(person).or_default();
-        let clock = clocks.entry(date).or_default();
-        match kind.as_str() {
-            "CLOCK_IN" => {
-                clock.in_minutes = clock.in_minutes.or(minutes);
-                clock.out_minutes = None;
-                open = Some((person, date));
-            }
-            "CLOCK_OUT" => {
-                clock.out_minutes = minutes;
-                open = None;
-            }
-            _ => {}
-        }
+fn uncounted(date: Date, mark: Mark, clock: OwnClock) -> UncountedDay {
+    UncountedDay { date, mark, clock }
+}
+
+/// A record's own times, while nothing counts them.
+fn recorded_clock(entry: &EntryRead) -> OwnClock {
+    let (first, last) = (entry.segments.first(), entry.segments.last());
+    let closed = entry.kind != EntryKind::ClockInOnly;
+    OwnClock {
+        in_minutes: first.map(|s| s.start),
+        out_minutes: last.filter(|_| closed).map(|s| s.end),
+        clocked_minutes: entry
+            .segments
+            .iter()
+            .filter(|_| closed) // a clock-in alone is stored one minute long
+            .map(|s| u32::from(s.end - s.start))
+            .sum(),
     }
-    for clocks in people.values_mut() {
-        clocks.retain(|date, _| (from..=to).contains(date));
-    }
-    Ok(people)
 }
 
 pub(super) fn own_entry(entry: EntryRead) -> OwnEntry {
@@ -241,6 +266,7 @@ fn own_day(
         planned_overtime_minutes,
         waiting_minutes: waiting(date, day, decisions).map_or(0, |w| w.minutes),
         marks: day.marks.clone(),
+        missing_out: false,
         off_work: day.off_work,
         half_leave: day.half_leave.clone(),
     }

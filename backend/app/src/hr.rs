@@ -398,8 +398,8 @@ struct AttendanceSelfRecordsQuery {
 
 #[derive(Debug, Serialize)]
 struct EmployeeAttendanceRecordPage {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    console_clock_out: Option<bool>,
+    #[serde(flatten)]
+    own: Option<self_attendance::OwnClocking>,
     items: Vec<EmployeeAttendanceRecordResponse>,
     total: i64,
     limit: i64,
@@ -2979,7 +2979,7 @@ async fn list_attendance_records_for_employee(
         .collect::<Result<Vec<_>, _>>()?;
 
     Ok(EmployeeAttendanceRecordPage {
-        console_clock_out: None,
+        own: None,
         items,
         total,
         limit,
@@ -3043,7 +3043,7 @@ async fn list_attendance_records_for_org(
         .collect::<Result<Vec<_>, _>>()?;
 
     Ok(EmployeeAttendanceRecordPage {
-        console_clock_out: None,
+        own: None,
         items,
         total,
         limit,

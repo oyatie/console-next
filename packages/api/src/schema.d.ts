@@ -19077,6 +19077,15 @@ export interface components {
             off_work?: string;
             /** @description The halves of the day taken as approved leave: no late arrival or early leave is counted for them. Absent when none. */
             half_leave?: string[];
+            /** @description On a person's month: clock events no record of the day has taken in. Absent otherwise. */
+            clock?: {
+                /** @description The first clock-in, in minutes of the date. */
+                in_minutes?: number;
+                /** @description The last clock-out, past 1440 after midnight. */
+                out_minutes?: number;
+                /** @description Each clock-in to its clock-out, breaks included. */
+                clocked_minutes?: number;
+            };
         };
         AttendanceDayBoard: {
             /** @description Requested-day issue counts before row filters or pagination; earliest_date is the oldest matching issue in the authorized scope within that calendar month, through the requested day, including people who left earlier in the month. */
@@ -20130,14 +20139,25 @@ export interface components {
              * @description overtime_minutes in hours; use overtime_minutes.
              */
             overtime_hours?: number | null;
-            /** @description Days before today that were worked or clocked and are in no figure of this row, and what each lacks. */
+            /**
+             * Format: int64
+             * @description Minutes clocked on the uncounted days before today, breaks included. In no other figure of this row, and approved by nobody.
+             */
+            clocked_minutes?: number;
+            /** @description Days before today, and today once a clock-out is missing, that were worked or clocked and are in no figure of this row: what each lacks, and its clock times. */
             uncounted?: {
                 /** Format: date */
                 date: string;
                 mark: components["schemas"]["AttendanceMark"];
+                /** @description The first clock-in */
+                in_minutes?: number;
+                /** @description The last clock-out, past 1440 after midnight. */
+                out_minutes?: number;
+                /** @description Each clock-in to its clock-out, breaks included. Absent when none was closed. */
+                clocked_minutes?: number;
             }[];
             /**
-             * @description UNKNOWN: cannot be determined; no statutory working-hours register is on file, or a day in uncounted could still take the week over a limit.
+             * @description The counted week against the warning and the limit; WARN too when clocked_minutes on top of it reach the warning. UNKNOWN: no statutory working-hours register is on file, or a day in uncounted could still take the week over a limit.
              * @enum {string}
              */
             tone: "OK" | "WARN" | "DANGER" | "UNKNOWN";
@@ -23251,6 +23271,21 @@ export interface components {
         EmployeeAttendanceRecordPage: {
             /** @description Whether the current employee may clock out from the console under the effective policy. Returned by the self endpoint. */
             console_clock_out?: boolean;
+            /** @description The shift the current employee has not clocked out of. Absent once they have. Returned by the self endpoint. */
+            open_shift?: {
+                /**
+                 * Format: date
+                 * @description The date of the clock-in, also after midnight.
+                 */
+                work_date: string;
+                /** @description The planned end of the shift has passed. A clock-in no plan covers is held to the stretch the company asks about before recording it. */
+                missing_out: boolean;
+                /**
+                 * @description The record that comes next. CLOCK_IN when the day has its record already or the clock-in is too long ago to clock out of.
+                 * @enum {string}
+                 */
+                next: "CLOCK_OUT" | "CLOCK_IN";
+            };
             items: components["schemas"]["EmployeeAttendanceRecord"][];
             /** Format: int64 */
             total: number;
@@ -30150,7 +30185,11 @@ export interface components {
                     in_minutes?: number;
                     /** @description The last clock-out, past 1440 after midnight. Absent while the person is clocked in. */
                     out_minutes?: number;
+                    /** @description Each clock-in to its clock-out, breaks included: clocked, not recognised. Absent when none was closed. */
+                    clocked_minutes?: number;
                 };
+                /** @description Clocked in and not out, and the planned end of the shift has passed. Absent otherwise. */
+                missing_out?: boolean;
                 /** @description Recognised minutes. Absent without a record, and while a record cannot be counted yet: no clock-out, or clock times on a day with no schedule. */
                 worked_minutes?: number;
                 /** @description Still to come today or later: the schedule, less leave of half a day, and the overtime approved for the day. */
@@ -30183,8 +30222,10 @@ export interface components {
                 limit_minutes?: number;
                 /** @description Days worked or clocked whose time is in neither sum yet. */
                 uncounted_days: number;
+                /** @description Clocked on the uncounted days before today, breaks included. In neither sum. Absent when none. */
+                clocked_minutes?: number;
                 /**
-                 * @description The projected week against the warning and the limit. UNKNOWN: no register or warning on file, or below them with a past day not counted yet.
+                 * @description The projected week against the warning and the limit; WARN too when clocked_minutes on top of it reach the warning. UNKNOWN: no register or warning on file, or below them with a past day not counted yet.
                  * @enum {string}
                  */
                 tone: "OK" | "WARN" | "DANGER" | "UNKNOWN";

@@ -8,6 +8,22 @@ properties:
   console_clock_out:
     type: boolean
     description: Whether the current employee may clock out from the console under the effective policy. Returned by the self endpoint.
+  open_shift:
+    type: object
+    description: The shift the current employee has not clocked out of. Absent once they have. Returned by the self endpoint.
+    required: [work_date, missing_out, next]
+    properties:
+      work_date:
+        type: string
+        format: date
+        description: The date of the clock-in, also after midnight.
+      missing_out:
+        type: boolean
+        description: The planned end of the shift has passed. A clock-in no plan covers is held to the stretch the company asks about before recording it.
+      next:
+        type: string
+        enum: [CLOCK_OUT, CLOCK_IN]
+        description: The record that comes next. CLOCK_IN when the day has its record already or the clock-in is too long ago to clock out of.
   items:
     type: array
     items:

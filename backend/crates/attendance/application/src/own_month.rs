@@ -33,6 +33,26 @@ pub struct OwnClock {
     pub in_minutes: Option<u16>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub out_minutes: Option<u16>,
+    /// Each clock-in to its clock-out, added up with nothing taken out for breaks: what was
+    /// clocked, never what was recognised.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub clocked_minutes: u32,
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)]
+const fn is_zero(minutes: &u32) -> bool {
+    *minutes == 0
+}
+
+/// Where the person's latest clock record leaves them while it is not a clock-out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OpenShift {
+    /// The date of the clock-in, also after midnight.
+    pub work_date: Date,
+    /// The planned end of the shift has passed.
+    pub missing_out: bool,
+    /// Nothing is left to clock out of: the day has its record, or the clock-in is too long ago.
+    pub over: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -44,6 +64,9 @@ pub struct OwnMonthDay {
     pub entry: Option<OwnEntry>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub clock: Option<OwnClock>,
+    /// Clocked in and not out, and the planned end of the shift has passed.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub missing_out: bool,
     /// Recognised minutes; absent without a record, and while a record cannot be counted yet
     /// (no clock-out, or clock times on a day with no schedule).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -79,6 +102,10 @@ pub struct OwnMonthWeek {
     /// Days worked or clocked whose minutes are in neither sum yet. While there are any, `tone`
     /// never says the week is safe.
     pub uncounted_days: u32,
+    /// Clocked on the uncounted days before today, in neither sum: enough of it for the warning
+    /// makes `tone` warn.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub clocked_minutes: u32,
     pub tone: Week52Tone,
 }
 

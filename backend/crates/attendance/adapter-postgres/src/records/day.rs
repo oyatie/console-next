@@ -236,6 +236,7 @@ pub(crate) fn day_read(date: Date, e: Evaluated, entry: Option<EntryRead>) -> Da
         planned_vs_actual: Some(pva),
         off_work: e.off_work,
         half_leave: e.half_leave,
+        clock: None,
     }
 }
 

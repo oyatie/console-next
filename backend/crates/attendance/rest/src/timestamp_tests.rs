@@ -47,6 +47,7 @@ fn close_timestamps_refuse_unrepresentable_rfc3339_instead_of_emitting_display()
 
 #[test]
 fn attendance_timestamps_normalize_offsets_to_utc() {
+    use console_attendance_application::own_month::OwnClock;
     use console_attendance_application::{
         ExceptionResolutionRead, UncountedDay, Week52Read, Week52Tone,
     };
@@ -111,9 +112,15 @@ fn attendance_timestamps_normalize_offsets_to_utc() {
             projected_minutes: 2400,
             recognized_minutes: None,
             overtime_minutes: None,
+            clocked_minutes: 780,
             uncounted: vec![UncountedDay {
                 date: at.date(),
-                mark: Mark::MissingOut,
+                mark: Mark::NoRecord,
+                clock: OwnClock {
+                    in_minutes: Some(480),
+                    out_minutes: Some(1260),
+                    clocked_minutes: 780,
+                },
             }],
             tone: Week52Tone::Ok,
             acknowledged_at,
@@ -122,7 +129,7 @@ fn attendance_timestamps_normalize_offsets_to_utc() {
     let acknowledged = serde_json::to_value(week(Some(at))).unwrap();
     assert_eq!(
         acknowledged["uncounted"],
-        serde_json::json!([{ "date": at.date().to_string(), "mark": "MISSING_OUT" }])
+        serde_json::json!([{ "date": at.date().to_string(), "mark": "NO_RECORD", "in_minutes": 480, "out_minutes": 1260, "clocked_minutes": 780 }])
     );
     let closed = serde_json::to_value(close(at)).unwrap();
     for value in [

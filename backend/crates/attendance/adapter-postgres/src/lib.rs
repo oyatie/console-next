@@ -34,7 +34,7 @@ mod resolve_exception;
 mod store;
 pub use records::{
     BoardQuery, BoardReadAccess, BoardReadTarget, ClosePreview, GridQuery, RECORDS_PAGE_LIMIT,
-    ensure_close_snapshots, preview_close_snapshots,
+    ensure_close_snapshots, open_shift, preview_close_snapshots,
 };
 pub use records::{
     PayrollHolds, lock_payroll_months, payroll_holds_for_employees, payroll_overtime_holds,

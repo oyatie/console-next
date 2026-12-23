@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use console_attendance_application::{
-    self as app, UncountedDay, Week52Limits, Week52Read, week52::WARN_HOURS_KEY,
+    self as app, Week52Limits, Week52Read, week52::WARN_HOURS_KEY,
 };
 use console_kernel_core::OrgId;
 use console_platform_db::{
@@ -21,6 +21,7 @@ use crate::{
     AttendanceStoreError, BoardReadTarget, PgAttendanceStore, ScheduleStoreError, records, schedule,
 };
 use console_attendance_application::CallerScope;
+use console_attendance_domain::records::Mark;
 use console_attendance_domain::schedule::Level;
 use console_platform_db::with_org_snapshot;
 use sqlx::{Postgres, Row, Transaction};
@@ -131,7 +132,8 @@ impl PgAttendanceStore {
             visible.into_iter().map(|(employee_id, name, team)| {
                 let days = source.person(employee_id, members.get(&employee_id))?;
                 let week = week(&source, employee_id, &days, week_start, limits);
-                let past = days.uncounted.range(..source.today);
+                let named = days.uncounted.into_values();
+                let named = named.filter(|d| d.date < source.today || d.mark == Mark::MissingOut);
                 Ok(Week52Read {
                     employee_id,
                     name,
@@ -141,7 +143,8 @@ impl PgAttendanceStore {
                     projected_minutes: week.projected_minutes.into(),
                     recognized_minutes: days.overtime_minutes.map(|_| week.worked_minutes.into()),
                     overtime_minutes: days.overtime_minutes.map(i64::from),
-                    uncounted: past.map(|(date, mark)| UncountedDay { date: *date, mark: *mark }).collect(),
+                    clocked_minutes: week.clocked_minutes.into(),
+                    uncounted: named.collect(),
                     tone: week.tone,
                     acknowledged_at: acknowledgements.get(&employee_id).copied(),
                 })

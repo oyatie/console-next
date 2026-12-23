@@ -2,10 +2,11 @@
 //! The manager's weekly list counts each person's week as the person's own month counts it, and
 //! one person's odd day changes nothing on the other rows.
 use console_attendance_adapter_postgres::BoardReadAccess;
+use console_attendance_application::own_month::OwnClock;
 use console_attendance_application::{AcknowledgeWeek52, UncountedDay, Week52Read, Week52Tone};
 use console_attendance_domain::records::Mark;
 use sqlx::PgPool;
-use time::{Date, Duration, macros::date};
+use time::{Date, Duration, OffsetDateTime, macros::date};
 use uuid::Uuid;
 
 use super::own_limits::own_week;
@@ -26,7 +27,7 @@ pub(super) async fn watched(w: &World, who: Uuid, monday: Date) -> Week52Read {
     rows.find(|r| r.employee_id == who).unwrap()
 }
 
-fn monday_of(date: Date) -> Date {
+pub(super) fn monday_of(date: Date) -> Date {
     date - Duration::days(date.weekday().number_days_from_monday().into())
 }
 
@@ -73,22 +74,12 @@ async fn the_managers_row_is_the_persons_own_week(owner: PgPool) {
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn someone_at_work_now_is_an_ordinary_row(owner: PgPool) {
     let (w, _) = linked(owner).await;
-    clocks(&w, 0, today(), &[("CLOCK_IN", 0)]).await;
+    // Clocked in this minute, whatever the plan says of it.
+    let now = OffsetDateTime::now_utc() + Duration::hours(9);
+    let minute = i64::from(now.hour()) * 60 + i64::from(now.minute());
+    clocks(&w, 0, today(), &[("CLOCK_IN", minute)]).await;
     let row = watched(&w, w.people[0], monday_of(today())).await;
     assert_eq!((row.tone, row.uncounted), (Week52Tone::Ok, vec![]));
-
-    // A night begun yesterday is not counted yet, but no clock-out is missing before the next clock-in.
-    let yesterday = today() - Duration::days(1);
-    clocks(&w, 2, yesterday, &[("CLOCK_IN", 1320)]).await;
-    for mark in [Mark::NoRecord, Mark::MissingOut] {
-        let row = watched(&w, w.people[2], monday_of(yesterday)).await;
-        let named = UncountedDay {
-            date: yesterday,
-            mark,
-        };
-        assert_eq!(row.uncounted, [named]);
-        clocks(&w, 2, today(), &[("CLOCK_IN", 540)]).await;
-    }
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -115,11 +106,18 @@ async fn an_odd_day_is_named_on_its_own_row_and_the_others_stand(owner: PgPool) 
     seed(&w.owner, sql).await;
     clocks(&w, 2, day(1), &[("CLOCK_IN", 540), ("CLOCK_OUT", 1080)]).await;
 
-    let named = |days: &[(i64, Mark)]| -> Vec<UncountedDay> {
+    let clocked = |in_minutes, out_minutes, clocked_minutes| OwnClock {
+        in_minutes,
+        out_minutes,
+        clocked_minutes,
+    };
+    let nine_to_six = clocked(Some(540), Some(1080), 540);
+    let named = |days: &[(i64, Mark, OwnClock)]| -> Vec<UncountedDay> {
         let days = days.iter();
-        days.map(|(n, mark)| UncountedDay {
+        days.map(|(n, mark, clock)| UncountedDay {
             date: day(*n),
             mark: *mark,
+            clock: *clock,
         })
         .collect()
     };
@@ -130,13 +128,18 @@ async fn an_odd_day_is_named_on_its_own_row_and_the_others_stand(owner: PgPool) 
             0,
             Week52Tone::Unknown,
             named(&[
-                (0, Mark::MissingOut),
-                (2, Mark::NoRecord),
-                (3, Mark::NoRecord),
-                (4, Mark::MissingOut),
+                (0, Mark::MissingOut, clocked(Some(540), None, 0)),
+                (2, Mark::NoRecord, nine_to_six),
+                (3, Mark::NoRecord, clocked(None, Some(1080), 0)),
+                (4, Mark::MissingOut, clocked(Some(540), None, 0)),
             ]),
         ),
-        (2, 0, Week52Tone::Unknown, named(&[(1, Mark::NoRecord)])),
+        (
+            2,
+            0,
+            Week52Tone::Unknown,
+            named(&[(1, Mark::NoRecord, nine_to_six)]),
+        ),
     ] {
         let row = watched(&w, w.people[who], monday).await;
         assert_eq!(

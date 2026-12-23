@@ -206,6 +206,8 @@ async fn linked_member_reads_only_own_attendance_console_data(pool: PgPool) {
 
 #[path = "hr_attendance_self_read/account_link.rs"]
 mod account_link;
+#[path = "hr_attendance_self_read/open_shift.rs"]
+mod open_shift;
 #[path = "hr_attendance_self_read/weekly_refusals.rs"]
 mod weekly_refusals;
 use account_link::seed_linked_employee;

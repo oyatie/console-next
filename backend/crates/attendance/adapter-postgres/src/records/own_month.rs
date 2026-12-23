@@ -4,10 +4,11 @@
 
 use std::collections::HashMap;
 
-use console_attendance_application::own_month::{OwnAttendanceMonth, OwnMonthWeek};
+use console_attendance_application::own_month::{OpenShift, OwnAttendanceMonth, OwnMonthWeek};
 use console_attendance_application::{
     SelfAttendanceScope, Week52Input, Week52Limits, Week52Tone, week52_tone,
 };
+use console_attendance_domain::records::OpenClockIn;
 use console_kernel_core::OrgId;
 use console_platform_db::with_org_snapshot;
 use sqlx::{Postgres, Transaction};
@@ -109,6 +110,39 @@ async fn load(
     Ok((source, days))
 }
 
+/// Where the person's latest clock record leaves them; none once they have clocked out.
+pub async fn open_shift(
+    tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
+    employee: Uuid,
+) -> Result<Option<OpenShift>, AttendanceStoreError> {
+    let latest: Option<(String, Date)> = sqlx::query_as(
+        "SELECT state_after, work_date FROM employee_attendance_records WHERE employee_id = $1 \
+         ORDER BY occurred_at DESC, created_at DESC, id DESC LIMIT 1",
+    )
+    .bind(employee)
+    .fetch_optional(tx.as_mut())
+    .await?;
+    let Some((_, date)) = latest.filter(|(state, _)| state != "OFF_DUTY") else {
+        return Ok(None);
+    };
+    // What follows a clock-in after midnight belongs to the day before.
+    let (_, days) = load(tx, org, employee, (date - Duration::days(1), date)).await?;
+    Ok(Some(match days.open {
+        Some((work_date, stands)) => OpenShift {
+            work_date,
+            missing_out: stands != OpenClockIn::AtWork,
+            over: stands == OpenClockIn::Over,
+        },
+        // The day has its record since.
+        None => OpenShift {
+            work_date: date,
+            missing_out: false,
+            over: true,
+        },
+    }))
+}
+
 /// The week from `week_start` alone, for the reads that show nothing but its totals.
 pub(crate) async fn own_week(
     tx: &mut Transaction<'_, Postgres>,
@@ -141,7 +175,10 @@ pub(crate) fn week(
     let first = days().next().map_or(week_start, |d| d.date);
     let standard = source.part_time.weekly_minutes(employee, first);
     let limits = limits.map(|l| l.for_contract(standard));
-    let tone = limits.map_or(Week52Tone::Unknown, |limits| {
+    let tone_of = |projected: u32| {
+        let Some(limits) = limits else {
+            return Week52Tone::Unknown;
+        };
         let input = Week52Input {
             employee_id: employee,
             week_start,
@@ -150,22 +187,32 @@ pub(crate) fn week(
             acknowledged_at: None,
         };
         week52_tone(&input, limits)
-    });
-    let uncounted = || read.uncounted.range(week_start..end);
+    };
     // Today is projected as planned; a past day not counted yet could still take the week over.
-    let missing = uncounted().any(|(date, _)| *date < source.today);
+    let past = || {
+        read.uncounted
+            .range(week_start..source.today.min(end).max(week_start))
+    };
+    let clocked = past()
+        .map(|(_, day)| day.clock.clocked_minutes)
+        .sum::<u32>();
+    let mut tone = tone_of(projected);
+    if tone == Week52Tone::Ok && past().next().is_some() {
+        // Clocked time nobody counted warns; only counted time puts the week in danger.
+        tone = match tone_of(projected + clocked) {
+            Week52Tone::Warn | Week52Tone::Danger => Week52Tone::Warn,
+            _ => Week52Tone::Unknown,
+        };
+    }
     OwnMonthWeek {
         week_start,
         worked_minutes: worked,
         projected_minutes: projected,
         standard_minutes: standard,
         limit_minutes: limits.map(|l| l.danger_minutes),
-        uncounted_days: uncounted().map(|_| 1).sum(),
-        tone: if missing && tone == Week52Tone::Ok {
-            Week52Tone::Unknown
-        } else {
-            tone
-        },
+        uncounted_days: read.uncounted.range(week_start..end).map(|_| 1).sum(),
+        clocked_minutes: clocked,
+        tone,
     }
 }
 

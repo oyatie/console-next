@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
+use crate::own_month::OwnClock;
 use crate::schedule::ShiftRead;
 
 time::serde::format_description!(iso_date, Date, "[year]-[month]-[day]");
@@ -128,6 +129,9 @@ pub struct DayRead {
     /// The halves of the day taken as approved leave: no late arrival or early leave is counted for them.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub half_leave: Vec<HalfLeave>,
+    /// On the person's own month: clock events no record of the day has taken in.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clock: Option<OwnClock>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Default)]
