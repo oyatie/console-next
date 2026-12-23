@@ -89,8 +89,9 @@ fn keyed_in(
 }
 
 /// Whether `stored` was taken from `input`: under its own key version, or, with no version, as the
-/// unkeyed digest an older binary wrote, inside [`LEGACY_WINDOW`]. A version this server lacks does
-/// not match, so the retry is refused rather than run again. Compared in constant time.
+/// unkeyed digest an older binary wrote, inside [`LEGACY_WINDOW`]. `None` when this server lacks the
+/// version's key: it cannot tell a retry from another request, so neither may run again. Compared in
+/// constant time.
 ///
 /// # Errors
 /// When no keyring is installed.
@@ -101,7 +102,7 @@ pub fn matches(
     stored: &str,
     version: Option<i16>,
     created_at: OffsetDateTime,
-) -> Result<bool, DbError> {
+) -> Result<Option<bool>, DbError> {
     Ok(matches_in(
         keyring()?,
         org,
@@ -121,20 +122,19 @@ fn matches_in(
     stored: &str,
     version: Option<i16>,
     created_at: OffsetDateTime,
-) -> bool {
+) -> Option<bool> {
     let expected = match version {
-        Some(version) if version >= 2 => {
-            match keyring.compute_for_version(version, context(org, table), input) {
-                Ok(digest) => hex::encode(digest),
-                Err(_) => return false,
-            }
-        }
+        Some(version) if version >= 2 => hex::encode(
+            keyring
+                .compute_for_version(version, context(org, table), input)
+                .ok()?,
+        ),
         None if OffsetDateTime::now_utc() - created_at < LEGACY_WINDOW => {
             hex::encode(Sha256::digest(input))
         }
-        _ => return false,
+        _ => return Some(false),
     };
-    verify_slices_are_equal(expected.as_bytes(), stored.as_bytes()).is_ok()
+    Some(verify_slices_are_equal(expected.as_bytes(), stored.as_bytes()).is_ok())
 }
 
 /// Removes passkey step-up envelopes (`step_up`, `stepUp` or a name ending in either, as objects)

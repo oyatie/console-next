@@ -45,6 +45,8 @@ pub struct CommandOutcome {
 pub enum Reservation {
     Fresh(Uuid),
     Existing(Box<CommandOutcome>),
+    /// The key's command, fingerprinted under a key this server lacks: only its state may be told.
+    Unverified(Box<CommandOutcome>),
     Mismatch(Uuid),
 }
 const COLUMNS: &str = "id,org_id,actor_id,idempotency_key,command,state,deadline,inputs_masked,CASE WHEN execution_token IS NULL THEN result ELSE NULL END AS result,response_status,touched,refusal_code,created_at,settled_at";
@@ -72,8 +74,11 @@ pub async fn reserve(
         }
         let (id, stored, version, created_at): (Uuid, String, Option<i16>, OffsetDateTime) = sqlx::query_as("SELECT id,request_fingerprint,request_fingerprint_key,created_at FROM command_outcomes WHERE org_id=$1 AND actor_id=$2 AND idempotency_key=$3 AND command=$4")
             .bind(org.as_uuid()).bind(actor.as_uuid()).bind(&key).bind(&command).fetch_one(tx.as_mut()).await?;
-        if !request_fingerprint::matches(*org.as_uuid(), "command_outcomes", &fingerprint, &stored, version, created_at)? { return Ok(Reservation::Mismatch(id)); }
-        Ok(Reservation::Existing(Box::new(load_in_tx(tx,id).await?)))
+        Ok(match request_fingerprint::matches(*org.as_uuid(), "command_outcomes", &fingerprint, &stored, version, created_at)? {
+            Some(false) => Reservation::Mismatch(id),
+            Some(true) => Reservation::Existing(Box::new(load_in_tx(tx,id).await?)),
+            None => Reservation::Unverified(Box::new(load_in_tx(tx,id).await?)),
+        })
     })).await
 }
 pub async fn load_in_tx(

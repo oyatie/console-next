@@ -18,25 +18,27 @@ fn a_keyed_fingerprint_is_not_the_unkeyed_digest_and_is_bound_to_its_tenant() {
     assert_ne!(digest, hex::encode(Sha256::digest(input)));
     assert_ne!(digest, keyed(other, TABLE, input).unwrap().0);
     let now = OffsetDateTime::now_utc();
-    assert!(matches(org, TABLE, input, &digest, Some(version), now).unwrap());
-    assert!(
-        !matches(
-            org,
-            TABLE,
-            br#"{"rrn":"9001011234569"}"#,
-            &digest,
-            Some(version),
-            now
-        )
-        .unwrap()
+    let check = |org, input: &[u8], stored: &str, version, at| {
+        matches(org, TABLE, input, stored, version, at).unwrap()
+    };
+    assert_eq!(check(org, input, &digest, Some(version), now), Some(true));
+    let changed = br#"{"rrn":"9001011234569"}"#;
+    assert_eq!(
+        check(org, changed, &digest, Some(version), now),
+        Some(false)
     );
-    assert!(!matches(other, TABLE, input, &digest, Some(version), now).unwrap());
-    assert!(
-        !matches(org, TABLE, input, &digest, Some(99), now).unwrap(),
-        "a key this server lacks"
+    assert_eq!(
+        check(other, input, &digest, Some(version), now),
+        Some(false)
     );
-    assert!(
-        !matches(org, TABLE, input, &digest, Some(1), now).unwrap(),
+    assert_eq!(
+        check(org, input, &digest, Some(99), now),
+        None,
+        "a key this server lacks tells nothing"
+    );
+    assert_eq!(
+        check(org, input, &digest, Some(1), now),
+        Some(false),
         "unkeyed versions are not keys"
     );
 }
@@ -47,10 +49,11 @@ fn an_unkeyed_digest_matches_only_inside_its_window() {
     let input = br#"{"value":"legacy"}"#;
     let legacy = hex::encode(Sha256::digest(input));
     let now = OffsetDateTime::now_utc();
-    assert!(matches(org, TABLE, input, &legacy, None, now - Duration::minutes(5)).unwrap());
-    assert!(!matches(org, TABLE, b"{}", &legacy, None, now).unwrap());
+    let check = |input: &[u8], at| matches(org, TABLE, input, &legacy, None, at).unwrap();
+    assert_eq!(check(input, now - Duration::minutes(5)), Some(true));
+    assert_eq!(check(b"{}", now), Some(false));
     let expired = now - LEGACY_WINDOW - Duration::seconds(1);
-    assert!(!matches(org, TABLE, input, &legacy, None, expired).unwrap());
+    assert_eq!(check(input, expired), Some(false));
 }
 
 #[test]
@@ -99,22 +102,7 @@ fn a_rotated_keyring_matches_under_the_stored_version_until_that_version_is_remo
         "writes use the active key"
     );
     assert_ne!(keyed_in(&rotated, org, TABLE, input).unwrap().0, stored);
-    assert!(matches_in(
-        &rotated,
-        org,
-        TABLE,
-        input,
-        &stored,
-        Some(2),
-        now
-    ));
-    assert!(!matches_in(
-        &ring(3, &[3]),
-        org,
-        TABLE,
-        input,
-        &stored,
-        Some(2),
-        now
-    ));
+    let check = |ring| matches_in(ring, org, TABLE, input, &stored, Some(2), now);
+    assert_eq!(check(&rotated), Some(true));
+    assert_eq!(check(&ring(3, &[3])), None);
 }

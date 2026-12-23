@@ -239,28 +239,37 @@ async fn a_released_unkeyed_row_replays_only_inside_its_window(pool: PgPool) {
     .await;
 }
 
+/// Without the key nobody can say whether this is the retry or another request, so the answer is what
+/// the key's command came to, never "reused" (which invites sending it again under a new key), and
+/// neither its stored result nor a second run.
 #[sqlx::test(migrator = "MIGRATOR")]
-async fn a_fingerprint_under_a_key_this_server_lacks_is_refused_never_executed(pool: PgPool) {
+async fn a_fingerprint_under_a_key_this_server_lacks_answers_the_stored_state(pool: PgPool) {
     let f = Fixture::new(pool).await;
-    let key = "unknown-key-version-01";
-    let sent = json!({"value":"retired"});
-    assert_eq!(
-        f.send(key, sent.clone()).await.status(),
-        StatusCode::CREATED
-    );
+    let sent = json!({"mode":"echo","value":"retired"});
+    let states = [
+        ("unknown-version-applied", "APPLIED", "command_applied"),
+        (
+            "unknown-version-running",
+            "PROCESSING",
+            "command_processing",
+        ),
+        ("unknown-version-refused", "REFUSED", "command_settled"),
+    ];
+    for (key, _, _) in states {
+        assert_eq!(
+            f.send(key, sent.clone()).await.status(),
+            StatusCode::CREATED
+        );
+    }
     immutable(&f, false).await;
-    sqlx::query("UPDATE command_outcomes SET request_fingerprint_key=99 WHERE idempotency_key=$1")
-        .bind(key)
-        .execute(&f.owner)
-        .await
-        .unwrap();
+    for (key, state, _) in states {
+        sqlx::query("UPDATE command_outcomes SET request_fingerprint_key=99, state=$2, settled_at=CASE WHEN $2='PROCESSING' THEN NULL ELSE now() END WHERE idempotency_key=$1")
+            .bind(key).bind(state).execute(&f.owner).await.unwrap();
+    }
     immutable(&f, true).await;
-    f.refused(
-        f.send(key, sent).await,
-        StatusCode::CONFLICT,
-        "idempotency_key_reused",
-        1,
-        1,
-    )
-    .await;
+    for (key, _, code) in states {
+        let retry = f.send(key, sent.clone()).await;
+        let answer = f.refused(retry, StatusCode::CONFLICT, code, 3, 1).await;
+        assert!(!answer.to_string().contains("retired"), "{answer}");
+    }
 }

@@ -95,7 +95,8 @@ pub async fn claim_idempotency_key(
         version,
         created_at,
     )
-    .map_err(|_| sqlx::Error::Protocol("request fingerprint key unavailable".into()))?;
+    .map_err(|_| sqlx::Error::Protocol("request fingerprint key unavailable".into()))?
+        == Some(true);
     if let (true, Some(response)) = (same, &response) {
         replay::settle(tx, operation, request, response).await?;
     }
