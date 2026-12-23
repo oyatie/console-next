@@ -46,7 +46,7 @@ pub use promotion::{
 use console_kernel_core::KernelError;
 use serde::{Deserialize, Serialize};
 
-const COMMENT_MAX: usize = 500;
+pub const COMMENT_MAX: usize = 500;
 /// Longest single leave span we accept (one fiscal year of working days). Wider
 /// spans are almost always a client bug, not a real request.
 const LEAVE_UNITS_PER_DAY: i64 = 1_000_000;

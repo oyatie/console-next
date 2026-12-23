@@ -17,6 +17,7 @@ use std::sync::Arc;
 
 mod admission;
 mod command_tx;
+mod decision_scope;
 mod queue_visibility;
 mod self_service;
 #[path = "self_service_errors.rs"]
@@ -24,24 +25,28 @@ mod self_service_errors;
 mod statutory_push;
 mod statutory_push_notice;
 use command_tx::map_leave_command_sqlx;
+pub use decision_scope::DecisionScope;
 
 use console_inbox_application::InboxDocSink;
 use console_kernel_core::{
     BranchScope, Date, ErrorKind, KernelError, LeaveRequestId, OrgId, UserId,
 };
 use console_leave_application::{
-    CreateLeaveRequestCommand, DecideLeaveRequestCommand, ExactLeaveBalance,
-    ImportEmployeeLeaveBalanceCommand, ImportEmployeeLeaveBalanceResult, LeaveBalancePage,
-    LeaveBalanceView, LeaveChargeResolutionView, LeaveRequestPage, LeaveRequestView,
-    ListLeaveRequestsQuery, ListSelfLeaveRequestsQuery, ProposeAlternateDatesCommand,
-    ResolveLeaveChargeCommand, SelfLeaveBalanceView, SelfLeaveFilingState, micros_to_boundary_f64,
+    CreateLeaveRequestCommand, ExactLeaveBalance, ImportEmployeeLeaveBalanceCommand,
+    ImportEmployeeLeaveBalanceResult, LeaveBalancePage, LeaveBalanceView,
+    LeaveChargeResolutionView, LeaveRequestPage, LeaveRequestView, ListLeaveRequestsQuery,
+    ListSelfLeaveRequestsQuery, ProposeAlternateDatesCommand, ResolveLeaveChargeCommand,
+    SelfLeaveBalanceView, SelfLeaveFilingState, micros_to_boundary_f64,
 };
-pub use console_leave_application::{LeaveChargeFuture, ResolveLeaveChargeQuery, WorkCalendarPort};
+pub use console_leave_application::{
+    DecideLeaveRequestCommand, LeaveChargeFuture, ResolveLeaveChargeQuery, WorkCalendarPort,
+};
 use console_leave_domain::{
-    LeaveBalanceAmount, LeaveChargeAssessment, LeaveChargeResolutionOrigin,
-    LeaveChargeReviewReason, LeaveChargeState, LeaveDateCharge, LeaveStatus, LeaveType, LeaveUnits,
-    NewLeaveRequest, PartialDayPeriod, RecordedLeaveChargeSnapshot, SourceRevisionRef,
-    TimeChangeGroundsCode, WorkObligation, alternate_leave_request, validate_alternate_dates,
+    LeaveBalanceAmount, LeaveChargeAssessment, LeaveChargeEvidence, LeaveChargeResolutionOrigin,
+    LeaveChargeReviewReason, LeaveChargeState, LeaveDateCharge, LeaveDecision, LeaveStatus,
+    LeaveType, LeaveUnits, NewLeaveRequest, PartialDayPeriod, RecordedLeaveChargeSnapshot,
+    SourceRevisionRef, TimeChangeGroundsCode, WorkObligation, alternate_leave_request,
+    validate_alternate_dates,
 };
 use console_platform_db::{DbError, with_org_conn};
 use console_platform_request_context::current_org;

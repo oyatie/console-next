@@ -150,7 +150,7 @@ pub(super) fn map_leave_command_sqlx(error: sqlx::Error) -> PgLeaveError {
         ),
         "leave_create.home_branch_required" => PgLeaveError::MissingHomeBranch,
         "leave_create.overlapping_request" => PgLeaveError::OverlappingRequest,
-        "leave_create.period_closed" => PgLeaveError::PeriodClosed,
+        "leave_create.period_closed" | "leave_decide.period_closed" => PgLeaveError::PeriodClosed,
         "leave_resolve.concurrent_modification"
         | "leave_decide.concurrent_modification"
         | "leave_home_branch.concurrent_modification"
@@ -167,8 +167,14 @@ pub(super) fn map_leave_command_sqlx(error: sqlx::Error) -> PgLeaveError {
         "leave_create.idempotency_conflict" => PgLeaveError::Domain(
             KernelError::conflict(message.to_owned()).with_code("leave_create.idempotency_conflict"),
         ),
+        "leave_decide.not_pending" => PgLeaveError::Domain(
+            KernelError::conflict(message.to_owned()).with_code("leave_concurrent_modification"),
+        ),
+        "leave_decide.resolver_forbidden" => PgLeaveError::Domain(
+            KernelError::forbidden(message.to_owned())
+                .with_code("leave_decide_resolver_forbidden"),
+        ),
         "leave_resolve.not_pending"
-        | "leave_decide.not_pending"
         | "employee_import_batch.run_not_dry_run"
         | "employee_create.idempotency_conflict"
         | "employee_create.employee_number_conflict"
@@ -185,16 +191,19 @@ pub(super) fn map_leave_command_sqlx(error: sqlx::Error) -> PgLeaveError {
         | "employee_create.home_branch_create_required"
         | "leave_create.self_employee_required"
         | "leave_resolve.requester_forbidden"
-        | "leave_decide.requester_forbidden"
-        | "leave_decide.resolver_forbidden" => {
+        | "leave_decide.requester_forbidden" => {
             PgLeaveError::Domain(KernelError::forbidden(message.to_owned()))
         }
-        "leave_decide.insufficient_balance" => PgLeaveError::Domain(KernelError::validation(
-            "insufficient exact leave balance for approval",
-        )),
-        "leave_decide.time_change_ineligible" => PgLeaveError::Domain(KernelError::validation(
-            "time_change is ineligible: branch coverage evidence does not meet §60⑤ 요건",
-        )),
+        "leave_decide.insufficient_balance" => PgLeaveError::Domain(
+            KernelError::validation("insufficient exact leave balance for approval")
+                .with_code("leave_balance_insufficient"),
+        ),
+        "leave_decide.time_change_ineligible" => PgLeaveError::Domain(
+            KernelError::validation(
+                "time_change is ineligible: branch coverage evidence does not meet §60⑤ 요건",
+            )
+            .with_code("leave_time_change_unavailable"),
+        ),
         "leave_alternate.not_found" => {
             PgLeaveError::Domain(KernelError::not_found("leave request not found"))
         }

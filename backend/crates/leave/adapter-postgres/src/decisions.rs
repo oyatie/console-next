@@ -1,9 +1,36 @@
 use super::*;
 
+/// The JSON a charge is stored from: the per-day charges and the revisions they were read at.
+type ChargeJson = Option<[serde_json::Value; 4]>;
+
 impl PgLeaveStore {
     pub async fn decide(
         &self,
         command: DecideLeaveRequestCommand,
+    ) -> Result<LeaveRequestView, PgLeaveError> {
+        self.decide_as_shown(command, None).await
+    }
+
+    /// The charge the work schedule gives a request that was filed without one, or `None` while
+    /// the schedule still cannot say.
+    pub async fn projected_charge(
+        &self,
+        query: ResolveLeaveChargeQuery,
+    ) -> Result<Option<LeaveChargeEvidence>, PgLeaveError> {
+        match self.work_calendar.resolve_charge(query).await {
+            Ok(LeaveChargeAssessment::Resolved { evidence }) => Ok(Some(evidence)),
+            Ok(LeaveChargeAssessment::ReviewRequired { .. }) => Ok(None),
+            // No working day in the range: nothing to charge, so nothing to approve.
+            Err(error) if error.code == Some("leave_no_scheduled_workdays") => Ok(None),
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    /// Decide with the charge the decider was shown, for a request that carries none of its own.
+    pub async fn decide_as_shown(
+        &self,
+        command: DecideLeaveRequestCommand,
+        shown: Option<LeaveChargeEvidence>,
     ) -> Result<LeaveRequestView, PgLeaveError> {
         let org = current_org().map_err(KernelError::from)?;
         let request_id = command.request_id;
@@ -17,6 +44,7 @@ impl PgLeaveStore {
                 "leave request is already {} and cannot be decided again",
                 existing.status.as_str()
             ))
+            .with_code("leave_concurrent_modification")
             .into());
         }
         if let Some(expected_version) = command.expected_version
@@ -26,6 +54,9 @@ impl PgLeaveStore {
         }
 
         let decision = command.decision;
+        let charge = shown
+            .map(|evidence| charge_json(&existing, evidence))
+            .transpose()?;
         let mut tx = self.command_pool()?.begin().await?;
         sqlx::query("SELECT set_config('app.current_org',$1,true)")
             .bind(org.to_string())
@@ -52,24 +83,26 @@ impl PgLeaveStore {
             return Err(KernelError::forbidden(
                 "leave charge resolver cannot approve the same request",
             )
+            .with_code("leave_decide_resolver_forbidden")
             .into());
         }
 
         console_platform_db::command_outcomes::execution::bind(&mut tx).await?;
-        let row = sqlx::query(
-            "SELECT * FROM leave_api.decide_request(\
-             $1,$2,$3,$4,$5,$6,$7,$8)",
-        )
-        .bind(org.as_uuid())
-        .bind(request_id.as_uuid())
-        .bind(decider.as_uuid())
-        .bind(command.expected_version)
-        .bind(decision.as_str())
-        .bind(command.comment)
-        .bind(command.trace.trace_id())
-        .bind(command.trace.span_id())
-        .fetch_one(tx.as_mut())
-        .await
+        let row = if decision == LeaveDecision::Approve {
+            approve(&mut tx, org, &command, charge).await
+        } else {
+            sqlx::query("SELECT * FROM leave_api.decide_request($1,$2,$3,$4,$5,$6,$7,$8)")
+                .bind(org.as_uuid())
+                .bind(request_id.as_uuid())
+                .bind(decider.as_uuid())
+                .bind(command.expected_version)
+                .bind(decision.as_str())
+                .bind(&command.comment)
+                .bind(command.trace.trace_id())
+                .bind(command.trace.span_id())
+                .fetch_one(tx.as_mut())
+                .await
+        }
         .map_err(map_leave_command_sqlx)?;
         tx.commit().await?;
         let outcome: String = row.try_get("outcome")?;
@@ -89,4 +122,52 @@ impl PgLeaveStore {
             ))
         })
     }
+}
+
+async fn approve(
+    tx: &mut sqlx::Transaction<'_, Postgres>,
+    org: OrgId,
+    command: &DecideLeaveRequestCommand,
+    charge: ChargeJson,
+) -> Result<sqlx::postgres::PgRow, sqlx::Error> {
+    let [days, calendar, policy, sources] =
+        charge.map_or([None, None, None, None], |c| c.map(Some));
+    sqlx::query("SELECT * FROM leave_api.approve_request($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)")
+        .bind(org.as_uuid())
+        .bind(command.request_id.as_uuid())
+        .bind(command.decider.as_uuid())
+        .bind(command.expected_version)
+        .bind(&command.comment)
+        .bind(days)
+        .bind(calendar)
+        .bind(policy)
+        .bind(sources)
+        .bind(command.trace.trace_id())
+        .bind(command.trace.span_id())
+        .fetch_one(tx.as_mut())
+        .await
+}
+
+fn charge_json(
+    request: &LeaveRequestView,
+    evidence: LeaveChargeEvidence,
+) -> Result<[serde_json::Value; 4], PgLeaveError> {
+    let snapshot = canonical_snapshot(
+        request.branch_id,
+        request.leave_type,
+        request.partial_day_period,
+        request.start_date,
+        request.end_date,
+        evidence.date_charges,
+        evidence.calendar_revision_ref,
+        evidence.policy_revision_ref,
+        evidence.supporting_source_refs,
+    )?;
+    let failed = |error: serde_json::Error| KernelError::internal(error.to_string());
+    Ok([
+        serde_json::to_value(&snapshot.date_charges).map_err(failed)?,
+        serde_json::to_value(&snapshot.calendar_revision_ref).map_err(failed)?,
+        serde_json::to_value(&snapshot.policy_revision_ref).map_err(failed)?,
+        serde_json::to_value(&snapshot.supporting_source_refs).map_err(failed)?,
+    ])
 }
