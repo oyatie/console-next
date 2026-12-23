@@ -15,7 +15,7 @@ import {
   saeonMyLeaveOverview,
 } from "../mock/saeon";
 import { saeonOwnAttendanceRecords, saeonOwnExceptions, saeonOwnWeek52 } from "../mock/saeon-mod5-6";
-import { mockOwnMonth } from "../mock/saeon-own-month";
+import { mockOwnMonth, OWN_WEEK, OWN_WEEK_PROJECTED, stat } from "../mock/saeon-own-month";
 import { mockScreen } from "../mock/screen";
 import { faultAttempts } from "./fault-clock";
 import type { MeState } from "./me";
@@ -45,6 +45,8 @@ for (const screen of meScreens) {
         let attempts = 0;
 
         const isPopulated = state === "populated";
+        // On a desktop the attendance page stands on the month; a phone keeps the week read and its lists.
+        const month = screen.key === "me-attendance" && width === 1440;
         await mockRoute(page, "get", "/api/v1/users/me", async () => {
           if (screen.key === "me-desk") {
             attempts++;
@@ -65,6 +67,15 @@ for (const screen of meScreens) {
           json: isPopulated ? saeonHeroPayslipDocs() : { items: [], next_cursor: null },
         });
         if (isPopulated) await mockOwnMonth(page);
+        else if (month && state !== "empty") {
+          await mockRoute(page, "get", "/api/v1/attendance/me/month", async request => {
+            attempts++;
+            if (state === "loading") await heldRead;
+            if (state === "failed") return { status: 503, json: failure("service_unavailable") };
+            if (state === "refused") return { status: 403, json: failure("forbidden") };
+            return { status: 200, json: { month: new URL(request.url()).searchParams.get("month")!, days: [], weeks: [], overtime: [], corrections: [] } };
+          });
+        }
         await mockRoute(page, "get", "/api/v1/attendance/me/week52", {
           status: 200,
           json: saeonOwnWeek52(isPopulated),
@@ -84,7 +95,7 @@ for (const screen of meScreens) {
           };
         });
         await mockRoute(page, "get", "/api/v1/hr/attendance-records/me", async () => {
-          if (screen.key === "me-attendance") {
+          if (screen.key === "me-attendance" && !month) {
             attempts++;
             if (state === "loading") await heldRead;
             if (state === "failed") return { status: 503, json: failure("service_unavailable") };
@@ -95,7 +106,7 @@ for (const screen of meScreens) {
         });
 
         try {
-          await page.goto(screen.path);
+          await page.goto(month && isPopulated ? `${screen.path}${OWN_WEEK}` : screen.path);
           const main = page.getByRole("main");
 
           if (state === "loading") {
@@ -124,9 +135,8 @@ for (const screen of meScreens) {
             await fits(page, `${screen.key}/empty/${width}`);
             await expectAxe(page, `${screen.key}/empty/${width}`);
           } else {
-            // The attendance page reads the whole month on a desktop; everywhere else the week read's hours are shown.
-            const monthShown = screen.key === "me-attendance" && width === 1440;
-            await expect(monthShown ? main.getByText(t("me.attendance.desk.month.record"), { exact: true }) : main.getByText(fmtMinutes(2070), { exact: false })).toBeVisible();
+            if (month) await expect(stat(page, "me.attendance.week52.projected")).toContainText(fmtMinutes(OWN_WEEK_PROJECTED));
+            else await expect(main.getByText(fmtMinutes(2070), { exact: false })).toBeVisible();
             await fits(page, `${screen.key}/populated/${width}`);
             await expectAxe(page, `${screen.key}/populated/${width}`);
           }
