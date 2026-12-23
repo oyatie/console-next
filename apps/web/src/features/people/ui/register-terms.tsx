@@ -14,6 +14,55 @@ import s from "./register.module.css";
 type Set = <K extends keyof Draft>(k: K, v: Draft[K]) => void;
 const TYPE = { type: "employmentType", values: EMPLOYMENT_TYPES };
 
+type FieldProps = { d: Draft; set: Set; shown: ReadonlySet<Gap> };
+
+/** `quick`: the date chips (today, next Monday) and what the date makes the person. */
+export const HireField = ({ d, set, shown, today, tried, hireRefusal, quick }: FieldProps & { today: string; tried: boolean; hireRefusal?: string | null; quick?: boolean }) => (
+  <DateField
+    label={t("register.hire")}
+    required
+    today={today}
+    presets={quick ? datePresets(today, ["today", "nextMonday"]) : undefined}
+    value={d.hire}
+    onChange={(v) => set("hire", v)}
+    echo={hireRefusal || !quick ? undefined : t(d.hire > today ? "register.hire.future" : "register.hire.past")}
+    error={hireRefusal || (shown.has("hire") ? t("register.err.hire") : undefined)}
+    remedy={hireRefusal ? <Link to="/people/import">{t("import.title")}</Link> : undefined}
+    showErrors={tried}
+  />
+);
+
+export const TypeField = ({ d, set, shown, look }: FieldProps & { look?: "chips" }) => (
+  <ChoiceField
+    label={t("register.type")} required={false}
+    look={look}
+    options={EMPLOYMENT_TYPES.map((v) => ({ value: v, label: label(TYPE, v) }))}
+    value={d.type}
+    onChange={(v) => set("type", v as EmploymentType)}
+    error={shown.has("type") ? t("register.err.type") : undefined}
+  />
+);
+
+export const ContractEndField = ({ d, set, shown, today }: FieldProps & { today: string }) => (
+  <DateField label={t("register.contractEnd")} required={false} today={today} min={d.hire || undefined} value={d.contractEnd} onChange={(v) => set("contractEnd", v)} error={shown.has("contractEnd") ? t("register.err.contractEnd") : undefined} />
+);
+
+export const PhoneField = ({ d, set, shown }: FieldProps) => (
+  <MaskedField label={t("register.phone")} required={false} format={FORMATS.phone} value={d.phone} onChange={(v) => set("phone", v)} error={shown.has("phone") ? t("register.err.phone") : undefined} />
+);
+
+export const PositionField = ({ d, set, shown }: FieldProps) => (
+  <Field label={t("register.position")} required={false} error={shown.has("position") ? t("register.err.position") : undefined}>
+    {(p) => <TextInput {...p} value={d.position} onChange={(e) => set("position", e.target.value)} />}
+  </Field>
+);
+
+export const PayField = ({ d, set, shown, hint, hintHeld, warning }: FieldProps & { hint?: string; hintHeld?: boolean; warning?: string }) => (
+  <Field label={t("register.pay")} required={false} hint={hint} hintHeld={hintHeld} warning={warning} error={shown.has("pay") ? t("register.err.pay") : undefined}>
+    {(p) => <TextInput {...p} className="num" inputMode="numeric" value={d.pay ? fmtNumber(Number(d.pay)) : ""} onChange={(e) => set("pay", e.target.value.replace(/[^\d]/g, ""))} />}
+  </Field>
+);
+
 /**
  * When and how: start date chips (no default, weekday echo, what the date makes the person), the nine employment type chips (no
  * default), and the fields the server still needs today (phone, title, base pay).
@@ -22,40 +71,16 @@ export function RegisterTerms({ d, set, shown, today, tried, hireRefusal, consol
   return (
     <>
       <div className={s.termsRow}>
-        <DateField
-          label={t("register.hire")}
-          required
-          today={today}
-          presets={datePresets(today, ["today", "nextMonday"])}
-          value={d.hire}
-          onChange={(v) => set("hire", v)}
-          echo={hireRefusal ? undefined : t(d.hire > today ? "register.hire.future" : "register.hire.past")}
-          error={hireRefusal || (shown.has("hire") ? t("register.err.hire") : undefined)}
-          remedy={hireRefusal ? <Link to="/people/import">{t("import.title")}</Link> : undefined}
-          showErrors={tried}
-        />
-        <ChoiceField
-          label={t("register.type")} required={false}
-          look={consoleMode ? undefined : "chips"}
-          options={EMPLOYMENT_TYPES.map((v) => ({ value: v, label: label(TYPE, v) }))}
-          value={d.type}
-          onChange={(v) => set("type", v as EmploymentType)}
-          error={shown.has("type") ? t("register.err.type") : undefined}
-        />
+        <HireField quick d={d} set={set} shown={shown} today={today} tried={tried} hireRefusal={hireRefusal} />
+        <TypeField d={d} set={set} shown={shown} look={consoleMode ? undefined : "chips"} />
       </div>
-      {d.type === "CONTRACT" && (
-        <DateField label={t("register.contractEnd")} required={false} today={today} min={d.hire || undefined} value={d.contractEnd} onChange={(v) => set("contractEnd", v)} error={shown.has("contractEnd") ? t("register.err.contractEnd") : undefined} />
-      )}
+      {d.type === "CONTRACT" && <ContractEndField d={d} set={set} shown={shown} today={today} />}
       <fieldset className={s.extra}>
         <legend className={s.flabel}>{t("register.extra.title")}</legend>
         <div className={s.extraRow}>
-          <MaskedField label={t("register.phone")} required={false} format={FORMATS.phone} value={d.phone} onChange={(v) => set("phone", v)} error={shown.has("phone") ? t("register.err.phone") : undefined} />
-          <Field label={t("register.position")} required={false} error={shown.has("position") ? t("register.err.position") : undefined}>
-            {(p) => <TextInput {...p} value={d.position} onChange={(e) => set("position", e.target.value)} />}
-          </Field>
-          <Field label={t("register.pay")} required={false} error={shown.has("pay") ? t("register.err.pay") : undefined}>
-            {(p) => <TextInput {...p} className="num" inputMode="numeric" value={d.pay ? fmtNumber(Number(d.pay)) : ""} onChange={(e) => set("pay", e.target.value.replace(/[^\d]/g, ""))} />}
-          </Field>
+          <PhoneField d={d} set={set} shown={shown} />
+          <PositionField d={d} set={set} shown={shown} />
+          <PayField d={d} set={set} shown={shown} />
         </div>
       </fieldset>
     </>

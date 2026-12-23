@@ -5,8 +5,8 @@ import { useSyncExternalStore } from "react";
 import type { components } from "@console/api/schema";
 import { onAccountChange } from "../api";
 
-/** `missedNumber`: why the registration number typed with the person was not recorded; such a receipt stays until dismissed. */
-export type Registered = { id: string; name: string; number: string; updatedAt: string; undoable: boolean; warnings?: components["schemas"]["EmployeeCreateWarning"][]; missedNumber?: string };
+/** `missedNumber`: why the registration number typed with the person was not recorded; such a receipt stays until dismissed. `at`: where they start and when. */
+export type Registered = { id: string; name: string; number: string; updatedAt: string; undoable: boolean; warnings?: components["schemas"]["EmployeeCreateWarning"][]; missedNumber?: string; at?: string };
 
 let list: readonly Registered[] = [];
 const listeners = new Set<() => void>();

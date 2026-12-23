@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { resolvePlace, workplaceChoices } from "./register-place";
-import { birthFromNumber, EMPTY, gaps, isCarried, nextPerson, numberBirth, numberKind, type Draft } from "./register";
+import { birthFromNumber, EMPTY, gaps, isCarried, nextPerson, numberBirth, numberKind, numberSex, type Draft } from "./register";
 
 const full: Draft = { ...EMPTY, name: "임하람", birth: "1999.11.03", where: "unit", unitId: "u1", hire: "2026-10-12", type: "REGULAR", phone: "010-1234-5678", position: "사원", pay: "3000000" };
 
@@ -98,4 +98,15 @@ test("a whole number fills an empty birth date, or one it filled itself even aft
   expect(birthFromNumber("1990-01-01", "1990-01-01", "")).toBe("");
   expect(birthFromNumber("1999-11-03", "1990-01-01", "")).toBeNull();
   expect(birthFromNumber("", "", "")).toBeNull();
+});
+
+test("a work email is asked for only when it is half typed", () => {
+  expect(gaps({ ...full, workEmail: "haram@example.com" }, true)).toEqual([]);
+  expect(gaps({ ...full, workEmail: "haram@" }, true)).toEqual(["workEmail"]);
+});
+
+test("the 7th digit says the sex once the number carries a birth date", () => {
+  expect(numberSex("990101")).toBeNull();
+  expect(numberSex("9901011000000")).toBe("MALE");
+  expect(numberSex("0001014000000")).toBe("FEMALE");
 });

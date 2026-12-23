@@ -204,12 +204,16 @@
       "src/features/people/ui/notice-new-console.tsx",
       "src/features/people/ui/notice-new-page.tsx",
       "src/features/people/ui/records-import-page.tsx",
+      "src/features/people/ui/register-desk-dup.tsx",
+      "src/features/people/ui/register-desk.tsx",
       "src/features/people/ui/register-dup.tsx",
       "src/features/people/ui/bulk-rescind.tsx",
       "src/features/people/ui/register-route.tsx",
       "src/features/people/ui/register-run-console.tsx",
       "src/features/people/ui/register-run-page.tsx",
+      "src/features/people/ui/register-sheet.tsx",
       "src/features/people/ui/register-toast.tsx",
+      "src/features/people/ui/register-upcoming.tsx",
       "src/features/people/ui/renew-console.tsx",
       "src/features/people/ui/renew-page.tsx"
     ]

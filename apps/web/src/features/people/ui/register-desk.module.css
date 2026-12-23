@@ -1,0 +1,32 @@
+/* SPDX-License-Identifier: LicenseRef-Proprietary */
+/* The registration page's three panes, and the rows whose parts need their own places. Tokens only. */
+.desk { display: grid; grid-template-columns: calc(var(--panel-w) * 0.775) minmax(0, 1fr); flex: 1 1 0%; min-height: 0; }
+.upcoming { display: flex; flex-direction: column; }
+.upcomingRows { flex: 1 1 0%; min-height: 0; overflow-y: auto; }
+/* A narrow pane keeps its columns: a long name or place is cut, never wrapped or pushed aside. */
+.upcomingRows .hires[data-typed] { width: 100%; table-layout: fixed; }
+.upcomingRows .hires[data-typed] :is(th, td) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.upcomingRows .hires[data-typed] td { height: var(--row-h); }
+.hires th:nth-child(1) { width: 15%; }
+.hires th:nth-child(2) { width: 22%; }
+.hires th:nth-child(3) { width: 16%; }
+.hirePlace { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.hirePlace > :first-child { overflow: hidden; text-overflow: ellipsis; }
+.hirePlace > :last-child:not(:first-child) { flex: none; }
+.work { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.panes { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1 1 0%; min-height: 0; }
+.desk[data-asked] .panes { grid-template-columns: minmax(calc(var(--panel-w) * 1.17), 1fr) minmax(calc(var(--panel-w) * 0.95), calc(var(--panel-w) * 1.1)); }
+.form { min-width: 0; min-height: 0; }
+.form, .aside { overflow-y: auto; }
+/* The question needs the room more than the list does. */
+@media (max-width: 1279px) {
+  .desk[data-asked] { grid-template-columns: minmax(0, 1fr); }
+  .desk[data-asked] .upcoming { display: none; }
+}
+
+.place > div { gap: var(--space-1); }
+/* What a place means keeps one line from the start, unseen until there is a place. */
+.place > div > span { min-height: 1lh; }
+.place[data-held] > div > span { visibility: hidden; }
+.place > div > div[data-form-value] { max-width: calc(var(--panel-w) * 0.9); }
+.number > div > input { width: calc(var(--panel-w) * 0.45); }

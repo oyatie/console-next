@@ -3,6 +3,7 @@ import { t } from "@console/i18n";
 import { EMPLOYEE_STATUS, labeled } from "../../../lib/labels";
 import { useNeedsNote } from "../../../lib/reason-codes";
 import { ReasonCodeField } from "../../../reference/reason/ui/reason-code-field";
+import { Banner } from "../../../ui/banner/banner";
 import { ChoiceField } from "../../../ui/choice/choice-field";
 import { Chip } from "../../../ui/chip";
 import { Field } from "../../../ui/field/field";
@@ -21,7 +22,7 @@ type Row = { k: "name" | "phone" | "birth" | "place" | "hire" | "number"; a: str
  * side by side with what is being typed (masked where the server matched a private value), and three answers with no
  * default — open the record on file, register a namesake (a recorded exception with its reason), or rehire one who left.
  */
-export function RegisterDup({ mine, candidates, places, pick, onPick, tried }: {
+export function RegisterDup({ mine, candidates, places, pick, onPick, tried, pane }: {
   mine: { name: string; birth: string; place: string; hire: string; status: string; number: string | null };
   candidates: readonly DuplicateCandidate[];
   /** The places the sheet offers, to name the candidate's place the same way as the one being typed. */
@@ -29,11 +30,15 @@ export function RegisterDup({ mine, candidates, places, pick, onPick, tried }: {
   pick: DupPick;
   onPick: (p: DupPick) => void;
   tried: boolean;
+  /** Fills a pane of its own beside the form, not a box among its fields. */
+  pane?: boolean;
 }) {
   const needsNote = useNeedsNote("exception", pick.code);
+  // The pane has the comparison in view, so its answers say no more than themselves.
+  const why = (text: string) => (pane ? undefined : text);
   const first = candidates[0]!;
   const rehire = candidates.some((c) => c.remedy === "rehire");
-  const cell = (same: boolean | null) => (same === null ? <span className={s.steel}>—</span> : <Chip tone={same ? "ok" : "neutral"}>{t(same ? "register.dup.same" : "register.dup.differ")}</Chip>);
+  const cell = (same: boolean | null) => (same === null ? <span className={s.steel}>—</span> : <Chip tone={same ? (pane ? "warn" : "ok") : "neutral"}>{t(same ? "register.dup.same" : "register.dup.differ")}</Chip>);
   const matchingPlaces = first.org_unit ? places.filter((p) => p.unit.name === first.org_unit) : [];
   const at = matchingPlaces.length === 1 ? matchingPlaces[0] : undefined;
   const theirPlace = at ? (at.unit.kind === "SITE" ? at.unit.name : `${at.site} › ${at.unit.name}`) : (first.org_unit ?? "—");
@@ -50,20 +55,20 @@ export function RegisterDup({ mine, candidates, places, pick, onPick, tried }: {
   const masked = first.basis === "name_phone" ? "010-●●●●-●●●●" : (mine.birth ? `${mine.birth.slice(0, 8)}●●` : maskedBirth());
   const status = first.status ? labeled(EMPLOYEE_STATUS, first.status).label : "";
   const theirHire = first.hire_date ? (status ? `${first.hire_date} · ${status}` : first.hire_date) : status;
+  const title = <b id="register-dup-title">{t("register.dup.title", { n: candidates.length })}</b>;
   return (
-    <section className={s.dup} role="status" aria-labelledby="register-dup-title">
-      <div className={s.dupHead}>
-        <AlertTriangle size={16} aria-hidden />
-        <b id="register-dup-title">{t("register.dup.title", { n: candidates.length })}</b>
-      </div>
+    <section className={pane ? s.dupPane : s.dup} role="status" aria-labelledby="register-dup-title">
+      {pane ? <Banner tone="warn" placement="page" title={title} /> : <div className={s.dupHead}><AlertTriangle size={16} aria-hidden />{title}</div>}
       <div className={s.cmp}>
         <Table
           label={t("register.dup.choice")}
           rowId={(r) => r.k}
+          mobileLayout={pane ? "rows" : undefined}
+          tableClassName={pane ? s.cmpPane : undefined}
           rows={[
             { k: "name", a: mine.name, b: first.name ?? "", same: first.name ? first.name.replace(/\s/g, "") === mine.name.replace(/\s/g, "") : null },
             { k: first.basis === "name_phone" ? "phone" : "birth", a: masked, b: masked, same: true },
-            { k: "place", a: mine.place, b: theirPlace, same: samePlace },
+            { k: "place", a: mine.place || "—", b: theirPlace, same: samePlace },
             { k: "hire", a: `${mine.hire} · ${mine.status}`, b: theirHire, same: first.hire_date ? first.hire_date === mine.hire : null },
             { k: "number", a: mine.number ?? t("register.dup.mineNumber"), b: first.employee_number ?? "—", same: false },
           ] satisfies Row[]}
@@ -78,10 +83,11 @@ export function RegisterDup({ mine, candidates, places, pick, onPick, tried }: {
       <ChoiceField
         label={t("register.dup.choice")}
         required
+        look="cards"
         options={[
-          { value: "same", label: t("register.dup.sameLabel", { number: first.employee_number ?? "—" }), description: t("register.dup.sameDesc") },
-          { value: "other", label: t("register.dup.otherLabel"), description: t("register.dup.otherDesc", { name: mine.name }) },
-          ...(rehire ? [{ value: "rehire", label: t("register.dup.rehireLabel"), description: t("register.dup.rehireDesc") }] : []),
+          { value: "same", label: t("register.dup.sameLabel", { number: first.employee_number ?? "—" }), description: why(t("register.dup.sameDesc")) },
+          { value: "other", label: t("register.dup.otherLabel"), description: why(t("register.dup.otherDesc", { name: mine.name })) },
+          ...(rehire ? [{ value: "rehire", label: t("register.dup.rehireLabel"), description: why(t("register.dup.rehireDesc")) }] : []),
         ]}
         value={pick.verdict}
         onChange={(v) => onPick({ ...pick, verdict: v as DupPick["verdict"] })}
