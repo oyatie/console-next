@@ -83,7 +83,7 @@ export const koAttendanceSchedule: Record<keyof typeof enAttendanceSchedule, str
   "attendanceSchedule.preview.updating": "바뀐 값으로 다시 계산하는 중입니다",
   "attendanceSchedule.preview.moved": "{count, number}명 · {pattern|으로로} 바뀝니다",
   "attendanceSchedule.preview.inScope": "범위 안의 사람 {count, number}명",
-  "attendanceSchedule.preview.kept": "{level} 층에 따로 지정된 {count, number}명은 지금 일정 그대로입니다",
+  "attendanceSchedule.preview.kept": "{level}에 따로 지정된 {count, number}명은 지금 일정 그대로입니다",
   "attendanceSchedule.preview.closed": "마감된 달 {months}에 걸립니다 · 시작일을 변경하십시오",
   "attendanceSchedule.preview.notClosed": "마감된 달 · 해당 없음",
   "attendanceSchedule.preview.past": "지난 날짜부터 적용합니다 · 이미 일한 날의 인정 시간이나 가산이 줄어들면 저장하지 않습니다",

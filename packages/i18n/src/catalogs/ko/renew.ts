@@ -10,7 +10,6 @@ export const koRenew: Record<keyof typeof enRenew, string> = {
   "renew.step.check": "확인",
   "renew.step.schedule": "예약",
   "renew.same": "선택한 줄에 같은 값",
-  "renew.sameNote": "기본값 없음 · 줄마다 선택합니다",
   "renew.choice.renew": "같은 조건 갱신",
   "renew.choice.convert": "무기 전환",
   "renew.choice.leave": "갱신하지 않음 → 퇴직",

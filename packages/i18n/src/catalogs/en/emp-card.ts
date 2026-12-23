@@ -255,7 +255,7 @@ export const enEmpCard = {
   "empCard.conflict.head": "Someone changed {field} first",
   "empCard.conflict.headOther": "Someone changed another field of this person meanwhile · {field} is not saved yet",
   "empCard.conflict.kept": "Nothing was overwritten · your value is kept",
-  "empCard.conflict.which": "Which value stays · no default",
+  "empCard.conflict.which": "Which value stays",
   "empCard.conflict.mine": "Keep mine · {value}",
   "empCard.conflict.theirs": "Use theirs · {value}",
   "empCard.conflict.others": "Other fields did not overlap and saved · this one waits for your choice",

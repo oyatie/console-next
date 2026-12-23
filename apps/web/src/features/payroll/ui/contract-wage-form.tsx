@@ -15,19 +15,20 @@ const refusal = (code: string) => ({
   employee_exited_read_only: t("payroll.refuse.employee_exited_read_only"),
   contract_wage_exists: t("payroll.refuse.contract_wage_exists"),
 }[code]);
-export function ContractWageForm({ employeeId, onClose }: { employeeId: string; onClose: () => void }) {
+/** A new contract wage beside the draft it changes. The basis and the hours start from the wage in force: a raise rarely changes them. */
+export function ContractWageForm({ employeeId, current, onClose }: { employeeId: string; current?: Pick<ContractWage, "wage_kind" | "monthly_standard_hours"> | null; onClose: () => void }) {
   const formId = useId();
   const [effective, setEffective] = useState("");
-  const [kind, setKind] = useState<ContractWage["wage_kind"] | "">("");
+  const [kind, setKind] = useState<ContractWage["wage_kind"] | "">(current?.wage_kind ?? "");
   const [amount, setAmount] = useState("");
-  const [hours, setHours] = useState("");
+  const [hours, setHours] = useState(current?.monthly_standard_hours ? String(current.monthly_standard_hours) : "");
   const [source, setSource] = useState("");
   const save = useCommand({ run: recordContractWage, invalidates: ["/api/v1/payroll/employees"], settle: true, announce: () => t("payroll.employee.saved"), onSuccess: () => {
-    setEffective(""); setKind(""); setAmount(""); setHours(""); setSource("");
+    setEffective(""); setAmount(""); setSource("");
   } });
   // Said under the field as it is typed, not only in the browser's passing bubble on save.
   const amountProblem = validationProblem(amount, { variant: "money", min: rules.amount_won.minimum, max: Number.MAX_SAFE_INTEGER });
-  return <Composer formId={formId} layout="inline" title={t("payroll.employee.record")} action={{ kind: "contractWage", mode: "save" }} onClose={onClose} pending={save.isPending} consequence={t("payroll.employee.appendOnly")}
+  return <Composer formId={formId} title={t("payroll.employee.record")} action={{ kind: "contractWage", mode: "save" }} onClose={onClose} pending={save.isPending} consequence={t("payroll.employee.appendOnly")}
     notice={<><CommandError error={save.error} own={refusal} />{save.isSuccess && <p role="status">{t("payroll.employee.saved")}</p>}</>}
     onSubmit={() => {
     if (!(document.getElementById(formId) as HTMLFormElement).reportValidity() || !kind || !effective || !source.trim() || !Number.isSafeInteger(Number(amount)) || !Number.isSafeInteger(Number(hours))) return false;
