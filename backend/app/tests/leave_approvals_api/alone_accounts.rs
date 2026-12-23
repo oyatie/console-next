@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Which accounts count when an approver is alone: their own second one, those of people who left, and
 //! however many others that decide elsewhere.
-use crate::alone::{account, approve_alone};
+use crate::alone::approve_alone;
 use crate::{people, step_up::Keys, world::*};
 use http::StatusCode;
 use serde_json::{Value, json};
