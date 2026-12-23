@@ -117,7 +117,8 @@ pub async fn authorize_statement_subject(
     case: Uuid,
 ) -> Result<ExitCaseContext, HrError> {
     let org = principal.org_id;
-    // Someone who may not settle the case is refused before the wait for the leaver's row.
+    // Someone without settlement rights for the case is refused before the wait for the leaver's
+    // row. The refusals of one's own record and of a pay group one does not manage come after it.
     authorized_case(tx, principal, case, false).await?;
     let context = authorized_case(tx, principal, case, true).await?;
     own_record_guard(
