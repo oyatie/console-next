@@ -293,3 +293,6 @@ async fn a_caller_without_settlement_rights_is_refused_without_a_wait(pool: PgPo
         assert_eq!(status, expected, "{response}");
     }
 }
+
+#[path = "exit_guards_api/settlement_group.rs"]
+mod settlement_group;

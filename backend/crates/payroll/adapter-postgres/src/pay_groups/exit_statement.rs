@@ -77,25 +77,31 @@ pub async fn submit_in_tx(
     statement: &ExitPaymentStatement,
 ) -> Result<(Uuid, bool), PgPayrollError> {
     let remaining = statement.remaining_gross()?;
-    let cycle = super::exit_payday::employee_cycle(tx, org, subject.employee, subject.last_day)
-        .await?
-        .ok_or_else(|| {
-            KernelError::conflict("an unambiguous employee pay group is required for settlement")
-        })?;
-    let (group, snapshot) = cycle;
+    let (group, _) =
+        super::exit_payday::employee_cycle(tx, org, subject.employee, subject.last_day)
+            .await?
+            .ok_or_else(|| {
+                KernelError::conflict(
+                    "an unambiguous employee pay group is required for settlement",
+                )
+            })?;
     // Waits for the closes that may hold the leaver, and holds later ones off until the settlement
     // is committed. After the leaver's row, which no close waits for: an HR change of the leaver
     // has that row while it waits for the payroll key of a close.
     crate::roster::lock_entity_months_around_in_tx(tx, group, subject.last_day).await?;
-    // A close it waited for may have taken the leaver off the run that gave their group and payday.
-    if super::exit_payday::employee_cycle(tx, org, subject.employee, subject.last_day).await?
-        != Some(cycle)
-    {
-        return Err(KernelError::conflict(
-            "the employee's pay group or regular payday changed; submit the settlement again",
-        )
-        .into());
-    }
+    // A close it waited for may have taken the leaver off the run that gave their group. One that
+    // leaves the group as it was may still change the payday, so the date is checked against this
+    // second reading.
+    let (_, snapshot) =
+        super::exit_payday::employee_cycle(tx, org, subject.employee, subject.last_day)
+            .await?
+            .filter(|(current, _)| *current == group)
+            .ok_or_else(|| {
+                KernelError::conflict(
+                    "the employee's pay group changed while the settlement was being saved; submit it again",
+                )
+                .with_code("settlement_pay_group_changed")
+            })?;
     let facts = load_facts(tx, org, *actor.as_uuid()).await?;
     let groups = super::manageable_pay_groups_in_tx(tx, &facts, org).await?;
     if !groups.as_ref().is_some_and(|v| v.contains(&group)) {
