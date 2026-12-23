@@ -3,6 +3,7 @@
 
 mod declared;
 mod grammar;
+mod half_leave;
 mod marks;
 mod open_clock;
 mod planned_vs_actual;
@@ -17,6 +18,7 @@ pub use declared::{
     holiday_kind, sum_flag,
 };
 pub use grammar::{Entry, Hours, ParseRefusal, parse};
+pub use half_leave::HalfLeave;
 pub use marks::{Mark, Recorded, Thresholds, Tone, marks};
 pub use open_clock::{OpenClockIn, open_clock_in};
 pub use planned_vs_actual::{PlannedVsActual, compute_planned_vs_actual, night_work_mask};
@@ -38,14 +40,6 @@ pub enum OffWork {
     AnnualLeave,
     /// A day within an applied leave of absence.
     LeaveOfAbsence,
-}
-
-/// The half of a day's scheduled hours taken as approved leave.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub enum HalfLeave {
-    Am,
-    Pm,
 }
 
 /// A stored entry's kind.

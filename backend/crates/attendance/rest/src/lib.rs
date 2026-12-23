@@ -65,11 +65,8 @@ pub const ATTENDANCE_CLOSE_PREFLIGHT_PATH: &str = "/api/v1/attendance/closes/pre
 pub const ATTENDANCE_CLOSE_AMEND_PATH: &str = "/api/v1/attendance/closes/{close_id}/amendments";
 pub const ATTENDANCE_WEEK52_PATH: &str = "/api/v1/attendance/week52";
 pub const ATTENDANCE_WEEK52_ACK_PATH: &str = "/api/v1/attendance/week52/acks";
-pub const ATTENDANCE_ME_EXCEPTIONS_PATH: &str = "/api/v1/attendance/me/exceptions";
-pub const ATTENDANCE_ME_WEEK52_PATH: &str = "/api/v1/attendance/me/week52";
-pub const ATTENDANCE_ME_MONTH_PATH: &str = "/api/v1/attendance/me/month";
 mod route_paths;
-pub use route_paths::ATTENDANCE_ROUTE_PATHS;
+pub use route_paths::*;
 const READ: Feature = Feature::EmployeeDirectoryRead;
 const EXCEPTION_MANAGE: Feature = Feature::AttendanceExceptionManage;
 const SUBSTITUTION_MANAGE: Feature = Feature::AttendanceSubstitutionManage;

@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! What a person's own week is held to: their contract's hours and the overtime the law adds,
 //! the same for them and for whoever watches the week.
+use console_attendance_application::overtime::OvertimeAction;
+use console_attendance_application::own_month::OwnOvertimeStatus;
 use console_attendance_application::{
     OwnWeek52Read, ReadOwnWeek52, SelfAttendanceScope, Week52Tone,
 };
+use console_attendance_domain::schedule::DayKind;
 use sqlx::PgPool;
 use time::{Date, Duration, macros::date};
 use uuid::Uuid;
 
-use super::own_month::{linked, read, record, unlink_hr};
+use super::own_month::{decide, linked, on, read, record, unlink_hr};
 use super::own_uncounted::clocks;
 use super::save::cell;
 use super::support::{World, future, seed};
@@ -157,4 +160,72 @@ async fn an_own_week_takes_the_limits_in_force_on_its_monday(owner: PgPool) {
         sqlx::query("INSERT INTO statutory_rules SELECT * FROM jsonb_populate_recordset(NULL::statutory_rules,$1)")
             .bind(serde_json::json!(gone)).execute(&w.owner).await.unwrap();
     }
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_coming_week_projects_the_schedule_and_the_overtime_approved_for_it(owner: PgPool) {
+    let (w, me) = linked(owner).await;
+    let month = future();
+    let name = month.to_string()[..7].to_owned();
+    let mut days = read(&w, me, &name)
+        .await
+        .days
+        .into_iter()
+        .filter(|d| d.date >= month && d.plan.kind == DayKind::Work)
+        .map(|d| d.date);
+    let (first, second) = (days.next().unwrap(), days.next().unwrap());
+    decide(
+        &w,
+        first,
+        OvertimeAction::PriorApproved,
+        (1080, 1200),
+        "Month-end close",
+        None,
+    )
+    .await;
+    decide(
+        &w,
+        second,
+        OvertimeAction::PriorRejected,
+        (1080, 1140),
+        "No work order",
+        None,
+    )
+    .await;
+    part_time(&w, w.people[0], date!(2026 - 01 - 01), 1800).await;
+
+    let own = read(&w, me, &name).await;
+    let day = on(&own, first);
+    assert_eq!(
+        (day.expected_minutes, day.planned_overtime_minutes),
+        (600, 120)
+    );
+    assert_eq!(on(&own, second).expected_minutes, 480);
+    for week in &own.weeks {
+        let last = week.week_start + Duration::days(6);
+        let expected: u32 = own
+            .days
+            .iter()
+            .filter(|d| (week.week_start..=last).contains(&d.date))
+            .map(|d| d.expected_minutes)
+            .sum();
+        assert_eq!((week.worked_minutes, week.projected_minutes), (0, expected));
+        assert_eq!(
+            week.standard_minutes, 1800,
+            "a part-time contract's own hours"
+        );
+    }
+    let rows: Vec<_> = own
+        .overtime
+        .iter()
+        .map(|o| (o.date, o.status, o.reason.as_deref()))
+        .collect();
+    use OwnOvertimeStatus as S;
+    assert_eq!(
+        rows,
+        [
+            (second, S::Rejected, Some("No work order")),
+            (first, S::Approved, Some("Month-end close")),
+        ]
+    );
 }

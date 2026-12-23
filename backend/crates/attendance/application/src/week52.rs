@@ -2,7 +2,6 @@
 //! Weekly monitor policy; legal limits come from the dated register.
 use serde::{Deserialize, Serialize};
 
-use crate::Week52Input;
 use crate::own_month::OwnClock;
 use console_attendance_domain::records::Mark;
 use time::{Date, OffsetDateTime};
@@ -93,4 +92,26 @@ pub fn validate_week52_start(week_start: Date) -> Result<Date, crate::Attendance
     } else {
         Err(crate::AttendanceApplicationError::InvalidWeekStart)
     }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AcknowledgeWeek52 {
+    pub employee_id: Uuid,
+    pub week_start: Date,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Week52Input {
+    pub employee_id: Uuid,
+    pub week_start: Date,
+    pub current_seconds: i64,
+    pub projected_seconds: i64,
+    pub acknowledged_at: Option<OffsetDateTime>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Week52AcknowledgementRead {
+    pub employee_id: Uuid,
+    pub week_start: Date,
+    pub acknowledged_at: OffsetDateTime,
 }
