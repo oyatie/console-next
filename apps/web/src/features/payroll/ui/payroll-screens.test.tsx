@@ -21,7 +21,7 @@ vi.mock("@tanstack/react-query", async (original) => ({
   useQuery: (await import("../../../lib/read-test-helpers")).answerReads(reads),
 }));
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({ children }: { children: unknown }) => <span>{children as never}</span>,
+  Link: ({ children, search }: { children: unknown; search?: object }) => <span data-search={JSON.stringify(search)}>{children as never}</span>,
   useNavigate: () => () => {},
   useSearch: () => ({ entity: "ent-1" }),
   useRouter: () => undefined,
@@ -96,6 +96,19 @@ test("the delivery pane lists who is waiting for an account link", () => {
   expect(html).toContain(t("payrollRun.delivery.unlinkedTitle", { count: 2 }));
   expect(html).toContain("Han Waiting");
   expect(html).toContain("Seo Unmatched");
+});
+
+test("who can manage accounts invites each waiting person from the delivery pane, and nobody else is offered it", () => {
+  reads.set("/api/v1/payroll/runs/{id}/payslip-delivery", summary);
+  const detail = { run: { id: runId, status: "ISSUED" }, lines: [], disbursement: null } as unknown as PayrollRunDetail;
+  const html = () => renderToStaticMarkup(
+    <QueryClientProvider client={new QueryClient()}><RunLifecyclePane tab="delivery" detail={detail} /></QueryClientProvider>,
+  );
+  expect(html()).not.toContain(t("people.account.invite"));
+  reads.set("/api/v1/me/authz", { capabilities: [{ feature: "user_manage", permission: "allow" }] });
+  const people = html().match(/data-search="[^"]*invite[^"]*"/g);
+  // One of the two waiting lines names no employee record, so there is nobody to invite.
+  expect(people).toEqual([expect.stringContaining("e7")]);
 });
 
 test("the delivery list names each person from the delivery itself, never by an id fragment", () => {

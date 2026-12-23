@@ -16,7 +16,7 @@ import { Receipt } from "../../../ui/receipt/receipt";
 import { RecordSection } from "../../../ui/record/record-section";
 import { StepLine } from "../../../ui/step-line/step-line";
 import { createPayGroup, payGroupsQuery, type CreatePayGroup } from "../api";
-import { isPayGroupDirty, payGroupInput, type PayGroupDraft } from "../domain/pay-group-input";
+import { isPayGroupDirty, payGroupInput, withUsualRules, type PayGroupDraft } from "../domain/pay-group-input";
 import { Choice, OptionalCutoffFieldSet, PayGroupSetupAside } from "./payroll-setup-console-parts";
 import { firstDay, lastDay, payBases, payDate, payDay, periodRuleSchema, rules, startDay } from "./use-pay-group-schema";
 import s from "./payroll-console.module.css";
@@ -32,15 +32,17 @@ const EMPTY_DRAFT: PayGroupDraft = { pay_date_rule: {}, base_period: {}, variabl
 export function PayrollSetupConsole() {
   const navigate = useNavigate();
   const groups = useQuery(payGroupsQuery);
-  const [draft, setDraft] = useState<PayGroupDraft>(EMPTY_DRAFT);
+  const [typed, setTyped] = useState<PayGroupDraft>(EMPTY_DRAFT);
   const [attempted, setAttempted] = useState(false);
   const [unsavedWarn, setUnsavedWarn] = useState(false);
   const [receipt, setReceipt] = useState<string | null>(null);
+  const entities = groups.data?.legal_entities ?? [];
+  const draft = withUsualRules(typed, entities.length === 1 ? entities[0]!.id : undefined);
   const input = payGroupInput(draft);
 
   const change = <K extends keyof PayGroupDraft>(key: K, value: PayGroupDraft[K]) => {
     setUnsavedWarn(false);
-    setDraft(current => ({ ...current, [key]: value }));
+    setTyped(current => ({ ...current, [key]: value }));
   };
 
   const save = useCommand({
@@ -50,12 +52,11 @@ export function PayrollSetupConsole() {
     announce: group => t("payroll.setup.saved", { name: group.name }),
     onSuccess: group => {
       setReceipt(t("payroll.setup.saved", { name: group.name }));
-      setDraft(EMPTY_DRAFT);
+      setTyped(EMPTY_DRAFT);
       setAttempted(false);
     },
   });
 
-  const entities = groups.data?.legal_entities ?? [];
   const step1Done = Boolean(draft.legal_entity_id && draft.name?.trim());
   const step2Done = Boolean(
     draft.pay_date_rule.month_offset !== undefined && draft.pay_date_rule.day !== undefined && draft.pay_date_rule.non_business_day &&
@@ -63,7 +64,7 @@ export function PayrollSetupConsole() {
       draft.variable_period.month_offset !== undefined && draft.variable_period.start_day !== undefined,
   );
   const step3Done = Boolean(
-    draft.proration && draft.channel && draft.sensitive !== undefined && draft.pay_basis_allowed && draft.pay_basis_allowed.length > 0,
+    draft.proration && draft.sensitive !== undefined && draft.pay_basis_allowed && draft.pay_basis_allowed.length > 0,
   );
 
   const periodFields = (key: "base_period" | "variable_period") => (
@@ -73,13 +74,13 @@ export function PayrollSetupConsole() {
           label={t("payroll.setup.month")}
           value={draft[key].month_offset}
           options={periodRuleSchema.month_offset.enum.map(value => ({ value, label: t(`payroll.rule.periodMonth.${value}`) }))}
-          onChange={month_offset => change(key, { ...draft[key], month_offset })}
+          onChange={month_offset => change(key, { ...typed[key], month_offset })}
         />
         <Choice<CreatePayGroup["base_period"]["start_day"]>
           label={t("payroll.setup.startDay")}
           value={draft[key].start_day}
           options={[...firstDay.enum.map(value => ({ value, label: t("payroll.rule.day", { day: startDay.minimum }) })), ...days(startDay).slice(1)]}
-          onChange={start_day => change(key, { ...draft[key], start_day })}
+          onChange={start_day => change(key, { ...typed[key], start_day })}
         />
       </div>
     </FieldSet>
@@ -93,15 +94,16 @@ export function PayrollSetupConsole() {
       <div className={s.sectionStack}>
         {Boolean(groups.data?.manageable_group_ids?.length) &&
           <Link to="/payroll/setup/members" className={buttonClass("secondary", { size: "sm" })}>{t("payroll.members.title")}</Link>}
-        <RecordSection id="setup-step-basics" title={t("payroll.setup.stepBasics")}>
+        <RecordSection id="setup-step-basics" no={1} title={t("payroll.setup.stepBasics")}>
           <div className={s.fieldGrid}>
             <Choice
               label={t("payroll.entity")}
               value={draft.legal_entity_id}
               options={entities.map(row => ({ value: row.id, label: row.name ?? t("payroll.entityUnnamed") }))}
               onChange={value => change("legal_entity_id", value)}
+              missing={attempted}
             />
-            <Field label={t("payroll.setup.name")} required>
+            <Field label={t("payroll.setup.name")} required error={attempted && !draft.name?.trim() ? t("payroll.setup.nameMissing") : undefined}>
               {control => (
                 <TextInput
                   {...control}
@@ -115,7 +117,7 @@ export function PayrollSetupConsole() {
           </div>
         </RecordSection>
 
-        <RecordSection id="setup-step-dates" title={t("payroll.setup.stepDates")}>
+        <RecordSection id="setup-step-dates" no={2} title={t("payroll.setup.stepDates")}>
           <div className={s.sectionStack}>
             <FieldSet label={t("payroll.payDateRule")} required>
               <div className={s.fieldGrid}>
@@ -126,7 +128,8 @@ export function PayrollSetupConsole() {
                     value,
                     label: t(`payroll.rule.payMonth.${value}`),
                   }))}
-                  onChange={month_offset => change("pay_date_rule", { ...draft.pay_date_rule, month_offset })}
+                  onChange={month_offset => change("pay_date_rule", { ...typed.pay_date_rule, month_offset })}
+                  missing={attempted}
                 />
                 <Choice<CreatePayGroup["pay_date_rule"]["day"]>
                   label={t("payroll.setup.day")}
@@ -135,7 +138,8 @@ export function PayrollSetupConsole() {
                     ...days(payDay),
                     ...lastDay.enum.map(value => ({ value, label: t("payroll.rule.lastDay") })),
                   ]}
-                  onChange={day => change("pay_date_rule", { ...draft.pay_date_rule, day })}
+                  onChange={day => change("pay_date_rule", { ...typed.pay_date_rule, day })}
+                  missing={attempted}
                 />
                 <Choice
                   label={t("payroll.setup.holiday")}
@@ -144,7 +148,7 @@ export function PayrollSetupConsole() {
                     value,
                     label: t(`payroll.rule.${value}`),
                   }))}
-                  onChange={non_business_day => change("pay_date_rule", { ...draft.pay_date_rule, non_business_day })}
+                  onChange={non_business_day => change("pay_date_rule", { ...typed.pay_date_rule, non_business_day })}
                 />
               </div>
             </FieldSet>
@@ -157,7 +161,7 @@ export function PayrollSetupConsole() {
           </div>
         </RecordSection>
 
-        <RecordSection id="setup-step-rules" title={t("payroll.setup.stepRules")}>
+        <RecordSection id="setup-step-rules" no={3} title={t("payroll.setup.stepRules")}>
           <div className={s.sectionStack}>
             <div className={s.fieldGrid}>
               <Choice
@@ -165,12 +169,6 @@ export function PayrollSetupConsole() {
                 value={draft.proration}
                 options={rules.proration.enum.map(value => ({ value, label: t(`payroll.rule.${value}`) }))}
                 onChange={value => change("proration", value)}
-              />
-              <Choice
-                label={t("payroll.channel")}
-                value={draft.channel}
-                options={rules.channel.enum.map(value => ({ value, label: t(`payroll.rule.${value}`) }))}
-                onChange={value => change("channel", value)}
               />
               <Choice
                 label={t("payroll.sensitive")}
@@ -199,9 +197,7 @@ export function PayrollSetupConsole() {
     entities.length > 0 ? (
       <PayGroupSetupAside
         entities={entities}
-        groupCount={groups.data?.items.length ?? 0}
         draft={draft}
-        input={input}
       />
     ) : undefined;
 
@@ -259,7 +255,7 @@ export function PayrollSetupConsole() {
       actions={
         entities.length > 0 ? (
           <>
-            <Button variant="secondary" className={s.nowrap} onClick={() => (isPayGroupDirty(draft) && !unsavedWarn ? setUnsavedWarn(true) : void navigate({ to: "/payroll" }))}>
+            <Button variant="secondary" className={s.nowrap} onClick={() => (isPayGroupDirty(typed) && !unsavedWarn ? setUnsavedWarn(true) : void navigate({ to: "/payroll" }))}>
               {t("uiSheet.close")}
             </Button>
             <Button variant="primary" className={s.nowrap} disabled={save.isPending} onClick={() => (setAttempted(true), input && save.mutate(input))}>
