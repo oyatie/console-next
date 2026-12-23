@@ -26,7 +26,7 @@ pub(super) struct Opened {
     pub recharge: Option<CurrentCharge>,
 }
 
-fn day(date: Date, charge: Option<&LeaveDateCharge>, others_away: i64) -> Value {
+fn day(date: Date, charge: Option<&LeaveDateCharge>, others_away: Option<i64>) -> Value {
     let (minutes, off) = match charge.map(|c| &c.obligation) {
         Some(WorkObligation::Scheduled { minutes }) => (Some(*minutes), None),
         Some(WorkObligation::NotScheduled { basis }) => (
@@ -212,7 +212,7 @@ fn document(
             day(
                 *date,
                 charges.and_then(|c| c.iter().find(|d| d.date == *date)),
-                *away,
+                row.current().then_some(*away),
             )
         })
         .collect();

@@ -2,7 +2,8 @@
 type: object
 description: >-
   A leave request as its approver reads it; present on documents of the leave source. Day amounts are exact decimals.
-  days and others come with one document and never in the list.
+  days and others come with one document and never in the list. The balance, the department and who else is away are
+  null for a reader who once decided the request and no longer decides for its applicant.
 required: [leave_type, start_date, end_date]
 properties:
   leave_type: {type: string, x-extensible-enum: [annual, half_day]}
@@ -26,7 +27,7 @@ properties:
         scheduled_minutes: {type: integer, nullable: true}
         day_off: {type: string, nullable: true, x-extensible-enum: [rest_day, public_holiday, substitute_holiday, contractual_day_off, other]}
         charge_units: {type: string, nullable: true}
-        others_away: {type: integer}
+        others_away: {type: integer, nullable: true}
   others:
     type: array
     description: Those of the others whose leave the caller may also decide.

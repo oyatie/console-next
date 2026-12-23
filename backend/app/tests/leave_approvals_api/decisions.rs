@@ -2,7 +2,7 @@
 //! What each decision writes, and what it refuses.
 use crate::world::*;
 use http::StatusCode;
-use serde_json::json;
+use serde_json::{Value, json};
 use sqlx::PgPool;
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -211,4 +211,43 @@ async fn another_time_is_asked_for_only_when_nobody_would_be_on_duty(owner: PgPo
         (&mine["status"]["key"], &mine["summary"]),
         (&json!("TIME_CHANGE"), &json!("Would the next day do?"))
     );
+}
+
+/// Having decided a request once shows it, not how its person and their team stand today.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_past_approver_reads_the_request_and_nothing_of_today(owner: PgPool) {
+    let w = world(owner).await;
+    let past = w.approver("past", &Scope::Tenant).await;
+    let id = w
+        .request(&w.requester, "2026-07-06", "2026-07-06", None)
+        .await;
+    let seen = w.open(&past, &id).await;
+    let (status, receipt) = w.decide(&past, &id, &seen, "APPROVE", "").await;
+    assert_eq!(status, StatusCode::OK, "{receipt}");
+    w.request(&w.teammate, "2026-07-06", "2026-07-06", None)
+        .await;
+    set(
+        &w.owner,
+        "UPDATE access_grants SET valid_to = now() WHERE org_id = $1",
+    )
+    .await;
+
+    let completed = "/api/v1/approvals?box=completed&source=leave";
+    let (_, page) = w.call(&past, "GET", completed, None).await;
+    let document = w.open(&past, &id).await;
+    for leave in [&page["items"][0]["leave"], &document["leave"]] {
+        assert_eq!(leave["charge_units"], "1.000000", "{leave}");
+        for today in ["remaining_units", "unit", "unit_headcount", "others_away"] {
+            assert_eq!(leave[today], Value::Null, "{today}");
+        }
+    }
+    assert_eq!(document["leave"]["days"][0]["others_away"], Value::Null);
+    // Whoever still decides there, and the applicant, read on as before.
+    for token in [&w.lead, &w.requester] {
+        let leave = &w.open(token, &id).await["leave"];
+        assert_eq!(
+            (&leave["remaining_units"], &leave["days"][0]["others_away"]),
+            (&json!("14.000000"), &json!(1))
+        );
+    }
 }

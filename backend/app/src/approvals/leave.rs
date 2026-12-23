@@ -117,12 +117,12 @@ impl LeaveRow {
                 "start_date": self.start_date.to_string(),
                 "end_date": self.end_date.to_string(),
                 "workplace": self.workplace,
-                "unit": self.unit,
+                "unit": self.unit.as_ref().filter(|_| self.current()),
                 "charge_units": charge.map(days),
-                "remaining_units": self.remaining_micros.map(days),
+                "remaining_units": self.remaining_micros.filter(|_| self.current()).map(days),
                 "remaining_after_units": self.remaining_after(charge),
-                "unit_headcount": self.unit_headcount,
-                "others_away": self.others_away,
+                "unit_headcount": self.unit_headcount.filter(|_| self.current()),
+                "others_away": self.others_away.filter(|_| self.current()),
             },
         })
     }
