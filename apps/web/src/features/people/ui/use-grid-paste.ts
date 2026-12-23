@@ -10,7 +10,7 @@ import { pasteSkippedText } from "../present";
 
 /** A pasted line still waiting under the grid, for someone to say who it is about. Its values keep their column when other columns are shown. */
 export type WaitingLine = Line & { id: string; cells: Readonly<Partial<Record<GridKey, string>>> };
-/** What a sheet states of one person and must never slide to the next one: a block gives it only beside a number or a name. */
+/** What a sheet states of one person: down several rows that name nobody it is shown beside their names before it is written. */
 const BY_PERSON: readonly GridKey[] = ["hire_date", "first_hire_date", "birth_date", "employee_number"];
 
 /**
@@ -28,20 +28,20 @@ export function useGridPaste<R extends { id: string }>({ rows, shown, person, co
 }) {
   const [waiting, setWaiting] = useState<readonly WaitingLine[]>([]);
   // One key may change several cells of a line before the next render, so an edit starts from the line as it is now.
-  const now = useRef(waiting);
+  const now = useRef(waiting), next = useRef(0);
   const wait = (lines: readonly WaitingLine[]) => (now.current = lines, setWaiting(lines));
   const [notice, setNotice] = useState<string | null>(null);
   const people = rows.map(person);
 
   /** Writes each line onto its person's row and says what it could not write. */
-  const land = (lines: readonly WaitingLine[], left: { outside?: number; unknown?: readonly string[]; byPerson?: readonly string[]; many?: boolean; waiting?: number } = {}) => {
+  const land = (lines: readonly WaitingLine[], left: { outside?: number; unknown?: readonly string[]; above?: readonly string[]; many?: boolean; waiting?: number } = {}) => {
     const byId = new Map(rows.map((row) => [row.id, row]));
     const on = lines.filter((line) => line.person && byId.has(line.person.key));
     const edits: { id: string; key: GridKey; text: string }[] = [];
     const result = pasteBlock(on.map((line) => columns.map(({ key }) => line.cells[key] ?? "")), 0, 0, on.map((line) => byId.get(line.person!.key)!), (row, _r, c) => cellAt(row, c),
       (row, c, text) => edits.push({ id: row.id, key: columns[c]!.key, text }), true, left.many ?? true);
     if (edits.length) write(edits);
-    const skipped = pasteSkippedText({ ...result, outside: left.outside ?? 0 }, left.unknown, left.byPerson);
+    const skipped = pasteSkippedText({ ...result, outside: left.outside ?? 0 }, left.unknown, left.above);
     setNotice(skipped);
     const said = [left.waiting ? t("bulkGrid.paste.waiting", { n: left.waiting }) : null, skipped].filter(Boolean).join(" · ");
     if (said) announce(said);
@@ -54,14 +54,15 @@ export function useGridPaste<R extends { id: string }>({ rows, shown, person, co
       titles: { number: [t("bulkGrid.col.number"), at("employee_number")], name: [t("bulkGrid.col.name"), at("name")], other: columns.map((c) => c.title) },
       columns: columns.map(({ key, title }) => ({ title, byPerson: BY_PERSON.includes(key), isName: key === "name" })),
     });
-    const lines = placed.lines.map((line): WaitingLine => ({ ...line, id: `line-${line.r}`, cells: Object.fromEntries(line.cells.flatMap((text, c) => (text ? [[columns[c]!.key, text]] : []))) }));
+    const lines = placed.lines.map((line): WaitingLine => ({ ...line, id: `line-${next.current++}`, cells: Object.fromEntries(line.cells.flatMap((text, c) => (text ? [[columns[c]!.key, text]] : []))) }));
     const kept = lines.filter((line) => placed.ask || !line.person);
+    // Lines already waiting stay; one that the same sheet brings again is not listed twice.
+    const told = ({ number, name, cells }: WaitingLine) => JSON.stringify([number, name, cells]), again = new Set(kept.map(told));
+    if (kept.length) wait([...now.current.filter((line) => !again.has(told(line))), ...kept]);
     land(placed.ask ? [] : lines, {
-      outside: placed.outside, unknown: placed.unknown, byPerson: placed.unplaced.map((c) => columns[c]!.title),
-      many: block.length > 1 || (block[0]?.length ?? 0) > 1, waiting: kept.length,
+      outside: placed.outside, unknown: placed.unknown, above: placed.above,
+      many: block.length > 1 || (block[0]?.length ?? 0) > 1, waiting: kept.length && now.current.length,
     });
-    // A sheet pasted again brings its own lines back; a block written in place says nothing about the ones that wait.
-    if (placed.by || placed.ask) wait(kept);
   };
 
   /** Writes waiting lines whose person is known. */

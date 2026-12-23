@@ -1,6 +1,7 @@
 // The month grid's pure parts: cell keys, range selection, drafts over a selection, paste by employee number,
 // fill-as-scheduled, and the day ledger's partition. The grid component only draws what these return.
 import type { components } from "@console/api/schema";
+import { NAME_TITLES, NUMBER_TITLES } from "../../../ui/sheet-grid/titles";
 import { parseDraft, type DraftCode } from "./grammar";
 
 type Pos = { r: number; c: number };
@@ -80,8 +81,6 @@ export type PasteResult = {
 };
 
 // These are input syntax, not rendered copy; keep the Korean labels escaped like the cell grammar.
-const idAliases = ["\u{c0ac}\u{bc88}", "\u{c0ac}\u{c6d0}\u{bc88}\u{d638}", "\u{c9c1}\u{c6d0}\u{bc88}\u{d638}", "\u{c9c1}\u{c6d0}\u{cf54}\u{b4dc}", "\u{c0ac}\u{c6d0}\u{cf54}\u{b4dc}", "\u{ce74}\u{b4dc}\u{bc88}\u{d638}", "\u{c0ac}\u{c6a9}\u{c790}id", "employeeno", "employeenumber", "employeeid"];
-const nameAliases = ["\u{c131}\u{ba85}", "\u{c774}\u{b984}", "\u{c9c1}\u{c6d0}\u{ba85}", "\u{c0ac}\u{c6d0}\u{ba85}", "\u{c9c1}\u{c6d0}\u{c774}\u{b984}", "name"];
 const departmentAliases = ["\u{bd80}\u{c11c}", "\u{bd80}\u{c11c}\u{ba85}", "\u{c18c}\u{c18d}", "\u{c870}\u{c9c1}", "\u{adfc}\u{bb34}\u{bd80}\u{c11c}", "department"];
 const roleAliases = ["\u{ad6c}\u{bd84}", "\u{d56d}\u{baa9}", "\u{c720}\u{d615}", "\u{adfc}\u{d0dc}\u{ad6c}\u{bd84}", "\u{adfc}\u{bb34}\u{ad6c}\u{bd84}", "\u{cd9c}\u{d1f4}\u{adfc}\u{ad6c}\u{bd84}", "\u{ae30}\u{b85d}\u{ad6c}\u{bd84}", "rowtype"];
 const MONTH_WORD = "\u{c6d4}";
@@ -135,8 +134,8 @@ export function readPaste(text: string, numbers: readonly (string | null)[], day
   let wrongMonthHeader = false;
   for (let r = 0; r < rows.length; r += 1) {
     const row = rows[r]!;
-    const id = row.findIndex((x) => hasAlias(x, idAliases));
-    const name = row.findIndex((x) => hasAlias(x, nameAliases));
+    const id = row.findIndex((x) => hasAlias(x, NUMBER_TITLES));
+    const name = row.findIndex((x) => hasAlias(x, NAME_TITLES));
     const department = row.findIndex((x) => hasAlias(x, departmentAliases));
     const role = row.findIndex((x) => hasAlias(x, roleAliases));
     const hasIdentity = id >= 0 || name >= 0 || department >= 0;

@@ -15,7 +15,7 @@ type Result = components["schemas"]["BulkEmployeeCorrectionResult"];
  * record changed meanwhile, and the cells left with errors to fix next. No batch undo: corrections are undone one
  * person at a time from the card (backend-followups EMP-UI 11).
  */
-export function GridDone({ result, cells, now, reason, left, refusedCells = 0, onFix }: {
+export function GridDone({ result, cells, now, reason, left, held, refusedCells = 0, onFix }: {
   result: Result;
   /** Cells written now and in all, from the check the commit was bound to. */
   cells: number;
@@ -23,6 +23,8 @@ export function GridDone({ result, cells, now, reason, left, refusedCells = 0, o
   reason: string;
   /** Cells still in error in the grid (never sent). */
   left: number;
+  /** Pasted rows still waiting for someone to say who they are about. */
+  held: number;
   /** Cells the server's check refused (BE-EMP-UI §6): left to fix too; their rows were not skipped for a change meanwhile. */
   refusedCells?: number;
   onFix: () => void;
@@ -38,16 +40,17 @@ export function GridDone({ result, cells, now, reason, left, refusedCells = 0, o
           {stats.map(([key, n]) => <div key={key}><dt>{t(`bulkGrid.done.stat.${key}`)}</dt><dd className={key === "left" && n ? s.err : undefined}>{n}</dd></div>)}
         </dl>
         <div className={s.actions}>
-          {left + refusedCells > 0 && <Button variant="primary" onClick={onFix}>{t("bulkGrid.done.fix", { n: left + refusedCells })}</Button>}
+          {left + refusedCells + held > 0 && <Button variant="primary" onClick={onFix}>{left + refusedCells ? t("bulkGrid.done.fix", { n: left + refusedCells }) : t("bulkGrid.back")}</Button>}
           {k.pending > 0 && <Link className={buttonClass()} to="/people/requests">{t("bulkGrid.done.pending", { n: k.pending })}</Link>}
-          <Link className={buttonClass(left + refusedCells ? "ghost" : "primary")} to="/people" search={{}}>{t("bulkGrid.done.back")}</Link>
+          <Link className={buttonClass(left + refusedCells + held ? "ghost" : "primary")} to="/people" search={{}}>{t("bulkGrid.done.back")}</Link>
         </div>
       </Card>
       <Card titleId="gd-next" title={t("bulkGrid.done.next")}>
         <ul className={s.next}>
           {left + refusedCells > 0 && <li><Flag size={14} aria-hidden />{t("bulkGrid.done.nextLeft", { n: left + refusedCells })}</li>}
+          {held > 0 && <li><Flag size={14} aria-hidden />{t("bulkGrid.paste.held", { n: held })}</li>}
           {k.pending > 0 && <li><CalendarClock size={14} aria-hidden />{t("bulkGrid.done.nextPending", { n: k.pending })}</li>}
-          {left === 0 && k.pending === 0 && <li>{t("bulkGrid.done.nextNone")}</li>}
+          {left === 0 && held === 0 && k.pending === 0 && <li>{t("bulkGrid.done.nextNone")}</li>}
         </ul>
       </Card>
     </div>

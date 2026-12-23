@@ -299,10 +299,14 @@ export { catalogRefusal as lifecycleTrailError } from "../../lib/refusal";
 export const trailItemLabel = (id: string | null, fallback: string) => { const known = ["lifecycle.trail.record", "lifecycle.trail.documents", "lifecycle.trail.filing", "lifecycle.trail.accessReview", "lifecycle.trail.documents.hire", "lifecycle.trail.documents.appoint", "lifecycle.trail.documents.leave_start", "lifecycle.trail.documents.leave_return", "lifecycle.trail.documents.contract", "lifecycle.trail.documents.group_transfer_hire"] as const; const key = known.find((candidate) => candidate === id); return key ? t(key) : (id?.startsWith("lifecycle.trail.documents.") || id?.startsWith("enum.checklistItem.")) && isMessageId(id) ? t(id) : fallback; };
 export const trailText = (id: string) => isMessageId(id) ? t(id) : id;
 export const ownerLabel = (line: string) => { const [domain, level] = line.split("."); return `${domainText(domain ?? "")} ${level === "edit" || level === "approve" ? levelText(level) : level ?? ""}`; };
-export const pasteSkippedText = (result: { readOnly: number; outside: number; kept?: number } | null, unknown: readonly string[] = [], byPerson: readonly string[] = []) =>
-  result && (result.readOnly + result.outside + (result.kept ?? 0) + unknown.length + byPerson.length > 0)
-    ? [t("bulkGrid.paste.skipped", { kept: 0, ...result }), ...(unknown.length ? [t("bulkGrid.paste.unknown", { columns: unknown.join(", ") })] : []),
-      ...(byPerson.length ? [t("bulkGrid.paste.byPerson", { columns: byPerson.join(", ") })] : [])].join(" · ") : null;
+export function pasteSkippedText(result: { readOnly: number; outside: number; kept?: number } | null, unknown: readonly string[] = [], above: readonly string[] = []): string | null {
+  const named = unknown.filter(Boolean), untitled = unknown.length - named.length;
+  if (!result || result.readOnly + result.outside + (result.kept ?? 0) + unknown.length + above.length === 0) return null;
+  return [
+    t("bulkGrid.paste.skipped", { kept: 0, ...result }), named.length && t("bulkGrid.paste.unknown", { columns: named.join(", ") }),
+    untitled && t("bulkGrid.paste.untitled", { n: untitled }), above.length && t("bulkGrid.paste.above", { n: above.length, text: above.join(", ") }),
+  ].filter(Boolean).join(" · ");
+}
 export { trailGroup } from "./domain/trail-group";
 export function severanceLabel(eligibility: IneligibleSeverance): string {
   const { num, den } = eligibility.threshold;

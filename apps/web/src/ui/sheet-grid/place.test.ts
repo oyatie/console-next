@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test } from "vitest";
 import { placePaste, spread, type Box } from "./place";
+import { NAME_TITLES, NUMBER_TITLES } from "./titles";
 import { whoIs, type Person } from "./who";
 
 const person = (number: string | null, name: string): Person => ({ key: `id-${number ?? name}`, number, name });
@@ -100,21 +101,24 @@ test("a blank line keeps its place, and a blank cell brings nothing", () => {
   expect(read(place("M\t\tDriver", at(0, 0)))).toEqual(["Ann Lee: M||Driver|"]);
 });
 
-test("a hire date never goes by position, only with a number, a name or one person pointed at", () => {
+test("a hire date is shown beside names before it goes by position; with a number, a name or one value it is written", () => {
   const p = place("2020-01-02\n2021-01-02", at(0, 3, 1));
-  expect([p.lines, p.unplaced]).toEqual([[], [3]]);
-  expect(read(place("Driver\t2020-01-02\nWelder\t2021-01-02", at(0, 2, 1)))).toEqual(["Ann Lee: ||Driver|", "Ben Cho: ||Welder|"]);
-  expect(read(place("2020-01-02", at(1, 3)))).toEqual(["Ben Cho: |||2020-01-02"]);
-  expect(read(place("2020-01-02", at(0, 3, 1)))).toEqual(["Ann Lee: |||2020-01-02", "Ben Cho: |||2020-01-02"]);
-  expect(read(place("A-7\t2020-01-02\n00124\t2021-01-02", at(0, 3)))).toEqual(["Cay Min: |||2020-01-02", "Ben Cho: |||2021-01-02"]);
+  expect([p.ask, read(p)]).toEqual([true, ["Ann Lee: |||2020-01-02", "Ben Cho: |||2021-01-02"]]);
+  expect(place("Driver\t2020-01-02\nWelder\t2021-01-02", at(0, 2, 1)).ask).toBe(true);
+  expect(place("Driver\t\nWelder\t", at(0, 2, 1)).ask).toBe(false);
+  expect(place("2020-01-02", at(1, 3))).toMatchObject({ ask: false, lines: [{ person: ben, cells: ["", "", "", "2020-01-02"] }] });
+  expect(place("2020-01-02", at(0, 3, 1))).toMatchObject({ ask: false, lines: [{ person: ann }, { person: ben }] });
+  const named = place("A-7\t2020-01-02\n00124\t2021-01-02", at(0, 3));
+  expect([named.ask, read(named)]).toEqual([false, ["Cay Min: |||2020-01-02", "Ben Cho: |||2021-01-02"]]);
 });
 
 test("titles put each column under its own title and name the ones the grid does not show", () => {
   const p = place("Staff 2026\t\t\t\nJob\tEmployee no.\tSite\tSex\nWelder\tA-7\tBusan\tM\nDriver\t00123\tSeoul\tF", at(0, 1));
   expect(read(p)).toEqual(["Cay Min: M||Welder|", "Ann Lee: F||Driver|"]);
-  expect(p).toMatchObject({ ask: false, unknown: ["Site"], outside: 0 });
+  expect(p).toMatchObject({ ask: false, unknown: ["Site"], outside: 0, above: ["Staff 2026"] });
   // Titles of the sheet's own: the values go where the person pointed.
-  expect(read(place("Staff code\tDuty\nA-7\tWelder\n00123\tDriver", at(0, 2)))).toEqual(["Cay Min: ||Welder|", "Ann Lee: ||Driver|"]);
+  const own = place("Staff code\tDuty\nA-7\tWelder\n00123\tDriver", at(0, 2));
+  expect([own.above, read(own)]).toEqual([["Staff code Duty"], ["Cay Min: ||Welder|", "Ann Lee: ||Driver|"]]);
 });
 
 test("names that are nobody's take a column's place, so columns the grid has no room for are shown first", () => {
@@ -159,4 +163,87 @@ test("one copied cell fills the selection and one copied line every selected row
 
 test("a one-column block names nobody, whatever its values", () => {
   expect(whoIs([["00123"], ["A-7"]], shown, titles).by).toBeNull();
+});
+
+const crew = [ann, ben, cay, person("B-1", "Dan Oh"), person("B-2", "Eve Ko")];
+test("another column that names or numbers someone else makes the sheet ask, and the person's own number is what is offered", () => {
+  const p = place("00123\tB-1\tDan Oh\tWelder\nA-7\tB-2\tEve Ko\tDriver", at(0, 1), { shown: crew });
+  expect([p.ask, p.lines.map((l) => l.person?.name)]).toEqual([true, ["Ann Lee", "Cay Min"]]);
+  // A manager's name alone does it too.
+  expect(place("00123\tDan Oh\tWelder\nA-7\tEve Ko\tDriver", at(0, 1), { shown: crew }).ask).toBe(true);
+  // The title over the person's own number settles it.
+  for (const title of NUMBER_TITLES) {
+    const said = place(`${title}\tLead no.\tLead\tJob\n123\tB-1\tDan Oh\tWelder\nA-7\tB-2\tEve Ko\tDriver`, at(0, 2), { shown: crew });
+    expect([said.ask, read(said)], title).toEqual([false, ["Ann Lee: ||Welder|", "Cay Min: ||Driver|"]]);
+  }
+});
+
+test("of two columns titled as a number, the one that finds people is read", () => {
+  const [card, own] = [NUMBER_TITLES.at(-1)!, NUMBER_TITLES.at(-2)!];
+  expect(read(place(`${card}\t${own}\tJob\n88-1\t00123\tDriver\n88-2\tA-7\tWelder`, at(0, 2)))).toEqual(["Ann Lee: ||Driver|", "Cay Min: ||Welder|"]);
+});
+
+test("a line above the first match is kept and shown, whatever stands for its number", () => {
+  expect(read(place("99999\tGone Person\tCook\nTBD\tNew Hire\tDriver\n00123\tAnn Lee\tWelder", at(0, 2)))).toEqual([
+    "notFound · 99999 Gone Person", "notFound · TBD New Hire", "Ann Lee: ||Welder|"]);
+  // Under a real title row the columns keep their titles.
+  const p = place("Employee no.\tJob\tSex\n-\tDriver\tM\n00123\tWelder\tF", at(0, 0));
+  expect(read(p)).toEqual(["notFound · -", "Ann Lee: F||Welder|"]);
+  expect(p.lines[0]!.cells).toEqual(["M", "", "Driver", ""]);
+});
+
+test("a name title over names that are nobody's holds every line", () => {
+  for (const title of NAME_TITLES) expect(read(place(`Employee no.\t${title}\tJob\n00123\tA. L.\tDriver\n00124\tB. C.\tWelder`, at(0, 2))), title)
+    .toEqual(["nameDiffers · 00123 A. L.", "nameDiffers · 00124 B. C."]);
+});
+
+test("a rank or a note after a name is still that name", () => {
+  const p = place("00123\tAnn Lee Manager\tDriver\n00124\tBen Cho (leave)\tWelder", at(0, 2));
+  expect([p.ask, read(p)]).toEqual([false, ["Ann Lee: ||Driver|", "Ben Cho: ||Welder|"]]);
+});
+
+test("one name on file is enough to ask, instead of writing by position", () => {
+  const p = place("No One\tCook\nNo Two\tDriver\nCay Min\tWelder", at(0, 2, 2));
+  expect([p.by, p.ask, read(p)]).toEqual(["name", true, ["notFound ·  No One", "notFound ·  No Two", "Cay Min: ||Welder|"]]);
+});
+
+test("values under a blank title, or past the end of the title row, are reported as an untitled column", () => {
+  expect(place("Employee no.\tJob\t\n00123\tWelder\tnote", at(0, 2))).toMatchObject({ ask: false, unknown: [""] });
+  expect(placePaste([["Employee no.", "Job"], ["00123", "Welder", "note"]], { shown, people: shown, titles, columns, box: at(0, 2) }).unknown).toEqual([""]);
+});
+
+test("numbers a spreadsheet has changed are still numbers: grouped ones are read, shortened ones wait", () => {
+  const big = [person("10901", "Ann Lee"), person("10902", "Ben Cho")];
+  expect(place("10,902\tWelder\n10,901\tDriver", at(0, 2, 1), { shown: big }).lines.map((l) => l.person?.name)).toEqual(["Ben Cho", "Ann Lee"]);
+  expect(read(place("1.0901E+04\tWelder\n1.0902E+04\tDriver", at(0, 2, 1), { shown: big }))).toEqual(["notFound · 1.0901E+04", "notFound · 1.0902E+04"]);
+});
+
+test("numbers made like this company's but on nobody here are not taken by position", () => {
+  expect(read(place("00777\tWelder\n00778\tDriver", at(0, 2, 1)))).toEqual(["notFound · 00777", "notFound · 00778"]);
+  expect(read(place("A-8\tWelder", at(0, 2)))).toEqual(["notFound · A-8"]);
+});
+
+test("two title rows with merged groups read as one, and a totals line waits", () => {
+  const p = place("Employee no.\tName\tWork\t\n\t\tJob\tHire date\nA-7\tCay Min\tWelder\t2020-01-02\n00123\tAnn Lee\tDriver\t2021-01-02\nTotal\t\t2\t", at(0, 0));
+  expect([p.ask, read(p)]).toEqual([false, ["Cay Min: ||Welder|2020-01-02", "Ann Lee: ||Driver|2021-01-02", "notFound · Total"]]);
+});
+
+test("departments merged over their people leave the people to their numbers", () => {
+  const p = place("Department\tEmployee no.\tName\tJob\nField\tA-7\tCay Min\tWelder\n\t00123\tAnn Lee\tDriver\nOffice\t00124\tBen Cho\tClerk", at(0, 0));
+  expect([p.ask, p.unknown, read(p)]).toEqual([false, ["Department"], ["Cay Min: ||Welder|", "Ann Lee: ||Driver|", "Ben Cho: ||Clerk|"]]);
+});
+
+test("a running count beside people, or a number too short to read, takes no column's place and is reported", () => {
+  const p = place("1\tA-7\tCay Min\tWelder\n2\t00123\tAnn Lee\tDriver\n3\t00124\tBen Cho\tClerk", at(0, 2));
+  expect([p.ask, p.unknown, read(p)]).toEqual([false, [""], ["Cay Min: ||Welder|", "Ann Lee: ||Driver|", "Ben Cho: ||Clerk|"]]);
+  const short = place("1.0901E+04\tAnn Lee\tWelder\n1.0902E+04\tCay Min\tDriver", at(0, 2));
+  expect([short.ask, short.unknown, read(short)]).toEqual([true, [""], ["Ann Lee: ||Welder|", "Cay Min: ||Driver|"]]);
+  // Counts of something else are values like any other.
+  expect(read(place("A-7\t1\n00123\t3", at(0, 2)))).toEqual(["Cay Min: ||1|", "Ann Lee: ||3|"]);
+  expect(read(place("1\n2\n3", at(0, 2, 2)))).toEqual(["Ann Lee: ||1|", "Ben Cho: ||2|", "Cay Min: ||3|"]);
+});
+
+test("a second title row that says nothing this grid takes is not a line to match", () => {
+  const p = place("Employee no.\tName\tJob\tShift\n\t\t\t(hours)\n00123\tAnn Lee\tDriver\t8", at(0, 0));
+  expect([p.unknown, read(p)]).toEqual([["Shift"], ["Ann Lee: ||Driver|"]]);
 });

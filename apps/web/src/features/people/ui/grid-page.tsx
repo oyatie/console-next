@@ -221,7 +221,7 @@ function GridWorkspace() {
           {paste.waiting.length > 0 && <GridPasteLines paste={paste} columns={titled} />}
         </>
       )}
-      {step === "done" && result && c && <GridDone result={result} cells={c.cells} now={c.now} reason={reason ? t(`bulkGrid.reason.${reason}` as never) : ""} left={errors} refusedCells={preview ? Object.values(refusedCells(preview)).reduce((n, m) => n + Object.keys(m).length, 0) : 0} onFix={fixLeft} />}
+      {step === "done" && result && c && <GridDone result={result} cells={c.cells} now={c.now} reason={reason ? t(`bulkGrid.reason.${reason}` as never) : ""} left={errors} held={paste.waiting.length} refusedCells={preview ? Object.values(refusedCells(preview)).reduce((n, m) => n + Object.keys(m).length, 0) : 0} onFix={fixLeft} />}
       {step === "check" && preview && <GridPreview preview={preview} columns={fields} label={fieldLabel} show={(key, raw) => { const f = GRID_FIELDS.find((x) => x.key === key); return f ? shownText(f, raw, words(f.key)) : (raw ?? ""); }} who={(id) => rows.find((r) => r.id === id)} reason={reason} onReason={setReason} memo={memo} onMemo={setMemo} tried={tried} setup={setup} />}
     </>
   );
@@ -235,6 +235,7 @@ function GridWorkspace() {
         step={step}
         body={stepBody}
         errors={errors}
+        held={paste.waiting.length}
         changedPeople={rows.filter((_, i) => states[i]!.changed > 0).length}
         nowCells={cellsBy("now")}
         secondCells={cellsBy("second")}
