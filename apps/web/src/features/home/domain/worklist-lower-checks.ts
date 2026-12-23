@@ -71,7 +71,9 @@ export function buildPeopleChecks(
   }
   const unplacedCount = review.department_missing ?? review.home_branch_review_required;
   if (unplacedCount > 0) {
-    rows.push({ key: "unplaced", labelKey: "home.review.unplaced", count: unplacedCount, to: "/people", search: peopleReviewSearch("unplaced")! });
+    // Someone may have a workplace and still no department: the list is of what was counted.
+    const search = review.department_missing === undefined ? peopleReviewSearch("unplaced")! : { review: "department" };
+    rows.push({ key: "unplaced", labelKey: "home.review.unplaced", count: unplacedCount, to: "/people", search });
   }
   if (review.identity_review_required > 0) {
     rows.push({
