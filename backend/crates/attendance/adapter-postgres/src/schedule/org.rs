@@ -1,12 +1,10 @@
 //! The tenant's structure and roster as the schedule resolver needs them:
 //! legal entities, workplaces (with their branch for scoping), department heads up to their
-//! site, and the people placed on a date. Department membership is the current value
-//! (`employees.org_unit_id`); assignments to legal entity · workplace are dated. Every
-//! list built from it follows the chart's order ([`OrgModel::tree_rank`]).
-// ponytail: a department on a past date is today's department (no dated membership exists on
-//! (`employees.org_unit_id`); assignments to legal entity · workplace are dated.
-// a department on a past date is today's department (no dated membership exists on
-// trunk); a dated read lands with the org-history reader.
+//! site, and the people placed on a date. Departments, legal entities and workplaces are the ones
+//! a person held on that date. Every list built from it follows the chart's order
+//! ([`OrgModel::tree_rank`]).
+// shortcut: the departments above a department are today's on every date, dated ones when the chart
+// keeps a history of its reorganizations.
 
 use std::collections::HashMap;
 
@@ -16,6 +14,7 @@ use time::Date;
 use uuid::Uuid;
 
 use super::ScheduleStoreError;
+use super::universe::today_kst;
 
 #[derive(Debug, Clone)]
 pub(crate) struct Workplace {
@@ -38,6 +37,9 @@ pub(crate) struct OrgModel {
     pub entities: HashMap<Uuid, String>,
     pub workplaces: HashMap<Uuid, Workplace>,
     pub units: HashMap<Uuid, Unit>,
+    /// Dissolved departments: no place to give a schedule to, but the days worked in one keep its
+    /// schedules and its name.
+    pub dissolved: HashMap<Uuid, Unit>,
     /// Crew id -> (workplace, name).
     pub crews: HashMap<Uuid, (Uuid, String)>,
     /// Order among its siblings: every legal entity and workplace (dense, as the chart
@@ -82,13 +84,18 @@ impl OrgModel {
             .collect()
     }
 
+    /// A department someone is, or was, in.
+    pub fn held_unit(&self, id: Uuid) -> Option<&Unit> {
+        self.units.get(&id).or_else(|| self.dissolved.get(&id))
+    }
+
     /// A department and its department ancestors with their depth, stopping at the site.
     pub fn chain(&self, unit: Uuid) -> Vec<(Uuid, u8)> {
         let mut out = Vec::new();
         let mut at = Some(unit);
         let mut depth = 0u8;
         while let Some(id) = at {
-            let Some(u) = self.units.get(&id) else { break };
+            let Some(u) = self.held_unit(id) else { break };
             if u.is_site || depth > 64 {
                 break;
             }
@@ -133,17 +140,23 @@ const WORKPLACES_SQL: &str = "SELECT w.id, w.legal_entity_id, w.default_branch_i
      WHERE x.org_id = w.org_id AND x.workplace_id = w.id ORDER BY x.effective_from DESC, x.version DESC LIMIT 1) AS name \
      FROM workplaces w WHERE w.voided_at IS NULL";
 const UNITS_SQL: &str = "SELECT h.org_unit_id, h.attributes->>'name' AS name, h.attributes->>'parent_id' AS parent, \
-     h.attributes->>'kind' AS kind, p.workplace_id, o.position FROM (SELECT DISTINCT ON (org_unit_id) org_unit_id, attributes \
+     h.attributes->>'kind' AS kind, COALESCE(h.attributes->>'status', '') = 'dissolved' AS dissolved, p.workplace_id, o.position FROM (SELECT DISTINCT ON (org_unit_id) org_unit_id, attributes \
      FROM org_unit_revisions ORDER BY org_unit_id, version DESC) h \
      LEFT JOIN org_unit_placements p ON p.org_unit_id = h.org_unit_id AND p.represents_workplace AND p.valid_to IS NULL \
      LEFT JOIN org_unit_positions o ON o.org_unit_id = h.org_unit_id \
-     WHERE COALESCE(h.attributes->>'status', '') <> 'dissolved' AND h.attributes->>'kind' IN ('site', 'department', 'team')";
-const ROSTER_SQL: &str = "SELECT e.id, e.employee_number, e.name, a.legal_entity_id, a.workplace_id, e.org_unit_id, m.crew_id \
+     WHERE h.attributes->>'kind' IN ('site', 'department', 'team')";
+/// `$3` is today. The department period that covers it reads the employee's own record, which setup
+/// and corrections change without a dated event; so does a day no period covers.
+const ROSTER_SQL: &str = "SELECT e.id, e.employee_number, e.name, a.legal_entity_id, a.workplace_id, \
+     CASE WHEN d.employee_id IS NULL THEN e.org_unit_id ELSE d.unit_id END, m.crew_id \
      FROM employees e \
      JOIN employment_assignments a ON a.org_id = e.org_id AND a.employee_id = e.id AND a.superseded_at IS NULL \
       AND a.valid_from <= $1 AND (a.valid_to IS NULL OR a.valid_to > $1) \
      LEFT JOIN attendance_crew_members m ON m.org_id = e.org_id AND m.employee_id = e.id \
       AND m.valid_from <= $1 AND (m.valid_to IS NULL OR m.valid_to > $1) \
+     LEFT JOIN employee_department_spans d ON $1 <> $3 AND d.org_id = e.org_id AND d.employee_id = e.id \
+      AND ($2::uuid IS NULL OR d.employee_id = $2) AND d.valid_from <= $1 AND (d.valid_to IS NULL OR d.valid_to > $1) \
+      AND NOT (d.valid_from <= $3 AND (d.valid_to IS NULL OR d.valid_to > $3)) \
      WHERE e.merged_into_employee_id IS NULL AND e.employment_status <> 'VOIDED' \
        AND (e.hire_on IS NULL OR e.hire_on <= $1) AND (e.exit_on IS NULL OR e.exit_on >= $1) \
        AND ($2::uuid IS NULL OR e.id = $2) \
@@ -178,7 +191,12 @@ pub(crate) async fn load_org(
         if let Some(position) = row.try_get::<Option<i32>, _>("position")? {
             org.positions.insert(id, position);
         }
-        org.units.insert(
+        let units = if row.try_get("dissolved")? {
+            &mut org.dissolved
+        } else {
+            &mut org.units
+        };
+        units.insert(
             id,
             Unit {
                 name: name.unwrap_or_default(),
@@ -210,6 +228,7 @@ pub(crate) async fn load_roster(
     let rows = sqlx::query(ROSTER_SQL)
         .bind(date)
         .bind(only)
+        .bind(today_kst())
         .fetch_all(tx.as_mut())
         .await?;
     rows.into_iter()

@@ -122,6 +122,8 @@ async fn calendar_for(
             .ok_or(ScheduleStoreError::NotFound(codes::SCOPE_NOT_FOUND))?,
     };
     let mut days = Vec::new();
+    // Whoever the person was on the day the order of levels is told for.
+    let mut then = base.clone();
     let mut d = first;
     while d <= last {
         // one roster read per day for a person (31 small reads), so a
@@ -145,9 +147,12 @@ async fn calendar_for(
             decided_by: w.as_ref().map(|w| w.level),
             layer_id: w.map(|w| w.id),
         });
+        if d == at {
+            then = p;
+        }
         d += Duration::days(1);
     }
-    let refs = u.layers_for(&base);
+    let refs = u.layers_for(&then);
     let upcoming = u
         .layers
         .iter()
@@ -159,7 +164,7 @@ async fn calendar_for(
         scope_id: id,
         scope_name: scope_name(u, level, id, Some(base.name.clone())),
         month: month.to_owned(),
-        stack: stack(u, &base, &refs, at),
+        stack: stack(u, &then, &refs, at),
         upcoming,
         days,
         holidays_loaded: u.holidays_loaded(first.year()),
