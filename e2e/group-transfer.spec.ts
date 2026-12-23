@@ -213,7 +213,7 @@ test("전적: nowhere to go says why, then one act records the exit and the hire
   await expect(refused).toContainText("기록한 것은 없습니다");
   await expect(refused.getByRole("button", { name: "같은 법인 안이면 전보 · 전근" })).toBeVisible();
   await expectAccessible(admin, "group transfer: refused, same legal entity");
-  await admin.unrouteAll();
+  await admin.unrouteAll({ behavior: "ignoreErrors" });
   expect(await events()).toHaveLength(before);
 
   // Rescinding the 전적 takes its open settlement with it.

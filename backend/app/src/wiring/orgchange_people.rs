@@ -95,7 +95,7 @@ async fn members(tx: Tx<'_, '_>, org: Uuid, units: &[Uuid]) -> Result<Vec<Member
     let rows: Vec<(Uuid, Option<Uuid>, String)> = sqlx::query_as(
         "SELECT id, org_unit_id, employment_status FROM employees WHERE org_id = $1 \
          AND (org_unit_id = ANY($2) OR org_unit = ANY($3)) AND employment_status <> 'EXITED' \
-         ORDER BY id FOR UPDATE",
+         ORDER BY id FOR NO KEY UPDATE",
     )
     .bind(org)
     .bind(units)

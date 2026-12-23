@@ -7,7 +7,6 @@ export const enRenew = {
   "renew.step.check": "Check",
   "renew.step.schedule": "Schedule",
   "renew.same": "Same answer for the selected rows",
-  "renew.sameNote": "No default · chosen row by row",
   "renew.choice.renew": "Renew, same terms",
   "renew.choice.convert": "Convert to open-ended",
   "renew.choice.leave": "Do not renew → exit",

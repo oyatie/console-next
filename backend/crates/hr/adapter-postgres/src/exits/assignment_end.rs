@@ -1,7 +1,7 @@
 //! The exit ends the person's legal entity · workplace assignment (UX-R3 STRUCT
 //! company-01, records-04): confirming it ends the live row the day after the
 //! last working day, and reversing it reopens that row. The entity crate writes
-//! the rows (ADR-004); the caller holds the employee `FOR UPDATE`.
+//! the rows (ADR-004); the caller holds the employee's row lock.
 
 use console_entity_adapter_postgres::employment_end::{end_on_exit_in_tx, reopen_on_exit_in_tx};
 use console_entity_adapter_postgres::employment_moves::MoveWrite;

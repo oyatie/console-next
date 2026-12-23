@@ -3,7 +3,7 @@ import { afterAll, beforeAll, test } from "vitest";
 import { expect } from "@playwright/test";
 import { i18n, loadCatalog, t } from "@console/i18n";
 import catalog from "@console/i18n/tenant-reference";
-import { openBrowserTestPage, selectTrigger, startHarness } from "../../../lib/browser-test";
+import { openBrowserTestPage, selectTrigger, startHarness, dropRoutes } from "../../../lib/browser-test";
 import type { RequestEvent } from "../api";
 import { requestsHarness } from "./requests.browser-fixture";
 
@@ -35,7 +35,7 @@ test("the guide offers each account the topics it can open, each with its screen
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => (window as never as { path: () => string }).path())).toBe("/attendance");
   } finally {
-    await page.unrouteAll();
+    await dropRoutes(page);
   }
 }, 45_000);
 

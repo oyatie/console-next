@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, test } from "vitest";
 import { expect, type Route } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
-import { chromium, openBrowserTestPage, type Browser, type Page } from "../../../lib/browser-test";
+import { chromium, openBrowserTestPage, type Browser, type Page, dropRoutes } from "../../../lib/browser-test";
 import { pickerTestServer } from "../../../ui/server-picker/browser-test";
 import { dateText } from "../present";
 
@@ -43,7 +43,7 @@ const receipt = { batch_id: "b", saved: 1, unchanged: 0, closes: { blocking: 0, 
 const figure = (approves: number | (() => number)) => (typeof approves === "function" ? approves() : approves);
 async function serve(refusal?: string, { approves = 0 as number | (() => number), open = 0 } = {}) {
   const sent: { path: string; body: unknown }[] = [];
-  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await dropRoutes(page);
   await page.route("**/api/v1/**", (route) => route.fulfill({ status: 404, json: { code: "not_found" } }));
   await page.route("**/api/v1/attendance/entries/preview", (route: Route) => route.fulfill({ json: {
     cells: [{ employee_id: PERSON, work_date: "2026-10-06", status: refusal ? "REFUSED" : "OK", code: refusal, after: { date: "2026-10-06", plan: { kind: "WORK", holiday_work: false }, marks: [], planned_vs_actual: { buckets }, recognition: { excess_open: open } }, ...(figure(approves) ? { approves_minutes: figure(approves) } : {}) }],

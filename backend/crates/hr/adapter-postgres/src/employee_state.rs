@@ -12,7 +12,7 @@ pub(crate) async fn require_editable(
     employee: Uuid,
 ) -> Result<(), HrError> {
     let (status, exit_on): (String, Option<time::Date>) = sqlx::query_as(
-        "SELECT employment_status,exit_on FROM employees WHERE org_id=$1 AND id=$2 FOR UPDATE",
+        "SELECT employment_status,exit_on FROM employees WHERE org_id=$1 AND id=$2 FOR NO KEY UPDATE",
     )
     .bind(org)
     .bind(employee)
