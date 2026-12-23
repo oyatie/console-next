@@ -102,6 +102,7 @@ impl OrgChangeSummary {
         self.drafted_by_name = None;
         if let Some(step) = &mut self.waiting_on {
             step.assigned_user_name = None;
+            step.assigned_delegate_name = None;
         }
     }
 }
@@ -113,6 +114,9 @@ pub struct WaitingStep {
     /// The person the route names for the step; absent when any holder of the role may decide.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub assigned_user_name: Option<String>,
+    /// Who decides it today in that person's place.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub assigned_delegate_name: Option<String>,
     #[serde(
         with = "time::serde::rfc3339::option",
         skip_serializing_if = "Option::is_none"
@@ -147,6 +151,9 @@ pub struct ApprovalStepView {
     pub assigned_user_id: Option<Uuid>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub assigned_user_name: Option<String>,
+    /// Who decides a pending step today in that person's place.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub assigned_delegate_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub acted_as_delegate_for: Option<Uuid>,
     #[serde(skip_serializing_if = "Option::is_none")]

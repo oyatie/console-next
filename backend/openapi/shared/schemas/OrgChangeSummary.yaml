@@ -73,5 +73,8 @@ properties:
       assignedUserName:
         type: string
         description: The person the route names for the step; omitted when any holder of the role may decide, and for a reader confined to part of the tenant.
+      assignedDelegateName:
+        type: string
+        description: Who may decide the step today in that person's place; omitted without a delegation in force, and for a reader confined to part of the tenant.
       dueAt:
         $ref: '#/components/schemas/Timestamp'
