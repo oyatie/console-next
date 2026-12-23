@@ -9,8 +9,8 @@ import { accessRefusal } from "../../../reference/authz/domain/access";
 import { myAccessQuery } from "../../../reference/authz/api";
 import { checklistRef, entitiesRef, orgStructureRef } from "../../../reference/entity/api";
 import { unitsQuery } from "../../../reference/org/api";
-import { duplicateCandidates, problemOf } from "../api";
-import { birthFromNumber, EMPTY, gaps, nextPerson, NO_PICK, type Draft, type DupPick } from "../domain/register";
+import { duplicateCandidates, problemOf, type DuplicateCandidate } from "../api";
+import { birthFromNumber, comparedWith, EMPTY, gaps, nextPerson, NO_PICK, type Draft, type DupPick } from "../domain/register";
 import { placeOptions, resolvePlace, workplaceChoices } from "../domain/register-place";
 import { missedNumberText } from "../present";
 import { useRegister, type NumberHolder } from "./use-register";
@@ -18,8 +18,14 @@ import { receipts } from "./use-register-receipts";
 
 /** The name field, once the fields under `body` are drawn. */
 export const focusFirstInput = (body: RefObject<HTMLElement | null>) => void requestAnimationFrame(() => body.current?.querySelector<HTMLElement>("input")?.focus());
+// A radio group is invalid as a whole but takes no focus: its first radio does.
 const focusGap = (root: HTMLElement | null) =>
-  requestAnimationFrame(() => root?.querySelector<HTMLElement>('[aria-invalid="true"], [data-invalid] input, [data-invalid] button, [data-invalid] [role="radio"]')?.focus());
+  requestAnimationFrame(() => root?.querySelector<HTMLElement>('[aria-invalid="true"]:not([role="radiogroup"]), [data-invalid] input, [data-invalid] button, [data-invalid] [role="radio"]')?.focus());
+
+/** What the server looks a person up by: another value of one is another question. */
+const ASKED_BY: readonly (keyof Draft)[] = ["name", "birth", "phone"];
+type Question = { by: unknown; people: DuplicateCandidate[] };
+const NO_QUESTION: Question = { by: null, people: [] };
 
 /**
  * One registration as a form holds it, whichever way it is drawn (the sheet over the roster, the page on a desktop): the
@@ -52,6 +58,7 @@ export function useRegisterForm({ preset, goesOn = false, onClose, onOpen, onReh
   const [opening, setOpening] = useState(d);
   const [tried, setTried] = useState(false);
   const [pick, setPick] = useState<DupPick>(NO_PICK);
+  const [question, setQuestion] = useState(NO_QUESTION);
   /** Counts the people this form went on from: each starts at the name. */
   const [turn, setTurn] = useState(0);
   // The route waited for this read before opening the form.
@@ -82,6 +89,7 @@ export function useRegisterForm({ preset, goesOn = false, onClose, onOpen, onReh
     const e = out.employee;
     receipts.push({ id: e.id, name: e.name, number: e.employee_number ?? "", updatedAt: e.updated_at, undoable: setup && tenantWide, warnings: out.warnings, missedNumber: missed && missedNumberText(missed), at: [placeText, fmtDate(d.hire)].filter(Boolean).join(" · ") });
     filledBirth.current = "";
+    setQuestion(NO_QUESTION);
     setPick(NO_PICK);
     setTried(false);
     if (!next) return onClose();
@@ -91,16 +99,28 @@ export function useRegisterForm({ preset, goesOn = false, onClose, onOpen, onReh
     setTurn((n) => n + 1);
   });
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => {
-    if (openingRefused) reg.reset();
+    if (openingRefused || (asked.length > 0 && ASKED_BY.includes(k))) reg.reset();
     setD((x) => ({ ...x, [k]: v }));
   };
   const setNumber = (typed: string) => {
+    if (asked.length > 0) reg.reset();
     const born = birthFromNumber(d.birth, filledBirth.current, typed);
     if (born !== null) set("birth", (filledBirth.current = born));
     digits.current = typed;
     setNumberShown(typed);
   };
-  const cands = duplicateCandidates(reg.error);
+  const asked = duplicateCandidates(reg.error);
+  // Each question is answered for itself: an answer about one person never reaches the next.
+  if (asked.length > 0 && question.by !== reg.error) {
+    setQuestion({ by: reg.error, people: asked });
+    setPick(NO_PICK);
+    setTried(false);
+  }
+  // A question stays while its answer is on the way, so nothing moves under the send.
+  const cands = !reg.isPending ? asked : reg.variables?.override ? question.people : NO_QUESTION.people;
+  const compared = comparedWith(cands, pick);
+  // OTHER, the one reason the server lists for a namesake, is refused without its note.
+  const unanswered = !pick.verdict || (pick.verdict === "other" && (!pick.code || (pick.code === "OTHER" && !pick.note.trim())));
   const openingRefused = problemOf(reg.error)?.code === "workplace_not_open_on_date";
   const hireRefusal = beforeOpening || openingRefused
     ? place?.opensOn ? t("register.err.beforeOpening", { site: place.site, date: fmtDate(place.opensOn) }) : t("register.err.beforeOpeningUnknown")
@@ -112,11 +132,11 @@ export function useRegisterForm({ preset, goesOn = false, onClose, onOpen, onReh
     setTried(true);
     if (knownGaps.length > 0 || hireRefusal || reg.isPending) { focusGap(body.current); return; }
     if (d.unitId && !placesRead) { queued.current = next; return; }
-    if (cands.length === 0) { reg.mutate({ next }, { onError: (e) => duplicateCandidates(e).length > 0 && setTried(false) }); return; }
-    if (pick.verdict === "same") { onOpen(cands[0]!.employee_id); return; }
-    if (pick.verdict === "rehire") { onRehire(cands.find((c) => c.remedy === "rehire")!.employee_id); return; }
-    if (pick.verdict !== "other" || !pick.code) { focusGap(body.current); return; }
-    reg.mutate({ next, override: { candidate_ids: cands.map((c) => c.employee_id), reason_code: pick.code, note: pick.note.trim() || undefined } });
+    if (!compared) { reg.mutate({ next }); return; }
+    if (unanswered) { focusGap(body.current); return; }
+    if (pick.verdict === "same") { onOpen(compared.employee_id); return; }
+    if (pick.verdict === "rehire") { onRehire(compared.employee_id); return; }
+    reg.mutate({ next, override: { candidate_ids: cands.map((c) => c.employee_id), reason_code: pick.code!, note: pick.note.trim() || undefined } });
   };
   const latest = useRef(submit);
   useLayoutEffect(() => void (latest.current = submit));
@@ -127,13 +147,13 @@ export function useRegisterForm({ preset, goesOn = false, onClose, onOpen, onReh
     latest.current(next);
   });
 
-  const incomplete: true | undefined = (cands.length > 0 && (!pick.verdict || (pick.verdict === "other" && !pick.code))) ? true : undefined;
+  const incomplete: true | undefined = compared && unanswered ? true : undefined;
   return {
     body, turn, today, d, set, numberShown, setNumber: canRecord ? setNumber : undefined,
     units, entities, options, place, placeText, placesRead, setup, tenantWide, canInvite,
     workplaces: placesRead && place && !place.own ? workplaceChoices(entities) : [],
     gaps: g, tried, shown, hireRefusal, openingRefused, status: d.hire > today ? t("register.foot.statusFuture") : t("register.foot.statusNow"),
-    cands, pick, setPick, incomplete, reg, onClose,
+    cands, compared, pick, setPick, incomplete, reg, onClose,
     createMore, setCreateMore, submit: () => submit(createMore),
     dirty: numberShown !== "" || JSON.stringify(d) !== JSON.stringify(opening),
     mine: { name: d.name.trim(), birth: d.birth, place: place ? `${place.site} › ${place.unit.name}` : "", hire: d.hire, status: d.hire > today ? t("register.foot.statusFuture") : t("register.foot.statusNow"), number: d.numberMode === "manual" ? d.number : null },

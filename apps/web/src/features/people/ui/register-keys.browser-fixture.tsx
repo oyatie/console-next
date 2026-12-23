@@ -22,11 +22,13 @@ const which = params.get("case");
 // The style is read from the page root, where the app's boot script puts the stored one.
 if (params.get("look") === "console") document.documentElement.dataset.experience = "console";
 const noop = () => {};
+// What the form asked its route for, and where a link led, for the test to read.
+const says = (what: string) => (id = "") => { document.documentElement.dataset[what] = id; };
 function Sheet() {
-  return <RegisterSheet form={useRegisterForm({ onClose: noop, onOpen: noop, onRehire: noop })} />;
+  return <RegisterSheet form={useRegisterForm({ onClose: noop, onOpen: says("opened"), onRehire: says("rehired") })} />;
 }
 function Desk() {
-  return <RegisterDesk form={useRegisterForm({ goesOn: true, onClose: noop, onOpen: noop, onRehire: noop })} onInvite={noop} />;
+  return <RegisterDesk form={useRegisterForm({ goesOn: true, onClose: says("closed"), onOpen: says("opened"), onRehire: says("rehired") })} onInvite={noop} />;
 }
 // The run's entry row before anyone is registered, the whole run page, the registration sheet as the roster opens it, and the page a desktop gives it.
 export function Fixture() {
@@ -37,4 +39,5 @@ export function Fixture() {
     : <Sheet />;
 }
 const router = createRouter({ routeTree: createRootRoute({ component: Fixture }), history: createMemoryHistory({ initialEntries: ["/"] }) });
+router.history.subscribe(() => says("at")(router.history.location.pathname));
 createRoot(document.getElementById("root")!).render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);

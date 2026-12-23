@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { resolvePlace, workplaceChoices } from "./register-place";
-import { birthFromNumber, EMPTY, gaps, isCarried, nextPerson, numberBirth, numberKind, numberSex, type Draft } from "./register";
+import { birthFromNumber, comparedWith, EMPTY, gaps, isCarried, nextPerson, NO_PICK, numberBirth, numberKind, numberSex, type Draft } from "./register";
 
 const full: Draft = { ...EMPTY, name: "임하람", birth: "1999.11.03", where: "unit", unitId: "u1", hire: "2026-10-12", type: "REGULAR", phone: "010-1234-5678", position: "사원", pay: "3000000" };
 
@@ -109,4 +109,13 @@ test("the 7th digit says the sex once the number carries a birth date", () => {
   expect(numberSex("990101")).toBeNull();
   expect(numberSex("9901011000000")).toBe("MALE");
   expect(numberSex("0001014000000")).toBe("FEMALE");
+});
+
+test("the question compares with the one chosen, else whoever left, else the first", () => {
+  const people = [{ employee_id: "works" }, { employee_id: "left", remedy: "rehire" }];
+  expect(comparedWith(people, NO_PICK)).toBe(people[1]);
+  expect(comparedWith(people, { ...NO_PICK, of: "works" })).toBe(people[0]);
+  // A choice from an earlier question names nobody in this one.
+  expect(comparedWith(people.slice(0, 1), { ...NO_PICK, of: "left" })).toBe(people[0]);
+  expect(comparedWith([], NO_PICK)).toBeUndefined();
 });

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { lazy, Suspense, useEffect, useId, useRef } from "react";
+import { lazy, Suspense, useCallback, useEffect, useId, useRef } from "react";
 import { Link } from "@tanstack/react-router";
 import { X } from "lucide-react";
 import { t } from "@console/i18n";
@@ -29,15 +29,44 @@ const RegisterDeskDup = lazy(() => chunk(import("./register-desk-dup")).then((m)
 // The form draws at once: its places load inside it, and a send made before they land waits for them.
 const READY: ReadState = { isPending: false, error: null, data: true, refetch: () => undefined };
 
+/** How long typing rests before the form takes the focus. */
+const PAUSE = 500;
+/** Whether nothing holds the focus; a browser lets go of a field that became inert only a frame later. */
+const unfocused = () => document.activeElement === document.body || document.activeElement?.closest("[inert]") != null;
+
+/**
+ * Runs `focus` at once or, while keys are being pressed with nothing focused (a send holds the fields), once they pause:
+ * those keys are lost, and a field that took the focus among them would keep the end of a name. Whoever put the focus
+ * somewhere meanwhile keeps it. Returns its cancel.
+ */
+function useWhenQuiet() {
+  const lostKey = useRef(-PAUSE);
+  useEffect(() => {
+    const onKey = () => { if (unfocused()) lostKey.current = performance.now(); };
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
+  }, []);
+  return useCallback((focus: () => void) => {
+    let timer = 0;
+    const land = () => {
+      const wait = lostKey.current + PAUSE - performance.now();
+      if (wait > 0) timer = window.setTimeout(land, wait);
+      else if (!timer || unfocused()) focus();
+    };
+    land();
+    return () => clearTimeout(timer);
+  }, []);
+}
+
 /**
  * /people/new from the desktop width: who is due to start on the left, one person's rows in the middle, the duplicate
  * question on the right while there is one, and a foot that says what is missing or what registering does. The list steps
  * aside for the question where the three do not fit.
  */
 export function RegisterDesk({ form: f, onInvite }: { form: RegisterForm; onInvite: (id: string) => void }) {
-  const { reg, body, turn, cands, pick } = f;
+  const { reg, body, turn, cands, compared, pick } = f;
   const titleId = useId();
-  const { ref, armed, dirty, requestClose, onInput } = useSheetDismiss<HTMLElement>({ onClose: f.onClose, pending: reg.isSending, dirty: f.dirty, nativeEscape: true });
+  const { ref, armed, dirty, requestClose, onInput } = useSheetDismiss<HTMLElement>({ onClose: f.onClose, pending: reg.isSending, dirty: f.dirty, page: true });
   // A send holds the rows, which drops the focus in them.
   const sentFrom = useRef<Element | null>(null);
   const submit = () => {
@@ -49,19 +78,26 @@ export function RegisterDesk({ form: f, onInvite }: { form: RegisterForm; onInvi
   const onRadio = () => document.activeElement?.matches('[type="radio"]');
   useKeys({ "registerDesk.save": submit }, { region: () => (onRadio() ? null : ref.current) });
   useKeys({ "registerDesk.save": submit }, { region: () => (onRadio() ? ref.current : null), capture: true });
-  const busy = reg.isSending || reg.isChecking;
   const begun = useRef(-1);
-  // Each person starts at the name, once the rows are free again; a refusal gives the focus back where the send came from.
+  const whenQuiet = useWhenQuiet();
+  // Each person starts at the name, once the rows are free again. After a refusal the focus goes back where the send came
+  // from, or to the name where that is gone; after a lost answer the rows stay held, so it goes to the check.
   useEffect(() => {
-    if (busy) return;
-    if (begun.current !== turn) {
-      begun.current = turn;
-      focusFirstInput(body);
-    } else if (sentFrom.current instanceof HTMLElement && document.activeElement === document.body) sentFrom.current.focus();
-  }, [busy, turn, body]);
+    if (reg.isSending) return;
+    return whenQuiet(() => {
+      if (begun.current !== turn) {
+        begun.current = turn;
+        return focusFirstInput(body);
+      }
+      if (!unfocused()) return;
+      if (reg.isChecking) ref.current?.querySelector<HTMLElement>('[role="alert"] .btn--primary')?.focus();
+      else if (sentFrom.current instanceof HTMLElement && sentFrom.current.isConnected && sentFrom.current !== document.body) sentFrom.current.focus();
+      else focusFirstInput(body);
+    });
+  }, [reg.isSending, reg.isChecking, turn, body, ref, whenQuiet]);
 
   const asked = cands.length > 0;
-  const answer = pick.verdict === "same" ? t("register.dup.sameLabel", { number: cands[0]?.employee_number ?? "—" }) : pick.verdict === "rehire" ? t("register.dup.rehireLabel") : t("register.foot.todo", { n: 1, list: t("register.dup.choice") });
+  const answer = pick.verdict === "same" ? t("register.dup.sameLabel", { number: compared?.employee_number ?? "—" }) : pick.verdict === "rehire" ? t("register.dup.rehireLabel") : t("register.foot.todo", { n: 1, list: t("register.dup.choice") });
   return (
     <PatternShell
       pattern="wizard"
@@ -78,7 +114,7 @@ export function RegisterDesk({ form: f, onInvite }: { form: RegisterForm; onInvi
       statusSegments={[
         { id: "scope", tone: "strong", content: `${t("register.title")} · ${t("register.mode.one")}` },
         ...(f.placeText ? [{ id: "place", content: f.placeText }] : []),
-        ...(asked ? [{ id: "dup", tone: "attention" as const, content: t("register.dup.title", { n: cands.length }) }] : []),
+        ...(asked ? [{ id: "dup", tone: "attention" as const, content: t("register.dup.title") }] : []),
       ]}
     >
       {() => (
@@ -90,18 +126,18 @@ export function RegisterDesk({ form: f, onInvite }: { form: RegisterForm; onInvi
               <div className={s.form}>
                 <PaneHead title={t("register.one")} />
                 <RegisterLast onInvite={f.canInvite ? onInvite : undefined} />
-                <div inert={busy || undefined}><RegisterDeskForm form={f} /></div>
+                <div inert={reg.isPending || undefined}><RegisterDeskForm form={f} /></div>
               </div>
-              {asked && <Pane edge="start" className={s.aside}><Suspense fallback={null}><RegisterDeskDup form={f} /></Suspense></Pane>}
+              {asked && <Pane edge="start" className={s.aside}><Suspense fallback={null}><RegisterDeskDup form={f} whenQuiet={whenQuiet} /></Suspense></Pane>}
             </div>
             <ActionBar
               sticky
-              notice={armed && dirty ? <div role="status">{t("composer.unsaved")}</div> : reg.error && !f.openingRefused && !asked ? <RegisterError form={f} /> : undefined}
+              notice={armed && dirty ? <div role="status">{t("register.unsaved")}</div> : reg.error && !f.openingRefused && (!asked || reg.isChecking) ? <RegisterError form={f} /> : undefined}
               consequence={f.hireRefusal ?? (asked && pick.verdict !== "other" ? <b>{answer}</b> : <RegisterFoot terse d={f.d} gaps={f.gaps} tried={f.tried} dup={false} place={f.placeText} status={f.status} setup={f.setup} />)}
               actions={<>
                 <Check switch checked={f.createMore} onChange={f.setCreateMore}>{t("register.createMore")}</Check>
                 <Button disabled={reg.isSending} onClick={requestClose}>{t("common.cancel")}</Button>
-                <Button variant="primary" aria-disabled={f.incomplete} disabled={busy} onClick={submit}>{t("register.run.submit")}<Kbd keys={modHint("↵")} /></Button>
+                <Button variant="primary" aria-disabled={f.incomplete} disabled={reg.isPending} onClick={submit}>{t("register.run.submit")}<Kbd keys={modHint("↵")} /></Button>
               </>}
             />
           </section>

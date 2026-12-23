@@ -58,7 +58,8 @@ export function RegisterDeskForm({ form: f }: { form: RegisterForm }) {
       {/* The number says the birth date; whoever may not record one gives the date itself. */}
       <FieldRow>
         {f.setNumber
-          ? <NumberField shown={shown} value={f.numberShown} onChange={f.setNumber} conceal={RRN_CONCEAL} hint={birth && sex ? `${birth} · ${t(`empCard.sex.${sex}`)}` : undefined} />
+          // A number shown for one person is hidden again for the next.
+          ? <NumberField key={f.turn} shown={shown} value={f.numberShown} onChange={f.setNumber} conceal={RRN_CONCEAL} hint={birth && sex ? `${birth} · ${t(`empCard.sex.${sex}`)}` : undefined} />
           : <BirthField bare {...field} />}
       </FieldRow>
       <FieldRow className={s.place} held={!f.place && !shown.has("unit")}>

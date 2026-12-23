@@ -20,8 +20,9 @@
 
 .dup { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--warn-bd); border-radius: var(--radius); background: var(--warn-bg); color: var(--warn-tx); }
 .dupPane { display: flex; flex-direction: column; gap: var(--space-3); padding-block-end: var(--space-4); }
-.dupPane > :nth-child(n + 3) { margin-inline: var(--space-4); }
-.dupPane > .cmp { margin-block-start: calc(var(--space-3) * -1); }
+.dupPane > :not(:first-child, .cmp) { margin-inline: var(--space-4); }
+.dupPane > :first-child + .cmp { margin-block-start: calc(var(--space-3) * -1); }
+.several { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .dupHead { display: flex; align-items: center; gap: var(--space-2); }
 .cmp { background: var(--surface); color: var(--ink); font-size: var(--text-sm); }
 .cmp th, .cmp td { padding: var(--space-1) var(--space-2); white-space: nowrap; }

@@ -24,9 +24,10 @@ export function RegisterRoute() {
     preset: unit,
     // The page stands on its own, so it goes on to the next person; the sheet gives the roster back.
     goesOn: desktop,
-    onClose: () => void navigate({ to: "/people", search: (prev) => prev }),
-    onOpen: (id) => void navigate({ to: "/people/$id", params: { id }, search: {} }),
-    onRehire: (id) => void navigate({ to: "/people/$id", params: { id }, search: { act: "rehire" } }),
+    // The form's own ways out: closing has asked already, a saved form has nothing to lose, and an answer is where it leads.
+    onClose: () => void navigate({ to: "/people", search: (prev) => prev, ignoreBlocker: true }),
+    onOpen: (id) => void navigate({ to: "/people/$id", params: { id }, search: {}, ignoreBlocker: true }),
+    onRehire: (id) => void navigate({ to: "/people/$id", params: { id }, search: { act: "rehire" }, ignoreBlocker: true }),
   });
   return desktop
     ? <Suspense fallback={<ReadSkeleton layout="form" />}><RegisterDesk form={form} onInvite={(id) => void navigate({ to: "/people", search: { view: "accounts", act: "invite", employee: id } })} /></Suspense>

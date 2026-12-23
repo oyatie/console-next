@@ -4,23 +4,25 @@ import { EMPLOYEE_STATUS, labeled } from "../../../lib/labels";
 import { useNeedsNote } from "../../../lib/reason-codes";
 import { ReasonCodeField } from "../../../reference/reason/ui/reason-code-field";
 import { Banner } from "../../../ui/banner/banner";
+import { ToggleButton } from "../../../ui/button/button";
 import { ChoiceField } from "../../../ui/choice/choice-field";
 import { Chip } from "../../../ui/chip";
-import { Field } from "../../../ui/field/field";
+import { Field, FieldSet } from "../../../ui/field/field";
 import { TextArea } from "../../../ui/field/text-area";
 import { Table } from "../../../ui/table";
 import type { DuplicateCandidate } from "../api";
 import { maskedBirth } from "../domain/card";
-import type { DupPick } from "../domain/register";
+import { comparedWith, type DupPick } from "../domain/register";
 import type { PlaceOption } from "../domain/register-place";
 import s from "./register.module.css";
 
 type Row = { k: "name" | "phone" | "birth" | "place" | "hire" | "number"; a: string; b: string; same: boolean | null };
 
 /**
- * May be the same person (spec E3-register-dup, decision #25 §11.3): the search the server ran, the people it found
- * side by side with what is being typed (masked where the server matched a private value), and three answers with no
- * default — open the record on file, register a namesake (a recorded exception with its reason), or rehire one who left.
+ * May be the same person (spec E3-register-dup, decision #25 §11.3): someone on file side by side with what is being
+ * typed (masked where the server matched a private value), whoever left first; where several match, a press compares
+ * another. Three answers with no default, about the one shown: open the record on file, register a namesake (a recorded
+ * exception with its reason), or rehire one who left.
  */
 export function RegisterDup({ mine, candidates, places, pick, onPick, tried, pane }: {
   mine: { name: string; birth: string; place: string; hire: string; status: string; number: string | null };
@@ -36,8 +38,8 @@ export function RegisterDup({ mine, candidates, places, pick, onPick, tried, pan
   const needsNote = useNeedsNote("exception", pick.code);
   // The pane has the comparison in view, so its answers say no more than themselves.
   const why = (text: string) => (pane ? undefined : text);
-  const first = candidates[0]!;
-  const rehire = candidates.some((c) => c.remedy === "rehire");
+  const first = comparedWith(candidates, pick)!;
+  const rehire = first.remedy === "rehire";
   const cell = (same: boolean | null) => (same === null ? <span className={s.steel}>—</span> : <Chip tone={same ? (pane ? "warn" : "ok") : "neutral"}>{t(same ? "register.dup.same" : "register.dup.differ")}</Chip>);
   const matchingPlaces = first.org_unit ? places.filter((p) => p.unit.name === first.org_unit) : [];
   const at = matchingPlaces.length === 1 ? matchingPlaces[0] : undefined;
@@ -53,12 +55,25 @@ export function RegisterDup({ mine, candidates, places, pick, onPick, tried, pan
           : false;
   // The server matched on a private value it does not show: both sides read the same masked form.
   const masked = first.basis === "name_phone" ? "010-●●●●-●●●●" : (mine.birth ? `${mine.birth.slice(0, 8)}●●` : maskedBirth());
-  const status = first.status ? labeled(EMPLOYEE_STATUS, first.status).label : "";
+  const statusOf = (c: DuplicateCandidate) => (c.status ? labeled(EMPLOYEE_STATUS, c.status).label : "");
+  const status = statusOf(first);
   const theirHire = first.hire_date ? (status ? `${first.hire_date} · ${status}` : first.hire_date) : status;
-  const title = <b id="register-dup-title">{t("register.dup.title", { n: candidates.length })}</b>;
+  const title = <b id="register-dup-title">{t("register.dup.title")}</b>;
   return (
     <section className={pane ? s.dupPane : s.dup} role="status" aria-labelledby="register-dup-title">
       {pane ? <Banner tone="warn" placement="page" title={title} /> : <div className={s.dupHead}><AlertTriangle size={16} aria-hidden />{title}</div>}
+      {candidates.length > 1 && (
+        <FieldSet label={t("register.dup.several")} required={null}>
+          <div className={s.several}>
+            {candidates.map((c) => (
+              // "Someone else" is said of all of them; the other answers are about the one shown.
+              <ToggleButton key={c.employee_id} look="chip" size="sm" pressed={c === first} onClick={() => c !== first && onPick({ ...pick, of: c.employee_id, verdict: pick.verdict === "other" ? "other" : null })}>
+                {[c.employee_number, statusOf(c), c.hire_date].filter(Boolean).join(" · ")}
+              </ToggleButton>
+            ))}
+          </div>
+        </FieldSet>
+      )}
       <div className={s.cmp}>
         <Table
           label={t("register.dup.choice")}

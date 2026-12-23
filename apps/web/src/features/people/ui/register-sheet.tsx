@@ -39,7 +39,7 @@ function RegisterSheetInner({ form: f }: { form: RegisterForm }) {
       onClose={f.onClose}
       pending={reg.isSending}
       locked={reg.isChecking}
-      notice={cands.length === 0 ? (reg.error && !f.openingRefused ? <RegisterError form={f} /> : hasReceipts ? <Suspense fallback={null}><RegisterToast inline /></Suspense> : undefined) : undefined}
+      notice={reg.error && !f.openingRefused && (cands.length === 0 || reg.isChecking) ? <RegisterError form={f} /> : cands.length === 0 && hasReceipts ? <Suspense fallback={null}><RegisterToast inline /></Suspense> : undefined}
       consequence={<div className={s.consequence}>{hireRefusal ?? <RegisterFoot d={d} gaps={f.gaps} tried={f.tried} dup={cands.length > 0} place={f.placeText} status={f.status} setup={f.setup} />}</div>}
       sections={preview}
       action={{ kind: "ONBOARD", mode: "apply", count: 1, continuation: "next" }}

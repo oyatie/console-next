@@ -18,8 +18,9 @@ import s from "./register-desk.module.css";
 
 type Employee = components["schemas"]["Employee"];
 
-/** A start date in the narrow list: month and day, the year only when it is not this one. */
-const startDay = (date: string | null | undefined, year: string) => (!date ? "—" : date.startsWith(year) ? date.slice(5) : fmtDate(date));
+/** A start date in the narrow list: month and day for this year and the twelve months ahead, else with its year. */
+const startDay = (date: string | null | undefined, today: string) =>
+  !date ? "—" : date >= today.slice(0, 4) && date < `${Number(today.slice(0, 4)) + 1}${today.slice(4)}` ? date.slice(5) : fmtDate(date);
 
 const placeOf = (e: Employee) => [e.worksite_name, e.org_unit].filter(Boolean).join(" › ") || "—";
 
@@ -50,7 +51,7 @@ export function RegisterUpcoming({ today }: { today: string }) {
               mobileLayout="rows"
               tableClassName={s.hires}
               columns={[
-                { header: t("register.upcoming.col.hire"), type: "date", cell: (e) => startDay(e.hire_date, today.slice(0, 4)) },
+                { header: t("register.upcoming.col.hire"), type: "date", cell: (e) => startDay(e.hire_date, today) },
                 { header: t("register.upcoming.col.name"), cell: (e) => <Link to="/people/$id" params={{ id: e.id }} search={{}} title={e.name}>{e.name}</Link> },
                 { header: t("register.upcoming.col.number"), type: "code", cell: (e) => e.employee_number ?? "—" },
                 { header: t("register.upcoming.col.place"), cell: (e) => (

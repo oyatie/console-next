@@ -3,13 +3,13 @@
 .desk { display: grid; grid-template-columns: calc(var(--panel-w) * 0.775) minmax(0, 1fr); flex: 1 1 0%; min-height: 0; }
 .upcoming { display: flex; flex-direction: column; }
 .upcomingRows { flex: 1 1 0%; min-height: 0; overflow-y: auto; }
-/* A narrow pane keeps its columns: a long name or place is cut, never wrapped or pushed aside. */
+/* A narrow pane keeps its columns: the name has the room it needs, a long heading wraps, and the place is what is cut. */
 .upcomingRows .hires[data-typed] { width: 100%; table-layout: fixed; }
-.upcomingRows .hires[data-typed] :is(th, td) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.upcomingRows .hires[data-typed] td { height: var(--row-h); }
+.upcomingRows .hires[data-typed] td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; height: var(--row-h); }
+.upcomingRows .hires[data-typed] th { white-space: normal; }
 .hires th:nth-child(1) { width: 15%; }
-.hires th:nth-child(2) { width: 22%; }
-.hires th:nth-child(3) { width: 16%; }
+.hires th:nth-child(2) { width: 34%; }
+.hires th:nth-child(3) { width: 20%; }
 .hirePlace { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .hirePlace > :first-child { overflow: hidden; text-overflow: ellipsis; }
 .hirePlace > :last-child:not(:first-child) { flex: none; }
