@@ -28,6 +28,8 @@ pub use overtime_holds::{
 };
 mod overtime_source;
 pub use overtime_source::{verify_overtime_component, verify_overtime_source};
+mod own_decisions;
+mod own_month;
 mod preview_week;
 mod punch_import;
 pub(crate) mod roster;

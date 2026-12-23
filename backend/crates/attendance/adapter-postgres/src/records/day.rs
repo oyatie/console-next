@@ -39,6 +39,12 @@ pub(crate) fn owes_schedule(off_work: Option<OffWork>, entry: Option<&EntryRead>
     off_work != Some(OffWork::LeaveOfAbsence) || entry.is_some_and(|e| e.kind != EntryKind::Void)
 }
 
+/// Whether a recorded day's minutes are known: typed hours classify themselves; clock times need
+/// a schedule and a clock-out.
+pub(crate) fn counted(day: &Evaluated, entry: &EntryRead) -> bool {
+    (day.plan.kind != DayKind::NoSchedule || day.declared) && entry.kind != EntryKind::ClockInOnly
+}
+
 /// The people of `people` who owe no schedule on `date`, by [`owes_schedule`].
 pub(crate) async fn owing_no_schedule(
     tx: &mut Transaction<'_, Postgres>,

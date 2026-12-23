@@ -1,0 +1,128 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+//! One month of the signed-in person's own attendance, evaluated as the manager's month board
+//! evaluates it. Like the other self-service projections it names nobody: not who recorded or
+//! decided anything, nor the reader's own directory facts.
+
+use console_attendance_domain::records::{Declared, EntryKind, Mark, OffWork};
+use console_attendance_domain::schedule::Window;
+use serde::Serialize;
+use time::{Date, OffsetDateTime};
+use uuid::Uuid;
+
+use crate::Week52Tone;
+use crate::records_read::PlanRead;
+
+time::serde::format_description!(iso_date, Date, "[year]-[month]-[day]");
+
+/// What was recorded for a day.
+#[derive(Debug, Clone, Serialize)]
+pub struct OwnEntry {
+    pub kind: EntryKind,
+    pub segments: Vec<Window>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub declared: Option<Declared>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub break_minutes: Option<u16>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct OwnMonthDay {
+    #[serde(with = "iso_date")]
+    pub date: Date,
+    pub plan: PlanRead,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub entry: Option<OwnEntry>,
+    /// Recognised minutes; absent without a record, and while a record cannot be counted yet
+    /// (no clock-out, or clock times on a day with no schedule).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub worked_minutes: Option<u32>,
+    /// Still to come today or later: the schedule and the overtime approved for it.
+    pub expected_minutes: u32,
+    /// Worked outside the schedule and approved.
+    pub approved_minutes: u32,
+    /// Approved for today or later and not worked yet.
+    pub planned_overtime_minutes: u32,
+    /// Worked outside the schedule with no decision yet.
+    pub waiting_minutes: u32,
+    pub marks: Vec<Mark>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub off_work: Option<OffWork>,
+}
+
+/// A Monday-to-Sunday week touching the month.
+#[derive(Debug, Clone, Serialize)]
+pub struct OwnMonthWeek {
+    #[serde(with = "iso_date")]
+    pub week_start: Date,
+    pub worked_minutes: u32,
+    /// Worked plus still expected.
+    pub projected_minutes: u32,
+    /// Past these a week's work is overtime: a part-time contract's weekly minutes, else 40 hours.
+    pub standard_minutes: u32,
+    /// The statutory weekly maximum in force; absent when the register holds none for the date.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limit_minutes: Option<i64>,
+    pub tone: Week52Tone,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum OwnOvertimeStatus {
+    /// Worked, and nobody has decided it.
+    Waiting,
+    Approved,
+    /// Refused before the work.
+    Rejected,
+    /// Decided after the work to have been no work.
+    NotWork,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct OwnOvertime {
+    #[serde(with = "iso_date")]
+    pub date: Date,
+    pub status: OwnOvertimeStatus,
+    /// Absent for hours recorded without clock times.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub from_minutes: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub to_minutes: Option<u16>,
+    pub minutes: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    #[serde(
+        with = "time::serde::rfc3339::option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub decided_at: Option<OffsetDateTime>,
+}
+
+/// A record someone corrected or removed.
+#[derive(Debug, Clone, Serialize)]
+pub struct OwnCorrection {
+    #[serde(with = "iso_date")]
+    pub date: Date,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub before: Option<OwnEntry>,
+    /// Absent when the record was removed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub after: Option<OwnEntry>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    #[serde(with = "time::serde::rfc3339")]
+    pub corrected_at: OffsetDateTime,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct OwnAttendanceMonth {
+    /// Internal audit subject; never serialized in the self-service projection.
+    #[serde(skip)]
+    pub employee_id: Option<Uuid>,
+    pub month: String,
+    /// Every day of `weeks` the person was placed on; none for an account with no placed record.
+    pub days: Vec<OwnMonthDay>,
+    pub weeks: Vec<OwnMonthWeek>,
+    /// The month's overtime: what still waits, then the decisions, newest first.
+    pub overtime: Vec<OwnOvertime>,
+    pub corrections: Vec<OwnCorrection>,
+}

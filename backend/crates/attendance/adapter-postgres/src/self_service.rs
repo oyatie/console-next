@@ -145,7 +145,7 @@ impl PgAttendanceStore {
     }
 }
 
-async fn linked_employee_id(
+pub(crate) async fn linked_employee_id(
     tx: &mut Transaction<'_, Postgres>,
     user_id: Uuid,
 ) -> Result<Option<Uuid>, AttendanceStoreError> {

@@ -5556,6 +5556,20 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '422': { $ref: '#/components/responses/ValidationError' }
+  /api/v1/attendance/me/month:
+    get:
+      tags: [attendance]
+      operationId: getMyAttendanceMonth
+      summary: The signed-in person's own attendance month — each day with its plan, record and marks, each week against its limits, and the month's overtime decisions and corrections
+      description: Evaluated by the same rules as the manager's month board. An account with no placed employee record reads an empty month. Nobody else is named.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: month, in: query, required: true, schema: { type: string, pattern: '^\d{4}-\d{2}$' } }
+      responses:
+        '200': { description: Own month, content: { application/json: { schema: { $ref: '#/components/schemas/OwnAttendanceMonth' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/ValidationError' }
   /api/v1/attendance/me/schedule:
     get:
       tags: [attendance]
@@ -64964,6 +64978,14 @@ components:
           nullable: true
         created_at:
           $ref: '#/components/schemas/Timestamp'
+    OwnAttendanceEntry:
+      type: object
+      required: [kind, segments]
+      properties:
+        kind: { $ref: '#/components/schemas/AttendanceEntryKind' }
+        segments: { type: array, items: { $ref: '#/components/schemas/AttendanceWindow' } }
+        declared: { $ref: '#/components/schemas/AttendanceDeclaredHours' }
+        break_minutes: { type: integer, minimum: 1, maximum: 1440, description: 'The break taken out of clock times on a day with no work schedule.' }
     OwnAttendanceException:
       type: object
       additionalProperties: false
@@ -64979,6 +65001,67 @@ components:
       additionalProperties: false
       required: [action, reason, resolved_at]
       properties: { action: { type: string }, reason: { type: string }, ot_hours: { type: string, nullable: true }, resolved_at: { type: string, format: date-time } }
+    OwnAttendanceMonth:
+      type: object
+      required: [month, days, weeks, overtime, corrections]
+      properties:
+        month: { type: string }
+        days:
+          type: array
+          description: Every day of `weeks` the person was placed on, so the days of a neighbouring month in the first and last week too.
+          items:
+            type: object
+            required: [date, plan, expected_minutes, approved_minutes, planned_overtime_minutes, waiting_minutes, marks]
+            properties:
+              date: { type: string, format: date }
+              plan: { $ref: '#/components/schemas/AttendancePlan' }
+              entry: { $ref: '#/components/schemas/OwnAttendanceEntry' }
+              worked_minutes: { type: integer, description: 'Recognised minutes. Absent without a record, and while a record cannot be counted yet: no clock-out, or clock times on a day with no schedule.' }
+              expected_minutes: { type: integer, description: 'Still to come today or later: the schedule and the overtime approved for the day.' }
+              approved_minutes: { type: integer, description: Worked outside the schedule and approved. }
+              planned_overtime_minutes: { type: integer, description: Approved for today or later and not worked yet. }
+              waiting_minutes: { type: integer, description: Worked outside the schedule with no decision yet. }
+              marks: { type: array, items: { $ref: '#/components/schemas/AttendanceMark' } }
+              off_work: { type: string, x-extensible-enum: [ANNUAL_LEAVE, LEAVE_OF_ABSENCE], description: 'Why the person owed no record on the day. Absent when a record was owed.' }
+        weeks:
+          type: array
+          description: The Monday-to-Sunday weeks touching the month.
+          items:
+            type: object
+            required: [week_start, worked_minutes, projected_minutes, standard_minutes, tone]
+            properties:
+              week_start: { type: string, format: date }
+              worked_minutes: { type: integer }
+              projected_minutes: { type: integer, description: Worked plus still expected. }
+              standard_minutes: { type: integer, description: 'Work past these minutes is overtime: the weekly minutes of a part-time contract, else 40 hours.' }
+              limit_minutes: { type: integer, format: int64, description: The statutory weekly maximum in force. Absent when the register holds none for the date. }
+              tone: { type: string, enum: [OK, WARN, DANGER, UNKNOWN], description: 'The projected week against the warning and the limit. UNKNOWN: no register or warning on file.' }
+        overtime:
+          type: array
+          description: The month's overtime, what still waits first and then the newest decision.
+          items:
+            type: object
+            required: [date, status, minutes]
+            properties:
+              date: { type: string, format: date }
+              status: { type: string, enum: [WAITING, APPROVED, REJECTED, NOT_WORK], description: 'WAITING: worked and undecided. REJECTED: refused before the work. NOT_WORK: decided after the work to have been no work.' }
+              from_minutes: { type: integer, description: Absent for hours recorded without clock times. }
+              to_minutes: { type: integer }
+              minutes: { type: integer }
+              reason: { type: string }
+              decided_at: { type: string, format: date-time }
+        corrections:
+          type: array
+          description: Records of the month that were corrected or removed, newest first.
+          items:
+            type: object
+            required: [date, corrected_at]
+            properties:
+              date: { type: string, format: date }
+              before: { $ref: '#/components/schemas/OwnAttendanceEntry' }
+              after: { $ref: '#/components/schemas/OwnAttendanceEntry' }
+              reason: { type: string }
+              corrected_at: { type: string, format: date-time }
     OwnAttendanceWeek52:
       type: object
       additionalProperties: false

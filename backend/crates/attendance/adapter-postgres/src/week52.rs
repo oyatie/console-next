@@ -122,7 +122,7 @@ async fn load_totals(
 ) -> Result<BTreeMap<Uuid, Option<(i64, i64)>>, crate::ScheduleStoreError> {
     use crate::{
         records::{
-            day::add,
+            day::{add, counted},
             decisions::DayRecords,
             thresholds::RecordSettings,
             weekly_limit::{FirstRuleMonths, PartTime, lead, person_days},
@@ -130,7 +130,7 @@ async fn load_totals(
         schedule::universe::{Universe, today_kst},
     };
     use app::records_read::GridTotals;
-    use console_attendance_domain::{records::EntryKind, schedule::DayKind};
+    use console_attendance_domain::records::EntryKind;
 
     let (lead, last) = (lead(first), first + Duration::days(6));
     let universe = Universe::load(tx, org, (lead.year(), last.year())).await?;
@@ -164,10 +164,7 @@ async fn load_totals(
                 continue;
             };
             reported = true;
-            // Declared hours classify themselves; clock times need the schedule.
-            if (day.plan.kind == DayKind::NoSchedule && !day.declared)
-                || entry.kind == EntryKind::ClockInOnly
-            {
+            if !counted(&day, &entry) {
                 total = None;
             }
             if let Some(total) = &mut total {

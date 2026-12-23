@@ -31,6 +31,7 @@ mod off_work_days;
 mod overtime;
 mod overtime_holds;
 mod overtime_source;
+mod own_month;
 mod punch_import;
 mod reach;
 mod recognition_reads;

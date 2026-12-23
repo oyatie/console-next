@@ -156,6 +156,7 @@ Partially exposed operations keep their current route and component; their refus
 | `GET /api/v1/attendance/exceptions/{exception_id}` | exposed | expose | `/attendance` · `IssuesConsoleView` loads attendance exception details and evidence in the side record pane. |
 | `POST /api/v1/attendance/exceptions/{exception_id}/resolve` | exposed | expose | `/attendance?tab=issues` · `IssuesConsoleView` resolves open attendance exceptions. |
 | `GET /api/v1/attendance/me/exceptions` | exposed | expose | `/me/attendance` · `MeAttendanceSections` displays the signed-in employee's attendance exceptions. |
+| `GET /api/v1/attendance/me/month` | exposed | expose | `/me/attendance` · `MeAttendanceDesk` displays the signed-in employee's own days, weeks, overtime decisions and corrections. |
 | `GET /api/v1/attendance/me/schedule` | exposed | expose | `/leave` · `LeaveRequestPage` reads the signed-in employee's work schedule to count scheduled workdays across multi-day leave ranges. |
 | `GET /api/v1/attendance/me/week52` | exposed | expose | `/me/attendance` · `MeAttendanceSections` displays the signed-in employee's weekly 52-hour projection. |
 | `GET /api/v1/attendance/substitution-candidates` | exposed | expose | `/attendance?tab=day` · `SubstitutionsSheet` searches eligible shift substitution candidates. |

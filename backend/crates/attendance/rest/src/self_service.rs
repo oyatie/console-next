@@ -271,7 +271,7 @@ fn own_list_range(query: &OwnExceptionsQuery) -> Result<AttendanceDateRange, Res
     }
 }
 
-fn self_scope(principal: &console_platform_authz::Principal) -> SelfAttendanceScope {
+pub(super) fn self_scope(principal: &console_platform_authz::Principal) -> SelfAttendanceScope {
     SelfAttendanceScope {
         org_id: *principal.org_id.as_uuid(),
         user_id: *principal.user_id.as_uuid(),

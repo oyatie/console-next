@@ -133,6 +133,11 @@ impl PartTime {
         Ok(Self(by_person))
     }
 
+    /// Past these minutes the work of a week starting on `date` is overtime.
+    pub(crate) fn weekly_minutes(&self, person: Uuid, date: Date) -> u32 {
+        self.limits(person, date).weekly
+    }
+
     /// The limits of `person` on `date`: the latest part-time terms in force, never above 40
     /// hours a week.
     fn limits(&self, person: Uuid, date: Date) -> Limits {

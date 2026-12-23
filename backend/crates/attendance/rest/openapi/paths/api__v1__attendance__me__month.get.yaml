@@ -1,0 +1,12 @@
+tags: [attendance]
+operationId: getMyAttendanceMonth
+summary: The signed-in person's own attendance month — each day with its plan, record and marks, each week against its limits, and the month's overtime decisions and corrections
+description: Evaluated by the same rules as the manager's month board. An account with no placed employee record reads an empty month. Nobody else is named.
+security: [{ bearerAuth: [] }]
+parameters:
+  - { name: month, in: query, required: true, schema: { type: string, pattern: '^\d{4}-\d{2}$' } }
+responses:
+  '200': { description: Own month, content: { application/json: { schema: { $ref: '#/components/schemas/OwnAttendanceMonth' } } } }
+  '400': { $ref: '#/components/responses/BadRequest' }
+  '401': { $ref: '#/components/responses/Unauthorized' }
+  '422': { $ref: '#/components/responses/ValidationError' }

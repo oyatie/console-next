@@ -17,6 +17,7 @@ pub mod calendar;
 mod close_checks;
 mod inputs;
 pub mod overtime;
+pub mod own_month;
 pub mod punch_import;
 pub mod records;
 pub mod records_read;
