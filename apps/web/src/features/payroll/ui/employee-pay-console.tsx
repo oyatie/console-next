@@ -186,7 +186,7 @@ export function EmployeePayConsole() {
               reason={t("payroll.employee.noContractReason")}
             />
           )}
-          {recordOpen ? <ContractWageForm employeeId={employeeId} onClose={() => setRecordOpen(false)} /> : null}
+          {recordOpen ? <ContractWageForm employeeId={employeeId} current={contract} onClose={() => setRecordOpen(false)} /> : null}
         </div>
       </RecordSection>
 

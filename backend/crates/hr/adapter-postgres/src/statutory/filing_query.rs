@@ -3,7 +3,7 @@ mod page;
 use page::{push_employee_join, push_page_order};
 
 use super::FilingQuery;
-use super::filing_hire::{ACQUIRED_ON, CORRECTED_HIRE, SOURCES};
+use super::filing_hire::{ACQUIRED_ON, CORRECTED_HIRE, SOURCES, WHERE};
 use crate::HrError;
 use crate::authz::{Tier, hr_reach_in, push_reach};
 use console_hr_domain::profile::enums::{EmploymentType, WorkerClassification};
@@ -62,14 +62,6 @@ fn push_placement(q: &mut QueryBuilder<Postgres>, only_for_time_zone: bool) {
 }
 const FILING: &str = " LEFT JOIN filing_obligations f ON f.org_id=l.org_id AND f.event_id=l.id AND f.filing_kind=kind.k AND f.insurer=agency.insurer \
 ";
-// An unrecorded hire date leaves no day to count an enrolment from: the event holds the day the record was made.
-const WHERE: &str = " WHERE l.state IN ('APPLIED','SCHEDULED') AND x.voided_at IS NULL \
-   AND (rule.earliest_event_on IS NULL OR rule.event_on >= rule.earliest_event_on \
-     OR (kind.k='ACQUIRE' AND agency.insurer='EI' AND EXISTS(SELECT 1 FROM insurance_filing_requests r WHERE r.org_id=l.org_id AND r.source_event_id=l.id AND r.filing_kind='ACQUIRE_REQUESTED'))) \
-   AND NOT EXISTS (SELECT 1 FROM employee_lifecycle_events v \
-     WHERE v.org_id = l.org_id AND v.voids_event_id IS NOT NULL AND v.voids_event_id = l.voidable_event_id AND v.state = 'APPLIED') \
-   AND NOT (kind.k='ACQUIRE' AND l.event_type IN ('ONBOARD','REHIRE') AND x.hire_date IS NULL \
-     AND NOT EXISTS (SELECT 1 FROM insurance_filing_records r WHERE r.org_id=l.org_id AND r.event_id=l.id))";
 
 // Group identical legal inputs before decoding; retain each task's own server identity.
 const ASSESSMENT_FIELDS: &str = "kind,insurer,effective_date,source_event_id,acquired_on,ended_on,requested_acquisition_on,applicability_facts,birth_date,employment_type,nationality,action,ei_action,recording_held";

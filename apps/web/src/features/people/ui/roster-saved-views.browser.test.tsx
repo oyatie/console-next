@@ -6,7 +6,7 @@ import { createServer, type ViteDevServer } from "vite";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import { commitLabel } from "../../../ui/composer/actions";
-import { browserTestOptimizeDeps } from "../../../lib/browser-test";
+import { browserTestOptimizeDeps, dropRoutes } from "../../../lib/browser-test";
 
 let server: ViteDevServer, browser: Browser, page: Page;
 beforeAll(async () => {
@@ -50,7 +50,7 @@ test.each([200, 403, 404, 405, 503])("saved views reserve a disabled slot until 
   const writes: string[] = [];
   let editorReads = 0;
   let available = false;
-  await page.unrouteAll({ behavior: "wait" });
+  await dropRoutes(page);
   await page.route("**/roster-saved-content.tsx*", async route => { editorReads++; await route.continue(); });
   await page.route("**/api/v1/me/employee-views", async route => {
     if (route.request().method() !== "GET") writes.push(route.request().method());

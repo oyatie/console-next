@@ -7,7 +7,7 @@ import { loadCatalog, t } from "@console/i18n";
 import { fmtMonth } from "@console/i18n/format";
 import { createServer, type ViteDevServer } from "vite";
 import type { components } from "@console/api/schema";
-import { browserEngine, browserTestOptimizeDeps, type Browser } from "../../../lib/browser-test";
+import { browserEngine, browserTestOptimizeDeps, type Browser, dropRoutes } from "../../../lib/browser-test";
 
 const [fixtureUrl] = Object.values(import.meta.glob<string>("./month-tab.browser-fixture.tsx", { query: "?url", import: "default", eager: true }));
 
@@ -52,7 +52,7 @@ afterAll(async () => {
 
 /** The tab over a held server whose answers `read` draws: each month's first read answers at once; later ones, and the first of `heldMonth`, wait for `release`. */
 async function open(search: string, width = 1280, heldMonth?: string, read = month) {
-  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await dropRoutes(page);
   await page.setViewportSize({ width, height: 720 });
   const reads: string[] = [];
   const held: (() => void)[] = [];

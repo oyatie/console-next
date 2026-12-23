@@ -144,6 +144,55 @@ macro_rules! acquisition_filed {
     };
 }
 
+/// `$l` opened an employment whose hire date was never recorded (`$hired` is the person's now), so it
+/// holds the day the record was made: no acquisition can be counted from it. A rehire writes the next
+/// employment's date over the person's, and leaves this one's, where known, on its exit. A start HR
+/// recorded itself (it leaves a status), or one already filed with `$insurer`, stands on its own date.
+#[macro_export]
+macro_rules! hire_day_unrecorded {
+    ($l:literal, $hired:literal, $insurer:literal) => {
+        concat!(
+            " (",
+            $l,
+            ".event_type = 'ONBOARD' AND ",
+            $l,
+            ".from_status IS NULL AND (",
+            $hired,
+            " IS NULL OR EXISTS (SELECT 1 FROM employee_exit_cases xc JOIN employee_lifecycle_events rh \
+               ON rh.org_id = xc.org_id AND rh.employee_id = xc.employee_id AND rh.event_type = 'REHIRE' \
+               AND rh.state = 'APPLIED' AND rh.created_at > xc.created_at WHERE xc.org_id = ",
+            $l,
+            ".org_id AND xc.employee_id = ",
+            $l,
+            ".employee_id AND xc.exit_lifecycle_event_id IS NOT NULL AND xc.notice_service_start IS NULL)) \
+             AND NOT EXISTS (SELECT 1 FROM insurance_filing_records fr WHERE fr.org_id = ",
+            $l,
+            ".org_id AND fr.event_id = ",
+            $l,
+            ".id AND fr.filing_kind = 'ACQUIRE' AND fr.insurer = ",
+            $insurer,
+            ")) "
+        )
+    };
+}
+
+/// The worker asked for `$l`'s acquisition themselves, which only employment insurance takes: that
+/// request sets a clock of its own.
+#[macro_export]
+macro_rules! acquisition_requested {
+    ($l:literal, $insurer:literal) => {
+        concat!(
+            " (",
+            $insurer,
+            " = 'EI' AND EXISTS (SELECT 1 FROM insurance_filing_requests fq WHERE fq.org_id = ",
+            $l,
+            ".org_id AND fq.source_event_id = ",
+            $l,
+            ".id AND fq.filing_kind = 'ACQUIRE_REQUESTED')) "
+        )
+    };
+}
+
 /// The date `$l` files under: [`event_on`] unless its acquisition was already reported.
 #[macro_export]
 macro_rules! filing_event_on {

@@ -19,7 +19,7 @@ test("a sign-in refused with 429 + Retry-After says when to try again and is not
   expect(posts).toBe(1);
 
   // A 503 from a proxy with no envelope: the status text, then the wait.
-  await page.unrouteAll();
+  await page.unrouteAll({ behavior: "ignoreErrors" });
   await page.route(REDEEM, (r) => (posts++, r.fulfill({ status: 503, headers: { "retry-after": "2" }, body: "" })));
   await page.getByRole("button", { name: "코드로 로그인" }).click();
   await expect(page.getByRole("alert")).toContainText("2초 뒤에 다시 시도하십시오");

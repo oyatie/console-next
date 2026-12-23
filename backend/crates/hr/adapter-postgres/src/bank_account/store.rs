@@ -207,7 +207,7 @@ pub(super) async fn expect_version(
     employee: Uuid,
     expected: Option<OffsetDateTime>,
 ) -> Result<Option<Current>, HrError> {
-    sqlx::query("SELECT 1 FROM employees WHERE org_id = $1 AND id = $2 FOR UPDATE")
+    sqlx::query("SELECT 1 FROM employees WHERE org_id = $1 AND id = $2 FOR NO KEY UPDATE")
         .bind(org)
         .bind(employee)
         .execute(tx.as_mut())

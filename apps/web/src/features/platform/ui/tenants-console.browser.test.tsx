@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
 import { expect as element, type Locator, type Route } from "@playwright/test";
 import { createServer, type ViteDevServer } from "vite";
 import { loadCatalog, t } from "@console/i18n";
-import { browserEngine, browserTestOptimizeDeps, settleFonts, type Browser, type Page } from "../../../lib/browser-test";
+import { browserEngine, browserTestOptimizeDeps, settleFonts, type Browser, type Page, dropRoutes } from "../../../lib/browser-test";
 import { AT, failure, id } from "../../../../../../e2e/mock/fixtures";
 import { MAX_RETRY_AFTER_MS } from "../../../lib/react/query-defaults";
 import type { EraseRead, OpsRecoveryRead, Org, OrgStatus } from "../api";
@@ -46,7 +46,7 @@ beforeAll(async () => {
 afterAll(async () => { await browser?.close(); await server?.close(); });
 afterEach(async () => {
   await page.evaluate(() => { Reflect.deleteProperty(navigator, "onLine"); dispatchEvent(new Event("online")); }).catch(() => undefined);
-  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await dropRoutes(page);
   await page.route("**/tenants-console-test", route => route.fulfill({ contentType: "text/html", body: '<html lang="ko"><title>Tenants</title><div id="root"></div><script type="module" src="/tenants-console-test.js"></script></html>' }));
 });
 

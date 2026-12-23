@@ -95,7 +95,7 @@ test("an incomplete contract focuses its first invalid fact", async () => {
   const writes: unknown[] = [];
   await page.route("**/api/v1/payroll/employees/*/contract-wages", route => { writes.push(route.request().postDataJSON()); return route.fulfill({ status: 201, json: { id: "synthetic" } }); });
   await page.evaluate(() => (window as unknown as { drawForm: () => void }).drawForm());
-  const form = page.locator("[data-composer-root]");
+  const form = page.getByRole("dialog", { name: t("payroll.employee.record"), exact: true });
   await dom(form.getByRole("button", { name: commitLabel({ kind: "contractWage", mode: "save" }), exact: false })).toBeVisible();
   await form.getByRole("button", { name: commitLabel({ kind: "contractWage", mode: "save" }), exact: false }).click();
   await dom(form.locator("input:invalid").first()).toBeFocused();

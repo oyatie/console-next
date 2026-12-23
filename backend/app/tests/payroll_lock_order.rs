@@ -194,3 +194,5 @@ async fn a_clock_in_and_an_hr_change_finish_during_a_calculation(pool: PgPool) {
 
 #[path = "payroll_lock_order/exit_settlement.rs"]
 mod exit_settlement;
+#[path = "payroll_lock_order/hr_change.rs"]
+mod hr_change;

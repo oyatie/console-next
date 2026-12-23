@@ -7,7 +7,7 @@ import { loadCatalog, t } from "@console/i18n";
 import { liveApplying } from "../../../lib/live/live";
 import { readIdentity } from "../../../lib/query";
 import { Button } from "../../../ui/button/button";
-import type { AttentionInboxItem, AttentionInboxResponse } from "../domain/inbox-filter";
+import { inboxRows, type AttentionInboxItem, type AttentionInboxResponse } from "../domain/inbox-filter";
 import { buildPeopleChecks } from "../domain/worklist-lower-checks";
 import { InboxPage } from "./inbox-page";
 import { WorklistLower } from "./worklist-lower";
@@ -143,6 +143,19 @@ beforeEach(() => {
       as_of: "2026-11-10T09:00:00+09:00",
     },
   ];
+});
+
+test("people without a place open the roster's list of whoever was counted, which every reader of the count may open", () => {
+  const review = { identity_review_required: 0, register_review_required: 0, home_branch_review_required: 3, lifecycle_apply_failed: 0, contract_ended: 0, contract_ending_before: 0 };
+  const opened = (counts: typeof review & { department_missing?: number }) => buildPeopleChecks(counts, []).map(({ count, to, search }) => ({ count, to, search }));
+  expect(opened(review)).toEqual([{ count: 3, to: "/people", search: { review: "unplaced" } }]);
+  expect(opened({ ...review, department_missing: 5 })).toEqual([{ count: 5, to: "/people", search: { review: "department" } }]);
+});
+
+test("a row that moved between two pages is listed once, as last read", () => {
+  const page = (...items: AttentionInboxItem[]) => ({ items }) as AttentionInboxResponse;
+  const rows = inboxRows([page(makeItem({ id: "people" }), makeItem({ id: "a" })), page(makeItem({ id: "people", title: "later" }), makeItem({ id: "b" }))]);
+  expect(rows.map(row => [row.id, row.title])).toEqual([["people", "later"], ["a", "Org Reorg"], ["b", "Org Reorg"]]);
 });
 
 test("the people check counts who lacks an address, never everybody incomplete under one field's name", () => {
