@@ -1,7 +1,7 @@
 {
   "baseline": {
     "apps/web/src/features/import/ui/import-console.tsx#ImportConsole": 129,
-    "apps/web/src/features/people/ui/data-health-page.tsx#DataHealthPage": 96,
+    "apps/web/src/features/people/ui/data-health-page.tsx#DataHealthPage": 94,
     "apps/web/src/features/people/ui/unplaced-console.tsx#UnplacedConsole": 57
   },
   "newScreens": {
@@ -14,7 +14,7 @@
       "EXPLANATION": 0
     },
     "apps/web/src/features/people/ui/data-health-page.tsx#DataHealthPage": {
-      "FACT": 71,
+      "FACT": 69,
       "REFUSAL": 20,
       "EMPTY": 4,
       "LEGAL": 0,
