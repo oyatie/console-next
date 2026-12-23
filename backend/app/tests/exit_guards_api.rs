@@ -229,6 +229,17 @@ async fn running_close(pool: &PgPool, entity: Uuid) -> sqlx::Transaction<'static
     close
 }
 
+/// A transaction that holds the row of `employee`, as an HR change of them does.
+async fn hr_change(pool: &PgPool, employee: Uuid) -> sqlx::Transaction<'static, sqlx::Postgres> {
+    let mut change = pool.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM employees WHERE id = $1 FOR NO KEY UPDATE")
+        .bind(employee)
+        .execute(change.as_mut())
+        .await
+        .unwrap();
+    change
+}
+
 fn settlement_statement() -> Value {
     let evidence = Uuid::new_v4();
     json!({"kind":"FINAL_PAY","planned_pay_date":"2026-10-14","gross_entitlement_won":1000,"prior_gross_won":0,"prior_net_won":0,
@@ -243,12 +254,7 @@ async fn a_close_finishes_while_a_settlement_waits_for_the_employee(pool: PgPool
     let reported = report(&c, &employee, None).await;
     let employee: Uuid = employee.parse().unwrap();
     let entity = pay_group(&pool, employee).await;
-    let mut change = pool.begin().await.unwrap();
-    sqlx::query("SELECT 1 FROM employees WHERE id = $1 FOR NO KEY UPDATE")
-        .bind(employee)
-        .execute(change.as_mut())
-        .await
-        .unwrap();
+    let change = hr_change(&pool, employee).await;
     let path = format!(
         "/api/v1/hr/exit-cases/{}/payment-runs",
         reported["id"].as_str().unwrap()
@@ -262,16 +268,18 @@ async fn a_close_finishes_while_a_settlement_waits_for_the_employee(pool: PgPool
     assert_eq!(status, StatusCode::CONFLICT, "{response}");
 }
 
-/// Someone without settlement rights is refused as before, whether or not the case exists, and
-/// neither waits for a close nor holds one up.
+/// Someone without settlement rights is refused, whether or not the case exists, without a wait
+/// for a close or for an HR change of the leaver.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_caller_without_settlement_rights_never_waits_for_a_close(pool: PgPool) {
+async fn a_caller_without_settlement_rights_is_refused_without_a_wait(pool: PgPool) {
     let (c, employee) = fixture(&pool).await;
     let reported = report(&c, &employee, None).await;
     let member = http_support::add_user(&pool, c.org, &["MEMBER"]).await;
     let member = ctx(&pool, c.org, member, &["MEMBER"], None).await;
-    let entity = pay_group(&pool, employee.parse().unwrap()).await;
+    let employee: Uuid = employee.parse().unwrap();
+    let entity = pay_group(&pool, employee).await;
     let _close = running_close(&pool, entity).await;
+    let _change = hr_change(&pool, employee).await;
     let case = reported["id"].as_str().unwrap().to_owned();
     for (case, expected) in [
         (case, StatusCode::FORBIDDEN),
@@ -281,7 +289,7 @@ async fn a_caller_without_settlement_rights_never_waits_for_a_close(pool: PgPool
         let request = member.call("POST", &path, Some(settlement_statement()));
         let (status, response) = tokio::time::timeout(std::time::Duration::from_secs(5), request)
             .await
-            .expect("the refusal waited for the close");
+            .expect("the refusal waited for the close or the HR change");
         assert_eq!(status, expected, "{response}");
     }
 }
