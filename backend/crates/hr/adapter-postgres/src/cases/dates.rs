@@ -30,10 +30,15 @@ pub(crate) async fn refresh_many(
       AND i.status IN ('OPEN','BLOCKED') AND i.requested_on IS NULL")
         .bind(org).bind(cases).execute(tx.as_mut()).await?;
     super::applicability::apply(tx, org, cases, register).await?;
-    let rows = sqlx::query("SELECT i.id,c.id AS case_id,i.kind,i.requested_on,i.due_basis,c.kind AS case_kind,c.effective_date,t.legal,t.due_anchor,t.due_rule_kind,COALESCE(i.due_rule_ref,t.due_register_code) AS due_register_code,\
+    // One point lookup per enrolment step, whatever the planner knows about the tables.
+    let rows = sqlx::query(concat!("SELECT i.id,c.id AS case_id,i.kind,i.requested_on,i.due_basis,c.kind AS case_kind,c.effective_date,t.legal,t.due_anchor,t.due_rule_kind,COALESCE(i.due_rule_ref,t.due_register_code) AS due_register_code,\
       t.opens_on AS fixed_opens,COALESCE(i.opens_rule_ref,t.opens_rule_ref) AS opens_rule_ref,ct.release_disposition,s.case_opens_offset_days,s.recording_held,\
       (now() AT TIME ZONE lifecycle_time_zone(c.org_id,c.employee_id,c.effective_date,c.workplace_id))::date AS today, \
-      lifecycle_go_live_on(c.org_id,c.employee_id,c.effective_date,c.workplace_id) AS go_live_on \
+      lifecycle_go_live_on(c.org_id,c.employee_id,c.effective_date,c.workplace_id) AS go_live_on, \
+      COALESCE(s.filing_rule->>'filing_kind'='ACQUIRE' AND EXISTS(SELECT 1 FROM employee_lifecycle_events l \
+        JOIN employees x ON x.org_id=l.org_id AND x.id=l.employee_id WHERE l.org_id=c.org_id AND l.id=c.trigger_id AND",
+      crate::hire_day_unrecorded!("l", "x.hire_date", "s.filing_rule->>'insurer'"),
+      "),false) AS undated \
       FROM lifecycle_case_items i CROSS JOIN LATERAL (SELECT c.id,c.org_id,c.employee_id,c.workplace_id,c.effective_date, \
         c.trigger_id,c.exit_case_id,c.template_key,c.template_version,c.kind,c.state FROM lifecycle_cases c \
         WHERE c.org_id=i.org_id AND c.id=i.case_id OFFSET 0) c \
@@ -41,7 +46,7 @@ pub(crate) async fn refresh_many(
       JOIN case_templates ct ON ct.template_key=c.template_key AND ct.version=c.template_version \
       LEFT JOIN lifecycle_filing_rules s ON s.code=t.due_register_code AND s.effective_from<=c.effective_date \
         AND (s.effective_to_exclusive IS NULL OR c.effective_date<s.effective_to_exclusive) \
-      WHERE i.org_id=$1 AND i.case_id=ANY($2) AND c.state='OPEN' AND i.status IN ('OPEN','PENDING_TRIGGER','BLOCKED') FOR UPDATE OF i")
+      WHERE i.org_id=$1 AND i.case_id=ANY($2) AND c.state='OPEN' AND i.status IN ('OPEN','PENDING_TRIGGER','BLOCKED') FOR UPDATE OF i"))
         .bind(org).bind(cases).fetch_all(tx.as_mut()).await?;
     let mut holds = Vec::new();
     let mut windows = Vec::with_capacity(rows.len());
@@ -54,7 +59,17 @@ pub(crate) async fn refresh_many(
             due,
             disposition,
             basis,
-        } = super::window::calculate(&row, register)?;
+        } = if row.try_get("undated")? {
+            // Not settled as before go-live either, which a step never comes back from.
+            super::window::Window {
+                opens: None,
+                due: None,
+                disposition: "UNKNOWN",
+                basis: serde_json::json!({"unknown":true}),
+            }
+        } else {
+            super::window::calculate(&row, register)?
+        };
         let mut basis = basis;
         if let Some(applicability) = row
             .try_get::<serde_json::Value, _>("due_basis")?

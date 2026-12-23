@@ -61,10 +61,14 @@ pub(super) const CORRECTED_HIRE: &str = concat!(
 pub(super) const WHERE: &str = concat!(
     " WHERE l.state IN ('APPLIED','SCHEDULED') AND x.voided_at IS NULL \
    AND (rule.earliest_event_on IS NULL OR rule.event_on >= rule.earliest_event_on \
-     OR (kind.k='ACQUIRE' AND agency.insurer='EI' AND EXISTS(SELECT 1 FROM insurance_filing_requests r WHERE r.org_id=l.org_id AND r.source_event_id=l.id AND r.filing_kind='ACQUIRE_REQUESTED'))) \
+     OR (kind.k='ACQUIRE' AND",
+    crate::acquisition_requested!("l", "agency.insurer"),
+    ")) \
    AND NOT EXISTS (SELECT 1 FROM employee_lifecycle_events v \
      WHERE v.org_id = l.org_id AND v.voids_event_id IS NOT NULL AND v.voids_event_id = l.voidable_event_id AND v.state = 'APPLIED') \
    AND NOT (kind.k='ACQUIRE' AND",
-    crate::hire_day_unrecorded!("l", "x.hire_date"),
+    crate::hire_day_unrecorded!("l", "x.hire_date", "agency.insurer"),
+    "AND NOT",
+    crate::acquisition_requested!("l", "agency.insurer"),
     ")"
 );
