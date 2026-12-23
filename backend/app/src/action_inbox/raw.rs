@@ -64,6 +64,12 @@ impl ActionInboxSourcePort for Raw<'_> {
                 ActionInboxSource::AccountBindingReview => {
                     sources::account_binding::page(&sources.pool, &sources.principal, query).await
                 }
+                ActionInboxSource::Leave => {
+                    if !sources.leave_approval {
+                        return Ok(empty_source_page());
+                    }
+                    sources::leave::page(&sources.pool, &sources.principal, query).await
+                }
                 ActionInboxSource::SoleHolderReview => {
                     sources::sole_holder_review::page(&sources.pool, &sources.principal, query)
                         .await

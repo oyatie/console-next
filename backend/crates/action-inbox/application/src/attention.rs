@@ -62,6 +62,7 @@ fn is_approval(kind: &str) -> bool {
         "approval"
             | "org_change_approve"
             | "payroll"
+            | "leave_request"
             | "governance"
             | "period_unlock"
             | "account_binding_review"

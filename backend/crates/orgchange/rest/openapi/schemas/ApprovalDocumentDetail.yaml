@@ -51,6 +51,15 @@ allOf:
           properties:
             consequence: {type: string, x-extensible-enum: [back_to_drafter]}
             reason_domain: {type: string}
+        time_change:
+          type: object
+          description: >-
+            Leave only. The caller may ask the applicant for another time (TIME_CHANGE, with the message to them in
+            opinion) when nobody would be left on duty at the workplace; on_duty is how many would be.
+          required: [available, on_duty]
+          properties:
+            available: {type: boolean}
+            on_duty: {type: integer, minimum: 0}
         sole_holder:
           type: object
           description: >-

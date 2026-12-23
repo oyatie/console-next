@@ -254,15 +254,22 @@ pub fn build_router(state: AppState) -> Router {
             let r = comms::mount_mail(r, &deps);
             #[cfg(feature = "notices")]
             let r = comms::mount_notices(r, &deps);
+            let leave_approval = state
+                .config
+                .release_toggles
+                .iter()
+                .any(|name| name == crate::http::release_gate::LEAVE_APPROVAL);
             let inbox = crate::action_inbox::ActionInboxState::new(
                 pool.clone(),
                 state.jwt_verifier.clone(),
                 state.config.db_pool.inbox_source_concurrency,
-            );
+            )
+            .with_leave_approval(leave_approval);
             let r = r.merge(crate::action_inbox::router(inbox.clone()));
             let r = r.merge(crate::approvals::router(
                 pool.clone(),
                 org::org_change_store(&deps),
+                leave_approval.then(|| deps.leave_store.clone()),
                 state.jwt_verifier.clone(),
                 state.policy_step_up.clone(),
                 state

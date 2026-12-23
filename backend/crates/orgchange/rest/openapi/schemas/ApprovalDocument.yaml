@@ -18,7 +18,7 @@ properties:
     type: object
     required: [key]
     properties:
-      key: {$ref: '#/components/schemas/OrgChangeStatus'}
+      key: {$ref: '#/components/schemas/OrgChangeStatus', description: TIME_CHANGE is a leave request whose applicant was asked for another time.}
   requester:
     type: object
     required: [id, name]
@@ -68,9 +68,10 @@ properties:
           properties:
             id: {type: string, format: uuid}
             name: {type: string}
+  leave: {$ref: '#/components/schemas/ApprovalLeave'}
   viewer:
     type: object
     required: [kind, id]
     properties:
-      kind: {type: string, x-extensible-enum: [org_change, payroll_run]}
+      kind: {type: string, x-extensible-enum: [org_change, payroll_run, employee]}
       id: {type: string, format: uuid}

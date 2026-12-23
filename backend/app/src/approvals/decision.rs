@@ -7,41 +7,14 @@ mod step_up;
 
 use self::step_up as step;
 use self::step_up::{DecisionErr, verify_step_up};
+use super::decision_request::{Decision, DecisionRequest};
 use super::document::{OPINION_MAX, SourceKey, missing, read, source_key};
 use super::*;
 use axum::response::{IntoResponse, Response};
 use console_orgchange_domain::StepDecisionCommand;
-use console_platform_auth::StepUpAssertionRequest;
 use console_settings_adapter_postgres::validate_reason_in_tx;
 use console_settings_domain::code_lists::ReasonDomain;
 use serde_json::json;
-
-#[derive(Clone, Copy, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub(super) enum Decision {
-    Approve,
-    Reject,
-    Return,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(super) struct DecisionRequest {
-    pub decision: Decision,
-    pub seen_fingerprint: String,
-    #[serde(default)]
-    pub opinion: String,
-    pub reason_code: Option<String>,
-    pub note: Option<String>,
-    #[serde(default)]
-    pub step_up: Option<StepUpAssertionRequest>,
-    /// The only holder approving acknowledges the exception the approval records.
-    #[serde(default)]
-    pub sole_holder_acknowledged: bool,
-    /// The only holder's passkey step-up, bound to the consent the document offered.
-    #[serde(default)]
-    pub sole_holder_step_up: Option<Value>,
-}
 
 /// What the decision will run with, settled in one snapshot with the read.
 enum Admitted {
@@ -120,6 +93,15 @@ async fn decide(
     key: String,
     mut body: DecisionRequest,
 ) -> Result<Value, DecisionErr> {
+    if let Some(id) = leave::key(&key) {
+        let store = state
+            .leave
+            .as_ref()
+            .ok_or_else(|| DecisionErr::Kernel(missing()))?;
+        return leave_decision::decide(store, principal, id, body)
+            .await
+            .map_err(DecisionErr::Kernel);
+    }
     let target = source_key(&key).ok_or_else(|| DecisionErr::Kernel(missing()))?;
     let step_up = body.step_up.take();
     let sole_holder_step_up = body.sole_holder_step_up.take();
@@ -245,6 +227,13 @@ async fn admit(
     }
     let reason = match body.decision {
         Decision::Approve => None,
+        Decision::TimeChange => {
+            return Err(
+                KernelError::validation("decision: only leave takes another time")
+                    .with_code("approval_decision_unavailable")
+                    .with_field("decision"),
+            );
+        }
         Decision::Reject | Decision::Return => {
             let (domain, missing_msg) = if body.decision == Decision::Return {
                 (
@@ -295,8 +284,8 @@ async fn admit(
         SourceKey::PayrollRun(run_id) => {
             let decision_str = match body.decision {
                 Decision::Approve => "APPROVE",
-                Decision::Reject => "REJECT",
                 Decision::Return => "RETURN",
+                Decision::Reject | Decision::TimeChange => "REJECT",
             };
             let sole_holder = loaded.sole_holder.is_some();
             if sole_holder {

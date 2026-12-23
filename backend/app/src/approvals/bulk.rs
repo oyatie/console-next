@@ -2,7 +2,8 @@
 //! Bulk approval decisions: enforces tenant bulk/step-up policy per item,
 //! refuses ineligible items without aborting valid items, and reuses the single
 //! document decision path for each valid document.
-use super::decision::{Decision, DecisionRequest, decide_for_bulk};
+use super::decision::decide_for_bulk;
+use super::decision_request::{Decision, DecisionRequest};
 use super::document::{SourceKey, read, source_key};
 use super::*;
 use console_orgchange_adapter_postgres::sole_holder_eligibility_in_tx;
@@ -66,6 +67,17 @@ pub(super) async fn post(
 }
 
 async fn process_item(state: &Approvals, principal: &Principal, item: BulkDecisionItem) -> Value {
+    if let Some(id) = leave::key(&item.id) {
+        return process_leave(state, principal, id, item).await;
+    }
+    // The route is open for either release; deciding these sources in bulk ships with returns.
+    if !state.org_changes.releases().returns {
+        return refused_json(
+            &item.id,
+            "bulk_decision_disabled",
+            "bulk approval is not released",
+        );
+    }
     let Some(target) = source_key(&item.id) else {
         return refused_json(&item.id, "not_found", "approval document not found");
     };
@@ -142,6 +154,44 @@ async fn process_item(state: &Approvals, principal: &Principal, item: BulkDecisi
             &item.id,
             err.code.unwrap_or("approval_decision_unavailable"),
             &err.message,
+        ),
+    }
+}
+
+async fn process_leave(
+    state: &Approvals,
+    principal: &Principal,
+    id: Uuid,
+    item: BulkDecisionItem,
+) -> Value {
+    let decided = match &state.leave {
+        None => Err(super::document::missing()),
+        Some(_) if item.decision != Decision::Approve => {
+            Err(KernelError::conflict("leave is only approved in bulk")
+                .with_code("approval_decision_unavailable"))
+        }
+        Some(store) => {
+            let (revision, comment) = (item.revision, item.comment);
+            super::leave_decision::approve_listed(store, principal, id, revision, comment).await
+        }
+    };
+    match decided {
+        Ok(receipt) => json!({
+            "id": item.id,
+            "status": "DECIDED",
+            "decision": receipt["decision"],
+            "document_status": receipt["status"],
+        }),
+        Err(error) => refused_json(
+            &item.id,
+            error
+                .code
+                .unwrap_or(if error.kind == console_kernel_core::ErrorKind::NotFound {
+                    "not_found"
+                } else {
+                    "approval_decision_unavailable"
+                }),
+            &error.message,
         ),
     }
 }

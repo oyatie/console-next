@@ -12763,6 +12763,10 @@ const ORGCHANGE_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../../orgchange/rest/openapi/schemas/ApprovalDocumentPage.yaml"),
     },
     NamedYaml {
+        name: "ApprovalLeave",
+        body: include_str!("../../orgchange/rest/openapi/schemas/ApprovalLeave.yaml"),
+    },
+    NamedYaml {
         name: "AttendanceImportApplyReport",
         body: include_str!("../../orgchange/rest/openapi/schemas/AttendanceImportApplyReport.yaml"),
     },

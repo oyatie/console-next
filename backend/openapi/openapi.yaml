@@ -5083,7 +5083,8 @@ paths:
         nothing. Where the read offers none the answer is 409 approval_decision_unavailable. When APPROVE requires passkey
         step-up (step-up-enabled org changes), missing step_up returns 428 passkey_step_up_required and a failed ceremony
         returns 401 passkey_step_up_failed. REJECT and RETURN require a reason_code from their respective catalog domain,
-        with a note where required; note and opinion are kept in the step memo. A repeated Idempotency-Key answers 409
+        with a note where required; note and opinion are kept in the step memo. TIME_CHANGE is taken for leave only; without
+        a message in opinion it answers 422 leave_time_change_message_required. A repeated Idempotency-Key answers 409
         command_applied.
       parameters:
       - {name: id, in: path, required: true, schema: {type: string}, description: Canonical source-prefixed document ID from the inbox.}
@@ -42161,6 +42162,7 @@ components:
           - grant_notice
           - account_security
           - account_binding_review
+          - leave_request
           - payroll_sole_holder_review
           - bank_account_sole_holder_review
           - setup_entity
@@ -42325,6 +42327,18 @@ components:
                 action_kind:
                   type: string
                 effective_date:
+                  type: string
+            leave:
+              type: object
+              required: [leave_type, start_date, end_date]
+              properties:
+                leave_type:
+                  type: string
+                partial_day_period:
+                  type: [string, 'null']
+                start_date:
+                  type: string
+                end_date:
                   type: string
             request:
               type: object
@@ -43021,7 +43035,7 @@ components:
       type: object
       required: [decision, status]
       properties:
-        decision: {type: string, x-extensible-enum: [APPROVED, REJECTED, RETURNED]}
+        decision: {type: string, x-extensible-enum: [APPROVED, REJECTED, RETURNED, TIME_CHANGE]}
         status: {type: string, description: The source document's status key after the decision.}
     ApprovalDecisionRequest:
       # SPDX-License-Identifier: LicenseRef-Proprietary
@@ -43029,9 +43043,9 @@ components:
       additionalProperties: false
       required: [decision, seen_fingerprint]
       properties:
-        decision: {type: string, enum: [APPROVE, REJECT, RETURN]}
+        decision: {type: string, enum: [APPROVE, REJECT, RETURN, TIME_CHANGE]}
         seen_fingerprint: {type: string, description: The fingerprint of the document the decision was made on.}
-        opinion: {type: string, description: Optional; at most the document's opinion_max characters.}
+        opinion: {type: string, description: "Optional, except with TIME_CHANGE, whose message to the applicant it is; at most the document's opinion_max characters."}
         reason_code: {type: string, description: Required to reject or return; a code of the action's reason_domain.}
         note: {type: string, description: The reason's note; required where the code requires one.}
         step_up:
@@ -43147,7 +43161,7 @@ components:
           type: object
           required: [key]
           properties:
-            key: {$ref: '#/components/schemas/OrgChangeStatus'}
+            key: {$ref: '#/components/schemas/OrgChangeStatus', description: TIME_CHANGE is a leave request whose applicant was asked for another time.}
         requester:
           type: object
           required: [id, name]
@@ -43197,11 +43211,12 @@ components:
                 properties:
                   id: {type: string, format: uuid}
                   name: {type: string}
+        leave: {$ref: '#/components/schemas/ApprovalLeave'}
         viewer:
           type: object
           required: [kind, id]
           properties:
-            kind: {type: string, x-extensible-enum: [org_change, payroll_run]}
+            kind: {type: string, x-extensible-enum: [org_change, payroll_run, employee]}
             id: {type: string, format: uuid}
     ApprovalDocumentDetail:
       # SPDX-License-Identifier: LicenseRef-Proprietary
@@ -43257,6 +43272,15 @@ components:
                 properties:
                   consequence: {type: string, x-extensible-enum: [back_to_drafter]}
                   reason_domain: {type: string}
+              time_change:
+                type: object
+                description: >-
+                  Leave only. The caller may ask the applicant for another time (TIME_CHANGE, with the message to them in
+                  opinion) when nobody would be left on duty at the workplace; on_duty is how many would be.
+                required: [available, on_duty]
+                properties:
+                  available: {type: boolean}
+                  on_duty: {type: integer, minimum: 0}
               sole_holder:
                 type: object
                 description: >-
@@ -43431,6 +43455,49 @@ components:
         total:
           type: integer
           format: int64
+    ApprovalLeave:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      description: >-
+        A leave request as its approver reads it; present on documents of the leave source. Day amounts are exact decimals.
+        days and others come with one document and never in the list.
+      required: [leave_type, start_date, end_date]
+      properties:
+        leave_type: {type: string, x-extensible-enum: [annual, half_day]}
+        partial_day_period: {type: string, nullable: true, x-extensible-enum: [am, pm]}
+        start_date: {type: string, format: date}
+        end_date: {type: string, format: date}
+        workplace: {type: string, nullable: true}
+        unit: {type: string, nullable: true}
+        charge_units: {type: string, nullable: true, description: Null while the work schedule of the days is unknown.}
+        remaining_units: {type: string, nullable: true}
+        remaining_after_units: {type: string, nullable: true, description: The balance if this request is approved; null once it is decided.}
+        unit_headcount: {type: integer, nullable: true, description: People working in the applicant's department.}
+        others_away: {type: integer, nullable: true, description: How many of the others there have leave requested or approved on any of these days.}
+        days:
+          type: array
+          items:
+            type: object
+            required: [date, others_away]
+            properties:
+              date: {type: string, format: date}
+              scheduled_minutes: {type: integer, nullable: true}
+              day_off: {type: string, nullable: true, x-extensible-enum: [rest_day, public_holiday, substitute_holiday, contractual_day_off, other]}
+              charge_units: {type: string, nullable: true}
+              others_away: {type: integer}
+        others:
+          type: array
+          description: Those of the others whose leave the caller may also decide.
+          items:
+            type: object
+            required: [name, leave_type, start_date, end_date, status]
+            properties:
+              name: {type: string}
+              leave_type: {type: string}
+              partial_day_period: {type: string, nullable: true}
+              start_date: {type: string, format: date}
+              end_date: {type: string, format: date}
+              status: {type: string, x-extensible-enum: [pending, approved]}
     ApprovalLineOverrideStep:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object

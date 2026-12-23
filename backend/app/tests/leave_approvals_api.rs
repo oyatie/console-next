@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+//! Leave requests in the approval inbox: who meets one, what they are shown, and what each
+//! decision writes or refuses.
+#[path = "leave_approvals_api/charge.rs"]
+mod charge;
+#[path = "leave_approvals_api/decisions.rs"]
+mod decisions;
+#[path = "leave_approvals_api/inbox.rs"]
+mod inbox;
+#[path = "../../test-support/person_fixtures.rs"]
+mod people;
+#[allow(dead_code)] // The leave page tests use the rest of the seed.
+#[path = "support/leave_self_service_seed.rs"]
+mod seed;
+#[path = "support/self_service_harness.rs"]
+mod support;
+#[path = "leave_approvals_api/world.rs"]
+mod world;
