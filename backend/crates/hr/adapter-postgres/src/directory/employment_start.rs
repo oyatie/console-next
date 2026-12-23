@@ -147,7 +147,8 @@ macro_rules! acquisition_filed {
 /// `$l` opened an employment whose hire date was never recorded (`$hired` is the person's now), so it
 /// holds the day the record was made: no acquisition can be counted from it. A rehire writes the next
 /// employment's date over the person's, and leaves this one's, where known, on its exit. A start HR
-/// recorded itself (it leaves a status), or one already filed with `$insurer`, stands on its own date.
+/// recorded itself (it leaves a status), or one already filed with `$insurer` (an assessment files nothing),
+/// stands on its own date.
 #[macro_export]
 macro_rules! hire_day_unrecorded {
     ($l:literal, $hired:literal, $insurer:literal) => {
@@ -169,7 +170,7 @@ macro_rules! hire_day_unrecorded {
             $l,
             ".org_id AND fr.event_id = ",
             $l,
-            ".id AND fr.filing_kind = 'ACQUIRE' AND fr.insurer = ",
+            ".id AND fr.filing_kind = 'ACQUIRE' AND fr.action IN ('COMPLETE', 'NOT_APPLICABLE') AND fr.insurer = ",
             $insurer,
             ")) "
         )

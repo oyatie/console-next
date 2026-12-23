@@ -30,7 +30,6 @@ pub(crate) async fn refresh_many(
       AND i.status IN ('OPEN','BLOCKED') AND i.requested_on IS NULL")
         .bind(org).bind(cases).execute(tx.as_mut()).await?;
     super::applicability::apply(tx, org, cases, register).await?;
-    // One point lookup per enrolment step, whatever the planner knows about the tables.
     let rows = sqlx::query(concat!("SELECT i.id,c.id AS case_id,i.kind,i.requested_on,i.due_basis,c.kind AS case_kind,c.effective_date,t.legal,t.due_anchor,t.due_rule_kind,COALESCE(i.due_rule_ref,t.due_register_code) AS due_register_code,\
       t.opens_on AS fixed_opens,COALESCE(i.opens_rule_ref,t.opens_rule_ref) AS opens_rule_ref,ct.release_disposition,s.case_opens_offset_days,s.recording_held,\
       (now() AT TIME ZONE lifecycle_time_zone(c.org_id,c.employee_id,c.effective_date,c.workplace_id))::date AS today, \
