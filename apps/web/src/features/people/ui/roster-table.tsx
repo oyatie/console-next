@@ -156,7 +156,7 @@ function useColumns(
     const consoleOptional: LongColumn<Employee>[] = [
       entityCol,
       // The only column with a share of the row: it takes whatever the fixed ones leave.
-      { id: "unit", card: "fact", header: t("roster.col.place"), cell: (e) => <bdi title={place(e)}>{place(e)}</bdi>, width: "1fr", minWidth: 120 },
+      { id: "unit", card: "fact", header: t("roster.col.place"), cell: (e) => <bdi title={place(e)}>{place(e)}</bdi>, width: "1fr", minWidth: 112 },
       { id: "position", card: "fact", header: t("enum.jobTitleKind.TITLE"), cell: (e) => <Label value={e.job_title_label} />, width: 60, minWidth: 52 },
       { id: "role", card: "omit", header: t("enum.jobTitleKind.POSITION"), cell: (e) => <Label value={e.position_kind_label} />, width: 60, minWidth: 52 },
       { id: "grade", card: "omit", header: t("enum.jobTitleKind.GRADE"), cell: (e) => <Label value={e.grade_label} />, width: 52, minWidth: 48 },

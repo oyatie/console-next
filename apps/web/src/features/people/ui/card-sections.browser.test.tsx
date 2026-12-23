@@ -279,8 +279,6 @@ test.each(["baseline", "console"])("%s: the first frame that names the person dr
   }
 }, 90_000);
 
-// A reported exit answered while the card's own reads were still re-reading: the receipt showed first, and those reads
-// then redrew the card under the next click. The receipt waits for them, so the record and its next step land as one.
 test("console: the record's buttons show once the hire filings above them have answered, so a press is never lost", async () => {
   Object.assign(reader, { manage: true, restricted: false, placed: false, exit: true });
   const person = moveDetail.employee;
@@ -309,6 +307,8 @@ test("console: the record's buttons show once the hire filings above them have a
   }
 }, 90_000);
 
+// A reported exit answered while the card's own reads were still re-reading: the receipt showed first, and those reads
+// then redrew the card under the next click. The receipt waits for them, so the record and its next step land as one.
 test("console: the exit report's receipt waits for the card's re-reads, and nothing moves once it shows", async () => {
   Object.assign(reader, { manage: true, restricted: false, placed: false, exit: true });
   const person = moveDetail.employee;

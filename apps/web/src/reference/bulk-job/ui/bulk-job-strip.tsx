@@ -12,7 +12,6 @@ import { StatusDock } from "../../../ui/status-dock/status-dock";
 import { downloadCsv } from "../../../lib/csv-download";
 import { allRefused, featuredJob, JOB_WORDS, jobActive, jobsQuery, jobText, refusedCsvRows, refusedPages, stopJob, type JobAct } from "../api";
 import { BulkJobRefused } from "./bulk-job-refused";
-import s from "./bulk-job.module.css";
 
 /** Receipts put away in this tab; a reload shows the last one again until it is a day old. */
 const dismissed = new Set<string>();
@@ -71,7 +70,7 @@ function CurrentJob({ of }: { of: JobAct }) {
             <BulkJobRefused refused={people} total={job.refused} copy={of.copy} />
             <div className="row">
               {refused.hasNextPage ? (
-                <Button variant="ghost" className={s.more} aria-disabled={refused.isFetchingNextPage || undefined} onClick={() => { if (!refused.isFetchingNextPage) void refused.fetchNextPage(); }}>
+                <Button variant="ghost" aria-disabled={refused.isFetchingNextPage || undefined} onClick={() => { if (!refused.isFetchingNextPage) void refused.fetchNextPage(); }}>
                   {t("crud.bulkJob.refusedMore", { shown: people.length, total: job.refused })}
                 </Button>
               ) : null}

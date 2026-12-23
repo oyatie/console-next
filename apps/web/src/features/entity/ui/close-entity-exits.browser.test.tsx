@@ -65,5 +65,6 @@ test.each([
   await page.getByRole("button", { name: again, exact: true }).click({ timeout: 8000 });
   await element(page.getByRole("status").filter({ hasText: "2 reported" })).toBeVisible();
   element(keys).toHaveLength(sends);
+  element(keys[0]).toBeTruthy();
   element(new Set(keys).size).toBe(1);
 }, 60_000);
