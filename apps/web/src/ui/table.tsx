@@ -156,7 +156,7 @@ export function Table<R>({ label, rows, columns, rowId, rowAttrs, selected, onSe
     if (e.target instanceof HTMLElement && e.target.closest("input, select, textarea, button, a")) return;
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
-      if (e.key === " " && onToggle) onToggle(current);
+      if (e.key === " " && onToggle) { if (!e.repeat) onToggle(current); }
       else if (e.key === "Enter" && current === selected && onOpen) onOpen(current);
       else onSelect(current);
       return;

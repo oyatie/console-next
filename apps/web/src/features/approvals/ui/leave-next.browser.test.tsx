@@ -258,3 +258,11 @@ test("the line about the last decision stands while the next request loads, and 
   await reached(() => pane().getByRole("alert").count());
   await element(line).toBeVisible();
 });
+
+test("Space held on a row chooses it once", async () => {
+  await open();
+  await row(1).focus();
+  for (let repeat = 0; repeat < 2; repeat++) await page.keyboard.down("Space");
+  await page.keyboard.up("Space");
+  await element(row(1).getByRole("checkbox")).toBeChecked();
+});
