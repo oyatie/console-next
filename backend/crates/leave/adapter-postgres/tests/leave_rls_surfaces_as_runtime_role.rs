@@ -864,20 +864,24 @@ async fn leave_command_preprovision_and_privilege_matrix_are_fail_closed(owner_p
     .fetch_all(&owner_pool)
     .await
     .unwrap();
+    // `lock_request_person` hands out nothing: it takes the row lock an approval starts with, which
+    // this role cannot take on a table it may not read.
     assert_eq!(
         command_functions,
-        vec![
-            "apply_employee_import_batch".to_owned(),
-            "create_employee".to_owned(),
-            "create_request".to_owned(),
-            "decide_request".to_owned(),
-            "import_employee_leave_balance".to_owned(),
-            "propose_alternate_dates".to_owned(),
-            "resolve_charge".to_owned(),
-            "set_employee_home_branch".to_owned(),
-            "set_employee_home_branch_create".to_owned(),
+        [
+            "apply_employee_import_batch",
+            "create_employee",
+            "create_request",
+            "decide_request",
+            "import_employee_leave_balance",
+            "lock_request_person",
+            "propose_alternate_dates",
+            "resolve_charge",
+            "set_employee_home_branch",
+            "set_employee_home_branch_create",
+            "withdraw_request",
         ],
-        "command role receives exactly nine public entrypoints and no helpers"
+        "command role receives exactly these entrypoints and no other helper"
     );
     // Named, not counted: the directory-manager predicate is SECURITY DEFINER
     // over users/role assignments and takes an arbitrary org, so it must stay
@@ -903,10 +907,7 @@ async fn leave_command_preprovision_and_privilege_matrix_are_fail_closed(owner_p
     .fetch_one(&owner_pool)
     .await
     .unwrap();
-    assert_eq!(
-        runtime_execute_count, 0,
-        "console_rt executes no leave command or helper"
-    );
+    assert_eq!(runtime_execute_count, 0, "console_rt executes none of them");
     // A function that was never revoked from carries a NULL `proacl` and still
     // holds PostgreSQL's implicit default EXECUTE TO PUBLIC, which `aclexplode`
     // alone reports as an empty set. Counting the NULL case is what makes this
