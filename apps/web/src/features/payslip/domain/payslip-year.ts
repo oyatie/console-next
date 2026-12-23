@@ -15,25 +15,24 @@ export type PayslipYearRow = {
   payDate: string | null;
   workDays: number | null;
   overtimeMinutes: number | null;
-  leaveUsed: number | null;
   grossWon: number | null;
   deductionsWon: number | null;
   netWon: number | null;
 };
 
-const FIGURES = ["workDays", "overtimeMinutes", "leaveUsed", "grossWon", "deductionsWon", "netWon"] as const;
+const FIGURES = ["workDays", "overtimeMinutes", "grossWon", "deductionsWon", "netWon"] as const;
 export type PayslipYearTotals = Record<(typeof FIGURES)[number], number | null>;
 
 // The server keeps days to six decimals; whole millionths add up without a float remainder.
 const DAY_SCALE = 1_000_000;
 
-function sumStated(values: readonly (number | null)[]): number | null {
+function sumStated(values: readonly (number | null)[], scale: number): number | null {
   let sum = 0;
   for (const value of values) {
     if (value === null) return null;
-    sum += Math.round(value * DAY_SCALE);
+    sum += Math.round(value * scale);
   }
-  return values.length > 0 && Number.isSafeInteger(sum) ? sum / DAY_SCALE : null;
+  return values.length > 0 && Number.isSafeInteger(sum) ? sum / scale : null;
 }
 
 export function payslipRow(doc: InboxDocSummary): PayslipYearRow | null {
@@ -46,7 +45,6 @@ export function payslipRow(doc: InboxDocSummary): PayslipYearRow | null {
     payDate: meta?.pay_date ?? null,
     workDays: buildWorkSummary(meta?.work_days ?? null, meta?.paid_holiday_days ?? null)?.totalDays ?? null,
     overtimeMinutes: meta?.overtime_minutes ?? null,
-    leaveUsed: meta?.leave_used ?? null,
     grossWon: meta?.gross_won ?? null,
     deductionsWon: meta?.total_deductions_won ?? null,
     netWon: meta?.net_won ?? null,
@@ -63,7 +61,7 @@ export function payslipYearRows(items: readonly InboxDocSummary[], year: string)
 
 /** Adds up what every row states. A column that one payslip leaves out has no total: a partial sum would read as whole. */
 export function payslipYearTotals(rows: readonly PayslipYearRow[]): PayslipYearTotals {
-  return Object.fromEntries(FIGURES.map(key => [key, sumStated(rows.map(row => row[key]))])) as PayslipYearTotals;
+  return Object.fromEntries(FIGURES.map(key => [key, sumStated(rows.map(row => row[key]), key === "workDays" ? DAY_SCALE : 1)])) as PayslipYearTotals;
 }
 
 /** The nearest payslips in the years before and after, so a step never lands on a year without any. */

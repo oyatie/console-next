@@ -135,8 +135,6 @@ pub struct InboxPayslipMeta {
     pub paid_holiday_days: Option<serde_json::Number>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub overtime_minutes: Option<i64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub leave_used: Option<serde_json::Number>,
 }
 
 /// List-row view. Never carries `payload` — the list is metadata only, so a

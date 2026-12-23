@@ -29,7 +29,7 @@ export function PayslipPage() {
 }
 
 function PayslipStatement({ c }: { c: PayslipState }) {
-  const { listQuery, items, active, month, detailQuery, payload: displayPayload } = c;
+  const { listQuery, items, active, month, detailQuery, payload: displayPayload, pay, payLine } = c;
   const [historyOpen, setHistoryOpen] = useState(false);
   const { disablePrev, disableNext, latestDoc } = stepBoundaries(month, items);
   const activePayDate = formatShortMonthDay(active?.payslip_meta?.pay_date ?? displayPayload?.payDate);
@@ -103,8 +103,9 @@ function PayslipStatement({ c }: { c: PayslipState }) {
             <div className={s.heroWrap}>
               <div className="t-xs muted">{t("payslip.netPay")}</div>
               <div className="t-2xl t-strong num">
-                {t("payslip.netAmount", { amount: fmtNumber(displayPayload.netWon) })}
+                {pay(displayPayload.netWon, true)}
               </div>
+              {c.hidden && <Button size="sm" onClick={() => c.setHidden(false)}>{t("payslip.desk.show")}</Button>}
             </div>
           ) : (
             detailUnavailable
@@ -143,6 +144,7 @@ function PayslipStatement({ c }: { c: PayslipState }) {
       open={historyOpen}
       items={items}
       activeId={active?.id ?? null}
+      pay={pay}
       onSelect={selectDoc}
       onClose={() => setHistoryOpen(false)}
     />
@@ -157,7 +159,7 @@ function PayslipStatement({ c }: { c: PayslipState }) {
       hero={heroContent}
       stats={
         displayPayload ? (
-          <StatRow items={presentSummaryStats(displayPayload)} label={t("payslip.statsLabel")} />
+          <StatRow items={presentSummaryStats(displayPayload, pay)} label={t("payslip.statsLabel")} />
         ) : undefined
       }
       ledgers={
@@ -168,15 +170,15 @@ function PayslipStatement({ c }: { c: PayslipState }) {
               unit={t("payslip.unitWon")}
               headerSurface="muted"
               detailLayout="inline"
-              rows={presentEarningRows(displayPayload)}
+              rows={presentEarningRows(displayPayload).map(payLine)}
               totals={[
-                {
+                payLine({
                   key: "gross",
                   label: t("payslip.grossTotal"),
                   amount: fmtNumber(displayPayload.grossWon),
                   numericValue: displayPayload.grossWon,
-                  kind: "total",
-                },
+                  kind: "total" as const,
+                }),
               ]}
             />
             <Ledger
@@ -184,16 +186,16 @@ function PayslipStatement({ c }: { c: PayslipState }) {
               unit={t("payslip.unitWon")}
               headerSurface="muted"
               detailLayout="inline"
-              rows={presentDeductionRows(displayPayload)}
+              rows={presentDeductionRows(displayPayload).map(payLine)}
               empty={t("payslip.deductionsEmpty")}
               totals={[
-                {
+                payLine({
                   key: "deductions",
                   label: t("payslip.deductionsTotal"),
                   amount: fmtNumber(displayPayload.totalDeductionsWon),
                   numericValue: displayPayload.totalDeductionsWon,
-                  kind: "total",
-                },
+                  kind: "total" as const,
+                }),
               ]}
             />
           </>

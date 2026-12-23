@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Download } from "lucide-react";
 import { t } from "@console/i18n";
 import { fmtMonth, fmtNumber } from "@console/i18n/format";
+import { Banner } from "../../../ui/banner/banner";
 import { Button, Check } from "../../../ui/button/button";
 import { Dialog } from "../../../ui/dialog";
 import { EmptyState } from "../../../ui/empty-state";
@@ -20,26 +21,9 @@ import { PayslipPreview } from "./payslip-preview";
 import { PayslipYearTable } from "./payslip-year-table";
 import type { PayslipState } from "./use-payslip";
 
-const HIDE_PAY_KEY = "console.hidePay";
-/** The reader's choice on this device to keep amounts off the screen. */
-function useHiddenPay() {
-  const [hidden, setHidden] = useState(() => {
-    try { return localStorage.getItem(HIDE_PAY_KEY) === "on"; } catch { return false; }
-  });
-  return [hidden, (on: boolean) => {
-    setHidden(on);
-    try { if (on) localStorage.setItem(HIDE_PAY_KEY, "on"); else localStorage.removeItem(HIDE_PAY_KEY); } catch { /* the choice lasts until the page closes */ }
-  }] as const;
-}
-
-const MASK = "•••••";
-/** An amount as shown: a dash where the payslip states none, dots while amounts are hidden. */
-export type ShowPay = (won: number | null, unit?: boolean) => ReactNode;
-
 /** A year of my payslips on a desktop: the month's totals, the year's register, and the chosen payslip under it. */
 export function PayslipDesk({ c }: { c: PayslipState }) {
-  const { items, active, month } = c;
-  const [hidden, setHidden] = useHiddenPay();
+  const { items, active, month, pay } = c;
   const [annualOpen, setAnnualOpen] = useState(false);
   const year = month?.slice(0, 4) ?? null;
   const rows = year ? payslipYearRows(items, year) : [];
@@ -49,10 +33,6 @@ export function PayslipDesk({ c }: { c: PayslipState }) {
   // The list may stop short of its oldest year; that year's totals would leave payslips out.
   const whole = !c.listQuery.data?.next_cursor || Boolean(steps?.earlier);
 
-  const pay: ShowPay = (won, unit) =>
-    won === null ? "—"
-      : hidden ? <><span aria-hidden="true">{MASK}</span><span className="sr-only">{t("payslip.desk.hidden")}</span></>
-      : unit ? t("payslip.netAmount", { amount: fmtNumber(won) }) : fmtNumber(won);
   const days = (value: number | null) => (value === null ? "—" : t("payslip.context.days", { days: fmtNumber(value) }));
 
   const select = (doc: InboxDocSummary) => {
@@ -71,6 +51,7 @@ export function PayslipDesk({ c }: { c: PayslipState }) {
           <>
             <PeriodStepper
               unit="year"
+              variant="boxed"
               showCurrent={false}
               value={year}
               label={t("payslip.annual.year")}
@@ -81,7 +62,7 @@ export function PayslipDesk({ c }: { c: PayslipState }) {
                 if (doc) select(doc);
               }}
             />
-            <Check checked={hidden} onChange={setHidden}>{t("payslip.desk.hide")}</Check>
+            <Check checked={c.hidden} onChange={c.setHidden}>{t("payslip.desk.hide")}</Check>
           </>
         ) : undefined,
         tools: items.length > 0 ? (
@@ -116,7 +97,7 @@ export function PayslipDesk({ c }: { c: PayslipState }) {
             <StatRow
               label={t("payslip.statsLabel")}
               items={[
-                { key: "work", label: t("payslip.desk.work"), value: `${days(row.workDays)} · ${days(row.leaveUsed)}` },
+                { key: "work", label: t("payslip.context.work"), value: days(row.workDays) },
                 { key: "gross", label: t("payslip.grossTotal"), value: pay(row.grossWon, true) },
                 { key: "deductions", label: t("payslip.deductionsMinus"), value: pay(row.deductionsWon, true) },
                 { key: "net", label: t("payslip.desk.net"), value: pay(row.netWon, true) },
@@ -125,6 +106,7 @@ export function PayslipDesk({ c }: { c: PayslipState }) {
           }
         />
       ) : null}
+      blockers={c.unsaved ? <Banner tone="danger" live="assertive" title={c.unsaved} /> : null}
       register={
         items.length === 0 ? (
           <EmptyState title={t("payslip.empty.title")} reason={t("payslip.empty.reason")} />
@@ -144,17 +126,17 @@ export function PayslipDesk({ c }: { c: PayslipState }) {
           />
         ) : null
       }
-      preview={active ? <PayslipPreview c={c} pay={pay} days={days} /> : items.length > 0 ? (
+      preview={active ? <PayslipPreview c={c} /> : items.length > 0 ? (
         <EmptyState
           title={t("payslip.monthEmpty.title", { month: month ? fmtMonth(month) : "" })}
           reason={null}
           actions={latest && <Button onClick={() => select(latest)}>{t("payslip.monthEmpty.latest")}</Button>}
         />
       ) : null}
-      statusSegments={rows.length > 0 && year ? [{ id: "issued", tone: "strong", content: t("payslip.desk.issuedYear", { year, count: rows.length }) }] : null}
+      statusSegments={rows.length > 0 && year && whole ? [{ id: "issued", tone: "strong", content: t("payslip.desk.issuedYear", { year, count: rows.length }) }] : null}
       overlays={
         <Dialog open={annualOpen} title={t("payslip.desk.annual")} onClose={() => setAnnualOpen(false)} size="sm">
-          {annualOpen && year && <AnnualReview items={items} initialYear={year} onSelect={select} />}
+          {annualOpen && year && <AnnualReview items={items} initialYear={year} pay={pay} onSelect={select} />}
           <div className="form__actions"><Button onClick={() => setAnnualOpen(false)}>{t("payslip.past.close")}</Button></div>
         </Dialog>
       }
