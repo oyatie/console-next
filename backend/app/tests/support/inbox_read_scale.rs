@@ -188,13 +188,15 @@ pub(super) async fn explain_register(pool: &PgPool, org: Uuid, page: &Value, eve
     }
 }
 
+/// The insurance list reads an exit too, for the start of the employment it closed. The exit date
+/// is read by the exit source and by the shared register dates, which must fall back without it.
 pub(super) async fn assert_source_isolation(pool: &PgPool, ctx: &http::Ctx) {
-    sqlx::query("ALTER TABLE employee_exit_cases RENAME TO unavailable_exit_cases")
+    sqlx::query("ALTER TABLE employee_exit_cases RENAME COLUMN effective_exit_date TO unavailable_exit_date")
         .execute(pool)
         .await
         .unwrap();
     let (status, page) = ctx.call("GET", super::FIRST, None).await;
-    sqlx::query("ALTER TABLE unavailable_exit_cases RENAME TO employee_exit_cases")
+    sqlx::query("ALTER TABLE employee_exit_cases RENAME COLUMN unavailable_exit_date TO effective_exit_date")
         .execute(pool)
         .await
         .unwrap();
