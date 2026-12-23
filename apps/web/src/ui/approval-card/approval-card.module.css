@@ -1,6 +1,5 @@
 .card { width: min(100%, var(--card-w)); display: flex; flex-direction: column; overflow: hidden; }
 .progress { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-4); font-size: var(--text-sm); color: var(--steel); border-bottom: 1px solid var(--border-soft); }
-.card[data-pointer-waits] { pointer-events: none; }
 .body { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4); }
 .eyebrow { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-xs); letter-spacing: var(--tracking-label); color: var(--steel); }
 .step { align-self: flex-start; padding: 0 var(--space-2); border-radius: var(--radius-sm); background: var(--primary-soft); color: var(--primary); font-size: var(--text-xs); font-weight: var(--fw-medium); }
@@ -111,6 +110,8 @@
 }
 [data-pane="record"] .card[data-compact] > .progress + header { margin-block-start: 0; }
 [data-pane="record"] .card[data-compact] > header { min-height: var(--row-h-sm); }
+/* The title may name whose decision it is, which is never cut. */
+[data-pane="record"] .card[data-compact] > header h2 { white-space: normal; }
 [data-pane="record"] .card[data-compact] .body {
   padding: var(--space-1) 0 0;
   gap: var(--space-1);

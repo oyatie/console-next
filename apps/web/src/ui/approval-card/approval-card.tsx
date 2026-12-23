@@ -3,6 +3,7 @@ import { Button } from "react-aria-components";
 import { t } from "@console/i18n";
 import { isImeKey } from "../../lib/pure/ime";
 import { PaneHead } from "../pane-grid/pane-grid";
+import { useUnderPointer, type LastPointer } from "./use-under-pointer";
 import css from "./approval-card.module.css";
 
 type Form = "reject" | "return" | "timeChange";
@@ -69,8 +70,10 @@ export function ApprovalCard(p: RejectProps & ReturnProps & {
   due?: ReactNode;
   /** Queue position (1st of 3 left) and its bar, or what was decided just before. */
   progress?: ReactNode;
-  /** The card has only just come to stand under the pointer, which presses nothing yet. */
-  pointerWaits?: boolean;
+  /** The pointer of a page that puts this card in the place of another: while it still rests on them, the decisions wait. */
+  pointer?: LastPointer;
+  /** The card replaces one that held focus: its title takes focus the browser has left on the page. */
+  takesFocus?: boolean;
   /** Left of the decisions: when the card was opened and its content fingerprint. */
   meta?: ReactNode;
   /** The server receipt once recorded; it replaces the decisions. */
@@ -83,15 +86,21 @@ export function ApprovalCard(p: RejectProps & ReturnProps & {
   const lastForm = useRef<Form>(undefined);
   const cardBox = useRef<HTMLElement>(null);
   const formHead = useRef<HTMLHeadingElement>(null);
-  const doneHead = useRef<HTMLHeadingElement>(null);
+  const head = useRef<HTMLHeadingElement>(null);
+  const bar = useRef<HTMLDivElement>(null);
+  const underPointer = useUnderPointer(bar, p.pointer);
   const id = useId();
   const recorded = Boolean(p.receipt);
   const wasRecorded = useRef(recorded);
   useEffect(() => {
     // The receipt replaces the buttons, so focus they held is on the page by now; focus the person put elsewhere stays.
-    if (recorded && !wasRecorded.current && document.activeElement === document.body) doneHead.current?.focus();
+    if (recorded && !wasRecorded.current && document.activeElement === document.body) head.current?.focus();
     wasRecorded.current = recorded;
   }, [recorded]);
+  const { takesFocus } = p;
+  useEffect(() => {
+    if (takesFocus && document.activeElement === document.body) head.current?.focus({ preventScroll: true });
+  }, [takesFocus]);
   useEffect(() => {
     if (form) {
       lastForm.current = form;
@@ -136,9 +145,9 @@ export function ApprovalCard(p: RejectProps & ReturnProps & {
     return (
       <article className={p.docked ? css.card : `card ${css.card}`} aria-labelledby={`${id}-title`} data-compact={p.compact || undefined}>
         {p.progress && <div className={css.progress}>{p.progress}</div>}
-        {p.docked && <PaneHead title={p.title} meta={p.meta} titleId={`${id}-title`} titleRef={doneHead} />}
+        {p.docked && <PaneHead title={p.title} meta={p.meta} titleId={`${id}-title`} titleRef={head} />}
         <div className={css.done}>
-          {!p.docked && <h2 id={`${id}-title`} ref={doneHead} tabIndex={-1} className={css.title}>{p.title}</h2>}
+          {!p.docked && <h2 id={`${id}-title`} ref={head} tabIndex={-1} className={css.title}>{p.title}</h2>}
           {p.next && <div className={css.next}>{p.next}</div>}
           {p.receipt}
         </div>
@@ -147,11 +156,11 @@ export function ApprovalCard(p: RejectProps & ReturnProps & {
   }
 
   return (
-    <article ref={cardBox} className={p.docked ? css.card : `card ${css.card}`} aria-labelledby={`${id}-title`} aria-busy={busy || undefined} data-escape-scope={form || busy ? "" : undefined} data-pointer-waits={p.pointerWaits || undefined} data-compact={p.compact || undefined}>
+    <article ref={cardBox} className={p.docked ? css.card : `card ${css.card}`} aria-labelledby={`${id}-title`} aria-busy={busy || undefined} data-escape-scope={form || busy ? "" : undefined} data-compact={p.compact || undefined}>
       {p.progress && <div className={css.progress}>{p.progress}</div>}
       {p.docked ? (
         <>
-          <PaneHead title={p.title} meta={p.meta} titleId={`${id}-title`} />
+          <PaneHead title={p.title} meta={p.meta} titleId={`${id}-title`} titleRef={head} />
           <div className={css.body}>
             {(p.step || p.due) && (
               <div className={css.turnRow}>
@@ -197,21 +206,22 @@ export function ApprovalCard(p: RejectProps & ReturnProps & {
         </section>
       ) : (
         <>
-          <div id={`${id}-then`} className={css.consequence} role="note">{p.consequence}</div>
-          <div className={css.bar}>
+          <div id={`${id}-then`} className={css.consequence} role="note">{underPointer ? t("uiApprovalCard.underPointer") : p.consequence}</div>
+          {/* Drawn anew once they are ready: React Aria counts a touch on a disabled button as a press still under way, and drops the next one. */}
+          <div key={underPointer ? "waits" : "ready"} ref={bar} className={css.bar}>
             {blocked && <span id={`${id}-blocked`} className={`${css.why} ${css.whyLine}`}>{blocked}</span>}
             {!p.docked && p.meta && <span className={css.meta}>{p.meta}</span>}
             <span className={css.spacer} />
-            {p.onReject && <Button ref={button => { triggers.current.reject = button; }} className="btn" isDisabled={busy} onPress={() => setForm("reject")}>{t("uiApprovalCard.reject")}</Button>}
-            {p.onReturn && <Button ref={button => { triggers.current.return = button; }} className="btn" isDisabled={busy} onPress={() => setForm("return")}>{t("uiApprovalCard.return")}</Button>}
+            {p.onReject && <Button ref={button => { triggers.current.reject = button; }} className="btn" isDisabled={busy || underPointer} onPress={() => setForm("reject")}>{t("uiApprovalCard.reject")}</Button>}
+            {p.onReturn && <Button ref={button => { triggers.current.return = button; }} className="btn" isDisabled={busy || underPointer} onPress={() => setForm("return")}>{t("uiApprovalCard.return")}</Button>}
             {p.timeChange && (
-              <Button ref={button => { triggers.current.timeChange = button; }} className="btn" isDisabled={busy} onPress={() => setForm("timeChange")}>
+              <Button ref={button => { triggers.current.timeChange = button; }} className="btn" isDisabled={busy || underPointer} onPress={() => setForm("timeChange")}>
                 {p.timeChange.trigger}
               </Button>
             )}
             <Button
               className="btn btn--primary"
-              isDisabled={Boolean(blocked) || busy}
+              isDisabled={Boolean(blocked) || busy || underPointer}
               aria-describedby={blocked ? `${id}-blocked` : `${id}-then`}
               onPress={commit(p.onApprove)}
             >

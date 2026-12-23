@@ -27,6 +27,17 @@ export const decisionRefusalText = (code: string) =>
                 ? t("approvals.leave.noWorkday")
               : catalogRefusal(code) ?? codeText(`requestOutcome.code.${code}`, codeText(`common.failed.code.${code}`, t("approvals.viewer.blockedHint")));
 
+/** The words of a failed decision that say more than the code does alone. */
+export const decisionErrorText = (code: string) =>
+  code === "passkey_step_up_required"
+    ? t("approvals.viewer.stepUpRequired")
+    : ["approval_document_changed", "passkey_step_up_failed", "approval_head_unresolved", "approval_delegation_sod_violation", "approval_decision_unavailable", "leave_period_closed", "leave_no_scheduled_workdays"].includes(code)
+      ? decisionRefusalText(code)
+      : undefined;
+
+/** The person closed the passkey prompt: nothing was sent, and nothing is said. */
+export const decisionCancelled = (error: unknown) => error instanceof Error && error.message === "passkey_cancelled";
+
 /** The server decides at most this many items in one bulk request and refuses a larger batch whole. */
 export const MAX_BULK_APPROVALS = 50;
 

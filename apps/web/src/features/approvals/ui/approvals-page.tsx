@@ -18,6 +18,7 @@ import { Button, ToggleButton } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
 import { Worklist } from "../../../ui/patterns/worklist";
 import { WorklistSearchField } from "../../../ui/patterns/worklist-parts";
+import { useLastPointer } from "../../../ui/approval-card/use-under-pointer";
 import { SelectField } from "../../../ui/select/select-field";
 import {
   approvalDocumentQuery,
@@ -28,13 +29,15 @@ import {
   type BulkApprovalDecisionResult,
 } from "../api";
 import type { ApprovalBox } from "../domain/inbox";
-import { bulkEligible, bulkReleased, bulkSelectAll, bulkToggle } from "../present";
+import { codeText } from "../../../lib/labels";
+import { bulkEligible, bulkReleased, bulkSelectAll, bulkToggle, decisionCancelled } from "../present";
 import { ApprovalBoxTabs } from "./approval-box-tabs";
 import { ApprovalDecisionPanel } from "./approval-viewer";
 import { ConsoleApprovalSideView, ConsoleApprovalsTable } from "./approvals-console";
-import { BulkOutcome } from "./bulk-outcome";
+import { BulkOutcome, LeftFailures } from "./bulk-outcome";
 import { DECISION_READS, useDecisionOffered } from "./use-approval-decision";
 import { useApprovalsDesktop } from "./use-approvals-desktop";
+import { useLeftFailures } from "./use-left-failures";
 import s from "./approvals-page.module.css";
 
 export { ApprovalInboxView } from "./approval-inbox-view";
@@ -42,7 +45,7 @@ export { ApprovalInboxView } from "./approval-inbox-view";
 const route = getRouteApi("/app/approvals");
 const ALL_SOURCES = "all";
 const CLOSED = { sel: undefined, full: undefined };
-/** How long the receipt of a decision stands before the next request takes its place: read, and past a double click. */
+/** How long the receipt of a decision stands to be read before the next request takes its place. */
 const NEXT_OPENS_MS = 800;
 
 function useApprovalsSearch() {
@@ -104,6 +107,8 @@ export function ApprovalsPage() {
   const visibleItems = blockedOnly ? items.filter(item => Boolean(item.decision_refusal)) : items;
   const filterKey = `${baseFilterKey}|${blockedOnly ? "1" : "0"}`;
   const effectiveSel = sel ?? (isDesktop && dismissedKey !== filterKey ? visibleItems[0]?.id : undefined);
+  const failures = useLeftFailures(effectiveSel);
+  const pointer = useLastPointer();
   const bulkItems = box === "pending" ? bulkReleased(visibleItems, allowReturnBulkPrint) : [];
   const activeCheckedIds = checkedIds.filter(id => bulkItems.some(item => item.id === id && bulkEligible(item)));
 
@@ -146,9 +151,6 @@ export function ApprovalsPage() {
   useEffect(() => {
     if (!next || !decided) return;
     const timer = setTimeout(() => {
-      const at = document.activeElement;
-      // Focus was on the decision that is gone; anywhere else the person put it, it stays.
-      if (at === document.body || at?.closest('[data-pane="record"]')) rows.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(next)}"]`)?.focus();
       setReceiptState(last => last && { ...last, opened: next });
       announce(decided);
       set({ sel: next });
@@ -187,6 +189,7 @@ export function ApprovalsPage() {
       </div>}
       list={() => (
         <div className={s.consoleListWrap}>
+          <LeftFailures failures={failures.left} />
           <BulkOutcome error={bulkApproveCmd.error} receipt={bulkReceipt} />
           <ConsoleApprovalsTable
             ref={rows}
@@ -230,10 +233,15 @@ export function ApprovalsPage() {
             document={openedDoc}
             receipt={receiptState?.id === openedDoc.id ? receiptState.text : undefined}
             after={said ? { said, openedByItself: receiptState?.opened === openedDoc.id } : undefined}
-            onReceipt={(text, status) => setReceiptState({
-              id: openedDoc.id, text, below: below.current,
-              decided: openedDoc.leave ? `${openedDoc.requester?.name ?? openedDoc.title} · ${presentStatus(status, true).label}` : undefined,
-            })}
+            pointer={pointer}
+            onReceipt={(text, status) => {
+              failures.decided(openedDoc.id);
+              setReceiptState({
+                id: openedDoc.id, text, below: below.current,
+                decided: openedDoc.leave ? `${openedDoc.title} · ${codeText(`approvals.leave.done.${status}`, presentStatus(status, true).label)}` : undefined,
+              });
+            }}
+            onFailure={error => { if (!decisionCancelled(error)) failures.failed({ id: openedDoc.id, title: openedDoc.title, error }); }}
             onDecisionStart={() => {
               below.current = visibleItems[visibleItems.findIndex(item => item.id === openedDoc.id) + 1]?.id;
               if (!sel) select(openedDoc.id);
@@ -241,7 +249,7 @@ export function ApprovalsPage() {
             docked
             compact
           />
-        ) : openedDoc && said ? <div>{said}</div> : undefined,
+        ) : said ? <div>{said}</div> : undefined,
         children: <QueryState key={effectiveSel} q={opened} layout="record">{document => <ConsoleApprovalSideView document={document} />}</QueryState>,
       } : null}
       statusSegments={first ? [

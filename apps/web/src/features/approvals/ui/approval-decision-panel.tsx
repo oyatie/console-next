@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { isMessageId, t } from "@console/i18n";
@@ -10,6 +10,7 @@ import { announce } from "../../../lib/react/announce";
 import { readsAreStale } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { ApprovalCard } from "../../../ui/approval-card/approval-card";
+import type { LastPointer } from "../../../ui/approval-card/use-under-pointer";
 import { buttonClass } from "../../../ui/button/button-class";
 import { Card } from "../../../ui/card/card";
 import { commitLabel } from "../../../ui/composer/actions";
@@ -21,7 +22,7 @@ import { DocDecisionPad, DocLinkContent, DocLinkList } from "../../../ui/pattern
 import { ReasonField } from "../../../ui/reason/reason-field";
 import { reasonProblem, type Reason } from "../../../ui/reason/reason";
 import type { ApprovalDecision, ApprovalDocument } from "../api";
-import { decisionRefusalText, relatedApprovalLinks } from "../present";
+import { decisionCancelled, decisionErrorText, decisionRefusalText, relatedApprovalLinks } from "../present";
 import { BalanceImportLink } from "./leave-document";
 import { SoleHolderApproval } from "./sole-holder-approval";
 import { useApprovalDecisionCommand, useDecisionOffered } from "./use-approval-decision";
@@ -29,8 +30,6 @@ import { useApprovalDecisionCommand, useDecisionOffered } from "./use-approval-d
 const emptyReason = (): Reason => ({ code: null, memo: "" });
 /** The longest note a reason takes (the reason catalog's own limit). */
 const NOTE_MAX = 1000;
-/** How long a request that opened by itself is on screen before its buttons take a pointer. */
-const POINTER_WAITS_MS = 1500;
 type DecisionForm = "reject" | "return";
 const PENDING = { APPROVE: "approve", REJECT: "reject", RETURN: "return", TIME_CHANGE: "timeChange" } as const;
 
@@ -66,18 +65,22 @@ export function ApprovalDecisionPanel({
   receipt: controlledReceipt,
   onReceipt,
   onDecisionStart,
+  onFailure,
   showNext = false,
   docked = false,
   compact = false,
   showRelated = false,
   controller,
   after,
+  pointer,
 }: {
   document: ApprovalDocument;
   receipt?: string;
   /** `status` is the source's status key after the decision; a sole holder can only approve. */
   onReceipt?: (text: string, status: string) => void;
   onDecisionStart?: () => void;
+  /** The decision failed, also when this panel is gone by then. */
+  onFailure?: (error: unknown) => void;
   showNext?: boolean;
   docked?: boolean;
   compact?: boolean;
@@ -85,18 +88,13 @@ export function ApprovalDecisionPanel({
   controller?: ReturnType<typeof useApprovalDecisionCommand>;
   /** What was decided just before, said above this decision, and whether this request then opened by itself. */
   after?: { said: string; openedByItself: boolean };
+  /** The pointer of a page that opens one request in the place of another. */
+  pointer?: LastPointer;
 }) {
-  // Its buttons then came to stand under a resting pointer, where a second press meant for the decision before would
-  // count: the pointer waits. The keyboard does not, as its focus went to the row and comes here only on purpose.
-  const [pointerWaits, setPointerWaits] = useState(Boolean(after?.openedByItself));
-  useEffect(() => {
-    const timer = setTimeout(() => setPointerWaits(false), POINTER_WAITS_MS);
-    return () => clearTimeout(timer);
-  }, []);
   const [opinion, setOpinion] = useState("");
   const [reasons, setReasons] = useState<Record<DecisionForm, Reason>>({ reject: emptyReason(), return: emptyReason() });
   const offered = useDecisionOffered(d);
-  const internal = useApprovalDecisionCommand(d.id, onReceipt);
+  const internal = useApprovalDecisionCommand(d.id, onReceipt, onFailure);
   const { command, localReceipt } = controller ?? internal;
   // A solo approval's receipt stays where its card was once the next read offers nothing.
   const [soloReceipt, setSoloReceipt] = useState<string>();
@@ -125,22 +123,7 @@ export function ApprovalDecisionPanel({
       ...(reason?.code ? { reason_code: reason.code, ...(reason.memo.trim() ? { note: reason.memo.trim() } : {}) } : {}),
     });
   };
-  const cancelled = command.error instanceof Error && command.error.message === "passkey_cancelled";
-  const visibleError = cancelled ? null : command.error;
-  const ownError = (code: string) =>
-    code === "approval_document_changed"
-      ? t("approvals.viewer.changed")
-      : code === "passkey_step_up_failed"
-        ? t("approvals.viewer.stepUpFailed")
-        : code === "passkey_step_up_required"
-          ? t("approvals.viewer.stepUpRequired")
-          : code === "approval_head_unresolved"
-            ? t("approvals.viewer.headUnresolved")
-            : code === "approval_delegation_sod_violation"
-              ? t("approvals.viewer.delegationSod")
-              : code === "approval_decision_unavailable" || code === "leave_period_closed" || code === "leave_no_scheduled_workdays"
-                ? decisionRefusalText(code)
-                : undefined;
+  const visibleError = decisionCancelled(command.error) ? null : command.error;
   // Only the action the server offers is drawn; nothing is inferred from the document's status.
   const reject = actions.kind === "approve" ? actions.reject : undefined;
   const decidable = reject ?? timeChange;
@@ -156,7 +139,7 @@ export function ApprovalDecisionPanel({
   const status = receipt ?? (withdrawn ? t("approvals.viewer.unavailable") : undefined);
   const statusLine = status && <p role="status" tabIndex={withdrawn ? -1 : undefined} ref={withdrawn ? takeDroppedFocus : undefined}>{status}</p>;
   if (!decidable && !receipt && !command.isPending) {
-    const content = visibleError ? <CommandError error={visibleError} own={ownError} /> : statusLine;
+    const content = visibleError ? <CommandError error={visibleError} own={decisionErrorText} /> : statusLine;
     if (!content) return null;
     return docked ? <DocDecisionPad>{content}</DocDecisionPad> : <Card title={t("approvals.viewer.decision")}>{content}</Card>;
   }
@@ -188,11 +171,13 @@ export function ApprovalDecisionPanel({
         docked={docked}
         compact={compact}
         progress={after?.said}
-        pointerWaits={pointerWaits}
+        pointer={pointer}
+        takesFocus={after?.openedByItself}
         eyebrow={[d.source.label, d.document_no].filter(Boolean).join(" · ")}
         step={!compact && currentStep ? t("orgChange.turn", { role: currentStep.label }) : undefined}
         due={!compact && docked && dueDate ? t("approvals.console.due", { date: dueDate }) : undefined}
-        title={docked ? t("approvals.console.myDecision") : t("approvals.viewer.decision")}
+        // Leave is decided one after another: whose it is stands beside the buttons.
+        title={!docked ? t("approvals.viewer.decision") : d.leave ? d.title : t("approvals.console.myDecision")}
         // What approving does is not said of leave that cannot be approved.
         consequence={d.leave && d.decision_refusal ? "" : timeChange?.available ? t("approvals.leave.nobodyOnDuty") : consequenceText(d.consequence)}
         approveLabel={commitLabel({ kind: "entityRecord", mode: "approve" })}
@@ -244,7 +229,7 @@ export function ApprovalDecisionPanel({
           ) : undefined
         }
       >
-        <CommandError error={visibleError} own={ownError} />
+        <CommandError error={visibleError} own={decisionErrorText} />
         {d.leave ? null : opinionField(t("approvals.viewer.opinion"), false)}
       </ApprovalCard>
       {relatedLinks.length > 0 ? (

@@ -477,12 +477,13 @@ button, which asks for other dates.
 | `meta` | no | `ReactNode` |  | Left of the decisions: when the card was opened and its content fingerprint. |
 | `next` | no | `ReactNode` |  | The open-next-approval link, placed away from where approve was. |
 | `pending` | no | `ApprovalPending` |  |  |
-| `pointerWaits` | no | `boolean` |  | The card has only just come to stand under the pointer, which presses nothing yet. |
+| `pointer` | no | `LastPointer` |  | The pointer of a page that puts this card in the place of another: while it still rests on them, the decisions wait. |
 | `progress` | no | `ReactNode` |  | Queue position (1st of 3 left) and its bar, or what was decided just before. |
 | `reasonMissing` | no | `ReactNode` |  | What is missing while it is not, beside the commit (defaults to choosing a reason code). |
 | `receipt` | no | `ReactNode` |  | The server receipt once recorded; it replaces the decisions. |
 | `staleBlocked` | no | `ReactNode` |  | Why no decision commit (approve, reject, or return) may run until the stale read refreshes. |
 | `step` | no | `ReactNode` |  | The step this person holds (my step · delegated, 1 step). |
+| `takesFocus` | no | `boolean` |  | The card replaces one that held focus: its title takes focus the browser has left on the page. |
 | `timeChange` | no | `TimeChange` |  | Asks the applicant for other dates, with a message; leave alone offers it. |
 
 **Shape 2 of 4**
@@ -508,7 +509,7 @@ button, which asks for other dates.
 | `next` | no | `ReactNode` |  | The open-next-approval link, placed away from where approve was. |
 | `onReturn` | no | `undefined` |  |  |
 | `pending` | no | `ApprovalPending` |  |  |
-| `pointerWaits` | no | `boolean` |  | The card has only just come to stand under the pointer, which presses nothing yet. |
+| `pointer` | no | `LastPointer` |  | The pointer of a page that puts this card in the place of another: while it still rests on them, the decisions wait. |
 | `progress` | no | `ReactNode` |  | Queue position (1st of 3 left) and its bar, or what was decided just before. |
 | `reasonMissing` | no | `ReactNode` |  | What is missing while it is not, beside the commit (defaults to choosing a reason code). |
 | `receipt` | no | `ReactNode` |  | The server receipt once recorded; it replaces the decisions. |
@@ -516,6 +517,7 @@ button, which asks for other dates.
 | `returnLabel` | no | `undefined` |  |  |
 | `staleBlocked` | no | `ReactNode` |  | Why no decision commit (approve, reject, or return) may run until the stale read refreshes. |
 | `step` | no | `ReactNode` |  | The step this person holds (my step · delegated, 1 step). |
+| `takesFocus` | no | `boolean` |  | The card replaces one that held focus: its title takes focus the browser has left on the page. |
 | `timeChange` | no | `TimeChange` |  | Asks the applicant for other dates, with a message; leave alone offers it. |
 
 **Shape 3 of 4**
@@ -541,7 +543,7 @@ button, which asks for other dates.
 | `next` | no | `ReactNode` |  | The open-next-approval link, placed away from where approve was. |
 | `onReject` | no | `undefined` |  |  |
 | `pending` | no | `ApprovalPending` |  |  |
-| `pointerWaits` | no | `boolean` |  | The card has only just come to stand under the pointer, which presses nothing yet. |
+| `pointer` | no | `LastPointer` |  | The pointer of a page that puts this card in the place of another: while it still rests on them, the decisions wait. |
 | `progress` | no | `ReactNode` |  | Queue position (1st of 3 left) and its bar, or what was decided just before. |
 | `reasonMissing` | no | `ReactNode` |  | What is missing while it is not, beside the commit (defaults to choosing a reason code). |
 | `receipt` | no | `ReactNode` |  | The server receipt once recorded; it replaces the decisions. |
@@ -549,6 +551,7 @@ button, which asks for other dates.
 | `rejectLabel` | no | `undefined` |  |  |
 | `staleBlocked` | no | `ReactNode` |  | Why no decision commit (approve, reject, or return) may run until the stale read refreshes. |
 | `step` | no | `ReactNode` |  | The step this person holds (my step · delegated, 1 step). |
+| `takesFocus` | no | `boolean` |  | The card replaces one that held focus: its title takes focus the browser has left on the page. |
 | `timeChange` | no | `TimeChange` |  | Asks the applicant for other dates, with a message; leave alone offers it. |
 
 **Shape 4 of 4**
@@ -572,7 +575,7 @@ button, which asks for other dates.
 | `onReject` | no | `undefined` |  |  |
 | `onReturn` | no | `undefined` |  |  |
 | `pending` | no | `ApprovalPending` |  |  |
-| `pointerWaits` | no | `boolean` |  | The card has only just come to stand under the pointer, which presses nothing yet. |
+| `pointer` | no | `LastPointer` |  | The pointer of a page that puts this card in the place of another: while it still rests on them, the decisions wait. |
 | `progress` | no | `ReactNode` |  | Queue position (1st of 3 left) and its bar, or what was decided just before. |
 | `reasonMissing` | no | `ReactNode` |  | What is missing while it is not, beside the commit (defaults to choosing a reason code). |
 | `receipt` | no | `ReactNode` |  | The server receipt once recorded; it replaces the decisions. |
@@ -582,6 +585,7 @@ button, which asks for other dates.
 | `returnLabel` | no | `undefined` |  |  |
 | `staleBlocked` | no | `ReactNode` |  | Why no decision commit (approve, reject, or return) may run until the stale read refreshes. |
 | `step` | no | `ReactNode` |  | The step this person holds (my step · delegated, 1 step). |
+| `takesFocus` | no | `boolean` |  | The card replaces one that held focus: its title takes focus the browser has left on the page. |
 | `timeChange` | no | `TimeChange` |  | Asks the applicant for other dates, with a message; leave alone offers it. |
 
 <!-- /ds:props -->

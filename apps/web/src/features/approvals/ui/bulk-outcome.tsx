@@ -1,10 +1,19 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { CommandError } from "../../../lib/react/command-error";
 import { Band } from "../../../ui/band/band";
 import { WorklistPadded } from "../../../ui/patterns/worklist-parts";
 import type { BulkApprovalDecisionResult } from "../api";
-import { decisionRefusalText } from "../present";
+import { decisionErrorText, decisionRefusalText } from "../present";
+import type { FailedDecision } from "./use-left-failures";
+
+/** Decisions that failed after the person moved on, each with its request's title, which opens it again. */
+export const LeftFailures = ({ failures }: { failures: readonly FailedDecision[] }) => failures.map(({ id, title, error }) => (
+  <CommandError key={id} error={error} own={decisionErrorText}>
+    <Link from="/approvals" to="/approvals" search={previous => ({ ...previous, sel: id })} resetScroll={false} className="link">{title}</Link>
+  </CommandError>
+));
 
 /**
  * A bulk approval's failure (kept apart from the selection, so an uncertain outcome's check survives clearing it) and

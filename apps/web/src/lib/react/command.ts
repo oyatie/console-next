@@ -63,6 +63,8 @@ export function useCommand<I, O>(opts: {
    */
   awaitFirstRead?: boolean;
   onSuccess?: (out: O, input: I) => void;
+  /** The failure, also when it arrives after the screen that sent the command is gone. */
+  onFailure?: (error: unknown) => void;
   /** The server-confirmed result, announced to assistive tech (polite live region). */
   announce?: (out: O, input: I) => string;
   /** One-time secrets: the result is dropped from memory (state and cache) once handed to onSuccess. */
@@ -118,6 +120,7 @@ export function useCommand<I, O>(opts: {
         key.current = renewalUnreachable(error) ? error.requestKey ?? key.current : null;
         checking.current = undefined;
       }
+      opts.onFailure?.(error);
       if (readsAreStale(error)) void invalidateWhere(qc, path => (opts.invalidates ?? []).some(prefix => underPath(prefix)([path])));
     },
   });

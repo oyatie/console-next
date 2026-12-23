@@ -23,7 +23,7 @@ export const DECISION_READS = ["/api/v1/approvals", "/api/v1/me/action-inbox", "
 
 type ApprovalDecisionInput = ApprovalDecision & { stepUpRequired?: boolean };
 
-export function useApprovalDecisionCommand(documentId: string, onReceipt?: (text: string, status: string) => void) {
+export function useApprovalDecisionCommand(documentId: string, onReceipt?: (text: string, status: string) => void, onFailure?: (error: unknown) => void) {
   const [localReceipt, setLocalReceipt] = useState<string>();
   const command = useCommand({
     run: (input: ApprovalDecisionInput, key: string) => {
@@ -37,6 +37,7 @@ export function useApprovalDecisionCommand(documentId: string, onReceipt?: (text
       setLocalReceipt(text);
       onReceipt?.(text, result.status);
     },
+    onFailure,
     announce: receiptText,
   });
   return { command, localReceipt };
