@@ -131,8 +131,8 @@ where
         .unwrap()
 }
 
-/// Days left to the people named `name`; only the leave commands may write a balance.
-pub(crate) async fn balance(owner: &PgPool, name: &str, days: i32) {
+/// Days left to the people named `name`, if anybody entered them; only the leave commands may write it.
+pub(crate) async fn balance(owner: &PgPool, name: &str, days: impl Into<Option<i32>>) {
     let mut tx = owner.begin().await.unwrap();
     sqlx::query("SELECT set_config('app.current_org', $1::text, true)")
         .bind(OrgId::one().as_uuid())
@@ -144,7 +144,7 @@ pub(crate) async fn balance(owner: &PgPool, name: &str, days: i32) {
         .await
         .unwrap();
     sqlx::query("UPDATE employees SET leave_accrued = $2, leave_used = 0, leave_remaining = $2 WHERE org_id = $1 AND name LIKE $3")
-        .bind(OrgId::one().as_uuid()).bind(days).bind(name).execute(&mut *tx).await.unwrap();
+        .bind(OrgId::one().as_uuid()).bind(days.into()).bind(name).execute(&mut *tx).await.unwrap();
     tx.commit().await.unwrap();
 }
 

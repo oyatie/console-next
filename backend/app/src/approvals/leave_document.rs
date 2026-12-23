@@ -22,7 +22,7 @@ pub(super) struct Opened {
     pub document: Value,
     /// Why the viewer cannot approve it now.
     pub refusal: Option<&'static str>,
-    /// What the days cost now, where the request carries another charge or none.
+    /// What the days cost now, where the request carries another charge or nobody can say.
     pub recharge: Option<CurrentCharge>,
 }
 
@@ -116,8 +116,7 @@ pub(super) async fn open(
     let recorded = row.date_charges.as_ref().map(|days| &days.0);
     let recharge = now.filter(|now| match now {
         CurrentCharge::Days(now) => recorded != Some(&now.date_charges),
-        CurrentCharge::NoWorkday => true,
-        CurrentCharge::Unknown => false,
+        CurrentCharge::NoWorkday | CurrentCharge::Unknown => true,
     });
     Ok(Some(Opened {
         row,
@@ -253,8 +252,10 @@ fn document(
         let mut actions = json!({ "kind": "approve", "step_up_required": false,
             "time_change": { "available": bound && duty.short(), "on_duty": duty.left().max(0) } });
         // Leave a person has is not rejected: only days they do not have, or that cost nothing any more.
+        // What nobody can approve as it stands can always go back.
         let reject = charge == Some(0) || row.over_balance(charge);
-        if bound && (reject || row.period_closed) {
+        let returned = row.period_closed || charge.is_none() || row.remaining_micros.is_none();
+        if bound && (reject || returned) {
             actions["send_back"] = json!({ "reject": reject });
         }
         actions

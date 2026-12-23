@@ -68,7 +68,8 @@ impl PgLeaveStore {
         self.decide_as_shown(command, None).await
     }
 
-    /// Decide on the charge the decider was shown: `shown` where the request carries another or none.
+    /// Decide on the charge the decider was shown: `shown` where the request carries another, and where
+    /// nobody can say what its days cost.
     pub async fn decide_as_shown(
         &self,
         command: DecideLeaveRequestCommand,
@@ -95,7 +96,12 @@ impl PgLeaveStore {
         }
 
         let decision = command.decision;
-        let no_workday = matches!(shown, Some(CurrentCharge::NoWorkday));
+        // No charge can be recorded for no days or unknown ones, so the decision itself is told.
+        let uncharged = match shown {
+            Some(CurrentCharge::NoWorkday) => Some("no_workday"),
+            Some(CurrentCharge::Unknown) => Some("unknown"),
+            _ => None,
+        };
         let charge = shown_charge(&charge_query(org, &existing), shown)?;
         let mut tx = self.command_pool()?.begin().await?;
         sqlx::query("SELECT set_config('app.current_org',$1,true)")
@@ -136,9 +142,8 @@ impl PgLeaveStore {
         }
 
         console_platform_db::command_outcomes::execution::bind(&mut tx).await?;
-        if no_workday {
-            // No charge can be recorded for no days, so the decision itself is told.
-            charge_origin(&mut tx, "no_workday").await?;
+        if let Some(origin) = uncharged {
+            charge_origin(&mut tx, origin).await?;
         }
         let expected_version = match charge {
             Some(charge) => {

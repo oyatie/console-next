@@ -29,3 +29,5 @@ mod step_up;
 mod support;
 #[path = "leave_approvals_api/world.rs"]
 mod world;
+#[path = "leave_approvals_api/unapprovable.rs"]
+mod unapprovable;

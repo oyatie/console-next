@@ -201,6 +201,10 @@ pub(super) fn map_leave_command_sqlx(error: sqlx::Error) -> PgLeaveError {
             KernelError::validation("insufficient exact leave balance for approval")
                 .with_code("leave_balance_insufficient"),
         ),
+        "leave_decide.balance_unknown" => PgLeaveError::Domain(
+            KernelError::validation("nobody has entered this person's leave balance")
+                .with_code("leave_balance_unknown"),
+        ),
         "leave_decide.time_change_ineligible" => PgLeaveError::Domain(
             KernelError::validation(
                 "time_change is ineligible: somebody would still be on duty on these days",

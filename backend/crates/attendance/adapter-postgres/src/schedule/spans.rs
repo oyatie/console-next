@@ -23,6 +23,13 @@ pub struct EmployeeScheduleSpan {
     pub days: Vec<ScheduleDaySummary>,
 }
 
+/// A person's last day of work. An exit confirmed for a day still ahead ends their placement at once and
+/// their employment only after that day.
+const LAST_DAY_SQL: &str = "SELECT COALESCE(e.exit_on, (SELECT min(entity_try_iso_date(l.effective_date)) \
+       FROM employee_lifecycle_events l WHERE l.org_id = e.org_id AND l.employee_id = e.id \
+        AND l.event_type IN ('TERMINATE', 'OFFBOARD') AND l.state = 'SCHEDULED')) \
+     FROM employees e WHERE e.id = $1";
+
 /// Per-day schedule obligations and holiday flags of each employee over their `(first, last)` days,
 /// `None` where one is on no roster. The days end with the person's last day of work.
 ///
@@ -54,14 +61,14 @@ async fn span(
     universe: &Universe,
     (employee, first, last): (Uuid, Date, Date),
 ) -> Result<Option<EmployeeScheduleSpan>, ScheduleStoreError> {
-    let exit_on: Option<Date> = sqlx::query_scalar("SELECT exit_on FROM employees WHERE id = $1")
+    let last_day: Option<Date> = sqlx::query_scalar(LAST_DAY_SQL)
         .bind(employee)
         .fetch_optional(tx.as_mut())
         .await?
         .flatten();
     let mut days = Vec::new();
     let mut date = first;
-    while date <= exit_on.map_or(last, |exit| exit.min(last)) {
+    while date <= last_day.map_or(last, |day| day.min(last)) {
         let Some(person) = load_roster(tx, date, Some(employee)).await?.pop() else {
             return Ok(None);
         };

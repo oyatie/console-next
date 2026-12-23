@@ -43337,8 +43337,9 @@ components:
                 description: >-
                   Leave only, while the request cannot be approved and would otherwise stay open: the caller may RETURN it,
                   and with reject also REJECT it. That is for more days than are left and for days that cost nothing any
-                  more; one that meets a closed attendance month or payroll period is only returned. Neither decision takes
-                  a reason code; a message to the applicant goes in opinion.
+                  more. One that meets a closed attendance month or payroll period, on days without a work schedule or of a
+                  person whose balance nobody entered, is only returned. Neither decision takes a reason code; a message to
+                  the applicant goes in opinion.
                 required: [reject]
                 properties:
                   reject: {type: boolean}

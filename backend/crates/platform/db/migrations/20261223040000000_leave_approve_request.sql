@@ -207,9 +207,10 @@ END;
 $$;
 
 -- A request for more days than are left, or for days that cost nothing any more, may be rejected or
--- returned, so it does not stay open for good; the leave a person has is still never refused. Days inside
--- a closed period can only be returned. The only holder of the decision approves their own leave on their
--- spent exception.
+-- returned, so it does not stay open for good; the leave a person has is still never refused. What nobody
+-- can approve as it stands for another reason, a closed period, days without a schedule or a balance nobody
+-- entered, can only be returned. The only holder of the decision approves their own leave on their spent
+-- exception.
 CREATE OR REPLACE FUNCTION leave_api.decide_request(p_org_id uuid, p_request_id uuid, p_decider uuid, p_expected_version bigint, p_decision text, p_comment text, p_trace_id text, p_span_id text)
  RETURNS TABLE(request_id uuid, request_version bigint, charge_version bigint, outcome text)
  LANGUAGE plpgsql
@@ -308,12 +309,15 @@ BEGIN
         IF NOT FOUND THEN
             RAISE EXCEPTION USING ERRCODE='P0001', MESSAGE='leave_decide.employee_not_found';
         END IF;
+        IF v_ledger_before->>'leave_remaining' IS NULL THEN
+            RAISE EXCEPTION USING ERRCODE='22023', MESSAGE='leave_decide.balance_unknown';
+        END IF;
         UPDATE public.employees e
            SET leave_used=COALESCE(e.leave_used,0)+v_resolution.charge_units,
-               leave_remaining=COALESCE(e.leave_remaining,0)-v_resolution.charge_units,
+               leave_remaining=e.leave_remaining-v_resolution.charge_units,
                updated_at=pg_catalog.now()
          WHERE e.org_id=p_org_id AND e.id=v_request.subject_employee_id
-           AND COALESCE(e.leave_remaining,0)>=v_resolution.charge_units
+           AND e.leave_remaining>=v_resolution.charge_units
         RETURNING pg_catalog.jsonb_build_object('leave_used',e.leave_used,
                     'leave_remaining',e.leave_remaining) INTO v_ledger_after;
         IF NOT FOUND THEN
@@ -351,8 +355,9 @@ BEGIN
     ELSE
         -- kr_labor_guardrails_guard says when it is admitted; the record keeps the figures it goes by.
         SELECT pg_catalog.jsonb_build_object('leave_used',e.leave_used,'leave_remaining',e.leave_remaining,
-                   'charge_units',CASE WHEN pg_catalog.current_setting('app.leave_charge_origin', true) = 'no_workday'
-                                       THEN 0 ELSE v_request.charge_units END,
+                   'charge_units',CASE pg_catalog.current_setting('app.leave_charge_origin', true)
+                                       WHEN 'no_workday' THEN 0 WHEN 'unknown' THEN NULL
+                                       ELSE v_request.charge_units END,
                    'period_closed',public.leave_period_closed(p_org_id, e.id, v_request.branch_id,
                                        v_request.start_date, v_request.end_date))
           INTO v_ledger_before
@@ -430,10 +435,15 @@ END;
 $$;
 
 -- Leave a person has is not refused. Days beyond their balance are not leave they have, and neither are
--- days nobody works any more, which only the leave commands can say (app.leave_charge_origin). Leave in a
--- closed period is returned, because nothing can approve it there.
+-- days nobody works any more. What nothing can approve as it stands is returned: leave in a closed period,
+-- on days whose cost nobody knows, or of a person whose balance nobody entered. Only the leave commands can
+-- say what the days cost now (app.leave_charge_origin).
 CREATE OR REPLACE FUNCTION leave_api.kr_labor_guardrails_guard() RETURNS trigger
     LANGUAGE plpgsql SET search_path TO 'pg_catalog' AS $$
+DECLARE
+    v_origin TEXT := CASE WHEN current_user = 'console_leave_definer'
+                          THEN pg_catalog.current_setting('app.leave_charge_origin', true) END;
+    v_left NUMERIC;
 BEGIN
     IF TG_OP = 'INSERT' THEN
         IF NEW.reason IS NOT NULL THEN
@@ -446,16 +456,16 @@ BEGIN
         IF NEW.reason IS NOT NULL AND NEW.reason IS DISTINCT FROM OLD.reason THEN
             RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'leave_write.kr_annual_no_reason';
         END IF;
-        IF NEW.status IN ('returned', 'rejected') AND NEW.status IS DISTINCT FROM OLD.status
-           AND NOT (OLD.charge_state = 'resolved' AND EXISTS (
-               SELECT 1 FROM public.employees e
-                WHERE e.org_id = NEW.org_id AND e.id = NEW.subject_employee_id
-                  AND COALESCE(e.leave_remaining, 0) < OLD.charge_units))
-           AND NOT (current_user = 'console_leave_definer'
-                AND COALESCE(pg_catalog.current_setting('app.leave_charge_origin', true), '') = 'no_workday')
-           AND NOT (NEW.status = 'returned' AND public.leave_period_closed(NEW.org_id,
-                    NEW.subject_employee_id, NEW.branch_id, NEW.start_date, NEW.end_date)) THEN
-            RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'leave_write.kr_no_refusal';
+        IF NEW.status IN ('returned', 'rejected') AND NEW.status IS DISTINCT FROM OLD.status THEN
+            SELECT e.leave_remaining INTO v_left FROM public.employees e
+             WHERE e.org_id = NEW.org_id AND e.id = NEW.subject_employee_id;
+            IF NOT COALESCE((OLD.charge_state = 'resolved' AND v_left < OLD.charge_units)
+                    OR v_origin = 'no_workday', false)
+               AND NOT (NEW.status = 'returned' AND (v_left IS NULL OR COALESCE(v_origin = 'unknown', false)
+                    OR public.leave_period_closed(NEW.org_id, NEW.subject_employee_id, NEW.branch_id,
+                                                  NEW.start_date, NEW.end_date))) THEN
+                RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'leave_write.kr_no_refusal';
+            END IF;
         END IF;
     END IF;
     RETURN NEW;

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! The decisions on one leave request: approve, or ask for another time. The law gives the employer
 //! no refusal of leave a person has; only a request for more days than are left, or for days that
-//! cost nothing any more, may be rejected or returned, and one in a closed period returned.
+//! cost nothing any more, may be rejected, and whatever nobody can approve as it stands is returned.
 use super::decision::changed;
 use super::decision::step_up::{DecisionErr, admit_sole_holder, sole_holder_step_up};
 use super::decision_request::{Decision, DecisionRequest};

@@ -37,9 +37,14 @@ impl LeaveRow {
         self.requester || self.same_person
     }
 
-    /// Whether approving would deduct more than is left.
+    /// Whether the viewer reads the person as they stand today; whoever once decided reads the request.
+    pub(super) const fn current(&self) -> bool {
+        self.in_scope || self.own()
+    }
+
+    /// Whether approving would deduct more than is left; never of a balance nobody entered.
     pub(super) fn over_balance(&self, charge: Option<i64>) -> bool {
-        charge.is_some_and(|charge| charge > self.remaining_micros.unwrap_or(0))
+        matches!((charge, self.remaining_micros), (Some(charge), Some(left)) if charge > left)
     }
 
     /// What approving deducts: the days as they cost now, or the charge on record.
@@ -64,6 +69,8 @@ impl LeaveRow {
             Some("leave_calendar_review_required")
         } else if charge == Some(0) {
             Some("leave_no_scheduled_workdays")
+        } else if self.remaining_micros.is_none() {
+            Some("leave_balance_unknown")
         } else if self.over_balance(charge) {
             Some("leave_balance_insufficient")
         } else {
