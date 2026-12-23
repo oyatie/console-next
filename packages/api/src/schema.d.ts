@@ -18575,7 +18575,7 @@ export interface components {
                     available: boolean;
                     on_duty: number;
                 };
-                /** @description Leave only, while the request cannot be approved and would otherwise stay open: the caller may RETURN it, and with reject also REJECT it. That is for more days than are left and for days that cost nothing any more; one that meets a closed attendance month or payroll period is only returned. Neither decision takes a reason code; a message to the applicant goes in opinion. */
+                /** @description Leave only, while the request cannot be approved and would otherwise stay open: the caller may RETURN it, and with reject also REJECT it. That is for more days than are left and for days that cost nothing any more. One that meets a closed attendance month or payroll period, on days without a work schedule or of a person whose balance nobody entered, is only returned. Neither decision takes a reason code; a message to the applicant goes in opinion. */
                 send_back?: {
                     reject: boolean;
                 };
@@ -18660,7 +18660,7 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
-        /** @description A leave request as its approver reads it; present on documents of the leave source. Day amounts are exact decimals. days and others come with one document and never in the list. */
+        /** @description A leave request as its approver reads it; present on documents of the leave source. Day amounts are exact decimals. days and others come with one document and never in the list. The balance, the department and who else is away are null for a reader who once decided the request and no longer decides for its applicant. */
         ApprovalLeave: {
             leave_type: string;
             partial_day_period?: string | null;
@@ -18685,7 +18685,7 @@ export interface components {
                 scheduled_minutes?: number | null;
                 day_off?: string | null;
                 charge_units?: string | null;
-                others_away: number;
+                others_away: number | null;
             }[];
             /** @description Those of the others whose leave the caller may also decide. */
             others?: {
@@ -27540,6 +27540,7 @@ export interface components {
         LeaveApprovalPreviewStep: {
             /** Format: int32 */
             order: number;
+            /** @description approver names one who can decide; nobody, that no account can; any other kind names no one. */
             step_kind: string;
             role_label: string;
             approver_name?: string | null;
