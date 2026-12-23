@@ -19902,7 +19902,7 @@ paths:
       - hr
       operationId: submitExitSettlementRun
       summary: Submit a single employee settlement component for independent payroll approval
-      description: Requires the verified outstanding settlement statement and receiving destination evidence. Deducts prior reconciled gross amounts, preserves reviewed deductions, checks severance against the current package figure and uses the saved payment date.
+      description: Requires the verified outstanding settlement statement and receiving destination evidence. Deducts prior reconciled gross amounts, preserves reviewed deductions, checks severance against the current package figure and uses the saved payment date. Refused with 409 settlement_pay_group_changed, with nothing saved, when the employee's pay group changes while the submission waits for a payroll close; submit it again with a new Idempotency-Key.
       security:
       - bearerAuth: []
       parameters:

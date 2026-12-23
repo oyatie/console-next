@@ -111,7 +111,7 @@ async fn load_employee(
         };
     }
     let sql = if lock {
-        concat!(select!(), " FOR UPDATE OF e")
+        concat!(select!(), " FOR NO KEY UPDATE OF e")
     } else {
         select!()
     };

@@ -129,7 +129,7 @@ pub(crate) async fn take(
         taken.push((close, rule, evaluate(tx, org, close, rule).await?));
     }
     // The snapshots refer to these people. Lock them once for all closes, in the order a change
-    // of many people locks them, and only now: an HR change of one waits until the commit.
+    // of many people locks them, and only now: voiding or removing one waits until the commit.
     let people: BTreeSet<Uuid> = taken
         .iter()
         .flat_map(|(_, _, days)| days.employee.iter().copied())

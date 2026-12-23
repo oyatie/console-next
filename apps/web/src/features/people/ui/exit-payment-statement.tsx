@@ -49,11 +49,13 @@ export function ExitPaymentStatement({ caseId, row }: { caseId: string; row: Dea
     && numbers.gross_entitlement_won - numbers.prior_gross_won - numbers.deductions_won === numbers.net_won;
   const ready = balanced && Boolean(form.statutory_ref?.trim()) && uuid.test(form.statement_evidence_id ?? "") && uuid.test(form.destination_evidence_id ?? "");
   const payDate = row.planned_pay_date;
+  const refusal = <CommandError error={command.error} />;
   return <>
     {row.payment_run_id && <Link to="/payroll/runs/$id" params={{ id: row.payment_run_id }}>{t("exit.paymentRun.open")}</Link>}
     {row.disbursement_status && t(`payrollRun.disbursement.status.${row.disbursement_status}`)}
     {row.paid_attested_at && <time dateTime={row.paid_attested_at}>{fmtDateTime(row.paid_attested_at)}</time>}
-    {row.can_submit_run && payDate && (!open ? <Button size="sm" onClick={() => setOpen(true)}>{t("exit.paymentRun.prepare")}</Button> :
+    {/* A refusal re-reads the case, which can take the form away; what was refused still shows. */}
+    {!(row.can_submit_run && payDate) ? open && refusal : (!open ? <Button size="sm" onClick={() => setOpen(true)}>{t("exit.paymentRun.prepare")}</Button> :
       <fieldset disabled={command.isPending}>
         <legend>{t("exit.paymentRun.statement")}</legend>
         {[...moneyFields,...refs].map(key => key === "statement_evidence_id" || key === "destination_evidence_id"
@@ -62,7 +64,7 @@ export function ExitPaymentStatement({ caseId, row }: { caseId: string; row: Dea
           {ctl => <TextInput {...ctl} value={form[key] ?? ""} inputMode={moneyFields.some(k=>k===key) ? "numeric" : "text"}
             onChange={e=>setForm({...form,[key]:e.target.value})} />}
         </Field>)}
-        <CommandError error={command.error} />
+        {refusal}
         <Button size="sm" disabled={!ready || command.isPending} onClick={()=>{
           if (ready) command.mutate({kind:row.kind,planned_pay_date:payDate,gross_entitlement_won:numbers.gross_entitlement_won,
             prior_gross_won:numbers.prior_gross_won,prior_net_won:numbers.prior_net_won,deductions_won:numbers.deductions_won,net_won:numbers.net_won,

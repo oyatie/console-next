@@ -67,31 +67,7 @@ pub struct ExitRunSubject {
     pub package_digest: Option<String>,
 }
 
-/// Waits for the closes that may hold the leaver of `case`, and holds later ones off until the
-/// settlement is committed, so each sees the other. A close locks its people's rows after this
-/// lock: the caller takes it before it locks the employee's.
-pub async fn lock_closes_in_tx(
-    tx: &mut Transaction<'_, Postgres>,
-    org: OrgId,
-    case: Uuid,
-) -> Result<(), PgPayrollError> {
-    let leaver: Option<(Uuid, Date)> = sqlx::query_as(
-        "SELECT employee_id, effective_exit_date FROM employee_exit_cases WHERE org_id = $1 AND id = $2",
-    )
-    .bind(org.as_uuid())
-    .bind(case)
-    .fetch_optional(tx.as_mut())
-    .await?;
-    if let Some((employee, last_day)) = leaver
-        && let Some((group, _)) =
-            super::exit_payday::employee_cycle(tx, org, employee, last_day).await?
-    {
-        crate::roster::lock_entity_months_around_in_tx(tx, group, last_day).await?;
-    }
-    Ok(())
-}
-
-/// The HR caller takes [`lock_closes_in_tx`], locks the exit and component, authorizes settlement management
+/// The HR caller locks the leaver, the exit and the component, authorizes settlement management
 /// and verifies the selected date and severance package in this transaction.
 pub async fn submit_in_tx(
     tx: &mut Transaction<'_, Postgres>,
@@ -101,16 +77,30 @@ pub async fn submit_in_tx(
     statement: &ExitPaymentStatement,
 ) -> Result<(Uuid, bool), PgPayrollError> {
     let remaining = statement.remaining_gross()?;
-    let (group, snapshot) =
+    let ungrouped =
+        || KernelError::conflict("an unambiguous employee pay group is required for settlement");
+    let (group, _) =
         super::exit_payday::employee_cycle(tx, org, subject.employee, subject.last_day)
             .await?
-            .ok_or_else(|| {
-                KernelError::conflict(
-                    "an unambiguous employee pay group is required for settlement",
-                )
-            })?;
-    // Held already, unless the last day or the pay group changed while the caller waited.
+            .ok_or_else(ungrouped)?;
+    // Waits for the closes that may hold the leaver, and holds later ones off until the settlement
+    // is committed. After the leaver's row, which no close waits for: an HR change of the leaver
+    // has that row while it waits for the payroll key of a close.
     crate::roster::lock_entity_months_around_in_tx(tx, group, subject.last_day).await?;
+    // A close it waited for may have taken the leaver off the run that gave their group. One that
+    // leaves the group as it was may still change the payday, so the date is checked against this
+    // second reading.
+    let (current, snapshot) =
+        super::exit_payday::employee_cycle(tx, org, subject.employee, subject.last_day)
+            .await?
+            .ok_or_else(ungrouped)?;
+    if current != group {
+        return Err(KernelError::conflict(
+            "the employee's pay group changed while the settlement was being saved; submit it again",
+        )
+        .with_code("settlement_pay_group_changed")
+        .into());
+    }
     let facts = load_facts(tx, org, *actor.as_uuid()).await?;
     let groups = super::manageable_pay_groups_in_tx(tx, &facts, org).await?;
     if !groups.as_ref().is_some_and(|v| v.contains(&group)) {

@@ -90,7 +90,7 @@ pub async fn set_employee_id_type_in_tx(
     write: IdRegisteredWrite<'_>,
 ) -> Result<bool, IdTypeWriteError> {
     let row: Option<(String, Option<String>)> = sqlx::query_as(
-        "SELECT employment_status, id_type FROM employees WHERE org_id = $1 AND id = $2 FOR UPDATE",
+        "SELECT employment_status, id_type FROM employees WHERE org_id = $1 AND id = $2 FOR NO KEY UPDATE",
     )
     .bind(write.org_id)
     .bind(write.employee_id)

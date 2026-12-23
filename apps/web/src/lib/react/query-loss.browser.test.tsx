@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { browserTestOptimizeDeps } from "../browser-test";
+import { browserTestOptimizeDeps, dropRoutes } from "../browser-test";
 import { realpathSync } from "node:fs";
 import { dirname } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
@@ -143,7 +143,7 @@ test.each([403, 404])("page gate %s suppresses cached facts and controls through
     hold = false; status = 200;
     await change.click();
     await browserExpect(p.getByLabel("사유")).toHaveValue("saved record");
-  } finally { release(); await p.unrouteAll({ behavior: "wait" }); }
+  } finally { release(); await dropRoutes(p); }
 }, 30_000);
 
 test("a narrower grant drops a held previous page; another surface's withdrawal keeps its unsent draft", async () => {
@@ -178,5 +178,5 @@ test("a narrower grant drops a held previous page; another surface's withdrawal 
     await browserExpect(draft).toHaveCount(0);
     pending.resolve();
     await browserExpect(draft).toHaveValue("West");
-  } finally { pending.resolve(); await p.unrouteAll({ behavior: "wait" }); }
+  } finally { pending.resolve(); await dropRoutes(p); }
 }, 30_000);

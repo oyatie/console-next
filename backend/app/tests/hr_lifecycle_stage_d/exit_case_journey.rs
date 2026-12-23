@@ -29,7 +29,7 @@ async fn exit_case_state_machine_enforces_transitions_and_reverses_exits(pool: P
             "{body}"
         );
     };
-    let reason = json!({"reason": "현장 확인 결과 출근 중"});
+    let reason = json!({"reason": "Seen at work on site"});
     let settlement = json!({
         "average_wage_period_start": "2026-04-01",
         "average_wage_period_end": "2026-06-30",
@@ -180,7 +180,7 @@ async fn exit_case_state_machine_enforces_transitions_and_reverses_exits(pool: P
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["status"], "REJECTED");
-    assert_eq!(body["closed_reason"], "현장 확인 결과 출근 중");
+    assert_eq!(body["closed_reason"], "Seen at work on site");
     assert_eq!(body["closed_by"], admin.as_uuid().to_string());
     assert_eq!(body["next_actions"], json!([]));
     assert_eq!(head(emp).await, ("ACTIVE".to_owned(), None));

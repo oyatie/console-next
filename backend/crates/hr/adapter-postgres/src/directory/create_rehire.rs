@@ -55,7 +55,7 @@ async fn lock_exited_head(
         "SELECT e.company, e.employment_status, e.exit_date::TEXT, e.merged_into_employee_id, \
                 EXISTS (SELECT 1 FROM employee_employment_profiles p \
                         WHERE p.org_id = e.org_id AND p.employee_id = e.id) \
-         FROM employees e WHERE e.org_id = $1 AND e.id = $2 FOR UPDATE OF e",
+         FROM employees e WHERE e.org_id = $1 AND e.id = $2 FOR NO KEY UPDATE OF e",
     )
     .bind(org_uuid)
     .bind(employee_id)

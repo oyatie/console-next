@@ -87,7 +87,7 @@ impl HrService {
                 lock_numbers(tx, org_uuid).await?;
                 crate::employee_state::require_editable(tx.as_mut(), org_uuid, employee_id).await?;
                 let head: Option<(Option<String>, OffsetDateTime)> = sqlx::query_as(
-                    "SELECT employee_number, updated_at FROM employees WHERE org_id = $1 AND id = $2 FOR UPDATE",
+                    "SELECT employee_number, updated_at FROM employees WHERE org_id = $1 AND id = $2 FOR NO KEY UPDATE",
                 )
                 .bind(org_uuid)
                 .bind(employee_id)

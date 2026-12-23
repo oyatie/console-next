@@ -3,7 +3,7 @@ import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vitest";
 import { createServer, type ViteDevServer } from "vite";
-import { browserTestOptimizeDeps, chromium, type Browser, type Page } from "../../../lib/browser-test";
+import { browserTestOptimizeDeps, chromium, type Browser, type Page, dropRoutes } from "../../../lib/browser-test";
 import { rrn } from "../../../../../../e2e/helpers/import-layouts";
 
 let server: ViteDevServer;
@@ -59,7 +59,7 @@ beforeEach(async () => {
   await page.route("**/api/v1/auth/passkey/step-up/start", (route) => route.fulfill({ json: { ceremony_id: "ceremony", challenge: { publicKey: {} } } }));
 });
 afterEach(async () => {
-  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await dropRoutes(page);
 });
 
 test("record supports optional DOMESTIC_RESIDENCE id_type and surfaces id_type_rrn_mismatch", async () => {

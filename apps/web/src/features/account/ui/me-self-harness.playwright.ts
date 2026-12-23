@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { createServer, type ViteDevServer } from "vite";
 import { afterAll, afterEach, beforeAll, beforeEach } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
-import { browserTestOptimizeDeps, chromium, type Browser, type BrowserContext, type Page } from "../../../lib/browser-test";
+import { browserTestOptimizeDeps, chromium, type Browser, type BrowserContext, type Page, dropRoutes } from "../../../lib/browser-test";
 
 export const PROFILE_FIXTURE = {
   employee_id: "emp-1",
@@ -105,7 +105,7 @@ export function selfEditHarness(name: string) {
     });
   });
 
-  afterEach(async () => { await h.page?.unrouteAll({ behavior: "ignoreErrors" }); });
+  afterEach(async () => { if (h.page) await dropRoutes(h.page); });
 
   return h;
 }

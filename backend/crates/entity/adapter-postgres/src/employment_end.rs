@@ -3,7 +3,7 @@
 //! after their last working day (`valid_to` is exclusive, as on
 //! `employment_heads`), so no workplace or legal entity counts them past it;
 //! reversing the exit reopens it. ADR-004: this crate stays the one writer of
-//! `employment_assignments`. The caller holds the employee row `FOR UPDATE`.
+//! `employment_assignments`. The caller holds the employee's row lock.
 
 use console_kernel_core::KernelError;
 use sqlx::PgConnection;

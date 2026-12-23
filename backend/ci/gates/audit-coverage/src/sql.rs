@@ -155,7 +155,9 @@ fn mutates(sql: &str) -> bool {
         .collect();
     words.iter().enumerate().any(|(i, word)| {
         matches!(*word, "insert" | "delete" | "merge" | "truncate" | "do")
-            || (*word == "update" && words.get(i.wrapping_sub(1)) != Some(&"for"))
+            || (*word == "update"
+                && !words[..i].ends_with(&["for"])
+                && !words[..i].ends_with(&["for", "no", "key"]))
     })
 }
 

@@ -18,6 +18,7 @@ mod fixture;
 mod harness;
 
 mod backfill;
+mod beside_payroll;
 mod definer_guards;
 mod import_acceptance;
 mod legacy_settle;

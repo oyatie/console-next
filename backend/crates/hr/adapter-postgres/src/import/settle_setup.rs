@@ -41,6 +41,15 @@ async fn setup_leave(
     else {
         return Ok(false);
     };
+    // Taken before the event is written: writing it would not wait for an HR change in progress.
+    let head: (String, Option<String>, Option<String>) = sqlx::query_as(
+        "SELECT company, org_unit, position FROM employees WHERE org_id = $1 AND id = $2 \
+         FOR NO KEY UPDATE",
+    )
+    .bind(org)
+    .bind(employee)
+    .fetch_one(tx.as_mut())
+    .await?;
     let exists: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM employee_lifecycle_events WHERE org_id = $1 \
            AND employee_id = $2 AND event_type = 'LEAVE_OF_ABSENCE')",
@@ -69,13 +78,6 @@ async fn setup_leave(
     .bind(kind)
     .bind(leave["expected_return_date"].as_str())
     .execute(tx.as_mut())
-    .await?;
-    let head: (String, Option<String>, Option<String>) = sqlx::query_as(
-        "SELECT company, org_unit, position FROM employees WHERE org_id = $1 AND id = $2",
-    )
-    .bind(org)
-    .bind(employee)
-    .fetch_one(tx.as_mut())
     .await?;
     let change = EmploymentChange {
         company: &head.0,

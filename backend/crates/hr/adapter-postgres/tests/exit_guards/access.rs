@@ -18,11 +18,13 @@ async fn access_end_follows_the_reason_class(pool: PgPool) {
             .await
             .unwrap();
         confirm(&w, &c, json!({})).await.unwrap();
+        // The exit stamps the grant from this host's clock, which the database's may trail.
         let ended: bool = sqlx::query_scalar(
-            "SELECT valid_to <= now() FROM access_grants WHERE org_id=$1 AND account_id=$2",
+            "SELECT valid_to <= $3 FROM access_grants WHERE org_id=$1 AND account_id=$2",
         )
         .bind(w.org)
         .bind(user)
+        .bind(OffsetDateTime::now_utc())
         .fetch_one(&pool)
         .await
         .unwrap();

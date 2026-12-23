@@ -167,7 +167,7 @@ pub(crate) async fn require_employee(
     // here, so the overlap check sees every committed row (ME-13). Settlement
     // figures take the same lock, so no contract lands while they are computed or filed.
     let sql = if lock {
-        "SELECT 1 FROM employees WHERE org_id = $1 AND id = $2 FOR UPDATE"
+        "SELECT 1 FROM employees WHERE org_id = $1 AND id = $2 FOR NO KEY UPDATE"
     } else {
         "SELECT 1 FROM employees WHERE org_id = $1 AND id = $2"
     };

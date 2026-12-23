@@ -41,6 +41,7 @@ fn read_only_sql_values_identifiers_and_comments_do_not_count_as_dml()
         r###"r##"SELECT "DELETE", $$UPDATE$$, $data$INSERT$data$ FROM notes"##"###,
         "\"SELECT 1 /* DELETE /* UPDATE */ INSERT */ -- TRUNCATE\\n FOR UPDATE\"",
         r#""SELECT 'FOR' AS label FOR UPDATE""#,
+        r#""SELECT 1 FROM notes FOR NO KEY UPDATE OF notes""#,
     ];
     for (i, literal) in literals.into_iter().enumerate() {
         check(
@@ -64,6 +65,7 @@ fn executable_dml_and_mutating_ctes_still_require_audit() -> Result<(), Box<dyn 
         r#""WITH gone AS (DELETE FROM notes RETURNING *) SELECT * FROM gone""#,
         r#""WITH changed AS (UPDATE notes SET value = 'DELETE' RETURNING *) SELECT * FROM changed""#,
         r#""SELECT 'FOR'; UPDATE notes SET value = 'same'""#,
+        r#""SELECT 1 AS key; UPDATE notes SET value = 'same'""#,
         r##"r#"SELECT E'can\'t'; DELETE FROM notes"#"##,
         r##"r#"SELECT E'x\\'; UPDATE notes SET value = 'same'"#"##,
         r##"r#"SELECT '\\'; DELETE FROM notes"#"##,

@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vitest";
 import { createServer, type ViteDevServer } from "vite";
 import { AxeBuilder } from "@axe-core/playwright";
-import { browserTestOptimizeDeps, chromium, openBrowserTestPage, type Browser, type Page } from "../../../lib/browser-test";
+import { browserTestOptimizeDeps, chromium, openBrowserTestPage, type Browser, type Page, dropRoutes } from "../../../lib/browser-test";
 import { rrn } from "../../../../../../e2e/helpers/import-layouts";
 
 let server: ViteDevServer;
@@ -51,7 +51,7 @@ beforeEach(async () => {
   await page.route("**/api/v1/reason-codes?**", (route) => route.fulfill({ json: { items: [{ code: "REVIEW", system: false, label_ko: "업무 확인", active: true, requires_note: false }] } }));
   await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}privacy-test`, page.getByRole("button", { name: /주민등록번호 보기/ }));
 });
-afterEach(async () => { await page.unrouteAll({ behavior: "ignoreErrors" }); });
+afterEach(async () => { await dropRoutes(page); });
 
 async function ask() {
   await page.getByRole("button", { name: /주민등록번호 보기/ }).click();

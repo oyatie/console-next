@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, test } from "vitest";
 import { expect } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
-import { openBrowserTestPage, startHarness } from "../../../lib/browser-test";
+import { openBrowserTestPage, startHarness, dropRoutes } from "../../../lib/browser-test";
 
 // The job a screen follows is kept in this browser until the server answers that it is gone. A fault reading it (the
 // app's retries spent) keeps it, so a reload re-attaches to the job's result.
@@ -37,7 +37,7 @@ const done = { run_id: RUN, state: "done", dry_run_digest: "d", requested_by: "u
 /** Keeps RUN in this browser and opens the job step on it; `answer` serves each job read in turn. Returns the read count. */
 async function follow(answer: (n: number) => { status: number; json: object }) {
   const reads = { n: 0 };
-  await h.page.unrouteAll();
+  await dropRoutes(h.page);
   await h.page.route("**/api/v1/**", (r) => r.fulfill({ status: 404, json: { code: "not_found", message: "not found" } }));
   await h.page.route(`**/api/v1/employees/import/${RUN}/apply`, (r) => r.fulfill(answer(++reads.n)));
   await openBrowserTestPage(h.page, h.url, h.page.locator("#no-job, #import-job"));

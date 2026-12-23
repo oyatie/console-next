@@ -206,7 +206,7 @@ impl HrService {
                 authorize_hr_person(tx, &principal, Feature::EmployeeDirectoryManage, employee_id)
                     .await?;
                 let exists: bool = sqlx::query_scalar(
-                    "SELECT EXISTS (SELECT 1 FROM employees WHERE org_id = $1 AND id = $2 FOR UPDATE)",
+                    "SELECT EXISTS (SELECT 1 FROM employees WHERE org_id = $1 AND id = $2 FOR NO KEY UPDATE)",
                 )
                 .bind(org_uuid)
                 .bind(employee_id)

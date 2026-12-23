@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vitest
 import { expect as visible } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { createServer, type ViteDevServer } from "vite";
-import { browserTestOptimizeDeps, chromium, openBrowserTestPage, type Browser, type Page } from "../../../lib/browser-test";
+import { browserTestOptimizeDeps, chromium, openBrowserTestPage, type Browser, type Page, dropRoutes } from "../../../lib/browser-test";
 import { rrn } from "../../../../../../e2e/helpers/import-layouts";
 
 let server: ViteDevServer;
@@ -89,7 +89,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await dropRoutes(page);
 });
 
 test("switching activeRow unmounts RowIdentifierControl and clears value, idType, derivedSex, and error; 503 rrn_vault_unavailable stays retryable", async () => {

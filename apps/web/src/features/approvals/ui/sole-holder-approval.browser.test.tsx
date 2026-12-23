@@ -3,7 +3,7 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { expect as element } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
-import { startFixtureServer, type Page } from "../../../lib/browser-test";
+import { startFixtureServer, type Page, dropRoutes } from "../../../lib/browser-test";
 
 const [fixture] = Object.values(import.meta.glob<string>("./approval-decision.browser-fixture.tsx", { query: "?url", import: "default", eager: true }));
 let harness: Awaited<ReturnType<typeof startFixtureServer>>;
@@ -32,7 +32,7 @@ async function open(selfReceipt: boolean, actions?: object) {
   let decided = false;
   delete sent.start;
   delete sent.decision;
-  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await dropRoutes(page);
   await page.route("**/approval-decision-test*", route => route.fulfill({ contentType: "text/html", body: `<html lang="ko"><title>Solo approval</title><main id="root"></main><script type="module" src="${fixture}"></script></html>` }));
   await page.route(url => url.pathname === "/api/v1/release-toggles", route => route.fulfill({ json: { enabled: ["approvals"] } }));
   await page.route(url => url.pathname === "/api/v1/approvals/approval-1", route => route.fulfill({ json: decided

@@ -116,10 +116,10 @@ pub(super) async fn submit_exit_payment_run(
     use console_hr_adapter_postgres::exits::{
         audit::exit_case_audit_event,
         payment_plan::PaymentKind,
-        payment_run::{authorize_statement_case, authorize_statement_subject, verify_statement},
+        payment_run::{authorize_statement_subject, verify_statement},
     };
     use console_payroll_adapter_postgres::pay_groups::exit_statement::{
-        ExitRunSubject, lock_closes_in_tx, replay, submit_in_tx,
+        ExitRunSubject, replay, submit_in_tx,
     };
     let kind = match body.kind {
         ExitPaymentComponent::FinalPay => PaymentKind::FinalPay,
@@ -129,8 +129,6 @@ pub(super) async fn submit_exit_payment_run(
         .map_err(HrError::from_kernel)?;
     let org = principal.org_id;
     let run_id=with_audits::<_,_,HrError>(&state.pool,org,move |tx|Box::pin(async move {
-        authorize_statement_case(tx,&principal,case).await?;
-        lock_closes_in_tx(tx,org,case).await.map_err(|e|HrError::from_kernel(e.into()))?;
         let context=authorize_statement_subject(tx,&principal,case).await?;
         if let Some(run)=replay(tx,org,principal.user_id,case,&body).await.map_err(|e|HrError::from_kernel(e.into()))? {return Ok((run,vec![]));}
         let digest=verify_statement(tx,org,&context,kind,date,body.gross_entitlement_won).await?;

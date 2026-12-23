@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, test } from "vitest";
 import { expect } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
-import { chromium, openBrowserTestPage, type Browser, type Page } from "../../../lib/browser-test";
+import { chromium, openBrowserTestPage, type Browser, type Page, dropRoutes } from "../../../lib/browser-test";
 import { pickerTestServer } from "../../../ui/server-picker/browser-test";
 import { commitLabel } from "../../../ui/composer/actions";
 
@@ -34,7 +34,7 @@ afterAll(async () => { await browser?.close(); await server?.close(); });
 
 async function serve() {
   const sent: { path: string; body: unknown }[] = [];
-  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await dropRoutes(page);
   await page.route("**/api/v1/**", (route) => route.fulfill({ status: 404, json: { code: "not_found" } }));
   await page.route("**/api/v1/access/me", (route) => route.fulfill({ json: { is_ops: false, entries: [{ grant_id: "grant", domain: "attendance", level: "approve", enforcement: "ENFORCED", scope: { kind: "TENANT" } }] } }));
   await page.route("**/api/v1/attendance/people/*/declared-overtime-decisions", (route) => {

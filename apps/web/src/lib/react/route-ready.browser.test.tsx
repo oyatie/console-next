@@ -3,7 +3,7 @@ import { resolve as resolvePath } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { expect as dom, type Browser, type Page } from "@playwright/test";
 import { createServer, type ViteDevServer } from "vite";
-import { browserEngine, browserTestOptimizeDeps } from "../browser-test";
+import { browserEngine, browserTestOptimizeDeps, dropRoutes } from "../browser-test";
 
 let server: ViteDevServer;
 const engine = browserEngine();
@@ -115,7 +115,7 @@ test.each(["status", "isLoading", "reading", "paused"])(`${engine.name()}: %s ho
     read.resolve();
     await dom(page.locator("[data-route-ready]")).toHaveAttribute("data-route-ready", `/?guard=${guard}`);
     if (guard === "reading" || guard === "paused") await dom(page.getByText("Read settled")).toBeVisible();
-  } finally { read.resolve(); await page.unrouteAll({ behavior: "wait" }); }
+  } finally { read.resolve(); await dropRoutes(page); }
 });
 
 test(`${engine.name()}: an obsolete deferred observer cannot publish during a new read`, async () => {
@@ -146,7 +146,7 @@ test(`${engine.name()}: an obsolete deferred observer cannot publish during a ne
     read.resolve();
     await dom(page.locator("[data-route-ready]")).toHaveAttribute("data-route-ready", "/?guard=late-reading");
     await dom(page.getByText("Read settled")).toBeVisible();
-  } finally { module.resolve(); read.resolve(); await page.unrouteAll({ behavior: "wait" }); }
+  } finally { module.resolve(); read.resolve(); await dropRoutes(page); }
 });
 
 test(`${engine.name()}: the arrival focus on a held page's heading leaves the window where the reader scrolled it`, async () => {

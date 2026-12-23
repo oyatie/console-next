@@ -206,13 +206,16 @@ async fn a_past_exit_suspends_the_account_and_ends_grants_and_sessions(pool: PgP
         .scalar("SELECT is_active FROM users WHERE id = $1", account)
         .await;
     assert!(!active, "the account is suspended");
-    let open: i64 = w
-        .scalar(
-            "SELECT count(*) FROM access_grants WHERE account_id = $1 AND status = 'ACTIVE' \
-             AND (valid_to IS NULL OR valid_to > now())",
-            account,
-        )
-        .await;
+    // The exit stamps the grant from this host's clock, which the database's may trail.
+    let open: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM access_grants WHERE account_id = $1 AND status = 'ACTIVE' \
+         AND (valid_to IS NULL OR valid_to > $2)",
+    )
+    .bind(account)
+    .bind(OffsetDateTime::now_utc())
+    .fetch_one(&w.owner)
+    .await
+    .unwrap();
     assert_eq!(open, 0, "no grant counts any more");
     let live: i64 = w
         .scalar(
