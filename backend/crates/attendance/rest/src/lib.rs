@@ -67,6 +67,7 @@ pub const ATTENDANCE_WEEK52_PATH: &str = "/api/v1/attendance/week52";
 pub const ATTENDANCE_WEEK52_ACK_PATH: &str = "/api/v1/attendance/week52/acks";
 pub const ATTENDANCE_ME_EXCEPTIONS_PATH: &str = "/api/v1/attendance/me/exceptions";
 pub const ATTENDANCE_ME_WEEK52_PATH: &str = "/api/v1/attendance/me/week52";
+pub const ATTENDANCE_ME_MONTH_PATH: &str = "/api/v1/attendance/me/month";
 mod route_paths;
 pub use route_paths::ATTENDANCE_ROUTE_PATHS;
 const READ: Feature = Feature::EmployeeDirectoryRead;
@@ -142,7 +143,7 @@ pub fn router(state: AttendanceRestState) -> Router {
             ATTENDANCE_ME_WEEK52_PATH,
             get(self_service::read_own_week52),
         )
-        .route(own_month::PATH, get(own_month::read))
+        .route(ATTENDANCE_ME_MONTH_PATH, get(own_month::read))
         .merge(schedule::router())
         .merge(records::router())
         .merge(overtime::router())
@@ -1258,7 +1259,7 @@ mod tests {
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&overtime::PATH));
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&overtime::DECLARED_PATH));
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&schedule::ME_SCHEDULE_PATH));
-        assert!(ATTENDANCE_ROUTE_PATHS.contains(&own_month::PATH));
+        assert!(ATTENDANCE_ROUTE_PATHS.contains(&ATTENDANCE_ME_MONTH_PATH));
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&ATTENDANCE_EXCEPTION_DETAIL_PATH));
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&ATTENDANCE_SUBSTITUTION_CANDIDATES_PATH));
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&ATTENDANCE_SUBSTITUTION_CANCEL_PATH));

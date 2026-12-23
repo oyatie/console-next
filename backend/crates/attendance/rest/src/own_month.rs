@@ -8,8 +8,6 @@ use serde::Deserialize;
 use crate::self_service::self_scope;
 use crate::{AttendanceQuery, AttendanceRestState, RestError, principal, record_read};
 
-pub const PATH: &str = "/api/v1/attendance/me/month";
-
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct OwnMonthQuery {
