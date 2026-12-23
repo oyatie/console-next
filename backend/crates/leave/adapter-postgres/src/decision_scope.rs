@@ -65,6 +65,9 @@ impl DecisionScope {
 }
 
 pub(crate) struct Decider {
+    pub id: Uuid,
+    /// Whether the account is linked to its person record, which a decision needs.
+    pub linked: bool,
     pub name: String,
     pub position: Option<String>,
 }
@@ -77,9 +80,10 @@ pub(crate) async fn deciders(
     requester: UserId,
     employee: Uuid,
 ) -> Result<Option<Vec<Decider>>, PgLeaveError> {
-    let candidates: Vec<(Uuid, String, Option<String>)> = sqlx::query_as(
+    let candidates: Vec<(Uuid, String, Option<String>, bool)> = sqlx::query_as(
         "SELECT u.id, COALESCE(NULLIF(btrim(te.name), ''), u.display_name), \
-                COALESCE(NULLIF(btrim(title.label), ''), NULLIF(btrim(te.position), '')) \
+                COALESCE(NULLIF(btrim(title.label), ''), NULLIF(btrim(te.position), '')), \
+                people.checker_person IS NOT NULL \
          FROM person_accounts_current u \
          CROSS JOIN LATERAL console_decision_people($1, $2, u.id) people \
          LEFT JOIN person_employees_current te ON te.org_id = u.org_id AND te.id = u.employee_id \
@@ -106,7 +110,7 @@ pub(crate) async fn deciders(
         return Ok(None);
     }
     let mut found = Vec::new();
-    for (id, name, position) in candidates {
+    for (id, name, position, linked) in candidates {
         let scope = DecisionScope::load(tx, org, UserId::from_uuid(id)).await?;
         let mut query = QueryBuilder::<Postgres>::new(
             "SELECT EXISTS (SELECT 1 FROM person_employees_current e \
@@ -117,7 +121,12 @@ pub(crate) async fn deciders(
         scope.push(&mut query, "e.home_branch_id");
         query.push(")");
         if query.build_query_scalar().fetch_one(tx.as_mut()).await? {
-            found.push(Decider { name, position });
+            found.push(Decider {
+                id,
+                linked,
+                name,
+                position,
+            });
         }
     }
     Ok(Some(found))

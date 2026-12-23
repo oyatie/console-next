@@ -546,8 +546,9 @@ impl PgLeaveStore {
                     None
                 };
 
+                // Released clients know no withdrawn status, and a withdrawn request asks nothing.
                 let mut builder = QueryBuilder::<Postgres>::new(format!(
-                    "SELECT {REQUEST_COLUMNS} FROM leave_requests WHERE "
+                    "SELECT {REQUEST_COLUMNS} FROM leave_requests WHERE status <> 'withdrawn' AND "
                 ));
                 visibility.push(&mut builder);
                 if let Some(status) = query.status {
@@ -622,7 +623,7 @@ impl PgLeaveStore {
 
                 let mut builder = QueryBuilder::<Postgres>::new(format!(
                     "SELECT {REQUEST_COLUMNS} FROM leave_requests \
-                     WHERE requester_user_id = "
+                     WHERE status <> 'withdrawn' AND requester_user_id = "
                 ));
                 builder.push_bind(requester);
                 builder.push(" AND subject_employee_id = ");

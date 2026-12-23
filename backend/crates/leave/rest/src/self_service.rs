@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! Self-service leave REST handlers (`/api/v2/me/leave/team-overlap`,
-//! `/api/v2/me/leave/approval-preview`).
+//! What a worker reads and does about their own leave: who else is away, who decides, other dates
+//! for a time-change consult, and taking a request back.
 
 use axum::Json;
-use axum::extract::{Query, State};
+use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
-use axum::response::IntoResponse;
+use axum::response::{IntoResponse, Response};
+use console_kernel_core::{LeaveRequestId, TraceContext};
 use console_leave_adapter_postgres::PgLeaveError;
-use console_leave_application::SelfLeaveTeamOverlapQuery;
+use console_leave_application::{ProposeAlternateDatesCommand, SelfLeaveTeamOverlapQuery};
 use serde::Deserialize;
 
 use crate::{LeaveRestState, RestError, principal_from_headers};
@@ -129,4 +130,53 @@ pub(crate) async fn get_my_leave_approval_preview(
         .await
         .map_err(RestError::from_store)?;
     Ok(Json(view))
+}
+
+/// Worker-chosen alternate timing on a §60⑤ `time_change_consult` (charter
+/// §4-31). No manage capability — only the original requester may propose.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ProposeAlternateDatesBody {
+    start_date: String,
+    end_date: String,
+}
+
+pub(crate) async fn propose_alternate_dates_v2(
+    State(state): State<LeaveRestState>,
+    headers: HeaderMap,
+    Path(id): Path<LeaveRequestId>,
+    Json(body): Json<ProposeAlternateDatesBody>,
+) -> Result<Response, RestError> {
+    let principal = principal_from_headers(&state, &headers).await?;
+    let start_date = parse_iso_date(&body.start_date, "start_date")?;
+    let end_date = parse_iso_date(&body.end_date, "end_date")?;
+    let view = state
+        .store
+        .propose_alternate_dates(ProposeAlternateDatesCommand {
+            request_id: id,
+            proposer: principal.user_id,
+            start_date,
+            end_date,
+            trace: TraceContext::generate(),
+            occurred_at: time::OffsetDateTime::now_utc(),
+        })
+        .await
+        .map_err(RestError::from_store)?;
+    Ok(Json(view).into_response())
+}
+
+/// Takes back the caller's own request while nobody has decided it. No manage capability: the store
+/// binds the caller as the requester.
+pub(crate) async fn withdraw_request_v2(
+    State(state): State<LeaveRestState>,
+    headers: HeaderMap,
+    Path(id): Path<LeaveRequestId>,
+) -> Result<StatusCode, RestError> {
+    let principal = principal_from_headers(&state, &headers).await?;
+    state
+        .store
+        .withdraw_request(id, principal.user_id, TraceContext::generate())
+        .await
+        .map_err(RestError::from_store)?;
+    Ok(StatusCode::NO_CONTENT)
 }

@@ -157,6 +157,7 @@ pub(super) fn map_leave_command_sqlx(error: sqlx::Error) -> PgLeaveError {
         | "leave_balance_import.concurrent_modification" => PgLeaveError::ConcurrentModification,
         "leave_resolve.not_found"
         | "leave_decide.not_found"
+        | "leave_withdraw.not_found"
         | "leave_home_branch.employee_not_found"
         | "leave_balance_import.employee_not_found"
         | "employee_import_batch.run_not_found"
@@ -164,6 +165,10 @@ pub(super) fn map_leave_command_sqlx(error: sqlx::Error) -> PgLeaveError {
         | "employee_create.active_branch_required" => {
             PgLeaveError::Domain(KernelError::not_found(message.to_owned()))
         }
+        "leave_withdraw.already_decided" => PgLeaveError::Domain(
+            KernelError::conflict("a decided leave request cannot be withdrawn")
+                .with_code("leave_withdraw_already_decided"),
+        ),
         "leave_create.idempotency_conflict" => PgLeaveError::Domain(
             KernelError::conflict(message.to_owned()).with_code("leave_create.idempotency_conflict"),
         ),

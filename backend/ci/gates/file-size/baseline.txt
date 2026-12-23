@@ -135,8 +135,8 @@ crates/inventory/rest/src/lib.rs	795
 crates/leave/adapter-postgres/src/lib.rs	1079
 crates/leave/adapter-postgres/tests/leave_migration_expand_contract.rs	1743
 crates/leave/adapter-postgres/tests/leave_rls_surfaces_as_runtime_role.rs	2678
-crates/leave/domain/src/lib.rs	562
-crates/leave/rest/src/lib.rs	775
+crates/leave/domain/src/lib.rs	543
+crates/leave/rest/src/lib.rs	752
 crates/leave/rest/tests/leave_http_personas.rs	426
 crates/logistics/rest/src/lib.rs	452
 crates/messenger/adapter-postgres/src/lib.rs	1703
