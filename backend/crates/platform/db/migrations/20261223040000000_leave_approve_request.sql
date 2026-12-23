@@ -3,7 +3,24 @@
 SET LOCAL lock_timeout = '2s';
 
 GRANT EXECUTE ON FUNCTION public.period_lock_effective(public.period_locks) TO console_leave_definer;
-GRANT SELECT ON public.employee_pay_group_assignments TO console_leave_definer;
+GRANT SELECT ON public.employee_pay_group_assignments, public.pay_groups TO console_leave_definer;
+
+-- The pay groups that pay a person for a day: a group of the legal entity they are placed in that day pays
+-- them when it is the only one there, or when they are in it that day.
+CREATE FUNCTION public.employee_pay_groups_on(p_org UUID, p_employee UUID, p_day DATE)
+RETURNS SETOF uuid LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+    SELECT g.id FROM public.pay_groups g
+      JOIN public.employment_assignments a ON a.org_id = g.org_id AND a.legal_entity_id = g.legal_entity_id
+     WHERE a.org_id = p_org AND a.employee_id = p_employee AND a.superseded_at IS NULL
+       AND a.valid_from <= p_day AND (a.valid_to IS NULL OR a.valid_to > p_day)
+       AND (NOT EXISTS (SELECT 1 FROM public.pay_groups other WHERE other.org_id = g.org_id
+                          AND other.legal_entity_id = g.legal_entity_id AND other.id <> g.id)
+            OR EXISTS (SELECT 1 FROM public.employee_pay_group_assignments p
+                        WHERE p.org_id = g.org_id AND p.employee_id = a.employee_id AND p.pay_group_id = g.id
+                          AND p.superseded_at IS NULL AND p.effective_from <= p_day
+                          AND (p.effective_to_exclusive IS NULL OR p.effective_to_exclusive > p_day)))
+$$;
+GRANT EXECUTE ON FUNCTION public.employee_pay_groups_on(UUID, UUID, DATE) TO console_rt, console_leave_definer;
 
 -- The branch whose attendance close covers a person's day: where they were placed that day, as for the
 -- attendance record itself; p_branch stands in for a day with no placement.
@@ -34,11 +51,9 @@ CREATE FUNCTION public.leave_period_closed(
            AND pl.period_start <= leave.last AND pl.period_end >= p_start
            AND public.period_lock_effective(pl)
            AND (pl.pay_group_id IS NULL OR EXISTS (
-               SELECT 1 FROM public.employee_pay_group_assignments a
-                WHERE a.org_id = p_org AND a.employee_id = p_employee AND a.superseded_at IS NULL
-                  AND a.pay_group_id = pl.pay_group_id
-                  AND a.effective_from <= pl.period_end
-                  AND (a.effective_to_exclusive IS NULL OR a.effective_to_exclusive > pl.period_start)))
+               SELECT 1 FROM generate_series(GREATEST(p_start, pl.period_start),
+                          LEAST(leave.last, pl.period_end), INTERVAL '1 day') day
+                WHERE pl.pay_group_id IN (SELECT public.employee_pay_groups_on(p_org, p_employee, day::date))))
     ) OR EXISTS (
         SELECT 1 FROM public.attendance_month_closes c, leave
          WHERE c.org_id = p_org
