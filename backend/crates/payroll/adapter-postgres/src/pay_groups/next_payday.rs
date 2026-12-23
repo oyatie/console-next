@@ -42,8 +42,9 @@ struct Cycle {
 /// The first payroll each person is on that can still change, passed payday or not: a run being
 /// worked on, or a month the run preview still offers. An approved run comes before it until its
 /// payday, as its transfer file reads the salary account on the day it is made; nothing here says
-/// when it was paid, so after that day it is taken to be. Membership is the run roster's: the
-/// company's only group, or the group the person is assigned to.
+/// when it was paid, so after that day it is taken to be. A payday before the company worked here,
+/// with no run here, was paid elsewhere. Membership is the run roster's: the company's only group,
+/// or the group the person is assigned to.
 pub async fn next_paydays_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     org: OrgId,
@@ -60,9 +61,17 @@ pub async fn next_paydays_in_tx(
             .bind(&visible)
             .fetch_all(tx.as_mut())
             .await?;
+    // As the filing list has it: a company in set-up starts today.
+    let live_on: Date = sqlx::query_scalar(
+        "SELECT COALESCE((SELECT (go_live_at AT TIME ZONE 'Asia/Seoul')::date FROM tenant_phase WHERE org_id=$1),$2)",
+    )
+    .bind(org.as_uuid())
+    .bind(today)
+    .fetch_one(tx.as_mut())
+    .await?;
     let mut cycles = Vec::new();
     for (index, Json(group)) in groups.iter().enumerate() {
-        cycles.extend(group_cycles(tx, org, index, group, today).await?);
+        cycles.extend(group_cycles(tx, org, index, group, today, live_on).await?);
     }
     // The soonest payday first; on the same day, in the order of the groups.
     cycles.sort_by_key(|cycle| cycle.pay_on);
@@ -232,6 +241,7 @@ async fn group_cycles(
     index: usize,
     group: &PayGroup,
     today: Date,
+    live_on: Date,
 ) -> Result<Vec<Cycle>, PgPayrollError> {
     let made: Vec<(Date, Date, Date, Date, Option<Date>, String)> = sqlx::query_as(
         "SELECT attribution_month,pay_date,period_start,period_end,attendance_cutoff_date,status
@@ -241,9 +251,10 @@ async fn group_cycles(
     .bind(group.id)
     .fetch_all(tx.as_mut())
     .await?;
-    let last_paid = made
+    let approved = |status: &str| EXPORTABLE_STATUSES.contains(&status);
+    let last_approved = made
         .iter()
-        .filter(|(.., status)| matches!(status.as_str(), "PAID" | "ISSUED"))
+        .filter(|(.., status)| approved(status))
         .map(|run| run.0)
         .max();
     let occupied: Vec<Date> = made.iter().map(|run| run.0).collect();
@@ -261,8 +272,12 @@ async fn group_cycles(
     };
     let mut cycles: Vec<Cycle> = made
         .iter()
-        // An old run nobody finished is behind everyone once a later one is paid.
-        .filter(|run| last_paid.is_none_or(|paid| run.0 > paid))
+        .filter(|(month, pay_on, .., status)| match status.as_str() {
+            "PAID" | "ISSUED" => false,
+            status if approved(status) => *pay_on >= today,
+            // An old run nobody finished is behind everyone once a later one is approved.
+            _ => last_approved.is_none_or(|last| *month > last),
+        })
         .map(
             |&(month, pay_on, start, end, cutoff_on, ref status)| Cycle {
                 group: index,
@@ -271,12 +286,14 @@ async fn group_cycles(
                 pay_on,
                 start,
                 end,
-                approved: EXPORTABLE_STATUSES.contains(&status.as_str()),
+                approved: approved(status),
             },
         )
-        .filter(|cycle| !cycle.approved || cycle.pay_on >= today)
         .collect();
-    for (month, run) in derived {
+    for (month, run) in derived
+        .into_iter()
+        .filter(|(_, run)| run.pay_date >= live_on)
+    {
         cycles.push(Cycle {
             group: index,
             month,

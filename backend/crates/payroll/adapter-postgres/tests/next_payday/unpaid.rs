@@ -74,7 +74,7 @@ async fn a_payday_that_passed_is_still_the_persons_own_until_its_run_is_approved
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn an_old_run_nobody_marked_paid_is_behind_us_once_a_later_one_is_paid(pool: PgPool) {
+async fn an_old_run_nobody_finished_is_behind_us_once_a_later_one_is_approved(pool: PgPool) {
     let w = world(&pool).await;
     let working = w.hire(&pool, 1, date!(2026 - 01 - 01), None).await[0];
     let april = w
@@ -84,8 +84,15 @@ async fn an_old_run_nobody_marked_paid_is_behind_us_once_a_later_one_is_paid(poo
         .run(&pool, date!(2026 - 09 - 01), date!(2026 - 10 - 23))
         .await;
     assert_eq!(w.month_of(working).await, Some(date!(2026 - 04 - 01)));
-    w.set_status(&pool, september, "PAID").await;
-    assert_eq!(w.month_of(working).await, Some(date!(2026 - 10 - 01)));
+    w.set_status(&pool, april, "REJECTED").await;
+    for done in ["APPROVED", "DISBURSEMENT_SCHEDULED", "PAID"] {
+        w.set_status(&pool, september, done).await;
+        assert_eq!(
+            w.month_of(working).await,
+            Some(date!(2026 - 10 - 01)),
+            "{done}"
+        );
+    }
     w.set_status(&pool, april, "PAID").await;
     w.set_status(&pool, september, "SUBMITTED").await;
     assert_eq!(w.month_of(working).await, Some(date!(2026 - 09 - 01)));
@@ -121,4 +128,28 @@ async fn an_approved_run_asks_no_wage_and_an_account_only_until_its_payday(pool:
     );
     w.set_status(&pool, run, "PAID").await;
     assert_eq!(w.waits(working).await, [november]);
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_payday_before_go_live_was_paid_elsewhere_unless_its_run_is_here(pool: PgPool) {
+    let w = world(&pool)
+        .await
+        .company_paid(&pool, PayDay::Day(5), 1)
+        .await;
+    let working = w.hire(&pool, 1, date!(2026 - 01 - 01), None).await[0];
+    let october = (date!(2026 - 10 - 01), date!(2026 - 11 - 05), false);
+    let november = (date!(2026 - 11 - 01), date!(2026 - 12 - 04), false);
+    assert_eq!(w.waits(working).await, [november], "in set-up");
+    for (live_since, first) in [
+        (date!(2026 - 11 - 09), november),
+        (date!(2026 - 11 - 06), november),
+        (date!(2026 - 11 - 05), october),
+        (date!(2026 - 06 - 01), october),
+    ] {
+        w.live_since(&pool, live_since).await;
+        assert_eq!(w.waits(working).await, [first], "live since {live_since}");
+    }
+    w.live_since(&pool, date!(2026 - 11 - 09)).await;
+    w.run(&pool, october.0, october.1).await;
+    assert_eq!(w.waits(working).await, [october], "a run made here");
 }

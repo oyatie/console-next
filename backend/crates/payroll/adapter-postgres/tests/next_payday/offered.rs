@@ -14,12 +14,7 @@ fn regular(group: Uuid) -> RunRequest {
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn the_month_waited_for_is_the_one_payroll_offers(pool: PgPool) {
     let w = world(&pool).await;
-    // rls-arming: ok owner opens the company for payroll and reads its day.
-    sqlx::query("UPDATE tenant_phase SET phase='OPERATING' WHERE org_id=$1")
-        .bind(w.org.as_uuid())
-        .execute(&pool)
-        .await
-        .unwrap();
+    w.live_since(&pool, date!(2026 - 01 - 01)).await;
     let today: Date = sqlx::query_scalar("SELECT entity_today()")
         .fetch_one(&pool)
         .await
@@ -31,23 +26,7 @@ async fn the_month_waited_for_is_the_one_payroll_offers(pool: PgPool) {
         (PayDay::Day(1), 1),
         (PayDay::LastDay, 1),
     ] {
-        let entity = company(&pool, w.org).await;
-        let mut rules = group(entity, "Own");
-        rules.pay_date_rule.day = day;
-        rules.pay_date_rule.month_offset = month_offset;
-        rules.attendance_cutoff_rule = None;
-        let own = World {
-            entity,
-            group: w
-                .store
-                .create_pay_group(w.org, w.admin, rules)
-                .await
-                .unwrap()
-                .id,
-            runtime: w.runtime.clone(),
-            store: w.store.clone(),
-            ..w
-        };
+        let own = w.company_paid(&pool, day, month_offset).await;
         let person = own.hire(&pool, 1, date!(2026 - 01 - 01), None).await[0];
         let agrees = async |when: &str| {
             let offer = own

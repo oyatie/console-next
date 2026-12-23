@@ -115,6 +115,44 @@ impl World {
         ids
     }
 
+    /// Another company, whose only group is paid on `day`, `month_offset` months after the month it pays for.
+    async fn company_paid(&self, pool: &PgPool, day: PayDay, month_offset: u8) -> Self {
+        let entity = company(pool, self.org).await;
+        let mut rules = group(entity, "Own");
+        rules.pay_date_rule.day = day;
+        rules.pay_date_rule.month_offset = month_offset;
+        rules.attendance_cutoff_rule = None;
+        let group = self.store.create_pay_group(self.org, self.admin, rules);
+        World {
+            entity,
+            group: group.await.unwrap().id,
+            runtime: self.runtime.clone(),
+            store: self.store.clone(),
+            ..*self
+        }
+    }
+
+    /// Works here from the start of `day`; go-live is written once, so a test that moves it goes around the trigger.
+    async fn live_since(&self, pool: &PgPool, day: Date) {
+        let mut tx = pool.begin().await.unwrap();
+        sqlx::query("SET LOCAL session_replication_role = replica")
+            .execute(tx.as_mut())
+            .await
+            .unwrap();
+        // rls-arming: ok owner opens the company; the reads under test use console_rt.
+        sqlx::query(
+            "UPDATE tenant_phase SET phase = 'OPERATING', go_live_at = $2::date::timestamp AT TIME ZONE 'Asia/Seoul', \
+             go_live_by = $3, go_live_preview_digest = repeat('a', 64) WHERE org_id = $1",
+        )
+        .bind(self.org.as_uuid())
+        .bind(day)
+        .bind(self.admin.as_uuid())
+        .execute(tx.as_mut())
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+    }
+
     async fn next(&self, reader: UserId) -> Vec<NextPayday> {
         self.next_on(reader, TODAY).await
     }
