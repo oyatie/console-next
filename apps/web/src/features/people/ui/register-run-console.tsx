@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import type { ReactNode, RefObject } from "react";
+import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { modHint } from "../../../lib/mod-hint";
@@ -12,47 +12,31 @@ import { PhaseLine } from "../../../ui/page-head/phase-line";
 import { WizardPattern } from "../../../ui/patterns/wizard";
 import { useMountFocus } from "../../../ui/page/use-mount-focus";
 import type { PathOption } from "../../../ui/path-picker/path-picker";
-import { peopleRefusal } from "../present";
-import type { DuplicateCandidate } from "../api";
-import type { CarryKey, Draft, DupPick, Gap } from "../domain/register";
-import type { PlaceOption } from "../domain/register-place";
+import type { CarryKey } from "../domain/register";
 import { RegisterDup } from "./register-dup";
+import { RegisterError } from "./register-error";
 import { RegisterModes } from "./register-modes";
 import { RegisterToast } from "./register-toast";
 import { RunCarry } from "./register-run-carry";
 import { RunSide } from "./register-run-side";
 import { RunTable, type RunRow } from "./register-run-table";
+import type { RegisterForm } from "./use-register-form";
 import s from "./register-run.module.css";
 
 export function RegisterRunConsole({
   q,
-  bodyRef,
+  form: f,
   title,
-  setup,
   liveCount,
-  chosenUnitName,
-  chosenHeadcount,
-  d,
-  set,
   hireText,
   onHire,
-  today,
   carry,
   onCarry,
   rows,
   showAll,
   onShowAll,
   places,
-  options,
   carried,
-  shownGaps,
-  tried,
-  gapList,
-  cands,
-  mine,
-  pick,
-  onPick,
-  regError,
   undoError,
   dups,
   undoing,
@@ -61,33 +45,18 @@ export function RegisterRunConsole({
   onSave,
 }: {
   q: ReadState;
-  bodyRef: RefObject<HTMLDivElement | null>;
+  form: RegisterForm;
   title: string;
-  setup: boolean;
   liveCount: number;
-  chosenUnitName?: string;
-  chosenHeadcount?: number;
-  d: Draft;
-  set: <K extends keyof Draft>(k: K, v: Draft[K]) => void;
   hireText: string;
   onHire: (text: string) => void;
-  today: string;
   carry: ReadonlySet<CarryKey>;
   onCarry: (next: ReadonlySet<CarryKey>) => void;
   rows: readonly RunRow[];
   showAll: boolean;
   onShowAll: () => void;
   places: readonly PathOption[];
-  options: readonly PlaceOption[];
   carried: (k: CarryKey) => boolean;
-  shownGaps: ReadonlySet<Gap>;
-  tried: boolean;
-  gapList: readonly Gap[];
-  cands: readonly DuplicateCandidate[];
-  mine: { name: string; birth: string; place: string; hire: string; status: string; number: string | null };
-  pick: DupPick;
-  onPick: (p: DupPick) => void;
-  regError: unknown;
   undoError: unknown;
   dups: number;
   undoing: boolean;
@@ -95,16 +64,20 @@ export function RegisterRunConsole({
   onUndoAll: () => void;
   onSave: (finish: boolean) => void;
 }) {
-  useMountFocus(q.data !== undefined, () => bodyRef.current?.querySelector<HTMLElement>('[data-run="name"]') ?? null);
+  const { body, d, set, setup, tried, gaps, cands, reg } = f;
+  const unit = f.place?.unit;
+  // Held while a person is sent, and while what became of them is unknown.
+  const held = reg.isPending || undefined;
+  useMountFocus(q.data !== undefined, () => body.current?.querySelector<HTMLElement>('[data-run="name"]') ?? null);
   const actions: ReactNode = (
     <>
       {liveCount > 0 && (
-        <Button onClick={() => onSave(true)}>
+        <Button disabled={held} onClick={() => onSave(true)}>
           {t("register.run.finish")}
           <Kbd keys={modHint("⇧↵")} />
         </Button>
       )}
-      <Button variant="primary" aria-label={t("register.run.save")} onClick={() => onSave(false)}>
+      <Button variant="primary" aria-disabled={f.incomplete} disabled={held} aria-label={t("register.run.save")} onClick={() => onSave(false)}>
         {t("register.run.submit")}
         <Kbd keys={modHint("↵")} />
       </Button>
@@ -123,15 +96,15 @@ export function RegisterRunConsole({
         tools: (
           <bdi className={s.sum} role="status">
             {t("register.run.sum", { n: liveCount })}
-            {chosenUnitName ? <> · {t("register.run.unitNow", { unit: chosenUnitName, count: chosenHeadcount ?? 0 })}</> : null}
+            {unit ? <> · {t("register.run.unitNow", { unit: unit.name, count: unit.headcount })}</> : null}
           </bdi>
         ),
       }}
-      notes={<RunCarry d={d} carry={carry} onCarry={onCarry} placeName={chosenUnitName ?? ""} consoleMode />}
+      notes={<RunCarry d={d} carry={carry} onCarry={onCarry} placeName={unit?.name ?? ""} consoleMode />}
       body={
-        <div className={s.main} ref={bodyRef}>
+        <div className={s.main} ref={body}>
           {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Horizontal scroll region needs keyboard access. */}
-          <div className={s.wrap} tabIndex={0} role="region" aria-label={t("register.run.title")}>
+          <div className={s.wrap} tabIndex={0} inert={held} role="region" aria-label={t("register.run.title")}>
             <RunTable
               rows={rows}
               showAll={showAll}
@@ -140,36 +113,27 @@ export function RegisterRunConsole({
               set={set}
               hireText={hireText}
               onHire={onHire}
-              today={today}
+              today={f.today}
               places={places}
               carried={carried}
-              invalid={shownGaps}
+              invalid={f.shown}
               undoable={setup}
               onUndo={onUndoRow}
             />
           </div>
-          {cands.length > 0 && (
-            <RegisterDup
-              mine={mine}
-              candidates={cands}
-              places={options}
-              pick={pick}
-              onPick={onPick}
-              tried={tried}
-            />
-          )}
+          {cands.length > 0 && <div inert={held}><RegisterDup mine={f.mine} candidates={cands} places={f.options} pick={f.pick} onPick={f.setPick} tried={tried} /></div>}
           <RegisterToast />
         </div>
       }
-      aside={<RunSide registered={liveCount} errors={tried ? gapList.length : 0} dups={dups} setup={setup} undoing={undoing} onUndoAll={onUndoAll} />}
+      aside={<RunSide registered={liveCount} errors={tried ? gaps.length : 0} dups={dups} setup={setup} undoing={undoing} onUndoAll={onUndoAll} />}
       notice={
         <>
-          {tried && gapList.length > 0 && (
+          {(f.hireRefusal || (tried && gaps.length > 0)) && (
             <div role="alert" className={s.err}>
-              {t("register.foot.errors", { n: gapList.length, list: gapList.map((x) => t(`register.field.${x}`)).join(" · ") })}
+              {f.hireRefusal ?? t("register.foot.errors", { n: gaps.length, list: gaps.map((x) => t(`register.field.${x}`)).join(" · ") })}
             </div>
           )}
-          {cands.length === 0 && <CommandError error={regError} own={peopleRefusal} />}
+          {reg.error && !f.openingRefused && (cands.length === 0 || reg.isChecking) ? <RegisterError form={f} /> : null}
           <CommandError error={undoError} />
         </>
       }

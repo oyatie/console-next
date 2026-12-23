@@ -118,9 +118,6 @@ test("연속 등록: rows saved with ⌘↵, carried values, gaps named, a names
   await admin.keyboard.press("ControlOrMeta+Enter");
   expect(await headcount(api)).toBe(4);
   await dup.getByText("다른 사람입니다 · 동명이인으로 등록").click();
-  await dup.getByRole("radiogroup", { name: /동명이인으로 등록하는 사유/ }).getByRole("radio").first().locator("xpath=ancestor::label[1]").click();
-  const note = dup.getByRole("textbox", { name: /사유 설명/ });
-  if (await note.isVisible()) await note.fill("이름과 생년월일만 같은 다른 사람");
   await admin.keyboard.press("ControlOrMeta+Enter");
   await expect(admin.getByRole("row").filter({ hasText: "E-000005" })).toContainText("하예솔");
   expect(await headcount(api)).toBe(5);

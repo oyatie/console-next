@@ -73,7 +73,7 @@ export function RunTable(p: Props) {
         l.kind === "done" ? (
           <span className={`${s.done} ${l.undone ? s.undone : ""}`}>{!l.undone && <Check size={14} aria-hidden />}{l.name}</span>
         ) : (
-          <TextInput data-run="name" aria-label={aria(t("register.run.col.name"))} aria-invalid={bad("name")} value={p.d.name} onChange={(e) => p.set("name", e.target.value)} />
+          <TextInput name="name" data-run="name" aria-label={aria(t("register.run.col.name"))} aria-invalid={bad("name")} value={p.d.name} onChange={(e) => p.set("name", e.target.value)} />
         ),
     },
     col(t("register.run.col.birth"), (r) => r.birth || "—", () => (

@@ -105,11 +105,11 @@ export const isCarried = (d: Draft, from: Draft | null, k: CarryKey, carry: Read
   from !== null && carry.has(k) && ({ place: d.unitId === from.unitId, hire: d.hire === from.hire, type: d.type === from.type, position: d.position === from.position, pay: d.pay === from.pay })[k];
 
 /**
- * The answer to "may be the same person": none until picked; a namesake needs its exception reason (and a note for "other").
+ * The answer to "may be the same person": none until picked.
  * `of`: which of several people on file is compared, once chosen.
  */
-export type DupPick = { verdict: "same" | "other" | "rehire" | null; code: string | null; note: string; of: string | null };
-export const NO_PICK: DupPick = { verdict: null, code: null, note: "", of: null };
+export type DupPick = { verdict: "same" | "other" | "rehire" | null; of: string | null };
+export const NO_PICK: DupPick = { verdict: null, of: null };
 
 /** Who the question compares with, and so whom "same person" and "rehire" mean: the one chosen, else whoever left, else the first. */
 export const comparedWith = <C extends { employee_id: string; remedy?: string | null }>(people: readonly C[], pick: DupPick): C | undefined =>

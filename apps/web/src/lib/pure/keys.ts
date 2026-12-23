@@ -40,9 +40,8 @@ export const KEYMAP = {
   "structure.keys": { keys: ["?"], scope: "page" },
   "registerRun.next": { keys: ["Mod+Enter"], scope: "page", inField: true, inDialog: true },
   "registerRun.finish": { keys: ["Mod+Shift+Enter"], scope: "page", inField: true, inDialog: true },
-  "registerSheet.save": { keys: ["Mod+Shift+Enter"], scope: "region", inField: true },
-  // The page form of the sheet: the sheet's own frame binds this chord itself.
-  "registerDesk.save": { keys: ["Mod+Enter"], scope: "region", inField: true },
+  // One person's form, as a page or a sheet.
+  "register.save": { keys: ["Mod+Enter"], scope: "region", inField: true },
   // From the field a day is typed in too, as the month grid's save is.
   "attendanceDay.save": { keys: ["Mod+s"], scope: "page", inField: true },
   "shell.search": { keys: ["/"], scope: "page" },

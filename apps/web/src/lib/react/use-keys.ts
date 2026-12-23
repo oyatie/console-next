@@ -9,7 +9,8 @@ import { singleKeysOn } from "../prefs";
  * alone; a field keeps its keys unless the binding says otherwise; a page key waits while a dialog is open unless it
  * says otherwise; a page key of one character waits while this device has single keys off (read at each key, so the
  * account page's choice applies without a reload); a region key needs focus inside the element `region` returns. A
- * matched key's default is prevented.
+ * matched key's default is prevented. A focused radio lets no key through to the document, so there a key is caught
+ * on its way in.
  * An earlier `preventDefault` does not stop a binding: a text field prevents Enter to stop the form submitting, and
  * ⌘Enter from that field must still save.
  */
@@ -34,7 +35,14 @@ export function useKeys(
       e.preventDefault();
       live[hit.id]?.(e, hit.chord);
     };
-    document.addEventListener("keydown", listen, capture);
-    return () => document.removeEventListener("keydown", listen, capture);
+    const early = (e: KeyboardEvent) => capture || (e.target instanceof Element && e.target.matches('[type="radio"]'));
+    const onWayIn = (e: KeyboardEvent) => { if (early(e)) listen(e); };
+    const onWayOut = (e: KeyboardEvent) => { if (!early(e)) listen(e); };
+    document.addEventListener("keydown", onWayIn, true);
+    document.addEventListener("keydown", onWayOut);
+    return () => {
+      document.removeEventListener("keydown", onWayIn, true);
+      document.removeEventListener("keydown", onWayOut);
+    };
   }, [capture]);
 }

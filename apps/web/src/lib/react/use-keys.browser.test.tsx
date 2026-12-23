@@ -42,6 +42,8 @@ beforeAll(async () => {
           // Like the app's text input: Enter's default is prevented so the form does not submit, and the event goes on.
           const enter = e => e.key === "Enter" && e.preventDefault();
           return h("main", null, h("h1", null, "Keys"), h("input", { "aria-label": "Name", onKeyDown: enter }),
+            // Like React Aria's radio, which stops every key it does not use itself.
+            h("input", { type: "radio", "aria-label": "Answer", onKeyDown: e => e.stopPropagation() }),
             h("button", { onClick: () => setDialog(true) }, "Open"), dialog && h("div", { role: "dialog", "aria-label": "Sheet" }, "Sheet"));
         }
         createRoot(document.getElementById("root")).render(h(App));` : undefined,
@@ -76,6 +78,11 @@ test("a screen's keys work in a Korean input mode, stay out of fields and compos
   await expect.poll(() => page.getByRole("textbox", { name: "Name" }).inputValue()).toBe("j");
   expect(await heard()).toEqual([]);
   // A field that prevents Enter's default still lets a field chord through.
+  await page.keyboard.press("ControlOrMeta+Enter");
+  expect(await heard()).toEqual(["save"]);
+
+  // A focused radio keeps its keys from the document; the screen's still act, once each.
+  await page.getByRole("radio", { name: "Answer" }).focus();
   await page.keyboard.press("ControlOrMeta+Enter");
   expect(await heard()).toEqual(["save"]);
 
