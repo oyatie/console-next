@@ -81,11 +81,9 @@ test("after an approval the next request opens under the name just approved, and
   const said = `${NAMES[0]} · ${t("leave.status.approved")}`;
   const notice = pane().getByText(said, { exact: true });
   await element(notice).toBeVisible();
-  // The head of the decision reaches over the edge of the footer: it leaves the whole line readable.
-  expect(await notice.evaluate(line => {
-    const { left, top, bottom } = line.getBoundingClientRect();
-    return [top + 1, bottom - 1].every(y => document.elementFromPoint(left + 2, y) === line);
-  })).toBe(true);
+  // The head of the decision comes below the line, not over it.
+  const line = (await notice.boundingBox())!;
+  expect((await pane().locator("article > header").boundingBox())!.y).toBeGreaterThanOrEqual(line.y + line.height);
   expect(await announced()).toBe(said);
   // Nothing moved: the button is where the pointer still stands.
   expect(await place()).toEqual(before);

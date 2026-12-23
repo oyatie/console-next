@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { isMessageId, t } from "@console/i18n";
@@ -28,6 +28,8 @@ import { useApprovalDecisionCommand, useDecisionOffered } from "./use-approval-d
 const emptyReason = (): Reason => ({ code: null, memo: "" });
 /** The longest note a reason takes (the reason catalog's own limit). */
 const NOTE_MAX = 1000;
+/** How long a request that opened by itself is on screen before its buttons take a pointer. */
+const POINTER_WAITS_MS = 1500;
 type DecisionForm = "reject" | "return";
 const PENDING = { APPROVE: "approve", REJECT: "reject", RETURN: "return", TIME_CHANGE: "timeChange" } as const;
 
@@ -68,6 +70,7 @@ export function ApprovalDecisionPanel({
   compact = false,
   showRelated = false,
   controller,
+  after,
 }: {
   document: ApprovalDocument;
   receipt?: string;
@@ -79,7 +82,16 @@ export function ApprovalDecisionPanel({
   compact?: boolean;
   showRelated?: boolean;
   controller?: ReturnType<typeof useApprovalDecisionCommand>;
+  /** What was decided just before, said above this decision, and whether this request then opened by itself. */
+  after?: { said: string; openedByItself: boolean };
 }) {
+  // Its buttons then came to stand under a resting pointer, where a second press meant for the decision before would
+  // count: the pointer waits. The keyboard does not, as its focus went to the row and comes here only on purpose.
+  const [pointerWaits, setPointerWaits] = useState(Boolean(after?.openedByItself));
+  useEffect(() => {
+    const timer = setTimeout(() => setPointerWaits(false), POINTER_WAITS_MS);
+    return () => clearTimeout(timer);
+  }, []);
   const [opinion, setOpinion] = useState("");
   const [reasons, setReasons] = useState<Record<DecisionForm, Reason>>({ reject: emptyReason(), return: emptyReason() });
   const offered = useDecisionOffered(d);
@@ -132,7 +144,10 @@ export function ApprovalDecisionPanel({
   const reject = actions.kind === "approve" ? actions.reject : undefined;
   const decidable = reject ?? timeChange;
   if (actions.kind === "approve" && actions.sole_holder && !receipt) {
-    return <SoleHolderApproval d={d} offer={actions.sole_holder} onReceipt={text => { setSoloReceipt(text); onReceipt?.(text, "APPROVED"); }} />;
+    return <>
+      {after && <div>{after.said}</div>}
+      <SoleHolderApproval d={d} offer={actions.sole_holder} onReceipt={text => { setSoloReceipt(text); onReceipt?.(text, "APPROVED"); }} />
+    </>;
   }
   // A card drawn here that a later read no longer offers means someone else has decided: the status line says so, in
   // place of the card. A decision of this person's on its way is still pending here, and shows nothing of the kind.
@@ -171,6 +186,8 @@ export function ApprovalDecisionPanel({
       <ApprovalCard
         docked={docked}
         compact={compact}
+        progress={after?.said}
+        pointerWaits={pointerWaits}
         eyebrow={[d.source.label, d.document_no].filter(Boolean).join(" · ")}
         step={!compact && currentStep ? t("orgChange.turn", { role: currentStep.label }) : undefined}
         due={!compact && docked && dueDate ? t("approvals.console.due", { date: dueDate }) : undefined}

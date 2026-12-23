@@ -67,8 +67,10 @@ export function ApprovalCard(p: RejectProps & ReturnProps & {
   compact?: boolean;
   /** Optional due-date summary shown beside the turn badge in docked mode. */
   due?: ReactNode;
-  /** Queue position (1st of 3 left) and its bar. */
+  /** Queue position (1st of 3 left) and its bar, or what was decided just before. */
   progress?: ReactNode;
+  /** The card has only just come to stand under the pointer, which presses nothing yet. */
+  pointerWaits?: boolean;
   /** Left of the decisions: when the card was opened and its content fingerprint. */
   meta?: ReactNode;
   /** The server receipt once recorded; it replaces the decisions. */
@@ -145,7 +147,7 @@ export function ApprovalCard(p: RejectProps & ReturnProps & {
   }
 
   return (
-    <article ref={cardBox} className={p.docked ? css.card : `card ${css.card}`} aria-labelledby={`${id}-title`} aria-busy={busy || undefined} data-escape-scope={form || busy ? "" : undefined} data-compact={p.compact || undefined}>
+    <article ref={cardBox} className={p.docked ? css.card : `card ${css.card}`} aria-labelledby={`${id}-title`} aria-busy={busy || undefined} data-escape-scope={form || busy ? "" : undefined} data-pointer-waits={p.pointerWaits || undefined} data-compact={p.compact || undefined}>
       {p.progress && <div className={css.progress}>{p.progress}</div>}
       {p.docked ? (
         <>

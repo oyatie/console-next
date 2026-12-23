@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
@@ -44,22 +44,6 @@ const ALL_SOURCES = "all";
 const CLOSED = { sel: undefined, full: undefined };
 /** How long the receipt of a decision stands before the next request takes its place: read, and past a double click. */
 const NEXT_OPENS_MS = 800;
-/** How long a request that opened by itself is on screen before its buttons take a pointer. */
-const POINTER_WAITS_MS = 1500;
-
-/**
- * The decision on a request. Where the request opened `byItself`, its buttons came to stand under a resting pointer,
- * and a second press meant for the decision before would count here: the pointer waits. The keyboard does not, as its
- * focus went to the row and comes here only on purpose. Key it by the request.
- */
-function PointerWaits({ byItself, children }: { byItself: boolean; children: ReactNode }) {
-  const [waits, setWaits] = useState(byItself);
-  useEffect(() => {
-    const timer = setTimeout(() => setWaits(false), POINTER_WAITS_MS);
-    return () => clearTimeout(timer);
-  }, []);
-  return <div className={waits ? s.pointerWaits : undefined}>{children}</div>;
-}
 
 function useApprovalsSearch() {
   const search = route.useSearch();
@@ -173,22 +157,6 @@ export function ApprovalsPage() {
   }, [next, decided, set]);
   // Until the next decision, who was decided last stands with whatever request is open.
   const said = receiptState?.id === effectiveSel ? undefined : decided;
-  const decision = showFooterDecision && openedDoc ? (
-    <ApprovalDecisionPanel
-      document={openedDoc}
-      receipt={receiptState?.id === openedDoc.id ? receiptState.text : undefined}
-      onReceipt={(text, status) => setReceiptState({
-        id: openedDoc.id, text, below: below.current,
-        decided: openedDoc.leave ? `${openedDoc.requester?.name ?? openedDoc.title} · ${presentStatus(status, true).label}` : undefined,
-      })}
-      onDecisionStart={() => {
-        below.current = visibleItems[visibleItems.findIndex(item => item.id === openedDoc.id) + 1]?.id;
-        if (!sel) select(openedDoc.id);
-      }}
-      docked
-      compact
-    />
-  ) : undefined;
   const filtered = Boolean(urlQuery || source || blockedOnly);
   const reset = () => { setBlockedKey(null); setDismissedKey(null); setQuery(""); set({ q: undefined, source: undefined, ...CLOSED }); };
   const handleSelect = (id: string) => { setDismissedKey(null); select(id); };
@@ -256,10 +224,24 @@ export function ApprovalsPage() {
         onClose: handleClose,
         returnFocus: () => document.querySelector<HTMLElement>(`[data-id="${CSS.escape(effectiveSel)}"]`)
           ?? rows.current?.querySelector<HTMLElement>("[data-id]") ?? findBox.current?.querySelector("input"),
-        footer: openedDoc && (said || decision) ? <div className={s.decision}>
-          {said && <div>{said}</div>}
-          <PointerWaits key={openedDoc.id} byItself={receiptState?.opened === openedDoc.id}>{decision}</PointerWaits>
-        </div> : undefined,
+        footer: showFooterDecision && openedDoc ? (
+          <ApprovalDecisionPanel
+            key={openedDoc.id}
+            document={openedDoc}
+            receipt={receiptState?.id === openedDoc.id ? receiptState.text : undefined}
+            after={said ? { said, openedByItself: receiptState?.opened === openedDoc.id } : undefined}
+            onReceipt={(text, status) => setReceiptState({
+              id: openedDoc.id, text, below: below.current,
+              decided: openedDoc.leave ? `${openedDoc.requester?.name ?? openedDoc.title} · ${presentStatus(status, true).label}` : undefined,
+            })}
+            onDecisionStart={() => {
+              below.current = visibleItems[visibleItems.findIndex(item => item.id === openedDoc.id) + 1]?.id;
+              if (!sel) select(openedDoc.id);
+            }}
+            docked
+            compact
+          />
+        ) : openedDoc && said ? <div>{said}</div> : undefined,
         children: <QueryState key={effectiveSel} q={opened} layout="record">{document => <ConsoleApprovalSideView document={document} />}</QueryState>,
       } : null}
       statusSegments={first ? [
