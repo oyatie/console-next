@@ -29,6 +29,7 @@ const roster = generateSaeonRoster();
 const person = (index: number) => roster[1_300 + index]!;
 const UNIT = saeonUniverse.adminActor.unit;
 const WORDS = "Nobody else is on duty that day";
+const LONG = { name: "NGUYEN THI PHUONG THAO", workplace: "Synthetic Plant Number Two", unit: "Outbound Logistics Quality Section" };
 
 // First day, last day, balance now, others away, people in the unit; am or pm for a half day.
 const REQUESTS: [string, string, number, number, number, ("am" | "pm")?][] = [
@@ -72,7 +73,11 @@ function leaveDocument(index: number, more: Partial<Detail> = {}): Detail {
   };
 }
 
+/** The day the approver reads the list: two of the requests have begun by then. */
+const NOW = new Date("2026-12-18T09:00:00+09:00");
+
 async function setup(page: Page, overrides: Record<number, Partial<Detail>> = {}) {
+  await page.clock.setFixedTime(NOW);
   await page.addInitScript(key => localStorage.setItem(key, "console"), EXPERIENCE_KEY);
   const fixture = await mockScreen(page, screens[0], "empty");
   const access = ["/org", "/people", "/attendance", "/settings"].map(path => screenAccess(path));
@@ -84,8 +89,10 @@ async function setup(page: Page, overrides: Record<number, Partial<Detail>> = {}
   const decisions: S["ApprovalDecisionRequest"][] = [];
   await mockRoute(page, "get", "/api/v1/approvals", request => {
     const box = new URL(request.url()).searchParams.get("box") ?? "pending";
-    const waiting = [...documents.values()].filter(document => document.box === "pending");
-    const items = box === "pending" ? waiting : [];
+    // As the server lists them: the leave that starts first at the top.
+    const waiting = [...documents.values()].filter(document => document.box === "pending")
+      .sort((a, b) => a.leave!.start_date.localeCompare(b.leave!.start_date));
+    const items = box === "pending" ? waiting : box === "completed" ? [...documents.values()].filter(document => document.box === "completed") : [];
     return { status: 200, json: {
       items, focused: null, counts: { pending: waiting.length, upcoming: 0, requested: 0, reference: 0, completed: documents.size - waiting.length },
       sources: [{ key: "leave", label: t("approvals.source.leave"), count: waiting.length }], next_cursor: null,
@@ -99,7 +106,7 @@ async function setup(page: Page, overrides: Record<number, Partial<Detail>> = {}
   await mockRoute(page, "post", "/api/v1/approvals/{id}/decision", request => {
     const body = request.postDataJSON() as S["ApprovalDecisionRequest"];
     decisions.push(body);
-    const status = body.decision === "TIME_CHANGE" ? "TIME_CHANGE" : "APPROVED";
+    const status = ({ APPROVE: "APPROVED", REJECT: "REJECTED", RETURN: "RETURNED", TIME_CHANGE: "TIME_CHANGE" } as const)[body.decision];
     decided(decodeURIComponent(new URL(request.url()).pathname.split("/").at(-2)!), status);
     return { status: 200, json: { decision: status, status } };
   });
@@ -107,6 +114,11 @@ async function setup(page: Page, overrides: Record<number, Partial<Detail>> = {}
 }
 
 const table = (page: Page) => page.getByRole("grid", { name: t("approvals.list"), exact: true });
+/** The decided request's row in the completed box, which says how it ended. */
+const completed = async (page: Page, index: number) => {
+  await page.goto("/approvals?box=completed");
+  return table(page).locator(`tbody tr[data-id="${requestId(index)}"]`);
+};
 
 for (const width of [1440, 1280]) {
   test(`waiting leave is approved in bulk, and each one not approved is named with why, at ${width}px`, async ({ page }) => {
@@ -115,6 +127,8 @@ for (const width of [1440, 1280]) {
     const changed = requestId(2), short = requestId(7);
     await mockRoute(page, "post", "/api/v1/approvals/bulk-decision", request => {
       const { items } = request.postDataJSON() as S["ApprovalBulkDecisionRequest"];
+      // Each is approved at the charge its row showed.
+      expect(items.map(({ id, charge_units }) => [id, charge_units])).toEqual(items.map(({ id }) => [id, documents.get(id)!.leave!.charge_units]));
       return { status: 200, json: { results: items.map(({ id }) => {
         if (id === changed) return { id, status: "REFUSED" as const, error_code: "approval_document_changed" };
         if (id === short) return { id, status: "REFUSED" as const, error_code: "leave_balance_insufficient" };
@@ -126,10 +140,13 @@ for (const width of [1440, 1280]) {
       await page.goto("/approvals?source=leave");
       const rows = table(page).locator("tbody tr[data-id]");
       await expect(rows).toHaveCount(REQUESTS.length);
-      await expect(rows.first()).toContainText(person(0).name);
-      await expect(rows.first()).toContainText(t("approvals.leave.ofPeople", { count: 5, total: 33 }));
+      await expect(rows.first()).toContainText(person(7).name);
+      await expect(rows.filter({ hasText: t("approvals.leave.begun") })).toHaveCount(2);
+      await expect(rows.filter({ hasText: person(0).name })).toContainText(t("approvals.leave.ofPeople", { count: 5, total: 33 }));
+      const top = (await rows.first().boundingBox())!.y;
       await page.getByRole("checkbox", { name: t("approvals.select.all"), exact: true }).check();
       await expect(page.getByText(t("approvals.bulk.selected", { count: REQUESTS.length }), { exact: true })).toBeVisible();
+      expect((await rows.first().boundingBox())!.y).toBe(top);
       await fits(page, `leave inbox ${width}`);
       await shot(page, `inbox-bulk-${width}`);
       await page.getByRole("button", { name: t("approvals.bulk.approve"), exact: true }).click();
@@ -146,7 +163,7 @@ for (const width of [1440, 1280]) {
     } finally { fixture.release(); }
   });
 
-  test(`one request opens and is approved in two clicks at ${width}px`, async ({ page }) => {
+  test(`one request opens, is approved in two clicks, and the next one opens in its place at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     const { fixture, decisions } = await setup(page);
     try {
@@ -160,7 +177,15 @@ for (const width of [1440, 1280]) {
       await shot(page, `inbox-open-${width}`);
       await pane.getByRole("button", { name: t("composer.verb.approve"), exact: true }).click();
       await expect(row).toHaveCount(0);
+      await expect(pane).toContainText(t("approvals.receipt.approvedFinal"));
+      // The row below it: the first of those that start the day after.
+      await expect(pane).toContainText(person(0).name);
+      await expect(table(page).locator(`tbody tr[data-id="${requestId(0)}"]`)).toBeFocused();
+      await expect(pane.getByRole("button", { name: t("composer.verb.approve"), exact: true })).toBeEnabled();
+      await fits(page, `next leave request ${width}`);
+      await shot(page, `inbox-next-${width}`);
       expect(decisions).toEqual([{ decision: "APPROVE", seen_fingerprint: "leave-3-r1", opinion: "" }]);
+      await expect((await completed(page, 3)).getByText(t("leave.status.approved"), { exact: true })).toBeVisible();
       expect(fixture.unexpected).toEqual([]);
     } finally { fixture.release(); }
   });
@@ -171,14 +196,15 @@ for (const width of [1440, 1280]) {
     try {
       await page.goto(`/approvals/${encodeURIComponent(requestId(1))}`);
       const decision = page.locator('[data-pattern="document-decision"]');
-      // Somebody would still be at work: the server would refuse another time, so it is not offered, and says so.
-      await expect(decision.getByRole("button", { name: t("approvals.leave.timeChange"), exact: true })).toBeDisabled();
-      await expect(decision).toContainText(t("approvals.leave.onDuty", { count: 27 }));
+      // Somebody would still be at work: the server would refuse another time, so it is not offered.
+      await expect(decision.getByRole("button", { name: t("composer.verb.approve"), exact: true })).toBeEnabled();
+      await expect(decision.getByRole("button", { name: t("approvals.leave.timeChange"), exact: true })).toHaveCount(0);
       await expect(decision.getByRole("button", { name: t("uiApprovalCard.reject"), exact: true })).toHaveCount(0);
       await shot(page, `viewer-${width}`);
 
       await page.goto(`/approvals/${encodeURIComponent(requestId(0))}`);
       await expect(decision.getByRole("table", { name: t("approvals.leave.others"), exact: true }).locator("tbody tr")).toHaveCount(5);
+      await expect(decision).toContainText(t("approvals.leave.nobodyOnDuty"));
       await fits(page, `leave viewer ${width}`);
       await expectAxe(page, `leave viewer ${width}`);
       await decision.getByRole("button", { name: t("approvals.leave.timeChange"), exact: true }).click();
@@ -189,14 +215,63 @@ for (const width of [1440, 1280]) {
       await send.click();
       await expect(decision.getByRole("status")).toHaveText(t("approvals.leave.timeChangeSent"));
       expect(decisions).toEqual([{ decision: "TIME_CHANGE", seen_fingerprint: "leave-0-r1", opinion: WORDS }]);
+      await expect(await completed(page, 0)).toContainText(t("leave.status.consult"));
       expect(fixture.unexpected).toEqual([]);
     } finally { fixture.release(); }
   });
 }
 
+for (const width of [1440, 1280]) {
+  test(`a long name and department leave the dates on one line and every column in view at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const long = leaveDocument(6);
+    const { fixture } = await setup(page, { 6: {
+      title: LONG.name, requester: { ...long.requester!, name: LONG.name }, leave: { ...long.leave!, workplace: LONG.workplace, unit: LONG.unit },
+    } });
+    try {
+      await page.goto("/approvals?source=leave");
+      const row = table(page).locator(`tbody tr[data-id="${requestId(6)}"]`);
+      await expect(row).toContainText(LONG.name);
+      const other = (await table(page).locator(`tbody tr[data-id="${requestId(0)}"]`).boundingBox())!;
+      // A row of the same height as its neighbours holds one line in every cell.
+      expect((await row.boundingBox())!.height).toBe(other.height);
+      await expect(row.getByTitle(`${LONG.workplace} › ${LONG.unit}`, { exact: true })).toBeVisible();
+      await fits(page, `long leave name ${width}`);
+      const list = page.locator("main");
+      const last = (await row.locator("td").last().boundingBox())!, box = (await list.boundingBox())!;
+      expect(last.x + last.width).toBeLessThanOrEqual(box.x + box.width);
+      await shot(page, `inbox-long-name-${width}`);
+      expect(fixture.unexpected).toEqual([]);
+    } finally { fixture.release(); }
+  });
+}
+
+test("on a phone each request is a card, and the next one opens after a decision", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { fixture } = await setup(page);
+  try {
+    await page.goto("/approvals?source=leave");
+    const card = table(page).locator(`tbody tr[data-id="${requestId(7)}"]`);
+    await expect(card).toContainText(t("approvals.leave.begun"));
+    await fits(page, "leave cards 390");
+    await expectAxe(page, "leave cards 390");
+    await shot(page, "inbox-390");
+    await card.click({ position: { x: 200, y: 60 } });
+    const pane = page.locator('aside[data-pane="record"]');
+    await expect(pane).toContainText(person(7).name);
+    await shot(page, "inbox-open-390");
+    await pane.getByRole("button", { name: t("composer.verb.approve"), exact: true }).click();
+    await expect(pane).toContainText(person(8).name);
+    await expect(pane.getByRole("button", { name: t("common.back"), exact: true })).toBeFocused();
+    expect(fixture.unexpected).toEqual([]);
+  } finally { fixture.release(); }
+});
+
 test("a request that cannot be approved says why beside the button, and Home opens it", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  const { fixture } = await setup(page, { 4: { decision_refusal: "leave_period_closed" } });
+  const { fixture } = await setup(page, { 4: {
+    decision_refusal: "leave_period_closed", my_actions: { kind: "approve", step_up_required: false, time_change: { available: false, on_duty: 27 }, send_back: { reject: false } },
+  } });
   const inbox = saeonWorklistInbox();
   const item: S["ActionInboxItem"] = {
     ...inbox.items[0]!, id: requestId(4), kind: "leave_request", ref: "LV-2026-12-A04B4C", title: person(4).name, due: undefined, days_remaining: null, who: undefined, site: undefined, fold_key: undefined,
@@ -214,6 +289,78 @@ test("a request that cannot be approved says why beside the button, and Home ope
     const decision = page.locator('[data-pattern="document-decision"]');
     await expect(decision.getByRole("button", { name: t("composer.verb.approve"), exact: true })).toBeDisabled();
     await expect(decision.getByText(t("approvals.leave.periodClosed"), { exact: true })).toHaveCount(1);
+    await expect(decision.getByRole("button", { name: t("uiApprovalCard.return"), exact: true })).toBeEnabled();
+    await expect(decision.getByRole("button", { name: t("uiApprovalCard.reject"), exact: true })).toHaveCount(0);
+    expect(fixture.unexpected).toEqual([]);
+  } finally { fixture.release(); }
+});
+
+test("leave for more days than are left is rejected or returned, and only approval is closed", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const over = (index: number): Partial<Detail> => ({
+    leave: { ...leaveDocument(index).leave!, remaining_units: days(0.5), remaining_after_units: days(0.5 - Number(leaveDocument(index).leave!.charge_units)) },
+    decision_refusal: "leave_balance_insufficient",
+    my_actions: { kind: "approve", step_up_required: false, time_change: { available: false, on_duty: 27 }, send_back: { reject: true } },
+  });
+  const { fixture, decisions } = await setup(page, { 3: over(3), 4: over(4) });
+  try {
+    await page.goto(`/approvals/${encodeURIComponent(requestId(3))}`);
+    const decision = page.locator('[data-pattern="document-decision"]');
+    await expect(decision).toContainText(t("common.failed.code.leave_balance_insufficient"));
+    await expect(decision.getByRole("button", { name: t("composer.verb.approve"), exact: true })).toBeDisabled();
+    await expect(decision.getByRole("button", { name: t("uiApprovalCard.reject"), exact: true })).toBeEnabled();
+    await expectAxe(page, "leave over balance");
+    await shot(page, "over-balance-1440");
+    await decision.getByRole("button", { name: t("uiApprovalCard.return"), exact: true }).click();
+    await decision.getByRole("button", { name: t("uiApprovalCard.return"), exact: true }).click();
+    await expect(decision.getByRole("status")).toHaveText(t("approvals.receipt.returned"));
+
+    await page.goto(`/approvals/${encodeURIComponent(requestId(4))}`);
+    await decision.getByRole("button", { name: t("uiApprovalCard.reject"), exact: true }).click();
+    await decision.getByRole("button", { name: t("uiApprovalCard.reject"), exact: true }).click();
+    await expect(decision.getByRole("status")).toHaveText(t("approvals.receipt.rejected"));
+    expect(decisions).toEqual([
+      { decision: "RETURN", seen_fingerprint: "leave-3-r1", opinion: "" },
+      { decision: "REJECT", seen_fingerprint: "leave-4-r1", opinion: "" },
+    ]);
+    await expect((await completed(page, 3)).getByText(t("approvals.status.returned"), { exact: true })).toBeVisible();
+    expect(fixture.unexpected).toEqual([]);
+  } finally { fixture.release(); }
+});
+
+test("the applicant takes back a request nobody has decided", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(key => localStorage.setItem(key, "console"), EXPERIENCE_KEY);
+  const fixture = await mockScreen(page, screens[0], "empty");
+  await mockRoute(page, "post", "/api/v1/auth/token/refresh", { status: 200, json: saeonHeroToken() });
+  await mockRoute(page, "get", "/api/v1/users/me", { status: 200, json: saeonHeroUser() });
+  await mockRoute(page, "get", "/api/v1/access/me", { status: 200, json: { ...screenAccess("/account"), is_ops: false, entries: [] } });
+  await mockRoute(page, "get", "/api/v1/release-toggles", { status: 200, json: { enabled: ["leave-approval-grants"] } });
+  await mockRoute(page, "get", "/api/v1/attendance/me/schedule", request =>
+    ({ status: 200, json: saeonHeroScheduleMonth(new URL(request.url()).searchParams.get("month") ?? "2026-11") }));
+  await mockRoute(page, "get", "/api/v2/me/leave/team-overlap", { status: 200, json: saeonMyLeaveTeamOverlap() });
+  await mockRoute(page, "get", "/api/v2/me/leave/approval-preview", { status: 200, json: saeonMyLeaveApprovalPreview() });
+  const overview = saeonMyLeaveOverview();
+  const pending = { ...overview.requests.items[0]!, id: "00000000-0000-4000-8a00-000000000098", status: "pending" as const, decision_comment: undefined };
+  let items = [pending];
+  await mockRoute(page, "get", "/api/v2/me/leave", () => ({ status: 200, json: { ...overview, requests: { ...overview.requests, items } } }));
+  const withdrawn: string[] = [];
+  await mockRoute(page, "post", "/api/v2/leave/requests/{id}/withdraw", request => {
+    withdrawn.push(new URL(request.url()).pathname.split("/").at(-2)!);
+    items = [];
+    return { status: 204 };
+  });
+  try {
+    await page.goto("/leave");
+    const withdraw = page.getByRole("button", { name: new RegExp(`^${t("composer.verb.withdraw")}: `) });
+    await withdraw.click();
+    const dialog = page.getByRole("dialog", { name: t("leave.withdraw.title") });
+    await expectAxe(page, "withdraw leave");
+    await shot(page, "employee-withdraw-1440");
+    await dialog.getByRole("button", { name: t("composer.verb.withdraw"), exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(withdraw).toHaveCount(0);
+    expect(withdrawn).toEqual([pending.id]);
     expect(fixture.unexpected).toEqual([]);
   } finally { fixture.release(); }
 });
