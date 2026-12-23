@@ -21249,7 +21249,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: The request is not pending and cannot be decided again.
+          description: The request is not pending and cannot be decided again, or an approval covers a closed period (`leave_period_closed`).
           content:
             application/json:
               schema:
@@ -40124,7 +40124,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: Not pending, stale expected request_version (`leave_concurrent_modification`), or unresolved calendar/policy evidence.
+          description: Not pending, stale expected request_version (`leave_concurrent_modification`), days inside a closed period (`leave_period_closed`), or unresolved calendar/policy evidence.
           content:
             application/json:
               schema:

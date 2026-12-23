@@ -1,7 +1,10 @@
 use super::*;
+pub use console_leave_application::DecideLeaveRequestCommand;
+use console_leave_domain::LeaveChargeEvidence;
 
-/// The JSON a charge is stored from: the per-day charges and the revisions they were read at.
-type ChargeJson = Option<[serde_json::Value; 4]>;
+#[path = "decision_scope.rs"]
+pub(crate) mod scope;
+pub use scope::DecisionScope;
 
 impl PgLeaveStore {
     pub async fn decide(
@@ -44,7 +47,6 @@ impl PgLeaveStore {
                 "leave request is already {} and cannot be decided again",
                 existing.status.as_str()
             ))
-            .with_code("leave_concurrent_modification")
             .into());
         }
         if let Some(expected_version) = command.expected_version
@@ -88,21 +90,26 @@ impl PgLeaveStore {
         }
 
         console_platform_db::command_outcomes::execution::bind(&mut tx).await?;
-        let row = if decision == LeaveDecision::Approve {
-            approve(&mut tx, org, &command, charge).await
-        } else {
-            sqlx::query("SELECT * FROM leave_api.decide_request($1,$2,$3,$4,$5,$6,$7,$8)")
-                .bind(org.as_uuid())
-                .bind(request_id.as_uuid())
-                .bind(decider.as_uuid())
-                .bind(command.expected_version)
-                .bind(decision.as_str())
-                .bind(&command.comment)
-                .bind(command.trace.trace_id())
-                .bind(command.trace.span_id())
-                .fetch_one(tx.as_mut())
-                .await
-        }
+        let expected_version = match charge {
+            Some(charge) => {
+                Some(record_charge(&mut tx, org, &command, existing.request_version, charge).await?)
+            }
+            None => command.expected_version,
+        };
+        let row = sqlx::query(
+            "SELECT * FROM leave_api.decide_request(\
+             $1,$2,$3,$4,$5,$6,$7,$8)",
+        )
+        .bind(org.as_uuid())
+        .bind(request_id.as_uuid())
+        .bind(decider.as_uuid())
+        .bind(expected_version)
+        .bind(decision.as_str())
+        .bind(command.comment)
+        .bind(command.trace.trace_id())
+        .bind(command.trace.span_id())
+        .fetch_one(tx.as_mut())
+        .await
         .map_err(map_leave_command_sqlx)?;
         tx.commit().await?;
         let outcome: String = row.try_get("outcome")?;
@@ -124,30 +131,37 @@ impl PgLeaveStore {
     }
 }
 
-async fn approve(
+/// Records the charge the work schedule gives, as computed rather than as the decider's own, in the
+/// transaction that approves it. Returns the version the approval then expects.
+async fn record_charge(
     tx: &mut sqlx::Transaction<'_, Postgres>,
     org: OrgId,
     command: &DecideLeaveRequestCommand,
-    charge: ChargeJson,
-) -> Result<sqlx::postgres::PgRow, sqlx::Error> {
-    let [days, calendar, policy, sources] =
-        charge.map_or([None, None, None, None], |c| c.map(Some));
-    sqlx::query("SELECT * FROM leave_api.approve_request($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)")
-        .bind(org.as_uuid())
-        .bind(command.request_id.as_uuid())
-        .bind(command.decider.as_uuid())
-        .bind(command.expected_version)
-        .bind(&command.comment)
-        .bind(days)
-        .bind(calendar)
-        .bind(policy)
-        .bind(sources)
-        .bind(command.trace.trace_id())
-        .bind(command.trace.span_id())
-        .fetch_one(tx.as_mut())
-        .await
+    current_version: i64,
+    [days, calendar, policy, sources]: [serde_json::Value; 4],
+) -> Result<i64, PgLeaveError> {
+    sqlx::query("SELECT set_config('app.leave_charge_origin','schedule',true)")
+        .execute(tx.as_mut())
+        .await?;
+    sqlx::query_scalar(
+        "SELECT request_version FROM leave_api.resolve_charge($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
+    )
+    .bind(org.as_uuid())
+    .bind(command.request_id.as_uuid())
+    .bind(command.decider.as_uuid())
+    .bind(command.expected_version.unwrap_or(current_version))
+    .bind(days)
+    .bind(calendar)
+    .bind(policy)
+    .bind(sources)
+    .bind(command.trace.trace_id())
+    .bind(command.trace.span_id())
+    .fetch_one(tx.as_mut())
+    .await
+    .map_err(map_leave_command_sqlx)
 }
 
+/// The JSON a charge is stored from: the per-day charges and the revisions they were read at.
 fn charge_json(
     request: &LeaveRequestView,
     evidence: LeaveChargeEvidence,

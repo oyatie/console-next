@@ -167,14 +167,12 @@ pub(super) fn map_leave_command_sqlx(error: sqlx::Error) -> PgLeaveError {
         "leave_create.idempotency_conflict" => PgLeaveError::Domain(
             KernelError::conflict(message.to_owned()).with_code("leave_create.idempotency_conflict"),
         ),
-        "leave_decide.not_pending" => PgLeaveError::Domain(
-            KernelError::conflict(message.to_owned()).with_code("leave_concurrent_modification"),
-        ),
         "leave_decide.resolver_forbidden" => PgLeaveError::Domain(
             KernelError::forbidden(message.to_owned())
                 .with_code("leave_decide_resolver_forbidden"),
         ),
         "leave_resolve.not_pending"
+        | "leave_decide.not_pending"
         | "employee_import_batch.run_not_dry_run"
         | "employee_create.idempotency_conflict"
         | "employee_create.employee_number_conflict"
@@ -202,7 +200,7 @@ pub(super) fn map_leave_command_sqlx(error: sqlx::Error) -> PgLeaveError {
             KernelError::validation(
                 "time_change is ineligible: branch coverage evidence does not meet §60⑤ 요건",
             )
-            .with_code("leave_time_change_unavailable"),
+            .with_code("leave_decide.time_change_ineligible"),
         ),
         "leave_alternate.not_found" => {
             PgLeaveError::Domain(KernelError::not_found("leave request not found"))

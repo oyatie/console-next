@@ -9,7 +9,7 @@ use sqlx::Row;
 use uuid::Uuid;
 
 use super::{require_self_employee, resolve_employee_unit};
-use crate::{PgLeaveError, PgLeaveStore, decision_scope::deciders};
+use crate::{PgLeaveError, PgLeaveStore, decisions::scope::deciders};
 
 impl PgLeaveStore {
     pub async fn get_self_approval_preview(
