@@ -76,7 +76,7 @@ test("in setup the hire-date copy promises neither a second person nor a reason;
   expect(setup).not.toContain(t("empFix.cons.two"));
   expect(setup).toContain(t("empFix.cons.pick.setup"));
   expect(setup).toContain(t("empFix.cons.now.setup"));
-  expect(setup).toContain(t("empFix.follows.hire.setup"));
+  expect(setup).toContain(t("empFix.follows.hire"));
   const live = correct(false);
   expect(live).toContain(t("empFix.cons.two"));
   expect(live).toContain(t("empFix.cons.pick"));

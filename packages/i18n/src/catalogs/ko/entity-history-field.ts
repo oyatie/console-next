@@ -21,7 +21,7 @@ export const koEntityHistoryField: Record<keyof typeof enEntityHistoryField, str
   "entityHistoryField.independent_lsa_evidence": "근로기준법 별도 사업장 근거",
   "entityHistoryField.bool.true": "해당",
   "entityHistoryField.bool.false": "아님",
-  "entityHistoryField.prioritySupportBasis.SME_ACT": "중소기업기본법 제2조",
+  "entityHistoryField.prioritySupportBasis.SME_ACT": "중소기업 기준",
   "entityHistoryField.prioritySupportBasis.GRACE_5Y": "유예기간 5년",
   "entityHistoryField.prioritySupportBasis.NOT_ELIGIBLE": "해당 없음",
   "entityHistoryField.iaciBusinessForm.CONTINUING": "계속사업",

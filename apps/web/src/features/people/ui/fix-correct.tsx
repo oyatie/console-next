@@ -91,11 +91,10 @@ export function FixCorrect({ c, field, onClose, onDone, lead }: { c: Card; field
       {/* In setup no reason is asked (owner): the server records its own. */}
       {!c.setup && <div id="fix-why">
         <ChipChoice label={t("empFix.why")} options={FIX_REASONS.map((r) => ({ value: r, label: t(`empFix.reason.${r}`) }))} value={why} onChange={setWhy} />
-        <p className={s.note}>{t("empFix.law")}</p>
       </div>}
       <Surface look="outline">
         <b>{t("empFix.follows")}</b>
-        <p className={s.note}>{t(field !== "hire_date" ? "empFix.follows.none" : c.setup ? "empFix.follows.hire.setup" : "empFix.follows.hire")}</p>
+        <p className={s.note}>{t(field !== "hire_date" ? "empFix.follows.none" : "empFix.follows.hire")}</p>
         {span?.[0] && span[1] && <p className={s.note}>{t("empFix.derived.tenure", { from: t("empCard.tenure", span[0]), to: t("empCard.tenure", span[1]) })}</p>}
       </Surface>
       <p className={s.note}>{t("empFix.evidence")}</p>

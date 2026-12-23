@@ -18,7 +18,7 @@ export const koGroupTransfer: Record<keyof typeof enGroupTransfer, string> = {
   "groupTransfer.blocked.unplaced.why": "전적은 지금 법인에서 퇴직하고 다른 법인에 채용하는 발령이라 지금 법인이 먼저 있어야 합니다. 미배치 처리에서 먼저 배치하십시오.",
   "groupTransfer.blocked.unplaced.do": "미배치 처리 열기",
   "groupTransfer.sameEntity": "같은 법인 안이면 전보 · 전근",
-  "groupTransfer.consent": "본인 동의 · 「민법」 제657조제1항",
+  "groupTransfer.consent": "본인 동의",
   "groupTransfer.consentRef": "동의 증빙",
   "groupTransfer.consentRef.missing": "동의 증빙을 입력하십시오 · 동의 없이는 기록하지 않습니다",
   "groupTransfer.consentDate": "동의일",

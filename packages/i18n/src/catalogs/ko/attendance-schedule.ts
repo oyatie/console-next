@@ -88,7 +88,7 @@ export const koAttendanceSchedule: Record<keyof typeof enAttendanceSchedule, str
   "attendanceSchedule.preview.notClosed": "마감된 달 · 해당 없음",
   "attendanceSchedule.preview.past": "지난 날짜부터 적용합니다 · 이미 일한 날의 인정 시간이나 가산이 줄어들면 저장하지 않습니다",
   "attendanceSchedule.preview.night": "야간 칸(22:00–06:00)이 있습니다",
-  "attendanceSchedule.preview.nightHint": "여성 근로자는 야간근로 동의(근로기준법 제70조 ①), 임신 중 · 산후 1년 이내 · 18세 미만은 인가(제70조 ②)가 필요합니다 · 동의·보호 정보의 기록 기능은 파일럿 이후이므로 지정 전에 서면으로 확인하십시오",
+  "attendanceSchedule.preview.nightHint": "여성 근로자는 야간근로 동의, 임신 중 · 산후 1년 이내 · 18세 미만은 인가가 필요합니다 · 지정 전에 서면으로 확인하십시오",
   "attendanceSchedule.preview.week": "주 소정 {week} · 40시간 한도 안",
   "attendanceSchedule.preview.unscheduled": "지정 뒤에도 근무 일정이 없는 사람 {count, number}명",
   // Cancel

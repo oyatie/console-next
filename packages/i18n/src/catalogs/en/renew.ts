@@ -35,7 +35,7 @@ export const enRenew = {
   "renew.term": "Term of the same terms",
   "renew.term.y1": "1 year",
   "renew.term.y2": "2 years",
-  "renew.law": "A fixed-term worker employed beyond two years is deemed open-ended (Fixed-term Act Art. 4) · the server checks each person and refuses a renewal past it",
+  "renew.law": "A fixed-term worker employed beyond two years is deemed open-ended · a renewal past it is refused",
   "renew.memo": "Memo",
   "renew.missing.open": "{n, number} rows not chosen",
   "renew.missing.term": "Choose the term",

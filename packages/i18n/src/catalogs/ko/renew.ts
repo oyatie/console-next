@@ -38,7 +38,7 @@ export const koRenew: Record<keyof typeof enRenew, string> = {
   "renew.term": "같은 조건의 기간",
   "renew.term.y1": "1년",
   "renew.term.y2": "2년",
-  "renew.law": "기간제 근로자는 2년을 넘겨 쓰면 기간의 정함이 없는 근로자로 봅니다(기간제법 제4조) · 서버가 사람마다 확인하고, 넘는 사람은 갱신을 받지 않습니다",
+  "renew.law": "기간제 근로자는 2년을 넘겨 쓰면 기간의 정함이 없는 근로자로 봅니다 · 넘는 사람은 갱신을 받지 않습니다",
   "renew.memo": "메모",
   "renew.missing.open": "선택하지 않은 줄 {n, number}개",
   "renew.missing.term": "같은 조건의 기간을 선택하십시오",
