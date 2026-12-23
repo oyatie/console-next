@@ -1,3 +1,17 @@
 type: object
 required: [month, branch_scope, checks, can_close]
-properties: { month: { type: string }, branch_scope: { type: string, description: 'org denotes organization-wide scope; otherwise the branch UUID.' }, checks: { type: array, items: { $ref: '#/components/schemas/AttendanceCloseCheck' } }, can_close: { type: boolean } }
+properties:
+  month: { type: string }
+  branch_scope: { type: string, description: 'org denotes organization-wide scope; otherwise the branch UUID.' }
+  checks: { type: array, items: { $ref: '#/components/schemas/AttendanceCloseCheck' } }
+  can_close: { type: boolean }
+  undecided_leave:
+    type: array
+    description: Whose leave in the month still waits for a decision, the first fifty by day. The pending_leave check carries the full count.
+    items:
+      type: object
+      required: [name, start_date, end_date]
+      properties:
+        name: { type: string }
+        start_date: { type: string, format: date }
+        end_date: { type: string, format: date }

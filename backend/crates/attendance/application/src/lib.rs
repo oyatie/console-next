@@ -228,6 +228,16 @@ pub struct ClosePreflightRead {
     pub branch_id: Option<Uuid>,
     pub checks: Vec<CloseCheckRead>,
     pub can_close: bool,
+    pub undecided_leave: Vec<UndecidedLeaveRead>,
+}
+
+/// Leave a month would close over. Read live and never stored with the close.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UndecidedLeaveRead {
+    pub employee_id: Uuid,
+    pub name: String,
+    pub start_date: Date,
+    pub end_date: Date,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

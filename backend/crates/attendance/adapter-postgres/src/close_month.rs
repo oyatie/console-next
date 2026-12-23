@@ -23,6 +23,7 @@ impl PgAttendanceStore {
                     branch_id: branch_scope,
                     checks: checks.read(),
                     can_close: checks.ready(),
+                    undecided_leave: undecided_leave(tx, range.from, branch_scope).await?,
                 })
             })
         })

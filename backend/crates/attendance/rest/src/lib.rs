@@ -907,6 +907,13 @@ struct ClosePreflightDto {
     branch_scope: String,
     checks: Vec<CloseCheckDto>,
     can_close: bool,
+    undecided_leave: Vec<UndecidedLeaveDto>,
+}
+#[derive(Serialize)]
+struct UndecidedLeaveDto {
+    name: String,
+    start_date: String,
+    end_date: String,
 }
 impl From<ClosePreflightRead> for ClosePreflightDto {
     fn from(v: ClosePreflightRead) -> Self {
@@ -918,6 +925,15 @@ impl From<ClosePreflightRead> for ClosePreflightDto {
                 .unwrap_or_else(|| "org".into()),
             checks: v.checks.into_iter().map(CloseCheckDto::from).collect(),
             can_close: v.can_close,
+            undecided_leave: v
+                .undecided_leave
+                .into_iter()
+                .map(|leave| UndecidedLeaveDto {
+                    name: leave.name,
+                    start_date: leave.start_date.to_string(),
+                    end_date: leave.end_date.to_string(),
+                })
+                .collect(),
         }
     }
 }
@@ -955,13 +971,29 @@ async fn close_preflight(
         .close_checks(
             &scope(&p),
             &CloseMonth {
-                month: body.month,
+                month: body.month.clone(),
                 branch_scope: body.branch_scope,
                 attest: false,
             },
         )
         .await
         .map_err(RestError::store)?;
+    let named: Vec<_> = checks
+        .undecided_leave
+        .iter()
+        .map(|leave| leave.employee_id)
+        .collect();
+    if !named.is_empty() {
+        audit::read(
+            &state,
+            &p,
+            "attendance.closes_read",
+            body.month,
+            &named,
+            None,
+        )
+        .await?;
+    }
     Ok(Json(ClosePreflightDto::from(checks)))
 }
 #[derive(Deserialize)]
