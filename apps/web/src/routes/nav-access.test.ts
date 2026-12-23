@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { createRouter } from "@tanstack/react-router";
-import { ShieldCheck, Wallet } from "lucide-react";
+import { Banknote, ShieldCheck } from "lucide-react";
 import { expect, test } from "vitest";
 import type { AccessEffective } from "../reference/authz/api";
 import { accessRefusal } from "../reference/authz/domain/access";
@@ -121,7 +121,7 @@ test("OPERATING uses one group in board order with distinct icons and no standal
   const entries = groups[0]!.links;
   const icons = entries.map(l => l.icon);
   expect(new Set(icons).size).toBe(icons.length);
-  expect(entries.find(l => l.to === "/payroll")?.icon).toBe(Wallet);
+  expect(entries.find(l => l.to === "/payroll")?.icon).toBe(Banknote);
   const auditFallback = tenantNav(noGrants, routes, true, live()).flatMap(g => g.links).find(l => l.to === "/audit/support-access");
   expect(auditFallback?.icon).toBe(ShieldCheck);
   expect(top(tenantNav(admin, routes, true, context()))).toHaveLength(8);
