@@ -26878,8 +26878,24 @@ export interface components {
             pay_date?: string | null;
             /** Format: int64 */
             gross_won?: number | null;
+            /**
+             * Format: int64
+             * @description Total deductions the payslip states.
+             */
+            total_deductions_won?: number | null;
             /** Format: int64 */
             net_won?: number | null;
+            /** @description Days worked, as the payslip states them; absent when it states none. */
+            work_days?: number | null;
+            /** @description Paid public holidays on weekdays, as the payslip states them. */
+            paid_holiday_days?: number | null;
+            /**
+             * Format: int64
+             * @description Approved overtime in whole minutes; absent on payslips issued before minutes were stated.
+             */
+            overtime_minutes?: number | null;
+            /** @description Annual leave days used in the period. */
+            leave_used?: number | null;
         };
         IncidentLocation: {
             /** Format: double */

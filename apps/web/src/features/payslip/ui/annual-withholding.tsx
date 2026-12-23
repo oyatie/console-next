@@ -31,7 +31,7 @@ function Amounts({ values }: { values: components["schemas"]["IssuedWithholdingA
   );
 }
 
-function Review({ initialYear, items, onSelect }: History & { initialYear: string }) {
+export function AnnualReview({ initialYear, items, onSelect }: History & { initialYear: string }) {
   const [year, setYear] = useState(initialYear);
   const query = useQuery({
     ...myAnnualWithholdingQuery(Number(year)),
@@ -110,7 +110,7 @@ export function AnnualWithholding({ items, activeId, onSelect }: History & { act
       <Button variant="secondary" block aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
         {expanded ? t("payslip.annual.hide") : t("payslip.annual.open")}
       </Button>
-      {expanded && <Review items={items} initialYear={initialYear} onSelect={onSelect} />}
+      {expanded && <AnnualReview items={items} initialYear={initialYear} onSelect={onSelect} />}
     </>
   );
 }
