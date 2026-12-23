@@ -1,0 +1,3 @@
+/* SPDX-License-Identifier: LicenseRef-Proprietary */
+/* A job can refuse thousands. The list scrolls in place, so its dock never covers the roster; the half row shows there is more. */
+.refused { max-height: min(calc(var(--row-h) * 3.5), 14dvh); overflow: auto; overscroll-behavior: contain; }

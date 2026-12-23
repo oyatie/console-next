@@ -2,12 +2,12 @@ import { expect, test } from "@playwright/test";
 import { expectAccessible } from "./a11y";
 import { go } from "./flows";
 import { openTenant } from "./helpers/tenant";
-import { registerEntity, setupCompany } from "./setup-flows";
+import { homeRail, registerEntity, setupCompany } from "./setup-flows";
 import { addDepartments, revealUnit } from "./structure-flows";
 
 test("Home waits for the inbox arrival read before offering cached setup actions", async ({ browser }) => {
   const admin = await openTenant(browser, "railarrival", "첫읽기");
-  await admin.locator('[data-step][aria-current="step"]').getByRole("link", { name: "법인 등록", exact: true }).click();
+  await (await homeRail(admin)).getByRole("link", { name: "법인 등록", exact: true }).first().click();
   await registerEntity(admin, "첫읽기");
   let release!: () => void;
   let requested = false;

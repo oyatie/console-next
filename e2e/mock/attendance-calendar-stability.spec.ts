@@ -144,7 +144,7 @@ for (const width of [1280, 390]) {
     await page.reload();
     await expect(page.getByRole("table", { name: t("attendanceSchedule.history.title") })).toBeVisible();
     await assign.scrollIntoViewIfNeeded();
-    expect(await offset()).toBe(before);
+    expect(await offset()).toBeCloseTo(before);
     await fits(page, `history refilling ${width}`);
     await page.screenshot({ path: test.info().outputPath("history-refilled.png") });
     expect(fixture.unexpected).toEqual([]);

@@ -19,7 +19,8 @@ test.beforeAll(() => loadCatalog("ko"));
  */
 const watchHead = (page: Page) => page.evaluate(() => {
   const watched = [...document.querySelectorAll<HTMLElement>('main h1, main [data-list-find] input, main a[href="/people/new"], main a[href="/people/import"][aria-label], main a[href="/people/data-health"][aria-label]')]
-    .filter((el) => el.checkVisibility());
+    // A job that ended before the return leaves an empty list; its own way to register is not the head's.
+    .filter((el) => el.checkVisibility() && !el.closest(".state__actions"));
   const at = watched.map((el) => el.getBoundingClientRect());
   const moved = new Set<string>();
   let on = true;
@@ -125,6 +126,8 @@ test("in setup, select-all cancels 1,029 registrations as one background job wit
   expect(await headMoves(admin), "roster head between the first press and leaving").toEqual({ watched: HEAD_CONTROLS, connected: HEAD_CONTROLS, moved: [] });
   // Leaving the roster while the job runs and coming back: the roster finds the job again and follows it to its receipt.
   await go(admin, "/account");
+  // The job's own read answers well after the list: its line and receipt still move nothing.
+  await admin.route("**/api/v1/employees/bulk-jobs?*", async (r) => { await new Promise((done) => setTimeout(done, 1_500)); await r.continue().catch(() => {}); });
   await go(admin, "/people");
   await watchHead(admin);
   await expect(admin.getByRole("status").filter({ hasText: t("crud.bulkCancel.done", { ok: total, refused: 0 }) })).toBeVisible({ timeout: 300_000 });

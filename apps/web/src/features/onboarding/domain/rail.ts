@@ -5,7 +5,7 @@ import type { ChecklistStep, GoLiveItem } from "@console/api/pending";
 /** Done, or done with something to look at. */
 export const finished = (s: Pick<ChecklistStep, "state">) => s.state === "done" || s.state === "attention";
 
-export type Fix = { to: "/settings/overtime" | "/org" | "/org/entities" | "/org/entities/new" | "/setup/go-live" | "/org/changes" | "/people" | "/people/new" | "/people/unplaced" | "/access/roles/new" | "/access/grants"; search?: { view: "accounts" } | { review: "department" } };
+export type Fix = { to: "/settings/overtime" | "/org" | "/org/entities" | "/org/entities/new" | "/setup/go-live" | "/org/changes" | "/people" | "/people/new" | "/people/import" | "/people/unplaced" | "/access/roles/new" | "/access/grants"; search?: { view: "accounts" } | { review: "department" } };
 const ENTITIES: Fix = { to: "/org/entities" };
 /**
  * Where each server remedy (and step action) is fixed. A code not listed here, or one the server marks as
@@ -34,6 +34,7 @@ const LINKS: Record<string, Fix> = {
   review_org_changes: { to: "/org/changes" },
   invite_executive: { to: "/people", search: { view: "accounts" } },
   register_employee: { to: "/people/new" },
+  import_roster: { to: "/people/import" },
   map_company_names: { to: "/people/unplaced" },
   assign_departments: { to: "/people/unplaced" },
   place_people: { to: "/people/unplaced" },
