@@ -35,6 +35,14 @@ properties:
     format: date-time
   undoable:
     type: boolean
+  undo_blocked_by:
+    type: string
+    x-extensible-enum:
+    - WORKPLACES
+    - DEPARTMENTS
+    - PEOPLE
+    - LATER_CHANGE
+    description: What has to be undone or moved before this batch; absent when it can be undone now.
   actor_id:
     type:
     - string

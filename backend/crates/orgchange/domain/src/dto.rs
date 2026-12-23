@@ -91,6 +91,33 @@ pub struct OrgChangeSummary {
     pub updated_at: OffsetDateTime,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub supersedes_id: Option<Uuid>,
+    /// The step a request in approval waits on now.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub waiting_on: Option<WaitingStep>,
+}
+
+impl OrgChangeSummary {
+    /// The names a reader confined to part of the tenant is not shown.
+    pub fn conceal_names(&mut self) {
+        self.drafted_by_name = None;
+        if let Some(step) = &mut self.waiting_on {
+            step.assigned_user_name = None;
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WaitingStep {
+    pub role_key: String,
+    /// The person the route names for the step; absent when any holder of the role may decide.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub assigned_user_name: Option<String>,
+    #[serde(
+        with = "time::serde::rfc3339::option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub due_at: Option<OffsetDateTime>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

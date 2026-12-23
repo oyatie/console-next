@@ -96,8 +96,8 @@ fn terminal_statuses_are_exactly_the_four_documented_ones() {
 }
 
 #[test]
-fn summary_serializes_effective_date_as_iso_calendar_date() {
-    let summary = OrgChangeSummary {
+fn summary_serializes_its_date_as_iso_and_conceals_every_name() {
+    let mut summary = OrgChangeSummary {
         id: Uuid::nil(),
         command_id: None,
         code: "OC-2026-0001".into(),
@@ -116,15 +116,28 @@ fn summary_serializes_effective_date_as_iso_calendar_date() {
         site_count: 0,
         team_count: 0,
         drafted_by: Uuid::nil(),
-        drafted_by_name: None,
+        drafted_by_name: Some("Drafter".into()),
         created_at: OffsetDateTime::UNIX_EPOCH,
         updated_at: OffsetDateTime::UNIX_EPOCH,
         supersedes_id: None,
+        waiting_on: Some(WaitingStep {
+            role_key: "named_user".into(),
+            assigned_user_name: Some("Approver".into()),
+            due_at: None,
+        }),
     };
     let json = serde_json::to_value(&summary).unwrap();
     // Without this pin the workspace `time` build (no serde-human-readable)
     // would emit `[2026, 205]` and break every generated client.
     assert_eq!(json["effectiveDate"], "2026-07-24");
+
+    summary.conceal_names();
+    let json = serde_json::to_value(&summary).unwrap();
+    assert_eq!(json["draftedByName"], serde_json::Value::Null);
+    assert_eq!(
+        json["waitingOn"],
+        serde_json::json!({"roleKey": "named_user"})
+    );
 }
 
 #[test]

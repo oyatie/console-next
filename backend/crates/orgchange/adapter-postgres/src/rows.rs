@@ -1,36 +1,42 @@
 use crate::*;
 
-/// Summary reads carry the drafter's display name; `users` is RLS-confined to
-/// the tenant, so an unknown drafter is simply null.
-pub(crate) const SELECT_REQUEST: &str = "SELECT r.id, r.code, r.kind, r.status, r.target_kind, \
+/// Summary reads carry the drafter's display name and the step a request in approval waits on;
+/// `users` is RLS-confined to the tenant, so an unknown person is simply null.
+macro_rules! select_request {
+    ($filter:literal) => {
+        concat!(
+            "SELECT r.id, r.code, r.kind, r.status, r.target_kind, \
      r.target_ref, r.target_label, r.effective_date, r.reason, r.proposal, r.preflight, \
      r.headcount, r.site_count, r.team_count, r.supersedes_id, r.drafted_by, \
      du.display_name AS drafted_by_name, r.created_at, r.updated_at, \
+     w.role_key AS waiting_role, w.display_name AS waiting_name, w.due_at AS waiting_due, \
      (SELECT e.command_id FROM ordinary_audit_events e WHERE e.org_id=r.org_id \
        AND e.target_type='org_change_request' AND e.target_id=r.id::text \
        AND e.outcome='ALLOWED' AND e.command_id IS NOT NULL \
        ORDER BY e.created_at DESC,e.id DESC LIMIT 1) AS command_id \
      FROM org_change_requests r LEFT JOIN person_accounts_current du ON du.id = r.drafted_by \
-     WHERE r.id = $1";
+     LEFT JOIN LATERAL (SELECT s.role_key, au.display_name, s.due_at FROM org_change_approval_steps s \
+       LEFT JOIN person_accounts_current au ON au.id = s.assigned_user_id \
+       WHERE s.org_id = r.org_id AND s.request_id = r.id AND s.decision = 'PENDING' \
+       ORDER BY s.round DESC, s.step_order LIMIT 1) w ON r.status = 'IN_APPROVAL' ",
+            $filter
+        )
+    };
+}
+
+pub(crate) const SELECT_REQUEST: &str = select_request!("WHERE r.id = $1");
 pub(crate) const SELECT_REQUEST_FOR_UPDATE: &str = "SELECT id, code, kind, status, target_kind, \
      target_ref, target_label, effective_date, reason, proposal, preflight, headcount, \
      site_count, team_count, supersedes_id, drafted_by, created_at, updated_at \
      FROM org_change_requests WHERE id = $1 FOR UPDATE";
-pub(crate) const SELECT_REQUEST_PAGE: &str = "SELECT r.id, r.code, r.kind, r.status, r.target_kind, \
-     r.target_ref, r.target_label, r.effective_date, r.reason, r.proposal, r.preflight, \
-     r.headcount, r.site_count, r.team_count, r.supersedes_id, r.drafted_by, \
-     du.display_name AS drafted_by_name, r.created_at, r.updated_at, \
-     (SELECT e.command_id FROM ordinary_audit_events e WHERE e.org_id=r.org_id \
-       AND e.target_type='org_change_request' AND e.target_id=r.id::text \
-       AND e.outcome='ALLOWED' AND e.command_id IS NOT NULL \
-       ORDER BY e.created_at DESC,e.id DESC LIMIT 1) AS command_id \
-     FROM org_change_requests r LEFT JOIN person_accounts_current du ON du.id = r.drafted_by \
-     WHERE ($1::text[] IS NULL OR r.status = ANY($1)) AND ($2::text IS NULL OR r.kind = $2) \
+pub(crate) const SELECT_REQUEST_PAGE: &str = select_request!(
+    "WHERE ($1::text[] IS NULL OR r.status = ANY($1)) AND ($2::text IS NULL OR r.kind = $2) \
      AND ($3::uuid IS NULL OR r.drafted_by = $3) \
      AND ($6::date IS NULL OR r.effective_date >= $6) \
      AND ($7::date IS NULL OR r.effective_date <= $7) \
      AND ($8::text IS NULL OR r.target_ref = $8) \
-     ORDER BY r.created_at DESC, r.id LIMIT $4 OFFSET $5";
+     ORDER BY r.created_at DESC, r.id LIMIT $4 OFFSET $5"
+);
 
 pub(crate) struct RequestRow {
     pub(crate) code: String,
@@ -138,6 +144,16 @@ pub(crate) async fn summary_from_row(
         created_at: row.try_get("created_at")?,
         updated_at: row.try_get("updated_at")?,
         supersedes_id: row.try_get("supersedes_id")?,
+        waiting_on: row
+            .try_get::<Option<String>, _>("waiting_role")?
+            .map(|role_key| {
+                Ok::<_, sqlx::Error>(WaitingStep {
+                    role_key,
+                    assigned_user_name: row.try_get("waiting_name")?,
+                    due_at: row.try_get("waiting_due")?,
+                })
+            })
+            .transpose()?,
     })
 }
 

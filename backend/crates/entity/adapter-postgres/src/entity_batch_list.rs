@@ -56,6 +56,11 @@ impl PgEntityStore {
                     }
                     out.push(receipt);
                 }
+                let live: Vec<Uuid> = out.iter().filter(|b| b.undoable).map(|b| b.id).collect();
+                let mut waits = crate::undo_order::entity_waits(tx, &live).await?;
+                for batch in &mut out {
+                    batch.undo_blocked_by = waits.remove(&batch.id);
+                }
                 Ok(out)
             })
         })
@@ -149,6 +154,7 @@ pub(crate) async fn view(tx: &mut Tx<'_>, id: Uuid) -> Result<EntitySetupBatchVi
         kind,
         undoes: r.try_get("undoes")?,
         undone_by,
+        undo_blocked_by: None,
         change_mode: mode,
         records: usize::try_from(r.try_get::<i64, _>("n")?).unwrap_or(0),
         created_at: r.try_get("created_at")?,
@@ -188,6 +194,7 @@ async fn registration_view(
         kind: "APPLY".into(),
         undoes: None,
         undone_by: None,
+        undo_blocked_by: None,
         change_mode: r.try_get("change_mode")?,
         records: 1,
         created_at: r.try_get("created_at")?,

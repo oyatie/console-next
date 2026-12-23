@@ -8,6 +8,8 @@ mod org_change_fixtures;
 mod person_fixtures;
 #[path = "approval_policy_flow/setup_dated.rs"]
 mod setup_dated;
+#[path = "approval_policy_flow/waiting_on.rs"]
+mod waiting_on;
 
 use console_kernel_core::{OrgId, UserId};
 use console_orgchange_adapter_postgres::{OrgChangeReleases, PgOrgChangeError, PgOrgChangeStore};

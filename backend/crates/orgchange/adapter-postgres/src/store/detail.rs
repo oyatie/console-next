@@ -261,7 +261,7 @@ pub(super) fn conceal_participants(detail: &mut OrgChangeDetail, actor: UserId) 
     if detail.summary.drafted_by != viewer {
         detail.summary.drafted_by = Uuid::nil();
     }
-    detail.summary.drafted_by_name = None;
+    detail.summary.conceal_names();
     for event in &mut detail.events {
         if event.actor != viewer {
             event.actor = Uuid::nil();

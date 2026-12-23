@@ -123,6 +123,9 @@ pub struct EntitySetupBatchView {
     pub created_at: String,
     /// SETUP, an APPLY, not undone yet.
     pub undoable: bool,
+    /// What has to go before this undo: `WORKPLACES` | `DEPARTMENTS` | `PEOPLE` | `LATER_CHANGE`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub undo_blocked_by: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub actor_id: Option<Uuid>,
     #[serde(skip_serializing_if = "Option::is_none")]

@@ -29,6 +29,13 @@ properties:
     format: uuid
   undoable:
     type: boolean
+  undo_blocked_by:
+    type: string
+    x-extensible-enum:
+    - DEPARTMENTS
+    - PEOPLE
+    - LATER_CHANGE
+    description: What has to be undone or moved before this batch; absent when it can be undone now.
   units:
     type: array
     items:

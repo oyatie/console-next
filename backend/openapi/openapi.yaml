@@ -55078,6 +55078,14 @@ components:
           format: date-time
         undoable:
           type: boolean
+        undo_blocked_by:
+          type: string
+          x-extensible-enum:
+          - WORKPLACES
+          - DEPARTMENTS
+          - PEOPLE
+          - LATER_CHANGE
+          description: What has to be undone or moved before this batch; absent when it can be undone now.
         actor_id:
           type:
           - string
@@ -63851,6 +63859,19 @@ components:
           $ref: '#/components/schemas/Timestamp'
         supersedesId:
           $ref: '#/components/schemas/Uuid'
+        waitingOn:
+          type: object
+          description: The approval step a request in approval waits on now; omitted in every other status.
+          required:
+          - roleKey
+          properties:
+            roleKey:
+              $ref: '#/components/schemas/OrgChangeApprovalRoleKey'
+            assignedUserName:
+              type: string
+              description: The person the route names for the step; omitted when any holder of the role may decide, and for a reader confined to part of the tenant.
+            dueAt:
+              $ref: '#/components/schemas/Timestamp'
     OrgChangeTarget:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -64233,6 +64254,13 @@ components:
           format: uuid
         undoable:
           type: boolean
+        undo_blocked_by:
+          type: string
+          x-extensible-enum:
+          - DEPARTMENTS
+          - PEOPLE
+          - LATER_CHANGE
+          description: What has to be undone or moved before this batch; absent when it can be undone now.
         units:
           type: array
           items:

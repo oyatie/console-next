@@ -1,5 +1,5 @@
-//! "Undo" of a setup department batch (design OM §3.5, §5.4), the replay of
-//! a batch command, and the batch list behind "setup phase records".
+//! "Undo" of a setup department batch (design OM §3.5, §5.4), and the replay of
+//! a batch command.
 //!
 //! An undo puts every unit the batch touched back to its before-image (a
 //! unit the batch created is dissolved), through the same writer, so a
@@ -12,10 +12,10 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use console_entity_application::{Actor, OrgSetupBatchView, OrgSetupReceipt};
+use console_entity_application::{Actor, OrgSetupReceipt};
 use console_entity_domain::{FieldIssue, Refusal};
-use console_kernel_core::{AuditEvent, TenantPhase, WriteClass};
-use console_platform_db::{with_audits, with_org_conn};
+use console_kernel_core::{AuditEvent, WriteClass};
+use console_platform_db::with_audits;
 use serde_json::json;
 use sqlx::Row;
 use uuid::Uuid;
@@ -25,7 +25,7 @@ use crate::command::claim;
 use crate::org_batch::{Run, Step};
 use crate::org_tree;
 use crate::org_units::OrgUnitSetupWritePort;
-use crate::{PgEntityError, PgEntityStore, Tx, admit, read_phase, today_kst};
+use crate::{PgEntityError, PgEntityStore, Tx, admit, today_kst};
 
 /// A replayed command's receipt, re-read from its batch row.
 pub(crate) async fn replay(
@@ -116,80 +116,6 @@ impl PgEntityStore {
             Box::pin(
                 async move { undo_org_setup_batch_in_tx(tx, &actor, batch, port.as_ref()).await },
             )
-        })
-        .await
-    }
-
-    /// The tenant's recent setup department batches, newest first.
-    ///
-    /// the latest 200; page by `created_at` if a setup ever runs
-    /// more batches than a screen can list.
-    ///
-    /// # Errors
-    /// Database faults.
-    pub async fn list_org_setup_batches(
-        &self,
-        actor: &Actor,
-    ) -> Result<Vec<OrgSetupBatchView>, PgEntityError> {
-        let (org, granted) = (actor.org, actor.scope.granted().map(<[Uuid]>::to_vec));
-        with_org_conn(&self.pool, org, |tx| {
-            Box::pin(async move {
-                let setup = read_phase(tx, false).await? == TenantPhase::Setup;
-                let rows = sqlx::query(
-                    "SELECT b.id, b.kind, b.undoes, b.undone_by, b.steps, b.actor_id, b.created_at, u.display_name AS actor_name, \
-                       c.outcome->>'change_mode' AS change_mode, \
-                       ARRAY(SELECT DISTINCT a.action FROM audit_events a WHERE a.org_id = b.org_id AND a.target_type = 'org_unit' \
-                         AND a.target_id IN (SELECT s->>'org_unit_id' FROM jsonb_array_elements(b.steps) s) \
-                         AND a.after_snap->>'batch_id' = b.id::text ORDER BY 1) AS actions, \
-                       ARRAY(SELECT name FROM (SELECT DISTINCT ON (r.org_unit_id) r.attributes->>'name' AS name, s.position \
-                         FROM jsonb_array_elements(b.steps) WITH ORDINALITY s(value, position) JOIN org_unit_revisions r \
-                           ON r.org_unit_id = (s.value->>'org_unit_id')::uuid AND r.version = (s.value->>'after_version')::bigint \
-                         ORDER BY r.org_unit_id, s.position DESC) names ORDER BY names.position) AS unit_names \
-                     FROM org_setup_batches b LEFT JOIN person_accounts_current u ON u.id = b.actor_id \
-                     LEFT JOIN entity_commands c ON c.command_id = b.command_id \
-                     ORDER BY b.created_at DESC, b.id LIMIT 200",
-                )
-                .fetch_all(tx.as_mut())
-                .await?;
-                let mut out = Vec::with_capacity(rows.len());
-                for r in rows {
-                    let kind: String = r.try_get("kind")?;
-                    let undone_by: Option<Uuid> = r.try_get("undone_by")?;
-                    let steps: Vec<Step> = serde_json::from_value(r.try_get("steps")?)?;
-                    out.push(OrgSetupBatchView {
-                        id: r.try_get("id")?,
-                        undoable: setup && kind == "APPLY" && undone_by.is_none(),
-                        kind,
-                        undoes: r.try_get("undoes")?,
-                        undone_by,
-                        units: steps.iter().map(Step::unit).collect(),
-                        actor_id: r.try_get("actor_id")?,
-                        actor_name: if granted.is_none() { r.try_get("actor_name")? } else { None },
-                        actions: Some(r.try_get("actions")?),
-                        unit_names: Some(r.try_get("unit_names")?),
-                        change_mode: r.try_get("change_mode")?,
-                        created_at: r.try_get("created_at")?,
-                    });
-                }
-                // A scoped reader sees a batch only when every unit it touched is in reach.
-                let Some(granted) = granted else {
-                    return Ok(out);
-                };
-                let mut seen = Vec::with_capacity(out.len());
-                for batch in out {
-                    let mut reached = true;
-                    for unit in &batch.units {
-                        if !crate::head_appointments_store::unit_reached(tx, org, unit.org_unit_id, &granted).await? {
-                            reached = false;
-                            break;
-                        }
-                    }
-                    if reached {
-                        seen.push(batch);
-                    }
-                }
-                Ok(seen)
-            })
         })
         .await
     }
