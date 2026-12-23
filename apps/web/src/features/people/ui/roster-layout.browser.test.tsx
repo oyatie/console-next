@@ -45,7 +45,7 @@ beforeAll(async () => {
           // ?list: the roster itself, three people far down a long list; =record leaves a record open beside it.
           const list = new URLSearchParams(location.search).get('list');
           if (list) return h('main',{style:{width:new URLSearchParams(location.search).get('width')}},
-            h(RosterTable,{consoleMode:true,density:'compact',today:'2026-01-01',shown:DEFAULT_COLUMNS,label:t('people.table'),hasMore:false,onLoadMore:noop,empty:null,onSort:noop,
+            h(RosterTable,{consoleMode:true,density:'compact',today:'2026-01-01',shown:DEFAULT_COLUMNS,label:t('people.table'),hasMore:false,onLoadMore:noop,empty:null,onSort:noop,selection:{kind:'ids',ids:new Set()},onSelectionChange:noop,
               rowIndex:row=>12344+Number(row.id),activeRowId:list==='record'?'2':undefined,
               rows:['1','2','3'].map(id=>({id,name:'Kim Seoyeon',employee_number:'E-000102'+id,status:'ACTIVE',hire_date:'2025-09-28',company:'Northwind',org_unit:'Assembly',employment_type:'REGULAR'}))}));
           if (new URLSearchParams(location.search).has('unit')) return h('main',{style:{width:new URLSearchParams(location.search).get('width')}},
@@ -188,7 +188,7 @@ test.each([1012, 880, 390].flatMap(width => ["light", "dark"].map(theme => ({ wi
 });
 
 // The list's own width on a 1440 and a 1280 px window, alone and beside an open record.
-test.each([{ width: 1172, list: "alone" }, { width: 1012, list: "alone" }, { width: 732, list: "record" }, { width: 572, list: "record" }])("places, employee numbers and hire dates are whole in a $width px list ($list)", async ({ width, list }) => {
+test.each([{ width: 1220, list: "alone" }, { width: 1060, list: "alone" }, { width: 780, list: "record" }, { width: 620, list: "record" }])("places, employee numbers and hire dates are whole in a $width px list ($list)", async ({ width, list }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${server.resolvedUrls!.local[0]}roster-layout-test?width=${width}px&list=${list}`);
   const grid = page.getByRole("grid", { name: t("people.table"), exact: true });
@@ -203,6 +203,9 @@ test.each([{ width: 1172, list: "alone" }, { width: 1012, list: "alone" }, { wid
   }));
   expect(cells).toHaveLength(9);
   expect(cells.filter(cell => cell.cut)).toEqual([]);
+  // Every column fits beside the record on the wider window; the narrower one scrolls the list.
+  const over = await grid.evaluate(el => [...el.querySelectorAll("[role=columnheader]")].at(-1)!.getBoundingClientRect().right - el.getBoundingClientRect().right);
+  if (width > 620) expect(over).toBeLessThanOrEqual(1);
 });
 
 test("a bulk receipt handed to the roster shows there and is taken once the roster has mounted", async () => {

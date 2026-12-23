@@ -9,7 +9,6 @@ import { useReleaseToggle } from "../../../lib/release-toggles";
 import { eventsQuery, factsQuery, jobTitlesQuery } from "../api";
 import { employeeCorrectionsQuery, personalFactsQuery, recordsQuery, registerFactsQuery } from "../api/record";
 import { employeeRosterFieldsQuery } from "../api/roster-fields";
-import { lifecycleCasesQuery } from "../api/lifecycle-trail";
 import { entityName } from "../../../reference/entity/domain/names";
 
 type Detail = components["schemas"]["EmployeeDetail"];
@@ -33,7 +32,6 @@ export function useCard(d: Detail) {
   const register = useQuery({ ...registerFactsQuery(e.id), enabled: manage, retry: false });
   const facts = useQuery({ ...factsQuery(e.id), enabled: manage, retry: false });
   const records = useQuery({ ...recordsQuery(e.id), enabled: manage, retry: false });
-  const filings = useQuery({ ...lifecycleCasesQuery(e.id), enabled: manage, retry: false });
   const titles = useQuery({ ...jobTitlesQuery, enabled: manage }).data?.items ?? [];
   // The earliest reservation (a dated act not applied yet): the head's next-scheduled line and the tag on the field it changes.
   const planned = (events.data?.items ?? []).filter((x) => x.state === "SCHEDULED").sort((a, b) => a.effective_date.localeCompare(b.effective_date))[0];
@@ -64,7 +62,7 @@ export function useCard(d: Detail) {
     records,
     /** The person's facts have answered once: the sections draw then, in their final shape. Drawn before, a field read
      * "missing" and then grew by its value under the reader. A later refetch never hides them. */
-    settled: [personal, register, facts, filings].every((q) => q.isFetched),
+    settled: [personal, register, facts].every((q) => q.isFetched),
     planned,
     /** A grade, position, duty title, job or job family id as the tenant's list names it. */
     title: (id: string | null | undefined) => titles.find((x) => x.id === id)?.label,
