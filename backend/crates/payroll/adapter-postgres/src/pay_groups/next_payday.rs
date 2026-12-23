@@ -87,6 +87,8 @@ pub async fn next_paydays_in_tx(
 type ByPerson<T> = HashMap<Uuid, Vec<T>>;
 /// From a day, until another that is no longer in it.
 type Span = (Date, Option<Date>);
+/// A contract, the one it corrects, and whose it is.
+type Contract = (Uuid, Option<Uuid>, Uuid, Date, Option<Date>);
 
 /// Everyone the payrolls may cover. Read one table at a time and matched here: until the server has statistics it
 /// plans a join of these tables as if they were empty, and reads them again for every person.
@@ -137,7 +139,7 @@ impl Members {
         .bind(org)
         .fetch_all(tx.as_mut())
         .await?;
-        let written: Vec<(Uuid, Option<Uuid>, Uuid, Date, Option<Date>)> = sqlx::query_as(
+        let written: Vec<Contract> = sqlx::query_as(
             "SELECT id,supersedes_id,employee_id,start_date,end_date FROM employee_contracts WHERE org_id=$1",
         )
         .bind(org)
