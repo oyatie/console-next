@@ -44,7 +44,7 @@ export function ApprovalFactsContent({ document: d, dense = false, includeDocNo 
   includeSource?: boolean;
   columns?: 1 | 2;
 }) {
-  const formatFactDate = (iso: string) => (dense ? fmtDate(iso.slice(0, 10)) : fmtDateTime(iso));
+  const formatFactDate = (iso: string) => (dense ? fmtDate(iso) : fmtDateTime(iso));
   const extraFacts = dense ? d.facts.filter(fact => fact.key !== "source") : d.facts;
   const hasDueFact = extraFacts.some(fact => fact.key === "due");
   return <>
@@ -94,7 +94,7 @@ export function ApprovalViewerPage() {
   const hasBody = Boolean(d && (nonProposalBody.length > 0 || (diffs.length === 0 && d.body.length > 0)));
   const summaryNum = diffs.length > 0 ? 2 : 1;
   const bodyNum = (diffs.length > 0 ? 1 : 0) + (hasSummary ? 1 : 0) + 1;
-  const dueText = d?.due_at ? fmtDate(d.due_at.slice(0, 10)) : d?.facts.find(fact => fact.key === "due")?.value;
+  const dueText = d?.due_at ? fmtDate(d.due_at) : d?.facts.find(fact => fact.key === "due")?.value;
 
   return (
     <DocumentDecision
@@ -175,7 +175,7 @@ export function ApprovalViewerPage() {
           title={d.title}
           meta={[
             d.requester?.name ? `${t("approvals.field.requester")} ${[d.requester.name, d.requester.role].filter(Boolean).join(" ")}` : null,
-            `${t("approvals.field.requestedAt")} ${fmtDate(d.requested_at.slice(0, 10))}`,
+            `${t("approvals.field.requestedAt")} ${fmtDate(d.requested_at)}`,
             d.effective_date ? `${t("approvals.field.effectiveDate")} ${fmtDate(d.effective_date)}` : null,
           ].filter(Boolean).join(" · ")}
         />

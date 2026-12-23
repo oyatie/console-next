@@ -131,7 +131,7 @@ export function OrgChangeConsole({
               kicker={orgChrome ? (statusChip ? t("orgChange.docState", { status: statusChip.label }) : undefined) : d.code}
               meta={[
                 `${author!.by} ${actor(d.draftedByName)}`,
-                `${author!.on} ${fmtDate(d.createdAt.slice(0, 10))}`,
+                `${author!.on} ${fmtDate(d.createdAt)}`,
                 `${t("orgChange.date")} ${fmtDate(d.effectiveDate)}`,
               ].join(" · ")}
             />

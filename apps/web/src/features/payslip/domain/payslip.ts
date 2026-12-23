@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { kstDayIso } from "../../../lib/pure/kst-day";
 import { readEarningItems, type IssuedEarning } from "./earning-items";
 import type { components } from "@console/api/schema";
 
@@ -116,7 +117,7 @@ export function selectPayslipDoc(
     return byMonth ? { active: byMonth, month: requestedMonth } : { active: null, month: requestedMonth };
   }
   const latest = items[0]!;
-  const latestMonth = payslipMonth(latest) ?? (isValidMonth(latest.created_at.slice(0, 7)) ? latest.created_at.slice(0, 7) : null);
+  const latestMonth = payslipMonth(latest) ?? kstDayIso(latest.created_at)?.slice(0, 7) ?? null;
   return { active: latest, month: latestMonth };
 }
 
