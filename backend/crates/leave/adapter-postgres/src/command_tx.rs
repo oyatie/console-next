@@ -198,7 +198,7 @@ pub(super) fn map_leave_command_sqlx(error: sqlx::Error) -> PgLeaveError {
         ),
         "leave_decide.time_change_ineligible" => PgLeaveError::Domain(
             KernelError::validation(
-                "time_change is ineligible: branch coverage evidence does not meet §60⑤ 요건",
+                "time_change is ineligible: somebody would still be on duty on these days",
             )
             .with_code("leave_decide.time_change_ineligible"),
         ),
