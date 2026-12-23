@@ -4,10 +4,9 @@
       "title": "운영자 가이드",
       "service": "서비스 상태",
       "search": "문서 검색",
-      "empty": "검색 결과가 없습니다. 다른 단어로 검색하세요.",
+      "empty": "검색 결과가 없습니다. 다른 단어로 검색하십시오.",
       "language": "한국어",
-      "lead": "이 안내서는 일부 업무를 다룹니다. 회사가 사용 중인 기능과 본인의 권한에 따라 화면이 달라집니다.",
-      "open": "콘솔에서 열기"
+      "open": "화면 열기"
     },
     "en": {
       "title": "Operator guide",
@@ -15,8 +14,7 @@
       "search": "Search this guide",
       "empty": "No results. Try another term.",
       "language": "English",
-      "lead": "Selected workflows for tenant operators. Available screens depend on the modules and permissions in your company.",
-      "open": "Open in Console"
+      "open": "Open screen"
     }
   },
   "guides": [
@@ -25,8 +23,8 @@
       "/account",
       [
         "첫 로그인과 계정 확인",
-        "회사에서 지정한 계정으로 로그인하고 화면 상단에서 회사와 근무지를 확인하세요. 내 계정에서 본인의 이름과 연결된 사원 정보를 대조하세요.",
-        "다른 회사나 사원으로 보이면 변경을 중단하세요. 로그아웃 후 회사 주소를 확인하고 계정 연결을 담당자에게 요청하세요. 인증 코드와 비밀번호는 공유하지 마세요."
+        "지정받은 계정으로 로그인하고 화면 상단에서 법인과 사업장을 확인하십시오. 내 계정에서 본인의 이름과 연결된 직원 정보를 대조하십시오.",
+        "다른 법인이나 직원으로 표시되면 변경을 중단하십시오. 로그아웃 후 회사 도메인을 확인하고 담당자에게 계정 연결 확인을 요청하십시오. 인증 코드와 비밀번호는 공유하지 마십시오."
       ],
       [
         "Check your account after sign-in",
@@ -39,8 +37,8 @@
       "/access/check",
       [
         "권한이 거부된 이유 확인",
-        "권한 관리자는 대상 계정과 작업을 선택하고 현재 조직, 적용일과 권한 범위를 대조하세요. 인사 이동이 있었다면 기록 당시의 소속도 확인하세요.",
-        "403은 빈 결과가 아닙니다. 부서 권한을 회사 전체로 확대하지 마세요. 권한 변경 후 해당 계정으로 허용된 부서와 제외된 부서를 각각 다시 확인하세요."
+        "권한 관리자는 대상 계정과 작업을 선택하고 현재 조직, 적용일과 권한 범위를 대조하십시오. 인사 이동이 있었다면 기록 당시의 소속도 확인하십시오.",
+        "403은 빈 결과가 아닙니다. 부서 권한을 전체 범위로 확대하지 마십시오. 권한 변경 후 해당 계정으로 허용된 부서와 제외된 부서를 각각 다시 확인하십시오."
       ],
       [
         "Investigate denied access",
@@ -49,12 +47,56 @@
       ]
     ],
     [
+      "policy-author",
+      "/access/policies",
+      [
+        "접근 정책 초안 작성과 검토 요청",
+        "전체 범위의 접근 권한을 편집할 수 있는 계정과 별도의 검토자가 필요합니다. 아래 예시는 시험용 고객 계정에서만 연습하십시오.",
+        "접근 정책 관리에서 정책 초안 작성을 선택하십시오. 초안 키에 review.work_orders를 입력하고 목적을 알 수 있는 이름을 지정하십시오.",
+        "허용, 조회(view), 자원 유형 work_order를 선택하거나 입력하십시오. 조건을 추가하고 ‘필요한 역할’을 선택하고 비교 값에 dispatch를 입력하십시오. 조건이 여러 개면 모두 충족해야 합니다.",
+        "초안 생성 후 규칙 검증을 선택하십시오. 오류가 있으면 조건을 수정하고 규칙 저장 후 다시 검증하십시오. 읽기 전용 조건은 임의로 삭제하지 마십시오.",
+        "검토 요청을 선택하고 정책 초안 목록에서 검토 대기 상태를 확인하십시오. 검토자에게 초안 키와 허용 및 거부가 예상되는 사례를 알려 주십시오.",
+        "초안을 작성 또는 수정하거나 검토를 요청한 사람은 이전 버전에만 참여했거나 다른 계정을 사용하더라도 승인하거나 반려할 수 없습니다. 다른 관리자가 본인 계정으로 검토해야 하며, 검토자와 참여자의 계정이 모두 인사카드에 연결되어 있어야 합니다."
+      ],
+      [
+        "Write a conditional access policy and request review",
+        "You need tenant-wide access editing rights and a separate reviewer. Practice this example only in a test tenant.",
+        "Open Cedar policies and choose New draft. Enter review.work_orders as the draft key and give the draft a descriptive title.",
+        "Choose Allow and view. Enter work_order as the resource type. Add a Required role condition with the value dispatch. Every condition on the draft must match.",
+        "Choose Create draft, then Validate. Resolve errors, choose Save blocks and validate again. Keep any read-only conditions intact.",
+        "Choose Submit for review. Check the pending state under Drafts. Give the reviewer the draft key and examples you expect to allow and deny.",
+        "Anyone who created, edited or submitted any revision is excluded from approval and rejection, even from another account. Have a different administrator review the draft from their own account. The reviewer’s and the contributors’ accounts must be linked to personnel records."
+      ]
+    ],
+    [
+      "policy-review",
+      "/access/policies",
+      [
+        "다른 관리자의 접근 정책 초안 검토",
+        "전체 범위의 접근 권한을 편집할 수 있고 인사카드에 연결된 본인 계정으로 로그인하십시오. 이 초안의 작성, 수정, 검토 요청에 참여한 사람은 다른 계정으로도 검토할 수 없습니다.",
+        "접근 정책 관리의 정책 초안에서 키를 확인하고 편집기를 여십시오. 고객 계정, 동작, 자원 유형과 모든 조건이 요청과 일치하는지 확인하십시오.",
+        "예시 초안 review.work_orders의 모의 실행에서 시험용 계정 ID와 자원 ID order-1을 입력하십시오. 예시 역할에 dispatch를 입력하고 모의 실행을 선택하십시오.",
+        "‘현재 정책’과 ‘저장한 초안 추가 · 이전 버전도 함께 적용’의 판정을 비교하십시오. 초안은 현재 정책에 추가될 뿐 같은 정책의 이전 버전을 대체하지 않으므로, 대체한 결과는 이 화면으로 확인할 수 없습니다. 다른 정책이 없는 시험 환경이라면 거부에서 허용으로 바뀝니다. 역할을 observer로 변경하고 다시 실행하면 둘 다 거부되어야 합니다.",
+        "판정 사유를 확인하십시오. 결과가 예상과 다르거나 평가에 실패하면 승인을 보류하십시오. 버전이 달라졌다면 필요한 메모를 보존하고 초안을 다시 불러온 후 두 사례를 모두 재검토하십시오.",
+        "검토 의견에 근거를 입력하고 승인 또는 반려하십시오. 확인 창이 나타나면 대상을 다시 확인하십시오. 승인해도 실제 권한은 바뀌지 않습니다. 예시 판정만으로 전체 계정에 미치는 영향을 확인할 수 없습니다."
+      ],
+      [
+        "Review another administrator’s access policy",
+        "Sign in with tenant-wide access editing rights, from an account linked to your personnel record. You cannot review a draft if you created, edited or submitted it at any point, even from another account.",
+        "Open Cedar policies, then Drafts. Check the key and open the editor. Confirm the tenant, action, resource type and all conditions against the request.",
+        "For the review.work_orders example, enter a synthetic account ID and the resource ID order-1 under Simulate. Enter dispatch in Sample roles and choose Simulate.",
+        "Compare “Current policies” and “Saved draft added; earlier versions still apply”. The draft is added to the current policies and never replaces an earlier version of the same policy, so this screen cannot show the result of a replacement. In a test tenant with no other applicable policies, expect deny to become allow. Replace dispatch with observer and run again. Expect deny in both results.",
+        "Check the reasons. Pause if the result differs or evaluation fails. If the version changed, keep any notes you need, reload the draft and repeat both comparisons.",
+        "Record your reasoning in Review note and approve or reject. Check the target if prompted. Approval leaves live access unchanged. These examples cannot establish the effect on every user in the tenant."
+      ]
+    ],
+    [
       "department-chart",
       "/org",
       [
         "부서별 조직도와 인원 확인",
-        "조직 조회 권한이 있는 회사 계정으로 조직 구조를 여세요. 부서 범위의 조회 화면에서 법인, 사업장 또는 부서 이름을 검색하고 하위 부서를 펼치세요.",
-        "상위 조직 숫자에도 오늘 조회할 수 있는 부서만 포함됩니다. 검색은 이름만 걸러 내며 인원수를 바꾸지 않습니다. 부서장 정보가 보이지 않아도 공석이라는 뜻은 아닙니다. 발령 후 인원수가 예상과 다르면 배치와 권한을 확인하세요."
+        "조직 조회 권한이 있는 계정으로 조직 구조를 여십시오. 부서 범위의 조회 화면에서 법인, 사업장 또는 부서 이름을 검색하고 하위 부서를 펼치십시오.",
+        "상위 조직 숫자에도 오늘 조회할 수 있는 부서만 포함됩니다. 검색은 이름만 걸러 내며 인원수는 그대로입니다. 부서장 정보가 보이지 않아도 공석이라는 뜻은 아닙니다. 발령 후 인원수가 예상과 다르면 배치와 권한을 확인하십시오."
       ],
       [
         "Check a department chart and its headcount",
@@ -63,12 +105,26 @@
       ]
     ],
     [
+      "department-attendance",
+      "/attendance",
+      [
+        "부서 근태와 전보 전후의 근무 시간 확인",
+        "직원 정보를 조회할 수 있는 부서 담당자는 근태에서 이전 달 또는 다음 달을 선택하십시오. 이름과 사번을 확인한 뒤 이름을 눌러 날짜별 인정 시간, 미승인 초과 시간과 미근로 시간을 확인하십시오. 뒤로 가기를 누르면 같은 달의 목록으로 돌아갑니다.",
+        "현재 소속과 근무일 당시 소속을 모두 조회할 수 있는 날짜만 합계에 들어갑니다. 예를 들어 19일에 전입했다면 19일 전의 기록이 보이지 않을 수 있습니다. 보이지 않는 날을 결근으로 처리하지 마십시오. 날짜가 맞지 않으면 권한 관리자에게 발령일과 조회 범위를 확인하십시오."
+      ],
+      [
+        "Review attendance after a department transfer",
+        "With permission to view employee records, open Attendance and select the month. Check the employee number and select the name to review recognised hours, unapproved excess and time not worked by date. Use Back to return to the same month.",
+        "Totals include dates for which you can see both the current assignment and the assignment on that date. If someone joined your department on the 19th, earlier days may be hidden. Never record an absence based on a missing date. Ask an access administrator to check the transfer date and your scope."
+      ]
+    ],
+    [
       "import",
       "/people/import",
       [
-        "사원 가져오기 결과 대조",
-        "인사 담당자는 원본 행 수를 기록하고 사번과 소속 열을 매핑하세요. 미리보기에서 중복 사번, 누락된 소속, 적용일을 확인한 후 제출하세요.",
-        "완료 건수와 거부 건수를 원본과 대조하세요. 연결이 끊기면 기존 작업의 결과를 먼저 확인하고 거부된 행만 수정하세요."
+        "직원 가져오기 결과 대조",
+        "인사 담당자는 원본 행 수를 기록하고 사번과 소속 열을 매핑하십시오. 미리보기에서 중복 사번, 누락된 소속, 적용일을 확인한 후 제출하십시오.",
+        "완료 건수와 거부 건수를 원본과 대조하십시오. 연결이 끊기면 기존 작업의 결과를 먼저 확인하고 거부된 행만 수정하십시오."
       ],
       [
         "Reconcile an employee import",
@@ -81,8 +137,8 @@
       "/",
       [
         "업무함의 일부 항목만 표시될 때",
-        "홈에서 내 차례에 해당하는 문서와 기한을 확인하세요. 일부 자료를 읽지 못했다면 표시된 합계를 전체 건수로 사용하지 마세요.",
-        "오류가 난 업무의 참조 번호와 시각을 기록하고 해당 메뉴에서 다시 확인하세요. 복구 후 남은 건수와 기한을 다시 대조하세요."
+        "홈에서 대기 중인 문서와 기한을 확인하십시오. 일부 자료를 읽지 못했다면 표시된 합계를 전체 건수로 사용하지 마십시오.",
+        "오류가 난 업무의 참조 번호와 시각을 기록하고 해당 메뉴에서 다시 확인하십시오. 복구 후 남은 건수와 기한을 다시 대조하십시오."
       ],
       [
         "Recover a partial inbox",
@@ -95,8 +151,8 @@
       "/approvals",
       [
         "조직 변경 결재 검토",
-        "결재 대기함에서 문서 번호, 시행일과 변경 전후 부서를 비교하세요. 현재 결재 단계와 위임 여부를 확인하고 결정을 한 번만 제출하세요.",
-        "문서가 바뀌었다면 새로 열어 변경 사항을 다시 검토하세요. 결재 후 처리 내역과 원본 상태를 확인하세요. 결재 완료와 조직 변경 적용은 별도 단계입니다."
+        "결재 대기함에서 문서 번호, 시행일과 변경 전후 부서를 비교하십시오. 현재 결재 단계와 위임 여부를 확인하고 결정을 한 번만 제출하십시오.",
+        "문서가 바뀌었다면 새로 열어 변경 사항을 다시 검토하십시오. 결재 후 처리 내역과 원본 상태를 확인하십시오. 결재 완료와 조직 변경 적용은 별도 단계입니다."
       ],
       [
         "Review an organization change",
@@ -109,8 +165,8 @@
       "/attendance",
       [
         "근태 마감 전 확인",
-        "근태 담당자는 회사, 근무지, 대상 월을 선택하세요. 누락된 출퇴근 기록과 미처리 정정 요청을 확인하세요. 확인 창의 근무지와 월이 선택과 같을 때만 마감하세요.",
-        "범위가 다르면 취소하고 다시 선택하세요. 완료 후 같은 월의 마감 상태를 다시 읽고, 정정이 필요하면 권한이 있는 담당자에게 재개 절차를 요청하세요."
+        "근태 담당자는 법인, 사업장, 대상 월을 선택하십시오. 누락된 출퇴근 기록과 미처리 정정 요청을 확인하십시오. 확인 창의 사업장과 월이 선택과 같을 때만 마감하십시오.",
+        "범위가 다르면 취소하고 다시 선택하십시오. 완료 후 같은 월의 마감 상태를 다시 읽고, 정정이 필요하면 권한이 있는 담당자에게 재개 절차를 요청하십시오."
       ],
       [
         "Close attendance for one workplace",
@@ -119,12 +175,58 @@
       ]
     ],
     [
+      "department-register",
+      "/payroll",
+      [
+        "부서 급여대장과 조회 범위별 합계 확인",
+        "급여 조회 권한이 있으면 급여에서 급여 종류, 산정 기간과 지급일을 확인하고 해당 급여를 선택하십시오. 직원 이름과 사번을 대조하고 지급액, 공제액과 차인지급액을 확인하십시오. 합계에는 모든 페이지의 조회 가능한 내역이 포함됩니다.",
+        "미계산은 0원이 아닙니다. 전보가 있었다면 현재 소속과 산정 기간 종료일의 소속을 확인하십시오. 내역이 없거나 금액이 다르면 지급을 중지하고 급여 담당자에게 확인하십시오. 부서 합계로 전체 지급액을 승인하면 안 됩니다."
+      ],
+      [
+        "Reconcile a department payroll register",
+        "With payroll viewing rights, open Payroll. Match the run type, earnings period and pay date, then open the run. Match each employee number and name before comparing earnings, deductions and net pay. Subtotals include the lines you can see across all pages.",
+        "A missing calculation is different from zero pay. After a transfer, check the current assignment and the assignment at period end. Pause payment and ask the payroll owner to investigate any missing lines or differences. A department subtotal cannot authorize payment for the entire run."
+      ]
+    ],
+    [
+      "itemized-earnings",
+      "/payroll",
+      [
+        "시간급과 수당으로 급여 계산",
+        "급여 관리 권한으로 근태 마감 후 급여 계산에서 CSV 양식을 내려받으십시오. 항목마다 직원, 원천자료, 차수와 세금 정보를 반복하고 서로 다른 earning_code를 쓰십시오. 임금명세서에 코드가 표시되므로 개인정보나 내부 메모를 입력하지 마십시오. 분류별 합계에서만 원 단위 금액이 확정되면 여러 코드가 한 줄에 표시됩니다. earning_bucket은 BASE(기본급), PREMIUM(가산수당), MEAL(식대), ALLOWANCE(기타 수당) 중에서 선택하십시오.",
+        "시간당 12000원으로 2.5시간에 1.5배를 적용하는 예시입니다. rate_won에 12000, supplement_won에 0, rate_divisor에 1, earning_units에 2.5, earning_factor에 1.5를 입력하면 45000원입니다. 고정 수당은 수량과 배수를 모두 1로 지정하십시오. 분 단위로 입력하려면 earning_units에 150, earning_units_divisor에 60을 입력하십시오. 나누는 수를 비워 두면 1로 계산합니다. 기본급에 이미 포함한 시간을 승인된 내역에 따라 차감하려면 새 BASE 행의 time_offset_for에 원래 항목 코드를 입력하십시오. 시간은 양수로, 배수는 1로 입력하십시오. 해당 직원의 모든 행에 조정 후 기본급을 base_pay_won에 입력하십시오. 기본급 항목은 각각 원 단위여야 하며 원래 항목의 금액을 초과해 차감할 수 없습니다.",
+        "item_rounding은 항목, subtotal_rounding은 분류별 합계의 처리 방식입니다. EXACT는 소수 부분을 유지하며 합계는 원 단위여야 합니다. 원 또는 10원 단위로 반올림, 올림, 버림하려면 NEAREST, UP, DOWN 뒤에 _WON 또는 _TEN을 붙이십시오. 승인한 기준을 따르십시오.",
+        "monthly_gross_pay_won은 소급 정산 전 합계와 대조합니다. 최종 급여대장과 비교하려면 expected_gross_won, expected_deductions_won, expected_net_won 세 열에 소급 정산을 반영한 금액을 모두 입력하십시오. 공제 항목도 대조하려면 expected_national_pension_won부터 expected_other_deductions_won까지 여덟 열에 금액을 모두 입력하십시오. 해당 금액이 없으면 0을, 환급액은 음수로 입력하십시오. CSV를 선택한 뒤 파일 합계와 검토한 급여대장의 같은 직원 합계를 대조하십시오. 직원별로 한 번씩 합산하며 모든 직원의 대조 금액 세 가지가 필요합니다. 모든 직원의 공제 내역을 입력하면 공제 항목별 합계도 펼쳐 볼 수 있습니다. 차이가 있으면 제출 전에 공제별 금액, 단가, 시간, 배수와 반올림 시점을 확인하십시오. 원천자료가 바뀌면 새 차수로 다시 확인하십시오. 가산수당에 필요한 근무 근거와 검토 절차는 그대로 유지됩니다."
+      ],
+      [
+        "Calculate hourly pay and allowances",
+        "With payroll management access, close attendance, open Calculate in Payroll and download the CSV. Repeat the employee, source, revision and tax facts for each distinct earning_code. Employees see these codes on their payslips. Leave out private notes and identifiers. Codes appear together when only the subtotal settles to whole won or rounding changes the subtotal. Choose BASE, PREMIUM, MEAL or ALLOWANCE for earning_bucket.",
+        "For a worked example, enter 12000 in rate_won, 0 in supplement_won, 1 in rate_divisor, 2.5 in earning_units and 1.5 in earning_factor. The result is 45000 won. Set both units and factor to 1 for a fixed allowance. To use minutes instead of decimal hours, enter 150 in earning_units and 60 in earning_units_divisor. A blank divisor means 1. To reverse time already included in base pay, verify the approved adjustment. Add a separate BASE row with the original code in time_offset_for, positive time and factor 1. Repeat the adjusted base_pay_won on every row for this employee. Each base item must settle in whole won. Combined adjustments cannot exceed the original item.",
+        "Use item_rounding for each item and subtotal_rounding for its bucket. EXACT carries fractions and requires a whole-won subtotal. For rounding to one or ten won, combine NEAREST, UP or DOWN with _WON or _TEN. Follow the reviewed terms.",
+        "Use monthly_gross_pay_won to check the subtotal before adjustments. To compare the final register, fill in expected_gross_won, expected_deductions_won and expected_net_won with amounts after adjustments. For an itemized check, fill in all eight columns from expected_national_pension_won through expected_other_deductions_won. Use zero for an absent amount and a negative sign for a refund. After selecting the CSV, compare its expected totals with the same employees in the reviewed register. Each employee counts once. File totals require all three amounts for everyone. Expand deductions to check column totals when every employee has the full breakdown. Correct discrepancies before submitting. Check each deduction, rate, quantity, multiplier and rounding rule before approval. Reload a changed revision and verify again. Premiums still require the applicable time evidence and review."
+      ]
+    ],
+    [
+      "annual-withholding",
+      "/payslips",
+      [
+        "연간 원천징수 내역 대조",
+        "본인 계정으로 임금명세서 → 지난 명세서 → 연간 원천징수 내역 보기를 선택하십시오. 귀속 연도를 맞춘 뒤 사업자별 지급 합계, 소득세와 지방소득세를 대조하십시오. 명세서 목록을 펼치면 귀속 월과 계산 차수를 확인할 수 있습니다.",
+        "이 계정으로 교부된 명세서만 포함됩니다. 다른 근무지의 내역은 별도로 확인하십시오. 합계가 없거나 기록이 다르면 사내 급여 담당자에게 문의하십시오. 지원 요청에 명세서를 첨부하지 마십시오. 여기에서는 연말정산 세액을 계산하거나 신고하지 않습니다."
+      ],
+      [
+        "Check yearly withholding",
+        "Sign in to your own account. Open Payslip → Past payslips → Review yearly withholding. Select the payroll year and compare total earnings, income tax and local income tax for each employer. Expand Payslips to check the month and calculation revision.",
+        "This view covers only payslips issued to this account. Check other employment separately. Ask your payroll team about missing totals or differences. Keep payslips out of support requests. This review does not calculate or file your year-end taxes."
+      ]
+    ],
+    [
       "payroll",
       "/payroll",
       [
         "급여 이체 전 대조",
-        "급여 담당자는 법인, 급여 그룹과 지급일을 확인하고 대상 인원, 지급액, 공제액과 실수령액을 승인된 급여대장과 대조하세요. 일부 범위만 보이면 전체 대조를 중단하세요.",
-        "파일 생성만으로 이체가 완료되지 않습니다. 은행 접수 결과를 대조하고 거절 건은 재전송 전에 원래 지급 여부를 확인하세요."
+        "급여 담당자는 법인, 급여 그룹과 지급일을 확인하고 대상 인원, 지급액, 공제액과 차인지급액을 승인된 급여대장과 대조하십시오. 일부 범위만 보이면 전체 대조를 중단하십시오.",
+        "파일 생성만으로 이체가 완료되지 않습니다. 은행 접수 결과를 대조하고 거절 건은 재전송 전에 원래 지급 여부를 확인하십시오."
       ],
       [
         "Reconcile a payroll handoff",
@@ -137,8 +239,8 @@
       "/account/privacy",
       [
         "장애와 개인정보 문제 구분",
-        "로그인이 되지 않거나 여러 업무가 동시에 실패하면 서비스 상태에서 관측 시각을 확인하세요. 상태 미확인은 정상이라는 뜻이 아닙니다. 처리 결과가 불분명한 지급이나 결재는 반복하지 마세요.",
-        "개인정보 관련 접수는 내 계정의 개인정보 메뉴에서 별도로 확인하세요. 문제를 설명할 때 직원 명단, 급여 명세, 인증 정보는 제외하세요."
+        "로그인이 되지 않거나 여러 업무가 동시에 실패하면 서비스 상태에서 관측 시각을 확인하십시오. 상태 미확인은 정상이라는 뜻이 아닙니다. 처리 결과가 불분명한 지급이나 결재는 반복하지 마십시오.",
+        "개인정보 관련 접수는 내 계정의 개인정보 메뉴에서 별도로 확인하십시오. 문제를 설명할 때 직원 명단, 급여 명세, 인증 정보는 제외하십시오."
       ],
       [
         "Handle an outage or privacy concern",
@@ -151,13 +253,13 @@
       "/account",
       [
         "지원 요청과 기능 제안",
-        "이 기능이 제공되는 버전에서 회사 계정으로 로그인하세요. 계정 메뉴에서 도움 요청 및 기능 제안 → 새 요청을 선택하고 지원 요청 또는 기능 제안을 고르세요. 개인정보, 급여 내역, 비밀번호를 제외하고 내용을 작성한 다음 요청 등록을 누르세요.",
-        "접수 번호를 확인하세요. 결과가 불확실하면 새로 등록하기 전에 처리 결과를 확인하세요. 같은 메뉴에서 요청을 열고 새로고침하여 답변을 확인하세요. 답변을 추가하거나 해결된 요청을 다시 열 수 있습니다. 본인이 보낸 요청만 보이며, 업무 공간 접근 동의는 별도입니다."
+        "이 기능이 제공되는 버전에서 본인 계정으로 로그인하십시오. 계정 메뉴에서 도움 요청 및 기능 제안 → 새 요청을 누른 뒤 지원 요청 또는 기능 제안을 선택하십시오. 개인정보, 급여 내역, 비밀번호를 제외하고 내용을 작성한 다음 요청 등록을 누르십시오.",
+        "접수 번호를 확인하십시오. 결과가 불확실하면 새로 등록하기 전에 처리 결과를 확인하십시오. 같은 메뉴에서 요청을 열고 새로고침하여 답변을 확인하십시오. 기능 제안은 최근 검토 결과와 처리 상태를 따로 확인하십시오. 요청이 해결되어도 기능이 반영되었다는 뜻은 아닙니다. 답변을 추가하거나 해결된 요청을 다시 열 수 있습니다. 본인이 보낸 요청만 보이며, 업무 공간 접근 동의는 별도입니다."
       ],
       [
         "Submit a support ticket or feature request",
         "On versions with this feature, sign in with your company account. Open the account menu, choose Help and feature requests → New request, then select Support request or Feature request. Describe what happened or what you need. Omit personal data, pay details and passwords. Choose Submit request.",
-        "Keep the request number. If the result is uncertain, check the outcome before submitting again. Return to the same menu, open the conversation and refresh to see replies. You can reply or reopen a resolved request. You see your own requests only. Access to workspace records requires separate consent."
+        "Keep the request number. If the result is uncertain, check the outcome before submitting again. Return to the same menu, open the conversation and refresh to see replies. For a feature request, check the latest decision separately from the conversation status. A resolved request alone does not mean the change shipped. You can reply or reopen a resolved request. You see your own requests only. Access to workspace records requires separate consent."
       ]
     ]
   ]

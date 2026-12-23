@@ -31,7 +31,7 @@ const grants = { capabilities: [{ feature: "exit_case_hq_confirm", permission: "
 async function openHeld(look: string, act = "confirm_exit_hq") {
   let release!: () => void;
   const held = new Promise<void>(resolve => (release = resolve));
-  await page.unrouteAll();
+  await page.unrouteAll({ behavior: "wait" });
   await page.route("**/exit-page-test*", route => route.fulfill({ contentType: "text/html", body: `<html><title>Exit case</title><div id="root"></div><script type="module" src="${fixture}"></script></html>` }));
   await page.route("**/api/v1/**", async route => {
     // The grants are read again on open; a refused read grants every door, and a directory reader's facts settle late.
@@ -105,7 +105,7 @@ const send = (...changes: object[]) => page.evaluate(list => list.forEach(data =
  * case's own reads and writes answered by `answer`.
  */
 async function openCase(query: string, answer: () => object) {
-  await page.unrouteAll();
+  await page.unrouteAll({ behavior: "wait" });
   await page.route("**/exit-page-test*", route => route.fulfill({ contentType: "text/html", body: `<html><title>Exit case</title><div id="root"></div><script type="module" src="${fixture}"></script></html>` }));
   await page.route("**/api/v1/**", route => {
     const path = new URL(route.request().url()).pathname;

@@ -9,7 +9,7 @@ use console_kernel_core::{AuditAction, AuditEvent, TraceContext};
 use console_payroll_adapter_postgres::{
     PayrollRunPage, RunListFilter, list_runs_with_filter_in_tx,
 };
-use console_platform_db::with_audits;
+use console_platform_db::with_audited_snapshot;
 use serde::Deserialize;
 use uuid::Uuid;
 
@@ -75,12 +75,12 @@ pub(crate) async fn list_runs_page(
     let principal = principal_from_headers(state, headers).await?;
     let (org, actor) = (principal.org_id, principal.user_id);
     let pool = state.store.pool().clone();
-    with_audits::<_, PayrollRunPage, RestError>(&pool, org, move |tx| {
+    with_audited_snapshot::<_, PayrollRunPage, RestError>(&pool, org, move |tx| {
         Box::pin(async move {
             let access = access::register_access(tx, org, actor).await?;
             let attribution_month = validate_attribution_month(params.attribution_month)?;
             let filter = RunListFilter {
-                permitted_workplaces: access.workplaces,
+                scope: access.scope,
                 pay_group_id: params.pay_group_id,
                 legal_entity_id: params.legal_entity_id,
                 workplace_id: params.workplace_id,

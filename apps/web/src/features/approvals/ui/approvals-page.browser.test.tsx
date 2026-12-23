@@ -92,7 +92,7 @@ test.each(ENGINES.map((_, engine) => ({ engine })))("the account link form is of
       await expect(create).toHaveCount(0);
     }
   }
-  await page.unrouteAll();
+  await page.unrouteAll({ behavior: "wait" });
 });
 
 test.each(ENGINES.map((_, engine) => ({ engine })))("read-only document explains its server refusal in engine $engine", async ({ engine }) => {

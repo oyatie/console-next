@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { categoryLabel } from "../present";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Check, X } from "lucide-react";
@@ -12,10 +13,10 @@ import { Chip } from "../../../ui/chip";
 import {
   changeNotification,
   itemsPath,
-  noticeText,
   notificationsQuery,
   unreadCountPath,
 } from "../api";
+import { noticeText } from "../../../lib/notice-text";
 import m from "./bell-drawer.module.css";
 
 export function BellDrawer({ onClose }: { onClose: () => void }) {
@@ -67,7 +68,7 @@ export function BellDrawer({ onClose }: { onClose: () => void }) {
                   <div className={m.itemMain}>
                     <div className={m.itemText}>{noticeText(item.text)}</div>
                     <div className={`${m.meta} muted t-xs`}>
-                      <Chip>{item.category}</Chip>
+                      <Chip>{categoryLabel(item.category)}</Chip>
                       <time dateTime={item.created_at}>{fmtDateTime(item.created_at)}</time>
                     </div>
                   </div>

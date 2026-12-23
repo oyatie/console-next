@@ -4,19 +4,29 @@ use serde_json::Value;
 use sqlx::{Postgres, Row, Transaction};
 use uuid::Uuid;
 
+#[path = "run_detail_earnings.rs"]
+mod earnings;
 #[path = "run_detail_rows.rs"]
 mod rows;
 pub(crate) use rows::fetch_run_row;
-use rows::{count_filtered_lines_in_tx, escape_like, fetch_filtered_lines_in_tx};
+use rows::{escape_like, fetch_filtered_lines_in_tx, filtered_totals_in_tx};
 
 use crate::{
     DEFAULT_LIMIT, MAX_LIMIT, PayrollRunSummary, PgPayrollError, lifecycle, run_summary_from_row,
 };
 
+/// A scoped register has independently granted sites and (department, site)
+/// pairs. Only the tenant-wide path may omit the scope entirely.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RegisterScope {
+    pub workplaces: Vec<Uuid>,
+    pub departments: std::collections::BTreeMap<Uuid, Uuid>,
+}
+
 /// Optional line-level filter predicates for `GET /api/v1/payroll/runs/{id}`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RunDetailFilter<'a> {
-    pub permitted_workplaces: Option<&'a [Uuid]>,
+    pub scope: Option<&'a RegisterScope>,
     pub missing_bank_only: bool,
     pub attention_only: bool,
     pub q: Option<&'a str>,
@@ -37,7 +47,10 @@ pub struct PayrollRunDetail {
     pub missing_bank_account_count: i64,
     pub exceptions_open: i64,
     pub exceptions_total: i64,
+    /// Every line the reader may see, whatever the filters keep: what a decision reads.
     pub calculation: Option<lifecycle::RunCalcSummary>,
+    /// Exactly the lines of `lines_total`. Follows the filters, so never a decision's figure.
+    pub lines_calculation: LinesCalcSummary,
     pub disbursement: Option<lifecycle::Disbursement>,
     /// What the bank transfer file pays and leaves unpaid, once the run is approved.
     pub bank_transfer: Option<crate::exports::BankTransferSummary>,
@@ -48,6 +61,16 @@ pub struct PayrollRunDetail {
     pub can_export: bool,
     /// The run goes back to calculation (see `withdraw_refusal_in_tx`).
     pub can_withdraw: bool,
+}
+
+/// Totals are `None` unless every one of the lines calculated, as in `RunCalcSummary`.
+#[derive(Debug, Clone, Serialize)]
+pub struct LinesCalcSummary {
+    pub calculated_lines: i64,
+    pub blocked_lines: i64,
+    pub total_gross_won: Option<i64>,
+    pub total_deductions_won: Option<i64>,
+    pub total_net_won: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -102,6 +125,8 @@ pub struct PayrollLineSummary {
     pub base_pay_won: Option<i64>,
     pub overtime_pay_won: Option<i64>,
     pub meal_allowance_won: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub earning_items: Option<Vec<earnings::EarningReview>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub retro_adjustment_won: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -170,8 +195,8 @@ pub async fn get_run_with_filter_in_tx(
         return Ok(None);
     };
     let mut run = run_summary_from_row(&run_row)?;
-    let sites = filter.permitted_workplaces;
-    let scoped = sites.is_some();
+    let scope = filter.scope.map(sqlx::types::Json);
+    let scoped = scope.is_some();
     let legal_basis: Value = run_row.try_get("legal_basis")?;
     let mut source_summary: Value = run_row.try_get("source_summary")?;
     if !scoped
@@ -190,13 +215,12 @@ pub async fn get_run_with_filter_in_tx(
                      AND b.reported_at IS NULL))::bigint \
                   AS missing_bank_account_count \
          FROM payroll_draft_lines l WHERE l.run_id = $1 AND l.calculation_status <> 'VOID'
-           AND ($2::uuid[] IS NULL OR l.id IN (
-             SELECT line_id FROM payroll_line_placements WHERE run_id = $1
-             AND workplace_id = ANY($2) AND current_workplace_id = ANY($2)
+           AND ($2::jsonb IS NULL OR l.id IN (
+             SELECT line_id FROM payroll_register_lines($1,$2)
            ))",
     )
     .bind(run_id)
-    .bind(sites)
+    .bind(scope)
     .fetch_one(tx.as_mut())
     .await?;
     let run_lines_total: i64 = counts_row.try_get("run_lines_total")?;
@@ -205,8 +229,8 @@ pub async fn get_run_with_filter_in_tx(
     if scoped && run_lines_total == 0 {
         return Ok(None);
     }
-    let lines_total =
-        count_filtered_lines_in_tx(tx, run_id, filter, search_pattern.as_deref()).await?;
+    let (lines_total, lines_calculation) =
+        filtered_totals_in_tx(tx, run_id, filter, search_pattern.as_deref()).await?;
     let lines = fetch_filtered_lines_in_tx(
         tx,
         run_id,
@@ -218,21 +242,20 @@ pub async fn get_run_with_filter_in_tx(
     .await?;
 
     let calculation =
-        lifecycle::register_calc_summary_in_tx(tx, run_id, run_lines_total, sites).await?;
-    let ((exceptions_open, exceptions_total), disbursement, payslip_delivery) = if let Some(sites) =
-        sites
+        lifecycle::register_calc_summary_in_tx(tx, run_id, run_lines_total, filter.scope).await?;
+    let ((exceptions_open, exceptions_total), disbursement, payslip_delivery) = if let Some(scope) =
+        scope
     {
         run.restrict_to_register();
         source_summary = serde_json::json!({});
         let counts = sqlx::query_as::<_, (i64, i64)>(concat!(
                 "SELECT COUNT(*) FILTER (WHERE ex.status = 'OPEN'), COUNT(*)
                  FROM payroll_run_exceptions ex WHERE ex.run_id = $1 AND EXISTS (
-                   SELECT 1 FROM payroll_line_placements p WHERE p.run_id = $1
-                     AND p.workplace_id = ANY($2) AND p.current_workplace_id = ANY($2)
-                     AND (ex.line_id = p.line_id OR (ex.line_id IS NULL AND ex.employee_id = p.employee_id))
+                   SELECT 1 FROM payroll_register_lines($1,$2) p
+                   WHERE (ex.line_id = p.line_id OR (ex.line_id IS NULL AND ex.employee_id = p.employee_id))
                  ) AND ",
                 lifecycle::of_a_line_on_the_run!(),
-            )).bind(run_id).bind(sites).fetch_one(tx.as_mut()).await?;
+            )).bind(run_id).bind(scope).fetch_one(tx.as_mut()).await?;
         (counts, None, None)
     } else {
         (
@@ -285,6 +308,7 @@ pub async fn get_run_with_filter_in_tx(
         exceptions_open,
         exceptions_total,
         calculation,
+        lines_calculation,
         disbursement,
         bank_transfer,
         payslip_delivery,

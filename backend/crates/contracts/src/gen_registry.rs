@@ -6477,12 +6477,20 @@ const IDENTITY_FRAGMENT_PATHS: &[PathItem] = &[
     },
     PathItem {
         path: "/api/platform/requests/waiting",
-        operations: &[Operation {
-            method: "get",
-            body: include_str!(
-                "../../identity/rest/openapi/paths/api__platform__requests__waiting.get.yaml"
-            ),
-        }],
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!(
+                    "../../identity/rest/openapi/paths/api__platform__requests__waiting.get.yaml"
+                ),
+            },
+            Operation {
+                method: "put",
+                body: include_str!(
+                    "../../identity/rest/openapi/paths/api__platform__requests__waiting.put.yaml"
+                ),
+            },
+        ],
     },
     PathItem {
         path: "/api/platform/support-references/{reference}",
@@ -8737,6 +8745,10 @@ const IDENTITY_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "PolicySimulateRequest",
         body: include_str!("../../identity/rest/openapi/schemas/PolicySimulateRequest.yaml"),
+    },
+    NamedYaml {
+        name: "PolicySubmitRequest",
+        body: include_str!("../../identity/rest/openapi/schemas/PolicySubmitRequest.yaml"),
     },
     NamedYaml {
         name: "PolicyUpdateDraftRequest",
@@ -13837,6 +13849,15 @@ const PAYROLL_FRAGMENT_PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/payroll/payslips/me/annual",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!(
+                "../../payroll/rest/openapi/paths/api__v1__payroll__payslips__me__annual.get.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/payroll/reference/rates",
         operations: &[Operation {
             method: "get",
@@ -14098,6 +14119,10 @@ const PAYROLL_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../../payroll/rest/openapi/schemas/DecidePayrollRunRequest.yaml"),
     },
     NamedYaml {
+        name: "IssuedWithholdingAmounts",
+        body: include_str!("../../payroll/rest/openapi/schemas/IssuedWithholdingAmounts.yaml"),
+    },
+    NamedYaml {
         name: "MyPayrollLine",
         body: include_str!("../../payroll/rest/openapi/schemas/MyPayrollLine.yaml"),
     },
@@ -14174,6 +14199,10 @@ const PAYROLL_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "PayrollLineSummary",
         body: include_str!("../../payroll/rest/openapi/schemas/PayrollLineSummary.yaml"),
+    },
+    NamedYaml {
+        name: "PayrollLinesCalcSummary",
+        body: include_str!("../../payroll/rest/openapi/schemas/PayrollLinesCalcSummary.yaml"),
     },
     NamedYaml {
         name: "PayrollLinkedRef",

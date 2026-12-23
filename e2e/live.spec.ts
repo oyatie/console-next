@@ -127,31 +127,32 @@ test("Home applies another session's setup change through its inbox without relo
   const rail = await homeRail(observer);
   await expect(rail).toBeVisible();
   await expectStable(observer, "Home before the change elsewhere");
-  const progress = rail.getByRole("progressbar");
+  // The band's counts are the setup work itself: an optional step can still have something to look at once it has a record.
+  const counted = (label: string) => rail.locator("dl > div").filter({ has: observer.getByRole("term").filter({ hasText: label }) }).getByRole("definition");
   let loads = 0;
   observer.on("load", () => { loads++; });
-  async function advance(step: string, change: () => Promise<void>) {
-    const before = Number(await progress.getAttribute("aria-valuenow"));
+  async function advance(step: string, label: string, change: () => Promise<void>) {
+    await expect(counted(label)).toHaveText("0");
     await Promise.all([
       observer.waitForResponse(response => new URL(response.url()).pathname === "/api/v1/me/action-inbox" && response.ok()),
       change(),
     ]);
-    await expect.poll(async () => Number(await progress.getAttribute("aria-valuenow")), { timeout: 15_000 }).toBeGreaterThan(before);
+    await expect(counted(label)).toHaveText("1", { timeout: 15_000 });
     await expectStable(observer, `Home after ${step}`);
   }
 
-  await advance("entity registration", async () => {
+  await advance("entity registration", t("setup.golive.details.legal_entity"), async () => {
     await (await homeRail(admin)).getByRole("link", { name: "법인 등록" }).first().click();
     await registerEntity(admin, "홈실시간");
   });
-  await advance("workplace registration", async () => {
+  await advance("workplace registration", t("setup.golive.details.workplace"), async () => {
     await go(admin, "/");
     const workplace = (await homeRail(admin)).getByRole("link", { name: "사업장 등록" }).first();
     await expect(workplace).toHaveAttribute("href", /\/workplaces\/new$/);
     await workplace.click();
     await registerWorkplace(admin, "홈실시간", "본점");
   });
-  await advance("the first department", async () => {
+  await advance("the first department", t("setup.golive.details.units"), async () => {
     await go(admin, "/org");
     await addDepartments(admin, "본점", ["총무부"]);
   });

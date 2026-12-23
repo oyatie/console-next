@@ -4,6 +4,7 @@ import { t } from "@console/i18n";
 import { downloadCsv } from "../../../lib/csv-download";
 import { Button } from "../../../ui/button/button";
 import { Field, TextInput } from "../../../ui/field/field";
+import { RegisterPreview } from "./register-preview";
 import type { PayrollLineSummary } from "../domain/run-register";
 import { parseWageSheet, sourceHeaders, type WageSource } from "../domain/wage-source-sheet";
 
@@ -35,5 +36,6 @@ export function RunWageSources({ lines, selection, onChange }: {
     <Field label={t("payrollRun.source.label")} required={false} hint={selection.message ?? (selection.rows ? t("payrollRun.source.ready", { count: selection.rows.length }) : t("payrollRun.source.hint"))} error={selection.error}>
       {props => <TextInput {...props} type="file" accept=".csv,text/csv" onChange={e => void readFile(e.target.files?.[0])} />}
     </Field>
+    {selection.rows?.length ? <RegisterPreview rows={selection.rows} /> : null}
   </>;
 }

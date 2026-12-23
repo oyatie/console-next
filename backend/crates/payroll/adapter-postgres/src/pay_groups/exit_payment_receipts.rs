@@ -52,9 +52,10 @@ pub async fn validate_release(
     run: Uuid,
     scheduled: Option<OffsetDateTime>,
 ) -> Result<bool, LifecycleError> {
-    // Lock the severance package first: the check below then reads it after any recompute committed.
-    sqlx::query("SELECT 1 FROM employee_exit_settlement_packages p JOIN payroll_exit_payment_statements s \
-         ON s.org_id=p.org_id AND s.case_id=p.exit_case_id WHERE s.run_id=$1 AND s.superseded_at IS NULL FOR SHARE OF p")
+    // Lock the exit first, as every writer of its severance package does before the package: the
+    // check below then reads the package after any recompute or rejection committed.
+    sqlx::query("SELECT 1 FROM employee_exit_cases c JOIN payroll_exit_payment_statements s \
+         ON s.org_id=c.org_id AND s.case_id=c.id WHERE s.run_id=$1 AND s.superseded_at IS NULL FOR SHARE OF c")
         .bind(run)
         .execute(tx.as_mut())
         .await?;

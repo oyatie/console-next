@@ -6,6 +6,8 @@ use http::StatusCode;
 use serde_json::json;
 use sqlx::PgPool;
 
+#[path = "support/places.rs"]
+mod places;
 #[path = "support/http.rs"]
 mod support;
 use support::{ctx, employee_body, structure, tenant};
@@ -194,28 +196,33 @@ async fn day_board_rest_filters_a_mixed_group_only_when_requested(pool: PgPool) 
         )
         .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
-    // Department-only admission stays aligned with the month, schedule and web gates.
+    // A department grant reads the days its people spent in it: one of the two moved there on
+    // the 6th, and the colleague beside them stays out of every row and count.
     let reader =
         console_platform_test_support::seed_active_user(&pool, org, "MEMBER", "Scoped reader")
             .await;
     let role = uuid::Uuid::new_v4();
-    let department = uuid::Uuid::new_v4();
-    sqlx::query("INSERT INTO org_units (org_id,id) VALUES ($1,$2)")
-        .bind(org)
-        .bind(department)
-        .execute(&pool)
-        .await
-        .unwrap();
-    sqlx::query("INSERT INTO org_unit_revisions (org_id,org_unit_id,version,command_id,actor_id,payload_digest,attributes,receipt) VALUES ($1,$2,1,$3,$4,decode(repeat('ab',32),'hex'),$5,'{}')")
-        .bind(org).bind(department).bind(uuid::Uuid::new_v4()).bind(owner.as_uuid())
-        .bind(json!({"kind":"department","name":"인사부","status":"active","parent_id":unit}))
-        .execute(&pool).await.unwrap();
-    sqlx::query("UPDATE employees SET org_unit_id=$2 WHERE id=$1")
-        .bind(uuid::Uuid::parse_str(&people[1]).unwrap())
-        .bind(department)
-        .execute(&pool)
-        .await
-        .unwrap();
+    let mut departments = Vec::new();
+    for name in ["People team", "Sibling team"] {
+        let body = json!({"kind": "DEPARTMENT", "name": name, "workplace_id": workplace});
+        let (status, made) = admin
+            .call("POST", "/api/v1/org-structure/units", Some(body))
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{made}");
+        departments.push(made["id"].as_str().unwrap().to_owned());
+    }
+    let [department, sibling] = [&departments[0], &departments[1]];
+    for (person, unit) in [(&people[1], department), (&people[0], sibling)] {
+        let (status, moved) = admin
+            .call(
+                "POST",
+                &format!("/api/v1/employees/{person}/lifecycle-events"),
+                Some(json!({"event_type": "TRANSFER", "to_org_unit_id": unit,
+                            "effective_date": "2026-10-06", "comment": "synthetic"})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{moved}");
+    }
     sqlx::query("INSERT INTO access_roles (org_id,id,name_ko,status,version,created_by) VALUES ($1,$2,'조회','ACTIVE',1,$3)")
         .bind(org).bind(role).bind(owner.as_uuid()).execute(&pool).await.unwrap();
     sqlx::query("INSERT INTO access_role_versions (org_id,role_id,version,name_ko,status,change_mode,created_by) VALUES ($1,$2,1,'조회','ACTIVE','SETUP',$3)")
@@ -223,30 +230,61 @@ async fn day_board_rest_filters_a_mixed_group_only_when_requested(pool: PgPool) 
     sqlx::query("INSERT INTO access_role_lines (org_id,role_id,version,domain,levels) VALUES ($1,$2,1,'hr_basic',ARRAY['view'])")
         .bind(org).bind(role).execute(&pool).await.unwrap();
     sqlx::query("INSERT INTO access_grants (org_id,account_id,role_id,scope_kind,org_unit_id,valid_from,effective_in_setup,change_mode,reason_code,granted_by) VALUES ($1,$2,$3,'DEPARTMENT',$4,now()-interval '1 day',true,'SETUP','TEST',$5)")
-        .bind(org).bind(reader.as_uuid()).bind(role).bind(department).bind(owner.as_uuid()).execute(&pool).await.unwrap();
+        .bind(org).bind(reader.as_uuid()).bind(role).bind(uuid::Uuid::parse_str(department).unwrap()).bind(owner.as_uuid()).execute(&pool).await.unwrap();
     let scoped = ctx(&pool, org, reader, &["MEMBER"], None).await;
-    let (status, board) = scoped
+    let (_, foreign, foreigner) = places::other_tenant(&pool).await;
+    let (plant, plant_unit, planted) = places::other_workplace(&pool, &admin, &entity).await;
+    for (day, count) in [("2026-10-05", 0), ("2026-10-06", 1)] {
+        let path = format!("/api/v1/attendance/days?date={day}&rows=all");
+        let (status, board) = scoped.call("GET", &path, None).await;
+        assert_eq!(status, StatusCode::OK, "{board}");
+        assert_eq!(board["ledger"]["people"], count);
+        assert_eq!(board["ledger"]["no_schedule"], 0);
+        assert_eq!(board["issue_groups"], json!([]));
+        assert!(!board.to_string().contains(&people[0]), "{board}");
+    }
+    let (status, month) = scoped
+        .call("GET", "/api/v1/attendance/month?month=2026-10", None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{month}");
+    assert_eq!(month["people_total"], 1);
+    assert_eq!(month["rows"][0]["employee_id"], people[1]);
+    assert_eq!(month["rows"][0]["cells"][0]["date"], "2026-10-06");
+    assert!(!month.to_string().contains(&people[0]), "{month}");
+    let person = |id: &str, month: &str| format!("/people/{id}/month?month={month}");
+    let unit_day = |unit: &str| format!("/days?date=2026-10-06&unit_id={unit}");
+    let (status, own) = scoped
         .call(
             "GET",
-            "/api/v1/attendance/days?date=2026-10-06&mark=NO_SCHEDULE",
+            &format!("/api/v1/attendance{}", person(&people[1], "2026-11")),
             None,
         )
         .await;
-    assert_eq!(status, StatusCode::FORBIDDEN, "{board}");
-    assert_eq!(board["error"]["code"], "forbidden");
-    assert!(board.get("issue_groups").is_none());
-    for path in [
-        "/api/v1/attendance/month?month=2026-10".to_owned(),
-        format!(
-            "/api/v1/attendance/people/{}/month?month=2026-10",
-            people[1]
+    assert_eq!(status, StatusCode::OK, "{own}");
+    // Refused: a month they spent partly elsewhere, the sibling department and another workplace.
+    // Another tenant's person and unit answer as ones that do not exist.
+    let this_month = &support::today_kst()[..7];
+    for (path, expected) in [
+        (person(&people[1], "2026-10"), StatusCode::FORBIDDEN),
+        (person(&people[0], "2026-11"), StatusCode::FORBIDDEN),
+        (person(&planted, this_month), StatusCode::FORBIDDEN),
+        (person(&foreigner, this_month), StatusCode::NOT_FOUND),
+        (unit_day(sibling), StatusCode::FORBIDDEN),
+        (unit_day(&unit), StatusCode::FORBIDDEN),
+        (unit_day(&plant_unit), StatusCode::FORBIDDEN),
+        (unit_day(&foreign), StatusCode::NOT_FOUND),
+        (
+            format!("/month?month=2026-10&workplace_id={plant}"),
+            StatusCode::FORBIDDEN,
         ),
+        ("/schedule/tree".to_owned(), StatusCode::FORBIDDEN),
     ] {
+        let path = format!("/api/v1/attendance{path}");
         let (status, denied) = scoped.call("GET", &path, None).await;
-        assert_eq!(status, StatusCode::FORBIDDEN, "{path}: {denied}");
-        assert_eq!(denied["error"]["code"], "forbidden");
-        assert!(denied.get("days").is_none());
-        assert!(denied.get("rows").is_none());
+        assert_eq!(status, expected, "{path}: {denied}");
+        for shown in ["days", "rows", "ledger", "issue_groups"] {
+            assert!(denied.get(shown).is_none(), "{path}: {denied}");
+        }
     }
     sqlx::query("UPDATE access_grants SET status='REVOKED',revoked_at=now(),revoked_by=$2 WHERE org_id=$1 AND account_id=$2")
         .bind(org).bind(reader.as_uuid()).execute(&pool).await.unwrap();

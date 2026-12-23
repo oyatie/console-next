@@ -25,6 +25,41 @@ function line(person: (typeof people)[number], provisional: boolean): S["Payroll
   };
 }
 
+/** Blake's line itemized by the pay source: hourly pay, minutes taken off it, a premium and a fixed meal. */
+export function itemizedLine(): S["PayrollLineSummary"] {
+  const priced = { supplement_won: 0, divisor: 1, factor_bps: 10_000 };
+  return {
+    ...line(people[1], false), overtime_hours: 10.5, overtime_minutes: 630,
+    base_pay_won: 2_388_750, overtime_pay_won: 236_250, meal_allowance_won: 200_000, taxable_won: 2_625_000,
+    earning_items: [
+      { bucket: "BASE", codes: ["hourly"], amount_won: 2_400_000, items: [{ ...priced, code: "hourly", rate_won: 15_000, units_micros: 160_000_000 }] },
+      { bucket: "BASE", codes: ["late"], amount_won: -11_250, time_offset_for: "hourly", items: [{ ...priced, code: "late", rate_won: 15_000, units_micros: 45_000_000, units_divisor: 60 }] },
+      { bucket: "PREMIUM", codes: ["extended"], amount_won: 236_250, items: [{ ...priced, code: "extended", rate_won: 15_000, units_micros: 630_000_000, units_divisor: 60, factor_bps: 15_000 }] },
+      { bucket: "MEAL", codes: ["meal"], amount_won: 200_000, items: [{ ...priced, code: "meal", rate_won: 200_000, units_micros: 1_000_000 }] },
+    ],
+    gross_won: 2_825_000, total_deductions_won: 300_000, net_won: 2_525_000,
+  };
+}
+
+/** A calculated run whose second line is Blake's given one; a held line leaves the run without totals, as the server does. */
+export function runWithLine(blake: S["PayrollLineSummary"]): S["PayrollRunDetail"] {
+  const detail = sheetDetail("CALCULATED");
+  const lines = [detail.lines[0]!, blake];
+  const held = lines.filter(row => row.net_won == null).length;
+  const total = (won: (row: S["PayrollLineSummary"]) => number | null | undefined) => held ? null : lines.reduce((sum, row) => sum + (won(row) ?? 0), 0);
+  const figures = {
+    calculated_lines: lines.length - held, blocked_lines: held,
+    total_gross_won: total(row => row.gross_won), total_deductions_won: total(row => row.total_deductions_won), total_net_won: total(row => row.net_won),
+  };
+  return { ...detail, lines, calculation: { ...detail.calculation!, ...figures, payable: !held }, lines_calculation: figures };
+}
+
+/** Blake's line held because its calculated totals differ from the reviewed register: the server sends no amounts. */
+export const heldByRegister = (): S["PayrollLineSummary"] => ({
+  ...line(people[1], false), calculation_status: "BLOCKED_LEGAL_GATE", blockers: ["REGISTER_MISMATCH"],
+  gross_won: null, total_deductions_won: null, net_won: null, wage_source_ref: "SYNTHETIC-REGISTER", wage_source_revision: 1,
+});
+
 function sheetDetail(status: RunStatus, q?: string): S["PayrollRunDetail"] {
   const lines = people.filter(person => !q || person.name.toLowerCase().includes(q.toLowerCase())).map((person, index) => line(person, index === 0));
   return {
@@ -35,9 +70,14 @@ function sheetDetail(status: RunStatus, q?: string): S["PayrollRunDetail"] {
     },
     legal_basis: {}, source_summary: {}, lines, lines_total: lines.length, lines_limit: 50, lines_offset: 0,
     exceptions_open: 0, exceptions_total: 0, missing_bank_account_count: 0,
+    // The run's figures ignore the search; only lines_calculation follows it.
     calculation: {
-      version: 1, calculated_at: AT, calculated_lines: lines.length, blocked_lines: 0, payable: true, kernel_rate_table: "2026-KR",
-      total_gross_won: 3_000_000 * lines.length, total_deductions_won: 300_000 * lines.length, total_net_won: 2_700_000 * lines.length,
+      version: 1, calculated_at: AT, calculated_lines: people.length, blocked_lines: 0, payable: true, kernel_rate_table: "2026-KR",
+      total_gross_won: 3_000_000 * people.length, total_deductions_won: 300_000 * people.length, total_net_won: 2_700_000 * people.length,
+    },
+    lines_calculation: {
+      calculated_lines: lines.length, blocked_lines: 0,
+      total_gross_won: 3_000_000 * lines.length || null, total_deductions_won: 300_000 * lines.length || null, total_net_won: 2_700_000 * lines.length || null,
     },
     disbursement: null, payslip_delivery: null,
     // What the server derives from the status.

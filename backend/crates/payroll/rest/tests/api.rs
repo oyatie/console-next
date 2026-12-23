@@ -12,7 +12,7 @@
 //!    reads an empty page (200), never a 403; a linked employee reads ONLY
 //!    their own draft lines, never a coworker's, including when a foreign
 //!    `employee_id` query param is supplied;
-//!  * `GET /api/v1/payroll/runs` / `/runs/{id}` require tenant pay:view in Cedar;
+//!  * `GET /api/v1/payroll/runs` / `/runs/{id}` require pay:view in Cedar;
 //!    legacy titles and narrower grants alone cannot read tenant totals;
 //!  * another org's runs are invisible to a SUPER_ADMIN of THIS org (RLS).
 //!  * empty-tenant admin listing sits on a run minted by `payroll.create_run`

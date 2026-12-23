@@ -8,7 +8,8 @@ import { Dialog } from "../../../ui/dialog";
 import { Button } from "../../../ui/button/button";
 import { Pager } from "../../../ui/pager";
 import { EmptyState } from "../../../ui/empty-state";
-
+import { noticeText } from "../../../lib/notice-text";
+import { categoryLabel } from "../present";
 
 export function NotificationSources({ close }: { close: () => void }) {
   const [cursors, page] = useState<string[]>([]);
@@ -16,9 +17,9 @@ export function NotificationSources({ close }: { close: () => void }) {
   const groups = useQuery(get("/api/v1/me/notifications/by-object", { params: { query: { before: cursors.at(-1), limit: 25 } } }));
   return <Dialog open title={t("notificationCenter.sources")} onClose={close}>
     <QueryState q={summary}>{() => summary.data && <><p>{t("notificationCenter.mutedCount", {n:summary.data.muted_unread})}</p>
-      <dl>{summary.data.by_category.map(category=><div key={category.category}><dt>{category.category}</dt><dd>{category.unread}</dd></div>)}</dl></>}</QueryState>
+      <dl>{summary.data.by_category.map(category=><div key={category.category}><dt>{categoryLabel(category.category)}</dt><dd>{category.unread}</dd></div>)}</dl></>}</QueryState>
     <QueryState q={groups}>{() => <><ul>{groups.data?.items.map(group=><li key={group.latest.id}>
-      <strong>{group.latest.text}</strong> · {t("notificationCenter.groupCount",{unread:group.unread,total:group.total})}
+      <strong>{noticeText(group.latest.text)}</strong> · {t("notificationCenter.groupCount",{unread:group.unread,total:group.total})}
       {group.muted && <> · {t("notificationCenter.muted")}</>}</li>)}</ul>
       {!groups.data?.items.length && <EmptyState title={t("notificationCenter.empty")} reason={null}/>}
       <Pager offset={cursors.length*25} limit={25} more={!!groups.data?.next_cursor} onPage={n=>{

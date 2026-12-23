@@ -371,10 +371,16 @@ const PATHS: &[PathItem] = &[
     },
     PathItem {
         path: "/api/platform/requests/waiting",
-        operations: &[Operation {
-            method: "get",
-            body: include_str!("../openapi/paths/api__platform__requests__waiting.get.yaml"),
-        }],
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!("../openapi/paths/api__platform__requests__waiting.get.yaml"),
+            },
+            Operation {
+                method: "put",
+                body: include_str!("../openapi/paths/api__platform__requests__waiting.put.yaml"),
+            },
+        ],
     },
     PathItem {
         path: "/api/platform/support-references/{reference}",
@@ -2399,6 +2405,10 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "PolicySimulateRequest",
         body: include_str!("../openapi/schemas/PolicySimulateRequest.yaml"),
+    },
+    NamedYaml {
+        name: "PolicySubmitRequest",
+        body: include_str!("../openapi/schemas/PolicySubmitRequest.yaml"),
     },
     NamedYaml {
         name: "PolicyUpdateDraftRequest",

@@ -287,6 +287,12 @@ async fn ops_recovery_tenant_reads_hide_evidence_and_fresh_step_up_cancels_the_h
         StatusCode::OK
     );
     assert_read_redaction(&h, &at, &token, org, id).await;
+    let tenant = format!("/api/platform/orgs/{org}");
+    code(
+        h.send_as("DELETE", &tenant, json!({}), &at).await,
+        StatusCode::CONFLICT,
+        "tenant_has_data",
+    );
     let result = tenant_cancel(&h, target, &mut held, &token, org, id).await;
     assert_eq!(result.0, StatusCode::OK, "{}", result.1);
     code(
@@ -294,4 +300,6 @@ async fn ops_recovery_tenant_reads_hide_evidence_and_fresh_step_up_cancels_the_h
         StatusCode::CONFLICT,
         "ops_recovery_cancelled",
     );
+    let removed = h.send_as("DELETE", &tenant, json!({}), &at).await;
+    assert_eq!(removed.0, StatusCode::NO_CONTENT, "{}", removed.1);
 }

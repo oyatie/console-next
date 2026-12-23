@@ -2,7 +2,8 @@
 import { expect, test } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { expectAccessible } from "./a11y";
-import { go, option } from "./flows";
+import { go, kstDate, option } from "./flows";
+import { fillDate } from "./sheet";
 import { openTenant } from "./helpers/tenant";
 import { brnDisplay, pickKind, registerEntity, registerWorkplace, REGISTRATION_FIXTURES, typeAddress, workplaceSheet } from "./setup-flows";
 test.beforeAll(() => loadCatalog("ko"));
@@ -43,6 +44,8 @@ for (const mode of ["exempt", "abstract", "later-to-exempt"] as const) {
       await option(page, "사업자등록", "등록 대상 아님").click();
       await attach.getByRole("combobox", { name: "등록 미대상 사유" }).fill("하치장");
       await page.getByRole("option", { name: "하치장", exact: true }).click();
+      // Nobody entered an opening date for it, so the sheet asks from when rather than offering the day it was saved.
+      await fillDate(attach, kstDate(), t("entityOps.attach.from"));
       const revised = page.waitForResponse((r) => r.request().method() === "PUT" && /\/workplaces\/[^/]+$/.test(new URL(r.url()).pathname));
       await attach.getByRole("button", { name: "변경 저장", exact: true }).click();
       expect((await revised).ok()).toBe(true);

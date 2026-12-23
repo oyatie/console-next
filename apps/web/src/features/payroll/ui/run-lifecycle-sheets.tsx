@@ -30,7 +30,7 @@ import {
 } from "../api";
 import type { RunLifecycleSheetKind } from "../domain/run-lifecycle";
 import type { PayrollRunDetail } from "../domain/run-register";
-import { issuedReceipt, payrollLifecycleError, preflightNote, runStatus, unpaidByBankFile } from "../present";
+import { issuedReceipt, payrollLifecycleError, preflightNote, refusedSource, runStatus, unpaidByBankFile } from "../present";
 
 import { RunWageSources, type SourceSelection } from "./run-wage-sources";
 import { LockRunPeriod } from "./run-period-lock";
@@ -123,6 +123,11 @@ export function RunLifecycleSheet({
     onSuccess: () => onClose(),
   });
 
+  const refused = refusedSource(cmd.error);
+  // A line the calculation held: the server refuses the submission for it, as it does for an open exception.
+  // With every line held it sends no calculation, though the run stays calculated.
+  const heldLines = detail.calculation?.blocked_lines ?? (detail.run.status === "CALCULATED" ? runHeadcount : 0);
+  const attention = Math.max(detail.exceptions_open, heldLines);
   const title = (() => {
     switch (kind) {
       case "closeAttendance":
@@ -159,6 +164,7 @@ export function RunLifecycleSheet({
     if (kind === "submit" && detail.exceptions_open > 0) {
       return t("payrollRun.blocked.exceptionsOpen", { count: detail.exceptions_open });
     }
+    if (kind === "submit" && heldLines > 0) return t("payroll.run.attentionNote");
     if (kind === "decide" && decision === "REJECT" && !decisionReason.trim()) {
       return t("payrollRun.decision.rejectRequiresReason");
     }
@@ -184,7 +190,7 @@ export function RunLifecycleSheet({
       pending={cmd.isPending}
       loading={kind === "closeAttendance" && preflight.isPending}
       error={cmd.error}
-      notice={<CommandError error={cmd.error} own={payrollLifecycleError} />}
+      notice={<CommandError error={cmd.error} own={payrollLifecycleError}>{refused && <div><bdi>{refused}</bdi></div>}</CommandError>}
       consequence={kind === "submit" ? t("payroll.run.submitSheetConsequence") : undefined}
       dirty={Boolean(source.rows || source.error || source.message) || attest.length > 0 || Boolean(decisionReason || disbursementReason || scheduledTime) || scheduledDate !== (detail.run.pay_date ?? "")}
       blocked={blockedReason ? { reason: blockedReason } : undefined}
@@ -217,8 +223,8 @@ export function RunLifecycleSheet({
             value:
               bankHoldCount > 0
                 ? t("payroll.run.missingBankChip", { count: bankHoldCount })
-                : detail.exceptions_open > 0
-                  ? t("payroll.run.attentionChip", { count: detail.exceptions_open })
+                : attention > 0
+                  ? t("payroll.run.attentionChip", { count: attention })
                   : t("payroll.run.bankRegistered"),
           },
         ]}

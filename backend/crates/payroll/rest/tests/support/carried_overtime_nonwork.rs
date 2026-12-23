@@ -11,7 +11,7 @@ fn allow<'a>(_: &'a mut sqlx::Transaction<'_, sqlx::Postgres>) -> attendance::Te
 }
 use console_payroll_adapter_postgres::lifecycle::resolve_exception_in_tx;
 
-async fn disposition(w: &attendance::World, date: time::Date, start: i32, end: i32) {
+pub(super) async fn disposition(w: &attendance::World, date: time::Date, start: i32, end: i32) {
     let id = Uuid::new_v4();
     let mut tx = w.owner.begin().await.unwrap();
     // rls-arming: ok owner seeds a historical attendance disposition subject to production constraints.

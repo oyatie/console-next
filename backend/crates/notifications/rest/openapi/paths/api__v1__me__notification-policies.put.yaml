@@ -2,6 +2,7 @@ tags:
   - me
 operationId: upsertMyNotificationPolicy
 summary: Upsert a mute policy for the authenticated user (idempotent per target)
+description: A category or source that carries account security or company administration notices is refused with `notifications.refuse.security_notice`; scope `all` is accepted and never reaches those notices.
 security:
 - bearerAuth: []
 requestBody:

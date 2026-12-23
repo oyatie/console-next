@@ -18,6 +18,7 @@ pub struct CreateDraftCommand {
 pub struct UpdateDraftCommand {
     pub actor: UserId,
     pub draft_id: Uuid,
+    pub expected_updated_at: Option<time::OffsetDateTime>,
     pub title: Option<String>,
     pub author_note: Option<String>,
     pub blocks: NoCodeBlocks,
@@ -26,6 +27,7 @@ pub struct UpdateDraftCommand {
 pub struct ReviewDraftCommand {
     pub reviewer: UserId,
     pub draft_id: Uuid,
+    pub expected_updated_at: Option<time::OffsetDateTime>,
     pub decision: ReviewDecision,
     pub note: Option<String>,
 }

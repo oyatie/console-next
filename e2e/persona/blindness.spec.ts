@@ -120,9 +120,15 @@ for (const who of ["B", "Bdept"] as const) {
         path = path.replace(`{${param.name}}`, encodeURIComponent(value));
       }
       const query = new URLSearchParams();
+      const siteOnly = read && direction === "out-sibling" && !op.path_params.length &&
+        !op.query.some(param => {
+          const kind = fieldKind(param.name);
+          return kind && !["workplace", "branch", "entity"].includes(kind);
+        });
       for (const param of op.query) {
         const kind = fieldKind(param.name);
-        const value = kind && (direction !== "in" || param.required) ? scope.pick(kind, direction) : undefined;
+        const value = siteOnly && (kind === "workplace" || kind === "branch") ? scope.foreignSite[kind]
+          : kind && (direction !== "in" || param.required) ? scope.pick(kind, direction) : undefined;
         if (value) {
           query.set(param.name, value);
           if (target === "none" && direction !== "in") target = "kind";
@@ -266,6 +272,9 @@ for (const who of ["B", "Bdept"] as const) {
     info.annotations.push({ type: "coverage", description: `${who}: ${conclusive.size} / ${OPS.length} relevant operations judged conclusively` });
     info.annotations.push({ type: "no-verdict", description: `${who}: ${summary.no_verdict.length} calls ended in a server fault or no answer after retries` });
     for (const s of suspects) info.annotations.push({ type: "aggregate-suspect", description: s });
+    // Report the entire sweep even after a failed seed, but never certify an empty fixture.
+    expect.soft(world.seeded, "the approval, payroll and attendance controls must all be populated")
+      .toEqual(expect.arrayContaining(["approvals: reached", "payroll: reached", "attendance: reached"]));
     expect.soft(unexercised, `persona ${who}: surfaces the audit names that this run could not judge`).toEqual([]);
     expect.soft(summary.no_verdict, `persona ${who}: unanswered calls after retries`).toEqual([]);
     expect(leaks, `persona ${who} saw or changed out-of-scope data (a scope leak)`).toEqual([]);

@@ -87,7 +87,8 @@
       "post"
     ],
     "/api/platform/requests/waiting": [
-      "get"
+      "get",
+      "put"
     ],
     "/api/platform/support-references/{reference}": [
       "get"
@@ -730,6 +731,7 @@
     "PolicySimResource",
     "PolicySimSubject",
     "PolicySimulateRequest",
+    "PolicySubmitRequest",
     "PolicyUpdateDraftRequest",
     "PolicyVersionResponse",
     "PreviewAccessInviteItem",

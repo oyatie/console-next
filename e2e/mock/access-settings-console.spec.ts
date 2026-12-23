@@ -523,6 +523,7 @@ test("Wave 3 access review cycle, Cedar policy studio, and access check render c
       review_status: "review_pending",
       reviewer_id: null,
       created_by: id(100),
+      updated_by: id(100),
       created_at: AT,
       updated_at: AT,
     };
@@ -540,10 +541,18 @@ test("Wave 3 access review cycle, Cedar policy studio, and access check render c
       }],
     });
     await mockRoute(page, "get", "/api/v1/policy/drafts", { status: 200, json: [draft] });
-    await mockRoute(page, "get", "/api/v1/policy/drafts/{draft_id}", { status: 200, json: draft });
+    await mockRoute(page, "get", "/api/v1/policy/drafts/{draft_id}", {
+      status: 200, json: { ...draft, current_user_contributed: true },
+    });
+    // Saving takes a draft out of review.
+    await mockRoute(page, "put", "/api/v1/policy/drafts/{draft_id}", { status: 200, json: { ...draft, review_status: "draft", updated_at: "2026-12-01T10:00:00Z" } });
     await mockRoute(page, "post", "/api/v1/policy/simulate", {
       status: 200,
-      json: { outcome: { effect: "allow", determining_policies: [`draft:${draftId}`], errors: [], reason: "matched" } },
+      json: {
+        draft_updated_at: draft.updated_at,
+        current_outcome: { effect: "deny", determining_policies: [], errors: [], reason: "default" },
+        outcome: { effect: "allow", determining_policies: ["draft:" + draftId], errors: [], reason: "matched" },
+      },
     });
     await mockRoute(page, "post", "/api/v1/policy/authorize", {
       status: 200,
@@ -571,11 +580,34 @@ test("Wave 3 access review cycle, Cedar policy studio, and access check render c
     await page.goto(`/access/policies/${draftId}`);
     await expect(page.locator('[data-pattern="document-decision"]')).toBeVisible();
     await expect(page.getByText(draft.generated_policy_text)).toBeVisible();
+    await expect(page.getByText(t("accessPolicies.draft.selfReviewBlocked"))).toBeVisible();
+    for (const action of ["accessPolicies.draft.approve", "accessPolicies.draft.reject"] as const) {
+      await expect(page.getByRole("button", { name: t(action), exact: true })).toBeDisabled();
+    }
+
+    await mockRoute(page, "get", "/api/v1/policy/drafts/{draft_id}", {
+      status: 200, json: { ...draft, current_user_contributed: false },
+    });
+    await page.reload();
+    await expect(page.getByText(t("accessPolicies.draft.selfReviewBlocked"))).toHaveCount(0);
     await expect(page.getByRole("button", { name: t("accessPolicies.draft.approve"), exact: true })).toBeEnabled();
+    await page.getByRole("textbox", { name: t("accessPolicies.sim.resourceId") }).fill("sample-employee");
     await page.getByRole("button", { name: t("accessPolicies.draft.simulate"), exact: true }).click();
-    await expect(page.getByText(t("accessPolicies.sim.result", { effect: "allow" }))).toBeVisible();
+    for (const [side, effect] of [["current", "deny"], ["proposed", "allow"]] as const) {
+      const decision = page.getByText(t(`accessPolicies.sim.${side}`), { exact: true }).locator("xpath=..");
+      await expect(decision.getByText(t("accessPolicies.sim.result", { effect: t(`accessCheck.effect.${effect}`) }))).toBeVisible();
+    }
     await fits(page, "access-policy-draft/1440");
     await expectAxe(page, "access-policy-draft/1440");
+    await page.getByRole("button", { name: t("accessPolicies.condition.add") }).click();
+    await expect(page.getByRole("button", { name: t("accessPolicies.draft.approve"), exact: true })).toBeDisabled();
+    await expect(page.getByText(t("accessPolicies.sim.proposed"), { exact: true })).toHaveCount(0);
+    const outgoing = page.waitForRequest(req => req.method() === "PUT" && req.url().endsWith("/policy/drafts/" + draftId));
+    await page.getByRole("button", { name: t("accessPolicies.draft.save"), exact: true }).click();
+    expect((await outgoing).postDataJSON()).toMatchObject({
+      expected_updated_at: draft.updated_at,
+      blocks: { conditions: [{ attr: "owner", op: "eq", value: { kind: "subject_attr", value: "user_id" } }] },
+    });
 
     await page.goto("/access/check");
     await expect(page.locator('[data-pattern="form"]')).toBeVisible();

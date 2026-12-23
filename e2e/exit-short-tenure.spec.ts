@@ -44,10 +44,11 @@ for (const [period, on, effectiveFrom] of [
       rule: { instrument: "근로자퇴직급여 보장법" },
     });
     expect(p.status).toBe("READY_FOR_APPROVAL");
+    // The service rule that was in force that day, and beside it the weekly-hours rule, on record from July 2026.
     expect(p.statutory_basis?.calculation_references).toMatchObject({ rules: [{
       code: "SEVERANCE_MIN_SERVICE_YEARS", effective_from: effectiveFrom,
-      citation: { instrument_ko: "근로자퇴직급여 보장법", article_ko: expect.stringContaining("제4조제1항") },
-    }] });
+      citation: expect.objectContaining({ instrument_ko: "근로자퇴직급여 보장법", article_ko: expect.stringContaining("제4조제1항") }),
+    }, ...(period === "recent" ? [{ code: "SEVERANCE_MIN_WEEKLY_HOURS" }] : [])] });
     expect(p.severance_pay_won).toBe(0);
     expect(p.missing_source_fields).toEqual([]);
     expect(p.certification_status).toBe("UNCERTIFIED_DRAFT");

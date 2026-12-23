@@ -1,18 +1,28 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { api, assertPasskey, unwrap, type components } from "@console/api";
+import { api, assertPasskey, unwrap, type components, type operations } from "@console/api";
 import { get } from "../../lib/query";
 import { COMMAND_NOT_APPLIED } from "../../lib/react/command";
 
 export type RequestEvent = components["schemas"]["PlatformRequestEvent"];
 type Message = components["schemas"]["PlatformRequestMessage"];
-export type Draft = Pick<Message, "action" | "category" | "message"> & { latest?: RequestEvent };
+export type Draft = Pick<Message, "action" | "category" | "message" | "disposition"> & { latest?: RequestEvent };
 
 export const customers = get("/api/platform/orgs");
 export const personal = "/api/v1/tenant/platform-requests";
 export const queue = "/api/platform/requests";
 
-export function waitingForReply(after?: string) {
-  return get("/api/platform/requests/waiting", { params: { query: { after } } });
+export const waiting = "/api/platform/requests/waiting";
+export type WaitingItem = operations["listWaitingPlatformRequests"]["responses"][200]["content"]["application/json"]["items"][number];
+type Assignment = operations["assignWaitingPlatformRequest"]["requestBody"]["content"]["application/json"];
+
+export type WaitingFilters = Omit<NonNullable<operations["listWaitingPlatformRequests"]["parameters"]["query"]>, "after">;
+
+export function waitingForReply(after?: string, filters: WaitingFilters = {}) {
+  return get(waiting, { params: { query: { ...filters, after } } });
+}
+
+export function assignReply(body: Assignment, id: string) {
+  return unwrap(api.PUT(waiting, { body, headers: { "Idempotency-Key": id } }));
 }
 
 export function conversation(org: string | undefined, request_id?: string, before?: string) {
@@ -43,7 +53,10 @@ export async function redact(org: string | undefined, request_id: string, reason
 export async function verify(org: string | undefined, draft: Draft, id: string) {
   const request_id = draft.latest?.request_id ?? id;
   const result = await conversation(org, request_id).queryFn();
-  const event = result.items.find(row => row.id === id);
+  const event = result.items.find(row => row.id === id && row.request_id === request_id &&
+    row.revision === (draft.latest?.revision ?? 0) + 1 && row.vendor === (org !== undefined) &&
+    row.action === draft.action && row.category === draft.category && row.message === draft.message.trim() &&
+    (row.disposition ?? undefined) === draft.disposition);
   // The database also enforces the original key on replay beyond this page.
   return event ? { id, request_id, revision: event.revision } : COMMAND_NOT_APPLIED;
 }

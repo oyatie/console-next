@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import type { enPayrollRun } from "../en/payroll-run";
 export const koPayrollRun: Record<keyof typeof enPayrollRun, string> = {
+  "payrollRun.source.otherDeductions": "기타 공제",
+  "payrollRun.source.fileTotals": "파일에 입력한 대조 금액 합계(원)",
+  "payrollRun.source.splitTotals": "공제 항목별 대조 금액 합계(원)",
+  "payrollRun.source.missingRegister": "급여대장 금액 미입력",
+  "payrollRun.source.missingSplit": "공제 내역 미입력",
   "payrollRun.source.receipts": "연장근로 정산 내역 내려받기",
   "payrollRun.source.template": "현재 페이지 직원의 CSV 양식 내려받기",
   "payrollRun.source.label": "검증된 급여 원천자료",
@@ -17,7 +22,7 @@ export const koPayrollRun: Record<keyof typeof enPayrollRun, string> = {
   "payrollRun.employer.computed": "{amount} · 확인 보수 {base}원에 {ppm}ppm 적용",
   "payrollRun.source.hint": "거주자의 일반 월급여는 검증된 세액 또는 간이세액표 열 6개를 입력하십시오. 본인을 포함한 공제대상가족 수, 8~20세 공제대상 자녀 수, 원천징수 비율(80·100·120), 종된 근무지 여부 및 지방소득세 10원 미만 절사 여부(true/false)를 입력하고 근거 자료를 기재하십시오. 연장근로 구간마다 동일한 임금, 증빙, 기반영액과 확인한 지급액을 입력하고 조정 후 지급액을 총급여와 원천징수액에 반영하십시오. 사업주 보험료는 산정월·사업장·공단 증빙을 입력하십시오. 적용 방식은 PUBLISHED, INDIVIDUAL(출퇴근분 제외 업종 요율, ppm), AGENCY_AMOUNT 또는 EXEMPT입니다.",
   "payrollRun.source.fileError": "1MB 이하의 CSV 파일을 선택하십시오.",
-  "payrollRun.source.rowError": "양식의 {row, number}번째 행을 확인하십시오. 금액은 원 단위 정수로 입력하십시오. 같은 직원의 행은 연장근로 구간을 추가할 때만 반복하십시오.",
+  "payrollRun.source.rowError": "{row, number}번째 행을 확인하십시오. 단가는 원 단위 정수로 입력하십시오. 급여 항목이나 근무 구간을 추가할 때만 같은 원천자료로 행을 반복하십시오.",
   "payrollRun.source.reading": "급여 원천자료를 읽고 있습니다.",
   "payrollRun.source.ready": "직원 {count, number}명의 급여 원천자료를 검증할 수 있습니다.",
   "payrollRun.source.reference": "급여 원천자료 (버전 {revision, number})",
@@ -102,6 +107,10 @@ export const koPayrollRun: Record<keyof typeof enPayrollRun, string> = {
   "payrollRun.error.no_deliverable_payslips": "임금명세서를 받을 계정이 연결된 직원이 없어 아직 교부할 수 없습니다.",
   "payrollRun.error.stale_version": "결정하는 사이 급여가 바뀌었습니다. 다시 열어 최신 내용으로 결정하십시오.",
   "payrollRun.error.preflight_blocked": "사전 점검의 마감 불가 항목을 해소한 뒤 근태 마감을 진행하십시오.",
+  "payrollRun.error.payroll_register_deductions_mismatch": "급여대장의 공제 내역과 계산 결과가 다릅니다. 보험료, 세금, 정산액, 기타 공제액과 환급액 부호를 확인한 뒤 다시 계산하십시오.",
+  "payrollRun.error.payroll_register_mismatch": "급여대장의 지급액, 공제액 또는 차인지급액이 계산 결과와 다릅니다. 저장되지 않았습니다. 소급분, 정산액과 공제 내역을 확인한 뒤 다시 계산하십시오.",
+  "payrollRun.error.payroll_earnings_mismatch": "급여 항목의 합계가 입력한 금액과 다릅니다. 기본급, 가산수당, 식대, 수량과 반올림 기준을 확인하십시오.",
+  "payrollRun.error.payroll_time_rate_mismatch": "시간 차감 항목의 단가가 차감 대상 급여 항목과 다릅니다. 단가, 월정액과 기준시간을 같게 입력하십시오. 저장되지 않았습니다.",
   "payrollRun.error.assessment_year_split": "이 급여의 기준기간(기본급 산정 기간)이 귀속월과 다른 해에 끝나 근로자·사업주 보험료에 두 해의 요율이 섞입니다. 급여 그룹의 기본급 산정 기간을 “당월 1일부터 한 달” 또는 “전월 2일~28일 중 하루부터 한 달”로 변경하면 귀속월 안에서 끝납니다. 변경은 이후 등록하는 급여에만 적용되며, 이 급여는 기존 기간을 유지합니다.",
   "payrollRun.error.employer_insurance_year_unsupported": "이 급여월이 속한 연도의 사업주 보험료 요율이 아직 반영되지 않았습니다. 해당 연도 요율이 고시된 뒤 사업주 보험료를 입력할 수 있습니다.",
   "payrollRun.error.payroll.refuse.identity_unbound": "급여 정산 처리를 위해 계정에 직원 정보가 연결되어 있어야 합니다.",

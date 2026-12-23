@@ -75,6 +75,13 @@ const PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/payroll/payslips/me/annual",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!("../openapi/paths/api__v1__payroll__payslips__me__annual.get.yaml"),
+        }],
+    },
+    PathItem {
         path: "/api/v1/payroll/reference/rates",
         operations: &[Operation {
             method: "get",
@@ -310,6 +317,10 @@ const SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../openapi/schemas/DecidePayrollRunRequest.yaml"),
     },
     NamedYaml {
+        name: "IssuedWithholdingAmounts",
+        body: include_str!("../openapi/schemas/IssuedWithholdingAmounts.yaml"),
+    },
+    NamedYaml {
         name: "MyPayrollLine",
         body: include_str!("../openapi/schemas/MyPayrollLine.yaml"),
     },
@@ -384,6 +395,10 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "PayrollLineSummary",
         body: include_str!("../openapi/schemas/PayrollLineSummary.yaml"),
+    },
+    NamedYaml {
+        name: "PayrollLinesCalcSummary",
+        body: include_str!("../openapi/schemas/PayrollLinesCalcSummary.yaml"),
     },
     NamedYaml {
         name: "PayrollLinkedRef",

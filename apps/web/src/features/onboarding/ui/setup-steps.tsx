@@ -133,8 +133,9 @@ export function useStepParts(c: Checklist, formDownload?: ReactNode) {
       <Link key="import" to="/org/import" className={btn(false, true)}>{t("setup.path.import")}</Link>,
     ] : s.key === "employees" ? [
       ...(formDownload ? [<span key="form">{formDownload}</span>] : []),
-      ...(s.action !== "import_roster" ? [<Link key="import" to="/people/import" className={btn(false, true)}>{t("setup.action.import")}</Link>] : []),
       <Link key="sheet" to="/people/import" search={{ mode: "sheet" }} className={btn(false, true)}>{t("importEntry.open")}</Link>,
+      // Last: it joins once a workplace exists, which a colleague may add while this pane is open.
+      ...(s.action !== "import_roster" ? [<Link key="import" to="/people/import" className={btn(false, true)}>{t("setup.action.import")}</Link>] : []),
     ] : s.key === "roles" ? [
       <Link key="invite" to="/people" search={{ view: "accounts" }} className={btn(false, true)}>{t("setup.action.invite")}</Link>,
     ] : [];

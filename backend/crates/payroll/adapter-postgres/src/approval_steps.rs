@@ -117,6 +117,11 @@ async fn decide_in_tx(
     input: PayrollStepDecisionInput<'_>,
     sole_holder: Option<Uuid>,
 ) -> Result<PayrollStepDecisionOutcome, LifecycleError> {
+    if input.decision == "APPROVE"
+        && let Some(checks) = input.verify
+    {
+        (checks.lock_months)(tx, input.run_id, &[]).await?;
+    }
     let Some(run_row) = sqlx::query(
         "SELECT org_id, status, submitted_by, pay_date, updated_at, submitted_at \
          FROM payroll_draft_runs WHERE id = $1 FOR UPDATE",

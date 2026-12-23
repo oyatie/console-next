@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { RECORD_PAY_FIXES, blockerText, employerPremiumRows } from "../present";
+import { RECORD_PAY_FIXES, blockerText, earningItemRows, employerPremiumRows } from "../present";
 import { OvertimeReceiptDownload } from "./run-overtime-receipts";
 import { Link } from "@tanstack/react-router";
 import { isMessageId, t } from "@console/i18n";
@@ -60,10 +60,14 @@ export function RunPayslipPreview({
   const wageSourceKey = extraLine.wage_source_kind ? `payroll.run.wageSource.${extraLine.wage_source_kind}` : "";
   const wageSourceDetail = wageSourceKey && isMessageId(wageSourceKey) ? t(wageSourceKey) : undefined;
   const otherWon = otherPayWon(line);
+  const itemRows = earningItemRows(line.earning_items, overtimeDetail);
+  // Approved overtime that no item pays keeps its own row.
+  const overtimeUnpaid = overtimeDetail && !line.earning_items?.some(item => item.bucket === "PREMIUM");
   const hasBreakdown = line.base_pay_won != null || line.overtime_pay_won != null || line.meal_allowance_won != null || (retroWon != null && retroWon !== 0);
   const earningsRows: LedgerRow[] = hasBreakdown
     ? [
-        ...(line.base_pay_won != null
+        ...itemRows,
+        ...(line.base_pay_won != null && !itemRows.length
           ? [
               {
                 key: "base-pay",
@@ -74,19 +78,18 @@ export function RunPayslipPreview({
               },
             ]
           : []),
-        ...(line.overtime_pay_won != null
+        ...(line.overtime_pay_won != null && (!itemRows.length || overtimeUnpaid)
           ? [
               {
                 key: "overtime-pay",
                 label: t("payroll.run.col.overtimePay"),
-                detail:
-                  overtimeDetail,
+                detail: overtimeDetail,
                 amount: fmtNumber(line.overtime_pay_won),
                 numericValue: line.overtime_pay_won,
               },
             ]
           : []),
-        ...(line.meal_allowance_won != null
+        ...(line.meal_allowance_won != null && !itemRows.length
           ? [
               {
                 key: "meal-allowance",
@@ -107,7 +110,7 @@ export function RunPayslipPreview({
               },
             ]
           : []),
-        ...(otherWon
+        ...(otherWon && !itemRows.length
           ? [{ key: "other-pay", label: t("payslip.item.otherAllowance"), amount: fmtNumber(otherWon), numericValue: otherWon }]
           : []),
       ]
@@ -116,8 +119,7 @@ export function RunPayslipPreview({
           {
             key: "gross-line",
             label: t("payroll.employee.gross"),
-            detail:
-              overtimeDetail,
+            detail: overtimeDetail,
             amount: fmtNumber(line.gross_won),
             numericValue: line.gross_won,
           },

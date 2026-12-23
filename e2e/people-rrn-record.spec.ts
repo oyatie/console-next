@@ -21,11 +21,14 @@ test("form registration records RRN through the real endpoint on the card and id
     expect(noProof.status()).toBe(401);
     expect((await noProof.json()).error.code).toBe("step_up_required");
     await go(page, `/people/${id}${suffix}`);
+    const numberLabel = /^주민등록번호/;
     const section = page.getByRole("region", { name: suffix ? "주민등록번호" : "인적사항", exact: true });
-    await expect(section.getByText("기록 없음", { exact: !suffix })).toBeVisible();
+    // The salary account on the same card also reads as not recorded, so the number is read from its own row.
+    const row = section.locator("div:has(> dt)").filter({ has: page.getByRole("term").filter({ hasText: numberLabel }) });
+    await expect((suffix ? section : row).getByText("기록 없음", { exact: !suffix })).toBeVisible();
     await section.getByRole("button", { name: "기록", exact: true }).click();
     const sheet = page.getByRole("dialog");
-    const input = sheet.getByRole("textbox", { name: /^주민등록번호/ });
+    const input = sheet.getByRole("textbox", { name: numberLabel });
     await expect(input).toHaveAttribute("autocomplete", "off");
     await input.fill("123456");
     await sheet.getByRole("button", { name: "닫기", exact: true }).last().click();

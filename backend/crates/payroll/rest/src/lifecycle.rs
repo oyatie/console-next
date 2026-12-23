@@ -23,12 +23,9 @@ mod lifecycle_refusal;
 #[path = "payslip_payload.rs"]
 mod payslip_payload;
 
-use crate::lifecycle_step_up::{
-    DecisionBody, parse_optional_issue_body, require_run_and_optional_step_up,
-};
+use crate::lifecycle_step_up::{DecisionBody, IssuePayslipsBody, require_run_and_optional_step_up};
 use crate::run_detail::run_detail_in_tx;
 use axum::Json;
-use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -206,7 +203,7 @@ pub(crate) async fn resolve_exception(
     let exception = with_audits::<_, PayrollException, RestError>(&pool, org, move |tx| {
         Box::pin(async move {
             require_run_in_tx(tx, org, actor, Feature::PayrollRunManage, run_id).await?;
-            let exception = lifecycle::resolve_exception_in_tx(
+            let exception = crate::run_calculation::resolve_exception_in_tx(
                 tx,
                 run_id,
                 exception_id,
@@ -377,10 +374,10 @@ pub(crate) async fn issue_payslips(
     State(state): State<PayrollRestState>,
     headers: HeaderMap,
     Path(run_id): Path<Uuid>,
-    bytes: Bytes,
+    body: Option<Json<IssuePayslipsBody>>,
 ) -> Result<Response, RestError> {
     let principal = principal_from_headers(&state, &headers).await?;
-    let step_up = parse_optional_issue_body(&bytes)?;
+    let step_up = body.and_then(|Json(body)| body.step_up);
     require_run_and_optional_step_up(&state, &principal, run_id, step_up, "payslip issuance")
         .await?;
     let (org, actor) = (principal.org_id, principal.user_id);

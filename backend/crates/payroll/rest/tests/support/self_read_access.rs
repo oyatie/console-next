@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use super::*;
 
+#[path = "annual_withholding.rs"]
+mod annual_withholding;
+
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn employee_self_read_can_deny_a_different_employee(pool: PgPool) {
     use console_platform_authz::cedar_pbac::visible::load_facts;

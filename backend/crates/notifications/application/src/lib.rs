@@ -172,6 +172,10 @@ pub struct NotificationSummary {
     /// payloads and producers.
     #[serde(default)]
     pub muted: bool,
+    /// False for a security or administration notice, which always alerts: `can_mute` in the
+    /// notifications domain.
+    #[serde(default)]
+    pub can_mute: bool,
 }
 
 /// Per-category unread breakdown for the comms-rail badge (`kind`/`category`
@@ -227,7 +231,7 @@ pub struct NotificationObjectGroup {
     pub categories: Vec<NotificationCategoryCount>,
     pub latest: NotificationSummary,
     /// Whether THIS OBJECT is muted for the caller: an `all`-scope or a
-    /// matching `object`-scope policy. Deliberately excludes `category`-scope
+    /// matching `object`-scope policy, and no notice in it that always alerts. Deliberately excludes `category`-scope
     /// policies — the group bell toggles an object policy, and a category
     /// policy folded in here could never be un-toggled from the bell.
     /// Category muting still shows on the individual rows' `muted` flag.

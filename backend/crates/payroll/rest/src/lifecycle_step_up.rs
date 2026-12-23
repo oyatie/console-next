@@ -33,22 +33,6 @@ pub(crate) struct DecisionBody {
     pub(crate) step_up: Option<StepUpAssertionRequest>,
 }
 
-pub(crate) fn parse_optional_issue_body(
-    bytes: &[u8],
-) -> Result<Option<StepUpAssertionRequest>, RestError> {
-    if bytes.is_empty() {
-        return Ok(None);
-    }
-    let body: IssuePayslipsBody = serde_json::from_slice(bytes).map_err(|err| {
-        RestError::new(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "validation",
-            format!("invalid issue-payslips request body: {err}"),
-        )
-    })?;
-    Ok(body.step_up)
-}
-
 /// Checks run access and existence first so unauthorized or out-of-scope callers
 /// receive 403/404 rather than leaking existence through a 428 step-up prompt,
 /// then enforces fresh passkey step-up when `approval.step_up.payroll_run` is enabled.
@@ -126,21 +110,4 @@ pub(crate) async fn verify_step_up(
             )
         })?;
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn empty_and_empty_object_issue_bodies_parse_without_step_up() {
-        assert!(parse_optional_issue_body(b"").unwrap().is_none());
-        assert!(parse_optional_issue_body(b"{}").unwrap().is_none());
-    }
-
-    #[test]
-    fn malformed_issue_body_returns_validation_error() {
-        let err = parse_optional_issue_body(b"{bad json").unwrap_err();
-        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
-    }
 }

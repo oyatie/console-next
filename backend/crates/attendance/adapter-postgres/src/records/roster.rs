@@ -1,7 +1,4 @@
-//! Who is placed where on each day of a range: dated assignments (legal entity ·
-//! workplace) and dated crew memberships, with today's department (the dated department
-//! read is the
-//! org-history reader's; see `schedule::org`).
+//! Dated workplace, department and crew memberships used by attendance records.
 
 use std::collections::BTreeMap;
 
@@ -38,6 +35,7 @@ pub(crate) struct Member {
     exit_on: Option<Date>,
     places: Vec<Span<(Option<Uuid>, Option<Uuid>)>>,
     crews: Vec<Span<Uuid>>,
+    departments: Vec<Span<Option<Uuid>>>,
 }
 
 impl Member {
@@ -45,29 +43,59 @@ impl Member {
         self.places.iter().map(|span| span.value.0)
     }
 
-    pub(super) fn visible_now(&self, access: &BoardReadAccess) -> Result<bool, ScheduleStoreError> {
-        access(BoardReadTarget::Person {
-            workplace: self.current_workplace,
-        })
-    }
-
-    /// Trim the assignment timeline itself so counts, schedule summaries, locks and
-    /// cells all see the same authorized days. A person card requires the whole month.
+    /// Intersect each assignment with the department intervals the reader may
+    /// see. Never substitute today's department for an unknown historical owner.
+    /// The person card requires the entire employed portion of each assignment.
     pub(super) fn restrict_to_grants(
         &mut self,
         access: &BoardReadAccess,
+        first: Date,
+        last: Date,
         whole_month: bool,
     ) -> Result<bool, ScheduleStoreError> {
-        if !self.visible_now(access)? {
+        let department = |unit: Option<Uuid>, workplace: Option<Uuid>| match (unit, workplace) {
+            (Some(unit), Some(workplace)) => {
+                access(BoardReadTarget::Department { unit, workplace })
+            }
+            _ => Ok(false),
+        };
+        if !access(BoardReadTarget::Person {
+            workplace: self.current_workplace,
+        })? && !department(self.unit, self.current_workplace)?
+        {
             return Ok(false);
         }
         let mut allowed = Vec::with_capacity(self.places.len());
         for span in self.places.drain(..) {
-            if access(BoardReadTarget::Person {
-                workplace: span.value.1,
-            })? {
+            let workplace = span.value.1;
+            if access(BoardReadTarget::Person { workplace })? {
                 allowed.push(span);
-            } else if whole_month {
+                continue;
+            }
+            let start = first.max(span.from).max(self.hire_on.unwrap_or(first));
+            let end = last
+                .min(self.exit_on.unwrap_or(last))
+                .next_day()
+                .ok_or(ScheduleStoreError::Corrupt("roster date"))?;
+            let end = end.min(span.to.unwrap_or(end));
+            let mut covered_until = start;
+            for owner in &self.departments {
+                let from = start.max(owner.from);
+                let until = end.min(owner.to.unwrap_or(end));
+                if from >= until || !department(owner.value, workplace)? {
+                    continue;
+                }
+                if whole_month && from > covered_until {
+                    return Ok(false);
+                }
+                covered_until = until;
+                allowed.push(Span {
+                    from,
+                    to: Some(until),
+                    value: span.value,
+                });
+            }
+            if whole_month && covered_until < end {
                 return Ok(false);
             }
         }
@@ -75,7 +103,9 @@ impl Member {
         Ok(!self.places.is_empty())
     }
 
-    /// The person as placed on `date`, or nobody when not employed there.
+    /// The person as placed on `date`, or nobody when not employed there. Every reader and
+    /// the month close judge a day by today's department; the dated ones only decide what a
+    /// reader may see.
     pub fn on(&self, date: Date) -> Option<Person> {
         if self.hire_on.is_some_and(|h| date < h) || self.exit_on.is_some_and(|x| date > x) {
             return None;
@@ -93,14 +123,18 @@ impl Member {
     }
 }
 
+/// The current workplace is where the employee directory places a person: today's, or the last
+/// one held for someone who has left, so a reader who had them keeps the days they worked.
 const PEOPLE_SQL: &str = "SELECT e.id, e.employee_number, \
      COALESCE(console_employee_facts(e.org_id, e.id)->>'legal_name', '') AS name, \
      e.org_unit_id, e.hire_on, e.exit_on, \
      a.legal_entity_id, a.workplace_id, a.valid_from, a.valid_to, live.workplace_id AS current_workplace \
      FROM employees e JOIN employment_assignments a ON a.org_id = e.org_id AND a.employee_id = e.id \
       AND a.superseded_at IS NULL AND a.valid_from <= $2 AND (a.valid_to IS NULL OR a.valid_to > $1) \
-     LEFT JOIN employment_assignments live ON live.org_id = e.org_id AND live.employee_id = e.id \
-      AND live.superseded_at IS NULL AND live.valid_from <= $4 AND (live.valid_to IS NULL OR live.valid_to > $4) \
+     LEFT JOIN LATERAL (SELECT x.workplace_id FROM employment_assignments x \
+       WHERE x.org_id = e.org_id AND x.employee_id = e.id AND x.superseded_at IS NULL \
+         AND x.valid_from <= LEAST($4, e.exit_on) AND (x.valid_to IS NULL OR x.valid_to > $4 OR e.exit_on < $4) \
+       ORDER BY x.valid_from DESC LIMIT 1) live ON true \
      WHERE e.merged_into_employee_id IS NULL AND e.employment_status <> 'VOIDED' \
        AND (e.hire_on IS NULL OR e.hire_on <= $2) AND (e.exit_on IS NULL OR e.exit_on >= $1) \
        AND ($3::uuid[] IS NULL OR e.id = ANY($3)) \
@@ -149,6 +183,7 @@ pub(crate) async fn load_members(
                 exit_on: r.try_get("exit_on")?,
                 places: vec![place],
                 crews: Vec::new(),
+                departments: Vec::new(),
             },
         );
     }
@@ -172,6 +207,39 @@ pub(crate) async fn load_members(
         .into_iter()
         .filter_map(|id| by_id.remove(&id))
         .collect())
+}
+
+/// Only the record readers need historical authorization. Load the interval
+/// set once per snapshot, including explicit nulls for unassigned periods.
+pub(super) async fn load_record_members(
+    tx: &mut Transaction<'_, Postgres>,
+    first: Date,
+    last: Date,
+    only: Option<&[Uuid]>,
+) -> Result<Vec<Member>, ScheduleStoreError> {
+    let mut members = load_members(tx, first, last, only).await?;
+    let mut by_id: std::collections::HashMap<_, _> =
+        members.iter_mut().map(|m| (m.id, m)).collect();
+    let rows = sqlx::query(
+        "SELECT employee_id, unit_id, valid_from, valid_to FROM employee_department_spans
+         WHERE valid_from <= $2 AND (valid_to IS NULL OR valid_to > $1)
+           AND ($3::uuid[] IS NULL OR employee_id = ANY($3)) ORDER BY employee_id, valid_from",
+    )
+    .bind(first)
+    .bind(last)
+    .bind(only)
+    .fetch_all(tx.as_mut())
+    .await?;
+    for r in rows {
+        if let Some(member) = by_id.get_mut(&r.try_get::<Uuid, _>("employee_id")?) {
+            member.departments.push(Span {
+                from: r.try_get("valid_from")?,
+                to: r.try_get("valid_to")?,
+                value: r.try_get("unit_id")?,
+            });
+        }
+    }
+    Ok(members)
 }
 
 /// The caller's own employee record, whose attendance they may read but not write.
@@ -216,6 +284,7 @@ mod tests {
                     value: (None, Some(b)),
                 },
             ],
+            departments: Vec::new(),
             crews: vec![Span {
                 from: date!(2026 - 10 - 12),
                 to: None,

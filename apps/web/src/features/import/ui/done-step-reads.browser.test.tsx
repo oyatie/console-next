@@ -35,7 +35,7 @@ const run = (id: string, skipped: number) => ({
 /** Opens the result of a run that held back `skipped` rows; returns how many times it read the apply job. */
 async function open(id: string, skipped: number) {
   let reads = 0;
-  await h.page.unrouteAll();
+  await h.page.unrouteAll({ behavior: "wait" });
   // Routes added later answer first: every other read is refused, then the run and its job are served.
   await h.page.route("**/api/v1/**", (r) => r.fulfill({ status: 404, json: { code: "not_found", message: "not found" } }));
   await h.page.route(`**/api/v1/employee-import-runs/${id}`, (r) => r.fulfill({ json: run(id, skipped) }));

@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 // Anonymous, read-only checks. Test the release externally, never from the build job.
 import { headings } from "./tenant-reference/guides.mjs";
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { checkPreview, publicReferenceChecks } from "./tenant-reference/publication.mjs";
 import { pathToFileURL } from "node:url";
 
 const consoleOrigin = "https://console.cosskorea.com";
@@ -33,42 +32,47 @@ export function activeEvidence(data, now) {
 }
 
 function page(marker) {
-  return body => body.includes(marker) ? undefined : "expected page missing";
+  return async res => (await res.text()).includes(marker) ? undefined : "expected page missing";
 }
+const json = check => async (res, now) => check(await res.json(), now);
 const checks = [
   ["console", "/", "text/html", page('data-experience="console"')],
   ["ops", "/", "text/html", page("Cloudflare Access")],
   ["status", "/", "text/html", page(headings.ko.service)],
-  ["status", "/status.json", "application/json", statusEvidence],
-  ["status", "/active.json", "application/json", activeEvidence],
+  ["status", "/status.json", "application/json", json(statusEvidence)],
+  ["status", "/active.json", "application/json", json(activeEvidence)],
   ...["", "/en"].flatMap(prefix => [
     ["status", prefix + "/history.atom", "application/atom+xml", page("<feed")],
     ["status", prefix + "/history.rss", "application/rss+xml", page("<rss")],
   ]),
-  ["docs", "/", "text/html", page('id="operator-guide"')],
-  ["api", "/", "text/html", page("openapi.json")],
-  ["api", "/openapi.json", "application/json", spec =>
-    spec?.openapi?.startsWith("3.") && spec.paths?.["/api/v1/approvals"]?.get?.operationId
-      ? undefined : "missing tenant contract"],
 ];
 
-export async function checkSurfaces(request = fetch, now = Date.now(), targets = checks) {
+export async function checkSurfaces(request = fetch, now = Date.now(), targets = [...checks, ...publicReferenceChecks()]) {
   return Promise.all(targets.map(async ([host, path, type, check]) => {
     const url = "https://" + host + ".cosskorea.com" + path;
     const active = path === "/active.json";
     try {
-      const res = await request(url, {
-        redirect: host === "ops" ? "follow" : "error",
+      const options = {
+        // The static host answers /en.html with a redirect to /en, followed once on the same site below.
+        redirect: host === "ops" ? "follow" : path.endsWith(".html") ? "manual" : "error",
         signal: AbortSignal.timeout(12_000), credentials: "omit", cache: "no-store",
         headers: active ? { Origin: consoleOrigin } : {},
-      });
+      };
+      let res = await request(url, options);
+      const moved = options.redirect === "manual" && res.status >= 300 && res.status < 400 && res.headers.get("location");
+      if (moved) {
+        const next = new URL(moved, url);
+        if (next.origin !== new URL(url).origin) return { url, status: res.status, issue: "redirected to another site" };
+        res = await request(next.href, { ...options, redirect: "error" });
+      }
       const mime = res.headers.get("content-type")?.split(";")[0].trim();
+      const accepted = [type].flat();
       let issue;
       if (!res.ok) issue = "HTTP " + res.status;
-      else if (mime !== type) issue = "expected " + type;
+      else if (!accepted.includes(mime)) issue = "expected " + accepted.join(" or ");
       else if (active && ![consoleOrigin, "*"].includes(res.headers.get("access-control-allow-origin")))
         issue = "Console cannot read this feed";
-      else issue = check(type === "application/json" ? await res.json() : await res.text(), now);
+      else issue = await check(res, now);
       return { url, status: res.status, issue };
     } catch (err) {
       // Avoid logging the URL of a sign-in challenge, its token, or any response body.
@@ -80,13 +84,7 @@ export async function checkSurfaces(request = fetch, now = Date.now(), targets =
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [, , mode, root] = process.argv;
   if (mode && (mode !== "--preview" || !root)) throw Error("Expected --preview <artifact directory>");
-  // Reuse the exact public page and contract assertions before promotion.
-  const results = mode ? await checkSurfaces(async url => {
-    const { hostname, pathname } = new URL(url);
-    const name = pathname === "/" ? "index.html" : pathname.slice(1);
-    const body = await readFile(join(root, hostname.split(".")[0], name));
-    return new Response(body, { headers: { "Content-Type": name.endsWith(".json") ? "application/json" : "text/html" } });
-  }, Date.now(), checks.filter(([host]) => host === "api" || host === "docs")) : await checkSurfaces();
+  const results = mode ? await checkPreview(root) : await checkSurfaces();
   console.log(JSON.stringify({ at: new Date().toISOString(), results }, null, 2));
   if (results.some(result => result.issue)) process.exitCode = 1;
 }

@@ -30,3 +30,13 @@ properties:
   redacted:
     type: boolean
     description: The conversation's text was removed; show that instead of message.
+  disposition:
+    description: Product decision recorded on this vendor response. Absent on older servers and on support requests.
+      Grows with the product; a client ignores a value it does not know.
+    type: [string, 'null']
+    x-extensible-enum: [IN_REVIEW, PLANNED, DELIVERED, NOT_PLANNED]
+  last_disposition:
+    description: Most recent vendor decision as of this revision. Independent of whether the conversation is resolved.
+      Grows with the product; a client ignores a value it does not know.
+    type: [string, 'null']
+    x-extensible-enum: [IN_REVIEW, PLANNED, DELIVERED, NOT_PLANNED]

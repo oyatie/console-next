@@ -153,6 +153,42 @@ properties:
     - integer
     - 'null'
     format: int64
+  earning_items:
+    description: The earning items behind the calculated pay, for whoever reviews the run. Absent when the pay source states no items.
+    type: array
+    items:
+      type: object
+      required: [bucket, codes, amount_won, items]
+      properties:
+        bucket:
+          type: string
+          x-extensible-enum: [BASE, PREMIUM, MEAL, ALLOWANCE]
+        codes:
+          description: The items this amount settles. More than one when they round together.
+          type: array
+          items: { type: string }
+        amount_won:
+          description: Negative for time taken off the item named in time_offset_for.
+          type: integer
+          format: int64
+        time_offset_for: { type: string }
+        items:
+          description: How each code was priced, as (rate_won + supplement_won / divisor) × units_micros / 1000000 / units_divisor × factor_bps / 10000. Empty when the verified source no longer gives this amount.
+          type: array
+          items:
+            type: object
+            required: [code, rate_won, supplement_won, divisor, units_micros, factor_bps]
+            properties:
+              code: { type: string }
+              rate_won: { type: integer, format: int64 }
+              supplement_won: { type: integer, format: int64 }
+              divisor: { type: integer, format: int64 }
+              units_micros: { type: integer, format: int64 }
+              units_divisor:
+                description: One when absent.
+                type: integer
+                format: int64
+              factor_bps: { type: integer, format: int64 }
   retro_adjustment_won:
     type:
     - integer

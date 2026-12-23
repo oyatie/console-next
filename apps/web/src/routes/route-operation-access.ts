@@ -7,21 +7,22 @@ const r1 = {"domain":"access","level":"edit","tenant":true,"scopes":["TENANT"]} 
 const r2 = {"domain":"access","level":"edit"} as const satisfies Requirement;
 const r3 = {"domain":"audit","level":"view"} as const satisfies Requirement;
 const r4 = {"domain":"audit","level":"view","tenant":true,"scopes":["TENANT"]} as const satisfies Requirement;
-const r5 = {"domain":"hr_basic","level":"view","scopes":["TENANT","LEGAL_ENTITY","WORKPLACE"]} as const satisfies Requirement;
+const r5 = {"domain":"hr_basic","level":"view"} as const satisfies Requirement;
 const r6 = {"domain":"org","level":"view"} as const satisfies Requirement;
 const r7 = {"domain":"org","level":"view","scopes":["TENANT","LEGAL_ENTITY","WORKPLACE"]} as const satisfies Requirement;
 const r8 = {"domain":"org","level":"edit","tenant":true,"scopes":["TENANT"]} as const satisfies Requirement;
 const r9 = {"domain":"org","level":"edit","scopes":["TENANT","LEGAL_ENTITY","WORKPLACE"]} as const satisfies Requirement;
 const r10 = {"domain":"tenant","level":"approve","tenant":true,"scopes":[]} as const satisfies Requirement;
 const r11 = {"domain":"tenant","level":"edit","tenant":true,"scopes":[]} as const satisfies Requirement;
-const r12 = {"domain":"hr_basic","level":"view"} as const satisfies Requirement;
-const r13 = {"domain":"hr_basic","level":"edit"} as const satisfies Requirement;
-const r14 = {"action":"bulk_appointment"} as const satisfies Requirement;
-const r15 = {"domain":"hr_basic","level":"edit","tenant":true,"scopes":["TENANT"]} as const satisfies Requirement;
+const r12 = {"domain":"hr_basic","level":"edit"} as const satisfies Requirement;
+const r13 = {"action":"bulk_appointment"} as const satisfies Requirement;
+const r14 = {"domain":"hr_basic","level":"edit","tenant":true,"scopes":["TENANT"]} as const satisfies Requirement;
+const r15 = {"domain":"hr_basic","level":"view","scopes":["TENANT","LEGAL_ENTITY","WORKPLACE"]} as const satisfies Requirement;
 const r16 = {"domain":"exceptions","level":"edit","tenant":true,"scopes":["TENANT"]} as const satisfies Requirement;
 const r17 = {"domain":"pay","level":"edit","tenant":true,"scopes":["TENANT"]} as const satisfies Requirement;
-const r18 = {"domain":"pay","level":"view","scopes":["TENANT","LEGAL_ENTITY","WORKPLACE"]} as const satisfies Requirement;
-const r19 = {"domain":"pay","level":"edit","scopes":["TENANT","LEGAL_ENTITY","WORKPLACE"]} as const satisfies Requirement;
+const r18 = {"domain":"pay","level":"view"} as const satisfies Requirement;
+const r19 = {"domain":"pay","level":"view","scopes":["TENANT","LEGAL_ENTITY","WORKPLACE"]} as const satisfies Requirement;
+const r20 = {"domain":"pay","level":"edit","scopes":["TENANT","LEGAL_ENTITY","WORKPLACE"]} as const satisfies Requirement;
 
 export const overtimeReadAccess = {"destinations":[{"domain":"settings","level":"view"},{"domain":"attendance","level":"view"}]} as const satisfies AccessRequirement;
 
@@ -56,32 +57,32 @@ export const routeAccess = {
   "/setup/company-names": r7,
   "/setup/go-live": r10,
   "/settings/company-domain": r11,
-  "/people": r12,
-  "/people/appointments": r12,
-  "/team": r12,
-  "/people/new": { allOf: [r12, r7, r6, r13] },
-  "/people/run": { allOf: [r7, r6, r13] },
-  "/people/grid": { allOf: [r12, r7, r6, r13] },
-  "/people/bulk": { allOf: [r12, r7, r6, r14] },
-  "/people/renew": { allOf: [r12, r14] },
-  "/people/numbering": { allOf: [r13, r15] },
-  "/people/notices": r12,
-  "/people/notices/new": r15,
-  "/people/import": r15,
-  "/people/records/import": r12,
-  "/people/unplaced": r15,
-  "/people/data-health": r12,
-  "/people/job-titles": r12,
-  "/people/roster-fields": r12,
-  "/people/certificates": r13,
-  "/people/exits": r5,
+  "/people": r5,
+  "/people/appointments": r5,
+  "/team": r5,
+  "/people/new": { allOf: [r5, r7, r6, r12] },
+  "/people/run": { allOf: [r7, r6, r12] },
+  "/people/grid": { allOf: [r5, r7, r6, r12] },
+  "/people/bulk": { allOf: [r5, r7, r6, r13] },
+  "/people/renew": { allOf: [r5, r13] },
+  "/people/numbering": { allOf: [r12, r14] },
+  "/people/notices": r5,
+  "/people/notices/new": r14,
+  "/people/import": r14,
+  "/people/records/import": r5,
+  "/people/unplaced": r14,
+  "/people/data-health": r5,
+  "/people/job-titles": r5,
+  "/people/roster-fields": r5,
+  "/people/certificates": r12,
+  "/people/exits": r15,
   "/people/period-locks": r16,
   "/payroll/employees/$employeeId": r17,
   "/payroll": r18,
-  "/payroll/setup": { allOf: [r18, r19] },
-  "/payroll/setup/members": { allOf: [r18, r19] },
-  "/payroll/runs/new": { allOf: [r18, r19] },
+  "/payroll/setup": { allOf: [r19, r20] },
+  "/payroll/setup/members": { allOf: [r19, r20] },
+  "/payroll/runs/new": { allOf: [r19, r20] },
   "/payroll/runs/$id": r18,
-  "/payroll/reference": r18,
-  "/statutory": r13,
+  "/payroll/reference": r19,
+  "/statutory": r12,
 } as const satisfies Record<string, AccessRequirement>;

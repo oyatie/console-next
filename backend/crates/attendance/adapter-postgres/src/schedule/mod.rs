@@ -27,7 +27,7 @@ use console_kernel_core::AuditEvent;
 use console_platform_db::{DbError, PeriodLockDomain, lock_period_lock_key};
 use serde_json::Value;
 use sqlx::{Postgres, Transaction};
-use time::{Date, OffsetDateTime};
+use time::{Date, Duration, OffsetDateTime};
 use uuid::Uuid;
 
 #[derive(Debug, thiserror::Error)]
@@ -207,13 +207,18 @@ pub(crate) async fn closed_months(
 /// Order a write into these dates' months against their close
 /// (`close_month_lock`) and, when one is closed, against the payroll unlock and
 /// re-lock (`lock_period_lock_key`), so the month state read next holds until
-/// commit.
+/// commit. The last six days of a month also order against the close of the next, whose first
+/// week they may be in.
 pub(crate) async fn lock_months(
     tx: &mut Transaction<'_, Postgres>,
     org_id: Uuid,
     dates: impl IntoIterator<Item = Date>,
 ) -> Result<(), sqlx::Error> {
-    let months: BTreeSet<Date> = dates.into_iter().map(close::month_of).collect();
+    let months: BTreeSet<Date> = dates
+        .into_iter()
+        .flat_map(|d| [d, d.saturating_add(Duration::days(6))])
+        .map(close::month_of)
+        .collect();
     for month in &months {
         crate::close_month_lock(tx, org_id, *month).await?;
     }

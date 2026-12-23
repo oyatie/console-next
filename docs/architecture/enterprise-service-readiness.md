@@ -8,21 +8,39 @@ A missing result stays open. This extends the [workforce qualification](enterpri
 
 ## What a customer encounters
 
-The 06:54 and 08:16 UTC checks used anonymous HTTPS reads. Both found nine problems
-among twelve checks. Google Public DNS also returned
-NXDOMAIN for both missing names. The other evidence comes from this repository and the
-operator handoff in `console-infra` at `7f40196`. The authenticated production interiors,
-customer records, service commitments and provider consoles were outside the observation.
+The table names what each answer rests on in this repository. It records no result from the live
+sites: read their current state with the [external check](#reproduction-and-publication) and keep
+that result with the release record.
 
 | Customer question | Answer and evidence | Demonstration still needed |
 | --- | --- | --- |
-| Can I trust [Status](https://status.cosskorea.com/)? | No. The page correctly says unknown. [History](https://status.cosskorea.com/status.json) was generated October 19 at 09:23 UTC, with zero samples. [Active health](https://status.cosskorea.com/active.json) had no evidence time or expiry. Korean Atom and RSS returned generic binary media types. Both English feeds returned 404. | Fresh probes from distinct locations, delivery and recovery during an origin failure, bilingual notices, scheduled maintenance, affected-component subscriptions and incident reviews. |
-| Can staff run everything from [Ops](https://ops.cosskorea.com/)? | No. The public response was the Cloudflare Access challenge. [Screens](../../apps/ops/src/screens) cover incidents, alerts, changes, jobs, backup requests and drills. [Deployment](../../deploy/README.md), identity recovery, signing, secret custody and status publication also require independent systems. | Exercise each routine operation with a delegated on-call identity, including verification and rollback. Rehearse loss of Ops, the identity provider and the primary region separately. |
-| Is [the API reference](https://api.cosskorea.com/) ready? | No public DNS record at the check. The [internal contract](../../backend/openapi/openapi.yaml) includes conditional and platform operations. The [Ops contract](../../backend/openapi/ops.yaml) has a separate audience. | Publish a versioned, reviewed tenant contract with examples exercised by authorized test accounts. Document provisioning, scopes, pagination, retries, limits, errors, webhooks, change notices and migration windows. |
-| Can an operator rely on [Docs](https://docs.cosskorea.com/)? | No public DNS record at the check. Repository engineering notes do not establish findability. The static preview starts with ten Korean and English tasks. | Verify task completion with first-time Korean and English readers, including mobile and keyboard users. Add release-specific troubleshooting, downloadable templates, role matrices, setup, offboarding, correction and escalation guides. |
-| Is [Console](https://console.cosskorea.com/) qualified? | The public HTML loaded. [Local evidence](enterprise-readiness.md) covers real workflows and synthetic load. The department chart now passes locally. Monthly attendance and payroll detail still return 403 for a scoped operator. A billed production cycle, measured usability and recovery remain unverified. | Pass both authorized and denied cases, scope transfers and payroll reconciliation under production constraints. Verify representative operators finish without assistance. |
+| Can I trust [Status](https://status.cosskorea.com/)? | Only with a current result of the external check. Missing or expired evidence must read as unknown. | Fresh probes from distinct locations, delivery and recovery during an origin failure, bilingual notices, scheduled maintenance, affected-component subscriptions and incident reviews. |
+| Can staff run everything from [Ops](https://ops.cosskorea.com/)? | No. [Screens](../../apps/ops/src/screens) cover incidents, alerts, changes, jobs, backup requests and drills. [Deployment](../../deploy/README.md), identity recovery, signing, secret custody and status publication also require independent systems. | Exercise each routine operation with a delegated on-call identity, including verification and rollback. Rehearse loss of Ops, the identity provider and the primary region separately. |
+| Is [the API reference](https://api.cosskorea.com/) ready? | Not yet. The [internal contract](../../backend/openapi/openapi.yaml) includes conditional and platform operations. The [Ops contract](../../backend/openapi/ops.yaml) has a separate audience. | Publish a versioned, reviewed tenant contract with examples exercised by authorized test accounts. Document provisioning, scopes, pagination, retries, limits, errors, webhooks, change notices and migration windows. |
+| Can an operator rely on [Docs](https://docs.cosskorea.com/)? | Not yet. Repository engineering notes do not establish findability. The candidate includes the same tasks in Korean and English, as a static preview and as a searchable guide inside Console. | Verify task completion with first-time Korean and English readers, including mobile and keyboard users. Add release-specific troubleshooting, downloadable templates, role matrices, setup, offboarding, correction and escalation guides. |
+| Is [Console](https://console.cosskorea.com/) qualified? | Not yet. [Local evidence](enterprise-readiness.md) covers real workflows and synthetic load. Department chart, monthly attendance and payroll detail now return the authorized rows in local tests. A billed production cycle, measured usability and recovery remain unverified. | Repeat allowed and denied reads, transfers and payroll reconciliation under production constraints. Verify representative operators finish without assistance. |
 | Can a tenant run its entire business here? | There is substantial workforce functionality. Coverage of a supported business process requires its external handoffs, exceptions and closing controls. No complete enterprise operating cycle has that evidence. | Agree a tenant process inventory and system of record for HR, payroll, general ledger, procurement, receivables, inventory, tax, banking, identity, compliance, reporting and any industry-specific operations. Verify every retained external integration. |
-| Can tenants open a vendor issue or request a feature entirely in Console? | The new [Console workflow](../../apps/web/src/features/platform-requests/ui/requests.tsx) supports both in the release candidate. Production availability is unverified. The [tenant desk](../../backend/crates/support/rest/src/desk.rs) serves a different audience. | Exercise both categories on a deployed test tenant, measure acknowledgement and resolution, and verify customer visibility during an incident. |
+| Can tenants open a vendor issue or request a feature entirely in Console? | The new [Console workflow](../../apps/web/src/features/platform-requests/ui/requests.tsx) supports both in the release candidate. The [tenant desk](../../backend/crates/support/rest/src/desk.rs) serves a different audience. | Exercise both categories on a deployed test tenant, measure acknowledgement and resolution, and verify customer visibility during an incident. |
+
+## Operator guide
+
+Open **Account → Operator guide** in a tenant session. Search the guide in the current
+Console language and expand a result. The [guide](../../apps/web/src/shell/console/operator-guide.tsx)
+ships with the app and shares its [Korean and English source](../../packages/i18n/src/catalogs/tenant-reference.json)
+with the Docs preview. Search runs locally. An eligible user can choose **Help and feature
+requests** to open the existing private conversation screen. The search term stays out of
+the request. Support sessions cannot submit requests on the tenant's behalf.
+
+The guide covers selected tasks, including how to interpret missing dates after a transfer
+and how to reconcile a scoped register. Search for `earning_code` to find the
+hourly pay example, item and subtotal rounding, and final register comparison.
+The same procedure is available in both languages. Search for `review.work_orders` to follow
+the policy author and independent reviewer procedures in a test tenant. The example
+checks two roles and explains when to reload and repeat a comparison. Switching
+languages in the Docs preview keeps the selected topic when visible and leaves the
+search text behind. The guide does not replace the full customer manual.
+Release the public preview only after checking permissions and examples against the deployed
+build. Keep the guide available to signed-in operators during a Docs outage.
 
 ## In-Console requests
 
@@ -76,8 +94,92 @@ placeholder; receipts, order and the audit trail stay, and the removal is audite
 customer. One account can open at most ten new requests in a day; replies and retries are not
 counted.
 
-Before general release add in-app notifications, assignment, service levels,
-escalation, a retention period for resolved conversations and feature disposition.
+Use **Assignment** to find all unassigned waits, your own or another operator's.
+Use **Minimum wait** to select at least one, four or 24 elapsed hours. These are
+filters, independent of customer response terms. The server applies both before
+the 25-row limit and computes elapsed minutes at read time. Returning from a
+conversation preserves the filters and page. Focus returns to the receipt if it
+still matches, otherwise to the list heading. A later page that has emptied goes back
+to the last page with receipts. **Refresh** restarts from the first matching page and updates
+ages. **Clear filters** restores the full queue. The filters apply before the fair order.
+
+A claim can remove a receipt from an unassigned view. If a response is lost,
+checking the outcome repeats the same claim. The server answers with the result
+it already recorded, or refuses when a colleague claimed first.
+The [test](../../backend/crates/platform/platform-rest/tests/platform_requests/triage.rs)
+exercises a matching receipt after 25 excluded rows, including elapsed time, a
+customer follow-up and two operators viewing the same assignment. Deploy the API
+before the browser. Earlier servers reject unknown query fields, so clear both
+filters when testing rollback.
+
+Served Chromium, Firefox and WebKit journeys on the local build used separate
+synthetic databases and passkey sessions. The operator claimed from the unassigned
+list and released from the personal list. After resolution, the customer reopened
+the original conversation and submitted a separate feature request. Both appeared
+in the queue unassigned. A separate simulated test dropped the claim response at
+a position above the client integer limit and confirmed recovery with one claim.
+
+In **Customer requests → Awaiting a reply**, choose **Assign to me** before preparing
+an answer. **Assigned to you** confirms the claim. Use **Release assignment** to
+return it to the queue. Another operator sees that someone is handling the reply,
+without the staff account or message text. Coordinate a handoff before answering
+a claimed request. An authorized colleague can still answer if the owner is unavailable.
+When the owner's account is disabled or loses its operator role, the reply returns to the
+unassigned view. The next claim is audited with the previous owner.
+Assignment gives no access to tenant records and sends no customer notification.
+
+A customer follow-up preserves ownership and waiting time. A reply or resolution
+ends the assignment. On reopening, a new waiting position prevents a late request
+from changing the new assignment. If two people try to claim a reply, the first
+committed change wins. Refresh before trying again. Retrying the latest change
+with the same actor and version creates no additional audit event. The
+[HTTP test](../../backend/crates/platform/platform-rest/tests/platform_requests/assignment.rs)
+covers competing operators, account revocation, replay, privacy and reopening.
+
+Apply the [assignment table](../../backend/crates/platform/db/migrations/20261222152000000_platform_request_assignment.sql)
+after the worklist and before switching the API. The new browser hides assignment
+controls for an older API. On rollback leave the table in place. Old writers still
+clear assignments by deleting the parent wait. The platform audit retains the acting
+operator, receipt, customer identifier, position, version and action, with no message
+or sender name.
+
+A platform reply or resolution creates a generic in-app notification in the same transaction
+as the case event for an active requester. The notice has its own source, so muting it leaves account
+security notices on. No message, receipt number or staff identity is copied. The tenant needs the notification UI enabled to
+see it, and normal mute rules still apply. The private request history stays available without
+that UI. Opening a case, a requester reply, reopening and idempotent replays produce no notice.
+The operator worklist still requires refresh. No email or external ticket is created.
+The served test followed the operator guide to the request form and checked the real
+notification inbox after resolution. It received one unread notice without either
+message. PostgreSQL tests also verified competing replies and an idempotent replay.
+
+For a feature request, an authorized vendor operator can select **Feature decision**
+when sending a reply or resolution. Choose **Under review**, **Planned**, **Delivered**
+or **Not planned**, and explain the decision in the message. Use **Leave unchanged**
+for a follow-up. Only report delivery after verifying that the feature is available
+to the customer. The status of the conversation is independent of that decision.
+Closing a ticket alone makes no delivery claim. A resolved feature request still takes a
+later decision, for example from planned to delivered. It stays resolved.
+
+The original requester sees the most recent decision on the list and conversation.
+Each earlier decision remains attached to its original message. A follow-up or
+reopening does not clear it. A tenant user cannot enter a product decision. Ordinary
+support requests have no decision field. The [HTTP tests](../../backend/crates/platform/platform-rest/tests/platform_requests/decisions.rs)
+check authority, competing content on retry, tenant privacy, revision history and
+the audit record. A changed decision needs a new message. Retry an uncertain result
+with the original content and identifier only. In served Chromium, Firefox and
+WebKit tests, the vendor marked a feature as under review, the requester read it
+and the next customer reply retained the decision. Separate browser fixtures
+verified exactly one write after a dropped response.
+
+Apply the [nullable decision column](../../backend/crates/platform/db/migrations/20261222153000000_platform_request_disposition.sql)
+before deploying the API, then the web client. The client hides the decision control
+on an older API. The previous writer can still append ordinary replies. Leave the
+column in place on rollback and preserve the decision history. Rehearse the check
+constraint on a production-sized copy before promotion.
+
+Before general release qualify cross-shift handoff, decision visibility and response
+times. Add escalation, agreed service levels and a retention period for resolved conversations.
 Define a separate outage procedure for users who cannot sign in. Keep case content inside
 Console and use public Status for communications during a service interruption.
 
@@ -125,8 +227,8 @@ and the lifecycle separation in [multitenant control plane guidance](https://lea
 
 | Order and owner | Work | Exit evidence |
 | --- | --- | --- |
-| 1 · Reliability | Activate the signed independent status publisher under infrastructure custody. Confirm the correct zone, HTTPS, origins, content types, bilingual feed paths, alert ownership and expiry. | Run the external probe from two networks. Inject an outage on a disposable origin. Record detection, customer notification, acknowledgment, updates, recovery and a retrospective. A stopped publisher must result in unknown. |
-| 2 · Product support | Qualify the new authenticated requests and vendor queue. Add ownership, urgency, response clocks, conversation, duplicate handling, linked incidents, reopen, export, retention and visible feature disposition. | A tenant submits once despite a retry. A second tenant and a support-session token cannot read it. An authorized operator responds. The sender can see progress without email. Measure time to first response and alert on overdue work. |
+| 1 · Reliability | Publish status from a signed publisher that is independent of the product. Confirm the correct zone, HTTPS, origins, content types, bilingual feed paths, alert ownership and expiry. | Run the external probe from two networks. Inject an outage on a disposable origin. Record detection, customer notification, acknowledgment, updates, recovery and a retrospective. A stopped publisher must result in unknown. |
+| 2 · Product support | Qualify the new authenticated requests and vendor queue. Verify ownership, waiting times, conversations, reopening and feature decisions. Add urgency, response targets, duplicate handling, linked incidents, export and retention. | A tenant submits once despite a retry. A second tenant and a support-session token cannot read it. An authorized operator responds. The sender can see progress without email. Measure time to first response and alert on overdue work. |
 | 3 · Documentation and developer experience | Generate both public sites from reviewed sources. Give each supported task prerequisites, examples, expected outcomes, correction steps, affected roles, version and owner. Compare documented operations with the deployed feature set. | Deploy a preview before DNS cutover. Run link, search, accessibility, translation and example checks. Promote the exact reviewed files. Verify HTTPS and rollback to the previous artifact. |
 | 4 · Tenant operations | Walk provisioning, identity federation and provisioning sync, custom roles, delegated reviews, entity setup, imports, moves, leave and time close, payroll, reporting, termination and account removal. | Record each independent approval, effective access before and after transfer, register and bank totals, corrective filing path, reversible failures and customer sign-off. No inaccessible assigned work or cross-scope disclosure. |
 | 5 · Assurance and exit | Define plan entitlements, usage and billing reconciliation, service objectives and support terms. Verify retention, deletion and legal holds, privacy export, audit integrity, integrations, incident duties and supplier dependencies with the responsible owners. | Restore a tenant in isolation, export and reimport records, verify deletion after holds clear, exercise entitlement changes and produce an evidence packet. Obtain jurisdiction-specific review before making compliance claims. |
@@ -153,12 +255,31 @@ node scripts/check-enterprise-surfaces.mjs
 ```
 
 Serve the generated `.cache/tenant-reference/docs` and `.cache/tenant-reference/api` as
-**separate static roots** with their response headers. The reference selects four authenticated
-read operations and their reachable definitions. Review the generated document including
-descriptions and examples before any public promotion. Do not publish the repository, the
+**separate static roots** with their response headers. The reference selects twelve authenticated
+read operations and their reachable definitions. The preview covers approvals, inbox,
+notifications, organization structure, directory, attendance and payroll. The generator
+checks the permission declarations, authentication scheme, example parameters and local
+schema references. It excludes platform operations and write commands. Descriptions, examples
+and extensions in the full contract are left out: only text reviewed in the generator is
+published. Review the generated document before any public promotion. Do not publish the repository, the
 full backend contract, Ops schema, credentials, customer examples or build logs.
 
-The last command reads the live sites without authentication or writes. It exits nonzero for
+Build from the exact release checkout with the locked dependencies available. Start
+with clean output directories. The [artifact check](../../scripts/tenant-reference/publication.mjs)
+regenerates the expected files in memory from that checkout. It compares all ten files,
+including both header policies, byte for byte. An extra file, a subdirectory or a link
+in either publication root blocks promotion. Keep previous versions in separate roots.
+
+The last command reads the live sites without authentication or writes. For Docs and
+API it checks eight public paths against the same reviewed bytes, including both guide
+languages, scripts, styles and the complete tenant OpenAPI document. It checks media
+types and the configured content security, caching, referrer and content sniffing
+headers. A page address that the host redirects is followed once, on the same site only.
+Disable transformations that change the payload. To verify rollback, run from
+the previous release checkout. These checks cannot discover arbitrary unlinked files
+on an origin. Keep the two publication roots isolated and upload only the verified files.
+
+The external check exits nonzero for
 missing DNS, a failed identity challenge, a broken feed, a missing page or unusable health
 evidence. Run this after deployment from an independent monitor. Keep external availability
 separate from deterministic pull request tests. Success only establishes the checks listed in

@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { api, ApiError, unwrap, type components } from "@console/api";
-import { isMessageId, t } from "@console/i18n";
 import { get } from "../../lib/query";
 
 type S = components["schemas"];
@@ -36,12 +35,3 @@ export async function changeNotification(change: Change, key: string) {
 
 export const unreadCountPath = "/api/v1/me/notifications/unread-count";
 export const unreadCountQuery = () => get(unreadCountPath, { params: {} });
-
-/**
- * A notice whose body is a versioned template key (`payroll_run.sole_holder.recorded.v1`) reads in the reader's
- * language from the catalog; any other body is shown as the server wrote it.
- */
-export const noticeText = (text: string): string => {
-  const id = `notificationCenter.template.${text}`;
-  return /^[a-z_]+(\.[a-z_]+)+\.v\d+$/.test(text) && isMessageId(id) ? t(id) : text;
-};

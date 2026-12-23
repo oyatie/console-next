@@ -32,8 +32,10 @@ import {
   type PolicyDraftRecord,
   type PolicyNoCodeBlocks,
 } from "../api/policy";
+import { incomplete, type Conditions } from "../domain/policy-conditions";
+import { PolicyConditions } from "./policy-conditions";
 import { policyStatusTone } from "../domain/policy-lifecycle";
-import { policyStatusLabel } from "../present";
+import { policyEffectLabel, policyStatusLabel } from "../present";
 import { AccessNavTabs } from "./access-head";
 import s from "./access.module.css";
 
@@ -67,18 +69,26 @@ function PoliciesWorkspace() {
   const [action, setAction] = useState<PolicyNoCodeBlocks["action"]>("view");
   const [resourceType, setResourceType] = useState("employee");
 
+  const [conditions, setConditions] = useState<Conditions>([]);
   const createCmd = useCommand({
     run: () =>
       createPolicyDraft({
         draft_key: draftKey.trim(),
         title: title.trim(),
         ...(note.trim() ? { author_note: note.trim() } : {}),
-        blocks: { effect, action, resource_type: resourceType.trim(), conditions: [] },
+        blocks: { effect, action, resource_type: resourceType.trim(), conditions },
       }),
     invalidates: POLICY_READS,
     announce: () => t("accessPolicies.draft.saved"),
     onSuccess: created => {
       setCreateOpen(false);
+      setConditions([]);
+      setTitle("");
+      setNote("");
+      setDraftKey("");
+      setEffect("permit");
+      setAction("view");
+      setResourceType("employee");
       void navigate({ to: "/access/policies/$draftId", params: { draftId: created.id } });
     },
   });
@@ -106,7 +116,7 @@ function PoliciesWorkspace() {
           columns={[
             { header: t("accessPolicies.col.title"), card: "title", cell: r => r.title || r.stable_key || r.id },
             { header: t("accessPolicies.col.status"), card: "status", cell: r => <Chip tone={lifecycleEnabled ? policyStatusTone(r.status || "enforced") : "info"}>{lifecycleEnabled ? policyStatusLabel(r.status || "enforced") : (r.status || "enforced")}</Chip> },
-            { header: t("accessPolicies.col.effect"), card: "fact", cell: r => r.effect || "—" },
+            { header: t("accessPolicies.col.effect"), card: "fact", cell: r => policyEffectLabel(r.effect) },
             { header: t("accessPolicies.col.updated"), card: "fact", cell: r => (r.updated_at ? fmtDateTime(r.updated_at) : "—") },
           ]}
         />
@@ -126,7 +136,7 @@ function PoliciesWorkspace() {
           columns={[
             { header: t("accessPolicies.col.title"), card: "title", cell: r => r.title },
             { header: t("accessPolicies.col.status"), card: "status", cell: r => <Chip tone={policyStatusTone(r.review_status)}>{lifecycleEnabled ? policyStatusLabel(r.review_status) : r.review_status}</Chip> },
-            { header: t("accessPolicies.col.effect"), card: "fact", cell: r => r.normalized_row?.effect ?? "—" },
+            { header: t("accessPolicies.col.effect"), card: "fact", cell: r => policyEffectLabel(r.normalized_row?.effect) },
             {
               header: t("accessPolicies.openDraft"),
               type: "action",
@@ -152,7 +162,7 @@ function PoliciesWorkspace() {
           density="compact"
           columns={[
             { header: t("accessPolicies.col.title"), card: "title", cell: r => `${r.action} · ${r.resource_type}` },
-            { header: t("accessPolicies.col.effect"), card: "status", cell: r => <Chip tone={r.effect === "allow" ? "ok" : "warn"}>{r.effect}</Chip> },
+            { header: t("accessPolicies.col.effect"), card: "status", cell: r => <Chip tone={r.effect === "allow" ? "ok" : "warn"}>{policyEffectLabel(r.effect)}</Chip> },
             { header: t("accessPolicies.col.updated"), card: "fact", cell: r => fmtDateTime(r.decided_at) },
           ]}
         />
@@ -183,7 +193,7 @@ function PoliciesWorkspace() {
             <KeyValue items={[
               { key: "status", label: t("accessPolicies.col.status"), value: policyStatusLabel(selectedDraft.review_status) },
               { key: "validation", label: t("accessPolicies.draft.validate"), value: policyStatusLabel(selectedDraft.validation_status) },
-              { key: "effect", label: t("accessPolicies.col.effect"), value: selectedDraft.normalized_row?.effect ?? "—" },
+              { key: "effect", label: t("accessPolicies.col.effect"), value: policyEffectLabel(selectedDraft.normalized_row?.effect) },
               { key: "action", label: t("accessPolicies.form.action"), value: selectedDraft.normalized_row?.action ?? "—" },
               { key: "res", label: t("accessPolicies.form.resourceType"), value: selectedDraft.normalized_row?.resource_type ?? "—" },
             ]} />
@@ -206,7 +216,7 @@ function PoliciesWorkspace() {
               <KeyValue items={[
                 { key: "key", label: t("accessPolicies.col.title"), value: selectedCatalog.stable_key || selectedCatalog.id },
                 { key: "status", label: t("accessPolicies.col.status"), value: policyStatusLabel(selectedCatalog.status || "enforced") },
-                { key: "effect", label: t("accessPolicies.col.effect"), value: selectedCatalog.effect || "—" },
+                { key: "effect", label: t("accessPolicies.col.effect"), value: policyEffectLabel(selectedCatalog.effect) },
                 { key: "validation", label: t("accessPolicies.draft.validate"), value: policyStatusLabel(selectedCatalog.validation_status) },
               ]} />
             </RecordPaneSection>
@@ -261,7 +271,7 @@ function PoliciesWorkspace() {
             required
             value={effect}
             onChange={v => setEffect(v as "permit" | "forbid")}
-            options={[{ value: "permit", label: "permit" }, { value: "forbid", label: "forbid" }]}
+            options={(["permit", "forbid"] as const).map(value => ({ value, label: policyEffectLabel(value) }))}
           />
           <SelectField
             label={t("accessPolicies.form.action")}
@@ -279,12 +289,13 @@ function PoliciesWorkspace() {
           <Field label={t("accessPolicies.form.resourceType")} required>
             {p => <TextInput {...p} value={resourceType} onChange={e => setResourceType(e.target.value)} />}
           </Field>
+          <PolicyConditions rows={conditions} onChange={setConditions} />
           <Field label={t("accessPolicies.form.note")} required={false}>
             {p => <TextInput {...p} value={note} onChange={e => setNote(e.target.value)} />}
           </Field>
           <div className="form__actions">
             <Button onClick={() => setCreateOpen(false)}>{t("common.cancel")}</Button>
-            <Button variant="primary" disabled={!draftKey.trim() || !title.trim() || !resourceType.trim() || createCmd.isPending} onClick={() => createCmd.mutate(undefined)}>
+            <Button variant="primary" disabled={!draftKey.trim() || !title.trim() || !resourceType.trim() || incomplete(conditions) || createCmd.isPending} onClick={() => createCmd.mutate(undefined)}>
               {t("accessPolicies.form.create")}
             </Button>
           </div>

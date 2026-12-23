@@ -22,26 +22,30 @@ const SATURDAY: Date = date!(2026 - 10 - 17);
 /// Every scheduled day of October for the two Pyeongtaek people as scheduled, and person 0
 /// also on Saturday the 17th, 09:00-17:00: a 48-hour week with no day past 8 hours.
 pub(super) async fn record_october(w: &World) {
+    record_month(w, "2026-10", vec![cell(w, 0, SATURDAY, "9:00-17:00")]).await;
+}
+
+/// Every scheduled day of `month` for the two Pyeongtaek people as scheduled, and `more`.
+pub(super) async fn record_month(w: &World, month: &str, more: Vec<CellInput>) {
     let grid = w
         .store
         .month_grid(
             &w.hr(),
             GridQuery {
-                month: "2026-10".into(),
+                month: month.into(),
                 limit: 100,
                 ..Default::default()
             },
         )
         .await
         .unwrap();
-    let mut cells: Vec<CellInput> = Vec::new();
+    let mut cells = more;
     for row in grid.rows.iter().filter(|r| r.employee_id != w.people[2]) {
         let who = w.people.iter().position(|p| *p == row.employee_id).unwrap();
         for c in row.cells.iter().filter(|c| c.plan_kind == DayKind::Work) {
             cells.push(cell(w, who, c.date, "="));
         }
     }
-    cells.push(cell(w, 0, SATURDAY, "9:00-17:00"));
     w.store
         .save_entries(&w.hr(), &key(), save(cells))
         .await
@@ -49,7 +53,7 @@ pub(super) async fn record_october(w: &World) {
 }
 
 /// (generation, rule, backfill, superseded) of every snapshot of the month, oldest first.
-async fn snapshots(w: &World, month: Date) -> Vec<(i32, String, bool, bool)> {
+pub(super) async fn snapshots(w: &World, month: Date) -> Vec<(i32, String, bool, bool)> {
     sqlx::query_as(
         "SELECT generation, rule_version, backfill, superseded_at IS NOT NULL FROM attendance_close_snapshots \
          WHERE month = $1 ORDER BY generation",
@@ -61,7 +65,7 @@ async fn snapshots(w: &World, month: Date) -> Vec<(i32, String, bool, bool)> {
 }
 
 /// (plain + night, overtime of every kind) of one person-day in the current snapshot.
-async fn day(w: &World, who: usize, d: Date) -> (i32, i32) {
+pub(super) async fn day(w: &World, who: usize, d: Date) -> (i32, i32) {
     sqlx::query_as(
         "SELECT plain + night, overtime + overtime_night + holiday_overtime + holiday_overtime_night \
          FROM attendance_close_snapshot_days sd JOIN attendance_close_snapshots s ON s.id = sd.snapshot_id \
@@ -88,7 +92,7 @@ async fn october_grid(w: &World) -> console_attendance_application::records_read
         .unwrap()
 }
 
-async fn ensure(w: &World, first: Date, last: Date) {
+pub(super) async fn ensure(w: &World, first: Date, last: Date) {
     let mut tx = w.store.pool().begin().await.unwrap();
     sqlx::query("SELECT set_config('app.current_org', $1, true)")
         .bind(w.org.to_string())

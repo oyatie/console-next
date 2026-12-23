@@ -16,12 +16,15 @@ mod auth;
 mod bulk;
 mod limits;
 mod store;
+mod submit;
 pub(crate) use auth::{RestError, authorize_admin, decision_entry};
 use bulk::authorize_bulk;
+use submit::submit_draft;
 
 pub use store::{
     AttachObjectPolicyCommand, CatalogEntry, CreateDraftCommand, DecisionLogEntry, DecisionLogRow,
-    DraftRecord, PgCedarError, PgCedarPolicyStore, ReviewDraftCommand, UpdateDraftCommand,
+    DraftDetail, DraftRecord, PgCedarError, PgCedarPolicyStore, PolicySimulation,
+    ReviewDraftCommand, UpdateDraftCommand,
 };
 
 use axum::extract::{Extension, Path, Query, State};
@@ -33,7 +36,7 @@ use console_kernel_core::KernelError;
 use console_platform_auth::JwtVerifier;
 use console_platform_authz::Principal;
 use console_platform_authz::cedar_pbac::authoring::{
-    AuthoredPolicy, NoCodeBlocks, SimRequest, SimResource, SimSubject, SimulationOutcome,
+    NoCodeBlocks, SimRequest, SimResource, SimSubject, SimulationOutcome,
     simulate as simulate_policies,
 };
 use serde::{Deserialize, Serialize};
@@ -192,10 +195,10 @@ async fn get_draft(
     headers: HeaderMap,
     Path(draft_id): Path<Uuid>,
 ) -> Result<impl IntoResponse, RestError> {
-    authorize_admin(&state, principal, &headers).await?;
+    let principal = authorize_admin(&state, principal, &headers).await?;
     let draft = state
         .store
-        .get_draft(draft_id)
+        .draft_detail(draft_id, principal.user_id)
         .await
         .map_err(RestError::from_store)?;
     Ok(Json(draft))
@@ -211,13 +214,7 @@ async fn update_draft(
     let principal = authorize_admin(&state, principal, &headers).await?;
     let draft = state
         .store
-        .update_draft(UpdateDraftCommand {
-            actor: principal.user_id,
-            draft_id,
-            title: body.title,
-            author_note: body.author_note,
-            blocks: body.blocks,
-        })
+        .update_draft(body.into_command(principal.user_id, draft_id))
         .await
         .map_err(RestError::from_store)?;
     Ok(Json(draft))
@@ -238,21 +235,6 @@ async fn validate_draft(
     Ok(Json(draft))
 }
 
-async fn submit_draft(
-    State(state): State<CedarPolicyRestState>,
-    principal: Option<Extension<Principal>>,
-    headers: HeaderMap,
-    Path(draft_id): Path<Uuid>,
-) -> Result<impl IntoResponse, RestError> {
-    let principal = authorize_admin(&state, principal, &headers).await?;
-    let draft = state
-        .store
-        .submit_draft(principal.user_id, draft_id)
-        .await
-        .map_err(RestError::from_store)?;
-    Ok(Json(draft))
-}
-
 async fn review_draft(
     State(state): State<CedarPolicyRestState>,
     principal: Option<Extension<Principal>>,
@@ -263,12 +245,7 @@ async fn review_draft(
     let principal = authorize_admin(&state, principal, &headers).await?;
     let draft = state
         .store
-        .review_draft(ReviewDraftCommand {
-            reviewer: principal.user_id,
-            draft_id,
-            decision: body.decision,
-            note: body.note,
-        })
+        .review_draft(body.into_command(principal.user_id, draft_id))
         .await
         .map_err(RestError::from_store)?;
     Ok(Json(draft))
@@ -281,24 +258,12 @@ async fn simulate(
     Json(body): Json<SimulateBody>,
 ) -> Result<impl IntoResponse, RestError> {
     authorize_admin(&state, principal, &headers).await?;
-    let mut policies = state
+    let result = state
         .store
-        .load_enforced_policies()
+        .simulate_policy(&body.request, body.include_draft_id)
         .await
         .map_err(RestError::from_store)?;
-    if let Some(draft_id) = body.include_draft_id {
-        let draft = state
-            .store
-            .get_draft(draft_id)
-            .await
-            .map_err(RestError::from_store)?;
-        policies.push(AuthoredPolicy::new(
-            format!("draft:{draft_id}"),
-            draft.generated_policy_text,
-        ));
-    }
-    let outcome = simulate_policies(&policies, &body.request);
-    Ok(Json(DecisionResponse { outcome }))
+    Ok(Json(result))
 }
 
 async fn authorize(

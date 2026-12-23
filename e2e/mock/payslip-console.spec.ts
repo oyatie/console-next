@@ -238,6 +238,40 @@ test("Console /payslips contains overflow at 320x844 and keeps footer buttons si
   }
 });
 
+for (const width of [1440, 390] as const) {
+  test(`Console /payslips labels an employer whose name was never confirmed in the yearly withholding review at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
+    const { fixture, docs } = await setupPayslipMock(page);
+    const amounts = { gross_won: 7_654_321, income_tax_won: 345_600, local_income_tax_won: 34_560 };
+    const employer = (index: number, company: string | null) => ({
+      legal_entity_id: saeonUniverse.entities[index]!.id, company, amounts,
+      receipts: [{ document_id: docs.items[index]!.id, month: docs.items[index]!.payslip_meta!.attribution_month!, calculation_version: 1, amounts }],
+    });
+    const company = saeonUniverse.entities[0]!.name;
+    await mockRoute(page, "get", "/api/v1/payroll/payslips/me/annual", {
+      status: 200, json: { year: 2026, unresolved_count: 0, employers: [employer(0, company), employer(1, null)] },
+    });
+    try {
+      await page.goto("/payslips");
+      await page.getByRole("button", { name: t("payslip.action.past"), exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: t("payslip.past.title"), exact: true });
+      await dialog.getByRole("button", { name: t("payslip.annual.open"), exact: true }).click();
+      await expect(dialog.getByRole("heading", { level: 3 })).toHaveText([company, t("payslip.annual.unnamed")]);
+      await expect(dialog).not.toContainText(/null|undefined/);
+      // The unnamed employer still reads its own withholding and payslip.
+      const unnamed = dialog.locator("section").filter({ has: page.getByRole("heading", { name: t("payslip.annual.unnamed"), exact: true }) });
+      await expect(unnamed.getByText(t("payslip.netAmount", { amount: fmtNumber(amounts.income_tax_won) }), { exact: true }).first()).toBeVisible();
+      await unnamed.getByText(t("payslip.annual.receipts", { count: "1" }), { exact: true }).click();
+      await unnamed.getByRole("button", { name: t("payslip.annual.view"), exact: true }).click();
+      await expect(dialog).toBeHidden();
+      await expect(page.locator('[data-pattern="phone-statement"]')).toContainText(fmtMonth(docs.items[1]!.payslip_meta!.attribution_month!));
+      expect(fixture.unexpected).toEqual([]);
+    } finally {
+      fixture.release();
+    }
+  });
+}
+
 test("Console /payslips supports period stepping, boundary disable, past payslips dialog, and PDF print trigger", async ({
   page,
 }) => {

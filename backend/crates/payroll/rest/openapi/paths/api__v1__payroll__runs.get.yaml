@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: LicenseRef-Proprietary
-x-console-authz: {"permission": "pay:view", "scope": "entity"}
+x-console-authz: {"permission": "pay:view", "scope": "any"}
 tags:
 - payroll
 operationId: listPayrollRuns
 summary: List payroll draft runs (pay:view, audited read)
 description: >-
-  pay:view over the tenant lists every run. pay:view over a legal entity or a workplace lists only the
-  runs with a line in the workplaces it covers, counted in the total the same way, and each run carries
+  pay:view over the tenant lists every run. pay:view over a legal entity, a workplace or a department
+  lists only the runs with a line it covers, counted in the total the same way, and each run carries
   only what its register shows.
 security:
 - bearerAuth: []

@@ -8,6 +8,41 @@ const doc = loadDoc();
 const answered = (json: unknown) => ({ status: 200, json });
 const refused = (status: number, code: string) => ({ status, json: { error: { code } } });
 
+test.each(["attendance", "payroll"] as const)("%s reconciles distinct people before accepting the scoped total", kind => {
+  const control = { kind, employees: ["a", "b"] };
+  const sample = (ids: string[], total = ids.length) => {
+    const rows = ids.map(employee_id => ({ employee_id, cells: [{ entry_id: "entry", recognised: 480 }] }));
+    return answered(kind === "payroll"
+      ? { lines: rows, lines_total: total, scope_limited: true, can_export: false }
+      : { rows, people_total: total });
+  };
+  const all = sample(["a", "b", "c"]);
+  const scoped = sample(["a", "b"]);
+  const judge = (local: Parameters<typeof judgeControl>[2]) => judgeControl(control, all, local, []).verdict;
+  expect(judge(scoped)).toBe("pass");
+  expect(judge(sample(["b", "a"]))).toBe("pass");
+  expect(judge(refused(403, "forbidden"))).toBe("inconclusive");
+  expect(judge(sample([]))).toBe("inconclusive");
+  expect(judge(sample(["b", "b"]))).toBe("inconclusive");
+  expect(judge(sample(["a", "c"]))).toBe("leak");
+  expect(judge(sample(["a", "b"], 3))).toBe("leak");
+  expect(judgeControl(control, scoped, scoped, []).verdict).toBe("inconclusive");
+  if (kind === "payroll") expect(judge(answered({ ...scoped.json as object, can_export: true }))).toBe("leak");
+  else for (const cells of [[], [{ recognised: 480 }], [{ entry_id: "entry", recognised: 0 }]]) {
+    expect(judge(answered({ rows: ["a", "b"].map(employee_id => ({ employee_id, cells })), people_total: 2 }))).toBe("inconclusive");
+  }
+});
+
+test("a shared workplace has exactly the one seeded run", () => {
+  const control = { kind: "register-list", run: "seed" } as const;
+  const only = answered({ items: [{ id: "seed" }], total: 1 });
+  const wrong = answered({ items: [{ id: "sibling" }], total: 1 });
+  expect(judgeControl(control, only, only, []).verdict).toBe("pass");
+  expect(judgeControl(control, only, wrong, []).verdict).toBe("leak");
+  expect(judgeControl(control, only, answered({ items: [], total: 0 }), []).verdict).toBe("inconclusive");
+  expect(judgeControl(control, wrong, only, []).verdict).toBe("inconclusive");
+});
+
 test("the department chart requires the seeded unit, confined ancestors and recomputed totals", () => {
   const control = { kind: "department-chart", entity: "co", workplace: "wp", department: "unit", count: 10 } as const;
   const team = { id: "unit", headcount: 10 };

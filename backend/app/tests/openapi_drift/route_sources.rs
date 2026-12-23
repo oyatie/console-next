@@ -173,10 +173,11 @@ pub(super) const CONFIGURED_ROUTE_SOURCES: &[RouteSource] = &[
     RouteSource {
         name: "platform REST router",
         surface: "platform",
-        // The router is in lib.rs; its path constants live in routes.rs and company_domain.rs.
+        // The router is in lib.rs; its path constants live in routes.rs, routes/groups.rs and company_domain.rs.
         source: concat!(
             include_str!("../../../crates/platform/platform-rest/src/lib.rs"),
             include_str!("../../../crates/platform/platform-rest/src/routes.rs"),
+            include_str!("../../../crates/platform/platform-rest/src/routes/groups.rs"),
             include_str!("../../../crates/platform/platform-rest/src/company_domain.rs"),
         ),
         ignored_route_refs: &[],

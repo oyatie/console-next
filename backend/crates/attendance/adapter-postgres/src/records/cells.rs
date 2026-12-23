@@ -19,8 +19,10 @@ use uuid::Uuid;
 use super::break_prefill::floor_break;
 use super::day::{as_shown, count, day_read, evaluate_day};
 use super::decisions::DayRecords;
+use super::preview_week::show_weekly;
 use super::roster::{load_members, own_employee};
 use super::thresholds::RecordSettings;
+use super::weekly_limit::lead;
 use crate::schedule::org::load_org;
 use crate::schedule::preview::{branch_of, visible};
 use crate::schedule::universe::{Universe, today_kst};
@@ -75,7 +77,13 @@ pub(crate) async fn judge(
         return Ok(Vec::new());
     };
     let org = load_org(tx).await?;
-    let u = Universe::load(tx, org, (first.year(), last.year())).await?;
+    // A preview shows the days under the weekly limit, which counts the days before them.
+    let from = if mode == Judging::Preview {
+        lead(first)
+    } else {
+        first
+    };
+    let u = Universe::load(tx, org, (from.year(), last.year())).await?;
     let own = own_employee(tx, caller.user_id).await?;
     let ids: Vec<Uuid> = cells
         .iter()
@@ -83,12 +91,12 @@ pub(crate) async fn judge(
         .collect::<HashSet<_>>()
         .into_iter()
         .collect();
-    let members: HashMap<Uuid, _> = load_members(tx, first, last, Some(&ids))
+    let members: HashMap<Uuid, _> = load_members(tx, from, last, Some(&ids))
         .await?
         .into_iter()
         .map(|m| (m.id, m))
         .collect();
-    let records = DayRecords::load(tx, caller.org_id, first, last, &ids).await?;
+    let records = DayRecords::load(tx, caller.org_id, from, last, &ids).await?;
     // A person-day sent twice has no one value to save: every cell for it is refused.
     let twice = super::save_rules::sent_twice(&cells);
     let settings = RecordSettings::load(
@@ -272,22 +280,11 @@ pub(crate) async fn judge(
             adjusted,
         });
     }
+    if mode == Judging::Preview {
+        show_weekly(tx, &u, &members, records, &settings, &mut out).await?;
+    }
     closes.report();
     Ok(out)
-}
-
-/// Marks a set of judged cells would close and open, by tone.
-pub(crate) fn deltas(judged: &[Judged]) -> (MarkCounts, MarkCounts) {
-    let (mut closes, mut opens) = (MarkCounts::default(), MarkCounts::default());
-    for j in judged {
-        closes.blocking += (j.before.blocking - j.after.blocking).max(0);
-        closes.decision += (j.before.decision - j.after.decision).max(0);
-        closes.info += (j.before.info - j.after.info).max(0);
-        opens.blocking += (j.after.blocking - j.before.blocking).max(0);
-        opens.decision += (j.after.decision - j.before.decision).max(0);
-        opens.info += (j.after.info - j.before.info).max(0);
-    }
-    (closes, opens)
 }
 
 /// The refusal a save answers when any cell cannot be written as asked.

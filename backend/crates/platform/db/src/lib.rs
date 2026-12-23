@@ -52,7 +52,8 @@ pub mod versioning;
 
 pub use audit_tx::{
     SubjectAuthzFreshness, insert_audit_event, read_subject_authz_freshness, with_audit,
-    with_audits, with_org_conn, with_org_rollback, with_org_snapshot, with_phase_audits,
+    with_audited_snapshot, with_audits, with_org_conn, with_org_rollback, with_org_snapshot,
+    with_phase_audits,
 };
 pub use code_issuance::issue_code;
 pub use error::{DbError, watch_pool_timeouts};
@@ -61,6 +62,6 @@ pub use governance_finding::{
 };
 pub use period_lock::{
     PERIOD_LOCKED, PeriodLockDomain, assert_employee_payroll_period_open, assert_period_open,
-    assert_period_open_range, lock_period_lock_key,
+    assert_period_open_range, await_period_lock_key, lock_period_lock_key,
 };
 pub use versioning::{ObjectVersionRecord, ObjectVersions};

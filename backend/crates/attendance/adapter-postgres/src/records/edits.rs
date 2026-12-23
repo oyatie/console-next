@@ -14,10 +14,12 @@ use time::Date;
 use uuid::Uuid;
 
 use super::BoardAccessFuture;
-use super::cells::{Judging, deltas, judge, refusal_of};
+use super::cells::{Judging, judge, refusal_of};
 use super::entries::{current, one};
+use super::next_month::retire_next_month;
 use super::roster::load_members;
 use super::save::{check_evidence, tally, write_batch};
+use super::save_rules::deltas;
 use crate::PgAttendanceStore;
 use crate::schedule::org::load_org;
 use crate::schedule::preview::{branch_of, visible};
@@ -232,6 +234,7 @@ impl PgAttendanceStore {
                     .bind(&reason)
                     .execute(tx.as_mut())
                     .await?;
+                retire_next_month(tx, &days).await?;
                 let event = audit(&caller, "attendance.entries.undo", "attendance_batch", batch, json!({"reason": reason}))?;
                 let receipt = SaveReceipt { batch_id: batch, saved: i64::from(cells), unchanged: 0, closes: MarkCounts::default(), opens: MarkCounts::default(), adjusted: Vec::new() };
                 Ok((receipt, vec![event]))

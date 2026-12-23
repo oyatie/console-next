@@ -52,7 +52,7 @@ test("an HR admin imports a roster: preview → dry run → apply bound to it", 
   const peek = recordPane(admin);
   await expect(peek).toContainText("E-001");
   // Trunk's panel rows stay in the peek (regression: the peek dropped them once): the job under 기본, the pay under 급여.
-  await expect(peek.getByRole("term").filter({ hasText: "직무 · 직위" })).toBeVisible();
+  await expect(peek.getByRole("term").filter({ hasText: /^직위$/ })).toBeVisible();
   await expectAccessible(admin, "people list + detail panel");
   await peek.getByRole("tab", { name: "급여", exact: true }).click();
   await expect(peek.getByRole("term").filter({ hasText: "기본급" })).toBeVisible();

@@ -10,6 +10,7 @@
 //! Pay groups separately persist explicit legal-entity pay rules, without defaults.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+pub mod annual;
 pub mod approval_steps;
 pub mod contract_source;
 mod decisions_self_approval;
@@ -28,7 +29,7 @@ pub mod retro;
 pub mod roster;
 mod run_detail;
 pub use run_detail::{
-    PayrollLineDeduction, PayrollLineSummary, PayrollRunDetail, RunDetailFilter,
+    PayrollLineDeduction, PayrollLineSummary, PayrollRunDetail, RegisterScope, RunDetailFilter,
     get_run_filtered_in_tx, get_run_in_tx, get_run_with_filter_in_tx,
 };
 mod runs_read;

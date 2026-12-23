@@ -114,7 +114,7 @@ const exitCase = (status: string, settlement_package: object) => ({
 });
 /** Serves the case read from `now()` and answers each draft or submit with `answer`, recording what was sent. */
 async function serve(now: () => object, answer: (body: { submit: boolean; settlement_input?: object }) => { status?: number; json: object }) {
-  await page.unrouteAll();
+  await page.unrouteAll({ behavior: "wait" });
   const sent: object[] = [];
   await page.route("**/api/v1/hr/exit-cases/settle-case", route => route.fulfill({ json: now() }));
   await page.route("**/api/v1/hr/exit-cases/settle-case/approval-draft", route => {

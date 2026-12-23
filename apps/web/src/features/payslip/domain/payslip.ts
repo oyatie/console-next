@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { readEarningItems, type IssuedEarning } from "./earning-items";
 import type { components } from "@console/api/schema";
 
 type InboxDocSummary = components["schemas"]["InboxDocSummary"];
@@ -45,6 +46,7 @@ export type PayslipPayload = {
   /** Exact overtime in whole minutes; null on payslips issued before it was stated. */
   overtimeMinutes: number | null;
   leaveUsed: number | null;
+  earningItems?: IssuedEarning[] | null;
   basePayWon: number | null;
   overtimePayWon: number | null;
   mealAllowanceWon: number | null;
@@ -59,6 +61,7 @@ export type PayslipPayload = {
 };
 
 type EarningLine =
+  | IssuedEarning
   | { kind: "base"; amountWon: number }
   | { kind: "overtime"; amountWon: number; overtimeHours: number | null; overtimeMinutes?: number | null }
   | { kind: "meal"; amountWon: number }
@@ -177,7 +180,7 @@ export function parsePayslipPayload(raw: unknown): PayslipPayload | null {
     deductions.push({ code, labelKo: asText(item.label_ko), amountWon, provisional: provisionalCodes.has(code) });
   }
 
-  return {
+  const payload: PayslipPayload = {
     attributionMonth: isValidMonth(obj.attribution_month) ? obj.attribution_month : null,
     periodStart: asText(obj.period_start),
     periodEnd: asText(obj.period_end),
@@ -204,9 +207,17 @@ export function parsePayslipPayload(raw: unknown): PayslipPayload | null {
     totalDeductionsWon,
     netWon,
   };
+  if ("earning_items" in obj) payload.earningItems = readEarningItems(obj.earning_items, payload);
+  return payload;
 }
 
 export function buildEarningLines(payload: PayslipPayload): EarningLine[] {
+  if (payload.earningItems === null) return [{ kind: "gross_fallback", amountWon: payload.grossWon }];
+  if (payload.earningItems) {
+    const lines: EarningLine[] = [...payload.earningItems];
+    if (payload.retroAdjustmentWon) lines.push({ kind: "retro", amountWon: payload.retroAdjustmentWon });
+    return lines;
+  }
   const hasItemized =
     payload.basePayWon !== null || payload.overtimePayWon !== null || payload.mealAllowanceWon !== null;
   if (!hasItemized) {

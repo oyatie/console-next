@@ -12,7 +12,7 @@ use time::macros::date;
 use super::declared::{allow, day};
 use super::declared_holds::payroll_holds_of;
 use super::save::{cell, save, scheduled};
-use super::support::{future, key, rows, world};
+use super::support::{World, future, key, rows, world};
 
 pub(super) fn marks(
     checks: &[console_attendance_application::CloseCheckRead],
@@ -111,6 +111,14 @@ async fn a_scheduled_workplace_closes_while_an_unscheduled_one_still_blocks_the_
     assert_eq!(marks(&listed[0].checks), [(None, true, Some("0".into()))]);
 }
 
+/// The clock that stamps the approvals; the test host's can run behind it.
+async fn database_now(w: &World) -> OffsetDateTime {
+    sqlx::query_scalar("SELECT clock_timestamp()")
+        .fetch_one(&w.owner)
+        .await
+        .unwrap()
+}
+
 /// A day recorded as hours classifies itself with no schedule (eight hours regular, the rest
 /// overtime approved in minutes), so its missing schedule only informs the close, as it does
 /// the grid, and payroll treats its overtime as on any typed day: held while open, payable
@@ -150,7 +158,7 @@ async fn a_typed_day_without_a_schedule_lets_the_month_close_and_its_overtime_be
     .await
     .unwrap();
     let person = [w.people[2]];
-    let (windows, typed) = payroll_holds_of(&w, &person, Some(OffsetDateTime::now_utc())).await;
+    let (windows, typed) = payroll_holds_of(&w, &person, Some(database_now(&w).await)).await;
     assert!(windows.is_empty(), "no window waits for a schedule");
     assert_eq!(
         typed
@@ -195,7 +203,7 @@ async fn a_typed_day_without_a_schedule_lets_the_month_close_and_its_overtime_be
             .collect::<Vec<_>>(),
         [120]
     );
-    let (windows, typed) = payroll_holds_of(&w, &person, Some(OffsetDateTime::now_utc())).await;
+    let (windows, typed) = payroll_holds_of(&w, &person, Some(database_now(&w).await)).await;
     assert!(
         windows.is_empty() && typed.is_empty(),
         "approved, it is payable"

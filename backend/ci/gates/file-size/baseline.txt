@@ -41,7 +41,7 @@ app/tests/office_versions.rs	313
 app/tests/openapi_drift.rs	1085
 app/tests/org_change_api.rs	1669
 app/tests/org_units_api.rs	603
-app/tests/platform_onboarding_e2e.rs	544
+app/tests/platform_onboarding_e2e.rs	531
 app/tests/purchase_request_collection_api.rs	645
 app/tests/realtime_authority.rs	649
 app/tests/recruiting_pipeline_api.rs	767
@@ -146,7 +146,7 @@ crates/messenger/rest/tests/api.rs	505
 crates/notices/adapter-postgres/src/lib.rs	598
 crates/notices/adapter-postgres/tests/notices_rls_surfaces_as_runtime_role.rs	540
 crates/notices/rest/tests/api.rs	500
-crates/notifications/adapter-postgres/src/lib.rs	826
+crates/notifications/adapter-postgres/src/lib.rs	824
 crates/notifications/adapter-postgres/tests/notifications_rls_surfaces_as_runtime_role.rs	1005
 crates/notifications/rest/src/lib.rs	370
 crates/notifications/rest/tests/api.rs	543
@@ -188,8 +188,8 @@ crates/payroll/adapter-postgres/src/lifecycle.rs	318
 crates/payroll/adapter-postgres/src/pay_run.rs	464
 crates/payroll/adapter-postgres/tests/pay_run_port_as_runtime_role.rs	1190
 crates/payroll/adapter-postgres/tests/payroll_lifecycle_rls_as_runtime_role.rs	417
-crates/payroll/domain/src/lib.rs	1079
-crates/payroll/rest/src/lifecycle.rs	432
+crates/payroll/domain/src/lib.rs	1072
+crates/payroll/rest/src/lifecycle.rs	429
 crates/payroll/rest/tests/api.rs	747
 crates/payroll/rest/tests/payslip_draft_api.rs	1175
 crates/payroll/rest/tests/run_lifecycle_api.rs	810
@@ -203,8 +203,8 @@ crates/platform/auth/tests/credential_identity.rs	425
 crates/platform/auth/tests/jwt_es256.rs	485
 crates/platform/auth/tests/session_locking.rs	362
 crates/platform/auth/tests/webauthn_contention.rs	953
-crates/platform/authz-rest/src/lib.rs	339
-crates/platform/authz-rest/src/store.rs	726
+crates/platform/authz-rest/src/lib.rs	305
+crates/platform/authz-rest/src/store.rs	683
 crates/platform/authz/tests/cedar_pbac_readiness_cases.rs	499
 crates/platform/authz/tests/policy.rs	1449
 crates/platform/db/src/durability.rs	579

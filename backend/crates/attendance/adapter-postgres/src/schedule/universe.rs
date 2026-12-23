@@ -1,8 +1,7 @@
 //! Every active layer, pattern and holiday of the tenant in memory, and the
 //! resolution of one person (or one scope's default) on a date.
-// whole-tenant load per request (layers and patterns are hundreds of
-// rows at 2,000 people); a per-workplace cache keyed by the schedule topic if it
-// ever shows in p95.
+//! Active layers are indexed once for this tenant read. The index never
+//! crosses a transaction or follows a person across placement changes.
 
 use std::collections::HashMap;
 
@@ -17,6 +16,9 @@ use uuid::Uuid;
 use super::ScheduleStoreError;
 use super::holidays::{load_contractual, load_public};
 use super::org::{OrgModel, Person};
+
+mod index;
+pub(crate) use index::LayerIndex;
 
 #[derive(Debug, Clone)]
 pub(crate) struct StoredLayer {
@@ -40,7 +42,7 @@ pub(crate) struct PatternRow {
 
 pub(crate) struct Universe {
     pub org: OrgModel,
-    pub layers: Vec<StoredLayer>,
+    pub layers: LayerIndex,
     pub patterns: HashMap<Uuid, PatternRow>,
     pub public: HashMap<Date, HolidayFact>,
     pub contractual: Vec<ContractualHoliday>,
@@ -106,7 +108,7 @@ impl Universe {
         let floors = super::break_floor::load(tx).await?;
         Ok(Self {
             org,
-            layers,
+            layers: layers.into(),
             patterns,
             public,
             contractual,
@@ -117,33 +119,7 @@ impl Universe {
 
     /// The layers that reach `p`, with department depth.
     pub(crate) fn layers_for(&self, p: &Person) -> Vec<LayerRef> {
-        let chain = p.unit.map(|u| self.org.chain(u)).unwrap_or_default();
-        self.layers
-            .iter()
-            .filter_map(|l| {
-                let depth = match l.level {
-                    Level::Person => (l.scope_id == p.id).then_some(0),
-                    Level::Crew => (Some(l.scope_id) == p.crew).then_some(0),
-                    Level::Department => chain
-                        .iter()
-                        .find(|(u, _)| *u == l.scope_id)
-                        .map(|(_, d)| *d),
-                    Level::Workplace => (Some(l.scope_id) == p.workplace_id).then_some(0),
-                    Level::LegalEntity => (Some(l.scope_id) == p.legal_entity_id).then_some(0),
-                }?;
-                Some(LayerRef {
-                    id: l.id,
-                    level: l.level,
-                    depth,
-                    pattern_id: l.pattern_id,
-                    effective_from: l.from,
-                    effective_to: l.to,
-                    version: l.version,
-                    rotation_start: l.rotation_start,
-                    start_choice: l.start_choice,
-                })
-            })
-            .collect()
+        self.layers.for_person(&self.org, p)
     }
 
     /// The holiday on `date` for a person at this legal entity / workplace.

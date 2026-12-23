@@ -34,7 +34,7 @@ pub(super) fn tenant_routes(router: Router<PlatformRestState>) -> Router<Platfor
 pub(super) fn operator_routes(router: Router<PlatformRestState>) -> Router<PlatformRestState> {
     router
         .route(PLATFORM, get(queue).post(respond).delete(redact_queued))
-        .route(WAITING, get(waiting::list))
+        .route(WAITING, get(waiting::list).put(waiting::assign))
 }
 
 #[derive(Deserialize)]
@@ -99,6 +99,26 @@ impl PlatformRequestAction {
     }
 }
 
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+enum FeatureDisposition {
+    InReview,
+    Planned,
+    Delivered,
+    NotPlanned,
+}
+
+impl FeatureDisposition {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::InReview => "IN_REVIEW",
+            Self::Planned => "PLANNED",
+            Self::Delivered => "DELIVERED",
+            Self::NotPlanned => "NOT_PLANNED",
+        }
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Message {
@@ -108,6 +128,7 @@ struct Message {
     category: PlatformRequestCategory,
     action: PlatformRequestAction,
     message: String,
+    disposition: Option<FeatureDisposition>,
 }
 
 struct Viewer {

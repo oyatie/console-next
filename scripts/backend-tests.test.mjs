@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
 import yaml from "js-yaml";
 import * as backendTests from "./backend-tests.mjs";
+import { checkPayrollEvidence, checkPayrollSources, checkRequiredCaseSource, requiredPayrollCases } from "./check-payroll-release-gate.mjs";
 
 const { classifyTests, databaseTests, verifyJUnit } = backendTests;
 const workflow = yaml.load(readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8"));
@@ -162,6 +163,54 @@ test("JUnit proves exact execution, including XML entities, rather than just a l
   for (const xml of ["", junit(expected.slice(0, 1)), junit([expected[0], expected[0]]), junit([["wrong", "one"], expected[1]]), junit(expected, "<skipped/>"), junit(expected, "<failure/>", 1), junit(expected).replace('tests="2"', 'tests="3"')]) {
     assert.throws(() => verifyJUnit(xml, expected));
   }
+});
+
+test("payroll admission fails when a required test disappears from both discovery and the report", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "payroll-domain-"));
+  try {
+    const required = requiredPayrollCases("--domain");
+    const write = (selected, xml = junit(selected)) => {
+      writeFileSync(path.join(dir, "inventory.json"), JSON.stringify({ selected }));
+      writeFileSync(path.join(dir, "junit.xml"), xml);
+      return () => checkPayrollEvidence("--domain", dir);
+    };
+    assert.equal(write([...required, ["other", "test"]])(), 10);
+    assert.throws(write(required.slice(1)), /expected one passing payroll test/);
+    assert.throws(write([...required, required[0]]), /expected one passing payroll test/);
+    assert.throws(write([["unrelated", required[0][1]], ...required.slice(1)]), /expected one passing payroll test/);
+    assert.throws(write(required, junit(required.slice(1))), /JUnit count/);
+    assert.throws(write(required, junit(required, "<failure/>")), /unsuccessful case/);
+    assert.throws(write(required, junit(required, "<skipped/>")), /unsuccessful case/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("payroll database evidence covers every shard and every required identity exactly once", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "payroll-database-"));
+  try {
+    const verify = () => checkPayrollEvidence("--database", dir);
+    const plan = backendTests.planDatabaseTests(requiredPayrollCases("--database"), {}, 2);
+    assert.throws(verify, /plan missing/);
+    for (const shard of plan.shards) {
+      const folder = path.join(dir, "db-test-results-" + shard.id);
+      mkdirSync(folder);
+      writeFileSync(path.join(folder, "plan.json"), JSON.stringify(plan));
+      writeFileSync(path.join(folder, "junit-featured.xml"), junit(shard.tests));
+      if (shard.id === 1) assert.throws(verify, /shard missing/);
+    }
+    assert.equal(verify(), 16);
+    const last = path.join(dir, "db-test-results-2");
+    writeFileSync(path.join(last, "junit-featured.xml"), junit(plan.shards[1].tests, "", 1));
+    assert.throws(verify, /database test failures/);
+    writeFileSync(path.join(last, "junit-featured.xml"), junit(plan.shards[0].tests));
+    assert.throws(verify, /identities differ/);
+    const first = path.join(dir, "db-test-results-1", "junit-featured.xml");
+    writeFileSync(first, junit(plan.shards[1].tests));
+    assert.throws(verify, /identities differ/); // Combined totals still match after a swap.
+    writeFileSync(first, junit(plan.shards[0].tests));
+    writeFileSync(path.join(last, "junit-featured.xml"), junit(plan.shards[1].tests));
+    writeFileSync(path.join(last, "plan.json"), JSON.stringify({ ...plan, tests: plan.tests.slice(1) }));
+    assert.throws(verify, /inventories differ|plan identities differ/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test("runner propagates failures, refuses stale/missing JUnit and runs without database credentials", () => {
@@ -413,6 +462,34 @@ test("an input-free branch dispatch runs the same four database jobs as automati
   }
 });
 
+test("payroll checks consume the unit shard with libraries and the reconciled database reports", () => {
+  const unit = workflow.jobs["backend-tests"].steps;
+  const domain = unit.find(step => step.run === "node scripts/check-payroll-release-gate.mjs --domain backend/target/nextest/ci");
+  assert.equal(domain?.if, "${{ matrix.shard == 1 }}");
+  assert.equal(domain["working-directory"], ".");
+  assert.ok(unit.indexOf(domain) > unit.findIndex(step => step.run === "node scripts/backend-tests.mjs"));
+  const db = dbWorkflow.jobs["db-test-timings"].steps;
+  const collect = db.findIndex(step => step.run?.startsWith("node scripts/backend-tests.mjs --collect "));
+  const verify = db.findIndex(step => step.run === "node scripts/check-payroll-release-gate.mjs --database .cache/db-test-results");
+  assert.ok(collect >= 0 && verify > collect);
+  assert.ok(!db[verify].if && !db[verify]["continue-on-error"] && !domain["continue-on-error"]);
+});
+
+test("every required payroll case is a test function that CI builds and runs", () => {
+  checkPayrollSources();
+  const lifecycle = "console-payroll-rest::run_lifecycle_api";
+  for (const [mode, binary, name, reason] of [
+    ["--database", lifecycle, "professional_validation::a_name_that_was_changed", /declares no function/],
+    ["--database", lifecycle, "no_such_module::executive_drives_full_lifecycle_with_audit_readback", /declares no module/],
+    ["--database", "console-payroll-rest::no_such_target", "case", /no test target/],
+    // A database shard leaves out an ordinary test, and the library run leaves out an integration target.
+    ["--database", "console-payroll-domain", "tests::minimum_wage_check_refuses_to_pass_without_hours", /not a test this mode runs/],
+    ["--domain", lifecycle, "executive_drives_full_lifecycle_with_audit_readback", /not a test this mode runs/],
+    // The function exists, but in a submodule and not at the path the report would show.
+    ["--domain", "console-payroll-domain", "minimum_wage_check_refuses_to_pass_without_hours", /declares no function/],
+  ]) assert.throws(() => checkRequiredCaseSource(mode, binary, name), reason, name);
+});
+
 test("the database workflow is tiered, pinned and limited to four duration shards", () => {
   assert.deepEqual(Object.keys(dbWorkflow.on).sort(), ["pull_request", "push", "workflow_call", "workflow_dispatch"]);
   assert.doesNotMatch(dbWorkflowFile, /^\s*merge_group:/m);
@@ -425,6 +502,7 @@ test("the database workflow is tiered, pinned and limited to four duration shard
   assert.deepEqual(dbWorkflow.on.pull_request.paths, [
     ".github/workflows/db-tests.yml",
     "scripts/backend-tests.mjs",
+    "scripts/check-payroll-release-gate.mjs",
     "scripts/with-test-seaweedfs.sh",
     "deploy/dev/postgres-init.sh",
     ".config/nextest.toml",

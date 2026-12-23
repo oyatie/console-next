@@ -14,6 +14,35 @@ const CATEGORY_MAX: usize = 64;
 const BODY_MAX: usize = 2000;
 const KIND_MAX: usize = 64;
 
+pub const MESSENGER_CATEGORY: &str = "메신저";
+pub const NOTICE_CATEGORY: &str = "공지";
+pub const APPROVAL_CATEGORY: &str = "결재";
+
+/// The notices a person may mute: each category with the source its links name. Every other
+/// category always alerts, because it may tell a person about the security of their account or
+/// the administration of their company; a new one alerts too until it is listed here.
+const MUTABLE: [(&str, &str); 5] = [
+    (MESSENGER_CATEGORY, "messenger_thread"),
+    (NOTICE_CATEGORY, "notice"),
+    (APPROVAL_CATEGORY, "workflow_run"),
+    ("org_change.withdrawn", "org_change"),
+    ("platform.request.update", "platform-requests"),
+];
+
+/// The refusal of a mute that would hide a notice that always alerts.
+pub const MUTE_REFUSED: &str = "notifications.refuse.security_notice";
+
+/// The categories a person may mute.
+pub fn mutable_categories() -> impl Iterator<Item = &'static str> {
+    MUTABLE.iter().map(|(category, _)| *category)
+}
+
+/// Whether a person may mute notices of `category`.
+#[must_use]
+pub fn can_mute(category: &str) -> bool {
+    mutable_categories().any(|mutable| mutable == category)
+}
+
 /// Extensible notification category (matches the DB `category` CHECK).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -188,6 +217,10 @@ impl std::str::FromStr for NotificationPolicyId {
     }
 }
 
+fn mute_refused() -> KernelError {
+    KernelError::validation("this notification cannot be muted").with_code(MUTE_REFUSED)
+}
+
 /// What a notification policy targets. Correct-by-construction: a `category`
 /// scope always carries a validated category and never a link, an `object`
 /// scope always carries a validated link and never a category — mirroring the
@@ -202,7 +235,8 @@ pub enum NotificationPolicyScope {
 impl NotificationPolicyScope {
     /// Builds the scope from the flat wire shape `{scope, category?, link?}`,
     /// rejecting every combination the DB CHECK would reject — at the trust
-    /// boundary, so the caller gets a 422 instead of a 500.
+    /// boundary, so the caller gets a 422 instead of a 500. A target that carries security or
+    /// administration notices is refused as [`MUTE_REFUSED`]; `all` is not, as it never reaches them.
     pub fn from_parts(
         scope: &str,
         category: Option<String>,
@@ -211,9 +245,23 @@ impl NotificationPolicyScope {
         match (scope, category, link) {
             ("all", None, None) => Ok(Self::All),
             ("category", Some(category), None) => {
-                Ok(Self::Category(NotificationCategory::new(category)?))
+                let category = NotificationCategory::new(category)?;
+                if can_mute(category.as_str()) {
+                    Ok(Self::Category(category))
+                } else {
+                    Err(mute_refused())
+                }
             }
-            ("object", None, Some(link)) => Ok(Self::Object(link.validated()?)),
+            ("object", None, Some(link)) => {
+                let link = link.validated()?;
+                let (NotificationLink::Object { kind: source, .. }
+                | NotificationLink::Screen { screen: source }) = &link;
+                if MUTABLE.iter().any(|(_, mutable)| mutable == source) {
+                    Ok(Self::Object(link))
+                } else {
+                    Err(mute_refused())
+                }
+            }
             _ => Err(KernelError::validation(
                 "policy scope must be 'all' (no target), 'category' (with category, no link), \
                  or 'object' (with link, no category)",
@@ -250,6 +298,7 @@ impl NotificationPolicyScope {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use console_kernel_core::ErrorKind;
 
     #[test]
     fn kind_defaults_to_info_and_rejects_blank_and_overlong() {
@@ -285,24 +334,27 @@ mod tests {
             NotificationPolicyScope::All
         );
         let by_category =
-            NotificationPolicyScope::from_parts("category", Some("멘션".to_owned()), None).unwrap();
-        assert_eq!(by_category.category(), Some("멘션"));
+            NotificationPolicyScope::from_parts("category", Some(NOTICE_CATEGORY.into()), None)
+                .unwrap();
+        assert_eq!(by_category.category(), Some(NOTICE_CATEGORY));
         assert_eq!(by_category.as_scope_str(), "category");
         let link = NotificationLink::Object {
-            kind: "approval".into(),
-            id: "ap-1".into(),
+            kind: "workflow_run".into(),
+            id: "run-1".into(),
         };
         let by_object =
             NotificationPolicyScope::from_parts("object", None, Some(link.clone())).unwrap();
         assert_eq!(by_object.link(), Some(&link));
 
         // Every combination the DB CHECK rejects is rejected here first.
-        assert!(NotificationPolicyScope::from_parts("all", Some("멘션".into()), None).is_err());
+        assert!(
+            NotificationPolicyScope::from_parts("all", Some(NOTICE_CATEGORY.into()), None).is_err()
+        );
         assert!(NotificationPolicyScope::from_parts("category", None, None).is_err());
         assert!(
             NotificationPolicyScope::from_parts(
                 "category",
-                Some("멘션".into()),
+                Some(NOTICE_CATEGORY.into()),
                 Some(link.clone())
             )
             .is_err()
@@ -317,6 +369,85 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    fn refusal(category: Option<&str>, link: Option<NotificationLink>) -> Option<&'static str> {
+        let scope = if category.is_some() {
+            "category"
+        } else {
+            "object"
+        };
+        let error = NotificationPolicyScope::from_parts(scope, category.map(str::to_owned), link)
+            .expect_err("this notice cannot be muted");
+        assert_eq!(error.kind, ErrorKind::Validation);
+        error.code
+    }
+
+    /// Every security and administration notice written today, and one nobody has listed yet.
+    #[test]
+    fn a_mute_that_would_hide_a_security_notice_is_refused() {
+        for category in [
+            "tenant.ops_recovery",
+            " tenant.ops_recovery ",
+            "tenant.domain.change",
+            "tenant.go_live",
+            "account_link",
+            "employee.bank_account",
+            "payroll.bank_account",
+            "org_change.sole_holder",
+            "payroll_run.sole_holder",
+            "employee_bank_account.sole_holder",
+            "sign_in.method.added_later",
+        ] {
+            assert_eq!(
+                refusal(Some(category), None),
+                Some(MUTE_REFUSED),
+                "{category}"
+            );
+        }
+        for screen in [
+            "account",
+            "settings/company-domain",
+            "settings/audit",
+            "added-later",
+        ] {
+            let link = NotificationLink::Screen {
+                screen: screen.into(),
+            };
+            assert_eq!(refusal(None, Some(link)), Some(MUTE_REFUSED), "{screen}");
+        }
+        for kind in ["employee", "payroll_run", "added_later"] {
+            let link = NotificationLink::Object {
+                kind: kind.into(),
+                id: "1".into(),
+            };
+            assert_eq!(refusal(None, Some(link)), Some(MUTE_REFUSED), "{kind}");
+        }
+    }
+
+    #[test]
+    fn ordinary_notices_and_everything_at_once_can_be_muted() {
+        for category in [
+            MESSENGER_CATEGORY,
+            NOTICE_CATEGORY,
+            APPROVAL_CATEGORY,
+            "org_change.withdrawn",
+            "platform.request.update",
+        ] {
+            NotificationPolicyScope::from_parts("category", Some(category.into()), None).unwrap();
+        }
+        for kind in ["messenger_thread", "notice", "workflow_run", "org_change"] {
+            let link = NotificationLink::Object {
+                kind: kind.into(),
+                id: "1".into(),
+            };
+            NotificationPolicyScope::from_parts("object", None, Some(link)).unwrap();
+        }
+        let requests = NotificationLink::Screen {
+            screen: "platform-requests".into(),
+        };
+        NotificationPolicyScope::from_parts("object", None, Some(requests)).unwrap();
+        NotificationPolicyScope::from_parts("all", None, None).unwrap();
     }
 
     #[test]

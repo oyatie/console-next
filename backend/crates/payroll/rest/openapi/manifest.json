@@ -18,6 +18,9 @@
     "/api/v1/payroll/payslips/me": [
       "get"
     ],
+    "/api/v1/payroll/payslips/me/annual": [
+      "get"
+    ],
     "/api/v1/payroll/reference/rates": [
       "get"
     ],
@@ -96,6 +99,7 @@
     "CreatePayrollRetroAdjustmentRequest",
     "CreatePayrollRun",
     "DecidePayrollRunRequest",
+    "IssuedWithholdingAmounts",
     "MyPayrollLine",
     "MyPayrollLinePage",
     "PayGroup",
@@ -115,6 +119,7 @@
     "PayrollException",
     "PayrollExceptionPage",
     "PayrollLineSummary",
+    "PayrollLinesCalcSummary",
     "PayrollLinkedRef",
     "PayrollPayslipDeliveryItem",
     "PayrollPayslipDeliverySummary",
