@@ -85,6 +85,25 @@ export const changeCommands = (id: string) => ({
     unwrap(api.POST("/api/v1/org-changes/{id}/settlement-items/{itemId}/complete", { params: { path: { id, itemId } }, body: { memo } })),
 });
 
+/**
+ * Submits a draft whose check nobody has seen. What the check finds is read on the draft's page first: "unsent" with
+ * something that blocks it, "unread" with something to know.
+ */
+export async function submitUnseen(id: string): Promise<"sent" | "unsent" | "unread"> {
+  const { preflight: check } = await changeCommands(id).preflight();
+  if (check?.blockers.length) return "unsent";
+  if (!check || check.warnings.length) return "unread";
+  try {
+    await landed(() => changeCommands(id).submit({ receipt: check.receipt ?? "", acknowledged: [] }), () => readChange(id), (d) => d.status === "IN_APPROVAL");
+    return "sent";
+  } catch (e) {
+    const refusal = refusalOf(e);
+    if (refusal === "preflight_blocked") return "unsent";
+    if (refusal === "unread") return "unread";
+    throw e;
+  }
+}
+
 /** A new draft carrying a rejected change's content (`supersedesId`), with its own date and reason. */
 export const redraftChange = (d: Detail, body: { effectiveDate: string; reason: string }, key: string) =>
   unwrap(
