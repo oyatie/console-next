@@ -71,7 +71,8 @@ export function ApprovalDecisionPanel({
 }: {
   document: ApprovalDocument;
   receipt?: string;
-  onReceipt?: (text: string) => void;
+  /** `status` is the source's status key after the decision; a sole holder can only approve. */
+  onReceipt?: (text: string, status: string) => void;
   onDecisionStart?: () => void;
   showNext?: boolean;
   docked?: boolean;
@@ -131,7 +132,7 @@ export function ApprovalDecisionPanel({
   const reject = actions.kind === "approve" ? actions.reject : undefined;
   const decidable = reject ?? timeChange;
   if (actions.kind === "approve" && actions.sole_holder && !receipt) {
-    return <SoleHolderApproval d={d} offer={actions.sole_holder} onReceipt={text => { setSoloReceipt(text); onReceipt?.(text); }} />;
+    return <SoleHolderApproval d={d} offer={actions.sole_holder} onReceipt={text => { setSoloReceipt(text); onReceipt?.(text, "APPROVED"); }} />;
   }
   // A card drawn here that a later read no longer offers means someone else has decided: the status line says so, in
   // place of the card. A decision of this person's on its way is still pending here, and shows nothing of the kind.

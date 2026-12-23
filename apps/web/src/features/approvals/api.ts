@@ -131,7 +131,7 @@ type WireApprovalDocument = components["schemas"]["ApprovalDocument"] & {
   })[];
   viewer?: ApprovalViewer | null;
 };
-const presentStatus = (key: string, leave: boolean): ApprovalItem["status"] => {
+export const presentStatus = (key: string, leave: boolean): ApprovalItem["status"] => {
   // Approved leave is approved, not an organization change scheduled for its date.
   if (key === "APPROVED" && leave) return { key, label: t("leave.status.approved"), tone: "ok" };
   if (key === "RETURNED") {
