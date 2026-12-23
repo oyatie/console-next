@@ -12,6 +12,7 @@ import { Table } from "../../../ui/table";
 import type { OwnAttendanceRecord, OwnException } from "../api";
 import { monthFigures, type OwnMonth, type OwnOvertime } from "../domain/own-month";
 import { entryText, planText, spanText } from "../present";
+import s from "./me.module.css";
 
 const DECISIONS = "me-attendance-decisions";
 const CLOCKS = "me-attendance-clocks";
@@ -19,6 +20,8 @@ const CLOCKS = "me-attendance-clocks";
 const LATEST = 6;
 const TONE = { WAITING: "warn", APPROVED: "ok", REJECTED: "danger", NOT_WORK: "danger" } as const;
 const ORDER: readonly OwnOvertime["status"][] = ["WAITING", "REJECTED", "NOT_WORK", "APPROVED"];
+
+const None = ({ title }: { title: string }) => <div className={s.none}><EmptyState compact title={title} reason={null} /></div>;
 
 function Decision({ date, what, amount, tone, chip, facts, reason }: {
   date: string;
@@ -82,7 +85,7 @@ export function MeDecisions({ data, exceptions, today }: { data: OwnMonth; excep
   return (
     <section aria-labelledby={DECISIONS}>
       <PaneHead titleId={DECISIONS} title={t("me.attendance.desk.decisions.title")} meta={meta} />
-      {none ? <EmptyState compact title={t("me.attendance.desk.decisions.empty")} reason={null} /> : (
+      {none ? <None title={t("me.attendance.desk.decisions.empty")} /> : (
         <RecordEvents>
           {overtime(ORDER.slice(0, 3))}
           {data.corrections.map(c => (
@@ -102,7 +105,8 @@ export function MeDecisions({ data, exceptions, today }: { data: OwnMonth; excep
               what={t(`attendance.exception.${e.kind}`)}
               tone={e.status === "OPEN" ? "warn" : "ok"}
               chip={t(`attendance.exception.${e.status}`)}
-              reason={e.resolution?.reason ?? e.detail}
+              reason={e.resolution?.reason}
+              facts={e.resolution ? undefined : e.detail}
             />
           ))}
           {overtime(["APPROVED"])}
@@ -122,7 +126,7 @@ export function MeClocks({ records }: { records: readonly OwnAttendanceRecord[] 
         title={t("me.attendance.records.title")}
         actions={!all && records.length > LATEST ? <Button size="sm" variant="ghost" onClick={() => setAll(true)}>{t("me.attendance.desk.clocks.all", { count: records.length })}</Button> : undefined}
       />
-      {records.length === 0 ? <EmptyState compact title={t("me.attendance.records.empty")} reason={null} /> : (
+      {records.length === 0 ? <None title={t("me.attendance.records.empty")} /> : (
         <Table
           label={t("me.attendance.records.title")}
           mobileLayout="rows"

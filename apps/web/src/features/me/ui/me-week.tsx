@@ -6,9 +6,9 @@ import { MeterLegend, type MeterLegendItem } from "../../../ui/meter/meter-legen
 import { PaneHead } from "../../../ui/pane-grid/pane-grid";
 import { RecordDays, RecordMeterBand, RecordTicks } from "../../../ui/patterns/record-days-parts";
 import { GroupedTable, type Column } from "../../../ui/table-grouped";
-import { dayState, isRestDay, refusedByDate, weekBar, type OwnDay, type OwnMonth, type OwnWeek } from "../domain/own-month";
+import { dayState, isRestDay, refusedByDate, scheduledMinutes, weekBar, type OwnDay, type OwnMonth, type OwnWeek } from "../domain/own-month";
 import { isoMondayOf } from "../domain/week";
-import { clockText, overtimeOf, planText, stateText } from "../present";
+import { clockText, overtimeOf, planText, stateText, uncountedText } from "../present";
 import { OvertimeBadge } from "./overtime-badge";
 import s from "./me.module.css";
 
@@ -25,15 +25,16 @@ export function MeWeekBar({ week, range }: { week: OwnWeek; range: string }) {
     { key: "worked", swatch: "used", label: t("me.attendance.desk.limit.worked", { time: fmtMinutes(worked) }) },
     { key: "toStandard", swatch: "pending", minutes: bar.toStandard, label: t("me.attendance.desk.limit.toStandard", { standard: standardText, time: fmtMinutes(bar.toStandard) }) },
     { key: "over", swatch: "over", minutes: bar.over, strong: true, label: t("me.attendance.desk.limit.over", { standard: standardText, time: fmtMinutes(bar.over) }) },
-    { key: "left", swatch: "rest", minutes: bar.left, label: t("me.attendance.desk.limit.left", { time: fmtMinutes(bar.left) }) },
+    // Nobody knows what is left while a day is missing from the sum.
+    { key: "left", swatch: "rest", minutes: bar.left, label: uncountedText(week) ?? t("me.attendance.desk.limit.left", { time: fmtMinutes(bar.left) }) },
   ];
   const legend = parts.filter(part => part.minutes !== 0);
   const title = t("me.attendance.desk.limit.title", { hours: limit / 60 });
   return (
     <section aria-labelledby={BAR}>
-      <PaneHead titleId={BAR} title={title} meta={`${range} · ${t("me.attendance.desk.limit.cell")}`} />
+      <PaneHead titleId={BAR} title={title} meta={limit % 60 === 0 ? `${range} · ${t("me.attendance.desk.limit.cell")}` : range} />
       <RecordMeterBand>
-        <Meter value={worked} pending={projected - worked} max={limit} cells={limit / 60} warnFrom={standard} label={title} valueText={legend.map(part => part.label).join(", ")} />
+        <Meter value={worked} pending={projected - worked} max={limit} cells={Math.ceil(limit / 60)} warnFrom={standard} label={title} valueText={legend.map(part => part.label).join(", ")} />
         <RecordTicks
           start={0}
           threshold={{ percent: (standard / limit) * 100, label: t("me.attendance.desk.limit.standard", { time: standardText }) }}
@@ -49,12 +50,16 @@ export function MeWeekBar({ week, range }: { week: OwnWeek; range: string }) {
 export function MeWeekTable({ data, week, title, range, today, day: chosen, onDay }: { data: OwnMonth; week: OwnWeek; title: string; range: string; today: string; day: string; onDay: (date: string) => void }) {
   const refused = refusedByDate(data);
   const days = data.days.filter(d => isoMondayOf(d.date) === week.week_start);
-  const span = (d: OwnDay) => d.entry?.kind === "TIMES" || d.entry?.kind === "CLOCK_IN_ONLY" ? d.entry.segments : [];
+  const clocked = ({ entry, clock }: OwnDay): { in?: number; out?: number } => {
+    if (entry?.kind === "TIMES") return { in: entry.segments[0]?.start, out: entry.segments.at(-1)?.end };
+    return { in: entry?.kind === "CLOCK_IN_ONLY" ? entry.segments[0]?.start : clock?.in_minutes, out: clock?.out_minutes };
+  };
+  const time = (minutes: number | undefined) => (minutes === undefined ? "—" : clockText(minutes));
   const columns: Column<OwnDay>[] = [
     { header: t("me.attendance.schedule.col.date"), type: "date", emphasis: "strong", cell: d => fmtDateShortWeekday(d.date) },
     { header: t("me.attendance.desk.month.plan"), type: "text", cell: d => planText(d) },
-    { header: t("me.attendance.desk.week.in"), type: "time", cell: d => (span(d)[0] ? clockText(span(d)[0]!.start) : "—") },
-    { header: t("me.attendance.desk.week.out"), type: "time", cell: d => (d.entry?.kind === "TIMES" && span(d).length ? clockText(span(d).at(-1)!.end) : "—") },
+    { header: t("me.attendance.desk.week.in"), type: "time", cell: d => time(clocked(d).in) },
+    { header: t("me.attendance.desk.week.out"), type: "time", cell: d => time(clocked(d).out) },
     {
       header: t("me.attendance.desk.week.worked"),
       type: "duration",
@@ -92,8 +97,8 @@ export function MeWeekTable({ data, week, title, range, today, day: chosen, onDa
             key: "total",
             cells: [
               { key: "label", emphasis: "strong", content: t("me.attendance.desk.week.total") },
-              { key: "standard", span: 2, content: t("me.attendance.desk.limit.standard", { time: fmtMinutes(week.standard_minutes) }) },
-              { key: "worked", span: 2, type: "duration", emphasis: "strong", content: t("me.attendance.desk.week.totalValue", { worked: fmtMinutes(week.worked_minutes), projected: fmtMinutes(week.projected_minutes) }) },
+              { key: "standard", span: 2, content: t("me.attendance.desk.week.scheduled", { time: fmtMinutes(scheduledMinutes(days)) }) },
+              { key: "worked", span: 2, type: "duration", emphasis: "strong", content: [t("me.attendance.desk.week.totalValue", { worked: fmtMinutes(week.worked_minutes), projected: fmtMinutes(week.projected_minutes) }), uncountedText(week)].filter(Boolean).join(" · ") },
               { key: "overtime", emphasis: "strong", span: 2, content: overtime > 0 ? fmtMinutes(overtime) : "" },
             ],
           }}

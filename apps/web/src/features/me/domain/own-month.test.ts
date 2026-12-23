@@ -55,7 +55,7 @@ test("the month's figures leave out the neighbouring days of its first and last 
 });
 
 test("a week's bar splits what is still to come at the standard and never goes below zero", () => {
-  const week = { week_start: "2026-11-09", tone: "WARN", standard_minutes: 2400, limit_minutes: 3120 } as const;
+  const week = { week_start: "2026-11-09", tone: "WARN", standard_minutes: 2400, limit_minutes: 3120, uncounted_days: 0 } as const;
   expect(weekBar({ ...week, worked_minutes: 672, projected_minutes: 2880 })).toEqual({ toStandard: 1728, over: 480, left: 240 });
   expect(weekBar({ ...week, worked_minutes: 2700, projected_minutes: 3180 })).toEqual({ toStandard: 0, over: 780, left: 0 });
   expect(weekBar({ ...week, limit_minutes: undefined, worked_minutes: 0, projected_minutes: 0 })).toEqual({ toStandard: 0, over: 0, left: undefined });
@@ -73,6 +73,22 @@ test("a day's state is its record, then its leave, then what is still to come", 
   expect(dayState(day("2026-11-09", { marks: ["NO_RECORD"] }), today)).toBe("NO_RECORD");
   expect(dayState(day("2026-11-11", { expected_minutes: 480 }), today)).toBe("PLANNED");
   expect(dayState(day("2026-11-15", { plan: rest }), today)).toBeNull();
+});
+
+test("clock times with no record say so, and today's say the person is at work", () => {
+  const today = "2026-11-10";
+  const clock = { in_minutes: 475, out_minutes: 1148 };
+  expect(dayState(day("2026-11-09", { clock, marks: ["NO_RECORD"] }), today)).toBe("UNCOUNTED");
+  expect(dayState(day(today, { clock: { in_minutes: 472 }, expected_minutes: 480 }), today)).toBe("WORKING");
+  expect(dayState(day(today, { clock, expected_minutes: 480 }), today)).toBe("UNCOUNTED");
+  expect(dayState(day("2026-11-09", { clock: { in_minutes: 472 }, marks: ["NO_RECORD"] }), today)).toBe("UNCOUNTED");
+});
+
+test("typed hours need no schedule, and still show what else is wrong with them", () => {
+  const entry = { kind: "DECLARED", segments: [], declared: { plain: 480 } } as OwnDay["entry"];
+  const shown = (marks: OwnDay["marks"]) => dayState(day("2026-11-09", { entry, marks }), "2026-11-10");
+  expect(shown(["NO_SCHEDULE"])).toBe("DONE");
+  expect(shown(["NO_SCHEDULE", "LATE"])).toBe("LATE");
 });
 
 test("a grid cell prints whole hours bare and minutes in full", () => {

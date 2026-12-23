@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { t } from "@console/i18n";
 import { fmtDateShortWeekday, fmtMinutes, fmtMonth, fmtWeekday } from "@console/i18n/format";
 import { addDays, nextMonthFirst } from "../../../ui/date/days";
@@ -11,15 +11,16 @@ import { entryText, overtimeOf, planText, stateText } from "../present";
 import { OvertimeBadge } from "./overtime-badge";
 
 const TITLE = "me-attendance-month";
-const DOT = "·", NOW = "○", FIX = "▲";
+const DOT = "·", NOW = "○", FIX = "▲", UNCOUNTED = "…";
 // The key's sample hours.
 const APPROVED = `+${compactHours(120)}`, WAITING = `+${compactHours(90)}`;
 const NEEDS_FIXING = new Set(["NO_RECORD", "MISSING_OUT", "NO_SCHEDULE"]);
 const SHORT = { LATE: "attendance.monthConsole.grid.badge.late", EARLY_OUT: "attendance.monthConsole.grid.badge.earlyOut", AWAY: "attendance.monthConsole.grid.badge.away" } as const;
 
-const planGlyph = ({ plan, off_work }: OwnDay): ReactNode => {
+const planGlyph = ({ plan, off_work, half_leave }: OwnDay): ReactNode => {
   if (off_work === "ANNUAL_LEAVE") return <GridCellBadge tone="annual">{t("attendanceRecords.cell.ANNUAL_LEAVE")}</GridCellBadge>;
   if (off_work) return stateText(off_work);
+  if (half_leave) return <GridCellBadge tone="half">{t("leave.type.halfMark")}</GridCellBadge>;
   if (plan.holiday_work) return t("me.attendance.desk.shift.holiday");
   if (plan.kind !== "WORK" || !plan.shift) return null;
   return t(plan.shift.end > 1440 ? "me.attendance.desk.shift.night" : "me.attendance.desk.shift.day");
@@ -28,6 +29,7 @@ const planGlyph = ({ plan, off_work }: OwnDay): ReactNode => {
 function recordGlyph(day: OwnDay, refused: number, today: string): ReactNode {
   const state = dayState(day, today);
   if (state === "WORKING") return <RecordNow>{NOW}</RecordNow>;
+  if (state === "UNCOUNTED") return UNCOUNTED;
   if (state && NEEDS_FIXING.has(state)) return <GridCellBadge tone="blocking">{FIX}</GridCellBadge>;
   if (state === "ABSENT") return <GridCellBadge tone="absent">{t("attendanceRecords.cell.ABSENT")}</GridCellBadge>;
   const overtime = overtimeOf(day, refused)[0];
@@ -72,7 +74,8 @@ export function MeMonthGrid({ data, today, day: chosen, onDay }: { data: OwnMont
         ];
     return [fmtDateShortWeekday(day.date), ...parts.filter(Boolean)].join(" · ");
   };
-  const at = { row: "record", col: chosen };
+  const [row, setRow] = useState<string>("record");
+  const at = { row, col: chosen };
 
   return (
     <section aria-labelledby={TITLE}>
@@ -93,7 +96,7 @@ export function MeMonthGrid({ data, today, day: chosen, onDay }: { data: OwnMont
           look={() => undefined}
           describe={describe}
           range={{ anchor: at, focus: at }}
-          onRange={range => onDay(range.focus.col)}
+          onRange={({ focus }) => { setRow(focus.row); onDay(focus.col); }}
           editing={null}
           onEdit={() => undefined}
           onCommit={() => undefined}
@@ -113,6 +116,8 @@ export function MeMonthKey() {
     [<OvertimeBadge key="g" mark={{ tone: "refused", text: compactHours(60) }} />, t("me.attendance.desk.key.refused")],
     [<GridCellBadge key="g" tone="holiday">{t("attendance.monthConsole.grid.badge.holidayWork")}</GridCellBadge>, t("me.attendance.desk.key.holidayWork")],
     [<GridCellBadge key="g" tone="blocking">{FIX}</GridCellBadge>, t("attendance.exception.OPEN")],
+    [UNCOUNTED, t("me.attendance.desk.state.UNCOUNTED")],
+    [<GridCellBadge key="g" tone="half">{t("leave.type.halfMark")}</GridCellBadge>, t("leave.type.half")],
     [t("me.attendance.desk.shift.day"), t("me.attendance.desk.key.day")],
     [t("me.attendance.desk.shift.night"), t("me.attendance.desk.key.night")],
     [t("me.attendance.desk.shift.holiday"), t("me.attendance.desk.key.holidayShift")],

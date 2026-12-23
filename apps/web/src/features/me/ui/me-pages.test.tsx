@@ -12,6 +12,7 @@ import { MeDeskPage } from "./me-desk-page";
 const state = vi.hoisted(() => ({
   search: {} as { month?: string; view?: "overview" | "attendance" | "requests" | "documents" },
   week52Status: "ok" as "ok" | "not_available",
+  uncounted: 0,
   schedule403: false,
   records403: false,
   canClock: true,
@@ -66,7 +67,7 @@ vi.mock("@tanstack/react-query", async original => {
           isPending: false, error: null, refetch: vi.fn(),
           data: state.week52Status === "not_available"
             ? { status: "not_available", week_start: "2026-11-16", reason: "no_schedule" }
-            : { status: "available", week_start: "2026-11-16", projection: { current_minutes: 2060, projected_minutes: 2400, limit_hours: 52, tone: "OK" } },
+            : { status: "available", week_start: "2026-11-16", projection: { current_minutes: 2060, projected_minutes: 2400, uncounted_days: state.uncounted, tone: "OK" } },
         };
       }
       if (path.includes("/api/v1/attendance/me/exceptions")) {
@@ -165,12 +166,8 @@ vi.mock("@tanstack/react-query", async original => {
           refetch: vi.fn(),
         };
       }
-      if (path.includes("/api/v1/change-requests")) {
-        return { isPending: false, error: null, data: { items: [] }, refetch: vi.fn() };
-      }
-      if (path.includes("/api/v1/me/inbox-docs")) {
-        return { isPending: false, error: null, data: state.payslips, refetch: vi.fn() };
-      }
+      if (path.includes("/api/v1/change-requests")) return { isPending: false, error: null, data: { items: [] }, refetch: vi.fn() };
+      if (path.includes("/api/v1/me/inbox-docs")) return { isPending: false, error: null, data: state.payslips, refetch: vi.fn() };
       return { isPending: false, error: null, data: undefined, refetch: vi.fn() };
     },
   };
@@ -180,6 +177,7 @@ beforeAll(() => loadCatalog("ko"));
 beforeEach(() => {
   state.search = {};
   state.week52Status = "ok";
+  state.uncounted = 0;
   state.schedule403 = false;
   state.records403 = false;
   state.canClock = true;
@@ -228,6 +226,14 @@ test("me attendance renders honest not-provided label when week52 is not availab
   state.week52Status = "not_available";
   const html = render(<MeAttendancePage />);
   expect(html).toContain(t("me.attendance.week52.notAvailable"));
+});
+
+test("the phone's week and the desk's say when some of its days are not counted yet", () => {
+  const note = t("me.attendance.desk.uncounted", { count: 2 });
+  const times = (html: string) => html.split(note).length - 1;
+  expect([times(render(<MeAttendancePage />)), times(render(<MeDeskPage />))]).toEqual([0, 0]);
+  state.uncounted = 2;
+  expect([times(render(<MeAttendancePage />)), times(render(<MeDeskPage />))]).toEqual([2, 1]);
 });
 
 test("me attendance isolates schedule 403 inline without hiding clock records or week52", () => {

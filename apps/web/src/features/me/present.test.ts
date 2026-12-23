@@ -2,7 +2,7 @@
 import { beforeAll, expect, test } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import type { OwnDay } from "./domain/own-month";
-import { clockText, entryText, overtimeOf, planText } from "./present";
+import { clockText, entryText, overtimeOf, planText, stateText } from "./present";
 
 beforeAll(() => loadCatalog("ko"));
 
@@ -25,6 +25,13 @@ test("a time after midnight says it is the next day's", () => {
 test("leave names itself before the shift it replaces, and a holiday by its name", () => {
   expect(planText(day({ off_work: "ANNUAL_LEAVE" }))).toBe(t("attendanceRecords.offWork.ANNUAL_LEAVE"));
   expect(planText(day({ plan: { kind: "CONTRACTUAL_HOLIDAY", holiday_work: false, holiday_name: "Founding day" } }))).toBe("Founding day");
+});
+
+test("leave of half a day names its half beside the shift", () => {
+  const shift = planText(day());
+  expect(planText(day({ half_leave: ["AM"] }))).toBe(`${t("leave.type.halfAm")} · ${shift}`);
+  expect(planText(day({ half_leave: ["AM", "PM"] }))).toBe(`${t("leave.type.halfAm")} · ${t("leave.type.halfPm")} · ${shift}`);
+  expect(stateText("UNCOUNTED")).toBe(t("me.attendance.desk.state.UNCOUNTED"));
 });
 
 test("a split day lists each of its spells", () => {

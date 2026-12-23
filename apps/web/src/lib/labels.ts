@@ -72,6 +72,8 @@ export const ATTENDANCE_EVIDENCE = {
 export const ATTENDANCE_MARK = toned<S["AttendanceMark"]>("attendanceMark", {
   NO_RECORD: "danger", MISSING_OUT: "danger", NO_SCHEDULE: "danger", UNAPPROVED_EXCESS: "warn", WORK_ON_REST_DAY: "warn", LATE: "info", EARLY_OUT: "info", AWAY: "info", ABSENT: "info",
 }, v => `attendanceRecords.mark.${v}`);
+/** The half of a day taken as leave, by its attendance code. */
+export const halfLeaveText = (half: string) => t(half === "PM" ? "leave.type.halfPm" : "leave.type.halfAm");
 export const ATTENDANCE_LAYER_STATE = toned<S["AttendanceScheduleLayer"]["state"]>("attendanceLayerState", {
   SCHEDULED: "info", IN_EFFECT: "ok", ENDED: "neutral", CANCELLED: "neutral",
 }, v => `attendance.state.${v}`);

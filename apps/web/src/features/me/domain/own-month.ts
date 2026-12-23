@@ -49,6 +49,9 @@ export function monthFigures(data: OwnMonth, today: string) {
   };
 }
 
+/** The minutes scheduled in a week, whatever the weekly line is. */
+export const scheduledMinutes = (days: readonly OwnDay[]) => days.reduce((n, { plan }) => n + (plan.kind === "WORK" ? plan.shift?.minutes ?? 0 : 0), 0);
+
 /** What a week still holds: to come up to its standard, past the standard, and left under the statutory limit. */
 export function weekBar({ worked_minutes: worked, projected_minutes: projected, standard_minutes: standard, limit_minutes: limit }: OwnWeek) {
   return {
@@ -61,11 +64,13 @@ export function weekBar({ worked_minutes: worked, projected_minutes: projected, 
 /** Marks shown as overtime waiting for a decision, not as the day's state. */
 const OVERTIME_MARKS: ReadonlySet<string> = new Set(["UNAPPROVED_EXCESS", "WORK_ON_REST_DAY"]);
 
-/** One word for a day: working now, what is wrong with it, what was recorded, why no record was owed, or planned. */
+/** One word for a day: working now, clocked but not counted, what is wrong with it, what was recorded, why no record was owed, or planned. */
 export function dayState(day: OwnDay, today: string) {
   const kind = day.entry?.kind;
-  if (kind === "CLOCK_IN_ONLY" && day.date === today) return "WORKING";
-  const mark = day.marks.find(m => !OVERTIME_MARKS.has(m));
+  if (day.date === today && (kind === "CLOCK_IN_ONLY" || (day.clock && day.clock.out_minutes === undefined))) return "WORKING";
+  if (day.clock) return "UNCOUNTED";
+  // Hours typed in need no schedule to be counted.
+  const mark = day.marks.find(m => !OVERTIME_MARKS.has(m) && !(m === "NO_SCHEDULE" && kind === "DECLARED"));
   if (mark) return mark;
   if (kind === "TIMES" || kind === "DECLARED") return "DONE";
   if (kind) return kind;

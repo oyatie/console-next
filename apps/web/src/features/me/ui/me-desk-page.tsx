@@ -29,6 +29,7 @@ import {
 } from "../api";
 import { leaveDaysText } from "../../../lib/pure/leave-days";
 import { isoMondayOf } from "../domain/week";
+import { uncountedText } from "../present";
 import { MeAttendanceSections } from "./me-attendance-sections";
 import s from "./me.module.css";
 
@@ -84,6 +85,7 @@ export function MeDeskPage() {
             ? fmtMinutes(availableWeek52.current_minutes)
             : t("me.attendance.week52.notAvailable"),
           tone: availableWeek52 ? undefined : "muted",
+          meta: uncountedText(availableWeek52),
         },
         {
           key: "requests",

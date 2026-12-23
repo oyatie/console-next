@@ -16,7 +16,7 @@ import { PeriodStepper } from "../../../ui/period-stepper";
 import { myAttendanceExceptionsQuery, myAttendanceMonthQuery, myAttendanceRecordsQuery, type OwnAttendanceRecord } from "../api";
 import { dayState, monthFigures, monthOfWeek, weekShown, type OwnDay, type OwnMonth, type OwnWeek } from "../domain/own-month";
 import { isoMondayOf } from "../domain/week";
-import { clockText, planText, stateText } from "../present";
+import { clockText, planText, stateText, uncountedText } from "../present";
 import { ClockOutcome } from "./clock-outcome";
 import type { MeAttendanceSearch } from "./me-attendance-page";
 import { MeClocks, MeDecisions } from "./me-decisions";
@@ -57,7 +57,8 @@ export function MeAttendanceDesk({ me, linked, head, search, go }: {
   const openWeek = (next: string) => go({ week: next, month: monthOfWeek(next, month) });
   const pick = (date: string) => {
     setPicked(date);
-    if (isoMondayOf(date) !== week) openWeek(isoMondayOf(date));
+    // The day's own month, so a day of the neighbouring one in this week is the day chosen.
+    if (isoMondayOf(date) !== week || !date.startsWith(month)) go({ week: isoMondayOf(date), month: date.slice(0, 7) });
   };
 
   return (
@@ -84,7 +85,7 @@ export function MeAttendanceDesk({ me, linked, head, search, go }: {
           <MeMonthKey />
         </>
       ) : (
-        <EmptyState title={t("me.attendance.schedule.refusedTitle")} reason={t("me.attendance.schedule.refusedReason")} />
+        <EmptyState title={t("me.attendance.desk.noDays")} reason={null} />
       )}
       spine={(
         <>
@@ -128,9 +129,9 @@ const WEEK_TONE = { OK: undefined, WARN: "warn", DANGER: "danger", UNKNOWN: "mut
 function figures(data: OwnMonth, week: OwnWeek | undefined, title: string, today: string): StatRowItem[] {
   const month = fmtMonth(data.month, "name");
   const sums = monthFigures(data, today);
-  const join = (...parts: (string | false)[]) => parts.filter(Boolean).join(" · ") || undefined;
-  // A day whose record cannot be counted yet is missing from the week's sum, so the sum says so.
-  const uncounted = week ? data.days.filter(d => isoMondayOf(d.date) === week.week_start && d.date < today && d.entry && d.worked_minutes === undefined && d.entry.kind !== "ABSENT").length : 0;
+  const join = (...parts: (string | false | undefined)[]) => parts.filter(Boolean).join(" · ") || undefined;
+  // A day not counted yet is missing from the week's sums, so they say so instead of what is left.
+  const uncounted = uncountedText(week);
   const limit = week?.limit_minutes;
   const toLimit = week && limit !== undefined ? limit - week.projected_minutes : undefined;
   return [
@@ -138,7 +139,7 @@ function figures(data: OwnMonth, week: OwnWeek | undefined, title: string, today
       key: "worked",
       label: t("me.attendance.desk.weekWorked", { week: title }),
       value: week ? fmtMinutes(week.worked_minutes) : "—",
-      meta: join(uncounted > 0 && t("me.attendance.desk.uncounted", { count: uncounted })),
+      meta: uncounted,
     },
     {
       key: "projected",
@@ -147,13 +148,13 @@ function figures(data: OwnMonth, week: OwnWeek | undefined, title: string, today
       tone: week ? WEEK_TONE[week.tone] : undefined,
       meta: !week ? undefined
         : toLimit === undefined ? t("attendance.overtime.UNKNOWN")
-        : toLimit >= 0 ? t("me.attendance.desk.toLimit", { limit: fmtMinutes(limit), left: fmtMinutes(toLimit) })
-        : t("me.attendance.desk.pastLimit", { limit: fmtMinutes(limit), over: fmtMinutes(-toLimit) }),
+        : toLimit < 0 ? join(t("me.attendance.desk.pastLimit", { limit: fmtMinutes(limit), over: fmtMinutes(-toLimit) }), uncounted)
+        : uncounted || t("me.attendance.desk.toLimit", { limit: fmtMinutes(limit), left: fmtMinutes(toLimit) }),
     },
     {
       key: "scheduled",
       label: t("me.attendance.desk.scheduled", { month }),
-      value: data.days.length > 0 ? t("me.attendance.schedule.daysValue", { count: sums.scheduled }) : t("me.attendance.schedule.unplaced"),
+      value: t("me.attendance.schedule.daysValue", { count: sums.scheduled }),
       meta: join(sums.elapsed > 0 && sums.elapsed < sums.scheduled && t("me.attendance.desk.elapsed", { count: sums.elapsed })),
     },
     {

@@ -22,6 +22,7 @@ import {
   type OwnWeek52,
 } from "../api";
 import { countOpenOwnExceptions, countScheduledWorkDays } from "../domain/week";
+import { uncountedText } from "../present";
 import { ClockOutcome } from "./clock-outcome";
 import { useClock, type OwnClockRecords } from "./use-clock";
 import s from "./me.module.css";
@@ -58,6 +59,7 @@ export function MeAttendanceStrip({
   const available = week52?.status === "available" ? week52.projection : undefined;
   const scheduledDays = schedule.isSuccess ? countScheduledWorkDays(schedule.data) : undefined;
   const openCount = countOpenOwnExceptions(exceptions);
+  const uncounted = uncountedText(available);
   const items: StatRowItem[] = [
     {
       key: "current",
@@ -66,6 +68,7 @@ export function MeAttendanceStrip({
         ? fmtMinutes(available.current_minutes)
         : t("me.attendance.week52.notAvailable"),
       tone: available ? WEEK_TONE[available.tone] : "muted",
+      meta: uncounted,
     },
     {
       key: "projected",
@@ -74,6 +77,7 @@ export function MeAttendanceStrip({
         ? fmtMinutes(available.projected_minutes)
         : t("me.attendance.week52.notAvailable"),
       tone: available ? WEEK_TONE[available.tone] : "muted",
+      meta: uncounted,
     },
     {
       key: "scheduled",

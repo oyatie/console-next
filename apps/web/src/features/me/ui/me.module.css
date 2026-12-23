@@ -63,6 +63,10 @@
   min-height: calc(var(--row-h) * 9);
 }
 
+.none {
+  padding: var(--space-2) var(--space-3);
+}
+
 .baselineWrap {
   display: flex;
   flex-direction: column;

@@ -2,7 +2,7 @@
 import { t } from "@console/i18n";
 import { fmtMinutes } from "@console/i18n/format";
 import { codeText } from "../../lib/code-text";
-import { ATTENDANCE_MARK, labeled } from "../../lib/labels";
+import { ATTENDANCE_MARK, halfLeaveText, labeled } from "../../lib/labels";
 import { compactHours, isRestDay, type OwnDay, type OwnEntry } from "./domain/own-month";
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -16,11 +16,11 @@ export const spanText = (start: number, end: number) => t("attendancePatterns.sh
 
 const offWorkText = (code: string) => codeText(`attendanceRecords.offWork.${code}`, code);
 
-/** What was scheduled: leave, the shift, or the day off by its name. */
-export function planText({ plan, off_work }: OwnDay): string {
+/** What was scheduled: leave, the shift with any half of it on leave, or the day off by its name. */
+export function planText({ plan, off_work, half_leave = [] }: OwnDay): string {
   if (off_work) return offWorkText(off_work);
   const shift = plan.shift && spanText(plan.shift.start, plan.shift.end);
-  if (plan.kind === "WORK" && shift) return shift;
+  if (plan.kind === "WORK" && shift) return [...half_leave.map(halfLeaveText), shift].join(" · ");
   if (plan.holiday_work && shift) return `${t("me.attendance.desk.key.holidayWork")} ${shift}`;
   return plan.holiday_name ?? t(`attendance.dayKind.${plan.kind}`);
 }
@@ -36,11 +36,15 @@ export function entryText({ kind, segments, declared }: OwnEntry): string {
   return codeText(`attendanceRecords.entry.${kind}`, kind);
 }
 
+/** How many days of a week are in none of its sums yet, if any. */
+export const uncountedText = (week: { uncounted_days?: number } | undefined) =>
+  week?.uncounted_days ? t("me.attendance.desk.uncounted", { count: week.uncounted_days }) : undefined;
+
 /** A day's state (`dayState`) in words. */
 export function stateText(state: string): string {
   if (state === "WORKING") return t("me.attendance.recordState.CLOCKED_IN");
   if (state === "DONE") return t("me.attendance.recordState.OFF_DUTY");
-  if (state === "PLANNED") return t("me.attendance.desk.state.PLANNED");
+  if (state === "PLANNED" || state === "UNCOUNTED") return t(`me.attendance.desk.state.${state}`);
   if (state === "ANNUAL_LEAVE" || state === "LEAVE_OF_ABSENCE") return offWorkText(state);
   const mark = labeled(ATTENDANCE_MARK, state);
   return mark.label === state ? codeText(`attendanceRecords.entry.${state}`, state) : mark.label;
