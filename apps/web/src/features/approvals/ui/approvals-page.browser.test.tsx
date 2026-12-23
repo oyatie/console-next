@@ -4,7 +4,7 @@ import { dirname, resolve } from "node:path";
 import { expect, type Browser, type Page } from "@playwright/test";
 import { createServer, type ViteDevServer } from "vite";
 import { afterAll, beforeAll, test } from "vitest";
-import { browserEngine, browserTestOptimizeDeps } from "../../../lib/browser-test";
+import { browserEngine, browserTestOptimizeDeps, dropRoutes } from "../../../lib/browser-test";
 import type { ApprovalDocument, ApprovalItem } from "../api";
 
 const items: ApprovalItem[] = [{
@@ -92,7 +92,7 @@ test.each(ENGINES.map((_, engine) => ({ engine })))("the account link form is of
       await expect(create).toHaveCount(0);
     }
   }
-  await page.unrouteAll({ behavior: "wait" });
+  await dropRoutes(page);
 });
 
 test.each(ENGINES.map((_, engine) => ({ engine })))("read-only document explains its server refusal in engine $engine", async ({ engine }) => {

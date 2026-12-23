@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { browserTestOptimizeDeps } from "../../../lib/browser-test";
+import { browserTestOptimizeDeps, dropRoutes } from "../../../lib/browser-test";
 import { resolve } from "node:path";
 import { realpathSync } from "node:fs";
 import { chromium, type Browser, type Page } from "@playwright/test";
@@ -111,7 +111,7 @@ test("a verified component submits only the reconciled outstanding settlement", 
 });
 
 test("a refused settlement says why after the case it re-read closes the form", async () => {
-  await page.unrouteAll();
+  await dropRoutes(page);
   let refused = false;
   await page.route("**/api/v1/hr/exit-cases/pay-date-case", route => route.fulfill({ json: { id: "pay-date-case", settlement_deadlines: [
     { kind: "FINAL_PAY", payment_timing: "OFF_CYCLE_REQUIRED", planned_pay_date: "2026-11-05", can_submit_run: !refused },
@@ -141,7 +141,7 @@ const exitCase = (status: string, settlement_package: object) => ({
 });
 /** Serves the case read from `now()` and answers each draft or submit with `answer`, recording what was sent. */
 async function serve(now: () => object, answer: (body: { submit: boolean; settlement_input?: object }) => { status?: number; json: object }) {
-  await page.unrouteAll({ behavior: "wait" });
+  await dropRoutes(page);
   const sent: object[] = [];
   await page.route("**/api/v1/hr/exit-cases/settle-case", route => route.fulfill({ json: now() }));
   await page.route("**/api/v1/hr/exit-cases/settle-case/approval-draft", route => {

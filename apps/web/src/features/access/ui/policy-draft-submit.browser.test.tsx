@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, test } from "vitest";
 import { expect } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
-import { startHarness, type Page } from "../../../lib/browser-test";
+import { startHarness, type Page, dropRoutes } from "../../../lib/browser-test";
 
 const DRAFT = "00000000-0000-4000-8000-000000000001";
 const code = `
@@ -42,7 +42,7 @@ async function serve(slowReads = 0, status = "draft") {
   const submitted: unknown[] = [];
   const reviewed: unknown[] = [];
   const server = tabs[0].context();
-  await server.unrouteAll({ behavior: "wait" });
+  await dropRoutes(server);
   await server.route("**/api/v1/**", async route => {
     const request = route.request();
     const { pathname } = new URL(request.url());

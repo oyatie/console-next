@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { resolve } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { chromium, openBrowserTestPage, waitForBrowserTestPage, type Browser, type Page } from "./browser-test";
+import { chromium, openBrowserTestPage, waitForBrowserTestPage, type Browser, type Page, dropRoutes } from "./browser-test";
 
 let browser: Browser;
 let navigationPage: Page;
@@ -43,7 +43,7 @@ test("fixture navigation waits for its render signal without waiting for unrelat
   } finally {
     render.resolve();
     image.resolve();
-    await page.unrouteAll({ behavior: "wait" });
+    await dropRoutes(page);
   }
 });
 
@@ -80,7 +80,7 @@ test("fixture reload waits for its render signal without waiting for unrelated r
   } finally {
     render.resolve();
     image.resolve();
-    await page.unrouteAll({ behavior: "wait" });
+    await dropRoutes(page);
   }
 });
 
@@ -106,6 +106,35 @@ test("fixture readiness settles every font face, including one no drawn text has
     expect(await page.evaluate(() => [...document.fonts].map(f => `${f.family}:${f.status}`))).toEqual(["Drawn:loaded", "Later:loaded", "Broken:error"]);
   } finally {
     held.resolve();
-    await page.unrouteAll({ behavior: "wait" });
+    await dropRoutes(page);
   }
 });
+
+test("the next test's routes answer its pages, although an answer of the last test ends while they change", async () => {
+  const context = await browser.newContext();
+  const [page, other] = [await context.newPage(), await context.newPage()];
+  let asked = () => {};
+  const open = async (body: string) => {
+    await context.route("https://fixture.test/**", async route => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === "/read") asked();
+      await route.fulfill(path === "/" ? { contentType: "text/html", body: `<p>${body}</p>` } : { body });
+    });
+    for (const tab of [page, other]) await tab.goto("https://fixture.test/", { waitUntil: "commit" });
+  };
+  try {
+    for (let round = 0; round < 40; round++) {
+      await open(`last ${round}`);
+      // A test that waits for a request to reach its route drops the routes while that one is still answering.
+      const reached = new Promise<void>(resolve => { asked = resolve; });
+      await page.evaluate(() => void fetch("/read").catch(() => undefined));
+      await reached;
+      await dropRoutes(context);
+      await open(`next ${round}`);
+      expect(await page.evaluate(() => fetch("/read").then(read => read.text()))).toBe(`next ${round}`);
+      await dropRoutes(context);
+    }
+  } finally {
+    await context.close();
+  }
+}, 30_000);
