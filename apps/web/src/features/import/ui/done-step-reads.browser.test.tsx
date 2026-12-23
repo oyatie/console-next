@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, test } from "vitest";
 import { expect } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
-import { openBrowserTestPage, startHarness } from "../../../lib/browser-test";
+import { openBrowserTestPage, startHarness, dropRoutes } from "../../../lib/browser-test";
 
 // A finished run's result reads its apply job only for the rows that apply held back: a run that held none is drawn from
 // the run alone.
@@ -35,7 +35,7 @@ const run = (id: string, skipped: number) => ({
 /** Opens the result of a run that held back `skipped` rows; returns how many times it read the apply job. */
 async function open(id: string, skipped: number) {
   let reads = 0;
-  await h.page.unrouteAll({ behavior: "wait" });
+  await dropRoutes(h.page);
   // Routes added later answer first: every other read is refused, then the run and its job are served.
   await h.page.route("**/api/v1/**", (r) => r.fulfill({ status: 404, json: { code: "not_found", message: "not found" } }));
   await h.page.route(`**/api/v1/employee-import-runs/${id}`, (r) => r.fulfill({ json: run(id, skipped) }));
@@ -81,7 +81,7 @@ test("a scoped import shows its visible count without reading the full job or re
   // Unmount the previous run before watching requests. Its query retries
   // belong to that page even if they arrive during this test's setup.
   await h.page.goto("about:blank");
-  await h.page.unrouteAll({ behavior: "wait" });
+  await dropRoutes(h.page);
   await h.page.route("**/api/v1/**", (route) => {
     otherReads.push(new URL(route.request().url()).pathname);
     return route.fulfill({ status: 403, json: {} });

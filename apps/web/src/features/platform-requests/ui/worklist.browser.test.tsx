@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, beforeEach, test } from "vitest";
 import { expect } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
-import { openBrowserTestPage, startHarness } from "../../../lib/browser-test";
+import { openBrowserTestPage, startHarness, dropRoutes } from "../../../lib/browser-test";
 import type { RequestEvent } from "../api";
 import { requestsHarness } from "./requests.browser-fixture";
 
@@ -12,7 +12,7 @@ beforeAll(async () => {
   h = await startHarness("request-worklist", requestsHarness);
   h.page.setDefaultTimeout(9000);
 }, 60_000);
-beforeEach(() => h.page.unrouteAll({ behavior: "wait" }));
+beforeEach(() => dropRoutes(h.page));
 afterAll(async () => { await h?.close(); });
 
 const now = "2026-12-21T00:00:00Z";

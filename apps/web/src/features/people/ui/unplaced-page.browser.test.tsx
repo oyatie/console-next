@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { browserTestOptimizeDeps } from "../../../lib/browser-test";
+import { browserTestOptimizeDeps, dropRoutes } from "../../../lib/browser-test";
 import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { chromium, type Browser, type Page } from "@playwright/test";
@@ -82,7 +82,7 @@ test.each([1440, 390].flatMap(width => ["SETUP", "OPERATING"].map(phase => ({ wi
       expect(after).toEqual(before);
     } finally {
       release();
-      await page.unrouteAll({ behavior: "wait" });
+      await dropRoutes(page);
     }
   },
 );
@@ -120,7 +120,7 @@ test.each([1440, 390])(
       expect(after).toEqual(before);
     } finally {
       release();
-      await page.unrouteAll({ behavior: "wait" });
+      await dropRoutes(page);
     }
   },
 );
@@ -151,7 +151,7 @@ test("Console: the head's back link keeps its place when the queue read lands at
     expect(await back.boundingBox()).toEqual(before);
   } finally {
     release();
-    await page.unrouteAll({ behavior: "wait" });
+    await dropRoutes(page);
   }
 });
 
@@ -183,6 +183,6 @@ test("Console: every desk control stays reachable when the desk is shorter than 
     }
     expect(covered).toEqual([]);
   } finally {
-    await page.unrouteAll({ behavior: "wait" });
+    await dropRoutes(page);
   }
 });

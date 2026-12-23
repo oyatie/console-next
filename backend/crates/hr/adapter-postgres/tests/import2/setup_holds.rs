@@ -25,7 +25,7 @@ const HEADER: [&str; 8] = [
 
 /// `(name, number, employment type, status)`; a number starting `BAD` gets a registration
 /// number that does not read.
-async fn staged(i: &Importer, people: &[[&str; 4]]) -> Uuid {
+pub async fn staged(i: &Importer, people: &[[&str; 4]]) -> Uuid {
     let rows: Vec<Vec<String>> = (people.iter())
         .map(|[name, number, kind, status]| {
             let rrn = if number.starts_with("BAD") {

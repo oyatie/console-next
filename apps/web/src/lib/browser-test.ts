@@ -2,7 +2,7 @@
 import { realpathSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { createServer, type DepOptimizationOptions } from "vite";
-import type { Locator, Page } from "@playwright/test";
+import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { chromium, expect, firefox, webkit } from "@playwright/test";
 import { e2eBrowser } from "../../../../e2e/browser";
 export { chromium, type Browser, type BrowserContext, type Page } from "@playwright/test";
@@ -26,6 +26,16 @@ export async function waitForBrowserTestPage(page: Page, ready: Locator) {
   // The enclosing Vitest hook/test owns the budget; unrelated resources are not a render signal.
   await ready.waitFor({ timeout: 0 });
   await settleFonts(page);
+}
+
+/**
+ * Drops every route so the next test can add its own; an answer still under way is left to end unheard. One route that
+ * answers nothing stays: when an answer ends with no route left, Playwright stops intercepting without waiting for it,
+ * which can land after the next test's routes, and that test's page asks the real server.
+ */
+export async function dropRoutes(target: Page | BrowserContext) {
+  await target.unrouteAll({ behavior: "ignoreErrors" });
+  await target.route("**/no-such-request", route => route.fallback());
 }
 
 /** A page opened with `?platform=<name>` reports that system as a browser on it would, so a test can draw its key caps. */
