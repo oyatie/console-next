@@ -10,6 +10,7 @@ import { DateInput } from "../../../ui/date/date-input";
 import { TextInput } from "../../../ui/field/field";
 import { SelectInput } from "../../../ui/field/select-input";
 import { Kbd } from "../../../ui/kbd/kbd";
+import { typedWhole } from "../../../ui/number-field/number-format";
 import { PathPicker, type PathOption } from "../../../ui/path-picker/path-picker";
 import { Table, type Column } from "../../../ui/table";
 import { EMPLOYMENT_TYPES, type CarryKey, type Draft, type EmploymentType, type Gap } from "../domain/register";
@@ -117,7 +118,7 @@ export function RunTable(p: Props) {
     )),
     col(t("register.run.col.pay"), (r) => <span className="num">{fmtNumber(Number(r.pay))}</span>, () => (
       <span className={s.cell}>
-        <TextInput className="num" inputMode="numeric" aria-label={aria(t("register.run.col.pay"))} aria-invalid={bad("pay")} value={p.d.pay ? fmtNumber(Number(p.d.pay)) : ""} onChange={(e) => p.set("pay", e.target.value.replace(/[^\d]/g, ""))} />
+        <TextInput className="num" inputMode="numeric" aria-label={aria(t("register.run.col.pay"))} aria-invalid={bad("pay")} value={p.d.pay ? fmtNumber(Number(p.d.pay)) : ""} onChange={(e) => p.set("pay", typedWhole(e.target.value, p.d.pay))} />
         {tag("pay")}
       </span>
     )),

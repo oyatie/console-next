@@ -11,6 +11,7 @@ import { Button, Form } from "../../../ui/button/button";
 import { ChoiceField } from "../../../ui/choice/choice-field";
 import { DateField } from "../../../ui/date/date-field";
 import { Field, TextInput } from "../../../ui/field/field";
+import { typedWhole } from "../../../ui/number-field/number-format";
 import { CONTRACT_KINDS, LABOUR, PAY_UNITS, contractIssues, dailyMinutes, draftOf, hasEnd, paidMinutes, weeklyMinutes, workDays, type Contract, type ContractDraft, type ContractKind, type PayUnit } from "../domain/facts";
 import { recordContract } from "../api";
 
@@ -87,7 +88,7 @@ export function ContractForm({ employeeId, name, of, onClose, onCorrect }: { emp
           />
         )}
         <Field label={t("facts.contract.wage")} required unit={t("facts.won")} error={error("wage")}>
-          {(p) => <TextInput {...p} inputMode="numeric" className="num" value={d.wage === "" ? "" : fmtNumber(Number(d.wage))} onChange={(e) => set("wage")(e.target.value.replace(/[^\d]/g, ""))} />}
+          {(p) => <TextInput {...p} inputMode="numeric" className="num" value={d.wage === "" ? "" : fmtNumber(Number(d.wage))} onChange={(e) => set("wage")(typedWhole(e.target.value, d.wage))} />}
         </Field>
         <ChoiceField label={t("facts.contract.unit")} required options={PAY_UNITS.map((u) => ({ value: u, label: label(PAY_UNIT, u) }))} value={d.unit} onChange={(u) => set("unit")(u as PayUnit)} error={error("unit")} />
         <Field label={t("facts.contract.hours")} required={labour} unit={t("facts.contract.hours.unit")}  error={error("hours")}>
@@ -97,7 +98,7 @@ export function ContractForm({ employeeId, name, of, onClose, onCorrect }: { emp
           {(p) => <TextInput {...p} inputMode="decimal" className="num" value={d.daily} onChange={(e) => set("daily")(e.target.value.replace(/[^\d.]/g, ""))} />}
         </Field>
         <Field label={t("facts.contract.days")} required={false} unit={t("facts.contract.days.unit")} error={error("days")}>
-          {(p) => <TextInput {...p} inputMode="numeric" className="num" value={d.days} onChange={(e) => set("days")(e.target.value.replace(/[^\d]/g, ""))} />}
+          {(p) => <TextInput {...p} inputMode="numeric" className="num" value={d.days} onChange={(e) => set("days")(typedWhole(e.target.value, d.days))} />}
         </Field>
         <Field label={t("facts.contract.paid")} required={false} unit={t("facts.contract.hours.unit")} error={error("paid")}>
           {(p) => <TextInput {...p} inputMode="decimal" className="num" value={d.paid} onChange={(e) => set("paid")(e.target.value.replace(/[^\d.]/g, ""))} />}

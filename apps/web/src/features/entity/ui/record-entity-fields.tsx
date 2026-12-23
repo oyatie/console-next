@@ -7,6 +7,7 @@ import { ChoiceField } from "../../../ui/choice/choice-field";
 import { DateField } from "../../../ui/date/date-field";
 import { Field, TextInput } from "../../../ui/field/field";
 import { MaskedField } from "../../../ui/masked-field/masked-field";
+import { typedWhole } from "../../../ui/number-field/number-format";
 import { todayKst } from "../../../lib/pure/today";
 import type { DirectorDraft } from "../domain/draft";
 import { addressLine } from "../domain/view";
@@ -62,7 +63,7 @@ export function entityFields(e: LegalEntity) {
     } satisfies FieldSpec<Addr | null>,
     capital: {
       label: t("entityRecord.field.capital"), group: registry, owner: { kind: "entity" }, current: won(c?.capital_won), initial: c?.capital_won != null ? String(c.capital_won) : "",
-      edit: (v, set) => <Field label={t("entityRecord.field.capital")} required={false} unit={t("entity.unit.won")}>{(f) => <TextInput {...f} className="num" inputMode="numeric" value={v ? fmtNumber(Number(v)) : ""} onChange={(x) => set(x.target.value.replace(/\D/g, ""))} />}</Field>,
+      edit: (v, set) => <Field label={t("entityRecord.field.capital")} required={false} unit={t("entity.unit.won")}>{(f) => <TextInput {...f} className="num" inputMode="numeric" value={v ? fmtNumber(Number(v)) : ""} onChange={(x) => set(typedWhole(x.target.value, v))} />}</Field>,
       show: (v) => won(v ? Number(v) : null), patch: (v) => ({ capital_won: v ? Number(v) : null }), ready: (v) => (v ? Number(v) : null) !== (c?.capital_won ?? null),
     } satisfies FieldSpec<string>,
     fiscalMonth: {

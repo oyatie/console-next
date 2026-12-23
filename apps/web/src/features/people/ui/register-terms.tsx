@@ -6,6 +6,7 @@ import { DateField } from "../../../ui/date/date-field";
 import { datePresets } from "../../../ui/date/date-text";
 import { Field, TextInput } from "../../../ui/field/field";
 import { MaskedField } from "../../../ui/masked-field/masked-field";
+import { typedWhole } from "../../../ui/number-field/number-format";
 import { FORMATS } from "../../../lib/pure/formats";
 import { label } from "../../../lib/labels";
 import { EMPLOYMENT_TYPES, type Draft, type EmploymentType, type Gap } from "../domain/register";
@@ -54,7 +55,7 @@ export function RegisterTerms({ d, set, shown, today, tried, hireRefusal, consol
             {(p) => <TextInput {...p} value={d.position} onChange={(e) => set("position", e.target.value)} />}
           </Field>
           <Field label={t("register.pay")} required={false} error={shown.has("pay") ? t("register.err.pay") : undefined}>
-            {(p) => <TextInput {...p} className="num" inputMode="numeric" value={d.pay ? fmtNumber(Number(d.pay)) : ""} onChange={(e) => set("pay", e.target.value.replace(/[^\d]/g, ""))} />}
+            {(p) => <TextInput {...p} className="num" inputMode="numeric" value={d.pay ? fmtNumber(Number(d.pay)) : ""} onChange={(e) => set("pay", typedWhole(e.target.value, d.pay))} />}
           </Field>
         </div>
       </fieldset>

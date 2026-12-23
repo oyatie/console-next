@@ -20,6 +20,7 @@ import { DateField } from "../../../ui/date/date-field";
 import { datePresets } from "../../../ui/date/date-text";
 import { Field, TextInput } from "../../../ui/field/field";
 import { MaskedField } from "../../../ui/masked-field/masked-field";
+import { typedWhole } from "../../../ui/number-field/number-format";
 import { PathPicker } from "../../../ui/path-picker/path-picker";
 import { Composer } from "../../../ui/composer/composer";
 import { rehireEmployee } from "../api";
@@ -148,7 +149,7 @@ export function RehireSheet({ d, onClose, onDone }: { d: Detail; onClose: () => 
           <div className={s.extraRow}>
             <MaskedField label={t("register.phone")} required format={FORMATS.phone} value={f.phone} onChange={(v) => set("phone", v)} />
             <Field label={t("register.field.pay")} required>
-              {(p) => <TextInput {...p} className="num" inputMode="numeric" value={f.pay ? fmtNumber(Number(f.pay)) : ""} onChange={(x) => set("pay", x.target.value.replace(/[^\d]/g, ""))} />}
+              {(p) => <TextInput {...p} className="num" inputMode="numeric" value={f.pay ? fmtNumber(Number(f.pay)) : ""} onChange={(x) => set("pay", typedWhole(x.target.value, f.pay))} />}
             </Field>
           </div>
           <ChoiceField label={t("facts.payUnit")} required options={PAY_UNITS.map((u) => ({ value: u, label: label(PAY_UNIT, u) }))} value={f.payUnit} onChange={(u) => set("payUnit", u as PayUnit)} />

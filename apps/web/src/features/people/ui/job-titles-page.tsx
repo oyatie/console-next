@@ -15,6 +15,7 @@ import { EmptyState } from "../../../ui/empty-state";
 import { EnumValue } from "../../../ui/enum-value";
 import { Field, TextInput } from "../../../ui/field/field";
 import { StatRow } from "../../../ui/key-value/key-value";
+import { typedWhole } from "../../../ui/number-field/number-format";
 import { PaneHead } from "../../../ui/pane-grid/pane-grid";
 import { FormSection } from "../../../ui/patterns/form-section";
 import { SettingsPattern } from "../../../ui/patterns/settings";
@@ -197,7 +198,7 @@ function AddTitle({ manage }: { manage: boolean }) {
           {(p) => <TextInput {...p} value={label} maxLength={rules.label.maxLength} onChange={(e) => (run.reset(), setLabel(e.target.value))} />}
         </Field>
         {ranked && <Field label={t("titles.col.rank")} required={false} hint={t("titles.rank.hint", { min: rules.grade_rank.minimum, max: rules.grade_rank.maximum })} error={bad ? t("titles.rank.bad", { min: rules.grade_rank.minimum, max: rules.grade_rank.maximum }) : undefined}>
-          {(p) => <TextInput {...p} className="num" inputMode="numeric" value={rank} onChange={(e) => setRank(e.target.value.replace(/\D/g, ""))} />}
+          {(p) => <TextInput {...p} className="num" inputMode="numeric" value={rank} onChange={(e) => setRank(typedWhole(e.target.value, rank))} />}
         </Field>}
       </div>
       <CommandError error={run.error} />
