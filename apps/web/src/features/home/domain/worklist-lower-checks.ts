@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import type { components } from "@console/api/schema";
 import type { AttentionInboxItem } from "./inbox-filter";
+import { peopleReviewSearch } from "./people-review";
 
 type FacetCount = components["schemas"]["EmployeeFacetCount"];
 
@@ -39,7 +40,7 @@ type PeopleCheckRow = {
     | "home.worklist.contractEnding";
   indent?: boolean;
   count: number;
-  to: "/people" | "/people/unplaced";
+  to: "/people";
   search?: Record<string, string | boolean>;
 };
 
@@ -70,7 +71,7 @@ export function buildPeopleChecks(
   }
   const unplacedCount = review.department_missing ?? review.home_branch_review_required;
   if (unplacedCount > 0) {
-    rows.push({ key: "unplaced", labelKey: "home.review.unplaced", count: unplacedCount, to: "/people/unplaced" });
+    rows.push({ key: "unplaced", labelKey: "home.review.unplaced", count: unplacedCount, to: "/people", search: peopleReviewSearch("unplaced")! });
   }
   if (review.identity_review_required > 0) {
     rows.push({
