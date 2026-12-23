@@ -142,7 +142,7 @@ function BankAccountSheet({ employeeId, who, seen, onClose }: { employeeId: stri
     // lost answer sends the same number.
     run: () => recordBankAccount(employeeId, { ...form, account_number: number.current, expected_recorded_at: seen }),
     forget: true,
-    invalidates: ["/api/v1/employees/{id}/bank-account", "/api/v1/hr/people/data-health"],
+    invalidates: ["/api/v1/employees/{id}/bank-account", "/api/v1/hr/people/data-health", "/api/v1/me/action-inbox"],
     onSuccess: () => { number.current = ""; setForm(blank); announce(t("identifiers.bank.recorded", { who })); onClose(); },
   });
   const set = (key: keyof typeof blank) => (e: { target: { value: string } }) => {

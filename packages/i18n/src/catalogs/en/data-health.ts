@@ -76,6 +76,7 @@ export const enDataHealth = {
   "dataHealth.pane.noCareer": "No earlier career",
   "dataHealth.pane.renew": "Renew contract",
   "dataHealth.pane.next": "Next person",
+  "dataHealth.pane.others": "Other missing details",
   "dataHealth.pane.same": "Same detail missing · {people}",
   "dataHealth.pane.beyond": "First {count, number} shown",
 } as const;

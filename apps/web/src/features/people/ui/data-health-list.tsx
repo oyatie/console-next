@@ -13,7 +13,7 @@ import { EmptyState } from "../../../ui/empty-state";
 import { RecordPaneSection } from "../../../ui/patterns/list-record-parts";
 import { WorklistMeter, WorklistSubLabel } from "../../../ui/patterns/worklist-parts";
 import { Table } from "../../../ui/table";
-import { filledShare, rowKey, type HealthWork, type PeopleDataHealthResponse, type WorkRow } from "../domain/data-health";
+import { filledShare, renewed, rowKey, type Bucket, type HealthWork, type PeopleDataHealthResponse, type WorkRow } from "../domain/data-health";
 import { healthBasis, healthField, healthStep } from "../present";
 import s from "./data-health.module.css";
 
@@ -27,9 +27,11 @@ type Line = { row: WorkRow; at: number } | { register: number };
 const child = (line: Line) => "row" in line && line.row.step === "REGISTER";
 
 /** Missing details by due date, then those no step waits for: the register's with the share of people it is filled for. */
-export function HealthList({ rows, work, total, selected, onOpen }: {
+export function HealthList({ rows, work, bucket, total, selected, onOpen }: {
+  /** The rows of `work` in `bucket`. */
   rows: readonly WorkRow[];
   work: HealthWork;
+  bucket: Bucket | null;
   /** Everyone checked, whom a register detail is measured against. */
   total: number;
   selected?: string;
@@ -37,24 +39,22 @@ export function HealthList({ rows, work, total, selected, onOpen }: {
   onOpen: (at: number, focus: boolean) => void;
 }) {
   const lines = rows.map((row, at) => ({ row, at }));
-  const sent = work.rows.filter((row) => row.due_on).length;
-  const cut = sent < work.dated_rows ? sent : 0;
-  const dated = lines.filter(({ row }) => row.due_on);
-  const undated: Line[] = lines.filter(({ row }) => !row.due_on);
+  const dated = lines.filter(({ row }) => row.window !== "UNDATED");
+  const undated: Line[] = lines.filter(({ row }) => row.window === "UNDATED");
   const register = lines.findIndex(({ row }) => row.step === "REGISTER");
   if (register >= 0) undated.unshift({ register });
-  // The people are counted for the whole group; with some of its rows filtered out only the rows are.
-  const heading = (title: string, count: number, who: number | false) => {
-    const items = t("dataHealth.items", { count });
-    return who === false ? `${title} ${items}` : t("dataHealth.list.group", { title, items, people: people(who) });
-  };
+  // The figure pressed heads the rows it counts.
+  const window = bucket === "overdue" || bucket === "week" ? bucket : "dated";
+  const heading = (key: "overdue" | "week" | "dated" | "undated") =>
+    t("dataHealth.list.group", { title: t(`dataHealth.stat.${key}`), items: t("dataHealth.items", { count: work[key].rows }), people: people(work[key].people) });
   const groups = [
-    { id: "dated", rows: dated as Line[], header: heading(t("dataHealth.stat.dated"), dated.length, dated.length === sent && work.dated) },
-    { id: "undated", rows: undated, header: heading(t("dataHealth.stat.undated"), undated.filter((line) => !child(line)).length, rows.length - dated.length === work.rows.length - sent && work.undated) },
+    { id: "dated", rows: dated as Line[], header: heading(window) },
+    { id: "undated", rows: undated, header: heading("undated") },
   ].filter((group) => group.rows.length > 0);
+  const cut = dated.length > 0 && dated.length < work[window].rows;
   const id = (line: Line) => ("register" in line ? "register" : rowKey(line.row));
   return (
-    <RecordPaneSection title={t("dataHealth.list.title")} trailing={cut ? t("dataHealth.list.soonest", { shown: cut, total: work.dated_rows }) : undefined} padded={false}>
+    <RecordPaneSection title={t("dataHealth.list.title")} trailing={cut ? t("dataHealth.list.soonest", { shown: dated.length, total: work[window].rows }) : undefined} padded={false}>
       {rows.length === 0 ? <EmptyState title={t("dataHealth.list.empty")} reason={null} /> : (
         <div className={s.list}><Table<Line>
           label={t("dataHealth.list.title")}
@@ -68,9 +68,9 @@ export function HealthList({ rows, work, total, selected, onOpen }: {
           columns={[
             { header: t("dataHealth.list.col.left"), card: "status", fit: true, cell: (line) => (child(line) ? null : <DueCell days={"row" in line ? line.row.due_in_days : null} />) },
             { header: t("dataHealth.list.col.due"), card: "omit", fit: true, cell: (line) => ("row" in line && line.row.due_on ? <bdi className="num" title={fmtDate(line.row.due_on)}>{shortMonthDay(line.row.due_on)}</bdi> : null) },
-            { header: t("dataHealth.list.col.field"), card: "title", fit: true, cell: (line) => ("register" in line ? <b>{t("dataHealth.list.register")}</b> : child(line) ? <WorklistSubLabel>{healthField(line.row.field)}</WorklistSubLabel> : <b>{healthField(line.row.field)}</b>) },
+            { header: t("dataHealth.list.col.field"), card: "title", fit: true, cell: (line) => ("register" in line ? <b>{t("dataHealth.list.register")}</b> : child(line) ? <WorklistSubLabel>{healthField(line.row.field)}</WorklistSubLabel> : <><b>{healthField(line.row.field)}</b> <bdi className={s.cardStep}>{healthStep(line.row)}</bdi></>) },
             { header: t("dataHealth.list.col.people"), card: "fact", cell: (line) => <Who line={line} total={total} register={work.steps.find((x) => x.step === "REGISTER")?.people ?? 0} /> },
-            { header: t("dataHealth.rail.steps"), card: "fact", fit: true, cell: (line) => ("register" in line ? t("dataHealth.step.REGISTER") : child(line) ? null : healthStep(line.row)) },
+            { header: t("dataHealth.rail.steps"), card: "omit", fit: true, cell: (line) => ("register" in line ? t("dataHealth.step.REGISTER") : child(line) ? null : healthStep(line.row)) },
             { header: t("dataHealth.list.col.basis"), card: "omit", fit: true, cell: (line) => ("row" in line ? healthBasis(line.row) : null) },
             { header: t("dataHealth.list.col.legal"), card: "omit", fit: true, cell: (line) => ("register" in line || (line.row.statutory && !child(line)) ? <Chip tone="outline">{t("dataHealth.list.col.legal")}</Chip> : null) },
             {
@@ -79,9 +79,7 @@ export function HealthList({ rows, work, total, selected, onOpen }: {
               fit: true,
               cell: (line) => "register" in line ? (
                 <Link to="/people" search={{ review: "register" }} className={`${buttonClass("secondary", { size: "sm" })} ${s.act}`}>{t("dataHealth.list.view", { people: people(work.steps.find((x) => x.step === "REGISTER")?.people ?? 0) })}</Link>
-              ) : (
-                <Button size="sm" variant={child(line) ? "ghost" : "secondary"} className={s.act} aria-label={`${healthField(line.row.field)} ${action(line.row)}`} onClick={() => onOpen(line.at, true)}>{action(line.row)}</Button>
-              ),
+              ) : <Act row={line.row} onOpen={() => onOpen(line.at, true)} />,
             },
           ]}
         /></div>
@@ -90,8 +88,19 @@ export function HealthList({ rows, work, total, selected, onOpen }: {
   );
 }
 
-const action = (row: WorkRow) =>
-  row.people_count > 1 ? t("dataHealth.list.view", { people: people(row.people_count) }) : t(REVIEWED.has(row.field) ? "dataHealth.list.review" : "dataHealth.list.fill");
+/** What the row leads to: the renewal of one contract, one detail to fill, or a look at whoever is missing it. */
+function Act({ row, onOpen }: { row: WorkRow; onOpen: () => void }) {
+  const one = row.people_count === 1;
+  const recordable = one && row.recordable_ids.length > 0;
+  const text = one && REVIEWED.has(row.field) ? t("dataHealth.list.review")
+    : !recordable ? t("dataHealth.list.view", { people: people(row.people_count) })
+    : t(renewed(row.field) ? "dataHealth.pane.renew" : "dataHealth.list.fill");
+  const variant = row.step === "REGISTER" ? "ghost" : "secondary";
+  const name = `${healthField(row.field)} ${text}`;
+  return recordable && renewed(row.field)
+    ? <Link to="/people/$id" params={{ id: row.first.employee_id }} search={{ act: "CONTRACT_RENEWAL" }} className={`${buttonClass(variant, { size: "sm" })} ${s.act}`} aria-label={name}>{text}</Link>
+    : <Button size="sm" variant={variant} className={s.act} aria-label={name} onClick={onOpen}>{text}</Button>;
+}
 
 function Who({ line, total, register }: { line: Line; total: number; register: number }) {
   if ("register" in line) return <>{people(register)}</>;

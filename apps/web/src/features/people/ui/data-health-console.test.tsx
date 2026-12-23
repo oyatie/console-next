@@ -4,7 +4,7 @@ import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import { fmtMonth } from "@console/i18n/format";
 import { IMPORT_RUN_STATUS, INSURER, label } from "../../../lib/labels";
-import type { PeopleDataHealthResponse } from "../domain/data-health";
+import { shownRows, type Bucket, type PeopleDataHealthResponse } from "../domain/data-health";
 import { DataHealthConsole } from "./data-health-console";
 import { HealthList } from "./data-health-list";
 
@@ -77,15 +77,14 @@ function makeHealth(status: "PREVIEWED" | "FAILED" | "APPLIED"): PeopleDataHealt
       },
     ],
     work: {
-      overdue: 0,
-      within_seven_days: 1,
-      dated: 3,
-      dated_rows: 2,
-      undated: 2,
+      overdue: { rows: 0, people: 0 },
+      week: { rows: 1, people: 1 },
+      dated: { rows: 2, people: 3 },
+      undated: { rows: 1, people: 2 },
       rows: [
-        { step: "ENROLMENT", field: "residence_missing", due_on: "2026-11-17", due_in_days: 7, statutory: true, insurer: "NHIS", people_count: 1, first: { employee_id: id(1), employee_number: "10926", name: "Le" }, employee_ids: [id(1)] },
-        { step: "PAYDAY", field: "bank_account_missing", due_on: "2026-11-25", due_in_days: 15, statutory: false, pay_group: "Saeon monthly", pay_month: "2026-10", people_count: 2, first: { employee_id: id(2), employee_number: "10416", name: "Kim" }, employee_ids: [id(2), id(3)] },
-        { step: "REGISTER", field: "address", statutory: true, people_count: 2, first: { employee_id: id(2), employee_number: "10416", name: "Kim" }, employee_ids: [id(2), id(3)] },
+        { step: "ENROLMENT", field: "residence_missing", due_on: "2026-11-17", due_in_days: 7, window: "WEEK", statutory: true, insurer: "NHIS", people_count: 1, first: { employee_id: id(1), employee_number: "10926", name: "Le" }, employee_ids: [id(1)], recordable_ids: [id(1)] },
+        { step: "PAYDAY", field: "bank_account_missing", due_on: "2026-11-25", due_in_days: 15, window: "LATER", statutory: false, pay_group: "Saeon monthly", pay_month: "2026-10", people_count: 2, first: { employee_id: id(2), employee_number: "10416", name: "Kim" }, employee_ids: [id(2), id(3)], recordable_ids: [id(2), id(3)] },
+        { step: "REGISTER", field: "address", window: "UNDATED", statutory: true, people_count: 2, first: { employee_id: id(2), employee_number: "10416", name: "Kim" }, employee_ids: [id(2), id(3)], recordable_ids: [id(2), id(3)] },
       ],
       steps: [{ step: "ENROLMENT", people: 1 }, { step: "PAYDAY", people: 2 }, { step: "REGISTER", people: 2 }],
       places: [],
@@ -131,14 +130,31 @@ test("dated work says its step, its day and where the day comes from", () => {
   expect(html).toContain(label(INSURER, "NHIS"));
 });
 
-test("a group counts its people only while all of its rows are listed", () => {
+const list = (work: NonNullable<PeopleDataHealthResponse["work"]>, bucket: Bucket | null = null) =>
+  renderToStaticMarkup(<HealthList rows={shownRows(work.rows, bucket)} work={work} bucket={bucket} total={2056} onOpen={() => undefined} />);
+const heading = (key: "week" | "dated", rows: number, who: number) =>
+  t("dataHealth.list.group", { title: t(`dataHealth.stat.${key}`), items: t("dataHealth.items", { count: rows }), people: t("dataHealth.people", { count: who }) });
+
+test("a group is headed by the figure that was pressed for it, and says when only its soonest rows are here", () => {
   const work = state.health!.work!;
-  const list = (rows: typeof work.rows) => renderToStaticMarkup(<HealthList rows={rows} work={work} total={2056} onOpen={() => undefined} />);
-  const people = t("dataHealth.people", { count: work.dated });
-  expect(list(work.rows)).toContain(t("dataHealth.list.group", { title: t("dataHealth.stat.dated"), items: t("dataHealth.items", { count: 2 }), people }));
-  const filtered = list(work.rows.slice(1));
-  expect(filtered).toContain(`${t("dataHealth.stat.dated")} ${t("dataHealth.items", { count: 1 })}`);
-  expect(filtered).not.toContain(people);
+  expect(list(work)).toContain(heading("dated", 2, 3));
+  expect(list(work, "week")).toContain(heading("week", 1, 1));
+  expect(list(work, "week")).not.toContain(heading("dated", 2, 3));
+  const more = { ...work, week: { rows: 140, people: 200 } };
+  expect(list(more, "week")).toContain(t("dataHealth.list.soonest", { shown: 1, total: 140 }));
+});
+
+test("a row offers only what can be done with it", () => {
+  const work = state.health!.work!;
+  const of = (field: string, recordable_ids: string[]) => list({ ...work, rows: [{ ...work.rows[0]!, field, recordable_ids }] });
+  const view = t("dataHealth.list.view", { people: t("dataHealth.people", { count: 1 }) });
+  expect(of("residence_missing", [id(1)])).toContain(t("dataHealth.list.fill"));
+  expect(of("residence_missing", [])).not.toContain(t("dataHealth.list.fill"));
+  expect(of("residence_missing", [])).toContain(view);
+  expect(of("contract_ending", [id(1)])).toMatch(new RegExp(`data-to="/people/\\$id"[^>]*>${t("dataHealth.pane.renew")}`));
+  expect(of("contract_ending", [id(1)])).not.toContain(t("dataHealth.list.fill"));
+  expect(of("contract_ending", [])).toContain(view);
+  expect(of("identity_review", [])).toContain(t("dataHealth.list.review"));
 });
 
 test("an answer without the dated work claims nothing about it", () => {

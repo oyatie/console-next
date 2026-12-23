@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import type { components } from "@console/api/schema";
+import type { GridKey } from "./grid";
 
 export type PeopleDataHealthResponse = components["schemas"]["PeopleDataHealthResponse"];
 export type HealthWork = NonNullable<PeopleDataHealthResponse["work"]>;
@@ -16,15 +17,19 @@ export type Bucket = "overdue" | "week" | "dated" | "undated" | "complete";
 /** One detail for one step on one day. Two insurers, or two pay groups, with the same day stay two rows. */
 export const rowKey = (row: WorkRow) => [row.step, row.field, row.due_on ?? "", row.insurer ?? "", row.pay_group ?? "", row.pay_month ?? ""].join("|");
 
-const inBucket = (row: WorkRow, bucket: Bucket | null) => {
-  const days = row.due_in_days;
-  if (bucket === null) return true;
-  if (days == null) return bucket === "undated";
-  return bucket === "dated" || (bucket === "overdue" && days < 0) || (bucket === "week" && days >= 0 && days <= 7);
-};
+/** The rows a pressed figure counts, by the window the server counted them in. */
+export const shownRows = (rows: readonly WorkRow[], bucket: Bucket | null) =>
+  rows.filter((row) => bucket === null || (bucket === "dated" ? row.window !== "UNDATED" : row.window === bucket.toUpperCase()));
 
-export const shownRows = (rows: readonly WorkRow[], hidden: ReadonlySet<WorkStep>, bucket: Bucket | null) =>
-  rows.filter((row) => !hidden.has(row.step) && inBucket(row, bucket));
+/** The record field a missing detail is saved in, for those one value fills. */
+export const RECORD_FIELD = {
+  birth: "birth_date", sex: "sex", address: "address", job: "job", hire: "hire_date", employment_type_missing: "employment_type",
+  nationality_missing: "nationality", residence_missing: "residence_status",
+} as const satisfies Record<string, GridKey>;
+export const recordField = (field: string) => (field in RECORD_FIELD ? RECORD_FIELD[field as keyof typeof RECORD_FIELD] : undefined);
+
+/** A new contract end is a renewal, which has its own sheet, checks and receipt on the card. */
+export const renewed = (field: string) => field === "contractEnd" || field === "contract_ending";
 
 /** The share filled, to one decimal and never rounded up to a whole that is not there. */
 export const filledShare = (total: number, missing: number) =>

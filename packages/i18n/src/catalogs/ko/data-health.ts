@@ -78,6 +78,7 @@ export const koDataHealth: Record<keyof typeof enDataHealth, string> = {
   "dataHealth.pane.noCareer": "경력 없음",
   "dataHealth.pane.renew": "계약 갱신",
   "dataHealth.pane.next": "다음 사람",
+  "dataHealth.pane.others": "다른 빈 칸",
   "dataHealth.pane.same": "같은 칸이 빈 사람 {people}",
   "dataHealth.pane.beyond": "앞 {count, number}명 표시",
 };

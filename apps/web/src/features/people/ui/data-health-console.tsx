@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Check, RefreshCw, TableProperties, Upload } from "lucide-react";
@@ -7,15 +7,17 @@ import { t } from "@console/i18n";
 import { fmtTimeKst } from "@console/i18n/format";
 import { shortMonthDay } from "../../../lib/pure/kst-day";
 import { myAccessQuery } from "../../../reference/authz/api";
-import { accessRefusal } from "../../../reference/authz/domain/access";
+import { accessRefusal, type AccessRequirement } from "../../../reference/authz/domain/access";
+import { operationAccess } from "../../../reference/authz/domain/operation-access";
 import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
 import { EmptyState } from "../../../ui/empty-state";
 import { StatRow, type StatRowItem } from "../../../ui/key-value/key-value";
 import { Crumbs } from "../../../ui/page-head/crumbs";
+import type { LeavePane } from "../../../ui/pane-grid/pane-grid-side";
 import { ListRecord } from "../../../ui/patterns/list-record";
 import { peopleDataHealthQuery } from "../api/data-health";
-import { STATUSES, current, next, openAt, rowKey, shownRows, type Bucket, type HealthStatus, type Opened, type WorkStep } from "../domain/data-health";
+import { STATUSES, STEPS, current, next, openAt, rowKey, shownRows, type Bucket, type HealthStatus, type Opened, type WorkStep } from "../domain/data-health";
 import { CompleteBand, HealthList, ImportBand } from "./data-health-list";
 import { HealthPane } from "./data-health-pane";
 import { HealthRail, type Place } from "./data-health-rail";
@@ -33,18 +35,24 @@ const toggled = <T,>(set: ReadonlySet<T>, value: T) => {
 
 export function DataHealthConsole() {
   const accessQ = useQuery(myAccessQuery);
-  const canOrgEdit = accessQ.data !== undefined && accessRefusal(accessQ.data, { domain: "hr_basic", level: "edit", tenant: true }) === null;
+  const may = (need: AccessRequirement) => accessQ.data !== undefined && accessRefusal(accessQ.data, need) === null;
+  const canOrgEdit = may({ domain: "hr_basic", level: "edit", tenant: true });
   const [hiddenSteps, setHiddenSteps] = useState<ReadonlySet<WorkStep>>(new Set());
   const [hiddenStatuses, setHiddenStatuses] = useState<ReadonlySet<HealthStatus>>(new Set());
   const [place, setPlace] = useState<Place | null>(null);
   const [bucket, setBucket] = useState<Bucket | null>(null);
   const [opened, setOpened] = useState<{ who: Opened; focus: boolean } | null>(null);
+  // Whatever puts another person in the pane, or closes it, first says so when something is typed there.
+  const leaveRef = useRef<LeavePane>(null);
+  const leave: LeavePane = (go) => (leaveRef.current ? leaveRef.current(go) : go());
   // A filter changes who is listed: the open person belongs to the list as it was.
-  const filter = (change: () => void) => (setOpened(null), change());
+  const filter = (change: () => void) => leave(() => (setOpened(null), change()));
 
+  const steps = STEPS.filter((step) => !hiddenSteps.has(step));
   const statuses = STATUSES.filter((status) => !hiddenStatuses.has(status));
   const healthQ = useQuery({
     ...peopleDataHealthQuery({
+      ...(steps.length < STEPS.length ? { steps: steps.join(",") } : {}),
       ...(statuses.length < STATUSES.length ? { status: statuses.join(",") } : {}),
       ...(place ? { [place.kind]: place.id } : {}),
     }),
@@ -52,12 +60,17 @@ export function DataHealthConsole() {
   });
   const data = healthQ.data;
   const work = data?.work;
-  const rows = shownRows(work?.rows ?? [], hiddenSteps, bucket);
+  const rows = shownRows(work?.rows ?? [], bucket);
   const who = current(rows, opened?.who ?? null);
   const row = who && rows.find((r) => rowKey(r) === who.key);
   const following = who && next(rows, who);
-  const open = (target: Opened | null, focus: boolean) => target && setOpened({ who: target, focus });
-  const soonest = work?.rows.find((r) => r.due_in_days != null && r.due_in_days >= 0 && r.due_in_days <= 7);
+  const open = (target: Opened | null, focus: boolean) => {
+    if (!target) return;
+    const go = () => setOpened({ who: target, focus });
+    if (target.key === who?.key && target.person === who.person) go();
+    else leave(go);
+  };
+  const soonest = work?.rows.find((r) => r.window === "WEEK")?.due_on;
 
   const tile = (key: Bucket, value: ReactNode, meta?: string, tone?: StatRowItem["tone"]): StatRowItem => ({
     key,
@@ -102,10 +115,10 @@ export function DataHealthConsole() {
             },
             ...(work
               ? [
-                  tile("overdue", work.overdue > 0 ? people(work.overdue) : <>{people(0)} <Check size={14} aria-hidden="true" className="t-ok" /></>, undefined, work.overdue > 0 ? "danger" : undefined),
-                  tile("week", people(work.within_seven_days), soonest?.due_on ? shortMonthDay(soonest.due_on) ?? undefined : undefined),
-                  tile("dated", items(work.dated_rows), people(work.dated)),
-                  tile("undated", people(work.undated)),
+                  tile("overdue", work.overdue.rows > 0 ? items(work.overdue.rows) : <>{items(0)} <Check size={14} aria-hidden="true" className="t-ok" /></>, work.overdue.rows > 0 ? people(work.overdue.people) : undefined, work.overdue.rows > 0 ? "danger" : undefined),
+                  tile("week", items(work.week.rows), work.week.rows > 0 ? [soonest && shortMonthDay(soonest), people(work.week.people)].filter(Boolean).join(" · ") : undefined),
+                  tile("dated", items(work.dated.rows), people(work.dated.people)),
+                  tile("undated", people(work.undated.people)),
                   tile("complete", items(work.complete.length)),
                 ]
               : []),
@@ -131,6 +144,7 @@ export function DataHealthConsole() {
             <HealthList
               rows={rows}
               work={work}
+              bucket={bucket}
               total={data.cohort.total}
               selected={who?.key}
               onOpen={(at, focus) => open(openAt(rows, at), focus)}
@@ -145,6 +159,14 @@ export function DataHealthConsole() {
         label: t("dataHealth.pane.label"),
         closeLabel: t("dataHealth.pane.close"),
         onClose: () => setOpened(null),
+        leaveRef,
+        // Above everything the pane still reads, so that nothing arriving late moves them.
+        actions: (
+          <>
+            <Link to="/people/$id" params={{ id: who.person }} search={{}} className={buttonClass("secondary", { size: "sm" })}>{t("people.panel.open")}</Link>
+            <Button size="sm" aria-disabled={following ? undefined : true} onClick={() => open(following, true)}>{t("dataHealth.pane.next")}</Button>
+          </>
+        ),
         children: (
           <HealthPane
             key={`${who.key}-${who.person}`}
@@ -152,17 +174,18 @@ export function DataHealthConsole() {
             person={who.person}
             // The next person comes up under the hand that filled the last one.
             focus={opened?.focus === true || who.person !== opened?.who.person}
+            leave={leave}
             onPick={(at) => open(openAt(rows, who.row, at), true)}
-            onNext={following ? () => open(following, true) : undefined}
+            bulk={{ edit: canOrgEdit, appoint: may(operationAccess["POST /api/v1/employees/lifecycle-events/bulk/preview"]) }}
           />
         ),
       } : false}
       statusSegments={work && [
         { id: "cohort", content: `${t("dataHealth.stat.cohort")} ${people(data.cohort.total)}` },
-        { id: "dated", content: `${t("dataHealth.stat.dated")} ${items(work.dated_rows)} · ${people(work.dated)}` },
-        { id: "undated", content: `${t("dataHealth.stat.undated")} ${people(work.undated)}` },
-        ...(work.overdue > 0 ? [{ id: "overdue", content: `${t("dataHealth.stat.overdue")} ${people(work.overdue)}`, tone: "attention" as const }] : []),
-        ...(work.within_seven_days > 0 ? [{ id: "week", content: `${t("dataHealth.stat.week")} ${people(work.within_seven_days)}`, tone: "attention" as const }] : []),
+        { id: "dated", content: `${t("dataHealth.stat.dated")} ${items(work.dated.rows)} · ${people(work.dated.people)}` },
+        { id: "undated", content: `${t("dataHealth.stat.undated")} ${people(work.undated.people)}` },
+        ...(["overdue", "week"] as const).filter((key) => work[key].rows > 0).map((key) =>
+          ({ id: key, content: `${t(`dataHealth.stat.${key}`)} ${items(work[key].rows)} · ${people(work[key].people)}`, tone: "attention" as const })),
       ]}
     />
   );

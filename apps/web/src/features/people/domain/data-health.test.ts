@@ -5,26 +5,26 @@ import { current, filledShare, next, openAt, rowKey, shownRows, type WorkRow } f
 const row = (patch: Partial<WorkRow> & Pick<WorkRow, "field" | "employee_ids">): WorkRow => ({
   step: "RECORD",
   statutory: false,
+  window: "UNDATED",
   people_count: patch.employee_ids.length,
+  recordable_ids: patch.employee_ids,
   first: { employee_id: patch.employee_ids[0] ?? "", name: "Kim" },
   ...patch,
 });
-const late = row({ step: "ENROLMENT", field: "rrn_missing", due_on: "2026-11-09", due_in_days: -1, employee_ids: ["a"] });
-const soon = row({ step: "PAYDAY", field: "bank_account_missing", due_on: "2026-11-17", due_in_days: 7, employee_ids: ["a", "b", "c"] });
-const later = row({ step: "PAYDAY", field: "bank_account_missing", due_on: "2026-11-25", due_in_days: 15, employee_ids: ["d"] });
+const late = row({ step: "ENROLMENT", field: "rrn_missing", due_on: "2026-11-09", due_in_days: -1, window: "OVERDUE", employee_ids: ["a"] });
+const soon = row({ step: "PAYDAY", field: "bank_account_missing", due_on: "2026-11-17", due_in_days: 7, window: "WEEK", employee_ids: ["a", "b", "c"] });
+const later = row({ step: "PAYDAY", field: "bank_account_missing", due_on: "2026-11-25", due_in_days: 15, window: "LATER", employee_ids: ["d"] });
 const open = row({ step: "REGISTER", field: "address", employee_ids: ["a", "e"] });
 const rows = [late, soon, later, open];
 
 describe("what the list shows", () => {
-  test("a pressed figure keeps its own group, and an unchecked step leaves the list", () => {
-    const none = new Set<never>();
-    expect(shownRows(rows, none, null)).toEqual(rows);
-    expect(shownRows(rows, none, "overdue")).toEqual([late]);
-    expect(shownRows(rows, none, "week")).toEqual([soon]);
-    expect(shownRows(rows, none, "dated")).toEqual([late, soon, later]);
-    expect(shownRows(rows, none, "undated")).toEqual([open]);
-    expect(shownRows(rows, none, "complete")).toEqual([]);
-    expect(shownRows(rows, new Set(["PAYDAY"] as const), null)).toEqual([late, open]);
+  test("a pressed figure keeps the rows it counts", () => {
+    expect(shownRows(rows, null)).toEqual(rows);
+    expect(shownRows(rows, "overdue")).toEqual([late]);
+    expect(shownRows(rows, "week")).toEqual([soon]);
+    expect(shownRows(rows, "dated")).toEqual([late, soon, later]);
+    expect(shownRows(rows, "undated")).toEqual([open]);
+    expect(shownRows(rows, "complete")).toEqual([]);
   });
 
   test("the same detail due on two days is two rows", () => {

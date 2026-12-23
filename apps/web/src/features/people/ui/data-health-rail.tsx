@@ -10,6 +10,9 @@ import { STATUSES, STEPS, type HealthStatus, type HealthWork, type WorkStep } fr
 
 export type Place = { kind: "legal_entity_id" | "workplace_id"; id: string };
 
+/** The last one checked stays: nothing at all is not a list to work through. */
+const keepsOne = <T,>(hidden: ReadonlySet<T>, value: T, of: number) => hidden.has(value) || hidden.size < of - 1;
+
 /** Which steps, statuses and place the list is for. The counts beside a step or a place are of people, each once. */
 export function HealthRail({ work, hiddenSteps, onStep, hiddenStatuses, onStatus, place, onPlace, filtered, onReset }: {
   work: HealthWork | undefined;
@@ -49,7 +52,7 @@ export function HealthRail({ work, hiddenSteps, onStep, hiddenStatuses, onStatus
             label: t(`dataHealth.step.${step}`),
             checked: !hiddenSteps.has(step),
             count: work && (work.steps.find((s) => s.step === step)?.people ?? 0),
-            onChange: () => onStep(step),
+            onChange: () => keepsOne(hiddenSteps, step, STEPS.length) && onStep(step),
           })),
         },
         {
@@ -59,8 +62,7 @@ export function HealthRail({ work, hiddenSteps, onStep, hiddenStatuses, onStatus
             id: status,
             label: label(EMPLOYEE_STATUS, status),
             checked: !hiddenStatuses.has(status),
-            // The last one stays: nobody at all is not a list to work through.
-            onChange: () => (hiddenStatuses.has(status) || hiddenStatuses.size < STATUSES.length - 1) && onStatus(status),
+            onChange: () => keepsOne(hiddenStatuses, status, STATUSES.length) && onStatus(status),
           })),
         },
       ]}

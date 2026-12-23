@@ -15,6 +15,8 @@ import { SelectInput } from "../../../ui/field/select-input";
 import { RecordPaneSection } from "../../../ui/patterns/list-record-parts";
 import { ListAdd } from "../../../ui/record-actions/record-actions";
 import { correctEmployee, type CorrectionChanges } from "../api";
+import { DETAIL_READS } from "../api/data-health";
+import { recordField, renewed } from "../domain/data-health";
 import type { FixField } from "../domain/fix";
 import { ROW_SPEC, toFields } from "../domain/record-spec";
 import { BankAccountField } from "./bank-account-field";
@@ -27,11 +29,6 @@ import type { Card } from "./use-card";
 import { toChange, type Draft } from "./use-fix-draft";
 import s from "./data-health.module.css";
 
-/** The details one typed or picked value fills. */
-const VALUES: Record<string, FixField> = { birth: "birth_date", sex: "sex", address: "address", job: "job", hire: "hire_date", employment_type_missing: "employment_type" };
-/** A new contract end is a renewal, which has its own sheet, checks and receipt on the card. */
-const RENEWED = new Set(["contractEnd", "contract_ending"]);
-
 /** The first control to fill; the group itself while its control is still being read, so the keyboard never leaves the pane. */
 const focusFirst = (el: HTMLElement | null) => focusOnce(el && (el.querySelector<HTMLElement>("input, select, textarea, button, a") ?? el));
 
@@ -39,27 +36,28 @@ const focusFirst = (el: HTMLElement | null) => focusOnce(el && (el.querySelector
  * The people card's editor for one missing detail. A first record applies at once and asks no reason; saving re-reads
  * the list, which brings the next person up. What only a review can settle has no editor here: the card has it.
  */
-export function HealthEditor({ c, field, title, name, focus }: { c: Card; field: string; title: string; name: string; focus: boolean }) {
+export function HealthEditor({ c, field, name, focus }: { c: Card; field: string; name: string; focus: boolean }) {
   const who = `${c.e.name} ${c.e.employee_number ?? ""}`.trim();
+  const value = recordField(field);
   const editor: ReactNode =
-    VALUES[field] ? <ValueForm c={c} field={VALUES[field]} name={name} />
-    : field === "nationality_missing" || field === "residence_missing" ? <CodeForm c={c} field={field} name={name} />
+    value === "nationality" || value === "residence_status" ? <CodeForm c={c} field={value} name={name} />
+    : value ? <ValueForm c={c} field={value} name={name} />
     : field === "career" ? <CareerForm c={c} name={name} />
     : field === "rrn_missing" ? <RrnEntry employeeId={c.e.id} who={who} />
     : field === "bank_account_missing" ? <BankAccountField employeeId={c.e.id} who={who} />
     : field === "contract_wage_missing" ? <WageForm c={c} />
     : field === "unplaced" || field === "department_missing" ? <PlaceForm c={c} department={field === "department_missing"} />
-    : RENEWED.has(field) ? <Link to="/people/$id" params={{ id: c.e.id }} search={{ act: "CONTRACT_RENEWAL" }} className={buttonClass("secondary", { size: "sm" })}>{t("dataHealth.pane.renew")}</Link>
+    : renewed(field) ? <Link to="/people/$id" params={{ id: c.e.id }} search={{ act: "CONTRACT_RENEWAL" }} className={buttonClass("secondary", { size: "sm" })}>{t("dataHealth.pane.renew")}</Link>
     : null;
-  // Drawn once the person's facts are in: a control that came with them would miss the focus and move under the hand.
-  if (!editor || !c.settled) return null;
+  if (!editor) return null;
+  const title = renewed(field) ? name : t("dataHealth.pane.first", { field: name });
   return <RecordPaneSection title={title}><div ref={focus ? focusFirst : undefined} role="group" aria-label={title} tabIndex={-1}>{editor}</div></RecordPaneSection>;
 }
 
 function useSave(c: Card, name: string) {
   return useCommand({
     run: ({ changes, at }: { changes: CorrectionChanges; at: string }) => correctEmployee(c.e.id, at, changes),
-    invalidates: ["/api/v1/employees", "/api/v1/hr/people/data-health"],
+    invalidates: DETAIL_READS,
     settle: true,
     announce: () => t("dataHealth.pane.saved", { field: name, name: c.e.name }),
   });
@@ -81,17 +79,17 @@ function ValueForm({ c, field, name }: { c: Card; field: FixField; name: string 
   return <SaveForm name={name} save={save} changes={toChange(field, value, c)} at={c.e.updated_at}><FixValue c={c} field={field} value={value} onChange={setValue} /></SaveForm>;
 }
 
-function CodeForm({ c, field, name }: { c: Card; field: "nationality_missing" | "residence_missing"; name: string }) {
+function CodeForm({ c, field, name }: { c: Card; field: "nationality" | "residence_status"; name: string }) {
   const [code, setCode] = useState("");
   const save = useSave(c, name);
-  const nationality = field === "nationality_missing";
+  const nationality = field === "nationality";
   return (
     <QueryState q={c.personal}>
       {(facts) => {
         const options = ((nationality ? facts.countries : facts.residence_statuses) ?? [])
           .map((o) => ({ code: o.code, text: `${i18n.locale === "ko" ? o.label_ko : o.label_en} · ${o.code}` }))
           .sort((a, b) => (nationality ? a.text.localeCompare(b.text, i18n.locale) : 0));
-        return <SaveForm name={name} save={save} changes={code ? (nationality ? { nationality: code } : { residence_status: code }) : null} at={facts.updated_at}>
+        return <SaveForm name={name} save={save} changes={code ? { [field]: code } : null} at={facts.updated_at}>
           <Field label={name} required>
             {(p) => (
               <SelectInput {...p} value={code} onChange={(event) => setCode(event.target.value)}>

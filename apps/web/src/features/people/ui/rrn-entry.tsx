@@ -12,6 +12,7 @@ import { SelectInput } from "../../../ui/field/select-input";
 import { MaskedField } from "../../../ui/masked-field/masked-field";
 import { Sheet } from "../../../ui/sheet/sheet";
 import { recordRrn, type RecordableIdType } from "../api/record";
+import { DETAIL_READS } from "../api/data-health";
 import { RrnCorrectSheet } from "./rrn-correct";
 
 const RECORDABLE_ID_TYPES: readonly RecordableIdType[] = ["RRN", "ARC", "DOMESTIC_RESIDENCE"];
@@ -40,7 +41,7 @@ function RrnEntrySheet({ employeeId, who, onClose }: { employeeId: string; who: 
       finally { secret = ""; }
     },
     forget: true,
-    invalidates: ["/api/v1/employees/{id}/rrn", "/api/v1/employees", "/api/v1/hr/people/data-health"],
+    invalidates: ["/api/v1/employees/{id}/rrn", ...DETAIL_READS],
     settle: true,
     onSuccess: () => {
       announce(t("empCard.rrn.recorded", { who }));

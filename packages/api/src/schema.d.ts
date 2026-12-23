@@ -31613,19 +31613,33 @@ export interface components {
                 employment_status: "PRE_HIRE" | "ACTIVE" | "ON_LEAVE";
                 missing_categories: string[];
             }[];
-            /** @description Missing details by the step they block. `overdue`, `within_seven_days`, `dated` and `undated` count people, each once. */
+            /** @description Missing details by the step they block, for the steps asked for. Each figure counts every row of its window and the people in them, each once. */
             work?: {
-                /** Format: int64 */
-                overdue: number;
-                /** Format: int64 */
-                within_seven_days: number;
-                /** Format: int64 */
-                dated: number;
-                /** @description Every dated row, of which `rows` holds the soonest 100. */
-                dated_rows: number;
-                /** Format: int64 */
-                undated: number;
-                /** @description Dated rows, soonest first, then the undated ones. */
+                overdue: {
+                    /** Format: int64 */
+                    people: number;
+                    /** Format: int64 */
+                    rows: number;
+                };
+                week: {
+                    /** Format: int64 */
+                    people: number;
+                    /** Format: int64 */
+                    rows: number;
+                };
+                dated: {
+                    /** Format: int64 */
+                    people: number;
+                    /** Format: int64 */
+                    rows: number;
+                };
+                undated: {
+                    /** Format: int64 */
+                    people: number;
+                    /** Format: int64 */
+                    rows: number;
+                };
+                /** @description Dated rows, soonest first and at most 100 of each window, then the undated ones. */
                 rows: {
                     step: string;
                     /** @description A drilldown category, or `employment_type_missing`, `contract_wage_missing` or `contract_ending`. */
@@ -31637,6 +31651,8 @@ export interface components {
                     due_on?: string;
                     /** Format: int64 */
                     due_in_days?: number;
+                    /** @description How close the day is. WEEK is today and the seven days after it. */
+                    window: string;
                     statutory: boolean;
                     /** @description The insurer whose acquisition report is due first. */
                     insurer?: string;
@@ -31652,13 +31668,16 @@ export interface components {
                     };
                     /** @description The first 50 of the people counted. */
                     employee_ids: components["schemas"]["Uuid"][];
+                    /** @description Those of `employee_ids` whose detail the caller may record. */
+                    recordable_ids: components["schemas"]["Uuid"][];
                 }[];
+                /** @description People by step, whichever steps are asked for. */
                 steps: {
                     step: string;
                     /** Format: int64 */
                     people: number;
                 }[];
-                /** @description People with dated work by place, whichever place is chosen. */
+                /** @description People with work by place, whichever place is chosen. */
                 places: {
                     legal_entity_id?: components["schemas"]["Uuid"];
                     workplace_id?: components["schemas"]["Uuid"];
@@ -56293,6 +56312,10 @@ export interface operations {
                 status?: string;
                 legal_entity_id?: components["schemas"]["Uuid"];
                 workplace_id?: components["schemas"]["Uuid"];
+                /** @description The steps whose work is wanted, comma-separated (ENROLMENT, ATTENDANCE_CUTOFF, PAYDAY, CONTRACT_END, REGISTER, RECORD); every step without it. */
+                steps?: string;
+                /** @description One person of the cohort alone. */
+                employee_id?: components["schemas"]["Uuid"];
             };
             header?: never;
             path?: never;
