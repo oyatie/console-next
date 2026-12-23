@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 
 use super::*;
+use crate::import::classification::employee_import_target_for_header;
 use crate::import::detect::{MappingSource, SheetDetection, detect};
 use crate::import::grid::{Cell, GridRow, GridSheet};
 use crate::import::normalize::{employment_type_code, leave_type_code, status_code};
@@ -222,8 +223,12 @@ fn a_form_downloaded_before_a_label_was_renamed_still_maps_by_key() {
     for (key, old) in [
         ("workplace", "Statutory workplace"),
         ("position", "Position"),
+        // The everyday Korean word for a visa status, which the form and rosters once used.
+        ("residence_status", "\u{be44}\u{c790}\u{bd84}\u{b958}"),
     ] {
         assert_eq!(form_target_for_header(old), Some(key));
+        // Any other roster that still writes the old word maps too.
+        assert_eq!(employee_import_target_for_header(old), Some(key));
         let mut header = headers(false);
         let at = form_columns(false)
             .iter()

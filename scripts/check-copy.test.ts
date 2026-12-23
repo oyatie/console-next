@@ -753,6 +753,12 @@ test("display JSON is read by locale: English under an en key, codes elsewhere a
   expect(copyGate.checkGlossary(ko, en, [term])).toHaveLength(1);
 });
 
+test("a header an earlier import form wrote keeps its old word, which is read and never shown", () => {
+  const json = JSON.stringify({ columns: [{ key: "phone", label: { en: "Mobile phone", ko: "\uac00" }, formerly: ["\ub098"] }] });
+  const { ko } = copyGate.glossaryEntries(["packages/i18n/src/catalogs/form.json"], () => json);
+  expect(ko.map((e) => e.id)).toEqual(["columns.0.label.ko"]);
+});
+
 test("every glossary entry names its basis, its variants are not its own term, and each variant is caught", () => {
   for (const g of copyGate.GLOSSARY) {
     expect(g.basis, g.ko).toBeTruthy();
