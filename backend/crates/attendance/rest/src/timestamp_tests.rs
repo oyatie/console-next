@@ -47,7 +47,10 @@ fn close_timestamps_refuse_unrepresentable_rfc3339_instead_of_emitting_display()
 
 #[test]
 fn attendance_timestamps_normalize_offsets_to_utc() {
-    use console_attendance_application::{ExceptionResolutionRead, Week52Read, Week52Tone};
+    use console_attendance_application::{
+        ExceptionResolutionRead, UncountedDay, Week52Read, Week52Tone,
+    };
+    use console_attendance_domain::records::Mark;
 
     let at = datetime!(2026-11-05 12:31:02.238349 +09:00);
     let expected = "2026-11-05T03:31:02.238349Z";
@@ -108,11 +111,19 @@ fn attendance_timestamps_normalize_offsets_to_utc() {
             projected_minutes: 2400,
             recognized_minutes: None,
             overtime_minutes: None,
+            uncounted: vec![UncountedDay {
+                date: at.date(),
+                mark: Mark::MissingOut,
+            }],
             tone: Week52Tone::Ok,
             acknowledged_at,
         })
     };
     let acknowledged = serde_json::to_value(week(Some(at))).unwrap();
+    assert_eq!(
+        acknowledged["uncounted"],
+        serde_json::json!([{ "date": at.date().to_string(), "mark": "MISSING_OUT" }])
+    );
     let closed = serde_json::to_value(close(at)).unwrap();
     for value in [
         &exception["occurred_at"],

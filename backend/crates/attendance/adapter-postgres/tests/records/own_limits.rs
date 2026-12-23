@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! What a person's own week is held to: their contract's hours and the overtime the law adds,
 //! the same for them and for whoever watches the week.
-use console_attendance_adapter_postgres::BoardReadAccess;
 use console_attendance_application::{
     OwnWeek52Read, ReadOwnWeek52, SelfAttendanceScope, Week52Tone,
 };
@@ -9,28 +8,17 @@ use sqlx::PgPool;
 use time::{Date, Duration, macros::date};
 use uuid::Uuid;
 
-use super::own_month::{linked, read, record};
+use super::own_month::{linked, read, record, unlink_hr};
 use super::own_uncounted::clocks;
 use super::save::cell;
 use super::support::{World, future, seed};
+use super::watched_week::watched;
 
 const MONDAY: Date = date!(2026 - 10 - 26);
 
 pub(super) async fn own_week(w: &World, me: SelfAttendanceScope, monday: Date) -> OwnWeek52Read {
     let query = ReadOwnWeek52::new(monday).unwrap();
     w.store.read_own_week52(me, query).await.unwrap().unwrap()
-}
-
-/// The tone the manager's list gives one person's week.
-async fn watched(w: &World, who: Uuid, monday: Date) -> Week52Tone {
-    let listed = w
-        .store
-        .week52_inputs(&w.hr(), monday, None, |_| {
-            Box::pin(async { Ok(Box::new(|_| Ok(true)) as BoardReadAccess) })
-        })
-        .await
-        .unwrap();
-    listed.iter().find(|r| r.employee_id == who).unwrap().tone
 }
 
 async fn part_time(w: &World, who: Uuid, from: Date, weekly: u32) {
@@ -42,9 +30,9 @@ async fn part_time(w: &World, who: Uuid, from: Date, weekly: u32) {
     seed(&w.owner, sql).await;
 }
 
-/// Five days from Monday recorded as `value`.
-async fn worked(w: &World, value: &str) {
-    let days = (0..5).map(|n| cell(w, 0, MONDAY + Duration::days(n), value));
+/// Five days from Monday recorded as `value` for one person.
+async fn worked(w: &World, who: usize, value: &str) {
+    let days = (0..5).map(|n| cell(w, who, MONDAY + Duration::days(n), value));
     record(w, days.collect()).await;
 }
 
@@ -52,14 +40,10 @@ async fn worked(w: &World, value: &str) {
 async fn a_part_time_week_is_held_to_the_contract_and_the_overtime_the_law_adds(owner: PgPool) {
     let (w, me) = linked(owner).await;
     part_time(&w, w.people[0], date!(2026 - 01 - 01), 1800).await;
-    // Forty hours recorded, and forty-five between clock-in and clock-out for both people.
-    worked(&w, "=").await;
-    for who in [0, 1] {
-        for n in 0..5 {
-            let day = MONDAY + Duration::days(n);
-            clocks(&w, who, day, &[("CLOCK_IN", 540), ("CLOCK_OUT", 1080)]).await;
-        }
-    }
+    // Forty hours recorded for both.
+    unlink_hr(&w).await;
+    worked(&w, 0, "=").await;
+    worked(&w, 1, "=").await;
     let own = read(&w, me, "2026-10").await;
     let week = own.weeks.iter().find(|x| x.week_start == MONDAY).unwrap();
     // 30 contracted hours and 12 more; the warning stays four hours below the limit.
@@ -74,11 +58,11 @@ async fn a_part_time_week_is_held_to_the_contract_and_the_overtime_the_law_adds(
         (2400, Week52Tone::Warn)
     );
     assert_eq!(
-        watched(&w, w.people[0], MONDAY).await,
-        Week52Tone::Danger,
-        "45 hours is past the part-timer's 42"
+        watched(&w, w.people[0], MONDAY).await.tone,
+        Week52Tone::Warn,
+        "40 hours of the part-timer's 42"
     );
-    assert_eq!(watched(&w, w.people[1], MONDAY).await, Week52Tone::Ok);
+    assert_eq!(watched(&w, w.people[1], MONDAY).await.tone, Week52Tone::Ok);
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -95,8 +79,10 @@ async fn a_part_timer_hired_midweek_is_held_to_the_contract_from_the_first_day(o
     let own = read(&w, me, "2026-10").await;
     let week = own.weeks.iter().find(|x| x.week_start == MONDAY).unwrap();
     assert_eq!(week.limit_minutes, Some(2520));
-    clocks(&w, 0, hired, &[("CLOCK_IN", 0), ("CLOCK_OUT", 43 * 60)]).await;
-    assert_eq!(watched(&w, w.people[0], MONDAY).await, Week52Tone::Danger);
+    let days = (2..5).map(|n| cell(&w, 0, MONDAY + Duration::days(n), "6-21"));
+    record(&w, days.collect()).await;
+    let row = watched(&w, w.people[0], MONDAY).await;
+    assert_eq!((row.current_minutes, row.tone), (2520, Week52Tone::Danger));
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -129,15 +115,23 @@ async fn a_coming_week_holds_its_schedule(owner: PgPool) {
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn an_own_week_takes_the_limits_in_force_on_its_monday(owner: PgPool) {
     let (w, me) = linked(owner).await;
-    worked(&w, "9-19").await;
-    let tone = || async { own_week(&w, me, MONDAY).await.tone };
+    worked(&w, 0, "9-19").await;
+    let tone = || async {
+        let own = own_week(&w, me, MONDAY).await.tone;
+        assert_eq!(watched(&w, w.people[0], MONDAY).await.tone, own);
+        own
+    };
     assert_eq!(tone().await, Week52Tone::Ok, "45 hours of 52");
-    let warn = format!(
-        "INSERT INTO tenant_setting_overrides(org_id,key,value,effective_from,set_by,reason_code,direction) \
-         VALUES('{}','attendance.week52.warn_hours','45','2026-10-25T15:00:00Z','{}','X','tighten')",
-        w.org, w.admin
-    );
-    seed(&w.owner, warn).await;
+    // Monday 00:00 in Korea is in force; the next second belongs to a later warning.
+    let warn = |hours: u8, from: &str| {
+        format!(
+            "INSERT INTO tenant_setting_overrides(org_id,key,value,effective_from,set_by,reason_code,direction) \
+             VALUES('{}','attendance.week52.warn_hours','{hours}','{from}','{}','X','tighten');",
+            w.org, w.admin
+        )
+    };
+    let later = warn(46, "2026-10-25T15:00:01Z");
+    seed(&w.owner, warn(45, "2026-10-25T15:00:00Z") + &later).await;
     assert_eq!(tone().await, Week52Tone::Warn);
     for (standard, overtime, expected) in [
         (40_i64, 5_i64, Week52Tone::Danger),
@@ -149,11 +143,18 @@ async fn an_own_week_takes_the_limits_in_force_on_its_monday(owner: PgPool) {
             .bind(standard).bind(overtime).execute(&w.owner).await.unwrap();
         assert_eq!(tone().await, expected, "{standard} and {overtime}");
     }
-    sqlx::query("DELETE FROM statutory_rules WHERE code='WEEKLY_OVERTIME_MAX_HOURS'")
-        .execute(&w.owner)
-        .await
-        .unwrap();
-    assert_eq!(tone().await, Week52Tone::Unknown);
     let later = own_week(&w, me, date!(2028 - 01 - 03)).await;
     assert_eq!(later.tone, Week52Tone::Unknown, "past the register's dates");
+    for code in ["WEEKLY_OVERTIME_MAX_HOURS", "WEEKLY_STANDARD_HOURS"] {
+        let gone: Vec<serde_json::Value> = sqlx::query_scalar(
+            "DELETE FROM statutory_rules WHERE code=$1 RETURNING to_jsonb(statutory_rules.*)",
+        )
+        .bind(code)
+        .fetch_all(&w.owner)
+        .await
+        .unwrap();
+        assert_eq!(tone().await, Week52Tone::Unknown, "no {code}");
+        sqlx::query("INSERT INTO statutory_rules SELECT * FROM jsonb_populate_recordset(NULL::statutory_rules,$1)")
+            .bind(serde_json::json!(gone)).execute(&w.owner).await.unwrap();
+    }
 }

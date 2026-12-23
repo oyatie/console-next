@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! The signed-in person's days as the month board evaluates them, beside the clock-ins and
-//! clock-outs no record holds yet. Their month and their week read the same days.
+//! A person's days as the month board evaluates them, beside the clock-ins and clock-outs no
+//! record holds yet. Their month, their week and their row of the weekly list read the same days.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, HashMap};
 
 use console_attendance_application::own_month::{OwnClock, OwnEntry, OwnMonthDay};
 use console_attendance_application::records_read::EntryRead;
-use console_attendance_domain::records::{EntryKind, evaluate_with_decisions};
+use console_attendance_domain::records::{EntryKind, Mark, evaluate_with_decisions};
 use sqlx::{Postgres, Transaction};
 use time::{Date, Duration, OffsetDateTime};
 use uuid::Uuid;
@@ -15,137 +15,176 @@ use super::day::{Evaluated, as_shown, counted, plan_read};
 use super::decisions::{DayDecisions, DayRecords};
 use super::half_leave::covered;
 use super::own_decisions::waiting;
-use super::roster::load_members;
+use super::roster::Member;
 use super::thresholds::RecordSettings;
 use super::weekly_limit::{FirstRuleMonths, PartTime, PersonDay, lead, person_days};
 use crate::AttendanceStoreError;
-use crate::schedule::org::load_org;
-use crate::schedule::universe::Universe;
+use crate::schedule::ScheduleStoreError;
+use crate::schedule::org::OrgModel;
+use crate::schedule::universe::{Universe, today_kst};
 
-#[derive(Default)]
-pub(super) struct OwnDays {
-    /// The days of the range the person was placed on.
-    pub evaluated: Vec<PersonDay>,
-    /// The decisions, and the entries left on days the person was placed nowhere.
-    pub records: DayRecords,
-    pub part_time: PartTime,
-    /// Clock events by the date they belong to, while no record of that date holds them.
-    clocks: BTreeMap<Date, OwnClock>,
+type Clocks = BTreeMap<Date, OwnClock>;
+
+/// What everyone's days from `range.0` to `range.1` are evaluated from, read once.
+pub(crate) struct DaySource {
+    universe: Universe,
+    pub(super) records: DayRecords,
+    settings: RecordSettings,
+    rules: FirstRuleMonths,
+    pub(crate) part_time: PartTime,
+    /// Clock events by the date they belong to.
+    clocks: HashMap<Uuid, Clocks>,
+    range: (Date, Date),
+    pub(crate) today: Date,
 }
 
-impl OwnDays {
-    pub async fn load(
+/// One person's days of the range.
+#[derive(Default)]
+pub(crate) struct OwnDays {
+    /// The days the person was placed on.
+    pub evaluated: Vec<PersonDay>,
+    /// Those days as the person reads them.
+    pub shown: Vec<OwnMonthDay>,
+    /// The dates whose time is in no sum, and what each lacks: a record that cannot be counted,
+    /// or clock events alone.
+    pub uncounted: BTreeMap<Date, Mark>,
+    /// Overtime on the recorded days; none without a record, or with one that cannot be counted.
+    pub overtime_minutes: Option<u32>,
+}
+
+impl DaySource {
+    /// `members`: the people of `ids` who are placed, from [`lead`] of the first day on.
+    pub async fn load<'m>(
         tx: &mut Transaction<'_, Postgres>,
         org: Uuid,
-        employee: Uuid,
+        model: OrgModel,
+        ids: &[Uuid],
+        members: impl Iterator<Item = &'m Member>,
         (from, to): (Date, Date),
-        today: Date,
     ) -> Result<Self, AttendanceStoreError> {
         let lead = lead(from);
-        let mut own = Self {
-            clocks: clocks(tx, employee, from, to).await?,
-            ..Self::default()
-        };
-        let Some(member) = load_members(tx, lead, to, Some(&[employee])).await?.pop() else {
-            return Ok(own);
-        };
-        let model = load_org(tx).await?;
-        let u = Universe::load(tx, model, (lead.year(), to.year())).await?;
-        own.records = DayRecords::load(tx, org, lead, to, &[employee]).await?;
-        let settings = RecordSettings::load(tx, org, member.setting_entities()).await?;
-        let rules = FirstRuleMonths::load(tx).await?;
-        own.part_time = PartTime::load(tx, &[employee], lead, to).await?;
-        own.evaluated = person_days(
-            &u,
-            &member,
-            lead,
-            to,
-            &mut own.records,
-            &settings,
-            today,
-            &own.part_time,
-            |d| rules.weekly(d),
-        )?;
-        own.evaluated.retain(|(date, ..)| *date >= from);
-        for (date, _) in own.recorded(today) {
-            own.clocks.remove(&date);
-        }
-        Ok(own)
+        let entities: Vec<_> = members.flat_map(Member::setting_entities).collect();
+        Ok(Self {
+            universe: Universe::load(tx, model, (lead.year(), to.year())).await?,
+            records: DayRecords::load(tx, org, lead, to, ids).await?,
+            settings: RecordSettings::load(tx, org, entities).await?,
+            rules: FirstRuleMonths::load(tx).await?,
+            part_time: PartTime::load(tx, ids, lead, to).await?,
+            clocks: clocks(tx, ids, from, to).await?,
+            range: (from, to),
+            today: today_kst(),
+        })
     }
 
-    /// Each date with a live record, and whether its time is known: today's is still being worked.
-    fn recorded(&self, today: Date) -> Vec<(Date, bool)> {
-        let placed = self.evaluated.iter().filter_map(|(date, _, day, entry)| {
-            let entry = entry.as_ref().filter(|e| e.kind != EntryKind::Void)?;
-            let at_work = *date == today && entry.kind == EntryKind::ClockInOnly;
-            let known = at_work || entry.kind == EntryKind::Absent || counted(day, entry);
-            Some((*date, known))
-        });
-        let unplaced = self.records.entries.iter();
-        let unplaced = unplaced
-            .filter(|(_, e)| e.kind != EntryKind::Void)
-            .map(|((_, date), e)| (*date, e.kind == EntryKind::Absent));
-        placed.chain(unplaced).collect()
-    }
-
-    /// The dates whose time is in no sum: a record that cannot be counted, or clock events alone.
-    pub fn uncounted(&self, today: Date) -> BTreeSet<Date> {
-        let records = self.recorded(today).into_iter();
-        let records = records.filter(|(_, known)| !known).map(|(date, _)| date);
-        records.chain(self.clocks.keys().copied()).collect()
-    }
-
-    /// The days as the person reads them.
-    pub fn shown(&self, employee: Uuid, today: Date) -> Vec<OwnMonthDay> {
-        let none = DayDecisions::default();
-        let days = self.evaluated.iter().map(|(date, _, day, entry)| {
-            let decisions = self.records.decisions.get(&(employee, *date));
-            let clock = self.clocks.get(date).copied();
-            own_day(
-                *date,
-                day,
-                entry.clone(),
-                clock,
-                decisions.unwrap_or(&none),
+    /// Takes one person's days out of the source.
+    pub fn person(
+        &mut self,
+        id: Uuid,
+        member: Option<&Member>,
+    ) -> Result<OwnDays, ScheduleStoreError> {
+        let ((from, to), today) = (self.range, self.today);
+        let mut own = OwnDays::default();
+        if let Some(member) = member {
+            own.evaluated = person_days(
+                &self.universe,
+                member,
+                lead(from),
+                to,
+                &mut self.records,
+                &self.settings,
                 today,
-            )
+                &self.part_time,
+                |d| self.rules.weekly(d),
+            )?;
+            own.evaluated.retain(|(date, ..)| *date >= from);
+        }
+        let mut clocks = self.clocks.remove(&id).unwrap_or_default();
+        let live = |e: &&EntryRead| e.kind != EntryKind::Void;
+        let mut overtime = None;
+        for (date, _, day, entry) in &own.evaluated {
+            let Some(entry) = entry.as_ref().filter(live) else {
+                continue;
+            };
+            clocks.remove(date);
+            if entry.kind == EntryKind::Absent || counted(day, entry) {
+                *overtime.get_or_insert(0) += day.planned_vs_actual.overtime_minutes;
+            } else if entry.kind != EntryKind::ClockInOnly {
+                own.uncounted.insert(*date, Mark::NoSchedule);
+            } else if *date != today {
+                // Today's is still being worked.
+                own.uncounted.insert(*date, Mark::MissingOut);
+            }
+        }
+        // What is left was recorded on a day the person was placed nowhere.
+        for date in from.to_julian_day()..=to.to_julian_day() {
+            let date = Date::from_julian_day(date).unwrap_or(to);
+            let entry = self.records.entries.remove(&(id, date));
+            if let Some(entry) = entry.as_ref().filter(live) {
+                clocks.remove(&date);
+                if entry.kind != EntryKind::Absent {
+                    own.uncounted.insert(date, Mark::NoSchedule);
+                }
+            }
+        }
+        own.overtime_minutes = overtime.filter(|_| own.uncounted.is_empty());
+        let latest = clocks.keys().next_back().copied();
+        for (date, clock) in &clocks {
+            let open = clock.in_minutes.is_some() && clock.out_minutes.is_none();
+            // A night begun yesterday may still be going on.
+            let at_work = Some(*date) == latest && *date + Duration::days(1) >= today;
+            let mark = if open && !at_work {
+                Mark::MissingOut
+            } else {
+                Mark::NoRecord
+            };
+            own.uncounted.insert(*date, mark);
+        }
+        let none = DayDecisions::default();
+        let shown = own.evaluated.iter().map(|(date, _, day, entry)| {
+            let decisions = self.records.decisions.get(&(id, *date)).unwrap_or(&none);
+            let clock = clocks.get(date).copied();
+            own_day(*date, day, entry.clone(), clock, decisions, today)
         });
-        days.collect()
+        own.shown = shown.collect();
+        Ok(own)
     }
 }
 
-/// The first clock-in and the last clock-out of each date. What follows a clock-in belongs to its
-/// date until the clock-out, so a night's clock-out does not start a day of its own.
+/// Each person's first clock-in and last clock-out of each date. What follows a clock-in belongs
+/// to its date until the clock-out, so a night's clock-out does not start a day of its own.
 async fn clocks(
     tx: &mut Transaction<'_, Postgres>,
-    employee: Uuid,
+    people: &[Uuid],
     from: Date,
     to: Date,
-) -> Result<BTreeMap<Date, OwnClock>, AttendanceStoreError> {
+) -> Result<HashMap<Uuid, Clocks>, AttendanceStoreError> {
     let day = Duration::days(1);
-    let events: Vec<(String, OffsetDateTime, Date)> = sqlx::query_as(
-        "SELECT kind, occurred_at, work_date FROM employee_attendance_records \
-         WHERE employee_id = $1 AND work_date BETWEEN $2 AND $3 ORDER BY occurred_at, id",
+    let events: Vec<(Uuid, String, OffsetDateTime, Date)> = sqlx::query_as(
+        "SELECT employee_id, kind, occurred_at, work_date FROM employee_attendance_records \
+         WHERE employee_id = ANY($1) AND work_date BETWEEN $2 AND $3 \
+         ORDER BY employee_id, occurred_at, id",
     )
-    .bind(employee)
+    .bind(people)
     .bind(from - day)
     .bind(to + day)
     .fetch_all(tx.as_mut())
     .await?;
-    let mut clocks = BTreeMap::<Date, OwnClock>::new();
-    let mut open: Option<Date> = None;
-    for (kind, at, work_date) in events {
+    let mut people = HashMap::<Uuid, Clocks>::new();
+    let mut open: Option<(Uuid, Date)> = None;
+    for (person, kind, at, work_date) in events {
         // An open clock-in older than the day before was never clocked out.
-        let since = open.filter(|date| kind != "CLOCK_IN" && work_date - *date <= day);
-        let date = since.unwrap_or(work_date);
+        let since = open
+            .filter(|(who, date)| *who == person && kind != "CLOCK_IN" && work_date - *date <= day);
+        let date = since.map_or(work_date, |(_, date)| date);
         let minutes = (at - crate::week52_boundary(date)?).whole_minutes();
         let minutes = u16::try_from(minutes).ok();
+        let clocks = people.entry(person).or_default();
         let clock = clocks.entry(date).or_default();
         match kind.as_str() {
             "CLOCK_IN" => {
                 clock.in_minutes = clock.in_minutes.or(minutes);
                 clock.out_minutes = None;
-                open = Some(date);
+                open = Some((person, date));
             }
             "CLOCK_OUT" => {
                 clock.out_minutes = minutes;
@@ -154,8 +193,10 @@ async fn clocks(
             _ => {}
         }
     }
-    clocks.retain(|date, _| (from..=to).contains(date));
-    Ok(clocks)
+    for clocks in people.values_mut() {
+        clocks.retain(|date, _| (from..=to).contains(date));
+    }
+    Ok(people)
 }
 
 pub(super) fn own_entry(entry: EntryRead) -> OwnEntry {

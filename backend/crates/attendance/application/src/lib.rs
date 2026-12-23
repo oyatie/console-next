@@ -11,7 +11,9 @@ use uuid::Uuid;
 
 pub mod self_service;
 pub mod week52;
-pub use week52::{Week52Limits, Week52Read, Week52Tone, validate_week52_start, week52_tone};
+pub use week52::{
+    UncountedDay, Week52Limits, Week52Read, Week52Tone, validate_week52_start, week52_tone,
+};
 // --- lane: ATT-BUILD ---
 pub mod calendar;
 mod close_checks;

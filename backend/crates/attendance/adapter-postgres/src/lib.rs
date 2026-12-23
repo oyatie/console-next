@@ -3,8 +3,6 @@
 //! in the same transaction as their state transition.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
-use std::collections::BTreeMap;
-
 use console_attendance_application::{
     self as app, AcknowledgeWeek52, AmendClose, AssignSubstitute, AttendanceEvidence,
     AttendanceExceptionRead, AttendanceObjectLink, AttendancePage, AttendanceSubstitutionRead,
@@ -13,10 +11,7 @@ use console_attendance_application::{
     SubstitutionCandidateFacts, SubstitutionCandidateQuery, SubstitutionCandidateRead,
     Week52AcknowledgementRead,
 };
-use console_attendance_domain::{
-    AttendanceDateRange, ExceptionKind, HistoricalAbsence, StrictDurationEvent,
-    StrictDurationEventKind, StrictDurationWindow, strict_pair_seconds,
-};
+use console_attendance_domain::{AttendanceDateRange, ExceptionKind, HistoricalAbsence};
 use console_kernel_core::{AuditEvent, OrgId};
 use console_platform_db::{issue_code, with_audits, with_org_conn};
 use serde_json::{Value, json};
@@ -500,24 +495,6 @@ impl PgAttendanceStore {
     }
 }
 
-fn week52_hours(
-    events: &[StrictDurationEvent],
-    week_start: OffsetDateTime,
-    week_end: OffsetDateTime,
-) -> Result<BTreeMap<Uuid, i64>, AttendanceStoreError> {
-    let window = StrictDurationWindow::new(week_start, week_end)
-        .map_err(|_| AttendanceStoreError::Conflict)?;
-    strict_pair_seconds(events, window).map_err(|_| AttendanceStoreError::Conflict)
-}
-
-fn strict_duration_event_kind(kind: &str) -> StrictDurationEventKind {
-    match kind {
-        "CLOCK_IN" => StrictDurationEventKind::ClockIn,
-        "CLOCK_OUT" => StrictDurationEventKind::ClockOut,
-        _ => StrictDurationEventKind::Other,
-    }
-}
-
 fn week52_boundary(date: Date) -> Result<OffsetDateTime, AttendanceStoreError> {
     let local_midnight = date
         .with_hms(0, 0, 0)
@@ -901,7 +878,6 @@ async fn close_read(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::week52::week52_inputs_for_active;
     use console_attendance_domain::SubstitutionWindow;
     use time::{Date, Month};
 
@@ -1054,19 +1030,6 @@ mod tests {
     }
 
     #[test]
-    fn week52_active_rows_preserve_identity_shape() {
-        let rows = week52_inputs_for_active(
-            [(Uuid::nil(), "Kim".to_owned(), Some("Operations".to_owned()))],
-            Date::from_calendar_date(2026, Month::July, 6).unwrap(),
-            BTreeMap::new(),
-            BTreeMap::new(),
-            |_| None,
-        );
-        assert_eq!(rows[0].name, "Kim");
-        assert_eq!(rows[0].team.as_deref(), Some("Operations"));
-    }
-
-    #[test]
     fn fingerprint_changes_for_every_immutable_request_field() {
         let caller = scope();
         let base = command();
@@ -1146,129 +1109,6 @@ mod tests {
             substitution_fingerprint(&caller, &canonical),
             substitution_fingerprint(&caller, &whitespace)
         );
-    }
-    fn event_at(
-        employee_id: Uuid,
-        id: u128,
-        kind: StrictDurationEventKind,
-        hours: i64,
-    ) -> StrictDurationEvent {
-        StrictDurationEvent {
-            employee_id,
-            id: Uuid::from_u128(id),
-            kind,
-            occurred_at: OffsetDateTime::UNIX_EPOCH + Duration::hours(hours),
-        }
-    }
-    #[test]
-    fn week52_derives_only_real_complete_clock_pairs() {
-        let employee = Uuid::new_v4();
-        let hours = week52_hours(
-            &[
-                event_at(employee, 1, StrictDurationEventKind::ClockIn, 0),
-                event_at(employee, 2, StrictDurationEventKind::Other, 1),
-                event_at(employee, 3, StrictDurationEventKind::ClockOut, 9),
-            ],
-            OffsetDateTime::UNIX_EPOCH,
-            OffsetDateTime::UNIX_EPOCH + Duration::days(7),
-        )
-        .unwrap();
-        assert_eq!(hours.get(&employee), Some(&(9 * 3600)));
-    }
-    #[test]
-    fn week52_fails_closed_for_repeated_or_missing_clock_pairs() {
-        let employee = Uuid::new_v4();
-        let start = OffsetDateTime::UNIX_EPOCH;
-        let end = start + Duration::days(7);
-        assert!(
-            week52_hours(
-                &[event_at(employee, 1, StrictDurationEventKind::ClockOut, 1)],
-                start,
-                end
-            )
-            .is_err()
-        );
-        assert!(
-            week52_hours(
-                &[
-                    event_at(employee, 1, StrictDurationEventKind::ClockIn, 0),
-                    event_at(employee, 2, StrictDurationEventKind::ClockIn, 1)
-                ],
-                start,
-                end
-            )
-            .is_err()
-        );
-        assert!(
-            week52_hours(
-                &[event_at(employee, 1, StrictDurationEventKind::ClockIn, 0)],
-                start,
-                end
-            )
-            .is_err()
-        );
-    }
-    #[test]
-    fn week52_clips_pairs_crossing_both_week_boundaries() {
-        let employee = Uuid::new_v4();
-        let start = OffsetDateTime::UNIX_EPOCH + Duration::days(7);
-        let end = start + Duration::days(7);
-        let hours = week52_hours(
-            &[
-                event_at(employee, 1, StrictDurationEventKind::ClockIn, 7 * 24 - 2),
-                event_at(employee, 2, StrictDurationEventKind::ClockOut, 7 * 24 + 3),
-                event_at(employee, 3, StrictDurationEventKind::ClockIn, 14 * 24 - 3),
-                event_at(employee, 4, StrictDurationEventKind::ClockOut, 14 * 24 + 2),
-            ],
-            start,
-            end,
-        )
-        .unwrap();
-        assert_eq!(hours.get(&employee), Some(&(6 * 3600)));
-    }
-    #[test]
-    fn week52_pairs_persisted_events_by_timestamp_not_input_order() {
-        let employee = Uuid::new_v4();
-        let start = OffsetDateTime::UNIX_EPOCH;
-        let end = start + Duration::days(7);
-        let hours = week52_hours(
-            &[
-                event_at(employee, 2, StrictDurationEventKind::ClockOut, 9),
-                event_at(employee, 1, StrictDurationEventKind::ClockIn, 0),
-            ],
-            start,
-            end,
-        )
-        .unwrap();
-        assert_eq!(hours.get(&employee), Some(&(9 * 3600)));
-    }
-    #[test]
-    fn week52_includes_authorized_active_employee_with_zero_hours_and_stable_ack() {
-        let employee = Uuid::new_v4();
-        let week_start = Date::from_calendar_date(2026, Month::July, 20).unwrap();
-        let acknowledged_at = OffsetDateTime::UNIX_EPOCH + Duration::hours(1);
-        let inputs = week52_inputs_for_active(
-            [(employee, "Kim".to_owned(), Some("Operations".to_owned()))],
-            week_start,
-            BTreeMap::new(),
-            BTreeMap::from([(employee, acknowledged_at)]),
-            |_| None,
-        );
-        assert_eq!(inputs.len(), 1);
-        assert_eq!(inputs[0].employee_id, employee);
-        assert_eq!(inputs[0].name, "Kim");
-        assert_eq!(inputs[0].team.as_deref(), Some("Operations"));
-        assert_eq!(inputs[0].current_minutes, 0);
-        assert_eq!(inputs[0].acknowledged_at, Some(acknowledged_at));
-
-        let replay = week52_inputs_for_active(
-            [(employee, "Kim".to_owned(), Some("Operations".to_owned()))],
-            week_start,
-            BTreeMap::new(),
-            BTreeMap::from([(employee, acknowledged_at)]),
-            |_| None,
-        );
-        assert_eq!(replay[0].acknowledged_at, inputs[0].acknowledged_at);
     }
     #[test]
     fn week52_ack_replay_keeps_timestamp_and_writes_no_duplicate_audit() {

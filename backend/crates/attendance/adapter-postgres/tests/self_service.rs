@@ -63,8 +63,7 @@ async fn self_service_reads_only_the_linked_employee_and_ignores_other_malformed
             "OFF_DUTY",
         )
         .await;
-        // This other employee's unmatched CLOCK_IN would make the manager
-        // aggregation fail. The self-service query must never observe it.
+        // The self-service query must never observe another employee's clock-in.
         seed_attendance_record(
             &owner_pool,
             other_employee,
@@ -259,8 +258,3 @@ async fn seed_exception(
     .await
     .unwrap();
 }
-
-#[path = "self_service/weekly.rs"]
-mod weekly;
-#[path = "self_service/weekly_history.rs"]
-mod weekly_history;

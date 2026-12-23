@@ -3,7 +3,8 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import { t } from "@console/i18n";
-import { fmtMinutes } from "@console/i18n/format";
+import { fmtDateShortWeekday, fmtMinutes } from "@console/i18n/format";
+import { ATTENDANCE_MARK, label } from "../../../lib/labels";
 import { todayKst } from "../../../lib/pure/today";
 import { useCommand } from "../../../lib/react/command";
 import { Chip } from "../../../ui/chip";
@@ -28,6 +29,13 @@ const TONES = { OK: "ok", WARN: "warn", DANGER: "danger", UNKNOWN: "neutral" } a
 
 const hoursLabel = (minutes?: number | null) =>
   minutes == null ? t("attendance.overtime.notReported") : fmtMinutes(minutes);
+
+/** Where the week stands, or what keeps it from being counted; the pane names each such day. */
+function WeekLine({ row }: { row: Week52Row }) {
+  const fault = row.tone === "UNKNOWN" ? row.uncounted?.[0] : undefined;
+  if (fault) return <Chip tone="warn">{label(ATTENDANCE_MARK, fault.mark)}</Chip>;
+  return <Chip tone={TONES[row.tone]}>{t(`attendance.overtime.${row.tone}`)}</Chip>;
+}
 
 export function OvertimeConsoleView() {
   const search = route.useSearch();
@@ -56,6 +64,7 @@ export function OvertimeConsoleView() {
     UNKNOWN: items.filter(r => r.tone === "UNKNOWN").length,
   };
 
+  const noLimits = items.some(r => r.tone === "UNKNOWN" && !r.uncounted?.length);
   const phaseLine = useAttendancePhaseLine();
   return (
     <ListRecord
@@ -80,13 +89,13 @@ export function OvertimeConsoleView() {
               { key: "ok", label: t("attendance.overtime.OK"), value: counts.OK },
               { key: "warn", label: t("attendance.overtime.WARN"), value: counts.WARN, tone: counts.WARN > 0 ? "warn" : undefined },
               { key: "danger", label: t("attendance.overtime.DANGER"), value: counts.DANGER, tone: counts.DANGER > 0 ? "danger" : undefined },
-              { key: "unknown", label: t("attendance.overtime.UNKNOWN"), value: counts.UNKNOWN, tone: "muted" },
+              { key: "unknown", label: t("settingsHub.unknown"), value: counts.UNKNOWN, tone: "muted" },
             ]}
           />
         ) : undefined
       }
       notes={
-        items.some(r => r.tone === "UNKNOWN") ? (
+        noLimits ? (
           <RecordBannerBand tone="warn">
             <bdi>{t("attendance.week.unknown.reason")}</bdi>
           </RecordBannerBand>
@@ -107,12 +116,13 @@ export function OvertimeConsoleView() {
             empty={t(scope.unavailable ? "attendanceRecords.scope.unavailable" : "attendance.overtime.empty")}
             columns={[
               { id: "person", type: "text", header: t("attendance.col.person"), card: "title", rowHeader: true, cell: row => row.name },
-              { id: "current", type: "duration", header: t("attendance.week.hours"), card: "fact", cell: row => hoursLabel(row.current_minutes) },
-              { id: "recognized", type: "duration", header: t("attendance.overtime.recognized"), card: "fact", cell: row => hoursLabel(row.recognized_minutes) },
-              { id: "overtime", type: "duration", header: t("attendance.overtime.approved"), card: "fact", cell: row => hoursLabel(row.overtime_minutes) },
+              { id: "current", type: "duration", width: 88, header: t("attendance.week.hours"), card: "fact", cell: row => hoursLabel(row.current_minutes) },
+              { id: "recognized", type: "duration", width: 88, header: t("attendance.overtime.recognized"), card: "fact", cell: row => hoursLabel(row.recognized_minutes) },
+              { id: "overtime", type: "duration", width: 88, header: t("attendance.overtime.approved"), card: "fact", cell: row => hoursLabel(row.overtime_minutes) },
               {
                 id: "ack",
                 type: "status",
+                width: 120,
                 header: t("attendance.overtime.ackCol"),
                 card: "fact",
                 cell: row => (
@@ -124,9 +134,10 @@ export function OvertimeConsoleView() {
               {
                 id: "line",
                 type: "status",
+                width: noLimits ? 224 : 104,
                 header: t("attendance.overtime.line"),
                 card: "status",
-                cell: row => <Chip tone={TONES[row.tone]}>{t(`attendance.overtime.${row.tone}`)}</Chip>,
+                cell: row => <WeekLine row={row} />,
               },
             ]}
           />
@@ -144,7 +155,7 @@ export function OvertimeConsoleView() {
                 <div className={s.paneBody}>
                   <RecordIdentityBar
                     name={selectedRow.name}
-                    badges={<Chip tone={TONES[selectedRow.tone]}>{t(`attendance.overtime.${selectedRow.tone}`)}</Chip>}
+                    badges={<WeekLine row={selectedRow} />}
                   />
                   <RecordPaneSection title={t("attendance.overtime.pane.title")}>
                     <KeyValue
@@ -155,6 +166,11 @@ export function OvertimeConsoleView() {
                         { key: "recognized", label: t("attendance.overtime.recognized"), value: hoursLabel(selectedRow.recognized_minutes) },
                         { key: "overtime", label: t("attendance.overtime.approved"), value: hoursLabel(selectedRow.overtime_minutes) },
                         { key: "projected", label: t("me.attendance.week52.projected"), value: hoursLabel(selectedRow.projected_minutes) },
+                        ...(selectedRow.uncounted ?? []).map(day => ({
+                          key: day.date,
+                          label: fmtDateShortWeekday(day.date),
+                          value: <Chip tone="warn">{label(ATTENDANCE_MARK, day.mark)}</Chip>,
+                        })),
                         {
                           key: "ack",
                           label: t("attendance.overtime.ackCol"),

@@ -38,6 +38,12 @@ pub(super) async fn linked(owner: PgPool) -> (World, SelfAttendanceScope) {
     (w, scope)
 }
 
+/// HR may not record a row of their own: without the link they can record the second person's.
+pub(super) async fn unlink_hr(w: &World) {
+    let sql = format!("UPDATE users SET employee_id=NULL WHERE id='{}'", w.admin);
+    seed(&w.owner, sql).await;
+}
+
 pub(super) async fn read(w: &World, scope: SelfAttendanceScope, month: &str) -> OwnAttendanceMonth {
     w.store.own_month(scope, month.into()).await.unwrap()
 }

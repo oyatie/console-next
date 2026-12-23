@@ -36,7 +36,8 @@ beforeAll(async () => {
         await client.fetchQuery({...treeQuery(), queryFn:async()=>({nodes:[]})});
         await client.fetchQuery({...week52Query('2026-10-04'), queryFn:async()=>({week_start:'2026-09-28',items:[
           {employee_id:'known', name:'Known', week_start:'2026-09-28', current_minutes:60, projected_minutes:60, recognized_minutes:2235, overtime_minutes:135, current_hours:1, projected_hours:1, recognized_hours:37.25, overtime_hours:2.25, tone:'DANGER', acked:false},
-          {employee_id:'unknown', name:'Unknown', week_start:'2026-09-28', current_minutes:0, projected_minutes:0, recognized_minutes:null, overtime_minutes:null, current_hours:0, projected_hours:0, recognized_hours:null, overtime_hours:null, tone:'UNKNOWN', acked:false}
+          {employee_id:'unknown', name:'Unknown', week_start:'2026-09-28', current_minutes:0, projected_minutes:0, recognized_minutes:null, overtime_minutes:null, current_hours:0, projected_hours:0, recognized_hours:null, overtime_hours:null, tone:'UNKNOWN', acked:false},
+          {employee_id:'odd', name:'Odd', week_start:'2026-09-28', current_minutes:480, projected_minutes:480, recognized_minutes:480, overtime_minutes:0, current_hours:8, projected_hours:8, recognized_hours:8, overtime_hours:0, uncounted:[{date:'2026-09-29',mark:'MISSING_OUT'},{date:'2026-10-01',mark:'NO_RECORD'}], tone:'UNKNOWN', acked:false}
         ]})});
         await client.fetchQuery({...myAccessQuery,queryFn:async()=>({is_ops:true,entries:[]})});
         const decisions=() => h(OvertimeDecisions,{employee:'00000000-0000-4000-8000-000000000001',initialDate:'2026-10-06'});
@@ -71,6 +72,11 @@ test.each([1440, 390])("week52 preserves unknown totals and the server tone at %
     await expectElement(grid.getByText("위험", { exact: true })).toBeVisible();
     await expectElement(grid.getByText("미제공", { exact: true })).toHaveCount(2);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+    // A day that could not be counted is named on its own row, and every one of them in the record.
+    await expectElement(grid.getByText("퇴근 누락", { exact: true })).toBeVisible();
+    await expectElement(grid.getByText(t("attendance.overtime.UNKNOWN"), { exact: true })).toHaveCount(1);
+    await grid.getByText("Odd", { exact: true }).click();
+    for (const day of ["09-29 (화)퇴근 누락", "10-01 (목)미기록"]) await expectElement(page.locator("dl > *").filter({ hasText: day })).toBeVisible();
   } finally { await page.close(); }
 });
 

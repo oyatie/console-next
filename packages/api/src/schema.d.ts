@@ -20092,17 +20092,17 @@ export interface components {
             week_start: string;
             /**
              * Format: int64
-             * @description Clocked time this week in whole minutes, rounded down from seconds. The tone is decided on the exact seconds.
+             * @description Minutes worked on the recorded days of this week, breaks left out, as the person's own month counts them.
              */
             current_minutes: number;
             /**
              * Format: int64
-             * @description Projected time this week in whole minutes, rounded down from seconds.
+             * @description current_minutes, the schedule still to come this week and the overtime already approved on it.
              */
             projected_minutes: number;
             /**
              * Format: int64
-             * @description Sum of grid-recognized worked minutes, regardless of approval. Null when there are no live entries, or a live entry is incomplete, unplaced or lacks a schedule. Missing days are not included.
+             * @description Sum of grid-recognized worked minutes, regardless of approval. Null when there are no live entries, or one of them is on a day with no schedule or no workplace, or was left without a clock-out before today. Missing days are not included.
              */
             recognized_minutes?: number | null;
             /**
@@ -20130,8 +20130,14 @@ export interface components {
              * @description overtime_minutes in hours; use overtime_minutes.
              */
             overtime_hours?: number | null;
+            /** @description Days before today that were worked or clocked and are in no figure of this row, and what each lacks. */
+            uncounted?: {
+                /** Format: date */
+                date: string;
+                mark: components["schemas"]["AttendanceMark"];
+            }[];
             /**
-             * @description UNKNOWN: cannot be determined — no statutory working-hours register on file
+             * @description UNKNOWN: cannot be determined; no statutory working-hours register is on file, or a day in uncounted could still take the week over a limit.
              * @enum {string}
              */
             tone: "OK" | "WARN" | "DANGER" | "UNKNOWN";

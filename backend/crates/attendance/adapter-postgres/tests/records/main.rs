@@ -48,6 +48,7 @@ mod support;
 mod thresholds;
 mod typed_buckets;
 mod unscheduled;
+mod watched_week;
 mod week52;
 mod week52_overtime;
 mod weekly_entry;

@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::Week52Input;
+use console_attendance_domain::records::Mark;
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
@@ -55,17 +56,26 @@ pub fn week52_tone(input: &Week52Input, limits: Week52Limits) -> Week52Tone {
     }
 }
 
+/// A day before today that was worked or clocked and is in neither sum, and what it lacks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UncountedDay {
+    pub date: Date,
+    pub mark: Mark,
+}
+
+/// One person's week as their own month counts it.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Week52Read {
     pub employee_id: Uuid,
     pub name: String,
     pub team: Option<String>,
     pub week_start: Date,
-    /// Whole minutes, rounded down from worked seconds (display only).
     pub current_minutes: i64,
+    /// Worked, and the schedule and approved overtime still to come.
     pub projected_minutes: i64,
     pub recognized_minutes: Option<i64>,
     pub overtime_minutes: Option<i64>,
+    pub uncounted: Vec<UncountedDay>,
     pub tone: Week52Tone,
     pub acknowledged_at: Option<OffsetDateTime>,
 }
