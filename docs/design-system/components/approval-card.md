@@ -437,12 +437,14 @@ query. The component's own comment calls it a desktop card; the approval viewer 
 
 ## Props
 
-`ApprovalCard` takes one of two shapes. The shape in which `onReturn` is required offers request changes, and
-`returnLabel` and `returnConsequence` are required with it. The other shape offers approve and reject only, and
-takes none of the three.
+Reject and request changes are each offered whole or not at all: `onReject` brings `rejectLabel` and
+`rejectConsequence` with it, and `onReturn` brings `returnLabel` and `returnConsequence`. `timeChange` adds a third
+button, which asks for other dates.
 
-- `Form` is `"reject" | "return"`: the form that is open.
-- `ApprovalPending` is `"approve" | "reject" | "return"`, or `undefined` when no command is running.
+- `Form` is `"reject" | "return" | "timeChange"`: the form that is open.
+- `ApprovalPending` is `"approve"` or a `Form`, or `undefined` when no command is running.
+- `TimeChange` names the button (`trigger`), the commit (`label`) and its `consequence`, and says in `blocked` why it
+  cannot be opened now.
 - Two descriptions cover more than their own row. The one on `approveLabel` is for `rejectLabel` and `returnLabel`
   too. The one on `rejectConsequence` is for `returnConsequence` too.
 
@@ -478,10 +480,9 @@ takes none of the three.
 | `progress` | no | `ReactNode` |  | Queue position (1st of 3 left) and its bar. |
 | `reasonMissing` | no | `ReactNode` |  | What is missing while it is not, beside the commit (defaults to choosing a reason code). |
 | `receipt` | no | `ReactNode` |  | The server receipt once recorded; it replaces the decisions. |
-| `returnBlocked` | no | `ReactNode` |  |  |
-| `returnTrigger` | no | `string` |  |  |
 | `staleBlocked` | no | `ReactNode` |  | Why no decision commit (approve, reject, or return) may run until the stale read refreshes. |
 | `step` | no | `ReactNode` |  | The step this person holds (my step · delegated, 1 step). |
+| `timeChange` | no | `TimeChange` |  | Asks the applicant for other dates, with a message; leave alone offers it. |
 
 **Shape 2 of 4**
 
@@ -509,12 +510,11 @@ takes none of the three.
 | `progress` | no | `ReactNode` |  | Queue position (1st of 3 left) and its bar. |
 | `reasonMissing` | no | `ReactNode` |  | What is missing while it is not, beside the commit (defaults to choosing a reason code). |
 | `receipt` | no | `ReactNode` |  | The server receipt once recorded; it replaces the decisions. |
-| `returnBlocked` | no | `undefined` |  |  |
 | `returnConsequence` | no | `undefined` |  |  |
 | `returnLabel` | no | `undefined` |  |  |
-| `returnTrigger` | no | `undefined` |  |  |
 | `staleBlocked` | no | `ReactNode` |  | Why no decision commit (approve, reject, or return) may run until the stale read refreshes. |
 | `step` | no | `ReactNode` |  | The step this person holds (my step · delegated, 1 step). |
+| `timeChange` | no | `TimeChange` |  | Asks the applicant for other dates, with a message; leave alone offers it. |
 
 **Shape 3 of 4**
 
@@ -544,10 +544,9 @@ takes none of the three.
 | `receipt` | no | `ReactNode` |  | The server receipt once recorded; it replaces the decisions. |
 | `rejectConsequence` | no | `undefined` |  |  |
 | `rejectLabel` | no | `undefined` |  |  |
-| `returnBlocked` | no | `ReactNode` |  |  |
-| `returnTrigger` | no | `string` |  |  |
 | `staleBlocked` | no | `ReactNode` |  | Why no decision commit (approve, reject, or return) may run until the stale read refreshes. |
 | `step` | no | `ReactNode` |  | The step this person holds (my step · delegated, 1 step). |
+| `timeChange` | no | `TimeChange` |  | Asks the applicant for other dates, with a message; leave alone offers it. |
 
 **Shape 4 of 4**
 
@@ -575,12 +574,11 @@ takes none of the three.
 | `receipt` | no | `ReactNode` |  | The server receipt once recorded; it replaces the decisions. |
 | `rejectConsequence` | no | `undefined` |  |  |
 | `rejectLabel` | no | `undefined` |  |  |
-| `returnBlocked` | no | `undefined` |  |  |
 | `returnConsequence` | no | `undefined` |  |  |
 | `returnLabel` | no | `undefined` |  |  |
-| `returnTrigger` | no | `undefined` |  |  |
 | `staleBlocked` | no | `ReactNode` |  | Why no decision commit (approve, reject, or return) may run until the stale read refreshes. |
 | `step` | no | `ReactNode` |  | The step this person holds (my step · delegated, 1 step). |
+| `timeChange` | no | `TimeChange` |  | Asks the applicant for other dates, with a message; leave alone offers it. |
 
 <!-- /ds:props -->
 
