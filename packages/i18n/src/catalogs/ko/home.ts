@@ -121,6 +121,7 @@ export const koHome: Record<keyof typeof enHome, string> = {
   "home.part.changes": "내가 올린 조직 변경",
   "home.part.decide": "검토할 조직 변경",
   "home.part.exits": "퇴직",
+  "home.part.leave": "휴가 신청",
   "home.part.failedActions": "반영하지 못한 인사 조치",
   "home.part.requests": "변경 요청",
   "home.part.unlocks": "잠금 해제 요청",

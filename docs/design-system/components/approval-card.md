@@ -450,11 +450,11 @@ takes none of the three.
 
 ### ApprovalCard
 
-**Shape 1 of 2**
+**Shape 1 of 4**
 
 | Prop | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
-| `approveLabel` | yes | `string` |  | Verb + object for each commit (approve the dissolution; reject the dissolution; ...). |
+| `approveLabel` | yes | `string` |  | Verb + object for the commit (approve the dissolution). |
 | `children` | yes | `ReactNode` |  | Content, preflight in words, diff, chain. |
 | `consequence` | yes | `ReactNode` |  | What approving does and who can undo it. Required: the type forces the sentence above the decision. |
 | `eyebrow` | yes | `ReactNode` |  | Kind and record id (org change · OC-2026-0418). |
@@ -463,7 +463,7 @@ takes none of the three.
 | `onReturn` | yes | `() => void` |  |  |
 | `reason` | yes | `(form: Form) => ReactNode` |  | The reason field for the open form (codes + memo). |
 | `reasonComplete` | yes | `((form: Form) => boolean) \| boolean` |  | The reason field is complete (a code; "other" with a memo). |
-| `rejectConsequence` | yes | `ReactNode` |  | What reject / request changes do, shown above the form's commit. |
+| `rejectConsequence` | yes | `ReactNode` |  |  |
 | `rejectLabel` | yes | `string` |  |  |
 | `returnConsequence` | yes | `ReactNode` |  |  |
 | `returnLabel` | yes | `string` |  |  |
@@ -478,14 +478,16 @@ takes none of the three.
 | `progress` | no | `ReactNode` |  | Queue position (1st of 3 left) and its bar. |
 | `reasonMissing` | no | `ReactNode` |  | What is missing while it is not, beside the commit (defaults to choosing a reason code). |
 | `receipt` | no | `ReactNode` |  | The server receipt once recorded; it replaces the decisions. |
+| `returnBlocked` | no | `ReactNode` |  |  |
+| `returnTrigger` | no | `string` |  |  |
 | `staleBlocked` | no | `ReactNode` |  | Why no decision commit (approve, reject, or return) may run until the stale read refreshes. |
 | `step` | no | `ReactNode` |  | The step this person holds (my step · delegated, 1 step). |
 
-**Shape 2 of 2**
+**Shape 2 of 4**
 
 | Prop | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
-| `approveLabel` | yes | `string` |  | Verb + object for each commit (approve the dissolution; reject the dissolution; ...). |
+| `approveLabel` | yes | `string` |  | Verb + object for the commit (approve the dissolution). |
 | `children` | yes | `ReactNode` |  | Content, preflight in words, diff, chain. |
 | `consequence` | yes | `ReactNode` |  | What approving does and who can undo it. Required: the type forces the sentence above the decision. |
 | `eyebrow` | yes | `ReactNode` |  | Kind and record id (org change · OC-2026-0418). |
@@ -493,7 +495,7 @@ takes none of the three.
 | `onReject` | yes | `() => void` |  |  |
 | `reason` | yes | `(form: Form) => ReactNode` |  | The reason field for the open form (codes + memo). |
 | `reasonComplete` | yes | `((form: Form) => boolean) \| boolean` |  | The reason field is complete (a code; "other" with a memo). |
-| `rejectConsequence` | yes | `ReactNode` |  | What reject / request changes do, shown above the form's commit. |
+| `rejectConsequence` | yes | `ReactNode` |  |  |
 | `rejectLabel` | yes | `string` |  |  |
 | `title` | yes | `ReactNode` |  | The decision as a sentence (dissolves the support team on 2 Nov). |
 | `approveBlocked` | no | `ReactNode` |  | Why approve cannot be pressed now (e.g. the content changed while reviewing); shown next to it. |
@@ -507,8 +509,76 @@ takes none of the three.
 | `progress` | no | `ReactNode` |  | Queue position (1st of 3 left) and its bar. |
 | `reasonMissing` | no | `ReactNode` |  | What is missing while it is not, beside the commit (defaults to choosing a reason code). |
 | `receipt` | no | `ReactNode` |  | The server receipt once recorded; it replaces the decisions. |
+| `returnBlocked` | no | `undefined` |  |  |
 | `returnConsequence` | no | `undefined` |  |  |
 | `returnLabel` | no | `undefined` |  |  |
+| `returnTrigger` | no | `undefined` |  |  |
+| `staleBlocked` | no | `ReactNode` |  | Why no decision commit (approve, reject, or return) may run until the stale read refreshes. |
+| `step` | no | `ReactNode` |  | The step this person holds (my step · delegated, 1 step). |
+
+**Shape 3 of 4**
+
+| Prop | Required | Type | Default | Description |
+| --- | --- | --- | --- | --- |
+| `approveLabel` | yes | `string` |  | Verb + object for the commit (approve the dissolution). |
+| `children` | yes | `ReactNode` |  | Content, preflight in words, diff, chain. |
+| `consequence` | yes | `ReactNode` |  | What approving does and who can undo it. Required: the type forces the sentence above the decision. |
+| `eyebrow` | yes | `ReactNode` |  | Kind and record id (org change · OC-2026-0418). |
+| `onApprove` | yes | `() => void` |  |  |
+| `onReturn` | yes | `() => void` |  |  |
+| `reason` | yes | `(form: Form) => ReactNode` |  | The reason field for the open form (codes + memo). |
+| `reasonComplete` | yes | `((form: Form) => boolean) \| boolean` |  | The reason field is complete (a code; "other" with a memo). |
+| `returnConsequence` | yes | `ReactNode` |  |  |
+| `returnLabel` | yes | `string` |  |  |
+| `title` | yes | `ReactNode` |  | The decision as a sentence (dissolves the support team on 2 Nov). |
+| `approveBlocked` | no | `ReactNode` |  | Why approve cannot be pressed now (e.g. the content changed while reviewing); shown next to it. |
+| `compact` | no | `boolean` |  | Compact pinned footer layout inside a side pane. |
+| `docked` | no | `boolean` |  | Streamlined docked pane layout with PaneHead (`title` + `meta`), single turn row, and compact spacing. |
+| `due` | no | `ReactNode` |  | Optional due-date summary shown beside the turn badge in docked mode. |
+| `meta` | no | `ReactNode` |  | Left of the decisions: when the card was opened and its content fingerprint. |
+| `next` | no | `ReactNode` |  | The open-next-approval link, placed away from where approve was. |
+| `onReject` | no | `undefined` |  |  |
+| `pending` | no | `ApprovalPending` |  |  |
+| `progress` | no | `ReactNode` |  | Queue position (1st of 3 left) and its bar. |
+| `reasonMissing` | no | `ReactNode` |  | What is missing while it is not, beside the commit (defaults to choosing a reason code). |
+| `receipt` | no | `ReactNode` |  | The server receipt once recorded; it replaces the decisions. |
+| `rejectConsequence` | no | `undefined` |  |  |
+| `rejectLabel` | no | `undefined` |  |  |
+| `returnBlocked` | no | `ReactNode` |  |  |
+| `returnTrigger` | no | `string` |  |  |
+| `staleBlocked` | no | `ReactNode` |  | Why no decision commit (approve, reject, or return) may run until the stale read refreshes. |
+| `step` | no | `ReactNode` |  | The step this person holds (my step · delegated, 1 step). |
+
+**Shape 4 of 4**
+
+| Prop | Required | Type | Default | Description |
+| --- | --- | --- | --- | --- |
+| `approveLabel` | yes | `string` |  | Verb + object for the commit (approve the dissolution). |
+| `children` | yes | `ReactNode` |  | Content, preflight in words, diff, chain. |
+| `consequence` | yes | `ReactNode` |  | What approving does and who can undo it. Required: the type forces the sentence above the decision. |
+| `eyebrow` | yes | `ReactNode` |  | Kind and record id (org change · OC-2026-0418). |
+| `onApprove` | yes | `() => void` |  |  |
+| `reason` | yes | `(form: Form) => ReactNode` |  | The reason field for the open form (codes + memo). |
+| `reasonComplete` | yes | `((form: Form) => boolean) \| boolean` |  | The reason field is complete (a code; "other" with a memo). |
+| `title` | yes | `ReactNode` |  | The decision as a sentence (dissolves the support team on 2 Nov). |
+| `approveBlocked` | no | `ReactNode` |  | Why approve cannot be pressed now (e.g. the content changed while reviewing); shown next to it. |
+| `compact` | no | `boolean` |  | Compact pinned footer layout inside a side pane. |
+| `docked` | no | `boolean` |  | Streamlined docked pane layout with PaneHead (`title` + `meta`), single turn row, and compact spacing. |
+| `due` | no | `ReactNode` |  | Optional due-date summary shown beside the turn badge in docked mode. |
+| `meta` | no | `ReactNode` |  | Left of the decisions: when the card was opened and its content fingerprint. |
+| `next` | no | `ReactNode` |  | The open-next-approval link, placed away from where approve was. |
+| `onReject` | no | `undefined` |  |  |
+| `onReturn` | no | `undefined` |  |  |
+| `pending` | no | `ApprovalPending` |  |  |
+| `progress` | no | `ReactNode` |  | Queue position (1st of 3 left) and its bar. |
+| `reasonMissing` | no | `ReactNode` |  | What is missing while it is not, beside the commit (defaults to choosing a reason code). |
+| `receipt` | no | `ReactNode` |  | The server receipt once recorded; it replaces the decisions. |
+| `rejectConsequence` | no | `undefined` |  |  |
+| `rejectLabel` | no | `undefined` |  |  |
+| `returnBlocked` | no | `undefined` |  |  |
+| `returnConsequence` | no | `undefined` |  |  |
+| `returnLabel` | no | `undefined` |  |  |
+| `returnTrigger` | no | `undefined` |  |  |
 | `staleBlocked` | no | `ReactNode` |  | Why no decision commit (approve, reject, or return) may run until the stale read refreshes. |
 | `step` | no | `ReactNode` |  | The step this person holds (my step · delegated, 1 step). |
 

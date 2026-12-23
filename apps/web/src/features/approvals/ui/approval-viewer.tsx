@@ -33,6 +33,7 @@ import { approvalQueueContextFromPages, approvalRouteSteps, decisionRefusalText,
 import { ApprovalDecisionPanel } from "./approval-decision-panel";
 export { ApprovalDecisionPanel };
 import { useApprovalDecisionCommand, useDecisionOffered } from "./use-approval-decision";
+import { LeaveDays, LeaveOthers } from "./leave-document";
 import { SourceViewerLink } from "./source-viewer-link";
 
 const route = getRouteApi("/app/approvals/$approvalId");
@@ -48,15 +49,16 @@ export function ApprovalFactsContent({ document: d, dense = false, includeDocNo 
   const extraFacts = dense ? d.facts.filter(fact => fact.key !== "source") : d.facts;
   const hasDueFact = extraFacts.some(fact => fact.key === "due");
   return <>
-    {d.decision_refusal && <Banner tone="warn" title={t("approvals.field.verification")}>{decisionRefusalText(d.decision_refusal)}</Banner>}
+    {/* Where a time change is still open the decision itself says why approving is not. */}
+    {d.decision_refusal && !d.my_actions.time_change && <Banner tone="warn" title={t("approvals.field.verification")}>{decisionRefusalText(d.decision_refusal)}</Banner>}
     {d.decision_refusal?.endsWith(".identity_unbound") && <LinkMyRecord collapsed />}
     {/* Another holder who has not linked their account could decide: they are named, not passed over. */}
     {d.my_actions.link_requests?.length ? <Banner tone="info">{t("approvals.sole.askToLink", { names: d.my_actions.link_requests.map(holder => holder.name).join(", ") })}</Banner> : null}
     <KeyValue density={dense ? "dense" : undefined} columns={columns} readOnly items={[
       ...(d.document_no && includeDocNo ? [{ key: "number", label: t("approvals.field.documentNo"), value: d.document_no }] : []),
       ...(includeSource ? [{ key: "source", label: t("approvals.col.source"), value: d.source.label }] : []),
-      { key: "requester", label: t("approvals.field.requester"), value: [d.requester?.name, d.requester?.role].filter(Boolean).join(" · ") || "—" },
-      { key: "requested", label: t("approvals.field.requestedAt"), value: formatFactDate(d.requested_at) },
+      { key: "requester", label: t(d.leave ? "approvals.leave.applicant" : "approvals.field.requester"), value: [d.requester?.name, d.requester?.role].filter(Boolean).join(" · ") || "—" },
+      { key: "requested", label: t(d.leave ? "approvals.leave.appliedAt" : "approvals.field.requestedAt"), value: formatFactDate(d.requested_at) },
       ...(d.due_at && !hasDueFact ? [{ key: "due", label: t("approvals.field.dueAt"), value: formatFactDate(d.due_at) }] : []),
       ...extraFacts,
     ]} />
@@ -174,11 +176,17 @@ export function ApprovalViewerPage() {
           kicker={d.source.label}
           title={d.title}
           meta={[
-            d.requester?.name ? `${t("approvals.field.requester")} ${[d.requester.name, d.requester.role].filter(Boolean).join(" ")}` : null,
-            `${t("approvals.field.requestedAt")} ${fmtDate(d.requested_at.slice(0, 10))}`,
+            d.requester?.name && !d.leave ? `${t("approvals.field.requester")} ${[d.requester.name, d.requester.role].filter(Boolean).join(" ")}` : null,
+            `${t(d.leave ? "approvals.leave.appliedAt" : "approvals.field.requestedAt")} ${fmtDate(d.requested_at.slice(0, 10))}`,
             d.effective_date ? `${t("approvals.field.effectiveDate")} ${fmtDate(d.effective_date)}` : null,
           ].filter(Boolean).join(" · ")}
         />
+        {d.leave && <DocSection label={t("approvals.leave.days")} title={t("approvals.leave.days")}>
+          <LeaveDays leave={d.leave} />
+        </DocSection>}
+        {d.leave?.others?.length ? <DocSection label={t("approvals.leave.others")} title={t("approvals.leave.others")}>
+          <LeaveOthers leave={d.leave} />
+        </DocSection> : null}
         {diffs.length > 0 && <DocSection label={t("approvals.field.proposal")} title={`1. ${t("approvals.field.proposal")}`}>
           <ChangeRows items={diffs} />
         </DocSection>}

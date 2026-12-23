@@ -13,13 +13,18 @@ type Form = "reject" | "return";
  */
 export type ApprovalPending = "approve" | Form | undefined;
 
+/** Reject, all three or none: leave has no refusal, so its card offers none. */
+type RejectProps =
+  | { rejectLabel: string; rejectConsequence: ReactNode; onReject: () => void }
+  | { rejectLabel?: never; rejectConsequence?: never; onReject?: never };
 /**
- * Request changes, all three or none: without it the card offers approve and reject only (a record kind
- * whose server has no request-changes command yet).
+ * Sending it back, all three or none: without it the card offers approve and reject only (a record kind
+ * whose server has no request-changes command yet). `returnTrigger` names the button that opens the form when it is
+ * not a request for changes; `returnBlocked` is why it cannot be opened now.
  */
 type ReturnProps =
-  | { returnLabel: string; returnConsequence: ReactNode; onReturn: () => void }
-  | { returnLabel?: never; returnConsequence?: never; onReturn?: never };
+  | { returnLabel: string; returnConsequence: ReactNode; onReturn: () => void; returnTrigger?: string; returnBlocked?: ReactNode }
+  | { returnLabel?: never; returnConsequence?: never; onReturn?: never; returnTrigger?: never; returnBlocked?: never };
 
 /**
  * Desktop executive approval card: one item, only the step this person holds. The consequence sentence sits
@@ -28,7 +33,7 @@ type ReturnProps =
  * The reason field itself is a slot (ReasonField from DS-02); the card owns no codes and no other-needs-a-memo rule.
  * Key the card by the item id, so the open form never carries over to the next item.
  */
-export function ApprovalCard(p: ReturnProps & {
+export function ApprovalCard(p: RejectProps & ReturnProps & {
   /** Kind and record id (org change · OC-2026-0418). */
   eyebrow: ReactNode;
   /** The step this person holds (my step · delegated, 1 step). */
@@ -39,11 +44,8 @@ export function ApprovalCard(p: ReturnProps & {
   children: ReactNode;
   /** What approving does and who can undo it. Required: the type forces the sentence above the decision. */
   consequence: ReactNode;
-  /** What reject / request changes do, shown above the form's commit. */
-  rejectConsequence: ReactNode;
-  /** Verb + object for each commit (approve the dissolution; reject the dissolution; ...). */
+  /** Verb + object for the commit (approve the dissolution). */
   approveLabel: string;
-  rejectLabel: string;
   /** The reason field for the open form (codes + memo). */
   reason: (form: Form) => ReactNode;
   /** The reason field is complete (a code; "other" with a memo). */
@@ -51,7 +53,6 @@ export function ApprovalCard(p: ReturnProps & {
   /** What is missing while it is not, beside the commit (defaults to choosing a reason code). */
   reasonMissing?: ReactNode;
   onApprove: () => void;
-  onReject: () => void;
   pending?: ApprovalPending;
   /** Why approve cannot be pressed now (e.g. the content changed while reviewing); shown next to it. */
   approveBlocked?: ReactNode;
@@ -188,11 +189,18 @@ export function ApprovalCard(p: ReturnProps & {
         <>
           <div id={`${id}-then`} className={css.consequence} role="note">{p.consequence}</div>
           <div className={css.bar}>
-            {blocked && <span id={`${id}-blocked`} className={`${css.why} ${css.whyLine}`}>{blocked}</span>}
+            {/* Why a decision below cannot be pressed now, one line each. */}
+            {([["blocked", blocked], ["return", p.returnBlocked]] as const).map(([key, why]) => why && (
+              <span key={key} id={`${id}-${key}`} className={`${css.why} ${css.whyLine}`}>{why}</span>
+            ))}
             {!p.docked && p.meta && <span className={css.meta}>{p.meta}</span>}
             <span className={css.spacer} />
-            <Button ref={rejectButton} className="btn" isDisabled={busy} onPress={() => setForm("reject")}>{t("uiApprovalCard.reject")}</Button>
-            {p.onReturn && <Button ref={returnButton} className="btn" isDisabled={busy} onPress={() => setForm("return")}>{t("uiApprovalCard.return")}</Button>}
+            {p.onReject && <Button ref={rejectButton} className="btn" isDisabled={busy} onPress={() => setForm("reject")}>{t("uiApprovalCard.reject")}</Button>}
+            {p.onReturn && (
+              <Button ref={returnButton} className="btn" isDisabled={busy || Boolean(p.returnBlocked)} aria-describedby={p.returnBlocked ? `${id}-return` : undefined} onPress={() => setForm("return")}>
+                {p.returnTrigger ?? t("uiApprovalCard.return")}
+              </Button>
+            )}
             <Button
               className="btn btn--primary"
               isDisabled={Boolean(blocked) || busy}

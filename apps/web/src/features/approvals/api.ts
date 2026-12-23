@@ -6,6 +6,7 @@ import { describeOp } from "../../reference/org/present";
 import { codeText } from "../../lib/code-text";
 import { read } from "../../lib/query";
 import { APPROVAL_ROLE, ORG_CHANGE_STATUS, label, labeled } from "../../lib/labels";
+import { leavePlaceText, leaveText, leaveUnitsText } from "../../lib/leave-text";
 import type { components } from "@console/api/schema";
 import type {
   ApprovalDecision,
@@ -54,7 +55,7 @@ export type ApprovalPage = Omit<BaseApprovalPage, "items" | "focused"> & {
 export type BulkApprovalDecisionItem = {
   id: string;
   revision: number;
-  decision: ApprovalDecision["decision"];
+  decision: Exclude<ApprovalDecision["decision"], "TIME_CHANGE">;
   reason_code?: string;
   comment?: string;
 };
@@ -62,7 +63,7 @@ export type BulkApprovalDecisionItem = {
 export type BulkApprovalDecisionResult = {
   id: string;
   status: "DECIDED" | "REFUSED";
-  decision?: "APPROVED" | "REJECTED" | "RETURNED";
+  decision?: "APPROVED" | "REJECTED" | "RETURNED" | "TIME_CHANGE";
   document_status?: string;
   error_code?: string;
   message?: string;
@@ -132,9 +133,18 @@ const presentStatus = (key: string): ApprovalItem["status"] => {
   if (key === "RETURNED") {
     return { key: "RETURNED", label: t("approvals.status.returned"), tone: "warn" };
   }
+  if (key === "TIME_CHANGE") return { key, label: t("leave.status.consult"), tone: "warn" };
   const status = labeled(ORG_CHANGE_STATUS, key);
   return { key, label: status.label, tone: status.tone ?? "neutral" };
 };
+
+/** What the approver weighs, in the order the balance moves. */
+const leaveFacts = (leave: components["schemas"]["ApprovalLeave"]) => [
+  { key: "leave_place", label: t("approvals.leave.place"), value: leavePlaceText(leave) },
+  { key: "leave_remaining", label: t("leave.balance.remaining"), value: leaveUnitsText(leave.remaining_units) },
+  { key: "leave_charge", label: t("approvals.leave.charge"), value: leaveUnitsText(leave.charge_units) },
+  ...(leave.remaining_after_units ? [{ key: "leave_after", label: t("approvals.leave.after"), value: leaveUnitsText(leave.remaining_after_units) }] : []),
+];
 
 const present = (raw: WireApprovalDocument): ApprovalItem => {
   const isPayroll = raw.source.key === "payroll";
@@ -142,8 +152,10 @@ const present = (raw: WireApprovalDocument): ApprovalItem => {
   const hasPayDate = baseFacts.some(f => f.key === "pay_date");
   return {
     ...raw,
+    title: raw.leave ? `${raw.title} · ${leaveText(raw.leave)}` : raw.title,
     source: { ...raw.source, label: sourceLabel(raw.source) },
     facts: [
+      ...(raw.leave ? leaveFacts(raw.leave) : []),
       ...baseFacts,
       ...(raw.effective_date && !hasPayDate
         ? [{ key: "effective_date", label: t("approvals.field.effectiveDate"), value: fmtDate(raw.effective_date) }]
@@ -152,9 +164,10 @@ const present = (raw: WireApprovalDocument): ApprovalItem => {
     status: presentStatus(raw.status.key),
     route: raw.route.map(step => ({
       ...step,
-      label: label(APPROVAL_ROLE, step.role_key),
+      label: step.role_key === "leave_approve" ? t("approvals.source.leave") : label(APPROVAL_ROLE, step.role_key),
     })),
-    viewer: raw.viewer ?? null,
+    // Deciding leave does not grant the personnel record, so no link leads there.
+    viewer: raw.leave ? null : raw.viewer ?? null,
   };
 };
 

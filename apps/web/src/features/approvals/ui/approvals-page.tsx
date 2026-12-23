@@ -27,12 +27,12 @@ import {
   type BulkApprovalDecisionResult,
 } from "../api";
 import type { ApprovalBox } from "../domain/inbox";
-import { bulkEligible, bulkSelectAll, bulkToggle } from "../present";
+import { bulkEligible, bulkReleased, bulkSelectAll, bulkToggle } from "../present";
 import { ApprovalBoxTabs } from "./approval-box-tabs";
 import { ApprovalDecisionPanel } from "./approval-viewer";
 import { ConsoleApprovalSideView, ConsoleApprovalsTable } from "./approvals-console";
 import { BulkOutcome } from "./bulk-outcome";
-import { useDecisionOffered } from "./use-approval-decision";
+import { DECISION_READS, useDecisionOffered } from "./use-approval-decision";
 import { useApprovalsDesktop } from "./use-approvals-desktop";
 import s from "./approvals-page.module.css";
 
@@ -99,13 +99,12 @@ export function ApprovalsPage() {
   const visibleItems = blockedOnly ? items.filter(item => Boolean(item.decision_refusal)) : items;
   const filterKey = `${baseFilterKey}|${blockedOnly ? "1" : "0"}`;
   const effectiveSel = sel ?? (isDesktop && dismissedKey !== filterKey ? visibleItems[0]?.id : undefined);
-  const activeCheckedIds = allowReturnBulkPrint && box === "pending"
-    ? checkedIds.filter(id => visibleItems.some(item => item.id === id && bulkEligible(item)))
-    : [];
+  const bulkItems = box === "pending" ? bulkReleased(visibleItems, allowReturnBulkPrint) : [];
+  const activeCheckedIds = checkedIds.filter(id => bulkItems.some(item => item.id === id && bulkEligible(item)));
 
   const bulkApproveCmd = useCommand({
     run: (batch: { items: BulkApprovalDecisionItem[]; names: Record<string, string>; view: string }, key: string) => bulkDecideApprovals(batch.items, key),
-    invalidates: ["/api/v1/approvals"],
+    invalidates: DECISION_READS,
     onSuccess: (response, batch) => {
       setBulkReceipt({ view: batch.view, results: response.results, names: batch.names });
       const decided = response.results.filter(r => r.status === "DECIDED").length;
@@ -116,13 +115,13 @@ export function ApprovalsPage() {
   });
 
   const handleToggleCheck = (id: string, checked: boolean) => setCheckedIds(bulkToggle(activeCheckedIds, id, checked));
-  const handleToggleAll = (checked: boolean) => setCheckedIds(checked ? bulkSelectAll(visibleItems) : []);
+  const handleToggleAll = (checked: boolean) => setCheckedIds(checked ? bulkSelectAll(bulkItems) : []);
   const handleBulkApprove = () => {
     const chosen = visibleItems.filter(item => activeCheckedIds.includes(item.id) && item.revision != null);
     if (chosen.length === 0) return;
     bulkApproveCmd.mutate({
       items: chosen.map(item => ({ id: item.id, revision: item.revision!, decision: "APPROVE" as const })),
-      names: Object.fromEntries(chosen.map(item => [item.id, item.document_no || item.title])),
+      names: Object.fromEntries(chosen.map(item => [item.id, item.leave ? item.title : item.document_no || item.title])),
       view: baseFilterKey,
     });
   };
@@ -163,7 +162,7 @@ export function ApprovalsPage() {
       </div>}
       list={() => (
         <div className={s.consoleListWrap}>
-          {allowReturnBulkPrint ? <BulkOutcome error={bulkApproveCmd.error} receipt={bulkReceipt} /> : null}
+          <BulkOutcome error={bulkApproveCmd.error} receipt={bulkReceipt} />
           <ConsoleApprovalsTable
             ref={rows}
             items={visibleItems}
@@ -173,7 +172,8 @@ export function ApprovalsPage() {
             loadingMore={inbox.isFetchingNextPage}
             onMore={() => void inbox.fetchNextPage()}
             emptyTitle={t(`approvals.empty.${box}`)}
-            selectable={allowReturnBulkPrint && box === "pending"}
+            selectable={box === "pending" && (allowReturnBulkPrint || bulkItems.length > 0)}
+            checkable={bulkItems}
             checkedIds={activeCheckedIds}
             onToggleCheck={handleToggleCheck}
             onToggleAll={handleToggleAll}

@@ -19,18 +19,30 @@ export const decisionRefusalText = (code: string) =>
             ? t("approvals.viewer.delegationSod")
             : code === "bulk_decision_disabled"
               ? t("approvals.bulk.disabled")
-              : catalogRefusal(code) ?? codeText(`requestOutcome.code.${code}`, t("approvals.viewer.blockedHint"));
+              : code === "approval_document_changed"
+                ? t("approvals.viewer.changed")
+              : code === "leave_period_closed"
+                ? t("approvals.leave.periodClosed")
+              : catalogRefusal(code) ?? codeText(`requestOutcome.code.${code}`, codeText(`common.failed.code.${code}`, t("approvals.viewer.blockedHint")));
 
 /** The server decides at most this many items in one bulk request and refuses a larger batch whole. */
 export const MAX_BULK_APPROVALS = 50;
 
-/** A row joins a bulk approval only when the server can decide it as listed: pending, unblocked, no passkey, a known revision. */
+/**
+ * A row joins a bulk approval only when the server can decide it as listed: pending, unblocked, no passkey, a known
+ * revision, and for leave the days it takes.
+ */
 export const bulkEligible = (item: ApprovalItem) =>
-  item.box === "pending" && !item.decision_refusal && !item.step_up_required && item.revision != null;
+  item.box === "pending" && !item.decision_refusal && !item.step_up_required && item.revision != null &&
+  item.leave?.charge_units !== null;
 
 /** Select all: the first eligible rows, up to the batch limit, so the count shown is the count sent. */
 export const bulkSelectAll = (items: readonly ApprovalItem[]) =>
   items.filter(bulkEligible).slice(0, MAX_BULK_APPROVALS).map(item => item.id);
+
+/** The rows bulk approval is released for: leave ships with its own screen, the others with returns and print. */
+export const bulkReleased = (items: readonly ApprovalItem[], returns: boolean) =>
+  returns ? items : items.filter(item => item.leave);
 
 /** One row on or off; a row past the batch limit stays off. */
 export const bulkToggle = (checked: readonly string[], id: string, on: boolean): string[] =>

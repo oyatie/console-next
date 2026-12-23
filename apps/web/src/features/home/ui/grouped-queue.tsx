@@ -5,6 +5,7 @@ import { Link } from "@tanstack/react-router";
 import { isMessageId, t, type MessageId } from "@console/i18n";
 import { fmtDate, fmtDateTime } from "@console/i18n/format";
 import { APPROVAL_ROLE, INSURER, LIFECYCLE_EVENT, codeText, label } from "../../../lib/labels";
+import { leaveText } from "../../../lib/leave-text";
 import { reasonLabel } from "../../../lib/reason-codes";
 import { domainText, periodText } from "../../../reference/periods/present";
 import { OutcomeLink } from "../../../lib/react/outcome-link";
@@ -25,7 +26,7 @@ export type RowAction = (item: InboxItem, focusAfter?: string) => ReactNode;
 type QueueColumn = Column<InboxItem> & { id: "task" | "subject" | "due" | "source" | "owner" | "actions" };
 // oxlint-disable-next-line react/only-export-components -- Queue rows and their record share one presentation.
 export const KIND_TEXT: Record<string, MessageId> = {
-  account_binding_review: "people.account.bindingReview",
+  account_binding_review: "people.account.bindingReview", leave_request: "home.part.leave",
   dispatch: "home.inbox.source.dispatch", support: "home.inbox.source.support", work: "home.inbox.source.workOrder", payroll: "accessCodes.domain.pay", governance: "home.inbox.source.governance",
   privacy_request: "home.inbox.privacyRequest",
   registration_check: "nts.title",
@@ -39,7 +40,7 @@ export const KIND_TEXT: Record<string, MessageId> = {
   payroll_sole_holder_review: "approvals.sole.reviewTitle", bank_account_sole_holder_review: "identifiers.bank.reviewTitle",
 };
 const VERB_TEXT: Record<string, MessageId> = {
-  account_binding_review: "home.inbox.open",
+  account_binding_review: "home.inbox.open", leave_request: "home.inbox.open",
   approval: "home.inbox.open", privacy_request: "home.inbox.open", org_change: "home.inbox.open", org_change_waiting: "home.inbox.open", org_change_scheduled: "home.inbox.open", hr_exit: "home.inbox.open", grant_notice: "home.inbox.open", account_security: "shell.account",
   dispatch: "home.inbox.open", support: "home.inbox.open", work: "home.inbox.open", payroll: "home.inbox.open", governance: "home.inbox.open",
   registration_check: "nts.inbox.review",
@@ -59,7 +60,7 @@ const REGISTER_FIELDS: Record<string, { label: MessageId; block: string }> = {
 };
 
 const RECORD_SOURCE: Record<string, MessageId> = {
-  privacy_request: "account.privacy.title",
+  privacy_request: "account.privacy.title", approval_run: "home.attention.approvals",
   employee: "people.title", exit_case: "people.title", change_request: "home.part.requests",
   org_change: "home.part.changes", statutory: "statutory.title", account: "shell.account",
   access: "access.grant.title", period_lock: "home.part.unlocks", support_session: "home.part.support",
@@ -206,6 +207,8 @@ export function recordAction(item: InboxItem, action?: RowAction, textId?: Messa
     case "change_request": return <Link to="/people/requests" search={{ sel: link.id }} className={className}>{text}</Link>;
     case "exit_case": return <Link to="/people/exits/$id" params={{ id: link.id }} search={{ act: item.kind === "hr_exit_confirm" ? "confirm_exit" : item.kind === "hr_exit_confirm_hq" ? "confirm_exit_hq" : "prepare_settlement" }} className={className}>{text}</Link>;
     case "period_lock": return unlock?.exceptionId ? inline : <Link to="/people/period-locks" search={{ review: link.id }} className={className}>{text}</Link>;
+    // A leave request opens its approval document, where it is decided; other workflow runs have no page to open here.
+    case "approval_run": return item.kind === "leave_request" ? <Link to="/approvals/$approvalId" params={{ approvalId: link.id }} className={className}>{text}</Link> : null;
     case "pay_run": return <Link to="/payroll/runs/$id" params={{ id: link.id }} className={className}>{text}</Link>;
     case "account": return <>{inline}<Link to="/account" className={buttonClass("ghost")}>{t(textId ?? "shell.account")}</Link></>;
     case "access": return <GrantNotice id={link.id} role={item.title} entries={item.context?.grants ?? []} />;
@@ -217,7 +220,7 @@ export function recordAction(item: InboxItem, action?: RowAction, textId?: Messa
 // oxlint-disable-next-line react/only-export-components -- Queue rows and their record share one presentation.
 export function reasonLines(item: InboxItem) {
   const isAttendanceClose = item.kind === "period_unlock" && !item.context?.unlock;
-  const contextReason = item.kind.startsWith("org_change") ? undefined : item.context?.reason?.trim();
+  const contextReason = item.kind.startsWith("org_change") ? undefined : item.context?.leave ? leaveText(item.context.leave) : item.context?.reason?.trim();
   const reason =
     item.context?.unlock?.exceptionId || isAttendanceClose
       ? ""
