@@ -61,6 +61,11 @@ const BALANCE = {
 };
 const NO_REQUESTS = { items: [], next_cursor: null };
 
+const releasedToggles = vi.hoisted(() => new Set<string>());
+vi.mock("../../../lib/release-toggles", async (original) => ({
+  ...(await original<typeof import("../../../lib/release-toggles")>()),
+  useReleaseToggle: (name: string) => releasedToggles.has(name),
+}));
 vi.mock("../../../experience/dom", () => ({ useActiveExperienceId: () => "console" }));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children }: { children: ReactNode }) => children,
@@ -75,6 +80,7 @@ vi.mock("@tanstack/react-query", async (original) => ({
 beforeAll(() => loadCatalog("ko"));
 afterEach(() => {
   vi.useRealTimers();
+  releasedToggles.clear();
 });
 
 function renderWithState(next: MockLeaveState) {
@@ -255,4 +261,20 @@ test("the approval row names who may decide, or a neutral wording when nobody ca
   expect(formatApprovalSteps([step(1, null, "branch_hr")])).toEqual([t("leave.approval.branchHr")]);
   // A server from before this change still sends its two steps in order.
   expect(formatApprovalSteps([step(1, "Song", "unit_lead"), step(2, null, "branch_hr")])).toEqual(["Song", t("leave.approval.branchHr")]);
+});
+
+test("each request nobody has decided can be taken back once that is released, however old it is, and no other can", () => {
+  const request = (n: number, status: string) => ({
+    id: `00000000-0000-4000-8800-00000000020${n}`, leave_type: "annual", partial_day_period: null, days: 1, charge_units: "1.000000",
+    start_date: `2026-12-0${n}`, end_date: `2026-12-0${n}`, status, created_at: "2026-11-20T09:00:00+09:00",
+  });
+  const items = [request(1, "approved"), request(2, "returned"), request(3, "rejected"), request(4, "time_change_consult"), request(5, "approved"), request(6, "approved"), request(7, "pending")];
+  const data = { balance: BALANCE, requests: { items, next_cursor: null } };
+  const withdraw = t("composer.verb.withdraw");
+  expect(renderWithState({ data })).not.toContain(withdraw);
+  releasedToggles.add("leave-approval-grants");
+  const html = renderWithState({ data });
+  expect(html.match(new RegExp(`>${withdraw}<`, "g"))).toHaveLength(1);
+  expect(html).toContain(`aria-label="${withdraw}: ${t("leave.type.annual")} · ${fmtDateShortWeekday("2026-12-07")}"`);
+  expect(html).toContain(t("leave.status.returned"));
 });
