@@ -4,17 +4,15 @@
 //! version, the calculated total, the labels the payslips will print), and the governed
 //! exception the decision records.
 use console_identity_adapter_postgres::second_person::HolderCapability;
-use console_kernel_core::{KernelError, OrgId, UserId};
+use console_kernel_core::{KernelError, UserId};
 use console_platform_authz::{Feature, Principal};
-use console_settings_adapter_postgres::resolve_in_tx;
-use console_settings_domain::{SettingKey, SettingValue};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::{Postgres, Transaction};
-use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::payroll_run_offer::Offer;
+use super::payroll_run_offer::review_settings;
 use crate::wiring::orgchange_sole_holder::{SoleHolderKind, independent_recipients_in_tx};
 use console_payroll_adapter_postgres::approval_steps::SoleHolderOffer;
 
@@ -93,35 +91,6 @@ pub(super) async fn consent(
         json!({"payload_hash": hash(&payload), "payload": payload,
         "step_id": step.step_id, "recipients": recipients}),
     )))
-}
-
-async fn review_settings(
-    tx: &mut Transaction<'_, Postgres>,
-    org: OrgId,
-) -> Result<(i64, i64), KernelError> {
-    let now: OffsetDateTime = sqlx::query_scalar("SELECT now()")
-        .fetch_one(tx.as_mut())
-        .await
-        .map_err(|_| KernelError::internal("clock unavailable"))?;
-    let keys = [
-        SettingKey::ReviewSoleHolderExceptionDue,
-        SettingKey::ExceptionsApprovalTtlDays,
-    ];
-    let settings = resolve_in_tx(tx.as_mut(), org, &keys, None, now).await?;
-    let int = |key| match settings
-        .get(&key)
-        .and_then(|v| v.as_ref().ok())
-        .map(|v| v.value)
-    {
-        Some(SettingValue::Int(n)) => Ok(n),
-        _ => Err(KernelError::internal(
-            "sole-holder review settings unavailable",
-        )),
-    };
-    Ok((
-        int(SettingKey::ReviewSoleHolderExceptionDue)?,
-        int(SettingKey::ExceptionsApprovalTtlDays)?,
-    ))
 }
 
 /// Records the sole-holder exception for the approval, with the consent recomputed in the

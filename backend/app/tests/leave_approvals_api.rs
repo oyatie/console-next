@@ -4,15 +4,23 @@
 //! decision writes or refuses.
 #[path = "leave_approvals_api/charge.rs"]
 mod charge;
+#[path = "leave_approvals_api/closing.rs"]
+mod closing;
 #[path = "leave_approvals_api/decisions.rs"]
 mod decisions;
 #[path = "leave_approvals_api/inbox.rs"]
 mod inbox;
+#[path = "leave_approvals_api/own.rs"]
+mod own;
 #[path = "../../test-support/person_fixtures.rs"]
 mod people;
+#[path = "leave_approvals_api/persons.rs"]
+mod persons;
 #[allow(dead_code)] // The leave page tests use the rest of the seed.
 #[path = "support/leave_self_service_seed.rs"]
 mod seed;
+#[path = "support/bank_step_up.rs"]
+mod step_up;
 #[path = "support/self_service_harness.rs"]
 mod support;
 #[path = "leave_approvals_api/world.rs"]

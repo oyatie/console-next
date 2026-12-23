@@ -7,7 +7,7 @@ use console_kernel_core::KernelError;
 use console_platform_auth::StepUpAssertionRequest;
 use console_platform_authz::Principal;
 
-pub(super) enum DecisionErr {
+pub(in crate::approvals) enum DecisionErr {
     Kernel(KernelError),
     OrgRefusal(console_orgchange_rest::OrgChangeRefusal),
     Http {
@@ -30,7 +30,7 @@ impl DecisionErr {
         }
     }
 
-    pub(super) fn into_kernel(self) -> KernelError {
+    pub(in crate::approvals) fn into_kernel(self) -> KernelError {
         match self {
             Self::Kernel(k) => k,
             Self::OrgRefusal(r) => KernelError::conflict(r.code().to_owned()).with_code(r.code()),
@@ -84,7 +84,7 @@ pub(super) async fn verify_step_up(
 
 /// The passkey service and the step-up an only holder's approval verifies in its write,
 /// where the step-up's binding to the consent is checked.
-pub(super) fn sole_holder_step_up(
+pub(in crate::approvals) fn sole_holder_step_up(
     state: &Approvals,
     step_up: Option<serde_json::Value>,
 ) -> Result<(console_platform_auth::PasskeyService, serde_json::Value), DecisionErr> {
@@ -106,7 +106,10 @@ pub(super) fn sole_holder_step_up(
 }
 
 /// The only holder may only approve, and only once they acknowledge what it records.
-pub(super) fn admit_sole_holder(approve: bool, acknowledged: bool) -> Result<(), KernelError> {
+pub(in crate::approvals) fn admit_sole_holder(
+    approve: bool,
+    acknowledged: bool,
+) -> Result<(), KernelError> {
     if !approve {
         return Err(KernelError::conflict("the only holder may only approve")
             .with_code("approval_decision_unavailable"));

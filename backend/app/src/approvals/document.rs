@@ -51,7 +51,7 @@ pub(super) async fn get(
 ) -> Result<Json<Value>, InboxError> {
     if let Some(id) = leave::key(&key) {
         let store = state.leave.as_ref().ok_or_else(missing)?;
-        let opened = leave_decision::open(store, &principal, id).await?;
+        let opened = leave_document::open(store, &principal, id).await?;
         return Ok(Json(opened.ok_or_else(missing)?.document));
     }
     let Some(target) = source_key(&key) else {

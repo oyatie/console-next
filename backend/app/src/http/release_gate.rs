@@ -33,6 +33,11 @@ pub const GATED_ROUTES: &[(&str, &str, &str)] = &[
         "approvals-return-bulk-print",
     ),
     ("POST", "/api/v1/approvals/bulk-decision", LEAVE_APPROVAL),
+    (
+        "POST",
+        "/api/v2/leave/requests/{id}/withdraw",
+        LEAVE_APPROVAL,
+    ),
     ("GET", "/api/v1/audit/export", "audit-export"),
     (
         "GET",

@@ -118,6 +118,22 @@ impl WorkCalendarPort for AttendanceWorkCalendarPort {
                 });
             }
 
+            // The person no longer works there on the days after their last one, so those cost nothing.
+            let mut after = span
+                .days
+                .last()
+                .map_or(query.start_date, |day| day.date + time::Duration::DAY);
+            while after <= query.end_date {
+                date_charges.push(LeaveDateCharge {
+                    date: after,
+                    obligation: WorkObligation::NotScheduled {
+                        basis: NonWorkBasis::Other,
+                    },
+                    units: LeaveUnits::ZERO,
+                });
+                after += time::Duration::DAY;
+            }
+
             if total_micros == 0 {
                 return Err(KernelError::validation(
                     "selected dates contain no scheduled workdays",

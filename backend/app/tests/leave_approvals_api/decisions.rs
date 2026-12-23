@@ -63,7 +63,8 @@ async fn a_request_is_decided_once_and_never_as_an_older_version(owner: PgPool) 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn what_cannot_be_approved_says_why_and_writes_nothing(owner: PgPool) {
     let w = world(owner).await;
-    // Their own request: shown with the server's reason, never offered.
+    // Their own request, where somebody else decides: shown with the server's reason, never offered.
+    w.approver("second", &Scope::Tenant).await;
     let own = w.request(&w.lead, "2026-07-13", "2026-07-13", None).await;
     assert!(w.pending(&w.lead).await.is_empty());
     let document = w.open(&w.lead, &own).await;
@@ -140,24 +141,39 @@ async fn another_time_is_asked_for_only_when_nobody_would_be_on_duty(owner: PgPo
     let id = w
         .request(&w.requester, "2026-07-06", "2026-07-06", None)
         .await;
-    let staffed = w.open(&w.lead, &id).await;
-    assert_eq!(
-        staffed["my_actions"]["time_change"],
-        json!({ "available": false, "on_duty": 3 })
-    );
-    let (status, body) = w
-        .decide(&w.lead, &id, &staffed, "TIME_CHANGE", "We are busy")
-        .await;
-    assert_eq!(
-        (status, code(&body)),
+    // One colleague on duty is enough to keep the dates. Where nobody works any more, other dates
+    // would change nothing.
+    for (away, on_duty) in [
+        ("SELECT $1::uuid", 3),
         (
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "leave_decide.time_change_ineligible"
+            "UPDATE employees SET employment_status = 'ON_LEAVE' WHERE org_id = $1 AND name NOT IN ('Requester', 'Teammate')",
+            1,
         ),
-        "{body}"
-    );
+        (
+            "UPDATE employees SET employment_status = 'ON_LEAVE' WHERE org_id = $1",
+            0,
+        ),
+    ] {
+        set(&w.owner, away).await;
+        let staffed = w.open(&w.lead, &id).await;
+        assert_eq!(
+            staffed["my_actions"]["time_change"],
+            json!({ "available": false, "on_duty": on_duty })
+        );
+        let (status, body) = w
+            .decide(&w.lead, &id, &staffed, "TIME_CHANGE", "We are busy")
+            .await;
+        assert_eq!(
+            (status, code(&body)),
+            (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "leave_decide.time_change_ineligible"
+            ),
+            "{body}"
+        );
+    }
 
-    set(&w.owner, "UPDATE employees SET employment_status = 'ON_LEAVE' WHERE org_id = $1 AND name <> 'Requester'").await;
+    set(&w.owner, "UPDATE employees SET employment_status = 'ACTIVE' WHERE org_id = $1 AND name = 'Requester'").await;
     let alone = w.open(&w.lead, &id).await;
     assert_eq!(
         alone["my_actions"]["time_change"],

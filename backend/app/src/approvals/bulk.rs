@@ -171,8 +171,8 @@ async fn process_leave(
                 .with_code("approval_decision_unavailable"))
         }
         Some(store) => {
-            let (revision, comment) = (item.revision, item.comment);
-            super::leave_decision::approve_listed(store, principal, id, revision, comment).await
+            let shown = (item.revision, item.comment);
+            super::leave_decision::approve_listed(state, store, principal, id, shown).await
         }
     };
     match decided {

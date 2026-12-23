@@ -3,7 +3,7 @@
 //! command, taken only where the document read offered it, with fresh passkey
 //! step-up verification enforced before opening the write transaction.
 #[path = "decision_step_up.rs"]
-mod step_up;
+pub(super) mod step_up;
 
 use self::step_up as step;
 use self::step_up::{DecisionErr, verify_step_up};
@@ -98,9 +98,7 @@ async fn decide(
             .leave
             .as_ref()
             .ok_or_else(|| DecisionErr::Kernel(missing()))?;
-        return leave_decision::decide(store, principal, id, body)
-            .await
-            .map_err(DecisionErr::Kernel);
+        return leave_decision::decide(state, store, principal, id, body).await;
     }
     let target = source_key(&key).ok_or_else(|| DecisionErr::Kernel(missing()))?;
     let step_up = body.step_up.take();

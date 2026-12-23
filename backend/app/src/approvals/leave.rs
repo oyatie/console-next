@@ -30,11 +30,22 @@ impl LeaveRow {
         }
     }
 
-    /// Why this viewer cannot approve now; `charge` is what the approval would deduct.
-    pub(super) fn refusal(&self, charge: Option<i64>) -> Option<&'static str> {
+    /// Whether the viewer asked for the leave themselves, on this account or another of theirs.
+    pub(super) const fn own(&self) -> bool {
+        self.requester || self.same_person
+    }
+
+    /// Whether approving would deduct more than is left.
+    pub(super) fn over_balance(&self, charge: Option<i64>) -> bool {
+        charge.is_some_and(|charge| charge > self.remaining_micros.unwrap_or(0))
+    }
+
+    /// Why this viewer cannot approve now. `charge` is what the approval would deduct; `alone`,
+    /// that nobody else can decide leave, so their own waits for them.
+    pub(super) fn refusal(&self, charge: Option<i64>, alone: bool) -> Option<&'static str> {
         if self.status != "pending" || !self.in_scope {
             None
-        } else if self.requester || self.same_person {
+        } else if self.own() && !alone {
             Some("leave_decide_requester_forbidden")
         } else if !self.bound {
             Some("leave.refuse.identity_unbound")
@@ -42,7 +53,7 @@ impl LeaveRow {
             Some("leave_period_closed")
         } else if self.resolved_by_viewer {
             Some("leave_decide_resolver_forbidden")
-        } else if charge.is_some_and(|charge| charge > self.remaining_micros.unwrap_or(0)) {
+        } else if self.over_balance(charge) {
             Some("leave_balance_insufficient")
         } else {
             None
@@ -54,6 +65,8 @@ impl LeaveRow {
             "pending" => "IN_APPROVAL",
             "approved" => "APPROVED",
             "time_change_consult" => "TIME_CHANGE",
+            "returned" => "RETURNED",
+            "withdrawn" => "CANCELLED",
             _ => "REJECTED",
         };
         json!({
@@ -62,7 +75,7 @@ impl LeaveRow {
             "title": self.name,
             "summary": self.decision_comment.as_deref().unwrap_or_default(),
             "document_no": self.document_no,
-            "decision_refusal": self.refusal(self.charge_micros),
+            "decision_refusal": self.refusal(self.charge_micros, false),
             "source": { "key": "leave", "label": label },
             "status": { "key": status },
             "requester": { "id": self.requester_user_id, "name": self.name },

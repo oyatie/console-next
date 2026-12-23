@@ -30,11 +30,23 @@ pub(crate) enum Scope {
     Unit(Uuid),
 }
 
-pub(crate) fn router(rt: PgPool, leave_cmd: PgPool, pub_pem: &str, toggles: &str) -> axum::Router {
+pub(crate) fn router(
+    rt: PgPool,
+    leave_cmd: PgPool,
+    (priv_pem, pub_pem): &(String, String),
+    toggles: &str,
+) -> axum::Router {
     let config = AppConfig::from_pairs([
         ("CONSOLE_JWT_ISSUER", "console-platform-auth".into()),
         ("CONSOLE_JWT_AUDIENCE", "console-api".into()),
         ("CONSOLE_JWT_PUBLIC_KEY_PEM", pub_pem.to_owned()),
+        // Passkeys at the soft keys' relying party, so a step-up a test signs verifies.
+        ("CONSOLE_JWT_PRIVATE_KEY_PEM", priv_pem.to_owned()),
+        ("CONSOLE_WEBAUTHN_RP_ID", "example.com".into()),
+        (
+            "CONSOLE_WEBAUTHN_RP_ORIGIN",
+            "https://auth.example.com".into(),
+        ),
         ("CONSOLE_RELEASE_TOGGLES", toggles.to_owned()),
     ])
     .unwrap();
@@ -51,7 +63,7 @@ pub(crate) async fn world(owner: PgPool) -> World {
     let app = router(
         role_pool(&owner, "console_rt").await,
         role_pool(&owner, "console_leave_cmd").await,
-        &keys.1,
+        &keys,
         RELEASED,
     );
     let users: Vec<(Uuid, String)> = sqlx::query_as(
@@ -166,6 +178,13 @@ impl World {
 
     /// An account that holds only leave approval, at one node.
     pub(crate) async fn approver(&self, name: &str, scope: &Scope) -> String {
+        let (user, token) = self.unlinked_approver(name, scope).await;
+        people::bind_user_to_distinct_person(&self.owner, user).await;
+        token
+    }
+
+    /// The same, its account not linked to a person yet.
+    pub(crate) async fn unlinked_approver(&self, name: &str, scope: &Scope) -> (UserId, String) {
         let user = UserId::new();
         sqlx::query(
             "INSERT INTO users (id, display_name, roles, org_id) VALUES ($1, $2, '{MEMBER}', $3)",
@@ -176,7 +195,6 @@ impl World {
         .execute(&self.owner)
         .await
         .unwrap();
-        people::bind_user_to_distinct_person(&self.owner, user).await;
         let lead: Uuid = one(
             &self.owner,
             "SELECT id FROM users WHERE org_id = $1 AND display_name = 'TeamLead'",
@@ -198,7 +216,8 @@ impl World {
         sqlx::query("INSERT INTO access_grants (org_id, account_id, role_id, scope_kind, legal_entity_id, workplace_id, org_unit_id, valid_from, effective_in_setup, change_mode, reason_code, granted_by) VALUES ($1, $2, $3, $4, $5, $6, $7, now() - interval '1 day', true, 'SETUP', 'TEST', $8)")
             .bind(OrgId::one().as_uuid()).bind(user.as_uuid()).bind(role).bind(kind).bind(entity).bind(workplace).bind(unit).bind(lead)
             .execute(&self.owner).await.unwrap();
-        token(&self.owner, &self.keys, user, "MEMBER", vec![]).await
+        let token = token(&self.owner, &self.keys, user, "MEMBER", vec![]).await;
+        (user, token)
     }
 
     /// `token`'s own request, through the employee's own page; its approval id.

@@ -47,6 +47,8 @@ pub(super) struct LeaveRow {
     pub charge_micros: Option<i64>,
     pub remaining_micros: Option<i64>,
     pub resolved_by_viewer: bool,
+    /// A person set the charge, so it is not computed again.
+    pub charge_by_hand: bool,
     pub date_charges: Option<sqlx::types::Json<Vec<console_leave_domain::LeaveDateCharge>>>,
     pub period_closed: bool,
     pub decided_by_name: Option<String>,
@@ -67,8 +69,9 @@ macro_rules! same_unit {
     };
 }
 
-/// Every request the viewer may meet, each in the one box it belongs to. A request for days after the
-/// person's last day of work asks nothing of anyone, so it waits in no box.
+/// Every request the viewer may meet, each in the one box it belongs to. A request that starts after
+/// the person's last day of work asks nothing of anyone, so it waits in no box. Who two accounts
+/// belong to is looked up for pending requests alone: one approver has decided thousands.
 fn candidates(
     query: &mut QueryBuilder<Postgres>,
     p: &Principal,
@@ -80,7 +83,7 @@ fn candidates(
         WHEN d.requester AND lr.status = 'pending' THEN 'requested' \
         WHEN d.requester OR d.participant THEN 'completed' \
         WHEN lr.status = 'pending' AND d.in_scope AND NOT people.same_person \
-             AND (e.exit_on IS NULL OR lr.end_date <= e.exit_on) THEN 'pending' \
+             AND (e.exit_on IS NULL OR lr.start_date <= e.exit_on) THEN 'pending' \
         ELSE '' END AS box_name, people.same_person, people.bound \
         FROM leave_requests lr \
         JOIN person_employees_current e ON e.org_id = lr.org_id AND e.id = lr.subject_employee_id \
@@ -93,9 +96,10 @@ fn candidates(
     scope.push(query, "lr.branch_id");
     query.push(
         " AS in_scope) d CROSS JOIN LATERAL (SELECT \
-        COALESCE(p.maker_person = p.checker_person, false) AS same_person, \
-        (p.maker_person IS NOT NULL AND p.checker_person IS NOT NULL) AS bound \
-        FROM console_decision_people(lr.org_id, lr.requester_user_id, ",
+        COALESCE(bool_or(p.maker_person = p.checker_person), false) AS same_person, \
+        COALESCE(bool_or(p.maker_person IS NOT NULL AND p.checker_person IS NOT NULL), false) AS bound \
+        FROM (SELECT 1 WHERE lr.status = 'pending') undecided \
+        CROSS JOIN LATERAL console_decision_people(lr.org_id, lr.requester_user_id, ",
     );
     query.push_bind(viewer);
     query.push(") p) people WHERE lr.org_id = ");
@@ -106,6 +110,9 @@ fn candidates(
     } else {
         // Decided requests of other people are read one at a time, never listed.
         query.push(" AND (d.requester OR d.participant OR lr.status = 'pending')");
+    }
+    if matches!(filter.box_name, "pending" | "requested") {
+        query.push(" AND lr.status = 'pending'");
     }
     if let Some(search) = filter.search.map(str::trim).filter(|s| !s.is_empty()) {
         query.push(format!(
@@ -138,7 +145,11 @@ pub(crate) async fn pending(
         .await
         .map_err(db)?;
     let mut query = QueryBuilder::new("");
-    candidates(&mut query, p, &scope, &Filter::default());
+    let waiting = Filter {
+        box_name: "pending",
+        ..Filter::default()
+    };
+    candidates(&mut query, p, &scope, &waiting);
     query.push(format!(
         "SELECT lr.id, lr.created_at, {DOCUMENT_NO} AS document_no, e.name, lr.subject_employee_id, \
          lr.leave_type, lr.partial_day_period, lr.start_date, lr.end_date FROM candidate c \
@@ -203,7 +214,8 @@ pub(super) async fn rows(
         (e.leave_remaining * 1000000)::bigint AS remaining_micros, \
         COALESCE(res.resolved_by = "));
     query.push_bind(*p.user_id.as_uuid());
-    query.push(concat!(", false) AS resolved_by_viewer, res.date_charges, \
+    query.push(concat!(", false) AS resolved_by_viewer, \
+        COALESCE(res.resolution_origin = 'manual', false) AS charge_by_hand, res.date_charges, \
         CASE WHEN lr.status = 'pending' THEN leave_period_closed(lr.org_id, e.id, lr.branch_id, lr.start_date, lr.end_date) \
              ELSE false END AS period_closed, \
         decider.display_name AS decided_by_name, lr.decided_at, lr.decision_comment, \

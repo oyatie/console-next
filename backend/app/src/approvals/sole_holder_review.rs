@@ -154,6 +154,7 @@ pub(crate) async fn items(
     as_of: OffsetDateTime,
 ) -> Result<Vec<console_action_inbox_application::ActionInboxSourceItem>, KernelError> {
     let mut items = super::bank_account_review::items(tx, principal, as_of).await?;
+    items.extend(super::leave_sole_review::items(tx, principal, as_of).await?);
     #[cfg(feature = "payroll")]
     items.extend(super::payroll_run_review::items(tx, principal, as_of).await?);
     items.sort_by_key(|item| item.created_at);
@@ -185,6 +186,11 @@ pub(super) async fn acknowledge(
     let Json(body) = body.unwrap_or_default();
     if let Some(raw) = key.strip_prefix("bank_account_confirm:") {
         return super::bank_account_review::acknowledge(&state, principal, raw, body.step_up)
+            .await
+            .into_response();
+    }
+    if let Some(raw) = key.strip_prefix("leave_sole_holder:") {
+        return super::leave_sole_review::acknowledge(&state, principal, raw, body.step_up)
             .await
             .into_response();
     }

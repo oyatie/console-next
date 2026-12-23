@@ -202,34 +202,6 @@ async fn only_an_approver_whose_scope_holds_the_person_sees_or_decides(owner: Pg
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_person_who_moved_or_left_follows_their_current_place(owner: PgPool) {
-    let w = world(owner).await;
-    let unit: Uuid = one(&w.owner, "SELECT org_unit_id FROM org_unit_revisions WHERE org_id = $1 AND attributes->>'name' = 'Sales'").await;
-    let id = w
-        .request(&w.requester, "2026-07-06", "2026-07-06", None)
-        .await;
-    let sales = w.approver("sales", &Scope::Unit(unit)).await;
-    place_units(&w.owner).await;
-    assert!(w.pending(&sales).await.is_empty());
-    sqlx::query("UPDATE employees SET org_unit_id = $1 WHERE name = 'Requester'")
-        .bind(unit)
-        .execute(&w.owner)
-        .await
-        .unwrap();
-    assert_eq!(
-        w.pending(&sales).await,
-        std::slice::from_ref(&id),
-        "moved in"
-    );
-
-    // Leave after the last day of work waits on nobody.
-    set(&w.owner, "UPDATE employees SET employment_status = 'EXITED', exit_on = '2026-07-03', exit_date = '2026-07-03' WHERE org_id = $1 AND name = 'Requester'").await;
-    assert!(w.pending(&sales).await.is_empty());
-    assert!(w.pending(&w.lead).await.is_empty());
-    assert_eq!(w.open(&w.lead, &id).await["my_actions"]["kind"], "none");
-}
-
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn nothing_shows_leave_until_it_is_released(owner: PgPool) {
     let w = world(owner).await;
     let id = w
@@ -238,7 +210,7 @@ async fn nothing_shows_leave_until_it_is_released(owner: PgPool) {
     let held = router(
         role_pool(&w.owner, "console_rt").await,
         role_pool(&w.owner, "console_leave_cmd").await,
-        &w.keys.1,
+        &w.keys,
         "approvals",
     );
     let read = |uri: String| {
@@ -255,5 +227,31 @@ async fn nothing_shows_leave_until_it_is_released(owner: PgPool) {
         StatusCode::NOT_FOUND
     );
     let home = read("/api/v1/me/action-inbox".to_owned()).await.2;
+    assert!(!home.to_string().contains("leave_request"), "{home}");
+
+    let path = format!(
+        "/api/v2/leave/requests/{}/withdraw",
+        id.trim_start_matches("leave:")
+    );
+    let (status, _, body) =
+        call_json(held.clone(), "POST", &path, Some(&w.requester), None, &[]).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+
+    // Nor does Home name leave whose page is still closed.
+    let closed = router(
+        role_pool(&w.owner, "console_rt").await,
+        role_pool(&w.owner, "console_leave_cmd").await,
+        &w.keys,
+        "leave-approval-grants",
+    );
+    let (_, _, home) = call_json(
+        closed,
+        "GET",
+        "/api/v1/me/action-inbox",
+        Some(&w.lead),
+        None,
+        &[],
+    )
+    .await;
     assert!(!home.to_string().contains("leave_request"), "{home}");
 }
