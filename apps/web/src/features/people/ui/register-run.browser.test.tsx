@@ -90,6 +90,19 @@ test("an answer refused for a named field is not sent a second time", async () =
   expect(sent).toBe(2);
 });
 
+// The next person starts with an assigned number again, long after the press where the server answers slowly.
+test.each([1440, 1024])("at %i px an employee number typed by hand stands beside its choice, so the rows under it never move", async width => {
+  await page.setViewportSize({ width, height: 900 });
+  await open("desk");
+  const type = page.getByRole("combobox", { name: t("register.type") }), assigned = await type.boundingBox();
+  await page.getByText(t("register.number.manual"), { exact: true }).click();
+  const typed = page.getByRole("textbox", { name: t("register.number.manualLabel") });
+  await typed.fill("2027-0001");
+  expect(await type.boundingBox()).toEqual(assigned);
+  expect(await typed.evaluate((input: HTMLInputElement) => input.scrollWidth - input.clientWidth)).toBe(0);
+  await page.setViewportSize({ width: 1280, height: 720 });
+});
+
 // Whoever registers twenty people checks these values, so the columns are as wide as the values and stay so.
 const WIDTHS = [1440, 1280, 1024].flatMap(width => ["ko", "en"].map(lang => ({ width, lang })));
 test.each(WIDTHS)("at $width px the row shows a name and its dates in full, in columns that stay put ($lang)", async ({ width, lang }) => {
