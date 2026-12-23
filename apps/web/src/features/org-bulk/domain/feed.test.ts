@@ -79,29 +79,37 @@ describe("scheduled and unitNames", () => {
 describe("what stands before an undo", () => {
   const entity = (id: string, at: string, over: object = {}) => ({ id, kind: "APPLY" as const, undoes: null, undone_by: null, change_mode: "SETUP" as const, records: 1, created_at: at, undoable: true, ...over });
   const rows = feedRows({
-    org: [batch("depts", "2026-10-05T00:00:00Z"), batch("older", "2026-10-04T00:00:00Z", { undo_blocked_by: "LATER_CHANGE" })],
+    org: [
+      batch("depts", "2026-10-05T00:00:00Z"),
+      batch("rename", "2026-10-04T12:00:00Z"),
+      batch("older", "2026-10-04T00:00:00Z", { undo_blocked_by: "LATER_CHANGE", undo_first: "rename" }),
+      batch("moved", "2026-10-03T12:00:00Z", { undo_blocked_by: "PARENT" }),
+    ],
     entity: [
-      entity("places", "2026-10-03T00:00:00Z", { undo_blocked_by: "DEPARTMENTS" }),
-      entity("entities", "2026-10-02T00:00:00Z", { undo_blocked_by: "WORKPLACES" }),
+      entity("places", "2026-10-03T00:00:00Z", { undo_blocked_by: "DEPARTMENTS", undo_first: "depts" }),
+      entity("entities", "2026-10-02T00:00:00Z", { undo_blocked_by: "WORKPLACES", undo_first: "places" }),
       entity("staffed", "2026-10-01T00:00:00Z", { undo_blocked_by: "PEOPLE" }),
+      entity("left", "2026-09-30T12:00:00Z", { undo_blocked_by: "RECORDS" }),
+      entity("elsewhere", "2026-09-30T06:00:00Z", { undo_blocked_by: "OTHER" }),
       entity("newer", "2026-09-30T00:00:00Z", { undo_blocked_by: "SOMETHING_NEW" }),
     ],
     changes: [], nameOf: () => undefined, me: "me",
   });
   it("offers undo only where nothing the server names stands before it", () => {
-    expect(rows.map(r => ("block" in r.undo ? r.undo.block : "ok"))).toEqual(["ok", "later", "departments", "workplaces", "people", "later"]);
-    expect(filterRows(rows, { source: "all", undoable: true, from: "", to: "", actorId: "" }).map(r => r.id)).toEqual(["org:depts"]);
+    expect(rows.map(r => ("block" in r.undo ? r.undo.block : "ok"))).toEqual(["ok", "ok", "later", "parent", "departments", "workplaces", "people", "records", "other", "other"]);
+    expect(filterRows(rows, { source: "all", undoable: true, from: "", to: "", actorId: "" }).map(r => r.id)).toEqual(["org:depts", "org:rename"]);
   });
-  it("names the batch to undo first: the newest of the kind in the way that can go now", () => {
+  it("opens only the batch the server names, and only while that one can go", () => {
     const of = (id: string) => undoFirst(rows.find(r => r.id === id)!, rows)?.id;
     expect(of("entity:places")).toBe("org:depts");
     expect(of("entity:entities")).toBeUndefined();
-    expect(of("org:older")).toBe("org:depts");
+    expect(of("org:older")).toBe("org:rename");
+    expect(of("org:moved")).toBeUndefined();
     expect(of("entity:staffed")).toBeUndefined();
     expect(of("org:depts")).toBeUndefined();
   });
   it("counts the rows of each source", () => {
-    expect(sourceCounts(rows)).toEqual({ all: 6, org: 2, entity: 4, change: 0 });
+    expect(sourceCounts(rows)).toEqual({ all: 10, org: 4, entity: 6, change: 0 });
   });
   it("groups the rows under the business day they were recorded", () => {
     const days = byDay([{ ...rows[0]!, at: "2026-10-05T15:30:00Z" }, { ...rows[1]!, at: "2026-10-05T14:59:00Z" }, { ...rows[2]!, at: "2026-10-04T15:00:00Z" }]);

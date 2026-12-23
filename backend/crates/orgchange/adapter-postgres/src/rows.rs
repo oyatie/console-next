@@ -9,13 +9,15 @@ macro_rules! select_request {
      r.target_ref, r.target_label, r.effective_date, r.reason, r.proposal, r.preflight, \
      r.headcount, r.site_count, r.team_count, r.supersedes_id, r.drafted_by, \
      du.display_name AS drafted_by_name, r.created_at, r.updated_at, \
-     w.role_key AS waiting_role, w.display_name AS waiting_name, w.due_at AS waiting_due, \
+     w.role_key AS waiting_role, w.display_name AS waiting_name, w.assigned_delegate_name, w.due_at AS waiting_due, \
      (SELECT e.command_id FROM ordinary_audit_events e WHERE e.org_id=r.org_id \
        AND e.target_type='org_change_request' AND e.target_id=r.id::text \
        AND e.outcome='ALLOWED' AND e.command_id IS NOT NULL \
        ORDER BY e.created_at DESC,e.id DESC LIMIT 1) AS command_id \
      FROM org_change_requests r LEFT JOIN person_accounts_current du ON du.id = r.drafted_by \
-     LEFT JOIN LATERAL (SELECT s.role_key, au.display_name, s.due_at FROM org_change_approval_steps s \
+     LEFT JOIN LATERAL (SELECT s.role_key, au.display_name, s.due_at, ",
+            crate::store::delegate_name!(),
+            " FROM org_change_approval_steps s \
        LEFT JOIN person_accounts_current au ON au.id = s.assigned_user_id \
        WHERE s.org_id = r.org_id AND s.request_id = r.id AND s.decision = 'PENDING' \
        ORDER BY s.round DESC, s.step_order LIMIT 1) w ON r.status = 'IN_APPROVAL' ",
@@ -150,6 +152,7 @@ pub(crate) async fn summary_from_row(
                 Ok::<_, sqlx::Error>(WaitingStep {
                     role_key,
                     assigned_user_name: row.try_get("waiting_name")?,
+                    assigned_delegate_name: row.try_get("assigned_delegate_name")?,
                     due_at: row.try_get("waiting_due")?,
                 })
             })

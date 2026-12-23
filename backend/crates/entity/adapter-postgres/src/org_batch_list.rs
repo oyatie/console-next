@@ -8,7 +8,7 @@ use sqlx::Row;
 use uuid::Uuid;
 
 use crate::org_batch::Step;
-use crate::undo_order::org_waits;
+use crate::undo_order::waits;
 use crate::{PgEntityError, PgEntityStore, read_phase};
 
 impl PgEntityStore {
@@ -55,6 +55,7 @@ impl PgEntityStore {
                         undoes: r.try_get("undoes")?,
                         undone_by,
                         undo_blocked_by: None,
+                        undo_first: None,
                         units: steps.iter().map(Step::unit).collect(),
                         actor_id: r.try_get("actor_id")?,
                         actor_name: if granted.is_none() { r.try_get("actor_name")? } else { None },
@@ -65,9 +66,12 @@ impl PgEntityStore {
                     });
                 }
                 let live: Vec<Uuid> = out.iter().filter(|b| b.undoable).map(|b| b.id).collect();
-                let mut waits = org_waits(tx, &live).await?;
+                let mut waits = waits(tx, org, granted.as_deref(), &live).await?;
                 for batch in &mut out {
-                    batch.undo_blocked_by = waits.remove(&batch.id);
+                    if let Some(wait) = waits.remove(&batch.id) {
+                        batch.undo_blocked_by = Some(wait.reason.into());
+                        batch.undo_first = wait.undo_first;
+                    }
                 }
                 // A scoped reader sees a batch only when every unit it touched is in reach.
                 let Some(granted) = granted else {

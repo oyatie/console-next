@@ -100,6 +100,7 @@ export const enCommon = {
   "common.failed.code.undo_conflict": "The same units changed again after this change, so it wasn’t undone. Undo the later changes first.",
   "common.failed.code.undo_unit_in_use": "A department this change added now has people or departments in it, so it wasn’t undone. Assign the people and move the departments first.",
   "common.failed.code.batch_not_undoable": "An undo can’t be undone. Make the same change again if you need it.",
+  "common.failed.code.undo_blocked": "This change can’t be undone now.",
   "common.failed.code.batch_already_undone": "This change was already undone.",
   "common.failed.code.org_setup_batch_not_found": "The change to undo wasn’t found. Reload the page.",
   "common.failed.code.phase_not_setup": "Operations have started, so this can’t change directly. Draft an org change instead.",

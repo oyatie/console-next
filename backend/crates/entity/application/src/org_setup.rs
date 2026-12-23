@@ -111,9 +111,13 @@ pub struct OrgSetupBatchView {
     pub undone_by: Option<Uuid>,
     /// An APPLY not yet undone, while the tenant is in setup.
     pub undoable: bool,
-    /// What has to go before this undo: `WORKPLACES` | `DEPARTMENTS` | `PEOPLE` | `LATER_CHANGE`.
+    /// What stands in the way of this undo: `WORKPLACES` | `DEPARTMENTS` | `LATER_CHANGE` | `PARENT` |
+    /// `PEOPLE` | `RECORDS`, or `OTHER` for what the reader may not see.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub undo_blocked_by: Option<String>,
+    /// The batch whose undo clears the way, when one surely does.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub undo_first: Option<Uuid>,
     pub units: Vec<OrgSetupUnit>,
     pub actor_id: Uuid,
     #[serde(skip_serializing_if = "Option::is_none")]

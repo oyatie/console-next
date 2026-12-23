@@ -140,7 +140,7 @@ export function OrgChangeWorklistBody({
               <KeyValue
                 items={[
                   ...(d.draftedByName ? [{ key: "drafter", label: authorLabels(d).by, value: d.draftedByName }] : []),
-                  { key: "created", label: authorLabels(d).on, value: fmtDate(d.createdAt.slice(0, 10)) },
+                  { key: "created", label: authorLabels(d).on, value: fmtDate(d.createdAt) },
                   { key: "effective", label: t("orgChange.date"), value: <strong>{fmtDate(d.effectiveDate)}</strong> },
                   ...(d.reason ? [{ key: "reason", label: t("home.inbox.record.reason"), value: d.reason }] : []),
                 ]}

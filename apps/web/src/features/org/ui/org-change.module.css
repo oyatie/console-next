@@ -23,6 +23,7 @@
 .unit { display: flex; align-items: center; min-height: var(--row-h); overflow-wrap: anywhere; }
 .unit[data-depth] { padding-inline-start: var(--space-4); border-inline-start: 1px solid var(--border-strong); }
 .unit[data-depth="2"] { margin-inline-start: var(--space-4); }
+.unit[data-depth="3"] { margin-inline-start: calc(var(--space-4) * 2); }
 .unit[data-gone] { color: var(--steel); text-decoration: line-through; }
 .counted { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-1-5); white-space: nowrap; }
 @media (--phone) {

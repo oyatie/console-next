@@ -2,7 +2,7 @@ import { useId, useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
-import { fmtDate, fmtDateTime, fmtTimeKst } from "@console/i18n/format";
+import { fmtClock, fmtDate } from "@console/i18n/format";
 import { ORG_CHANGE_STATUS, actor, labeled } from "../../../lib/labels";
 import { focusSoon } from "../../../lib/react/announce";
 import { readGroup } from "../../../lib/react/query-view";
@@ -26,9 +26,11 @@ import s from "./history.module.css";
 const SOURCES = ["all", "org", "entity", "change"] as const;
 const ANY_TIME = { start: "", end: "" };
 
+const rowOf = (row?: FeedRow) => row && document.querySelector<HTMLElement>(`[data-id="${CSS.escape(row.id)}"]`);
+
 /** S9 org chart history: one line per batch or change, by day, with undo where the server permits it now. */
-export function HistoryPage({ views, tools }: { views?: ReactNode; tools?: ReactNode }) {
-  const actorField = useId();
+export function HistoryPage({ views, tools, routed }: { views?: ReactNode; tools?: ReactNode; routed?: boolean }) {
+  const actorField = useId(), nothing = useId();
   const org = useQuery(orgBatchesQuery);
   const entity = useQuery(entityBatchesQuery);
   const changes = useQuery(changesQuery);
@@ -38,6 +40,7 @@ export function HistoryPage({ views, tools }: { views?: ReactNode; tools?: React
   const [recorded, setRecorded] = useState(ANY_TIME);
   const [actorId, setActorId] = useState("");
   const [sel, setSel] = useState<string>();
+  const [refused, setRefused] = useState<string>();
   const reset = () => { setSource("all"); setUndoable(false); setRecorded(ANY_TIME); setActorId(""); };
   const filtered = source !== "all" || undoable || recorded.start || recorded.end || actorId;
   const entities = useMemo(() => tree.data?.entities ?? [], [tree.data]);
@@ -52,10 +55,12 @@ export function HistoryPage({ views, tools }: { views?: ReactNode; tools?: React
   const actors = [...new Map(rows.flatMap(r => r.actor?.id ? [[r.actor.id, actor(r.actor.name)] as const] : []))];
   const words = [source !== "all" && t(`orgHistory.filter.source.${source}`), undoable && t("orgHistory.filter.undoable"), recorded.start && fmtDate(recorded.start), recorded.end && fmtDate(recorded.end), actorId && actors.find(([id]) => id === actorId)?.[1]].filter(Boolean).join(" · ");
   const [next, ...later] = scheduled(changes.data.items, today);
-  const open = shown.find(r => r.id === sel);
+  // The open batch stays open under a filter it does not meet: its undo just changed it, or another batch led to it.
+  const open = rows.find(r => r.id === sel);
+  const select = (id?: string) => { setSel(id); setRefused(undefined); };
   // The row's undo opens the batch: what goes is read beside the one button that does it, for it cannot be undone back.
-  const toUndo = (id: string) => { setSel(id); focusSoon("undo-batch"); };
-  const openUndone = (id: string) => { setSel(id); focusSoon("history-batch"); };
+  const toUndo = (id: string) => { select(id); focusSoon("undo-batch"); };
+  const openUndone = (id: string) => { select(id); focusSoon("history-batch"); };
   return (
     <ListRecord
       {...frame}
@@ -85,16 +90,16 @@ export function HistoryPage({ views, tools }: { views?: ReactNode; tools?: React
       </>}
       list={shown.length ? (
         <Table label={t("orgHistory.title")} rows={shown} groups={byDay(shown).map(day => ({ ...day, header: fmtDate(day.id, { weekday: "short" }) }))} rowId={r => r.id}
-          columns={columns(rows, toUndo)} selected={open?.id} onSelect={setSel} mobileLayout="compact" />
-      ) : <p className={`muted ${s.empty}`} role="status">{rows.length ? t("orgHistory.emptyFiltered", { filters: words }) : t("orgHistory.empty")}</p>}
+          columns={columns(rows, toUndo, routed)} selected={open?.id} onSelect={select} mobileLayout="compact" />
+      ) : <p id={nothing} tabIndex={-1} className={`muted ${s.empty}`} role="status">{rows.length ? t("orgHistory.emptyFiltered", { filters: words }) : t("orgHistory.empty")}</p>}
       foot={<ListSummaryFooter start={t("orgHistory.foot", { count: shown.length, undoable: shown.filter(r => "batchId" in r.undo).length })} />}
       record={open && {
         id: open.id,
         label: headline(open, rows),
-        title: fmtDateTime(open.at),
-        onClose: () => setSel(undefined),
-        returnFocus: () => document.querySelector<HTMLElement>(`[data-id="${CSS.escape(open.id)}"]`),
-        footer: "batchId" in open.undo ? <UndoBatch key={open.id} row={open} target={headline(open, rows)} /> : undefined,
+        title: t(`orgHistory.filter.source.${open.source}`),
+        onClose: () => select(),
+        returnFocus: () => rowOf(open) ?? rowOf(shown[0]) ?? document.getElementById(nothing),
+        footer: "batchId" in open.undo || refused === open.id ? <UndoBatch key={open.id} row={open} target={headline(open, rows)} onRefused={() => setRefused(open.id)} /> : undefined,
         children: <HistoryPane row={open} rows={rows} entities={entities} onSelect={openUndone} />,
       }}
       statusSegments={[
@@ -106,8 +111,8 @@ export function HistoryPage({ views, tools }: { views?: ReactNode; tools?: React
   );
 }
 
-const columns = (rows: readonly FeedRow[], onUndo: (id: string) => void): Column<FeedRow>[] => [
-  { header: t("orgHistory.col.at"), fit: true, card: "fact", cell: r => <time className="num" dateTime={r.at}>{fmtTimeKst(r.at)}</time> },
+const columns = (rows: readonly FeedRow[], onUndo: (id: string) => void, routed?: boolean): Column<FeedRow>[] => [
+  { header: t("orgHistory.col.at"), fit: true, card: "fact", cell: r => <time className="num" dateTime={r.at}>{fmtClock(r.at)}</time> },
   { header: t("orgHistory.filter.source"), fit: true, wide: true, card: "omit", cell: r => t(`orgHistory.filter.source.${r.source}`) },
   {
     header: t("orgHistory.col.content"),
@@ -120,7 +125,7 @@ const columns = (rows: readonly FeedRow[], onUndo: (id: string) => void): Column
       </div>;
     },
   },
-  { header: t("orgHistory.col.who"), fit: true, wide: true, card: "omit", cell: r => r.change ? t("orgHistory.drafted", { name: actor(r.actor?.name) }) : actor(r.actor?.name) },
+  { header: t("orgHistory.col.who"), fit: true, wide: true, card: "omit", cell: r => r.change ? t(routed ? "orgHistory.drafted" : "orgHistory.written", { name: actor(r.actor?.name) }) : actor(r.actor?.name) },
   {
     header: t("orgHistory.col.undo"),
     fit: true,

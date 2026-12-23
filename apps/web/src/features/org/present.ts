@@ -91,6 +91,10 @@ const CHAIN = 4;
 const isRouted = (d: Pick<Detail, "approvalSteps" | "status">) =>
   d.approvalSteps.length > 0 || d.status === "IN_APPROVAL" || d.status === "REJECTED";
 
+/** Who a pending step waits on: the person it names, or their delegate with the name they act for. */
+export const stepName = (s: { assignedUserName?: string | null; assignedDelegateName?: string | null }) =>
+  s.assignedDelegateName ? t("orgChange.delegate", { name: s.assignedDelegateName, for: s.assignedUserName ?? "—" }) : s.assignedUserName;
+
 /** An approval step by its role, with the person's name where one is known. */
 export function stepWho(s: { roleKey: string }, name?: string | null) {
   const role = label(APPROVAL_ROLE, s.roleKey);
@@ -112,7 +116,7 @@ export const authorLabels = (d: Pick<Detail, "approvalSteps" | "status">) =>
 
 /**
  * The lifecycle rail. A change that goes through approval (it has steps): draft, approval n/4, approved, applied. Without
- * approval (decisions #26, the pilot default) there is no approval step: written, scheduled for its date, applied. A legacy
+ * approval (decisions #26, the pilot default) there is no approval step: draft, scheduled for its date, applied. A legacy
  * dissolution stored before org-05 still shows its settlement. No fake precheck step (D6).
  */
 export function changeRail(d: Detail): { steps: { key: string; label: string }[]; current: string; failed: boolean } {
@@ -127,7 +131,7 @@ export function changeRail(d: Detail): { steps: { key: string; label: string }[]
   // A change withdrawn from approval stopped at its approval, not at its draft.
   const withdrawn = routed && d.status === "CANCELLED" && [...d.events].reverse().find((e) => e.action === "cancel")?.fromStatus === "IN_APPROVAL";
   const steps = [
-    { key: "draft", label: t(d.status === "CANCELLED" && !withdrawn ? "orgChange.rail.cancelled" : routed ? "orgChange.rail.draft" : "orgChange.rail.recorded") },
+    { key: "draft", label: t(d.status === "CANCELLED" && !withdrawn ? "orgChange.rail.cancelled" : "orgChange.rail.draft") },
     ...(routed
       ? [
           { key: "approval", label: t(d.status === "REJECTED" ? "orgChange.rail.rejected" : withdrawn ? "orgChange.rail.withdrawn" : "orgChange.rail.approval", { n: approved, total }) },

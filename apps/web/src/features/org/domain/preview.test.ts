@@ -22,7 +22,7 @@ test("move: both parents, the roll-up follows the moved unit", () => {
 });
 
 test("dissolve keeps the unit in view, marked; a site's parent is the company root", () => {
-  expect(show(preview(units, { op: "DISSOLVE_ORG_UNIT", orgUnitId: "rec" }).after)).toEqual([["hr:1", ["rec:2:dissolved"]]]);
+  expect(show(preview(units, { op: "DISSOLVE_ORG_UNIT", orgUnitId: "rec" }).after)).toEqual([["hr:3", ["rec:2:dissolved"]]]);
   expect(show(preview(units, { op: "RENAME_ORG_UNIT", orgUnitId: "hq", name: "HQ" }).after)[0]![1]).toEqual(["hq:7:renamed"]);
 });
 
@@ -47,8 +47,18 @@ test("a whole change is one before and after: its ops replayed together under ea
     { op: "DISSOLVE_ORG_UNIT", orgUnitId: "ops" },
   ]);
   expect(show(p.before)).toEqual([["hq:7", ["hr:3", "ops:4"]]]);
-  // Someone left in a dissolved unit has nowhere to go: the unit keeps the count and its parent loses it.
-  expect(show(p.after)).toEqual([["hq:6", ["hr:6:+3", "ops:1:dissolved:-3"]]]);
+  // Someone left in a dissolved unit has nowhere to go yet, and is still one of the site's people.
+  expect(show(p.after)).toEqual([["hq:7", ["hr:6:+3", "ops:1:dissolved:-3"]]]);
+});
+
+test("a unit touched under another touched one is drawn once, inside it", () => {
+  const deep = (ns: PreviewNode[]): unknown[] => ns.map((n) => (n.children.length ? [line(n), deep(n.children)] : line(n)));
+  const p = previewChange(units, [
+    { op: "DISSOLVE_ORG_UNIT", orgUnitId: "ops" },
+    { op: "MOVE_ORG_UNIT", orgUnitId: "rec", parentId: "ops" },
+  ]);
+  expect(deep(p.before)).toEqual([["hq:7", [["hr:3", ["rec:2"]], "ops:4"]]]);
+  expect(deep(p.after)).toEqual([["hq:7", ["hr:1", ["ops:6:dissolved", ["rec:2:moved"]]]]]);
 });
 
 test("the people a change transfers, by where they are now and where they go", () => {

@@ -8,7 +8,7 @@ import { todayKst } from "../../../lib/pure/today";
 type Change = components["schemas"]["OrgChangeSummary"];
 
 /** Why a row cannot be undone here, each with its own words (R27). */
-export type UndoBlock = "isUndo" | "undone" | "governed" | "phase" | "registration" | "departments" | "workplaces" | "people" | "later";
+export type UndoBlock = "isUndo" | "undone" | "governed" | "phase" | "registration" | "departments" | "workplaces" | "people" | "later" | "parent" | "records" | "other";
 export type FeedSource = "org" | "entity" | "change";
 export type FeedRow = {
   id: string;
@@ -30,15 +30,17 @@ export type FeedRow = {
   actor: { id?: string; mine: boolean; name: string | null } | null;
   change?: Change;
   undo: { batchId: string } | { block: UndoBlock };
+  /** The batch the server says to undo before this one. */
+  first?: string;
 };
 
-const WAITS: Record<string, UndoBlock> = { DEPARTMENTS: "departments", WORKPLACES: "workplaces", PEOPLE: "people" };
+const WAITS: Record<string, UndoBlock> = { DEPARTMENTS: "departments", WORKPLACES: "workplaces", PEOPLE: "people", LATER_CHANGE: "later", PARENT: "parent", RECORDS: "records" };
 type Batch = { id: string; kind: string; undone_by?: string | null; undoable: boolean; undo_blocked_by?: string };
 const undoOf = (b: Batch): FeedRow["undo"] =>
   b.kind === "UNDO" ? { block: "isUndo" }
     : b.undone_by ? { block: "undone" }
       : !b.undoable ? { block: "phase" }
-        : b.undo_blocked_by ? { block: WAITS[b.undo_blocked_by] ?? "later" } : { batchId: b.id };
+        : b.undo_blocked_by ? { block: WAITS[b.undo_blocked_by] ?? "other" } : { batchId: b.id };
 
 export function feedRows(input: {
   org: OrgSetupBatchView[];
@@ -64,6 +66,7 @@ export function feedRows(input: {
         undoes: b.undoes ? `org:${b.undoes}` : undefined,
         unitIds: ids,
         undo: undoOf(b),
+        first: b.undo_first,
       };
     }),
     ...input.entity.map((b): FeedRow => ({
@@ -79,6 +82,7 @@ export function feedRows(input: {
       actor: b.actor_id || b.actor_name ? { id: b.actor_id ?? undefined, mine: b.actor_id === input.me, name: b.actor_name ?? null } : null,
       undoes: b.undoes ? `entity:${b.undoes}` : undefined,
       undo: b.registration_action ? { block: "registration" } : undoOf(b),
+      first: b.undo_first,
     })),
     ...input.changes.map((c): FeedRow => ({
       id: `change:${c.id}`,
@@ -123,12 +127,9 @@ export function byDay(rows: readonly FeedRow[]): { id: string; rows: FeedRow[] }
   return [...days].map(([id, of]) => ({ id, rows: of }));
 }
 
-/** The batch to undo before `row`: the newest one of the kind standing in its way that can go now. */
-export function undoFirst(row: FeedRow, rows: readonly FeedRow[]): FeedRow | undefined {
-  const block = "block" in row.undo ? row.undo.block : undefined;
-  const source = block === "departments" ? "org" : block === "workplaces" ? "entity" : block === "later" ? row.source : undefined;
-  return source && rows.find(r => r.source === source && r.at > row.at && "batchId" in r.undo);
-}
+/** The batch to undo before `row`, as the server names it, while that one can go now. */
+export const undoFirst = (row: FeedRow, rows: readonly FeedRow[]) =>
+  rows.find(r => "batchId" in r.undo && r.undo.batchId === row.first);
 
 type TreeNode = { id: string; kind: string; name: string; children: readonly unknown[] };
 /** Where a batch's departments stand now: each company's, by name, and how many stand nowhere any more. */

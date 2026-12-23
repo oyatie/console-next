@@ -123,6 +123,7 @@ fn summary_serializes_its_date_as_iso_and_conceals_every_name() {
         waiting_on: Some(WaitingStep {
             role_key: "named_user".into(),
             assigned_user_name: Some("Approver".into()),
+            assigned_delegate_name: Some("Delegate".into()),
             due_at: None,
         }),
     };

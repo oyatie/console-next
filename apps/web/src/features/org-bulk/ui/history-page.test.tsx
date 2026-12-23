@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, expect, test, vi } from "vitest";
 import { ApiError } from "../../../reference/authz/api";
 import { loadCatalog, t } from "@console/i18n";
+import { fmtDate } from "@console/i18n/format";
 import type { FeedRow } from "../domain/feed";
 import { HistoryPage } from "./history-page";
 import { UndoBatch, UndoPeople } from "./undo-batch";
@@ -66,6 +67,10 @@ test("history draws one line per batch under its day, and undo or the reason it 
   expect(days).toHaveLength(3);
   expect(days[0]!.match(/data-id=/g)).toHaveLength(3);
   const row = (id: string) => html.match(new RegExp(`<tr data-id="${id}".*?</tr>`, "s"))![0];
+  // A row stands under its day, so it says the clock alone; an undo says the day of the batch it undid.
+  expect(row("org:now")).toContain(">16:40</time>");
+  expect(row("org:reverted")).toContain(t("orgHistory.batch.undoneAt", { at: `${fmtDate("2026-11-08")} 15:58` }));
+  expect(html).not.toContain("KST");
   const made = t("orgHistory.batch.org", { count: 1, actions: t("enum.orgHistoryAction.org_unit.setup_create") });
   expect(row("org:now")).toContain(`aria-label="${t("orgHistory.undoLabel", { target: made })}"`);
   expect(row("org:reverted")).toContain(t("orgHistory.batch.undo", { what: made }));
@@ -75,17 +80,28 @@ test("history draws one line per batch under its day, and undo or the reason it 
   expect(row("entity:places")).not.toContain("<button");
   expect(row("entity:places")).toContain(t("orgHistory.target.units", { names: "HQ, North plant, South plant", more: 37 }));
   expect(row("change:c1")).toContain(t("orgHistory.block.governed"));
-  expect(row("change:c1")).toContain(t("orgHistory.drafted", { name: "Mun Seoyeon" }));
+  expect(row("change:c1")).toContain(t("orgHistory.written", { name: "Mun Seoyeon" }));
+  expect(html).not.toContain(t("orgHistory.drafted", { name: "Mun Seoyeon" }));
+  expect(renderToStaticMarkup(<HistoryPage routed />)).toContain(t("orgHistory.drafted", { name: "Mun Seoyeon" }));
   // The next scheduled change is named above the list, with a way to it.
   const strip = html.slice(html.indexOf('data-tone="info" data-placement="page"')).split(t("orgHistory.scheduledOpen"))[0]!;
   expect(strip).toContain("OC-2026-0402");
   expect(strip).toContain(t("orgHistory.scheduled", { count: 1 }));
 });
 
-test.each(["undo_conflict", "undo_unit_in_use", "record_in_use", "batch_already_undone"] as const)("undo refusal %s names its remedy", code => {
+const batchRow: FeedRow = { id: "org:batch", source: "org", at: "2026-10-06T00:00:00Z", kind: "APPLY", units: ["품질팀"], count: 1, actor: null, undo: { batchId: "batch" } };
+
+test("a refused undo keeps its reason once the re-read batch cannot go any more", () => {
+  command.error = new ApiError(409, "undo_conflict", "undo_conflict");
+  const html = renderToStaticMarkup(<UndoBatch row={{ ...batchRow, undo: { block: "later" } }} target="품질팀" />);
+  command.error = null;
+  expect(html).toContain(t("orgHistory.refused.undo_conflict"));
+  expect(html).not.toContain("<button");
+});
+
+test.each(["undo_conflict", "undo_unit_in_use", "record_in_use", "batch_already_undone", "undo_blocked"] as const)("undo refusal %s names its remedy", code => {
   command.error = new ApiError(409, code, code);
-  const row: FeedRow = { id: "org:batch", source: "org", at: "2026-10-06T00:00:00Z", kind: "APPLY", units: ["품질팀"], count: 1, actor: null, undo: { batchId: "batch" } };
-  const html = renderToStaticMarkup(<UndoBatch row={row} target="품질팀" />);
+  const html = renderToStaticMarkup(<UndoBatch row={batchRow} target="품질팀" />);
   expect(html).toContain('role="alert"');
   expect(html).toContain(t(`orgHistory.refused.${code}`));
   command.error = null;
