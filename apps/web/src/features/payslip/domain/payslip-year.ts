@@ -21,7 +21,7 @@ export type PayslipYearRow = {
 };
 
 const FIGURES = ["workDays", "overtimeMinutes", "grossWon", "deductionsWon", "netWon"] as const;
-export type PayslipYearTotals = Record<(typeof FIGURES)[number], number | null>;
+type PayslipYearTotals = Record<(typeof FIGURES)[number], number | null>;
 
 // The server keeps days to six decimals; whole millionths add up without a float remainder.
 const DAY_SCALE = 1_000_000;

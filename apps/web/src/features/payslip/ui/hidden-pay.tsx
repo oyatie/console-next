@@ -2,9 +2,9 @@
 import { useState, type ReactNode } from "react";
 import { t } from "@console/i18n";
 import { fmtNumber } from "@console/i18n/format";
+import { MASK } from "../../../reference/person/present";
 
 const HIDE_PAY_KEY = "console.hidePay";
-const MASK = "•••••";
 
 /** An amount as shown: a dash where the payslip states none, dots while amounts are hidden. */
 export type ShowPay = (won: number | null, unit?: boolean) => ReactNode;
@@ -26,7 +26,7 @@ export function useHiddenPay() {
       hidden && row.numericValue !== undefined ? { ...row, amount: pay(row.numericValue), numericValue: undefined } : row,
     setHidden: (on: boolean) => {
       setHidden(on);
-      try { if (on) localStorage.setItem(HIDE_PAY_KEY, "on"); else localStorage.removeItem(HIDE_PAY_KEY); } catch { /* the choice lasts until the page closes */ }
+      try { if (on) localStorage.setItem(HIDE_PAY_KEY, "on"); else localStorage.removeItem(HIDE_PAY_KEY); } catch { return; /* the choice lasts until the page closes */ }
     },
   };
 }
