@@ -1,3 +1,5 @@
 /* SPDX-License-Identifier: LicenseRef-Proprietary */
 /* A job can refuse thousands. The list scrolls in place, so its dock never covers the roster; the half row shows there is more. */
 .refused { max-height: min(calc(var(--row-h) * 3.5), 14dvh); overflow: auto; overscroll-behavior: contain; }
+/* A window this short (a desk zoomed to 200 %) keeps the count and the file with everyone in it; the list would cover the page. */
+@media (max-height: 480px) { .refused, .more { display: none; } }
