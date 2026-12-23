@@ -4,16 +4,15 @@
 //! An undo puts every unit the batch touched back to its before-image (a
 //! unit the batch created is dissolved), through the same writer, so a
 //! department moved back to its old workplace takes its people's placement
-//! back too. It is never blind: a unit that no longer holds what the batch
-//! left refuses the whole undo (later batches first, LIFO), and a created
-//! unit that has people or departments of its own by now stays. Setup only;
-//! the receipt's undo ends at go-live.
+//! back too. It is never blind: what `undo_order` finds in its way refuses the
+//! whole undo (later batches first, LIFO). Setup only; the receipt's undo ends
+//! at go-live.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use console_entity_application::{Actor, OrgSetupReceipt};
-use console_entity_domain::{FieldIssue, Refusal};
+use console_entity_domain::Refusal;
 use console_kernel_core::{AuditEvent, WriteClass};
 use console_platform_db::with_audits;
 use serde_json::json;
@@ -22,9 +21,11 @@ use uuid::Uuid;
 
 use crate::command::Outcome;
 use crate::command::claim;
+use crate::entity_batch_list::uuid;
 use crate::org_batch::{Run, Step};
 use crate::org_tree;
 use crate::org_units::OrgUnitSetupWritePort;
+use crate::undo_order::ensure_last;
 use crate::{PgEntityError, PgEntityStore, Tx, admit, today_kst};
 
 /// A replayed command's receipt, re-read from its batch row.
@@ -48,54 +49,15 @@ pub(crate) async fn replay(
     })
 }
 
-/// Per unit, in the order the batch first touched it: the first step's
-/// before-image and the last step's version.
-fn per_unit(steps: &[Step]) -> Vec<(Uuid, Option<crate::org_batch::Before>, i64)> {
-    let mut order: Vec<Uuid> = Vec::new();
-    let mut units: HashMap<Uuid, (Option<crate::org_batch::Before>, i64)> = HashMap::new();
+/// Per unit, in the order the batch first touched it: the first step's before-image.
+fn per_unit(steps: &[Step]) -> Vec<(Uuid, Option<crate::org_batch::Before>)> {
+    let mut units: Vec<(Uuid, Option<crate::org_batch::Before>)> = Vec::new();
     for step in steps {
-        units
-            .entry(step.org_unit_id)
-            .and_modify(|u| u.1 = step.after_version)
-            .or_insert_with(|| {
-                order.push(step.org_unit_id);
-                (step.before.clone(), step.after_version)
-            });
-    }
-    order
-        .into_iter()
-        .filter_map(|id| units.remove(&id).map(|(before, after)| (id, before, after)))
-        .collect()
-}
-
-/// Whether the unit still holds what the batch left (name, kind, parent,
-/// status; the effective date aside). A later batch that was itself undone
-/// leaves it so again, which is what lets undo go last-in, first-out.
-async fn as_batch_left_it(
-    tx: &mut crate::Tx<'_>,
-    id: Uuid,
-    after: i64,
-) -> Result<bool, PgEntityError> {
-    let Some(now) = org_tree::head(tx, id).await? else {
-        return Ok(false);
-    };
-    if now.version == after {
-        return Ok(true);
-    }
-    let then: Option<serde_json::Value> = sqlx::query_scalar(
-        "SELECT attributes FROM org_unit_revisions WHERE org_unit_id = $1 AND version = $2",
-    )
-    .bind(id)
-    .bind(after)
-    .fetch_optional(tx.as_mut())
-    .await?;
-    let strip = |mut v: serde_json::Value| {
-        if let Some(map) = v.as_object_mut() {
-            map.remove("effective_from");
+        if units.iter().all(|u| u.0 != step.org_unit_id) {
+            units.push((step.org_unit_id, step.before.clone()));
         }
-        v
-    };
-    Ok(then.is_some_and(|then| strip(then) == strip(now.attributes)))
+    }
+    units
 }
 
 impl PgEntityStore {
@@ -103,8 +65,9 @@ impl PgEntityStore {
     ///
     /// # Errors
     /// `phase_not_setup`, `org_setup_batch_not_found`, `batch_not_undoable`
-    /// (an undo), `batch_already_undone`, `undo_conflict` (a unit changed
-    /// since; remedy `undo_later_batches_first`), `undo_unit_in_use`.
+    /// (an undo), `batch_already_undone`, `undo_conflict` (a unit or its former
+    /// parent changed since; remedy `undo_later_batches_first`),
+    /// `undo_unit_in_use`, `undo_blocked`.
     pub async fn undo_org_setup_batch(
         &self,
         actor: &Actor,
@@ -159,29 +122,13 @@ pub async fn undo_org_setup_batch_in_tx(
     }
     let steps: Vec<Step> = serde_json::from_value(row.try_get("steps")?)?;
     let units = per_unit(&steps);
-    let ids: Vec<Uuid> = units.iter().map(|u| u.0).collect();
+    // The former parents too: one dissolved meanwhile would be read as standing.
+    let parents = units
+        .iter()
+        .filter_map(|u| uuid(&u.1.as_ref()?.attributes["parent_id"]));
+    let ids: Vec<Uuid> = units.iter().map(|u| u.0).chain(parents).collect();
     org_tree::lock_units(tx, &ids).await?;
-    let mut changed = Vec::new();
-    for (id, _, after) in &units {
-        if !as_batch_left_it(tx, *id, *after).await? {
-            changed.push(FieldIssue {
-                field: id.to_string(),
-                code: "changed_since_batch",
-            });
-        }
-    }
-    if !changed.is_empty() {
-        let mut refusal = Refusal::conflict(
-            "undo_conflict",
-            format!(
-                "{} org units changed after this batch; undo the later changes first",
-                changed.len()
-            ),
-        )
-        .with_remedy("undo_later_batches_first");
-        refusal.fields = changed;
-        return Err(refusal.into());
-    }
+    ensure_last(tx, actor, batch, "undo_unit_in_use").await?;
     let mut run = Run {
         actor,
         port,
@@ -195,23 +142,13 @@ pub async fn undo_org_setup_batch_in_tx(
     };
     // Reverse order: children the batch created go before their
     // parents; parents it dissolved come back before children.
-    for (i, (id, before, _)) in units.into_iter().rev().enumerate() {
+    for (i, (id, before)) in units.into_iter().rev().enumerate() {
         let head = org_tree::head(tx, id)
             .await?
             .ok_or_else(|| Refusal::not_found("org_unit_not_found"))?;
         let attributes = match before {
             Some(before) => before.attributes,
             None => {
-                let people = org_tree::members(tx, &[id]).await?;
-                let units_under = org_tree::subtree(tx, &[id]).await?.len().saturating_sub(1);
-                if people > 0 || units_under > 0 {
-                    return Err(Refusal::conflict(
-                            "undo_unit_in_use",
-                            format!("org unit {id} has {people} people and {units_under} units of its own now"),
-                        )
-                        .with_remedy(if people > 0 { "move_people_first" } else { "move_or_dissolve_units_first" })
-                        .into());
-                }
                 let mut attributes = head.attributes.clone();
                 attributes["status"] = json!("dissolved");
                 attributes

@@ -42,7 +42,13 @@ properties:
     - DEPARTMENTS
     - PEOPLE
     - LATER_CHANGE
-    description: What has to be undone or moved before this batch; absent when it can be undone now.
+    - RECORDS
+    - OTHER
+    description: What has to be undone or moved before this batch (OTHER when the reader may not see it); absent when it can be undone now.
+  undo_first:
+    type: string
+    format: uuid
+    description: The batch whose undo clears the way; absent when no undo surely does. A scoped reader's own lists may leave that batch out.
   actor_id:
     type:
     - string

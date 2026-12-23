@@ -3,6 +3,8 @@
 //! What a setup batch still waits for before its undo: later work goes first, last in, first out.
 
 mod common;
+#[path = "undo_order/going_back.rs"]
+mod going_back;
 mod sheet_support;
 
 use common::*;
@@ -27,13 +29,30 @@ async fn entity_waits(f: &Fixture, batch: Uuid) -> Value {
 }
 
 fn waits(rows: &impl serde::Serialize, batch: Uuid) -> Value {
+    row(rows, batch)["undo_blocked_by"].clone()
+}
+
+fn row(rows: &impl serde::Serialize, batch: Uuid) -> Value {
     let rows = serde_json::to_value(rows).unwrap();
     let row = rows
         .as_array()
         .unwrap()
         .iter()
         .find(|r| r["id"] == batch.to_string());
-    row.unwrap()["undo_blocked_by"].clone()
+    row.unwrap().clone()
+}
+
+fn create(name: &str, under: Uuid) -> OrgSetupOp {
+    OrgSetupOp::Create {
+        client_ref: None,
+        name: Some(name.into()),
+        parent: OrgParent {
+            parent_org_unit_id: Some(under),
+            ..OrgParent::default()
+        },
+        code: None,
+        head_employee_id: None,
+    }
 }
 
 async fn apply(f: &Fixture, op: OrgSetupOp) -> (Uuid, Uuid) {
@@ -77,17 +96,7 @@ async fn a_department_batch_names_what_has_to_go_before_it(owner: PgPool) {
         "nothing came after it"
     );
 
-    let child = OrgSetupOp::Create {
-        client_ref: Some("b".into()),
-        name: Some("Incoming".into()),
-        parent: OrgParent {
-            parent_org_unit_id: Some(unit),
-            ..OrgParent::default()
-        },
-        code: None,
-        head_employee_id: None,
-    };
-    let (below, _) = apply(&f, child).await;
+    let (below, _) = apply(&f, create("Incoming", unit)).await;
     assert_eq!(org_waits(&f, made).await, json!("DEPARTMENTS"));
     assert_eq!(org_waits(&f, below).await, Value::Null);
     undo(&f, below).await;
