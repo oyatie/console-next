@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { kstDayIso, shortMonthDay } from "../../../lib/pure/kst-day";
 import type { AttentionInboxItem } from "./inbox-filter";
+import { peopleReviewSearch } from "./people-review";
 
 export { kstDayIso, shortMonthDay };
 
@@ -185,13 +186,14 @@ export function sortWorklistItems(
 export function worklistItemHref(item: AttentionInboxItem): string | null {
   const link = item.links?.[0];
   if (!link) return null;
+  const review = peopleReviewSearch(link.id);
   switch (link.kind) {
     case "org_change":
       return `/org/changes/${encodeURIComponent(link.id)}`;
     case "approval_run":
       return `/approvals/${encodeURIComponent(link.id)}`;
     case "people_review":
-      return link.id === "unplaced" ? "/people/unplaced" : link.id === "register" ? "/people?review=register" : null;
+      return review && `/people?review=${review.review}${review.status ? `&status=${review.status}` : ""}`;
     case "employee":
       return `/people/${encodeURIComponent(link.id)}`;
     case "privacy_request":

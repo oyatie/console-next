@@ -21,17 +21,23 @@ use console_action_inbox_application::{
     ActionInboxLink, ActionInboxSourceItem, ActionInboxSourcePage, ActionInboxSourceQuery,
     page_source_items,
 };
+use console_kernel_core::OrgId;
 
 /// One row for everybody a bulk screen completes: a first import must not list each person as a task.
 /// `item` is the longest-waiting person. With company the row counts them and links to their `review`:
-/// one name would stand for all of them, and only an `employee` link has its access recorded.
+/// one name would stand for all of them, and only an `employee` link has its access recorded. It is then the
+/// company's own row, not that person's, or snoozing one person would hide everybody who joins them later.
 fn one_row(
     mut item: ActionInboxSourceItem,
     review: &str,
     people: i64,
+    org: OrgId,
     query: &ActionInboxSourceQuery,
 ) -> ActionInboxSourcePage {
     if people > 1 {
+        if let Some((namespace, _)) = item.id.split_once(':') {
+            item.id = format!("{namespace}:{org}");
+        }
         item.title = people.to_string();
         item.links = vec![ActionInboxLink {
             kind: "people_review".to_owned(),

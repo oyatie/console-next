@@ -49,6 +49,7 @@ pub(crate) async fn page(
         },
         "register",
         group.total,
+        principal.org_id,
         &query,
     ))
 }

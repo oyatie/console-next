@@ -22,6 +22,7 @@ export function CompactSubject({ item }: { item: AttentionInboxItem }) {
         ? `${domainText(unlock.domain)} ${periodText(unlock)}`
         : request
           ? codeText(`requests.kind.${request.kind}`, t("requests.kind.OTHER"))
+          // A title that only repeats the task names nobody.
           : leadShownInTask || item.title === t(taskTitleKey(item))
             ? ""
             : personOrPeople(item);

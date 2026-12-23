@@ -201,7 +201,7 @@ test.each([1440, 390])("needs-me badge shows turn count, opens task panel with /
   await element(panel).toBeVisible();
   await element(panel.getByRole("link", { name: t("home.inbox.viewInbox"), exact: true })).toHaveAttribute("href", "/inbox");
   await element(panel.getByRole("link", { name: /인사팀 신설 승인/ })).toHaveAttribute("href", "/org/changes/00000000-0000-4000-8000-000000000001");
-  await element(panel.getByRole("link", { name: `${t("home.review.register")} · ${t("home.worklist.personCount", { count: 25 })}`, exact: true })).toHaveAttribute("href", "/people?review=register");
+  await element(panel.getByRole("link", { name: `${t("home.review.register")} · ${t("home.worklist.personCount", { count: 25 })}`, exact: true })).toHaveAttribute("href", "/people?review=register&status=all");
   await page.keyboard.press("Escape");
   await element(panel).toHaveCount(0);
   await element(trigger).toBeFocused();

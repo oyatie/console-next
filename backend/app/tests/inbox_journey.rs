@@ -2,6 +2,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! The release router serves the same queue as Home, with no workspace opt-in.
 
+#[path = "inbox_journey/counted_rows.rs"]
+mod counted_rows;
 #[path = "inbox_journey/first_page.rs"]
 mod first_page;
 #[path = "support/http.rs"]
@@ -317,7 +319,7 @@ async fn two_thousand_product_created_people_keep_first_page_under_budget_and_cu
         .collect::<Vec<_>>();
     assert_eq!(
         actual,
-        [format!("hr_register:{employee}")],
+        [format!("hr_register:{org}")],
         "everybody's missing details are one row"
     );
 }

@@ -106,9 +106,9 @@ for (const explicit of [false, true]) {
       }
       expect(cursor).toBeNull();
       expect(items.map((item) => item.id)).toEqual(snapshot.items.map((item) => item.id));
-      // Everybody's missing details are one row, named after the longest waiting.
+      // Everybody's missing details are one row that counts them.
       const register = items.filter((item) => item.id.startsWith("hr_register:"));
-      expect(register.map((item) => item.title)).toEqual(["최최소"]);
+      expect(register.map((item) => item.title)).toEqual(["3"]);
       for (const name of ["최최소", "최다음", "최마지막"])
         expect(items.filter((item) => item.title === name && item.id.startsWith("insurance_filing_ACQUIRE_"))).toHaveLength(4);
       expect(registerCursor).not.toBeNull();

@@ -61,6 +61,9 @@ async fn effective_exit_dates_keep_unplaced_counts_and_people_consistent(pool: P
         assert_eq!(rows[0]["links"][0]["id"], review, "{page}");
         assert_eq!(rows[0]["links"].as_array().unwrap().len(), 1, "{page}");
         assert!(rows[0]["context"].get("register").is_none(), "{page}");
+        // The company's row, not the longest-waiting person's.
+        let id = rows[0]["id"].as_str().unwrap();
+        assert!(id.ends_with(&format!(":{org}")), "{page}");
     }
     assert_eq!(items_of(&page, "unplaced")[0]["context"]["review_count"], 2);
 

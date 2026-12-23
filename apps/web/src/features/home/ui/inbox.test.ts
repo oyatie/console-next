@@ -233,7 +233,7 @@ test.each(["unplaced", "home_branch_review"])("%s opens placement with no legacy
   view.list.data = { pages: [page([item("person", { kind })])] };
   const markup = html();
   expect(markup).toContain('href="/people/person?act=TRANSFER"');
-  expect(markup).toContain('href="/people/unplaced"');
+  expect(markup).toContain('href="/people?review=unplaced"');
   expect(markup).toContain(t("home.inbox.place"));
   expect(markup).not.toContain("지점");
 });

@@ -119,7 +119,7 @@ export function WorklistConsole({
     if (statutoryOnly && !isStatutoryDeadline(item)) return false;
     if (!normalizedQuery) return true;
     const taskTitle = t(taskTitleKey(item));
-    return [taskTitle, item.title, item.ref, item.site, item.who, ...reasonLines(item)].filter(Boolean).join(" ").toLowerCase().includes(normalizedQuery);
+    return [taskTitle, personOrPeople(item), item.ref, item.site, item.who, ...reasonLines(item)].filter(Boolean).join(" ").toLowerCase().includes(normalizedQuery);
   });
   const sortedItems = sortWorklistItems(filteredItems, sort.field, sort.direction, item =>
     hasDistinctTaskLead(item) ? item.title.trim() : t(taskTitleKey(item)),
@@ -300,7 +300,7 @@ export function WorklistConsole({
       statusSegments={!loading && !meError && !inbox.error && first && !inSetup ? [
         { id: "total", content: t("home.worklist.statusTotal", { count: first.total }) },
         { id: "shown", content: t("home.worklist.statusShown", { count: visibleRows.length }) },
-        ...(statusSelectedItem && statusSelectedCount > 0 ? [{ id: "selected", tone: "strong" as const, content: t("home.worklist.statusSelected", { count: statusSelectedCount, title: statusSelectedItem.ref ? `${statusSelectedItem.title} ${statusSelectedItem.ref}` : statusSelectedItem.title }) }] : []),
+        ...(statusSelectedItem && statusSelectedCount > 0 ? [{ id: "selected", tone: "strong" as const, content: t("home.worklist.statusSelected", { count: statusSelectedCount, title: [personOrPeople(statusSelectedItem), statusSelectedItem.ref].filter(Boolean).join(" ") }) }] : []),
       ] : null}
       overlays={
         <WorklistColumnsDialog
