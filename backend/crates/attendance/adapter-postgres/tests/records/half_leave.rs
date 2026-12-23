@@ -18,12 +18,14 @@ const AFTERNOON: Date = date!(2026 - 10 - 14);
 const LATE_AFTER: Date = date!(2026 - 10 - 15);
 const NOT_YET: Date = date!(2026 - 10 - 16);
 
-async fn half_day(w: &World, date: Date, half: &str, status: &str) {
-    let decided = if status == "pending" {
-        "NULL,NULL,'review_required',ARRAY['missing_calendar'],NULL".to_owned()
-    } else {
-        let by = w.admin;
-        format!("'{by}',statement_timestamp(),'legacy_unverified',ARRAY[]::TEXT[],0.5")
+pub(super) async fn half_day(w: &World, date: Date, half: &str, status: &str) {
+    let by = w.admin;
+    let decided = match status {
+        "pending" => "NULL,NULL,'review_required',ARRAY['missing_calendar'],NULL".to_owned(),
+        "approved" => {
+            format!("'{by}',statement_timestamp(),'legacy_unverified',ARRAY[]::TEXT[],0.5")
+        }
+        _ => format!("'{by}',statement_timestamp(),'not_required',ARRAY[]::TEXT[],NULL"),
     };
     let sql = format!(
         "INSERT INTO leave_requests (org_id,branch_id,requester_user_id,subject_employee_id,leave_type,partial_day_period,days,start_date,end_date,status,decided_by,decided_at,charge_state,charge_review_reasons,charge_units) \
@@ -52,7 +54,7 @@ async fn halves(w: &World) {
     }
 }
 
-async fn october(w: &World) -> Vec<GridCell> {
+pub(super) async fn october(w: &World, who: usize) -> Vec<GridCell> {
     let query = GridQuery {
         month: "2026-10".into(),
         limit: 100,
@@ -60,7 +62,7 @@ async fn october(w: &World) -> Vec<GridCell> {
     };
     let grid = w.store.month_grid(&w.hr(), query).await.unwrap();
     let mut rows = grid.rows.into_iter();
-    rows.find(|r| r.employee_id == w.people[0]).unwrap().cells
+    rows.find(|r| r.employee_id == w.people[who]).unwrap().cells
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -76,7 +78,7 @@ async fn a_half_day_of_leave_is_neither_late_nor_left_early_on_either_board(owne
         .person_month(&w.hr(), w.people[0], "2026-10".into())
         .await
         .unwrap();
-    let grid = october(&w).await;
+    let grid = october(&w, 0).await;
     for (date, half, marks, not_worked) in [
         (MORNING, vec![HalfLeave::Am], vec![], 0),
         (AFTERNOON, vec![HalfLeave::Pm], vec![], 0),
@@ -113,7 +115,6 @@ async fn a_coming_half_day_projects_the_other_half(owner: PgPool) {
     let own = read(&w, me, &name).await;
     assert_eq!(on(&own, one).expected_minutes, 240);
     assert_eq!(on(&own, both).expected_minutes, 0, "both halves are off");
-    assert_eq!(on(&own, both).half_leave, [HalfLeave::Am, HalfLeave::Pm]);
 }
 
 /// A close stores the minutes missing from the schedule, as every close before it did: payroll
@@ -123,7 +124,7 @@ async fn a_close_still_stores_every_minute_missing_from_the_schedule(owner: PgPo
     let w = scheduled(owner).await;
     halves(&w).await;
     let mut cells = Vec::new();
-    for day in october(&w).await {
+    for day in october(&w, 0).await {
         if day.plan_kind == DayKind::Work {
             let half = WORKED.iter().find(|(date, _)| *date == day.date);
             cells.push(cell(&w, 0, day.date, half.map_or("=", |(_, v)| v)));

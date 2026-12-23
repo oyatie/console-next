@@ -10,12 +10,13 @@ use time::Date;
 use uuid::Uuid;
 
 // Leave from before the half was recorded names none, so nothing says which end of the day it was.
-const HALF_LEAVE_SQL: &str = "SELECT subject_employee_id, start_date, partial_day_period FROM leave_requests \
+const HALF_LEAVE_SQL: &str = "SELECT DISTINCT subject_employee_id, start_date, partial_day_period FROM leave_requests \
      WHERE org_id = $1 AND subject_employee_id = ANY($2) AND status IN ('approved','APPROVED') \
        AND leave_type = 'half_day' AND partial_day_period IS NOT NULL AND start_date BETWEEN $3 AND $4 \
      ORDER BY start_date, partial_day_period";
 
-/// The halves of approved leave by person and day, the morning first.
+/// The half of approved leave by person and day. A day with both halves off is a full day of leave
+/// (`off_work`), so it holds none.
 pub(crate) async fn half_leave(
     tx: &mut Transaction<'_, Postgres>,
     org: Uuid,
@@ -39,6 +40,7 @@ pub(crate) async fn half_leave(
         };
         days.entry((person, date)).or_default().push(half);
     }
+    days.retain(|_, halves| halves.len() == 1);
     Ok(days)
 }
 
