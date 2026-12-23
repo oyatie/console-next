@@ -67,8 +67,7 @@ async fn a_missing_account_is_due_on_the_pay_groups_next_payday(pool: PgPool) {
         (&json!("PAYDAY"), &json!("Office")),
         "{account}"
     );
-    // On the last days of a month its payday may have passed: the run can still be made.
-    assert!(account["due_in_days"].is_i64(), "{account}");
+    assert!(account["due_in_days"].as_i64().unwrap() >= 0, "{account}");
 }
 
 /// 2,000 people in one transaction, as an import leaves them.
@@ -163,13 +162,6 @@ async fn two_thousand_people_are_read_right_after_they_are_written(pool: PgPool)
         ),
         ("all", &admin, &one, "/cohort/total", 1),
         ("one company", &limited, &one, "/cohort/total", 1),
-        (
-            "all",
-            &admin,
-            "/api/v1/employees?sort=name&limit=100",
-            "/total",
-            2000,
-        ),
         ("all", &admin, "/api/v1/employees/facets", "/total", 2000),
         (
             "all",
@@ -178,9 +170,16 @@ async fn two_thousand_people_are_read_right_after_they_are_written(pool: PgPool)
             "",
             0,
         ),
+        (
+            "all",
+            &admin,
+            "/api/v1/employees?sort=name&limit=100",
+            "/total",
+            2000,
+        ),
     ] {
         if path.starts_with("/api/v1/employees?") {
-            // The import job's last act. The roster is held to it; the data check above does without.
+            // The import job's last act. The roster's page is held to it; the reads above do without.
             sqlx::query("SELECT hr_refresh_import_statistics()")
                 .execute(&pool)
                 .await
@@ -206,6 +205,7 @@ async fn two_thousand_people_are_read_right_after_they_are_written(pool: PgPool)
                 .collect();
             paid.sort_unstable();
             assert_eq!(paid, [("Office", 1000), ("Plant", 1000)], "{who}");
+            assert_eq!(answer["id_summary"].is_null(), who != "all", "{who}");
         }
         assert_eq!(status, StatusCode::OK, "{answer}");
         if people.is_empty() {
