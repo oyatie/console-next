@@ -5083,8 +5083,9 @@ paths:
         nothing. Where the read offers none the answer is 409 approval_decision_unavailable. When APPROVE requires passkey
         step-up (step-up-enabled org changes), missing step_up returns 428 passkey_step_up_required and a failed ceremony
         returns 401 passkey_step_up_failed. REJECT and RETURN require a reason_code from their respective catalog domain,
-        with a note where required; note and opinion are kept in the step memo. TIME_CHANGE is taken for leave only; without
-        a message in opinion it answers 422 leave_time_change_message_required. A repeated Idempotency-Key answers 409
+        with a note where required; note and opinion are kept in the step memo. On leave both are taken only while
+        my_actions.over_balance is present, and without a reason_code. TIME_CHANGE is taken for leave only; without a
+        message in opinion it answers 422 leave_time_change_message_required. A repeated Idempotency-Key answers 409
         command_applied.
       parameters:
       - {name: id, in: path, required: true, schema: {type: string}, description: Canonical source-prefixed document ID from the inbox.}
@@ -5128,15 +5129,17 @@ paths:
       security: [{bearerAuth: []}]
       description: >-
         For a decision taken alone on a governed exception, named by its inbox item: a payroll approval step its only holder
-        approved (sole_holder_review:<exception uuid>), or a salary account its only Bank holder confirmed
-        (bank_account_confirm:<exception uuid>, from the inbox item's bank_account_confirm link). Only a holder of the grant
+        approved (sole_holder_review:<exception uuid>), a salary account its only Bank holder confirmed
+        (bank_account_confirm:<exception uuid>, from the inbox item's bank_account_confirm link), or leave its only approver
+        approved for themselves (leave_sole_holder:<exception uuid>, from its leave_sole_holder link). Only a holder of the grant
         the decision needed, as a person other than the one who took it, may record the review: for a payroll step its grant
         over the run, and never the run's submitter for that approval or anyone who decided an earlier step of its round or
-        had one decided for them; for a salary account Bank edit at the person's place. A caller without that grant, that
+        had one decided for them; for a salary account Bank edit at the person's place; for leave the grant that decides it. A caller without that grant, that
         submitter or earlier decider, an unknown exception or another id answers 404 not_found. Whoever decided, on any of
-        their accounts, answers 403 approvals.refuse.sole_holder_review_own (payroll) or
-        approvals.refuse.bank_sole_holder_review_own (salary account), and an account not linked to its person 403
-        payroll.refuse.identity_unbound (payroll) or approvals.refuse.identity_unbound (salary account). For a payroll step,
+        their accounts, answers 403 approvals.refuse.sole_holder_review_own (payroll),
+        approvals.refuse.bank_sole_holder_review_own (salary account) or approvals.refuse.leave_sole_holder_review_own
+        (leave), and an account not linked to its person 403
+        payroll.refuse.identity_unbound (payroll) or approvals.refuse.identity_unbound (salary account, leave). For a payroll step,
         any other caller while the account of the approver, the submitter, or anyone who decided an earlier step of its round
         or had one decided for them is not linked answers 403 approvals.refuse.sole_holder_review_unbound (the item stays in
         their inbox). Recording needs a passkey step-up bound to the exception (EXCEPTION_DECIDE, object_id the exception,
@@ -5144,7 +5147,7 @@ paths:
         or binds anything else 403 step_up_failed. Once recorded, a repeat records nothing more and answers the same without a
         step-up.
       parameters:
-      - {name: id, in: path, required: true, schema: {type: string}, description: 'sole_holder_review:<exception uuid> (the payroll inbox item id) or bank_account_confirm:<exception uuid>.'}
+      - {name: id, in: path, required: true, schema: {type: string}, description: 'sole_holder_review:<exception uuid> (the payroll inbox item id), bank_account_confirm:<exception uuid> or leave_sole_holder:<exception uuid>.'}
       requestBody:
         required: true
         content:
@@ -40145,6 +40148,44 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v2/leave/requests/{id}/withdraw:
+    post:
+      tags:
+        - leave
+      operationId: withdrawLeaveRequestV2
+      summary: Take back one's own undecided leave request
+      description: >-
+        Self-service only: the caller must be the requester. The request leaves every list and its dates can be
+        requested again. Withdrawing it twice changes nothing.
+      security:
+        - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      responses:
+        '204':
+          description: The request is withdrawn.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The request is already decided (`leave_withdraw_already_decided`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '503':
+          description: The separately credentialed leave command database is not configured or unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v2/me/leave:
     get:
       tags:
@@ -42165,6 +42206,7 @@ components:
           - leave_request
           - payroll_sole_holder_review
           - bank_account_sole_holder_review
+          - leave_sole_holder_review
           - setup_entity
           - setup_workplace
           - setup_org
@@ -43046,7 +43088,7 @@ components:
         decision: {type: string, enum: [APPROVE, REJECT, RETURN, TIME_CHANGE]}
         seen_fingerprint: {type: string, description: The fingerprint of the document the decision was made on.}
         opinion: {type: string, description: "Optional, except with TIME_CHANGE, whose message to the applicant it is; at most the document's opinion_max characters."}
-        reason_code: {type: string, description: Required to reject or return; a code of the action's reason_domain.}
+        reason_code: {type: string, description: "Required to reject or return, except on leave; a code of the action's reason_domain."}
         note: {type: string, description: The reason's note; required where the code requires one.}
         step_up:
           $ref: '#/components/schemas/PasskeyStepUpAssertion'
@@ -43281,6 +43323,15 @@ components:
                 properties:
                   available: {type: boolean}
                   on_duty: {type: integer, minimum: 0}
+              over_balance:
+                type: object
+                description: >-
+                  Leave only, while the request is for more days than are left: it cannot be approved, and the caller may
+                  REJECT or RETURN it. Neither takes a reason code; a message to the applicant goes in opinion.
+                required: [charge_units, remaining_units]
+                properties:
+                  charge_units: {type: string}
+                  remaining_units: {type: string}
               sole_holder:
                 type: object
                 description: >-

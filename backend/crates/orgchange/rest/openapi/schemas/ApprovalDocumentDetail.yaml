@@ -60,6 +60,15 @@ allOf:
           properties:
             available: {type: boolean}
             on_duty: {type: integer, minimum: 0}
+        over_balance:
+          type: object
+          description: >-
+            Leave only, while the request is for more days than are left: it cannot be approved, and the caller may
+            REJECT or RETURN it. Neither takes a reason code; a message to the applicant goes in opinion.
+          required: [charge_units, remaining_units]
+          properties:
+            charge_units: {type: string}
+            remaining_units: {type: string}
         sole_holder:
           type: object
           description: >-

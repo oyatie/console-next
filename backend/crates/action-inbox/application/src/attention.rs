@@ -68,6 +68,7 @@ fn is_approval(kind: &str) -> bool {
             | "account_binding_review"
             | "payroll_sole_holder_review"
             | "bank_account_sole_holder_review"
+            | "leave_sole_holder_review"
             | "support_access"
             | "identifier_correction_decide"
     )
