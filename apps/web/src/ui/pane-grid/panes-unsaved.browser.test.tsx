@@ -46,6 +46,17 @@ describe.each([
     });
   }
 
+  test("holding Escape is one press: it warns and keeps typed input, and the next press closes", async () => {
+    const pane = await openRecord();
+    await pane.getByRole("button", { name: "Check spelling" }).focus();
+    for (let i = 0; i < 4; i++) await page.keyboard.down("Escape");
+    await page.keyboard.up("Escape");
+    await element(warning()).toBeVisible();
+    await element(pane.getByRole("textbox", { name: "Note text" })).toHaveValue("Half a sentence");
+    await page.keyboard.press("Escape");
+    await element(pane).toHaveCount(0);
+  });
+
   test("a save the screen refuses leaves the typed input unsaved, so Escape still warns", async () => {
     const pane = await openRecord();
     const save = pane.getByRole("button", { name: "Save" });

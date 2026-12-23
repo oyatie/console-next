@@ -223,6 +223,8 @@ export function PaneGrid({
       if (activePane?.querySelector('[data-escape-scope][aria-busy="true"]')) return;
       e.preventDefault();
       e.stopPropagation();
+      // A key held down is one press.
+      if (e.repeat) return;
       if (isFull && setFull && !window.matchMedia("(max-width: 767px)").matches) setFull(false);
       else if (!warned && activePane && hasUnsavedInput(activePane)) setArmedFor(closing);
       else closePane((rel ?? rec)!);

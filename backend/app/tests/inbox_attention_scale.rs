@@ -20,6 +20,19 @@ async fn attention_counts_for_two_thousand_items_keep_the_existing_read_budget(p
         .execute(&pool)
         .await
         .unwrap();
+    // The people share two rows, missing details and no place; each request from a colleague is a row of its own.
+    let colleague = http::add_user(&pool, org, &["MEMBER"]).await;
+    let request = async |count: i32| {
+        sqlx::query("INSERT INTO todos (org_id,owner_user_id,assigned_by_user_id,body) SELECT $1,$2,$3,'Synthetic ask' FROM generate_series(1,$4::int)")
+            .bind(org)
+            .bind(user.as_uuid())
+            .bind(colleague.as_uuid())
+            .bind(count)
+            .execute(&pool)
+            .await
+            .unwrap();
+    };
+    request(2).await;
     read(&ctx, "attention=all&limit=50").await;
     probe.reset();
     let small = read(&ctx, "attention=all&limit=50").await;
@@ -36,6 +49,7 @@ async fn attention_counts_for_two_thousand_items_keep_the_existing_read_budget(p
         .execute(&pool)
         .await
         .unwrap();
+    request(1996).await;
     let mut samples = Vec::new();
     let mut acquisitions = Vec::new();
     for _ in 0..20 {

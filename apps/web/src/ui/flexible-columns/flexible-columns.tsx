@@ -175,6 +175,8 @@ export function FlexibleColumns({ list, record, related, onSelect, onOpen, onFin
       if (activePane?.querySelector('[data-escape-scope][aria-busy="true"]')) return;
       e.preventDefault();
       e.stopPropagation();
+      // A key held down is one press.
+      if (e.repeat) return;
       if (full && onFull && !window.matchMedia("(max-width: 639px)").matches) onFull(false);
       else if (!armedFor && activePane && hasUnsavedInput(activePane)) setArmedFor(closingKey);
       else closePane((openRelated ?? openRecord)!);
