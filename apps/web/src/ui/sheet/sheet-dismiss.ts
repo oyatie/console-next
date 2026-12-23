@@ -47,8 +47,11 @@ function readValues(root: Element, opening: OpeningValues) {
   return { dirty, snapshot: parts.join("\n") };
 }
 
-/** One dismissal contract for modal and docked sheets. */
-export function useSheetDismiss<E extends HTMLElement>({ onClose, pending, dirty: dirtyProp, nativeEscape }: { onClose: () => void; pending?: boolean; dirty?: boolean; nativeEscape?: boolean }) {
+/**
+ * One dismissal contract for modal and docked sheets. `page`: the form is a page of its own, so the links around it are held
+ * while it is unsaved, and Escape neither leaves nor asks.
+ */
+export function useSheetDismiss<E extends HTMLElement>({ onClose, pending, dirty: dirtyProp, nativeEscape, page }: { onClose: () => void; pending?: boolean; dirty?: boolean; nativeEscape?: boolean; page?: boolean }) {
   const ref = useRef<E>(null);
   const controlled = dirtyProp !== undefined;
   const [changed, setChanged] = useState(false);
@@ -108,11 +111,13 @@ export function useSheetDismiss<E extends HTMLElement>({ onClose, pending, dirty
     const layer = ref.current;
     if (!layer) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return void (armedRef.current && disarm());
       const target = event.target as HTMLElement;
+      // Pressing the way out again from the keyboard is the second press, not typing on.
+      if ((event.key === "Enter" || event.key === " ") && target.closest?.("button, a")) return;
+      if (event.key !== "Escape") return void (armedRef.current && disarm());
       const ownDialog = layer.matches('[role="dialog"]') ? layer : layer.querySelector('[role="dialog"]');
       const targetDialog = target.closest?.('[role="dialog"]');
-      if (event.defaultPrevented || isImeKey(event) || target.closest?.('[role="listbox"]') || popupOpen(target)
+      if (page || event.defaultPrevented || isImeKey(event) || target.closest?.('[role="listbox"]') || popupOpen(target)
         || (targetDialog && targetDialog !== ownDialog) || !isTop()) return;
       if (pending) return;
       if (dirty && !armedRef.current) {
@@ -127,7 +132,7 @@ export function useSheetDismiss<E extends HTMLElement>({ onClose, pending, dirty
     };
     layer.addEventListener("keydown", onKeyDown);
     return () => layer.removeEventListener("keydown", onKeyDown);
-  }, [isTop, requestClose, disarm, pending, dirty, nativeEscape, arm]);
+  }, [isTop, requestClose, disarm, pending, dirty, nativeEscape, page, arm]);
 
   const guarded = Boolean(pending || (dirty && !armed));
   const blockBack = useCallback(() => {
@@ -145,7 +150,7 @@ export function useSheetDismiss<E extends HTMLElement>({ onClose, pending, dirty
     disarm();
     onClose();
   }, [disarm, onClose]);
-  useBackBlock(guarded, dirty, blockBack, shouldCloseOnPop, closeAfterPop);
+  useBackBlock(guarded, dirty, blockBack, shouldCloseOnPop, closeAfterPop, page);
 
   return { ref, dirty, armed, requestClose, onInput, onBackdrop };
 }
