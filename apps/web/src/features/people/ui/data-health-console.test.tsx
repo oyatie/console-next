@@ -2,10 +2,13 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
-import { IMPORT_RUN_STATUS, label } from "../../../lib/labels";
+import { fmtMonth } from "@console/i18n/format";
+import { IMPORT_RUN_STATUS, INSURER, label } from "../../../lib/labels";
 import type { PeopleDataHealthResponse } from "../domain/data-health";
 import { DataHealthConsole } from "./data-health-console";
+import { HealthList } from "./data-health-list";
 
+const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const state = vi.hoisted(() => ({
   health: undefined as PeopleDataHealthResponse | undefined,
   access: { tenant: { hr_basic: "edit" } } as unknown,
@@ -31,7 +34,7 @@ vi.mock("@tanstack/react-query", () => ({
     if (opts?.kind === "access") {
       return { data: state.access, isPending: false, isSuccess: true, isError: false, error: null, refetch: () => Promise.resolve() };
     }
-    return { data: state.health, isPending: false, isSuccess: true, isError: false, error: null, refetch: () => Promise.resolve() };
+    return { data: state.health, dataUpdatedAt: Date.parse("2026-11-10T00:40:00Z"), isPending: false, isSuccess: true, isError: false, error: null, refetch: () => Promise.resolve() };
   },
 }));
 
@@ -73,6 +76,21 @@ function makeHealth(status: "PREVIEWED" | "FAILED" | "APPLIED"): PeopleDataHealt
         missing_categories: ["address", "career"],
       },
     ],
+    work: {
+      overdue: 0,
+      within_seven_days: 1,
+      dated: 3,
+      dated_rows: 2,
+      undated: 2,
+      rows: [
+        { step: "ENROLMENT", field: "residence_missing", due_on: "2026-11-17", due_in_days: 7, statutory: true, insurer: "NHIS", people_count: 1, first: { employee_id: id(1), employee_number: "10926", name: "Le" }, employee_ids: [id(1)] },
+        { step: "PAYDAY", field: "bank_account_missing", due_on: "2026-11-25", due_in_days: 15, statutory: false, pay_group: "Saeon monthly", pay_month: "2026-10", people_count: 2, first: { employee_id: id(2), employee_number: "10416", name: "Kim" }, employee_ids: [id(2), id(3)] },
+        { step: "REGISTER", field: "address", statutory: true, people_count: 2, first: { employee_id: id(2), employee_number: "10416", name: "Kim" }, employee_ids: [id(2), id(3)] },
+      ],
+      steps: [{ step: "ENROLMENT", people: 1 }, { step: "PAYDAY", people: 2 }, { step: "REGISTER", people: 2 }],
+      places: [],
+      complete: ["hire"],
+    },
     latest_import: {
       run_id: "00000000-0000-4000-8990-000000000001",
       status,
@@ -94,12 +112,39 @@ test.each(["PREVIEWED", "FAILED"] as const)("latest_import banner maps %s via IM
   expect(html).toContain(label(IMPORT_RUN_STATUS, status));
 });
 
-test("completeness table never shows 100% when missing > 0 and formats header date in ISO form", () => {
-  state.health = makeHealth("APPLIED");
+test("a register detail someone lacks is never said to be all filled", () => {
   const html = renderToStaticMarkup(<DataHealthConsole />);
-  expect(html).not.toContain("100%");
-  expect(html).toContain("99%");
-  expect(html).toContain(t("dataHealth.asOf", { date: "" }).trim());
-  expect(html).toMatch(/\d{4}-\d{2}-\d{2}/);
-  expect(html).toContain(t("dataHealth.worklist.openCard"));
+  expect(html).toContain(t("dataHealth.list.filled", { share: 99.9 }));
+  expect(html).not.toContain(t("dataHealth.list.filled", { share: 100 }));
+});
+
+test("the screen says when its figures were read", () => {
+  expect(renderToStaticMarkup(<DataHealthConsole />)).toContain(t("dataHealth.asOf", { time: "09:40 KST" }));
+});
+
+test("dated work says its step, its day and where the day comes from", () => {
+  const html = renderToStaticMarkup(<DataHealthConsole />);
+  expect(html).toContain(t("dataHealth.stepIn.PAYDAY", { month: fmtMonth("2026-10", "name") }));
+  expect(html).toContain("11-17");
+  expect(html).toContain("Saeon monthly");
+  expect(html).toContain(t("dataHealth.list.others", { who: "Kim 10416", count: 1 }));
+  expect(html).toContain(label(INSURER, "NHIS"));
+});
+
+test("a group counts its people only while all of its rows are listed", () => {
+  const work = state.health!.work!;
+  const list = (rows: typeof work.rows) => renderToStaticMarkup(<HealthList rows={rows} work={work} total={2056} onOpen={() => undefined} />);
+  const people = t("dataHealth.people", { count: work.dated });
+  expect(list(work.rows)).toContain(t("dataHealth.list.group", { title: t("dataHealth.stat.dated"), items: t("dataHealth.items", { count: 2 }), people }));
+  const filtered = list(work.rows.slice(1));
+  expect(filtered).toContain(`${t("dataHealth.stat.dated")} ${t("dataHealth.items", { count: 1 })}`);
+  expect(filtered).not.toContain(people);
+});
+
+test("an answer without the dated work claims nothing about it", () => {
+  delete state.health!.work;
+  const html = renderToStaticMarkup(<DataHealthConsole />);
+  expect(html).toContain(t("dataHealth.list.unavailable"));
+  expect(html).not.toContain(t("dataHealth.stat.overdue"));
+  expect(html).not.toContain(t("dataHealth.list.empty"));
 });

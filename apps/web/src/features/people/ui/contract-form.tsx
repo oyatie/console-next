@@ -47,7 +47,7 @@ export function ContractForm({ employeeId, name, of, onClose, onCorrect }: { emp
         },
         key,
       ),
-    invalidates: ["/api/v1/employees"],
+    invalidates: ["/api/v1/employees", "/api/v1/hr/people/data-health"],
     onSuccess: onClose,
     announce: () => t(of ? "facts.contract.corrected" : "facts.contract.recorded", { name }),
   });

@@ -1,96 +1,107 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { lazy, Suspense } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
-import { EMPLOYEE_STATUS, label } from "../../../lib/labels";
+import { fmtDate } from "@console/i18n/format";
+import { chunk } from "../../../lib/chunk-guard";
+import { EMPLOYMENT_TYPE, label } from "../../../lib/labels";
+import { QueryState } from "../../../lib/react/query-state";
+import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
-import { Chip } from "../../../ui/chip";
-import { RecordIdentityBar, RecordPaneSection } from "../../../ui/patterns/list-record-parts";
-import type { CategorySummary, DrilldownItem } from "../domain/data-health";
-import s from "./data-health.module.css";
+import { DeadlineChip } from "../../../ui/deadline-chip/deadline-chip";
+import { ItemList } from "../../../ui/item-list/item-list";
+import { KeyValue } from "../../../ui/key-value/key-value";
+import { RecordIdentityBar, RecordPaneActions, RecordPaneSection } from "../../../ui/patterns/list-record-parts";
+import { byIdsQuery, employeeQuery } from "../api";
+import type { WorkRow } from "../domain/data-health";
+import { healthBasis, healthField, healthStep } from "../present";
+import { StatusChip } from "./status-chip";
+import { useCard } from "./use-card";
 
-function GapChip({ cat }: { cat: string }) {
-  const key = `dataHealth.field.${cat}`;
-  const text = t(key as "dataHealth.field.birth");
-  const tone = cat === "identity_review" || cat === "failed_action" || cat === "rrn_missing" ? "danger" : "warn";
-  return <Chip tone={tone}>{text}</Chip>;
-}
+const HealthEditor = lazy(() => chunk(import("./data-health-editor")).then((m) => ({ default: m.HealthEditor })));
 
-export function GapSummary({ categories }: { categories: readonly string[] }) {
-  if (categories.length === 0) return null;
-  return (
-    <bdi className={s.gapSummary}>
-      <GapChip cat={categories[0]!} />
-      {categories.length > 1 ? (
-        <bdi className={s.sub}>
-          {" · "}
-          {categories.slice(1).map((cat) => t(`dataHealth.field.${cat}` as "dataHealth.field.birth")).join(" · ")}
-        </bdi>
-      ) : null}
-    </bdi>
-  );
-}
-
-export function SummaryActionLink({ row, canOrgEdit }: { row: CategorySummary; canOrgEdit: boolean }) {
-  if (row.destination === "unplaced" && canOrgEdit) {
-    return (
-      <Link to="/people/unplaced" className={`${buttonClass("ghost", { size: "sm" })} ${s.nowrap}`}>
-        {t("dataHealth.summary.openUnplaced")}
-      </Link>
-    );
-  }
-  if (row.destination === "grid" && canOrgEdit) {
-    return (
-      <Link to="/people/grid" className={`${buttonClass("ghost", { size: "sm" })} ${s.nowrap}`}>
-        {t("dataHealth.summary.openGrid")}
-      </Link>
-    );
-  }
-  const search = row.drilldownIds?.length
-    ? { ids: row.drilldownIds.join(",") }
-    : row.rosterReview
-      ? { review: row.rosterReview }
-      : {};
-  return (
-    <Link to="/people" search={search} className={`${buttonClass("ghost", { size: "sm" })} ${s.nowrap}`}>
-      {t("dataHealth.summary.openRoster")}
-    </Link>
-  );
-}
-
-export function DataHealthRecordBody({
-  item,
-  canOrgEdit,
-}: {
-  item: DrilldownItem;
-  canOrgEdit: boolean;
+/** One person and the one detail to fill, then whoever else is missing it. */
+export function HealthPane({ row, person, focus, onPick, onNext }: {
+  row: WorkRow;
+  person: string;
+  focus: boolean;
+  onPick: (at: number) => void;
+  onNext?: () => void;
 }) {
+  const detail = useQuery(employeeQuery(person));
   return (
     <>
-      <RecordIdentityBar name={item.label} path={label(EMPLOYEE_STATUS, item.employmentStatus)} />
-      <RecordPaneSection title={t("dataHealth.pane.missingTitle")}>
-        <div className={s.chips}>
-          {item.missingCategories.map((cat) => (
-            <GapChip key={cat} cat={cat} />
-          ))}
-        </div>
-      </RecordPaneSection>
-      <RecordPaneSection title={t("dataHealth.pane.nextActions")}>
-        <div className={s.actions}>
-          <Link to="/people/$id" params={{ id: item.employeeId }} search={{}} className={buttonClass("primary", { size: "sm" })}>
-            {t("dataHealth.pane.openCard")}
-          </Link>
-          {canOrgEdit && (
-            <Link to="/people/grid" className={buttonClass("secondary", { size: "sm" })}>
-              {t("dataHealth.pane.openGrid")}
-            </Link>
-          )}
-          {item.unplacedKind && canOrgEdit && (
-            <Link to="/people/unplaced" className={buttonClass("ghost", { size: "sm" })}>
-              {t("dataHealth.pane.openUnplaced")}
-            </Link>
-          )}
-        </div>
-      </RecordPaneSection>
+      <QueryState q={detail}>{(d) => <Person d={d} row={row} focus={focus} onNext={onNext} />}</QueryState>
+      {row.employee_ids.length > 1 && <Others row={row} person={person} onPick={onPick} />}
     </>
+  );
+}
+
+function Person({ d, row, focus, onNext }: { d: components["schemas"]["EmployeeDetail"]; row: WorkRow; focus: boolean; onNext?: () => void }) {
+  const c = useCard(d);
+  const e = d.employee;
+  const type = (d.employment ?? d.pending_employment)?.employment_type;
+  const place = [c.place.entity, ...(e.workplace_id ? [c.place.workplace, ...c.place.path] : [t("empCard.unplaced")])].filter(Boolean).join(" › ");
+  const basis = healthBasis(row);
+  const field = healthField(row.field);
+  return (
+    <>
+      <RecordIdentityBar
+        name={<Link to="/people/$id" params={{ id: e.id }} search={{}}>{e.name}</Link>}
+        nameLevel={3}
+        number={e.employee_number ?? t("people.number.none")}
+        badges={<StatusChip status={e.status} />}
+        roleLine={[type && label(EMPLOYMENT_TYPE, type), e.hire_date && fmtDate(e.hire_date)].filter(Boolean).join(" · ")}
+        path={place}
+      />
+      <RecordPaneSection title={t("dataHealth.rail.steps")}>
+        <KeyValue
+          items={[
+            {
+              key: "step",
+              label: healthStep(row),
+              value: row.due_on != null && row.due_in_days != null
+                ? <DeadlineChip days={row.due_in_days} severity={row.due_in_days < 0 ? "over" : row.due_in_days <= 7 ? "due" : "far"}>{fmtDate(row.due_on)}</DeadlineChip>
+                : t("dataHealth.stat.undated"),
+            },
+            ...(basis ? [{ key: "basis", label: t("dataHealth.list.col.basis"), value: basis }] : []),
+          ]}
+        />
+      </RecordPaneSection>
+      {c.editable && (
+        <Suspense fallback={null}>
+          <HealthEditor c={c} field={row.field} title={t("dataHealth.pane.first", { field })} name={field} focus={focus} />
+        </Suspense>
+      )}
+      <RecordPaneActions label={t("dataHealth.list.col.action")}>
+        <Link to="/people/$id" params={{ id: e.id }} search={{}} className={buttonClass("secondary", { size: "sm" })}>{t("people.panel.open")}</Link>
+        {onNext && <Button size="sm" onClick={onNext}>{t("dataHealth.pane.next")}</Button>}
+      </RecordPaneActions>
+    </>
+  );
+}
+
+function Others({ row, person, onPick }: { row: WorkRow; person: string; onPick: (at: number) => void }) {
+  const named = useQuery(byIdsQuery(row.employee_ids));
+  const listed = row.employee_ids.length;
+  return (
+    <RecordPaneSection
+      title={t("dataHealth.pane.same", { people: t("dataHealth.people", { count: row.people_count }) })}
+      trailing={row.people_count > listed ? t("dataHealth.pane.beyond", { count: listed }) : undefined}
+    >
+      <QueryState q={named}>
+        {({ items }) => (
+          <ItemList
+            density="dense"
+            items={row.employee_ids.flatMap((id, at) => {
+              const e = items.find((x) => x.id === id);
+              return e ? [{ key: id, text: id === person ? <b aria-current="true">{e.name}</b> : e.name, end: e.employee_number ?? undefined, onSelect: () => onPick(at) }] : [];
+            })}
+          />
+        )}
+      </QueryState>
+    </RecordPaneSection>
   );
 }

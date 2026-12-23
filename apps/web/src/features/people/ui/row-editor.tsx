@@ -35,7 +35,7 @@ export function RowEditor({ section, spec, reads, onSave, onClose, initial, path
     run: (x: RowDraft, key: string) => onSave(x, key, why || undefined),
     // Closes (or clears for the next row) once the rows' own read is in: the saved row and the editor land in one frame,
     // never the old value shown after a save nor the editor jumping under the next keystroke; the rest re-reads after.
-    invalidates: [reads, "/api/v1/employees"],
+    invalidates: [reads, "/api/v1/employees", "/api/v1/hr/people/data-health"],
     awaitFirstRead: true,
     onSuccess: () => {
       if (editing) return onClose();

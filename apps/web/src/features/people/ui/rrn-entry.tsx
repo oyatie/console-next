@@ -40,7 +40,7 @@ function RrnEntrySheet({ employeeId, who, onClose }: { employeeId: string; who: 
       finally { secret = ""; }
     },
     forget: true,
-    invalidates: ["/api/v1/employees/{id}/rrn", "/api/v1/employees"],
+    invalidates: ["/api/v1/employees/{id}/rrn", "/api/v1/employees", "/api/v1/hr/people/data-health"],
     settle: true,
     onSuccess: () => {
       announce(t("empCard.rrn.recorded", { who }));
