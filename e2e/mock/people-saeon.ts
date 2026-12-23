@@ -225,6 +225,7 @@ export async function setupConsoleSaeonPeople(page: Page, options: SetupSaeonPeo
       : { status: 403, json: failure("forbidden") },
   );
   await mockRoute(page, "get", "/api/v1/employee-number-rules", { status: 200, json: [] });
+  await mockRoute(page, "get", "/api/v1/hr/minimum-wage", request => ({ status: 200, json: { on: new URL(request.url()).searchParams.get("on")!, hourly_won: 10320, floor_won: 2156880, pay_unit: "MONTHLY" as const, instrument: { name_ko: "Synthetic notice", promulgation_ko: "", url: "https://example.invalid", enforced_on: "2026-01-01" } } }));
   await mockRoute(page, "get", "/api/v1/employee-import-runs/{run_id}", () =>
     canManage ? { status: 200, json: saeonImportRuns().items[0]! } : { status: 403, json: failure("forbidden") },
   );
