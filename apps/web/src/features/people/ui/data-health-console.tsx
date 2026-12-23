@@ -42,7 +42,7 @@ export function DataHealthConsole() {
   const [place, setPlace] = useState<Place | null>(null);
   const [bucket, setBucket] = useState<Bucket | null>(null);
   const [opened, setOpened] = useState<{ who: Opened; focus: boolean } | null>(null);
-  // Whatever puts another person in the pane, or closes it, first says so when something is typed there.
+  // Whatever can put another person in the pane, or close it, first says so when something is typed there.
   const leaveRef = useRef<LeavePane>(null);
   const leave: LeavePane = (go) => (leaveRef.current ? leaveRef.current(go) : go());
   // A filter changes who is listed: the open person belongs to the list as it was.
@@ -92,7 +92,7 @@ export function DataHealthConsole() {
         actions: (
           <>
             {data && <time className="muted t-sm">{t("dataHealth.asOf", { time: fmtTimeKst(healthQ.dataUpdatedAt) })}</time>}
-            <Button size="sm" disabled={healthQ.isFetching} onClick={() => void healthQ.refetch()}><RefreshCw size={13} aria-hidden="true" />{t("dataHealth.action.reread")}</Button>
+            <Button size="sm" disabled={healthQ.isFetching} onClick={() => leave(() => void healthQ.refetch())}><RefreshCw size={13} aria-hidden="true" />{t("dataHealth.action.reread")}</Button>
             {canOrgEdit && (
               <>
                 <Link to="/people/grid" className={buttonClass("secondary", { size: "sm" })}><TableProperties size={13} aria-hidden="true" />{t("dataHealth.action.bulkEdit")}</Link>

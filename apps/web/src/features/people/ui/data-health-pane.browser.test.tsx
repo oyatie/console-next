@@ -24,6 +24,7 @@ describe("a half-filled wage", () => {
     "a filter": { press: () => dh.rail().getByRole("checkbox", { name: t("dataHealth.step.REGISTER") }).click(), gone: () => element(dh.pane()).toHaveCount(0) },
     "the next person": { press: () => dh.next().click(), gone: () => element(dh.person(2)).toBeVisible() },
     "the next person by keyboard": { press: async () => { await dh.next().focus(); await dh.page.keyboard.press("Enter"); }, gone: () => element(dh.person(2)).toBeVisible() },
+    "reading again, once their wage was recorded elsewhere": { press: () => { dh.now.gaps = [{ ...WAGE, who: [2] }, JOB]; return dh.page.getByRole("button", { name: t("dataHealth.action.reread"), exact: true }).click(); }, gone: () => element(dh.person(2)).toBeVisible() },
     "someone else missing it": { press: () => dh.pane().getByRole("button", { name: NAMES[2] }).click(), gone: () => element(dh.person(2)).toBeVisible() },
   };
   test.each(Object.keys(leaving) as (keyof typeof leaving)[])("is kept on the first press of %s, and left on the second", async (from) => {
