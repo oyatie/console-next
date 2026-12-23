@@ -7,7 +7,7 @@ use uuid::Uuid;
 pub(super) async fn assert_count_cohorts(pool: &PgPool) {
     let f = registration::fixture(pool.clone()).await;
     let org = *f.principal.org_id.as_uuid();
-    let mut expected = std::collections::BTreeSet::new();
+    let mut first = None;
     for (key, complete, birth) in [
         ("both", false, false),
         ("birth", true, false),
@@ -16,7 +16,7 @@ pub(super) async fn assert_count_cohorts(pool: &PgPool) {
     ] {
         let id = f.create(f.body(key, "REGULAR")).await.unwrap().employee.id;
         if !birth {
-            expected.insert(id);
+            first.get_or_insert(id);
         }
         if complete {
             sqlx::query(
@@ -38,21 +38,16 @@ pub(super) async fn assert_count_cohorts(pool: &PgPool) {
         .fetch_one(pool)
         .await
         .unwrap();
-    let page =
-        f.hr.register_review_inbox_page(&f.principal, as_of, None, 10)
+    let group =
+        f.hr.register_review_group(&f.principal, as_of)
             .await
+            .unwrap()
             .unwrap();
     assert_eq!(
-        page.total, 3,
+        group.total, 3,
         "gap cohorts must be disjoint and include birth-only gaps"
     );
-    assert_eq!(
-        page.items
-            .iter()
-            .map(|item| item.0)
-            .collect::<std::collections::BTreeSet<_>>(),
-        expected
-    );
+    assert_eq!(Some(group.first.0), first);
 }
 
 pub(super) async fn seed(

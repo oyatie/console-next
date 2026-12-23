@@ -21,7 +21,7 @@ register, and the renewal horizon uses `hr.contract_soon_days`.
 | HR/HQ exit confirmation and settlement | HrExit / hr_exit_confirm, hr_exit_confirm_hq, hr_exit_settle | Exit case at its next action (`j5-exit.spec.ts`, HQ confirmation / settlement / rejection) |
 | Failed scheduled action | HrLifecycle / lifecycle_apply_failed | Personnel card, failure reason |
 | Open correction request | HrRequests / hr_request | Change request selected by id |
-| Incomplete statutory register | HrRegister / register_review | Personnel card |
+| Incomplete statutory register, one row for everybody | HrRegister / register_review | Personnel card, or the roster filtered to them |
 | Identity confirmation | HrIdentity / identity_review | Personnel card |
 | Missing home branch | HrBranch / home_branch_review | Personnel card |
 | Contract ending in reminder window | HrContract / contract_renewal | Personnel card, renewal sheet (`j3-renewal.spec.ts`) |
