@@ -249,6 +249,9 @@ test("Item 24 /payroll/runs/$id lifecycle actions, SoD refusal, and exceptions p
   const detail = saeonPayrollRunDetail({ offset: 0, limit: 50 });
   detail.exceptions_open = 1;
   detail.exceptions_total = 1;
+  // The server refuses to submit a run while a line is held, so this one has every line calculated.
+  detail.calculation!.blocked_lines = 0;
+  for (const held of detail.lines) held.calculation_status = "READY_FOR_REVIEW";
   const runId = detail.run.id;
   const actor = saeonAdminUser();
   const access = screenAccess(`/payroll/runs/${runId}`);

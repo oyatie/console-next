@@ -54,9 +54,11 @@ test("BL-013: solo rail, equal paths, J/K, 2,000 applied people and a prepared r
   const checklist = await read<{ steps: { key: string }[] }>("/api/v1/onboarding/checklist");
   expect(checklist.steps.map((s) => s.key)).toEqual(["entity", "workplace", "org", "passkey", "employees", "roles", "overtime", "golive"]);
   const entity = steps.first();
-  // The open step's row carries its one primary; its pane beside it carries the two equal paths and never repeats it.
-  expect(await entity.getByRole("link").evaluateAll((els) => els.map((el) => el.className))).toEqual(["btn btn--primary btn--sm"]);
-  const pane = admin.getByRole("complementary", { name: ko["setup.pane.label"], exact: true });
+  // The legal entity can wait, so the one primary is on the first step that cannot: the viewer's passkey.
+  await expect(rail.locator('[aria-current="step"]').getByRole("button", { name: ko["account.passkey.add"], exact: true })).toHaveClass("btn btn--primary btn--sm");
+  expect(await entity.getByRole("link").evaluateAll((els) => els.map((el) => el.className))).toEqual(["btn btn--sm"]);
+  // Its pane beside it carries the two equal paths and never repeats the row's action.
+  const pane = await openStep(admin, "entity");
   expect(await pane.getByRole("link").evaluateAll((els) => els.map((el) => el.className))).toEqual(["btn btn--sm", "btn btn--sm"]);
   await entity.focus();
   await admin.keyboard.press("j");
@@ -79,7 +81,7 @@ test("BL-013: solo rail, equal paths, J/K, 2,000 applied people and a prepared r
     await virtualAuthenticator(admin);
     await route.continue();
   }, { times: 1 });
-  await rail.locator('[aria-current="step"]').getByRole("button", { name: "패스키 등록", exact: true }).click();
+  await rail.locator('[aria-current="step"]').getByRole("button", { name: ko["account.passkey.add"], exact: true }).click();
   // The viewer's own passkey moves the open step on to employees, whose pane holds its ways in.
   const employees = steps.filter({ hasText: "직원 등록" });
   await expect(employees).toHaveAttribute("aria-current", "step");
