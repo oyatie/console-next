@@ -3,6 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEve
 import { isImeKey } from "../../lib/pure/ime";
 import { popupOpen } from "../../lib/pure/popup";
 import { useBackBlock } from "../../lib/react/navigation-block";
+import { editable } from "../long-table/row-keys";
 
 const FORM_CONTROL = "form, .form, input, select, textarea, [contenteditable=true], [data-form-value]";
 const VALUE_CONTROL = 'input:not([type="search"]):not([type="file"]):not([role="searchbox"]):not([role="combobox"]), select, textarea, [contenteditable="true"], [data-form-value]';
@@ -47,9 +48,16 @@ function readValues(root: Element, opening: OpeningValues) {
   return { dirty, snapshot: parts.join("\n") };
 }
 
+const MODIFIERS = new Set(["Alt", "Control", "Meta", "Shift"]);
+/** A key that goes on with the form. The way out pressed again, a shortcut and the search are ways to leave, not typing on. */
+const typesOn = (event: KeyboardEvent, target: HTMLElement) =>
+  !((event.key === "Enter" || event.key === " ") && target.closest?.("button, a"))
+  && !(event.altKey || event.ctrlKey || event.metaKey || MODIFIERS.has(event.key))
+  && (event.key !== "/" || editable(target));
+
 /**
  * One dismissal contract for modal and docked sheets. `page`: the form is a page of its own, so the links around it are held
- * while it is unsaved, and Escape neither leaves nor asks.
+ * while it is unsaved, and Escape neither leaves nor asks. `held`: a way out was pressed while a send is pending.
  */
 export function useSheetDismiss<E extends HTMLElement>({ onClose, pending, dirty: dirtyProp, nativeEscape, page }: { onClose: () => void; pending?: boolean; dirty?: boolean; nativeEscape?: boolean; page?: boolean }) {
   const ref = useRef<E>(null);
@@ -59,6 +67,8 @@ export function useSheetDismiss<E extends HTMLElement>({ onClose, pending, dirty
   const lastSnapshot = useRef<string | null>(null);
   const [armed, setArmedState] = useState(false);
   const armedRef = useRef(false);
+  const [held, setHeld] = useState(false);
+  if (held && !pending) setHeld(false);
   const dirty = controlled ? Boolean(dirtyProp) : changed;
   const arm = useCallback(() => {
     armedRef.current = true;
@@ -112,9 +122,7 @@ export function useSheetDismiss<E extends HTMLElement>({ onClose, pending, dirty
     if (!layer) return;
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement;
-      // Pressing the way out again from the keyboard is the second press, not typing on.
-      if ((event.key === "Enter" || event.key === " ") && target.closest?.("button, a")) return;
-      if (event.key !== "Escape") return void (armedRef.current && disarm());
+      if (event.key !== "Escape") return void (armedRef.current && typesOn(event, target) && disarm());
       const ownDialog = layer.matches('[role="dialog"]') ? layer : layer.querySelector('[role="dialog"]');
       const targetDialog = target.closest?.('[role="dialog"]');
       if (page || event.defaultPrevented || isImeKey(event) || target.closest?.('[role="listbox"]') || popupOpen(target)
@@ -134,10 +142,24 @@ export function useSheetDismiss<E extends HTMLElement>({ onClose, pending, dirty
     return () => layer.removeEventListener("keydown", onKeyDown);
   }, [isTop, requestClose, disarm, pending, dirty, nativeEscape, page, arm]);
 
+  // The press that raised the warning lasts while its key is held, wherever the focus went: it is never the second one.
+  useEffect(() => {
+    const onHeldKey = (event: KeyboardEvent) => {
+      if (!event.repeat || !armedRef.current || !(event.key === "Enter" || event.key === "Escape" || event.altKey || event.metaKey)) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    document.addEventListener("keydown", onHeldKey, true);
+    return () => document.removeEventListener("keydown", onHeldKey, true);
+  }, []);
+
   const guarded = Boolean(pending || (dirty && !armed));
   const blockBack = useCallback(() => {
     if (!isTop()) return false;
-    if (pending) return true;
+    if (pending) {
+      setHeld(true);
+      return true;
+    }
     if (dirty && !armedRef.current) {
       arm();
       return true;
@@ -152,5 +174,5 @@ export function useSheetDismiss<E extends HTMLElement>({ onClose, pending, dirty
   }, [disarm, onClose]);
   useBackBlock(guarded, dirty, blockBack, shouldCloseOnPop, closeAfterPop, page);
 
-  return { ref, dirty, armed, requestClose, onInput, onBackdrop };
+  return { ref, dirty, armed, held, requestClose, onInput, onBackdrop };
 }

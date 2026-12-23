@@ -166,6 +166,7 @@ export const koRegister: Record<keyof typeof enRegister, string> = {
   "register.manyShort": "여러 명 등록",
   "register.one": "한 명씩 등록",
   "register.close": "닫고 구성원으로",
+  "register.sending": "등록하는 중입니다 · 끝나면 이동할 수 있습니다",
   "register.unsaved": "작성 중인 내용이 있습니다 · 한 번 더 누르면 나갑니다",
   "register.number.next": "다음 번호 {number}",
   "register.pay.floor": "최저임금 월 {won, number}원",

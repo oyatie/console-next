@@ -163,6 +163,7 @@ export const enRegister = {
   "register.manyShort": "Register multiple",
   "register.one": "Register one person",
   "register.close": "Close to people",
+  "register.sending": "Registering · you can leave once it is done",
   "register.unsaved": "Unsaved input · press again to leave",
   "register.number.next": "Next: {number}",
   "register.pay.floor": "Minimum wage KRW {won, number} a month",

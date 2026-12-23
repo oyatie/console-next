@@ -59,6 +59,8 @@ export function useRegisterForm({ preset, goesOn = false, onClose, onOpen, onReh
   const [tried, setTried] = useState(false);
   const [pick, setPick] = useState<DupPick>(NO_PICK);
   const [question, setQuestion] = useState(NO_QUESTION);
+  /** Half a start date is typed: the draft holds whole dates only. */
+  const [hireBegun, setHireBegun] = useState(false);
   /** Counts the people this form went on from: each starts at the name. */
   const [turn, setTurn] = useState(0);
   // The route waited for this read before opening the form.
@@ -155,7 +157,8 @@ export function useRegisterForm({ preset, goesOn = false, onClose, onOpen, onReh
     gaps: g, tried, shown, hireRefusal, openingRefused, status: d.hire > today ? t("register.foot.statusFuture") : t("register.foot.statusNow"),
     cands, compared, pick, setPick, incomplete, reg, onClose,
     createMore, setCreateMore, submit: () => submit(createMore),
-    dirty: numberShown !== "" || JSON.stringify(d) !== JSON.stringify(opening),
+    setHireBegun,
+    dirty: hireBegun || numberShown !== "" || JSON.stringify(d) !== JSON.stringify(opening),
     mine: { name: d.name.trim(), birth: d.birth, place: place ? `${place.site} › ${place.unit.name}` : "", hire: d.hire, status: d.hire > today ? t("register.foot.statusFuture") : t("register.foot.statusNow"), number: d.numberMode === "manual" ? d.number : null },
   };
 }

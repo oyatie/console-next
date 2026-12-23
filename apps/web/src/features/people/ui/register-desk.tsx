@@ -66,7 +66,7 @@ function useWhenQuiet() {
 export function RegisterDesk({ form: f, onInvite }: { form: RegisterForm; onInvite: (id: string) => void }) {
   const { reg, body, turn, cands, compared, pick } = f;
   const titleId = useId();
-  const { ref, armed, dirty, requestClose, onInput } = useSheetDismiss<HTMLElement>({ onClose: f.onClose, pending: reg.isSending, dirty: f.dirty, page: true });
+  const { ref, armed, dirty, held, requestClose, onInput } = useSheetDismiss<HTMLElement>({ onClose: f.onClose, pending: reg.isSending, dirty: f.dirty, page: true });
   // A send holds the rows, which drops the focus in them.
   const sentFrom = useRef<Element | null>(null);
   const submit = () => {
@@ -132,7 +132,7 @@ export function RegisterDesk({ form: f, onInvite }: { form: RegisterForm; onInvi
             </div>
             <ActionBar
               sticky
-              notice={armed && dirty ? <div role="status">{t("register.unsaved")}</div> : reg.error && !f.openingRefused && (!asked || reg.isChecking) ? <RegisterError form={f} /> : undefined}
+              notice={held ? <div role="status">{t("register.sending")}</div> : armed && dirty ? <div role="status">{t("register.unsaved")}</div> : reg.error && !f.openingRefused && (!asked || reg.isChecking) ? <RegisterError form={f} /> : undefined}
               consequence={f.hireRefusal ?? (asked && pick.verdict !== "other" ? <b>{answer}</b> : <RegisterFoot terse d={f.d} gaps={f.gaps} tried={f.tried} dup={false} place={f.placeText} status={f.status} setup={f.setup} />)}
               actions={<>
                 <Check switch checked={f.createMore} onChange={f.setCreateMore}>{t("register.createMore")}</Check>

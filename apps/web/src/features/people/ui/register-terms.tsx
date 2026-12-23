@@ -17,7 +17,7 @@ const TYPE = { type: "employmentType", values: EMPLOYMENT_TYPES };
 type FieldProps = { d: Draft; set: Set; shown: ReadonlySet<Gap> };
 
 /** `quick`: the date chips (today, next Monday) and what the date makes the person. */
-export const HireField = ({ d, set, shown, today, tried, hireRefusal, quick }: FieldProps & { today: string; tried: boolean; hireRefusal?: string | null; quick?: boolean }) => (
+export const HireField = ({ d, set, shown, today, tried, hireRefusal, quick, onUnsaved }: FieldProps & { today: string; tried: boolean; onUnsaved?: (unsaved: boolean) => void; hireRefusal?: string | null; quick?: boolean }) => (
   <DateField
     label={t("register.hire")}
     required
@@ -25,6 +25,7 @@ export const HireField = ({ d, set, shown, today, tried, hireRefusal, quick }: F
     presets={quick ? datePresets(today, ["today", "nextMonday"]) : undefined}
     value={d.hire}
     onChange={(v) => set("hire", v)}
+    onUnsaved={onUnsaved}
     echo={hireRefusal || !quick ? undefined : t(d.hire > today ? "register.hire.future" : "register.hire.past")}
     error={hireRefusal || (shown.has("hire") ? t("register.err.hire") : undefined)}
     remedy={hireRefusal ? <Link to="/people/import">{t("import.title")}</Link> : undefined}
