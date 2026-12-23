@@ -19,6 +19,7 @@ pub mod create_rehire_input;
 mod create_types;
 pub mod data_health;
 mod data_health_people;
+mod data_health_rights;
 mod data_health_types;
 mod data_health_work;
 mod employee_number;

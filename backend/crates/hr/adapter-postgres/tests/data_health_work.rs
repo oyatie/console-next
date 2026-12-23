@@ -6,12 +6,14 @@ mod support;
 #[path = "statutory/world.rs"]
 mod world;
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use console_hr_adapter_postgres::HrService;
 use console_hr_adapter_postgres::clock::today_kst;
 use console_hr_adapter_postgres::directory::data_health::{
-    DataHealthQuery, DataHealthWork, NextPayday, NextPaydayFuture, NextPaydayPort, Step,
+    DataHealthQuery, DataHealthTally, DataHealthWork, NextPayday, NextPaydayFuture, NextPaydayPort,
+    Step, Window,
 };
 use console_kernel_core::{OrgId, UserId};
 use serde_json::Value;
@@ -38,10 +40,34 @@ impl NextPaydayPort for Paydays {
 
 async fn read(w: &World, hr: &HrService, query: Value) -> DataHealthWork {
     let query: DataHealthQuery = serde_json::from_value(query).unwrap();
-    hr.people_data_health(principal(w.tenant.org, w.user), query)
+    let work = hr
+        .people_data_health(principal(w.tenant.org, w.user), query)
         .await
         .unwrap()
-        .work
+        .work;
+    agrees(&work);
+    work
+}
+
+/// Every figure is that of the rows it opens: none of these companies has rows beyond the served ones.
+fn agrees(work: &DataHealthWork) {
+    let of = |windows: &[Window]| {
+        let rows = work.rows.iter().filter(|r| windows.contains(&r.window));
+        let people: BTreeSet<_> = rows.clone().flat_map(|r| &r.employee_ids).collect();
+        tally(people.len(), rows.count())
+    };
+    assert_eq!(work.overdue, of(&[Window::Overdue]));
+    assert_eq!(work.week, of(&[Window::Week]));
+    assert_eq!(work.undated, of(&[Window::Undated]));
+    let dated = [Window::Overdue, Window::Week, Window::Later];
+    assert_eq!(work.dated, of(&dated));
+}
+
+fn tally(people: usize, rows: usize) -> DataHealthTally {
+    DataHealthTally {
+        people: i64::try_from(people).unwrap(),
+        rows: i64::try_from(rows).unwrap(),
+    }
 }
 
 /// `(step, field, due date, people)` of every row, in the order served.
@@ -120,10 +146,7 @@ async fn an_enrolment_is_due_when_the_filing_register_says_and_only_while_it_is_
         ),
         ("<Kim>&", Some("=1+1"))
     );
-    assert_eq!(
-        (work.dated, work.overdue, work.within_seven_days),
-        (1, 1, 0)
-    );
+    assert_eq!(number.window, Window::Overdue);
     // The bank account blocks no enrolment, and no payroll is known here: no date.
     assert_eq!(due(&work, "bank_account_missing"), [(Step::Record, None)]);
     assert_eq!(due(&work, "address"), [(Step::Register, None)]);
@@ -148,7 +171,7 @@ async fn an_enrolment_is_due_when_the_filing_register_says_and_only_while_it_is_
     }
     let filed = read(&w, hr, serde_json::json!({})).await;
     assert_eq!(due(&filed, "rrn_missing"), [(Step::Record, None)]);
-    assert_eq!((filed.dated, filed.undated), (0, 1));
+    assert_eq!((filed.dated.people, filed.undated.people), (0, 1));
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -164,7 +187,7 @@ async fn a_hire_date_nobody_recorded_and_a_freelancer_have_no_enrolment(pool: Pg
     )
     .await;
     let unhired = read(&w, hr, serde_json::json!({})).await;
-    assert_eq!(unhired.dated, 0, "{:?}", rows(&unhired));
+    assert_eq!(unhired.dated.people, 0, "{:?}", rows(&unhired));
     assert_eq!(due(&unhired, "hire"), [(Step::Register, None)]);
     assert_eq!(due(&unhired, "rrn_missing"), [(Step::Record, None)]);
 
@@ -175,7 +198,7 @@ async fn a_hire_date_nobody_recorded_and_a_freelancer_have_no_enrolment(pool: Pg
         person,
     )
     .await;
-    assert_eq!(read(&w, hr, serde_json::json!({})).await.dated, 1);
+    assert_eq!(read(&w, hr, serde_json::json!({})).await.dated.people, 1);
     sql(
         &pool,
         "INSERT INTO employee_employment_profiles (org_id, employee_id, employment_type, phone_e164, base_pay, idempotency_key, request_hash, created_by) \
@@ -185,7 +208,7 @@ async fn a_hire_date_nobody_recorded_and_a_freelancer_have_no_enrolment(pool: Pg
     )
     .await;
     let freelancer = read(&w, hr, serde_json::json!({})).await;
-    assert_eq!(freelancer.dated, 0, "{:?}", rows(&freelancer));
+    assert_eq!(freelancer.dated.people, 0, "{:?}", rows(&freelancer));
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -230,9 +253,9 @@ async fn a_wage_is_due_at_the_attendance_cutoff_and_an_account_at_the_payday(poo
     assert_eq!(account.pay_month.as_deref(), Some(&today.to_string()[..7]));
     assert!(!account.statutory);
     assert_eq!(
-        (work.dated, work.overdue, work.within_seven_days),
-        (1, 1, 0),
-        "one person with three dated rows counts once, at the soonest"
+        (work.overdue.people, work.week, work.dated.people),
+        (1, tally(1, 1), 1),
+        "whoever is overdue and also due this week is in both figures, and once among the dated"
     );
 
     // Past the cutoff the wage still stops the payment.
@@ -300,22 +323,106 @@ async fn status_and_place_narrow_the_work_and_the_places_keep_their_own_counts(p
     )
     .await;
     assert!(elsewhere.rows.is_empty());
+    assert!(
+        elsewhere.complete.is_empty(),
+        "where nobody works nothing is filled in"
+    );
+    let places = |work: &DataHealthWork| -> Vec<_> {
+        work.places
+            .iter()
+            .map(|p| (p.legal_entity_id, p.workplace_id, p.people))
+            .collect()
+    };
     for work in [&everyone, &here, &elsewhere] {
         assert_eq!(
-            work.places.len(),
-            1,
-            "one place has dated work, whichever is chosen"
-        );
-        assert_eq!(
-            (
-                work.places[0].legal_entity_id,
-                work.places[0].workplace_id,
-                work.places[0].people
-            ),
-            (Some(w.entity), Some(w.site), 1)
+            places(work),
+            [(None, None, 1), (Some(w.entity), Some(w.site), 1)],
+            "everyone with a gap, dated or not, whichever place is chosen"
         );
     }
     let joiners = read(&w, hr, serde_json::json!({ "status": "PRE_HIRE" })).await;
     assert_eq!(account(&joiners), [joining]);
-    assert!(joiners.places.is_empty());
+    assert_eq!(places(&joiners), [(None, None, 1)]);
+
+    let one = read(&w, hr, serde_json::json!({ "employee_id": joining })).await;
+    assert_eq!(account(&one), [joining]);
+    assert!(one.rows.iter().all(|r| r.employee_ids == [joining]));
+    let whole = rows(&everyone);
+    for (step, field, due_on, _) in rows(&one) {
+        let same = |row: &(Step, &str, Option<String>, i64)| {
+            (row.0, row.1, &row.2) == (step, field, &due_on)
+        };
+        assert!(whole.iter().any(same), "{field} as in the whole list");
+    }
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn the_chosen_steps_narrow_the_rows_and_every_figure_but_their_own(pool: PgPool) {
+    let w = managed(&pool).await;
+    let hr = &w.tenant.hr;
+    let all = read(&w, hr, serde_json::json!({})).await;
+    assert!(all.dated.people > 0);
+    let some = read(&w, hr, serde_json::json!({ "steps": "REGISTER,RECORD" })).await;
+    assert!(
+        some.rows
+            .iter()
+            .all(|r| [Step::Register, Step::Record].contains(&r.step))
+    );
+    assert_eq!((some.dated, some.undated), (tally(0, 0), all.undated));
+    assert_eq!(some.steps, all.steps);
+    let none = read(&w, hr, serde_json::json!({ "steps": "PAYDAY" })).await;
+    assert_eq!((none.rows.len(), none.places.len()), (0, 0));
+    let refused = hr
+        .people_data_health(
+            principal(w.tenant.org, w.user),
+            serde_json::from_value(serde_json::json!({ "steps": "TOMORROW" })).unwrap(),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(refused.status.as_u16(), 422);
+}
+
+/// A long overdue list never crowds this week's rows out of the answer.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn each_window_serves_its_own_soonest_rows(pool: PgPool) {
+    let w = managed(&pool).await;
+    let (today, day) = (today_kst(), Duration::days(1));
+    let mut paydays = Vec::new();
+    for n in 0..103 {
+        let who = employee(&pool, w.tenant.org, "Lee", &format!("N-{n}"), "ACTIVE").await;
+        paydays.push(NextPayday {
+            employee_id: who,
+            pay_group: "Office".into(),
+            month: today.replace_day(1).unwrap(),
+            cutoff_on: None,
+            pay_on: if n < 102 {
+                today - day * (n + 1)
+            } else {
+                today + day * 2
+            },
+            has_wage: true,
+        });
+    }
+    let hr = w
+        .tenant
+        .hr
+        .clone()
+        .with_next_paydays(Arc::new(Paydays(paydays)));
+    let query = serde_json::from_value(serde_json::json!({ "steps": "PAYDAY" })).unwrap();
+    let work = hr
+        .people_data_health(principal(w.tenant.org, w.user), query)
+        .await
+        .unwrap()
+        .work;
+    let served = |window| work.rows.iter().filter(|r| r.window == window).count();
+    assert_eq!(
+        (work.overdue, served(Window::Overdue)),
+        (tally(102, 102), 100)
+    );
+    assert_eq!((work.week, served(Window::Week)), (tally(1, 1), 1));
+    assert_eq!(
+        work.rows[0].due_in_days,
+        Some(-102),
+        "the longest overdue first"
+    );
 }

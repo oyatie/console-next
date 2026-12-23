@@ -8,12 +8,15 @@ use std::collections::BTreeSet;
 
 use console_platform_authz::{Feature, Principal};
 use console_platform_db::with_audits;
+use serde::Deserialize;
+use serde::de::value::{Error as ValueError, StrDeserializer};
 use serde_json::json;
 use sqlx::{Postgres, QueryBuilder, Row};
 use uuid::Uuid;
 
+use super::data_health_rights::mark_recordable;
 pub use super::data_health_types::*;
-use super::data_health_work::MAX_PEOPLE;
+use super::data_health_work::{Asked, MAX_PEOPLE};
 pub use super::next_payday::{NextPayday, NextPaydayFuture, NextPaydayPort};
 use crate::authz::{Tier, hr_reach_in};
 use crate::directory::access_log::{DirectoryAccess, access_event, actor_employee_id};
@@ -94,6 +97,18 @@ pub(super) fn push_scoped_cte(
     );
 }
 
+fn parse_steps(raw: Option<&str>) -> Result<BTreeSet<Step>, HrError> {
+    raw.unwrap_or_default()
+        .split(',')
+        .map(str::trim)
+        .filter(|step| !step.is_empty())
+        .map(|step| {
+            Step::deserialize(StrDeserializer::<ValueError>::new(step))
+                .map_err(|_| HrError::validation(format!("unknown data health step: {step}")))
+        })
+        .collect()
+}
+
 impl HrService {
     /// Return tenant-scoped, branch- and Cedar-visible people data-health aggregates, the missing
     /// details by the step they block, and `EmployeeDirectoryManage`-gated `latest_import`.
@@ -123,10 +138,12 @@ impl HrService {
         let org = principal.org_id;
         let org_uuid = *org.as_uuid();
         let (legal_entity, workplace) = (query.legal_entity_id, query.workplace_id);
+        let asked_steps = parse_steps(query.steps.as_deref())?;
         let chosen = EmployeeListQuery {
             status: query.status,
             legal_entity_id: legal_entity,
             workplace_id: workplace,
+            ids: query.employee_id.map(|id| id.to_string()),
             ..EmployeeListQuery::default()
         };
         let mut filters = EmployeeListFilters::from_query_for_reach(&chosen, reach)?;
@@ -186,7 +203,14 @@ impl HrService {
                 let (people, steps) = hr
                     .missing_details(tx, &principal, &filters, manages)
                     .await?;
-                let work = steps.work(&people, legal_entity, workplace);
+                let asked = Asked {
+                    legal_entity,
+                    workplace,
+                    steps: asked_steps,
+                    checked: row.try_get("total")?,
+                };
+                let mut work = steps.work(&people, &asked);
+                mark_recordable(tx, &principal, manages, &mut work.rows).await?;
                 let mut drilldown: Vec<_> = people
                     .iter()
                     .filter(|person| person.is_at(legal_entity, workplace))

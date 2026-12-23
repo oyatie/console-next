@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-pub use super::data_health_work::Step;
+pub use super::data_health_work::{Step, Window};
 
 #[derive(Debug, Default, Deserialize)]
 pub struct DataHealthQuery {
@@ -15,6 +15,10 @@ pub struct DataHealthQuery {
     pub status: Option<String>,
     pub legal_entity_id: Option<Uuid>,
     pub workplace_id: Option<Uuid>,
+    /// The steps whose work is wanted, comma-separated; every step without it.
+    pub steps: Option<String>,
+    /// One person of the cohort alone.
+    pub employee_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -133,6 +137,7 @@ pub struct DataHealthWorkRow {
     pub due_on: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub due_in_days: Option<i64>,
+    pub window: Window,
     pub statutory: bool,
     /// The insurer whose report is due first.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -145,6 +150,8 @@ pub struct DataHealthWorkRow {
     pub people_count: i64,
     pub first: DataHealthPerson,
     pub employee_ids: Vec<Uuid>,
+    /// Those of `employee_ids` whose detail this reader may record.
+    pub recordable_ids: Vec<Uuid>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -162,18 +169,26 @@ pub struct DataHealthPlaceCount {
     pub people: i64,
 }
 
-/// Missing details by the step they block. `overdue`, `within_seven_days`, `dated` and `undated`
-/// count people, each once.
+/// The rows of a group, and the people in them, each once.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct DataHealthTally {
+    pub people: i64,
+    pub rows: i64,
+}
+
+/// Missing details by the step they block, for the steps asked for. The tallies are of every row,
+/// of which `rows` holds the soonest of each window.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct DataHealthWork {
-    pub overdue: i64,
-    pub within_seven_days: i64,
-    pub dated: i64,
-    pub dated_rows: usize,
-    pub undated: i64,
+    pub overdue: DataHealthTally,
+    pub week: DataHealthTally,
+    /// Overdue, this week and later.
+    pub dated: DataHealthTally,
+    pub undated: DataHealthTally,
     pub rows: Vec<DataHealthWorkRow>,
+    /// People by step, whichever steps are asked for.
     pub steps: Vec<DataHealthStepCount>,
-    /// People with dated work by place, whichever place is chosen.
+    /// People with work by place, whichever place is chosen.
     pub places: Vec<DataHealthPlaceCount>,
     /// Details nobody is missing.
     pub complete: Vec<&'static str>,

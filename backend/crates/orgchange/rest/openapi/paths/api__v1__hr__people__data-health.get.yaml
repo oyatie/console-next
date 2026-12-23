@@ -57,6 +57,18 @@ parameters:
   required: false
   schema:
     $ref: '#/components/schemas/Uuid'
+- name: steps
+  in: query
+  required: false
+  schema:
+    type: string
+  description: The steps whose work is wanted, comma-separated (ENROLMENT, ATTENDANCE_CUTOFF, PAYDAY, CONTRACT_END, REGISTER, RECORD); every step without it.
+- name: employee_id
+  in: query
+  required: false
+  schema:
+    $ref: '#/components/schemas/Uuid'
+  description: One person of the cohort alone.
 responses:
   '200':
     description: People data-health metrics, dated work and bounded drilldown items.

@@ -166,30 +166,55 @@ properties:
             type: string
   work:
     type: object
-    description: Missing details by the step they block. `overdue`, `within_seven_days`, `dated` and `undated` count people, each once.
-    required: [overdue, within_seven_days, dated, dated_rows, undated, rows, steps, places, complete]
+    description: Missing details by the step they block, for the steps asked for. Each figure counts every row of its window and the people in them, each once.
+    required: [overdue, week, dated, undated, rows, steps, places, complete]
     properties:
       overdue:
-        type: integer
-        format: int64
-      within_seven_days:
-        type: integer
-        format: int64
+        type: object
+        required: [people, rows]
+        properties:
+          people:
+            type: integer
+            format: int64
+          rows:
+            type: integer
+            format: int64
+      week:
+        type: object
+        required: [people, rows]
+        properties:
+          people:
+            type: integer
+            format: int64
+          rows:
+            type: integer
+            format: int64
       dated:
-        type: integer
-        format: int64
-      dated_rows:
-        type: integer
-        description: Every dated row, of which `rows` holds the soonest 100.
+        type: object
+        required: [people, rows]
+        properties:
+          people:
+            type: integer
+            format: int64
+          rows:
+            type: integer
+            format: int64
       undated:
-        type: integer
-        format: int64
+        type: object
+        required: [people, rows]
+        properties:
+          people:
+            type: integer
+            format: int64
+          rows:
+            type: integer
+            format: int64
       rows:
         type: array
-        description: Dated rows, soonest first, then the undated ones.
+        description: Dated rows, soonest first and at most 100 of each window, then the undated ones.
         items:
           type: object
-          required: [step, field, statutory, people_count, first, employee_ids]
+          required: [step, field, window, statutory, people_count, first, employee_ids, recordable_ids]
           properties:
             step:
               type: string
@@ -204,6 +229,10 @@ properties:
             due_in_days:
               type: integer
               format: int64
+            window:
+              type: string
+              description: How close the day is. WEEK is today and the seven days after it.
+              x-extensible-enum: [OVERDUE, WEEK, LATER, UNDATED]
             statutory:
               type: boolean
             insurer:
@@ -233,8 +262,15 @@ properties:
               maxItems: 50
               items:
                 $ref: '#/components/schemas/Uuid'
+            recordable_ids:
+              type: array
+              description: Those of `employee_ids` whose detail the caller may record.
+              maxItems: 50
+              items:
+                $ref: '#/components/schemas/Uuid'
       steps:
         type: array
+        description: People by step, whichever steps are asked for.
         items:
           type: object
           required: [step, people]
@@ -247,7 +283,7 @@ properties:
               format: int64
       places:
         type: array
-        description: People with dated work by place, whichever place is chosen.
+        description: People with work by place, whichever place is chosen.
         items:
           type: object
           required: [people]

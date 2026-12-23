@@ -2,22 +2,23 @@
 //! Which step each missing detail blocks and when that step is due, folded from one row per person.
 //! A date is only ever carried here from the filing register, a payroll or a contract.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use time::Date;
 use uuid::Uuid;
 
 use super::data_health_types::{
-    DataHealthPerson, DataHealthPlaceCount, DataHealthStepCount, DataHealthWork, DataHealthWorkRow,
+    DataHealthPerson, DataHealthPlaceCount, DataHealthStepCount, DataHealthTally, DataHealthWork,
+    DataHealthWorkRow,
 };
 use super::next_payday::NextPayday;
 use crate::statutory::AcquisitionDue;
 
 /// The people one row lists; the count beside them is of everyone.
 pub(super) const MAX_PEOPLE: usize = 50;
-/// The soonest dated rows served; `dated_rows` counts them all.
-const MAX_DATED_ROWS: usize = 100;
+/// The soonest rows of one dated window served; its tally counts them all.
+const MAX_WINDOW_ROWS: usize = 100;
 
 /// Fields the worker register must hold.
 const REGISTER: [&str; 7] = [
@@ -55,7 +56,7 @@ const EVERYONE: [&str; 14] = [
     "failed_action",
 ];
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum Step {
     Enrolment,
@@ -66,6 +67,28 @@ pub enum Step {
     Register,
     /// A detail of the record that no coming step waits for.
     Record,
+}
+
+/// How close a row's day is. The figures and the rows they stand for both go by it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum Window {
+    Overdue,
+    /// Today and the seven days after it.
+    Week,
+    Later,
+    Undated,
+}
+
+/// What the reader asked to see.
+#[derive(Default)]
+pub(super) struct Asked {
+    pub legal_entity: Option<Uuid>,
+    pub workplace: Option<Uuid>,
+    /// Every step when empty.
+    pub steps: BTreeSet<Step>,
+    /// Everyone checked there, with or without a gap.
+    pub checked: i64,
 }
 
 /// One person with something missing, as the directory shows them to this reader.
@@ -170,62 +193,86 @@ impl Steps {
         })
     }
 
-    /// The rows and counts of everyone at the chosen place; `places` counts dated work everywhere,
-    /// so choosing one place does not empty the others.
-    pub(super) fn work(
-        &self,
-        people: &[PersonGaps],
-        legal_entity: Option<Uuid>,
-        workplace: Option<Uuid>,
-    ) -> DataHealthWork {
+    fn window(&self, need: &Need<'_>) -> Window {
+        match need.due_on.map(|on| (on - self.today).whole_days()) {
+            None => Window::Undated,
+            Some(..0) => Window::Overdue,
+            Some(0..=7) => Window::Week,
+            Some(_) => Window::Later,
+        }
+    }
+
+    /// The rows of everyone at the chosen place for the chosen steps, and their figures, counted
+    /// from those rows. `places` and `steps` each ignore their own choice, so choosing one does not
+    /// empty the others.
+    pub(super) fn work(&self, people: &[PersonGaps], asked: &Asked) -> DataHealthWork {
         let mut rows = BTreeMap::<Need<'_>, Vec<&PersonGaps>>::new();
         let mut steps = BTreeMap::<Step, i64>::new();
         let mut places = BTreeMap::<(Option<Uuid>, Option<Uuid>), i64>::new();
         let mut missing = BTreeSet::<&str>::new();
-        let (mut overdue, mut within_seven_days, mut dated, mut undated) = (0, 0, 0, 0);
         for person in people {
-            let needs: Vec<Need<'_>> = person
+            let mut needs: Vec<Need<'_>> = person
                 .fields()
                 .filter_map(|field| self.need(person, field))
                 .collect();
-            let first_due = needs.iter().filter_map(|need| need.due_on).min();
-            if first_due.is_some() {
+            let here = person.is_at(asked.legal_entity, asked.workplace);
+            if here {
+                missing.extend(person.fields());
+                for step in needs.iter().map(|need| need.step).collect::<BTreeSet<_>>() {
+                    *steps.entry(step).or_default() += 1;
+                }
+            }
+            needs.retain(|need| asked.steps.is_empty() || asked.steps.contains(&need.step));
+            if !needs.is_empty() {
                 *places
                     .entry((person.legal_entity_id, person.workplace_id))
                     .or_default() += 1;
             }
-            if !person.is_at(legal_entity, workplace) {
-                continue;
-            }
-            missing.extend(person.fields());
-            if let Some(on) = first_due {
-                dated += 1;
-                match (on - self.today).whole_days() {
-                    ..0 => overdue += 1,
-                    0..=7 => within_seven_days += 1,
-                    _ => {}
+            if here {
+                for need in needs {
+                    rows.entry(need).or_default().push(person);
                 }
             }
-            undated += i64::from(needs.iter().any(|need| need.undated));
-            for step in needs.iter().map(|need| need.step).collect::<BTreeSet<_>>() {
-                *steps.entry(step).or_default() += 1;
-            }
-            for need in needs {
-                rows.entry(need).or_default().push(person);
-            }
         }
-        let (due, mut open): (Vec<_>, Vec<_>) = rows
-            .into_iter()
-            .map(|(need, people)| self.row(&need, &people))
-            .partition(|row| row.due_on.is_some());
+        let tally = |windows: &[Window]| {
+            let mut who = HashSet::new();
+            let mut count = 0;
+            for (_, people) in rows
+                .iter()
+                .filter(|(need, _)| windows.contains(&self.window(need)))
+            {
+                count += 1;
+                who.extend(people.iter().map(|person| person.employee_id));
+            }
+            DataHealthTally {
+                people: i64::try_from(who.len()).unwrap_or(i64::MAX),
+                rows: count,
+            }
+        };
+        let (overdue, week, dated, undated) = (
+            tally(&[Window::Overdue]),
+            tally(&[Window::Week]),
+            tally(&[Window::Overdue, Window::Week, Window::Later]),
+            tally(&[Window::Undated]),
+        );
+        let mut served = BTreeMap::<Window, usize>::new();
+        let (mut due, mut open): (Vec<_>, Vec<_>) = rows
+            .iter()
+            .map(|(need, people)| self.row(need, people))
+            .partition(|row| row.window != Window::Undated);
+        due.retain(|row| {
+            let count = served.entry(row.window).or_default();
+            *count += 1;
+            *count <= MAX_WINDOW_ROWS
+        });
         open.sort_by_key(|row| (row.step, -row.people_count));
+        due.append(&mut open);
         DataHealthWork {
             overdue,
-            within_seven_days,
+            week,
             dated,
-            dated_rows: due.len(),
             undated,
-            rows: due.into_iter().take(MAX_DATED_ROWS).chain(open).collect(),
+            rows: due,
             steps: steps
                 .into_iter()
                 .map(|(step, people)| DataHealthStepCount { step, people })
@@ -240,9 +287,10 @@ impl Steps {
                     },
                 )
                 .collect(),
+            // Where nobody works nothing is filled in.
             complete: EVERYONE
                 .into_iter()
-                .filter(|field| !missing.contains(field))
+                .filter(|field| asked.checked > 0 && !missing.contains(field))
                 .collect(),
         }
     }
@@ -254,6 +302,7 @@ impl Steps {
             field: need.field.to_owned(),
             due_on: need.due_on.map(|on| on.to_string()),
             due_in_days: need.due_on.map(|on| (on - self.today).whole_days()),
+            window: self.window(need),
             statutory: matches!(need.step, Step::Enrolment | Step::Register),
             insurer: need.insurer.map(str::to_owned),
             pay_group: need.pay_group.map(str::to_owned),
@@ -269,6 +318,7 @@ impl Steps {
                 .take(MAX_PEOPLE)
                 .map(|person| person.employee_id)
                 .collect(),
+            recordable_ids: Vec::new(),
         }
     }
 }

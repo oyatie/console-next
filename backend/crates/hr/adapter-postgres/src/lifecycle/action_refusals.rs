@@ -93,6 +93,18 @@ pub(super) async fn require_bulk_permission(
     require_tenant_permission_any(&access, principal, &[BULK_APPOINTMENT])
 }
 
+/// Whether `principal` may record appointments for several people at once.
+pub(crate) async fn may_appoint_in_bulk(
+    tx: &mut Transaction<'_, Postgres>,
+    principal: &Principal,
+) -> Result<bool, HrError> {
+    match require_bulk_permission(tx, principal).await {
+        Ok(()) => Ok(true),
+        Err(refused) if refused.status == http::StatusCode::FORBIDDEN => Ok(false),
+        Err(failed) => Err(failed),
+    }
+}
+
 impl crate::HrService {
     /// Admit the request before reserving an async driver; acceptance rechecks in its write transaction.
     pub async fn check_bulk_lifecycle_access(&self, principal: &Principal) -> Result<(), HrError> {
