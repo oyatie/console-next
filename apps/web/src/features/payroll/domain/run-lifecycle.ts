@@ -64,7 +64,6 @@ export function payrollErrorMessageKey(code: string): string | null {
     case "payroll_register_mismatch":
     case "payroll_earnings_mismatch":
     case "payroll_time_rate_mismatch":
-    case "assessment_year_split":
     case "employer_insurance_year_unsupported":
     case "payroll.refuse.identity_unbound":
     case "no_deliverable_payslips":

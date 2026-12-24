@@ -34,7 +34,6 @@ pub async fn calculate_run_with_options_in_tx(
     if run.status != "ATTENDANCE_CLOSED" && run.status != "CALCULATED" {
         return Err(invalid_state("calculate", &run.status));
     }
-    helpers::refuse_year_split(&run)?;
     let changed = crate::roster::take_changed_attendance_in_tx(tx, run.org_id, run_id).await?;
     // The transient state is real: any concurrent reader inside this
     // transaction window sees CALCULATING.

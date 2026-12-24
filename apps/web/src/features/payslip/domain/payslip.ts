@@ -98,6 +98,11 @@ export function payslipMonth(doc: Pick<InboxDocSummary, "title" | "payslip_meta"
   return match ? match[0] : null;
 }
 
+/** The year the wages were earned in: the one their base period ends in, whichever month the payslip is named after. */
+export function payslipYear(doc: Pick<InboxDocSummary, "title" | "payslip_meta">): string | null {
+  return (doc.payslip_meta?.period_end ?? payslipMonth(doc))?.slice(0, 4) ?? null;
+}
+
 export function selectPayslipDoc(
   items: readonly InboxDocSummary[],
   search: { doc?: string; month?: string },

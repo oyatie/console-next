@@ -166,7 +166,7 @@ pub async fn create_retro_adjustment_in_tx(
     input: CreateRetroAdjustmentInput,
 ) -> Result<RetroAdjustmentRow, LifecycleError> {
     let head: Option<(String, String)> = sqlx::query_as(
-        "SELECT status, to_char(COALESCE(attribution_month, period_end), 'YYYY') \
+        "SELECT status, to_char(period_end, 'YYYY') \
          FROM payroll_draft_runs WHERE id = $1 FOR UPDATE",
     )
     .bind(run_id)

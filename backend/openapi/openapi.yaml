@@ -29491,12 +29491,12 @@ paths:
       tags:
         - payroll
       operationId: reviewMyAnnualWithholding
-      summary: Review my issued payroll withholding by employer and attribution year
+      summary: Review my issued payroll withholding by employer and year earned
       description: >
         Only the original recipient with a current employee link and Cedar self-read can read this
         summary. It covers reconciled issued receipts in Console. It excludes drafts and final
-        settlements, which issue no payslip, and does not determine annual tax liability. A missing attribution month is counted as unresolved for
-        the period-end year. When unresolved_count is positive, employers is empty and
+        settlements, which issue no payslip, and does not determine annual tax liability. Wages count in
+        the year their base period ends in, whichever year they are paid in. A missing attribution month is counted as unresolved. When unresolved_count is positive, employers is empty and
         all annual amounts are withheld. Ask payroll to check the issued records.
       security:
         - bearerAuth: []
@@ -29891,7 +29891,7 @@ paths:
       - payroll
       operationId: calculatePayrollRun
       summary: Per-line draft calculation (ATTENDANCE_CLOSED only); a line without a verified gross + NTS source row stays blocked with truthful blockers, income tax is never estimated
-      description: Refused with 422 assessment_year_split when the run's base period ends in another year than its attribution month (error.details.period_end, error.details.attribution_month). A run on closed attendance takes the snapshots of a month reopened and locked again; it answers 409 attendance_changed while a month it reads is open again. Someone the new snapshot no longer holds leaves the run when they are no longer employed in the attendance period; anyone else's line stays blocked with ATTENDANCE_NOT_CLOSED until a close holds them. A line whose pay differs from its reviewed register stays blocked with REGISTER_MISMATCH or REGISTER_DEDUCTIONS_MISMATCH, and one whose stored earning items no longer hold with EARNING_ITEMS_INVALID; the other lines are calculated. Someone who left that way returns once they belong on the run again, unless another run already pays them for the period.
+      description: A run on closed attendance takes the snapshots of a month reopened and locked again; it answers 409 attendance_changed while a month it reads is open again. Someone the new snapshot no longer holds leaves the run when they are no longer employed in the attendance period; anyone else's line stays blocked with ATTENDANCE_NOT_CLOSED until a close holds them. A line whose pay differs from its reviewed register stays blocked with REGISTER_MISMATCH or REGISTER_DEDUCTIONS_MISMATCH, and one whose stored earning items no longer hold with EARNING_ITEMS_INVALID; the other lines are calculated. Someone who left that way returns once they belong on the run again, unless another run already pays them for the period.
       security:
       - bearerAuth: []
       parameters:
@@ -30580,7 +30580,7 @@ paths:
       - payroll
       operationId: verifyPayrollWageSources
       summary: Verify run members’ wage sources and calculate draft payroll in one transaction.
-      description: Refused with 422 assessment_year_split when the run's base period ends in another year than its attribution month (error.details.period_end, error.details.attribution_month). Refused with 422 when one employee's source does not hold, and nothing is stored; error.details.employee_id and error.details.employee_display_name name the employee, and error.details.earning_code the item. The codes are payroll_register_mismatch, payroll_register_deductions_mismatch, payroll_earnings_mismatch and payroll_time_rate_mismatch.
+      description: Refused with 422 when one employee's source does not hold, and nothing is stored; error.details.employee_id and error.details.employee_display_name name the employee, and error.details.earning_code the item. The codes are payroll_register_mismatch, payroll_register_deductions_mismatch, payroll_earnings_mismatch and payroll_time_rate_mismatch.
       security:
       - bearerAuth: []
       parameters:

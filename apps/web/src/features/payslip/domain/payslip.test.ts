@@ -9,6 +9,7 @@ import {
   isKnownDeductionCode,
   parsePayslipPayload,
   payslipMonth,
+  payslipYear,
   selectPayslipDoc,
   stepBoundaries,
 } from "./payslip";
@@ -77,6 +78,13 @@ describe("payslip domain", () => {
     expect(payslipMonth(withTitleOnly)).toBe("2026-07");
     expect(formatShortMonthDay("2026-11-25")).toBe("11-25");
     expect(formatShortMonthDay("invalid")).toBeNull();
+  });
+
+  test("pay of December's work belongs to that year though it is named and paid in January", () => {
+    const january = { attribution_month: "2027-01", period_start: "2026-12-01", period_end: "2026-12-31" };
+    expect(payslipYear({ title: "", payslip_meta: january })).toBe("2026");
+    expect(payslipYear({ title: "2026-07", payslip_meta: null })).toBe("2026");
+    expect(payslipYear({ title: "", payslip_meta: null })).toBeNull();
   });
 
   test("parsePayslipPayload validates totals, nullable breakdowns, and deduction items", () => {

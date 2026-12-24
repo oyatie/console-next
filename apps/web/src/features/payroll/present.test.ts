@@ -51,13 +51,6 @@ test.each(["ko", "en"] as const)("every payroll lifecycle refusal and the provis
   expect(isMessageId("common.failed.code.provisional_rates_unconfirmed")).toBe(true);
   expect(failureText(filing)).toBe(t("common.failed.code.provisional_rates_unconfirmed" as MessageId));
 });
-test("a year-split refusal is worded from its code, not the server's English", () => {
-  const refusal = new ApiError(422, "assessment_year_split", "ASSESSMENT_YEAR_SPLIT: the base period ends 2026-12-31 but the attribution month is 2027-01.");
-  const text = failureText(refusal, payrollLifecycleError);
-  expect(text).toBe(t("payrollRun.error.assessment_year_split"));
-  expect(text).toMatch(/\p{Script=Hangul}/u);
-  expect(text).not.toContain("ASSESSMENT_YEAR_SPLIT");
-});
 test("a refused pay source names the employee and the item to correct", () => {
   const details = { employee_id: "e1", employee_display_name: "Kim Alpha", earning_code: "late" };
   const refusal = new ApiError(422, "payroll_time_rate_mismatch", "server text", [], undefined, true, [], { details });

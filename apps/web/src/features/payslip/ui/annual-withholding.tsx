@@ -12,7 +12,7 @@ import { EmptyState } from "../../../ui/empty-state";
 import { KeyValue } from "../../../ui/key-value/key-value";
 import { PeriodStepper } from "../../../ui/period-stepper/period-stepper";
 import { myAnnualWithholdingQuery, type InboxDocSummary } from "../api";
-import { payslipMonth } from "../domain/payslip";
+import { payslipYear } from "../domain/payslip";
 import s from "./payslip-page.module.css";
 
 type History = {
@@ -103,7 +103,7 @@ function Review({ initialYear, items, onSelect }: History & { initialYear: strin
 export function AnnualWithholding({ items, activeId, onSelect }: History & { activeId: string | null }) {
   const [expanded, setExpanded] = useState(false);
   const selected = items.find(item => item.id === activeId) ?? items[0];
-  const year = selected && payslipMonth(selected)?.slice(0, 4);
+  const year = selected && payslipYear(selected);
   const initialYear = year && Number(year) >= 1000 && Number(year) <= 9998 ? year : todayKst().slice(0, 4);
   return (
     <>

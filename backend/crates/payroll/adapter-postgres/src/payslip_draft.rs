@@ -241,6 +241,8 @@ pub async fn statutory_citations_in_tx(
     statutory_citations_for_assessment_in_tx(tx, pay_date, pay_date).await
 }
 
+/// The withholding table in force on `pay_date` and every other instrument in force on
+/// `assessment_date`, as the calculation reads them.
 pub async fn statutory_citations_for_assessment_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     pay_date: Date,
@@ -260,7 +262,7 @@ pub async fn statutory_citations_for_assessment_in_tx(
                AND code = r.code AND effective_from = r.effective_from \
              ORDER BY revision DESC LIMIT 1 \
          ) p ON TRUE \
-         CROSS JOIN LATERAL (SELECT CASE WHEN r.code IN ('LONG_TERM_CARE_TOTAL','NATIONAL_PENSION_EMPLOYEE','PENSION_STANDARD_INCOME_BAND','HEALTH_INSURANCE_TOTAL','HEALTH_PREMIUM_BAND','MINIMUM_WAGE') THEN $2::date ELSE $1::date END AS applicable_on) dates \
+         CROSS JOIN LATERAL (SELECT CASE r.code WHEN 'SIMPLIFIED_WITHHOLDING_TABLE' THEN $1::date ELSE $2::date END AS applicable_on) dates \
          WHERE r.effective_from <= dates.applicable_on \
            AND (r.effective_to_exclusive IS NULL OR r.effective_to_exclusive > dates.applicable_on) \
          ORDER BY r.code, r.effective_from",
