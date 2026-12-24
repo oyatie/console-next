@@ -43,6 +43,7 @@ export const enCrud = {
   "crud.refused.org_unit_has_history": "Other records (former sub-departments, access scopes, draft moves) point at it · dissolve it",
   "crud.refused.org_unit_change_open": "An org change about this department is open · finish or cancel it first",
   "crud.refused.org_unit_has_members": "{count, number} members are still here · transfer them first",
+  "crud.refused.org_unit_has_access": "Access is still given on it · dissolve it with an org change",
   "crud.refused.removal_people_changed": "The people there changed meanwhile · check again",
   "crud.refused.import_applying": "An import is being applied · try again once it has finished",
   "crud.refused.import_rollback_queued": "An import rollback is waiting to run · try again once it has finished",

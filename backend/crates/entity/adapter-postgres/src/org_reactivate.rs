@@ -58,7 +58,7 @@ pub(crate) fn validate_reactivate(
         return Err(Refusal::stale_revision(expected_version, current).into());
     }
     if facts.open_change {
-        return Err(org_usage::refuse("org_unit_change_open"));
+        return Err(org_usage::refuse("org_unit_change_open").into());
     }
     if !facts.parent_active {
         return Err(Refusal::conflict(
