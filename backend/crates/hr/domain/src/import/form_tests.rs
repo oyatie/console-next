@@ -227,7 +227,14 @@ fn the_forms_own_labels_name_their_fields() {
     assert_eq!(form_target_for_header("Notes"), None);
 }
 
-/// Labels an earlier form wrote, as `(field key, label)`.
+/// Every label an earlier form wrote and this one does not, as those files hold them.
+const FORMER_LABELS: [(&str, &str); 3] = [
+    ("workplace", "Statutory workplace"),
+    ("position", "Position"),
+    ("residence_status", "비자분류"),
+];
+
+/// The labels the form still reads, as `(field key, label)`.
 fn former_labels() -> Vec<(&'static str, &'static str)> {
     (form_spec().columns.iter())
         .flat_map(|c| (c.formerly.iter()).map(|l| (c.key.as_str(), l.as_str())))
@@ -236,9 +243,8 @@ fn former_labels() -> Vec<(&'static str, &'static str)> {
 
 #[test]
 fn a_form_downloaded_before_a_label_was_renamed_still_maps_by_key() {
-    let renamed: Vec<_> = former_labels().into_iter().map(|(key, _)| key).collect();
-    assert_eq!(renamed, ["workplace", "position", "residence_status"]);
-    for (key, old) in former_labels() {
+    assert_eq!(former_labels(), FORMER_LABELS);
+    for (key, old) in FORMER_LABELS {
         assert_eq!(form_target_for_header(old), Some(key));
         // A client's own file, with no marker, is suggested the same column.
         assert_eq!(employee_import_target_for_header(old), Some(key));

@@ -138,20 +138,16 @@ fn is_former_guide(sheet: &GridSheet) -> bool {
     [&name.en, &name.ko].contains(&&sheet.name) && title.is_some_and(|t| is_former_title(&t))
 }
 
-/// The shortest line those guides held has 35 characters: no name ending in a full stop does.
-const FORMER_LINE: usize = 30;
-
-/// A row of such a guide: below its title it held one column of whole sentences, which no name,
-/// number or heading is.
+/// A row of such a guide: its title, or one cell that begins as one of its lines did.
 fn is_former_line(row: &GridRow) -> bool {
-    let texts: Vec<_> = (row.cells.iter().map(|(_, cell)| cell.text()))
-        .filter(|text| !text.trim().is_empty())
-        .collect();
-    let [text] = &texts[..] else {
+    let mut texts = (row.cells.iter())
+        .map(|(_, cell)| import_header_match_key(&cell.text()))
+        .filter(|text| !text.is_empty());
+    let (Some(text), None) = (texts.next(), texts.next()) else {
         return false;
     };
-    text.trim_end().ends_with('.') && text.chars().count() >= FORMER_LINE
-        || is_former_title(&import_header_match_key(text))
+    let mut openings = SPEC.guide.former_lines.iter();
+    is_former_title(&text) || openings.any(|line| text.starts_with(&import_header_match_key(line)))
 }
 
 /// Whether every heading of the row is one of the form's own labels.

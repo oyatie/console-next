@@ -14,7 +14,7 @@ type Words = Record<"en" | "ko", string>;
 type Column = { key: string; label: Words; formerly?: string[]; options?: { values: { code: string; ko?: string; label: Words }[] } };
 type Form = {
   version: number; columns: Column[]; reason?: Words; sheets?: Record<string, Words>; formats?: Record<string, Words>;
-  example?: { title: Words }; guide?: { title: Words; formerly?: string[] };
+  example?: { title: Words }; guide?: { title: Words; formerly?: string[]; former_lines?: string[] };
 };
 /** What the import's field catalogue says of a column: whether it is required, how its cells are written, and other headers read as it. */
 type Field = { target: string; tier: string; format: string; value_type: string; aliases: string[] };
@@ -37,12 +37,12 @@ function problems(base: Described, now: Described) {
     ? [`the form changed: raise its version above ${base.form.version}`] : [];
   // The server knows a copy's reason column and its own guide and example sheets by these words alone.
   const fixed = (["reason", "example", "guide"] as const).flatMap((part) => {
-    const words = (form: Form) => [...both(part === "reason" ? form.reason : form[part]?.title), ...(part === "guide" ? form.guide?.formerly ?? [] : [])];
+    const words = (form: Form) => [...both(part === "reason" ? form.reason : form[part]?.title), ...(part === "guide" ? [...form.guide?.formerly ?? [], ...form.guide?.former_lines ?? []] : [])];
     return words(base.form).filter((word) => !words(now.form).includes(word))
       .map((word) => `${part}: "${word}" is on copies already sent out; the server has to keep reading it`);
   });
   const lost = base.form.columns.flatMap((column) => {
-    const { key, label } = column;
+    const { key, label, formerly = [] } = column;
     const next = now.form.columns.find((c) => c.key === key);
     const headers = next ? [...both(next.label), ...next.formerly ?? []] : [
       ...now.form.columns.flatMap((c) => [...both(c.label), ...c.formerly ?? []]), ...now.fields.find((f) => f.target === key)?.aliases ?? [],
@@ -50,7 +50,7 @@ function problems(base: Described, now: Described) {
     const values = next ? [...listed(next), ...now.spellings[key] ?? []] : listed(column);
     const gone = [...new Set(listed(column))].filter((word) => !values.includes(word));
     return [
-      ...both(label).filter((header) => !headers.includes(header)).map((header) => `${key}: "${header}" is on copies already sent out; add it to formerly`),
+      ...[...both(label), ...formerly].filter((header) => !headers.includes(header)).map((header) => `${key}: "${header}" is on copies already sent out; add it to formerly`),
       ...(gone.length ? [`${key}: ${gone.map((word) => `"${word}"`).join(", ")} are in copies already sent out and no longer read`] : []),
     ];
   });
@@ -80,7 +80,10 @@ test("a changed column, list or header without its version or former name is cau
   expect(problems(base, old(form(4, { options: { values: [{ code: "A", label }] } })))).toHaveLength(1);
   const renamed = { label: { ...label, en: "Mobile" } };
   expect(problems(base, old(form(5, renamed)))).toEqual(['phone: "Mobile phone" is on copies already sent out; add it to formerly']);
-  expect(problems(base, old(form(5, { ...renamed, formerly: ["Mobile phone"] })))).toEqual([]);
+  const kept = old(form(5, { ...renamed, formerly: ["Mobile phone"] }));
+  expect(problems(base, kept)).toEqual([]);
+  // And stays accepted ever after.
+  expect(problems(kept, old(form(6, renamed)))).toEqual(['phone: "Mobile phone" is on copies already sent out; add it to formerly']);
 });
 
 const words = (en: string) => ({ en, ko: `${en} ko` });
@@ -116,7 +119,11 @@ test("what copies already sent out hold is still read, whatever the version", ()
   expect(next({ reason: words("Reason") })).toHaveLength(2);
   expect(next({ example: { title: words("Sample") } })).toHaveLength(2);
   expect(next({ guide: { title: words("Guide") } })).toHaveLength(2);
-  expect(next({ guide: { title: words("Guide"), formerly: both(words("How to")) } })).toEqual([]);
+  const guide = { title: words("Guide"), formerly: both(words("How to")), former_lines: ["One row"] };
+  expect(next({ guide })).toEqual([]);
+  expect(problems(changed({ guide }), changed({ version: 6, guide: { ...guide, former_lines: [] } }))).toEqual([
+    'guide: "One row" is on copies already sent out; the server has to keep reading it',
+  ]);
   // A copy names its own roster sheet, and a mark or a format is no word to read.
   expect(next({ sheets: { ...sent.form.sheets, roster: words("People") }, formats: { text: words("Letters") } })).toEqual([]);
   // A column taken away: gone, taken by another column, or read by the importer's own spellings of its field.
