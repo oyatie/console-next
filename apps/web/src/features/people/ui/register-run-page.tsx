@@ -1,5 +1,5 @@
 import { AccessGate } from "../../../reference/authz/ui/access-gate";
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useKeys } from "../../../lib/react/use-keys";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -14,11 +14,10 @@ import { ReadSkeleton } from "../../../ui/skeleton/skeleton";
 import { birthDate, isCarried, type CarryKey, type Draft } from "../domain/register";
 import { resolvePlace } from "../domain/register-place";
 import { placeText } from "./register-text";
-import { type RunRow } from "./register-run-table";
+import { run, useRunRows } from "./use-register-receipts";
 import { useUndoAll } from "./use-register";
 import { focusFirstInput, useRegisterFocus } from "./use-register-focus";
 import { useRegisterForm } from "./use-register-form";
-import { run, useRunRows } from "./use-register-rows";
 
 const RegisterRunConsole = lazy(() => chunk(import("./register-run-console")).then((m) => ({ default: m.RegisterRunConsole })));
 
@@ -77,12 +76,9 @@ export function RegisterRun() {
   useKeys({ "registerRun.next": () => save(false), "registerRun.finish": () => save(true) });
 
   const undo = useUndoAll(run.tell);
-  const onUndo = (people: readonly RunRow[]) => undo.mutate(people, { onSuccess: () => {
-    // The button goes with the undo; whoever moved on meanwhile keeps their field.
-    if (document.activeElement === document.body) focusFirstInput(f.body);
-  } });
-  const live = rows.filter((r) => r.undo !== "done");
-  const undoable = live.filter((r) => r.undo !== "changed");
+  const undoing = rows.some((r) => r.undo === "sent");
+  // The button pressed goes with whom it undid; whoever moved on meanwhile keeps their field.
+  useEffect(() => (undoing ? () => { if (document.activeElement === document.body) focusFirstInput(f.body); } : undefined), [undoing, f.body]);
   const title = f.place ? t("register.run.titleAt", { place: placeText(f.units, f.place) }) : t("register.run.title");
   const places = options.map((o) => ({ id: o.unit.id, text: unitFirst(f.entities.length > 1 ? placeText(f.units, o) : unitPath(f.units, o.unit)), name: o.unit.name }));
 
@@ -94,7 +90,6 @@ export function RegisterRun() {
         onFocus={taken}
         whenQuiet={whenQuiet}
         title={title}
-        liveCount={live.length}
         hireText={hireText}
         onHire={onHire}
         carry={carry}
@@ -104,11 +99,9 @@ export function RegisterRun() {
         onShowAll={() => setShowAll(true)}
         places={places}
         carried={(k) => isCarried(f.d, from, k, carry)}
-        undoCount={undoable.length}
-        undoing={rows.some((r) => r.undo === "sent")}
-        onUndoRow={(r) => onUndo([r])}
-        onUndone={(id) => run.tell(id, "done")}
-        onUndoAll={() => onUndo(undoable)}
+        undoing={undoing}
+        undoingAll={undoing && (undo.variables?.length ?? 0) > 1}
+        onUndo={undo.mutate}
         onSave={save}
       />
     </Suspense>

@@ -4,8 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import { RegisterToast } from "./register-toast";
-import { receipts } from "./use-register-receipts";
-import { run, useRunRows } from "./use-register-rows";
+import { receipts, run, useRunRows } from "./use-register-receipts";
 
 vi.mock("@tanstack/react-router", () => ({ Link: ({ to, children }: { to: string; children: ReactNode }) => <span data-to={to}>{children}</span> }));
 vi.mock("./use-register", () => ({ useUndoRegister: () => ({ mutate: vi.fn(), isPending: false, error: undefined }) }));

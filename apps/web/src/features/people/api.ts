@@ -80,6 +80,8 @@ export const closeExit = (id: string, reject: boolean, reason: string) =>
 
 /** The signed-in user's id (to tell my recorded step from someone else's). */
 export const mySub = () => session.claims?.sub;
+/** Who is signed in, to tell whether an answer still belongs to them. */
+export const signedIn = () => session.principal;
 /** Calls `f` when the signed-in account changes: sign-out, or another account in this tab. */
 export const onAccountChange = (f: () => void) => {
   let principal = session.principal;

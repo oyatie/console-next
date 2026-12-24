@@ -151,6 +151,7 @@ export const koRegister: Record<keyof typeof enRegister, string> = {
   "register.run.folded": "앞의 {n, number}명은 접어 두었습니다",
   "register.run.showAll": "모두 보기",
   "register.run.undoAll": "{n, number}명 한 번에 되돌리기",
+  "register.run.undoOffline": "연결되면 되돌릴 수 있습니다",
   "register.mode.label": "등록 방식",
   "register.mode.one": "한 명씩",
   "register.mode.run": "연속 등록",

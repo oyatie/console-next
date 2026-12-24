@@ -5,7 +5,7 @@ import { useCommand } from "../../../lib/react/command";
 import { failureText } from "../../../lib/refusal";
 import { phoneE164, FORMATS } from "../../../lib/pure/formats";
 import { birthDate, contractEnd, numberKind, type Draft } from "../domain/register";
-import { createEmployee, problemOf, setupDeleteEmployee } from "../api";
+import { createEmployee, problemOf, setupDeleteEmployee, signedIn } from "../api";
 import type { resolvePlace } from "../domain/register-place";
 import type { RunRow } from "./register-run-table";
 import { wholeOf } from "../../../ui/number-field/whole-amount";
@@ -60,10 +60,10 @@ export async function registerThenRecord(
  * takes is sent then, under a key of its own (the first names the refused request). Call createEmployee again, and drop
  * this, once every server runs the release that takes the bare answer.
  */
-const createOnEitherServer = (body: Parameters<typeof createEmployee>[0]) => createEmployee(body).catch((error: unknown) => {
+const createOnEitherServer = (body: Parameters<typeof createEmployee>[0], by = signedIn()) => createEmployee(body).catch((error: unknown) => {
   // Settled: the check after a lost answer starts again at the first key, whose request was refused.
   const refusal = problemOf(error);
-  if (!body.duplicate_override || !refusal || !["validation", "command_settled"].includes(refusal.code) || refusal.errors.length > 0) throw error;
+  if (!body.duplicate_override || !refusal || !["validation", "command_settled"].includes(refusal.code) || refusal.errors.length > 0 || by !== signedIn()) throw error;
   return createEmployee({ ...body, idempotency_key: `${body.idempotency_key}-reason`, duplicate_override: { ...body.duplicate_override, reason_code: "OTHER", note: t("register.dup.otherLabel") } });
 });
 
@@ -74,7 +74,9 @@ const createOnEitherServer = (body: Parameters<typeof createEmployee>[0]) => cre
  */
 export function useRegister(d: Draft, place: ReturnType<typeof resolvePlace>, number: NumberHolder, onSuccess: (out: Registration, input: RegisterInput) => void) {
   return useCommand({
-    run: ({ override }: RegisterInput, key: string) => registerThenRecord(number, (id_type) => createOnEitherServer({
+    run: async ({ override }: RegisterInput, key: string) => {
+      const by = signedIn();
+      return { by, ...await registerThenRecord(number, (id_type) => createOnEitherServer({
             name: d.name.trim(),
             employee_number: d.numberMode === "manual" ? d.number.trim() : undefined,
             company: place?.entity || undefined,
@@ -99,9 +101,12 @@ export function useRegister(d: Draft, place: ReturnType<typeof resolvePlace>, nu
             idempotency_key: key,
       // The record's code loads only when a number was typed. Wrapped so the record's own refusal is not taken for a
       // failed chunk (which reloads the page), and a chunk that is gone comes back as a number not recorded.
-      }), (id, digits) => localChunk(import("../api/record")).then((m) => m.recordRrn(id, digits))),
+      // Someone else signed in since: the number is not sent as theirs.
+      }), async (id, digits) => by === signedIn() && localChunk(import("../api/record")).then((m) => m.recordRrn(id, digits))) };
+    },
     invalidates: REGISTER_READS,
-    onSuccess,
+    // Someone else signed in meanwhile: whom this account registered is not theirs to see.
+    onSuccess: ({ by, ...out }, input) => { if (by === signedIn()) onSuccess(out, input); },
   });
 }
 
@@ -117,24 +122,26 @@ const undoOne = async ({ id, updatedAt }: Undo) => {
 };
 
 /** Undo of a registration in the setup phase (MR-26 setup delete): the record and its employee number go. */
-export const useUndoRegister = () => useCommand({ run: undoOne, invalidates: REGISTER_READS });
+export const useUndoRegister = (onUndone: (id: string) => void) => useCommand({ run: undoOne, invalidates: REGISTER_READS, onSuccess: (_, { id }) => onUndone(id) });
 
 /**
  * Undo of one or several, one after another, `tell` called as each goes and with what became of it; the lists are read
- * again once, after the last. The first person left without any answer ends it: the next would wait as long.
+ * again once, after the last. The first person a server that is not there leaves without an answer ends it (the next
+ * would wait as long), and so does another account signing in: the rest are not theirs to undo.
  * Not the bulk setup delete: that one checks no version, so it would delete what someone else changed since.
  */
 export const useUndoAll = (tell: (id: string, undo: RunRow["undo"], why?: RunRow["why"]) => void) => useCommand({
   run: async (people: readonly Undo[]) => {
+    const by = signedIn();
     for (const p of people) tell(p.id, "sent");
     let silent = false;
     for (const p of people) {
-      if (silent) tell(p.id, "refused", { code: "not_tried" });
+      if (silent || by !== signedIn()) tell(p.id, "refused", { code: "not_tried" });
       else await undoOne(p).then(() => tell(p.id, "done"), (error) => {
         const answer = problemOf(error);
-        silent = !answer?.status;
+        silent = !answer?.status || [502, 503, 504].includes(answer.status);
         // The setup delete says a bare conflict only of a record changed since it was read.
-        tell(p.id, answer?.code === "conflict" ? "changed" : "refused", silent ? { code: "no_answer" } : { code: answer?.code, message: failureText(error) });
+        tell(p.id, answer?.code === "conflict" ? "changed" : "refused", !answer?.status ? { code: "no_answer" } : { code: answer?.code, message: failureText(error) });
       });
     }
   },

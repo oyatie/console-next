@@ -148,6 +148,7 @@ export const enRegister = {
   "register.run.folded": "The first {n, number} are folded",
   "register.run.showAll": "Show all",
   "register.run.undoAll": "Undo all {n, number}",
+  "register.run.undoOffline": "You can undo once connected",
   "register.mode.label": "Ways to register",
   "register.mode.one": "One at a time",
   "register.mode.run": "In a row",

@@ -2,27 +2,7 @@
 import { expect, test } from "vitest";
 import { expect as element } from "@playwright/test";
 import { t } from "@console/i18n";
-import { api, at, cell, page, refused, type Reply, send, several, total, undoOf } from "./register-run.browser-harness";
-
-const OK: Reply = { status: 200, json: {} };
-const undoAll = (n: number) => page.getByRole("button", { name: t("register.run.undoAll", { n }), exact: true });
-/** What the page says of one person left registered. */
-const left = (n: number) => page.getByRole("alert").getByRole("listitem").filter({ hasText: `Person ${n}` });
-/** Answers each undo by the number of the person; gives the numbers asked for, in order. */
-const undoing = (answer: (n: number) => ReturnType<typeof api.undo>) => {
-  const asked: number[] = [];
-  api.undo = id => {
-    const n = api.sent.findIndex(person => person.idempotency_key === id) + 1;
-    asked.push(n);
-    return answer(n);
-  };
-  return asked;
-};
-/** An answer the test gives when it wants to. */
-const later = () => {
-  let give!: (reply: Reply) => void;
-  return { reply: new Promise<Reply>(done => { give = done; }), give: (reply: Reply) => give(reply) };
-};
+import { api, at, cell, later, left, OK, page, refused, send, several, total, undoAll, undoing, undoOf } from "./register-run.browser-harness";
 
 test("undo all sends one person after another", async () => {
   await several(4);
@@ -38,11 +18,11 @@ test("undo all sends one person after another", async () => {
   expect([asked, most]).toEqual([[1, 2, 3, 4], 1]);
 });
 
-test("a silent server ends undo all at the first person it leaves without an answer, and the next press goes on", async () => {
+test.each([null, 502, 503, 504])("a server that does not answer (%s) ends undo all at that person, and the next press goes on", async status => {
   await several(4);
-  let asked = undoing(n => (n === 2 ? null : OK));
+  let asked = undoing(n => (n !== 2 ? OK : status ? refused(status, `http_${status}`) : null));
   await undoAll(4).click();
-  await element(left(2)).toContainText(t("crud.bulkCancel.refusal.no_answer"));
+  await element(left(2)).toContainText(status ? t("common.failed.status", { status: String(status) }) : t("crud.bulkCancel.refusal.no_answer"));
   for (const n of [3, 4]) await element(left(n)).toContainText(t("crud.bulkCancel.refusal.not_tried"));
   // Nothing looks the request up, so nothing says it does.
   await element(page.getByText(t("requestOutcome.code.command_unknown"))).toHaveCount(0);
@@ -58,17 +38,17 @@ test("a silent server ends undo all at the first person it leaves without an ans
 
 test("a server fault for one person leaves only them", async () => {
   await several(3);
-  const asked = undoing(n => (n === 1 ? refused(502, "http_502") : OK));
+  const asked = undoing(n => (n === 1 ? refused(500, "http_500") : OK));
   await undoAll(3).click();
   await total(1);
-  await element(left(1)).toContainText(t("common.failed.status", { status: "502" }));
+  await element(left(1)).toContainText(t("common.failed.status", { status: "500" }));
   await element(undoOf(1)).toBeEnabled();
   expect(asked).toEqual([1, 2, 3]);
 });
 
 test("someone a colleague changed since is left out of the next undo, with the way to their record", async () => {
   await several(4);
-  let asked = undoing(n => (n === 2 ? refused(409, "conflict") : n === 1 ? OK : refused(503, "busy")));
+  let asked = undoing(n => (n === 2 ? refused(409, "conflict") : n === 1 ? OK : refused(500, "http_500")));
   await undoAll(4).click();
   await element(left(2)).toContainText(t("crud.bulkCancel.refusal.conflict"));
   await element(undoOf(2)).toHaveCount(0);
@@ -89,7 +69,7 @@ test("someone undone on their receipt during undo all never turns back into regi
     if (n === 1) return first.reply;
     // The receipt's own undo comes first; the run's comes to a server that fails.
     if (n === 3 && receipt) return (receipt = false, OK);
-    return n === 3 ? refused(502, "http_502") : OK;
+    return n === 3 ? refused(500, "http_500") : OK;
   });
   await undoAll(3).click();
   await page.getByRole("button", { name: t("uiReceipt.undoApplied"), exact: true }).click();

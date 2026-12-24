@@ -40,7 +40,7 @@ test("review chips omit zero counts and concepts already represented by views", 
 });
 
 test("continuous registration has visible glossary column names and submit verb", () => {
-  const html = renderToStaticMarkup(<RunTable rows={[]} showAll={false} onShowAll={() => {}} d={EMPTY} set={() => {}} hireText="" onHire={() => {}} today="2026-10-25" places={[]} carried={() => false} invalid={new Set()} undoable={false} onUndo={() => {}} onSave={() => {}} />);
+  const html = renderToStaticMarkup(<RunTable rows={[]} folded={0} onShowAll={() => {}} d={EMPTY} set={() => {}} hireText="" onHire={() => {}} today="2026-10-25" places={[]} carried={() => false} invalid={new Set()} undoable={false} onUndo={() => {}} onSave={() => {}} />);
   expect(html).toContain(">소속</th>");
   expect(html).toContain(">작업</th>");
   expect(html).toMatch(/<button[^>]*>등록\s*<kbd/);
@@ -48,7 +48,7 @@ test("continuous registration has visible glossary column names and submit verb"
 
 test("a monthly pay pasted with zero decimals reads as its amount in the finished row and in the carry button", () => {
   const row = { id: "p-1", n: 1, name: "Synthetic", birth: "", number: "E-1", type: "", place: "", hire: "2026-10-25", phone: "", position: "", pay: "3,000,000.00", updatedAt: "", undone: false };
-  const table = renderToStaticMarkup(<RunTable rows={[row]} showAll={false} onShowAll={() => {}} d={EMPTY} set={() => {}} hireText="" onHire={() => {}} today="2026-10-25" places={[]} carried={() => false} invalid={new Set()} undoable={false} onUndo={() => {}} />);
+  const table = renderToStaticMarkup(<RunTable rows={[row]} folded={0} onShowAll={() => {}} d={EMPTY} set={() => {}} hireText="" onHire={() => {}} today="2026-10-25" places={[]} carried={() => false} invalid={new Set()} undoable={false} onUndo={() => {}} />);
   const carry = renderToStaticMarkup(<RunCarry d={{ ...EMPTY, pay: row.pay }} carry={new Set()} onCarry={() => {}} placeName="" />);
   for (const html of [table, carry]) {
     expect(html).toMatch(/>[^<]*3,000,000[^.\d]/);

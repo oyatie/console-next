@@ -12,8 +12,8 @@ import { receipts, useLastRegistration } from "./use-register-receipts";
  * on the default roster, so the receipt is the way to them). Earlier registrations whose number was not recorded stay below it as
  * one count, with the way to the people missing a number, until dismissed, so a run of registrations never hides one.
  */
-export function RegisterToast({ inline = false, onUndone }: { inline?: boolean; onUndone?: (id: string) => void }) {
-  const last = useLastRegistration(onUndone);
+export function RegisterToast({ inline = false }: { inline?: boolean }) {
+  const last = useLastRegistration();
   if (!last) return null;
   const { missed } = last;
   const content = <>

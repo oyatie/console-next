@@ -18,8 +18,6 @@ import { EMPLOYMENT_TYPES, type CarryKey, type Draft, type EmploymentType, type 
 import s from "./register-run.module.css";
 
 const TYPE = { type: "employmentType", values: EMPLOYMENT_TYPES };
-/** Rows above the newest few are folded (spec E3-run folded rows). */
-const SHOWN_DONE = 5;
 
 /** One person registered in this run, as its row reads. */
 export type RunRow = {
@@ -34,7 +32,8 @@ type Line = (RunRow & { kind: "done" }) | Entry;
 
 type Props = {
   rows: readonly RunRow[];
-  showAll: boolean;
+  /** How many of the oldest rows are folded. */
+  folded: number;
   onShowAll: () => void;
   d: Draft;
   set: <K extends keyof Draft>(k: K, v: Draft[K]) => void;
@@ -47,6 +46,8 @@ type Props = {
   carried: (k: CarryKey) => boolean;
   invalid: ReadonlySet<Gap>;
   undoable: boolean;
+  /** The id of the text that says why no undo can be sent now. */
+  undoWhy?: string;
   onUndo: (r: RunRow) => void;
   /** A row save beside the entry row; the Console page leaves it out, its action bar already registers the row. */
   onSave?: () => void;
@@ -59,8 +60,7 @@ type Props = {
  */
 export function RunTable(p: Props) {
   const n = p.rows.length + 1;
-  const done = p.showAll ? p.rows : p.rows.slice(-SHOWN_DONE);
-  const folded = p.rows.length - done.length;
+  const done = p.rows.slice(p.folded);
   const lines: Line[] = [...done.map((r) => ({ ...r, kind: "done" as const })), { kind: "entry" }];
   const aria = (field: string) => t("register.run.cell", { n, field });
   const bad = (g: Gap) => p.invalid.has(g) || undefined;
@@ -138,7 +138,7 @@ export function RunTable(p: Props) {
       fit: true,
       cell: (l) =>
         l.kind === "done" ? (
-          l.undo === "done" ? <span className={s.n}>{t("register.run.undone")}</span> : p.undoable && l.undo !== "changed" ? <Button variant="ghost" aria-disabled={l.undo === "sent" || undefined} aria-label={t("register.run.undoOf", { name: l.name })} onClick={() => l.undo !== "sent" && p.onUndo(l)}>{t("register.run.undo")}</Button> : null
+          l.undo === "done" ? <span className={s.n}>{t("register.run.undone")}</span> : p.undoable && l.undo !== "changed" ? <Button variant="ghost" aria-disabled={l.undo === "sent" || Boolean(p.undoWhy) || undefined} aria-describedby={p.undoWhy} aria-label={t("register.run.undoOf", { name: l.name })} onClick={() => l.undo !== "sent" && !p.undoWhy && p.onUndo(l)}>{t("register.run.undo")}</Button> : null
         ) : p.onSave ? (
           <Button variant="primary" aria-label={t("register.run.save")} onClick={p.onSave}>{t("register.run.submit")} <Kbd keys={modHint("↵")} /></Button>
         ) : null,
@@ -147,7 +147,7 @@ export function RunTable(p: Props) {
   return (
     <>
       {/* The older rows fold into one line across the table (spec E3-run). */}
-      {folded > 0 && <p className={s.folded}>{t("register.run.folded", { n: folded })} · <Button variant="ghost" onClick={p.onShowAll}>{t("register.run.showAll")}</Button></p>}
+      {p.folded > 0 && <p className={s.folded}>{t("register.run.folded", { n: p.folded })} · <Button variant="ghost" onClick={p.onShowAll}>{t("register.run.showAll")}</Button></p>}
       <Table label={t("register.run.title")} rows={lines} columns={columns} rowId={(l) => (l.kind === "done" ? l.id : l.kind)} />
     </>
   );

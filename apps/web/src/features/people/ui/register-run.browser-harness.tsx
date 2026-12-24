@@ -24,7 +24,7 @@ export const PART = { is_ops: false, entries: [{ domain: "hr_basic", level: "edi
 
 /** What the server says to the page, written by each test. */
 export const api = {
-  reply: created,
+  reply: created as (sent: Sent) => Reply | Promise<Reply>,
   /** Everyone sent to be registered, in order. */
   sent: [] as Sent[],
   /** `null`: the server never answers. */
@@ -49,6 +49,7 @@ beforeAll(async () => {
   await page.route("**/api/v1/access/me", route => route.fulfill({ json: api.access }));
   await page.route("**/api/v1/onboarding/checklist", route => route.fulfill({ json: { phase: api.phase, steps: [] } }));
   for (const [read, json] of Object.entries(COMPANY)) await page.route(`**/api/v1/${read}`, async route => route.fulfill({ status: await api.places(), json }));
+  await page.route("**/api/v1/requests/*", route => route.fulfill(refused(404, "request_not_found")));
   await page.route("**/api/v1/employee-number-rules", route => route.fulfill({ json: [] }));
   await page.route("**/api/v1/employees/*", async route => {
     const reply = route.request().method() === "DELETE" ? await api.undo(route.request().url().split("/").at(-1)!) : { json: {} };
@@ -58,7 +59,7 @@ beforeAll(async () => {
     if (route.request().method() !== "POST") return route.fallback();
     const body = route.request().postDataJSON() as Sent;
     api.sent.push(body);
-    return route.fulfill(api.reply(body));
+    return route.fulfill(await api.reply(body));
   });
 }, 60_000);
 afterAll(() => close?.());
@@ -89,3 +90,22 @@ export const several = async (count: number, more?: () => Promise<void>) => {
 };
 export const total = (n: number) => element(page.locator("header, h1").locator("..").getByRole("status").filter({ hasText: t("register.run.sum", { n }) }).first()).toBeVisible();
 export const undoOf = (n: number) => page.getByRole("button", { name: t("register.run.undoOf", { name: `Person ${n}` }), exact: true });
+export const OK: Reply = { status: 200, json: {} };
+export const undoAll = (n: number) => page.getByRole("button", { name: t("register.run.undoAll", { n }), exact: true });
+/** What the page says of one person left registered. */
+export const left = (n: number) => page.getByRole("alert").getByRole("listitem").filter({ hasText: `Person ${n}` });
+/** Answers each undo by the number of the person; gives the numbers asked for, in order. */
+export const undoing = (answer: (n: number) => ReturnType<typeof api.undo>) => {
+  const asked: number[] = [];
+  api.undo = id => {
+    const n = api.sent.findIndex(person => person.idempotency_key === id) + 1;
+    asked.push(n);
+    return answer(n);
+  };
+  return asked;
+};
+/** An answer the test gives when it wants to. */
+export const later = () => {
+  let give!: (reply: Reply) => void;
+  return { reply: new Promise<Reply>(done => { give = done; }), give: (reply: Reply) => give(reply) };
+};
