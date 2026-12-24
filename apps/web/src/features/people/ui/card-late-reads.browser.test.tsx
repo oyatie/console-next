@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
 import { expect as element } from "@playwright/test";
-import type { components } from "@console/api";
 import { t } from "@console/i18n";
 import { openBrowserTestPage, type Page } from "../../../lib/browser-test";
 import { authz, id } from "../../../../../../e2e/mock/fixtures";
 import { moveDetail, unplacedTarget } from "../../../../../../e2e/mock/lifecycle-sheets";
 import { mockRoute } from "../../../../../../e2e/mock/route";
+import type { LifecycleEvent } from "../api";
 import { openCardHarness } from "./card-page.browser-harness";
 
 const company = unplacedTarget.structure.entities[0]!, workplace = company.children[0]!;
@@ -107,7 +107,7 @@ test("before the records answer no count is shown and nothing is called empty; t
 }, 60_000);
 
 test("before the job titles answer the grade is the one the person's own answer names, never none, and a promotion names neither end", async () => {
-  const promoted: components["schemas"]["EmployeeLifecycleEvent"] = {
+  const promoted: LifecycleEvent = {
     id: id(4400), employee_id: id(4000), event_type: "PROMOTE", state: "APPLIED", to_status: "ACTIVE", effective_date: "2026-03-02", comment: "",
     from_grade_id: id(4101), to_grade_id: id(4100), created_by: id(1), created_by_name: "Recorder", created_at: "2026-03-02T00:00:00Z",
     signoffs: { privacy_notice_ack: false, korean_labor_law_ack: false, payroll_cutoff_ack: false, retirement_settlement_ack: false },
