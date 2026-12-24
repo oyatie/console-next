@@ -15,6 +15,7 @@ import { APPROVAL_ROLE, actor, label } from "../../../lib/labels";
 import { ORG_READS } from "../../../reference/org/api";
 import { Composer } from "../../../ui/composer/composer";
 import { commitLabel } from "../../../ui/composer/actions";
+import { Banner } from "../../../ui/banner/banner";
 import { Button } from "../../../ui/button/button";
 import { Field } from "../../../ui/field/field";
 import { TextArea } from "../../../ui/field/text-area";
@@ -114,7 +115,7 @@ export function ChangeDecision({ d, s, refetch, onNote, onReopen }: {
           {armed && <p className="muted" role="status">{t("orgChange.escConfirm")}</p>}
         </>}
         {prev?.memo && <p className="muted">{t("orgChange.decide.prevMemo", { role: label(APPROVAL_ROLE, prev.roleKey), name: actor(prev.decidedByName), memo: prev.memo })}</p>}
-        {s.prevByMe && <p className={css.caution}>{t("orgChange.decide.sameDecider")}</p>}
+        {s.prevByMe && <Banner tone="warn">{t("orgChange.decide.sameDecider")}</Banner>}
         <details>
           <summary>{t("orgChange.decide.note")}</summary>
           <Field label={t("orgChange.decide.note.label", { role })} required={false}>

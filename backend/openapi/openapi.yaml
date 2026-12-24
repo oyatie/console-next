@@ -15679,7 +15679,9 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
         '409':
           description: 'phase_not_setup, batch_not_undoable, batch_already_undone, undo_conflict (remedy
-            undo_later_batches_first: a record or a representative / head-office role changed after the batch), or record_in_use.'
+            undo_later_batches_first: a record or a representative / head-office role changed after the batch, or a later
+            workplace or department stands under it), record_in_use, or undo_blocked (what stands in the way is out of the
+            caller''s scope).'
           content:
             application/json:
               schema:
@@ -28016,8 +28018,9 @@ paths:
       summary: Undo a setup department batch
       description: SETUP only. Puts every unit the batch touched back (a unit it created is dissolved; a department moved back
         takes its people's workplace placement back). Refused, applying nothing, when a unit no longer holds what the batch
-        left (undo_conflict, remedy undo_later_batches_first; errors[].field = the unit id), when a created unit has
-        people or departments of its own (undo_unit_in_use), or when the batch is an undo (batch_not_undoable) or was undone
+        left or its former parent was dissolved (undo_conflict, remedy undo_later_batches_first; errors[].field = the
+        unit id), when a created unit has people or departments of its own (undo_unit_in_use), when what stands in the
+        way is out of the caller's scope (undo_blocked), or when the batch is an undo (batch_not_undoable) or was undone
         (batch_already_undone).
       security:
       - bearerAuth: []
@@ -55080,6 +55083,20 @@ components:
           format: date-time
         undoable:
           type: boolean
+        undo_blocked_by:
+          type: string
+          x-extensible-enum:
+          - WORKPLACES
+          - DEPARTMENTS
+          - PEOPLE
+          - LATER_CHANGE
+          - RECORDS
+          - OTHER
+          description: What has to be undone or moved before this batch (OTHER when the reader may not see it); absent when it can be undone now.
+        undo_first:
+          type: string
+          format: uuid
+          description: The batch whose undo clears the way; absent when no undo surely does. A scoped reader's own lists may leave that batch out.
         actor_id:
           type:
           - string
@@ -63560,6 +63577,9 @@ components:
           $ref: '#/components/schemas/Uuid'
         assignedUserName:
           type: string
+        assignedDelegateName:
+          type: string
+          description: Who may decide the pending step today in the assignee's place; omitted without a delegation in force, and for a reader confined to part of the tenant.
         actedAsDelegateFor:
           $ref: '#/components/schemas/Uuid'
         actedAsDelegateForName:
@@ -63877,6 +63897,22 @@ components:
           $ref: '#/components/schemas/Timestamp'
         supersedesId:
           $ref: '#/components/schemas/Uuid'
+        waitingOn:
+          type: object
+          description: The approval step a request in approval waits on now; omitted in every other status.
+          required:
+          - roleKey
+          properties:
+            roleKey:
+              $ref: '#/components/schemas/OrgChangeApprovalRoleKey'
+            assignedUserName:
+              type: string
+              description: The person the route names for the step; omitted when any holder of the role may decide, and for a reader confined to part of the tenant.
+            assignedDelegateName:
+              type: string
+              description: Who may decide the step today in that person's place; omitted without a delegation in force, and for a reader confined to part of the tenant.
+            dueAt:
+              $ref: '#/components/schemas/Timestamp'
     OrgChangeTarget:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -64259,6 +64295,19 @@ components:
           format: uuid
         undoable:
           type: boolean
+        undo_blocked_by:
+          type: string
+          x-extensible-enum:
+          - DEPARTMENTS
+          - PEOPLE
+          - LATER_CHANGE
+          - PARENT
+          - OTHER
+          description: What has to be undone or moved before this batch (OTHER when the reader may not see it); absent when it can be undone now.
+        undo_first:
+          type: string
+          format: uuid
+          description: The batch whose undo clears the way; absent when no undo surely does. A scoped reader's own lists may leave that batch out.
         units:
           type: array
           items:

@@ -23,8 +23,8 @@ for (const path of ["/org/changes", "/org/history"]) test(`org counts use contra
   });
   try {
     await page.goto(path);
-    const tabs = page.getByRole("group", { name: t("orgChange.list.views") });
-    await expect(tabs.getByRole("button", { name: "전체 0", exact: true })).toBeVisible();
+    const tabs = page.getByRole("navigation", { name: t("orgChange.list.views") });
+    await expect(tabs.getByRole("link", { name: "전체 0", exact: true })).toBeVisible();
     expect(probes, "the API has list totals, not a counts endpoint").toEqual([]);
     for (const theme of ["light", "dark"]) {
       await page.evaluate(value => { document.documentElement.dataset.theme = value; }, theme);
@@ -45,30 +45,29 @@ for (const state of ["loading", "failed", "counts-failed", "counts-loading", "po
     try {
       await page.goto(screen.path);
       const main = page.getByRole("main");
-      const tabs = main.getByRole("group", { name: t("orgChange.list.views") });
+      const tabs = main.getByRole("navigation", { name: t("orgChange.list.views") });
       if (state === "failed" || state === "counts-failed") {
         await expect(tabs.locator('span[title]').first()).toHaveText("—");
         await expect(main.getByRole("button", { name: t("common.retry"), exact: true })).toHaveCount(1);
         if (state === "failed") await expect(main.getByRole("alert")).toHaveCount(1);
       } else if (state === "loading" || state === "counts-loading") {
-        await expect(tabs.locator('span[aria-hidden="true"]')).toHaveCount(6);
+        await expect(tabs.getByRole("link", { name: t("orgChange.list.view.all"), exact: true })).toBeVisible();
       } else {
-        await expect(tabs.getByRole("button", { name: "전체 3", exact: true })).toBeVisible();
+        await expect(tabs.getByRole("link", { name: "전체 3", exact: true })).toBeVisible();
         expect(counts.requests).toHaveLength(7);
       }
-      if (state !== "populated") await expect(tabs.getByRole("button").filter({ hasText: /\d/ })).toHaveCount(0);
+      if (state !== "populated") await expect(tabs.getByRole("link").filter({ hasText: /\d/ })).toHaveCount(0);
       if (state === "loading" || state === "failed") {
-        await expect(tabs.locator('button[aria-disabled="true"]')).toHaveCount(6);
-        const first = tabs.getByRole("button").first();
+        const first = tabs.getByRole("link").first();
         await first.focus();
-        await expect(first).toBeFocused();
         await first.press("Enter");
-        await expect(page).toHaveURL(/filter=all$/);
+        await expect(page).toHaveURL(/\/org\?tab=changes$/);
+        await expect(first).toBeFocused();
+        await expect(first).toHaveAttribute("aria-current", "page");
       } else {
         await expect(main.getByRole("link", { name: "OC-2026-0001", exact: true })).toBeVisible();
-        await expect(tabs.locator('button[aria-disabled="true"]')).toHaveCount(0);
         if (state === "counts-failed") {
-          await tabs.getByRole("button", { name: /^예정/ }).click();
+          await tabs.getByRole("link", { name: /^예정/ }).click();
           await expect(main.getByRole("link", { name: "OC-2026-0002", exact: true })).toBeVisible();
           await expect(main.getByRole("link", { name: "OC-2026-0001", exact: true })).toHaveCount(0);
         }
@@ -80,7 +79,6 @@ for (const state of ["loading", "failed", "counts-failed", "counts-loading", "po
         fixture.release();
         counts.release();
         await expect(main.getByRole("link", { name: "OC-2026-0001", exact: true })).toBeVisible();
-        await expect(tabs.locator('button[aria-disabled="true"]')).toHaveCount(0);
         expect((await tabs.boundingBox())!.height, "the initial read must not resize the tab row").toBe(loadingHeight);
       }
       expect(fixture.unexpected).toEqual([]);
@@ -111,13 +109,12 @@ for (const width of [1440, 390]) test(`saved-view changes preserve the effective
   });
   try {
     await page.goto(`${screen.path}&effective_from=2026-11-01&effective_to=2026-11-30`);
-    const tabs = page.getByRole("group", { name: t("orgChange.list.views") });
-    await expect(tabs.getByRole("button", { name: "전체 3", exact: true })).toBeVisible();
+    const tabs = page.getByRole("navigation", { name: t("orgChange.list.views") });
+    await expect(tabs.getByRole("link", { name: "전체 3", exact: true })).toBeVisible();
     const height = (await tabs.boundingBox())!.height;
-    await tabs.getByRole("button", { name: "예정 1", exact: true }).click();
-    await expect(tabs.getByRole("button", { name: "예정 1", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await tabs.getByRole("link", { name: "예정 1", exact: true }).click();
+    await expect(tabs.getByRole("link", { name: "예정 1", exact: true })).toHaveAttribute("aria-current", "page");
     expect((await tabs.boundingBox())!.height, "the pending view must not resize the tab row").toBe(height);
-    await expect(tabs.locator('button[aria-disabled="true"]')).toHaveCount(0);
     release();
     await expect(page.getByRole("link", { name: "OC-2026-0002", exact: true })).toBeVisible();
     expect((await tabs.boundingBox())!.height).toBe(height);
@@ -148,12 +145,10 @@ for (const width of [1440, 390]) test(`a failed mine read leaves a failed open c
   });
   try {
     await page.goto(screen.path);
-    const tabs = page.getByRole("group", { name: t("orgChange.list.views") });
-    const open = tabs.getByRole("button", { name: /^진행 중/ });
+    const tabs = page.getByRole("navigation", { name: t("orgChange.list.views") });
+    const open = tabs.getByRole("link", { name: /^진행 중/ });
     await expect(open.locator("span[title]")).toHaveText("—");
-    await expect(tabs.locator('span[aria-hidden="true"]')).toHaveCount(0);
-    await expect(tabs.locator('button[aria-disabled="true"]')).toHaveCount(0);
-    await tabs.getByRole("button", { name: "예정 1", exact: true }).click();
+    await tabs.getByRole("link", { name: "예정 1", exact: true }).click();
     await expect(page.getByRole("link", { name: "OC-2026-0002", exact: true })).toBeVisible();
     await fits(page, `org-counts/mine-failed/${width}`);
     await expectAxe(page, `org-counts/mine-failed/${width}`);

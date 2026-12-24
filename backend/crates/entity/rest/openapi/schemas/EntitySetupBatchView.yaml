@@ -35,6 +35,20 @@ properties:
     format: date-time
   undoable:
     type: boolean
+  undo_blocked_by:
+    type: string
+    x-extensible-enum:
+    - WORKPLACES
+    - DEPARTMENTS
+    - PEOPLE
+    - LATER_CHANGE
+    - RECORDS
+    - OTHER
+    description: What has to be undone or moved before this batch (OTHER when the reader may not see it); absent when it can be undone now.
+  undo_first:
+    type: string
+    format: uuid
+    description: The batch whose undo clears the way; absent when no undo surely does. A scoped reader's own lists may leave that batch out.
   actor_id:
     type:
     - string
