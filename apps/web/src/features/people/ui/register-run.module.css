@@ -1,4 +1,4 @@
-/* Registration in a row (spec E3-run): carry bar, the row table with its entry row, the side cards. Tokens only. */
+/* Registration in a row (spec E3-run): carry bar, the row table with its entry row. Tokens only. */
 .sum { font-size: var(--text-sm); color: var(--ink); }
 .carry { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--space-3) var(--space-5); border-bottom: 1px solid var(--border); background: var(--surface); }
 .carryLabel { max-width: 16rem; font-size: var(--text-sm); color: var(--steel); }
@@ -6,21 +6,20 @@
 .carry .carryChip[aria-pressed="true"] { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); font-weight: var(--fw-medium); outline: 1px solid var(--primary); outline-offset: -2px; }
 .carry .carryChip[aria-disabled="true"] { border-style: dashed; color: var(--steel); cursor: default; }
 .carry .carryChip:focus-visible { box-shadow: var(--focus); outline: none; }
-.note { font-size: var(--text-xs); color: var(--steel); line-height: 1.45; }
 .main { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 .wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); min-width: 0; max-width: 100%; }
 @media (min-width: 641px) {
-  /* The rows fit beside the Console's batch panel at 1440 px (a 1000 px column, as on its board); in a narrower column
-     they scroll inside their frame. Each column holds an ordinary value at the table's least width, and none moves with
-     what is typed: #, name, dates, number, type, place, phone, position, pay, undo. */
+  /* The rows fit a 1000 px column; in a narrower one they scroll inside their frame. Each column holds an ordinary value
+     at the table's least width, and none moves with what is typed: #, name, dates, number, type, place, phone, position, pay, undo. */
   .wrap :global(.table) { --cell-px: var(--space-1); table-layout: fixed; min-width: 62rem; font-size: var(--text-sm); }
   .wrap :global(.table) th:nth-child(1) { width: 2.6%; }
-  .wrap :global(.table) th:nth-child(2) { width: 11%; }
+  .wrap :global(.table) th:nth-child(2) { width: 10.1%; }
   .wrap :global(.table) th:is(:nth-child(3), :nth-child(6), :nth-child(7)) { width: 12.1%; }
-  .wrap :global(.table) th:nth-child(4) { width: 6.1%; }
+  .wrap :global(.table) th:nth-child(4) { width: 8.3%; }
   .wrap :global(.table) th:is(:nth-child(5), :nth-child(10)) { width: 8.7%; }
-  .wrap :global(.table) th:nth-child(8) { width: 11.2%; }
-  .wrap :global(.table) th:is(:nth-child(9), :nth-child(11)) { width: 7.7%; }
+  .wrap :global(.table) th:nth-child(8) { width: 10.9%; }
+  .wrap :global(.table) th:nth-child(9) { width: 7.3%; }
+  .wrap :global(.table) th:nth-child(11) { width: 7.1%; }
   .wrap td { vertical-align: middle; }
   /* The entry row's fields share one top line, whatever stands under them. */
   .wrap tbody tr:last-child td { padding-block: var(--space-half); vertical-align: top; }
@@ -48,8 +47,5 @@
 .tag { flex-basis: 100%; color: var(--primary); font-size: var(--text-xs); }
 .folded { display: flex; align-items: center; gap: var(--space-1); margin: 0; padding: var(--space-1) var(--space-3); border-bottom: 1px solid var(--border); font-size: var(--text-sm); color: var(--steel); }
 .err { font-size: var(--text-sm); color: var(--danger-tx); }
-.side { display: flex; flex-direction: column; gap: var(--space-3); }
-.chips { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .wrap td :global(.field__input) { box-sizing: border-box; width: 100%; min-width: 0; padding-inline: var(--cell-px); }
-/* Below 1600 px the side cards stand side by side. Last, so it wins over .side above. */
-@media (max-width: 1599px) { .side { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); align-items: start; } }
+.wrap td [aria-invalid="true"] { border-color: var(--danger-solid); }

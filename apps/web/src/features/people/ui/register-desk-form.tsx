@@ -10,7 +10,7 @@ import { Field, TextInput } from "../../../ui/field/field";
 import { FieldRow } from "../../../ui/field-row/field-row";
 import { minimumWageQuery } from "../api";
 import { RRN_CONCEAL } from "../domain/card";
-import { numberBirth, numberSex, type Draft, type Gap } from "../domain/register";
+import { numberBirth, numberSex, payWon, type Draft, type Gap } from "../domain/register";
 import { nextNumber } from "../domain/register-place";
 import { BirthField, EmployeeNumberField, NameField, NumberField } from "./register-person";
 import { RegisterPlace } from "./register-place";
@@ -35,7 +35,7 @@ function usePayFloor({ d, today, tenantWide }: Pick<RegisterForm, "today" | "ten
   // The line is kept from the start, so the figure landing moves nothing under it.
   if (now == null) return { hint: "\u00a0", hintHeld: true };
   const next = later != null && later !== now ? later : null;
-  const pay = d.pay ? Number(d.pay) : null;
+  const pay = payWon(d.pay);
   return {
     hint: next ? t("register.pay.floorNext", { won: now, date: fmtDate(from), next }) : t("register.pay.floor", { won: now }),
     warning: pay === null ? undefined : pay < now ? t("register.pay.below") : next && pay < next ? t("register.pay.belowFrom", { date: fmtDate(from) }) : undefined,
@@ -68,7 +68,7 @@ export function RegisterDeskForm({ form: f }: { form: RegisterForm }) {
       <FieldRow><HireField {...field} onUnsaved={f.setHireBegun} today={f.today} tried={f.tried} hireRefusal={f.hireRefusal} /></FieldRow>
       <FieldRow beside className={s.number}><EmployeeNumberField {...field} next={rules && nextNumber(rules, f.place)} /></FieldRow>
       <FieldRow><TypeField {...field} /></FieldRow>
-      {d.type === "CONTRACT" && <FieldRow><ContractEndField {...field} today={f.today} /></FieldRow>}
+      {d.type === "CONTRACT" && <FieldRow><ContractEndField d={d} set={set} today={f.today} /></FieldRow>}
       <FieldRow><PayField {...field} {...floor} /></FieldRow>
       <div role="group" aria-label={t("register.extra.title")}>
         <FieldRow label={t("register.extra.title")}>

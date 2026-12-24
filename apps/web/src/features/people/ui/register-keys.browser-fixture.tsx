@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
+import { createMemoryHistory, createRootRoute, createRouter, RouterProvider, useLocation } from "@tanstack/react-router";
+// oxlint-disable-next-line no-restricted-imports -- The harness signs its tab in; the app does that before any slice.
+import { session } from "@console/api";
 import { i18n, loadCatalog } from "@console/i18n";
+import { handedRows } from "../../../lib/handed-rows";
 import { EMPTY } from "../domain/register";
 import { RegisterRun } from "./register-run-page";
 import { RunTable } from "./register-run-table";
@@ -21,6 +24,8 @@ const client = new QueryClient({ defaultOptions: { queries: { retry: false } } }
 const which = params.get("case");
 // The style is read from the page root, where the app's boot script puts the stored one.
 if (params.get("look") === "console") document.documentElement.dataset.experience = "console";
+// A signed-in tab carries the key of each request, by which a lost answer is looked up.
+if (params.has("signed")) session.set({ access_token: `local.${btoa(JSON.stringify({ sub: "user", org: "tenant" }))}.test`, token_type: "Bearer", refresh_expires_at: "2099-01-01T00:00:00Z", requires_passkey_setup: false, privacy_consent_accepted: true });
 const noop = () => {};
 // What the form asked its route for, and where a link led, for the test to read.
 const says = (what: string) => (id = "") => { document.documentElement.dataset[what] = id; };
@@ -32,6 +37,8 @@ function Desk() {
 }
 // The run's entry row before anyone is registered, the whole run page, the registration sheet as the roster opens it, and the page a desktop gives it.
 export function Fixture() {
+  // Where rows pasted into a form lead.
+  if (useLocation().pathname === "/people/import") return <pre>{handedRows()}</pre>;
   if (which === "run") return <RegisterRun />;
   if (which === "desk") return <Desk />;
   return which === "table"

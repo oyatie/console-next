@@ -1,50 +1,16 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
+import { expect, test } from "vitest";
 import { expect as element } from "@playwright/test";
 import { i18n, loadCatalog, t } from "@console/i18n";
-import { type Page, platformFromAddress, startFixtureServer } from "../../../lib/browser-test";
+import { api, at, cell, created, mayBe, open, page, PART, place, refused, send, url } from "./register-run.browser-harness";
 
-const [fixture] = Object.values(import.meta.glob<string>("./register-keys.browser-fixture.tsx", { query: "?url", import: "default", eager: true }));
-type Sent = { name: string; idempotency_key: string; duplicate_override?: { candidate_ids: string[]; reason_code?: string; note?: string } };
-type Reply = { status: number; json: unknown };
-const created = (sent: Sent): Reply => ({ status: 201, json: { employee: { id: sent.idempotency_key, name: sent.name, employee_number: "10942", updated_at: "2026-11-19T00:00:00Z" }, warnings: [] } });
-const refused = (status: number, code: string, rest: object = {}): Reply => ({ status, json: { error: { code, message: "", ...rest } } });
-const mayBe = (sent: Sent) => refused(409, "duplicate_candidate", { refusals: [{ employee_id: "held", status: "ACTIVE", employee_number: "7", name: sent.name, basis: "name_birth_date" }] });
-
-let reply: (sent: Sent) => Reply = created;
-beforeEach(async () => {
-  reply = created;
-  await loadCatalog("ko");
-  i18n.set("ko");
-});
-let url: string, page: Page, close: (() => Promise<void>) | undefined;
-beforeAll(async () => {
-  await loadCatalog("ko");
-  ({ url, page, close } = await startFixtureServer("register-run"));
-  await platformFromAddress(page);
-  // `held`: a page still held as it opens, beside something else to focus.
-  await page.route("**/register-run-test*", route => route.fulfill({ contentType: "text/html", body: `<!doctype html><html lang="ko"><title>Register</title><body>${route.request().url().includes("held") ? "<button>Elsewhere</button><div id=\"root\" inert></div>" : "<div id=\"root\"></div>"}<script type="module" src="${fixture}"></script></body></html>` }));
-  await page.route("**/api/v1/**", route => route.fulfill({ json: { items: [], entities: [], total: 0, limit: 100, offset: 0, next_cursor: null } }));
-  await page.route("**/api/v1/access/me", route => route.fulfill({ json: { is_ops: true, entries: [] } }));
-  await page.route("**/api/v1/employee-number-rules", route => route.fulfill({ json: [] }));
-  await page.route("**/api/v1/employees", async route => route.request().method() === "POST" ? route.fulfill(reply(route.request().postDataJSON() as Sent)) : route.fallback());
-}, 60_000);
-afterAll(() => close?.());
-
-const cell = (n: number, field: "birth" | "hire" | "name" | "pay" | "phone" | "type") => page.getByLabel(t("register.run.cell", { n, field: t(`register.run.col.${field}`) }), { exact: true });
-const open = async (which = "run", lang = "ko") => {
-  await page.goto(`${url}register-run-test?case=${which}&look=console&platform=Win32&lang=${lang}`);
-  const name = page.locator('input[name="name"]');
-  await name.waitFor();
-  await element(name).toBeFocused();
-  return name;
-};
-
+/** The chip that keeps a value for the next person. */
+const keep = (field: "hire" | "place") => page.getByRole("button", { name: new RegExp(`^${t(`register.run.col.${field}`)} `) }).click();
 test.each(["desk", "run"] as const)("the name takes the focus once a page still held as it opens is freed, unless the focus went elsewhere (%s)", async which => {
   const settle = () => page.evaluate(() => new Promise(resolve => setTimeout(resolve, 100)));
   for (const elsewhere of [false, true]) {
     await page.goto(`${url}register-run-test?case=${which}&look=console&platform=Win32&held`);
-    const name = page.locator('input[name="name"]'), other = page.locator("button", { hasText: "Elsewhere" });
+    const name = page.locator('input[name="name"]'), other = page.getByText("Elsewhere");
     await name.waitFor();
     if (elsewhere) await other.focus();
     await settle();
@@ -57,12 +23,7 @@ test.each(["desk", "run"] as const)("the name takes the focus once a page still 
 
 // Until every server runs the release that takes the bare answer, one may still refuse it unread for its missing reason.
 test("a namesake is registered with one answer also where the server still wants a reason", async () => {
-  const bodies: Sent[] = [];
-  reply = sent => {
-    bodies.push(sent);
-    if (!sent.duplicate_override) return mayBe(sent);
-    return sent.duplicate_override.reason_code ? created(sent) : refused(422, "validation");
-  };
+  api.reply = body => !body.duplicate_override ? mayBe(body) : body.duplicate_override.reason_code ? created(body) : refused(422, "validation");
   const name = await open("desk");
   await name.fill("Hong Gildong");
   await page.getByRole("textbox", { name: new RegExp(`^${t("register.hire")}`) }).fill("2027-01-04");
@@ -71,15 +32,14 @@ test("a namesake is registered with one answer also where the server still wants
   await page.keyboard.press("Control+Enter");
   // The emptied field says that the person is registered.
   await element(name).toHaveValue("");
-  expect(bodies).toHaveLength(3);
-  expect(bodies[2]!.duplicate_override).toEqual({ candidate_ids: ["held"], reason_code: "OTHER", note: t("register.dup.otherLabel") });
+  expect(api.sent).toHaveLength(3);
+  expect(api.sent[2]!.duplicate_override).toEqual({ candidate_ids: ["held"], reason_code: "OTHER", note: t("register.dup.otherLabel") });
   // The first key already names the refused request.
-  expect(new Set(bodies.map(body => body.idempotency_key)).size).toBe(3);
+  expect(new Set(api.sent.map(body => body.idempotency_key)).size).toBe(3);
 });
 
 test("an answer refused for a named field is not sent a second time", async () => {
-  let sent = 0;
-  reply = body => (sent += 1, body.duplicate_override ? refused(422, "validation", { errors: [{ field: "work_email", code: "validation" }] }) : mayBe(body));
+  api.reply = body => body.duplicate_override ? refused(422, "validation", { errors: [{ field: "work_email", code: "validation" }] }) : mayBe(body);
   const name = await open();
   await name.fill("Hong Gildong");
   await cell(1, "hire").fill("2027-01-04");
@@ -87,7 +47,7 @@ test("an answer refused for a named field is not sent a second time", async () =
   await page.getByText(t("register.dup.otherLabel"), { exact: true }).click();
   await page.keyboard.press("Control+Enter");
   await element(page.locator('[data-component="error-summary"]')).toBeFocused();
-  expect(sent).toBe(2);
+  expect(api.sent).toHaveLength(2);
 });
 
 // The next person starts with an assigned number again, long after the press where the server answers slowly.
@@ -116,6 +76,7 @@ test.each(WIDTHS)("at $width px the row shows a name and its dates in full, in c
   await name.fill("Nguyen Van An");
   await cell(1, "birth").fill("1988-08-28");
   await cell(1, "hire").fill("2028-08-28");
+  await cell(1, "number").fill("2027-0001");
   await cell(1, "phone").fill("01088888888");
   await cell(1, "pay").fill("12880000");
   await cell(1, "type").selectOption("CONTRACT");
@@ -123,17 +84,17 @@ test.each(WIDTHS)("at $width px the row shows a name and its dates in full, in c
   await end.fill("2029-08-28");
   await name.focus();
   expect(await columns()).toEqual(before);
-  const pay = cell(1, "pay");
-  for (const field of [name, cell(1, "birth"), cell(1, "hire"), end, cell(1, "phone"), pay]) {
+  for (const field of [name, cell(1, "birth"), cell(1, "number"), cell(1, "hire"), end, cell(1, "phone"), cell(1, "pay")]) {
     const shown = await field.evaluate((input: HTMLInputElement) => {
       const frame = input.closest('[role="region"]')!.getBoundingClientRect(), box = input.getBoundingClientRect();
       const over = [box.left + 4, box.right - 4].map(x => document.elementFromPoint(x, box.top + box.height / 2));
       return { value: input.value, cut: input.scrollWidth - input.clientWidth, inFrame: box.right <= frame.right, covered: over.some(top => top !== input) };
     });
-    // Beside the batch panel at 1280 px the frame ends before the pay, which it scrolls to.
-    const free = width !== 1280 || field !== pay;
-    expect(shown).toEqual({ value: shown.value, cut: 0, inFrame: free, covered: !free });
+    expect(shown).toEqual({ value: shown.value, cut: 0, inFrame: true, covered: false });
   }
+  await send();
+  // The number the server gives stands on one line of the finished row.
+  expect(await page.getByText("E-000001", { exact: true }).evaluate(number => number.getClientRects().length)).toBe(1);
   await page.setViewportSize({ width: 1280, height: 720 });
 });
 
@@ -141,9 +102,11 @@ test("a value carried to the next person says so under its field, not over it", 
   const name = await open();
   await name.fill("Hong Gildong");
   await cell(1, "hire").fill("2027-01-04");
+  await cell(1, "hire").blur();
+  await keep("hire");
+  // The next stop is the calendar's button, from where the chord registers too.
   await cell(1, "hire").press("Tab");
-  await page.getByRole("button", { name: new RegExp(`^${t("register.run.col.hire")} `) }).click();
-  await page.keyboard.press("Control+Enter");
+  await send();
   await element(cell(2, "hire")).toHaveValue("2027. 01. 04.");
   const [field, tag] = [await cell(2, "hire").boundingBox(), await page.getByText(t("register.run.carried"), { exact: true }).boundingBox()];
   expect(tag!.y).toBeGreaterThanOrEqual(field!.y + field!.height);
@@ -156,4 +119,130 @@ test("the list of places names each one on a line of its own, wider than the nar
   const options = page.getByRole("listbox").getByRole("option");
   await element(options).toHaveCount(2);
   expect(await options.evaluateAll(all => all.map(one => one.scrollHeight - one.clientHeight))).toEqual([0, 0]);
+});
+
+// Each registration makes the page read its places again.
+test.each(["take long", "fail"])("everyone in a row is registered on their own while the reads of the places %s", async reads => {
+  const name = await open();
+  await name.fill("Person 1");
+  await cell(1, "hire").fill("2027-01-04");
+  await place(1).fill("Quality");
+  await page.getByRole("listbox").getByRole("option").click();
+  await keep("place");
+  await keep("hire");
+  api.places = reads === "fail" ? async () => 503 : () => new Promise(() => {});
+  await send();
+  for (const n of [2, 3, 4]) {
+    await element(cell(n, "name")).toBeFocused();
+    await page.keyboard.type(`Person ${n}`);
+    await send();
+  }
+  await element(cell(5, "name")).toBeFocused();
+  expect(api.sent.map(person => [person.name, person.org_unit_id])).toEqual([1, 2, 3, 4].map(n => [`Person ${n}`, "u3"]));
+});
+
+test.each(["Tab", "Enter", "Control+Enter"])("a place typed by its name is the person's place (%s)", async key => {
+  const name = await open();
+  await name.fill("Hong Gildong");
+  await cell(1, "hire").fill("2027-01-04");
+  await place(1).fill("quality");
+  await page.keyboard.press(key);
+  if (key !== "Control+Enter") {
+    await element(place(1)).toHaveValue("Quality · Seoul office");
+    await send();
+  }
+  await element(cell(2, "name")).toBeFocused();
+  expect(api.sent).toMatchObject([{ org_unit_id: "u3" }]);
+});
+
+test("a typed place that could be several is kept and holds the person until one is meant", async () => {
+  const name = await open();
+  await name.fill("Hong Gildong");
+  await cell(1, "hire").fill("2027-01-04");
+  await place(1).fill("Assembly");
+  await send();
+  await element(page.getByRole("alert").filter({ hasText: t("register.field.unit") })).toBeVisible();
+  await element(place(1)).toHaveValue("Assembly");
+  await element(place(1)).toHaveAttribute("aria-invalid", "true");
+  await element(place(1)).toBeFocused();
+  expect(api.sent).toEqual([]);
+  await place(1).fill("Assembly 2");
+  await send();
+  await element(cell(2, "name")).toBeFocused();
+  expect(api.sent).toMatchObject([{ org_unit_id: "u2" }]);
+});
+
+/** `count` people registered in a row, during setup. */
+const several = async (count: number, more?: () => Promise<void>) => {
+  api.phase = "SETUP";
+  await open();
+  for (let n = 1; n <= count; n += 1) {
+    await cell(n, "name").fill(`Person ${n}`);
+    await cell(n, "hire").fill("2027-01-04");
+    await more?.();
+    await send();
+    await element(cell(n + 1, "name")).toBeFocused();
+  }
+};
+const total = (n: number) => element(page.locator("header, h1").locator("..").getByRole("status").filter({ hasText: t("register.run.sum", { n }) }).first()).toBeVisible();
+const undoOf = (n: number) => page.getByRole("button", { name: t("register.run.undoOf", { name: `Person ${n}` }), exact: true });
+
+test("a person undone on the receipt is undone in the row too, and undo all goes on with the others", async () => {
+  await several(3);
+  const removed: string[] = [];
+  page.on("request", request => { if (request.method() === "DELETE") removed.push(request.url().split("/").at(-1)!); });
+  await page.getByRole("button", { name: t("uiReceipt.undoApplied"), exact: true }).click();
+  await element(undoOf(3)).toHaveCount(0);
+  await total(2);
+  await page.getByRole("button", { name: t("register.run.undoAll", { n: 2 }), exact: true }).click();
+  await total(0);
+  expect(removed.sort()).toEqual(api.sent.map(person => person.idempotency_key).sort());
+});
+
+test("a person undone from the keyboard leaves the focus at the name", async () => {
+  await several(1);
+  // Its label fits its column at the table's least width.
+  await page.setViewportSize({ width: 1024, height: 720 });
+  expect(await undoOf(1).evaluate(button => button.closest("td")!.scrollWidth - button.closest("td")!.clientWidth)).toBe(0);
+  await undoOf(1).press("Enter");
+  await element(undoOf(1)).toHaveCount(0);
+  await element(cell(2, "name")).toBeFocused();
+  await page.setViewportSize({ width: 1280, height: 720 });
+});
+
+test("whoever registers for one company names a place, and is offered no undo the server would refuse", async () => {
+  api.access = PART;
+  api.phase = "SETUP";
+  const name = await open();
+  await name.fill("Person 1");
+  await cell(1, "hire").fill("2027-01-04");
+  await send();
+  await element(page.getByRole("alert").filter({ hasText: t("register.field.unit") })).toBeVisible();
+  await element(place(1)).toBeFocused();
+  expect(api.sent).toEqual([]);
+  await place(1).fill("Quality");
+  await send();
+  await element(cell(2, "name")).toBeFocused();
+  await element(undoOf(1)).toHaveCount(0);
+});
+
+test("finish leaves a row with nothing in it, also after one press too many, and never drops a begun one", async () => {
+  await several(1);
+  // An empty pay is no pay of zero.
+  await element(page.getByRole("row", { name: /Person 1/ }).getByRole("cell").nth(9)).toHaveText("—");
+  await cell(2, "birth").fill("1990-01-02");
+  await page.keyboard.press("Control+Shift+Enter");
+  // The first gap takes the focus a frame later, and only then is a field typed into again.
+  await element(cell(2, "name")).toBeFocused();
+  expect(await at()).toBeUndefined();
+  await cell(2, "birth").fill("");
+  await cell(2, "hire").fill("2027-0");
+  await page.keyboard.press("Control+Shift+Enter");
+  await element(cell(2, "hire")).toHaveAttribute("aria-invalid", "true");
+  await element(cell(2, "name")).toBeFocused();
+  expect(await at()).toBeUndefined();
+  await cell(2, "hire").fill("");
+  await send();
+  await page.getByRole("button", { name: new RegExp(`^${t("register.run.finish")}`) }).click();
+  await element.poll(at).toBe("/people");
 });

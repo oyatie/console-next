@@ -34,9 +34,9 @@ export const useReceipts = () =>
 
 /**
  * The newest registration as its receipt shows it, over the form or on the roster: what it warned of, its undo in setup, and
- * how many earlier ones still miss the registration number typed with them.
+ * how many earlier ones still miss the registration number typed with them. `onUndone`: told who was undone here.
  */
-export function useLastRegistration() {
+export function useLastRegistration(onUndone?: (id: string) => void) {
   const undo = useUndoRegister();
   const [r, ...earlier] = useReceipts();
   if (!r) return null;
@@ -47,7 +47,7 @@ export function useLastRegistration() {
     notes: [...(r.warnings ?? []).map(employeeWarningText), ...(r.missedNumber ? [r.missedNumber] : [])],
     missed: earlier.filter((x) => x.missedNumber).length,
     drop,
-    undo: r.undoable ? () => undo.mutate({ id: r.id, updatedAt: r.updatedAt }, { onSuccess: drop }) : undefined,
+    undo: r.undoable ? () => undo.mutate({ id: r.id, updatedAt: r.updatedAt }, { onSuccess: () => (drop(), onUndone?.(r.id)) }) : undefined,
     undoing: undo.isPending,
     undoError: undo.error,
   };

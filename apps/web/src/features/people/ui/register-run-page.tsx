@@ -11,14 +11,13 @@ import { unitPath } from "../../../reference/org/present";
 import { entitiesRef } from "../../../reference/entity/api";
 import { parseTyped } from "../../../ui/date/days";
 import { ReadSkeleton } from "../../../ui/skeleton/skeleton";
-import { duplicateCandidates } from "../api";
-import { birthDate, isCarried, type CarryKey, type Draft } from "../domain/register";
+import { birthDate, isCarried, payWon, type CarryKey, type Draft } from "../domain/register";
 import { resolvePlace } from "../domain/register-place";
 import { placeText } from "../present";
 import { receipts } from "./use-register-receipts";
 import { type RunRow } from "./register-run-table";
 import { useUndoRegister } from "./use-register";
-import { useRegisterFocus } from "./use-register-focus";
+import { focusFirstInput, useRegisterFocus } from "./use-register-focus";
 import { useRegisterForm } from "./use-register-form";
 
 const RegisterRunConsole = lazy(() => chunk(import("./register-run-console")).then((m) => ({ default: m.RegisterRunConsole })));
@@ -47,12 +46,11 @@ export function RegisterRun() {
   const [carry, setCarry] = useState<ReadonlySet<CarryKey>>(new Set());
   const [rows, setRows] = useState<RunRow[]>([]);
   const [showAll, setShowAll] = useState(false);
-  const [dups, setDups] = useState<{ n: number; last: unknown }>({ n: 0, last: null });
   const leave = () => void nav({ to: "/people", search: {} });
   const f = useRegisterForm({
     carry,
     onSaved: (e, d, unit) => {
-      setRows((rs) => [...rs, { id: e.id, n: rs.length + 1, name: e.name, birth: birthDate(d) ?? "", number: e.employee_number ?? "", type: d.type ?? "", place: unit, hire: d.hire, phone: d.phone, position: d.position, pay: d.pay, updatedAt: e.updated_at, undone: false }]);
+      setRows((rs) => [...rs, { id: e.id, n: rs.length + 1, name: e.name, birth: birthDate(d) ?? "", number: e.employee_number ?? "", type: d.type ?? "", place: unit, hire: d.hire, phone: d.phone, position: d.position, pay: payWon(d.pay), updatedAt: e.updated_at, undone: false }]);
       setFrom(d);
       if (!carry.has("hire")) setHireText("");
     },
@@ -60,37 +58,45 @@ export function RegisterRun() {
     onOpen: (id) => void nav({ to: "/people/$id", params: { id }, search: {} }),
     onRehire: (id) => void nav({ to: "/people/$id", params: { id }, search: { act: "rehire" } }),
   });
-  if (duplicateCandidates(f.reg.error).length > 0 && dups.last !== f.reg.error) setDups({ n: dups.n + 1, last: f.reg.error });
   const { sending, taken, whenQuiet } = useRegisterFocus(f);
   const onHire = (text: string) => {
     setHireText(text);
     const p = parseTyped(text);
     f.set("hire", "date" in p ? p.date : "");
+    f.setHireBegun("bad" in p);
   };
   // Only places a person can be registered at are offered (a unit with a registered workplace and its branch).
   const options = f.options.filter((o) => resolvePlace(o, f.entities, "")?.branchId);
 
   const save = (finish: boolean) => {
     // An untouched entry row: finishing just leaves.
-    if (finish && !f.d.name.trim() && !f.tried) return leave();
+    if (finish && !f.dirty) return leave();
     sending();
     f.send(!finish);
   };
   useKeys({ "registerRun.next": () => save(false), "registerRun.finish": () => save(true) });
 
   const undo = useUndoRegister();
-  const undoRow = (r: RunRow) => undo.mutate({ id: r.id, updatedAt: r.updatedAt }, { onSuccess: () => (receipts.drop(r.id), setRows((rs) => rs.map((x) => (x.id === r.id ? { ...x, undone: true } : x)))) });
+  const undone = (id: string) => (receipts.drop(id), setRows((rs) => rs.map((x) => (x.id === id ? { ...x, undone: true } : x))));
+  const undoRow = (r: RunRow) => {
+    const pressed = document.activeElement;
+    undo.mutate({ id: r.id, updatedAt: r.updatedAt }, { onSuccess: () => {
+      undone(r.id);
+      // The button goes with the undo; whoever moved on meanwhile keeps their field.
+      if (document.activeElement === pressed) focusFirstInput(f.body);
+    } });
+  };
   // the run is undone row by row (no server batch id, EMP-UI 6); a failure stops it and names what is left.
   const undoAll = async () => {
     try {
-      for (const r of rows.filter((x) => !x.undone)) await undo.mutateAsync({ id: r.id, updatedAt: r.updatedAt }).then(() => (receipts.drop(r.id), setRows((rs) => rs.map((x) => (x.id === r.id ? { ...x, undone: true } : x)))));
+      for (const r of rows.filter((x) => !x.undone)) await undo.mutateAsync({ id: r.id, updatedAt: r.updatedAt }).then(() => undone(r.id));
     } catch {
       // The refusal shows under the table (undo.error); the rows not yet undone stay as they are.
     }
   };
   const live = rows.filter((r) => !r.undone);
   const title = f.place ? t("register.run.titleAt", { place: placeText(f.units, f.place) }) : t("register.run.title");
-  const places = options.map((o) => ({ id: o.unit.id, text: unitFirst(f.entities.length > 1 ? placeText(f.units, o) : unitPath(f.units, o.unit)) }));
+  const places = options.map((o) => ({ id: o.unit.id, text: unitFirst(f.entities.length > 1 ? placeText(f.units, o) : unitPath(f.units, o.unit)), name: o.unit.name }));
 
   return (
     <Suspense fallback={<ReadSkeleton layout="form" />}>
@@ -111,9 +117,9 @@ export function RegisterRun() {
         places={places}
         carried={(k) => isCarried(f.d, from, k, carry)}
         undoError={undo.error}
-        dups={dups.n}
         undoing={undo.isPending}
         onUndoRow={undoRow}
+        onUndone={undone}
         onUndoAll={() => void undoAll()}
         onSave={save}
       />

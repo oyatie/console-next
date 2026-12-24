@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { loadCatalog, t } from "@console/i18n";
 import { expectAccessible } from "../a11y";
 import { clickCounter } from "../clicks";
 import { koDate, go } from "../flows";
@@ -12,8 +13,9 @@ import { addDepartments } from "../structure-flows";
 // (status, code, and a read proving nothing was written).
 
 // At the mockups' 1440 × 900 (@regression: there the entry row scrolled sideways, its carried tags overlapped the values
-// and the side cards stacked one under another off screen).
+// and what the run counts stood off screen).
 test.use({ viewport: { width: 1440, height: 900 } });
+test.beforeAll(() => loadCatalog("ko"));
 
 const cell = (page: Page, n: number, field: string) => page.getByRole("textbox", { name: `${n}번째 사람 ${field}` });
 const save = (page: Page) => page.getByRole("button", { name: "등록 · 저장하고 다음 사람", exact: true });
@@ -87,7 +89,7 @@ test("연속 등록: rows saved with ⌘↵, carried values, gaps named, a names
     await expect(admin.getByRole("row").filter({ hasText: name })).toContainText(`E-00000${3 + i}`);
   }
   expect(c.done("E3-run two more people")).toBe(0);
-  // The whole row fits without scrolling sideways; the batch summary sits beside the rows, as on the Console board.
+  // The whole row fits without scrolling sideways; the run's count and its undo stand in the head, above the rows.
   const sideways = await admin.getByRole("table", { name: /^연속 등록/ }).evaluate((t) => {
     let e = t.parentElement;
     while (e && getComputedStyle(e).overflowX === "visible") e = e.parentElement;
@@ -96,8 +98,9 @@ test("연속 등록: rows saved with ⌘↵, carried values, gaps named, a names
   expect(sideways).toBeLessThanOrEqual(1);
   await expect(admin.getByRole("heading", { name: /^(키|남은 할 일)$/, level: 2 })).toHaveCount(0);
   const rows = (await admin.getByRole("table", { name: /^연속 등록/ }).boundingBox())!;
-  const batch = (await admin.getByRole("complementary", { name: "이번 묶음" }).boundingBox())!;
-  expect(batch.x).toBeGreaterThanOrEqual(rows.x + rows.width);
+  const count = (n: number) => admin.getByRole("status").filter({ hasText: t("register.run.sum", { n }) });
+  const counted = (await count(4).boundingBox())!;
+  expect(counted.y + counted.height).toBeLessThanOrEqual(rows.y);
   // An edited carried value loses its tag.
   await cell(admin, 5, "직위").fill("주임");
   await expect(admin.getByText("이어서 쓴 값", { exact: true })).toHaveCount(4);
@@ -112,7 +115,6 @@ test("연속 등록: rows saved with ⌘↵, carried values, gaps named, a names
   await expect(dup).toContainText("1990-10-●●");
   await expect(dup).not.toContainText("1990-10-12");
   expect(await headcount(api)).toBe(4);
-  await expect(admin.getByRole("complementary", { name: "이번 묶음" })).toContainText("중복 의심 1");
   await expectAccessible(admin, "E3-run: namesake");
   // ⌘↵ again before choosing is still refused: no default answer.
   await admin.keyboard.press("ControlOrMeta+Enter");
@@ -150,7 +152,7 @@ test("연속 등록: rows saved with ⌘↵, carried values, gaps named, a names
   await expect(admin.getByRole("row").filter({ hasText: "남궁별" })).toContainText("되돌림");
   expect(await headcount(api)).toBe(5);
   await c.click(admin.getByRole("button", { name: "4명 한 번에 되돌리기" }));
-  await expect(admin.getByRole("complementary", { name: "이번 묶음" })).toContainText("등록 0");
+  await expect(count(0)).toBeVisible();
   // The person made behind the run's back stays: the run undoes only its own rows.
   expect(await headcount(api)).toBe(1);
   // Finishing an untouched row just leaves.

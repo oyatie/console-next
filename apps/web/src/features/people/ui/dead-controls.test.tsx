@@ -68,7 +68,7 @@ test("an empty registration run has one heading and no completion command", asyn
   const html = renderToStaticMarkup(<RegisterRun />);
   expect(html.match(/<h1\b/g)).toHaveLength(1);
   expect(html).not.toContain(">완료");
-  expect(html).toContain(">등록 ");
+  expect(html).toMatch(/>등록\s*<kbd/);
 });
 
 test("the notices list offers its own primary composer entry", () => {

@@ -91,7 +91,7 @@ export const onAccountChange = (f: () => void) => {
 };
 /** A refusal the screens act on: its status, code and, for lifecycle_schedule_conflict, the scheduled records named. */
 export const problemOf = (e: unknown) =>
-  e instanceof ApiError ? { status: e.status, code: e.code, message: e.message, refusals: e.refusals as unknown as ScheduleRefusal[] } : null;
+  e instanceof ApiError ? { status: e.status, code: e.code, message: e.message, errors: e.errors, refusals: e.refusals as unknown as ScheduleRefusal[] } : null;
 /** No answer, or a server fault: the command may have been recorded, so it is looked up before anything is resent. */
 export const unanswered = (e: unknown) => !(e instanceof ApiError) || (e.status === 0 || e.status >= 500);
 

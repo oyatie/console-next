@@ -1,4 +1,4 @@
-import type { KeyboardEvent, ReactNode } from "react";
+import type { ComponentProps, KeyboardEvent, ReactNode } from "react";
 import { Check } from "lucide-react";
 import { t } from "@console/i18n";
 import { fmtNumber } from "@console/i18n/format";
@@ -10,10 +10,10 @@ import { DateInput } from "../../../ui/date/date-input";
 import { Field, TextInput } from "../../../ui/field/field";
 import { SelectInput } from "../../../ui/field/select-input";
 import { Kbd } from "../../../ui/kbd/kbd";
-import { typedWhole } from "../../../ui/number-field/number-format";
 import { PathPicker, type PathOption } from "../../../ui/path-picker/path-picker";
 import { Table, type Column } from "../../../ui/table";
 import { EMPLOYMENT_TYPES, type CarryKey, type Draft, type EmploymentType, type Gap } from "../domain/register";
+import { PayInput } from "./pay-input";
 import s from "./register-run.module.css";
 
 const TYPE = { type: "employmentType", values: EMPLOYMENT_TYPES };
@@ -21,7 +21,7 @@ const TYPE = { type: "employmentType", values: EMPLOYMENT_TYPES };
 const SHOWN_DONE = 5;
 
 /** One person registered in this run, as its row reads. */
-export type RunRow = { id: string; n: number; name: string; birth: string; number: string; type: string; place: string; hire: string; phone: string; position: string; pay: string; updatedAt: string; undone: boolean };
+export type RunRow = { id: string; n: number; name: string; birth: string; number: string; type: string; place: string; hire: string; phone: string; position: string; /** In won. */ pay: number | null; updatedAt: string; undone: boolean };
 type Entry = { kind: "entry" };
 type Line = (RunRow & { kind: "done" }) | Entry;
 
@@ -31,6 +31,8 @@ type Props = {
   onShowAll: () => void;
   d: Draft;
   set: <K extends keyof Draft>(k: K, v: Draft[K]) => void;
+  /** What the name's input does with pasted rows. */
+  nameField?: ComponentProps<"input">;
   hireText: string;
   onHire: (text: string) => void;
   today: string;
@@ -74,7 +76,7 @@ export function RunTable(p: Props) {
         l.kind === "done" ? (
           <span className={`${s.done} ${l.undone ? s.undone : ""}`}>{!l.undone && <Check size={14} aria-hidden />}{l.name}</span>
         ) : (
-          <TextInput name="name" data-run="name" aria-label={aria(t("register.run.col.name"))} aria-invalid={bad("name")} value={p.d.name} onChange={(e) => p.set("name", e.target.value)} />
+          <TextInput {...p.nameField} name="name" data-run="name" aria-label={aria(t("register.run.col.name"))} aria-invalid={bad("name")} value={p.d.name} onChange={(e) => p.set("name", e.target.value)} />
         ),
     },
     col(t("register.run.col.birth"), (r) => r.birth || "—", () => (
@@ -94,7 +96,7 @@ export function RunTable(p: Props) {
     )),
     col(t("register.run.col.place"), (r) => r.place, () => (
       <span className={s.cell}>
-        <PathPicker options={p.places} value={p.d.unitId} onChange={(v) => p.set("unitId", v)} placeholder={t("register.place.unitPlaceholder")} label={aria(t("register.run.col.place"))} openLabel={t("register.place.open")} invalid={Boolean(bad("unit") || bad("where") || bad("workplace"))} />
+        <PathPicker options={p.places} value={p.d.unitId} onChange={(v) => p.set("unitId", v)} onUnknown={(text) => p.set("placeTyped", text)} placeholder={t("register.place.unitPlaceholder")} label={aria(t("register.run.col.place"))} openLabel={t("register.place.open")} invalid={Boolean(bad("unit") || bad("where") || bad("workplace"))} />
         {tag("place")}
       </span>
     )),
@@ -104,7 +106,7 @@ export function RunTable(p: Props) {
         {tag("hire")}
         {p.d.type === "CONTRACT" && (
           <Field label={t("register.contractEnd")} required={null}>
-            {({ id }) => <DateInput id={id} className="num" min={p.d.hire || undefined} label={aria(t("register.contractEnd"))} aria-invalid={bad("contractEnd")} value={p.d.contractEnd} onChange={(v) => p.set("contractEnd", v)} />}
+            {({ id }) => <DateInput id={id} className="num" min={p.d.hire || undefined} label={aria(t("register.contractEnd"))} aria-invalid={bad("contractEnd")} value={p.d.contractEnd} onDraftChange={(v) => p.set("contractEnd", v)} onChange={(v) => p.set("contractEnd", v)} />}
           </Field>
         )}
       </span>
@@ -118,9 +120,9 @@ export function RunTable(p: Props) {
         {tag("position")}
       </span>
     )),
-    col(t("register.run.col.pay"), (r) => <span className="num">{fmtNumber(Number(r.pay))}</span>, () => (
+    col(t("register.run.col.pay"), (r) => <span className="num">{r.pay === null ? "—" : fmtNumber(r.pay)}</span>, () => (
       <span className={s.cell}>
-        <TextInput className="num" inputMode="numeric" aria-label={aria(t("register.run.col.pay"))} aria-invalid={bad("pay")} value={p.d.pay ? fmtNumber(Number(p.d.pay)) : ""} onChange={(e) => p.set("pay", typedWhole(e.target.value, p.d.pay))} />
+        <PayInput aria-label={aria(t("register.run.col.pay"))} aria-invalid={bad("pay")} value={p.d.pay} onChange={(pay) => p.set("pay", pay)} />
         {tag("pay")}
       </span>
     )),

@@ -17,9 +17,9 @@ import { RegisterError } from "./register-error";
 import { RegisterModes } from "./register-modes";
 import { RegisterToast } from "./register-toast";
 import { RunCarry } from "./register-run-carry";
-import { RunSide } from "./register-run-side";
 import { RunTable, type RunRow } from "./register-run-table";
 import { focusFirstInput } from "./use-register-focus";
+import { useNamePaste } from "./use-name-paste";
 import type { RegisterForm } from "./use-register-form";
 import s from "./register-run.module.css";
 
@@ -40,9 +40,9 @@ export function RegisterRunConsole({
   places,
   carried,
   undoError,
-  dups,
   undoing,
   onUndoRow,
+  onUndone,
   onUndoAll,
   onSave,
 }: {
@@ -62,18 +62,22 @@ export function RegisterRunConsole({
   places: readonly PathOption[];
   carried: (k: CarryKey) => boolean;
   undoError: unknown;
-  dups: number;
   undoing: boolean;
   onUndoRow: (r: RunRow) => void;
+  /** Someone undone on their receipt. */
+  onUndone: (id: string) => void;
   onUndoAll: () => void;
   onSave: (finish: boolean) => void;
 }) {
   const { body, d, set, setup, tried, gaps, cands, reg } = f;
   const unit = f.place?.unit;
+  // The server deletes a registration made in setup for whoever edits the whole tenant.
+  const undoable = setup && f.tenantWide;
   // Held while a person is sent, and while what became of them is unknown.
   const held = reg.isPending || undefined;
   const drawn = q.data !== undefined;
   useEffect(() => { if (drawn) return whenQuiet(() => focusFirstInput(body)); }, [drawn, body, whenQuiet]);
+  const { field, pasted } = useNamePaste();
   const actions: ReactNode = (
     <>
       {liveCount > 0 && (
@@ -99,10 +103,13 @@ export function RegisterRunConsole({
         filters: <RegisterModes current="run" />,
         meta: <PhaseLine phase={setup ? "setup" : "operating"}>{t(setup ? "register.run.phaseSetup" : "register.run.phaseOp")}</PhaseLine>,
         tools: (
-          <bdi className={s.sum} role="status">
-            {t("register.run.sum", { n: liveCount })}
-            {unit ? <> · {t("register.run.unitNow", { unit: unit.name, count: unit.headcount })}</> : null}
-          </bdi>
+          <>
+            <bdi className={s.sum} role="status">
+              {t("register.run.sum", { n: liveCount })}
+              {unit ? <> · {t("register.run.unitNow", { unit: unit.name, count: unit.headcount })}</> : null}
+            </bdi>
+            {undoable && liveCount > 1 && <Button size="sm" variant="ghost" aria-disabled={undoing || undefined} onClick={() => !undoing && onUndoAll()}>{t("register.run.undoAll", { n: liveCount })}</Button>}
+          </>
         ),
       }}
       notes={<RunCarry d={d} carry={carry} onCarry={onCarry} placeName={unit?.name ?? ""} consoleMode />}
@@ -116,21 +123,22 @@ export function RegisterRunConsole({
               onShowAll={onShowAll}
               d={d}
               set={set}
+              nameField={field}
               hireText={hireText}
               onHire={onHire}
               today={f.today}
               places={places}
               carried={carried}
               invalid={f.shown}
-              undoable={setup}
+              undoable={undoable}
               onUndo={onUndoRow}
             />
           </div>
+          {pasted && <div role="alert" className={s.folded}>{pasted}</div>}
           {cands.length > 0 && <div inert={held}><RegisterDup mine={f.mine} candidates={cands} places={f.options} pick={f.pick} onPick={f.setPick} tried={tried} /></div>}
-          <RegisterToast />
+          <RegisterToast onUndone={onUndone} />
         </div>
       }
-      aside={<RunSide registered={liveCount} errors={tried ? gaps.length : 0} dups={dups} setup={setup} undoing={undoing} onUndoAll={onUndoAll} />}
       notice={
         <>
           {(f.hireRefusal || (tried && gaps.length > 0)) && (

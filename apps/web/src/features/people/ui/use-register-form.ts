@@ -46,7 +46,8 @@ export function useRegisterForm({ preset, goesOn = false, carry = NOTHING, onSav
   const today = todayKst();
   const unitsQ = useQuery({ ...unitsQuery, refetchOnMount: "always" });
   const units = unitsQ.data?.items ?? [];
-  const unitsRead = unitsQ.isSuccess && !unitsQ.isFetching;
+  // Read once, a later read that fails takes nothing away.
+  const unitsRead = unitsQ.data !== undefined && !unitsQ.isFetching;
   const entitiesQ = useQuery(entitiesRef);
   const rootsQ = useQuery({ ...orgStructureRef, retry: false });
   const entities = entitiesQ.data?.items ?? [];
@@ -86,6 +87,8 @@ export function useRegisterForm({ preset, goesOn = false, carry = NOTHING, onSav
   const filledBirth = useRef("");
   const g = gaps(d, phoneE164(d.phone) !== null, !place || place.branchId !== null, numberShown);
   if (beforeOpening && !g.includes("hire")) g.push("hire");
+  // Someone without a place is outside every grant narrower than the tenant.
+  if (!tenantWide && !d.unitId && !g.includes("unit")) g.push("unit");
   const knownGaps = g.filter((x) => placesRead || x !== "workplace");
   const shown = new Set(tried ? knownGaps : []);
   const placeText = place?.site && place.unit.kind !== "SITE" ? `${place.site} › ${place.unit.name}` : (place?.unit.name ?? "");
@@ -135,7 +138,8 @@ export function useRegisterForm({ preset, goesOn = false, carry = NOTHING, onSav
     if (reg.isChecking) return reg.check();
     setTried(true);
     if (knownGaps.length > 0 || hireRefusal || reg.isPending) { focusGap(body.current); return; }
-    if (d.unitId && !placesRead) { queued.current = next; return; }
+    // A place already known is sent with; only one made a moment ago waits for the places to be read.
+    if (d.unitId && !place?.branchId && !placesRead) { queued.current = next; return; }
     if (!compared) { reg.mutate({ next }); return; }
     if (!pick.verdict) { focusGap(body.current); return; }
     if (pick.verdict === "same") { onOpen(compared.employee_id); return; }

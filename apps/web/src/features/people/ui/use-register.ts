@@ -1,10 +1,9 @@
-import { ApiError } from "@console/api";
 import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
 import { localChunk } from "../../../lib/chunk-guard";
 import { useCommand } from "../../../lib/react/command";
 import { phoneE164, FORMATS } from "../../../lib/pure/formats";
-import { birthDate, numberKind, type Draft } from "../domain/register";
+import { birthDate, contractEnd, numberKind, payWon, type Draft } from "../domain/register";
 import { createEmployee, problemOf, setupDeleteEmployee } from "../api";
 import type { resolvePlace } from "../domain/register-place";
 
@@ -59,7 +58,9 @@ export async function registerThenRecord(
  * this, once every server runs the release that takes the bare answer.
  */
 const createOnEitherServer = (body: Parameters<typeof createEmployee>[0]) => createEmployee(body).catch((error: unknown) => {
-  if (!body.duplicate_override || !(error instanceof ApiError) || error.code !== "validation" || error.errors.length > 0) throw error;
+  // Settled: the check after a lost answer starts again at the first key, whose request was refused.
+  const refusal = problemOf(error);
+  if (!body.duplicate_override || !refusal || !["validation", "command_settled"].includes(refusal.code) || refusal.errors.length > 0) throw error;
   return createEmployee({ ...body, idempotency_key: `${body.idempotency_key}-reason`, duplicate_override: { ...body.duplicate_override, reason_code: "OTHER", note: t("register.dup.otherLabel") } });
 });
 
@@ -84,10 +85,10 @@ export function useRegister(d: Draft, place: ReturnType<typeof resolvePlace>, nu
             // The server keeps E.164; an incomplete number goes as typed and comes back as a field error.
             phone: d.phone.trim() ? (phoneE164(d.phone) ?? FORMATS.phone.display(d.phone)) : undefined,
             position: d.position.trim() || undefined,
-            base_pay_won: d.pay ? Number(d.pay) : undefined,
+            base_pay_won: payWon(d.pay) ?? undefined,
             pay_unit: d.pay ? "MONTHLY" : undefined,
             hire_date: d.hire,
-            contract_end_date: d.type === "CONTRACT" ? (d.contractEnd || undefined) : undefined,
+            contract_end_date: contractEnd(d) || undefined,
             work_email: d.workEmail.trim() || undefined,
             birth_date: birthDate(d) || undefined,
             id_type,
