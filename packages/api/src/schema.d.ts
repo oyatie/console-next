@@ -5017,7 +5017,7 @@ export interface paths {
         put?: never;
         /**
          * Commit a previewed bulk correction as one job (MR-27)
-         * @description The preview body plus preview_digest (and step_up when the preview said step_up_required). One transaction: the employees are locked in id order and planned again; if the plan differs from the preview, 409 rows_changed_since_preview carries the fresh preview in error.refusals and nothing is written. Otherwise CHANGE and PENDING rows are written through the correction ledger (employee_corrections.batch_id = the job), a high-risk field filed as one PROFILE_CORRECTION request per employee (payload.bulk_correction_id) or applied by the step-up-verified sole holder with review_required; REFUSED and UNCHANGED rows are reported, not written. One employee.correct audit per written employee and one employee.correct.bulk for the job.
+         * @description The preview body plus preview_digest (and step_up when the preview said step_up_required). One transaction: the employees are locked in id order and planned again; if the plan differs from the preview, 409 rows_changed_since_preview carries the fresh preview in error.refusals and nothing is written. Otherwise CHANGE and PENDING rows are written through the correction ledger (employee_corrections.batch_id = the job), a high-risk field filed as one PROFILE_CORRECTION request per employee (payload.bulk_correction_id) or applied by the step-up-verified sole holder with review_required. A commit without step_up writes every other field and names the ones it held (rows[].held); with nothing else to write it is 401 step_up_required. REFUSED and UNCHANGED rows are reported, not written. One employee.correct audit per written employee and one employee.correct.bulk for the job.
          */
         post: operations["commitBulkEmployeeCorrection"];
         delete?: never;
@@ -5199,7 +5199,7 @@ export interface paths {
          * Preview an employee workbook through the governed import ledger
          * @description Creates an immutable tenant-scoped raw import run and preserves every non-empty source row except restricted columns (resident registration number, pay, bank account, phone and similar) and any resident-registration-number-shaped value, which are dropped before anything is stored or returned; such columns are listed in `columns` as `restricted` only. Location values are masked in the response. Returns a column-to-employee schema mapping preview. No employee rows are written until dry-run and apply are completed.
          *     IMPORT-2 (decisions #25): any layout. The upload is read under the registry caps (import.upload.max_mib: 413 import_file_too_large; import.zip.max_entries, import.zip.max_expanded_mib counted while inflating, import.zip.max_ratio, import.sheet.max_grid_cells, import.workbook.max_cells: 422 workbook_too_many_entries, workbook_expands_too_far, workbook_compression_ratio, sheet_grid_too_large, workbook_too_many_cells, workbook_corrupt, workbook_protected, workbook_not_xlsx). Every sheet is detected on its own — the operator's mapping, then the tenant's remembered header labels, then the catalog aliases; a sheet with no name header is `needs_mapping` (sheets[].header_candidates), stores no cell and is a blocking needs-checking item until it is mapped or skipped. A resident registration number column is sealed apart (never in a raw row) when the server has its vault keys, dropped otherwise (rrn_unavailable). Labels the operator maps are remembered for the tenant.
-         *     BE-MIG (walkthrough W12): a totals / footer row (a 합계/총계/소계/계/total cell, a name cell that is empty, a totals word or a count, and no hire date) is kept PRESERVED, never a person (non-blocking summary_row_skipped). The phone column (휴대폰, 휴대전화, 핸드폰, 연락처, 전화번호, phone, mobile → target phone) is read as E.164 and staged apart, never in a raw row or a preview; apply stores it on the employment profile (a cell that is not a phone number: non-blocking phone_invalid). A sheet skipped once is skipped again by name (sheets[].status skipped, source remembered) until mapping.sheets[name].skip is false.
+         *     BE-MIG (walkthrough W12): a totals / footer row (a 합계/총계/소계/계/total cell, a name cell that is empty, a totals word or a count, and no hire date) is kept PRESERVED, never a person (non-blocking summary_row_skipped). The phone column (휴대폰, 휴대전화, 핸드폰, 연락처, 전화번호, phone, mobile → target phone) is read as E.164 and staged apart, never in a raw row or a preview; apply stores it on the employment profile (a cell that is not a phone number, or a 010 number without its eight digits: non-blocking phone_invalid). A sheet skipped once is skipped again by name (sheets[].status skipped, source remembered) until mapping.sheets[name].skip is false.
          */
         post: operations["previewEmployeeImport"];
         delete?: never;
@@ -5310,7 +5310,7 @@ export interface paths {
         /**
          * Plan every candidate row against the live roster without writing employees
          * @description BW-10 6: one planned row per candidate row — insert, update (field diff), unchanged, excluded (BW-07 import_exclude reason), refused (refusal_code, refusal_field) or unresolved_identity (candidates). Identity is the employee number only; a row without one that resembles people on file waits for an identity pick. MR-7: a unit name that binds no unit is never a question that blocks apply: the person comes in as unplaced (unit_name keeps the name); a new current person is placed at the workplace of their unit, else of the workplace text (workplace_name when it names none; a unit and a text that disagree are refused workplace_conflict); the employment type creates the employment profile (a code as is, a label through employment_type_map; unmapped is deferred value_map) and fills an empty one of a person on file (a different one is deferred correction). Apply records every change to a person on file in the BW-18 correction ledger (reason_code IMPORT_APPLY, import_run_id), and a replayed apply completes what an interrupted one left, never twice. Call again with decisions until unsettled_rows is 0; each call replaces the stored plan and its dry_run_digest.
-         *     Identity is the employee number (or an alias of an earlier employee number), then the resident or alien registration number keyed hash: one person on file with that number is that person (matched_by rrn, so a re-import updates rather than asks; a different name is identity_mismatch, field name, with that person as the candidate). Namesakes are candidates only when their stored number does not differ; an employee number and an RRN naming two people is identity_conflict, an RRN differing from the stored one identity_mismatch (field rrn). A new person needs a name and a registration number (identity_number_required, field rrn; recorded in place through rows/{source_key}/identifier); a declared NOT_ISSUED pending hire is the exception. One registration number on two rows of the file is duplicate_in_file (field rrn). The hire date is optional: a new person without one comes in flagged (new_person.data_health_flags missing_hire_date, a non-blocking review item), bound and placed as usual; for a person on file without one, a file's hire date is deferred to a correction. A stated employment status is a setup fact of a new person (leave of absence with leave_start_date, leave_type and, for parental or maternity leave, an expected return date); unknown texts map through status_map / leave_type_map. New people without an employee number get the tenant rule's next number here (employee_number_source rule) unless import.employee_number.unnumbered is queue (no employee number assigned, employee_numbers answers). Unanswered value maps are filled from the tenant's memory (remembered); review is the counted needs-checking queue, and apply refuses while review.blocking > 0. A run older than import.staged_identity.ttl_days is 409 import_run_expired (dry run and apply): its sealed resident registration number rows are purged, so upload the file again.
+         *     Identity is the employee number (or an alias of an earlier employee number), then the resident or alien registration number keyed hash: one person on file with that number is that person (matched_by rrn, so a re-import updates rather than asks; a different name is identity_mismatch, field name, with that person as the candidate). Namesakes are candidates only when their stored number does not differ, and so is a person of the same name and birth date when the row's employee number is nobody's; an employee number and an RRN naming two people is identity_conflict, an RRN differing from the stored one identity_mismatch (field rrn). A new person needs a name and a registration number (identity_number_required, field rrn; recorded in place through rows/{source_key}/identifier); a declared NOT_ISSUED pending hire is the exception. One registration number on two rows of the file is duplicate_in_file (field rrn). The hire date is optional: a new person without one comes in flagged (new_person.data_health_flags missing_hire_date, a non-blocking review item), bound and placed as usual; for a person on file without one, a file's hire date is deferred to a correction. A stated employment status is a setup fact of a new person (leave of absence with leave_start_date, leave_type and, for parental or maternity leave, an expected return date); unknown texts map through status_map / leave_type_map. New people without an employee number get the tenant rule's next number here (employee_number_source rule) unless import.employee_number.unnumbered is queue (no employee number assigned, employee_numbers answers). Unanswered value maps are filled from the tenant's memory (remembered); review is the counted needs-checking queue, and apply refuses while review.blocking > 0. A run older than import.staged_identity.ttl_days is 409 import_run_expired (dry run and apply): its sealed resident registration number rows are purged, so upload the file again.
          *     BE-MIG (walkthrough W02, W03, W05) — employment type labels with one meaning map without asking (정규/정규직/상용 → REGULAR, 계약/계약직/기간제 → CONTRACT, 일용 → DAILY …; listed in auto_mapped, overridable); any other label is a blocking employment_type_unmapped item (choices — the likely code first, then every code; null leaves it empty, counted in employment_type_empty_rows). A unit or workplace text that binds nothing exactly gets candidates (whitespace, width, separators, 공장/지점 (factory/branch)-style suffixes, the last segment of a path) — offered, never bound; the people come in as unplaced, counted in unplaced. Dates also read 2011년 4월 10일. A group_exclusions answer leaves out every row with that refusal (review.groups lists them). 409 apply_in_progress while the run's apply job runs; 422 import_row_limit over import.apply.max_rows.
          */
         post: operations["dryRunEmployeeImport"];
@@ -20451,7 +20451,7 @@ export interface components {
             /** @description SHA-256 hex; the commit's preview_digest and the step-up payload_hash. */
             preview_digest: string;
             counts: components["schemas"]["BulkEmployeeCorrectionCounts"];
-            /** @description A sole holder writes a high-risk field; the commit needs step_up (EXCEPTION_DECIDE bound to preview_id). */
+            /** @description A sole holder writes a high-risk field; the commit writes it with step_up (EXCEPTION_DECIDE bound to preview_id) and holds it without. */
             step_up_required: boolean;
             /** @description Selection only. Each requested field has one normalized value and the number of employees who will write it. */
             shared_fields?: {
@@ -20481,7 +20481,7 @@ export interface components {
                 /** @description REFUSED - the first refusal's code (see refusals). */
                 code?: string;
                 message?: string;
-                /** @description BE-EMP-UI (EMP-UI 13). REFUSED - every refusal, each naming its field; field null is the whole row's (stale_record, an unknown employee, dates that disagree across two fields). */
+                /** @description BE-EMP-UI (EMP-UI 13). REFUSED - every refusal, each naming its field; field null is the whole row's (stale_record, an unknown employee, dates that disagree across two fields). On a CHANGE row, a field the organization lets nobody correct alone; the row's other fields are written. */
                 refusals?: components["schemas"]["BulkCorrectionRefusal"][];
             }[];
         };
@@ -20536,6 +20536,8 @@ export interface components {
                 /** @enum {string} */
                 outcome: "CHANGE" | "PENDING" | "UNCHANGED" | "REFUSED";
                 applied: string[];
+                /** @description The fields not written because the commit carried no step_up. A row with nothing else to write is REFUSED step_up_required. */
+                held?: string[];
                 pending_request_id?: components["schemas"]["Uuid"];
                 code?: string;
             }[];
@@ -23918,7 +23920,7 @@ export interface components {
             /** @description W02: new people who come in with no employment type (the apply button names it). */
             employment_type_empty_rows: number;
             unplaced: components["schemas"]["EmployeeImportUnplaced"];
-            /** @description W12: rows whose mobile phone is not stored: a person on file (their phone is changed on the personnel card). A new person's phone is kept, on the employment profile or, with no employment type, as their phone fact. */
+            /** @description W12: rows whose mobile phone is not stored: the uploader's own, which an import never changes. A new person's phone is kept, and a person on file takes one that differs (facts phone), on the employment profile or, with no employment type, as their phone fact. */
             phone_unstored_rows: number;
             /** @description During setup, how many legal entities (drafts), workplaces and departments the file names that the apply creates before its people. Their people count as placed. Absent when nothing is created. */
             setup_creates?: {
@@ -23997,22 +23999,22 @@ export interface components {
                 from?: string | null;
                 to: string;
             }[];
-            /** @description insert or update — the roster facts this row records (a new person's first values, or an existing person's changed ones), each written with a correction ledger row and undone by the import's rollback. */
+            /** @description insert or update — the roster facts this row records (a new person's first values, or an existing person's changed ones), and a contract or probation end written for a person on file, each written with a correction ledger row and undone by the import's rollback. */
             facts?: {
-                /** @description register_note - the note a row changes, its current and new text, in the dry-run answer alone and only to a caller who reads the note on the record; never stored with the run. */
+                /** @description register_note - the note a row changes, its current and new text, in the dry-run answer alone and only to a caller who reads the note on the record; never stored with the run. phone - the recorded and the new number as their masks, in the dry-run answer alone. */
                 field: string;
                 /** @description The recorded value. */
                 from?: string | null;
                 /** @description The stored form; qualifications is a JSON list of names. */
                 to: string;
             }[];
-            /** @description insert or update — the home address, personal email and note this row records, by name alone, each written with a correction ledger row and undone by the import's rollback. A person on file takes them at the uploader's read level - the note only when it differs from the record; an address or email only while the record has none. */
+            /** @description insert or update — the home address, personal email and note this row records, and the mobile phone of a person on file, by name alone, each written with a correction ledger row and undone by the import's rollback. A person on file takes the note and the phone only when they differ from the record; an address or email only while the record has none. */
             staged_facts?: string[];
-            /** @description The home address or personal email the person's record already holds, which the uploader cannot read - kept as it is and never compared with the file (review reason staged_fact_kept). */
+            /** @description The home address or personal email the person's record already holds, which the uploader cannot read - kept as it is and never compared with the file (review reason staged_fact_kept). phone - the uploader's own differs, and an import never changes their own record (review reason phone_unstored). */
             staged_kept?: string[];
             /** @description Roster fact targets whose cell could not be read, that the person's record contradicts (a residence status without a foreign nationality, a first hire date after the hire date), or that would change the uploader's own record; nothing is recorded for them and the row still imports. */
             facts_unread?: string[];
-            /** @description Differences import never writes for an existing person, with the flow that does them. */
+            /** @description Differences this import does not write for an existing person, with the flow that does them. A position and a recorded worksite wait for an order, and a recorded contract or probation end for its own flow, once the company is live; before that they are written (diff, facts). Leave dates always go through a leave order. A new person with no employment type has no profile, so their contract and probation end are named here (correction). */
             deferred?: {
                 /** @description company (r3:worst-case-22): the file names a legal entity other than the person's; routed entity_transfer. */
                 field: string;
@@ -24218,13 +24220,24 @@ export interface components {
                 outcome: string;
                 reason_code?: string | null;
             }[];
+            /** @description What the file says of the applied rows' people that the import did not write, each with the flow that does (the dry run's rows[].deferred). Absent when nothing was held and on runs applied before it existed. */
+            held_changes?: {
+                source_key: string;
+                name: string;
+                employee_id?: components["schemas"]["Uuid"];
+                employee_number?: string | null;
+                field: string;
+                from: string | null;
+                to: string | null;
+                route: string;
+            }[];
         };
         EmployeeImportReviewItem: {
             /** @description Original header of the imported company cell. */
             source_column?: string;
             /** @description Stable across dry runs of one run. */
             id: string;
-            /** @description A refusal_code, or sheet_needs_mapping, rrn_unavailable, rrn_invalid, unresolved_identity, status_unmapped, leave_type_unmapped, unit_unmapped, workplace_unmapped, employment_type_unmapped (blocking, W02), employee_number_missing (no employee number assigned), deferred_change, summary_row_skipped and phone_invalid (W12, non-blocking). number_invalid (a number column's cell that is not a number, left out) and work_period_missing (the run has no pay period, so days and hours worked are left out) are non-blocking. phone_unstored (non-blocking) names a person on file whose phone the import does not change. fact_invalid (non-blocking) names the cell of a home address, personal email or note that does not read; it is left out. staged_fact_kept (non-blocking) names a home address, personal email or emergency contact the person's record already holds, kept as it is. A sheet that labels its legal entity and workplace once above its header holds the whole file (no row) with file_company_missing or file_workplace_missing (the label has nothing beside it), file_company_unknown (no certified legal entity of that name is set up; resolution company_map picks the one the label means), company_unconfirmed (one answer for the file) or file_workplace_unknown (the confirmed entity has no workplace of that name); the same run continues once they are set up. unit_to_create (non-blocking) is a department the file's workplace does not have, with workplace_id. company_unconfirmed is one item per legal entity text, rows counting the people who name it. Before go-live (setup) no item with a row blocks while some row would apply; a row nobody settled is held and the rest apply (a file whose every row would be held is asked first, as after go-live), and a person whose employment type nobody mapped comes in without one (data_health_flags employment_type_unmapped). leave_start_missing and leave_type_missing (setup, non-blocking) flag a leave of absence the file gave no start or type for, recorded from the day of the dry run, as other, until filled in. */
+            /** @description A refusal_code, or sheet_needs_mapping, rrn_unavailable, rrn_invalid, unresolved_identity, status_unmapped, leave_type_unmapped, unit_unmapped, workplace_unmapped, employment_type_unmapped (blocking, W02), employee_number_missing (no employee number assigned), deferred_change, summary_row_skipped and phone_invalid (W12, non-blocking). number_invalid (a number column's cell that is not a number, left out) and work_period_missing (the run has no pay period, so days and hours worked are left out) are non-blocking. phone_unstored (non-blocking) names the uploader's own row whose phone differs; an import never changes it. fact_invalid (non-blocking) names the cell of a home address, personal email or note that does not read; it is left out. staged_fact_kept (non-blocking) names a home address, personal email or emergency contact the person's record already holds, kept as it is. A sheet that labels its legal entity and workplace once above its header holds the whole file (no row) with file_company_missing or file_workplace_missing (the label has nothing beside it), file_company_unknown (no certified legal entity of that name is set up; resolution company_map picks the one the label means), company_unconfirmed (one answer for the file) or file_workplace_unknown (the confirmed entity has no workplace of that name); the same run continues once they are set up. unit_to_create (non-blocking) is a department the file's workplace does not have, with workplace_id. company_unconfirmed is one item per legal entity text, rows counting the people who name it. Before go-live (setup) no item with a row blocks while some row would apply; a row nobody settled is held and the rest apply (a file whose every row would be held is asked first, as after go-live), and a person whose employment type nobody mapped comes in without one (data_health_flags employment_type_unmapped). leave_start_missing and leave_type_missing (setup, non-blocking) flag a leave of absence the file gave no start or type for, recorded from the day of the dry run, as other, until filled in. */
             reason: string;
             blocking: boolean;
             sheet: string;
@@ -24361,6 +24374,8 @@ export interface components {
                 inserted: number;
                 updated: number;
                 skipped: number;
+                /** @description How many changes the finished apply job's report names as not written (report.held_changes); absent for none. */
+                held_changes?: number;
                 companies: components["schemas"]["EmployeeImportCompanySummary"][];
             } & {
                 [key: string]: unknown;
