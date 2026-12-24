@@ -13,7 +13,7 @@ import { parseTyped } from "../../../ui/date/days";
 import { ReadSkeleton } from "../../../ui/skeleton/skeleton";
 import { birthDate, isCarried, payWon, type CarryKey, type Draft } from "../domain/register";
 import { resolvePlace } from "../domain/register-place";
-import { placeText } from "../present";
+import { placeText } from "./register-text";
 import { receipts } from "./use-register-receipts";
 import { type RunRow } from "./register-run-table";
 import { useUndoRegister } from "./use-register";

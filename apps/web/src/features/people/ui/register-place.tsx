@@ -7,7 +7,7 @@ import { ChoiceField } from "../../../ui/choice/choice-field";
 import type { Draft, Gap, Where } from "../domain/register";
 import { Building2 } from "lucide-react";
 import { PathPicker } from "../../../ui/path-picker/path-picker";
-import { placeText } from "../present";
+import { placeText } from "./register-text";
 import type { PlaceOption, workplaceChoices } from "../domain/register-place";
 import s from "./register.module.css";
 

@@ -5,7 +5,7 @@ import { useSyncExternalStore } from "react";
 import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
 import { onAccountChange } from "../api";
-import { employeeWarningText } from "../present";
+import { employeeWarningText } from "./register-text";
 import { useUndoRegister } from "./use-register";
 
 /** `missedNumber`: why the registration number typed with the person was not recorded; such a receipt stays until dismissed. `at`: where they start and when. */

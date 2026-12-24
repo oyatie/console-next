@@ -13,7 +13,7 @@ import { unitsQuery } from "../../../reference/org/api";
 import { duplicateCandidates, problemOf, type DuplicateCandidate } from "../api";
 import { birthDate, birthFromNumber, comparedWith, EMPTY, gaps, nextPerson, NO_PICK, type CarryKey, type Draft, type DupPick } from "../domain/register";
 import { placeOptions, resolvePlace, workplaceChoices } from "../domain/register-place";
-import { missedNumberText } from "../present";
+import { missedNumberText } from "./register-text";
 import { useRegister, type NumberHolder } from "./use-register";
 import { receipts } from "./use-register-receipts";
 
