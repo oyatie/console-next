@@ -48,7 +48,8 @@ export function useClock(records: OwnClockRecords) {
   const punch = useCommand<{ kind: AttendanceRecordKind; long_span_confirmed?: true }, OwnAttendanceRecord>({
     run: async (body, idempotency_key) => {
       const created = await createMyAttendanceRecord({ ...body, idempotency_key });
-      try { sessionStorage.setItem(AHEAD, String(Date.parse(created.occurred_at) - Date.now())); } catch { /* Storage is off: this computer's clock has to do. */ }
+      // With storage off, this computer's clock has to do.
+      try { sessionStorage.setItem(AHEAD, String(Date.parse(created.occurred_at) - Date.now())); } catch { return created; }
       return created;
     },
     invalidates: ["/api/v1/hr/attendance-records/me", "/api/v1/attendance/me"],
