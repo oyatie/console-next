@@ -271,3 +271,32 @@ test("console: the exit report's receipt waits for the card's re-reads, and noth
     await page.unroute(api, flow);
   }
 }, 90_000);
+
+// A "k" or a digit typed on must not leave the person either: those are the page's keys once no field has them.
+test("console: what is typed while a row of the record is sent never lands in the next row, which starts at its first field", async () => {
+  await open({ placed: true }, "console");
+  const { promise: held, resolve: release } = Promise.withResolvers<void>();
+  const entries = (url: URL) => url.pathname === `/api/v1/employees/${moveDetail.employee.id}/records/language`;
+  let sent = 0;
+  await page.route(entries, async route => { sent += 1; await held; await route.fulfill({ status: 201, json: {} }); });
+  try {
+    await page.getByRole("button", { name: t("uiRecordActions.addOf", { object: t("empRec.language") }), exact: true }).click();
+    const row = page.getByRole("group", { name: t("empRec.newRow", { section: t("empRec.language") }), exact: true });
+    const fields = row.locator("input");
+    await element(fields.first()).toBeFocused();
+    await page.keyboard.type("English");
+    await fields.nth(1).focus();
+    await page.keyboard.type("TOEIC");
+    await page.keyboard.press("Enter");
+    await element.poll(() => sent).toBe(1);
+    await page.keyboard.type("Hanku", { delay: 60 });
+    release();
+    await page.keyboard.type("k 1 jk 2", { delay: 60 });
+    await element(row.getByRole("status")).toHaveText(t("empRec.saved", { count: 1 }));
+    await element(fields.first()).toBeFocused();
+    expect(await fields.evaluateAll(all => all.map(el => (el as HTMLInputElement).value)), "the next row is empty").toEqual(["", "", "", ""]);
+    await page.keyboard.type("Korean");
+    await element(fields.first()).toHaveValue("Korean");
+    expect(sent).toBe(1);
+  } finally { await page.unroute(entries); }
+}, 90_000);
