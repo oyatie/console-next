@@ -12,7 +12,7 @@ import { PhaseLine } from "../../../ui/page-head/phase-line";
 import { WizardPattern } from "../../../ui/patterns/wizard";
 import { useMountFocus } from "../../../ui/page/use-mount-focus";
 import type { PathOption } from "../../../ui/path-picker/path-picker";
-import { peopleRefusal } from "../present";
+import { peopleRefusal } from "./register-text";
 import type { DuplicateCandidate } from "../api";
 import type { CarryKey, Draft, DupPick, Gap } from "../domain/register";
 import type { PlaceOption } from "../domain/register-place";

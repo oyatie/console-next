@@ -17,7 +17,7 @@ import { ReadSkeleton } from "../../../ui/skeleton/skeleton";
 import { duplicateCandidates } from "../api";
 import { birthDate, comparedWith, EMPTY, gaps, isCarried, nextPerson, NO_PICK, type CarryKey, type Draft, type DupPick } from "../domain/register";
 import { placeOptions, resolvePlace } from "../domain/register-place";
-import { placeText } from "../present";
+import { placeText } from "./register-text";
 import { receipts } from "./use-register-receipts";
 import { type RunRow } from "./register-run-table";
 import { useRegister, useUndoRegister } from "./use-register";

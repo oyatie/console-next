@@ -2,7 +2,7 @@
 import { t, type MessageId } from "@console/i18n";
 import { CommandError } from "../../../lib/react/command-error";
 import { numberHolder } from "../api";
-import { peopleRefusal } from "../present";
+import { peopleRefusal } from "./register-text";
 import type { RegisterForm } from "./use-register-form";
 
 const FIELDS: Record<string, MessageId> = { name: "register.name", work_email: "facts.workEmail", hire_date: "register.hire" };

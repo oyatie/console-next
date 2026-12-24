@@ -179,6 +179,7 @@
     "css_budget_kb": 16,
     "deferred": ["src/ui/date/date-calendar.tsx", "src/features/import/ui/resolve-controls.tsx", "src/features/people/ui/register-console-footer.tsx"],
     "routes": [
+      "src/features/entity/ui/create-review-step.tsx",
       "src/features/entity/ui/entity-wizard-console.tsx",
       "src/features/entity/ui/entity-wizard.tsx",
       "src/features/import/ui/dryrun-step.tsx",
