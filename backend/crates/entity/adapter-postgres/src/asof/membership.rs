@@ -21,7 +21,8 @@ pub(crate) async fn load(
     // A newly recorded backdated exit supersedes the canonical snapshot's stale status.
     // One count rule for chart, list, compare and export: employed on D iff hire date <= D <
     // exit date, where exit date = stored last working day + 1 = the date coverage under the
-    // four social insurances is lost.
+    // four social insurances is lost. A workplace's opening costs a read of its placements, so it is
+    // worked out once per workplace, never once per person.
     let rows = sqlx::query(
         "WITH known_events AS MATERIALIZED ( \
            SELECT * FROM employee_lifecycle_events WHERE $2::timestamptz IS NULL UNION ALL \
@@ -51,7 +52,8 @@ pub(crate) async fn load(
          assignments AS (SELECT DISTINCT ON (employee_id) employee_id,legal_entity_id,workplace_id,valid_from,created_at FROM employment_assignments \
              WHERE valid_from <= $1 AND created_at <= COALESCE($2::timestamptz,'infinity') \
              AND (superseded_at IS NULL OR superseded_at > $2) \
-             AND (valid_to IS NULL OR valid_to > $1 OR valid_to_recorded_at > $2) ORDER BY employee_id,valid_from DESC,created_at DESC) \
+             AND (valid_to IS NULL OR valid_to > $1 OR valid_to_recorded_at > $2) ORDER BY employee_id,valid_from DESC,created_at DESC), \
+         openings AS MATERIALIZED (SELECT id,entity_workplace_opens_on(id,$2) AS opens_on FROM workplaces) \
          SELECT e.id, \
            CASE WHEN u.id IS NOT NULL AND (r.valid_from IS NULL OR (entity_try_iso_date(u.effective_date),u.created_at) >= (r.business_date,r.created_at)) THEN u.to_org_unit_id \
                 WHEN r.attributes ? 'org_unit_id' THEN (r.attributes->>'org_unit_id')::uuid \
@@ -75,6 +77,9 @@ pub(crate) async fn load(
          LEFT JOIN first_types first_type ON first_type.employee_id=e.id \
          LEFT JOIN first_assignments initial ON initial.employee_id=e.id \
          LEFT JOIN assignments a ON a.employee_id=e.id \
+         LEFT JOIN openings o ON o.id=CASE WHEN w.id IS NOT NULL AND (a.employee_id IS NULL \
+             OR (entity_try_iso_date(w.effective_date),w.created_at) > (a.valid_from,a.created_at)) \
+             THEN w.to_workplace_id ELSE COALESCE(a.workplace_id,initial.workplace_id) END \
          WHERE e.created_at <= COALESCE($2::timestamptz,'infinity') \
            AND entity_employed_on($1, \
              CASE WHEN COALESCE(l.to_status,r.attributes->>'employment_status',first_event.from_status,e.employment_status) = 'PRE_HIRE' \
@@ -85,9 +90,7 @@ pub(crate) async fn load(
                WHEN l.id IS NULL AND (r.attributes->>'employment_status' = 'EXITED' OR r.valid_from IS NULL AND first_event.id IS NULL) \
                  THEN entity_try_iso_date(e.exit_date) END, \
              COALESCE(l.to_status,r.attributes->>'employment_status',first_event.from_status,e.employment_status)) \
-           AND COALESCE(entity_workplace_opens_on(CASE WHEN w.id IS NOT NULL AND (a.employee_id IS NULL \
-             OR (entity_try_iso_date(w.effective_date),w.created_at) > (a.valid_from,a.created_at)) \
-             THEN w.to_workplace_id ELSE COALESCE(a.workplace_id,initial.workplace_id) END,$2),$1) <= $1",
+           AND COALESCE(o.opens_on,$1) <= $1",
     ).bind(point.as_of).bind(point.known_at).fetch_all(tx.as_mut()).await?;
     rows.iter()
         .map(|r| {
