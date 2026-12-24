@@ -4,6 +4,16 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 const FOCUSABLE = 'a[href], area[href], audio[controls], button:not([disabled]), embed, iframe, input:not([disabled]):not([type="hidden"]), object, select:not([disabled]), summary, textarea:not([disabled]), video[controls], [contenteditable]:not([contenteditable="false"]), [tabindex]:not([tabindex="-1"])';
 
 /**
+ * The press that opens a list focuses its field, which brings a field half out of sight into view. The browser tells of that
+ * scroll in the next frame, before its animation frames, and React Aria closes a list when what is around it scrolls.
+ */
+const ignoreOwnScroll = (field: HTMLElement) => {
+  const own = (e: Event) => { if (e.target instanceof Node && e.target.contains(field)) e.stopImmediatePropagation(); };
+  window.addEventListener("scroll", own, true);
+  requestAnimationFrame(() => window.removeEventListener("scroll", own, true));
+};
+
+/**
  * React Aria hides non-modal ComboBox surroundings even though their controls remain focusable.
  * Expose only focusable-bearing subtrees; pre-hidden content and static decoration stay hidden.
  * App-owned hiding during an open list is deferred until close; removing it cancels restoration.
@@ -61,6 +71,7 @@ export function useNonModalSurroundings(input: RefObject<HTMLInputElement | null
   }, [open, input, popover]);
   return (next: boolean) => {
     if (next) {
+      ignoreOwnScroll(input.current!);
       hiddenBeforeOpen.current = new Set(input.current!.ownerDocument.querySelectorAll('[aria-hidden="true"]'));
     } else {
       outsideObserver.current?.disconnect();
