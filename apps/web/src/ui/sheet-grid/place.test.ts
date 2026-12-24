@@ -23,7 +23,7 @@ test("a sheet in another order, with a leaver more and a hire fewer, lands on th
 });
 
 test("the numbers may stand in any column", () => {
-  const p = place("Welder\tA-7\nDriver\t00123", at(1, 2));
+  const p = place("Job\tEmployee no.\nWelder\tA-7\nDriver\t00123", at(1, 2));
   expect(read(p)).toEqual(["Cay Min: ||Welder|", "Ann Lee: ||Driver|"]);
   expect(p.ask).toBe(false);
 });
@@ -246,4 +246,51 @@ test("a running count beside people, or a number too short to read, takes no col
 test("a second title row that says nothing this grid takes is not a line to match", () => {
   const p = place("Employee no.\tName\tJob\tShift\n\t\t\t(hours)\n00123\tAnn Lee\tDriver\t8", at(0, 0));
   expect([p.unknown, read(p)]).toEqual([["Shift"], ["Ann Lee: ||Driver|"]]);
+});
+
+test("numbers that nothing says are employee numbers ask when they name others than the selected rows, or do not come first", () => {
+  expect(place("Welder\t00124\nDriver\tA-7", at(0, 2, 1)).ask).toBe(true);
+  expect(place("Welder\t00124\nDriver\tA-7", at(0, 2)).ask).toBe(true);
+  expect(place("Welder\tA-7", at(0, 2)).ask).toBe(true);
+  expect(place("00124\tWelder\n00123\tDriver", at(0, 2, 1)).ask).toBe(false);
+  expect(place("A-7\tWelder\n00124\tDriver", at(0, 2)).ask).toBe(false);
+  // Under one of the grid's own titles a value is that column's.
+  expect(read(place("Job\tAddress\nWelder\t00124\nDriver\tA-7", at(0, 2, 1)))).toEqual(["Ann Lee: |00124|Welder|", "Ben Cho: |A-7|Driver|"]);
+});
+
+test("a new employee number beside names on file is a value, not a person nobody finds", () => {
+  const numbered = [{ title: "Employee no.", byPerson: true }, ...columns];
+  const p = place("Name\tEmployee no.\nAnn Lee\t00201\nCay Min\t00202", at(0, 0), { columns: numbered });
+  expect([p.ask, read(p)]).toEqual([true, ["Ann Lee: 00201||||", "Cay Min: 00202||||"]]);
+  // Also in another system's word for it, and when one of the new numbers is someone's today.
+  expect(read(place("Name\tEmployeeID\tJob\nAnn Lee\t00201\tWelder\nCay Min\t00124\tCook\nBen Cho\t00203\tDriver", at(0, 0), { columns: numbered }))).toEqual(["Ann Lee: 00201|||Welder|", "Cay Min: 00124|||Cook|", "Ben Cho: 00203|||Driver|"]);
+  // The old number beside it says whose line it is.
+  const both = place("Old no.\tName\tEmployee no.\n00123\tAnn Lee\t00201\nA-7\tCay Min\t00202", at(0, 0), { columns: numbered });
+  expect([both.ask, read(both)]).toEqual([false, ["Ann Lee: 00201||||", "Cay Min: 00202||||"]]);
+  // Without a column of its own in the grid it is reported, never put under another title.
+  const none = place("Name\tEmployee no.\tTeam\nAnn Lee\t00201\tCook\nCay Min\t00202\tDriver", at(0, 2));
+  expect([none.ask, none.unknown, read(none)]).toEqual([true, ["Employee no."], ["Ann Lee: ||Cook|", "Cay Min: ||Driver|"]]);
+});
+
+test("of two columns under one title the second is reported, never written over the first", () => {
+  const p = place("Employee no.\tJob\tJob\n00123\tWelder\tCook", at(0, 0));
+  expect([p.unknown, read(p)]).toEqual([["Job"], ["Ann Lee: ||Welder|"]]);
+});
+
+test("titles stand above the first person however many lines the heading takes", () => {
+  const p = place("Staff\t\t\nSigned\tA\tB\nBy\tHR\t\nOn\tMonday\t\nCount\ttwo\t\nEmployee no.\tJob\tSex\n00123\tWelder\tM", at(0, 1));
+  expect([p.above.length, read(p)]).toEqual([5, ["Ann Lee: M||Welder|"]]);
+  // The same without numbers: the first name on file ends the heading.
+  expect(read(place("Staff\t\nSigned\tA\nBy\tHR\nOn\tMonday\nCount\ttwo\nName\tJob\nAnn Lee\tWelder\nCay Min\tCook", at(0, 1)))).toEqual(["Ann Lee: ||Welder|", "Cay Min: ||Cook|"]);
+});
+
+test("registration numbers go under no other column's title, wherever they stand", () => {
+  const numbered = place("00123\tAnn Lee\t900101-1234567\tWelder\n00124\tBen Cho\t9203042345678\tCook", at(0, 2));
+  expect([numbered.unknown, read(numbered)]).toEqual([[""], ["Ann Lee: ||Welder|", "Ben Cho: ||Cook|"]]);
+  const pointed = place("Welder\t900101-1234567\nCook\t920304-2345678", at(0, 1, 1));
+  expect([pointed.unknown, read(pointed)]).toEqual([[""], ["Ann Lee: |Welder||", "Ben Cho: |Cook||"]]);
+});
+
+test("a line whose cell happens to read like a title is still a person's when it carries a number on file", () => {
+  expect(read(place("00123\tJob\n00124\tDriver", at(0, 2)))).toEqual(["Ann Lee: ||Job|", "Ben Cho: ||Driver|"]);
 });

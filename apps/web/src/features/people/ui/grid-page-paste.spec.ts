@@ -66,6 +66,16 @@ test("GridPage keeps a line nobody on screen fits under the grid until its numbe
   await expect(page.locator("#waiting-0-0")).toHaveCount(0);
 });
 
+test("GridPage says that a new employee number was not written when its line is given to a person by hand", async ({ page }) => {
+  await mount(page, true, "page");
+  await pasteClipboard(page.locator("#grid-0-2"), { "text/plain": ["Employee no.\tName\tJob", "0002\tEmployee 2\tWelder", "9001\tEmployee 7\tCook"].join("\n") });
+  await expect(page.locator("#grid-1-2")).toContainText("Welder");
+  await page.locator("#waiting-0-2").click();
+  for (const key of ["Enter", "ArrowDown", "Enter"]) await page.keyboard.press(key);
+  await expect(page.locator("#grid-6-2")).toContainText("Cook");
+  await expect(page.getByRole("strong").filter({ hasText: "Not pasted · Employee no. (column left out)" })).toBeVisible();
+});
+
 test("GridPage keeps the lines that wait when another sheet is pasted, and counts them at every step", async ({ page }) => {
   await page.route("**/api/v1/employees/corrections/bulk/preview", (route) => route.fulfill({ json: {
     preview_id: "preview-test", preview_digest: "digest-test", step_up_required: false,

@@ -68,7 +68,8 @@ export function useGridPaste<R extends { id: string }>({ rows, shown, person, co
   /** Writes waiting lines whose person is known. */
   const settle = (lines: readonly WaitingLine[]) => {
     const ids = new Set(lines.map((line) => line.id));
-    land(lines);
+    // A number nobody has, on a line given to a person by hand, is written nowhere: said, not dropped.
+    land(lines, { unknown: lines.some((line) => line.number && line.why === "notFound") ? [t("bulkGrid.col.number")] : [] });
     wait(now.current.filter((line) => !ids.has(line.id)));
   };
   const change = (id: string, edit: (line: WaitingLine) => WaitingLine) => wait(now.current.map((line) => (line.id === id ? edit(line) : line)));

@@ -18,7 +18,7 @@ export const koBulkGrid: Record<keyof typeof enBulkGrid, string> = {
   "bulkGrid.columns": "열 선택 · {n, number}",
   "bulkGrid.paste": "붙여넣기",
   "bulkGrid.paste.skipped": "붙여넣지 못한 칸{readOnly, plural, =0 {} other { · 읽기 전용 #칸}}{outside, plural, =0 {} other { · 범위 밖 #칸}}{kept, plural, =0 {} other { · 가려진 기록 #칸(변경하려면 한 칸씩 입력)}}",
-  "bulkGrid.paste.unknown": "{columns}(없는 열)",
+  "bulkGrid.paste.unknown": "{columns}(제외한 열)",
   "bulkGrid.paste.untitled": "제목 없는 {n, number}개 열",
   "bulkGrid.paste.above": "제목으로 본 {n, number}개 행: {text}",
   "bulkGrid.paste.held": "붙여넣지 않은 {n, number}개 행",

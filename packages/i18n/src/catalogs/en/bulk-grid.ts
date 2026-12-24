@@ -16,7 +16,7 @@ export const enBulkGrid = {
   "bulkGrid.columns": "Columns · {n, number}",
   "bulkGrid.paste": "Paste",
   "bulkGrid.paste.skipped": "Not pasted{readOnly, plural, =0 {} other { · # read-only}}{outside, plural, =0 {} other { · # outside the grid}}{kept, plural, =0 {} one { · # masked record (type in a cell to change it)} other { · # masked records (type in a cell to change one)}}",
-  "bulkGrid.paste.unknown": "{columns} (no such column)",
+  "bulkGrid.paste.unknown": "{columns} (column left out)",
   "bulkGrid.paste.untitled": "{n, plural, one {# column} other {# columns}} without a title",
   "bulkGrid.paste.above": "{n, plural, one {# row} other {# rows}} above the data: {text}",
   "bulkGrid.paste.held": "{n, plural, one {# pasted row} other {# pasted rows}} not written",

@@ -28,9 +28,11 @@ export type Who = {
   lines: Line[];
   /** The numbers say it plainly enough to write at once; otherwise the pairs are shown first. */
   sure: boolean;
+  /** A title or a name says the numbers are employee numbers; otherwise only their looks do. */
+  told: boolean;
 };
 
-/** Rows a sheet may carry above its people: a heading, a blank, the titles. */
+/** Rows a sheet may carry above its people: a heading, a blank, the titles. More of them (an approval box) end at the first person. */
 const TITLE_ROWS = 5;
 const clean = (text: string | undefined) => (text ?? "").normalize("NFKC").trim();
 /** An employee number as a sheet shows it, without the commas that group its digits. */
@@ -107,7 +109,8 @@ export function whoIs(block: Block, people: readonly Person[], titles: Titles): 
   // Title rows carry the grid's own words, and there may be two (a group over its columns). The last row is never one.
   const words = { number: new Set([...NUMBER_TITLES, ...titles.number].map(titleKey)), name: new Set([...NAME_TITLES, ...titles.name].map(titleKey)), other: new Set(titles.other.map(titleKey)) };
   const worded = (row: Cells | undefined) => Boolean(row?.some(({ text }) => Object.values(words).some((set) => set.has(titleKey(text)))) && !row.some((cell) => cell.certain));
-  const first = cells.slice(0, Math.min(TITLE_ROWS, cells.length - 1)).findIndex(worded);
+  const personal = cells.findIndex((row) => row.some((cell) => cell.certain)), top = personal < 0 ? cells.findIndex((row) => row.some((cell) => cell.named.length)) : personal;
+  const first = cells.slice(0, Math.min(Math.max(TITLE_ROWS, top), cells.length - 1)).findIndex(worded);
   let last = first;
   while (last >= 0 && last < cells.length - 2 && worded(cells[last + 1])) last++;
   const head = first < 0 ? null : columns.map((c) => cells.slice(first, last + 1).findLast((row) => row[c]!.text)?.[c]!.text ?? "");
@@ -126,23 +129,26 @@ export function whoIs(block: Block, people: readonly Person[], titles: Titles): 
   const agreeing = columns.map((c) => (nameBeside[c]! < 0 ? 0 : reach((row) => beside(row, c, nameBeside[c]!))));
   const names = columns.map((c) => reach((row) => row[c]!.named)), anyName = Math.max(0, ...names);
 
-  const at = { number: -1, name: -1 }, said = titled("number").length === 1;
+  // A column titled as the number whose numbers are hardly anyone's, beside names on file, brings new numbers: values, like any other column.
+  const numbers = titled("number").filter((c) => agreeing[c]! > 0 || found[c]! * 2 >= anyName);
+  // What stands under a title the grid knows is that, whatever it looks like.
+  const free = columns.filter((c) => !head || !Object.values(words).some((set) => set.has(titleKey(head[c]))));
+  const at = { number: -1, name: -1 }, said = numbers.length === 1;
   // A number or a name is there for the cells beside it, so a block of one column names nobody.
   if (columns.length > 1) {
-    const evidence = (c: number) => Math.max(agreeing[c]!, certain[c]!), top = Math.max(0, ...columns.map(evidence));
+    const evidence = (c: number) => Math.max(agreeing[c]!, certain[c]!), best = Math.max(0, ...free.map(evidence));
     // A manager's or a team lead's number finds people too: the person's own repeats least and stands first.
-    const close = columns.filter((c) => top > 0 && evidence(c) * 2 >= top && (certain[c]! > 0 || agreeing[c]! * 2 >= anyName));
+    const close = free.filter((c) => best > 0 && evidence(c) * 2 >= best && (certain[c]! > 0 || agreeing[c]! * 2 >= anyName));
     const fewest = Math.min(...close.map(repeats));
     // Of two such titles (an employee number and an access card's), the one that finds people.
-    const told = titled("number"), finds = most((c) => found[c]!, told);
-    at.number = told[Math.max(0, told.indexOf(finds))] ?? close.find((c) => repeats(c) === fewest) ?? -1;
+    at.number = numbers[Math.max(0, numbers.indexOf(most((c) => found[c]!, numbers)))] ?? close.find((c) => repeats(c) === fewest) ?? -1;
     // Counts and ages find people by chance, so they stand for numbers only where nothing says more.
-    if (at.number < 0 && !anyName) at.number = most((c) => (found[c]! * 2 >= cells.length ? found[c]! : 0));
-    if (at.number < 0 && !anyName) at.number = columns.find((c) => {
+    if (at.number < 0 && !anyName) at.number = most((c) => (found[c]! * 2 >= cells.length ? found[c]! : 0), free);
+    if (at.number < 0 && !anyName) at.number = free.find((c) => {
       const values = cells.map((row) => row[c]!.text).filter((text) => /\d/.test(text)), alike = values.filter(on.alike).length;
       return alike > 0 && alike * 3 >= values.length * 2 && alike * 2 >= cells.length && !repeats(c);
     }) ?? -1;
-    at.name = titled("name").find((c) => c !== at.number) ?? (at.number < 0 ? most((c) => names[c]!) : nameBeside[at.number]!);
+    at.name = titled("name").find((c) => c !== at.number) ?? (at.number < 0 ? most((c) => names[c]!, free) : nameBeside[at.number]!);
   }
   const by = at.number >= 0 ? "number" : at.name >= 0 ? "name" : null;
 
@@ -167,7 +173,7 @@ export function whoIs(block: Block, people: readonly Person[], titles: Titles): 
     return mine.length > 0 && theirs.length > 0 && !theirs.some((p) => mine.includes(p));
   }).length * 10 >= Math.max(agreeing[at.number]!, certain[at.number]!, 1);
   const rival = () => columns.some((c) => c !== at.number && c !== at.name && (others(c, (cell) => cell.named) || others(c, (cell) => (cell.certain ? cell.numbered : []))));
-  return { by, ...at, head, start: under ? rows[under - 1]!.r + 1 : 0, lines,
+  return { by, ...at, told: said || (at.number >= 0 && agreeing[at.number]! > 0), head, start: under ? rows[under - 1]!.r + 1 : 0, lines,
     above: cells.slice(0, first < 0 ? under : first).map((row) => row.map((cell) => cell.text).filter(Boolean).join(" ")),
     sure: by === "number" && !doubtful && (said || (!rival() && !repeats(at.number) && (agreeing[at.number]! > 0 || some * 2 >= lines.length))) };
 }
