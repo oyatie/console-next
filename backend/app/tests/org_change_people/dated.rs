@@ -19,13 +19,20 @@ async fn check(t: &Tenant, id: &str) -> Value {
     body["preflight"].clone()
 }
 
+async fn redate(t: &Tenant, id: &str, on: &str) {
+    let body = json!({"effectiveDate": on, "reason": "Another date"});
+    let path = format!("{CHANGES}/{id}");
+    let (status, body) = t.ops.send("PATCH", &path, Some(body), false).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
 /// `person` goes to `unit` by an appointment of their own on `on`.
 async fn appoint(t: &Tenant, person: Uuid, unit: Uuid, on: &str) {
     let body = json!({"event_type": "TRANSFER", "effective_date": on, "to_org_unit_id": unit, "comment": "Fixture"});
     let path = format!("/api/v1/employees/{person}/lifecycle-events");
     let (status, body) = t.ops.call("POST", &path, Some(body)).await;
     assert!(status.is_success(), "{status} {body}");
-    assert_eq!(t.events(person).await[0].1, "SCHEDULED");
+    assert!(t.events(person).await.iter().all(|e| e.1 == "SCHEDULED"));
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -78,25 +85,53 @@ async fn a_dated_change_names_whom_it_will_be_refused_for(pool: PgPool) {
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn an_appointment_blocks_a_dated_change_only_when_it_comes_after_it(pool: PgPool) {
     let t = tenant(pool).await;
-    let (team, next) = (
+    let (team, next, later) = (
         t.dept("Team", t.sites[0]).await,
         t.dept("Next", t.sites[0]).await,
+        t.dept("Later", t.sites[0]).await,
     );
     let one = t.person("One", team, t.workplaces[0], "ACTIVE").await;
     appoint(&t, one, next, &day(5)).await;
+    // Fits either way, so it never stands in the way.
+    appoint(&t, one, later, &day(20)).await;
     let ops = json!([{"op": "REASSIGN_ORG_UNIT", "fromOrgUnit": team, "toOrgUnit": next,
                       "scope": {"company": "Co"}}]);
-    // By then the appointment has moved them already.
-    let after = t.draft("REORG", team, ops, &day(7)).await;
-    assert_eq!(check(&t, &after).await["blockers"], json!([]));
+    let id = t.draft("REORG", team, ops, &day(7)).await;
+    // By then, or earlier that same day, the appointment has moved them already.
+    assert_eq!(check(&t, &id).await["blockers"], json!([]));
+    redate(&t, &id, &day(5)).await;
+    assert_eq!(check(&t, &id).await["blockers"], json!([]));
 
-    let earlier = json!({"effectiveDate": day(3), "reason": "Earlier"});
-    let path = format!("{CHANGES}/{after}");
-    let (status, body) = t.ops.send("PATCH", &path, Some(earlier), false).await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    let report = check(&t, &after).await;
+    redate(&t, &id, &day(3)).await;
+    let report = check(&t, &id).await;
     assert_eq!(
         report["blockers"][0]["code"], "lifecycle_schedule_conflict",
+        "{report}"
+    );
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_closed_month_warns_about_a_dated_move_of_people_and_does_not_block_it(pool: PgPool) {
+    let t = tenant(pool).await;
+    let team = t.dept("Team", t.sites[1]).await;
+    t.person("One", team, t.workplaces[1], "ACTIVE").await;
+    sqlx::query(
+        "INSERT INTO period_locks (org_id, domain, period_start, period_end, reason) \
+         VALUES ($1, 'payroll', $2::date, $2::date, 'Closed')",
+    )
+    .bind(t.org)
+    .bind(day(5))
+    .execute(&t.owner)
+    .await
+    .unwrap();
+    let ops = json!([{"op": "MOVE_ORG_UNIT", "orgUnitId": team, "parentId": t.sites[0]}]);
+    let id = t.draft("REORG", team, ops, &day(5)).await;
+    // The month can be reopened before the date comes.
+    let report = check(&t, &id).await;
+    assert_eq!(report["blockers"], json!([]), "{report}");
+    let warned = report["warnings"].as_array().unwrap();
+    assert!(
+        warned.iter().any(|w| w["code"] == "FREEZE_WINDOW_REVIEW"),
         "{report}"
     );
 }

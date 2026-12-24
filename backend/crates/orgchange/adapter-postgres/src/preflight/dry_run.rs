@@ -55,9 +55,10 @@ pub(crate) async fn dry_run_apply(
         }
         Err(PgOrgChangeError::Frozen(_)) => Ok(()),
         Err(PgOrgChangeError::Domain(refusal)) if refusal.kind != ErrorKind::Internal => {
-            let person = refusal.field.and_then(|id| Uuid::parse_str(&id).ok());
+            let about = refusal.field.and_then(|id| Uuid::parse_str(&id).ok());
             let code = refusal.code.unwrap_or("org_change_apply_refused");
-            if !immediate && clears_by_its_date(tx, request, code, person).await? {
+            let (person, clears) = by_its_date(tx, request, code, about).await?;
+            if !immediate && clears {
                 return Ok(());
             }
             let people = match (person, reader) {
@@ -77,30 +78,32 @@ pub(crate) async fn dry_run_apply(
     }
 }
 
-/// Whether what refuses a change today is gone by its date: a closing branch or region is
-/// emptied during settlement, and an appointment due before the change has happened by then.
-/// shortcut: such an appointment ends the rehearsal, so a refusal of someone after them is
-/// first seen on the date; replay the appointments first if that comes up.
-async fn clears_by_its_date(
+/// Whom a refusal is `about`, and whether what refuses the change today is gone by its date: a
+/// closing branch or region is emptied during settlement, a closed period can be reopened (it
+/// stays the compute's warning), and an appointment due by then runs before the change does.
+/// shortcut: such a refusal ends the rehearsal, so one of someone after them is first seen on
+/// the date; replay the appointments first if that comes up.
+async fn by_its_date(
     tx: Tx<'_, '_>,
     request: &RequestRow,
     code: &str,
-    person: Option<Uuid>,
-) -> Result<bool, PgOrgChangeError> {
-    if request.kind == OrgChangeKind::Dissolve && request.target.kind != TargetKind::OrgUnit {
-        return Ok(true);
-    }
+    about: Option<Uuid>,
+) -> Result<(Option<Uuid>, bool), PgOrgChangeError> {
+    let emptied =
+        request.kind == OrgChangeKind::Dissolve && request.target.kind != TargetKind::OrgUnit;
     if code != "lifecycle_schedule_conflict" {
-        return Ok(false);
+        return Ok((about, emptied || code == PERIOD_LOCKED));
     }
-    Ok(sqlx::query_scalar(
-        "SELECT NOT EXISTS (SELECT 1 FROM employee_lifecycle_events \
-         WHERE employee_id = $1 AND state = 'SCHEDULED' AND effective_date >= $2)",
+    let appointment: Option<(Uuid, bool)> = sqlx::query_as(
+        "SELECT employee_id, effective_date <= $2 FROM employee_lifecycle_events WHERE id = $1",
     )
-    .bind(person)
+    .bind(about)
     .bind(request.effective_date.to_string())
-    .fetch_one(tx.as_mut())
-    .await?)
+    .fetch_optional(tx.as_mut())
+    .await?;
+    Ok(appointment.map_or((None, emptied), |(person, past)| {
+        (Some(person), emptied || past)
+    }))
 }
 
 /// The blocker's words: what stops the change and the fix (decisions #18).

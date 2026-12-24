@@ -38,7 +38,8 @@ use console_orgchange_domain::{
     WaitingStep, refuse_retired, tree_order, validate_proposal,
 };
 use console_platform_db::{
-    DbError, PeriodLockDomain, assert_period_open, with_audit, with_audits, with_org_conn,
+    DbError, PERIOD_LOCKED, PeriodLockDomain, assert_period_open, with_audit, with_audits,
+    with_org_conn,
 };
 use console_platform_request_context::current_org;
 use console_settings_adapter_postgres::{approval_route_configured_in_tx, approval_routes_in_tx};

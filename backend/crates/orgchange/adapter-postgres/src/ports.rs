@@ -78,7 +78,8 @@ pub trait EmploymentTransferPort: Send + Sync {
     /// the move does not change (already at that workplace and unit) is
     /// skipped. A refusal (a legal entity crossed, a closed period, a later
     /// scheduled event the move would break) keeps its kind and code, carries
-    /// the person's id as its field, and the whole change rolls back.
+    /// the person's id as its field (for a scheduled event, the event's), and the whole
+    /// change rolls back.
     fn move_people<'tx>(
         &self,
         tx: &'tx mut Transaction<'_, Postgres>,
