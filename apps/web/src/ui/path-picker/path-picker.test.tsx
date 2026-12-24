@@ -19,12 +19,13 @@ beforeAll(async () => {
     await loadCatalog('en');
     function Picker() {
       const [value, onChange] = useState('');
-      return h('main', null,
+      return h('main', { onKeyDown: e => { if (e.key === 'Escape') document.body.dataset.escaped = 'yes'; } },
         h('button', { id: 'before' }, 'Before'),
         h('section', { id: 'hidden', 'aria-hidden': true }, 'Decoration'),
         h('div', { inert: true }, h('button', { id: 'restricted' }, 'Unavailable')),
         h(PathPicker, { label: 'Place', placeholder: 'Find a place', openLabel: 'Open places', value, onChange,
-          options: [{ id: 'hr', text: 'Company › HR' }, { id: 'sales', text: 'Company › Sales' }] }),
+          onUnknown: text => { document.body.dataset.unknown = text; },
+          options: [{ id: 'hr', text: 'Company › HR', name: 'HR' }, { id: 'sales', text: 'Company › Sales', name: 'Sales' }, { id: 'abroad', text: 'Company › Sales › Abroad', name: 'Abroad' }] }),
         h('button', { id: 'after' }, 'After'));
     }
     createRoot(document.getElementById('root')).render(h(Picker));
@@ -67,4 +68,68 @@ test("an Escape marked as the input method's by key code 229 alone keeps the typ
   await expectElement(input).toHaveAttribute("aria-expanded", "true");
   await input.press("Escape");
   await expectElement(input).toHaveAttribute("aria-expanded", "false");
+});
+
+const said = (what: string) => page.evaluate(key => document.body.dataset[key], what);
+
+test("text left in the field is the place it names, else the only one it is found in", async () => {
+  await page.goto(`${server.resolvedUrls!.local[0]}path-picker-test`);
+  const input = page.getByRole("combobox", { name: "Place", exact: true });
+  // Found in two paths, it is the name of one.
+  for (const [typed, taken] of [["sales ", "Company › Sales"], ["abr", "Company › Sales › Abroad"], ["HR", "Company › HR"]] as const) {
+    await input.fill(typed);
+    await page.locator("#after").focus();
+    await expectElement(input).toHaveValue(taken);
+    await expectElement(input).not.toHaveAttribute("aria-invalid", "true");
+  }
+  // Emptied, the field holds no place and says nothing is wrong.
+  await input.fill("");
+  await page.locator("#after").focus();
+  await expectElement(page.locator("[data-form-value]")).toHaveAttribute("data-form-value", "");
+  await expectElement(input).not.toHaveAttribute("aria-invalid", "true");
+  expect(await said("unknown")).toBeUndefined();
+});
+
+test("text that means no one place stays, marked and told, in place of the one chosen before", async () => {
+  await page.goto(`${server.resolvedUrls!.local[0]}path-picker-test`);
+  const input = page.getByRole("combobox", { name: "Place", exact: true });
+  for (const [typed, leave] of [["Company", "Tab"], ["Elsewhere", "Enter"], ["Company", "Control+Enter"]] as const) {
+    await input.fill("HR");
+    await input.press("Enter");
+    await expectElement(input).toHaveValue("Company › HR");
+    await input.fill(typed);
+    await input.press(leave);
+    await expectElement(input).toHaveAttribute("aria-invalid", "true");
+    await expectElement(input).toHaveValue(typed);
+    // The value is the text itself, no place.
+    await expectElement(page.locator("[data-form-value]")).toHaveAttribute("data-form-value", typed);
+    expect(await said("unknown")).toBe(typed);
+  }
+  await input.fill("Comp");
+  await expectElement(input).not.toHaveAttribute("aria-invalid", "true");
+  expect(await said("unknown")).toBe("");
+});
+
+test.each(["Enter", "Tab", "Control+Enter"])("a place reached with the arrows is taken, whatever the text could mean (%s)", async key => {
+  await page.goto(`${server.resolvedUrls!.local[0]}path-picker-test`);
+  const input = page.getByRole("combobox", { name: "Place", exact: true });
+  await input.fill("Company");
+  await input.press("ArrowDown");
+  await input.press("ArrowDown");
+  await input.press(key);
+  await expectElement(input).toHaveValue("Company › Sales");
+  await expectElement(input).toHaveAttribute("aria-expanded", "false");
+  expect(await said("unknown")).toBeUndefined();
+});
+
+test("an Escape that closes the list goes no further; the next one does", async () => {
+  await page.goto(`${server.resolvedUrls!.local[0]}path-picker-test`);
+  const input = page.getByRole("combobox", { name: "Place", exact: true });
+  await input.fill("Company");
+  await page.getByRole("option").first().waitFor();
+  await input.press("Escape");
+  await expectElement(input).toHaveAttribute("aria-expanded", "false");
+  expect(await said("escaped")).toBeUndefined();
+  await input.press("Escape");
+  expect(await said("escaped")).toBe("yes");
 });
