@@ -44,8 +44,11 @@ const copy = async (text: string) => {
 };
 const paste = () => press("ControlOrMeta+v");
 const far = () => mounted.page.locator("#scroller").evaluate((el) => new Promise((drawn) => {
-  el.addEventListener("scroll", () => requestAnimationFrame(drawn), { once: true });
-  el.scrollTop = 9_999;
+  // Firefox shows the caret a frame after a letter, and would scroll back.
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    el.addEventListener("scroll", () => requestAnimationFrame(drawn), { once: true });
+    el.scrollTop = 9_999;
+  }));
 }));
 const leaves = () => inPage((sheet) => sheet.leave("r4"));
 /** As a Korean keyboard does: the syllable is in the cell, and not yet its text. */
