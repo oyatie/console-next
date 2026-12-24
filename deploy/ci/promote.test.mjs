@@ -407,6 +407,21 @@ for (const [name, message] of [
   } finally { rmSync(dir, {recursive:true, force:true}); }
 });
 
+test('promotion accepts the platform summary only when it ran green on the dev push', async () => {
+  const {assertPromotion} = await api();
+  const summary = input => input.jobs.find(job => job.name === 'platform-ok');
+  assert.ok(summary(proof()));
+  assert.doesNotThrow(() => assertPromotion(proof(), historyRoot));
+  for (const conclusion of ['failure', 'skipped', 'cancelled']) {
+    const input = proof();
+    summary(input).conclusion = conclusion;
+    assert.throws(() => assertPromotion(input, historyRoot), /PROMOTE_NOT_GREEN/, conclusion);
+  }
+  const input = proof();
+  input.jobs = input.jobs.filter(job => job.name !== 'platform-ok');
+  assert.throws(() => assertPromotion(input, historyRoot), /PROMOTE_NOT_GREEN: missing platform-ok/);
+});
+
 test('PROMOTE_NOT_GREEN: refuses expressions in non-matrix display names', async () => {
   const {assertPromotion} = await api();
   const dir = mkdtempSync(join(tmpdir(), 'promotion-name-'));
