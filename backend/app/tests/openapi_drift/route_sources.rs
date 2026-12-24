@@ -27,7 +27,10 @@ pub(super) const CONFIGURED_ROUTE_SOURCES: &[RouteSource] = &[
     RouteSource {
         name: "attendance REST router",
         surface: "attendance",
-        source: include_str!("../../../crates/attendance/rest/src/lib.rs"),
+        source: concat!(
+            include_str!("../../../crates/attendance/rest/src/lib.rs"),
+            include_str!("../../../crates/attendance/rest/src/route_paths.rs"),
+        ),
         ignored_route_refs: &[],
     },
     RouteSource {
