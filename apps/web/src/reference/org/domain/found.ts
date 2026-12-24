@@ -21,19 +21,28 @@ export function changeCodeText(code = "", count = 0) {
   return own && t(own, { count });
 }
 
+type Refusal = { reasonCode?: string; reason?: string };
+
+/** Whether only the day stood in the way of a change: whoever moves must not have started somewhere on that same day. */
+export const dayOnly = (e: Refusal) => e.reasonCode === "ASSIGNMENT_STARTS_ON_MOVE_DATE";
+
+/** Why a due change could not apply. */
+export const refusedText = (e: Refusal) =>
+  dayOnly(e) ? t("orgChange.scheduled.refused.assignment") : changeCodeText(e.reasonCode) ?? e.reason ?? "";
+
 /** A check's finding: the catalog's words for its code, else the server's. */
 export const findingText = (x: { code: string; label: string; count?: number }) =>
   changeCodeText(x.code, x.count) ?? (x.count ? t("orgChange.preflight.item", { label: x.label, count: x.count }) : x.label);
 
 /** A receipt with what a new check found that the change did not show yet. A check cut short is said each time: it is another check. */
-export function checkedNote(d: { preflight?: Report | null }, done: string, report?: Report | null, stops = findingText) {
+export function checkedNote(d: { preflight?: Report | null }, done: string, report?: Report | null) {
   const known = d.preflight?.warnings.map((x) => x.code) ?? [];
   const found = report?.warnings.filter((x) => x.code === "CHECKED_IN_PART" || !known.includes(x.code)) ?? [];
-  return { message: twoLines(done, [...(report?.blockers.map(stops) ?? []), ...found.map(findingText)]), tone: report?.blockers.length ? ("warn" as const) : undefined };
+  return { message: twoLines(done, [...(report?.blockers.map(findingText) ?? []), ...found.map(findingText)]), tone: report?.blockers.length ? ("warn" as const) : undefined };
 }
 
-/** The receipt of an approval. The last one says which day now applies and what keeps the change from it: that is for its drafter to repair. */
+/** The receipt of an approval. The last one says which day now applies and what keeps the change from it. */
 export const approvedNote = (d: { preflight?: Report | null }, done: string, now?: { status: string; effectiveDate?: string; preflight?: Report | null }): { message: string; tone?: "warn" } =>
   now?.status === "APPROVED" && now.effectiveDate
-    ? checkedNote(d, [done, t("orgChange.decided.applies", { date: fmtDate(now.effectiveDate) })].filter(Boolean).join(" · "), now.preflight, (x) => t("orgChange.decided.drafter", { what: findingText(x) }))
+    ? checkedNote(d, [done, t("orgChange.decided.applies", { date: fmtDate(now.effectiveDate) })].filter(Boolean).join(" · "), now.preflight)
     : { message: done };

@@ -145,7 +145,7 @@ test("an approved change says the day it applies and what stands in its way, whe
   const found = t("orgChange.refused.code.workplace_not_open");
   const receipt = page.getByRole("status").filter({ hasText: found });
   const recorded = t(RECORDED.APPROVE.receipt).replace(/\.$/, "");
-  await element(receipt).toContainText(`${recorded} · ${t("orgChange.decided.applies", { date: fmtDate("2026-12-24") })} ${t("orgChange.decided.drafter", { what: found })}`);
+  await element(receipt).toContainText(`${recorded} · ${t("orgChange.decided.applies", { date: fmtDate("2026-12-24") })} ${found}`);
   await element(receipt).toHaveAttribute("data-tone", "warn");
   expect(await announced()).toContain(found);
 });

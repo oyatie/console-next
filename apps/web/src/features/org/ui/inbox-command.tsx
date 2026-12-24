@@ -9,6 +9,7 @@ import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { QueryState } from "../../../lib/react/query-state";
 import { ORG_READS } from "../../../reference/org/api";
+import { refusedText } from "../../../reference/org/domain/found";
 import { noteChange } from "../../../reference/org/ui/use-change-note";
 import { Button } from "../../../ui/button/button";
 import { TurnChip } from "../../../ui/chip";
@@ -38,6 +39,8 @@ export function InboxCommand({
   const [open, setOpen] = useState(false);
   const action = useCommand({
     run: () => command === "approve" ? changeCommands(id).decide(step!.id, "APPROVED") : changeCommands(id).effectuate(),
+    // The receipt lands with the row's next state, never beside the old one.
+    awaitFirstRead: true,
     invalidates: ["/api/v1/me/action-inbox", ...ORG_READS, ...(command === "effectuate" ? ["/api/v1/employees", "/api/v1/employment-assignments"] as const : [])],
     onSuccess: (now) => {
       setOpen(false);
@@ -53,11 +56,15 @@ export function InboxCommand({
     <Button size="sm" disabled={disabled || !step} onClick={() => action.mutate(undefined)}>{commitLabel({ kind: "orgChange", mode: "approve" })}</Button>
     <CommandError error={action.error} />
   </div>;
-  const refused = detail.data && (refusalMet(action.error) ?? refusalNow(detail.data));
-  if (refused) return <InboxRefused d={detail.data!} refused={refused} canMove busy={disabled} refetch={detail.refetch} onMoved={(moved) => {
-    noteChange({ id, code: detail.data!.code, on: "inbox", ...moved });
-    focusSoon(focusAfter);
-  }} />;
+  const met = refusalMet(action.error);
+  const refused = detail.data && (met ?? refusalNow(detail.data));
+  if (refused) return <>
+    {met && <CommandError error={action.error} own={() => refusedText(met)} />}
+    <InboxRefused d={detail.data!} refused={refused} canMove busy={disabled} refetch={detail.refetch} onMoved={(moved) => {
+      noteChange({ id, code: detail.data!.code, on: "inbox", ...moved });
+      focusSoon(focusAfter);
+    }} />
+  </>;
   return <div className="form">
     <QueryState q={detail}>{(d) => <EffectuateConsequence d={d} />}</QueryState>
     <Button size="sm" disabled={disabled} onClick={() => setOpen(true)}>{t("org.change.effectuate")}</Button>

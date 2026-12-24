@@ -257,7 +257,7 @@ test("a bulk approval names refused items as the list showed them and shows its 
   expect(html).toContain(t("approvals.bulk.refusedItem", { name: "OC-2026-09", reason: t("approvals.viewer.headUnresolved") }));
   expect(html).toContain(t("approvals.bulk.refusedItem", { name: t("approvals.document.title"), reason: t("approvals.viewer.headUnresolved") }));
   // Approved, and something stands in the way of its day.
-  expect(html).toContain(t("approvals.bulk.refusedItem", { name: "OC-4", reason: `${t("orgChange.decided.applies", { date: fmtDate("2026-12-24") })}\n${t("orgChange.decided.drafter", { what: t("orgChange.refused.code.workplace_not_open") })}` }));
+  expect(html).toContain(t("approvals.bulk.refusedItem", { name: "OC-4", reason: `${t("orgChange.decided.applies", { date: fmtDate("2026-12-24") })}\n${t("orgChange.refused.code.workplace_not_open")}` }));
   // Approved, and the check ran only in part.
   expect(html).toContain(t("approvals.bulk.refusedItem", { name: "OC-5", reason: `${t("orgChange.decided.applies", { date: fmtDate("2026-12-24") })}\n${t("orgChange.preflight.code.CHECKED_IN_PART")}` }));
   expect(html).not.toContain("OC-1:");

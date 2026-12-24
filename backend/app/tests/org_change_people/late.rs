@@ -100,13 +100,17 @@ fn dates(change: &Value) -> Vec<&str> {
 }
 
 /// The organisation changes that wait for `who` now: what each asks, and which one.
-async fn asked(who: &Caller) -> Vec<(String, String)> {
+async fn turn(who: &Caller) -> Vec<Value> {
     let inbox = "/api/v1/me/action-inbox?filter=turn";
     let (status, page) = who.call("GET", inbox, None).await;
     assert_eq!(status, StatusCode::OK, "{page}");
+    page["items"].as_array().unwrap().clone()
+}
+
+async fn asked(who: &Caller) -> Vec<(String, String)> {
     let text = |v: &Value| v.as_str().unwrap().to_owned();
-    let items = page["items"].as_array().unwrap().iter();
-    let changes = items.map(|i| (text(&i["kind"]), text(&i["id"])));
+    let items = turn(who).await;
+    let changes = items.iter().map(|i| (text(&i["kind"]), text(&i["id"])));
     let own = changes.filter(|(kind, _)| kind.starts_with("org_change"));
     own.map(|(kind, id)| (kind, id["org_change:".len()..].to_owned()))
         .collect()
@@ -260,6 +264,12 @@ async fn two_late_changes_to_one_department_apply_on_one_day_unless_they_move_th
     let waiting = [("org_change_apply".to_owned(), came.clone())];
     assert_eq!(asked(&t.ops).await, waiting);
     assert_eq!(asked(&other).await, waiting);
+    // The task says that it failed and on what, instead of that it waits.
+    let tasks = turn(&other).await;
+    let task = tasks.iter().find(|i| i["kind"] == "org_change_apply");
+    let task = task.unwrap();
+    let why = json!({"reason_code": "ASSIGNMENT_STARTS_ON_MOVE_DATE"});
+    assert_eq!(task["context"]["refused"], why, "{task}");
 
     let (status, moved) = redate(&t, &came, &day(1)).await;
     assert_eq!(status, StatusCode::OK, "{moved}");

@@ -115,6 +115,10 @@ test("a change that something else stopped says what, and whether it can still a
   expect(gone).toContain(t("orgChange.preflight.code.ORG_UNIT_UNAVAILABLE"));
   expect(gone).not.toContain(t("orgChange.scheduled.refused.stays"));
   expect(gone).toContain(t("orgChange.scheduled.refused.redo"));
+  // The text says to cancel it, so that is the button; another date or reason would not help.
+  const cancel = (tone: string) => new RegExp(`<button[^>]*btn--${tone}[^>]*>${t("orgChange.scheduled.cancel")}<`);
+  expect(gone).toMatch(cancel("primary"));
+  expect(gone).not.toContain(t("orgChange.scheduled.edit"));
   // Whoever may not cancel it is not told to.
   const events = [event("effectuate.refused", { reasonCode: "ORG_UNIT_UNAVAILABLE" })];
   const reader = renderToStaticMarkup(<ChangeApply d={{ ...d, effectiveDate: today, events } as Detail} s={{ kind: "awaitApply" }} title="Merge" n={{} as Names} refetch={async () => ({})} onNote={() => {}} />);
@@ -125,6 +129,8 @@ test("a change that something else stopped says what, and whether it can still a
   expect(html).toContain(t("orgChange.refused.code.workplace_not_open"));
   expect(html).toContain(t("orgChange.scheduled.refused.waits"));
   expect(html).not.toContain(t("orgChange.scheduled.refused.stays"));
+  expect(html).toContain(t("orgChange.scheduled.edit"));
+  expect(html).toMatch(cancel("ghost btn--danger"));
   expect(html).not.toContain("NOW");
   expect(html).not.toContain("12-12");
   expect(due([event("effectuate.refused", { reason: "raw" })])).toContain("raw");

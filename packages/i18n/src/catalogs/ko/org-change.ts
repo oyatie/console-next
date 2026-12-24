@@ -77,7 +77,6 @@ export const koOrgChange: Record<keyof typeof enOrgChange, string> = {
   "orgChange.decide.prevMemo": "{role} 단계 · {name}님 의견: {memo}",
   "orgChange.decided.APPROVED": "{role} 단계를 승인했습니다 · {code}",
   "orgChange.decided.applies": "적용일 {date}",
-  "orgChange.decided.drafter": "기안자 조치 필요: {what}",
   "orgChange.decided.REJECTED": "{role} 단계를 반려했습니다 · {code}",
   "orgChange.decided.openNextStep": "다음 단계({role}) 결재 열기",
   "orgChange.decided.openNext": "다음 결재 열기",
