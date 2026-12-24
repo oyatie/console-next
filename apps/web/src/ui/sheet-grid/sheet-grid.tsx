@@ -121,6 +121,8 @@ export function SheetGrid<R>({
   };
   // A masked cell opened to be retyped keeps its value when left empty: Backspace or Delete is what clears it.
   const retyping = useRef(false);
+  // Something was typed, picked or cleared since the cell was opened. A cell only looked at says nothing when it is left.
+  const touched = useRef(false);
   const begin = (r: number, c: number, text: string, retype?: boolean) => {
     retyping.current = Boolean(retype);
     const el = input.current;
@@ -141,10 +143,10 @@ export function SheetGrid<R>({
     if (was && el) {
       const column = columns[was.c]!, options = pickable(column, rows[was.r]!, el.value), at = highlighted(options, el.value, opt, column.listed);
       const value = choice ?? (at === null ? el.value : options[at]!);
-      if (commit && !(retyping.current && value === "")) onCell(rows[was.r]!, was.c, value);
+      if (commit && (touched.current || choice !== undefined) && !(retyping.current && value === "")) onCell(rows[was.r]!, was.c, value);
       el.value = "";
     }
-    retyping.current = false;
+    retyping.current = touched.current = false;
     setEditing(null);
     setTyped("");
     setOpt(null);
@@ -202,7 +204,7 @@ export function SheetGrid<R>({
     // A choice or a masked cell opens empty, and left empty keeps what it holds.
     const fresh = Boolean(choiceWords(columns[c]!, rows[r]!).length || columns[c]!.blankEdit);
     if (!cell.readOnly && (e.key === "F2" || e.key === "Enter")) return (e.preventDefault(), begin(r, c, fresh ? "" : cell.value, fresh));
-    if (e.key === "Backspace") return (e.preventDefault(), cell.readOnly ? undefined : begin(r, c, ""));
+    if (e.key === "Backspace") return (e.preventDefault(), cell.readOnly ? undefined : (begin(r, c, ""), (touched.current = true)));
     if (e.key === "Delete") return (e.preventDefault(), clear(r, c));
   };
   const edit = (e: KeyboardEvent<HTMLInputElement>, r: number, c: number) => {
@@ -211,6 +213,7 @@ export function SheetGrid<R>({
     const options = pickable(columns[c]!, rows[r]!, e.currentTarget.value);
     if (options.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
       e.preventDefault();
+      touched.current = true;
       const at = highlighted(options, e.currentTarget.value, opt, columns[c]!.listed), down = e.key === "ArrowDown";
       return setOpt(at === null ? (down ? 0 : options.length - 1) : (at + (down ? 1 : options.length - 1)) % options.length);
     }
@@ -284,6 +287,8 @@ export function SheetGrid<R>({
                   onFocus={(e) => e.target === e.currentTarget && (same(active, r, c) ? input.current?.focus() : setActive({ r, c }))}
                   onDoubleClick={() => (same(active, r, c) && !cell.readOnly ? begin(r, c, f.blankEdit ? "" : cell.value, f.blankEdit) : undefined)}
                   onPointerDown={(e) => {
+                    // Before the press moves the input: the blur that follows would read the new cell's.
+                    if (!isEditing && editingNow.current) leave(true);
                     const next = rangeAt(rowKey(row), f.key);
                     setRange(e.shiftKey && selection && rect ? { anchor: selection.anchor, focus: next.focus } : next);
                     if (!same(active, r, c)) setActive({ r, c });
@@ -296,7 +301,7 @@ export function SheetGrid<R>({
                       ref={input} aria-label={cellName} className={isEditing ? k.edit : k.catch} autoComplete="off" readOnly={cell.readOnly}
                       role={choiceWords(f, row).length ? "combobox" : undefined} aria-expanded={choiceWords(f, row).length ? isEditing : undefined}
                       aria-controls={options.length ? listId : undefined} aria-activedescendant={on === null ? undefined : `${listId}-${on}`}
-                      onInput={(e) => !cell.readOnly && (setTyped(e.currentTarget.value), setOpt(null), editingNow.current || startEditing(r, c))}
+                      onInput={(e) => !cell.readOnly && ((touched.current = true), setTyped(e.currentTarget.value), setOpt(null), editingNow.current || startEditing(r, c))}
                       onCompositionStart={() => !cell.readOnly && (editingNow.current || startEditing(r, c))}
                       onCompositionEnd={() => enterAfterIme.current && leave(true, { r: r + 1, c })}
                       onKeyDown={(e) => (editingNow.current ? edit(e, r, c) : nav(e, r, c))}
