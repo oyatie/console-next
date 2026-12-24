@@ -40,6 +40,7 @@ export type ApprovalItem = Omit<BaseApprovalItem, "route" | "viewer"> & {
 
 export type ApprovalDocument = Omit<BaseApprovalDocument, "route" | "viewer"> &
   Pick<components["schemas"]["ApprovalDocumentDetail"], "proposal" | "proposal_names"> & {
+    submission?: number;
     step_up_required?: boolean;
     delegated_from?: ApprovalDelegateRef | null;
     route: ApprovalRouteStep[];

@@ -58,7 +58,7 @@ async function open({ stillOffered = false, hold = false, refuse = false, host =
   const offer = () => { decided = false; };
   const change = () => { revision += 1; };
   const document = () => decided && !stillOffered
-    ? { ...served, status: { key: "APPROVED" }, my_actions: { kind: "none" } } : { ...served, revision, fingerprint: `sha256:approval-1-r${revision}` };
+    ? { ...served, status: { key: "APPROVED" }, my_actions: { kind: "none" } } : { ...served, revision, submission: revision, fingerprint: `sha256:approval-1-r${revision}` };
   // One page serves every test: each starts from a fresh load with only its own answers routed.
   await dropRoutes(page);
   await page.route("**/approval-decision-test*", route => route.fulfill({ contentType: "text/html", body: `<html lang="ko"><title>Approval decision</title><main id="root"></main><script type="module" src="${fixture}"></script></html>` }));

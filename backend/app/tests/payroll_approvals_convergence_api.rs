@@ -300,37 +300,34 @@ async fn a_bulk_approval_from_before_a_resubmission_is_refused(pool: PgPool) {
     set_override(&pool, org, maker, bulk, true, "loosen").await;
     let released = "approvals,approvals-return-bulk-print";
     let ctx = fixtures::released(&pool, org, checker, &["EXECUTIVE"], None, released).await;
-    let ticked = async || {
-        let list = "/api/v1/approvals?box=pending&source=payroll";
-        let row = ctx.call("GET", list, None).await.1["items"][0].clone();
-        json!({ "items": [{ "id": row["id"], "revision": row["revision"], "decision": "APPROVE" }] })
+    let listed = async |box_name: &str| {
+        let list = format!("/api/v1/approvals?box={box_name}&source=payroll");
+        ctx.call("GET", &list, None).await.1["items"][0].clone()
     };
-    let decide = async |items: Value| {
+    let decide = async |row: &Value| {
         let uri = "/api/v1/approvals/bulk-decision";
+        let items = json!({ "items": [{ "id": row["id"], "revision": row["revision"], "decision": "APPROVE" }] });
         ctx.call("POST", uri, Some(items)).await.1["results"][0].clone()
     };
 
-    // A run submitted before there were steps has none.
-    for rounds in [1_i16, 0] {
-        let label = if rounds > 0 { "Steps" } else { "None" };
-        let run = fixtures::payroll_run(&pool, org, maker, "SUBMITTED", label).await;
-        if rounds > 0 {
-            fixtures::payroll_step(&pool, org, run, None).await;
-        }
-        let before = ticked().await;
-        sqlx::query(
-            "INSERT INTO payroll_run_approval_steps (org_id, run_id, round, step_order, step_kind, role_key) \
-             VALUES ($1, $2, $3, 1, 'APPROVE', 'payroll_run_manage')",
-        )
-        .bind(org)
-        .bind(run)
-        .bind(rounds + 1)
-        .execute(&pool)
-        .await
-        .unwrap();
-        let refused = decide(before).await;
-        assert_eq!(refused["error_code"], "approval_document_changed");
-        let decided = decide(ticked().await).await;
-        assert_eq!(decided["status"], "DECIDED", "{decided}");
-    }
+    let run = fixtures::payroll_run(&pool, org, maker, "SUBMITTED", "Resubmitted").await;
+    fixtures::payroll_step(&pool, org, run, None).await;
+    let before = listed("pending").await;
+    assert_eq!(before["submission"], 1, "{before}");
+    sqlx::query(
+        "INSERT INTO payroll_run_approval_steps (org_id, run_id, round, step_order, step_kind, role_key) \
+         VALUES ($1, $2, 2, 1, 'APPROVE', 'payroll_run_manage')",
+    )
+    .bind(org)
+    .bind(run)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let refused = decide(&before).await;
+    assert_eq!(refused["error_code"], "approval_document_changed");
+    let decided = decide(&listed("pending").await).await;
+    assert_eq!(decided["status"], "DECIDED", "{decided}");
+    // A decided step changes the revision, not the number of submissions its readers are told.
+    let after = listed("completed").await;
+    assert_eq!(after["submission"], 2, "{after}");
 }

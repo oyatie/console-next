@@ -142,17 +142,18 @@ export function ApprovalDecisionPanel({
   const stale = !settled || (readsAreStale(visibleError) && command.variables?.seen_fingerprint === d.fingerprint);
   const currentStepIdx = d.route.findIndex(step => step.state === "current");
   const currentStep = currentStepIdx >= 0 ? d.route[currentStepIdx] : undefined;
+  // A server without this number says nothing rather than something wrong.
+  const submission = d.submission ? t("approvals.viewer.revision", { revision: d.submission }) : undefined;
+  const resubmitted = (d.submission ?? 1) > 1 ? submission : undefined;
   const stepMeta = currentStep
     ? [
         `${currentStepIdx + 1} ${currentStep.label}`,
         currentStep.assignee,
-        d.revision > 1 ? t("approvals.viewer.revision", { revision: d.revision }) : null,
+        resubmitted,
       ]
         .filter(Boolean)
         .join(" · ")
-    : d.revision > 1
-      ? t("approvals.viewer.revision", { revision: d.revision })
-      : undefined;
+    : resubmitted;
   const dueDate = d.due_at ? fmtDate(d.due_at.slice(0, 10)) : d.facts.find(fact => fact.key === "due")?.value;
   const relatedLinks = docked && showRelated ? relatedApprovalLinks(d) : [];
 
@@ -202,7 +203,7 @@ export function ApprovalDecisionPanel({
         }
         approveBlocked={stale ? t("approvals.viewer.changed") : undefined}
         staleBlocked={stale ? t("approvals.viewer.changed") : undefined}
-        meta={docked ? stepMeta : t("approvals.viewer.revision", { revision: d.revision })}
+        meta={docked ? stepMeta : submission}
         receipt={statusLine}
         next={
           receipt && showNext ? (

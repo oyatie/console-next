@@ -43324,7 +43324,8 @@ components:
         effective_date: {type: string, format: date}
         requested_at: {type: string, format: date-time}
         due_at: {type: string, format: date-time, nullable: true, description: "When the current step is due. In the approvals list it is omitted until the returns release is on."}
-        revision: {type: integer}
+        revision: {type: integer, description: Changes with every submission and every decided step; sent back with a bulk decision.}
+        submission: {type: integer, minimum: 1, description: How many times the document has been submitted.}
         step_up_required: {type: boolean}
         delegated_from:
           type: object
