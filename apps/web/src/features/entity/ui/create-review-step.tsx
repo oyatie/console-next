@@ -8,6 +8,7 @@ import { FORMATS } from "../../../lib/pure/formats";
 import { orgStructureRef } from "../../../reference/entity/api";
 import { Button } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
+import { wholeOf } from "../../../ui/number-field/whole-amount";
 import { isFounding, type WizardStep } from "../domain/create";
 import type { CreateState } from "./use-create";
 import s from "./entity-create.module.css";
@@ -94,7 +95,7 @@ function registryText(c: CreateState) {
   const parts = [
     reps.length ? reps.join(", ") : t("entityCreate.review.noRep"),
     d.incorporatedOn && t("entityCreate.review.incorporated", { date: fmtDate(d.incorporatedOn) }),
-    d.capitalWon && t("entity.won", { amount: fmtNumber(Number(d.capitalWon)) }),
+    wholeOf(d.capitalWon) !== null && t("entity.won", { amount: fmtNumber(wholeOf(d.capitalWon)!) }),
     d.fiscalYearEndMonth && t("entityCreate.review.fiscal", { m: d.fiscalYearEndMonth }),
     d.directors.length ? t("entityCreate.review.directors", { count: d.directors.length }) : null,
   ];

@@ -40,6 +40,8 @@ test("a contract needs its kind's terms: a fixed term an end, a labour contract 
   expect(contractIssues({ ...ok, end: "" })).toEqual({ end: "required" });
   expect(contractIssues({ ...ok, end: "2026-09-01" })).toEqual({ end: "endBeforeStart" });
   expect(contractIssues({ ...ok, wage: "0" })).toEqual({ wage: "wagePositive" });
+  expect(contractIssues({ ...ok, wage: "3,000,000.00" })).toEqual({});
+  for (const wage of ["3000000.5", "3000000,50", "3,000,000 2,800,000"]) expect(contractIssues({ ...ok, wage }), wage).toEqual({ wage: "wageWhole" });
   expect(contractIssues({ ...ok, hours: "" })).toEqual({ hours: "required" });
   expect(contractIssues({ ...ok, hours: "200" })).toEqual({ hours: "hoursRange" });
   // A freelance service contract is not a labour contract: no weekly hours, and a fee of 0 is the server's call.

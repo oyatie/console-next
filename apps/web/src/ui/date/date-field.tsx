@@ -11,9 +11,11 @@ export { DateInput } from "./date-input";
 export type DatePreset = { label: string; date: string; disabledReason?: string };
 
 /** A business date (components.html §5): keyboard entry and an accessible calendar, with one shared set of bounds and presets. */
-export function DateField({ label, required, value, onChange, onInvalid, onUnsaved, today, min: floor, minFrom, minReason, max, maxReason, disabledDates, basis, note, echo, presets, presetsHeld = false, suggestWeekday = false, error, remedy, inputRef, showErrors = true, displayFormat = "default", disabled: fieldDisabled }: {
+export function DateField({ label, required, value, onChange, onDraftChange, onInvalid, onUnsaved, today, min: floor, minFrom, minReason, max, maxReason, disabledDates, basis, note, echo, presets, presetsHeld = false, suggestWeekday = false, error, remedy, inputRef, showErrors = true, displayFormat = "default", disabled: fieldDisabled }: {
   label: string;
   required: boolean | null;
+  /** Every text as it is typed, refused ones too (see DateInput): for a form that names what is wrong itself. */
+  onDraftChange?: (text: string) => void;
   /** Whether the typed text was refused (see DateInput): an optional field's form holds its save on it. */
   onInvalid?: (invalid: boolean) => void;
   /** Whether the text is one the form does not have yet (see DateInput). */
@@ -111,6 +113,7 @@ export function DateField({ label, required, value, onChange, onInvalid, onUnsav
               id={p.id}
               value={value}
               onChange={onChange}
+              onDraftChange={onDraftChange}
               onInvalid={onInvalid}
               onUnsaved={onUnsaved}
               onProblemShown={setProblemShown}

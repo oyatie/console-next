@@ -12,7 +12,6 @@ import { ReadSkeleton } from "../../../ui/skeleton/skeleton";
 import type { WizardStep } from "../domain/create";
 import { FoundingChoice } from "./create-founding";
 import { CertChecklist, NotCollected, OriginalCard } from "./create-cert-aside";
-import { NtsPreview } from "./nts-preview";
 import { CertForm } from "./create-cert-form";
 import { IdOrgForm } from "./create-idorg-form";
 import { KindAndName } from "./create-kind-and-name";
@@ -21,6 +20,8 @@ import type { CreateState } from "./use-create";
 import type { useEntityWizardController } from "./use-entity-wizard";
 import s from "./entity-create.module.css";
 
+// The optional registration check: the first step does not wait for it.
+const NtsPreview = lazy(() => chunk(import("./nts-preview")).then((m) => ({ default: m.NtsPreview })));
 // The last step: the first ones do not wait for it. Fetched while they are filled in, it is drawn at once: a lazy
 // component shows its placeholder even when its code is there, and the foot then jumps under the next press.
 let review: typeof import("./create-review-step") | undefined;
@@ -87,7 +88,7 @@ export function WizardCertAside({ c, flat }: { c: CreateState; flat?: boolean })
     <>
       {kind !== "ID_NUMBER_ORG" && <OriginalCard c={c} flat={flat} />}
       {corp ? <CertChecklist c={c} flat={flat} /> : <NotCollected c={c} flat={flat} />}
-      {kind !== "ID_NUMBER_ORG" && <NtsPreview c={c} flat={flat} />}
+      {kind !== "ID_NUMBER_ORG" && <Suspense fallback={null}><NtsPreview c={c} flat={flat} /></Suspense>}
     </>
   );
 }

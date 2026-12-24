@@ -48,6 +48,11 @@ function readValues(root: Element, opening: OpeningValues) {
   return { dirty, snapshot: parts.join("\n") };
 }
 
+const swallow = (event: Event) => {
+  event.preventDefault();
+  event.stopPropagation();
+};
+
 const MODIFIERS = new Set(["Alt", "Control", "Meta", "Shift"]);
 /** A key that goes on with the form. The way out pressed again, a shortcut and the search are ways to leave, not typing on. */
 const typesOn = (event: KeyboardEvent, target: HTMLElement) =>
@@ -132,12 +137,10 @@ export function useSheetDismiss<E extends HTMLElement>({ onClose, pending, dirty
         || (targetDialog && targetDialog !== ownDialog) || !isTop()) return;
       if (pending) return;
       if (dirty && !armedRef.current) {
-        event.preventDefault();
-        event.stopPropagation();
+        swallow(event);
         arm();
       } else if (nativeEscape) {
-        event.preventDefault();
-        event.stopPropagation();
+        swallow(event);
         requestClose();
       }
     };
@@ -158,14 +161,10 @@ export function useSheetDismiss<E extends HTMLElement>({ onClose, pending, dirty
       if (event.detail < 2) raisedNow.current = false;
     };
     const onDoubleClick = (event: MouseEvent) => {
-      if (event.detail < 2 || !armedRef.current || !raisedNow.current) return;
-      event.preventDefault();
-      event.stopPropagation();
+      if (event.detail > 1 && armedRef.current && raisedNow.current) swallow(event);
     };
     const onHeldKey = (event: KeyboardEvent) => {
-      if (!event.repeat || !armedRef.current || !(event.key === "Enter" || event.key === "Escape" || event.altKey || event.metaKey)) return;
-      event.preventDefault();
-      event.stopPropagation();
+      if (event.repeat && armedRef.current && (event.key === "Enter" || event.key === "Escape" || event.altKey || event.metaKey)) swallow(event);
     };
     document.addEventListener("keydown", onHeldKey, true);
     // Ahead of whatever holds the page's links, which listens on the document.

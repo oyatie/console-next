@@ -10,16 +10,20 @@ import { fmtLongDay, typedProblem } from "../../../ui/date/date-text";
 import { parseTyped } from "../../../ui/date/days";
 import { MaskedField } from "../../../ui/masked-field/masked-field";
 import { numberKind, type Draft, type Gap } from "../domain/register";
+import { useNamePaste } from "./use-name-paste";
 import s from "./register.module.css";
 
 type Set = <K extends keyof Draft>(k: K, v: Draft[K]) => void;
 type FieldProps = { d: Draft; set: Set; shown: ReadonlySet<Gap> };
 
-export const NameField = ({ d, set, shown }: FieldProps) => (
-  <Field label={t("register.name")} required error={shown.has("name") ? t("register.err.name") : undefined}>
-    {(p) => <TextInput {...p} name="name" placeholder={t("register.name.placeholder")} value={d.name} onChange={(e) => set("name", e.target.value)} />}
-  </Field>
-);
+export function NameField({ d, set, shown }: FieldProps) {
+  const { field, pasted } = useNamePaste();
+  return (
+    <Field label={t("register.name")} required warning={pasted} error={shown.has("name") ? t("register.err.name") : undefined}>
+      {(p) => <TextInput {...p} {...field} name="name" placeholder={t("register.name.placeholder")} value={d.name} onChange={(e) => set("name", e.target.value)} />}
+    </Field>
+  );
+}
 
 /** The registration number, its label naming the kind its 7th digit says. */
 export function NumberField({ shown, value, onChange, hint, conceal }: { shown: ReadonlySet<Gap>; value: string; onChange: (digits: string) => void; hint?: ReactNode; conceal?: { from: number; mark: string } }) {

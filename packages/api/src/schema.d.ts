@@ -23088,10 +23088,10 @@ export interface components {
             /** @description Required unless a complete settlement package already exists for the case. */
             settlement_input?: components["schemas"]["ExitSettlementInput"] | null;
         };
-        /** @description BW-19: confirms a different person after 409 duplicate_candidate. Names every candidate; the reason is a BW-07 code of domain exception (OTHER needs note). Recorded as the governed exception DUPLICATE_NAME_CONFIRMED (low risk, no second person). */
+        /** @description BW-19: confirms a different person after 409 duplicate_candidate. Names every candidate; the answer itself is the reason, recorded as DIFFERENT_PERSON. A BW-07 reason_code of domain exception (OTHER needs note) is recorded instead when sent; a note needs one. Recorded as the governed exception DUPLICATE_NAME_CONFIRMED (low risk, no second person). */
         DuplicateOverride: {
             candidate_ids: components["schemas"]["Uuid"][];
-            reason_code: string;
+            reason_code?: string;
             note?: string;
         };
         EmergencyContact: {
