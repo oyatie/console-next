@@ -1,4 +1,5 @@
 import { useContext, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { flushSync } from "react-dom";
 import { Button, ComboBox, ComboBoxStateContext, Input, ListBox, ListBoxItem, Popover } from "react-aria-components";
 import { ChevronDown } from "lucide-react";
 import { t } from "@console/i18n";
@@ -23,11 +24,18 @@ function PathInput({ input, popover, placeholder, onSettle }: { input: RefObject
   const state = useContext(ComboBoxStateContext);
   const arrows = useRef(false);
   const taken = useRef(false);
+  const filtering = useRef(false);
+  const [, setCaughtUp] = useState(0);
   const onKeyDownCapture = (e: KeyboardEvent<HTMLInputElement>) => {
     leaveImeKey(e);
     if (!state || isImeKey(e)) return;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") arrows.current = true;
+    // Dropped while the list is still open: a text that changes under a closed list opens it.
+    filtering.current = state.isOpen && state.selectionManager.isEmpty && e.currentTarget.value !== "";
+    if (e.key === "Escape" && filtering.current) flushSync(() => state.setInputValue(""));
     if (e.key !== "Enter" && e.key !== "Tab") return;
+    // An effect of React Aria's that still waits would put the place chosen before back over what was typed since.
+    flushSync(() => setCaughtUp((n) => n + 1));
     // A list that opens stands on the place chosen before, and the mouse may rest on another: neither is what was typed.
     if (!arrows.current) state.selectionManager.setFocusedKey(null);
     taken.current = state.isOpen && state.selectionManager.focusedKey !== null;
@@ -35,7 +43,7 @@ function PathInput({ input, popover, placeholder, onSettle }: { input: RefObject
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (!state || isImeKey(e)) return;
     // Closing the list is all this Escape does.
-    if (e.key === "Escape" && state.isOpen && state.selectionManager.isEmpty && e.currentTarget.value) e.stopPropagation();
+    if (e.key === "Escape" && filtering.current) e.stopPropagation();
     if (e.key !== "Enter") return;
     // React Aria takes the bare key only, and a chord may send the form.
     if (e.ctrlKey || e.metaKey) state.commit();
@@ -52,7 +60,7 @@ function PathInput({ input, popover, placeholder, onSettle }: { input: RefObject
  * the count of the chosen option and the list opener. Labelled by `label` (its question sits above it as a group
  * label). Lists only `options`, so an invalid place is never offered. Typing opens the list even before the options
  * have loaded (they appear in it as they land) or when nothing matches (it says so). A place typed by its name is taken as
- * it is left; text that means no one place stays, marked, with no place chosen.
+ * it is left; text that means no one place stays, marked, with no place chosen. Escape drops what was typed.
  */
 export function PathPicker({ options, value, onChange, onUnknown, placeholder, label, invalid, icon, openLabel, empty }: {
   options: readonly PathOption[];

@@ -122,14 +122,19 @@ test.each(["Enter", "Tab", "Control+Enter"])("a place reached with the arrows is
   expect(await said("unknown")).toBeUndefined();
 });
 
-test("an Escape that closes the list goes no further; the next one does", async () => {
+test("an Escape that closes the list drops what was typed and goes no further; the next one does", async () => {
   await page.goto(`${server.resolvedUrls!.local[0]}path-picker-test`);
   const input = page.getByRole("combobox", { name: "Place", exact: true });
   await input.fill("Company");
   await page.getByRole("option").first().waitFor();
   await input.press("Escape");
   await expectElement(input).toHaveAttribute("aria-expanded", "false");
+  await expectElement(input).toHaveValue("");
+  await expectElement(input).toBeFocused();
   expect(await said("escaped")).toBeUndefined();
   await input.press("Escape");
   expect(await said("escaped")).toBe("yes");
+  await page.locator("#after").focus();
+  await expectElement(input).toHaveAttribute("aria-expanded", "false");
+  expect(await said("unknown")).toBeUndefined();
 });
