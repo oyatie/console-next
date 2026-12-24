@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
-import { fmtDate, fmtDateTime, fmtNumber } from "@console/i18n/format";
+import { fmtDate, fmtNumber } from "@console/i18n/format";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { QueryState } from "../../../lib/react/query-state";
@@ -19,19 +19,16 @@ import { Field } from "../../../ui/field/field";
 import { KeyValue } from "../../../ui/key-value/key-value";
 import { TextArea } from "../../../ui/field/text-area";
 import { Pager } from "../../../ui/pager";
-import { Table } from "../../../ui/table";
 import {
   payrollClosePreflightQuery,
   payrollExceptionsQuery,
-  payrollPayslipDeliveryQuery,
   resolvePayrollException,
   type PayrollException,
 } from "../api";
 import { isStaleVersion, payrollLifecycleError, preflightNote } from "../present";
 import type { PayrollRunDetail } from "../domain/run-register";
-import { UnlinkedRecipients, UnpaidHeld } from "./run-delivery-unlinked";
+import { RunDeliveryPane } from "./run-delivery-pane";
 import { LockRunPeriod } from "./run-period-lock";
-import { UnpaidByBankFile } from "./run-unpaid-transfers";
 import s from "./payroll-console.module.css";
 
 export type RunSideTab = "preflight" | "exceptions" | "delivery";
@@ -53,10 +50,6 @@ export function RunLifecyclePane({
   const exceptions = useQuery({
     ...payrollExceptionsQuery(detail.run.id, { offset, limit: PAGE_SIZE }),
     enabled: tab === "exceptions",
-  });
-  const delivery = useQuery({
-    ...payrollPayslipDeliveryQuery(detail.run.id, { offset, limit: PAGE_SIZE }),
-    enabled: tab === "delivery",
   });
   const shown = exceptions.data?.decision_version;
   // The hold form keeps the version it opened over until a refusal says the run was calculated again.
@@ -120,69 +113,7 @@ export function RunLifecyclePane({
     );
   }
 
-  if (tab === "delivery") {
-    return (
-      <div className={s.paneDetail}>
-        {detail.disbursement && (
-          <Card title={t("payrollRun.delivery.title")}>
-            <KeyValue
-              density="dense"
-              label={t("payrollRun.delivery.title")}
-              items={[
-                {
-                  key: "status",
-                  label: t("payrollRun.disbursement.statusLabel"),
-                  value: (
-                    <Chip tone={detail.disbursement.status === "PAID" ? "ok" : detail.disbursement.status === "FAILED" ? "danger" : "info"}>
-                      {t(`payrollRun.disbursement.status.${detail.disbursement.status}`)}
-                    </Chip>
-                  ),
-                },
-                { key: "scheduled", label: t("payrollRun.disbursement.scheduledAt"), value: fmtDateTime(detail.disbursement.scheduled_at) },
-                ...(detail.disbursement.attested_at
-                  ? [{ key: "attested", label: t("attendance.close.pane.attestedAt"), value: fmtDateTime(detail.disbursement.attested_at) }]
-                  : []),
-              ]}
-            />
-          </Card>
-        )}
-        <UnpaidByBankFile summary={detail.bank_transfer} />
-        <QueryState q={delivery} compact>
-          {(summary) => (
-            <>
-              <UnlinkedRecipients people={summary.unlinked_employees ?? []} />
-              <UnpaidHeld people={summary.unpaid_held ?? []} />
-              <Card title={summary.total ? t("payrollRun.delivery.issuedCount", { issued: summary.issued, acknowledged: summary.acknowledged }) : t("payrollRun.delivery.empty")}>
-                {summary.items.length > 0 && (
-                  <Table
-                    label={t("payrollRun.delivery.title")}
-                    rows={summary.items}
-                    rowId={(item) => item.inbox_doc_id}
-                    density="compact"
-                    mobileLayout="compact"
-                    columns={[
-                      {
-                        header: t("payroll.run.col.name"),
-                        card: "title",
-                        cell: (item) => item.employee_display_name,
-                      },
-                      { header: t("attendance.close.closedAt"), card: "fact", cell: (item) => fmtDateTime(item.issued_at) },
-                    ]}
-                  />
-                )}
-                <Pager offset={offset} limit={PAGE_SIZE} total={summary.total} onPage={setOffset} />
-                <div className={s.headActions}>
-                  <Link to="/statutory" className={buttonClass("secondary", { size: "sm", className: s.nowrap })}>
-                    {t("payrollRun.tool.statutory")}
-                  </Link>
-                </div>
-              </Card>
-            </>
-          )}
-        </QueryState>
-      </div>
-    );
-  }
+  if (tab === "delivery") return <RunDeliveryPane detail={detail} />;
 
   const held = holdTarget && (exceptions.data?.items.find(exc => exc.id === holdTarget.exception.id) ?? holdTarget.exception);
   const confirmException = (exc: PayrollException) => {
