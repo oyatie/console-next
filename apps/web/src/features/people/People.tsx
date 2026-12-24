@@ -17,6 +17,7 @@ import { useTabSearch } from "../../lib/react/use-tab-search";
 import { Page } from "../../ui/page/page";
 import { PageTabs } from "../../ui/tabs/page-tabs";
 import { PeoplePageTabs } from "./ui/people-page-tabs";
+import { AppointmentsContent } from "./ui/use-bulk-composer";
 import { ReadSkeleton } from "../../ui/skeleton/skeleton";
 import { AccessGate } from "../../reference/authz/ui/access-gate";
 import { accessRefusal, type AccessRequirement } from "../../reference/authz/domain/access";
@@ -24,7 +25,6 @@ import { joinLate } from "../../lib/query";
 
 type PeopleView = "employees" | "accounts";
 
-const AppointmentsContent = lazy(() => import("./ui/appointments-content").then(module => ({ default: module.AppointmentsContent })));
 const ExitCaseListContent = lazy(() => import("./ui/exit-list").then(module => ({ default: module.ExitCaseListContent })));
 const Accounts = lazy(() => import("./Accounts").then(module => ({ default: module.Accounts })));
 const AccountsConsole = lazy(() => import("./ui/accounts-console").then(module => ({ default: module.AccountsConsole })));

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { TriangleAlert, X } from "lucide-react";
 import { t } from "@console/i18n";
-import { chunk } from "../../../lib/chunk-guard";
+import { chunk, localChunk } from "../../../lib/chunk-guard";
 import { Banner } from "../../../ui/banner/banner";
 import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
@@ -21,9 +21,11 @@ import type { CreateState } from "./use-create";
 import type { useEntityWizardController } from "./use-entity-wizard";
 import s from "./entity-create.module.css";
 
-// The last step: the first ones do not wait for it.
-const ReviewStep = lazy(() => chunk(import("./create-review-step")).then((m) => ({ default: m.ReviewStep })));
-const ReviewNextAside = lazy(() => chunk(import("./create-review-step")).then((m) => ({ default: m.ReviewNextAside })));
+// The last step: the first ones do not wait for it. Fetched while they are filled in, it is drawn at once: a lazy
+// component shows its placeholder even when its code is there, and the foot then jumps under the next press.
+let review: typeof import("./create-review-step") | undefined;
+const LazyReviewStep = lazy(() => chunk(import("./create-review-step")).then((m) => ({ default: m.ReviewStep })));
+const LazyReviewAside = lazy(() => chunk(import("./create-review-step")).then((m) => ({ default: m.ReviewNextAside })));
 
 type WizardController = ReturnType<typeof useEntityWizardController>;
 
@@ -101,11 +103,13 @@ export function WizardRegistryCard({ c, flat }: { c: CreateState; flat?: boolean
 }
 
 export function WizardReviewAside({ c, flat }: { c: CreateState; flat?: boolean }) {
-  return <Suspense fallback={null}><ReviewNextAside c={c} flat={flat} /></Suspense>;
+  const [Aside] = useState(() => review?.ReviewNextAside ?? LazyReviewAside);
+  return <Suspense fallback={null}><Aside c={c} flat={flat} /></Suspense>;
 }
 
 export function WizardReviewMain({ c, go, flat }: { c: CreateState; go: (s: WizardStep) => void; flat?: boolean }) {
-  return <Suspense fallback={<ReadSkeleton layout="form" />}><ReviewStep c={c} goTo={go} flat={flat} /></Suspense>;
+  const [Step] = useState(() => review?.ReviewStep ?? LazyReviewStep);
+  return <Suspense fallback={<ReadSkeleton layout="form" />}><Step c={c} goTo={go} flat={flat} /></Suspense>;
 }
 
 export function WizardConsequence({ w }: { w: WizardController }) {
@@ -127,6 +131,10 @@ export function WizardConsequence({ w }: { w: WizardController }) {
 }
 
 export function WizardActions({ w }: { w: WizardController }) {
+  const started = w.at > 0;
+  useEffect(() => {
+    if (started && !review) void localChunk(import("./create-review-step")).then((m) => { review = m; }, () => undefined);
+  }, [started]);
   return (
     <>
       {w.at > 0 && <Button onClick={() => w.go(w.steps[w.at - 1]!)}>{t("entityCreate.foot.prev")}</Button>}
