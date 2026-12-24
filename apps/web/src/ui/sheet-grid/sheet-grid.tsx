@@ -143,8 +143,7 @@ export function SheetGrid<R>({
       const column = columns[was.c]!, options = pickable(column, rows[was.r]!, el.value), at = highlighted(options, el.value, opt, column.listed);
       const value = choice ?? (at === null ? el.value : options[at]!);
       // Enter and Tab (`to`) also take the option the list shows for the text the cell was opened with.
-      const said = touched.current || choice !== undefined || (to && opt === null && value !== el.value);
-      if (commit && said && !(retyping.current && value === "")) onCell(rows[was.r]!, was.c, value);
+      if (commit && (touched.current || choice !== undefined || (to && opt === null && value !== el.value)) && !(retyping.current && value === "")) onCell(rows[was.r]!, was.c, value);
       el.value = "";
     }
     retyping.current = touched.current = false;
