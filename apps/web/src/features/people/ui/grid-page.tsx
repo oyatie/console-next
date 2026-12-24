@@ -1,18 +1,20 @@
 import { AccessGate } from "../../../reference/authz/ui/access-gate";
-import { lazy, Suspense, useCallback, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useMemo, useRef, useState, type MouseEvent } from "react";
+import { flushSync } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Columns3, ClipboardPaste } from "lucide-react";
+import { Columns3, ClipboardPaste, Redo2, Undo2 } from "lucide-react";
 import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
 import { chunk } from "../../../lib/chunk-guard";
 import { label } from "../../../lib/labels";
+import { announce } from "../../../lib/react/announce";
 import { QueryState } from "../../../lib/react/query-state";
 import { useCommand } from "../../../lib/react/command";
 import { modHint } from "../../../lib/mod-hint";
 import { checklistRef } from "../../../reference/entity/api";
 import { Banner } from "../../../ui/banner/banner";
-import { Button, ToggleButton } from "../../../ui/button/button";
+import { Button, IconButton, ToggleButton } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
 import { EmptyState } from "../../../ui/empty-state";
 import { Kbd } from "../../../ui/kbd/kbd";
@@ -21,7 +23,7 @@ import { ReadSkeleton } from "../../../ui/skeleton/skeleton";
 import { commitBulkCorrection, previewBulkCorrection } from "../api";
 import { DETAIL_READS } from "../api/data-health";
 import { LEAVE_BASES, WORK_ARRANGEMENTS } from "../domain/roster-facts";
-import { DEFAULT_COLUMNS, GRID_FIELDS, TYPES, keepsOnPaste, parseTsv, previewCounts, readCell, refusedCells, rowState, shownText, shownValue, type Cell, type GridKey } from "../domain/grid";
+import { DEFAULT_COLUMNS, GRID_FIELDS, TYPES, clears, isBlank, keepsOnPaste, parseTsv, previewCounts, readCell, refusedCells, rowState, shownText, shownValue, type Cell, type GridKey } from "../domain/grid";
 import { refusedText } from "../present";
 import { GridColumns } from "./grid-columns";
 import { GridDone } from "./grid-done";
@@ -29,7 +31,8 @@ import { GridPasteLines } from "./grid-paste-lines";
 import { GridPreview } from "./grid-preview";
 import { bulkSelection, useBulkSelection } from "./use-bulk-selection";
 import { useGridData } from "./use-grid-data";
-import { useGridPaste } from "./use-grid-paste";
+import { useGridPaste, type Edit, type WaitingLine } from "./use-grid-paste";
+import { useGridUndo } from "./use-grid-undo";
 import s from "./grid-page.module.css";
 import { LocalRefusal } from "../../../lib/refusal";
 
@@ -60,11 +63,16 @@ function GridWorkspace() {
   const [pick, setPick] = useState(false);
   const closePick = useCallback(() => setPick(false), []);
   const [typed, setTyped] = useState<Record<string, Partial<Record<GridKey, string>>>>({});
+  const [waiting, setWaiting] = useState<readonly WaitingLine[]>([]);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [kept, setKept] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [activeCell, setActiveCell] = useState<{ r: number; c: number } | null>(null);
   const gridHandleRef = useRef<SheetGridHandle>(null);
   const [step, setStep] = useState<"edit" | "check" | "done">("edit");
   const [preview, setPreview] = useState<Preview | null>(null);
+  /** The rows the check on screen was asked about. */
+  const [asked, setAsked] = useState("");
   const [reason, setReason] = useState<string | null>(null);
   // In setup no reason is asked (owner): the server records its own.
   const setup = useQuery({ ...checklistRef, retry: false }).data?.phase === "SETUP";
@@ -116,21 +124,60 @@ function GridWorkspace() {
   }));
   const count = (k: Filter) => states.filter((x) => (k === "all" ? true : k === "error" ? x.errors > 0 : k === "changed" ? x.changed > 0 && !x.errors : !x.changed && !x.errors)).length;
   const shown = rows.filter((_, i) => filter === "all" || (filter === "error" ? states[i]!.errors > 0 : filter === "changed" ? states[i]!.changed > 0 && !states[i]!.errors : !states[i]!.changed && !states[i]!.errors));
-  const write = (edits: readonly { id: string; key: GridKey; text: string }[]) => {
+  const unmark = (ids: readonly string[]) => setMarks((all) => (ids.some((id) => all[id]) ? { ...all, ...Object.fromEntries(ids.map((id) => [id, {}])) } : all));
+  const history = useGridUndo(useMemo(() => ({ typed, waiting, cols, notice }), [typed, waiting, cols, notice]), (was) => {
+    setTyped(was.typed);
+    setWaiting(was.waiting);
+    setCols(was.cols);
+    setNotice(was.notice);
+    setKept(null);
+    const back = rows.flatMap((row, r) => was.cols.flatMap((key, c) => (typed[row.id]?.[key] === was.typed[row.id]?.[key] ? [] : [{ row, r, key, c }]))), first = back[0];
+    unmark(back.map(({ row }) => row.id));
+    if (first) announce([first.row.name, fieldLabel(first.key), (was.typed[first.row.id]?.[first.key] ?? first.row.current[cols.indexOf(first.key)]) || t("bulkGrid.blank"), back.length > 1 && `+${back.length - 1}`].filter(Boolean).join(" · "));
+    // As a spreadsheet does, go to what changed: it may be far from the rows on screen.
+    if (filter === "all" && first) setActiveCell({ r: first.r, c: first.c });
+    // The sheet of waiting rows closes with its last row: the keys stay in the grid.
+    else if (waiting.length && !was.waiting.length) setActiveCell((at) => ({ r: 0, c: 0, ...at }));
+  });
+  /** Pressed from the keyboard, the button keeps the focus: pressing it again undoes again, and opens no cell. */
+  const fromButton = (run: () => void) => ({ detail, currentTarget }: MouseEvent<HTMLButtonElement>) => {
+    flushSync(run);
+    if (detail === 0) currentTarget.focus({ preventScroll: true });
+  };
+  const write = (edits: readonly Edit[]) => {
+    unmark(edits.map(({ id }) => id));
+    const recorded = new Map(rows.map((row) => [row.id, row.current]));
+    const left = cols.filter((key, c) => !clears(key) && edits.some((edit) => edit.key === key && isBlank(edit.text) && recorded.get(edit.id)?.[c]));
+    const said = left.length ? t("bulkGrid.kept", { columns: left.map(fieldLabel).join(", ") }) : null;
+    setKept(said);
+    if (said) announce(said);
+    // Emptied, a cell is cleared; one that everyone must have goes back to what is recorded. What is recorded is no edit:
+    // held as one, it would write over what a colleague records next.
+    const news = edits.map(({ id, key, text }) => {
+      const was = recorded.get(id)?.[cols.indexOf(key)] ?? "", next = !isBlank(text) ? text : clears(key) ? "" : was;
+      return { id, key, text: next.trim() === was ? undefined : next };
+    }).filter(({ id, key, text }) => text !== typed[id]?.[key]);
+    if (!news.length) return;
+    history.remember();
     setTyped((all) => {
       const next = { ...all };
-      for (const { id, key, text } of edits) next[id] = { ...next[id], [key]: text };
+      for (const { id, key, text } of news) next[id] = { ...next[id], [key]: text };
       return next;
     });
-    setMarks((all) => (edits.some(({ id }) => all[id]) ? { ...all, ...Object.fromEntries(edits.map(({ id }) => [id, {}])) } : all));
   };
   const titled = fields.map(({ key }) => ({ key, title: fieldLabel(key) }));
   const paste = useGridPaste({
-    rows, shown, columns: titled, write, person: ({ id: key, number, name, where }) => ({ key, number, name, where }),
+    rows, shown, columns: titled, waiting, setWaiting: (lines) => (history.remember(), setWaiting(lines)), setNotice, write, person: ({ id: key, number, name, where }) => ({ key, number, name, where }),
     cellAt: (row, i) => sheetColumns[i]!.cell(row, 0),
   });
+  // The grid writes a fill or a cleared range one cell at a time: together they are one change, and one undo.
+  const pending = useRef<Edit[]>([]);
+  const onCell = (edit: Edit) => {
+    if (pending.current.push(edit) > 1) return;
+    queueMicrotask(() => write(pending.current.splice(0)));
+  };
   const cellsBy = (cls: "now" | "second") => rows.reduce((n, r) => n + r.cells.filter((c, i) => "send" in c && fields[i]!.cls === cls && r.typed[i] !== r.current[i]).length, 0);
-  const errors = states.reduce((n, x) => n + x.errors, 0);
+  const errors = states.reduce((n, x) => n + x.errors, 0), emptied = states.reduce((n, x) => n + x.emptied, 0);
   const firstError = () => {
     let source = shown;
     let r = source.findIndex((row) => row.cells.some((cell) => "bad" in cell));
@@ -152,21 +199,26 @@ function GridWorkspace() {
     reason_code: reason ?? (setup ? undefined : "PREVIEW"),
     note: memo.trim() || undefined,
   });
-  const check = useCommand({ run: () => previewBulkCorrection(body()), onSuccess: (p) => (setPreview(p), setStep("check")) });
-  // The digest binds the reason and memo too: the commit checks again with them, and writes only when that check says
-  // the same as the one on screen (otherwise the new one is shown and nothing is written).
+  const ask = async () => {
+    const now = body();
+    return { body: now, rows: JSON.stringify(now.rows), preview: await previewBulkCorrection(now) };
+  };
+  const show = (now: { rows: string; preview: Preview }) => (setPreview(now.preview), setAsked(now.rows));
+  const check = useCommand({ run: ask, onSuccess: (now) => (show(now), setStep("check")) });
+  // The digest binds the reason and memo too: the commit checks again with them, and writes only when it is asked about the
+  // same rows and says the same of each as the one on screen (otherwise the new one is shown and nothing is written).
   const commit = useCommand({
     run: async (_: void, key: string) => {
-      const again = await previewBulkCorrection(body());
-      const [a, b] = [previewCounts(preview!), previewCounts(again)];
-      if (a.cells !== b.cells || a.refused !== b.refused || a.people !== b.people) {
-        setPreview(again);
+      const now = await ask();
+      if (now.rows !== asked || JSON.stringify(now.preview.rows) !== JSON.stringify(preview!.rows)) {
+        show(now);
         throw new LocalRefusal(t("bulkGrid.changedMeanwhile"));
       }
-      return commitBulkCorrection({ ...body(), preview_digest: again.preview_digest }, key);
+      return commitBulkCorrection({ ...now.body, preview_digest: now.preview.preview_digest }, key);
     },
     invalidates: DETAIL_READS,
-    onSuccess: (r) => (setResult(r), setStep("done")),
+    // What is saved is taken back from its history, never by undoing what was typed.
+    onSuccess: (r) => (history.forget(), setResult(r), setStep("done")),
   });
   // After applying, the grid keeps only what was not written: cells in error, and every cell of a refused row.
   const fixLeft = () => {
@@ -198,19 +250,20 @@ function GridWorkspace() {
       {step === "edit" && (
         <>
           <div className={s.toolbar}>
-            {pick && <GridColumns value={cols} onChange={setCols} onClose={closePick} />}
+            {pick && <GridColumns value={cols} onChange={(next) => (history.remember(), setCols(next))} onClose={closePick} />}
             <span className={s.source}>{t("bulkGrid.source", { n: rows.length })}</span>
             <div role="group" aria-label={t("bulkGrid.filter")} className={s.filters}>
               {(["all", "changed", "error", "same"] as const).map((k) => <ToggleButton key={k} pressed={filter === k} onClick={() => setFilter(k)}>{t(`bulkGrid.filter.${k}`, { n: count(k) })}</ToggleButton>)}
             </div>
-            <bdi className={s.note} title={t("bulkGrid.verb.secondHint")}>{t("bulkGrid.verbs")}</bdi>
             <bdi className={s.verbChip}>{t("bulkGrid.verb.correct")}</bdi>
             <span className={s.grow} />
+            <IconButton variant="secondary" label={`${t("bulkGrid.undo")} (${modHint("Z")})`} aria-disabled={!history.undo || undefined} onClick={history.undo && fromButton(history.undo)}><Undo2 size={16} aria-hidden /></IconButton>
+            <IconButton variant="secondary" label={`${t("bulkGrid.redo")} (${modHint("Y")})`} aria-disabled={!history.redo || undefined} onClick={history.redo && fromButton(history.redo)}><Redo2 size={16} aria-hidden /></IconButton>
             <Button aria-expanded={pick} onClick={() => setPick((x) => !x)}><Columns3 size={16} aria-hidden />{t("bulkGrid.columns", { n: cols.length })}</Button>
             <Button onClick={() => setActiveCell({ r: 0, c: 0 })}><ClipboardPaste size={16} aria-hidden />{t("bulkGrid.paste")}<Kbd keys={modHint("V")} /></Button>
             <Button onClick={() => gridHandleRef.current?.fillDown()}>{t("bulkGrid.fill")}<Kbd keys="Ctrl+D" /></Button>
           </div>
-          {paste.notice && <Banner tone="warn" placement="page" title={paste.notice} />}
+          {(kept ?? notice) && <Banner tone="warn" placement="page" title={kept ?? notice} />}
           {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Scrollable SheetGrid host needs keyboard access. */}
           <div className={s.gridWrapFlush} tabIndex={0} role="region" aria-label={t("bulkGrid.title", { scope: t("bulkGrid.scopeAll") })}>
             <SheetGrid handleRef={gridHandleRef} rows={shown} rowKey={(row) => row.id} columns={sheetColumns}
@@ -220,7 +273,7 @@ function GridWorkspace() {
                 return state.errors ? { tone: "error", content: t("bulkGrid.status.error") } : state.changed ? { tone: "changed", content: t("bulkGrid.status.changed", { n: state.changed }) } : { tone: "same", content: t("bulkGrid.status.same") };
               } }} rowHeader={t("bulkGrid.col.row")} activeCell={activeCell} onActiveChange={setActiveCell}
               label={t("bulkGrid.title", { scope: t("bulkGrid.scopeAll") })} parsePaste={parseTsv} onPaste={paste.paste}
-              onCell={(row, ci, text) => write([{ id: row.id, key: fields[ci]!.key, text }])} />
+              onCell={(row, ci, text) => onCell({ id: row.id, key: fields[ci]!.key, text })} />
           </div>
           {paste.waiting.length > 0 && <GridPasteLines paste={paste} columns={titled} />}
         </>
@@ -239,6 +292,7 @@ function GridWorkspace() {
         step={step}
         body={stepBody}
         errors={errors}
+        emptied={step === "check" && c ? c.emptied : emptied}
         held={paste.waiting.length}
         changedPeople={rows.filter((_, i) => states[i]!.changed > 0).length}
         nowCells={cellsBy("now")}
@@ -249,6 +303,8 @@ function GridWorkspace() {
         hasRowsToCheck={body().rows.length > 0}
         error={check.error ?? commit.error}
         onFirstError={firstError}
+        onUndo={history.undo}
+        onRedo={history.redo}
         onCheck={() => check.mutate()}
         onBack={() => (preview && setMarks(refusedCells(preview)), setStep("edit"))}
         onCommit={() => (setTried(true), (reason || setup) && commit.mutate())}

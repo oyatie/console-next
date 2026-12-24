@@ -122,7 +122,9 @@ function buildCardMeta({
     { id: "exit.report", text: t("empCard.more.exit"), label: t("empCard.more.exit") },
   ];
   const k = d.classification;
-  const facts = [c.title(k.grade_id) ?? e.position, c.title(k.position_kind_id), e.hire_date && t("empCard.hired", { date: fmtDate(e.hire_date) }), span && t("empCard.tenure", span)].filter(Boolean).join(" · ");
+  // Named by the person's own answer until the list of titles has answered.
+  const held = c.manage ? e : undefined;
+  const facts = [c.title(k.grade_id) ?? held?.grade_label ?? e.position, c.title(k.position_kind_id) ?? held?.position_kind_label, e.hire_date && t("empCard.hired", { date: fmtDate(e.hire_date) }), span && t("empCard.tenure", span)].filter(Boolean).join(" · ");
   const p = c.planned;
   const next = p
     ? { date: p.event_type === "TERMINATE" || p.event_type === "OFFBOARD" ? retirementDate(p.effective_date) : p.effective_date, what: plannedWhat(p, c.title), by: p.created_by_name && t("empCard.next.by", { who: p.created_by_name, date: fmtDateTime(p.created_at) }) }

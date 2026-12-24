@@ -2,21 +2,32 @@
 use axum::extract::{Path, State};
 use axum::{Extension, Json};
 use console_hr_adapter_postgres::HrError;
+use console_hr_adapter_postgres::directory::access_log::import_people_event;
 use console_hr_adapter_postgres::import::store::import_run_for_update;
 use console_hr_adapter_postgres::import::types::ImportApplyRequest;
 use console_hr_rest::HrApiError;
-use console_kernel_core::{AuditAction, AuditEvent, TraceContext};
 use console_platform_authz::Principal;
-use console_platform_db::with_audit;
+use console_platform_db::with_audits;
+use serde::Serialize;
 use serde_json::json;
-use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::{
-    AttendanceImportApplyReport, HrState, attendance_access, attendance_import_batch,
-    ensure_attendance_import_run, evaluate_ingest_checklist_gate, load_attendance_import_rows,
-    resolve_attendance_import_rows,
+    AttendanceImportRowError, HrState, attendance_access, attendance_import_batch,
+    ensure_attendance_import_run, evaluate_ingest_checklist_gate, kept_on_run,
+    load_attendance_import_rows, resolve_attendance_import_rows,
 };
+
+#[derive(Debug, Serialize)]
+pub(super) struct AttendanceImportApplyReport {
+    run_id: Uuid,
+    inserted: usize,
+    skipped: usize,
+    already_applied_rows: usize,
+    error_rows: usize,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    skipped_rows: Vec<AttendanceImportRowError>,
+}
 
 pub(super) async fn apply_attendance_import(
     State(state): State<HrState>,
@@ -30,25 +41,7 @@ pub(super) async fn apply_attendance_import(
     let org_uuid = *org.as_uuid();
     let actor = principal.user_id;
 
-    let event = AuditEvent::new(
-        Some(actor),
-        AuditAction::new("attendance_import.apply").map_err(HrError::from_kernel)?,
-        "data_import_run",
-        run_id.to_string(),
-        TraceContext::generate(),
-        OffsetDateTime::now_utc(),
-    )
-    .with_org(org)
-    .with_snapshots(
-        None,
-        Some(json!({
-            "run_id": run_id,
-            "entity_type": "attendance_direct",
-            "gate_outcome": gate_outcome
-        })),
-    );
-
-    let report = with_audit::<_, _, HrError>(&state.pool, event, |tx| {
+    let report = with_audits::<_, _, HrError>(&state.pool, org, move |tx| {
         Box::pin(async move {
             attendance_access::require(tx, org, actor, None).await?;
             let run = import_run_for_update(tx, org_uuid, run_id).await?;
@@ -74,6 +67,7 @@ pub(super) async fn apply_attendance_import(
                 run_id,
                 inserted,
                 skipped: summary.ready_rows.saturating_sub(inserted),
+                already_applied_rows: summary.already_applied_rows,
                 error_rows: summary.error_rows,
                 skipped_rows: summary.row_errors,
             };
@@ -87,11 +81,22 @@ pub(super) async fn apply_attendance_import(
             )
             .bind(org_uuid)
             .bind(run_id)
-            .bind(json!(&report))
+            .bind(kept_on_run(&report, "skipped_rows"))
             .bind(*actor.as_uuid())
             .execute(tx.as_mut())
             .await?;
-            Ok(report)
+            let event = import_people_event(
+                &principal,
+                "attendance_import.apply",
+                run_id,
+                summary.matched_people,
+                json!({
+                    "run_id": run_id,
+                    "entity_type": "attendance_direct",
+                    "gate_outcome": gate_outcome
+                }),
+            )?;
+            Ok((report, vec![event]))
         })
     })
     .await?;
