@@ -32,7 +32,7 @@ export const enAttendanceEnterprise = {
   "attendance.refusal.employee_ambiguous": "More than one employee has this number · enter the day in the attendance record",
   "attendance.refusal.employee_missing": "The employee number is empty",
   "attendance.refusal.invalid_employee_id": "The employee_id cannot be read",
-  "attendance.refusal.invalid_work_date": "The work date cannot be read · type it like 2026-12-01",
+  "attendance.refusal.invalid_work_date": "The work date cannot be read · type it as YYYY-MM-DD",
   "attendance.refusal.invalid_clock_in": "The clock-in time does not fit the work date · type it like 09:00",
   "attendance.refusal.invalid_clock_out": "The clock-out time does not fit · type a time after clock-in, like 18:00",
   "attendance.refusal.incomplete_punch_with_closed_segments": "The day also has a record with a clock-out · add the missing clock-out",

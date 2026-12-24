@@ -20,6 +20,7 @@ import { PunchImportSheet } from "./punch-import-sheet";
 import { resolveStateSlot } from "../domain/state-slot-harness";
 
 const postMock = vi.hoisted(() => vi.fn());
+const getMock = vi.hoisted(() => vi.fn());
 const h = vi.hoisted(() => ({
   active: false, cursor: 0, slots: [] as unknown[],
   commands: [] as Array<{ run: (input: File, key: string) => Promise<unknown>; announce?: (res: unknown) => string; sent: File[] }>,
@@ -58,7 +59,7 @@ vi.mock("../../../ui/composer/composer", async (orig) => {
 });
 vi.mock("@console/api", async (original) => ({
   ...(await original<typeof import("@console/api")>()),
-  api: { POST: postMock, GET: vi.fn() },
+  api: { POST: postMock, GET: getMock },
 }));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, to }: { children: unknown; to: string }) => <span data-href={to}>{children as never}</span>,
@@ -252,7 +253,8 @@ test("a held punch row names its row and the reason, and the columns not read ar
 test("applying the attendance import shows what it held, the days already there and one receipt for both", async () => {
   h.active = true;
   const client = new QueryClient();
-  client.setQueryData(attendanceImportSummaryQuery().queryKey, { items: [], total: 0, limit: 20, offset: 0 });
+  getMock.mockResolvedValueOnce({ data: { items: [], total: 0, limit: 20, offset: 0 }, response: new Response() });
+  await client.prefetchQuery(attendanceImportSummaryQuery());
   const renderPage = () => {
     h.cursor = 0;
     h.commands = [];
