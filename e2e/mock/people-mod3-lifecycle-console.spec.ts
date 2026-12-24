@@ -100,14 +100,14 @@ for (const width of [1440, 390] as const) {
         await expectAxe(page, `Console exits tab ${width} ${theme}`);
         await capture(page, width, "people-exits-tab", theme);
 
-        // 3. /people/new: RegisterSheet + duplicate candidate without N+1 employeeQuery
+        // 3. /people/new: the page from the desktop width, the sheet below it + duplicate candidate without N+1 employeeQuery
         await page.goto("/people/new");
-        const sheet = page.getByRole("dialog");
+        const sheet = page.getByRole(width >= 1024 ? "region" : "dialog", { name: t("register.title"), exact: true });
         await expect(sheet).toBeVisible();
         detailCalls.length = 0;
         await sheet.locator('input[name="name"]').fill(saeonUniverse.hero.name);
         await sheet.getByText(t("register.where.none"), { exact: true }).click();
-        await sheet.getByRole("button", { name: new RegExp(`^${t("uiDate.preset.today")}`) }).click();
+        await sheet.getByRole("textbox", { name: new RegExp(`^${t("register.hire")}`) }).fill("2026-12-01");
         await sheet.getByRole("button", { name: t("register.run.submit"), exact: true }).click();
         await expect(sheet.getByRole("columnheader", { name: new RegExp(saeonUniverse.hero.name) })).toBeVisible();
         expect(detailCalls).toEqual([]);

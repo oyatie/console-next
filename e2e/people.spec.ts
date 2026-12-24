@@ -6,6 +6,7 @@ import { go, routeReady } from "./flows";
 import { tenantWithExecutive } from "./setup-flows";
 import { rosterXlsx } from "./workbook";
 import { confirmImportColumns, chooseWorkbook, payPeriod } from "./helpers/import";
+import { registerSheet } from "./helpers/register";
 import { recordPane } from "./helpers/roster";
 import { ko } from "../packages/i18n/src/catalogs/ko";
 
@@ -114,7 +115,7 @@ test("an HR admin imports a roster: preview → dry run → apply bound to it", 
   await expect(admin.getByRole("heading", { name: "조직 구조", level: 1 })).toBeVisible();
   await fits("org");
   await go(admin, "/people/new");
-  await expect(admin.getByRole("dialog", { name: "직원 등록" })).toBeVisible();
+  await expect(registerSheet(admin)).toBeVisible();
   await fits("register employee (no unit yet)");
   await go(admin, "/people/import");
   await expect(admin.getByRole("button", { name: "파일 선택" })).toBeVisible();

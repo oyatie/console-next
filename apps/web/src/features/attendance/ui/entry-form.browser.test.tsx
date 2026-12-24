@@ -25,7 +25,7 @@ beforeAll(async () => {
     const entry = { id: '${ENTRY}', batch_id: 'b', kind: 'TIMES', segments: [{ start: 540, end: 1080 }], source: 'MANUAL', evidence_kind: 'PAPER_SHEET', undone: false, created_at: '2026-10-06T12:00:00Z', created_by_name: 'Clerk' };
     const done = (m) => { document.getElementById('done').textContent = m; };
     createRoot(document.getElementById('root')).render(h(QueryClientProvider, { client: new QueryClient() },
-      h(EntryForm, { mode: 'correct', entry, employeeId: '${PERSON}', name: 'Kim', date: '2026-10-06', planKind: 'WORK', onClose: () => {}, onDone: done }), h('output', { id: 'done' })));
+      h(EntryForm, { mode: 'correct', entry, employeeId: '${PERSON}', name: 'Kim', date: '2026-10-06', planKind: 'WORK', onClose: () => done('closed'), onDone: done }), h('output', { id: 'done' })));
   `);
   browser = await chromium.launch();
   page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
@@ -97,4 +97,20 @@ test("a correction refused as out of date shows the server's new figure and carr
   await commit().click();
   await expect(page.locator("#done")).not.toBeEmpty();
   expect((sent as { approves_minutes?: number }[]).map((b) => b.approves_minutes)).toEqual([180, 240]);
+});
+
+test("holding Enter on the dock's X, or Escape, warns of unsaved input without leaving; a second press leaves", async () => {
+  await serve(() => 0);
+  for (const key of ["Enter", "Escape"]) {
+    await openBrowserTestPage(page, url, after());
+    await page.getByRole("textbox", { name: new RegExp(`^${t("attendanceRecords.correct.reason")}`) }).fill("Paper sheet read again");
+    if (key === "Enter") await page.getByRole("button", { name: t("uiSheet.close"), exact: true }).focus();
+    // Pressed again while down is what a held key sends.
+    for (let i = 0; i < 4; i++) await page.keyboard.down(key);
+    await page.keyboard.up(key);
+    await expect(page.getByText(t("composer.unsaved"), { exact: true })).toBeVisible();
+    await expect(page.locator("#done")).toHaveText("");
+    await page.keyboard.press(key);
+    await expect(page.locator("#done")).toHaveText("closed");
+  }
 });

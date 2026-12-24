@@ -341,9 +341,8 @@ for (const view of ["chart", "panel"]) for (const outcome of ["draft", "prefligh
       await expect(page).toHaveURL(new RegExp(`/org/changes/${draft.id}\\?done=drafted${outcome === "preflight_blocked" ? "&unsent=true" : "$"}`));
     }
     if (outcome !== "invalid_change") {
-      const proposal = page.getByRole("region", { name: t("orgChange.proposal"), exact: true });
-      await expect(proposal.locator("dd").first()).toHaveText(t("orgUnit.gov.reasonNew"));
-      await expect(proposal.getByText("NEW", { exact: true })).toHaveCount(0);
+      await expect(page.getByRole("region", { name: t("orgChange.reason"), exact: true }).locator("blockquote")).toHaveText(t("orgUnit.gov.reasonNew"));
+      await expect(page.getByRole("main").getByText("NEW", { exact: true })).toHaveCount(0);
     }
     expect(submitted).toBe(outcome === "draft" ? 0 : 1);
     expect(payloads).toEqual([expect.objectContaining({ kind: "NEW", reason: "NEW", effectiveDate: "2026-11-04" })]);

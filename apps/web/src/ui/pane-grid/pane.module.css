@@ -1,0 +1,4 @@
+/* SPDX-License-Identifier: LicenseRef-Proprietary */
+.pane { min-width: 0; min-height: 0; }
+.pane[data-edge="start"] { border-inline-start: 1px solid var(--border-strong); }
+.pane[data-edge="end"] { border-inline-end: 1px solid var(--border-strong); }

@@ -10,6 +10,7 @@ import { CommandError } from "../../../lib/react/command-error";
 import { useCan } from "../../../reference/authz/ui/use-can";
 import { branchesQuery, ORG_READS, unitsQuery } from "../../../reference/org/api";
 import { BlockedPanel } from "../../../ui/blocker/blocked-panel";
+import { Banner } from "../../../ui/banner/banner";
 import { Button } from "../../../ui/button/button";
 import { Composer } from "../../../ui/composer/composer";
 import { changeCommands, changeUnitId, movedElsewhere, probed, refusalMessage, refusalOf } from "../api";
@@ -55,7 +56,7 @@ function Effectuate({ d, title, refetch, onNote }: { d: Detail; title: string; r
   return (
     <>
       {consequence("effectuate-consequence")}
-      <p className={css.caution}>{t("orgChange.effectuate.freezeRisk")}</p>
+      <Banner tone="warn">{t("orgChange.effectuate.freezeRisk")}</Banner>
       <div className={css.bar}>
         <Button variant={danger ? "danger" : "primary"} aria-describedby="effectuate-consequence" onClick={() => setOpen(true)}>{t("orgChange.effectuate", { title })}</Button>
       </div>
@@ -100,7 +101,7 @@ function Archive({ d, s, title, n, refetch, onNote }: { d: Detail; s: Extract<Ap
   return (
     <>
       {s.open.length > 0 && <p>{t("orgChange.settling.left", { count: s.open.length })}</p>}
-      {isBranch && <p className={css.caution}>{t("orgChange.archive.branchUsers")}</p>}
+      {isBranch && <Banner tone="warn">{t("orgChange.archive.branchUsers")}</Banner>}
       {s.canArchive && <Composer layout="inline" headingLevel={3} title={t("orgChange.archive", { title })}
         action={{ kind: "orgDissolve", mode: "complete" }} tone="danger" error={archive.error} pending={archive.isPending}
         blocked={reasons.length ? { reason: reasons.join(" · ") } : undefined}

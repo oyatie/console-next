@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test } from "@playwright/test";
 import { apiAs, soloTenant } from "./chaos";
-import { go } from "./flows";
+import { go, kstDate } from "./flows";
 import { pressRegister, receiptOf, registerSheet } from "./helpers/register";
 
 test("everybody with missing details is one inbox row across cursors", { tag: ["@hr", "@regression"] }, async ({ browser }) => {
@@ -12,7 +12,7 @@ test("everybody with missing details is one inbox row across cursors", { tag: ["
     await go(page, "/people/new");
     const sheet = registerSheet(page);
     await sheet.getByRole("textbox", { name: /^이름/ }).fill(name);
-    await sheet.getByRole("button", { name: /^오늘/ }).click();
+    await sheet.getByRole("textbox", { name: /^입사일/ }).fill(kstDate());
     await pressRegister(page);
     await expect(receiptOf(page, name)).toBeVisible();
   }

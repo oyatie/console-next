@@ -27,6 +27,7 @@ mod step_authority;
 mod submit;
 pub use sole_holder::sole_holder_eligibility_in_tx;
 
+pub(crate) use approval_policy::{delegate_name, delegations};
 pub(crate) use detail::*;
 pub(crate) use effectuate::effectuate_in_tx;
 pub(crate) use schedule::{may_touch_scheduled, reschedule_in_tx};

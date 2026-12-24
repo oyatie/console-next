@@ -278,7 +278,7 @@ How many columns a form has at 390 px is decided by the layout around these comp
 | `error` | no | `ReactNode` |  |  |
 | `footer` | no | `ReactNode` |  |  |
 | `hint` | no | `ReactNode` |  |  |
-| `look` | no | `"chips"` |  |  |
+| `look` | no | `"cards" \| "chips"` |  |  |
 | `note` | no | `ReactNode` |  |  |
 
 <!-- /ds:props -->
