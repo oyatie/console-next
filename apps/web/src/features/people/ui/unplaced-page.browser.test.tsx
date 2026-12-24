@@ -210,7 +210,7 @@ test("a refused placement is shown at once, however long the lists take to be re
     await page.goto(`${server.resolvedUrls!.local[0]}unplaced-console-test`);
     await page.getByRole("checkbox").first().press("Space");
     await page.getByRole("button", { name: /HR team/ }).click();
-    await page.getByRole("list", { name: t("unplaced.refused.list", { n: 1 }), exact: true }).getByText(t("unplaced.why.stale_record")).waitFor({ timeout: 5000 });
+    await expect.poll(() => page.getByRole("list", { name: t("unplaced.refused.list", { n: 1 }), exact: true }).getByText(t("unplaced.why.stale_record")).count(), { timeout: 5000 }).toBe(1);
   } finally {
     await dropRoutes(page);
   }
