@@ -111,8 +111,8 @@
         "ko": "법인"
       },
       "prompt": {
-        "en": "The name registered in the console. Leave blank when there is only one legal entity.",
-        "ko": "콘솔에 등록된 이름. 법인이 하나뿐이면 비워 둡니다."
+        "en": "The name in the console, or a new one before go-live. Leave blank when there is only one legal entity.",
+        "ko": "콘솔에 등록된 이름. 운영 시작 전에는 새 이름도 입력합니다. 법인이 하나뿐이면 비워 둡니다."
       }
     },
     {
@@ -123,8 +123,8 @@
       },
       "formerly": ["Statutory workplace"],
       "prompt": {
-        "en": "The name registered in the console. When blank, the department's workplace or the main one.",
-        "ko": "콘솔에 등록된 이름. 비워 두면 부서의 사업장이나 주 사업장으로 배치합니다."
+        "en": "The name in the console, or a new one before go-live. When blank, the department's workplace or the main one.",
+        "ko": "콘솔에 등록된 이름. 운영 시작 전에는 새 이름도 입력합니다. 비워 두면 부서의 사업장이나 주 사업장으로 배치합니다."
       }
     },
     {
@@ -134,8 +134,8 @@
         "ko": "부서"
       },
       "prompt": {
-        "en": "The name registered in the console, or its path from the outermost department joined with >",
-        "ko": "콘솔에 등록된 이름, 또는 바깥 부서부터 > 로 이은 경로"
+        "en": "The name in the console, or a new one before go-live. For a department inside others, its path from the outermost joined with >",
+        "ko": "콘솔에 등록된 이름. 운영 시작 전에는 새 이름도 입력합니다. 다른 부서에 속한 부서는 바깥 부서부터 > 로 이은 경로"
       }
     },
     {
