@@ -44,6 +44,8 @@
 /* A read still out, drawn over the content whose height it holds. */
 .over { position: relative; }
 .over > :first-child { position: absolute; inset: 0; }
+/* Answered late, a list of hire filings pushes down what stands below it: nothing there can be pressed until then. */
+section:has(.over) ~ * :is(button, a) { visibility: hidden; }
 @media (max-width: 767px) { .ends { grid-template-columns: minmax(0, 1fr); } .invite { grid-column: 1; justify-self: start; } }
 /* The head and the section chips held while the record scrolls (wide screens; a phone keeps the whole height for the record). */
 @media (min-width: 1024px) and (min-height: 640px) { .held { position: sticky; top: 0; z-index: 3; } }

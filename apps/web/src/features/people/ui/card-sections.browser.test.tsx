@@ -198,11 +198,13 @@ test("console: the record's buttons show once the hire filings above them have a
   try {
     await page.goto(`${server.resolvedUrls!.local[0]}card-sections-test?person=${person.id}&look=console`);
     await element.poll(() => asked).toBe(true);
-    // Every other read of the card has answered by then, so only the filings hold the record back.
+    // Every other read of the card has answered by then, so only the filings hold the buttons back.
     await page.waitForLoadState("load");
     await page.waitForTimeout(1000);
     const report = page.getByRole("button", { name: t("exit.report"), exact: true });
+    await element(page.locator("#s4")).toBeVisible();
     expect(await report.count(), "no button while something above it can still grow").toBe(0);
+    expect(await page.locator("#s2 ~ section").getByRole("button").count(), "nor in the sections after it").toBe(0);
     release();
     await element(report).toBeVisible();
     const before = await report.boundingBox();
