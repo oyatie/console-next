@@ -28,7 +28,8 @@ const orgTabs = "src/routes/org-tabs.tsx";
 const orgLists = new Set(["src/features/org/ui/org-changes.tsx", "src/features/org-bulk/ui/history-page.tsx"]);
 const orgRecord = "src/features/org/OrgChange.tsx";
 
-export const kb = (dist, f) => gzipSync(readFileSync(path.join(dist, f))).length / 1024;
+/** The gzip size of a file. Another file's new hash changes its entropy without changing the code delivered, so hashes are masked. */
+export const kb = (dist, f) => gzipSync(Buffer.from(readFileSync(path.join(dist, f), "latin1").replace(/-[A-Za-z0-9_-]{8}\.(js|css)/g, "-HASHHASH.$1"), "latin1")).length / 1024;
 
 export function checkInitialBudget(dist, budgetKb = INITIAL_BUDGET_KB, cssBudgetKb = INITIAL_CSS_BUDGET_KB) {
   const htmlPath = path.join(dist, "index.html");
@@ -39,14 +40,7 @@ export function checkInitialBudget(dist, budgetKb = INITIAL_BUDGET_KB, cssBudget
 
   const chunks = readdirSync(path.join(dist, "assets"))
     .filter((f) => f.endsWith(".js"))
-    .map((f) => {
-      const file = `assets/${f}`;
-      // Hash churn changes gzip entropy without changing the code delivered on first paint.
-      const bytes = initial.has(file)
-        ? Buffer.from(readFileSync(path.join(dist, file), "latin1").replace(/-[A-Za-z0-9_-]{8}\.(js|css)/g, "-HASHHASH.$1"), "latin1")
-        : readFileSync(path.join(dist, file));
-      return { file, kb: gzipSync(bytes).length / 1024 };
-    })
+    .map((f) => ({ file: `assets/${f}`, kb: kb(dist, `assets/${f}`) }))
     .sort((a, b) => b.kb - a.kb);
 
   // The stylesheets the document itself links: what the first page pays for in CSS.

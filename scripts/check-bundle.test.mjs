@@ -323,6 +323,22 @@ describe("check-bundle budgets (JRN-FIRSTPAINT / J-HP-4)", () => {
     } finally { mock.cleanup(); }
   });
 
+  it("a route's gzip size ignores hash-only changes in the chunks it loads", () => {
+    const mock = createMockDist();
+    try {
+      for (const file of ["index-main.js", "vendor-boot.js"]) mock.writeChunk(file, "boot");
+      mock.dynamic("src/screen.tsx", "screen.js");
+      const size = () => checkRouteBudgets(mock.dist, { list: { budget_kb: 50, routes: ["src/screen.tsx"] } }).measured.list.maxKb;
+      const sizes = ["Abcd12_-", "aaaaaaaa"].map(hash => {
+        mock.writeChunk("screen.js", `import "./table-${hash}.js"; const deps = ["assets/form-${hash}.js", "assets/form-${hash}.css"];`);
+        return size();
+      });
+      assert.strictEqual(sizes[0], sizes[1]);
+      mock.writeChunk("screen.js", "export const more = 'actual code growth';");
+      assert.notStrictEqual(size(), sizes[0]);
+    } finally { mock.cleanup(); }
+  });
+
   it("normalised fixture size equals raw gzip size minus only the hash overhead", () => {
     const mock = createMockDist();
     try {
