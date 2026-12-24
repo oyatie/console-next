@@ -25,23 +25,22 @@ test("solo: bulk catalog promotions preserve IDs and demotion rules; inactive en
   const titles = ((await (await api("/job-titles")).json()) as { items: { id: string; label: string; active: boolean }[] }).items;
 
   // Hold the selected-person read: filtering the location tree must retain its loading space.
-  const rosterRead = Promise.withResolvers<void>();
-  const rosterRoute = "**/api/v1/employees?**";
-  await admin.route(rosterRoute, async (route) => {
-    // c77a524ef: the bulk action also opens the appointments tab of /people.
-    const at = new URL(admin.url());
-    if (at.pathname === "/people/bulk" || (at.pathname === "/people" && at.searchParams.get("tab") === "appointments")) await rosterRead.promise;
+  // It is known by the people it names, not by the page's address: it leaves with the press, before Firefox tells the test the
+  // new address, and the read was let through.
+  const pickedRead = Promise.withResolvers<void>();
+  const pickedRoute = (url: URL) => url.pathname === "/api/v1/employees" && url.searchParams.has("ids");
+  await admin.route(pickedRoute, async (route) => {
+    await pickedRead.promise;
     await route.continue();
   });
   await pickBulk(admin, "PC-0001");
   // 3b6934435: the selected-person read gates the whole form until its rows settle.
   const promotion = admin.getByRole("group", { name: "무엇을" }).getByRole("button", { name: "승진" });
-  await expect(admin.getByRole("main").locator('[aria-busy="true"]')).toBeVisible();
-  await expect(admin.getByRole("main").locator('[data-read-layout="form"]')).toBeVisible();
+  await expect(admin.getByRole("main").locator('[data-read-layout="form"][aria-busy="true"]')).toBeVisible();
   await expect(admin.getByRole("group", { name: "무엇을" })).toHaveCount(0);
-  rosterRead.resolve();
+  pickedRead.resolve();
   await expect(promotion).toBeEnabled();
-  await admin.unroute(rosterRoute);
+  await admin.unroute(pickedRoute);
   await admin.getByRole("group", { name: "무엇을" }).getByRole("button", { name: "승진" }).click();
   await admin.getByRole("combobox", { name: "승진인의 새 직위" }).selectOption({ label: "선임" });
   await todayPreset(admin).click();

@@ -53,7 +53,7 @@ export const koBulkGrid: Record<keyof typeof enBulkGrid, string> = {
   "bulkGrid.field.employee_number": "사번",
   "bulkGrid.field.employment_type": "고용형태",
   "bulkGrid.field.nationality": "국적",
-  "bulkGrid.field.residence_status": "비자분류",
+  "bulkGrid.field.residence_status": "체류자격",
   "bulkGrid.field.first_hire_date": "최초입사일",
   "bulkGrid.field.leave_base_date": "연차적용일",
   "bulkGrid.field.leave_settlement_basis": "연차정산",

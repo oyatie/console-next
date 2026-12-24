@@ -112,6 +112,8 @@
 
 .rail :global(.check > .btn__count) {
   margin-inline-start: auto;
+  /* Room for 9,999, so a count that falls under 1,000 stays where it is. */
+  min-width: 4.5ch;
   flex: none;
   font-variant-numeric: tabular-nums;
   font-weight: var(--fw-semibold);

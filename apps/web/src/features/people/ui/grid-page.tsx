@@ -19,6 +19,7 @@ import { Kbd } from "../../../ui/kbd/kbd";
 import { SheetGrid, type SheetGridColumn, type SheetGridHandle } from "../../../ui/sheet-grid/sheet-grid";
 import { ReadSkeleton } from "../../../ui/skeleton/skeleton";
 import { commitBulkCorrection, previewBulkCorrection } from "../api";
+import { DETAIL_READS } from "../api/data-health";
 import { LEAVE_BASES, WORK_ARRANGEMENTS } from "../domain/roster-facts";
 import { DEFAULT_COLUMNS, GRID_FIELDS, TYPES, keepsOnPaste, parseTsv, previewCounts, readCell, refusedCells, rowState, shownText, shownValue, type Cell, type GridKey } from "../domain/grid";
 import { refusedText } from "../present";
@@ -26,7 +27,7 @@ import { GridColumns } from "./grid-columns";
 import { GridDone } from "./grid-done";
 import { GridPasteLines } from "./grid-paste-lines";
 import { GridPreview } from "./grid-preview";
-import { useBulkSelection } from "./use-bulk-selection";
+import { bulkSelection, useBulkSelection } from "./use-bulk-selection";
 import { useGridData } from "./use-grid-data";
 import { useGridPaste } from "./use-grid-paste";
 import s from "./grid-page.module.css";
@@ -52,7 +53,10 @@ export function GridPage() {
 function GridWorkspace() {
   const nav = useNavigate();
   const picked = useBulkSelection();
-  const [cols, setCols] = useState<GridKey[]>([...DEFAULT_COLUMNS]);
+  const [cols, setCols] = useState<GridKey[]>(() => {
+    const only = bulkSelection.column();
+    return only ? [only] : [...DEFAULT_COLUMNS];
+  });
   const [pick, setPick] = useState(false);
   const closePick = useCallback(() => setPick(false), []);
   const [typed, setTyped] = useState<Record<string, Partial<Record<GridKey, string>>>>({});
@@ -161,7 +165,7 @@ function GridWorkspace() {
       }
       return commitBulkCorrection({ ...body(), preview_digest: again.preview_digest }, key);
     },
-    invalidates: ["/api/v1/employees"],
+    invalidates: DETAIL_READS,
     onSuccess: (r) => (setResult(r), setStep("done")),
   });
   // After applying, the grid keeps only what was not written: cells in error, and every cell of a refused row.
