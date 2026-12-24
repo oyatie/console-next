@@ -235,7 +235,7 @@ export function ShellFrame({ layout: Layout, children = <Outlet />, pending = fa
       {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- WCAG 2.1.1 requires keyboard access to this named scroll container. */}
       <PageMain className="main" id="main" data-console-scope={scope} tabIndex={0} aria-label={t("shell.main")}>
         <SessionRecovery>
-        <ChangeNotice key={`${pathname} ${search.tab}`} />
+        <ChangeNotice key={pathname} path={pathname} tab={search.tab} />
         <HeldNotice />
         <ReadFailureContext.Provider value={bannerRecovery}>
           {!platform && <DomainNotice />}{!platform && !((access.isError || me.isError || pageFailures > 0) && supportFault && !hasSupportNotice) && <ActiveSupportBanner />}
