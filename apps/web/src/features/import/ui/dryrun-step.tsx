@@ -5,6 +5,7 @@ import { fmtNumber } from "@console/i18n/format";
 import { downloadCsv } from "../../../lib/csv-download";
 import { useCommand } from "../../../lib/react/command";
 import { checklistRef } from "../../../reference/entity/api";
+import { STRUCTURE_READS } from "../../../reference/org/api";
 import { CommandError } from "../../../lib/react/command-error";
 import { Button } from "../../../ui/button/button";
 import { Card } from "../../../ui/card/card";
@@ -114,7 +115,8 @@ export function DryRunStep({ picks, onPicks, dry, preview, onDryRun, onApplied, 
         return { changed: rows };
       }
     },
-    invalidates: ["/api/v1/employees", "/api/v1/employment-assignments", "/api/v1/onboarding", "/api/v1/org-units", "/api/v1/workplaces"],
+    // In setup an apply registers the legal entities, workplaces and departments the file names.
+    invalidates: [...STRUCTURE_READS, "/api/v1/employment-assignments"],
     announce: (r) => ("report" in r ? t("import.done.announce", { inserted: r.report.inserted, updated: r.report.updated }) : "job" in r ? t("importJob.started") : t("import.changed", { count: r.changed })),
     onSuccess: (r) => ("report" in r ? onApplied(r.report) : "job" in r ? (keepJob({ runId: dry.run_id, digest: dry.dry_run_digest }), onJob(r.job)) : setChanged(r.changed)),
   });
