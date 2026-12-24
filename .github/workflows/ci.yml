@@ -532,12 +532,24 @@ jobs:
       - *cache-mark
       - name: Release backend for Home probe
         run: cargo build --release --locked -p console-app --features e2e-test-support
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      # The action repeats a request that GitHub refuses, but gives up on the first one the network loses. The build is
+      # offered once more, over whatever the first attempt left.
+      - id: d10-backend
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: d10-backend
           path: backend/target/release/console-app
           retention-days: 1
           if-no-files-found: error
+      - if: ${{ steps.d10-backend.outcome == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: d10-backend
+          path: backend/target/release/console-app
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
       - *cache-collect
       - *cache-upload
 
