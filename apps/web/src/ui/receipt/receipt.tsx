@@ -39,7 +39,7 @@ export function Receipt(props: ReceiptProps) {
 }
 
 function Body(props: ReceiptProps) {
-  const whyId = useId();
+  const saidId = useId();
   switch (props.state) {
     case "draft":
       return (
@@ -75,9 +75,9 @@ function Body(props: ReceiptProps) {
       return (
         <div className={s.toast}>
           <Check size={16} aria-hidden />
-          <span className={s.grow}>{props.message}{props.undoWhy && <> · <span id={whyId}>{props.undoWhy}</span></>}</span>
+          <span id={saidId} className={s.grow}>{[props.message, props.undoWhy].filter(Boolean).join(" · ")}</span>
           {props.onUndo && (
-            <button type="button" className={s.undo} onClick={props.undoWhy ? undefined : props.onUndo} disabled={props.undoing} aria-disabled={props.undoWhy ? true : undefined} aria-describedby={props.undoWhy && whyId}>
+            <button type="button" className={s.undo} onClick={props.undoWhy ? undefined : props.onUndo} disabled={props.undoing} aria-disabled={props.undoWhy ? true : undefined} aria-describedby={props.undoWhy && saidId}>
               <Undo2 size={14} aria-hidden />
               {t("uiReceipt.undoApplied")}
             </button>

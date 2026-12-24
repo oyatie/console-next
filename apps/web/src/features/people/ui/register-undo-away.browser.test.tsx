@@ -50,7 +50,7 @@ test.each(["run", "roster", "sheet", "desk"])("without a connection the receipt 
     // Pressed before the page has heard of the lost connection, the undo is sent and waits for it.
     await element(said).toBeVisible();
     await receiptUndo().press("Enter");
-    await element(receiptUndo()).toHaveAccessibleDescription(t("register.run.undoOffline"));
+    await element(receiptUndo()).toHaveAccessibleDescription(new RegExp(t("register.run.undoOffline")));
     await element(receiptUndo()).toBeFocused();
   } finally {
     await page.context().setOffline(false);
