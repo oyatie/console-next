@@ -35,7 +35,7 @@ beforeAll(async () => {
         configure({ baseUrl:location.origin, refresh:{kind:'cookie'}, passkeys:{get:async()=>null,create:async()=>null} });
         const client = new QueryClient({ defaultOptions:{queries:{retry:false}} });
         const root = createRootRoute(), app = createRoute({getParentRoute:()=>root,id:'app'});
-        const people = createRoute({getParentRoute:()=>app,path:'people',validateSearch:search=>search,component:()=>h('main',null,h(RosterPage,{manage:true})),beforeLoad:()=>({peopleAccess:{unplaced:{domain:'hr_basic',level:'edit',tenant:true}}})});
+        const people = createRoute({getParentRoute:()=>app,path:'people',validateSearch:search=>search,component:()=>[h('input',{key:'find','aria-label':'Find'}),h('main',{key:'main'},h(RosterPage,{manage:true}))],beforeLoad:()=>({peopleAccess:{unplaced:{domain:'hr_basic',level:'edit',tenant:true}}})});
         const router = createRouter({routeTree:root.addChildren([app.addChildren([people])]),history:createMemoryHistory({initialEntries:['/people?unit=department']})});
         createRoot(document.getElementById('root')).render(h(QueryClientProvider,{client},h(RouterProvider,{router})));
       ` : undefined,
@@ -77,4 +77,18 @@ test("a bulk receipt handed to the roster shows there once and puts focus on the
   reads.resolve();
   await dom(page.getByRole("status").filter({ hasText: RECEIPT })).toBeVisible();
   await dom(heading).toBeFocused();
+});
+
+test("somebody already typing elsewhere keeps the focus when the list comes late with a receipt", async () => {
+  const code = Promise.withResolvers<void>();
+  await page.route("**/roster-console.tsx*", async route => { await code.promise; await route.fallback(); });
+  await page.goto(address());
+  const find = page.getByLabel("Find", { exact: true });
+  await find.pressSequentially("wor");
+  code.resolve();
+  await dom(page.locator("#people-title")).toBeVisible();
+  await dom(page.getByRole("status").filter({ hasText: RECEIPT })).toBeVisible();
+  await page.evaluate(async () => { for (let frames = 0; frames < 6; frames += 1) await new Promise(requestAnimationFrame); });
+  await page.keyboard.type("d");
+  await dom(find).toHaveValue("word");
 });

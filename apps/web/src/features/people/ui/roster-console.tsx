@@ -7,7 +7,7 @@ import { t } from "@console/i18n";
 import { HeartPulse, SlidersHorizontal, Upload } from "lucide-react";
 import { chunk } from "../../../lib/chunk-guard";
 import { EMPLOYMENT_TYPE, label } from "../../../lib/labels";
-import { focusSoon } from "../../../lib/react/announce";
+import { focusIfLost } from "../../../lib/react/announce";
 import { QueryState } from "../../../lib/react/query-state";
 import { isImeKey } from "../../../lib/pure/ime";
 import { myAccessQuery } from "../../../reference/authz/api";
@@ -86,9 +86,9 @@ export function RosterConsole({
   } = screen;
 
   // A receipt here from the first draw came with the reader from another tab, where the control they pressed is gone: the
-  // heading takes focus from here, once it is drawn, however long that took.
+  // heading takes focus from here, once it is drawn, however long that took, unless they already went on elsewhere.
   const [arrived] = useState(recorded);
-  useEffect(() => { if (arrived) focusSoon("people-title"); }, [arrived]);
+  useEffect(() => { if (arrived) focusIfLost("people-title"); }, [arrived]);
   const isPhone = useSyncExternalStore(subscribePhone, getPhoneSnapshot, getPhoneServerSnapshot);
   const asOfEnabled = useReleaseToggle("hr-as-of-roster");
   const [colsOpen, setColsOpen] = useState(false);
