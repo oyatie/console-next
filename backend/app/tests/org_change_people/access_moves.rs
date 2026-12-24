@@ -18,7 +18,6 @@ use super::redate::redate;
 
 /// Somebody who proves each choice with a passkey.
 pub struct Manager {
-    pub id: UserId,
     pub caller: Caller,
     key: SoftKey,
 }
@@ -26,7 +25,6 @@ pub struct Manager {
 impl Manager {
     async fn new(t: &Tenant, id: UserId, role: &str) -> Self {
         Self {
-            id,
             caller: Caller {
                 service: t.ops.service.clone(),
                 token: Some(token(&t.owner, &t.keys, t.org, id, role).await),
@@ -277,11 +275,11 @@ async fn access_nobody_chose_for_ends_with_the_department_and_becomes_a_task(poo
         (StatusCode::OK, &json!("APPLIED")),
         "{sent}"
     );
-    assert_eq!(places(&t, account).await, [Uuid::nil(); 0]);
+    assert!(places(&t, account).await.is_empty());
 
     // Whoever manages access gives it anew, once.
     let mut drafter = Manager::drafter(&t).await;
-    assert_eq!(drafter.waiting().await, [id.clone()]);
+    assert_eq!(drafter.waiting().await, std::slice::from_ref(&id));
     let (_, open) = drafter.moves(&id).await;
     assert_eq!(state(&open), "NOT_MOVED", "{open}");
     assert_eq!(open["moves"][0]["code"], "undecided");
