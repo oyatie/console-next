@@ -181,6 +181,18 @@ test(`a submit refused with ${code} clears once the figures are calculated again
   expect(sent).toEqual([{ submit: true }, { submit: false, settlement_input: wages }, { submit: true }]);
 });
 
+test("an amount pasted from a sheet with zero decimals is the figure that was calculated, so it can be submitted", async () => {
+  const current = exitCase("APPROVAL_DRAFTED", { id: "package", status: "APPROVAL_DRAFTED", ...settled, missing_source_fields: [], service_days: 731, statutory_basis: {}, severance_pay_won: 4_567_890, ...wages });
+  await serve(() => current, () => ({ json: current }));
+  const labels = await showSettlement();
+  const submit = page.getByRole("button", { name: labels.submit, exact: true });
+  const total = page.getByRole("textbox", { name: labels.fields.totalWage });
+  await total.fill("9,200,001.00");
+  expect(await submit.getAttribute("aria-disabled")).toBe("true");
+  await total.fill("9,200,000.00");
+  expect(await submit.getAttribute("aria-disabled")).toBeNull();
+});
+
 test("a not-eligible settlement whose person became eligible asks for the wage figures once saved", async () => {
   const rules = { calculation_references: { rules: [{ code: "SEVERANCE_MIN_SERVICE_YEARS", effective_from: "2026-01-01", citation: { instrument_ko: "Test statute", article_ko: "Test article" } }] } };
   let current = exitCase("APPROVAL_DRAFTED", { id: "package", status: "APPROVAL_DRAFTED", ...settled, missing_source_fields: [], service_days: 1, severance_pay_won: 0,

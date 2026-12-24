@@ -10,7 +10,6 @@ import { unitsQuery } from "../../../reference/org/api";
 import { unitPath } from "../../../reference/org/present";
 import { entitiesRef } from "../../../reference/entity/api";
 import { parseTyped } from "../../../ui/date/days";
-import { wholeOf } from "../../../ui/number-field/whole-amount";
 import { ReadSkeleton } from "../../../ui/skeleton/skeleton";
 import { birthDate, isCarried, type CarryKey, type Draft } from "../domain/register";
 import { resolvePlace } from "../domain/register-place";
@@ -51,7 +50,7 @@ export function RegisterRun() {
   const f = useRegisterForm({
     carry,
     onSaved: (e, d, unit) => {
-      setRows((rs) => [...rs, { id: e.id, n: rs.length + 1, name: e.name, birth: birthDate(d) ?? "", number: e.employee_number ?? "", type: d.type ?? "", place: unit, hire: d.hire, phone: d.phone, position: d.position, pay: wholeOf(d.pay), updatedAt: e.updated_at, undone: false }]);
+      setRows((rs) => [...rs, { id: e.id, n: rs.length + 1, name: e.name, birth: birthDate(d) ?? "", number: e.employee_number ?? "", type: d.type ?? "", place: unit, hire: d.hire, phone: d.phone, position: d.position, pay: d.pay, updatedAt: e.updated_at, undone: false }]);
       setFrom(d);
       if (!carry.has("hire")) setHireText("");
     },

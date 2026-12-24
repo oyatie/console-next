@@ -10,6 +10,7 @@ import { DateInput } from "../../../ui/date/date-input";
 import { Field, TextInput } from "../../../ui/field/field";
 import { SelectInput } from "../../../ui/field/select-input";
 import { Kbd } from "../../../ui/kbd/kbd";
+import { wholeOf } from "../../../ui/number-field/whole-amount";
 import { WholeInput } from "../../../ui/number-field/whole-input";
 import { PathPicker, type PathOption } from "../../../ui/path-picker/path-picker";
 import { Table, type Column } from "../../../ui/table";
@@ -21,7 +22,7 @@ const TYPE = { type: "employmentType", values: EMPLOYMENT_TYPES };
 const SHOWN_DONE = 5;
 
 /** One person registered in this run, as its row reads. */
-export type RunRow = { id: string; n: number; name: string; birth: string; number: string; type: string; place: string; hire: string; phone: string; position: string; /** In won. */ pay: number | null; updatedAt: string; undone: boolean; /** Why the last undo of all left them. */ refused?: unknown };
+export type RunRow = { id: string; n: number; name: string; birth: string; number: string; type: string; place: string; hire: string; phone: string; position: string; pay: string; updatedAt: string; undone: boolean; /** Why the last undo of all left them. */ refused?: unknown };
 type Entry = { kind: "entry" };
 type Line = (RunRow & { kind: "done" }) | Entry;
 
@@ -120,7 +121,7 @@ export function RunTable(p: Props) {
         {tag("position")}
       </span>
     )),
-    col(t("register.run.col.pay"), (r) => <span className="num">{r.pay === null ? "—" : fmtNumber(r.pay)}</span>, () => (
+    col(t("register.run.col.pay"), (r) => <span className="num">{wholeOf(r.pay) === null ? "—" : fmtNumber(wholeOf(r.pay) ?? 0)}</span>, () => (
       <span className={s.cell}>
         <WholeInput aria-label={aria(t("register.run.col.pay"))} aria-invalid={bad("pay")} value={p.d.pay} onValue={(pay) => p.set("pay", pay)} />
         {tag("pay")}

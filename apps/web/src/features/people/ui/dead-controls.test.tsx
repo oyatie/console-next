@@ -6,6 +6,7 @@ import { loadCatalog, t } from "@console/i18n";
 import { Button } from "../../../ui/button/button";
 import { EMPTY } from "../domain/register";
 import { RosterFilters } from "./roster-filters";
+import { RunCarry } from "./register-run-carry";
 import { RunTable } from "./register-run-table";
 import { RegisterRun } from "./register-run-page";
 import { NoticeListPage } from "./notice-list-page";
@@ -43,6 +44,16 @@ test("continuous registration has visible glossary column names and submit verb"
   expect(html).toContain(">소속</th>");
   expect(html).toContain(">작업</th>");
   expect(html).toMatch(/<button[^>]*>등록\s*<kbd/);
+});
+
+test("a monthly pay pasted with zero decimals reads as its amount in the finished row and in the carry button", () => {
+  const row = { id: "p-1", n: 1, name: "Synthetic", birth: "", number: "E-1", type: "", place: "", hire: "2026-10-25", phone: "", position: "", pay: "3,000,000.00", updatedAt: "", undone: false };
+  const table = renderToStaticMarkup(<RunTable rows={[row]} showAll={false} onShowAll={() => {}} d={EMPTY} set={() => {}} hireText="" onHire={() => {}} today="2026-10-25" places={[]} carried={() => false} invalid={new Set()} undoable={false} onUndo={() => {}} />);
+  const carry = renderToStaticMarkup(<RunCarry d={{ ...EMPTY, pay: row.pay }} carry={new Set()} onCarry={() => {}} placeName="" />);
+  for (const html of [table, carry]) {
+    expect(html).toMatch(/>[^<]*3,000,000[^.\d]/);
+    expect(html).not.toContain("NaN");
+  }
 });
 
 test("exit peek contains only served actions", () => {
