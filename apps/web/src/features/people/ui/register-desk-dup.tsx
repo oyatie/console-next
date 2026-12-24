@@ -13,8 +13,11 @@ export function RegisterDeskDup({ form: f, whenQuiet }: { form: RegisterForm; wh
   // change. Every tenant's list holds OTHER, so an answer given before the list arrives has its reason too.
   const onPick = (p: DupPick) => f.setPick(p.verdict === "other" && !p.code ? { ...p, code: "OTHER", note: p.note || t("register.dup.noteDefault") } : p);
   return (
-    <div ref={root} inert={f.reg.isPending || undefined}>
-      <RegisterDup pane mine={f.mine} candidates={f.cands} places={f.options} pick={f.pick} onPick={onPick} tried={f.tried} />
+    // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- The pane scrolls, and nothing in it takes the focus while it is inert.
+    <div role="group" aria-label={t("register.dup.title")} tabIndex={f.reg.isPending ? 0 : undefined}>
+      <div ref={root} inert={f.reg.isPending || undefined}>
+        <RegisterDup pane mine={f.mine} candidates={f.cands} places={f.options} pick={f.pick} onPick={onPick} tried={f.tried} />
+      </div>
     </div>
   );
 }

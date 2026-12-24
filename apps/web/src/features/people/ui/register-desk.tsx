@@ -31,8 +31,8 @@ const READY: ReadState = { isPending: false, error: null, data: true, refetch: (
 
 /** How long typing rests before the form takes the focus. */
 const PAUSE = 500;
-/** Whether nothing holds the focus; a browser lets go of a field that became inert only a frame later. */
-const unfocused = () => document.activeElement === document.body || document.activeElement?.closest("[inert]") != null;
+/** Whether nothing that takes keys holds the focus: a browser lets go of a field that became inert only a frame later, and a group is held rows being scrolled. */
+const unfocused = () => document.activeElement === document.body || document.activeElement?.closest("[inert]") != null || document.activeElement?.role === "group";
 
 /**
  * Runs `focus` at once or, while keys are being pressed with nothing focused (a send holds the fields, or the shell the
@@ -75,7 +75,7 @@ export function RegisterDesk({ form: f, onInvite }: { form: RegisterForm; onInvi
   // A send holds the rows, which drops the focus in them.
   const sentFrom = useRef<Element | null>(null);
   const submit = () => {
-    sentFrom.current = document.activeElement;
+    sentFrom.current = unfocused() ? null : document.activeElement;
     f.submit();
   };
   // A field writes back what is typed in it before the key reaches the document; a focused radio never lets it through,
@@ -97,7 +97,7 @@ export function RegisterDesk({ form: f, onInvite }: { form: RegisterForm; onInvi
       }
       if (!unfocused()) return;
       if (reg.isChecking) ref.current?.querySelector<HTMLElement>('[role="alert"] .btn--primary')?.focus();
-      else if (sentFrom.current instanceof HTMLElement && sentFrom.current.isConnected && sentFrom.current !== document.body) sentFrom.current.focus();
+      else if (sentFrom.current instanceof HTMLElement && sentFrom.current.isConnected) sentFrom.current.focus();
       else focusFirstInput(body);
     });
   }, [reg.isSending, reg.isChecking, turn, body, ref, whenQuiet]);
@@ -129,7 +129,9 @@ export function RegisterDesk({ form: f, onInvite }: { form: RegisterForm; onInvi
           <Suspense fallback={<Pane edge="end" className={s.upcoming}>{null}</Pane>}><RegisterUpcoming today={f.today} /></Suspense>
           <section ref={ref} aria-labelledby={titleId} className={s.work} onInputCapture={onInput} onChangeCapture={onInput} onFocusCapture={() => { begun.current = turn; }}>
             <div ref={body} className={s.panes}>
-              <div className={s.form}>
+              {/* Held rows take no focus, so the pane does: a long form is still scrolled from the keyboard. */}
+              {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Scroll region needs keyboard access while its fields are inert. */}
+              <div className={s.form} role="group" aria-label={t("register.one")} tabIndex={reg.isPending ? 0 : undefined}>
                 <PaneHead title={t("register.one")} />
                 <RegisterLast onInvite={f.canInvite ? onInvite : undefined} />
                 <div inert={reg.isPending || undefined}><RegisterDeskForm form={f} /></div>
