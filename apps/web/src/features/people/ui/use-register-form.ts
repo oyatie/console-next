@@ -16,13 +16,15 @@ import { missedNumberText } from "./register-text";
 import { useRegister, type NumberHolder } from "./use-register";
 import { receipts } from "./use-register-receipts";
 
-/** The name field, once the fields under `body` are drawn and free: a page that is opening holds them, unless the focus went elsewhere meanwhile. */
+/** The name field, once the fields under `body` are drawn and free: a page that is opening holds them. A field pressed meanwhile keeps the focus. */
 export const focusFirstInput = (body: RefObject<HTMLElement | null>) => {
   const from = document.activeElement;
   const focus = () => {
-    const input = body.current?.querySelector<HTMLElement>("input");
-    if (!input?.closest("[inert]")) return input?.focus();
-    if (document.activeElement === from || document.activeElement === document.body) requestAnimationFrame(focus);
+    const input = body.current?.querySelector<HTMLElement>("input"), now = document.activeElement;
+    const held = input?.closest("[inert]");
+    if (now !== from && now !== document.body && (held || body.current?.contains(now))) return;
+    if (held) requestAnimationFrame(focus);
+    else input?.focus();
   };
   requestAnimationFrame(focus);
 };

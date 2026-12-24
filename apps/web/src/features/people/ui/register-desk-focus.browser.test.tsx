@@ -33,6 +33,20 @@ test("on the page, a name typed on while the last one is being saved is never cu
   await element(name).toHaveValue("");
 });
 
+test("on the page, a field pressed before a late frame gives the next person their name keeps the focus", async () => {
+  const { form, name, hire } = await open();
+  await name.fill("Hong Gildong");
+  await hire.fill("2027-01-04");
+  await page.evaluate(() => { const frame = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = done => (setTimeout(() => frame(done), 400), 0); });
+  await page.keyboard.press("Control+Enter");
+  await element(name).toHaveValue("");
+  await hire.click();
+  await page.keyboard.type("20270105", { delay: 100 });
+  await element(form.getByRole("status").filter({ hasText: "Hong Gildong" })).toBeVisible();
+  await element(hire).toBeFocused();
+  await element(name).toHaveValue("");
+});
+
 test("on the page, after a lost answer the focus is on the check, and the chord finishes the same registration", async () => {
   await page.route("**/api/v1/requests/*", route => route.fulfill(refused(404, "request_not_found")));
   let sent = 0;
