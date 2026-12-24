@@ -18,6 +18,12 @@ export const CLOCK_NOTE = "me-clock-note";
 /** A record this soon after the last one is more often a second press than the next clock-out or clock-in. */
 const SOON_MS = 10 * 60_000;
 
+const AHEAD = "console.clock.server-ahead";
+/** The time by the server's clock: this computer's may be wrong, by as much as the last press in this tab showed. */
+function serverNow() {
+  try { return Date.now() + (Number(sessionStorage.getItem(AHEAD)) || 0); } catch { return Date.now(); }
+}
+
 /** Clocking in and out from the console: the next record this person may make here, making it, and its receipt or refusal. */
 export function useClock(records: OwnClockRecords) {
   const access = useQuery(myAccessQuery);
@@ -38,7 +44,11 @@ export function useClock(records: OwnClockRecords) {
   const clocksOut = nextKind === "CLOCK_OUT";
   const barred = clocksOut && read?.console_clock_out !== true;
   const punch = useCommand<AttendanceRecordKind, OwnAttendanceRecord>({
-    run: (kind, idempotency_key) => createMyAttendanceRecord({ kind, idempotency_key }),
+    run: async (kind, idempotency_key) => {
+      const created = await createMyAttendanceRecord({ kind, idempotency_key });
+      try { sessionStorage.setItem(AHEAD, String(Date.parse(created.occurred_at) - Date.now())); } catch { /* Storage is off: this computer's clock has to do. */ }
+      return created;
+    },
     invalidates: ["/api/v1/hr/attendance-records/me", "/api/v1/attendance/me"],
     // The next press is offered only on what this one changed.
     settle: true,
@@ -48,7 +58,9 @@ export function useClock(records: OwnClockRecords) {
     },
   });
   return {
-    receipt,
+    /** Nothing says a record was made beside the refusal of the next one. */
+    receipt: punch.error ? null : receipt,
+    dismiss: () => setReceipt(null),
     error: punch.error,
     /** The day whose missing clock-out cannot be recorded from here any more. */
     missed: shift?.missing_out && (barred || !canClock || nextKind === "CLOCK_IN") ? shift.work_date : undefined,
@@ -61,7 +73,7 @@ export function useClock(records: OwnClockRecords) {
           pending: punch.isPending,
           /** What to ask first when this record would follow its opposite within minutes. */
           question: () => (latest?.kind === (clocksOut ? "CLOCK_IN" : "CLOCK_OUT") &&
-            (performance.now() - made.current < SOON_MS || Date.now() - Date.parse(latest.occurred_at) < SOON_MS)
+            (performance.now() - made.current < SOON_MS || serverNow() - Date.parse(latest.occurred_at) < SOON_MS)
             ? t(clocksOut ? "me.attendance.clock.soon.CLOCK_IN" : "me.attendance.clock.soon.CLOCK_OUT", { time: fmtTimeKst(latest.occurred_at) })
             : undefined),
           record: () => punch.mutate(nextKind),

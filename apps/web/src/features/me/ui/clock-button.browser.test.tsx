@@ -41,7 +41,7 @@ beforeAll(async () => {
       configureServer: vite => { vite.middlewares.use((req, res, next) => {
         if (req.url?.split("?")[0] !== "/clock-test") return next();
         res.setHeader("Content-Type", "text/html");
-        res.end('<html lang="ko"><title>Clock</title><div id="root"></div><script>{ const now = Date.now, ahead = Number(location.search.slice(1)) * 60000; Date.now = () => now() + ahead; }</script><script type="module" src="/clock-test.js"></script></html>');
+        res.end('<html lang="ko"><title>Clock</title><div id="root"></div><script>{ const now = Date.now, ahead = Number(location.search.slice(1)) * 60000; Date.now = () => now() + ahead; if (performance.getEntriesByType("navigation")[0].type !== "reload") sessionStorage.clear(); }</script><script type="module" src="/clock-test.js"></script></html>');
       }); },
     }],
   });
@@ -53,8 +53,11 @@ afterAll(async () => { await browser?.close(); await server?.close(); });
 
 type Kind = "CLOCK_IN" | "CLOCK_OUT";
 const label = (kind: Kind) => t(kind === "CLOCK_IN" ? "me.attendance.records.clockIn" : "me.attendance.records.clockOut");
-/** The clock button over a server that keeps what it is sent, on a computer whose clock runs `fast` minutes ahead; `held` answers wait to be let go. */
-async function desk({ records = [], shift, clockOut = true, hold = [], fast = 0 }: { fast?: number; records?: { kind: Kind; minutesAgo: number }[]; shift?: object; clockOut?: boolean; hold?: ("access" | "records" | "post")[] }) {
+/**
+ * The clock button over a server that keeps what it is sent, on a computer whose clock runs `fast` minutes ahead; `held` answers wait to be let go.
+ * With `ended`, the shift has ended since the page was read: the server takes no clock-out and names it from then on.
+ */
+async function desk({ records = [], shift, ended, clockOut = true, hold = [], fast = 0 }: { fast?: number; ended?: object; records?: { kind: Kind; minutesAgo: number }[]; shift?: object; clockOut?: boolean; hold?: ("access" | "records" | "post")[] }) {
   await dropRoutes(page);
   const waiting: (() => void)[] = [];
   const held = (what: "access" | "records" | "post") => hold.includes(what) ? new Promise<void>(go => waiting.push(go)) : undefined;
@@ -76,12 +79,21 @@ async function desk({ records = [], shift, clockOut = true, hold = [], fast = 0 
     const { kind } = route.request().postDataJSON() as { kind: Kind };
     sent.push(kind);
     await held("post");
+    if (kind === "CLOCK_OUT" && ended) {
+      shift = ended;
+      return route.fulfill({ status: 409, json: { error: { code: "attendance.refuse.no_open_shift", message: "no shift is open" } } });
+    }
     items = [record(kind), ...items];
     return route.fulfill({ json: items[0] });
   });
   await page.goto(`${server.resolvedUrls!.local[0]}clock-test?${fast}`);
   const button = (kind: Kind) => page.getByRole("button", { name: label(kind), exact: true });
-  return { sent, button, months: () => months, release: () => waiting.splice(0).forEach(go => go()) };
+  /** Lets `minutes` pass on the server, then reloads the page. */
+  const reload = async (minutes: number) => {
+    items = items.map(r => ({ ...r, occurred_at: new Date(Date.parse(r.occurred_at) - minutes * 60_000).toISOString() }));
+    await page.reload();
+  };
+  return { sent, button, reload, months: () => months, release: () => waiting.splice(0).forEach(go => go()) };
 }
 test("one press is one event, and a second one just after clocking in asks before it clocks out", async () => {
   const { sent, button, months, release } = await desk({ hold: ["post"] });
@@ -131,6 +143,36 @@ test.each([["CLOCK_IN", "CLOCK_OUT"], ["CLOCK_OUT", "CLOCK_IN"]] as const)("late
   await button(next).click();
   await expect.poll(() => sent).toEqual([next]);
   await expectElement(page.getByRole("dialog")).toHaveCount(0);
+});
+
+// The page is read again with nothing in memory: only the last press still says how far this computer's clock is off.
+test.each([
+  [15, 0, "asks before it clocks out"],
+  [-15, 11, "clocks out in one press"],
+] as const)("on a clock %i minutes off, a page reloaded %i minutes after clocking in %s", async (fast, minutes) => {
+  const { sent, button, reload } = await desk({ fast });
+  await button("CLOCK_IN").click();
+  await expectElement(button("CLOCK_OUT")).toBeVisible();
+  await reload(minutes);
+  await button("CLOCK_OUT").click();
+  const asked = page.getByRole("dialog");
+  if (minutes < 10) await expectElement(asked).toContainText(t("me.attendance.clock.soon.CLOCK_IN", { time: "" }).trim());
+  else await expect.poll(() => sent).toEqual(["CLOCK_IN", "CLOCK_OUT"]);
+  await expectElement(asked).toHaveCount(minutes < 10 ? 1 : 0);
+  expect(sent).toHaveLength(minutes < 10 ? 1 : 2);
+});
+
+test("a clock-out pressed a day late says why it was not recorded, and the page turns to the next clock-in", async () => {
+  const ended = { work_date: "2026-11-09", missing_out: true, next: "CLOCK_IN" };
+  const { sent, button } = await desk({ records: [{ kind: "CLOCK_IN", minutesAgo: 1435 }], shift: { ...ended, missing_out: false, next: "CLOCK_OUT" }, ended });
+  await button("CLOCK_OUT").click();
+  const refusal = page.getByText(t("attendance.refuse.no_open_shift"));
+  await expectElement(refusal).toBeVisible();
+  await expectElement(page.getByText(t("me.attendance.clock.missed", { date: fmtDateShortWeekday(ended.work_date) }))).toBeVisible();
+  await button("CLOCK_IN").click();
+  await expect.poll(() => sent).toEqual(["CLOCK_OUT", "CLOCK_IN"]);
+  await expectElement(page.getByText(t("me.attendance.records.recorded", { kind: t("me.attendance.recordKind.CLOCK_IN") }))).toBeVisible();
+  await expectElement(refusal).toHaveCount(0);
 });
 
 test("the button's place is held until the grant and the records are read, so nothing lands where its neighbour was", async () => {

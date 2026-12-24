@@ -2,6 +2,7 @@
 import { t } from "@console/i18n";
 import { fmtDateShortWeekday } from "@console/i18n/format";
 import { CommandError } from "../../../lib/react/command-error";
+import { Button } from "../../../ui/button/button";
 import { RecordBannerBand } from "../../../ui/patterns/record-banner-band";
 import { Receipt } from "../../../ui/receipt/receipt";
 import { CLOCK_NOTE, type useClock } from "./use-clock";
@@ -12,11 +13,8 @@ export function ClockOutcome({ clock }: { clock: ReturnType<typeof useClock> }) 
   return (
     <>
       {note && <RecordBannerBand tone={clock.missed ? "warn" : "neutral"}><bdi id={CLOCK_NOTE}>{note}</bdi></RecordBannerBand>}
-      {clock.receipt ? <Receipt state="recorded" message={clock.receipt} /> : null}
-      <CommandError
-        error={clock.error}
-        own={code => (code === "attendance.refuse.missing_grant" || code === "attendance.refuse.console_clock_out_disabled" ? t(code) : undefined)}
-      />
+      {clock.receipt ? <Receipt placement="docked" state="recorded" message={clock.receipt} actions={<Button variant="ghost" onClick={clock.dismiss}>{t("uiReceipt.dismiss")}</Button>} /> : null}
+      <CommandError error={clock.error} />
     </>
   );
 }
