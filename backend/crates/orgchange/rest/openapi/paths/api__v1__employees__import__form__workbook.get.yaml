@@ -14,6 +14,15 @@ description: 'The form in the requester''s language: a roster sheet with one hea
   the tenant''s people are written into it. 403 without org-wide employee_directory_manage.'
 security:
 - bearerAuth: []
+parameters:
+- name: reason
+  in: query
+  required: false
+  schema:
+    type: boolean
+    default: false
+  description: 'true: the roster opens with a column for why a row was left out, before the form''s own columns, for the
+    rows an apply left out. An upload maps every other column as usual and ignores that one.'
 responses:
   '200':
     description: The workbook; Content-Disposition names it in the requester's language.
@@ -22,6 +31,8 @@ responses:
         schema:
           type: string
           format: binary
+  '400':
+    $ref: '#/components/responses/ValidationError'
   '401':
     $ref: '#/components/responses/Unauthorized'
   '403':

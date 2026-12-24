@@ -18,6 +18,9 @@ pub struct FormMarker {
     pub columns: Vec<(String, String)>,
 }
 
+/// The marker's key for the reason column, which fills no field.
+const REASON_KEY: &str = "import_reason";
+
 /// The marker sheet's rows for a form written in `ko` or English.
 #[must_use]
 pub fn marker_rows(ko: bool) -> Vec<Vec<String>> {
@@ -38,6 +41,17 @@ pub fn marker_rows(ko: bool) -> Vec<Vec<String>> {
             .into_iter()
             .map(|c| vec!["column".to_owned(), c.key.to_owned(), c.header]),
     );
+    rows
+}
+
+/// [`marker_rows`] for a form that opens with the reason column.
+#[must_use]
+pub fn marker_rows_with_reason(ko: bool) -> Vec<Vec<String>> {
+    let mut rows = marker_rows(ko);
+    let header = SPEC.reason.get(ko).to_owned();
+    let columns = rows.iter().position(|row| row[0] == "column");
+    let reason = vec!["column".to_owned(), REASON_KEY.to_owned(), header];
+    rows.insert(columns.unwrap_or(rows.len()), reason);
     rows
 }
 
@@ -116,8 +130,19 @@ impl FormMarker {
         let mut columns: Vec<ColumnPlan> = Vec::new();
         for (at, (key, written)) in self.columns.iter().enumerate() {
             let column = u32::try_from(at).ok()?;
-            let target = known_target(key)?;
             let label = header.text(column);
+            // Why a row was left out is for the person correcting it: no field takes it.
+            if at == 0 && key == REASON_KEY && [&SPEC.reason.en, &SPEC.reason.ko].contains(&&label)
+            {
+                columns.push(ColumnPlan {
+                    column,
+                    label,
+                    target: None,
+                    source: MappingSource::Form,
+                });
+                continue;
+            }
+            let target = known_target(key)?;
             // The header must be what our form writes for that key: an edited marker
             // never maps a header to another field.
             if label != written.trim()

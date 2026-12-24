@@ -628,6 +628,10 @@
       }
     }
   },
+  "reason": {
+    "en": "Not imported because",
+    "ko": "가져오지 않은 이유"
+  },
   "guide": {
     "title": {
       "en": "How to fill in the employee import form",

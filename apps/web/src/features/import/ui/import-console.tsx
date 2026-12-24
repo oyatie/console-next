@@ -133,7 +133,7 @@ export function ImportConsole() {
 
   if (step === "done" && (run ?? jobRun ?? preview?.run_id)) {
     return renderWizard({
-      body: <DoneStep report={report ?? undefined} runId={(run ?? jobRun ?? preview?.run_id)!} planned={dry?.rows} shellActions />,
+      body: <DoneStep report={report ?? undefined} runId={(run ?? jobRun ?? preview?.run_id)!} planned={dry?.rows} uploaded={source && preview ? { file: source.file, preview } : undefined} shellActions />,
       aside: (
         <Card titleId="import-done-aside" title={t("import.done.actions")}>
           <WorklistPadded>

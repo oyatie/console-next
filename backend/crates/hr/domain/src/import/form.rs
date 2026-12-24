@@ -89,6 +89,8 @@ pub struct FormSpec {
     pub formats: SpecFormats,
     pub columns: Vec<SpecColumn>,
     pub tiers: SpecTiers,
+    /// The header of the column before the form's own in a file of rows an apply left out.
+    pub reason: Text,
     pub guide: SpecGuide,
     pub example: SpecExample,
 }
@@ -310,7 +312,7 @@ pub fn form_target_for_header(header: &str) -> Option<&'static str> {
 
 #[path = "form_marker.rs"]
 mod marker;
-pub use marker::{FormMarker, is_our_own_sheet, marker_rows, read_marker};
+pub use marker::{FormMarker, is_our_own_sheet, marker_rows, marker_rows_with_reason, read_marker};
 
 #[cfg(test)]
 #[path = "form_tests.rs"]

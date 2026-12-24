@@ -4,14 +4,14 @@
 //! general form, which names no company, is anyone's.
 
 use axum::body::Body;
-use axum::extract::State;
+use axum::extract::{Query, State};
 use axum::http::{HeaderMap, HeaderValue, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Extension, Json, Router};
 use console_hr_adapter_postgres::HrService;
 use console_hr_adapter_postgres::import::form_book::{
-    EmployeeImportForm, form_filename, general_form_workbook, write_form,
+    EmployeeImportForm, form_filename, general_form_workbook, write_form, write_form_with_reason,
 };
 use console_platform_authz::Principal;
 use console_platform_request_context::error_i18n::prefers_korean;
@@ -46,15 +46,28 @@ async fn form(
     Ok(Json(hr.employee_import_form(&principal, ko).await?))
 }
 
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WorkbookQuery {
+    #[serde(default)]
+    reason: bool,
+}
+
 async fn workbook(
     State(hr): State<HrService>,
     Extension(principal): Extension<Principal>,
+    Query(query): Query<WorkbookQuery>,
     headers: HeaderMap,
 ) -> Result<Response, HrApiError> {
     let form = hr
         .employee_import_form(&principal, prefers_korean(&headers))
         .await?;
-    Ok(download(&form.filename, write_form(&form)?))
+    let bytes = if query.reason {
+        write_form_with_reason(&form)?
+    } else {
+        write_form(&form)?
+    };
+    Ok(download(&form.filename, bytes))
 }
 
 /// The same writer as [`workbook`], so the form clients are given is always this release's.

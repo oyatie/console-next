@@ -313,6 +313,7 @@ export const koImport: Record<keyof typeof enImport, string> = {
   "import.apply.skipUnresolvedAck": "확인 필요 {count, number}건을 제외하고 정상 행만 먼저 반영합니다",
   "import.apply.partial": "명부 부분 반영: 신규 {insert, number}명 · 갱신 {update, number}명 (제외 {skipped, number}건)",
   "import.downloadUnresolvedCsv": "미해결 행 CSV 내려받기 ({count, number}건)",
+  "import.downloadSkipped": "반영하지 않은 행 내려받기 ({count, number}건)",
   "import.downloadSkippedCsv": "제외된 행 CSV 내려받기 ({count, number}건)",
   "import.form.download": "가져오기 양식 내려받기",
   "import.form.file": "직원_가져오기_양식.xlsx",

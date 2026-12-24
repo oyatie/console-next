@@ -301,6 +301,7 @@ export const enImport = {
   "import.apply.skipUnresolvedAck": "Apply valid rows now and skip {count, number} unresolved row(s)",
   "import.apply.partial": "Apply {insert, number} new · {update, number} updated (skip {skipped, number})",
   "import.downloadUnresolvedCsv": "Download unresolved rows CSV ({count, number})",
+  "import.downloadSkipped": "Download rows not applied ({count, number})",
   "import.downloadSkippedCsv": "Download skipped rows CSV ({count, number})",
   "import.form.download": "Download import form",
   // The name the server gives the form (employee-import-form.json); a test keeps them equal.

@@ -9,7 +9,7 @@ use std::io::Cursor;
 
 use console_hr_adapter_postgres::import::caps::default_caps;
 use console_hr_adapter_postgres::import::form_book::{
-    EmployeeImportForm, form_for, general_form, write_form,
+    EmployeeImportForm, form_for, general_form, write_form, write_form_with_reason,
 };
 use console_hr_adapter_postgres::import::parsed::ParsedEmployeeImportWorkbook;
 use console_hr_adapter_postgres::import::sheet::SheetContext;
@@ -271,8 +271,39 @@ fn a_form_whose_header_was_edited_is_read_like_any_other_sheet() {
     );
 }
 
-/// The upload of `book`, once every column suggested for its sheets is confirmed as suggested.
-fn uploaded(book: &umya_spreadsheet::Workbook) -> ParsedEmployeeImportWorkbook {
+#[test]
+fn a_file_of_skipped_rows_is_read_as_the_form_without_its_reason_column() {
+    let form = general_form(true);
+    let bytes = write_form_with_reason(&form).unwrap();
+    let mut book = umya_spreadsheet::reader::xlsx::read_reader(Cursor::new(bytes), true).unwrap();
+    let sheet = book.sheet_mut(0).unwrap();
+    sheet.cell_mut((1, 2)).set_value_string("Synthetic reason");
+    for (key, value) in [
+        ("name", "Synthetic Person"),
+        ("rrn", &registration("900101", 1, 1000)),
+        ("hire_date", "2026-03-02"),
+    ] {
+        let cell = sheet.cell_mut((column(&form, key) + 1, 2));
+        cell.set_value_string(value);
+    }
+    let parsed = upload(&book, &WorkbookMappingRequest::default());
+    let report = &parsed.shown[0];
+    assert_eq!(
+        (&report["status"], parsed.shown.len()),
+        (&"mapped".into(), 1)
+    );
+    assert!(parsed.notes.is_empty(), "{:?}", parsed.notes);
+    assert_eq!((parsed.rows.len(), parsed.identities.len()), (1, 1));
+    assert_eq!(parsed.rows[0].name.as_deref(), Some("Synthetic Person"));
+    let row = &parsed.rows[0];
+    let kept = serde_json::json!([row.raw_row, row.source_metadata, parsed.sheets]).to_string();
+    assert!(!kept.contains("Synthetic reason"), "{kept}");
+}
+
+fn upload(
+    book: &umya_spreadsheet::Workbook,
+    mapping: &WorkbookMappingRequest,
+) -> ParsedEmployeeImportWorkbook {
     let mut bytes = Vec::new();
     umya_spreadsheet::writer::xlsx::write_writer(book, &mut bytes).unwrap();
     let sheets = read_workbook(&bytes, &default_caps().unwrap()).unwrap();
@@ -281,21 +312,24 @@ fn uploaded(book: &umya_spreadsheet::Workbook) -> ParsedEmployeeImportWorkbook {
         org: Uuid::nil(),
         vault: Some(&Plain),
     };
-    let read = |mapping| parse_workbook(&ctx, &sheets, &BTreeMap::new(), &mapping).unwrap();
+    parse_workbook(&ctx, &sheets, &BTreeMap::new(), mapping).unwrap()
+}
+
+/// The upload of `book`, once every column suggested for its sheets is confirmed as suggested.
+fn uploaded(book: &umya_spreadsheet::Workbook) -> ParsedEmployeeImportWorkbook {
     let mut confirmed = serde_json::Map::new();
-    for sheet in read(WorkbookMappingRequest::default()).shown {
+    for sheet in upload(book, &WorkbookMappingRequest::default()).shown {
         let columns = sheet["columns"].as_array().unwrap().iter();
         let columns = columns.map(|c| {
-            (
-                c["column"].as_str().unwrap().to_owned(),
-                c["target"].clone(),
-            )
+            let letter = c["column"].as_str().unwrap().to_owned();
+            (letter, c["target"].clone())
         });
         let columns: serde_json::Map<_, _> = columns.collect();
         let mapping = serde_json::json!({"header_row": sheet["header_row"], "columns": columns});
         confirmed.insert(sheet["name"].as_str().unwrap().to_owned(), mapping);
     }
-    read(serde_json::from_value(serde_json::json!({ "sheets": confirmed })).unwrap())
+    let mapping = serde_json::json!({ "sheets": confirmed });
+    upload(book, &serde_json::from_value(mapping).unwrap())
 }
 
 #[test]

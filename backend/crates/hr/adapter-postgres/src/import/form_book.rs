@@ -8,6 +8,7 @@ use std::sync::OnceLock;
 
 use console_hr_domain::import::form::{
     FormColumn, LISTS_SHEET, MARKER_SHEET, example_rows, form_columns, form_spec, marker_rows,
+    marker_rows_with_reason,
 };
 use console_hr_domain::import::grid::column_letter;
 use console_platform_authz::{Feature, Principal};
@@ -178,10 +179,10 @@ fn list_of<'a>(form: &'a EmployeeImportForm, column: &'a FormColumn) -> Vec<&'a 
 }
 
 /// The header row at `row`, with each column's width and cell format, and the header and the
-/// name column kept in view.
-fn columns_at(sheet: &mut Worksheet, form: &EmployeeImportForm, ko: bool, row: u32) {
+/// name column kept in view. The form's columns start at `first`.
+fn columns_at(sheet: &mut Worksheet, form: &EmployeeImportForm, ko: bool, row: u32, first: u32) {
     let examples = example_rows(ko);
-    for (x, column) in (0..).zip(&form.columns) {
+    for (at, (x, column)) in (first..).zip(&form.columns).enumerate() {
         typed(sheet, x, row, &column.header);
         let head = sheet.style_mut((x + 1, row));
         head.font_mut().set_bold(true);
@@ -190,7 +191,7 @@ fn columns_at(sheet: &mut Worksheet, form: &EmployeeImportForm, ko: bool, row: u
             head.font_mut().color_mut().set_argb_str("FFC00000");
         }
         // Wide enough for the header and for what a person writes below it, as the example does.
-        let written = (examples.iter()).filter_map(|person| person.get(x as usize));
+        let written = (examples.iter()).filter_map(|person| person.get(at));
         let wide = std::iter::once(&column.header)
             .chain(written)
             .map(|text| text.chars().map(|c| if c.is_ascii() { 1 } else { 2 }).sum())
@@ -212,9 +213,9 @@ fn columns_at(sheet: &mut Worksheet, form: &EmployeeImportForm, ko: bool, row: u
         }
     }
     let mut below = Coordinate::default();
-    below.set_coordinate(format!("B{}", row + 1));
+    below.set_coordinate(format!("{}{}", column_letter(first + 1), row + 1));
     let mut pane = Pane::default();
-    pane.set_horizontal_split(1.0)
+    pane.set_horizontal_split(f64::from(first + 1))
         .set_vertical_split(f64::from(row))
         .set_top_left_cell(below)
         .set_active_pane(PaneValues::BottomRight)
@@ -231,11 +232,18 @@ fn roster_sheet(
     sheet: &mut Worksheet,
     form: &EmployeeImportForm,
     ko: bool,
+    reason: bool,
 ) -> Result<Vec<Vec<String>>, HrError> {
     let mut validations = DataValidations::default();
     let mut lists: Vec<Vec<String>> = Vec::new();
-    columns_at(sheet, form, ko, 1);
-    for (x, column) in (0..).zip(&form.columns) {
+    let first = u32::from(reason);
+    if reason {
+        typed(sheet, 0, 1, form_spec().reason.get(ko));
+        sheet.style_mut((1, 1)).font_mut().set_bold(true);
+        sheet.column_dimension_mut("A").set_width(40.0);
+    }
+    columns_at(sheet, form, ko, 1, first);
+    for (x, column) in (first..).zip(&form.columns) {
         let letter = column_letter(x);
         // One validation per range (Excel repairs overlapping ones): the header's help,
         // then the cells' help with the column's list.
@@ -281,7 +289,7 @@ fn roster_sheet(
 fn example_sheet(sheet: &mut Worksheet, form: &EmployeeImportForm, ko: bool) {
     typed(sheet, 0, 1, form_spec().example.title.get(ko));
     sheet.style_mut((1, 1)).font_mut().set_bold(true);
-    columns_at(sheet, form, ko, 2);
+    columns_at(sheet, form, ko, 2, 0);
     for (y, person) in (3..).zip(example_rows(ko)) {
         for (x, text) in (0..).zip(&person).filter(|(_, text)| !text.is_empty()) {
             typed(sheet, x, y, text);
@@ -311,6 +319,19 @@ fn hidden(book: &mut Workbook, name: &str, columns: &[Vec<String>]) -> Result<()
 /// # Errors
 /// Internal when the workbook cannot be written.
 pub fn write_form(form: &EmployeeImportForm) -> Result<Vec<u8>, HrError> {
+    write(form, false)
+}
+
+/// The form with a column before its own that says why a row was left out: the rows an apply left
+/// out go back in below it, and an upload ignores that column.
+///
+/// # Errors
+/// Internal when the workbook cannot be written.
+pub fn write_form_with_reason(form: &EmployeeImportForm) -> Result<Vec<u8>, HrError> {
+    write(form, true)
+}
+
+fn write(form: &EmployeeImportForm, reason: bool) -> Result<Vec<u8>, HrError> {
     let ko = form.locale == "ko";
     let spec = form_spec();
     let mut book = umya_spreadsheet::new_file();
@@ -318,7 +339,7 @@ pub fn write_form(form: &EmployeeImportForm) -> Result<Vec<u8>, HrError> {
         .sheet_mut(0)
         .map_err(|_| HrError::internal("workbook has no sheet"))?;
     roster.set_name(spec.sheets.roster.get(ko));
-    let lists = roster_sheet(roster, form, ko)?;
+    let lists = roster_sheet(roster, form, ko, reason)?;
     let guide = book
         .new_sheet(spec.sheets.instructions.get(ko))
         .map_err(|_| HrError::internal("instructions sheet could not be added"))?;
@@ -328,8 +349,12 @@ pub fn write_form(form: &EmployeeImportForm) -> Result<Vec<u8>, HrError> {
         .map_err(|_| HrError::internal("example sheet could not be added"))?;
     example_sheet(example, form, ko);
     hidden(&mut book, LISTS_SHEET, &lists)?;
-    let marker: Vec<Vec<String>> = transpose(&marker_rows(ko));
-    hidden(&mut book, MARKER_SHEET, &marker)?;
+    let marker = if reason {
+        marker_rows_with_reason(ko)
+    } else {
+        marker_rows(ko)
+    };
+    hidden(&mut book, MARKER_SHEET, &transpose(&marker))?;
     let mut bytes = Vec::new();
     umya_spreadsheet::writer::xlsx::write_writer(&book, &mut bytes)
         .map_err(|_| HrError::internal("form workbook could not be written"))?;
