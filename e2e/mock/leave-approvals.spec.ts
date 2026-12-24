@@ -179,9 +179,18 @@ for (const width of [1440, 1280]) {
       await expect(row).toHaveCount(0);
       await expect(pane).toContainText(t("approvals.receipt.approvedFinal"));
       // The row below it: the first of those that start the day after.
-      await expect(pane).toContainText(person(0).name);
-      await expect(table(page).locator(`tbody tr[data-id="${requestId(0)}"]`)).toBeFocused();
-      await expect(pane.getByRole("button", { name: t("composer.verb.approve"), exact: true })).toBeEnabled();
+      const approve = pane.getByRole("button", { name: t("composer.verb.approve"), exact: true });
+      const head = pane.getByRole("article").getByRole("heading");
+      await expect(head).toContainText(person(0).name);
+      await expect(head).toBeFocused();
+      await expect(pane.getByText(t("approvals.leave.done.APPROVED"))).toContainText(person(3).name);
+      // The pointer still stands on the button: it waits there, and says so, until the pointer has left.
+      await expect(approve).toBeDisabled();
+      await expect(pane.getByText(t("uiApprovalCard.underPointer"), { exact: true })).toBeVisible();
+      await expectAxe(page, `next leave request ${width}`);
+      await shot(page, `inbox-next-waits-${width}`);
+      await page.mouse.move(400, 300);
+      await expect(approve).toBeEnabled();
       await fits(page, `next leave request ${width}`);
       await shot(page, `inbox-next-${width}`);
       expect(decisions).toEqual([{ decision: "APPROVE", seen_fingerprint: "leave-3-r1", opinion: "" }]);
@@ -246,6 +255,33 @@ for (const width of [1440, 1280]) {
   });
 }
 
+test("three requests are decided in a row, one press each, and a press repeated in place decides nobody else", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { fixture, decisions } = await setup(page);
+  try {
+    await page.goto("/approvals");
+    const pane = page.locator('aside[data-pane="record"]');
+    const approve = pane.getByRole("button", { name: t("composer.verb.approve"), exact: true });
+    const head = pane.getByRole("article").getByRole("heading");
+    // As the list orders them: the two that have begun, then the half day.
+    for (const [index, next] of [[7, 8], [8, 5], [5, 3]] as const) {
+      await expect(head).toContainText(person(index).name);
+      await expect(approve).toBeEnabled();
+      const { x, y, width, height } = (await approve.boundingBox())!;
+      const at = [x + width / 2, y + height / 2] as const;
+      await page.mouse.click(...at);
+      await expect(head).toContainText(person(next).name);
+      await page.mouse.click(...at);
+      await page.mouse.click(...at);
+      await expect(approve).toBeDisabled();
+      await shot(page, `three-in-a-row-${index}-1440`);
+      await page.mouse.move(at[0], at[1] - 200);
+    }
+    expect(decisions.map(({ seen_fingerprint }) => seen_fingerprint)).toEqual(["leave-7-r1", "leave-8-r1", "leave-5-r1"]);
+    expect(fixture.unexpected).toEqual([]);
+  } finally { fixture.release(); }
+});
+
 test("on a phone each request is a card, and the next one opens after a decision", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const { fixture } = await setup(page);
@@ -256,13 +292,28 @@ test("on a phone each request is a card, and the next one opens after a decision
     await fits(page, "leave cards 390");
     await expectAxe(page, "leave cards 390");
     await shot(page, "inbox-390");
-    await card.click({ position: { x: 200, y: 60 } });
+    // With others away the request is taller than the screen: its button is reached by scrolling down.
+    await table(page).locator(`tbody tr[data-id="${requestId(3)}"]`).click({ position: { x: 200, y: 60 } });
     const pane = page.locator('aside[data-pane="record"]');
-    await expect(pane).toContainText(person(7).name);
+    await expect(pane).toContainText(person(3).name);
     await shot(page, "inbox-open-390");
-    await pane.getByRole("button", { name: t("composer.verb.approve"), exact: true }).click();
-    await expect(pane).toContainText(person(8).name);
-    await expect(pane.getByRole("button", { name: t("common.back"), exact: true })).toBeFocused();
+    const approve = pane.getByRole("button", { name: t("composer.verb.approve"), exact: true });
+    const back = pane.getByRole("button", { name: t("common.back"), exact: true });
+    await approve.scrollIntoViewIfNeeded();
+    await expect(back).not.toBeInViewport();
+    await approve.click();
+    const head = pane.getByRole("article").getByRole("heading");
+    await expect(head).toContainText(person(0).name);
+    await expect(back).toBeFocused();
+    // Whose request it now is reads on the screen as it opens, and beside the button that decides it.
+    await expect(back).toBeInViewport({ ratio: 1 });
+    await expect(pane.getByText(person(0).name).first()).toBeInViewport({ ratio: 1 });
+    await shot(page, "inbox-next-390");
+    await approve.scrollIntoViewIfNeeded();
+    await expect(head).toBeInViewport({ ratio: 1 });
+    await fits(page, "next leave request 390");
+    await expectAxe(page, "next leave request 390");
+    await shot(page, "inbox-next-decision-390");
     expect(fixture.unexpected).toEqual([]);
   } finally { fixture.release(); }
 });
