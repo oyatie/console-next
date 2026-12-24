@@ -4,11 +4,11 @@
 use super::shop::{Run, Shop, Site, shop};
 use super::*;
 
-const LONG_AGO: Date = date!(2020 - 01 - 02);
+pub(super) const LONG_AGO: Date = date!(2020 - 01 - 02);
 
 impl Shop {
     /// The days the run asks about, by person, with the state of each question.
-    async fn asked(&self, run: &Run) -> Vec<(Value, Value, Value)> {
+    pub(super) async fn asked(&self, run: &Run) -> Vec<(Value, Value, Value)> {
         let read = self.call("GET", run, "/exceptions", None).await;
         assert_eq!(read["total"], read["items"].as_array().unwrap().len());
         let items = read["items"].as_array().unwrap().iter();
@@ -26,7 +26,13 @@ impl Shop {
             .collect()
     }
 
-    async fn call(&self, method: &str, run: &Run, what: &str, body: Option<Value>) -> Value {
+    pub(super) async fn call(
+        &self,
+        method: &str,
+        run: &Run,
+        what: &str,
+        body: Option<Value>,
+    ) -> Value {
         let path = format!("/api/v1/payroll/runs/{}{what}", run.id);
         let (status, read) = send(&self.rt, &self.keys, method, &path, &self.token, body).await;
         assert_eq!(status, StatusCode::OK, "{read}");
@@ -34,7 +40,7 @@ impl Shop {
     }
 
     /// Decides on the only question of the run.
-    async fn decide(&self, run: &Run, decision: Value) {
+    pub(super) async fn decide(&self, run: &Run, decision: Value) {
         let read = self.call("GET", run, "/exceptions", None).await;
         let id = read["items"][0]["id"].as_str().unwrap();
         let resolve = format!("/exceptions/{id}/resolve");
@@ -42,7 +48,7 @@ impl Shop {
     }
 
     /// Two groups of an employer, each with a colleague who stays in it, and what they are called.
-    async fn groups(&self, site: Site) -> ([Uuid; 2], [Uuid; 2]) {
+    pub(super) async fn groups(&self, site: Site) -> ([Uuid; 2], [Uuid; 2]) {
         let groups = [self.group(site).await, self.group(site).await];
         let mut colleagues = Vec::new();
         for group in groups {
@@ -54,7 +60,7 @@ impl Shop {
     }
 }
 
-fn days(from: &str, to: &str) -> Value {
+pub(super) fn days(from: &str, to: &str) -> Value {
     json!({"unlisted_days": [{"from": from, "to": to}]})
 }
 
@@ -145,6 +151,9 @@ async fn someone_registered_after_the_only_group_closed_is_asked_about_and_carri
     let colleague = shop.person(site, LONG_AGO, None).await.employee;
     let december = shop.run(site, group, DECEMBER, THIS_MONTH, 25).await;
     let late = shop.person(site, date!(2026 - 12 - 11), None).await;
+    // Another employer's person is none of this run's business.
+    let elsewhere = shop.site().await;
+    shop.person(elsewhere, LONG_AGO, None).await;
     let (status, detail) = shop.pay(&december, &[colleague], "2026-12").await;
     assert_eq!(status, StatusCode::OK, "{detail}");
     let missed = days("2026-12-11", "2026-12-31");
@@ -184,7 +193,9 @@ async fn days_another_group_has_yet_to_pay_name_it_until_its_run_closes(pool: Pg
         .fetch_one(&shop.pool)
         .await
         .unwrap();
-    let whole = json!({"awaited_days": [{"from": "2026-12-16", "to": "2027-01-15"}]});
+    // The first group pays December. Its next month begins after they left it.
+    let mut whole = days("2027-01-01", "2027-01-15");
+    whole["awaited_days"] = json!([{"from": "2026-12-16", "to": "2026-12-31"}]);
     let mut named = whole.clone();
     named["awaited_days"][0]["pay_group"] = json!(name);
     let of_person = |days: Value, status: &str| [(json!(person.employee), days, json!(status))];

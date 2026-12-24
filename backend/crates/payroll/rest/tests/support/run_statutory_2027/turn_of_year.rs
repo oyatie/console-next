@@ -10,6 +10,8 @@ use console_payroll_domain::pay_groups::{PeriodRule, PeriodStart};
 mod moved;
 #[path = "turn_of_year/shop.rs"]
 mod shop;
+#[path = "turn_of_year/waiting.rs"]
+mod waiting;
 use shop::shop;
 
 const DECEMBER: Date = date!(2026 - 12 - 01);

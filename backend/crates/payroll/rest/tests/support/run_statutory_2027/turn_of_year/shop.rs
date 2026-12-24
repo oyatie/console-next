@@ -30,6 +30,7 @@ pub(super) struct Person {
 pub(super) struct Run {
     pub(super) id: Uuid,
     pub(super) pay_date: Date,
+    pub(super) period: (Date, Date),
     pub(super) site: Site,
 }
 
@@ -111,6 +112,20 @@ impl Shop {
         base: PeriodRule,
         day: u8,
     ) -> Run {
+        let run = self.open_run(site, group, month, base, day).await;
+        self.close(&run).await;
+        run
+    }
+
+    /// The same run while its attendance is still open, listing whoever belongs on it now.
+    pub(super) async fn open_run(
+        &self,
+        site: Site,
+        group: Uuid,
+        month: Date,
+        base: PeriodRule,
+        day: u8,
+    ) -> Run {
         let pay = PayDateRule {
             day: PayDay::Day(day),
             month_offset: 0,
@@ -124,25 +139,40 @@ impl Shop {
         let id: Uuid = sqlx::query_scalar("INSERT INTO payroll_draft_runs (org_id,pay_group_id,kind,attribution_month,pay_date,period_start,period_end,variable_period_start,variable_period_end,source_label) VALUES ($1,$2,'REGULAR',$3,$4,$5,$6,$5,$6,gen_random_uuid()::text) RETURNING id")
             .bind(self.org.as_uuid()).bind(group).bind(month).bind(dates.pay_date).bind(period.0).bind(period.1)
             .fetch_one(&self.pool).await.unwrap();
+        let run = Run {
+            id,
+            pay_date: dates.pay_date,
+            period,
+            site,
+        };
         let mut tx = self.pool.begin().await.unwrap();
-        materialise_roster_in_tx(&mut tx, *self.org.as_uuid(), id, period.0, period.1)
+        self.list(&mut tx, &run).await;
+        tx.commit().await.unwrap();
+        run
+    }
+
+    async fn list(&self, tx: &mut sqlx::Transaction<'_, sqlx::Postgres>, run: &Run) {
+        let (from, to) = run.period;
+        materialise_roster_in_tx(tx, *self.org.as_uuid(), run.id, from, to)
             .await
             .unwrap();
+    }
+
+    /// Stands in for the attendance close, which lists the group's people once more.
+    pub(super) async fn close(&self, run: &Run) {
+        let mut tx = self.pool.begin().await.unwrap();
+        self.list(&mut tx, run).await;
+        // rls-arming: ok owner stands in for the close.
         sqlx::query("UPDATE payroll_draft_runs SET status='ATTENDANCE_CLOSED' WHERE id=$1")
-            .bind(id)
+            .bind(run.id)
             .execute(tx.as_mut())
             .await
             .unwrap();
         tx.commit().await.unwrap();
-        Run {
-            id,
-            pay_date: dates.pay_date,
-            site,
-        }
     }
 
     pub(super) async fn listed(&self, run: &Run) -> Vec<Uuid> {
-        sqlx::query_scalar("SELECT employee_id FROM payroll_draft_lines WHERE run_id=$1")
+        sqlx::query_scalar("SELECT employee_id FROM payroll_draft_lines WHERE run_id=$1 AND calculation_status<>'VOID'")
             .bind(run.id)
             .fetch_all(&self.pool)
             .await

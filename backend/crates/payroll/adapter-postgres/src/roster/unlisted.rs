@@ -4,13 +4,16 @@
 
 /// Asks about each person in the pay group of run `$1`, everyone where the legal entity has no
 /// other group, who has no line on it and worked for the entity on days that no other regular run
-/// lists and no final pay settles, and names those days. A run without a pay group lists once
-/// closed, as where a second line is refused. The other group they were in by a day decides about
-/// it, and is named, until its run closes or lists them. Days that change are asked about again.
-/// None left empties the record, which no longer counts: a run's exceptions are never deleted.
+/// lists and no final pay settles, and names those days. A line on an open run counts only while
+/// the person is still in its group, as the close takes anyone else off; a run without a pay group
+/// lists once closed, as where a second line is refused. A day is left to another group they were
+/// in, which is named, only within that group's own month and until its run closes or lists them:
+/// that run then asks about the day itself. Days that change are asked about again. None left
+/// empties the record, which no longer counts: a run's exceptions are never deleted.
 pub(in crate::roster) const ASK_ABOUT_UNLISTED_DAYS_SQL: &str = concat!(
     r"WITH absent AS MATERIALIZED (
-        SELECT r.org_id, r.id AS run_id, r.period_start, g.id AS group_id, g.legal_entity_id, e.id AS employee_id, own.*
+        SELECT r.org_id, r.id AS run_id, r.period_start, g.id AS group_id, g.legal_entity_id, e.id AS employee_id,
+               e.hire_on, e.exit_on, own.*
         FROM payroll_draft_runs r
         JOIN pay_groups g ON g.org_id = r.org_id AND g.id = r.pay_group_id
         JOIN employees e ON e.org_id = r.org_id AND e.merged_into_employee_id IS NULL
@@ -51,20 +54,26 @@ pub(in crate::roster) const ASK_ABOUT_UNLISTED_DAYS_SQL: &str = concat!(
         FROM absent x
         CROSS JOIN LATERAL (SELECT x.first + n AS day FROM generate_series(0, x.last - x.first) n) d
         LEFT JOIN LATERAL (
-            SELECT b.id, CASE WHEN b.sensitive IS FALSE THEN b.name END AS name,
-                   LEAST(d.day, m.effective_to_exclusive - 1) AS last_day
+            SELECT b.id, CASE WHEN b.sensitive IS FALSE THEN b.name END AS name
             FROM employee_pay_group_assignments m JOIN pay_groups b ON b.org_id = m.org_id AND b.id = m.pay_group_id
+            CROSS JOIN LATERAL (
+                SELECT LEAST(d.day, m.effective_to_exclusive - 1) AS last_day,
+                       CASE b.base_period->>'start_day' WHEN 'FIRST' THEN 0 ELSE (b.base_period->>'start_day')::int - 1 END AS skipped
+            ) own
             WHERE m.org_id = x.org_id AND m.employee_id = x.employee_id AND m.superseded_at IS NULL
               AND b.id <> x.group_id AND b.legal_entity_id = x.legal_entity_id AND m.effective_from <= d.day
               AND (m.effective_to_exclusive IS NULL OR m.effective_to_exclusive > x.period_start)
-            ORDER BY m.effective_from DESC, m.id DESC LIMIT 1
-        ) before ON NOT EXISTS (
-            SELECT 1 FROM payroll_draft_runs p
-            WHERE p.org_id = x.org_id AND p.pay_group_id = before.id AND p.kind = 'REGULAR' AND p.status <> 'VOID'
-              AND before.last_day BETWEEN p.period_start AND p.period_end
-              AND (p.status NOT IN ('STAGED', 'BLOCKED_LEGAL_GATE', 'READY_FOR_REVIEW') OR EXISTS (
-                  SELECT 1 FROM payroll_draft_lines o WHERE o.org_id = p.org_id AND o.run_id = p.id
-                    AND o.employee_id = x.employee_id AND o.calculation_status <> 'VOID')))
+              AND d.day < (date_trunc('month', own.last_day - own.skipped) + interval '1 month')::date + own.skipped
+              AND NOT EXISTS (
+                SELECT 1 FROM payroll_draft_runs p
+                WHERE p.org_id = x.org_id AND p.pay_group_id = b.id AND p.kind = 'REGULAR' AND p.status <> 'VOID'
+                  AND own.last_day BETWEEN p.period_start AND p.period_end
+                  AND (p.status NOT IN ('STAGED', 'BLOCKED_LEGAL_GATE', 'READY_FOR_REVIEW') OR EXISTS (
+                      SELECT 1 FROM payroll_draft_lines o WHERE o.org_id = p.org_id AND o.run_id = p.id
+                        AND o.employee_id = x.employee_id AND o.calculation_status <> 'VOID')))
+            -- The group they were in first lists them for its whole month.
+            ORDER BY m.effective_from, m.id LIMIT 1
+        ) before ON TRUE
         WHERE EXISTS (
             SELECT 1 FROM employment_assignments a
             WHERE a.org_id = x.org_id AND a.employee_id = x.employee_id AND a.superseded_at IS NULL
@@ -76,8 +85,12 @@ pub(in crate::roster) const ASK_ABOUT_UNLISTED_DAYS_SQL: &str = concat!(
             LEFT JOIN pay_groups b ON b.org_id = p.org_id AND b.id = p.pay_group_id
             WHERE o.org_id = x.org_id AND o.employee_id = x.employee_id AND o.calculation_status <> 'VOID'
               AND COALESCE(p.kind, 'REGULAR') = 'REGULAR' AND d.day BETWEEN p.period_start AND p.period_end
-              AND p.status <> 'VOID' AND (b.legal_entity_id = x.legal_entity_id
-                OR b.id IS NULL AND p.status NOT IN ('STAGED', 'BLOCKED_LEGAL_GATE', 'READY_FOR_REVIEW')))
+              AND p.status <> 'VOID' AND (b.id IS NULL OR b.legal_entity_id = x.legal_entity_id)
+              AND (p.status NOT IN ('STAGED', 'BLOCKED_LEGAL_GATE', 'READY_FOR_REVIEW') OR EXISTS (
+                SELECT 1 FROM employee_pay_group_assignments m
+                WHERE m.org_id = p.org_id AND m.employee_id = x.employee_id AND m.pay_group_id = p.pay_group_id
+                  AND m.superseded_at IS NULL AND m.effective_from <= LEAST(p.period_end, x.exit_on)
+                  AND (m.effective_to_exclusive IS NULL OR m.effective_to_exclusive > GREATEST(p.period_start, x.hire_on)))))
     ), spans AS (
         SELECT org_id, employee_id, awaits, group_name, unnest(range_agg(daterange(day, day, '[]'))) AS days
         FROM missing GROUP BY org_id, employee_id, awaits, group_name
