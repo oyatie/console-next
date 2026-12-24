@@ -81,26 +81,6 @@ test("a click inside the open cell only moves the caret", async ({ page }) => {
   await expect(input).toHaveValue("XWelder");
 });
 
-test("GridPage stores nothing of a cell that was only opened, so what a colleague records later stays", async ({ page }) => {
-  await mount(page, true, "page");
-  const job = (r: number) => page.locator(`#grid-${r}-2`);
-  const leave = [
-    () => job(5).click(),
-    () => page.keyboard.press("Enter"),
-    () => page.getByRole("button", { name: /^All/ }).click(),
-  ];
-  for (const [r, away] of leave.entries()) {
-    await job(r).click();
-    await job(r).dblclick();
-    await expect(job(r)).toHaveAttribute("data-editing", "true");
-    await away();
-    await expect(job(r)).not.toHaveAttribute("data-editing", "true");
-  }
-  await page.evaluate((ids) => ids.forEach((id) => window.dispatchEvent(new CustomEvent("grid-fixture-read", { detail: { id, job: "Nurse", updated_at: "2026-11-02T00:00:00Z" } }))), ["emp-1", "emp-2", "emp-3"]);
-  for (const r of leave.keys()) await expect(job(r)).toHaveText("Nurse");
-  await expect(page.getByRole("button", { name: /^Changed 0/ })).toBeVisible();
-});
-
 test("a plain click collapses a rectangular selection", async ({ page }) => {
   await mount(page, true);
   await page.locator("#grid-0-0").click();

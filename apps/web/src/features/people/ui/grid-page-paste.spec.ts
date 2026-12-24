@@ -14,6 +14,39 @@ test("GridPage keeps a recorded value under a blank pasted cell and writes the c
   await expect(blank).toHaveText(before);
 });
 
+test("GridPage takes the option shown for a wrong choice with a double click and Enter", async ({ page }) => {
+  await mount(page, true, "page");
+  const sex = page.locator("#grid-0-0");
+  await sex.click();
+  await pasteClipboard(sex, { "text/plain": "f" });
+  await expect(sex).toHaveAttribute("aria-invalid", "true");
+  await sex.dblclick();
+  await expect(sex.getByRole("option", { name: "F" })).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Enter");
+  await expect(sex).not.toHaveAttribute("aria-invalid", "true");
+  await expect(sex).toHaveText("MF");
+});
+
+test("GridPage stores nothing of a cell that was only opened, so what a colleague records later stays", async ({ page }) => {
+  await mount(page, true, "page");
+  const job = (r: number) => page.locator(`#grid-${r}-2`);
+  const leave = [
+    () => job(5).click(),
+    () => page.keyboard.press("Enter"),
+    () => page.getByRole("button", { name: /^All/ }).click(),
+  ];
+  for (const [r, away] of leave.entries()) {
+    await job(r).click();
+    await job(r).dblclick();
+    await expect(job(r)).toHaveAttribute("data-editing", "true");
+    await away();
+    await expect(job(r)).not.toHaveAttribute("data-editing", "true");
+  }
+  await page.evaluate((ids) => ids.forEach((id) => window.dispatchEvent(new CustomEvent("grid-fixture-read", { detail: { id, job: "Nurse", updated_at: "2026-11-02T00:00:00Z" } }))), ["emp-1", "emp-2", "emp-3"]);
+  for (const r of leave.keys()) await expect(job(r)).toHaveText("Nurse");
+  await expect(page.getByRole("button", { name: /^Changed 0/ })).toBeVisible();
+});
+
 // A sheet in another order, with someone who has left and without someone who is on screen: every value lands on the
 // person whose number is beside it, and nobody else changes.
 test("GridPage puts a pasted sheet on the people its numbers name, whatever its order", async ({ page }) => {
