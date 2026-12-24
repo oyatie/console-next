@@ -13,7 +13,7 @@ ALTER TABLE employee_lifecycle_events ADD COLUMN to_worksite_address TEXT
 -- The runner records the place a scheduled transfer actually met.
 GRANT UPDATE (from_worksite_name, from_worksite_address) ON employee_lifecycle_events TO console_rt;
 
-COMMENT ON COLUMN employee_lifecycle_events.from_worksite_name IS 'pd:personal — recorded place of work before a TRANSFER that names one (restored by a rescission); 개보법 제2조제1호나목 결합 식별';
-COMMENT ON COLUMN employee_lifecycle_events.from_worksite_address IS 'pd:personal — address of the recorded place of work before that TRANSFER; 개보법 제2조제1호나목 결합 식별';
-COMMENT ON COLUMN employee_lifecycle_events.to_worksite_name IS 'pd:personal — recorded place of work after a TRANSFER; NULL = the transfer left it as it was; 개보법 제2조제1호나목 결합 식별';
-COMMENT ON COLUMN employee_lifecycle_events.to_worksite_address IS 'pd:personal — address of the recorded place of work after that TRANSFER; 개보법 제2조제1호나목 결합 식별';
+COMMENT ON COLUMN employee_lifecycle_events.from_worksite_name IS 'pd:personal — recorded place of work before a TRANSFER that names one (restored by a rescission); identifies when combined, Personal Information Protection Act art. 2 no. 1 (b)';
+COMMENT ON COLUMN employee_lifecycle_events.from_worksite_address IS 'pd:personal — address of the recorded place of work before that TRANSFER; identifies when combined, Personal Information Protection Act art. 2 no. 1 (b)';
+COMMENT ON COLUMN employee_lifecycle_events.to_worksite_name IS 'pd:personal — recorded place of work after a TRANSFER; NULL = the transfer left it as it was; identifies when combined, Personal Information Protection Act art. 2 no. 1 (b)';
+COMMENT ON COLUMN employee_lifecycle_events.to_worksite_address IS 'pd:personal — address of the recorded place of work after that TRANSFER; identifies when combined, Personal Information Protection Act art. 2 no. 1 (b)';

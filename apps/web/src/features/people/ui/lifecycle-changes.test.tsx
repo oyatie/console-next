@@ -2,7 +2,7 @@
 import { beforeAll, expect, test } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { components } from "@console/api/schema";
-import { loadCatalog } from "@console/i18n";
+import { loadCatalog, t } from "@console/i18n";
 import { LifecycleChanges } from "./lifecycle-changes";
 import { EMPTY } from "./use-lifecycle-draft";
 
@@ -34,8 +34,10 @@ test("the workplace row has one from-to pair without an embedded consequence", (
 });
 
 test("another place of work shows the old address going with the old place", () => {
-  const employee = { org_unit: "재무팀", workplace_id: "branch", worksite_name: "Plant 1", worksite: "9 Hill Road" } as Employee;
-  const html = renderToStaticMarkup(<LifecycleChanges kind="TRANSFER" e={employee} units={units} v={{ ...EMPTY, worksite: "Plant 2" }} words={words} site={{ from: "본사", to: "본사" }} />);
-  expect(html).toMatch(/근무지<.*Plant 1<.*→ Plant 2<.*근무지 주소<.*9 Hill Road<.*→ —</);
-  expect(html).not.toContain("사업장");
+  const employee = { org_unit: "Sales", workplace_id: "branch", worksite_name: "Plant 1", worksite: "9 Hill Road" } as Employee;
+  const html = renderToStaticMarkup(<LifecycleChanges kind="TRANSFER" e={employee} units={units} v={{ ...EMPTY, worksite: "Plant 2" }} words={words} site={{ from: "Head office", to: "Head office" }} />);
+  const rows = [...html.matchAll(/<tr[^>]*>(.*?)<\/tr>/g)].map((row) => row[1]!.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
+  expect(rows).toContain(`${t("import.target.worksite_name")} Plant 1 → Plant 2`);
+  expect(rows).toContain(`${t("import.target.worksite_address")} 9 Hill Road → —`);
+  expect(html).not.toContain(t("lifecycle.changes.site"));
 });

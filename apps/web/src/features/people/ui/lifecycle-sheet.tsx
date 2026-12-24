@@ -17,7 +17,7 @@ import { unitPath } from "../../../reference/org/present";
 import { checklistRef, orgStructureRef } from "../../../reference/entity/api";
 import { exitGuardsQuery, fixedTermQuery, jobTitlesQuery, type LifecycleEvent } from "../api";
 import { appointmentMode, unitByName, type SheetVerb } from "../domain/lifecycle";
-import { moveKind, sides, worksiteChange } from "../domain/move";
+import { joined, moveKind, sides, worksiteChange } from "../domain/move";
 import { returnRequired } from "../domain/leave";
 import { applies, effectivePresets } from "../domain/presets";
 import { type JobTitle, activeTitles, currentTitle, DEMOTION_REASON, isDemotion } from "../domain/titles";
@@ -154,8 +154,6 @@ export function LifecycleSheet({ d: detail, events, head, units, act, offer, see
   const setup = useQuery({ ...checklistRef, retry: false }).data?.phase === "SETUP";
   const askVoid = !setup && Boolean(correcting);
   const place = kind === "TRANSFER" ? worksiteChange(e, v0.worksite, v0.worksiteAddress) : null;
-  const placeKey = place && place.from.name === place.to.name ? "address" : "name";
-  const joined = (unit: string | false | undefined, k: "from" | "to") => [unit, place && (place[k][placeKey] ?? "—")].filter(Boolean).join(", ");
   const unitFrom = actionKind === "relocate" ? `${fromSite} › ${origin}` : origin;
   // Each still-missing input, in screen order; the frame focuses the first after a refused submit.
   const missing = {
@@ -185,8 +183,8 @@ export function LifecycleSheet({ d: detail, events, head, units, act, offer, see
     name: e.name,
     date: when !== "none" ? fmtDay(v0.date) : "",
     origin: unitFrom,
-    from: joined((Boolean(v0.unit) || !place) && unitFrom, "from"),
-    to: joined(actionKind === "relocate" ? `${toSite} › ${unitName}` : unitName ?? (!place && t("lifecycle.placeholder.unit")), "to"),
+    from: joined((Boolean(v0.unit) || !place) && unitFrom, place, "from"),
+    to: joined(actionKind === "relocate" ? `${toSite} › ${unitName}` : unitName ?? (!place && t("lifecycle.placeholder.unit")), place, "to"),
     fromPosition: [v0.gradeId ? nowGrade?.label ?? "—" : null, v0.position.trim() ? nowTitle?.label ?? e.position ?? "—" : null].filter(Boolean).join(" · ") || nowTitle?.label || e.position || "—",
     fromGrade: nowGrade?.label ?? "—",
     toGrade: items.find((x) => x.id === v0.gradeId)?.label ?? "—",

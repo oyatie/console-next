@@ -16,6 +16,12 @@ export function worksiteChange(e: { worksite_name?: string | null; worksite?: st
   return to.name && (to.name !== from.name || to.address !== from.address) ? { from, to } : null;
 }
 
+/** One side of a move in one line: the unit when it moves, and the place of work (its address when only that changes). */
+export function joined(unit: string | false | undefined, place: ReturnType<typeof worksiteChange>, k: "from" | "to") {
+  const what = place && place.from.name === place.to.name ? "address" : "name";
+  return [unit, place && (place[k][what] ?? "—")].filter(Boolean).join(", ");
+}
+
 type Moved = Pick<components["schemas"]["EmployeeLifecycleEvent"], "event_type" | "from_org_unit" | "to_org_unit" | "to_workplace_id" | "from_worksite_name" | "to_worksite_name" | "from_worksite_address" | "to_worksite_address">;
 export const relocates = (x: Pick<Moved, "event_type" | "to_workplace_id">) => x.event_type === "TRANSFER" && Boolean(x.to_workplace_id);
 /**
