@@ -33,7 +33,6 @@ export function ChangeScheduled({ d, s, title, refetch, onNote, effectuate }: {
   return (
     <>
       <p>{s.days > 0 ? t("orgChange.scheduled.title", { date, days: s.days }) : t("orgChange.scheduled.due", { date })}</p>
-      {!s.canTouch && <p className="muted">{t("orgChange.scheduled.readOnly")}</p>}
       {refused?.reason && <Banner tone="warn" live="polite">{t("orgChange.scheduled.refused", { reason: refused.reason })}</Banner>}
       {s.canTouch && s.days <= 0 && effectuate}
       {s.canTouch && !editing && (

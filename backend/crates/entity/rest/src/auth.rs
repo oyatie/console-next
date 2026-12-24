@@ -182,6 +182,16 @@ pub(crate) async fn writer(s: &EntityRestState, headers: &HeaderMap, need: Need)
     with_key(whole_tenant(actor, &gate.principal, need)?, headers)
 }
 
+/// [`writer`]'s door for a rehearsal of the write behind it: nothing is kept, so no key.
+pub(crate) async fn rehearser(
+    s: &EntityRestState,
+    headers: &HeaderMap,
+    need: Need,
+) -> Result<Actor> {
+    let (actor, _, gate) = read_gate(s, headers, need, Target::Tenant).await?;
+    whole_tenant(actor, &gate.principal, need)
+}
+
 /// The capability a door of `need` checks.
 const fn feature(need: Need) -> Feature {
     match need {

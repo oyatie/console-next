@@ -95,14 +95,10 @@ impl PgOrgChangeStore {
         reason: String,
         confined: bool,
     ) -> Result<OrgChangeDetail, PgOrgChangeError> {
-        if reason.trim().is_empty() {
-            return Err(
-                KernelError::validation("a withdrawal or cancellation needs a reason")
-                    .with_code("org_change.refuse.reason_required")
-                    .into(),
-            );
+        let reason = Some(reason).filter(|reason| !reason.trim().is_empty());
+        if let Some(reason) = &reason {
+            bounded_text(reason, "reason", 4000)?;
         }
-        bounded_text(&reason, "reason", 4000)?;
         let org = current_org().map_err(KernelError::from)?;
         with_audits(&self.pool, org, |tx| {
             Box::pin(async move {
@@ -111,6 +107,18 @@ impl PgOrgChangeStore {
                 request
                     .status
                     .can_transition_to(OrgChangeStatus::Cancelled)?;
+                // Withdrawn from approval by whoever administers org changes: its drafter is
+                // told why, the only place the reason is sent to someone.
+                let told = (request.status == OrgChangeStatus::InApproval
+                    && request.drafted_by != *actor.as_uuid())
+                .then_some(request.drafted_by);
+                if told.is_some() && reason.is_none() {
+                    return Err(KernelError::validation(
+                        "withdrawing another drafter's change needs a reason",
+                    )
+                    .with_code("org_change.refuse.reason_required")
+                    .into());
+                }
                 let now = OffsetDateTime::now_utc();
                 sqlx::query(
                     "UPDATE org_change_requests SET status = 'CANCELLED', updated_at = $2 \
@@ -128,14 +136,11 @@ impl PgOrgChangeStore {
                     "cancel",
                     Some(request.status),
                     Some(OrgChangeStatus::Cancelled),
-                    Some(&reason),
+                    reason.as_deref(),
                     now,
                 )
                 .await?;
-                if request.status == OrgChangeStatus::InApproval
-                    && request.drafted_by != *actor.as_uuid()
-                {
-                    // Withdrawn by whoever administers org changes: the drafter is told why.
+                if let (Some(drafter), Some(reason)) = (told, &reason) {
                     sqlx::query(
                         "INSERT INTO notifications (org_id, recipient_user_id, category, body, link, dedup_key) \
                          VALUES ($1, $2, 'org_change.withdrawn', $3, \
@@ -143,8 +148,8 @@ impl PgOrgChangeStore {
                          ON CONFLICT DO NOTHING",
                     )
                     .bind(*org.as_uuid())
-                    .bind(request.drafted_by)
-                    .bind(notice_body(&reason))
+                    .bind(drafter)
+                    .bind(notice_body(reason))
                     .bind(id)
                     .bind(format!("org_change.withdrawn:{id}"))
                     .execute(tx.as_mut())

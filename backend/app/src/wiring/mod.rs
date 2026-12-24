@@ -9,6 +9,7 @@ pub(crate) mod leave_calendar;
 pub(crate) mod mail;
 #[cfg(feature = "payroll")]
 pub(crate) mod next_payday;
+pub(crate) mod orgchange_effects;
 pub(crate) mod orgchange_people;
 pub(crate) mod orgchange_ports;
 pub(crate) mod orgchange_sole_holder;
