@@ -27,6 +27,9 @@ beforeAll(async () => {
         i18n.set('en');
         document.documentElement.lang = 'en';
         document.documentElement.dataset.experience = 'console';
+        // The app's boot never swaps a face into a drawn screen; this server's faces load before the first render, or one
+        // landing later moves the lower pane by the difference in line height.
+        await Promise.allSettled([...document.fonts].map(face => face.load()));
         // Every frame, the deadline strip's place, the first row's place and the lower pane's place, each time one changes.
         window.__frames = [];
         let last = '';
@@ -158,7 +161,6 @@ test("the inbox keeps its lower pane through a chip's empty read and the way bac
     await expect.poll(() => page.locator('[role="grid"] tbody tr').count()).toBe(2);
     const frames = await page.evaluate(() => (window as unknown as { __frames: { at: number; key: string }[] }).__frames);
     const strips = frames.map(frame => frame.key.split("|")[0]);
-    // A rare second strip place under heavy load has not reproduced on demand; the frames say which place changed when.
     expect(new Set(strips.filter(Boolean)).size, JSON.stringify(frames)).toBe(1);
     expect(strips.slice(strips.findIndex(Boolean)).filter(place => !place), JSON.stringify(frames)).toEqual([]);
   } finally {
