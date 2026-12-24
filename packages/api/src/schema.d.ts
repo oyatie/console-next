@@ -31049,7 +31049,7 @@ export interface components {
             source_period: string;
             /** @description True when no line of this run would carry a provisional mark. */
             rates_confirmed: boolean;
-            /** @description Deduction codes the run's lines carry as provisional, premiums read on the period end and employment insurance on the pay date. */
+            /** @description Deduction codes the run's lines carry as provisional, every premium read on the period end. */
             pending_provisional_rate_codes: string[];
             /** Format: int64 */
             total_provisional_won: number;
