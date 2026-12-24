@@ -3,9 +3,10 @@
 //! The check on an audit row's setting versions reads them in one pass, and accepts and refuses exactly what the
 //! pattern it replaced did, value by value: an older build goes on writing, and no kept row turns invalid.
 use serde_json::{Value, json};
+use sqlx::migrate::Migrator;
 use sqlx::{AssertSqlSafe, PgPool};
 
-static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
+static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
 const REPLACED: &str = include_str!("../migrations/0333_audit_snapshot_versions_only.sql");
 
 /// The two rules as SQL over a column `decision_snapshot`: the replaced one from its migration, today's from the table.
@@ -133,4 +134,55 @@ async fn the_pattern_runs_once_for_a_row(pool: PgPool) {
         "a path filter's pattern runs for each value"
     );
     assert!(!new.contains("like_regex"), "{new}");
+}
+
+/// Reading the kept rows can be cut, by its time limit, by a lock or with its job. The check it was reading for
+/// stays in force for new rows, the old one beside it, and the next start goes on from there.
+#[sqlx::test(migrations = false)]
+async fn a_cut_validation_is_taken_up_by_the_next_start(pool: PgPool) {
+    let validation = MIGRATOR
+        .iter()
+        .find(|m| m.description == "audit snapshot one pass check valid")
+        .unwrap();
+    let until = |version| Migrator {
+        migrations: (MIGRATOR.iter().filter(|m| m.version < version))
+            .cloned()
+            .collect(),
+        // A start that fails keeps the lock on its connection, which a pool would hand to the next.
+        locking: false,
+        ..Migrator::DEFAULT
+    };
+    let release = until(i64::MAX);
+    until(validation.version).run(&pool).await.unwrap();
+    let both = [
+        ("audit_events_decision_snapshot_check".to_owned(), true),
+        (
+            "audit_events_decision_snapshot_versions_check".to_owned(),
+            false,
+        ),
+    ];
+    assert_eq!(checks(&pool).await, both);
+
+    let mut other = pool.begin().await.unwrap();
+    sqlx::query("LOCK TABLE audit_events IN SHARE UPDATE EXCLUSIVE MODE")
+        .execute(other.as_mut())
+        .await
+        .unwrap();
+    release.run(&pool).await.unwrap_err();
+    assert_eq!(checks(&pool).await, both);
+
+    other.rollback().await.unwrap();
+    release.run(&pool).await.unwrap();
+    assert_eq!(checks(&pool).await, [(both[1].0.clone(), true)]);
+}
+
+/// The table's checks on the snapshot by name, and whether every kept row passed them.
+async fn checks(pool: &PgPool) -> Vec<(String, bool)> {
+    sqlx::query_as(
+        "SELECT conname::text, convalidated FROM pg_constraint \
+         WHERE conrelid = 'audit_events'::regclass AND conname LIKE '%decision_snapshot%' ORDER BY 1",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap()
 }
