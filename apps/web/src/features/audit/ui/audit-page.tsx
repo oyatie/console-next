@@ -6,7 +6,8 @@ import { fmtDateTime, fmtNumber } from "@console/i18n/format";
 import { saveFile } from "../../../lib/download";
 import { codeText } from "../../../lib/labels";
 import { announce } from "../../../lib/react/announce";
-import { useCommand } from "../../../lib/react/command";
+import { CommandError } from "../../../lib/react/command-error";
+import { useExport } from "../../../lib/react/download";
 import { useIsDesktop } from "../../../lib/react/use-desktop";
 import { failureText } from "../../../lib/refusal";
 import { useReleaseToggle } from "../../../lib/release-toggles";
@@ -49,17 +50,11 @@ export function AuditPage() {
   const [dismissedAuto, setDismissedAuto] = useState(false);
   const [exportState, setExportState] = useState<{ format: AuditExportFormat; nextCursor: string | null; count: number } | null>(null);
 
-  const exportCmd = useCommand({
-    run: (input: { format: AuditExportFormat; cursor?: string }) =>
-      exportAuditLog({ ...applied, format: input.format, cursor: input.cursor, limit: 1000 }),
-    forget: true,
-    onSuccess: (result, input) => {
-      saveFile(result.blob, result.filename);
-      setExportState({ format: input.format, nextCursor: result.nextCursor, count: result.count });
-      announce(
-        t(result.nextCursor ? "audit.log.export.moreAvailable" : "audit.log.export.done", { count: result.count }),
-      );
-    },
+  const exporting = useExport(async ({ format, cursor }: { format: AuditExportFormat; cursor?: string }) => {
+    const result = await exportAuditLog({ ...applied, format, cursor, limit: 1000 });
+    saveFile(result.blob, result.filename);
+    setExportState({ format, nextCursor: result.nextCursor, count: result.count });
+    announce(t(result.nextCursor ? "audit.log.export.moreAvailable" : "audit.log.export.done", { count: result.count }));
   });
 
   const q = useQuery({
@@ -92,7 +87,7 @@ export function AuditPage() {
     setSelectedId(null);
     setDismissedAuto(false);
     setExportState(null);
-    exportCmd.reset();
+    exporting.reset();
     setApplied({
       target_type: targetTypeInput.trim() || undefined,
       target_id: targetIdInput.trim() || undefined,
@@ -110,7 +105,7 @@ export function AuditPage() {
     setSelectedId(null);
     setDismissedAuto(false);
     setExportState(null);
-    exportCmd.reset();
+    exporting.reset();
     setApplied({});
   };
 
@@ -131,9 +126,9 @@ export function AuditPage() {
         titleId: "audit-log-title",
         actions: auditExportEnabled ? (
           <AuditExportActions
-            pending={exportCmd.isPending}
+            pending={exporting.isPending}
             nextBatch={exportState?.nextCursor ? { format: exportState.format, cursor: exportState.nextCursor } : null}
-            onExport={(format, cursor) => exportCmd.mutate({ format, cursor })}
+            onExport={(format, cursor) => exporting.start({ format, cursor })}
           />
         ) : undefined,
       }}
@@ -170,9 +165,7 @@ export function AuditPage() {
       notes={
         <>
           {attestationBanner}
-          {auditExportEnabled && exportCmd.error && (
-            <div role="alert" className="t-sm">{failureText(exportCmd.error)}</div>
-          )}
+          {auditExportEnabled && <CommandError error={exporting.error} read />}
         </>
       }
       stats={

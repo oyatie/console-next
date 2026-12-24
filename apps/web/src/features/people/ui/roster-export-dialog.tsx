@@ -2,10 +2,10 @@
 import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { t } from "@console/i18n";
-import { saveFile } from "../../../lib/download";
 import { todayKst } from "../../../lib/pure/today";
-import { useCommand } from "../../../lib/react/command";
+import { announce } from "../../../lib/react/announce";
 import { CommandError } from "../../../lib/react/command-error";
+import { useDownload } from "../../../lib/react/download";
 import { Button, Form } from "../../../ui/button/button";
 import { ChoiceField } from "../../../ui/choice/choice-field";
 import { Dialog } from "../../../ui/dialog";
@@ -21,20 +21,16 @@ export function RosterExportDialog({ query, total, close }: { query: object; tot
   const navigate = useNavigate({ from: "/people" });
   const [purpose, setPurpose] = useState<ExportPurpose | null>(null);
   const [tried, setTried] = useState(false);
-  const run = useCommand({
-    run: () => exportRoster(query, purpose!),
-    onSuccess: (blob) => {
-      saveFile(blob, t("roster.export.file", { date: todayKst() }));
-      close();
-    },
-    announce: () => t("roster.export.done", { count: total ?? 0 }),
+  const run = useDownload(() => exportRoster(query, purpose!), t("roster.export.file", { date: todayKst() }), () => {
+    announce(t("roster.export.done", { count: total ?? 0 }));
+    close();
   });
   const submit = () => {
     setTried(true);
     if (layout === "register") {
       close();
       void navigate({ to: "/people", search: (prev) => ({ ...prev, export: "register" }) });
-    } else if (layout === "directory" && purpose) run.mutate(undefined);
+    } else if (layout === "directory" && purpose) run.start();
   };
   return (
     <Dialog open title={t("roster.export.title")} onClose={close} dismissable={!run.isPending}>
@@ -52,7 +48,7 @@ export function RosterExportDialog({ query, total, close }: { query: object; tot
         />
         <p id="export-consequence" className="muted">{t("roster.export.consequence", { count: total ?? 0 })}</p>
         </>}
-        <CommandError error={run.error} />
+        <CommandError error={run.error} read />
         <div className="row">
           <Button disabled={run.isPending} onClick={close}>{t("common.back")}</Button>
           <Button type="submit" variant="primary" disabled={run.isPending} aria-describedby={layout === "directory" ? "export-consequence" : undefined}>{layout === "directory" ? t("roster.export.commit", { count: total ?? 0 }) : t("roster.export.continue")}</Button>

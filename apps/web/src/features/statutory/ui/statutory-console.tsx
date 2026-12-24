@@ -17,6 +17,7 @@ import { saveFile } from "../../../lib/download";
 import { todayKst } from "../../../lib/pure/today";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
+import { useExport } from "../../../lib/react/download";
 import { readGroup, type ReadState } from "../../../lib/react/query-view";
 import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
@@ -151,18 +152,16 @@ export function StatutoryConsole() {
     placeholderData: keepPreviousData,
   });
 
-  const exportCmd = useCommand({
-    run: (format: "xlsx" | "pdf") => exportRegister(search.site!, date, format, purpose!),
-    onSuccess: async (file) => {
-      if (file instanceof Blob) saveFile(file, t("statutory.file", { site: registerRead.data?.workplace_name ?? "", date }));
-      else printRegisterConsole(file);
-      setExportedCount(registerRead.data?.total ?? 0);
-    },
+  const exporting = useExport(async (format: "xlsx" | "pdf") => {
+    const file = await exportRegister(search.site!, date, format, purpose!);
+    if (file instanceof Blob) saveFile(file, t("statutory.file", { site: registerRead.data?.workplace_name ?? "", date }));
+    else printRegisterConsole(file);
+    setExportedCount(registerRead.data?.total ?? 0);
   });
 
   const runExport = (format: "xlsx" | "pdf") => {
     setTriedExport(true);
-    if (purpose && search.site) exportCmd.mutate(format);
+    if (purpose && search.site) exporting.start(format);
   };
 
   const handleEdiExport = () => {
@@ -253,7 +252,7 @@ export function StatutoryConsole() {
             purpose={purpose}
             onPurposeChange={setPurpose}
             triedExport={triedExport}
-            pending={exportCmd.isPending}
+            pending={exporting.isPending}
             onExport={runExport}
           />
         ) : undefined
@@ -263,7 +262,7 @@ export function StatutoryConsole() {
           <CommandError error={undo.error} recover={false}>
             {undo.isChecking ? <Button onClick={() => undo.check()}>{t("common.retry")}</Button> : null}
           </CommandError>
-          <CommandError error={exportCmd.error} />
+          <CommandError error={exporting.error} read />
         </>
       }
       list={
