@@ -269,3 +269,5 @@ mod declared_day;
 mod lock_order;
 #[path = "rejected_overtime_hold.rs"]
 mod rejected_hold;
+#[path = "unrecorded_days.rs"]
+mod unrecorded_days;
