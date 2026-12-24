@@ -21,7 +21,7 @@
     "apps/web/src/features/onboarding/ui/company-names.tsx#CompanyNames": 0,
     "apps/web/src/features/onboarding/ui/go-live.tsx#GoLive": 19,
     "apps/web/src/features/org-bulk/ui/bulk-edit-page.tsx#BulkEditPage": 38,
-    "apps/web/src/features/org-bulk/ui/history-page.tsx#HistoryPage": 21,
+    "apps/web/src/features/org-bulk/ui/history-page.tsx#HistoryPage": 20,
     "apps/web/src/features/org-bulk/ui/import-page.tsx#ImportPage": 89,
     "apps/web/src/features/org-bulk/ui/paste-page.tsx#PastePage": 84,
     "apps/web/src/features/org/ui/org-changes.tsx#OrgChanges": 19,
