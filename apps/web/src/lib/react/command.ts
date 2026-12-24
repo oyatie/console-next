@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { OWN_ECHO_MS } from "../freshness";
 import { api, ApiError, unwrap } from "@console/api";
 import { invalidatePaths, invalidateWhere, landRail, underPath, type PathPrefix } from "../query";
-import { announce } from "./announce";
+import { announce, watchFocus } from "./announce";
 
 /**
  * 5xx refusals a handler answers before it writes anything (their routes' tests assert nothing written): a shed import
@@ -26,6 +26,9 @@ export const keepsKey = outcomeUnknown;
 const recoveries = new WeakMap<object, () => void>();
 /** How to finish an uncertain command where it failed: read its original outcome, then complete it under its key. */
 export const recoveryOf = (error: unknown) => (typeof error === "object" && error !== null ? recoveries.get(error) : undefined);
+
+/** Refusals that came once somebody was working in another field: they are announced, and the focus stays there. */
+export const focusStays = new WeakSet<object>();
 
 /** Callers that do not yet thread their key still link the actual transport intent when available. */
 function commandFailure(error: unknown, requestKey: string): unknown {
@@ -76,6 +79,7 @@ export function useCommand<I, O>(opts: {
   // Live state for `check`, which a failure keeps for later (render values would be stale by then).
   const sending = useRef(false);
   const failed = useRef<unknown>(undefined);
+  const answered = useRef<ReturnType<typeof watchFocus>>(undefined);
   const m = useMutation({
     mutationFn: async (input: I) => {
       const recover = recovery.current;
@@ -92,6 +96,7 @@ export function useCommand<I, O>(opts: {
     gcTime: opts.forget ? 0 : undefined,
     onMutate: () => {
       sending.current = true;
+      answered.current = watchFocus();
     },
     onSettled: (_out, error) => {
       sending.current = false;
@@ -105,10 +110,11 @@ export function useCommand<I, O>(opts: {
       if (opts.settle) await Promise.all(reads);
       else if (opts.awaitFirstRead) await reads[0]?.catch(() => undefined);
       await rail;
-      opts.onSuccess?.(out, input);
+      answered.current?.(() => opts.onSuccess?.(out, input));
       if (opts.announce) announce(opts.announce(out, input));
     },
     onError: (error) => {
+      answered.current?.(wentOn => { if (wentOn) focusStays.add(error); });
       if (keepsKey(error)) {
         checking.current = error;
         if (error instanceof ApiError && error.requestKey) key.current = error.requestKey;

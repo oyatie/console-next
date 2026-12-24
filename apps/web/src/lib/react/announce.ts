@@ -91,7 +91,31 @@ const focusWhen = (allowed: () => boolean, ownsRestore: boolean, ids: readonly s
   return stop;
 };
 
-export const focusSoon = (...ids: string[]) => focusWhen(() => true, true, ids);
+export const focusSoon = (...ids: string[]) => {
+  const at = wentOnTo;
+  return focusWhen(() => !at?.isConnected, true, ids);
+};
+
+/** The control that somebody went on to while a save was sent, for as long as that save's answer is handled. */
+let wentOnTo: Element | null = null;
+
+/**
+ * Called as a save is sent; what it returns runs the answer, told whether somebody went on. A save that ends moves the
+ * focus (`focusSoon`) only from where the press left it: someone already typing in another field would lose the rest of
+ * the word. A field that goes away with the answer keeps nothing.
+ */
+export const watchFocus = () => {
+  if (typeof document === "undefined") return (answer: (wentOn: boolean) => void) => answer(false);
+  const from = document.activeElement;
+  let acted = false;
+  const unlisten = onUserInput(() => { acted = true; });
+  return (answer: (wentOn: boolean) => void) => {
+    unlisten();
+    const now = document.activeElement;
+    wentOnTo = acted && now !== from && now !== document.body ? now : null;
+    try { answer(wentOnTo !== null); } finally { wentOnTo = null; }
+  };
+};
 
 // The router remounts on locale changes; that must update the title without taking focus from the language picker.
 let presented: { pathname: string; title: string } | undefined;
