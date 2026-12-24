@@ -112,7 +112,7 @@ These are build/generation/test glue, never production maintenance entrypoints. 
 | `vendor.mjs` | Render upstream chart/release inputs and derive pinned schemas | Keep as the reproducible asset generator; remove schema conversion when upstream publishes the recursive standalone CRD schema |
 | `render.mjs`, `sbom.mjs` | Bind the built digest/identity to the transport tree and combine native SPDX documents | Replace with promotion's native rendering/aggregate-SBOM support at P1 |
 | `validate.sh`, `image-smoke.sh` | Invoke the validators and the native executable's HTTP/exit contracts | Fold into the shared CI toolbox at P1 |
-| `exit-test.sh`, `diagnostics.mjs`, `admission.mjs`, `image-admission.mjs`, `synthetic.mjs`, `canary.mjs`, `restore.mjs` | Inject and assert disposable negative controls, synthetic data and recovery; print redacted failure evidence before cleanup | Keep as class B tests; never install on a node |
+| `exit-test.sh`, `diagnostics.mjs`, `admission.mjs`, `image-admission.mjs`, `policy-webhook.mjs`, `synthetic.mjs`, `canary.mjs`, `restore.mjs` | Inject and assert disposable negative controls, synthetic data and recovery; print redacted failure evidence before cleanup | Keep as class B tests; never install on a node |
 
 ### Timestamped evidence intake
 
