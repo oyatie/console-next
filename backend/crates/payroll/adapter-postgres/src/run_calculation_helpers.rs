@@ -108,13 +108,14 @@ pub(super) async fn record_overtime_exception_in_tx(
 }
 
 /// Raises the exceptions of the run itself: someone a paid settlement keeps off it though their
-/// exit was withdrawn, and what the group's previous run held. A hold of a line that left that run comes only
+/// exit was withdrawn, days no run lists, and what the group's previous run held. A hold of a line that left that run comes only
 /// with its person: on a run without them nobody could act on it.
 pub(super) async fn raise_run_exceptions_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
 ) -> Result<i64, LifecycleError> {
-    let reviews = crate::roster::review_withdrawn_exits_in_tx(tx, run_id).await?;
+    let reviews = crate::roster::review_withdrawn_exits_in_tx(tx, run_id).await?
+        + crate::roster::ask_about_unlisted_days_in_tx(tx, run_id).await?;
     let carried = sqlx::query(concat!(
         r"WITH previous AS (
             SELECT p.id FROM payroll_draft_runs r JOIN payroll_draft_runs p

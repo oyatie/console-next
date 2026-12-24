@@ -65934,7 +65934,27 @@ components:
                   minutes: { type: integer, minimum: 1 }
                   entry_id: { type: string, format: uuid }
                   settlement_state: { type: string }
-
+            unlisted_days:
+              type: array
+              description: On PRORATION, days the run leaves out of someone in its pay group that no
+                other payroll run lists.
+              items:
+                type: object
+                required: [from, to]
+                properties:
+                  from: { type: string, format: date }
+                  to: { type: string, format: date }
+            awaited_days:
+              type: array
+              description: On PRORATION, such days while the run of the person's earlier pay group that
+                decides them has not closed.
+              items:
+                type: object
+                required: [from, to]
+                properties:
+                  from: { type: string, format: date }
+                  to: { type: string, format: date }
+                  pay_group: { type: string, description: The group's name; absent when it is restricted. }
         linked_refs:
           type: array
           description: Traversal handles to the objects this exception is about. The column is untyped JSON server-side; the

@@ -60,6 +60,7 @@ pub(super) async fn filtered_totals_in_tx(
                   SELECT 1 FROM payroll_run_exceptions ex
                   WHERE ex.org_id = l.org_id AND ex.run_id = l.run_id
                     AND ex.status IN ('OPEN', 'HELD')
+                    AND ex.detail->'unlisted_days' IS DISTINCT FROM '[]'::jsonb
                     AND (ex.line_id = l.id OR (ex.line_id IS NULL AND ex.employee_id = l.employee_id))
               )
           )
@@ -176,6 +177,7 @@ pub(super) async fn fetch_filtered_lines_in_tx(
                   SELECT 1 FROM payroll_run_exceptions ex
                   WHERE ex.org_id = l.org_id AND ex.run_id = l.run_id
                     AND ex.status IN ('OPEN', 'HELD')
+                    AND ex.detail->'unlisted_days' IS DISTINCT FROM '[]'::jsonb
                     AND (ex.line_id = l.id OR (ex.line_id IS NULL AND ex.employee_id = l.employee_id))
               )
           )
