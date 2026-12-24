@@ -8,7 +8,9 @@ properties:
   filename: { type: string }
   source: { type: string }
   evidence_kind: { type: string }
-  parsed_rows: { type: integer }
+  parsed_rows:
+    description: The file's rows below its headings, those that could not be read among them.
+    type: integer
   imported_cells: { type: integer }
   unchanged_cells: { type: integer }
   error_count: { type: integer }

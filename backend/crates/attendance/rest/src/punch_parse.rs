@@ -168,7 +168,7 @@ pub(crate) fn parse_kst_minutes_detail(
 fn parse_data_row(
     row: &WorkbookRow,
     cols: &ColumnMap,
-) -> Result<Option<ParsedPunchRow>, PunchImportRowError> {
+) -> Result<Option<ParsedPunchRow>, Box<PunchImportRowError>> {
     if row.cells.iter().all(|c| c.trim().is_empty()) {
         return Ok(None);
     }
@@ -178,11 +178,19 @@ fn parse_data_row(
             .map_or("", String::as_str)
             .trim()
     };
-    let fail = |code: &str, msg: &str| PunchImportRowError {
-        row_number: r,
-        source_rows: vec![r],
-        code: code.to_owned(),
-        message: msg.to_owned(),
+    let text = |i: Option<usize>| Some(cell(i).to_owned()).filter(|s| !s.is_empty());
+    let employee_number = text(cols.employee_number);
+    let employee_name = text(cols.employee_name);
+    let fail = |code: &str, msg: &str| {
+        Box::new(PunchImportRowError {
+            row_number: r,
+            source_rows: vec![r],
+            code: code.to_owned(),
+            message: msg.to_owned(),
+            employee_number: employee_number.clone(),
+            employee_name: employee_name.clone(),
+            person: None,
+        })
     };
     let employee_id = match cell(cols.employee_id) {
         "" => None,
@@ -191,10 +199,6 @@ fn parse_data_row(
                 .map_err(|_| fail("invalid_employee_id", "employee_id must be a valid UUID"))?,
         ),
     };
-    let emp_num = cell(cols.employee_number);
-    let employee_number = (!emp_num.is_empty()).then(|| emp_num.to_owned());
-    let name = cell(cols.employee_name);
-    let employee_name = (!name.is_empty()).then(|| name.to_owned());
     if employee_id.is_none() && employee_number.is_none() {
         return Err(fail(
             "employee_missing",
@@ -267,7 +271,7 @@ fn parse_table(rows: &[WorkbookRow]) -> Result<Parsed, PunchParseError> {
         match parse_data_row(row, &cols) {
             Ok(Some(p)) => parsed.push(p),
             Ok(None) => {}
-            Err(e) => errors.push(e),
+            Err(e) => errors.push(*e),
         }
     }
     Ok((parsed, errors, cols.unread))

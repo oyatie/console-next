@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Punch CSV/XLSX batch import route: `POST /api/v1/attendance/batches/import`.
 
+use std::collections::HashMap;
+
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::post;
@@ -198,6 +200,13 @@ async fn import_punch_batch(
     })?
     .map_err(map_parse_error)?;
 
+    let written: HashMap<usize, (Option<String>, Option<String>)> = rows
+        .iter()
+        .map(|r| {
+            let who = (r.employee_number.clone(), r.employee_name.clone());
+            (r.row_number, who)
+        })
+        .collect();
     let mut confirmed_long_spans = body.confirmed_long_spans;
     confirmed_long_spans.sort();
     confirmed_long_spans.dedup();
@@ -217,6 +226,12 @@ async fn import_punch_batch(
         .await
         .map_err(RestError::schedule)?;
     receipt.unread_columns = unread_columns;
+    for error in &mut receipt.errors {
+        if let Some((number, name)) = written.get(&error.row_number) {
+            error.employee_number.clone_from(number);
+            error.employee_name.clone_from(name);
+        }
+    }
 
     let status = if fresh {
         StatusCode::CREATED

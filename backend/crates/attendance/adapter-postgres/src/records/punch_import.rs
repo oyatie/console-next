@@ -99,7 +99,7 @@ impl PgAttendanceStore {
         mut parse_errors: Vec<PunchImportRowError>,
         mut confirmed_long_spans: Vec<LongSpanConfirmationKey>,
     ) -> Result<(PunchBatchImportReceipt, bool), ScheduleStoreError> {
-        let parsed_rows = rows.len();
+        let parsed_rows = rows.len() + parse_errors.len();
         if rows.len() > MAX_CELLS {
             return Err(ScheduleStoreError::Invalid(codes::BATCH_TOO_LARGE));
         }

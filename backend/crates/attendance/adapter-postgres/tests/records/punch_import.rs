@@ -297,7 +297,12 @@ async fn a_held_row_tells_nothing_about_someone_out_of_reach(owner: PgPool) {
                 )
                 .await;
             match told {
-                Ok(code) => assert_eq!(answer.unwrap().0.errors[0].code, code),
+                Ok(code) => {
+                    let error = &answer.unwrap().0.errors[0];
+                    assert_eq!(error.code, code);
+                    // Whose number it is stays unsaid with the reason.
+                    assert_eq!(error.person.is_some(), code == "employee_number_mismatch");
+                }
                 Err(()) => assert!(matches!(answer, Err(ScheduleStoreError::Forbidden))),
             }
         }

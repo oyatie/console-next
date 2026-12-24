@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use console_attendance_application::CallerScope;
 use console_attendance_application::punch_import::{
-    GroupedPunch, ParsedPunchRow, PunchImportDeclaredKept, PunchImportLongSpan,
+    GroupedPunch, ParsedPunchRow, PunchImportDeclaredKept, PunchImportLongSpan, PunchImportPerson,
     PunchImportRowError, build_cell_value,
 };
 use console_attendance_application::records::CellInput;
@@ -16,7 +16,7 @@ use sqlx::{Postgres, Transaction};
 use time::Date;
 use uuid::Uuid;
 
-use super::people::{People, Reason, resolve_row};
+use super::people::People;
 use crate::records::cells::{Judged, Judging, Outcome, judge};
 use crate::records::entries;
 use crate::schedule::{ScheduleStoreError, codes};
@@ -38,6 +38,7 @@ fn err_rows(r: usize, rows: Vec<usize>, code: &str, msg: String) -> PunchImportR
         source_rows: rows,
         code: code.to_owned(),
         message: msg,
+        ..PunchImportRowError::default()
     }
 }
 
@@ -52,10 +53,10 @@ pub(super) async fn load_current_for_rows(
     ) else {
         return Ok(HashMap::new());
     };
-    if people.by_id.is_empty() {
+    if people.numbers.is_empty() {
         return Ok(HashMap::new());
     }
-    let ids: Vec<Uuid> = people.by_id.keys().copied().collect();
+    let ids: Vec<Uuid> = people.numbers.keys().copied().collect();
     entries::current(tx, first, last, Some(&ids)).await
 }
 
@@ -80,22 +81,28 @@ pub(super) fn build_cells(
 ) -> (Vec<BuiltCell>, Vec<PunchImportRowError>, HeldRows) {
     let (mut errors, mut held) = (Vec::new(), Vec::new());
     let mut grouped: BTreeMap<(Uuid, Date), Vec<GroupedPunch>> = BTreeMap::new();
-    for row in rows {
+    for (row, person) in rows.iter().zip(&people.rows) {
         let r = row.row_number;
-        let error = |(code, msg): Reason| err_rows(r, vec![r], code, msg.to_owned());
-        match resolve_row(row, people) {
-            Ok((id, Some(reason))) => {
-                held.push((cell(id, row.work_date, String::new()), error(reason)));
+        match person {
+            Ok((id, Some(other))) => {
+                let error = PunchImportRowError {
+                    person: Some(PunchImportPerson {
+                        name: other.name.clone(),
+                        employee_number: other.number.clone(),
+                    }),
+                    ..err_rows(r, vec![r], other.code, other.message.to_owned())
+                };
+                held.push((cell(*id, row.work_date, String::new()), error));
             }
             Ok((id, None)) => {
-                let punches = grouped.entry((id, row.work_date)).or_default();
+                let punches = grouped.entry((*id, row.work_date)).or_default();
                 punches.push(GroupedPunch {
                     row_number: r,
                     clock_in_minutes: row.clock_in_minutes,
                     clock_out_minutes: row.clock_out_minutes,
                 });
             }
-            Err(reason) => errors.push(error(reason)),
+            Err((code, msg)) => errors.push(err_rows(r, vec![r], code, (*msg).to_owned())),
         }
     }
 
@@ -111,10 +118,7 @@ pub(super) fn build_cells(
                     long_span_confirmed: confirmed_long_spans.contains(&(employee_id, work_date)),
                     ..cell(employee_id, work_date, value)
                 },
-                employee_number: people
-                    .by_id
-                    .get(&employee_id)
-                    .and_then(|p| p.number.clone()),
+                employee_number: people.numbers.get(&employee_id).cloned().flatten(),
                 source_rows,
                 span_minutes,
             }),
@@ -258,7 +262,6 @@ pub(super) fn collect_judged_outcomes(
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-    use super::super::people::Person;
     use super::*;
     use console_attendance_application::records_read::{CellPreview, MarkCounts};
     use console_attendance_domain::records::EntryKind;
@@ -292,13 +295,8 @@ mod tests {
             },
         ];
         let people = People {
-            by_id: [(emp_normal, "E-1"), (emp_long, "E-2")]
-                .map(|(id, number)| {
-                    let (number, name_key) = (Some(number.to_owned()), String::new());
-                    (id, Person { number, name_key })
-                })
-                .into(),
-            ..People::default()
+            numbers: HashMap::new(),
+            rows: vec![Ok((emp_normal, None)), Ok((emp_long, None))],
         };
         let confirmed = HashSet::from([(emp_normal, DAY)]);
         let (built, errs, held) = build_cells(&rows, &people, &HashMap::new(), &confirmed);

@@ -44633,6 +44633,23 @@ components:
           type: string
         message:
           type: string
+        employee_number:
+          type: string
+          description: The employee number as the file writes it. Absent when the row has none and in stored run summaries.
+        employee_name:
+          type: string
+          description: The name as the file writes it. Absent when the row has none and in stored run summaries.
+        person:
+          type: object
+          description: The employee the number belongs to, given with `employee_name_mismatch`. Absent in stored run summaries.
+          required:
+          - name
+          properties:
+            name:
+              type: string
+            employee_number:
+              type: string
+              nullable: true
     AttendanceImportSummaryItem:
       type: object
       required:
@@ -44984,7 +45001,9 @@ components:
         filename: { type: string }
         source: { type: string }
         evidence_kind: { type: string }
-        parsed_rows: { type: integer }
+        parsed_rows:
+          description: The file's rows below its headings, those that could not be read among them.
+          type: integer
         imported_cells: { type: integer }
         unchanged_cells: { type: integer }
         error_count: { type: integer }
@@ -45058,6 +45077,20 @@ components:
           items: { type: integer, minimum: 1 }
         code: { type: string }
         message: { type: string }
+        employee_number:
+          description: The employee number as the file writes it. Absent when the row has none.
+          type: string
+        employee_name:
+          description: The name as the file writes it. Absent when the row has none.
+          type: string
+        person:
+          description: The employee found for the row, given with `employee_number_mismatch` and
+            `employee_name_mismatch` when the number or the name in the row is somebody else's.
+          type: object
+          required: [name]
+          properties:
+            name: { type: string }
+            employee_number: { type: string }
     AttendanceReasonInput:
       type: object
       required: [reason]

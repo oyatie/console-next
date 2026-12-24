@@ -6,10 +6,13 @@ use exit_payments::{plan_exit_payment_date, submit_exit_payment_run};
 mod self_attendance;
 use self_attendance::{create_my_attendance_record, list_my_attendance_records};
 mod attendance_import_batch;
+mod attendance_import_people;
 mod attendance_import_resolve;
 mod attendance_import_response;
 use attendance_import_apply::apply_attendance_import;
-use attendance_import_response::AttendanceImportSummaryItem;
+use attendance_import_response::{
+    AttendanceImportRowError, AttendanceImportSummaryItem, attendance_row_error, kept_on_run,
+};
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -1268,11 +1271,13 @@ async fn preview_attendance_import(
             )
             .await?;
 
+            let mut rows = parsed.rows;
+            attendance_import_people::hold_in_preview(tx, org_uuid, &mut rows).await?;
             Ok(AttendanceImportPreviewResponse::from_rows(
                 run_id,
                 filename,
                 source_sha256,
-                parsed.rows,
+                rows,
             ))
         })
     })
@@ -1310,7 +1315,7 @@ async fn dry_run_attendance_import(
             )
             .bind(org_uuid)
             .bind(run_id)
-            .bind(json!(&summary))
+            .bind(kept_on_run(&summary, "row_errors"))
             .execute(tx.as_mut())
             .await?;
             Ok(summary)
@@ -1567,15 +1572,6 @@ struct AttendanceImportDryRunSummary {
     row_errors: Vec<AttendanceImportRowError>,
     #[serde(skip_serializing)]
     ready_rows_for_apply: Vec<ResolvedAttendanceImportRow>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-struct AttendanceImportRowError {
-    source_sheet: String,
-    source_row: i32,
-    source_key: String,
-    code: String,
-    message: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -2647,20 +2643,6 @@ fn attendance_fact_key(
             .map(|value| value.to_string())
             .unwrap_or_default()
     )
-}
-
-fn attendance_row_error(
-    row: &StoredAttendanceImportRow,
-    code: impl Into<String>,
-    message: impl Into<String>,
-) -> AttendanceImportRowError {
-    AttendanceImportRowError {
-        source_sheet: row.source_sheet.clone(),
-        source_row: row.source_row,
-        source_key: row.source_key.clone(),
-        code: code.into(),
-        message: message.into(),
-    }
 }
 
 /// Materialize absence alerts from imported attendance facts, returning the ids

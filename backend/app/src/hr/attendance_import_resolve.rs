@@ -11,6 +11,8 @@ use uuid::Uuid;
 use super::attendance_import_batch::{
     load_branches_by_name, load_employees_by_name, load_employees_by_number,
 };
+use super::attendance_import_people::other_people;
+use super::attendance_import_response::other_person_error;
 use super::{
     AttendanceBranchResolution, AttendanceEmployeeResolution, AttendanceImportDryRunSummary,
     AttendanceImportRowError, ResolvedAttendanceImportRow, StoredAttendanceImportRow,
@@ -34,6 +36,16 @@ enum PassOneOutcome {
         ambiguous_employee: bool,
         errors: Vec<AttendanceImportRowError>,
     },
+}
+
+/// A row held for a reason that has no count of its own.
+fn held(errors: Vec<AttendanceImportRowError>) -> PassOneOutcome {
+    PassOneOutcome::Failed {
+        duplicate: false,
+        missing_employee: false,
+        ambiguous_employee: false,
+        errors,
+    }
 }
 
 pub(super) async fn resolve_attendance_import_rows(
@@ -83,6 +95,10 @@ pub(super) async fn resolve_attendance_import_rows(
     let employees_by_number = load_employees_by_number(tx, org_uuid, emp_numbers).await?;
     let employees_by_name = load_employees_by_name(tx, org_uuid, emp_names).await?;
     let branches_by_name = load_branches_by_name(tx, org_uuid, branch_names).await?;
+    let said = rows
+        .iter()
+        .map(|r| (&r.canonical.employee_number, &r.canonical.employee_name));
+    let others = other_people(tx, &employees_by_number, said).await?;
 
     let mut resolved_fact_keys = BTreeSet::<String>::new();
     let mut outcomes = Vec::with_capacity(rows.len());
@@ -102,12 +118,7 @@ pub(super) async fn resolve_attendance_import_rows(
                     .map(|code| attendance_row_error(row, code, code))
                     .collect()
             };
-            outcomes.push(PassOneOutcome::Failed {
-                duplicate: false,
-                missing_employee: false,
-                ambiguous_employee: false,
-                errors,
-            });
+            outcomes.push(held(errors));
             continue;
         }
         if existing_keys.contains(&row.source_key) {
@@ -152,32 +163,26 @@ pub(super) async fn resolve_attendance_import_rows(
                 continue;
             }
         };
+        if let Some(other) = &others[row_index] {
+            outcomes.push(held(vec![other_person_error(row, other)]));
+            continue;
+        }
         let branch = match lookup_branch(row, &branches_by_name) {
             LookupResult::Matched(branch) => branch,
             LookupResult::Missing => {
-                outcomes.push(PassOneOutcome::Failed {
-                    duplicate: false,
-                    missing_employee: false,
-                    ambiguous_employee: false,
-                    errors: vec![attendance_row_error(
-                        row,
-                        "missing_branch",
-                        "no branch matched the attendance row branch name",
-                    )],
-                });
+                outcomes.push(held(vec![attendance_row_error(
+                    row,
+                    "missing_branch",
+                    "no branch matched the attendance row branch name",
+                )]));
                 continue;
             }
             LookupResult::Ambiguous => {
-                outcomes.push(PassOneOutcome::Failed {
-                    duplicate: false,
-                    missing_employee: false,
-                    ambiguous_employee: false,
-                    errors: vec![attendance_row_error(
-                        row,
-                        "ambiguous_branch",
-                        "attendance row branch name matched multiple branches",
-                    )],
-                });
+                outcomes.push(held(vec![attendance_row_error(
+                    row,
+                    "ambiguous_branch",
+                    "attendance row branch name matched multiple branches",
+                )]));
                 continue;
             }
         };
@@ -187,16 +192,11 @@ pub(super) async fn resolve_attendance_import_rows(
             .clone()
             .or_else(|| employee.employee_number.clone());
         let Some(work_date) = row.canonical.work_date.clone() else {
-            outcomes.push(PassOneOutcome::Failed {
-                duplicate: false,
-                missing_employee: false,
-                ambiguous_employee: false,
-                errors: vec![attendance_row_error(
-                    row,
-                    "missing_work_date",
-                    "work_date is required",
-                )],
-            });
+            outcomes.push(held(vec![attendance_row_error(
+                row,
+                "missing_work_date",
+                "work_date is required",
+            )]));
             continue;
         };
         let fact_key = attendance_fact_key(

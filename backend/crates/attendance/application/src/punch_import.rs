@@ -77,13 +77,28 @@ pub struct PunchImportDeclaredKept {
 }
 
 /// Row-level parse or resolution error reported cleanly without partial writes.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PunchImportRowError {
     pub row_number: usize,
     #[serde(default)]
     pub source_rows: Vec<usize>,
     pub code: String,
     pub message: String,
+    /// The number and the name as the file writes them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub employee_number: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub employee_name: Option<String>,
+    /// Who was found, when the row's number or name is somebody else's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<PunchImportPerson>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PunchImportPerson {
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub employee_number: Option<String>,
 }
 
 /// Result of previewing (`dry_run: true`) or persisting a punch device import batch.
@@ -96,6 +111,7 @@ pub struct PunchBatchImportReceipt {
     pub filename: String,
     pub source: &'static str,
     pub evidence_kind: &'static str,
+    /// The file's rows below its headings, those that could not be read among them.
     pub parsed_rows: usize,
     pub imported_cells: i64,
     pub unchanged_cells: i64,
@@ -117,6 +133,7 @@ fn err_rows(r: usize, rows: Vec<usize>, code: &str, msg: String) -> PunchImportR
         source_rows: rows,
         code: code.to_owned(),
         message: msg,
+        ..PunchImportRowError::default()
     }
 }
 

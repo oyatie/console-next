@@ -14,8 +14,8 @@ use uuid::Uuid;
 
 use super::{
     AttendanceImportApplyReport, HrState, attendance_access, attendance_import_batch,
-    ensure_attendance_import_run, evaluate_ingest_checklist_gate, load_attendance_import_rows,
-    resolve_attendance_import_rows,
+    ensure_attendance_import_run, evaluate_ingest_checklist_gate, kept_on_run,
+    load_attendance_import_rows, resolve_attendance_import_rows,
 };
 
 pub(super) async fn apply_attendance_import(
@@ -87,7 +87,7 @@ pub(super) async fn apply_attendance_import(
             )
             .bind(org_uuid)
             .bind(run_id)
-            .bind(json!(&report))
+            .bind(kept_on_run(&report, "skipped_rows"))
             .bind(*actor.as_uuid())
             .execute(tx.as_mut())
             .await?;

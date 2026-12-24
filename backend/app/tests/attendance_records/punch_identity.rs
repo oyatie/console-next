@@ -2,6 +2,7 @@
 //! A punch file names a person by id, by employee number and by name: a row whose details belong
 //! to different people is held and says why, and nothing is recorded for either of them.
 
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use console_app::{AppState, DatabaseDependency, build_router};
 use http::StatusCode;
 use serde_json::{Value, json};
@@ -55,7 +56,14 @@ async fn two_people(admin: &Ctx) -> [String; 2] {
 }
 
 async fn send(admin: &Ctx, dry_run: bool, csv: &str) -> Value {
-    let body = json!({"filename": "punches.csv", "csv_text": csv, "dry_run": dry_run});
+    import(
+        admin,
+        json!({"filename": "punches.csv", "csv_text": csv, "dry_run": dry_run}),
+    )
+    .await
+}
+
+async fn import(admin: &Ctx, body: Value) -> Value {
     let (status, receipt) = admin.call("POST", IMPORT, Some(body)).await;
     assert!(status.is_success(), "{status}: {receipt}");
     receipt
@@ -91,8 +99,15 @@ async fn a_punch_row_that_names_two_people_is_held(pool: PgPool) {
             let receipt = send(&admin, dry_run, &format!("{heading}\n{row},{day}\n")).await;
             assert_eq!(receipt["committed"], false, "{row}: {receipt}");
             assert_eq!(receipt["error_count"], 1, "{row}: {receipt}");
-            assert_eq!(receipt["errors"][0]["row_number"], 2, "{row}: {receipt}");
-            assert_eq!(receipt["errors"][0]["code"], code, "{row}: {receipt}");
+            let held = &receipt["errors"][0];
+            assert_eq!(held["row_number"], 2, "{row}: {receipt}");
+            assert_eq!(held["code"], code, "{row}: {receipt}");
+            // Who was found, beside what the file says.
+            let found = json!({"name": "Ren\u{e9} Han", "employee_number": "E-101"});
+            assert_eq!(held["person"], found, "{row}: {receipt}");
+            let said: Vec<&str> = row.split(',').collect();
+            let text = |key: &str| held[key].as_str().unwrap_or_default();
+            assert_eq!([text("employee_number"), text("employee_name")], said[1..]);
             assert_eq!(receipt["imported_cells"], 0, "{row}: {receipt}");
         }
     }
@@ -154,4 +169,90 @@ async fn a_heading_the_punch_import_does_not_read_is_named(pool: PgPool) {
             "{refused}"
         );
     }
+}
+
+/// A workbook as a terminal's program writes it: days and times are number cells with a format.
+fn workbook(rows: &[(&str, &str, f64)]) -> String {
+    let mut book = umya_spreadsheet::new_file();
+    let sheet = book.sheet_mut(0).unwrap();
+    let headings = [
+        "employee_number",
+        "employee_name",
+        "work_date",
+        "clock_in",
+        "clock_out",
+    ];
+    for (column, heading) in (1u32..).zip(headings) {
+        sheet.cell_mut((column, 1)).set_value_string(heading);
+    }
+    for (line, (number, name, day)) in (2u32..).zip(rows) {
+        sheet.cell_mut((1, line)).set_value_string(*number);
+        sheet.cell_mut((2, line)).set_value_string(*name);
+        for (column, value, format) in [
+            (3, *day, "yyyy-mm-dd"),
+            (4, 0.375, "hh:mm"),
+            (5, 0.75, "hh:mm"),
+        ] {
+            sheet.cell_mut((column, line)).set_value_number(value);
+            let style = sheet.style_mut((column, line));
+            style.number_format_mut().set_format_code(format);
+        }
+    }
+    let mut bytes = Vec::new();
+    umya_spreadsheet::writer::xlsx::write_writer(&book, &mut bytes).unwrap();
+    STANDARD.encode(bytes)
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn an_excel_file_is_held_and_recorded_like_a_csv(pool: PgPool) {
+    let admin = administrator(&pool).await;
+    two_people(&admin).await;
+    let day = 46357.0;
+    let send = async |dry_run: bool, file: String| {
+        let body = json!({"filename": "gate.xlsx", "content_base64": file, "dry_run": dry_run});
+        import(&admin, body).await
+    };
+
+    // The last day cannot be read; it still counts as one of the file's rows.
+    let mixed = workbook(&[
+        ("E-101", "Ren\u{e9} Han", day),
+        ("E-102", "Ren\u{e9} Han", day),
+        ("E-102", "Yoo Jin", 0.5),
+    ]);
+    for dry_run in [true, false] {
+        let receipt = send(dry_run, mixed.clone()).await;
+        assert_eq!(receipt["parsed_rows"], 3, "{receipt}");
+        assert_eq!(receipt["committed"], false, "{receipt}");
+        let held: Vec<_> = receipt["errors"].as_array().unwrap().iter().collect();
+        let of = |e: &Value| {
+            (
+                e["row_number"].clone(),
+                e["code"].clone(),
+                e["employee_name"].clone(),
+            )
+        };
+        let (own, other) = ("Yoo Jin", "Ren\u{e9} Han");
+        assert!(
+            held.iter()
+                .any(|e| of(e) == (json!(4), json!("invalid_work_date"), json!(own)))
+        );
+        if dry_run {
+            assert!(
+                held.iter()
+                    .any(|e| of(e) == (json!(3), json!("employee_name_mismatch"), json!(other)))
+            );
+            assert_eq!(held.len(), 2, "{receipt}");
+        }
+    }
+    assert_eq!(recorded(&pool).await, 0);
+
+    let good = workbook(&[("E-101", "Ren\u{e9} Han", day), ("E-102", "Yoo Jin", day)]);
+    let receipt = send(false, good).await;
+    assert_eq!(receipt["imported_cells"], 2, "{receipt}");
+    let saved: Vec<String> =
+        sqlx::query_scalar("SELECT DISTINCT work_date::text FROM attendance_entries")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(saved, ["2026-12-01"]);
 }
