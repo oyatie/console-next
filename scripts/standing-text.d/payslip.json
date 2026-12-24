@@ -1,15 +1,18 @@
 {
   "baseline": {
-    "apps/web/src/features/payslip/ui/payslip-page.tsx#PayslipPage": 3
+    "apps/web/src/features/payslip/ui/payslip-page.tsx#PayslipPage": 8
   },
   "newScreens": {
     "apps/web/src/features/payslip/ui/payslip-page.tsx#PayslipPage": {
-      "FACT": 0,
-      "REFUSAL": 2,
+      "FACT": 5,
+      "REFUSAL": 1,
       "EMPTY": 2,
       "LEGAL": 0,
       "RECEIPT": 0,
       "EXPLANATION": 0
     }
+  },
+  "boards": {
+    "apps/web/src/features/payslip/ui/payslip-page.tsx#PayslipPage": "d-t-payslips"
   }
 }
