@@ -15,6 +15,9 @@
 /// too, for someone registered since. Their first group asks even about days before they joined
 /// it, as nobody joins a group within a month it has closed. A day that another run names is
 /// asked about there alone.
+///
+/// Nobody is asked about before the day they are hired, as no roster lists them until then: the
+/// run is approved without them, and the next one asks.
 pub(in crate::roster) const ASK_ABOUT_UNLISTED_DAYS_SQL: &str = concat!(
     r"WITH absent AS MATERIALIZED (
         SELECT r.org_id, r.id AS run_id, g.id AS group_id, g.legal_entity_id, e.id AS employee_id,
@@ -26,6 +29,7 @@ pub(in crate::roster) const ASK_ABOUT_UNLISTED_DAYS_SQL: &str = concat!(
         JOIN pay_groups g ON g.org_id = r.org_id AND g.id = r.pay_group_id
         JOIN employees e ON e.org_id = r.org_id AND e.merged_into_employee_id IS NULL
          AND e.employment_status <> 'VOIDED' AND NOT (e.employment_status = 'EXITED' AND e.exit_on IS NULL)
+         AND (e.hire_on IS NULL OR e.hire_on <= entity_today())
         CROSS JOIN LATERAL (SELECT GREATEST(r.period_start, e.hire_on) AS first, LEAST(r.period_end, e.exit_on) AS last) own
         WHERE c.id = $1 AND c.kind = 'REGULAR'
           AND NOT EXISTS (

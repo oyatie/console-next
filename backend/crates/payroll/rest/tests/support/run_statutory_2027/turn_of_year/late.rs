@@ -8,9 +8,24 @@ use super::*;
 const LATE: Date = date!(2026 - 12 - 11);
 
 impl Shop {
-    async fn post(&self, token: &str, run: &Run, what: &str, body: Value) -> (StatusCode, Value) {
+    pub(super) async fn post(
+        &self,
+        token: &str,
+        run: &Run,
+        what: &str,
+        body: Value,
+    ) -> (StatusCode, Value) {
         let path = format!("/api/v1/payroll/runs/{}/{what}", run.id);
         send(&self.rt, &self.keys, "POST", &path, token, Some(body)).await
+    }
+
+    /// Someone else who may decide on the runs of this company.
+    pub(super) async fn decider(&self) -> String {
+        let user = seed_user(&self.pool, self.org, "EXECUTIVE", None).await;
+        pay_view::grant_manage(&self.pool, self.org, user, None).await;
+        self.keys
+            .token(&self.pool, user, self.org, "EXECUTIVE")
+            .await
     }
 
     /// Stands in for the approval of a run nobody asks about any more.
@@ -31,14 +46,14 @@ impl Shop {
     }
 
     /// The days the run asks about, by person.
-    async fn asked_days(&self, run: &Run) -> Vec<(Uuid, Value)> {
+    pub(super) async fn asked_days(&self, run: &Run) -> Vec<(Uuid, Value)> {
         let asked = self.asked(run).await.into_iter();
         asked
             .map(|(who, days, _)| (who.as_str().unwrap().parse().unwrap(), days))
             .collect()
     }
 
-    async fn pays(&self, run: &Run, people: &[Uuid], month: &str) {
+    pub(super) async fn pays(&self, run: &Run, people: &[Uuid], month: &str) {
         let (status, detail) = self.pay(run, people, month).await;
         assert_eq!(status, StatusCode::OK, "{detail}");
     }
@@ -101,12 +116,7 @@ async fn a_rehire_does_not_wait_for_the_group_they_left(pool: PgPool) {
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn days_missed_since_the_submission_stop_the_approval(pool: PgPool) {
     let shop = shop(pool).await;
-    let decider = seed_user(&shop.pool, shop.org, "EXECUTIVE", None).await;
-    pay_view::grant_manage(&shop.pool, shop.org, decider, None).await;
-    let decider = shop
-        .keys
-        .token(&shop.pool, decider, shop.org, "EXECUTIVE")
-        .await;
+    let decider = shop.decider().await;
     let site = shop.site().await;
     let group = shop.group(site).await;
     let colleague = shop.person(site, LONG_AGO, None).await;
