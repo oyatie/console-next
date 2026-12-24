@@ -37,6 +37,8 @@ type FilterRailProps = {
     title: ReactNode;
     all?: { label: ReactNode; checked: boolean; onChange: (checked: boolean) => void };
     nodes: readonly FilterRailTreeNode[];
+    /** Below the groups, for a screen whose own facets come first. */
+    last?: boolean;
   };
   groups?: readonly FilterRailGroup[];
   reset?: { label: string; disabled?: boolean; onReset: () => void };
@@ -45,6 +47,21 @@ type FilterRailProps = {
 /** Left-hand facet and hierarchy filter rail that collapses into a compact phone disclosure under 768px. */
 export function FilterRail({ label, toggleLabel, activeCount = 0, phoneTools, org, groups = [], reset }: FilterRailProps) {
   const [phoneOpen, setPhoneOpen] = useState(false);
+
+  const facets = groups.map(group => (
+    <section key={group.id} className={s.section}>
+      <div className={s.heading}>{group.title}</div>
+      <ul className={s.groupList}>
+        {group.items.map(item => (
+          <li key={item.id} className={s.groupItem}>
+            <Check checked={item.checked} onChange={item.onChange} count={item.count}>
+              {item.label}
+            </Check>
+          </li>
+        ))}
+      </ul>
+    </section>
+  ));
 
   return (
     <nav className={s.rail} aria-label={label} data-open={phoneOpen || undefined}>
@@ -70,6 +87,7 @@ export function FilterRail({ label, toggleLabel, activeCount = 0, phoneTools, or
       </div>
 
       <div className={s.body}>
+        {org?.last ? facets : null}
         {org ? (
           <section className={s.section} aria-label={typeof org.title === "string" ? org.title : undefined}>
             <div className={s.heading}>{org.title}</div>
@@ -120,20 +138,7 @@ export function FilterRail({ label, toggleLabel, activeCount = 0, phoneTools, or
           </section>
         ) : null}
 
-        {groups.map(group => (
-          <section key={group.id} className={s.section}>
-            <div className={s.heading}>{group.title}</div>
-            <ul className={s.groupList}>
-              {group.items.map(item => (
-                <li key={item.id} className={s.groupItem}>
-                  <Check checked={item.checked} onChange={item.onChange} count={item.count}>
-                    {item.label}
-                  </Check>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))}
+        {org?.last ? null : facets}
       </div>
 
       {reset ? (

@@ -9018,7 +9018,7 @@ export interface paths {
         };
         /**
          * Tenant- and branch-scoped people data-health overview
-         * @description Returns batched statutory register completeness, identity document coverage, workplace and department placement counts, boolean-only bank account readiness, identity review counts, failed lifecycle action counts, bounded zero-PII drilldown items, and EmployeeDirectoryManage-gated latest import status.
+         * @description Returns the missing details by the step they block and the day that step is due, batched statutory register completeness, identity document coverage, workplace and department placement counts, boolean-only bank account readiness, identity review counts, failed lifecycle action counts, bounded drilldown items, and EmployeeDirectoryManage-gated latest import status. A person is named as the directory list names them to the same reader; no other personal value is returned.
          */
         get: operations["getPeopleDataHealth"];
         put?: never;
@@ -31632,7 +31632,8 @@ export interface components {
                     career: number;
                 };
             };
-            id_summary: {
+            /** @description Kinds of registration number on record; only for a manager of every record. */
+            id_summary?: {
                 /** Format: int64 */
                 rrn_recorded: number;
                 /** Format: int64 */
@@ -31693,6 +31694,80 @@ export interface components {
                 employment_status: "PRE_HIRE" | "ACTIVE" | "ON_LEAVE";
                 missing_categories: string[];
             }[];
+            /** @description Missing details by the step they block, for the steps asked for. Each figure counts every row of its window and the people in them, each once. */
+            work?: {
+                overdue: {
+                    /** Format: int64 */
+                    people: number;
+                    /** Format: int64 */
+                    rows: number;
+                };
+                week: {
+                    /** Format: int64 */
+                    people: number;
+                    /** Format: int64 */
+                    rows: number;
+                };
+                dated: {
+                    /** Format: int64 */
+                    people: number;
+                    /** Format: int64 */
+                    rows: number;
+                };
+                undated: {
+                    /** Format: int64 */
+                    people: number;
+                    /** Format: int64 */
+                    rows: number;
+                };
+                /** @description Dated rows, soonest first and at most 100 of each window, then the undated ones. */
+                rows: {
+                    step: string;
+                    /** @description A drilldown category, or `employment_type_missing`, `contract_wage_missing` or `contract_ending`. */
+                    field: string;
+                    /**
+                     * Format: date
+                     * @description Absent when no step with a day of its own waits for the detail.
+                     */
+                    due_on?: string;
+                    /** Format: int64 */
+                    due_in_days?: number;
+                    /** @description How close the day is. WEEK is today and the seven days after it. */
+                    window: string;
+                    statutory: boolean;
+                    /** @description The insurer whose acquisition report is due first. */
+                    insurer?: string;
+                    pay_group?: string;
+                    /** @description The month the payroll is for, YYYY-MM. */
+                    pay_month?: string;
+                    /** Format: int64 */
+                    people_count: number;
+                    first: {
+                        employee_id: components["schemas"]["Uuid"];
+                        employee_number?: string;
+                        name: string;
+                    };
+                    /** @description The first 50 of the people counted. */
+                    employee_ids: components["schemas"]["Uuid"][];
+                    /** @description Those of `employee_ids` whose detail the caller may record. */
+                    recordable_ids: components["schemas"]["Uuid"][];
+                }[];
+                /** @description People by step, whichever steps are asked for. */
+                steps: {
+                    step: string;
+                    /** Format: int64 */
+                    people: number;
+                }[];
+                /** @description People with work by place, whichever place is chosen. */
+                places: {
+                    legal_entity_id?: components["schemas"]["Uuid"];
+                    workplace_id?: components["schemas"]["Uuid"];
+                    /** Format: int64 */
+                    people: number;
+                }[];
+                /** @description Details nobody is missing. */
+                complete: string[];
+            };
             latest_import?: {
                 run_id: components["schemas"]["Uuid"];
                 status: string;
@@ -56379,6 +56454,14 @@ export interface operations {
                 category?: "birth" | "job" | "hire" | "contractEnd" | "sex" | "address" | "career" | "rrn_missing" | "unplaced" | "department_missing" | "bank_account_missing" | "identity_review" | "failed_action" | "register_incomplete" | "nationality_missing" | "residence_missing" | "emergency_contact_pending";
                 /** @description Maximum number of drilldown items returned (1..=50). */
                 limit?: number;
+                /** @description One employment status or a comma-separated list (PRE_HIRE, ACTIVE, ON_LEAVE). */
+                status?: string;
+                legal_entity_id?: components["schemas"]["Uuid"];
+                workplace_id?: components["schemas"]["Uuid"];
+                /** @description The steps whose work is wanted, comma-separated (ENROLMENT, ATTENDANCE_CUTOFF, PAYDAY, CONTRACT_END, REGISTER, RECORD); every step without it. */
+                steps?: string;
+                /** @description One person of the cohort alone. */
+                employee_id?: components["schemas"]["Uuid"];
             };
             header?: never;
             path?: never;
@@ -56386,7 +56469,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description People data-health metrics and bounded zero-PII drilldown items. */
+            /** @description People data-health metrics, dated work and bounded drilldown items. */
             200: {
                 headers: {
                     [name: string]: unknown;

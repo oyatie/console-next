@@ -12,18 +12,23 @@ use console_hr_adapter_postgres::HrService;
 use console_hr_domain::import::rrn_value::{Rrn, RrnVault, SealedRrn, VaultError};
 use console_platform_auth::JwtVerifier;
 use console_platform_crypto::{BlindIndexContext, BlindIndexKeyring, LEGACY_HMAC_KEY_VERSION};
+use console_platform_db::tenant_keys::PgTenantKeyStore;
 use sqlx::PgPool;
+use std::sync::Arc;
 use uuid::Uuid;
 
 pub(super) fn new_hr_state(pool: PgPool, jwt_verifier: Option<JwtVerifier>) -> super::HrState {
     let rrn_vault = crate::rrn_vault_tenant::from_env_logged_for_pool(pool.clone());
+    let hr = HrService::new(pool.clone())
+        .with_rrn_vault(rrn_vault.clone())
+        .with_org_units(crate::entity_wiring::org_unit_port())
+        .with_bank_sole_holder(Arc::new(
+            crate::wiring::bank_sole_holder::PgBankSoleHolderPort,
+        ));
+    #[cfg(feature = "payroll")]
+    let hr = hr.with_next_paydays(Arc::new(crate::wiring::next_payday::PgNextPaydayPort));
     super::HrState {
-        hr: HrService::new(pool.clone())
-            .with_rrn_vault(rrn_vault.clone())
-            .with_org_units(crate::entity_wiring::org_unit_port())
-            .with_bank_sole_holder(std::sync::Arc::new(
-                crate::wiring::bank_sole_holder::PgBankSoleHolderPort,
-            )),
+        hr,
         pool,
         leave_command_store: None,
         jwt_verifier,
@@ -34,7 +39,7 @@ pub(super) fn new_hr_state(pool: PgPool, jwt_verifier: Option<JwtVerifier>) -> s
 
 impl super::HrState {
     #[must_use]
-    pub fn with_rrn_vault(mut self, rrn_vault: Option<std::sync::Arc<dyn RrnVault>>) -> Self {
+    pub fn with_rrn_vault(mut self, rrn_vault: Option<Arc<dyn RrnVault>>) -> Self {
         self.hr = self.hr.with_rrn_vault(rrn_vault.clone());
         self.rrn_vault = rrn_vault;
         self
@@ -50,11 +55,8 @@ const BLIND_INDEX_FIELD: &str = "rrn";
 
 pub struct EnvRrnVault {
     cipher: EnvelopeCredentialCipher,
-    hmac_ring: std::sync::Arc<BlindIndexKeyring>,
-    tenant_keys: Option<(
-        PgPool,
-        std::sync::Arc<console_platform_db::tenant_keys::PgTenantKeyStore>,
-    )>,
+    hmac_ring: Arc<BlindIndexKeyring>,
+    tenant_keys: Option<(PgPool, Arc<PgTenantKeyStore>)>,
 }
 
 impl std::fmt::Debug for EnvRrnVault {
@@ -83,7 +85,7 @@ impl EnvRrnVault {
     ) -> Self {
         Self {
             cipher,
-            hmac_ring: std::sync::Arc::new(hmac_ring),
+            hmac_ring: Arc::new(hmac_ring),
             tenant_keys: None,
         }
     }
@@ -103,21 +105,12 @@ impl EnvRrnVault {
 
     /// Attach a per-tenant DEK store so async callers resolve tenant-scoped DEKs.
     #[must_use]
-    pub fn with_tenant_keys(
-        mut self,
-        pool: PgPool,
-        store: std::sync::Arc<console_platform_db::tenant_keys::PgTenantKeyStore>,
-    ) -> Self {
+    pub fn with_tenant_keys(mut self, pool: PgPool, store: Arc<PgTenantKeyStore>) -> Self {
         self.tenant_keys = Some((pool, store));
         self
     }
 
-    pub(crate) fn tenant_keys(
-        &self,
-    ) -> Option<&(
-        PgPool,
-        std::sync::Arc<console_platform_db::tenant_keys::PgTenantKeyStore>,
-    )> {
+    pub(crate) fn tenant_keys(&self) -> Option<&(PgPool, Arc<PgTenantKeyStore>)> {
         self.tenant_keys.as_ref()
     }
 
@@ -127,11 +120,11 @@ impl EnvRrnVault {
 
     pub(crate) fn with_tenant_kms(
         &self,
-        kms: std::sync::Arc<dyn console_platform_crypto::KmsProvider>,
+        kms: Arc<dyn console_platform_crypto::KmsProvider>,
     ) -> Self {
         Self {
             cipher: self.cipher.with_tenant_kms(kms),
-            hmac_ring: std::sync::Arc::clone(&self.hmac_ring),
+            hmac_ring: Arc::clone(&self.hmac_ring),
             tenant_keys: None,
         }
     }
