@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 // The words of a checklist's lines. Kept apart from the history's words, which the registration forms never load.
 import { isMessageId, t } from "@console/i18n";
 import { domainText, levelText } from "../../../reference/authz/present";

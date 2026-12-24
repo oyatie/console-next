@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 // What registering a person says: the place, a refusal, a warning and a number that was not recorded. Kept apart from the
 // history's words, which the registration forms never load.
 import type { components } from "@console/api/schema";
