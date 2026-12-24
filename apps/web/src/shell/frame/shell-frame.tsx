@@ -83,8 +83,8 @@ export function ShellFrame({ layout: Layout, children = <Outlet />, pending = fa
   const platform = !!claims?.platform;
   useExperienceSync(!platform && active && !pending);
   const identity = useQuery({ ...meQuery, enabled: !platform && active && !pending });
-  // The directory needs the operating notice only. Home also needs the detailed checklist receipt.
-  const operatingSince = pathname === "/people" && identity.isSuccess && identity.isFetchedAfterMount && identity.data.tenant?.phase === "OPERATING"
+  // The directory and a person's record need the operating notice only. Home also needs the detailed checklist receipt.
+  const operatingSince = /^\/people(\/[0-9a-f-]{36})?$/.test(pathname) && identity.isSuccess && identity.isFetchedAfterMount && identity.data.tenant?.phase === "OPERATING"
     ? identity.data.tenant.go_live_at : undefined;
   const router = useRouter();
   useMainScrollRestoration(router);
