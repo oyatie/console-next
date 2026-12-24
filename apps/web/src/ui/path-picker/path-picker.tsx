@@ -62,7 +62,7 @@ function PathInput({ input, popover, placeholder, onSettle }: { input: RefObject
  * have loaded (they appear in it as they land) or when nothing matches (it says so). A place typed by its name is taken as
  * it is left; text that means no one place stays, marked, with no place chosen. Escape drops what was typed.
  */
-export function PathPicker({ options, value, onChange, onUnknown, placeholder, label, invalid, icon, openLabel, empty }: {
+export function PathPicker({ options, value, onChange, onUnknown, placeholder, label, invalid, icon, openLabel, empty, dense }: {
   options: readonly PathOption[];
   value: string;
   onChange: (id: string) => void;
@@ -75,6 +75,8 @@ export function PathPicker({ options, value, onChange, onUnknown, placeholder, l
   openLabel: string;
   /** What an empty list says, when the caller knows why it is short (default: nothing matches the search). */
   empty?: string;
+  /** In a table's cell: as tall and as tight as the cell's other fields. */
+  dense?: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const popover = useRef<HTMLDivElement>(null);
@@ -89,7 +91,7 @@ export function PathPicker({ options, value, onChange, onUnknown, placeholder, l
     else tell(text);
   };
   return (
-    <ComboBox onOpenChange={onOpenChange} className={s.picker} aria-label={label} selectedKey={value || null} onSelectionChange={(k) => onChange((k as string) ?? "")} onInputChange={() => { if (unknown) tell(""); }} defaultItems={options} allowsEmptyCollection allowsCustomValue isInvalid={invalid || unknown !== ""} data-chosen={chosen ? true : undefined} data-form-value={value || unknown}>
+    <ComboBox onOpenChange={onOpenChange} className={s.picker} aria-label={label} selectedKey={value || null} onSelectionChange={(k) => onChange((k as string) ?? "")} onInputChange={() => { if (unknown) tell(""); }} defaultItems={options} allowsEmptyCollection allowsCustomValue isInvalid={invalid || unknown !== ""} data-dense={dense || undefined} data-chosen={chosen ? true : undefined} data-form-value={value || unknown}>
       <div className={s.box}>
         {icon != null && <span className={s.icon}>{icon}</span>}
         <PathInput input={input} popover={popover} placeholder={placeholder} onSettle={settle} />

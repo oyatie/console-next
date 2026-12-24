@@ -70,6 +70,7 @@ test.each(WIDTHS)("at $width px the row shows a name and its dates in full, in c
   await loadCatalog(lang as "ko");
   i18n.set(lang as "ko");
   await page.setViewportSize({ width, height: 900 });
+  api.phase = "SETUP";
   const name = await open("run", lang);
   await page.evaluate(() => document.fonts.ready);
   const columns = () => page.locator("thead th").evaluateAll(heads => heads.map(head => head.getBoundingClientRect().width));
@@ -102,6 +103,7 @@ test.each(WIDTHS)("at $width px the row shows a name and its dates in full, in c
   await send();
   // The number the server gives stands on one line of the finished row.
   expect(await page.getByText("E-000001", { exact: true }).evaluate(number => number.getClientRects().length)).toBe(1);
+  expect(await page.getByRole("button", { name: t("register.run.undoOf", { name: "Nguyen Van An" }) }).evaluate(undo => undo.scrollWidth - undo.clientWidth)).toBe(0);
   await page.setViewportSize({ width: 1280, height: 720 });
 });
 
@@ -134,6 +136,8 @@ test("the list of places stays open where the press brings a field half out of s
   const opener = page.getByRole("button", { name: t("register.place.open") });
   /** Where the field starts in the table's frame, once that is narrow and scrolled to hide `hidden` pixels of the field. */
   const inside = (hidden = 0) => opener.evaluate(async (button, hidden) => {
+    // The app's font moves the columns as it comes in.
+    await document.fonts.ready;
     const frame = button.closest("table")!.parentElement!, start = () => button.parentElement!.querySelector("input")!.getBoundingClientRect().left - frame.getBoundingClientRect().left;
     frame.style.width = "400px";
     if (hidden) frame.scrollLeft += start() + hidden;
@@ -142,7 +146,8 @@ test("the list of places stays open where the press brings a field half out of s
   }, hidden);
   expect(await inside(20)).toBeLessThan(0);
   await opener.click();
-  expect(await inside()).toBeGreaterThanOrEqual(0);
+  // A frame scrolls by whole pixels, a column stands on parts of one.
+  expect(await inside()).toBeGreaterThan(-1);
   await element(page.getByRole("listbox").getByRole("option")).toHaveCount(2);
   // A scroll of the reader's own still closes it.
   await inside(20);
