@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use console_hr_domain::import::detect::{
     MappingSource, SheetDetection, WorkbookMappingRequest, detect, memory_key,
 };
-use console_hr_domain::import::form::{is_our_own_sheet, read_marker};
+use console_hr_domain::import::form::{own_sheet, read_marker, without_example_people};
 use console_hr_domain::import::grid::{GridSheet, column_letter};
 use console_hr_domain::import::review::Note;
 use console_hr_domain::import::roster_cells::{SHEET_CONFIRMED, sheet_memory_key};
@@ -77,10 +77,34 @@ pub fn parse_workbook(
             &sheet.name,
             "workbook sheet names must not contain a resident registration number",
         )?;
-        // The sheets our form adds around its roster are never rosters.
-        if is_our_own_sheet(sheet) || form.as_ref().is_some_and(|f| f.is_form_sheet(&sheet.name)) {
-            continue;
-        }
+        // The sheets our form adds around its roster are never rosters. People typed on one are
+        // named, and read once the operator asks for the sheet.
+        let own = own_sheet(form.as_ref(), sheet);
+        let asked = (mapping.sheets.get(&sheet.name))
+            .is_some_and(|m| m.skip == Some(false) || m.header_row.is_some());
+        let without_ours;
+        let sheet = match own {
+            Some(0) => continue,
+            Some(people) if !asked => {
+                parsed.notes.push(Note {
+                    reason: "example_people_skipped",
+                    blocking: false,
+                    sheet: sheet.name.clone(),
+                    row: None,
+                    cell: None,
+                });
+                let mut report = sheet_report(sheet, &SheetDetection::Skipped, people, false, None);
+                report["source"] = "form".into();
+                parsed.sheets.push(report.clone());
+                parsed.shown.push(report);
+                continue;
+            }
+            Some(_) => {
+                without_ours = without_example_people(sheet);
+                &without_ours
+            }
+            None => sheet,
+        };
         // W12: a sheet skipped once is skipped again (by name) until the
         // operator sends `skip: false` or maps it (header row or columns):
         // a remembered skip never hides a sheet someone is mapping. An
@@ -127,6 +151,7 @@ pub fn parse_workbook(
             })?
         };
         let mut rows = 0;
+        let mut place = Value::Null;
         let mut unconfirmed = false;
         match &detection {
             SheetDetection::Mapped {
@@ -165,6 +190,7 @@ pub fn parse_workbook(
                     let out =
                         sheet_rows(ctx, sheet, *header_row, plans, source, two_digit_year_base);
                     rows = out.rows.len();
+                    place = out.place;
                     for column in out.columns {
                         columns
                             .entry(column.normalized_header.clone())
@@ -209,6 +235,9 @@ pub fn parse_workbook(
         }
         let mut stored = sheet_report(sheet, &detection, rows, false, two_digit_year_base);
         let mut shown = sheet_report(sheet, &detection, rows, true, two_digit_year_base);
+        if !place.is_null() {
+            shown["place"] = place;
+        }
         if unconfirmed {
             stored["status"] = "needs_mapping".into();
             stored["needs_confirmation"] = true.into();
@@ -334,3 +363,7 @@ mod year_tests;
 #[cfg(test)]
 #[path = "workbook_ready_tests.rs"]
 mod ready_tests;
+
+#[cfg(test)]
+#[path = "workbook_own_sheet_tests.rs"]
+mod own_sheet_tests;

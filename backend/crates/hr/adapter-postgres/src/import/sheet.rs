@@ -49,6 +49,8 @@ pub struct SheetRows {
     pub phones: Vec<(String, String)>,
     /// The rows' home address, personal email and note, staged apart like the phone.
     pub staged_facts: Vec<crate::import::staged_facts::StagedFact>,
+    /// The legal entity and workplace the sheet names above its header, null without either.
+    pub place: Value,
 }
 
 /// Where the cells of one row come from.
@@ -155,6 +157,11 @@ pub fn sheet_rows(
         ),
         &mut out.notes,
     );
+    let (company, workplace) = (&place.company, &place.workplace);
+    if company.is_some() || workplace.is_some() {
+        let text = |value: &Option<(String, String)>| value.as_ref().map(|(text, _)| text.clone());
+        out.place = json!({ "company": text(company), "workplace": text(workplace) });
+    }
     let mut unavailable = false;
     for row in sheet
         .rows

@@ -179,7 +179,7 @@ pub fn notes_json(notes: &[Note]) -> Value {
 
 /// The stored notes back (unknown reasons are skipped).
 pub fn notes_from(profile: &Value) -> Vec<Note> {
-    const KNOWN: [&str; 9] = [
+    const KNOWN: [&str; 11] = [
         "sheet_needs_mapping",
         // The entity or workplace label above the header has nothing beside it.
         "file_company_missing",
@@ -189,6 +189,10 @@ pub fn notes_from(profile: &Value) -> Vec<Note> {
         // W12: non-blocking notes of the parse.
         "summary_row_skipped",
         "phone_invalid",
+        // A home address, personal email or note that does not read.
+        "fact_invalid",
+        // People typed on the form's own example or guide sheet.
+        "example_people_skipped",
         // A number cell that is not one; days and hours without a pay period.
         "number_invalid",
         "work_period_missing",

@@ -314,6 +314,10 @@
       "when": {
         "en": "A fixed-term contract",
         "ko": "계약 기간이 있는 사람"
+      },
+      "prompt": {
+        "en": "Fill in the Employment type too. Without it this date is not saved.",
+        "ko": "고용형태도 함께 입력합니다. 비어 있으면 이 날짜는 저장하지 않습니다."
       }
     },
     {
@@ -325,6 +329,10 @@
       "when": {
         "en": "Someone on probation",
         "ko": "수습 중인 사람"
+      },
+      "prompt": {
+        "en": "Fill in the Employment type too. Without it this date is not saved.",
+        "ko": "고용형태도 함께 입력합니다. 비어 있으면 이 날짜는 저장하지 않습니다."
       }
     },
     {
@@ -336,6 +344,10 @@
       "when": {
         "en": "Someone on leave",
         "ko": "휴직자"
+      },
+      "prompt": {
+        "en": "Only with the Employment status On leave. With any other status it is not saved.",
+        "ko": "재직 상태가 휴직일 때만 저장합니다."
       }
     },
     {
@@ -347,6 +359,10 @@
       "when": {
         "en": "Someone on leave",
         "ko": "휴직자"
+      },
+      "prompt": {
+        "en": "Only with the Employment status On leave. With any other status it is not saved.",
+        "ko": "재직 상태가 휴직일 때만 저장합니다."
       },
       "options": {
         "enum": "leaveType",
@@ -410,6 +426,10 @@
       "when": {
         "en": "Someone on childcare or maternity leave",
         "ko": "육아휴직자, 출산전후휴가 중인 사람"
+      },
+      "prompt": {
+        "en": "Only with the Employment status On leave. With any other status it is not saved.",
+        "ko": "재직 상태가 휴직일 때만 저장합니다."
       }
     },
     {
@@ -613,8 +633,8 @@
         "ko": "운영 시작 전 필요"
       },
       "note": {
-        "en": "The row is imported without it, but a current employee with neither a legal entity nor a workplace is left out of payroll.",
-        "ko": "비어 있어도 가져오지만, 법인과 사업장이 모두 없는 재직자는 급여 대상에서 빠집니다."
+        "en": "The row is imported without it, but a current employee with neither a legal entity nor a workplace is left out of payroll until you place them on the console.",
+        "ko": "비어 있어도 가져오지만, 법인과 사업장이 모두 없는 재직자는 콘솔에서 배치할 때까지 급여 대상에서 빠집니다."
       }
     },
     "optional": {
@@ -623,8 +643,8 @@
         "ko": "선택"
       },
       "note": {
-        "en": "Leave it blank and fill it in later if you like.",
-        "ko": "비워 두었다가 나중에 채워도 됩니다."
+        "en": "You can leave it blank and fill it in later on the console.",
+        "ko": "비워 두었다가 나중에 콘솔에서 입력해도 됩니다."
       }
     }
   },
@@ -643,8 +663,8 @@
         "ko": "한 행에 한 사람을 입력하고 머리글 행은 그대로 둡니다. 머리글을 변경하면 열마다 직접 확인해야 합니다."
       },
       {
-        "en": "The people on the Example sheet are not imported.",
-        "ko": "「작성 예시」 시트의 사람은 가져오지 않습니다."
+        "en": "Type your people on the Employees sheet. The Example sheet is not imported.",
+        "ko": "직원은 「직원 명부」 시트에 입력합니다. 「작성 예시」 시트는 가져오지 않습니다."
       },
       {
         "en": "Upload the file on the console's import screen. It is saved only once you check the trial run and apply it.",
@@ -659,12 +679,28 @@
         "ko": "선택 목록과 입력 도움말은 {rows}행까지 있습니다. 그 아래 행도 가져오지만 값을 모두 직접 입력해야 합니다."
       },
       {
+        "en": "Before go-live, a legal entity, workplace or department you type here that the console does not have yet is registered with the import. After go-live, type registered names only.",
+        "ko": "운영 시작 전에는 콘솔에 없는 법인, 사업장, 부서 이름을 입력하면 반영할 때 새로 등록합니다. 운영을 시작한 뒤에는 등록된 이름만 입력합니다."
+      },
+      {
         "en": "When you upload again, an empty cell never deletes a recorded value.",
         "ko": "다시 올릴 때 빈 셀은 기록된 값을 지우지 않습니다."
       },
       {
-        "en": "When you upload again, a recorded person (same employee or registration number) takes the file's job, title and Nationality to Note columns, except values you may not view. Other columns change nothing.",
-        "ko": "다시 올릴 때 이미 등록된 사람은 사번이나 등록번호로 찾아 직무, 직위, 국적부터 비고까지의 열만 파일의 값으로 변경합니다(열람 권한이 없는 값은 제외)."
+        "en": "When you upload again, a recorded person is found by employee number or registration number. If the Name, Resident registration no. or Hire date differs from the record, the row is not imported. After go-live, the file can be applied only once that row is corrected or left out.",
+        "ko": "다시 올릴 때 이미 등록된 사람은 사번이나 등록번호로 찾습니다. 성명, 주민등록번호, 입사일이 기록과 다르면 그 행은 가져오지 않습니다. 운영을 시작한 뒤에는 그 행을 고치거나 제외해야 파일을 반영할 수 있습니다."
+      },
+      {
+        "en": "The Job, Title and Nationality to Note columns of a recorded person change to the file's values, except Home address and Personal email.",
+        "ko": "이미 등록된 사람의 직무, 직위와 국적부터 비고까지의 열은 파일의 값으로 변경합니다. 단, 주소와 개인 이메일은 제외합니다."
+      },
+      {
+        "en": "Employment type, Resident registration no., Home address and Personal email are recorded only while a recorded person has none.",
+        "ko": "고용형태, 주민등록번호, 주소, 개인 이메일은 이미 등록된 사람에게 기록이 없을 때만 저장합니다."
+      },
+      {
+        "en": "Every other column of a recorded person changes nothing. The trial run lists the values that differ and where to change them on the console.",
+        "ko": "이미 등록된 사람의 나머지 열은 변경하지 않습니다. 기록과 다른 값과 콘솔에서 변경할 곳은 모의 실행에 표시합니다."
       },
       {
         "en": "When you upload again, a person missing from the file stays as recorded and is not marked as left.",
