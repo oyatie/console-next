@@ -3,7 +3,7 @@ import { t } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
 import { focusSoon } from "../../../lib/react/announce";
 import { actor } from "../../../lib/labels";
-import type { Found } from "../../../reference/org/found";
+import type { Found } from "../../../reference/org/domain/found";
 import type { Elsewhere } from "../api";
 
 /**

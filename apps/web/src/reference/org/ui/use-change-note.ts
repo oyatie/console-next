@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { Found } from "../found";
+import type { Found } from "../domain/found";
 
 /** The last org change made away from its record: what was done, what its check informs of, and the record (org-19). `on`: where, the chart unless said. */
 export type ChangeNote = { id: string; code: string; message: string; found?: Found; tone?: "ok" | "warn" | "danger"; on?: "inbox" };

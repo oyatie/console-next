@@ -17,7 +17,7 @@ import { buttonClass } from "../../../ui/button/button-class";
 import { Checks } from "../../../ui/choice/checks";
 import { Composer } from "../../../ui/composer/composer";
 import { blockerCodes, changeCommands, movedElsewhere, probed, refusalOf } from "../api";
-import { findingText } from "../../../reference/org/found";
+import { findingText } from "../../../reference/org/domain/found";
 import { stepName, stepWho, submittedText, submitWords, type Names, type NextStep, type PlannedStep } from "../present";
 import { CancelDialog } from "./cancel-dialog";
 import { ChangeApply } from "./change-apply";

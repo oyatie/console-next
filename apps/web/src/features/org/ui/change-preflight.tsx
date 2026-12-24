@@ -16,7 +16,7 @@ import { Muted } from "../../../ui/muted/muted";
 import { PaneHead } from "../../../ui/pane-grid/pane-grid";
 import { DocRailBody, DocRailSection } from "../../../ui/patterns/document-decision-parts";
 import { changeQuery, changesByStatusQuery, changeUnitId, OPEN_CHANGE_STATUSES } from "../api";
-import { findingText } from "../../../reference/org/found";
+import { findingText } from "../../../reference/org/domain/found";
 import { ChangePeople } from "./change-people";
 import css from "./org-change.module.css";
 

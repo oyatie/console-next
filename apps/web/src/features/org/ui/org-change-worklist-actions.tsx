@@ -12,7 +12,7 @@ import { Button } from "../../../ui/button/button";
 import { commitLabel } from "../../../ui/composer/actions";
 import { DecisionPane } from "../../../ui/decision-pane/decision-pane";
 import { changeCommands, changeQuery } from "../api";
-import { noteApproved } from "./inbox-note";
+import { noteApproved } from "../domain/inbox-note";
 import s from "./org-change-worklist.module.css";
 
 /** Shared compact reject/approve button pair for inline worklist rows. */

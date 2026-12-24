@@ -6,7 +6,7 @@ import { fmtDateTime } from "@console/i18n/format";
 import { Banner } from "../../../ui/banner/banner";
 import { IconButton } from "../../../ui/button/button";
 import { TimelineLanes } from "../../../ui/timeline-lanes/timeline-lanes";
-import { foundText } from "../../../reference/org/found";
+import { foundText } from "../../../reference/org/domain/found";
 import { OtherChanges } from "../../../reference/org/ui/other-changes";
 import { eventTitle, type Names } from "../present";
 import { ChangeNextStep } from "./change-next-step";

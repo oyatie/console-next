@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { t } from "@console/i18n";
 import { CommandError } from "../../../lib/react/command-error";
-import { approvedNote } from "../../../reference/org/found";
+import { approvedNote } from "../../../reference/org/domain/found";
 import type { BulkApprovalDecisionResult } from "../api";
 import { decisionRefusalText } from "../present";
 import s from "./approvals-page.module.css";

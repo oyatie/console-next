@@ -2,7 +2,7 @@
 import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
-import type { Found } from "../found";
+import type { Found } from "../domain/found";
 
 /** The other open changes a check counted: each one the reader may open as a link, and how many more there are. */
 export function OtherChanges({ found }: { found?: Found }) {

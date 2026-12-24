@@ -8,7 +8,7 @@ import { labelTitle, opsTitle, subjectOf, type Names } from "./domain/change-tit
 import { todayKst } from "../../lib/pure/today";
 import { addDays, daysBetween, nextWeekday } from "../../ui/date/days";
 import { ownRefusal } from "../../reference/crud/present";
-import { changeCodeText, checkedNote } from "../../reference/org/found";
+import { changeCodeText, checkedNote } from "../../reference/org/domain/found";
 import { ApiError } from "../../reference/authz/api";
 
 type Detail = components["schemas"]["OrgChangeDetail"];

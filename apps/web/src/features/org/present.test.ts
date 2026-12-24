@@ -4,7 +4,7 @@ import { loadCatalog, t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { OPEN_CHANGE_STATUSES } from "./api";
 import { ORG_CHANGE_STATUS, labeled } from "../../lib/labels";
-import { approvedNote, findingText } from "../../reference/org/found";
+import { approvedNote, findingText } from "../../reference/org/domain/found";
 import { awaitingRedraft, changeRail, changeStatus, changeTitle, datePresets, dateStops, editableChange, eventTitle, headRefusal, nextStep, reasonNote, reasonText, type Names } from "./present";
 
 type Detail = components["schemas"]["OrgChangeDetail"];

@@ -21,7 +21,7 @@ import { Field } from "../../../ui/field/field";
 import { TextArea } from "../../../ui/field/text-area";
 import { ApiError } from "../../../reference/authz/api";
 import { changeCommands, changeQuery, changesByStatusQuery, me, refusalOf } from "../api";
-import { approvedNote } from "../../../reference/org/found";
+import { approvedNote } from "../../../reference/org/domain/found";
 import type { NextStep } from "../present";
 import type { Note } from "./use-note";
 import css from "./org-change.module.css";

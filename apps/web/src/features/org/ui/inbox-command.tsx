@@ -17,7 +17,7 @@ import { commitLabel } from "../../../ui/composer/actions";
 import { changeCommands, changeQuery } from "../api";
 import { refusalMet, refusalNow } from "../present";
 import { EffectuateConsequence } from "./effectuate-consequence";
-import { noteApproved } from "./inbox-note";
+import { noteApproved } from "../domain/inbox-note";
 import { InboxRefused } from "./inbox-refused";
 
 /** The inbox keeps its inline verbs; the record supplies the current step and application consequence. */

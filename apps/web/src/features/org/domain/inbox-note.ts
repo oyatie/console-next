@@ -2,7 +2,7 @@
 import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
 import { APPROVAL_ROLE, label } from "../../../lib/labels";
-import { approvedNote } from "../../../reference/org/found";
+import { approvedNote } from "../../../reference/org/domain/found";
 import { noteChange } from "../../../reference/org/ui/use-change-note";
 
 type Detail = components["schemas"]["OrgChangeDetail"];

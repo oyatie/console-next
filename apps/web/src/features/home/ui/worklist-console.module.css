@@ -89,7 +89,7 @@
   }
 
   /* An action that says why stands above its link, in a column the title can stand beside. */
-  .actionsCell:has(> :global(.form)) {
+  .actionsCell:has(> [data-refused]) {
     flex-direction: column;
     align-items: flex-end;
     max-width: calc(var(--space-6) * 5);

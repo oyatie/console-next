@@ -4,7 +4,7 @@ import { FileText } from "lucide-react";
 import { t } from "@console/i18n";
 import { AppliedToast, ReceiptRegion } from "../../../ui/receipt/applied-receipt";
 import { receiptAction } from "../../../ui/receipt/receipt-action";
-import { foundText, type Found } from "../found";
+import { foundText, type Found } from "../domain/found";
 import { noteChange, useChangeNote } from "./use-change-note";
 
 /**

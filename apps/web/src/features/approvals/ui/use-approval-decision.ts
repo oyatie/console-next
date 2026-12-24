@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { t } from "@console/i18n";
 import { useCommand } from "../../../lib/react/command";
-import { approvedNote } from "../../../reference/org/found";
+import { approvedNote } from "../../../reference/org/domain/found";
 import { decideApproval, type ApprovalDecision, type ApprovalDocument } from "../api";
 
 type Receipt = Awaited<ReturnType<typeof decideApproval>>;

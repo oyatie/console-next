@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test } from "vitest";
-import { enOrgChange } from "../../../../../packages/i18n/src/catalogs/en/org-change";
-import { enOrgPropose } from "../../../../../packages/i18n/src/catalogs/en/org-propose";
-import { koOrgChange } from "../../../../../packages/i18n/src/catalogs/ko/org-change";
-import { koOrgPropose } from "../../../../../packages/i18n/src/catalogs/ko/org-propose";
+import { enOrgChange } from "../../../../../../packages/i18n/src/catalogs/en/org-change";
+import { enOrgPropose } from "../../../../../../packages/i18n/src/catalogs/en/org-propose";
+import { koOrgChange } from "../../../../../../packages/i18n/src/catalogs/ko/org-change";
+import { koOrgPropose } from "../../../../../../packages/i18n/src/catalogs/ko/org-propose";
 
 // A finding is written under any of these texts, so none of them may promise that the change takes effect.
 const AHEAD = /^(orgChange\.(receipt|decided)\.|orgChange\.scheduled\.title$|orgChange\.effectuate\.wait$|orgPropose\.done\.)/;
