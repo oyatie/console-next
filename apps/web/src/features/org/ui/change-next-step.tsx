@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { Link } from "@tanstack/react-router";
 import type { components } from "@console/api/schema";
 import type { OrgChangeDetail } from "@console/api/pending";
 import { t } from "@console/i18n";
@@ -9,10 +10,12 @@ import { CommandError } from "../../../lib/react/command-error";
 import { APPROVAL_ROLE, actor, label } from "../../../lib/labels";
 import { todayKst } from "../../../lib/pure/today";
 import { ORG_READS } from "../../../reference/org/api";
+import { Banner } from "../../../ui/banner/banner";
 import { Button } from "../../../ui/button/button";
+import { buttonClass } from "../../../ui/button/button-class";
 import { Composer } from "../../../ui/composer/composer";
 import { blockerCount, changeCommands, movedElsewhere, probed, refusalOf } from "../api";
-import { submittedText, submitWords, type Names, type NextStep } from "../present";
+import { stepName, stepWho, submittedText, submitWords, type Names, type NextStep } from "../present";
 import { CancelDialog } from "./cancel-dialog";
 import { ChangeApply } from "./change-apply";
 import { ChangeDecision } from "./change-decision";
@@ -49,9 +52,10 @@ export function ChangeNextStep(p: {
   // The decision is its own card (the shared approval card), not a card inside this one.
   const withdraw = (s.kind === "awaitDecision" || s.kind === "decide") && s.withdraw
     ? <Withdraw d={d} title={title} refetch={p.refetch} onNote={p.onNote} /> : null;
+  const openApproval = s.kind === "awaitDecision" && <Link to="/approvals/$approvalId" params={{ approvalId: `org_change:${d.id}` }} className={buttonClass("primary")}>{t("orgChange.openApproval")}</Link>;
   if (d.status === "IN_APPROVAL" && d.sole_holder_decision && !p.hold)
-    return <><SoleHolderDecisionCard key={d.sole_holder_decision.step_id} d={d} offer={d.sole_holder_decision} n={p.n} onNote={p.onNote} onReopen={p.onReopen} />{withdraw}</>;
-  if (s.kind === "decide" && !p.hold) return <><ChangeDecision key={s.step.id} d={d} s={s} refetch={p.refetch} onNote={p.onNote} onReopen={p.onReopen} />{withdraw}</>;
+    return <><SoleHolderDecisionCard key={d.sole_holder_decision.step_id} d={d} offer={d.sole_holder_decision} n={p.n} onNote={p.onNote} onReopen={p.onReopen} />{withdraw && <div className={css.bar}>{withdraw}</div>}</>;
+  if (s.kind === "decide" && !p.hold) return <><ChangeDecision key={s.step.id} d={d} s={s} refetch={p.refetch} onNote={p.onNote} onReopen={p.onReopen} />{withdraw && <div className={css.bar}>{withdraw}</div>}</>;
   const content = (
     <div className={css.next}>
       {d.sole_holder_exception && <SoleHolderReview exception={d.sole_holder_exception} />}
@@ -62,12 +66,12 @@ export function ChangeNextStep(p: {
       )}
       {(s.kind === "awaitDecision" || s.kind === "decide") && (
         <>
-          <p>{t("orgChange.turn", { role: label(APPROVAL_ROLE, s.step.roleKey) })}</p>
-          <p className="muted">{s.kind === "awaitDecision" && s.drafter ? t("orgChange.turn.drafter") : t("orgChange.turn.who")}</p>
-          {withdraw}
+          <p>{t("orgChange.turn", { role: stepWho(s.step, stepName(s.step)) })}</p>
+          {!s.step.assignedUserName && <p className="muted">{t(s.kind === "awaitDecision" && s.drafter ? "orgChange.turn.drafter" : "orgChange.turn.who")}</p>}
+          <div className={css.bar}>{openApproval}{withdraw}</div>
         </>
       )}
-      {lapsed && <p className={css.caution}>{t("orgChange.lapsed", { date: fmtDate(d.effectiveDate) })}</p>}
+      {lapsed && <Banner tone="warn">{t("orgChange.lapsed", { date: fmtDate(d.effectiveDate) })}</Banner>}
       {(s.kind === "scheduled" || s.kind === "awaitApply" || s.kind === "settle") && (
         <ChangeApply d={d} s={s} title={title} n={p.n} refetch={p.refetch} onNote={p.onNote} />
       )}
@@ -111,9 +115,7 @@ function Withdraw({ d, title, refetch, onNote }: { d: Detail; title: string; ref
   const [open, setOpen] = useState(false);
   return (
     <>
-      <div className={css.bar}>
-        <Button variant="ghost-danger" onClick={() => setOpen(true)}>{t("orgChange.withdraw")}</Button>
-      </div>
+      <Button variant="ghost-danger" onClick={() => setOpen(true)}>{t("orgChange.withdraw")}</Button>
       <CancelDialog d={d} title={title} scheduled={false} open={open} onClose={() => setOpen(false)} refetch={refetch} onNote={onNote} />
     </>
   );
@@ -151,27 +153,25 @@ function Submit({ d, title, report, refetch, onNote, onEdit, onPreflight }: {
         (e: unknown) => {
           if (refusalOf(e) !== "preflight_blocked") throw e;
           onPreflight();
-          return { blocked: blockerCount(e), other: undefined };
+          return { blocked: Math.max(1, blockerCount(e)), other: undefined };
         },
       ),
     invalidates: ORG_READS,
     onSuccess: ({ blocked, other }) =>
-      other ? onNote(elsewhereNote(other)) : onNote({
-        message: blocked
-          ? t("orgChange.unsent", { count: blocked })
-          : submittedText(d, title, routed, todayKst()),
-      }),
+      onNote(other ? elsewhereNote(other)
+        : blocked ? { tone: "danger", message: t("orgChange.unsent", { count: blocked }) }
+        : { message: submittedText(d, title, routed, todayKst()) }),
   });
   const blockers = report?.blockers.length ?? 0;
   const { consequence } = submitWords(d, routed, todayKst());
   return (
     <>
-      <Composer layout="inline" headingLevel={3} title={title} pending={submit.isPending}
+      <Composer layout="inline" headingLevel={3} title="" pending={submit.isPending}
         action={{ kind: "orgChange", mode: routed ? "request" : d.effectiveDate > todayKst() ? "schedule" : "apply" }}
         consequence={consequence}
         sections={{ approvals: routed ? t("orgPropose.route") : null }}
         error={submit.error} notice={<CommandError focusOnRefusal error={submit.error} />}
-        blocked={blockers > 0 ? { reason: t("orgChange.submit.blocked", { count: blockers }), remedy: <Button variant="ghost" onClick={() => focusSoon("preflight")}>{t("orgChange.submit.seePreflight")}</Button> } : undefined}
+        blocked={blockers > 0 ? { reason: t("orgChange.submit.blocked", { count: blockers }), press: () => focusSoon("preflight") } : undefined}
         onSubmit={() => submit.mutate(undefined)}
         secondary={<><Button onClick={onEdit}>{t("orgChange.edit")}</Button><Button variant="ghost-danger" onClick={() => setCancelling(true)}>{t("orgChange.cancel")}</Button></>}
       >{null}</Composer>

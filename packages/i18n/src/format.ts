@@ -114,6 +114,15 @@ export function fmtTimeKst(v: unknown) {
   return d && Number.isFinite(d.getTime()) ? `${fmt().time.format(d)} KST` : "—";
 }
 
+/** A clock time (HH:MM, Korean business time) beside a day that is already said, such as a row under its day's heading. */
+export function fmtClock(v: unknown) {
+  const d = parseTimestamp(v);
+  return d ? fmt().time.format(d) : "—";
+}
+
+/** A recorded moment as its business day and the clock on it, where a list would repeat the zone on every line. */
+export const fmtDayClock = (v: unknown) => (parseTimestamp(v) ? `${fmtDate(v)} ${fmtClock(v)}` : "—");
+
 /** A record's time as a history rail shows it: today's clock time, or the date of a record from an earlier Korean day. */
 export function fmtRecordTime(v: unknown, now = new Date()) {
   const d = parseTimestamp(v);

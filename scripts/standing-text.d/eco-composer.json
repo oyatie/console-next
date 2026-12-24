@@ -1,6 +1,6 @@
 {
   "baseline": {
-    "apps/web/src/features/org/OrgChange.tsx#OrgChange": 107,
+    "apps/web/src/features/org/OrgChange.tsx#OrgChange": 73,
     "apps/web/src/features/people/ui/bulk-page.tsx#BulkPage": 73,
     "apps/web/src/features/people/ui/card-page.tsx#EmployeeCard": 387,
     "apps/web/src/features/people/ui/exit-page.tsx#ExitCasePage": 67,
