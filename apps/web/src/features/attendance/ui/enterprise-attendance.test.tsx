@@ -7,6 +7,7 @@ import { loadCatalog, t } from "@console/i18n";
 import { signedDuration } from "../domain/minutes";
 import { summarizeMonth } from "../domain/month-console-summary";
 import {
+  attendanceImportSummaryQuery,
   importPunchBatch,
   type AttendancePunchBatchImportReceipt,
   type GridRow,
@@ -14,6 +15,7 @@ import {
 import { plannedVsActualSummaryText, refusalText } from "../present";
 import { PlannedVsActualCell } from "./planned-vs-actual-badge";
 import { ImportApplySection } from "./import-console-sections";
+import { ImportConsoleView } from "./import-console-view";
 import { PunchImportSheet } from "./punch-import-sheet";
 import { resolveStateSlot } from "../domain/state-slot-harness";
 
@@ -78,7 +80,7 @@ const wrap = (node: ReactElement) => renderToStaticMarkup(<QueryClientProvider c
 const EMPTY_COUNTS = { blocking: 0, decision: 0, info: 0 };
 const makeReceipt = (overrides: Partial<AttendancePunchBatchImportReceipt>): AttendancePunchBatchImportReceipt => ({
   dry_run: true, committed: false, batch_id: undefined, filename: "punches.csv", source: "IMPORT", evidence_kind: "DEVICE_FILE",
-  parsed_rows: 2, imported_cells: 0, unchanged_cells: 0, error_count: 0, errors: [], long_spans: [], closes: EMPTY_COUNTS, opens: EMPTY_COUNTS,
+  parsed_rows: 2, imported_cells: 0, unchanged_cells: 0, error_count: 0, errors: [], long_spans: [], unnamed_rows: 0, closes: EMPTY_COUNTS, opens: EMPTY_COUNTS,
   ...overrides,
 });
 
@@ -149,7 +151,7 @@ test("PunchImportSheet blocks mixed-validity batches, gates long spans via Check
   expect(h.blocked?.reason).toBe(t("attendance.punchImport.correctFile"));
 
   const empId = "00000000-0000-0000-0000-000000000099";
-  const longItem = { employee_id: empId, employee_number: "E-101", work_date: "2026-10-15", value: "05:00-23:00", span_minutes: 1080, threshold_minutes: 960, source_rows: [5, 8], confirmed: false };
+  const longItem = { employee_id: empId, employee_number: "E-101", employee_name: "Kim Hana", work_date: "2026-10-15", value: "05:00-23:00", span_minutes: 1080, threshold_minutes: 960, source_rows: [5, 8], confirmed: false };
   postMock.mockResolvedValueOnce({
     data: makeReceipt({ error_count: 1, errors: [{ row_number: 5, source_rows: [5, 8], code: "span_too_long", message: "span_too_long" }], long_spans: [longItem] }),
     response: new Response(),
@@ -157,6 +159,7 @@ test("PunchImportSheet blocks mixed-validity batches, gates long spans via Check
   await h.commands[0]!.run(sampleFile, "preview-key-2");
   const longHtml = renderSheet();
   expect(longHtml).toContain(t("attendance.punchImport.longSpansTitle"));
+  expect(longHtml).toContain("E-101 Kim Hana · 2026-10-15");
   expect(longHtml).not.toContain(t("attendance.punchImport.errorsTitle"));
   expect(h.blocked?.reason).toBe(t("attendance.punchImport.confirmLongSpansFirst"));
 
@@ -168,7 +171,7 @@ test("PunchImportSheet blocks mixed-validity batches, gates long spans via Check
   expect(readyHtml).not.toContain(t("attendance.punchImport.declaredKept"));
 
   postMock.mockResolvedValueOnce({
-    data: makeReceipt({ imported_cells: 1, declared_kept: [{ employee_id: empId, employee_number: "E-101", work_date: "2026-10-16", value: "09:00-18:00", source_rows: [9] }] }),
+    data: makeReceipt({ parsed_rows: 5, imported_cells: 1, declared_kept: [{ employee_id: empId, employee_number: "E-101", employee_name: "Kim Hana", work_date: "2026-10-16", value: "09:00-18:00", source_rows: [9] }] }),
     response: new Response(),
   });
   await h.commands[0]!.run(sampleFile, "preview-key-kept");
@@ -176,6 +179,9 @@ test("PunchImportSheet blocks mixed-validity batches, gates long spans via Check
   expect(keptHtml).toContain(t("attendance.punchImport.declaredKept"));
   expect(keptHtml).toContain(t("attendance.punchImport.keptPunches"));
   expect(keptHtml).toContain("09:00-18:00");
+  // A row listed as not applied is not among those that can be.
+  expect(keptHtml).toContain(t("attendance.punchImport.foundSome", { rows: 5, ready: 4 }));
+  expect(keptHtml).not.toContain(t("attendance.punchImport.foundReady", { rows: 5 }));
   postMock.mockResolvedValueOnce({
     data: makeReceipt({ imported_cells: 1, error_count: 0, long_spans: [{ ...longItem, confirmed: true }] }),
     response: new Response(),
@@ -229,7 +235,7 @@ test("a held punch row names its row and the reason, and the columns not read ar
     { row_number: 42, source_rows: [42], code: "employee_number_mismatch", message: "server text", employee_number: "2048", person },
     { row_number: 43, source_rows: [43], code: "spans_overlap", message: "server text", employee_number: "2048" },
   ];
-  postMock.mockResolvedValueOnce({ data: makeReceipt({ error_count: 3, errors, unread_columns: ["Terminal", "note"] }), response: new Response() });
+  postMock.mockResolvedValueOnce({ data: makeReceipt({ error_count: 3, errors, unread_columns: ["Terminal", "note"], unnamed_rows: 2 }), response: new Response() });
   await h.commands[0]!.run(new File(["x"], "punches.csv"), "preview-key-held");
   const html = renderSheet();
   const reasons = [t("attendance.import.numberOf", { name: "Kim Hana" }), t("attendance.import.idOf", { name: "Kim Hana 1024" }), refusalText("spans_overlap")];
@@ -240,6 +246,43 @@ test("a held punch row names its row and the reason, and the columns not read ar
   expect(html).toContain(">Park Doyun</td>");
   expect(html).not.toContain("server text");
   expect(html).toContain(t("attendance.punchImport.unreadColumns", { columns: "Terminal, note" }));
+  expect(html).toContain(t("attendance.import.unnamedRows", { rows: 2 }));
+});
+
+test("applying the attendance import shows what it held, the days already there and one receipt for both", async () => {
+  h.active = true;
+  const client = new QueryClient();
+  client.setQueryData(attendanceImportSummaryQuery().queryKey, { items: [], total: 0, limit: 20, offset: 0 });
+  const renderPage = () => {
+    h.cursor = 0;
+    h.commands = [];
+    return renderToStaticMarkup(<QueryClientProvider client={client}><ImportConsoleView /></QueryClientProvider>);
+  };
+  const answer = async (step: number, data: unknown) => {
+    postMock.mockResolvedValueOnce({ data, response: new Response() });
+    const result = await h.commands[step]!.run(new File(["x"], "days.csv"), "key");
+    return { html: renderPage(), result };
+  };
+  const row = (source_row: number, name: string) => ({ source_sheet: "csv", source_row, source_key: `k${source_row}`, code: "employee_name_mismatch", message: "server text", employee_number: `E-${source_row}`, employee_name: name });
+  renderPage();
+  h.onFiles!([new File(["x"], "days.csv", { type: "text/csv" })]);
+  renderPage();
+
+  const preview = await answer(0, { run_id: "run-1", columns: [], unnamed_rows: 2 });
+  expect(preview.html).toContain(t("attendance.import.unnamedRows", { rows: 2 }));
+  const counts = { duplicate_rows: 0, missing_employee_rows: 0, ambiguous_employee_rows: 0 };
+  const dry = await answer(1, { ...counts, input_rows: 6, ready_rows: 3, error_rows: 1, already_applied_rows: 2, row_errors: [row(2, "Park Doyun")] });
+  expect(dry.html).toContain(t("attendance.import.kpi.applied"));
+  expect(dry.html).toContain("E-2 Park Doyun");
+
+  // Somebody was renamed in between, so applying holds one more row than the check did.
+  const applied = await answer(2, { run_id: "run-1", inserted: 1, skipped: 1, error_rows: 2, already_applied_rows: 2, skipped_rows: [row(2, "Park Doyun"), row(3, "Lee Seo")] });
+  const receipt = t("attendance.import.appliedReceipt", { inserted: 1, held: 2, there: 3 });
+  expect(receipt).toMatch(/^Applied 1 rows? · 2 rows left out for errors · 3 rows already applied$/);
+  expect(applied.html).toContain(receipt);
+  expect(h.commands[2]!.announce?.(applied.result)).toBe(receipt);
+  expect(applied.html).toContain("E-3 Lee Seo");
+  expect(t("attendance.import.appliedReceipt", { inserted: 4, held: 0, there: 0 })).toBe("Applied 4 rows");
 });
 
 test("the attendance import names a held row's person from the file and whose number it is", () => {

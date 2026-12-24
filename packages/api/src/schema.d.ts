@@ -19299,6 +19299,8 @@ export interface components {
             run_id: components["schemas"]["Uuid"];
             inserted: number;
             skipped: number;
+            /** @description Rows whose day was booked before this run, with the same times. */
+            already_applied_rows: number;
             error_rows: number;
             /** @description Rows left out during partial apply because of unresolved or invalid values. */
             skipped_rows?: components["schemas"]["AttendanceImportRowError"][];
@@ -19322,6 +19324,8 @@ export interface components {
             preserved_rows: number;
             ready_rows: number;
             error_rows: number;
+            /** @description Rows whose day is booked already, with the same times. Neither ready nor an error. */
+            already_applied_rows: number;
             duplicate_rows: number;
             missing_employee_rows: number;
             ambiguous_employee_rows: number;
@@ -19336,6 +19340,8 @@ export interface components {
             input_rows: number;
             candidate_rows: number;
             preserved_rows: number;
+            /** @description Rows with an employee number and no name, whose number nothing can check. */
+            unnamed_rows: number;
             columns: components["schemas"]["AttendanceImportColumn"][];
             sample_rows: components["schemas"]["AttendanceImportPreviewRow"][];
             mapping_profile: {
@@ -19734,6 +19740,7 @@ export interface components {
             long_spans: {
                 employee_id: components["schemas"]["Uuid"];
                 employee_number?: string | null;
+                employee_name: string;
                 /** Format: date */
                 work_date: string;
                 value: string;
@@ -19746,6 +19753,7 @@ export interface components {
             declared_kept?: {
                 employee_id: components["schemas"]["Uuid"];
                 employee_number?: string | null;
+                employee_name: string;
                 /** Format: date */
                 work_date: string;
                 value: string;
@@ -19753,6 +19761,8 @@ export interface components {
             }[];
             /** @description The file's column headings the import does not read. Absent when there are none. */
             unread_columns?: string[];
+            /** @description Rows with an employee number, no employee_id and no name, whose number nothing can check. */
+            unnamed_rows: number;
             closes: components["schemas"]["AttendanceMarkCounts"];
             opens: components["schemas"]["AttendanceMarkCounts"];
         };

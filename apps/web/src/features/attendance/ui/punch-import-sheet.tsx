@@ -123,6 +123,12 @@ export function PunchImportSheet({
   const unconfirmed = longSpans.some((item) => !confirmedLongSpans.has(longSpanKey(item)));
   const held = heldRows(active);
   const heldCount = new Set(held.flatMap(sourceRows)).size;
+  const kept = active?.declared_kept ?? [];
+  const ready = (active?.parsed_rows ?? 0) - new Set(kept.flatMap((day) => day.source_rows)).size;
+  const notes = [
+    ...(active?.unread_columns ? [t("attendance.punchImport.unreadColumns", { columns: active.unread_columns.join(", ") })] : []),
+    ...(!committed && active && active.unnamed_rows > 0 ? [t("attendance.import.unnamedRows", { rows: active.unnamed_rows })] : []),
+  ];
   // The preview leaves out a long shift nobody has confirmed yet; saving it judges it again.
   const changes = Boolean(preview && (preview.imported_cells > 0 || longSpans.some((item) => !item.confirmed)));
   const canCommit = changes && held.length === 0 && !unconfirmed;
@@ -185,19 +191,19 @@ export function PunchImportSheet({
           <Banner tone="danger" live="assertive">{refusedText(refusedCommit)}</Banner>
         ) : preview && (heldCount > 0 || canCommit) && (
           <Banner tone={heldCount > 0 ? "warn" : "info"} live="polite">
-            {t(heldCount > 0 ? "attendance.punchImport.foundHeld" : "attendance.punchImport.foundReady", { rows: preview.parsed_rows, held: heldCount })}
+            {heldCount > 0 ? t("attendance.punchImport.foundHeld", { rows: preview.parsed_rows, held: heldCount })
+              : kept.length > 0 ? t("attendance.punchImport.foundSome", { rows: preview.parsed_rows, ready })
+                : t("attendance.punchImport.foundReady", { rows: preview.parsed_rows })}
           </Banner>
         )}
-        {active?.unread_columns && (
-          <p className="muted">{t("attendance.punchImport.unreadColumns", { columns: active.unread_columns.join(", ") })}</p>
-        )}
+        {notes.length > 0 && <p className="muted">{notes.join(" · ")}</p>}
         {!committed && longSpans.length > 0 && (
           <Checks
             label={t("attendance.punchImport.longSpansTitle")}
             items={longSpans.map((item) => ({
               id: longSpanKey(item),
               label: t("attendance.punchImport.longSpanItem", {
-                employee: item.employee_number ?? item.employee_id.slice(0, 8),
+                employee: [item.employee_number, item.employee_name].filter(Boolean).join(" "),
                 date: item.work_date,
                 value: item.value,
                 span: duration(item.span_minutes),
@@ -210,7 +216,7 @@ export function PunchImportSheet({
             isDisabled={pending}
           />
         )}
-        <PunchImportKept rows={active?.declared_kept ?? []} />
+        <PunchImportKept rows={kept} />
         {held.length > 0 && (
           <RecordPaneSection title={t("attendance.punchImport.errorsTitle")}>
             <Table<HeldRow>
