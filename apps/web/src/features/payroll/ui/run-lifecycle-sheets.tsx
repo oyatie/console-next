@@ -30,7 +30,7 @@ import {
 } from "../api";
 import type { RunLifecycleSheetKind } from "../domain/run-lifecycle";
 import type { PayrollRunDetail } from "../domain/run-register";
-import { issuedReceipt, payrollLifecycleError, preflightNote, refusedSource, runStatus, unpaidByBankFile } from "../present";
+import { issuedReceipt, payrollLifecycleError, preflightLabel, preflightNote, refusedSource, runStatus, unpaidByBankFile } from "../present";
 
 import { RunWageSources, type SourceSelection } from "./run-wage-sources";
 import { LockRunPeriod } from "./run-period-lock";
@@ -246,8 +246,7 @@ export function RunLifecycleSheet({
               label={t("payrollRun.tool.preflight")}
               items={preflight.data.checks.map((c, i) => ({
                 key: `${c.key}-${i}`,
-                label: c.key === "workplace_attendance_close" ? t("payroll.preflight.workplaceClose")
-                  : c.key === "period_lock" ? t("attendance.close.periodLock") : (c.label_ko ?? c.key),
+                label: preflightLabel(c),
                 value: (
                   <div className={s.headActions}>
                     <Chip tone={c.ok && !c.warn ? "ok" : c.warn ? "warn" : "danger"}>

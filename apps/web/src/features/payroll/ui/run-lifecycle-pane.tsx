@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
-import { fmtDate, fmtDateTime, fmtNumber } from "@console/i18n/format";
+import { fmtDate, fmtDateTime, fmtMinutes, fmtNumber } from "@console/i18n/format";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { QueryState } from "../../../lib/react/query-state";
@@ -25,7 +25,7 @@ import {
   resolvePayrollException,
   type PayrollException,
 } from "../api";
-import { payrollLifecycleError, preflightNote } from "../present";
+import { payrollLifecycleError, preflightLabel, preflightNote } from "../present";
 import type { PayrollRunDetail } from "../domain/run-register";
 import { UnlinkedRecipients, UnpaidHeld } from "./run-delivery-unlinked";
 import { LockRunPeriod } from "./run-period-lock";
@@ -82,12 +82,7 @@ export function RunLifecyclePane({
                 label={t("payrollRun.tool.preflight")}
                 items={data.checks.map((c, idx) => ({
                   key: `${c.key}-${idx}`,
-                  label:
-                    c.key === "workplace_attendance_close"
-                      ? t("payroll.preflight.workplaceClose")
-                      : c.key === "period_lock"
-                        ? t("attendance.close.periodLock")
-                        : (c.label_ko ?? c.key),
+                  label: preflightLabel(c),
                   value: (
                     <div className={s.headActions}>
                       <Chip tone={c.ok && !c.warn ? "ok" : c.warn ? "warn" : "danger"}>
@@ -285,12 +280,14 @@ const span = ({ from, to }: { from: string; to: string }) => ({ from: fmtDate(fr
 
 function exceptionSummary(exc: PayrollException): string {
   const base = t(`payrollRun.exceptions.kind.${exc.kind}`);
-  const { unlisted_days = [], awaited_days = [] } = exc.detail;
-  if (unlisted_days.length || awaited_days.length) {
+  const { unlisted_days = [], awaited_days = [], uncounted_days = [] } = exc.detail;
+  if (unlisted_days.length || awaited_days.length || uncounted_days.length) {
     return [
       ...unlisted_days.map((days) => t("payrollRun.exceptions.unlistedDays", span(days))),
       ...awaited_days.map((days) =>
         t("payrollRun.exceptions.awaitedDays", { ...span(days), group: days.pay_group ?? t("payrollRun.exceptions.anotherGroup") })),
+      ...uncounted_days.map((days) =>
+        t("payrollRun.exceptions.uncountedDays", { ...span(days), hours: fmtMinutes(days.scheduled_minutes) })),
     ].join(" · ");
   }
   const hours = typeof exc.detail.overtime_hours === "number" ? exc.detail.overtime_hours : null;

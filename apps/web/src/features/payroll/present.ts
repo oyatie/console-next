@@ -211,6 +211,12 @@ export function unpaidByBankFile(summary: BankTransferSummary | null | undefined
   };
 }
 
+/** What a close check looks at. */
+export const preflightLabel = ({ key, label_ko }: { key: string; label_ko?: string | null }) =>
+  key === "workplace_attendance_close" ? t("payroll.preflight.workplaceClose")
+    : key === "unrecorded_days" ? t("payrollRun.preflight.unrecordedDays")
+      : key === "period_lock" ? t("attendance.close.periodLock") : (label_ko ?? key);
+
 /** A close check's coded note in words; a note with no code of its own stays unshown. */
 export function preflightNote(note: string | null | undefined) {
   const [code, first = "", second = ""] = (note ?? "").split(":");
@@ -221,6 +227,9 @@ export function preflightNote(note: string | null | undefined) {
   if (code === "period_uncovered") return t("payrollRun.preflight.periodUncovered", { ranges: dayRanges(note ?? "") });
   if (code === "attendance_missing") return t("payrollRun.preflight.attendanceMissing", { count: Number(first) });
   if (code === "leave_pending") return t("payrollRun.preflight.leavePending", { count: Number(first) });
+  if (code === "days_asked") return t("payrollRun.preflight.daysAsked", { count: Number(first), days: Number(second) });
+  if (code === "days_to_come") return t("payrollRun.preflight.daysToCome", { count: Number(first), days: Number(second) });
+  if (code === "days_in_monthly_pay") return t("payrollRun.preflight.daysInMonthlyPay", { count: Number(first), days: Number(second) });
   if (code === "roster_empty") return t("payrollRun.preflight.rosterEmpty");
   if (code === "pay_group_roster_ambiguous") return t("common.failed.code.pay_group_roster_ambiguous");
   return undefined;
