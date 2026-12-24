@@ -232,7 +232,8 @@ impl Importer {
     }
 
     pub async fn apply(&self, run: Uuid, digest: &str) -> Result<EmployeeImportReport, HrError> {
-        with_driver_slot(self.f.hr.apply_import(
+        // Boxed: a test's own future holds one of these for every apply it makes, on a 2 MB stack.
+        with_driver_slot(Box::pin(self.f.hr.apply_import(
             self.f.principal.clone(),
             self.store.clone(),
             run,
@@ -240,7 +241,7 @@ impl Importer {
                 dry_run_digest: digest.into(),
                 skip_unresolved: false,
             },
-        ))
+        )))
         .await
     }
 

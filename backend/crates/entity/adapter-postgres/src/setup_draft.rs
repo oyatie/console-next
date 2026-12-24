@@ -159,8 +159,8 @@ pub async fn create_drafts_in_tx(
     Ok(events)
 }
 
-/// The name a legal entity was drafted under, while nobody has confirmed the record; `None`
-/// for one that is confirmed.
+/// The name a legal entity was drafted under in setup, while nobody has confirmed the record;
+/// `None` for one that is confirmed, and for one an upgrade made out of an old company label.
 ///
 /// # Errors
 /// A database fault.
@@ -173,6 +173,7 @@ pub async fn draft_name(
         "SELECT r.name FROM legal_entities e \
          JOIN legal_entity_revisions r ON r.org_id = e.org_id AND r.legal_entity_id = e.id \
          WHERE e.org_id = $1 AND e.id = $2 AND e.needs_confirmation AND e.voided_at IS NULL \
+           AND e.created_change_mode <> 'MIGRATION' \
          ORDER BY r.version DESC LIMIT 1",
     )
     .bind(org)

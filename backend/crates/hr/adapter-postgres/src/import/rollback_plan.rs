@@ -243,9 +243,10 @@ pub(super) async fn load(
                 crate::personal_facts::store::load_in_tx(tx, org, id).await?,
             )
         };
+        // A registration number is no ledger fact: it goes back with its own recorded effect.
         let names: Vec<&str> = (fields.iter().map(|f| f.field.as_str()))
-            .filter(|field| !PLACE_FIELDS.contains(field))
             .chain((recorded_facts.iter()).filter_map(|f| f["field"].as_str().or(f.as_str())))
+            .filter(|field| *field != "rrn" && !PLACE_FIELDS.contains(field))
             .collect();
         let now = crate::corrections::LockedEmployee::for_import_rollback(head, &names, rows)?;
         if !recorded_facts.is_empty() {

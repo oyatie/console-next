@@ -3,9 +3,15 @@
 //! they are placed from their hire date, before and after go-live, and the rollback takes the
 //! place back. Names and companies are synthetic.
 
+use console_hr_adapter_postgres::corrections::SecondPersonContext;
+use console_hr_adapter_postgres::import::rollback::{
+    RollbackCredentials, RollbackRequest, rollback_binding,
+};
 use console_hr_adapter_postgres::import::unplaced::UnplacedQuery;
+use console_platform_test_support::soft_passkey::passkey_service;
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use uuid::Uuid;
 
 use crate::harness::{Importer, importer};
 use crate::setup_org::{ENTITIES, PLACED, TEAMS, WORKPLACES, dry, roll_back, roster};
@@ -112,7 +118,7 @@ async fn in_setup_a_later_sheet_builds_the_organisation_and_places_its_people(po
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn once_live_a_later_sheet_places_people_and_a_move_since_holds_the_rollback(pool: PgPool) {
-    let i = importer(pool).await;
+    let i = importer(pool.clone()).await;
     let one = &roster(1)[..2];
     let (run, plan) = dry(&i, "people.xlsx", &bare(one)).await;
     i.apply(run, &plan.dry_run_digest).await.unwrap();
@@ -155,12 +161,43 @@ async fn once_live_a_later_sheet_places_people_and_a_move_since_holds_the_rollba
     let moved = i.f.hr.preview_import_rollback(user(), run).await.unwrap();
     let held: Vec<_> = moved.blockers.iter().map(|b| b.field.as_deref()).collect();
     assert_eq!(held, [Some("workplace")]);
-    sqlx::query("UPDATE employment_assignments SET valid_to = NULL WHERE org_id = $1")
-        .bind(i.org())
-        .execute(&i.owner)
+    // No product path reopens a placement: put it back past the ledger's own guard.
+    let mut tx = i.owner.begin().await.unwrap();
+    sqlx::query("SET LOCAL session_replication_role = replica")
+        .execute(&mut *tx)
         .await
         .unwrap();
-    roll_back(&i, run).await;
+    sqlx::query("UPDATE employment_assignments SET valid_to = NULL WHERE org_id = $1")
+        .bind(i.org())
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    // Once live the run's only operator undoes it with a reason and their passkey.
+    let digest = i.f.hr.preview_import_rollback(user(), run).await.unwrap();
+    let digest = digest.preview_digest;
+    let mut key = crate::rrn_governed::key(&pool, &i).await;
+    let binding = rollback_binding(run, &digest);
+    let request = RollbackRequest {
+        preview_digest: digest,
+        acknowledged: true,
+        reason_code: Some("WRONG_FILE".into()),
+        note: None,
+        step_up: Some(crate::rrn_governed::proof(&pool, &i, &mut key, binding).await),
+    };
+    let credentials = RollbackCredentials {
+        passkeys: Some(passkey_service()),
+        idempotency_key: Uuid::new_v4().to_string(),
+    };
+    let solo = SecondPersonContext {
+        other_eligible_holders: 0,
+        sole_holder_refuse: false,
+        routed: false,
+    };
+    (i.f.hr
+        .rollback_import(user(), run, request, Some(credentials), solo)
+        .await)
+        .unwrap();
     let list = (i.f.hr.import_unplaced(user(), UnplacedQuery::default())).await;
     let list = serde_json::to_value(list.unwrap()).unwrap();
     assert_eq!(
