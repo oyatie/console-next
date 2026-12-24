@@ -169,7 +169,7 @@ function GridWorkspace() {
     onSuccess: (r) => (setResult(r), setStep("done")),
   });
   // After applying, the grid keeps only what was not written: cells in error or refused, cells held for a passkey, and
-  // every cell of a refused row.
+  // every cell of a refused row. It is still the same correction, so its reason and memo stay.
   const fixLeft = () => {
     const unsaved = result ? unsavedCells(result) : () => false;
     const marked = preview ? refusedCells(preview) : {};
@@ -177,7 +177,6 @@ function GridWorkspace() {
     setMarks(marked);
     setPreview(null);
     setResult(null);
-    setReason(null);
     setTried(false);
     setStep("edit");
   };

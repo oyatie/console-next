@@ -27,10 +27,11 @@ test("a sole holder's bulk edit saves the rest when the passkey is cancelled, an
   // Its label ends in a tag, and another column's name ends in the same words.
   await columns.locator("label").filter({ hasText: new RegExp(`^${t("bulkGrid.field.hire_date")}`) }).click();
   await admin.keyboard.press("Escape");
-  const cell = (field: "job" | "hire_date") => admin.getByRole("gridcell", { name: t("bulkGrid.cell", { row: 1, field: t(`bulkGrid.field.${field}`) }) }).locator("input");
+  const cell = (field: "job" | "hire_date") => admin.getByRole("gridcell", { name: t("bulkGrid.cell", { row: 1, field: t(`bulkGrid.field.${field}`) }) });
   const type = async (field: "job" | "hire_date", value: string) => {
-    await cell(field).fill(value);
-    await cell(field).press("Enter");
+    await cell(field).click();
+    await admin.keyboard.type(value);
+    await admin.keyboard.press("Enter");
   };
   await type("job", "Welding");
   await type("hire_date", "2024-01-15");
@@ -53,7 +54,7 @@ test("a sole holder's bulk edit saves the rest when the passkey is cancelled, an
   expect(await read()).toMatchObject({ job: "Welding", hire_date: before.hire_date });
 
   await admin.getByRole("button", { name: t("bulkGrid.done.again", { n: 1 }) }).click();
-  await expect(cell("hire_date")).toHaveValue("2024-01-15");
+  await expect(cell("hire_date")).toContainText("2024-01-15");
   await admin.getByRole("button", { name: t("bulkGrid.toCheckClean") }).click();
   await admin.getByRole("button", { name: t("bulkGrid.commit", { n: 1, cells: 1 }) }).click();
   await expect(main.getByText(t("bulkGrid.done.nextNone"))).toBeVisible();
