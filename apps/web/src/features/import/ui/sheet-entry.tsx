@@ -16,6 +16,7 @@ import { Card } from "../../../ui/card/card";
 import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
 import { Marker } from "../../../ui/field/field";
 import { Kbd } from "../../../ui/kbd/kbd";
+import type { Box } from "../../../ui/sheet-grid/place";
 import { SheetGrid, type SheetGridColumn } from "../../../ui/sheet-grid/sheet-grid";
 import { formQuery, MAX_BYTES, preview } from "../api";
 import type { ImportPreview } from "../domain/contract";
@@ -82,7 +83,7 @@ function Entry({ form, sheet: kept, onSheet, onPreview, land }: Props & { form: 
       update((current) => change(form, current, edits));
     });
   };
-  const onPasteBlock = (block: readonly (readonly string[])[], r: number, c: number) => {
+  const onPaste = (block: readonly (readonly string[])[], { top: r, left: c }: Box) => {
     // Filtered, a paste writes onto the rows in view and adds none.
     update((current) => pasteRows(form, current, only ? current.rows.filter((row) => only.has(row.id)) : current.rows, block, r, c, !only));
     const outside = outsideCells(form, block, c, only ? shown.length - r : Infinity);
@@ -158,7 +159,7 @@ function Entry({ form, sheet: kept, onSheet, onPreview, land }: Props & { form: 
               return count ? { tone: "error", content: t("importEntry.bad", { count }) } : { tone: "same", content: isBlank(form, row) ? "" : t("importEntry.ok") };
             } }}
             rowHeader={t("importEntry.row")} label={t("importEntry.title")} activeCell={active} onActiveChange={setActive}
-            onCell={onCell} parsePaste={parsePaste} onPasteBlock={onPasteBlock} />
+            onCell={onCell} parsePaste={parsePaste} onPaste={onPaste} />
         </div>
         <CommandError error={submit.error} own={importError} />
         <div className="form__actions">
