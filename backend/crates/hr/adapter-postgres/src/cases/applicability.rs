@@ -157,6 +157,7 @@ pub(crate) async fn apply(
                     nationality: row.try_get("nationality")?,
                     action: None,
                     employment_filed: false,
+                    acquisition_filed: false,
                     request: false,
                 },
                 register,

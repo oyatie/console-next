@@ -27,6 +27,8 @@ pub struct FilingInput<'a> {
     pub nationality: Option<String>,
     pub action: Option<String>,
     pub employment_filed: bool,
+    /// A report of this employment's acquisition that covers `insurer` is on record.
+    pub acquisition_filed: bool,
     pub request: bool,
 }
 pub struct FilingAssessment {
@@ -111,7 +113,19 @@ pub fn assess(
     } else {
         input.on
     };
-    let rule = register.filing_rule(input.insurer, rule_kind, rule_on)?;
+    let mut rule = register
+        .filing_rule(input.insurer, rule_kind, rule_on)?
+        .cloned();
+    // Whoever was reported as insured is reported as left, whatever their hours or income are by then:
+    // Employment Insurance Act, articles 14(1)3 and 15(1); Collection Act, article 16-10(4).
+    if input.kind == "LOSE"
+        && matches!(input.insurer, "EI" | "IACI")
+        && input.acquisition_filed
+        && let Some(rule) = &mut rule
+    {
+        rule.exclusions.clear();
+    }
+    let rule = rule.as_ref();
     if rule.is_none()
         && (input.request
             || register

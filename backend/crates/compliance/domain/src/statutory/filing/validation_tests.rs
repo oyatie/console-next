@@ -132,6 +132,16 @@ fn completion_does_not_wait_for_an_income_threshold_nobody_has_published() {
         ..hire.clone()
     };
     assert_eq!(call(&pending, &nationality_open).unwrap_err().code, refused);
+    let daily = FilingFacts {
+        daily: Some(true),
+        ..hire.clone()
+    };
+    assert_eq!(call(&pending, &daily).unwrap_err().code, refused);
+    let director = FilingFacts {
+        director_without_worker_status: Some(true),
+        ..hire.clone()
+    };
+    assert_eq!(call(&pending, &director).unwrap_err().code, refused);
     let earning = |won| FilingFacts {
         monthly_income_won: Some(won),
         ..hire.clone()
@@ -139,6 +149,11 @@ fn completion_does_not_wait_for_an_income_threshold_nobody_has_published() {
     let published = with_threshold(Some(800_000));
     assert!(call(&published, &earning(800_000)).is_ok());
     assert_eq!(call(&published, &hire).unwrap_err().code, refused);
+    assert!(matches!(
+        super::coverage::applies(&published, &a, &hire).unwrap(),
+        Applicability::Unknown { missing } if missing.contains(&"monthly_income_won")
+            && !missing.contains(&"income_threshold_pending")
+    ));
     assert_eq!(
         call(&published, &earning(799_999)).unwrap_err().code,
         refused
