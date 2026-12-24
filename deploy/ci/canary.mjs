@@ -2,8 +2,14 @@
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
+import { askForVerdict, noSignedVerdict } from './policy-webhook.mjs';
 import { rolloutAnalysisDurationSeconds } from './rollout-deadline.mjs';
 const run=(...args)=>execFileSync('kubectl',args,{encoding:'utf8'});
+// The policy webhook verifies the image of every write to the workload. Each names a published, signed release.
+const write=async(...args)=>{
+  const result=await askForVerdict(()=>spawnSync('kubectl',args,{encoding:'utf8'}),Date.now()+120_000,`Canary: kubectl ${args[0]}`,noSignedVerdict);
+  assert.equal(result.status,0,result.stderr);
+};
 assert.match(run('config','current-context'),/^kind-platform-/);
 const revision=JSON.parse(readFileSync('.tmp/exit-bundle/revision.json'));
 assert.ok(revision.previousImage === null || (typeof revision.previousImage === 'string' && revision.previousImage && revision.previousImage !== revision.image),
@@ -28,9 +34,9 @@ function healthy() {
 execFileSync('flux',['suspend','kustomization','console-app']);
 try {
   if (revision.previousImage) {
-    run('set','image',`deployment/${workload.name}`,`${container.name}=${revision.previousImage}`,'-n','console');healthy();
+    await write('set','image',`deployment/${workload.name}`,`${container.name}=${revision.previousImage}`,'-n','console');healthy();
     const before=new Set(JSON.parse(run('get','analysisruns','-n','console','-o','json')).items.map(r=>r.metadata.uid));
-    run('set','image',`deployment/${workload.name}`,`${container.name}=${revision.image}`,'-n','console');healthy();
+    await write('set','image',`deployment/${workload.name}`,`${container.name}=${revision.image}`,'-n','console');healthy();
     const promoted=JSON.parse(run('get','analysisruns','-n','console','-o','json')).items.filter(r=>!before.has(r.metadata.uid) && r.status?.phase==='Successful');
     assert.ok(promoted.length,'N-1 to N must run successful canary analysis');
     writeFileSync('.tmp/evidence/canary-promotion.json',JSON.stringify(promoted,null,2));
@@ -44,7 +50,7 @@ try {
   const faultPath='/internal/class-b-injected-fault';
   const index=deployment().spec.template.spec.containers.findIndex(c=>c.name===container.name);
   assert.ok(index>=0);
-  run('patch','deployment',workload.name,'-n','console','--type=json','-p',JSON.stringify([
+  await write('patch','deployment',workload.name,'-n','console','--type=json','-p',JSON.stringify([
     {op:'test',path:`/spec/template/spec/containers/${index}/image`,value:revision.image},
     {op:'replace',path:`/spec/template/spec/containers/${index}/readinessProbe/httpGet/path`,value:faultPath},
   ]));

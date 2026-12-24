@@ -94,13 +94,17 @@ export function useView(viewport: RefObject<HTMLElement | null>, size: { w: numb
     setView(fitView(dims(), size, insets()));
   };
 
-  /** Brings a stage rect into view (centred) when any part of it is outside the area between the floating bars. */
-  const reveal = (r: Rect, also?: Rect) => {
+  /**
+   * Brings a stage rect into view (centred) when any part of it is outside the area between the floating bars.
+   * `unzoomed`: what is drawn there keeps its size when the stage zooms out (an open editor).
+   */
+  const reveal = (r: Rect, also?: Rect, unzoomed = false) => {
     const { w, h } = dims();
     if (!w) return;
     const i = insets();
     setView((v) => {
-      const next = revealView(v, r, { w, h }, i, also);
+      const grown = unzoomed ? unzoomOf(v.zoom) : 1;
+      const next = revealView(v, { ...r, w: r.w * grown, h: r.h * grown }, { w, h }, i, also);
       if (next !== v) auto.current = false;
       return next;
     });

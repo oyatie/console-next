@@ -6,6 +6,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { chunk } from "../../../lib/chunk-guard";
+import { fetched } from "../../../lib/react/fetched";
 import { LIFECYCLE_EVENT, label } from "../../../lib/labels";
 import { QueryState } from "../../../lib/react/query-state";
 import { readGroup } from "../../../lib/react/query-view";
@@ -31,7 +32,9 @@ import { bulkSelection, useBulkSelection } from "./use-bulk-selection";
 import s from "./bulk-page.module.css";
 import { entityName } from "../../../reference/entity/domain/names";
 
-const BulkConsole = lazy(() => chunk(import("./bulk-console")).then((m) => ({ default: m.BulkConsole })));
+const BulkConsole = fetched(() => import("./bulk-console").then((m) => m.BulkConsole));
+// With this file, which the roster fetches while people are picked: both are there when the button is pressed.
+void BulkConsole.fetch();
 const BulkRescind = lazy(() => chunk(import("./bulk-rescind")).then((m) => ({ default: m.BulkRescind })));
 
 /**
@@ -154,8 +157,9 @@ function BulkWorkspace({ embedded }: { embedded: boolean }) {
     { key: "commit", label: t(when === "future" ? "bulk.page.step.schedule" : "bulk.page.step.apply"), state: done ? ("current" as const) : ("waiting" as const) },
   ];
   const close = () => void nav({ to: "/people", search: {} });
-  const action = { kind: kind === "PROMOTE" && demotion ? "demotion" as const : kind ?? "appointment" as const, mode: when === "future" || when === "none" ? "schedule" as const : "apply" as const, count: reading ? picked.size : ok.length };
-  const titleText = kind ? t("bulk.page.title", { kind: kindWord, n: ok.length }) : t("bulk.page.titleNone", { n: ok.length });
+  const count = reading ? picked.size : ok.length;
+  const action = { kind: kind === "PROMOTE" && demotion ? "demotion" as const : kind ?? "appointment" as const, mode: when === "future" || when === "none" ? "schedule" as const : "apply" as const, count };
+  const titleText = kind ? t("bulk.page.title", { kind: kindWord, n: count }) : t("bulk.page.titleNone", { n: count });
   const kindsBar = (
     <div role="group" aria-label={t("bulk.page.kind")} className={s.kinds} data-invalid={shown(missing.kind) ? true : undefined}>
       {(["TRANSFER", "PROMOTE"] as const).map((k) => <ToggleButton key={k} pressed={kind === k} disabled={!kindsReady} aria-busy={!kindsReady || undefined} onClick={() => (setKind(k), setCode(null))}>{label(LIFECYCLE_EVENT, k)}</ToggleButton>)}
@@ -165,7 +169,7 @@ function BulkWorkspace({ embedded }: { embedded: boolean }) {
   const whereNode = <BulkWhere kind={kind} titles={titles} units={targets} from={from.size === 1 ? new Set(from.keys()) : new Set()} site={site} entity={entity} hidden={Math.max(0, entities.length - 1)} unitId={unitId} onUnit={setUnit} position={position} onPosition={setPosition} count={ok.length} unitError={shown(missing.unit)} positionError={perPerson ? undefined : shown(missing.catalog ?? missing.position)} positionOptional={perPerson} />;
   const peopleNode = <BulkPeople kind={kind} rows={rows} pending={resolved.ready ? 0 : picked.size} units={units} unitId={unitId} position={position} titles={titles} perRow={perRow} onPerRow={(k, v) => setPerRow((x) => ({ ...x, [k]: v }))} sub={site ? t(toSite && toSite !== site ? "bulk.page.peopleSub.move" : "bulk.page.peopleSub.same", { site, from: site, to: toSite ?? "" }) : ""} onDrop={(k) => bulkSelection.drop(k)} foot={t("bulk.page.recheck", { total: ok.length })} refused={cmd.refused} error={perPerson ? shown(missing.catalog ?? missing.position) : undefined} />;
   const whenNode = <BulkWhen demotion={demotion} setup={setup} kind={kind} today={today} date={date} onDate={setDate} code={code} onCode={setCode} memo={memo} onMemo={setMemo} shown={{ date: shown(missing.date), code: shown(missing.code), memo: shown(missing.memo) }} tried={tried} heads={heads} echo={t(when === "future" ? "lifecycle.when.future" : "lifecycle.when.today")} />;
-  const consequenceNode = whereDone ? <b>{t("bulk.page.foot", { n: ok.length, from: kind === "PROMOTE" ? "" : fromName, to: toName, date, state: t(when === "future" ? "bulk.page.footState.future" : "bulk.page.footState.now") })}</b> : t("bulk.page.footNone", { n: reading ? picked.size : ok.length });
+  const consequenceNode = whereDone ? <b>{t("bulk.page.foot", { n: ok.length, from: kind === "PROMOTE" ? "" : fromName, to: toName, date, state: t(when === "future" ? "bulk.page.footState.future" : "bulk.page.footState.now") })}</b> : t("bulk.page.footNone", { n: count });
   // A send that stopped part way can undo what went, as the finished act undoes all of it.
   const undoable = recorded.length ? recorded : cmd.recorded.map((r) => ({ id: r.batchId, count: r.count }));
   const rescindModal = rescinding && undoable.length ? <Suspense fallback={null}><BulkRescind batches={undoable} onClose={() => setRescinding(false)} onDone={(n) => (setRescinding(false), setRecorded([]), setDone(t("bulk.rescind.done", { count: n })))} /></Suspense> : null;
