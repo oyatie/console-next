@@ -194,7 +194,7 @@ async fn statements_in_tx(
         .try_get::<Option<Date>, _>("pay_date")?
         .unwrap_or(period_end);
     let source_period: String = run_row.try_get("source_period")?;
-    // The marks the run's lines carry: premiums assessed on the period end, employment insurance on the pay date.
+    // The marks the run's lines carry: every premium is assessed on the period end.
     let pending_codes: Vec<String> = provisional_deduction_codes(pay_date, period_end)?
         .into_iter()
         .map(str::to_owned)

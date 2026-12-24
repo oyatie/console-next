@@ -52,8 +52,13 @@ async fn employer_premiums_bind_the_establishment_month_and_preserve_employee_ne
     // Supply the verified historical placement used by this employer assessment.
     sqlx::query("UPDATE payroll_draft_lines SET legal_entity_id=$2, workplace_id=$3 WHERE run_id=$1 AND employee_id=$4")
         .bind(run).bind(entity).bind(workplace).bind(employee).execute(&pool).await.unwrap();
-    let month: String=sqlx::query_scalar("SELECT to_char(coalesce(attribution_month,period_end),'YYYY-MM') FROM payroll_draft_runs WHERE id=$1")
-        .bind(run).fetch_one(&pool).await.unwrap();
+    let month: String = sqlx::query_scalar(
+        "SELECT to_char(period_end,'YYYY-MM') FROM payroll_draft_runs WHERE id=$1",
+    )
+    .bind(run)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
     row["expected_revision"] = json!(1);
     row["payroll"]["employer_insurance"] = json!({
         "legal_entity_id":entity,"workplace_id":workplace,"assessment_month":month,"evidence_ref":"AGENCY-2026-JUNE",

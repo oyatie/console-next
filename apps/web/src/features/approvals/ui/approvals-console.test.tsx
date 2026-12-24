@@ -148,6 +148,14 @@ test("with the return, bulk and print release off, the list has no due column an
   expect(html).not.toContain(t("approvals.delegate.for", { name: "Han Manager" }));
 });
 
+test("a request made before nine in the morning shows the day it was made in Seoul", async () => {
+  const early = { ...eligibleItem, requested_at: "2026-12-23T16:12:00Z" };
+  const html = await renderInRouter(
+    <ConsoleApprovalsTable items={[early]} sel={early.id} onSelect={() => {}} emptyTitle="Empty" />,
+  );
+  expect(/<time[^>]*>(.*?)<\/time>/.exec(html)?.[1]).toBe(fmtDate("2026-12-24"));
+});
+
 test("ConsoleApprovalSideView renders delegate chip, acted_as_delegate_for step, and org-change viewer link", async () => {
   i18n.set("en");
   const doc: ApprovalDocument = {

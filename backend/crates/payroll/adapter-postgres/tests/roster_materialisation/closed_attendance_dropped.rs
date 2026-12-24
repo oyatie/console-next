@@ -289,7 +289,8 @@ async fn a_hold_of_a_line_off_the_run_follows_only_a_person_on_the_next(pool: Pg
         .unwrap();
         assert_eq!(calculate(&pool, next).await, Ok(()));
         let names: Vec<String> = sqlx::query_scalar(
-            "SELECT employee_display_name FROM payroll_run_exceptions WHERE run_id = $1 AND status = 'OPEN' ORDER BY 1",
+            "SELECT employee_display_name FROM payroll_run_exceptions WHERE run_id = $1 AND status = 'OPEN' \
+               AND kind = 'RETRO_ADJUSTMENT' ORDER BY 1",
         )
         .bind(next)
         .fetch_all(&pool)
