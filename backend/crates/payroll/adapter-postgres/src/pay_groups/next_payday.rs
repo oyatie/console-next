@@ -61,13 +61,14 @@ pub async fn next_paydays_in_tx(
             .bind(&visible)
             .fetch_all(tx.as_mut())
             .await?;
-    // As the filing list has it: a company in set-up starts today.
-    let live_on: Date = sqlx::query_scalar(
-        "SELECT COALESCE((SELECT (go_live_at AT TIME ZONE 'Asia/Seoul')::date FROM tenant_phase WHERE org_id=$1),$2)",
+    // A company in set-up starts today; one that worked here before set-up existed has no first day on record.
+    let live_on: Option<Date> = sqlx::query_scalar(
+        "SELECT COALESCE((go_live_at AT TIME ZONE 'Asia/Seoul')::date,$2) FROM tenant_phase
+         WHERE org_id=$1 AND (phase='SETUP' OR go_live_at IS NOT NULL)",
     )
     .bind(org.as_uuid())
     .bind(today)
-    .fetch_one(tx.as_mut())
+    .fetch_optional(tx.as_mut())
     .await?;
     let mut cycles = Vec::new();
     for (index, Json(group)) in groups.iter().enumerate() {
@@ -241,7 +242,7 @@ async fn group_cycles(
     index: usize,
     group: &PayGroup,
     today: Date,
-    live_on: Date,
+    live_on: Option<Date>,
 ) -> Result<Vec<Cycle>, PgPayrollError> {
     let made: Vec<(Date, Date, Date, Date, Option<Date>, String)> = sqlx::query_as(
         "SELECT attribution_month,pay_date,period_start,period_end,attendance_cutoff_date,status
@@ -292,7 +293,7 @@ async fn group_cycles(
         .collect();
     for (month, run) in derived
         .into_iter()
-        .filter(|(_, run)| run.pay_date >= live_on)
+        .filter(|(_, run)| live_on.is_none_or(|on| run.pay_date >= on))
     {
         cycles.push(Cycle {
             group: index,

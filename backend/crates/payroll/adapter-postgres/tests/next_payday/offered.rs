@@ -14,7 +14,7 @@ fn regular(group: Uuid) -> RunRequest {
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn the_month_waited_for_is_the_one_payroll_offers(pool: PgPool) {
     let w = world(&pool).await;
-    w.live_since(&pool, date!(2026 - 01 - 01)).await;
+    w.live_since(&pool, None).await;
     let today: Date = sqlx::query_scalar("SELECT entity_today()")
         .fetch_one(&pool)
         .await

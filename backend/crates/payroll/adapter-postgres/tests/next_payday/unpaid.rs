@@ -20,8 +20,9 @@ impl World {
         }
     }
 
-    /// Works here from the start of `day`; go-live is written once, so a test that moves it goes around the trigger.
-    pub(super) async fn live_since(&self, pool: &PgPool, day: Date) {
+    /// Works here from the start of `day`, or with none, since before set-up existed; go-live is written once, so a
+    /// test that moves it goes around the trigger.
+    pub(super) async fn live_since(&self, pool: &PgPool, day: Option<Date>) {
         let mut tx = pool.begin().await.unwrap();
         sqlx::query("SET LOCAL session_replication_role = replica")
             .execute(tx.as_mut())
@@ -30,11 +31,12 @@ impl World {
         // rls-arming: ok owner opens the company; the reads under test use console_rt.
         sqlx::query(
             "UPDATE tenant_phase SET phase = 'OPERATING', go_live_at = $2::date::timestamp AT TIME ZONE 'Asia/Seoul', \
-             go_live_by = $3, go_live_preview_digest = repeat('a', 64) WHERE org_id = $1",
+             go_live_by = $3, go_live_preview_digest = $4 WHERE org_id = $1",
         )
         .bind(self.org.as_uuid())
         .bind(day)
-        .bind(self.admin.as_uuid())
+        .bind(day.map(|_| self.admin.as_uuid()))
+        .bind(day.map(|_| "a".repeat(64)))
         .execute(tx.as_mut())
         .await
         .unwrap();
@@ -179,15 +181,16 @@ async fn a_payday_before_go_live_was_paid_elsewhere_unless_its_run_is_here(pool:
     let november = (date!(2026 - 11 - 01), date!(2026 - 12 - 04), false);
     assert_eq!(w.waits(working).await, [november], "in set-up");
     for (live_since, first) in [
-        (date!(2026 - 11 - 09), november),
-        (date!(2026 - 11 - 06), november),
-        (date!(2026 - 11 - 05), october),
-        (date!(2026 - 06 - 01), october),
+        (Some(date!(2026 - 11 - 09)), november),
+        (Some(date!(2026 - 11 - 06)), november),
+        (Some(date!(2026 - 11 - 05)), october),
+        (Some(date!(2026 - 06 - 01)), october),
+        (None, october),
     ] {
         w.live_since(&pool, live_since).await;
-        assert_eq!(w.waits(working).await, [first], "live since {live_since}");
+        assert_eq!(w.waits(working).await, [first], "live since {live_since:?}");
     }
-    w.live_since(&pool, date!(2026 - 11 - 09)).await;
+    w.live_since(&pool, Some(date!(2026 - 11 - 09))).await;
     w.run(&pool, october.0, october.1).await;
     assert_eq!(w.waits(working).await, [october], "a run made here");
 }
