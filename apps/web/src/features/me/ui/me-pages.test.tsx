@@ -325,9 +325,7 @@ test("the desk's payslip preview says more exist when its page has a next cursor
   const html = render(<MeDeskPage />);
   expect(html).toContain(t("me.desk.previewMore", { shown: 4 }));
   expect(html).not.toContain(t("me.desk.previewCount", { shown: 4, total: 5 }));
-
   // December's work paid in January is December's payslip.
-  const december = { attribution_month: "2027-01", period_end: "2026-12-31" };
-  state.payslips = { items: [{ id: "doc", title: "Payslip", created_at: "2027-01-08T00:00:00Z", payslip_meta: december }], next_cursor: null };
+  state.payslips = { items: [{ id: "doc", title: "Payslip", created_at: "2027-01-08T00:00:00Z", payslip_meta: { attribution_month: "2027-01", period_end: "2026-12-31" } }], next_cursor: null };
   expect(render(<MeDeskPage />)).toContain(fmtMonth("2026-12"));
 });
