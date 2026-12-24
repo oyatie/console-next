@@ -28,7 +28,6 @@ pub(crate) async fn weigh(
         let same = (phones.get(&row.source_key)).is_some_and(|(to, on)| on.as_ref() == Some(to));
         if same {
             row.staged_facts.retain(|field| field != "phone");
-            row.staged_kept.retain(|field| field != "phone");
             settle_outcome(row);
         }
     }
@@ -101,7 +100,7 @@ async fn phones(
     rows: &[PlannedRow],
 ) -> Result<HashMap<String, (String, Option<String>)>, HrError> {
     let (keys, people): (Vec<&str>, Vec<Uuid>) = (rows.iter())
-        .filter(|r| (r.staged_facts.iter().chain(&r.staged_kept)).any(|field| field == "phone"))
+        .filter(|r| r.staged_facts.iter().any(|field| field == "phone"))
         .filter_map(|r| Some((r.source_key.as_str(), r.employee_id?)))
         .unzip();
     if keys.is_empty() {

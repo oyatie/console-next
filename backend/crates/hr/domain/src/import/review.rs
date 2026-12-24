@@ -180,7 +180,14 @@ pub fn review_queue(
     let refusals: Vec<_> = plans.iter().map(key).collect();
     let fresh = |n: &&Note| !refusals.contains(&(n.sheet.clone(), n.row, Some(n.reason)));
     for note in notes.iter().filter(fresh) {
-        let id = format!("sheet:{}#{}", note.sheet, note.reason);
+        // Two cells of one row are two items.
+        let cell = note.cell.as_ref().map(|cell| format!(":{cell}"));
+        let id = format!(
+            "sheet:{}#{}{}",
+            note.sheet,
+            note.reason,
+            cell.unwrap_or_default()
+        );
         let res = (note.reason == "sheet_needs_mapping").then(|| Resolution {
             decision: "mapping",
             key: note.sheet.clone(),

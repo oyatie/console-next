@@ -334,15 +334,17 @@ fn label(key: &str, ko: bool) -> String {
 #[test]
 fn the_rules_on_people_already_recorded_name_columns_by_the_labels_they_have() {
     for ko in [false, true] {
-        for keys in [
+        for (rules_on, keys) in [
             // A row that differs in one of these is another person, or a mistake.
-            &["name", "rrn", "hire_date"][..],
+            (1, &["name", "rrn", "hire_date"][..]),
             // Changed to the file's value.
-            &["job", "phone", "nationality", "register_note"],
+            (1, &["job", "phone", "nationality", "register_note"]),
             // Changed until go-live.
-            &["position", "contract_end_date", "probation_end_date"],
+            (1, &["position", "contract_end_date", "probation_end_date"]),
             // Recorded only while the person has none.
-            &["employment_type", "rrn", "address", "personal_email"],
+            (1, &["employment_type", "rrn", "address", "personal_email"]),
+            // The names an import creates, and whom it places there.
+            (2, &["company", "workplace", "org_unit"]),
         ] {
             let named: Vec<_> = keys
                 .iter()
@@ -353,7 +355,7 @@ fn the_rules_on_people_already_recorded_name_columns_by_the_labels_they_have() {
                 named.iter().all(|label| rule.contains(label.as_str()))
             };
             let rules = form_spec().guide.rules.iter();
-            assert_eq!(rules.filter(says).count(), 1, "{named:?}");
+            assert_eq!(rules.filter(says).count(), rules_on, "{named:?}");
         }
     }
 }

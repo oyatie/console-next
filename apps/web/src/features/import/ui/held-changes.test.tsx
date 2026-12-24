@@ -57,3 +57,10 @@ test("the result names every held change, links the person and offers the appoin
   expect(await drawn(held, false)).not.toContain("<button");
   expect(await drawn([], true)).toBe("");
 });
+
+test("a held value that is never sent here is a dash, not a blank", async () => {
+  const out = await drawn([{ ...change("a", "address", "", "own_record"), from: null, to: null }], false);
+  expect(out).toContain("— → —");
+  expect(out).toContain(routeLabel("own_record"));
+  expect(out).not.toContain(t("import.rows.blank"));
+});

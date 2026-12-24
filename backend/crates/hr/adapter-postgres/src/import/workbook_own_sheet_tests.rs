@@ -3,8 +3,10 @@
 //! one of them without a word.
 #![allow(clippy::unwrap_used)]
 use super::*;
-use console_hr_domain::import::form::{example_rows, form_columns, form_spec, marker_rows};
-use console_hr_domain::import::grid::{Cell, GridRow};
+use console_hr_domain::import::form::{
+    MARKER_SHEET, example_rows, form_columns, form_spec, marker_rows,
+};
+use console_hr_domain::import::grid::{Cell, GridRow, cell_ref};
 use uuid::Uuid;
 
 fn sheet(name: &str, rows: &[Vec<String>]) -> GridSheet {
@@ -146,4 +148,33 @@ fn the_place_above_the_header_is_reported() {
         parsed.sheets[0].get("place").is_none(),
         "never stored with the run"
     );
+}
+
+/// The marker maps the note by its key whatever stands in it, so the cell itself has to say it.
+#[test]
+fn a_registration_number_in_another_field_is_left_out_and_its_cell_named() {
+    let columns = form_columns(false);
+    let at = |key: &str| columns.iter().position(|c| c.key == key).unwrap();
+    let mut row = person("Kim One");
+    row[at("register_note")] = "Card 900101-1234567".into();
+    row[at("job")] = "900101-1234567".into();
+    let sheets = [
+        sheet("Employees", &[header(), row]),
+        sheet(MARKER_SHEET, &marker_rows(false)),
+    ];
+    let parsed = read(&sheets, json!({}));
+    let said: Vec<_> = (parsed.notes.iter())
+        .map(|n| (n.reason, n.cell.clone().unwrap()))
+        .collect();
+    let cell = |key: &str| cell_ref(u32::try_from(at(key)).unwrap(), 1);
+    assert_eq!(
+        said,
+        [
+            ("fact_invalid", cell("job")),
+            ("fact_invalid", cell("register_note"))
+        ]
+    );
+    let row = &parsed.rows[0];
+    let stored = format!("{:?} {:?}", row.raw_row, row.canonical);
+    assert!(!stored.contains("1234567") && parsed.staged_facts.is_empty());
 }

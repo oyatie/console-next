@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, expect, test, vi } from "vitest";
-import { ApiError } from "@console/api";
 import { loadCatalog, t } from "@console/i18n";
-import { formWorkbook } from "../api";
+import { ApiError, formWorkbook } from "../api";
 import { FormDownload } from "./form-download";
 
 const seen = vi.hoisted(() => ({ asked: [] as unknown[], state: { isPending: false, error: null as unknown } }));

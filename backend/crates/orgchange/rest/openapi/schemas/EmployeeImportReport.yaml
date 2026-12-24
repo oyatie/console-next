@@ -96,4 +96,4 @@ properties:
         route:
           type: string
           x-extensible-enum: [lifecycle_transfer, exit_case, rehire, correction, value_map, leave, lifecycle,
-            employee_number_change, entity_transfer, placement, former]
+            employee_number_change, entity_transfer, placement, former, own_record]

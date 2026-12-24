@@ -316,8 +316,8 @@
         "ko": "계약 기간이 있는 사람"
       },
       "prompt": {
-        "en": "Fill in the Employment type too. Without it this date is not saved.",
-        "ko": "고용형태도 함께 입력합니다. 비어 있으면 이 날짜는 저장하지 않습니다."
+        "en": "YYYY-MM-DD. Fill in the Employment type too: without it this date is not saved.",
+        "ko": "YYYY-MM-DD. 고용형태도 함께 입력합니다. 고용형태가 비어 있으면 이 날짜는 저장하지 않습니다."
       }
     },
     {
@@ -331,8 +331,8 @@
         "ko": "수습 중인 사람"
       },
       "prompt": {
-        "en": "Fill in the Employment type too. Without it this date is not saved.",
-        "ko": "고용형태도 함께 입력합니다. 비어 있으면 이 날짜는 저장하지 않습니다."
+        "en": "YYYY-MM-DD. Fill in the Employment type too: without it this date is not saved.",
+        "ko": "YYYY-MM-DD. 고용형태도 함께 입력합니다. 고용형태가 비어 있으면 이 날짜는 저장하지 않습니다."
       }
     },
     {
@@ -346,8 +346,8 @@
         "ko": "휴직자"
       },
       "prompt": {
-        "en": "Only with the Employment status On leave. With any other status it is not saved.",
-        "ko": "재직 상태가 휴직일 때만 저장합니다."
+        "en": "YYYY-MM-DD. Only with the Employment status On leave. With any other status it is not saved.",
+        "ko": "YYYY-MM-DD. 재직 상태가 휴직일 때만 저장합니다."
       }
     },
     {
@@ -428,8 +428,8 @@
         "ko": "육아휴직자, 출산전후휴가 중인 사람"
       },
       "prompt": {
-        "en": "Only with the Employment status On leave. With any other status it is not saved.",
-        "ko": "재직 상태가 휴직일 때만 저장합니다."
+        "en": "YYYY-MM-DD. Only with the Employment status On leave. With any other status it is not saved.",
+        "ko": "YYYY-MM-DD. 재직 상태가 휴직일 때만 저장합니다."
       }
     },
     {
@@ -633,8 +633,8 @@
         "ko": "운영 시작 전 필요"
       },
       "note": {
-        "en": "The row is imported without it, but a current employee with neither a legal entity nor a workplace is left out of payroll until you place them on the console.",
-        "ko": "비어 있어도 가져오지만, 법인과 사업장이 모두 없는 재직자는 콘솔에서 배치할 때까지 급여 대상에서 빠집니다."
+        "en": "Can be left blank and filled in later. Until then a current employee with no legal entity and no workplace is left out of payroll.",
+        "ko": "비워 두었다가 나중에 채워도 됩니다. 법인과 사업장이 모두 없는 재직자는 채울 때까지 급여 대상에서 빠집니다."
       }
     },
     "optional": {
@@ -701,6 +701,10 @@
       {
         "en": "Employment type, Resident registration no., Home address and Personal email are recorded only while a recorded person has none.",
         "ko": "고용형태, 주민등록번호, 주소, 개인 이메일은 이미 등록된 사람에게 기록이 없을 때만 저장합니다."
+      },
+      {
+        "en": "Legal entity, Workplace and Department are recorded only while a recorded person has no workplace. Anyone who has one is moved by an appointment.",
+        "ko": "법인, 사업장, 부서는 이미 등록된 사람에게 사업장이 없을 때만 저장합니다. 사업장이 있는 사람은 발령으로 변경합니다."
       },
       {
         "en": "Every other column of a recorded person changes nothing. The trial run lists the values that differ and where to change them on the console.",

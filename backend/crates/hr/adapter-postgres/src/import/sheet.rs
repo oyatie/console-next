@@ -17,6 +17,7 @@ use console_hr_domain::import::facts::{STAGED_FACTS, read_staged};
 use console_hr_domain::import::grid::{Cell, GridRow, GridSheet, cell_ref, column_letter};
 use console_hr_domain::import::review::Note;
 use console_hr_domain::import::roster_cells::{import_phone, is_summary_row};
+use console_hr_domain::import::rrn::is_rrn_value;
 use console_hr_domain::import::rrn_value::{RrnVault, SealedRrn};
 
 use crate::import::sheet_canonical::{DECIMAL_TARGETS, Targets, canonical};
@@ -196,6 +197,15 @@ pub fn sheet_rows(
                         .push(note("phone_invalid", Some(source_row), Some(at)));
                 }
             }
+        }
+        // A registration number typed in another field is never read as that field: said, not shown.
+        let misplaced = (plans.iter())
+            .filter(|p| name.is_some() && p.target.is_some_and(|t| !matches!(t, "rrn" | "name")))
+            .filter(|p| is_rrn_value(&row.text(p.column)));
+        for plan in misplaced {
+            let at = cell_ref(plan.column, row.index);
+            out.notes
+                .push(note("fact_invalid", Some(source_row), Some(at)));
         }
         if name.is_some() {
             for target in STAGED_FACTS {

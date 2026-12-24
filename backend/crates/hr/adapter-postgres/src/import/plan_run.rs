@@ -2,8 +2,11 @@
 //! A run's candidate rows planned against the live roster, as the dry run and the apply
 //! both read them.
 
+use console_hr_domain::import::detect::known_target;
 use console_hr_domain::import::facts::read_facts;
-use console_hr_domain::import::plan::{Decisions, ImportRow, PlanFacts, PlannedRow};
+use console_hr_domain::import::plan::{
+    Decisions, Deferred, ImportRow, PLACE_FIELDS, PlanFacts, PlannedRow,
+};
 use console_hr_domain::import::plan_rows::plan_rows;
 use console_hr_domain::import::rrn_value::RrnVault;
 use console_hr_domain::import::setup_org::SetupOrg;
@@ -101,8 +104,8 @@ pub async fn plan_run(
         )
     };
     let mut plan = plan;
-    hold_own_record(tx, org_uuid, run_id, &mut plan).await?;
     crate::import::plan_staged::weigh(tx, (org_uuid, run_id), &mut plan, &staged).await?;
+    hold_own_record(tx, org_uuid, run_id, &mut plan).await?;
     Ok(RunPlan {
         stored,
         rows,
@@ -113,8 +116,9 @@ pub async fn plan_run(
 }
 
 /// The uploader's own record takes no roster fact from the run: an HR act on one's own
-/// record is refused (`own_record_guard`), so its facts are held like an unread cell, and
-/// their phone is kept.
+/// record is refused (`own_record_guard`), so its facts, and a first place, are held for
+/// someone else to correct. The first registration number is recorded as for anyone, and
+/// their mobile phone is their own to change.
 async fn hold_own_record(
     tx: &mut sqlx::Transaction<'_, Postgres>,
     org_uuid: Uuid,
@@ -122,7 +126,9 @@ async fn hold_own_record(
     plan: &mut [PlannedRow],
 ) -> Result<(), HrError> {
     let people: Vec<Uuid> = (plan.iter())
-        .filter(|row| !row.facts.is_empty() || !row.staged_facts.is_empty())
+        .filter(|row| {
+            !row.facts.is_empty() || !row.staged_facts.is_empty() || row.first_place.is_some()
+        })
         .filter_map(|row| row.employee_id)
         .collect();
     if people.is_empty() {
@@ -147,16 +153,33 @@ async fn hold_own_record(
         if own.is_none_or(|own| *own == crate::own_record::OwnRecord::NotOwn) {
             continue;
         }
-        let (phone, staged): (Vec<_>, Vec<_>) =
-            (row.staged_facts.drain(..)).partition(|field| field == "phone");
-        row.staged_kept = phone;
-        let held: Vec<String> = (row.facts.drain(..).map(|fact| fact.field))
-            .chain(staged)
+        let mut held: Vec<_> = (row.facts.drain(..))
+            .map(|fact| (fact.field, fact.from, Some(fact.to)))
             .collect();
-        row.facts_unread.extend(held);
-        row.facts_unread.sort();
-        row.facts_unread.dedup();
-        if row.outcome == "update" && row.diff.is_empty() {
+        for field in std::mem::take(&mut row.staged_facts) {
+            match field.as_str() {
+                "rrn" => row.staged_facts.push(field),
+                "phone" => row.staged_kept.push(field),
+                // Named without either side: it is never sent to the page.
+                _ => held.push((field, None, None)),
+            }
+        }
+        if row.first_place.take().is_some() {
+            let (place, diff): (Vec<_>, Vec<_>) =
+                (row.diff.drain(..)).partition(|change| PLACE_FIELDS.contains(&change.field));
+            row.diff = diff;
+            held.extend((place.into_iter()).map(|c| (c.field.to_owned(), c.from, Some(c.to))));
+        }
+        row.deferred
+            .extend(held.into_iter().filter_map(|(field, from, to)| {
+                Some(Deferred {
+                    field: known_target(&field)?,
+                    from,
+                    to,
+                    route: "own_record",
+                })
+            }));
+        if row.outcome == "update" && row.diff.is_empty() && row.staged_facts.is_empty() {
             row.outcome = "unchanged";
         }
     }

@@ -11,7 +11,7 @@ import { Card } from "../../../ui/card/card";
 import { Table } from "../../../ui/table";
 import type { HeldChange } from "../domain/contract";
 import { appointmentLines } from "../domain/changes";
-import { factText, fieldLabel, routeLabel } from "../present";
+import { fieldLabel, heldSides, routeLabel } from "../present";
 
 const KINDS = ["TRANSFER", "PROMOTE"] as const;
 
@@ -46,7 +46,7 @@ export function HeldChanges({ changes }: { changes: HeldChange[] }) {
         columns={[
           { header: t("import.rows.col.name"), cell: (h) => h.employee_id ? <Link to="/people/$id" params={{ id: h.employee_id }} search={{}}>{h.name}</Link> : h.name },
           { header: t("import.done.held.field"), cell: (h) => fieldLabel(h.field) },
-          { header: t("import.done.held.change"), cell: (h) => `${factText(h.field, h.from)} → ${factText(h.field, h.to)}` },
+          { header: t("import.done.held.change"), cell: (h) => heldSides(h).join(" → ") },
           { header: t("import.done.held.route"), cell: (h) => routeLabel(h.route) },
         ]}
       />

@@ -78,9 +78,9 @@ properties:
       x-extensible-enum: [address, personal_email, emergency_contacts, phone]
   facts_unread:
     type: array
-    description: Roster fact targets whose cell could not be read, that the person's record contradicts (a residence
-      status without a foreign nationality, a first hire date after the hire date), or that would change the uploader's
-      own record; nothing is recorded for them and the row still imports.
+    description: Roster fact targets whose cell could not be read, or that the person's record contradicts (a residence
+      status without a foreign nationality, a first hire date after the hire date); nothing is recorded for them and the
+      row still imports.
     items:
       type: string
   deferred:
@@ -107,11 +107,12 @@ properties:
         route:
           type: string
           x-extensible-enum: [lifecycle_transfer, exit_case, rehire, correction, value_map, leave, lifecycle,
-            employee_number_change, entity_transfer, placement, former]
+            employee_number_change, entity_transfer, placement, former, own_record]
           description: 'entity_transfer (r3:worst-case-22): a legal entity change is a group transfer (or a mistake in the file), never a
             personnel order; the department change of the same row takes this route too. Import never moves anyone between legal entities.
             placement — the person has no workplace or no department yet, and what the file names does not read to one; done in the queue of unplaced people. former — the record of someone who
-            left stays as it is.'
+            left stays as it is. own_record — a roster fact or first place of the uploader, which someone else corrects; an address, email or note
+            is named without its value.'
   first_place:
     type: object
     description: update — where a person on file whom nobody had placed is placed, as a new person is; undone by the

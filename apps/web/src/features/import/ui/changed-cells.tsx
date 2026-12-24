@@ -4,8 +4,11 @@ import { Table } from "../../../ui/table";
 import { Card } from "../../../ui/card/card";
 import type { ImportDryRun } from "../domain/contract";
 import { changedCells, type ChangedCell } from "../domain/changes";
-import { changedTo, factText, fieldLabel, routeLabel } from "../present";
+import { fieldLabel, heldSides, routeLabel } from "../present";
 import s from "./import.module.css";
+
+/** The first place of someone nobody had placed: an assignment, not a correction. */
+const PLACE = new Set(["company", "workplace", "org_unit"]);
 
 /**
  * People on file this file changes (spec E7-update): one row per changed cell — who, which field, what it is now and
@@ -17,8 +20,8 @@ export function ChangedCells({ dry, consoleMode = false }: { dry: ImportDryRun; 
   const cells = changedCells(dry.rows);
   if (cells.length === 0) return null;
   const people = new Set(cells.map((c) => c.key)).size;
-  const now = (c: ChangedCell) => (c.staged ? "—" : factText(c.field, c.from));
-  const file = (c: ChangedCell) => (c.staged ? t("importChanges.staged") : changedTo(c));
+  const now = (c: ChangedCell) => heldSides(c)[0];
+  const file = (c: ChangedCell) => (c.staged ? t("importChanges.staged") : heldSides(c)[1]);
   const title = t("importChanges.title", { cells: cells.length, people });
   return (
     <Card
@@ -75,7 +78,7 @@ export function ChangedCells({ dry, consoleMode = false }: { dry: ImportDryRun; 
           {
             header: t("importChanges.col.record"),
             card: consoleMode ? "status" : undefined,
-            cell: (c) => (c.route ? <Chip tone="warn">{routeLabel(c.route)}</Chip> : <Chip tone="info">{t("importChanges.correction")}</Chip>),
+            cell: (c) => (c.route ? <Chip tone="warn">{routeLabel(c.route)}</Chip> : <Chip tone="info">{t(PLACE.has(c.field) ? "importChanges.placed" : "importChanges.correction")}</Chip>),
             fit: true,
           },
         ]}

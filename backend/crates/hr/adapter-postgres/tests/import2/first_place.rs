@@ -156,3 +156,28 @@ async fn once_live_a_later_sheet_places_people_and_a_move_since_holds_the_rollba
     let held: Vec<_> = moved.blockers.iter().map(|b| b.field.as_deref()).collect();
     assert_eq!(held, [Some("workplace")]);
 }
+
+/// Placing oneself is an act on one's own record: someone else does it, as on the unplaced list.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn the_uploaders_own_place_is_held_for_someone_else(pool: PgPool) {
+    let i = importer(pool).await;
+    let one = &roster(1)[..2];
+    let (run, plan) = dry(&i, "people.xlsx", &bare(one)).await;
+    i.apply(run, &plan.dry_run_digest).await.unwrap();
+    sqlx::query(
+        "UPDATE users SET employee_id = (SELECT id FROM employees WHERE org_id = $1) WHERE id = $2",
+    )
+    .bind(i.org())
+    .bind(*i.f.principal.user_id.as_uuid())
+    .execute(&i.owner)
+    .await
+    .unwrap();
+    let nowhere = places(&i).await;
+    let (run, plan) = dry(&i, "places.xlsx", one).await;
+    let row = &plan.rows[0];
+    let held: Vec<_> = row.deferred.iter().map(|d| (d.field, d.route)).collect();
+    let own = ["company", "workplace", "org_unit"].map(|field| (field, "own_record"));
+    assert_eq!((row.outcome, held), ("unchanged", own.to_vec()));
+    i.apply(run, &plan.dry_run_digest).await.unwrap();
+    assert_eq!(places(&i).await, nowhere);
+}

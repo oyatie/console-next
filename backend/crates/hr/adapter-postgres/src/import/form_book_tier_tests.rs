@@ -68,9 +68,8 @@ fn a_header_names_the_tier_a_row_is_held_for_and_a_cell_says_only_what_it_needs(
                 .find(|v| v.sequence_of_references().get_sqref() == range);
             v.filter(|v| v.show_input_message()).map(|v| {
                 // Excel's limits on an input message.
-                assert!(
-                    v.prompt().chars().count() <= 255 && v.prompt_title().chars().count() <= 32
-                );
+                let (text, title) = (v.prompt().chars().count(), v.prompt_title().chars().count());
+                assert!(text <= 255 && title <= 32, "{text} {title}: {}", v.prompt());
                 assert!(!v.prompt().is_empty());
                 v.prompt().to_owned()
             })

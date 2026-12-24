@@ -5,7 +5,7 @@
 //! facts while every other column changes nothing on them and is named in the trial run.
 
 use console_hr_domain::import::detect::WorkbookMappingRequest;
-use console_hr_domain::import::form::form_columns;
+use console_hr_domain::import::form::{MARKER_SHEET, form_columns, marker_rows};
 use serde_json::Value;
 use sqlx::PgPool;
 
@@ -232,11 +232,17 @@ async fn a_new_persons_cells_that_are_left_out_are_named(pool: PgPool) {
             ("employment_type", "Regular"),
             ("nationality", "Atlantis"),
             ("personal_email", "not an email"),
-            ("register_note", "900101-1234567"),
+            ("register_note", "Card 900101-1234567"),
         ],
     ];
-    let sheets = [roster(people)];
-    let run = (i.preview("f.xlsx", &sheets, &WorkbookMappingRequest::default()))
+    // The form's own workbook: its marker maps the note even with a number in it.
+    let marker: Vec<Vec<String>> = marker_rows(false);
+    let marker: Vec<Vec<&str>> = (marker.iter())
+        .map(|row| row.iter().map(String::as_str).collect())
+        .collect();
+    let marker: Vec<&[&str]> = marker.iter().map(Vec::as_slice).collect();
+    let sheets = [roster(people), table(MARKER_SHEET, 0, &marker)];
+    let run = (i.preview_unconfirmed("f.xlsx", &sheets, &WorkbookMappingRequest::default()))
         .await
         .unwrap()
         .run_id;
@@ -305,4 +311,58 @@ async fn a_second_upload_says_what_it_fills_in_and_what_it_does_not(pool: PgPool
     .await
     .unwrap();
     assert_eq!(now, (Some("REGULAR".into()), 1));
+}
+
+/// The uploader's own row: what the import does not write on it is held for someone else, never
+/// called unreadable. The first registration number is recorded as for anyone.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn the_uploaders_own_facts_are_held_for_someone_else(pool: PgPool) {
+    let i = importer(pool).await;
+    shared::setup_headquarters(&i, i.f.branch).await;
+    sqlx::query(
+        "WITH own AS (INSERT INTO employees (org_id, name, company, employee_number, employment_status, hire_date, source_filename, source_sheet, source_row, source_key) \
+           VALUES ($1, 'Synthetic Own', 'x', 'B-1', 'ACTIVE', '2024-03-04', 'f', 's', 1, 'own') RETURNING id) \
+         UPDATE users SET employee_id = own.id FROM own WHERE users.id = $2",
+    )
+    .bind(i.org())
+    .bind(*i.f.principal.user_id.as_uuid())
+    .execute(&i.owner)
+    .await
+    .unwrap();
+    let own: &[(&str, &str)] = &[
+        ("name", "Synthetic Own"),
+        ("employee_number", "B-1"),
+        ("hire_date", "2024-03-04"),
+        ("nationality", "Japan"),
+        ("address", "Seoul Gangnam-gu Teheran-ro 1"),
+    ];
+    let run = (i.preview(
+        "f.xlsx",
+        &[roster(&[own])],
+        &WorkbookMappingRequest::default(),
+    ))
+    .await
+    .unwrap()
+    .run_id;
+    let plan = i.dry_run(run, decisions()).await;
+    let row = &plan.rows[0];
+    let held: Vec<_> = (row.deferred.iter())
+        .map(|d| (d.field, d.to.as_deref(), d.route))
+        .collect();
+    assert_eq!(
+        held,
+        [
+            ("nationality", Some("JP"), "own_record"),
+            ("address", None, "own_record")
+        ]
+    );
+    assert_eq!(
+        (row.outcome, row.staged_facts.as_slice()),
+        ("update", &["rrn".to_owned()][..])
+    );
+    assert_eq!(
+        said(&plan),
+        ["2 deferred_change:address", "2 deferred_change:nationality",]
+    );
+    i.apply(run, &plan.dry_run_digest).await.unwrap();
 }

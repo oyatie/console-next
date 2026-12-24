@@ -29,3 +29,11 @@ test("a date reads as a date, a leave by its name, and a phone with the same mas
   expect(out).toContain(t("import.leaveType.CHILDCARE" as never));
   expect(out).toContain(t("importChanges.staged"));
 });
+
+test("a first legal entity and workplace are a placement, not a correction", () => {
+  const row = { source_key: "k", sheet: "S", row: 2, name: "A", outcome: "update", diff: [{ field: "company", from: null, to: "One Co" }, { field: "workplace", from: null, to: "Head office" }] } as ImportRow;
+  const dry = { rows: [row], unchanged_rows: 0, review: { blocking: 0 } } as unknown as ImportDryRun;
+  const out = renderToStaticMarkup(<ChangedCells dry={dry} />);
+  expect(out.split(`>${t("importChanges.placed")}</span>`).length - 1).toBe(2);
+  expect(out).not.toContain(`>${t("importChanges.correction")}</span>`);
+});

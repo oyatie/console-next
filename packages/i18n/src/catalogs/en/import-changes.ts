@@ -10,10 +10,12 @@ export const enImportChanges = {
   "importChanges.col.file": "File",
   "importChanges.col.record": "Recorded as",
   "importChanges.correction": "Correction",
+  "importChanges.placed": "Placement",
   "importChanges.staged": "The file's value",
   "importChanges.phoneMiddle": "{phone} (middle digits changed)",
   "importChanges.order.TRANSFER": "Draft a transfer for {n, plural, one {# person} other {# people}}",
   "importChanges.order.PROMOTE": "Draft a promotion for {n, plural, one {# person} other {# people}}",
   "importChanges.route.placement": "placed on the unplaced people screen",
   "importChanges.route.former": "the record of someone who left stays as it is",
+  "importChanges.route.own_record": "your own record is corrected by someone else",
 } as const;

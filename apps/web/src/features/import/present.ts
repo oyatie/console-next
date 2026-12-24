@@ -82,6 +82,10 @@ export function factText(field: string, v: unknown): string {
 export const changedTo = (c: { field: string; from?: unknown; to?: unknown }) =>
   c.field === "phone" && c.from === c.to ? t("importChanges.phoneMiddle", { phone: factText("phone", c.to) }) : factText(c.field, c.to);
 
+/** The two sides of a change; one named without either (never sent to this page) is a dash, not a blank. */
+export const heldSides = (c: { field: string; from?: string | null; to?: string | null }): [string, string] =>
+  c.from == null && c.to == null ? ["—", "—"] : [factText(c.field, c.from), changedTo(c)];
+
 /** A reason code's words: a tenant code carries its own label, a system code its catalog entry. */
 export const reasonLabel = (domain: string, r: ReasonCatalogEntry) =>
   (i18n.locale === "en" ? r.label_en : r.label_ko) ?? r.label_ko ?? known(`import.reason.${domain}.${r.code}`, r.code);

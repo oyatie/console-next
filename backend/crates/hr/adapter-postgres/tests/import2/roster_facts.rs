@@ -296,8 +296,11 @@ async fn roster_facts_land_on_the_person_and_a_rollback_puts_them_back(pool: PgP
     let row = serde_json::to_value(&plan.rows[0]).unwrap();
     assert!(row["facts"].as_array().is_none_or(Vec::is_empty), "{row}");
     assert_eq!(
-        row["facts_unread"],
-        json!(["leave_base_date", "personal_email"]),
+        (&row["deferred"], &row["staged_kept"]),
+        (
+            &json!([{"field": "leave_base_date", "from": "2024-03-04", "to": "2025-01-01", "route": "own_record"}]),
+            &json!(["personal_email"])
+        ),
         "{row}"
     );
     i.apply(run3, &plan.dry_run_digest).await.unwrap();
