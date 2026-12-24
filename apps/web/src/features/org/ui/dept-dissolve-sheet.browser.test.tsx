@@ -170,6 +170,15 @@ test("a passkey put aside leaves the sheet as it was and writes nothing", async 
   expect(sent).toEqual([]);
 });
 
+test("what is still missing is said once, beside the button it holds back", async () => {
+  await load();
+  const missing = page.getByText(t("orgUnit.gov.missingReason"));
+  await element(missing).toHaveCount(1);
+  const press = page.getByRole("button", { name: commitLabel({ kind: "orgDissolve", mode: "apply", count: 1 }) });
+  const at = (await press.boundingBox())!, said = (await missing.boundingBox())!;
+  expect(Math.abs(said.y - at.y - at.height)).toBeLessThan(24);
+});
+
 test("the inbox task saves only what was chosen, and closes when it is kept", async () => {
   const ops = { kind: "DEPARTMENT", nodeId: "operations", name: "Operations" };
   const move = { state: "NOT_MOVED", code: "undecided", accountId: "a1", roleName: "Approver", unitId: "packing", unitName: "Packing", suggested: ops, mayChoose: true };
@@ -185,6 +194,9 @@ test("the inbox task saves only what was chosen, and closes when it is kept", as
   await page.getByRole("button", { name: verb }).click();
   const dialog = page.getByRole("dialog", { name: t("orgChangeAccess.title") });
   await element(dialog.getByRole("button", { name: verb })).toBeDisabled();
+  // As tall as what it holds: the actions follow the last row.
+  const last = (await dialog.getByRole("listitem").last().boundingBox())!, foot = (await dialog.getByRole("button", { name: verb }).boundingBox())!;
+  expect(foot.y - last.y - last.height).toBeLessThan(40);
   await dialog.getByRole("group", { name: "Kim Mina · Approver" }).getByRole("button", { name: t("orgUnit.dissolve.grantRescope", { to: "Operations" }) }).click();
   await dialog.getByRole("button", { name: verb }).click();
   await element(dialog).toHaveCount(0);

@@ -16,6 +16,8 @@ test("one access says where it goes, or why it did not", () => {
   expect(accessStateText({ state: "MOVES", to: "Operations" })).toBe("moves to Operations on the effective date");
   expect(accessStateText({ state: "NOT_MOVED", code: "scope_node_closed" })).toBe("not moved · the place closed");
   // A code or state this version does not know still reads as a sentence, never as a raw code.
+  // Nobody chose: that is the whole of it.
+  expect(accessStateText({ state: "NOT_MOVED", code: "undecided" })).toBe("nobody chose by the effective date");
   expect(accessStateText({ state: "NOT_MOVED", code: "brand_new" })).toBe("not moved · it could not be given there");
   expect(accessStateText({ state: "LATER" })).toBe("undecided");
 });

@@ -83,9 +83,8 @@ export const koOrgChange: Record<keyof typeof enOrgChange, string> = {
   // Effectuate and archive
   "orgChange.effectuate": "{title} 지금 반영",
   "orgChange.effectuate.wait": "적용일 {date} · 조직 변경 권한이 있는 관리자가 예약을 변경하거나 취소할 수 있습니다",
-  "orgChange.effectuate.final": "기록에 남고, 바로잡을 때는 새 조직 변경으로 정정합니다",
   "orgChange.effectuate.freezeRisk": "급여·회계 기간이 잠기면 이 변경은 시행할 수 없습니다 · 오늘 시행하십시오",
-  "orgChange.effectuate.dissolve": "{code|을를} 반영하면 {name|이가} 오늘 폐지됩니다. 폐지한 부서는 삭제되지 않고 이력에 남습니다",
+  "orgChange.effectuate.dissolve": "{code|을를} 반영하면 {name|이가} 오늘 폐지됩니다",
   "orgChange.settling.left": "정리 항목 {count, plural, other {#건}}이 남았습니다",
   "orgChange.archive": "{title} 종결",
   "orgChange.archive.consequence": "종결하면 {name|이가} 닫힙니다. 되돌릴 수 없고 감사 기록에 남습니다",
@@ -296,6 +295,7 @@ export const koOrgChange: Record<keyof typeof enOrgChange, string> = {
   "orgChange.event.reschedule": "{actor}님이 적용일을 변경했습니다 · {date}",
   "orgChange.event.refused": "적용일에 반영하지 못했습니다",
   "orgChange.event.datePassed": "적용일이 지나 변경했습니다 · {was} → {date}",
+  "orgChange.event.times": "{what} · {count, number}회",
   "orgChange.event.unschedule": "{actor}님이 예약을 취소했습니다",
   "orgChange.receipt.routedChart": "{title|을를} 결재에 올렸습니다 · {code} · 적용일 {date}",
   "orgChange.receipt.rescheduled": "예약을 고쳤습니다 · 적용일 {date}",

@@ -5,7 +5,7 @@ import { fmtDate } from "@console/i18n/format";
 import { OPEN_CHANGE_STATUSES } from "./api";
 import { ORG_CHANGE_STATUS, labeled } from "../../lib/labels";
 import { approvedNote, findingText } from "../../reference/org/domain/found";
-import { awaitingRedraft, changeRail, changeStatus, changeTitle, datePresets, dateStops, editableChange, eventTitle, headRefusal, nextStep, reasonNote, reasonText, type Names } from "./present";
+import { awaitingRedraft, changeRail, changeStatus, changeTitle, datePresets, dateStops, editableChange, eventTitle, historyLines, headRefusal, nextStep, reasonNote, reasonText, type Names } from "./present";
 
 type Detail = components["schemas"]["OrgChangeDetail"];
 type Step = components["schemas"]["OrgChangeApprovalStep"];
@@ -139,6 +139,21 @@ test("a change returned for changes is open, and only its drafter edits and resu
   expect(nextStep(returned, { me: "u-exec", can: all, today: "2026-10-02" })).toEqual({ kind: "returnedReadOnly" });
   expect(nextStep(returned, { me: returned.draftedBy, can: () => false, today: "2026-10-02" })).toEqual({ kind: "returnedReadOnly" });
   expect(changeRail(returned).current).toBe("draft");
+});
+
+test("the same act done again on one day is one line of the history, dated by the last time", () => {
+  const e = (at: string, action: string, reason?: string) => ({ at, actor: "u", actorName: "Hana Kim", action, reason });
+  const edited = t("orgChange.event.update", { actor: "Hana Kim" });
+  const lines = historyLines([
+    e("2026-10-01T00:00:00Z", "create"), e("2026-10-01T01:00:00Z", "draft.update"), e("2026-10-01T02:00:00Z", "draft.update"), e("2026-10-01T03:00:00Z", "draft.update"),
+    // 00:30 the next day in Korea.
+    e("2026-10-01T15:30:00Z", "draft.update"),
+    e("2026-10-01T16:00:00Z", "reschedule", "effectiveDate=2026-11-09"), e("2026-10-01T17:00:00Z", "reschedule", "effectiveDate=2026-11-10"),
+  ]);
+  expect(lines.map((x) => [x.at.slice(11, 13), x.title])).toEqual([
+    ["17", eventTitle(e("", "reschedule", "effectiveDate=2026-11-10")).title], ["16", eventTitle(e("", "reschedule", "effectiveDate=2026-11-09")).title],
+    ["15", edited], ["03", t("orgChange.event.times", { what: edited, count: 3 })], ["00", eventTitle(e("", "create")).title],
+  ]);
 });
 
 test("history drops the server's system reasons except a cancellation's (D2)", () => {

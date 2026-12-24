@@ -6,6 +6,7 @@ import { fmtDate } from "@console/i18n/format";
 import { APPROVAL_ROLE, ORG_CHANGE_KIND, ORG_CHANGE_STATUS, actor, label, labeled } from "../../lib/labels";
 import { labelTitle, opsTitle, subjectOf, type Names } from "./domain/change-title";
 import { todayKst } from "../../lib/pure/today";
+import { kstDayIso } from "../../lib/pure/kst-day";
 import { addDays, daysBetween, nextWeekday } from "../../ui/date/days";
 import { ownRefusal } from "../../reference/crud/present";
 import { changeCodeText, checkedNote, dayOnly, refusedText } from "../../reference/org/domain/found";
@@ -89,6 +90,17 @@ export function eventTitle(e: Event): { title: string; detail?: string } {
   const date = e.action === "reschedule" ? fmtDate(e.reason?.replace("effectiveDate=", "") ?? "") : undefined;
   if (id) return { title: t(id, { actor: who, date }), detail };
   return { title: t("orgChange.event.other", { actor: who, what: e.toStatus ? labeled(ORG_CHANGE_STATUS, e.toStatus).label : e.action }), detail };
+}
+
+/** The history, newest first. What reads the same again on one day is one line with its count, dated by the last time. */
+export function historyLines(events: readonly Event[]) {
+  const lines = events.map((e) => ({ at: e.at, ...eventTitle(e), count: 1 }));
+  return lines.reduceRight<typeof lines>((out, line) => {
+    const later = out.at(-1);
+    if (later?.title === line.title && later.detail === line.detail && kstDayIso(later.at) === kstDayIso(line.at)) later.count += 1;
+    else out.push(line);
+    return out;
+  }, []).map(({ count, title, ...line }) => ({ ...line, title: count > 1 ? t("orgChange.event.times", { what: title, count }) : title }));
 }
 
 // the chain is the server's fixed hr → finance → legal → executive; read it from the change once routes exist (BW-01).

@@ -17,6 +17,8 @@ export const accessSummary = (rows: readonly Row[]) =>
 /** What happens to one person's access, or why it did not. */
 export function accessStateText({ state, code, to }: Shown) {
   const why = [`orgChangeAccess.code.${code}`, "orgChangeAccess.code.other"].find(isMessageId)!;
+  // Nobody chose: saying that it was not moved either would say it twice.
+  if (state === "NOT_MOVED" && code === "undecided") return t("orgChangeAccess.code.undecided");
   const id = `orgChangeAccess.state.${state}`;
   return isMessageId(id) ? t(id, { to: to ?? "", why: t(why) }) : t("orgChangeAccess.state.UNDECIDED");
 }

@@ -9,7 +9,7 @@ import { WholeDates } from "../../../ui/whole-dates";
 import { TimelineLanes } from "../../../ui/timeline-lanes/timeline-lanes";
 import { foundText } from "../../../reference/org/domain/found";
 import { OtherChanges } from "../../../reference/org/ui/other-changes";
-import { eventTitle, type Names } from "../present";
+import { historyLines, type Names } from "../present";
 import { ChangeNextStep } from "./change-next-step";
 import { DraftEditor } from "./draft-editor";
 import type { useOrgChangeRecord } from "./use-org-change-record";
@@ -29,7 +29,7 @@ export function OrgChangeReceipt({ receipt, onClose }: { receipt: NonNullable<Re
 export function OrgChangeHistoryTimeline({ events }: { events: Detail["events"] }) {
   return (
     <TimelineLanes
-      items={events.map((e, i) => ({ key: `${i}`, at: e.at, ...eventTitle(e) })).reverse()}
+      items={historyLines(events).map((line, i) => ({ key: `${i}`, ...line }))}
       empty={t("orgChange.history.empty")}
     />
   );

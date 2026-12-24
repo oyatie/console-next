@@ -68,7 +68,7 @@ export function InboxCommand({
   return <div className="form">
     <QueryState q={detail}>{(d) => <EffectuateConsequence d={d} />}</QueryState>
     <Button size="sm" disabled={disabled} onClick={() => setOpen(true)}>{t("org.change.effectuate")}</Button>
-    <Dialog open={open} read title={t("org.change.effectuate")} onClose={() => setOpen(false)}>
+    <Dialog open={open} title={t("org.change.effectuate")} onClose={() => setOpen(false)}>
       <QueryState q={detail}>{(d) => <EffectuateConsequence d={d} />}</QueryState>
       <CommandError error={action.error} />
       <div className="form__actions">
