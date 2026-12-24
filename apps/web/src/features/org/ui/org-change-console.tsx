@@ -6,28 +6,32 @@ import { t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { ORG_CHANGE_KIND, ORG_CHANGE_STATUS, actor, label, labeled } from "../../../lib/labels";
 import { useReleaseToggle } from "../../../lib/release-toggles";
-import { CommandError } from "../../../lib/react/command-error";
 import type { ReadState } from "../../../lib/react/query-view";
 import type { useCan } from "../../../reference/authz/ui/use-can";
+import { unitsQuery } from "../../../reference/org/api";
 import { buttonClass } from "../../../ui/button/button-class";
 import { Chip } from "../../../ui/chip";
+import { daysBetween } from "../../../ui/date/days";
 import { GateRail } from "../../../ui/gate-rail";
 import { KeyValue } from "../../../ui/key-value/key-value";
 import { PaneHead } from "../../../ui/pane-grid/pane-grid";
 import { DocumentDecision } from "../../../ui/patterns/document-decision";
 import { docLinkClass } from "../../../ui/patterns/document-decision-link";
-import { DocHeader, DocLinkContent, DocLinkList, DocRailBody, DocRailSection, DocSection } from "../../../ui/patterns/document-decision-parts";
-import { changeQuery } from "../api";
+import { DocLinkContent, DocLinkList, DocRailBody, DocRailSection } from "../../../ui/patterns/document-decision-parts";
+import { changeQuery, changeUnitId } from "../api";
+import { unitPath } from "../domain/preview";
 import { authorLabels, type Names } from "../present";
 import { ChangeChain } from "./change-chain";
+import { ChangeDocument } from "./change-document";
 import { ChangePreflight } from "./change-preflight";
 import { ChangeSettlement } from "./change-settlement";
-import { OrgChangeHistoryTimeline, OrgChangeNextStep, OrgChangeNotices, OrgChangeReceiptDock, ProposalBody } from "./org-change-parts";
+import { OrgChangeHistoryTimeline, OrgChangeNextStep, OrgChangeNotices, OrgChangeReceipt } from "./org-change-parts";
 import { useOrgChangeRecord } from "./use-org-change-record";
-import css from "./org-change.module.css";
 
 type Detail = components["schemas"]["OrgChangeDetail"];
+const AHEAD = new Set<string>(["DRAFT", "PRECHECKED", "RETURNED", "IN_APPROVAL", "APPROVED"]);
 
+/** One proposal, read top to bottom and decided from the right: what blocks it first, then the one thing to do. */
 export function OrgChangeConsole({
   q,
   n,
@@ -43,10 +47,13 @@ export function OrgChangeConsole({
   const orgChrome = useReleaseToggle("org-chrome");
   const st = useOrgChangeRecord(d, n, can);
   const statusChip = d ? labeled(ORG_CHANGE_STATUS, d.status) : null;
-  const decidedCount = d ? d.approvalSteps.filter((x) => x.decision === "APPROVED").length : 0;
+  const days = d && AHEAD.has(d.status) ? daysBetween(st.today, d.effectiveDate) : 0;
+  const effective = d && <time dateTime={d.effectiveDate} className="num">{fmtDate(d.effectiveDate)}{days > 0 && <> · {t("orgChange.rel.ahead", { days })}</>}</time>;
+  const back = <Link to="/org" search={{ tab: "changes" }}>{t("structure.tab.changes")}</Link>;
+  const chain = d && t("orgChange.chain.title", { n: d.approvalSteps.filter((x) => x.decision === "APPROVED").length, total: d.approvalSteps.length });
   const settledCount = d ? d.settlementItems.filter((x) => x.done).length : 0;
-  const author = d ? authorLabels(d) : undefined;
-  const replaced = useQuery({ ...changeQuery(d?.supersedesId ?? ""), enabled: !!d?.supersedesId });
+  const settled = d && t("orgChange.settle.title", { n: settledCount, total: d.settlementItems.length });
+  const blockers = st.report?.blockers.length ?? 0;
 
   return (
     <DocumentDecision
@@ -56,32 +63,19 @@ export function OrgChangeConsole({
       head={{
         title: t("structure.tab.changes"), recordTitle: d ? st.title : undefined,
         titleId: "change-title",
+        crumbs: back,
         meta: d && statusChip ? (
           <>
             <bdi className="num t-semibold">{d.code}</bdi>
             {orgChrome && <bdi>{t("orgChange.docType", { kind: label(ORG_CHANGE_KIND, d.kind) })}</bdi>}
             <Chip tone={statusChip.tone}>{statusChip.label}</Chip>
+            {st.rail && <GateRail steps={st.rail.steps.map((x, i) => ({ ...x, label: `${i + 1} ${x.label}` }))} current={st.rail.current} failed={st.rail.failed} />}
           </>
         ) : undefined,
-        actions: (
-          <Link to="/org/changes" className={buttonClass("secondary", { size: "sm" })}>
-            {t("structure.tab.changes")}
-          </Link>
-        ),
+        actions: st.place && <Link to="/org" search={st.place} className={buttonClass("secondary", { size: "sm" })}>{t("orgChange.openUnit")}</Link>,
       }}
-      notes={
-        d ? (
-          <>
-            {st.note && <OrgChangeReceiptDock code={d.code} receipt={st.note} />}
-            <OrgChangeNotices
-              unsentCount={st.unsent && st.editable && st.report && st.report.blockers.length > 0 ? st.report.blockers.length : 0}
-              leftDraftAt={st.leftDraft ? d.updatedAt : null}
-            />
-            {st.rail && <GateRail steps={st.rail.steps} current={st.rail.current} failed={st.rail.failed} />}
-            <CommandError error={st.preflight.error} />
-          </>
-        ) : undefined
-      }
+      startWidth="calc(var(--queue-w) * 0.72)"
+      decisionWidth="calc(var(--queue-w) * 0.85)"
       start={
         d ? (
           <>
@@ -92,111 +86,59 @@ export function OrgChangeConsole({
                   density="dense"
                   readOnly
                   items={[
-                    { key: "code", label: t("approvals.field.documentNo"), value: d.code },
-                    { key: "date", label: t("orgChange.date"), value: fmtDate(d.effectiveDate) },
-                    { key: "drafter", label: author!.by, value: actor(d.draftedByName) },
-                    {
-                      key: "headcount",
-                      label: t("orgChange.headcount"),
-                      value: t(d.status === "APPLIED" ? "orgChange.headcount.moved" : "orgChange.headcount.value", { count: st.report?.headcount ?? d.headcount }),
-                    },
+                    { key: "code", label: t("orgChange.list.col.code"), value: d.code },
+                    { key: "date", label: t("orgChange.date"), value: effective },
+                    { key: "headcount", label: t("orgChange.headcount"), value: t("orgPropose.diff.count", { count: st.report?.headcount ?? d.headcount }) },
+                    { key: "drafter", label: authorLabels(d).by, value: actor(d.draftedByName) },
+                    { key: "created", label: authorLabels(d).on, value: fmtDate(d.createdAt) },
                   ]}
                 />
               </DocRailBody>
             </DocRailSection>
+            {d.approvalSteps.length > 0 && (
+              <DocRailSection label={chain!}>
+                <PaneHead title={chain} />
+                <DocRailBody>
+                  <ChangeChain d={d} />
+                </DocRailBody>
+              </DocRailSection>
+            )}
             <aside aria-label={t("orgChange.history")}>
-              <PaneHead
-                title={t("orgChange.history")}
-                actions={st.place && <Link to="/org" search={st.place}>{t("orgChange.openUnit")}</Link>}
-              />
+              <PaneHead title={t("orgChange.history")} />
               <DocRailBody>
                 <OrgChangeHistoryTimeline events={d.events} />
               </DocRailBody>
             </aside>
-            {d.approvalSteps.length > 0 && (
-              <DocRailSection label={t("orgChange.chain.title", { n: decidedCount, total: d.approvalSteps.length })}>
-                <PaneHead title={t("orgChange.chain.title", { n: decidedCount, total: d.approvalSteps.length })} />
-                <DocRailBody>
-                  <ChangeChain d={d} flat />
-                </DocRailBody>
-              </DocRailSection>
-            )}
           </>
         ) : undefined
       }
-      document={
-        d ? (
-          <>
-            <DocHeader
-              kicker={orgChrome ? (statusChip ? t("orgChange.docState", { status: statusChip.label }) : undefined) : d.code}
-              meta={[
-                `${author!.by} ${actor(d.draftedByName)}`,
-                `${author!.on} ${fmtDate(d.createdAt.slice(0, 10))}`,
-                `${t("orgChange.date")} ${fmtDate(d.effectiveDate)}`,
-              ].join(" · ")}
-            />
-            <DocSection label={t("orgChange.proposal")} title={t("orgChange.proposal")}>
-              <ProposalBody d={d} n={n} headcount={st.report?.headcount ?? d.headcount} flat />
-            </DocSection>
-            {st.report && (
-              <DocSection label={t("orgChange.preflight")} title={t("orgChange.preflight")}>
-                <ChangePreflight
-                  d={d}
-                  report={st.report}
-                  checking={st.preflight.isPending}
-                  onRerun={() => st.preflight.mutate(undefined)}
-                  onEdit={() => st.setEditing(true)}
-                  flat
-                />
-              </DocSection>
-            )}
-            {d.settlementItems.length > 0 && (
-              <DocSection
-                label={t("orgChange.settle.title", { n: settledCount, total: d.settlementItems.length })}
-                title={t("orgChange.settle.title", { n: settledCount, total: d.settlementItems.length })}
-              >
-                <ChangeSettlement d={d} refetch={refetch} onNote={st.show} flat />
-              </DocSection>
-            )}
-          </>
-        ) : undefined
-      }
+      document={d ? <ChangeDocument d={d} n={n} report={st.report} settlement={d.settlementItems.length > 0 ? { title: settled!, body: <ChangeSettlement d={d} refetch={refetch} onNote={st.show} flat /> } : undefined} /> : undefined}
       decisionLabel={t("orgChange.next.title")}
       decision={
         d && st.s ? (
           <>
             <PaneHead title={t("orgChange.next.title")} />
-            <DocRailBody>
-              <div className={css.next}>
+            {st.note && <OrgChangeReceipt receipt={st.note} onClose={st.clear} />}
+            <OrgChangeNotices
+              unsentCount={st.unsent && !st.note ? blockers : 0}
+              leftDraftAt={st.leftDraft ? d.updatedAt : null}
+            />
+            {st.editable && (
+              <ChangePreflight
+                d={d}
+                report={st.report}
+                checking={st.checking}
+                error={st.preflight.error}
+                onRerun={() => st.preflight.mutate(undefined)}
+              />
+            )}
+            {!st.settling && (
+              <DocRailBody>
                 <OrgChangeNextStep d={d} st={st} n={n} refetch={refetch} flat />
-                {d.status === "IN_APPROVAL" && st.s.kind !== "decide" && (!d.sole_holder_decision || Boolean(st.note?.hold)) && (
-                  <div className={css.bar}>
-                    <Link to="/approvals/$approvalId" params={{ approvalId: `org_change:${d.id}` }} className={buttonClass("primary")}>
-                      {t("orgChange.openApproval")}
-                    </Link>
-                  </div>
-                )}
-              </div>
-            </DocRailBody>
-            <DocRailSection label={t("approvals.related.title")}>
-              <PaneHead title={t("approvals.related.title")} meta={t("approvals.related.meta")} level={3} />
-              <DocLinkList>
-                {st.place && (
-                  <Link to="/org" search={st.place} className={docLinkClass}>
-                    <DocLinkContent kind={t("shell.link.org")} label={t("orgChange.openUnit")} />
-                  </Link>
-                )}
-                <Link to="/org" search={{ tab: "changes" }} className={docLinkClass}>
-                  <DocLinkContent kind={t("structure.tab.changes")} label={t("orgChange.list.title")} />
-                </Link>
-                {/* Last in the list: it waits on its own read, so nothing moves when it lands. */}
-                {d.supersedesId && replaced.data && (
-                  <Link to="/org/changes/$id" params={{ id: d.supersedesId }} className={docLinkClass}>
-                    <DocLinkContent kind={t("orgChange.subject")} label={t("orgChange.supersedes", { code: replaced.data.code })} />
-                  </Link>
-                )}
-              </DocLinkList>
-            </DocRailSection>
+              </DocRailBody>
+            )}
+            {/* The check's answer changes the height above these links: drawn before it, they would move under the pointer. */}
+            {!st.settling && <Related d={d} />}
           </>
         ) : undefined
       }
@@ -205,10 +147,42 @@ export function OrgChangeConsole({
           ? [
               { id: "code", tone: "strong", content: d.code },
               { id: "status", content: statusChip.label },
-              { id: "effective", content: fmtDate(d.effectiveDate) },
+              { id: "effective", content: effective },
+              ...(blockers > 0 ? [{ id: "blocked", tone: "attention" as const, content: t("orgChange.preflight.blocked", { count: blockers }) }] : []),
             ]
           : undefined
       }
     />
+  );
+}
+
+/** What to look at before going on: each unit the change names, and the rejected change it replaces. */
+function Related({ d }: { d: Detail }) {
+  const units = useQuery(unitsQuery).data?.items ?? [];
+  const replaced = useQuery({ ...changeQuery(d.supersedesId ?? ""), enabled: !!d.supersedesId });
+  const named = d.proposal.flatMap((op) => ["orgUnitId", "fromOrgUnit", "toOrgUnit", "mergedInto", "parentId"].map((key) => (op as Record<string, unknown>)[key]));
+  const ids = [...new Set([changeUnitId(d), ...named])].filter((id): id is string => typeof id === "string");
+  const links = ids.flatMap((id) => {
+    const path = unitPath(units, id);
+    return path ? [{ id, label: path.join(" › ") }] : [];
+  });
+  if (!links.length && !d.supersedesId) return null;
+  return (
+    <DocRailSection label={t("orgChange.related")}>
+      <PaneHead title={t("orgChange.related")} meta={t("approvals.related.meta")} level={3} />
+      <DocLinkList>
+        {links.map((x) => (
+          <Link key={x.id} to="/org" search={{ sel: x.id }} target="_blank" rel="noopener noreferrer" className={docLinkClass}>
+            <DocLinkContent kind={t("shell.link.org")} label={x.label} />
+          </Link>
+        ))}
+        {/* Last in the list: it waits on its own read, so nothing moves when it lands. */}
+        {d.supersedesId && replaced.data && (
+          <Link to="/org/changes/$id" params={{ id: d.supersedesId }} target="_blank" rel="noopener noreferrer" className={docLinkClass}>
+            <DocLinkContent kind={t("orgChange.subject")} label={t("orgChange.supersedes", { code: replaced.data.code })} />
+          </Link>
+        )}
+      </DocLinkList>
+    </DocRailSection>
   );
 }

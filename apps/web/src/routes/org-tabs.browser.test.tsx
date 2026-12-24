@@ -29,6 +29,9 @@ beforeAll(async () => {
         import { PageHead } from '/apps/web/src/ui/page-head/page-head.tsx';
         import { PageHeadingLevel } from '/apps/web/src/ui/page/page-scope.ts';
         import s from '/apps/web/src/routes/org-tabs.module.css';
+        import { PageTabs } from '/apps/web/src/ui/tabs/page-tabs.tsx';
+        import { TabNav } from '/apps/web/src/ui/tabs/tabs.tsx';
+        import { tabClass } from '/apps/web/src/ui/tabs/tab-class.ts';
         import '/apps/web/src/app.css';
         const h = React.createElement;
         function Head() {
@@ -38,7 +41,11 @@ beforeAll(async () => {
             h(PageHeadingLevel.Provider, { value: 2 }, h(PageHead, { band: true, title: 'Entities', tools: tool ? h('span', { className: 'chip chip--info' }, 'Setup') : undefined,
               asOf: h('section', { 'data-as-of': '' }, h('button', { className: 'btn btn--chip' }, 'As of today')) }))));
         }
-        createRoot(document.getElementById('root')).render(h(Head));
+        // The change list: the page's title and views, and under them the lanes with the list's title read, not drawn.
+        const Lanes = () => h('div', { className: s.consoleFrame },
+          h(PageHead, { band: true, title: 'Organization', filters: h(PageTabs, { label: 'Views', items: [{ id: 'chart', label: 'Chart' }, { id: 'changes', label: 'Changes' }], selected: 'changes', onSelect() {}, href: id => '#' + id }) }),
+          h('div', { 'data-pattern': 'list-record' }, h(PageHeadingLevel.Provider, { value: 2 }, h(PageHead, { band: true, title: 'Changes', filters: h(TabNav, { label: 'Lanes', overflow: 'scroll' }, h('a', { href: '#open', className: tabClass }, h('span', null, 'Open'))) }))));
+        createRoot(document.getElementById('root')).render(h(location.search.includes('lanes') ? Lanes : Head));
       ` : undefined }],
   });
   await server.listen();
@@ -56,4 +63,18 @@ test("an org tab's list head keeps its height when a tool lands in its row, with
   expect(await asOf()).toBe(before);
   // The title is still the head's heading for a screen reader.
   expect(await page.getByRole("heading", { level: 2, name: "Entities" }).count()).toBe(1);
+}, 60_000);
+
+test("the change list's lanes start under the page's title, and a phone holds no empty line above them", async () => {
+  await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}org-tabs-test?head=lanes`, page.getByRole("navigation", { name: "Lanes" }));
+  const box = (el: ReturnType<Page["getByText"]>) => el.evaluate(x => { const { left, top, height } = x.getBoundingClientRect(); return { left, middle: top + height / 2, top }; });
+  const title = await box(page.getByRole("heading", { level: 1, name: "Organization" }));
+  const views = await box(page.getByRole("link", { name: "Changes" }));
+  expect(Math.abs(views.middle - title.middle), "the views stand level with the title").toBeLessThanOrEqual(1);
+  expect((await box(page.getByText("Open", { exact: true }))).left).toBe(title.left);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const lanes = await box(page.getByRole("navigation", { name: "Lanes" }));
+  const band = await box(page.locator('[data-pattern="list-record"] header'));
+  expect(lanes.top - band.top).toBeLessThan(16);
+  await page.setViewportSize({ width: 1280, height: 720 });
 }, 60_000);

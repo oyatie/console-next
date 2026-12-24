@@ -3,7 +3,7 @@ import { loadCatalog, t } from "@console/i18n";
 import { expectAccessible } from "./a11y";
 import { apiAs, sent, soloTenant } from "./chaos";
 import { go, kstDate } from "./flows";
-import { openRegistered, pressRegister, receiptOf, registerSheet } from "./helpers/register";
+import { openExtra, openRegistered, pressRegister, receiptOf, registerSheet } from "./helpers/register";
 import { requireActionInbox } from "./require-action-inbox";
 import { sheet as actSheet } from "./sheet";
 import { worklistRow } from "./helpers/worklist";
@@ -25,8 +25,9 @@ for (const explicit of [false, true]) {
     await pressRegister(page);
     await expect(sheet.getByRole("alert")).toContainText("입사일");
     expect(creates.count()).toBe(0);
-    await sheet.getByRole("button", { name: /^오늘/ }).click();
+    await sheet.getByRole("textbox", { name: /^입사일/ }).fill(kstDate());
     if (explicit) await sheet.getByRole("radiogroup", { name: /^어디에 둡니까/ }).getByText("미배치로 둠", { exact: true }).click();
+    await openExtra(page);
     await sheet.getByRole("textbox", { name: /^휴대전화/ }).fill("010-12");
     await pressRegister(page);
     await expect(sheet.getByRole("alert")).toContainText("휴대전화");
@@ -82,7 +83,7 @@ for (const explicit of [false, true]) {
         await go(page, "/people/new");
         const nextSheet = registerSheet(page);
         await nextSheet.getByRole("textbox", { name: /^이름/ }).fill(name);
-        await nextSheet.getByRole("button", { name: /^오늘/ }).click();
+        await nextSheet.getByRole("textbox", { name: /^입사일/ }).fill(kstDate());
         await pressRegister(page);
         await expect(receiptOf(page, name)).toBeVisible();
       }

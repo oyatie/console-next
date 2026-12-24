@@ -24,6 +24,7 @@ export function Composer(p: {
   open?: boolean;
   size?: "md" | "lg";
   kicker?: ReactNode;
+  /** Empty for an inline form whose place on the page already names it. */
   title: string;
   subtitle?: ReactNode;
   tools?: ReactNode;
@@ -103,7 +104,7 @@ export function Composer(p: {
   const routing = p.routing?.routed === false && <RoutingPreview routing={p.routing} />;
   if (p.layout !== "page" && p.layout !== "inline") return <Sheet open kicker={p.kicker} title={p.title} subtitle={p.subtitle} onClose={() => p.onClose?.()} pending={p.pending} loading={p.loading} locked={locked} size={p.size} notice={p.notice} consequence={routing} actions={actions} {...(p.dirty === undefined ? {} : { dirty: p.dirty })}>{body}</Sheet>;
   return <section className={`${s.page} ${p.layout === "page" ? s.fullPage : ""}`} data-composer-root aria-labelledby={p.layout === "page" ? `${id}-title` : undefined}>
-    {p.layout === "page" ? <PageHead band title={p.title} titleId={`${id}-title`} crumbs={p.kicker} sub={p.subtitle} tools={p.tools} /> : <header className={s.head}>{p.kicker}<Heading className={s.heading} id={`${id}-title`}>{p.title}</Heading>{p.subtitle != null && <div>{p.subtitle}</div>}</header>}
+    {p.layout === "page" ? <PageHead band title={p.title} titleId={`${id}-title`} crumbs={p.kicker} sub={p.subtitle} tools={p.tools} /> : p.title && <header className={s.head}>{p.kicker}<Heading className={s.heading} id={`${id}-title`}>{p.title}</Heading>{p.subtitle != null && <div>{p.subtitle}</div>}</header>}
     <div inert={p.pending || locked || undefined}>{body}</div>
     <footer className={p.layout === "inline" ? s.inlineFoot : s.foot}>{p.notice}{routing}{actions}</footer>
   </section>;

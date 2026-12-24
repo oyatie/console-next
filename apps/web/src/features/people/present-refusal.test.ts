@@ -2,7 +2,8 @@ import { beforeAll, expect, test } from "vitest";
 import { i18n, loadCatalog, t } from "@console/i18n";
 import { ApiError } from "@console/api";
 import { failureText, readFailureText } from "../../lib/refusal";
-import { lifecycleTrailError, peopleRefusal } from "./present";
+import { lifecycleTrailError } from "./present";
+import { peopleRefusal } from "./ui/register-text";
 
 beforeAll(() => loadCatalog("ko"));
 

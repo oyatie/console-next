@@ -83,6 +83,7 @@ test("the screens drawn through built patterns declare them, and no other route 
     "/people/import": "wizard",
     "/people/records/import": "wizard",
     "/people/job-titles": "settings",
+    "/people/new": "wizard",
     "/people/notices": "list-record",
     "/people/notices/$noticeId": "record",
     "/people/notices/new": "wizard",

@@ -5,7 +5,7 @@ import { t } from "@console/i18n";
 import { Marker } from "../../../ui/field/field";
 import { PathPicker } from "../../../ui/path-picker/path-picker";
 import type { PlaceOption } from "../domain/register-place";
-import { placeText } from "../present";
+import { placeText } from "./register-text";
 import s from "./lifecycle.module.css";
 
 type Unit = components["schemas"]["OrgUnitHead"];

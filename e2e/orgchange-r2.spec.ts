@@ -87,7 +87,7 @@ test("an org change moves its people with the unit, stays on the chart with a re
   await go(admin, "/org/changes?view=done");
   await admin.getByRole("row", { name: /개발팀을 경영지원본부 아래로 이동/ }).getByRole("link").first().click();
   await expect(admin).toHaveURL(/\/org\/changes\/[0-9a-f-]+/);
-  await expect(admin.getByRole("main")).toContainText("1명 · 이 변경으로 소속이나 사업장이 바뀐 사람");
+  await expect(admin.getByRole("region", { name: t("approvals.preview.facts"), exact: true })).toContainText(t("orgChange.headcount") + t("orgPropose.diff.count", { count: 1 }));
   await expect(admin.getByRole("main")).not.toContainText(APPROVAL);
   await expect(admin.getByRole("list", { name: "진행 단계" })).not.toContainText("예약");
   await expectAccessible(admin, "ORGCHANGE: an applied move's record");
@@ -169,7 +169,7 @@ test("a scheduled change can be moved or cancelled, frees its unit when cancelle
   await admin.getByRole("row", { name: /영업1팀 → 국내영업팀 이름 변경/ }).getByRole("link").first().click();
   const record = new URL(admin.url()).pathname;
   await expect(admin.getByRole("button", { name: "예약 수정", exact: true })).toBeVisible();
-  await expect(admin.getByRole("main")).toContainText(/\d{2}:\d{2} KST 자동 반영/);
+  await expect(admin.getByRole("main")).toContainText(/\d{2}:\d{2}에 반영됩니다/);
   await withLifecycleDate(due, async () => {
     await expect(async () => {
       await admin.goto(record);

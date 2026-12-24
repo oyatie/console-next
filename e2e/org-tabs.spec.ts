@@ -10,6 +10,7 @@ import { routeReady } from "./flows";
 test.beforeAll(() => loadCatalog("ko"));
 const tabNav = (page: Page) => page.getByRole("navigation", { name: t("structure.tabs"), exact: true });
 const tabLink = (page: Page, key: "chart" | "entities" | "changes") => tabNav(page).getByRole("link", { name: t(`structure.tab.${key}`), exact: true });
+const lane = (page: Page, view: "history") => page.getByRole("navigation", { name: t("orgChange.list.views"), exact: true }).getByRole("link", { name: t(`orgChange.list.view.${view}`), exact: true });
 // Compare painted pixels; variable-font shaping can change fractional advances without moving a pixel.
 const pixelBox = (locator: Locator) => locator.evaluate(element => {
   const { x, y, width, height } = element.getBoundingClientRect();
@@ -51,7 +52,7 @@ for (const [path, tab, search, hash] of redirects) test(`legacy ${path} reaches 
   expect(url.pathname).toBe("/org");
   expect(Object.fromEntries(url.searchParams)).toEqual(search);
   expect(url.hash).toBe(hash);
-  if ("filter" in search && search.filter === "history") await expect(page.getByRole("button", { name: t("orgChange.list.view.history"), exact: true })).toHaveAttribute("aria-pressed", "true");
+  if ("filter" in search && search.filter === "history") await expect(lane(page, "history")).toHaveAttribute("aria-current", "page");
   if ("add" in search) {
     await expect(page.locator("#entities-title")).toHaveAttribute("tabindex", "-1");
     await expect(page.getByRole("dialog")).toBeVisible();
@@ -234,7 +235,7 @@ for (const width of [1440, 390]) for (const theme of ["light", "dark"]) test(`st
     } finally { release(); }
   }
   await tabLink(page, "changes").click();
-  await page.getByRole("button", { name: t("orgChange.list.view.history"), exact: true }).click();
+  await lane(page, "history").click();
   await routeReady(page);
   expect(await boxes()).toEqual(initial);
   await expectAxe(page, `org/history/${width}/${theme}`);
