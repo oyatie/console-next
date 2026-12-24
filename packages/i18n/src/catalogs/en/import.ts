@@ -151,7 +151,7 @@ export const enImport = {
   "import.changed": "{count, number} row(s) changed after the dry run, so it was run again. Check the new result, then apply.",
 
   "import.done.title": "Roster applied",
-  "import.done.held": "Not applied: {count, plural, one {# change} other {# changes}} an import never writes",
+  "import.done.held": "{count, plural, one {# change} other {# changes}} not applied",
   "import.done.held.field": "Field",
   "import.done.held.change": "File says",
   "import.done.held.route": "How it is made",
@@ -234,7 +234,7 @@ export const enImport = {
   "import.apply.emptyType": "{count, number} without an employment type",
   "import.apply.noDepartment": "{count, number} without a department",
   "import.apply.unplaced": "{count, number} unplaced",
-  "import.apply.phoneUnstored": "{count, number} phones not changed: already on file (listed for review)",
+  "import.apply.phoneUnstored": "{count, plural, one {# phone} other {# phones}} not changed: your own (listed for review)",
   "import.unplaced.unit_unknown": "Unit not found",
   "import.unplaced.unit_ambiguous": "Several units of this name",
   "import.unplaced.unit_left_unplaced": "Left unplaced",

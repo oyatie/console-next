@@ -10,4 +10,8 @@ export const enImportChanges = {
   "importChanges.col.file": "File",
   "importChanges.col.record": "Recorded as",
   "importChanges.correction": "Correction",
+  "importChanges.staged": "The file's value",
+  "importChanges.phoneMiddle": "{phone} (middle digits changed)",
+  "importChanges.order.TRANSFER": "Draft a transfer for {n, plural, one {# person} other {# people}}",
+  "importChanges.order.PROMOTE": "Draft a promotion for {n, plural, one {# person} other {# people}}",
 } as const;

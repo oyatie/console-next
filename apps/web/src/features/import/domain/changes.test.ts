@@ -13,6 +13,17 @@ test("an update's cells and every deferred difference are listed; inserts and un
   ]);
 });
 
+test("a phone, an end date and a fact kept off the page are changed cells of the person on file", () => {
+  const phone = { field: "phone", from: "010-••••-5678", to: "010-••••-0000" };
+  const end = { field: "contract_end_date", from: null, to: "2028-03-03" };
+  const rows = [{ source_key: "a", sheet: "S", row: 2, name: "A", outcome: "update", facts: [end, phone], staged_facts: ["address", "phone"] }] as never;
+  expect(changedCells(rows)).toEqual([
+    { key: "a", number: undefined, name: "A", ...end },
+    { key: "a", number: undefined, name: "A", ...phone },
+    { key: "a", number: undefined, name: "A", field: "address", staged: true },
+  ]);
+});
+
 test("people coming in with no department are counted even when a workplace places them; former employees and updates are not", () => {
   const person = (org_unit_id: string | null, status = "ACTIVE") => ({ status, hire_date: "2024-01-02", migrated_former: false, workplace_id: "w-1", org_unit_id });
   const rows = [

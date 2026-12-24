@@ -1,30 +1,59 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { expect, test } from "vitest";
+import { beforeAll, expect, test } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { t } from "@console/i18n";
-import type { ImportRow } from "../domain/contract";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createMemoryHistory, createRootRoute, createRouter, RouterContextProvider } from "@tanstack/react-router";
+import { loadCatalog, t } from "@console/i18n";
+import { myAccessQuery } from "../../../reference/authz/api";
+import { readDelimited } from "../../../lib/pure/sheet-text";
+import type { HeldChange } from "../domain/contract";
+import { appointmentLines } from "../domain/changes";
 import { routeLabel } from "../present";
-import { heldChanges } from "../domain/changes";
 import { HeldChanges } from "./held-changes";
 
-const row = (key: string, outcome: ImportRow["outcome"], deferred: ImportRow["deferred"]) =>
-  ({ source_key: key, sheet: "S", row: 1, name: `Synthetic ${key}`, outcome, deferred }) as unknown as ImportRow;
+beforeAll(() => loadCatalog("ko"));
 
-test("the done step names every held change of an applied row and the flow that makes it", () => {
-  const rows = [
-    row("a", "unchanged", [{ field: "org_unit", from: "Sales", to: "Finance", route: "lifecycle_transfer" }]),
-    row("b", "update", [{ field: "hire_date", from: null, to: "2024-03-04", route: "correction" }]),
-    // A refused or left-out row wrote nothing, so it holds nothing back.
-    row("c", "refused", [{ field: "org_unit", from: "Sales", to: "Ops", route: "lifecycle_transfer" }]),
-    row("d", "insert", []),
-  ];
-  expect(heldChanges(rows).map((h) => [h.name, h.change.field, h.change.route])).toEqual([
-    ["Synthetic a", "org_unit", "lifecycle_transfer"],
-    ["Synthetic b", "hire_date", "correction"],
-  ]);
-  const out = renderToStaticMarkup(<HeldChanges rows={rows} />);
-  expect(out).toContain(t("import.done.held", { count: 2 }));
-  expect(out).toContain(routeLabel("lifecycle_transfer"));
-  expect(out).toContain("Sales → Finance");
-  expect(renderToStaticMarkup(<HeldChanges rows={[row("d", "insert", [])]} />)).toBe("");
+const change = (name: string, field: string, to: string, route: HeldChange["route"], number: string | null = `E-${name}`): HeldChange =>
+  ({ source_key: name, name: `Synthetic ${name}`, employee_id: `id-${name}`, employee_number: number, field, from: "Sales", to, route });
+const held = [
+  change("a", "org_unit", "HQ > Finance", "lifecycle_transfer"),
+  change("b", "org_unit", "Legal, Audit", "lifecycle_transfer"),
+  change("c", "position", "Manager", "lifecycle_transfer"),
+  // Another legal entity is never an appointment, and neither is a place of work or a date.
+  change("d", "org_unit", "Ops", "entity_transfer"),
+  change("e", "worksite_name", "Plant 2", "lifecycle_transfer"),
+  change("f", "contract_end_date", "2028-03-03", "lifecycle"),
+  // The appointment sheet reads people by number: without one, the change stays listed.
+  change("g", "org_unit", "Ops", "lifecycle_transfer", null),
+];
+
+async function drawn(changes: HeldChange[], may: boolean) {
+  const client = new QueryClient();
+  await client.prefetchQuery({ ...myAccessQuery, queryFn: async () => ({ is_ops: false, entries: [], decisions: { bulk_appointment: may } }) as never });
+  const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory({ initialEntries: ["/"] }) });
+  return renderToStaticMarkup(<RouterContextProvider router={router}><QueryClientProvider client={client}><HeldChanges changes={changes} /></QueryClientProvider></RouterContextProvider>);
+}
+
+test("a held department and a held title become the lines the bulk appointment reads, one person a line", () => {
+  const rows = (kind: "TRANSFER" | "PROMOTE") => readDelimited(appointmentLines(held, kind).paste, { delimiter: "mixed" });
+  const [header, ...people] = rows("TRANSFER");
+  // The first line names the columns: a number with no digit in it would otherwise be read as the header.
+  expect(header!.join("")).not.toMatch(/\d/);
+  expect(people).toEqual([["E-a", "HQ › Finance", "Synthetic a"], ["E-b", "Legal, Audit", "Synthetic b"]]);
+  expect(rows("PROMOTE").slice(1)).toEqual([["E-c", "Manager", "Synthetic c"]]);
+  expect(appointmentLines(held, "TRANSFER").count).toBe(2);
+});
+
+test("the result names every held change, links the person and offers the appointments it can draft", async () => {
+  const all = await drawn(held, true);
+  expect(all).toContain(t("import.done.held", { count: 7 }));
+  expect(all).toContain(routeLabel("lifecycle_transfer"));
+  expect(all).toContain("Sales → HQ &gt; Finance");
+  expect(all).toContain('href="/people/id-a"');
+  expect(all).toContain(t("importChanges.order.TRANSFER", { n: 2 }));
+  expect(all).toContain(t("importChanges.order.PROMOTE", { n: 1 }));
+  // Nothing to draft, or nobody who may: the list alone.
+  expect(await drawn(held.slice(3), true)).not.toContain("<button");
+  expect(await drawn(held, false)).not.toContain("<button");
+  expect(await drawn([], true)).toBe("");
 });

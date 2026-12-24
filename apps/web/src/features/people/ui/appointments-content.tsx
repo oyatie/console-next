@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { Suspense, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useRouteContext, useSearch } from "@tanstack/react-router";
 import { t } from "@console/i18n";
@@ -19,6 +19,7 @@ import { BulkSheet } from "./roster-actions";
 import { NoticeListPage } from "./notice-list-page";
 import { PeoplePageTabs } from "./people-page-tabs";
 import { bulkReceipt } from "../api/bulk-receipt";
+import { bulkDraft } from "../../../reference/lifecycle/api/bulk-draft";
 import s from "./appointments-content.module.css";
 
 const READY_Q: ReadState = { isPending: false, error: null, data: { ready: true }, refetch: () => {} };
@@ -47,14 +48,19 @@ export function AppointmentsContent({
   const access = useQuery(myAccessQuery);
   const bulkHistoryEnabled = useReleaseToggle("hr-bulk-history");
   const [receipt, setReceipt] = useState<string>();
+  // The appointment an import's result filled in, for the sheet this address opens; the next one starts empty.
+  const [handed, setHanded] = useState(bulkDraft.peek);
+  useEffect(() => bulkDraft.clear(), []);
   const appointmentsNeed = context.peopleAccess?.appointments ?? DEFAULT_APPOINTMENTS_NEED;
   const noticesNeed = context.peopleAccess?.notices ?? DEFAULT_NOTICES_NEED;
-  const close = () =>
+  const close = () => {
+    setHanded(null);
     void navigate({
       to: routePath,
       search: (previous: Record<string, unknown>) => ({ ...previous, bulk: undefined }),
       replace: true,
     } as never);
+  };
   const appointmentsAllowed = Boolean(access.data && accessRefusal(access.data, appointmentsNeed) === null);
 
   return (
@@ -83,7 +89,7 @@ export function AppointmentsContent({
             {bulk === "paste" && (
               <Suspense fallback={null}>
                 <BulkSheet
-                  source={{ paste: "" }}
+                  source={handed ?? { paste: "" }}
                   onClose={close}
                   onDone={(message, batches) => {
                     // The result is the roster it changed: everyone in their new place, under the batch's receipt.

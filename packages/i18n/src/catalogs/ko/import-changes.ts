@@ -13,4 +13,8 @@ export const koImportChanges: Record<keyof typeof enImportChanges, string> = {
   "importChanges.col.file": "파일",
   "importChanges.col.record": "기록",
   "importChanges.correction": "정정",
+  "importChanges.staged": "파일의 값으로 기록",
+  "importChanges.phoneMiddle": "{phone} (가운데 번호 변경)",
+  "importChanges.order.TRANSFER": "{n, number}명 전보 발령 작성",
+  "importChanges.order.PROMOTE": "{n, number}명 직위 변경 발령 작성",
 };
