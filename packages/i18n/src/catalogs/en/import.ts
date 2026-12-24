@@ -305,5 +305,6 @@ export const enImport = {
   "import.downloadSkippedCsv": "Download skipped rows CSV ({count, number})",
   "import.form.download": "Download import form",
   // The name the server gives the form (employee-import-form.json); a test keeps them equal.
+  "import.form.downloadGeneral": "Download employee form",
   "import.form.file": "employee-import-form.xlsx",
 } as const;

@@ -26,7 +26,7 @@ test("the form downloads from the server and saves under the form's own name", a
 });
 
 test("the general form is the one no company's names are in", async () => {
-  renderToStaticMarkup(<FormDownload general />);
+  expect(renderToStaticMarkup(<FormDownload general />)).toContain(`>${t("import.form.downloadGeneral")}</button>`);
   expect(command.options.run).toBe((await import("../api")).generalFormWorkbook);
 });
 

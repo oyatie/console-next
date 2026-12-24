@@ -316,5 +316,6 @@ export const koImport: Record<keyof typeof enImport, string> = {
   "import.downloadSkipped": "반영하지 않은 행 내려받기 ({count, number}건)",
   "import.downloadSkippedCsv": "제외된 행 CSV 내려받기 ({count, number}건)",
   "import.form.download": "가져오기 양식 내려받기",
+  "import.form.downloadGeneral": "직원 양식 내려받기",
   "import.form.file": "직원_가져오기_양식.xlsx",
 };

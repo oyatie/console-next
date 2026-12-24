@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { ReactNode } from "react";
 import { beforeAll, expect, test, vi } from "vitest";
@@ -44,7 +45,7 @@ beforeAll(async () => {
 const render = (locale: "ko" | "en", search: typeof state.search) => {
   i18n.set(locale);
   state.search = search;
-  return renderToStaticMarkup(<TenantsPage />);
+  return renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}><TenantsPage /></QueryClientProvider>);
 };
 
 test.each(["ko", "en"] as const)("%s status stat totals stay global while the rows are searched", (locale) => {

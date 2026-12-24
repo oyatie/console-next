@@ -14,7 +14,7 @@ import { formWorkbook, generalFormWorkbook } from "../api";
 export function FormDownload({ general = false }: { general?: boolean }) {
   const download = useCommand({ run: general ? generalFormWorkbook : formWorkbook, forget: true, onSuccess: (blob) => saveFile(blob, t("import.form.file")) });
   return <>
-    <Button disabled={download.isPending} onClick={() => download.mutate(undefined)}>{t("import.form.download")}</Button>
+    <Button disabled={download.isPending} onClick={() => download.mutate(undefined)}>{t(general ? "import.form.downloadGeneral" : "import.form.download")}</Button>
     {download.error && <CommandError error={download.error} read />}
   </>;
 }

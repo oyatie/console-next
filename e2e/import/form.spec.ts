@@ -84,8 +84,7 @@ test("the import form comes back filled with every column mapped, and a row it l
   await admin.getByRole("button", { name: ko["import.dryRun"] }).click();
   await settled(admin);
   await expect(await gridRow(queue(admin), ko["importReview.reason.missing_hire_date"])).not.toContainText(ko["importReview.blocking"]);
-  await admin.getByRole("checkbox", { name: t("import.apply.skipUnresolvedAck", { count: 1 }) }).check();
-  const apply = admin.getByRole("button", { name: t("import.apply.partial", { insert: 2, update: 0, skipped: 1 }) });
+  const apply = admin.getByRole("button", { name: t("import.apply", { insert: 2, update: 0 }) });
   await expect(apply).toBeEnabled();
   await apply.click();
   await expect(admin.getByRole("heading", { name: ko["import.done.title"] })).toBeVisible({ timeout: 60_000 });
@@ -102,7 +101,7 @@ test("the import form comes back filled with every column mapped, and a row it l
   expect(rows.getRow(2).getCell(at("name") + 1).text).toBe("Flora Form");
   expect(rows.getRow(3).getCell(at("name") + 1).text).toBe("");
   rows.getRow(2).getCell(at("rrn") + 1).value = rrnFor("form:FM-0003");
-  await go(admin, "/people/import");
+  await admin.getByRole("link", { name: ko["import.again"], exact: true }).click();
   await chooseWorkbook(admin, "employee-import-skipped.xlsx", Buffer.from(await back.xlsx.writeBuffer()));
   const reread = admin.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/employees/import/preview"));
   await admin.getByRole("button", { name: ko["import.preview"] }).click();
