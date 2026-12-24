@@ -351,11 +351,15 @@ pub fn form_target_for_header(header: &str) -> Option<&'static str> {
         .and_then(|c| known_target(&c.key))
 }
 
+#[path = "form_guide.rs"]
+mod guide;
+pub use guide::{GuideKind, GuideLine, cell_help, guide_lines, tier_line};
+
 #[path = "form_marker.rs"]
 mod marker;
 pub use marker::{
-    FormMarker, marker_rows, marker_rows_with_reason, own_sheet, read_marker,
-    without_example_people,
+    FormMarker, Unread, marker_rows, marker_rows_with_reason, own_sheet, read_marker,
+    without_own_lines,
 };
 
 #[cfg(test)]

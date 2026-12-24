@@ -101,9 +101,11 @@ fn people_typed_on_the_example_sheet_are_listed_and_can_be_read() {
         ]
     );
     let notes: Vec<_> = (parsed.notes.iter())
-        .map(|n| (n.reason, n.blocking, n.sheet.as_str()))
+        .map(|n| (n.reason, n.blocking, n.sheet.as_str(), n.row, n.rows))
         .collect();
-    assert_eq!(notes, [("example_people_skipped", false, "Example")]);
+    let first = i32::try_from(example(&[]).len()).unwrap() + 1;
+    let unread = ("form_rows_unread", false, "Example", Some(first), 2);
+    assert_eq!(notes, [unread]);
 
     // Asked for, it is read like any other sheet, without the made-up people.
     let asked = read(
@@ -112,6 +114,31 @@ fn people_typed_on_the_example_sheet_are_listed_and_can_be_read() {
     );
     let status = listed(&asked)[1];
     assert_eq!((status.1, status.3), ("needs_mapping", 2));
+}
+
+/// Rows pasted below the guide under headings no one could list are named too, and once the sheet
+/// is asked for their heading row is offered.
+#[test]
+fn rows_pasted_on_the_guide_under_unknown_headings_are_named_and_can_be_read() {
+    let mut guide = vec![vec![form_spec().guide.title.en.clone()], Vec::new()];
+    let own: [[&str; 3]; 3] = [
+        ["Wer", "Seit", "Ort"],
+        ["Kim One", "2024-03-04", "Plant 1"],
+        ["Lee Two", "2024-03-05", "Plant 1"],
+    ];
+    guide.extend(own.map(|row| row.map(str::to_owned).to_vec()));
+    let mut sheets = form(&[header()], &guide);
+    sheets[1].name = "Guide".into();
+    let parsed = read(&sheets, json!({}));
+    assert_eq!(listed(&parsed)[1], ("Guide", "skipped", Some("form"), 3));
+    let note = &parsed.notes[0];
+    assert_eq!((note.row, note.rows), (Some(3), 3));
+
+    let asked = read(&sheets, json!({ "sheets": { "Guide": { "skip": false } } }));
+    let sheet = &asked.shown[1];
+    assert_eq!(sheet["status"], "needs_mapping");
+    let offered = sheet["header_candidates"].to_string();
+    assert!(offered.contains("Wer"), "{sheet}");
 }
 
 #[test]

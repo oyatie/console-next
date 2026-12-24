@@ -203,7 +203,7 @@ pub fn review_queue(
             cell: note.cell.clone(),
             field: None,
             value: None,
-            rows: 1,
+            rows: note.rows,
             resolution: res,
             candidates: Vec::new(),
             expected_format: None,

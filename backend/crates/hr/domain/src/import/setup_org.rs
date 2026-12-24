@@ -164,6 +164,16 @@ pub fn setup_plan(
     }
     let first = plan_rows(rows, &org.facts(live), &answers);
     units::add_departments(&first, run, &mut org, &mut setup);
+    // A workplace planned for a text only people on file carry is not created: no text means it.
+    let idle = |id: &Uuid| {
+        setup.workplaces.iter().any(|w| w.id == *id)
+            && !(first.iter().filter_map(|row| row.new_person.as_ref()))
+                .any(|person| person.workplace_id == Some(*id))
+    };
+    org.workplaces.retain(|_, ids| {
+        ids.retain(|id| !idle(id));
+        !ids.is_empty()
+    });
     let plan = plan_rows(rows, &org.facts(live), &answers);
     units::prune(&mut setup, &plan);
     (plan, answers, setup)

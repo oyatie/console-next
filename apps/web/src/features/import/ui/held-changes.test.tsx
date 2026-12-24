@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { expect, test } from "vitest";
+import type { ReactNode } from "react";
+import { expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { t } from "@console/i18n";
 import type { ImportRow } from "../domain/contract";
@@ -7,8 +8,9 @@ import { routeLabel } from "../present";
 import { heldChanges } from "../domain/changes";
 import { HeldChanges } from "./held-changes";
 
+vi.mock("@tanstack/react-router", () => ({ Link: ({ to, params, children }: { to: string; params?: { id: string }; children: ReactNode }) => <span data-to={to.replace("$id", params?.id ?? "")}>{children}</span> }));
 const row = (key: string, outcome: ImportRow["outcome"], deferred: ImportRow["deferred"]) =>
-  ({ source_key: key, sheet: "S", row: 1, name: `Synthetic ${key}`, outcome, deferred }) as unknown as ImportRow;
+  ({ source_key: key, employee_id: `id-${key}`, sheet: "S", row: 1, name: `Synthetic ${key}`, outcome, deferred }) as unknown as ImportRow;
 
 test("the done step names every held change of an applied row and the flow that makes it", () => {
   const rows = [
@@ -26,6 +28,7 @@ test("the done step names every held change of an applied row and the flow that 
   expect(out).toContain(t("import.done.held", { count: 2 }));
   expect(out).toContain(routeLabel("lifecycle_transfer"));
   expect(out).toContain("Sales → Finance");
+  expect(out).toContain('<span data-to="/people/id-a">Synthetic a</span>');
   expect(renderToStaticMarkup(<HeldChanges rows={[row("d", "insert", [])]} />)).toBe("");
 });
 

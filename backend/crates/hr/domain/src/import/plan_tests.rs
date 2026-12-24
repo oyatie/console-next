@@ -43,6 +43,8 @@ pub(super) fn person(number: &str, name: &str, status: &str) -> OnFile {
 mod facts;
 #[path = "plan_held_tests.rs"]
 mod held;
+#[path = "plan_same_place_tests.rs"]
+mod same_place;
 #[path = "plan_world_tests.rs"]
 mod world;
 pub(super) use world::World;

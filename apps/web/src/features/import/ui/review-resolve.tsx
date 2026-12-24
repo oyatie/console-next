@@ -14,6 +14,7 @@ import type { ImportDryRun, ImportRow, ReviewItem } from "../domain/contract";
 import { heldAnswer, placeOf, repairableCellField, canRecordRowIdentifier, resolveKind, rowOf, soleCompanyCandidate } from "../domain/review";
 import { withChoice, type Picks } from "../domain/steps";
 import { choiceLabel, fieldLabel, itemValue, reviewReasonLabel, routeLabel, undatedOpening } from "../present";
+import { PersonName } from "./person-name";
 import s from "./import.module.css";
 
 // The identity fields a person's card corrects (a registration number has its own screen).
@@ -63,8 +64,8 @@ export function ReviewResolve({ item, dry, picks, busy, onResolve, onSheets, onD
       <p className="muted">
         {item.reason === "remembered" ? t("importReview.remembered.why") : item.reason === "auto_mapped" ? t("importReview.autoWhy") : where}
         {itemValue(item, row) != null && <> · {t("importReview.valueOf", { field: item.source_column ?? (item.field ? fieldLabel(item.field) : ""), value: itemValue(item, row) })}</>}
-        {row && <> · {row.name}</>}
-        {item.rows > 1 && <> · {t("importReview.rows", { count: item.rows })}</>}
+        {row && <> · <PersonName id={row.employee_id} name={row.name} /></>}
+        {item.rows > 1 && item.reason !== "form_rows_unread" && <> · {t("importReview.rows", { count: item.rows })}</>}
       </p>
       {kind === "choices" && res && (
         <div className={s.choices} role="group" aria-label={t("importReview.choose", { value: item.value ?? "" })}>
@@ -106,7 +107,7 @@ export function ReviewResolve({ item, dry, picks, busy, onResolve, onSheets, onD
         </Toolbar>
       )}
       {kind === "info" && <p>{info(item, row)}</p>}
-      {(kind === "mapping" || item.reason === "example_people_skipped") && <Button variant="primary" onClick={onSheets}>{t("importReview.toSheets")}</Button>}
+      {(kind === "mapping" || item.reason === "form_rows_unread") && <Button variant="primary" onClick={onSheets}>{t("importReview.toSheets")}</Button>}
       {/* Set up in another tab: this run stays open here and is checked again without a new upload. A row's company label
           may name an entity not set up yet, so it is offered there too. */}
       {setup && (
@@ -127,7 +128,8 @@ function info(item: ReviewItem, row?: ImportRow) {
   if (undatedOpening(item, row)) return t("importReview.info.workplace_not_open_on_date_undated", { date: item.value ?? "" });
   if (item.reason === "workplace_not_open_on_date") return t("importReview.info.workplace_not_open_on_date", { date: item.value ?? "" });
   if (item.reason === "deferred_change" && route) return t("importReview.info.deferred", { route: routeLabel(route) });
-  const own = (["rrn_unavailable", "rrn_invalid", "file_company_missing", "file_workplace_missing", "phone_unstored", "staged_fact_kept", "example_people_skipped"] as const).find((r) => r === item.reason);
+  if (item.reason === "form_rows_unread") return t("importReview.info.form_rows_unread", { row: item.row ?? 1, count: item.rows });
+  const own = (["rrn_unavailable", "rrn_invalid", "file_company_missing", "file_workplace_missing", "phone_unstored", "staged_fact_kept"] as const).find((r) => r === item.reason);
   if (LEFT_OUT.has(item.reason)) return t("importReview.info.leftOut");
   return t(own ? `importReview.info.${own}` : "importReview.info.other");
 }

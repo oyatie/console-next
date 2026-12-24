@@ -323,7 +323,6 @@ pub fn detect(
                 columns,
             }
         }
-        None if operator.is_some() => return Err(MappingError::NameRequired),
         None => SheetDetection::NeedsMapping {
             candidates: candidates(&scan),
         },

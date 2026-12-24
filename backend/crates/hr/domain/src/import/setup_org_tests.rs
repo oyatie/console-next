@@ -11,7 +11,7 @@ use uuid::Uuid;
 use super::{EntityOnFile, SetupOrg, setup_plan};
 use crate::import::company_review::{SOLE_ENTITY_KEY, append_company_review};
 use crate::import::numbering::Numbering;
-use crate::import::plan::{Decisions, ImportRow, PlanFacts, PlannedRow};
+use crate::import::plan::{Decisions, ImportRow, OnFile, PlanFacts, PlannedRow};
 use crate::import::review::{ReviewQueue, review_queue};
 
 #[derive(Default)]
@@ -22,6 +22,7 @@ pub(super) struct Console {
     unit_workplaces: BTreeMap<Uuid, Uuid>,
     workplaces: BTreeMap<String, Vec<Uuid>>,
     operating: bool,
+    people: Vec<OnFile>,
 }
 
 impl Console {
@@ -84,7 +85,7 @@ impl Console {
         let numbering = Numbering::default();
         let facts = PlanFacts {
             company_workplaces: &self.company_workplaces,
-            people: &[],
+            people: &self.people,
             units: &self.units,
             unit_paths: &unit_paths,
             unit_workplaces: &self.unit_workplaces,
@@ -325,4 +326,31 @@ fn a_row_naming_no_legal_entity_is_not_put_in_the_one_on_file_while_another_is_c
     let (plan, setup, _) = console.plan(&rows, Uuid::new_v4());
     assert_eq!(setup.legal_entities.len(), 1);
     assert_eq!(placed(&plan)[0], (None, None));
+}
+
+/// A workplace is planned only for the new people a text places. Then the text means that
+/// workplace for the person on file too, whom it was answered to mean another one for.
+#[test]
+fn a_text_this_run_registers_no_longer_means_what_it_was_answered_with() {
+    let (mut console, office, _) = Console::default().with("Acme", "Head office", "Sales");
+    let mut known = row(0, "Acme", Some("The tower"), None);
+    known.chosen_workplace = Some(office);
+    console.people = vec![OnFile {
+        id: Uuid::new_v4(),
+        name: known.name.clone(),
+        name_key: known.name_key.clone(),
+        employee_number: known.employee_number.clone(),
+        status: "ACTIVE".into(),
+        workplace_id: Some(office),
+        ..OnFile::default()
+    }];
+    let new = row(1, "Acme", Some("The tower"), None);
+    let run = Uuid::new_v4();
+    let named = |rows: &[ImportRow]| {
+        let (plan, setup, _) = console.plan(rows, run);
+        let fields: Vec<_> = plan[0].deferred.iter().map(|d| d.field).collect();
+        (fields.contains(&"workplace"), setup.workplaces.len())
+    };
+    assert_eq!(named(std::slice::from_ref(&known)), (false, 0));
+    assert_eq!(named(&[known, new]), (true, 1));
 }

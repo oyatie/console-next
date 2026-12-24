@@ -148,6 +148,7 @@ pub fn sheet_rows(
         sheet: sheet.name.clone(),
         row,
         cell,
+        rows: 1,
     };
     let place = crate::import::sheet_place::SheetPlace::read(
         sheet,

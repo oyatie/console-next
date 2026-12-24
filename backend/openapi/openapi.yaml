@@ -52865,13 +52865,15 @@ components:
               route:
                 type: string
                 x-extensible-enum: [lifecycle_transfer, exit_case, rehire, correction, value_map, leave, lifecycle,
-                  employee_number_change, entity_transfer, placement, former, own_record, employment_type]
+                  employee_number_change, entity_transfer, placement, former, own_record, employment_type,
+                  started, pre_hire]
                 description: 'entity_transfer (r3:worst-case-22): a legal entity change is a group transfer (or a mistake in the file), never a
                   personnel order; the department change of the same row takes this route too. Import never moves anyone between legal entities.
                   placement — the person has no workplace yet and is placed in the queue of unplaced people. former — the record of someone who
                   left stays as it is. own_record — a roster fact of the uploader, which someone else corrects; an address, email or note
                   is named without its value. employment_type — the person has no employment type yet, which a contract or probation
-                  end needs first.'
+                  end needs first. started — the file has a pending hire who has already started: no order undoes a start.
+                  pre_hire — a pending hire becomes active on the hire date.'
         new_person:
           type: object
           required: [status, hire_date, migrated_former]
@@ -53309,8 +53311,9 @@ components:
             and work_period_missing (the run has no pay period, so days and hours worked are left out) are non-blocking.
             phone_unstored (non-blocking) names a person on file whose phone the import does not change.
             fact_invalid (non-blocking) names the cell of a home address, personal email or note that does not read, or the
-            field of another roster fact (facts_unread); it is left out. example_people_skipped (non-blocking) names the form's
-            own example or guide sheet with people typed on it, which are not read. staged_fact_kept (non-blocking) names a home address, personal email or emergency contact the person's
+            field of another roster fact (facts_unread); it is left out. form_rows_unread (non-blocking) names the
+            form's own guide or example sheet with rows the form did not write, which are not read (rows counts them and row
+            is the first). staged_fact_kept (non-blocking) names a home address, personal email or emergency contact the person's
             record already holds, kept as it is.
             A sheet that labels its legal entity and workplace once above its header holds the whole file (no row) with
             file_company_missing or file_workplace_missing (the label has nothing beside it), file_company_unknown (no
@@ -53763,7 +53766,7 @@ components:
           type: string
           enum: [remembered, form]
           description: 'W12 (r3:hire-18): remembered — skipped because an earlier import skipped a sheet of this name. form —
-            the import form''s own guide or example sheet, skipped, with people on it who are not the example''s (`rows` counts
+            the import form''s own guide or example sheet, skipped, with rows on it that the form did not write (`rows` counts
             them; one with none is not listed). Send `skip: false` for the sheet to read it this time.'
         place:
           type: object

@@ -10,8 +10,11 @@ export const enImportChanges = {
   "importChanges.col.file": "File",
   "importChanges.col.record": "Recorded as",
   "importChanges.correction": "Correction",
+  "importChanges.openPerson": "Open the employee record",
   "importChanges.route.placement": "placed on the unplaced people screen",
   "importChanges.route.former": "the record of someone who left stays as it is",
   "importChanges.route.employment_type": "fill in Employment type first",
+  "importChanges.route.started": "already started: cancel the registration if they never did, or leave it if the file is wrong",
+  "importChanges.route.pre_hire": "becomes active on the hire date",
   "importChanges.route.own_record": "your own record is corrected by someone else",
 } as const;

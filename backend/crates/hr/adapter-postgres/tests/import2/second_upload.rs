@@ -4,23 +4,25 @@
 //! names takes the file's job, position and roster facts while every other column changes
 //! nothing on them and is named in the trial run.
 
+use console_entity_adapter_postgres::PgEntityStore;
 use console_hr_domain::import::detect::WorkbookMappingRequest;
-use console_hr_domain::import::form::{MARKER_SHEET, form_columns, marker_rows};
+use console_hr_domain::import::form::{Again, MARKER_SHEET, form_columns, form_spec, marker_rows};
+use console_hr_domain::import::grid::GridSheet;
 use console_hr_domain::import::names::answer_key;
-use console_hr_domain::import::plan::ImportRow;
+use console_hr_domain::import::plan::{Decisions, ImportRow, PlannedRow};
 use serde_json::Value;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::entity_fixture;
-use crate::file_place::{ENTITY, actor, entity};
+use crate::file_place::{ENTITY, department, entity};
 use crate::harness::synthetic_identity::synthetic_rrn;
 use crate::harness::{Importer, decisions, importer, table};
+use crate::setup_removal_holds::sibling;
 use crate::shared;
 
 /// The form's roster with `people`'s cells by field key, the name first, each with a made-up
 /// registration number.
-fn roster(people: &[&[(&str, &str)]]) -> console_hr_domain::import::grid::GridSheet {
+fn roster(people: &[&[(&str, &str)]]) -> GridSheet {
     let columns = form_columns(false);
     let headers: Vec<&str> = columns.iter().map(|c| c.header.as_str()).collect();
     let mut rows: Vec<Vec<String>> = (people.iter())
@@ -371,59 +373,190 @@ async fn the_uploaders_own_facts_are_held_for_someone_else(pool: PgPool) {
     i.apply(run, &plan.dry_run_digest).await.unwrap();
 }
 
+/// The guide's word for a home address, an email and a note, which the planner weighs apart, is
+/// what the import does with them: over a recorded value, and where none is recorded.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn an_address_an_email_and_a_note_do_what_the_guide_says(pool: PgPool) {
+    let i = importer(pool).await;
+    shared::setup_headquarters(&i, i.f.branch).await;
+    i.unit("Sales").await;
+    i.load("first.xlsx", &[roster(&[FIRST, SECOND])], decisions())
+        .await;
+    let before = recorded(&i).await;
+    let given = [
+        ("address", "Seoul Jongno-gu Jong-ro 2"),
+        ("personal_email", "two@example.com"),
+        ("register_note", "Prefers days"),
+    ];
+    let one = [&FIRST[..3], &given].concat();
+    let two = [&SECOND[..3], &given].concat();
+    i.load("second.xlsx", &[roster(&[&one, &two])], decisions())
+        .await;
+    let after = recorded(&i).await;
+    for (key, at) in [
+        ("address", "/address"),
+        ("personal_email", "/facts/personal_email"),
+        ("register_note", "/register/register_note"),
+    ] {
+        let changed = |number: &str| before[number].pointer(at) != after[number].pointer(at);
+        let column = form_spec().columns.iter().find(|c| c.key == key).unwrap();
+        let does = match (changed("S-1"), changed("S-2")) {
+            (true, true) => Again::Changes,
+            (false, true) => Again::Once,
+            (false, false) => Again::Stays,
+            (true, false) => panic!("{key}: only a recorded value is written"),
+        };
+        assert_eq!(does, column.again, "{key}");
+    }
+}
+
+const TOWER: &str = "The tower";
+const FORCE: &str = "Field force";
+
+/// A roster of people of [`ENTITY`], by its registration number: name, employee number, number,
+/// workplace, department.
+fn placed(people: &[[&str; 5]]) -> GridSheet {
+    let header = [
+        "name",
+        "employee_number",
+        "company_brn",
+        "workplace",
+        "org_unit",
+        "company",
+        "hire_date",
+    ];
+    let rows: Vec<Vec<&str>> = (people.iter())
+        .map(|person| [&person[..], &[ENTITY, "2024-03-04"]].concat())
+        .collect();
+    let all: Vec<&[&str]> = std::iter::once(&header[..])
+        .chain(rows.iter().map(Vec::as_slice))
+        .collect();
+    table("Employees", 0, &all)
+}
+
+const ONE: [&str; 5] = ["Synthetic One", "S-1", "000-81-00009", TOWER, FORCE];
+const OTHER: [&str; 5] = ["Synthetic Two", "S-2", "000-81-00071", TOWER, FORCE];
+const NEW: [&str; 5] = ["Synthetic New", "S-3", "000-81-00009", TOWER, FORCE];
+
+/// A company's head office and its sales department.
+type Office = (Uuid, Uuid);
+
+/// The two texts of a person's row answered to mean `(workplace, department)`.
+fn answered(answers: &mut Decisions, person: [&str; 5], (at, unit): (Option<Uuid>, Option<Uuid>)) {
+    let row = ImportRow {
+        company: ENTITY.into(),
+        company_brn: Some(person[2].into()),
+        workplace: Some(TOWER.into()),
+        ..ImportRow::default()
+    };
+    (answers.workplace_map).insert(answer_key(&row, TOWER, false), at);
+    (answers.unit_map).insert(answer_key(&row, FORCE, true), unit);
+}
+
+/// Two companies of one name, each with a head office, and a person of each put there by hand,
+/// in Sales: no place has the names the file uses.
+async fn placed_by_hand(i: &Importer) -> (PgEntityStore, [Office; 2]) {
+    let mut answers = decisions();
+    let mut offices = Vec::new();
+    let mut entities = None;
+    for (person, crn) in [(ONE, "000211-0006241"), (OTHER, "000211-0006259")] {
+        let (office, store) = entity(i, (ENTITY, crn, person[2]), "Head Office").await;
+        let sales = department(i, &store, "Sales", office).await;
+        answered(&mut answers, person, (Some(office), Some(sales)));
+        offices.push((office, sales));
+        entities = Some(store);
+    }
+    i.load("first.xlsx", &[placed(&[ONE, OTHER])], answers)
+        .await;
+    let mut at: Vec<(String, Option<Uuid>, Uuid)> = sqlx::query_as(
+        "SELECT e.employee_number, e.org_unit_id, a.workplace_id FROM employees e \
+         JOIN employment_assignments a ON a.employee_id = e.id WHERE e.org_id = $1",
+    )
+    .bind(i.org())
+    .fetch_all(&i.owner)
+    .await
+    .unwrap();
+    at.sort();
+    let [one, other] = [offices[0], offices[1]];
+    let expected = [("S-1", one), ("S-2", other)].map(|(n, (w, u))| (n.to_owned(), Some(u), w));
+    assert_eq!(at, expected);
+    (entities.unwrap(), [one, other])
+}
+
+/// The trial run of `people` once more: `(field, on file, in the file)` of what is named for each
+/// person, and where the new one lands.
+async fn again(
+    i: &Importer,
+    people: &[[&str; 5]],
+    answers: Decisions,
+) -> (Vec<Vec<String>>, Option<Uuid>) {
+    let sheet = placed(people);
+    let run = (i.preview("again.xlsx", &[sheet], &WorkbookMappingRequest::default()))
+        .await
+        .unwrap()
+        .run_id;
+    let plan = i.dry_run(run, answers).await;
+    let named = |row: &PlannedRow| -> Vec<String> {
+        let side = |side: &Option<String>| side.clone().unwrap_or_default();
+        (row.deferred.iter())
+            .map(|d| format!("{}: {} -> {}", d.field, side(&d.from), side(&d.to)))
+            .collect()
+    };
+    let new = (plan.rows.iter()).find_map(|row| row.new_person.as_ref()?.workplace_id);
+    let known = plan.rows.iter().filter(|row| row.employee_id.is_some());
+    (known.map(named).collect(), new)
+}
+
+const FORCED: &str = "org_unit: Sales -> Field force";
+const TOWERED: &str = "workplace: Head Office -> The tower";
+
 /// A department and a workplace the operator chose once are what the texts mean on that legal
 /// entity's rows: the same file again lists no change, and still places nobody new by itself.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_place_chosen_by_hand_is_no_change_on_the_next_upload(pool: PgPool) {
     let i = importer(pool).await;
-    let registered = (ENTITY, "000211-0006241", "000-81-00009");
-    let (headquarters, store) = entity(&i, registered, "Head Office").await;
-    let sales = vec![entity_fixture::under_workplace(
-        "department",
-        "Sales",
-        headquarters,
-    )];
-    let actor = entity_fixture::cmd(&actor(&i));
-    let made = (store.apply_org_setup_batch(&actor, sales, entity_fixture::port())).await;
-    let sales = made.unwrap().units[0].org_unit_id;
-    let person: &[(&str, &str)] = &[
-        ("name", "Synthetic One"),
-        ("employee_number", "S-1"),
-        ("hire_date", "2024-03-04"),
-        ("company", ENTITY),
-        ("workplace", "The tower"),
-        ("org_unit", "Field force"),
-    ];
-    let row = ImportRow {
-        company: ENTITY.into(),
-        workplace: Some("The tower".into()),
-        ..ImportRow::default()
+    let (_, [(office, _), _]) = placed_by_hand(&i).await;
+    let nothing: [Vec<String>; 2] = [vec![], vec![]];
+    let (known, _) = again(&i, &[ONE, OTHER], decisions()).await;
+    assert_eq!(known, nothing);
+    // Before go-live the new person's workplace is registered under the text, which means it now.
+    let (known, new) = again(&i, &[ONE, OTHER, NEW], decisions()).await;
+    assert_eq!(known, [vec![TOWERED.to_owned()], vec![]]);
+    assert!(new.is_some_and(|new| new != office), "{new:?}");
+    // After it nothing is, and the new person's is asked about.
+    i.operating().await;
+    let (known, new) = again(&i, &[ONE, OTHER, NEW], decisions()).await;
+    assert_eq!((known, new), (nothing.to_vec(), None));
+}
+
+/// What a text means today goes before what it was answered with once: another answer in this run,
+/// then a workplace and a department registered under it since, before go-live and after. The
+/// company of the same name keeps its own.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_text_that_means_another_place_today_is_named(pool: PgPool) {
+    let i = importer(pool).await;
+    let (store, [(office, sales), _]) = placed_by_hand(&i).await;
+    let annex = sibling(&i, office, "Annex").await;
+    let ops = department(&i, &store, "Ops", office).await;
+    let says = |at: Uuid, unit: Uuid| {
+        let mut answers = decisions();
+        answered(&mut answers, ONE, (Some(at), Some(unit)));
+        answers
     };
-    let mut answers = decisions();
-    (answers.workplace_map).insert(answer_key(&row, "The tower", false), Some(headquarters));
-    (answers.unit_map).insert(answer_key(&row, "Field force", true), Some(sales));
-    i.load("first.xlsx", &[roster(&[person])], answers).await;
-    let placed: (Option<Uuid>, Uuid) = sqlx::query_as(
-        "SELECT e.org_unit_id, a.workplace_id FROM employees e \
-         JOIN employment_assignments a ON a.employee_id = e.id WHERE e.org_id = $1",
-    )
-    .bind(i.org())
-    .fetch_one(&i.owner)
-    .await
-    .unwrap();
-    assert_eq!(placed, (Some(sales), headquarters));
-    let mut other = person.to_vec();
-    other[0].1 = "Synthetic Two";
-    other[1].1 = "S-2";
-    let sheet = roster(&[person, &other]);
-    let run = (i.preview("again.xlsx", &[sheet], &WorkbookMappingRequest::default()))
-        .await
-        .unwrap()
-        .run_id;
-    let plan = i.dry_run(run, decisions()).await;
-    let (known, new) = (&plan.rows[0], &plan.rows[1]);
-    let listed: Vec<_> = known.deferred.iter().map(|d| d.field).collect();
-    assert_eq!((known.outcome, listed), ("unchanged", vec![]));
-    let new = new.new_person.as_ref().unwrap();
-    assert_ne!(new.workplace_id, Some(headquarters));
+    let named = async |answers| again(&i, &[ONE, OTHER], answers).await.0;
+    let nothing: [Vec<String>; 2] = [vec![], vec![]];
+    let both = [vec![FORCED.to_owned(), TOWERED.to_owned()], vec![]];
+    assert_eq!(named(says(office, sales)).await, nothing);
+    assert_eq!(named(says(annex, ops)).await, both);
+    sibling(&i, office, TOWER).await;
+    department(&i, &store, FORCE, office).await;
+    for live in [false, true] {
+        if live {
+            i.operating().await;
+        }
+        assert_eq!(named(decisions()).await, both, "live: {live}");
+        assert_eq!(named(says(annex, ops)).await, both, "live: {live}");
+        // This run's answer goes before the name too.
+        assert_eq!(named(says(office, sales)).await, nothing, "live: {live}");
+    }
 }

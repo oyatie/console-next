@@ -161,22 +161,6 @@ pub(super) fn workplace(
     Ok((at_unit.or(named), unnamed))
 }
 
-/// The workplace the row's workplace cell is read as, whatever its department says: a name its
-/// legal entity has is that entity's own.
-pub(super) fn read_workplace(
-    row: &ImportRow,
-    facts: &PlanFacts<'_>,
-    decisions: &Decisions,
-) -> Option<Uuid> {
-    let theirs = entity_workplaces(row, facts, decisions, true);
-    let workplaces = theirs.as_ref().unwrap_or(facts.workplaces);
-    let facts = PlanFacts {
-        workplaces,
-        ..*facts
-    };
-    workplace(row, None, &facts, decisions).ok()?.0
-}
-
 /// A current person's place: the department (if it binds), the workplace and
 /// the workplace text that bound none; `Err` when the department's workplace
 /// is not the named workplace and no group answer says which one wins

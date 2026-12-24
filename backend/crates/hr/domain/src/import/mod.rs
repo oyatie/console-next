@@ -19,6 +19,7 @@ mod plan_employer;
 pub mod plan_people;
 mod plan_place;
 pub mod plan_rows;
+mod plan_same_place;
 pub mod setup_org;
 pub mod workbook;
 

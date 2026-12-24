@@ -2,7 +2,6 @@
 //! may be, and what a row does to the person its employee number (or the
 //! operator's pick) names.
 
-use super::names::org_name_key;
 use super::normalize::employment_type_code;
 use super::plan::{
     Candidate, Decisions, Deferred, ENTITY_UNDECIDED, FactChange, FieldChange, ImportRow, OnFile,
@@ -11,6 +10,7 @@ use super::plan::{
 use super::plan_cells_id::parse_plan_date;
 use super::plan_dates::{end_changes, leave_changes};
 use super::plan_identity::candidate;
+use super::plan_same_place::{same_unit, same_workplace, unit_sides, workplace_name};
 use super::plan_status::status_of;
 
 /// People of the same name (spaces ignored) a row without an employee number
@@ -147,43 +147,31 @@ pub(super) fn existing(
             route: move_route,
         });
     }
+    let on_file = (person, entity_moves);
     if let Some(unit) = &row.org_unit
-        && Some(unit) != person.org_unit.as_ref()
-        // Compared by legal entity and full path: the cell, read in the row's entity,
-        // still names the department on file.
-        && !(person.org_unit_id).is_some_and(|on_file| {
-            super::plan_place::namesakes(row, unit, (None, false), facts, decisions).contains(&on_file)
-        })
-        && (row.chosen_unit.is_none() || row.chosen_unit != person.org_unit_id)
+        && !same_unit(row, unit, on_file, facts, decisions)
         // A cell that names their workplace put them directly under it.
         && !(person.org_unit.is_none()
             && !unplaced
             && super::plan_place::named_workplace(row, facts, decisions) == person.workplace_id)
     {
+        let (from, to) = unit_sides(row, unit, person, facts, decisions);
         deferred.push(Deferred {
             field: "org_unit",
-            from: person.org_unit.clone(),
-            to: Some(unit.clone()),
+            from,
+            to: Some(to),
             route: move_route,
         });
     }
-    if let Some(text) = &row.workplace {
-        let here = (facts.workplaces.iter())
-            .find(|(_, ids)| person.workplace_id.is_some_and(|at| ids.contains(&at)))
-            .map(|(name, _)| name);
-        // Its own name in another spelling, what the text places a new person at, or what it was
-        // answered with before: no change.
-        let read = super::plan_place::read_workplace(row, facts, decisions);
-        let same = here.is_some_and(|here| org_name_key(here) == org_name_key(text))
-            || !unplaced && [read, row.chosen_workplace].contains(&person.workplace_id);
-        if !same {
-            deferred.push(Deferred {
-                field: "workplace",
-                from: here.cloned(),
-                to: Some(text.clone()),
-                route: move_route,
-            });
-        }
+    if let Some(text) = &row.workplace
+        && !same_workplace(row, text, on_file, facts, decisions)
+    {
+        deferred.push(Deferred {
+            field: "workplace",
+            from: workplace_name(person.workplace_id, facts).cloned(),
+            to: Some(text.clone()),
+            route: move_route,
+        });
     }
     deferred.extend(status_and_number(row, person, decisions));
     // A person who came in without a hire date gets it through a correction, which
@@ -325,9 +313,12 @@ fn status_and_number(row: &ImportRow, person: &OnFile, decisions: &Decisions) ->
             field: "employment_status",
             from: Some(person.status.clone()),
             to: Some(status.to_owned()),
-            route: match status {
-                "EXITED" => "exit_case",
-                "ON_LEAVE" => "leave",
+            // No order makes someone who started a pending hire; a pending hire starts by itself.
+            route: match (person.status.as_str(), status) {
+                (_, "EXITED") => "exit_case",
+                (_, "PRE_HIRE") => "started",
+                ("PRE_HIRE", _) => "pre_hire",
+                (_, "ON_LEAVE") => "leave",
                 _ => "lifecycle",
             },
         });
