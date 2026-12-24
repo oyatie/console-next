@@ -79,3 +79,6 @@ export function payrollErrorMessageKey(code: string): string | null {
       return null;
   }
 }
+
+/** Minutes of a work date as a clock time; past midnight it goes on from 24:00. */
+export const shiftTime = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;

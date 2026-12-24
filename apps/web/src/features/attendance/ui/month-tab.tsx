@@ -152,7 +152,7 @@ export function MonthTab() {
     <>
       {!online && <Banner tone="warn">{t("attendanceRecords.offline")}</Banner>}
       {rows.length > 0 && rows.every((r) => r.cells.every((c) => c.plan_kind === "NO_SCHEDULE")) && <FirstSchedule month={shown} onDone={setNote} />}
-      <MonthStateBanner state={monthState} month={shown} />
+      <MonthStateBanner state={monthState} month={shown} summary={serverSummary} />
       {focusDraft && focusState && !focusState.ok && (
         <Banner tone="danger" actions={fix ? <Button size="sm" onClick={() => store.put(focusKey!, { ...focusDraft, value: fix })}>{t("attendanceRecords.fix.use", { value: fix })}</Button> : undefined}>
           {t("attendanceRecords.status.refused", { value: focusDraft.value })} {refusalText(focusState.code)}

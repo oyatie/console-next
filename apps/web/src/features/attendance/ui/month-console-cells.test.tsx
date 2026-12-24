@@ -28,6 +28,12 @@ test("a day of a leave of absence stays blank, as the board draws no mark for it
   expect(consoleCellContent(cell({ off_work: "LEAVE_OF_ABSENCE" }))).toBeNull();
 });
 
+test("a day clocked after the close says so instead of counting as a missing record", () => {
+  const html = renderToStaticMarkup(<>{consoleCellContent(cell({ after_close: true, marks: ["NO_RECORD"] }))}</>);
+  expect(html).toContain(`>${t("attendanceClose.after.cell")}<`);
+  expect(html).not.toContain("blocking");
+});
+
 type Cell = GridRow["cells"][number];
 const html = (cell: Cell) => renderToStaticMarkup(<>{consoleCellContent(cell)}</>);
 const declared = (work: number, overtime: number, marks: Cell["marks"], plan_kind: Cell["plan_kind"] = "WORK"): Cell =>

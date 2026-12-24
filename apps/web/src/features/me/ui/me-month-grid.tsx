@@ -29,7 +29,7 @@ const planGlyph = ({ plan, off_work, half_leave }: OwnDay): ReactNode => {
 function recordGlyph(day: OwnDay, refused: number): ReactNode {
   const state = dayState(day);
   if (state === "WORKING") return <RecordNow>{NOW}</RecordNow>;
-  if (state === "UNCOUNTED") return UNCOUNTED;
+  if (state === "UNCOUNTED" || state === "AFTER_CLOSE") return UNCOUNTED;
   if (state && NEEDS_FIXING.has(state)) return <GridCellBadge tone="blocking">{FIX}</GridCellBadge>;
   if (state === "ABSENT") return <GridCellBadge tone="absent">{t("attendanceRecords.cell.ABSENT")}</GridCellBadge>;
   const overtime = overtimeOf(day, refused)[0];

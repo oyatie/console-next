@@ -13098,6 +13098,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll/runs/{id}/exceptions/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm every open exception of a kind that needs no figure any more, as `confirm_all` of the exceptions counted them; the run must be CALCULATED */
+        post: operations["confirmPayrollRunExceptions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll/runs/{id}/exceptions/{exceptionId}/resolve": {
         parameters: {
             query?: never;
@@ -19247,6 +19264,8 @@ export interface components {
             off_work?: string;
             /** @description The halves of the day taken as approved leave: no late arrival or early leave is counted for them. Absent when none. */
             half_leave?: string[];
+            /** @description Clocked after the month was closed, and in no record yet. Absent otherwise. */
+            after_close?: boolean;
         };
         AttendanceGridRow: {
             employee_id: components["schemas"]["Uuid"];
@@ -19553,6 +19572,16 @@ export interface components {
             issue_people_count: number;
             /** Format: int64 */
             overtime_people_count: number;
+            /**
+             * Format: int64
+             * @description Everyone the filters reach, not this page alone, who clocked after the month was closed on days that no record holds yet.
+             */
+            after_close_people?: number;
+            /**
+             * Format: int64
+             * @description The days of after_close_people.
+             */
+            after_close_days?: number;
         };
         /** @description Whether a person's attendance month takes writes. CLOSED refuses them (lock_id is the payroll period lock to request an unlock of, null when none covers the month); REOPENED takes them while an approved period unlock is open, until relock_at (null only for an unlock without a time box). */
         AttendanceMonthState: {
@@ -23269,6 +23298,8 @@ export interface components {
             /** @enum {string} */
             payroll_link_status: "LINKED";
             duplicate: boolean;
+            /** @description The day was already closed, so the record is kept and counts in no pay yet. On the answer to a clock event alone; absent otherwise. */
+            after_close?: boolean;
         };
         EmployeeAttendanceRecordPage: {
             /** @description Whether the current employee may clock out from the console under the effective policy. Returned by the self endpoint. */
@@ -30217,6 +30248,8 @@ export interface components {
                 };
                 /** @description Clocked in and not out, and it is more than four hours past the planned end of the shift. Absent otherwise. */
                 missing_out?: boolean;
+                /** @description The clock times came after the month was closed. Absent otherwise. */
+                after_close?: boolean;
                 /** @description Recognised minutes. Absent without a record, and while a record cannot be counted yet: no clock-out, or clock times on a day with no schedule. */
                 worked_minutes?: number;
                 /** @description Still to come today or later: the schedule, less leave of half a day, and the overtime approved for the day. */
@@ -30597,6 +30630,20 @@ export interface components {
             checks: components["schemas"]["PayrollPreflightCheck"][];
             can_close: boolean;
         };
+        /** @description Open exceptions of one kind that one answer settles. Those where pay may be due and no amount is entered on the run are not counted. */
+        PayrollConfirmAll: {
+            /** @description The kind of the exceptions, as each of them names it. */
+            kind: string;
+            /** Format: int64 */
+            people: number;
+            /** Format: int64 */
+            days: number;
+            /**
+             * Format: int64
+             * @description Whole KRW already entered on the run for them; 0 when nothing is due.
+             */
+            won: number;
+        };
         PayrollDisbursement: {
             id: components["schemas"]["Uuid"];
             run_id: components["schemas"]["Uuid"];
@@ -30761,6 +30808,17 @@ export interface components {
                 } & {
                     [key: string]: unknown;
                 })[];
+                /** @description On RETRO_ADJUSTMENT, the days clocked after their month was closed, which no payroll run paid from a record. Empty once all of them are recorded. */
+                late_clock_days?: {
+                    /** Format: date */
+                    work_date: string;
+                    /** @description Minutes after midnight of the day. */
+                    in_minutes: number | null;
+                    /** @description Minutes after midnight of the day; past 1440 the day after. */
+                    out_minutes: number | null;
+                    /** @description The clock runs past the schedule by more than the minutes the company takes notice of */
+                    owed: boolean;
+                }[];
             } & {
                 [key: string]: unknown;
             };
@@ -30782,6 +30840,8 @@ export interface components {
         };
         PayrollExceptionPage: {
             items: components["schemas"]["PayrollException"][];
+            /** @description What one answer settles, by kind, over the whole run. */
+            confirm_all?: components["schemas"]["PayrollConfirmAll"][];
             /** Format: int64 */
             total: number;
             /** Format: int64 */
@@ -66058,6 +66118,39 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    confirmPayrollRunExceptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayrollConfirmAll"];
+            };
+        };
+        responses: {
+            /** @description How many exceptions were confirmed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        confirmed: number;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
         };
     };
     resolvePayrollRunException: {

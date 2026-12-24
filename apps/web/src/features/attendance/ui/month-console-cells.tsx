@@ -8,6 +8,7 @@ import { totals } from "../domain/buckets";
 /** A day cell drawn from what the grid sends; a work day of approved annual leave shows the leave badge. */
 export function consoleCellContent(cell: GridRow["cells"][number]) {
   const marks = cell.marks ?? [];
+  if (cell.after_close) return <GridCellBadge tone="late">{t("attendanceClose.after.cell")}</GridCellBadge>;
   // Hours without clock times show as typed ("8h", "8h+2"); a missing schedule does not block them.
   const declared = cell.entry_kind === "DECLARED" ? cell.declared : undefined;
   if (marks.length > 0) {

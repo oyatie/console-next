@@ -336,3 +336,16 @@ test("while a month is held, Delete, fill-down and a paste change no draft", asy
   release();
   await browserExpect(day("Kim", "2026-11-30")).toBeVisible();
 });
+
+test("a closed month says who clocked after the close, and on which days", async () => {
+  const late = (m: string): Month => {
+    const [kim, lee] = month(m, true).rows as [Month["rows"][number], Month["rows"][number]];
+    const closed = { state: "CLOSED", lock_id: "00000000-0000-4000-8000-0000000000b1" } as const;
+    kim.cells[27] = { ...kim.cells[27]!, after_close: true, marks: ["NO_RECORD"] };
+    const summary = { scheduled_days: 23, weekday_holidays: 0, recognised_minutes: 0, outside_minutes: 0, unapproved_minutes: 0, blocking_count: 0, decision_count: 0, issue_people_count: 0, overtime_people_count: 0, after_close_people: 2, after_close_days: 3 };
+    return { ...month(m, true), rows: [{ ...kim, month_state: closed }, { ...lee, month_state: closed }], summary };
+  };
+  await open("", 1280, undefined, late);
+  await browserExpect(page.getByText(t("attendanceClose.after.count", { people: 2, days: 3 }))).toBeVisible();
+  await browserExpect(page.getByRole("gridcell", { name: t("me.attendance.desk.state.AFTER_CLOSE") })).toHaveText(t("attendanceClose.after.cell"));
+});
