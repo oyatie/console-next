@@ -28,7 +28,7 @@
     "apps/web/src/features/org/ui/bulk-move-page.tsx#BulkMovePage": 41,
     "apps/web/src/features/people/ui/certificate-page.tsx#CertificatePage": 25,
     "apps/web/src/features/people/ui/certificates-page.tsx#CertificatesPage": 38,
-    "apps/web/src/features/people/ui/exit-list.tsx#ExitCaseList": 21,
+    "apps/web/src/features/people/ui/exit-list.tsx#ExitCaseList": 12,
     "apps/web/src/features/people/ui/job-titles-page.tsx#JobTitlesPage": 24,
     "apps/web/src/features/people/ui/notice-list-page.tsx#NoticeListPage": 4,
     "apps/web/src/features/people/ui/notice-page.tsx#NoticePage": 9,

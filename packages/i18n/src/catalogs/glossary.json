@@ -55,13 +55,17 @@
     {
       "ko": "체류자격",
       "en": "visa status",
-      "basis": "출입국관리법 제10조 (체류자격)",
+      "basis": "출입국관리법 제10조",
       "variants": [
         "비자분류",
         "비자 분류",
         "비자종류",
         "비자 종류",
         "체류 자격"
+      ],
+      "enVariants": [
+        "residence status",
+        "status of residence"
       ]
     },
     {

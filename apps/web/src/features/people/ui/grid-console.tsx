@@ -21,6 +21,7 @@ export function GridConsole({
   step,
   body,
   errors,
+  held,
   changedPeople,
   nowCells,
   secondCells,
@@ -41,6 +42,8 @@ export function GridConsole({
   step: "edit" | "check" | "done";
   body: ReactNode;
   errors: number;
+  /** Pasted rows still waiting for someone to say who they are about. */
+  held: number;
   changedPeople: number;
   nowCells: number;
   secondCells: number;
@@ -96,9 +99,12 @@ export function GridConsole({
       consequence={
         step === "done"
           ? undefined
-          : step === "check" && previewCounts
-            ? <b>{t(previewCounts.refused ? "bulkGrid.preview.foot" : "bulkGrid.preview.footClean", { ...previewCounts, n: previewCounts.people })}</b>
-            : <b>{t("bulkGrid.foot", { n: changedPeople, now: nowCells, second: secondCells, errors })}</b>
+          : <b>{[
+              step === "check" && previewCounts
+                ? t(previewCounts.refused ? "bulkGrid.preview.foot" : "bulkGrid.preview.footClean", { ...previewCounts, n: previewCounts.people })
+                : t("bulkGrid.foot", { n: changedPeople, now: nowCells, second: secondCells, errors }),
+              held > 0 && t("bulkGrid.paste.held", { n: held }),
+            ].filter(Boolean).join(" · ")}</b>
       }
       actions={
         step === "done" ? null : step === "edit" ? (

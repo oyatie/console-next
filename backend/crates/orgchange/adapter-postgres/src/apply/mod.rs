@@ -8,10 +8,16 @@ pub(crate) use binding::*;
 pub(crate) use members::*;
 pub(crate) use op::*;
 
-/// What an apply did: the audit rows and how many people it moved.
+/// What an apply did: the audit rows and the people it moved.
 pub(crate) struct Applied {
     pub(crate) audits: Vec<AuditEvent>,
-    pub(crate) people: i64,
+    pub(crate) people: std::collections::BTreeSet<Uuid>,
+}
+
+impl Applied {
+    pub(crate) fn headcount(&self) -> i64 {
+        i64::try_from(self.people.len()).unwrap_or(i64::MAX)
+    }
 }
 
 /// Replays `request`'s ops in order inside the caller's transaction. A move of
@@ -71,9 +77,8 @@ pub(crate) async fn replay_ops(
     }
     let mut applied = Applied {
         audits: Vec::with_capacity(ops.len()),
-        people: 0,
+        people: std::collections::BTreeSet::new(),
     };
-    let mut people = std::collections::BTreeSet::new();
     for (index, op) in ops.iter().enumerate() {
         // The operation receipt connects projected creations to their canonical IDs.
         let command_id = console_orgchange_domain::projection::projected_unit_id(id, index);
@@ -88,9 +93,8 @@ pub(crate) async fn replay_ops(
         .await
         .map_err(|e| wrap_op_error(index, e))?;
         applied.audits.extend(moved.audits);
-        people.extend(moved.employee_ids);
+        applied.people.extend(moved.employee_ids);
     }
-    applied.people = i64::try_from(people.len()).unwrap_or(i64::MAX);
     Ok(applied)
 }
 
@@ -192,6 +196,7 @@ fn wrap_op_error(index: usize, e: PgOrgChangeError) -> PgOrgChangeError {
     );
     if let PgOrgChangeError::Domain(k) | PgOrgChangeError::Frozen(k) = &e {
         wrapped.code = k.code;
+        wrapped.field.clone_from(&k.field);
     }
     if matches!(&e, PgOrgChangeError::Frozen(_)) {
         PgOrgChangeError::Frozen(wrapped)

@@ -2,6 +2,7 @@
 mod filing_age;
 mod filing_boundary;
 mod filing_deadline;
+mod filing_due;
 mod filing_hire;
 mod filing_placement;
 mod filing_query;
@@ -9,6 +10,7 @@ mod filing_read;
 mod filing_request;
 mod filing_validation;
 mod filing_write;
+pub(crate) use filing_due::{AcquisitionDue, acquisitions_due};
 pub use filing_request::{RequestFiling, RequestKind};
 mod filings;
 mod register;

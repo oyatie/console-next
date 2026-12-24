@@ -5,7 +5,7 @@ import type { EntitySetupOp, EntitySetupResult, InsurerInput, OrgSetupOp } from 
 import { get } from "../../lib/query";
 import { stepKey } from "../../reference/entity/api";
 import { applyOrgBatch, entityBatch, type Committed } from "../../reference/org/api/setup-batch";
-export { BATCH_READS, applyOrgBatch, entityBatch, undoOrgBatch, undoEntityBatch, undoCommitted, type Committed } from "../../reference/org/api/setup-batch";
+export { BATCH_READS, applyOrgBatch, entityBatch, undoOrgBatch, undoEntityBatch, orgUndoQuery, entityUndoQuery, undoCommitted, type Committed } from "../../reference/org/api/setup-batch";
 
 export { orgStructureRef as structureQuery, orgBatchesQuery, entityBatchesQuery, changesQuery } from "../../reference/entity/api";
 /**

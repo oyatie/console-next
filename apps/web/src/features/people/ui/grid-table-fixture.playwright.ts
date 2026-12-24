@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { expect, test as base, type Page } from "@playwright/test";
+import { expect, test as base, type Locator, type Page } from "@playwright/test";
 
 export { expect };
 
@@ -59,4 +59,14 @@ export async function expectWindowAt(page: Page, row: number) {
     }) };
   });
   expect(coverage).toEqual({ coversTop: true, coversBottom: true, visible: true });
+}
+
+export async function pasteClipboard(cell: Locator, values: Record<string, string>) {
+  await cell.evaluate((element, contents) => {
+    const data = new DataTransfer();
+    for (const [type, value] of Object.entries(contents)) data.setData(type, value);
+    const event = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "clipboardData", { value: data });
+    element.dispatchEvent(event);
+  }, values);
 }

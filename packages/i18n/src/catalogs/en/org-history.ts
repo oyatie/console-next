@@ -58,6 +58,7 @@ export const enOrgHistory = {
   "orgHistory.pane.effect": "What undo does",
   "orgHistory.pane.effect.created": "Deletes {what}",
   "orgHistory.pane.effect.changed": "Puts {what} back as before this batch",
+  "orgHistory.pane.effect.people": "{count, plural, =0 {Nobody changes place} one {# person changes place} other {# people change place}}",
   "orgHistory.pane.first": "Open {what}",
   "orgHistory.refused.undo_conflict": "Undo what changed after it first",
   "orgHistory.refused.undo_unit_in_use": "A department it added now holds departments or people · move or transfer those first",

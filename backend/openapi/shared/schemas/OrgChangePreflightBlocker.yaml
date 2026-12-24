@@ -15,3 +15,17 @@ properties:
   count:
     type: integer
     format: int64
+  people:
+    type: array
+    maxItems: 10
+    description: Up to ten of the counted people, only those whose record the caller may open. Absent when none; count is always the full number.
+    items:
+      type: object
+      required: [employeeId, name]
+      properties:
+        employeeId:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+        employeeNumber:
+          type: string

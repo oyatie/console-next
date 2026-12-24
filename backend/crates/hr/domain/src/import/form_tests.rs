@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 
 use super::*;
+use crate::import::classification::employee_import_target_for_header;
 use crate::import::detect::{MappingSource, SheetDetection, detect};
 use crate::import::grid::{Cell, GridRow, GridSheet};
 use crate::import::normalize::{employment_type_code, leave_type_code, status_code};
@@ -240,8 +241,7 @@ fn a_form_downloaded_before_a_label_was_renamed_still_maps_by_key() {
     for (key, old) in former_labels() {
         assert_eq!(form_target_for_header(old), Some(key));
         // A client's own file, with no marker, is suggested the same column.
-        let suggested = super::super::classification::employee_import_target_for_header(old);
-        assert_eq!(suggested, Some(key));
+        assert_eq!(employee_import_target_for_header(old), Some(key));
         for ko in [false, true] {
             let mut header = headers(ko);
             let at = (form_columns(ko).iter()).position(|c| c.key == key);

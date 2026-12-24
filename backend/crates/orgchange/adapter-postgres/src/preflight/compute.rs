@@ -1,4 +1,5 @@
 use crate::*;
+use console_platform_authz::cedar_pbac::visible::EmployeeVisibility;
 
 #[allow(clippy::too_many_arguments)] // + the tenant, for the Company-root parent id
 pub(crate) async fn compute_preflight(
@@ -9,6 +10,8 @@ pub(crate) async fn compute_preflight(
     proposal: &[OrgProposalOp],
     effective_date: Date,
     now: OffsetDateTime,
+    // Whom the reader may open, for a check that is shown; a submission names nobody.
+    reader: Option<&EmployeeVisibility>,
 ) -> Result<PreflightReport, PgOrgChangeError> {
     // A draft stored before decisions #18 may still hold a retired op.
     refuse_retired(proposal)?;
@@ -16,6 +19,7 @@ pub(crate) async fn compute_preflight(
     let mut warnings = Vec::new();
     let mut restrict_dependents: Vec<Dependent> = Vec::new();
     let mut dependents_total: i64 = 0;
+    let mut ran = ChecksRun::new();
 
     // Proposal targets can disappear or become unusable after a DRAFT is
     // written. Re-check them on every preflight/submit so an approval chain is
@@ -23,6 +27,12 @@ pub(crate) async fn compute_preflight(
     // Requirements are coalesced by UUID; Active dominates Exists when several
     // ops refer to the same row.
     let (region_requirements, branch_requirements) = org_unit_requirements(proposal);
+    if !region_requirements.is_empty() {
+        ran.insert("REGION_TARGET_UNAVAILABLE");
+    }
+    if !branch_requirements.is_empty() {
+        ran.insert("BRANCH_TARGET_UNAVAILABLE");
+    }
     let mut unavailable_regions = Vec::new();
     for (region_id, required) in region_requirements {
         let row: Option<(Option<OffsetDateTime>,)> =
@@ -58,6 +68,7 @@ pub(crate) async fn compute_preflight(
             label: "대상 지역을 찾을 수 없거나 비활성 상태입니다.".to_owned(),
             dependent_kind: "region".to_owned(),
             count,
+            people: Vec::new(),
         });
         dependents_total += count;
         restrict_dependents.extend(unavailable_regions.into_iter().map(|id| Dependent {
@@ -73,6 +84,7 @@ pub(crate) async fn compute_preflight(
             label: "대상 지점을 찾을 수 없거나 비활성 상태입니다.".to_owned(),
             dependent_kind: "branch".to_owned(),
             count,
+            people: Vec::new(),
         });
         dependents_total += count;
         restrict_dependents.extend(unavailable_branches.into_iter().map(|id| Dependent {
@@ -87,6 +99,7 @@ pub(crate) async fn compute_preflight(
     for op in proposal {
         match op {
             OrgProposalOp::DeactivateBranch { branch_id } => {
+                ran.extend(["ACTIVE_USERS", "ACTIVE_EQUIPMENT"]);
                 let users = count_by_uuid(
                     tx,
                     "SELECT count(*) FROM user_branches ub \
@@ -127,6 +140,7 @@ pub(crate) async fn compute_preflight(
                 dependents_total += users + equipment;
             }
             OrgProposalOp::DeactivateRegion { region_id } => {
+                ran.insert("ACTIVE_BRANCHES");
                 let branches = count_by_uuid(
                     tx,
                     "SELECT count(*) FROM branches \
@@ -151,21 +165,44 @@ pub(crate) async fn compute_preflight(
         }
     }
 
-    dependents_total +=
-        org_unit_preflight(tx, org, proposal, &mut blockers, &mut restrict_dependents).await?;
+    dependents_total += org_unit_preflight(
+        tx,
+        org,
+        proposal,
+        reader,
+        (&mut blockers, &mut restrict_dependents, &mut ran),
+    )
+    .await?;
 
     let scoped_people = scope_headcount(tx, target).await?;
     // A unit's members are the org-unit preflight's (a blocker unless an op
     // of the change moves them); a legacy branch/region dissolve still warns.
-    if kind == OrgChangeKind::Dissolve && scoped_people > 0 && target.kind != TargetKind::OrgUnit {
-        // The apply re-verifies in-transaction and refuses while they remain.
-        warnings.push(PreflightWarning {
-            code: "EMPLOYEES_SETTLEMENT".to_owned(),
-            label: "소속 직원 전보·전적 정산 필요".to_owned(),
-            dependent_kind: Some("employee".to_owned()),
-            count: Some(scoped_people),
-        });
-        dependents_total += scoped_people;
+    if kind == OrgChangeKind::Dissolve && target.kind != TargetKind::OrgUnit {
+        ran.insert("EMPLOYEES_SETTLEMENT");
+        if scoped_people > 0 {
+            // The apply re-verifies in-transaction and refuses while they remain.
+            warnings.push(PreflightWarning {
+                code: "EMPLOYEES_SETTLEMENT".to_owned(),
+                label: "소속 직원 전보·전적 정산 필요".to_owned(),
+                dependent_kind: Some("employee".to_owned()),
+                count: Some(scoped_people),
+                acknowledge: false,
+            });
+            dependents_total += scoped_people;
+        }
+    }
+    if let Some(ending) = access_ending(tx, proposal, effective_date).await? {
+        ran.insert(ACCESS_ENDS);
+        if ending > 0 {
+            warnings.push(PreflightWarning {
+                code: ACCESS_ENDS.to_owned(),
+                label: "Access grants on a dissolved department end with it".to_owned(),
+                dependent_kind: Some("access_grant".to_owned()),
+                count: Some(ending),
+                // People lose what they can open that day, and only a new grant brings it back.
+                acknowledge: true,
+            });
+        }
     }
 
     // No uncomputed reminder chips (UX-R2 org-05): announcements, positions, cost
@@ -176,6 +213,7 @@ pub(crate) async fn compute_preflight(
     // spent on a change effectuate would refuse. It stays a warning rather than
     // a blocker because a lock can be lifted before the effective date arrives;
     // the hard stop lives at effectuate.
+    ran.insert("FREEZE_WINDOW_REVIEW");
     let mut frozen = Vec::new();
     for domain in FREEZE_DOMAINS {
         match assert_period_open(tx, domain, effective_date).await {
@@ -195,6 +233,7 @@ pub(crate) async fn compute_preflight(
             label: format!("{} 동결 — 발효일 조정 필요", frozen.join("·")),
             dependent_kind: None,
             count: None,
+            acknowledge: false,
         });
     }
 
@@ -204,6 +243,13 @@ pub(crate) async fn compute_preflight(
         return Err(KernelError::internal("impact assessment disagrees with blocker scan").into());
     }
 
+    let passed = ran
+        .into_iter()
+        .filter(|code| {
+            !blockers.iter().any(|b| b.code == *code) && !warnings.iter().any(|w| w.code == *code)
+        })
+        .map(str::to_owned)
+        .collect();
     Ok(PreflightReport {
         computed_at: now,
         stale: false,
@@ -212,5 +258,9 @@ pub(crate) async fn compute_preflight(
         // The rolled-back proposal replay computes the people it actually changes.
         headcount: 0,
         dependents_total,
+        passed,
+        effects: Vec::new(),
+        acknowledged: Vec::new(),
+        receipt: None,
     })
 }

@@ -221,13 +221,15 @@ impl PgPayrollStore {
         .bind(input.kind.as_str())
         .fetch_all(tx.as_mut())
         .await?;
-        let month = next_attribution_month(today, &occupied)?;
         let calendar = super::work_calendar::WorkCalendar::load(tx, org, group.id)
             .await?
             .ok_or_else(|| {
                 KernelError::unavailable("work calendar is not loaded")
                     .with_code("holiday_calendar_missing")
             })?;
+        let month = next_attribution_month(today, group.pay_date_rule, &occupied, |day| {
+            calendar.business_day(day)
+        })?;
         let schedule = derive_schedule(
             month,
             group.pay_date_rule,

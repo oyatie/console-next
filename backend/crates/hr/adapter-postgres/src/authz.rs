@@ -21,8 +21,8 @@ pub use person::{
     hr_may_person_in, hr_reach, hr_reach_any, hr_reach_in,
 };
 pub use reach::{
-    HrReach, HrScope, holds_scoped, out_of_scope, person_in_reach, place_in_reach, push_reach,
-    push_reach_at_unit, push_subject_in_reach, scope_tenant_wide_only,
+    HrReach, HrScope, holds_scoped, out_of_scope, people_in_reach, person_in_reach, place_in_reach,
+    push_reach, push_reach_at_unit, push_subject_in_reach, scope_tenant_wide_only,
 };
 
 /// The whole-tenant gate. A caller that holds the key only over part of the

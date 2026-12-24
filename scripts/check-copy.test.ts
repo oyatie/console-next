@@ -753,10 +753,11 @@ test("display JSON is read by locale: English under an en key, codes elsewhere a
   expect(copyGate.checkGlossary(ko, en, [term])).toHaveLength(1);
 });
 
-test("a header an earlier form wrote is input data, not copy", () => {
-  const [korean] = copyGate.GLOSSARY.map((g) => g.ko);
-  const json = JSON.stringify({ columns: [{ label: { ko: korean }, formerly: [korean] }] });
-  expect(copyGate.glossaryEntries(["packages/i18n/src/catalogs/form.json"], () => json).ko.map((e) => e.id)).toEqual(["columns.0.label.ko"]);
+test("a header an earlier import form wrote keeps its old word, which is read and never shown", () => {
+  const form = "packages/i18n/src/catalogs/employee-import-form.json";
+  const { ko } = copyGate.glossaryEntries([form], (file: string) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8"));
+  expect(ko.length).toBeGreaterThan(0);
+  expect(ko.filter((e) => e.id.includes("formerly"))).toEqual([]);
 });
 
 test("every glossary entry names its basis, its variants are not its own term, and each variant is caught", () => {

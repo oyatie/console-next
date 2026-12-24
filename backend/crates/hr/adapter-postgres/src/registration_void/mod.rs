@@ -17,7 +17,7 @@
 mod apply;
 // --- lane: CRUD ---
 pub mod ends;
-mod facts;
+pub(crate) mod facts;
 pub mod list;
 pub mod photo_purge;
 pub mod purge;
