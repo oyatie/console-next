@@ -30598,6 +30598,22 @@ export interface components {
                 } & {
                     [key: string]: unknown;
                 })[];
+                /** @description On PRORATION, days the run leaves out of someone in its pay group that no other payroll run lists. */
+                unlisted_days?: {
+                    /** Format: date */
+                    from: string;
+                    /** Format: date */
+                    to: string;
+                }[];
+                /** @description On PRORATION, such days while the run of the person's earlier pay group that decides them has not closed. */
+                awaited_days?: {
+                    /** Format: date */
+                    from: string;
+                    /** Format: date */
+                    to: string;
+                    /** @description The group's name; absent when it is restricted. */
+                    pay_group?: string;
+                }[];
             } & {
                 [key: string]: unknown;
             };
