@@ -47,7 +47,7 @@ pub async fn submitted(t: &Tenant, id: &str, was: &str) -> Value {
 }
 
 /// Has every step of the change that was `sent` approved today: what the last approval answers.
-async fn decided(t: &Tenant, sent: &Value) -> Value {
+pub async fn decided(t: &Tenant, sent: &Value) -> Value {
     let mut last = Value::Null;
     for step in sent["approvalSteps"].as_array().unwrap() {
         let path = format!(

@@ -11,10 +11,20 @@ use time::Duration;
 use uuid::Uuid;
 
 use super::fixture::{CHANGES, Tenant, code, day, seed, tenant, today};
-use super::harness::{Caller, token, user};
-use super::late::{approver, routed};
+use super::harness::{Caller, released, token, user};
+use super::late::{approver, decided, routed};
 use super::org_change_fixtures::grant_levels;
 use super::redate::redate;
+
+/// The approval document of a change, as `reader` sees it.
+async fn document(t: &Tenant, reader: &Caller, id: &str) -> Value {
+    let reader = Caller {
+        service: released(&t.owner, &t.keys, "approvals").await,
+        token: reader.token.clone(),
+    };
+    let path = format!("/api/v1/approvals/org_change:{id}");
+    reader.send("GET", &path, None, false).await.1
+}
 
 /// Somebody who proves each choice with a passkey.
 pub struct Manager {
@@ -177,8 +187,7 @@ async fn a_declined_closing_leaves_the_access_as_it_was(pool: PgPool) {
     );
 
     let approver = approver(&t).await;
-    let path = format!("/api/v1/approvals/{id}");
-    let (_, read) = approver.send("GET", &path, None, false).await;
+    let read = document(&t, &approver, &id).await;
     let told = &read["access_moves"][0];
     assert_eq!(told["state"], "MOVES", "{read}");
     assert!(
@@ -290,9 +299,6 @@ async fn access_nobody_chose_for_ends_with_the_department_and_becomes_a_task(poo
     let (_, open) = drafter.moves(&id).await;
     assert_eq!(state(&open), "NOT_MOVED", "{open}");
     assert_eq!(open["moves"][0]["code"], "undecided");
-    let path = format!("/api/v1/approvals/{id}");
-    let (_, read) = t.ops.send("GET", &path, None, false).await;
-    assert_eq!(read["access_moves"][0]["code"], "undecided", "{read}");
     let there = ("WORKPLACE", t.workplaces[1]);
     let (status, moved) = drafter.choose(&t, &id, grant, Some(there)).await;
     assert_eq!(status, StatusCode::OK, "{moved}");
@@ -309,4 +315,23 @@ async fn access_nobody_chose_for_ends_with_the_department_and_becomes_a_task(poo
     submit(&t, &id).await;
     assert_eq!(places(&t, covering).await, [above]);
     assert_eq!(drafter.waiting().await, [""; 0]);
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn an_approved_closing_says_in_its_document_why_access_was_not_moved(pool: PgPool) {
+    let t = routed(pool).await;
+    let (team, account, _) = held(&t, t.sites[0]).await;
+    let id = closing(&t, team, &day(0)).await;
+    let (_, sent) = submit(&t, &id).await;
+    assert_eq!(decided(&t, &sent).await["status"], "APPROVED", "{sent}");
+    let next = today() + Duration::days(1);
+    assert_eq!(apply_due_org_changes(&t.owner, next).await, Ok(1));
+    assert!(places(&t, account).await.is_empty());
+    let read = document(&t, &t.ops, &id).await;
+    let told = &read["access_moves"][0];
+    assert_eq!(
+        (&told["state"], &told["code"]),
+        (&json!("NOT_MOVED"), &json!("undecided")),
+        "{read}"
+    );
 }
