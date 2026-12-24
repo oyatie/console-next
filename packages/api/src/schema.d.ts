@@ -21953,6 +21953,10 @@ export interface components {
             to_job_family_id?: components["schemas"]["Uuid"] | null;
             /** @description EMPLOYMENT_TYPE_CHANGE only, required there (MR-24, employment type change). A change to CONTRACT needs contract_end_date (the window starts on effective_date); a change away from CONTRACT closes the window. 409 employment_profile_missing when the employee has no employment profile. */
             to_employment_type?: components["schemas"]["EmploymentType"] | null;
+            /** @description TRANSFER only. The recorded place of work after, as text (a client's site, for one); the registered workplace is to_workplace_id. On its own it is a TRANSFER; the same place and address is 422 lifecycle_noop. */
+            to_worksite_name?: string | null;
+            /** @description TRANSFER only, with to_worksite_name. A new place named without an address leaves none. */
+            to_worksite_address?: string | null;
             /** @description PROMOTE only (BW-13). An active catalog title; its label becomes the position (wins over to_position) and the employee's job_title_id is set. Unknown or inactive is 422 job_title_unknown. A PROMOTE by to_position alone clears the employee's catalog title. */
             to_job_title_id?: components["schemas"]["Uuid"] | null;
             /** @description TRANSFER and PROMOTE only (422 otherwise). A BW-07 code of lifecycle_transfer / lifecycle_promote (422 reason_code_invalid / reason_note_required); comment is its note. A PROMOTE from a ranked title to a lower grade_rank needs DISCIPLINARY_DEMOTION (422 demotion_reason_required). */
@@ -24626,6 +24630,14 @@ export interface components {
             from_employment_type?: components["schemas"]["EmploymentType"];
             /** @description EMPLOYMENT_TYPE_CHANGE only, the employment type after. */
             to_employment_type?: components["schemas"]["EmploymentType"];
+            /** @description A TRANSFER that names the recorded place of work, the place before. */
+            from_worksite_name?: string;
+            /** @description A TRANSFER that names the recorded place of work, the place after. */
+            to_worksite_name?: string;
+            /** @description The address of from_worksite_name. */
+            from_worksite_address?: string;
+            /** @description The address of to_worksite_name. */
+            to_worksite_address?: string;
             /** @description The day the event takes effect. The opening ONBOARD or REHIRE of the current employment shows the hire date as corrected since; corrected_from then carries the date that was entered. */
             effective_date: string;
             /** @description Present when the hire date was corrected after this opening event was recorded; the date as entered. */
