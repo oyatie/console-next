@@ -99,11 +99,12 @@ properties:
         route:
           type: string
           x-extensible-enum: [lifecycle_transfer, exit_case, rehire, correction, value_map, leave, lifecycle,
-            employee_number_change, entity_transfer, placement, former]
+            employee_number_change, entity_transfer, placement, former, own_record]
           description: 'entity_transfer (r3:worst-case-22): a legal entity change is a group transfer (or a mistake in the file), never a
             personnel order; the department change of the same row takes this route too. Import never moves anyone between legal entities.
             placement — the person has no workplace yet and is placed in the queue of unplaced people. former — the record of someone who
-            left stays as it is.'
+            left stays as it is. own_record — a roster fact of the uploader, which someone else corrects; an address, email or note
+            is named without its value.'
   new_person:
     type: object
     required: [status, hire_date, migrated_former]
