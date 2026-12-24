@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { afterEach, expect, test, vi } from "vitest";
 import { api, configure, session, unwrap } from "@console/api";
-import { bindOwnAccount, withdrawOwnBinding } from "../../features/people/api/self-binding";
-import { createOwnRecord } from "./api";
+import { createOwnRecord } from "../../../reference/person/api";
+import { bindOwnAccount, withdrawOwnBinding } from "./self-binding";
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const pair = (access_token: string) => ({ access_token, token_type: "Bearer" as const, refresh_expires_at: "2027-01-01T00:00:00Z", requires_passkey_setup: false });
