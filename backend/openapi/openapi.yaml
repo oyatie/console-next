@@ -43485,6 +43485,7 @@ components:
               required: [state, role_name, unit_name]
               properties:
                 state: {$ref: '#/components/schemas/OrgChangeAccessMoveState'}
+                code: {type: [string, 'null'], description: Why it was not moved, or ended by itself.}
                 account_name: {type: [string, 'null'], description: Null for an approver who reads part of the organization.}
                 role_name: {type: string}
                 unit_name: {type: string}

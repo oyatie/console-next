@@ -176,13 +176,20 @@ async fn a_declined_closing_leaves_the_access_as_it_was(pool: PgPool) {
         "nothing before the closing"
     );
 
+    let approver = approver(&t).await;
+    let path = format!("/api/v1/approvals/{id}");
+    let (_, read) = approver.send("GET", &path, None, false).await;
+    let told = &read["access_moves"][0];
+    assert_eq!(told["state"], "MOVES", "{read}");
+    assert!(
+        told["to_name"].is_string() && told["code"].is_null(),
+        "{told}"
+    );
+
     let step = sent["approvalSteps"][0]["id"].as_str().unwrap();
     let path = format!("{CHANGES}/{id}/approval-steps/{step}/decision");
     let no = json!({"decision": "REJECTED", "memo": "Not this year"});
-    let (status, declined) = approver(&t)
-        .await
-        .send("POST", &path, Some(no), false)
-        .await;
+    let (status, declined) = approver.send("POST", &path, Some(no), false).await;
     assert_eq!(status, StatusCode::OK, "{declined}");
     assert_eq!(declined["status"], "REJECTED", "{declined}");
     assert_eq!(places(&t, account).await, [team]);
@@ -283,6 +290,9 @@ async fn access_nobody_chose_for_ends_with_the_department_and_becomes_a_task(poo
     let (_, open) = drafter.moves(&id).await;
     assert_eq!(state(&open), "NOT_MOVED", "{open}");
     assert_eq!(open["moves"][0]["code"], "undecided");
+    let path = format!("/api/v1/approvals/{id}");
+    let (_, read) = t.ops.send("GET", &path, None, false).await;
+    assert_eq!(read["access_moves"][0]["code"], "undecided", "{read}");
     let there = ("WORKPLACE", t.workplaces[1]);
     let (status, moved) = drafter.choose(&t, &id, grant, Some(there)).await;
     assert_eq!(status, StatusCode::OK, "{moved}");

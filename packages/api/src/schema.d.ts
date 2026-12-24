@@ -18579,6 +18579,8 @@ export interface components {
             /** @description What happens to the access given on the departments the change closes, covered by the fingerprint. */
             access_moves?: {
                 state: components["schemas"]["OrgChangeAccessMoveState"];
+                /** @description Why it was not moved */
+                code?: string | null;
                 /** @description Null for an approver who reads part of the organization. */
                 account_name?: string | null;
                 role_name: string;

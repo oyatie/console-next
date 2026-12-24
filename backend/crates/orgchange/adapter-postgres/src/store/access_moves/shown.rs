@@ -40,6 +40,7 @@ pub async fn access_move_facts_in_tx(
         let unit = load_unit_head(tx, grant.unit).await?;
         facts.push(AccessMoveFact {
             state: grant.state(),
+            code: grant.stored.as_ref().and_then(|s| s.code.clone()),
             account_name: Some(grant.account_name),
             role_name: grant.role_name,
             unit_name: unit.map(|h| h.name).unwrap_or_default(),

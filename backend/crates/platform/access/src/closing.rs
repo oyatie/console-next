@@ -3,10 +3,7 @@
 //! move somebody entitled chose is made anew at the chosen place, if the day still finds the
 //! access and the place as they were chosen, and the chooser still able to manage both.
 //! A grant on a parent covers the department too, but was not given on it: it stays.
-use std::collections::BTreeSet;
-
-use console_kernel_core::{BranchScope, FixedClock, OrgId, UserId};
-use console_platform_authz::Principal;
+use console_kernel_core::{FixedClock, OrgId};
 use console_platform_authz::access::{Level, NodeKind, NodePath, NodeRef};
 use sqlx::{Postgres, Transaction};
 use time::{Date, OffsetDateTime, macros::offset};
@@ -71,9 +68,7 @@ impl Chooser {
         let active = store::account(tx, org, account)
             .await?
             .is_some_and(|(active, _)| active);
-        let user = UserId::from_uuid(account);
-        let principal = Principal::new(user, org, BTreeSet::new(), BranchScope::All);
-        let actor = Actor::load(tx, &principal).await?;
+        let actor = Actor::of(tx, org, account).await?;
         Ok(Self { actor, active })
     }
 
