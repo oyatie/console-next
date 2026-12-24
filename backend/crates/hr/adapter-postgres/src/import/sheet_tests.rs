@@ -95,9 +95,9 @@ pub(super) fn parse(
 #[test]
 fn a_header_below_title_rows_maps_moved_columns() {
     let sheet = grid(
-        "원천",
+        "Source",
         &[
-            (0, 0, t("2026년 임직원 명부")),
+            (0, 0, t("Staff list 2026")),
             (1, 0, t("직원번호")),
             (1, 1, t("이름")),
             (1, 2, t("법인")),
@@ -126,7 +126,7 @@ fn a_header_below_title_rows_maps_moved_columns() {
 #[test]
 fn shuffled_alias_headers_map_without_position_assumptions() {
     let sheet = grid(
-        "원천시트",
+        "Source",
         &[
             (0, 0, t("메모")),
             (0, 1, t("직원번호")),

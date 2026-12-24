@@ -130,10 +130,12 @@ fn is_former_title(key: &str) -> bool {
     (SPEC.guide.formerly.iter()).any(|title| import_header_match_key(title) == key)
 }
 
-/// Whether the sheet is the guide of an earlier version, by the title it opens with.
+/// Whether the sheet is the guide of an earlier version: by its name and the title it opens with,
+/// as a client's own sheet may well open with those words.
 fn is_former_guide(sheet: &GridSheet) -> bool {
+    let name = &SPEC.sheets.instructions;
     let title = sheet.rows.iter().find_map(first_text);
-    title.is_some_and(|title| is_former_title(&title))
+    [&name.en, &name.ko].contains(&&sheet.name) && title.is_some_and(|t| is_former_title(&t))
 }
 
 /// The shortest line those guides held has 35 characters: no name ending in a full stop does.

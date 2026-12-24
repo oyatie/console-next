@@ -51,6 +51,9 @@ const VERSIONS: [(u32, usize, [&[usize]; 2]); 4] = [
     ),
 ];
 
+/// The title they all opened their guide with, in English and in Korean, as those files hold it.
+const TITLES: [&str; 2] = ["How to fill in this form", "작성 방법"];
+
 struct Former {
     version: u32,
     korean: bool,
@@ -102,7 +105,7 @@ fn formers() -> impl Iterator<Item = Former> {
             .into_iter()
             .zip(lines)
             .map(move |(korean, lines)| {
-                let title = &spec.guide.formerly[usize::from(korean)];
+                let title = TITLES[usize::from(korean)].to_owned();
                 let lines = lines
                     .iter()
                     .map(|chars| format!("{}.", "x".repeat(chars - 1)));
@@ -116,7 +119,7 @@ fn formers() -> impl Iterator<Item = Former> {
                     columns: (columns.filter(|c| version > 1 || c.key != "company"))
                         .map(|c| (c.key.to_owned(), c.header))
                         .collect(),
-                    guide: std::iter::once(title.clone()).chain(lines).collect(),
+                    guide: std::iter::once(title).chain(lines).collect(),
                 }
             })
     })
@@ -173,5 +176,24 @@ fn whoever_was_typed_below_an_earlier_guide_is_named_and_can_be_read() {
             assert_eq!(guide["status"], "needs_mapping", "{what:?}");
             assert_eq!(guide["header_candidates"][0]["row"], first, "{what:?}");
         }
+    }
+}
+
+/// The guide's old title says nothing the form owns: a client's own sheet that opens with it is read.
+#[test]
+fn a_roster_that_opens_with_the_old_title_is_read_under_any_other_sheet_name() {
+    for title in TITLES {
+        let words = |row: &[&str]| row.iter().map(|cell| (*cell).to_owned()).collect();
+        let rows = [
+            words(&[title]),
+            words(&["name", "hire_date"]),
+            words(&["Kim One", "2024-03-04"]),
+        ];
+        let parsed = read(&[sheet("Staff 2026", &rows)], json!({}));
+        assert_eq!(
+            listed(&parsed),
+            [("Staff 2026", "needs_mapping", None, 1)],
+            "{title}"
+        );
     }
 }
