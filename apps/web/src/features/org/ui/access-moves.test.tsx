@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { beforeAll, expect, test } from "vitest";
+import { beforeAll, expect, test, vi } from "vitest";
 import type { components } from "@console/api/schema";
 import { loadCatalog, t } from "@console/i18n";
 import { commitLabel } from "../../../ui/composer/actions";
-import { accessMovesQuery } from "../api";
 import { AccessMoves } from "./access-moves";
 
 type Move = components["schemas"]["OrgChangeAccessMove"];
 const place = { kind: "DEPARTMENT" as const, nodeId: "ops", name: "Operations" };
 const move = (extra: Partial<Move>): Move => ({ grantId: "g1", state: "UNDECIDED", accountId: "a1", accountName: "Park Jun", roleName: "Approver", unitId: "u1", unitName: "Packing", suggested: place, mayChoose: true, ...extra });
+const read = vi.hoisted(() => ({ moves: [] as unknown[] }));
+vi.mock("@tanstack/react-query", async (original) => ({ ...await original<typeof import("@tanstack/react-query")>(), useQuery: () => ({ data: { moves: read.moves }, error: null }) }));
 const render = (moves: Move[]) => {
-  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
-  client.setQueryData(accessMovesQuery("c1").queryKey, { moves });
-  return renderToStaticMarkup(<QueryClientProvider client={client}><AccessMoves id="c1" /></QueryClientProvider>);
+  read.moves = moves;
+  return renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}><AccessMoves id="c1" /></QueryClientProvider>);
 };
 
 beforeAll(() => loadCatalog("en"));
