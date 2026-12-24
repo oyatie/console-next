@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { hasUnsavedInput } from "../../experience/dirty-guard";
 import { isImeKey } from "../../lib/pure/ime";
 import { popupOpen } from "../../lib/pure/popup";
 import { ROW_SELECTOR } from "../../lib/pure/row-selector";
 import { editable, FOCUS_SETTLE_MS, rowStep } from "../long-table/row-keys";
-import { PaneSplitter, SidePane, type SidePaneSpec } from "./pane-grid-side";
+import { PaneSplitter, SidePane, type LeavePane, type SidePaneSpec } from "./pane-grid-side";
 import s from "./pane-grid.module.css";
 
 const rowElOf = (el: EventTarget | null) => (el instanceof Element ? el.closest<HTMLElement>(ROW_SELECTOR) : null);
@@ -100,6 +100,8 @@ export function PaneGrid({
   // The unsaved warning belongs to the pane Escape would close; once that pane changes or closes, it is withdrawn.
   const [armedFor, setArmedFor] = useState<string | null>(null);
   if (armedFor && armedFor !== closingKey) setArmedFor(null);
+  // The warning a click withdrew: withdrawn before the click's own handler runs, it still counts for that handler.
+  const clickedRef = useRef<string | null>(null);
   const prevDepthRef = useRef(depth);
   const liveRef = useRef({ openRecord, openRelated, full, onFull, onSelect, onOpen, depth, closingKey, armedFor });
   useLayoutEffect(() => {
@@ -203,13 +205,25 @@ export function PaneGrid({
     };
   }, []);
 
+  useImperativeHandle(openRecord?.leaveRef, (): LeavePane => go => {
+    const { closingKey: closing, armedFor: warned } = liveRef.current;
+    const typed = [recordRef.current, relatedRef.current].some(pane => pane && hasUnsavedInput(pane));
+    if (typed && closing !== (warned ?? clickedRef.current)) setArmedFor(closing);
+    else go();
+  }, []);
+
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return;
     // Any other key, click or input may change what the warning was about, so the next Escape asks again.
-    const disarm = () => setArmedFor(null);
+    const disarm = (e?: Event) => {
+      clickedRef.current = e?.type === "click" ? liveRef.current.armedFor : null;
+      setArmedFor(null);
+    };
     const onKeyDown = (e: KeyboardEvent) => {
       const { openRecord: rec, openRelated: rel, full: isFull, onFull: setFull, closingKey: closing, armedFor: warned } = liveRef.current;
+      // Enter and Space press a control: the click they make withdraws it, after its handler was asked.
+      if (e.key === "Enter" || e.key === " ") return void (clickedRef.current = null);
       if (e.key !== "Escape") return disarm();
       if (e.defaultPrevented || isImeKey(e) || e.altKey || e.ctrlKey || e.metaKey) return;
       if ((!rel && !rec) || editable(e.target)) return;
@@ -231,12 +245,16 @@ export function PaneGrid({
       else closePane((rel ?? rec)!);
     };
     root.addEventListener("keydown", onKeyDown, true);
-    root.addEventListener("click", disarm, true);
-    root.addEventListener("input", disarm, true);
+    // On the page: a control outside the grid (a figure above it) can leave the record too.
+    document.addEventListener("click", disarm, true);
+    const onInput = (e: Event) => {
+      if ([recordRef.current, relatedRef.current].some(pane => pane?.contains(e.target as Node))) disarm();
+    };
+    root.addEventListener("input", onInput, true);
     return () => {
       root.removeEventListener("keydown", onKeyDown, true);
-      root.removeEventListener("click", disarm, true);
-      root.removeEventListener("input", disarm, true);
+      document.removeEventListener("click", disarm, true);
+      root.removeEventListener("input", onInput, true);
     };
   }, [closePane]);
 

@@ -21,6 +21,7 @@ import { Kbd } from "../../../ui/kbd/kbd";
 import { SheetGrid, type SheetGridColumn, type SheetGridHandle } from "../../../ui/sheet-grid/sheet-grid";
 import { ReadSkeleton } from "../../../ui/skeleton/skeleton";
 import { commitBulkCorrection, previewBulkCorrection } from "../api";
+import { DETAIL_READS } from "../api/data-health";
 import { LEAVE_BASES, WORK_ARRANGEMENTS } from "../domain/roster-facts";
 import { DEFAULT_COLUMNS, GRID_FIELDS, TYPES, clears, isBlank, keepsOnPaste, parseTsv, previewCounts, readCell, refusedCells, rowState, shownText, shownValue, type Cell, type GridKey } from "../domain/grid";
 import { refusedText } from "../present";
@@ -28,7 +29,7 @@ import { GridColumns } from "./grid-columns";
 import { GridDone } from "./grid-done";
 import { GridPasteLines } from "./grid-paste-lines";
 import { GridPreview } from "./grid-preview";
-import { useBulkSelection } from "./use-bulk-selection";
+import { bulkSelection, useBulkSelection } from "./use-bulk-selection";
 import { useGridData } from "./use-grid-data";
 import { useGridPaste, type Edit, type WaitingLine } from "./use-grid-paste";
 import { useGridUndo } from "./use-grid-undo";
@@ -55,7 +56,10 @@ export function GridPage() {
 function GridWorkspace() {
   const nav = useNavigate();
   const picked = useBulkSelection();
-  const [cols, setCols] = useState<GridKey[]>([...DEFAULT_COLUMNS]);
+  const [cols, setCols] = useState<GridKey[]>(() => {
+    const only = bulkSelection.column();
+    return only ? [only] : [...DEFAULT_COLUMNS];
+  });
   const [pick, setPick] = useState(false);
   const closePick = useCallback(() => setPick(false), []);
   const [typed, setTyped] = useState<Record<string, Partial<Record<GridKey, string>>>>({});
@@ -212,7 +216,7 @@ function GridWorkspace() {
       }
       return commitBulkCorrection({ ...now.body, preview_digest: now.preview.preview_digest }, key);
     },
-    invalidates: ["/api/v1/employees"],
+    invalidates: DETAIL_READS,
     // What is saved is taken back from its history, never by undoing what was typed.
     onSuccess: (r) => (history.forget(), setResult(r), setStep("done")),
   });
