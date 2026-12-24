@@ -152,6 +152,18 @@ async fn days_missed_since_the_submission_stop_the_approval(pool: PgPool) {
     let (status, approved) = shop.post(&decider, &december, "decision", approve()).await;
     assert_eq!(status, StatusCode::OK, "{approved}");
     assert_eq!(approved["run"]["status"], "APPROVED");
+    let withdrawn: Vec<Option<String>> = sqlx::query_scalar(
+        "SELECT after_snap->>'withdrawn_from' FROM audit_events \
+         WHERE action='payroll_run.withdraw' AND target_id=$1 ORDER BY created_at",
+    )
+    .bind(december.id.to_string())
+    .fetch_all(&shop.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        withdrawn,
+        ["REJECTED", "SUBMITTED"].map(|s| Some(s.to_owned()))
+    );
 }
 
 /// Once a run is approved, the group's next run asks about the days nobody was asked about.

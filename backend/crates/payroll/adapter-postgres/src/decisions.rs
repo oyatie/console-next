@@ -294,10 +294,11 @@ pub(crate) async fn withdraw_refusal_in_tx(
     }))
 }
 
+/// Sends the run back to calculation and returns the status it had: `REJECTED` or `SUBMITTED`.
 pub async fn withdraw_run_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
-) -> Result<(), LifecycleError> {
+) -> Result<String, LifecycleError> {
     let Some(run) = run_head(tx, run_id, true).await? else {
         return Err(LifecycleError::NotFound);
     };
@@ -315,5 +316,5 @@ pub async fn withdraw_run_in_tx(
     .bind(run_id)
     .execute(tx.as_mut())
     .await?;
-    Ok(())
+    Ok(run.status)
 }
