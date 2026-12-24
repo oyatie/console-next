@@ -27,7 +27,7 @@ impl LayerIndex {
         self.rows.iter()
     }
 
-    pub(super) fn for_person(&self, org: &OrgModel, person: &Person) -> Vec<LayerRef> {
+    pub(crate) fn for_person(&self, org: &OrgModel, person: &Person) -> Vec<LayerRef> {
         if self.rows.is_empty() {
             return Vec::new();
         }

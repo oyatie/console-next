@@ -6,7 +6,9 @@
 //! and the change list summarises only the page it returns.
 use super::org_change_home::{approved, home, org_lines, org_rows, set};
 use super::org_change_nodes::{door, stored_change};
+use super::trail_queries::Queries;
 use super::*;
+use tracing::instrument::WithSubscriber;
 
 /// An approved change by ops that targets legal entity A itself, in `status`.
 pub(super) async fn entity_change(w: &World, code: &str, status: &str) -> Uuid {
@@ -262,26 +264,25 @@ async fn one_unreadable_stored_request_hides_only_itself(pool: PgPool) {
     assert_eq!(cancel[0], 404, "{cancel}");
 }
 
-/// Counts the audit rows the runtime role reads, so a test can see how many requests a
-/// read summarised: each summary looks up its request's latest audited command.
-async fn count_audit_reads(pool: &PgPool) {
-    for sql in [
-        "CREATE SEQUENCE audit_reads",
-        "GRANT USAGE, UPDATE ON SEQUENCE audit_reads TO console_rt",
-        "CREATE FUNCTION audit_read() RETURNS boolean LANGUAGE sql VOLATILE \
-         AS 'SELECT nextval(''audit_reads'') > 0'",
-        "CREATE POLICY count_reads ON audit_events AS RESTRICTIVE FOR SELECT \
-         TO console_rt USING (audit_read())",
-    ] {
-        sqlx::query(sql).execute(pool).await.unwrap();
-    }
-}
-
-async fn audit_reads(pool: &PgPool) -> i64 {
-    sqlx::query_scalar("SELECT CASE WHEN is_called THEN last_value ELSE 0 END FROM audit_reads")
-        .fetch_one(pool)
-        .await
-        .unwrap()
+/// How many request summaries the captured statements gave back; a summary carries its request's
+/// latest audited command. The audit rows read to find one say nothing about it: with a handful
+/// of rows and fresh statistics the database reads them all for a single request.
+fn summarised(queries: &Queries) -> usize {
+    queries
+        .statements()
+        .iter()
+        .filter(|sql| {
+            sql.contains("FROM org_change_requests r") && sql.contains("ordinary_audit_events")
+        })
+        .map(|sql| {
+            let rows = sql.split("rows_returned=").nth(1).unwrap();
+            rows.split_whitespace()
+                .next()
+                .unwrap()
+                .parse::<usize>()
+                .unwrap()
+        })
+        .sum()
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -294,16 +295,15 @@ async fn a_scoped_list_summarises_only_the_page_it_returns(pool: PgPool) {
     let inside = approved(&w, &x, "Inside", 7).await;
     let wp_a = w.wp_a.clone();
     let reader = w.holder("WORKPLACE", Some(&wp_a)).await;
-    count_audit_reads(&w.pool).await;
 
-    let before = audit_reads(&w.pool).await;
+    let queries = Queries::default();
     let (status, list) = reader
         .call("GET", "/api/v1/org-changes?limit=1", None)
+        .with_subscriber(queries.clone())
         .await;
     assert_eq!(status, StatusCode::OK, "{list}");
-    let read = audit_reads(&w.pool).await - before;
     assert_eq!(list["total"], 1, "{list}");
     assert_eq!(list["items"][0]["id"], inside.as_str(), "{list}");
-    // The one listed request's audit rows, not the twelve outside the grant.
-    assert!(read <= 3, "{read} audit rows read for a page of one");
+    // The one listed request, not the twelve outside the grant.
+    assert_eq!(summarised(&queries), 1, "{:#?}", queries.statements());
 }

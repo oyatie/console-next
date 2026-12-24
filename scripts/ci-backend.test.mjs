@@ -659,12 +659,22 @@ test("backend artifacts have one same-run producer and no staleness or promotion
   assert.doesNotMatch(workflow, /ci-home-backend|rebuild-backend|Find latest successful trusted dev backend/);
   const uses = Object.entries(ci.jobs).flatMap(([job, definition]) => (definition.steps ?? [])
     .filter(step => step.with?.name === "d10-backend").map(step => ({ job, step })));
-  assert.deepEqual(uses.map(({ job }) => job).sort(), ["backend-release", "home"]);
-  const upload = uses.find(({ job }) => job === "backend-release").step;
-  assert.ok(upload.uses.startsWith("actions/upload-artifact@"));
-  assert.equal(upload.if, undefined);
-  assert.ok(!upload["continue-on-error"]);
-  assert.equal(upload.with.path, "backend/target/release/console-app");
+  assert.deepEqual(uses.map(({ job }) => job).sort(), ["backend-release", "backend-release", "home"]);
+  // The action gives up on the first request the network loses, so the finished build is offered once more, and only then.
+  const [first, second, ...more] = uses.filter(({ job }) => job === "backend-release").map(({ step }) => step);
+  assert.deepEqual(more, []);
+  assert.ok(first.uses.startsWith("actions/upload-artifact@"));
+  assert.equal(first.if, undefined);
+  assert.equal(first["continue-on-error"], true);
+  assert.equal(first.with.path, "backend/target/release/console-app");
+  assert.equal(first.with["if-no-files-found"], "error");
+  assert.equal(second.uses, first.uses);
+  assert.equal(second.if, `\${{ steps.${first.id}.outcome == 'failure' }}`);
+  assert.equal(second["continue-on-error"], undefined, "a second failure stops the job");
+  assert.deepEqual(second.with, { ...first.with, overwrite: true });
+  const steps = ci.jobs["backend-release"].steps;
+  const [wait, next] = steps.slice(steps.indexOf(first) + 1);
+  assert.deepEqual([wait.if, wait.run, next], [second.if, "sleep 30", second]);
 });
 
 test("a design-system PR runs the repository text gates and passes ci-ok with every backend job skipped", () => {

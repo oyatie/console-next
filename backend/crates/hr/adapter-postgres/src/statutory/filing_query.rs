@@ -144,7 +144,7 @@ pub(super) async fn query_rows(
     if placement_filter {
         q.push(",ea.legal_entity_id,ea.workplace_id");
     }
-    push_employee_join(&mut q, lightweight);
+    push_employee_join(&mut q);
     q.push(RULE_JOINS);
     if placement_filter {
         push_placement(&mut q, false);

@@ -21,7 +21,7 @@ function fixture() {
   };
   git("init", "--quiet");
   for (const dir of ["packages/api/src", "packages/i18n/src", "e2e"]) mkdirSync(path.join(root, dir), { recursive: true });
-  for (const file of ["account/Account", "home/Home", "org/OrgChange", "people/Accounts", "people/ExitCase", "people/People", "platform/Tenants"])
+  for (const file of ["account/Account", "home/Home", "org/OrgChange", "people/Accounts", "people/People", "platform/Tenants"])
     write(`apps/web/src/features/${file}.tsx`, "");
   for (const file of ["check-hermetic.test.mjs", "check-source.test.ts"])
     write(`scripts/${file}`, readFileSync(path.join(import.meta.dirname, file), "utf8"));

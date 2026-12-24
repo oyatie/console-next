@@ -225,12 +225,20 @@ const PATHS: &[PathItem] = &[
     },
     PathItem {
         path: "/api/v1/entity-setup/batches/{batchId}/undo",
-        operations: &[Operation {
-            method: "post",
-            body: include_str!(
-                "../openapi/paths/api__v1__entity-setup__batches__batchId__undo.post.yaml"
-            ),
-        }],
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!(
+                    "../openapi/paths/api__v1__entity-setup__batches__batchId__undo.get.yaml"
+                ),
+            },
+            Operation {
+                method: "post",
+                body: include_str!(
+                    "../openapi/paths/api__v1__entity-setup__batches__batchId__undo.post.yaml"
+                ),
+            },
+        ],
     },
     PathItem {
         path: "/api/v1/governed-exceptions/{id}/decide",
@@ -408,12 +416,20 @@ const PATHS: &[PathItem] = &[
     },
     PathItem {
         path: "/api/v1/org-structure/batches/{batchId}/undo",
-        operations: &[Operation {
-            method: "post",
-            body: include_str!(
-                "../openapi/paths/api__v1__org-structure__batches__batchId__undo.post.yaml"
-            ),
-        }],
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!(
+                    "../openapi/paths/api__v1__org-structure__batches__batchId__undo.get.yaml"
+                ),
+            },
+            Operation {
+                method: "post",
+                body: include_str!(
+                    "../openapi/paths/api__v1__org-structure__batches__batchId__undo.post.yaml"
+                ),
+            },
+        ],
     },
     PathItem {
         path: "/api/v1/org-structure/change-dates",

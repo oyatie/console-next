@@ -89,7 +89,7 @@ export function ChartView({ s, cmd, focusId, onFocus, sel, onSelect, pick, dimme
   // there) with it: centred alone, that box was left under the top band's controls (a covered target).
   const besideEditor = editing?.ghost ? cursorBox : undefined;
   useLayoutEffect(() => {
-    if (editor) canvas.current?.reveal(editor, besideEditor);
+    if (editor) canvas.current?.reveal(editor, besideEditor, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor?.x, editor?.y, c.renaming]);
 

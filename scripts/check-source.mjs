@@ -48,7 +48,6 @@ const BASELINE = {
     "apps/web/src/features/home/Home.tsx",
     "apps/web/src/features/org/OrgChange.tsx",
     "apps/web/src/features/people/Accounts.tsx",
-    "apps/web/src/features/people/ExitCase.tsx",
     "apps/web/src/features/people/People.tsx",
     "apps/web/src/features/platform/Tenants.tsx",
   ],
