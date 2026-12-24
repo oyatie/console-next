@@ -14,11 +14,12 @@ export function Widest({ children, widest, align = "start", reserve }: { childre
 
 /**
  * A count in words that keeps the room of the largest it has had: as it falls (99 after 100) neither its own first
- * character nor what is drawn beside it moves. Its type needs tabular digits. `children` draws the words when they are
- * more than text, such as a link. Where a filter changes what is counted, key it on the filter: the room starts anew.
+ * character nor what is drawn beside it moves. Its type needs tabular digits. The room is that largest count itself, in
+ * one run, not zeros: in any face the largest count fills it. `children` draws the words when they are more than text,
+ * such as a link. Where a filter changes what is counted, key it on the filter: the room starts anew.
  */
 export function HeldCount({ n, text, children = text }: { n: number; text: string; children?: ReactNode }) {
   const [most, setMost] = useState({ n, text });
   if (n > most.n) setMost({ n, text });
-  return <Widest widest={most.text}>{children}</Widest>;
+  return <bdi className={s.widest} data-align="start"><bdi>{children}</bdi><bdi aria-hidden data-room={most.text} /></bdi>;
 }
