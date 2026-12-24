@@ -56,9 +56,12 @@ export function ChangePreflight({ d, submits, report, checking, error, onRerun }
               {passed.length > 0 && <Chip tone="ok">{t("orgChange.preflight.passed", { count: passed.length })}</Chip>}
             </div>
           )}
-          {report && [...report.blockers.map((x) => ({ ...x, tone: "danger" as const })), ...report.warnings.filter((x) => !(submits && x.acknowledge)).map((x) => ({ ...x, tone: "warn" as const, people: undefined }))].map((x) => (
+          {report && [...report.blockers.map((x) => ({ ...x, tone: "danger" as const, changes: undefined })), ...report.warnings.filter((x) => !(submits && x.acknowledge)).map((x) => ({ ...x, tone: "warn" as const, people: undefined }))].map((x) => (
             <Banner key={x.code} tone={x.tone} title={findingText(x)}>
               {x.people && <div><ChangePeople people={x.people} count={x.count} /></div>}
+              {x.changes?.map((c) => (
+                <div key={c.id}><Link to="/org/changes/$id" params={{ id: c.id }}>{[t("orgChange.preflight.other", { code: c.code, date: fmtDate(c.effectiveDate) }), c.draftedByName].filter(Boolean).join(" · ")}</Link></div>
+              ))}
               {fixFor(d, x.code, x.count ?? 0)}
             </Banner>
           ))}

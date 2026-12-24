@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { renderToStaticMarkup } from "react-dom/server";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeAll, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
+import { fmtDate } from "@console/i18n/format";
 import type { OrgChangeDetail } from "@console/api/pending";
 import type { NextStep } from "../present";
 import { ChangeNextStep } from "./change-next-step";
@@ -24,8 +26,8 @@ const d = {
   approvalSteps: [step], events: [], settlementItems: [], proposal: [],
 } as unknown as OrgChangeDetail;
 const card = (s: NextStep, change: OrgChangeDetail = d, more: Partial<Parameters<typeof ChangeNextStep>[0]> = {}) => renderToStaticMarkup(
-  <ChangeNextStep d={change} s={s} title="Sales team merge" n={{ unit: () => undefined, region: () => undefined, branch: () => undefined }} today="2026-12-11" hold={false} editor={null}
-    refetch={async () => ({})} onNote={() => {}} onReopen={() => {}} onEdit={() => {}} onPreflight={() => {}} {...more} />,
+  <QueryClientProvider client={new QueryClient()}><ChangeNextStep d={change} s={s} title="Sales team merge" n={{ unit: () => undefined, region: () => undefined, branch: () => undefined }} today="2026-12-11" hold={false} editor={null}
+    refetch={async () => ({})} onNote={() => {}} onReopen={() => {}} onEdit={() => {}} onPreflight={() => {}} {...more} /></QueryClientProvider>,
 );
 
 test("a draft says who decides first, and asks to confirm only the warnings the check marks", () => {
@@ -67,6 +69,19 @@ test("a lone administrator deciding through the sole-holder card can still withd
   );
   expect(html).toContain('data-card="sole-holder"');
   expect(html).toContain(`>${t("orgChange.withdraw")}<`);
+});
+
+test("whoever decides after the effective date reads that the change takes effect on the day it is approved", () => {
+  const late = { ...d, effectiveDate: "2026-12-01" } as OrgChangeDetail;
+  const said = t("orgChange.lapsed", { date: fmtDate("2026-12-01") });
+  const deciding: NextStep = { kind: "decide", step, n: 1, total: 1, drafter: false, withdraw: false } as unknown as NextStep;
+  expect(card({ kind: "awaitDecision", step, drafter: true, withdraw: false }, late)).toContain(said);
+  expect(card(deciding, late)).toContain(said);
+  expect(card(deciding, late)).toContain(t("orgChange.decide.approve.last", { date: fmtDate("2026-12-11") }));
+  expect(card(deciding, { ...late, sole_holder_decision: { step_id: "s1" } } as unknown as OrgChangeDetail)).toContain(said);
+  expect(card({ kind: "submit" }, { ...late, status: "DRAFT" } as unknown as OrgChangeDetail)).toContain(said);
+  expect(card(deciding)).not.toContain(t("orgChange.lapsed", { date: fmtDate("2099-01-01") }));
+  expect(card(deciding)).toContain(t("orgChange.decide.approve.last", { date: fmtDate("2099-01-01") }));
 });
 
 test("a withdrawn change says who withdrew it and why; a cancelled draft says who cancelled it", () => {

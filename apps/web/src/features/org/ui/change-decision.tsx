@@ -35,9 +35,10 @@ type Refetch = () => Promise<{ data?: Detail }>;
  * decision only the receipt shows, and the next step's card opens only on request, so a second click can
  * never land on the next step (role keys are not checked yet, BW-01).
  */
-export function ChangeDecision({ d, s, refetch, onNote, onReopen }: {
+export function ChangeDecision({ d, s, today, refetch, onNote, onReopen }: {
   d: Detail;
   s: Decide;
+  today: string;
   refetch: Refetch;
   onNote: (note: Note) => void;
   onReopen: () => void;
@@ -101,7 +102,7 @@ export function ChangeDecision({ d, s, refetch, onNote, onReopen }: {
         action={{ kind: "orgChange", mode: rejecting ? "reject" : "approve" }}
         tone={rejecting ? "danger" : "primary"}
         pending={decide.isPending}
-        consequence={rejecting ? t("orgChange.decide.reject.consequence") : s.next ? t("orgChange.decide.approve.next", { role: label(APPROVAL_ROLE, s.next.roleKey) }) : t("orgChange.decide.approve.last", { date: fmtDate(d.effectiveDate) })}
+        consequence={rejecting ? t("orgChange.decide.reject.consequence") : s.next ? t("orgChange.decide.approve.next", { role: label(APPROVAL_ROLE, s.next.roleKey) }) : t("orgChange.decide.approve.last", { date: fmtDate(d.effectiveDate < today ? today : d.effectiveDate) })}
         blocked={rejecting && !reason.trim() ? { reason: t("orgChange.decide.reject.needReason") } : undefined}
         onSubmit={() => { if (!rejecting || reason.trim()) decide.mutate(rejecting ? "REJECTED" : "APPROVED"); }}
         onClose={rejecting ? () => setRejecting(false) : undefined}

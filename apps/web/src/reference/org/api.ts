@@ -69,25 +69,37 @@ const at = (id: string) => ({ path: { id } });
 export const draftChange = (key: string, body: S["CreateOrgChangeRequest"]) => unwrap(api.POST("/api/v1/org-changes", { params: { header: once(key) }, body }));
 /** Sets a draft's date and reason (the region and branch drafting URLs take neither). */
 export const dateDraft = (id: string, body: { effectiveDate: string; reason: string }) => unwrap(api.PATCH("/api/v1/org-changes/{id}", { params: at(id), body }));
-const submitChange = (id: string) => unwrap(api.POST("/api/v1/org-changes/{id}/submit", { params: at(id) }));
 export const readChange = (id: string) => api.GET("/api/v1/org-changes/{id}", { params: at(id) });
+/** Refusals of a submission whose drafter has yet to read what the check found. */
+export const UNREAD = ["org_change.refuse.check_changed", "org_change.refuse.warning_unacknowledged"];
 /**
- * Submits a draft: "unsent" when its preflight blocks it (the draft stays, its page shows why). Submit takes
- * no Idempotency-Key, so after a lost response or a 409 the change itself says whether it already went.
+ * Submits a draft whose check nobody has seen. What the check finds is read on the draft's page first: "unsent" with
+ * something that blocks it, "unread" with something to know. Submit takes no Idempotency-Key, so after a lost response
+ * or a 409 the change itself says whether it already went.
  */
-export async function submitDraft(id: string): Promise<"sent" | "unsent"> {
+export async function submitDraft(id: string): Promise<"sent" | "unsent" | "unread"> {
+  const { preflight: check } = await unwrap(api.POST("/api/v1/org-changes/{id}/preflight", { params: at(id) }));
+  if (check?.blockers.length) return "unsent";
+  if (!check || check.warnings.length) return "unread";
   try {
-    await landed(() => submitChange(id), () => readChange(id), (d) => d.status !== "DRAFT" && d.status !== "PRECHECKED" && d.status !== "RETURNED");
+    await landed(
+      () => unwrap(api.POST("/api/v1/org-changes/{id}/submit", { params: at(id), body: { receipt: check.receipt ?? "", acknowledged: [] } })),
+      () => readChange(id),
+      (d) => d.status !== "DRAFT" && d.status !== "PRECHECKED" && d.status !== "RETURNED",
+    );
     return "sent";
   } catch (e) {
     if (e instanceof ApiError && e.code === "preflight_blocked") return "unsent";
+    if (e instanceof ApiError && UNREAD.includes(e.code)) return "unread";
     throw e;
   }
 }
+/** What the page of a draft that stayed a draft is told on arrival. */
+export const STAYED = { saved: { done: "drafted" }, unsent: { done: "drafted", unsent: true }, unread: { done: "unread" } } as const;
 
 /**
  * One proposal for a structure change after go-live: drafted with its ops, date and reason, then submitted unless
- * only saved. "unsent": its preflight blocks it; the draft stays and its record says why.
+ * only saved. Stopped by its check, the draft stays and its record says why.
  */
 export async function governed(key: string, body: S["CreateOrgChangeRequest"], submit: boolean) {
   const draft = await draftChange(key, body);

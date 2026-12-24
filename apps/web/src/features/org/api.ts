@@ -1,7 +1,7 @@
 import { api, ApiError, assertPasskey, session, unwrap } from "@console/api";
 import type { components } from "@console/api/schema";
 import { get, read } from "../../lib/query";
-import { readChange } from "../../reference/org/api";
+import { readChange, UNREAD } from "../../reference/org/api";
 import { landed, LANDED } from "../../lib/react/landed";
 
 type ChangeStatus = components["schemas"]["OrgChangeStatus"];
@@ -21,7 +21,7 @@ export const OPEN_CHANGE_STATUSES = ["DRAFT", "PRECHECKED", "RETURNED", "IN_APPR
 type S = components["schemas"];
 const at = (id: string) => ({ path: { id } });
 
-export { draftChange, dateDraft, submitDraft, governed } from "../../reference/org/api";
+export { draftChange, dateDraft, submitDraft, governed, STAYED } from "../../reference/org/api";
 /**
  * Adds one op to the end of a draft's proposal, so several edits go to approval as one change. Sends the
  * version token read before the PATCH so concurrent edits return 409 instead of silently overwriting, while
@@ -85,25 +85,6 @@ export const changeCommands = (id: string) => ({
     unwrap(api.POST("/api/v1/org-changes/{id}/settlement-items/{itemId}/complete", { params: { path: { id, itemId } }, body: { memo } })),
 });
 
-/**
- * Submits a draft whose check nobody has seen. What the check finds is read on the draft's page first: "unsent" with
- * something that blocks it, "unread" with something to know.
- */
-export async function submitUnseen(id: string): Promise<"sent" | "unsent" | "unread"> {
-  const { preflight: check } = await changeCommands(id).preflight();
-  if (check?.blockers.length) return "unsent";
-  if (!check || check.warnings.length) return "unread";
-  try {
-    await landed(() => changeCommands(id).submit({ receipt: check.receipt ?? "", acknowledged: [] }), () => readChange(id), (d) => d.status === "IN_APPROVAL");
-    return "sent";
-  } catch (e) {
-    const refusal = refusalOf(e);
-    if (refusal === "preflight_blocked") return "unsent";
-    if (refusal === "unread") return "unread";
-    throw e;
-  }
-}
-
 /** A new draft carrying a rejected change's content (`supersedesId`), with its own date and reason. */
 export const redraftChange = (d: Detail, body: { effectiveDate: string; reason: string }, key: string) =>
   unwrap(
@@ -131,15 +112,15 @@ export function refusalOf(e: unknown): Refusal {
   if (!(e instanceof ApiError)) return "other";
   if (e.status === 403) return "denied";
   if (e.code === "preflight_blocked") return "preflight_blocked";
-  if (e.code === "org_change.refuse.check_changed" || e.code === "org_change.refuse.warning_unacknowledged") return "unread";
+  if (UNREAD.includes(e.code)) return "unread";
   if (e.status === 409 && e.code === "effective_date_frozen") return "frozen";
   if (e.status === 409) return "conflict";
   // 422 carries no field pointer; the only date rule today is "today or later (KST)".
   if (e.status === 422 && /effectiveDate|effective_date/.test(e.message)) return "date";
   return "other";
 }
-/** How many blockers a `preflight_blocked` refusal names (every blocker code is in `reasons`). */
-export const blockerCount = (e: unknown) => (e instanceof ApiError ? e.reasons.length : 0);
+/** The blockers a `preflight_blocked` refusal names (every blocker code is in `reasons`). */
+export const blockerCodes = (e: unknown) => (e instanceof ApiError ? e.reasons : []);
 /** The server's own words for a refusal (shown inside a blocked panel). */
 export const refusalMessage = (e: unknown) => (e instanceof ApiError && e.fromServer ? e.message : undefined);
 

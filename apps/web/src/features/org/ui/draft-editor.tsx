@@ -4,7 +4,7 @@ import { t } from "@console/i18n";
 import { fmtDate, fmtDateTime } from "@console/i18n/format";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
-import { landed } from "../../../lib/react/landed";
+import { landed, LANDED } from "../../../lib/react/landed";
 import { edit, isConflict, load, rebaseAll, resolve, type Fields } from "../../../lib/pure/three-way";
 import { todayKst } from "../../../lib/pure/today";
 import { ORG_READS } from "../../../reference/org/api";
@@ -13,8 +13,8 @@ import { ConflictPanel } from "../../../ui/conflict/field-conflict";
 import { DateField } from "../../../ui/date/date-field";
 import { Field } from "../../../ui/field/field";
 import { TextArea } from "../../../ui/field/text-area";
-import { changeCommands, refusalOf } from "../api";
-import { datePresets, reasonNote } from "../present";
+import { blockerCodes, changeCommands, refusalOf } from "../api";
+import { datePresets, dateStops, findingText, reasonNote } from "../present";
 import type { Note } from "./use-note";
 import css from "./org-change.module.css";
 
@@ -60,9 +60,14 @@ export function DraftEditor({ d, scheduled, refetch, onSaved, onNote, onClose }:
     run: () =>
       landed(() => changeCommands(d.id).edit(body), refetch, (x) => (!body.reason || x.reason === body.reason) && (!body.effectiveDate || x.effectiveDate === body.effectiveDate || x.status === "APPLIED")),
     invalidates: ORG_READS,
-    onSuccess: () => {
+    onSuccess: (saved) => {
       onSaved();
-      onNote({ message: scheduled ? t("orgChange.receipt.rescheduled", { code: d.code, date: fmtDate(body.effectiveDate ?? d.effectiveDate) }) : t("orgChange.receipt.edited", { code: d.code }) });
+      // The new date was checked before it was kept: what the submission's check did not say is said with the receipt.
+      const known = d.preflight?.warnings.map((x) => x.code) ?? [];
+      const report = scheduled && saved !== LANDED ? saved.preflight : undefined;
+      const found = report ? [...report.blockers, ...report.warnings].filter((x) => !known.includes(x.code)).map(findingText) : [];
+      const done = scheduled ? t("orgChange.receipt.rescheduled", { code: d.code, date: fmtDate(body.effectiveDate ?? d.effectiveDate) }) : t("orgChange.receipt.edited", { code: d.code });
+      onNote({ message: [done, ...found].join(" · ") });
       onClose();
     },
   });
@@ -73,7 +78,8 @@ export function DraftEditor({ d, scheduled, refetch, onSaved, onNote, onClose }:
     setError(e);
     if (!e.form && conflicts.length === 0) save.mutate(undefined);
   };
-  const dateError = refusalOf(save.error) === "date" ? t("orgChange.date.min") : undefined;
+  const refusal = refusalOf(save.error);
+  const dateError = refusal === "date" ? t("orgChange.date.min") : refusal === "preflight_blocked" ? dateStops(blockerCodes(save.error)) : undefined;
   const choose = (k: Key, choice: "theirs" | "mine") => {
     setFields((f) => ({ ...f, [k]: resolve(f[k], choice) }));
     if (choice === "theirs" && k === "reason") setReason(String(fields.reason.current));
@@ -84,7 +90,7 @@ export function DraftEditor({ d, scheduled, refetch, onSaved, onNote, onClose }:
     <Composer title={t(scheduled ? "orgChange.scheduled.edit" : "orgChange.edit")} dirty={Object.keys(body).length > 0} onClose={onClose}
       error={save.error} pending={save.isPending} action={{ kind: "orgChange", mode: "change" }} onSubmit={press}
       blocked={conflicts.length ? { reason: t("uiConflict.left", { count: conflicts.length }) } : undefined}
-      notice={<CommandError error={refusalOf(save.error) === "date" ? undefined : save.error} />}
+      notice={<CommandError error={dateError ? undefined : save.error} />}
       consequence={scheduled ? t("orgChange.scheduled.edit.consequence") : undefined}
     ><div className={css.form}>
       {conflicts.length > 0 && (

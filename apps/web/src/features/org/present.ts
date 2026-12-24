@@ -76,7 +76,11 @@ export function eventTitle(e: components["schemas"]["OrgChangeEvent"]): { title:
   if (e.action === "submit" && e.reason === "approval.policy=none") return { title: t("orgChange.event.recorded", { actor: who }) };
   if (e.action === "cancel" && e.fromStatus === "APPROVED") return { title: t("orgChange.event.unschedule", { actor: who }), detail: e.reason };
   if (e.action === "cancel" && e.fromStatus === "IN_APPROVAL") return { title: t("orgChange.event.withdraw", { actor: who }), detail: e.reason };
-  if (e.action === "effectuate.refused") return { title: t("orgChange.event.refused"), detail: e.reason };
+  if (e.action === "date.passed") {
+    const [was = "", date = ""] = (e.reason ?? "").split("/");
+    return { title: t("orgChange.event.datePassed", { was: fmtDate(was), date: fmtDate(date) }) };
+  }
+  if (e.action === "effectuate.refused") return { title: t("orgChange.event.refused"), detail: refusedText(e) };
   const id = EVENT[e.action as keyof typeof EVENT] as (typeof EVENT)[keyof typeof EVENT] | undefined;
   const detail = e.action === "cancel" ? e.reason : undefined;
   const date = e.action === "reschedule" ? fmtDate(e.reason?.replace("effectiveDate=", "") ?? "") : undefined;
@@ -103,10 +107,18 @@ export function stepWho(s: { roleKey: string }, name?: string | null) {
 
 /** A check's finding: the catalog's words for its code, else the server's. */
 export function findingText(x: { code: string; label: string; count?: number }) {
-  const own = [`orgChange.preflight.code.${x.code}`, `common.failed.code.${x.code}`].find(isMessageId);
+  // A recorded refusal keeps its code in capitals.
+  const own = [x.code, x.code.toLowerCase()].flatMap((code) => [`orgChange.preflight.code.${code}`, `common.failed.code.${code}`]).find(isMessageId);
   if (own) return t(own, { count: x.count ?? 0 });
   return x.count ? t("orgChange.preflight.item", { label: x.label, count: x.count }) : x.label;
 }
+
+/** Why a scheduled change could not apply. */
+export const refusedText = (e: components["schemas"]["OrgChangeEvent"]) => findingText({ code: e.reasonCode ?? "", label: e.reason ?? "" });
+
+/** What stops a new date: the reasons the catalog knows, else only that the date does. */
+export const dateStops = (codes: readonly string[]) =>
+  t("orgChange.scheduled.blocked", { what: codes.map((code) => findingText({ code, label: "" })).filter(Boolean).join(" · ") || t("orgChange.scheduled.blocked.other") });
 
 /** Who wrote the change and when: an approval document's drafter and drafting date only for a routed change, never on the default path. */
 export const authorLabels = (d: Pick<Detail, "approvalSteps" | "status">) =>

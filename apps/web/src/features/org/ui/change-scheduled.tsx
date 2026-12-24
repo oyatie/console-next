@@ -4,7 +4,7 @@ import { t } from "@console/i18n";
 import { fmtDate, fmtDayClock } from "@console/i18n/format";
 import { Banner } from "../../../ui/banner/banner";
 import { Button } from "../../../ui/button/button";
-import type { NextStep } from "../present";
+import { refusedText, type NextStep } from "../present";
 import { CancelDialog } from "./cancel-dialog";
 import { DraftEditor } from "./draft-editor";
 import type { Note } from "./use-note";
@@ -29,11 +29,12 @@ export function ChangeScheduled({ d, s, title, refetch, onNote, effectuate }: {
   const [editing, setEditing] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const date = d.applies_at ? fmtDayClock(d.applies_at) : fmtDate(d.effectiveDate);
-  const refused = [...d.events].reverse().find((e) => e.action === "effectuate.refused");
+  // A refusal is about the date it was on: moved since, the change waits for its new one.
+  const last = [...d.events].reverse().find((e) => e.action === "effectuate.refused" || e.action === "reschedule");
   return (
     <>
       <p>{s.days > 0 ? t("orgChange.scheduled.title", { date, days: s.days }) : t("orgChange.scheduled.due", { date })}</p>
-      {refused?.reason && <Banner tone="warn" live="polite">{t("orgChange.scheduled.refused", { reason: refused.reason })}</Banner>}
+      {last?.action === "effectuate.refused" && <Banner tone="warn" live="polite">{t("orgChange.scheduled.refused", { reason: refusedText(last) })}</Banner>}
       {s.canTouch && s.days <= 0 && effectuate}
       {s.canTouch && !editing && (
         <div className={css.bar}>

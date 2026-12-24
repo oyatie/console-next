@@ -5,7 +5,7 @@ import { fmtDate } from "@console/i18n/format";
 import { todayKst } from "../../../lib/pure/today";
 import { useCommand } from "../../../lib/react/command";
 import { defaultEffectiveDate, STRUCTURE_READS } from "../../../reference/org/api";
-import { governed } from "../api";
+import { governed, STAYED } from "../api";
 import type { GovOp } from "../domain/structure-plans";
 import { noteChange } from "../../../reference/org/ui/use-change-note";
 import { useOrgRouted } from "./use-org-routed";
@@ -37,7 +37,7 @@ type Body = { kind: "NEW" | "REORG" | "DISSOLVE"; target: Target; proposal: GovO
 
 /**
  * Drafts the change (and submits it unless only saved). A submitted change leaves the user on the chart with a receipt
- * that links its record (org-19); a saved draft, or one its preflight blocks, opens its record, where the next step is.
+ * that links its record (org-19); a saved draft, or one its check stops, opens its record, where the next step is.
  * One change carries a whole dissolution or merge: the server applies its ops in order (members and sub-units out, then the
  * close), so nothing is split across two changes.
  */
@@ -54,7 +54,7 @@ export function useGovernSubmit(build: () => Body, s: GovernState, after?: (out:
     invalidates: [...STRUCTURE_READS, "/api/v1/org-changes", "/api/v1/employees", "/api/v1/employment-assignments"],
     awaitFirstRead: true,
     onSuccess: (out) => {
-      if (out.sent !== "sent") return void nav({ to: "/org/changes/$id", params: { id: out.id }, search: { done: "drafted", unsent: out.sent === "unsent" || undefined } });
+      if (out.sent !== "sent") return void nav({ to: "/org/changes/$id", params: { id: out.id }, search: STAYED[out.sent] });
       const message =
         s.mode === "route" ? t("orgChange.receipt.routedChart", { title: out.title, code: out.code })
         : s.mode === "schedule" ? t("orgChange.receipt.scheduled", { title: out.title, code: out.code, date: fmtDate(s.g.date) })

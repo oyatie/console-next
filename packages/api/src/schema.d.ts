@@ -12157,7 +12157,7 @@ export interface paths {
         head?: never;
         /**
          * Edit an org-change draft, or move a scheduled change
-         * @description DRAFT or PRECHECKED: every edit returns the request to DRAFT, so a stored preflight receipt must be re-run before submit. APPROVED before its effective date (scheduled-change edit): only effectiveDate and reason move (a kind or proposal is 409 org_change_scheduled_content); moved to today it applies at once; under approval.policy.org_structure = route only a caller holding org_change_apply may move it (403 org_change_scheduled_locked). Omitted fields are left unchanged.
+         * @description DRAFT or PRECHECKED: every edit returns the request to DRAFT, so a stored preflight receipt must be re-run before submit. APPROVED before its effective date (scheduled-change edit): only effectiveDate and reason move (a kind or proposal is 409 org_change_scheduled_content). A new date is checked first: what would stop the change on that date but not on the current one is 409 preflight_blocked with the blocker codes in error.reasons, and the response's preflight is what the check found (not stored). Moved to today it applies at once; under approval.policy.org_structure = route only a caller holding org_change_apply may move it (403 org_change_scheduled_locked). Omitted fields are left unchanged.
          */
         patch: operations["updateOrgChangeDraft"];
         trace?: never;
@@ -12173,7 +12173,7 @@ export interface paths {
         put?: never;
         /**
          * Decide one approval step
-         * @description IN_APPROVAL only. Cedar checks live tenant-wide approval authority and distinct natural persons in the locked decision transaction; the drafter and any person who decided another step cannot decide. The sole-holder exception requires the viewer-specific GET offer, expected_version and a bound step_up. A successful solo decision returns sole_holder_exception and, when another step remains, the next offer. Invalid step-up returns 401 step_up_failed. The review period and notice audience are fingerprinted. Steps decide strictly in order and a rejection ends the request as REJECTED. CANCELLED returns 409 lifecycle.refuse.withdrawn before checking expected_version; a mismatch returns 409 lifecycle.refuse.stale_version with error.details.current_version. Missing or expired approval authority returns 403 org_change.refuse.missing_grant, before document-version checks. through_step always returns 409 lifecycle.refuse.merge_not_allowed. RETURNED returns 403 feature_not_released until returns are released, 422 approval_return_not_allowed when the tenant policy forbids returns, and 422 reason_code_required without a reason code. With approval.step_up.org_structure on, APPROVED (other than the sole-holder path) returns 428 passkey_step_up_required: approve from the approvals inbox, which takes the passkey. Refusals write no business state.
+         * @description IN_APPROVAL only. Cedar checks live tenant-wide approval authority and distinct natural persons in the locked decision transaction; the drafter and any person who decided another step cannot decide. The sole-holder exception requires the viewer-specific GET offer, expected_version and a bound step_up. A successful solo decision returns sole_holder_exception and, when another step remains, the next offer. Invalid step-up returns 401 step_up_failed. The review period and notice audience are fingerprinted. Steps decide strictly in order and a rejection ends the request as REJECTED. When the last approval comes after effectiveDate, effectiveDate becomes that day (Asia/Seoul); a date.passed event keeps both dates. CANCELLED returns 409 lifecycle.refuse.withdrawn before checking expected_version; a mismatch returns 409 lifecycle.refuse.stale_version with error.details.current_version. Missing or expired approval authority returns 403 org_change.refuse.missing_grant, before document-version checks. through_step always returns 409 lifecycle.refuse.merge_not_allowed. RETURNED returns 403 feature_not_released until returns are released, 422 approval_return_not_allowed when the tenant policy forbids returns, and 422 reason_code_required without a reason code. With approval.step_up.org_structure on, APPROVED (other than the sole-holder path) returns 428 passkey_step_up_required: approve from the approvals inbox, which takes the passkey. Refusals write no business state.
          */
         post: operations["decideOrgChangeApprovalStep"];
         delete?: never;
@@ -29516,7 +29516,10 @@ export interface components {
             fromStatus?: string;
             /** @description An OrgChangeStatus wire value. */
             toStatus?: string;
+            /** @description The two dates, old and new, joined by a slash where the action is date.passed. */
             reason?: string;
+            /** @description The stable code of a returned step's reason, or of what refused the change on its date (an error code in capitals). */
+            reasonCode?: string;
         };
         /** @enum {string} */
         OrgChangeKind: "NEW" | "REORG" | "DISSOLVE";
@@ -29574,6 +29577,15 @@ export interface components {
             dependentKind?: string;
             /** Format: int64 */
             count?: number;
+            /** @description OTHER_OPEN_CHANGE only. Those of the counted changes which the reader may open, first to take effect first. */
+            changes?: {
+                id: components["schemas"]["Uuid"];
+                code: string;
+                /** @description Absent when the reader's access covers only part of the tenant. */
+                draftedByName?: string;
+                /** Format: date */
+                effectiveDate: string;
+            }[];
             /** @description True when a submission that sends the check's receipt must name this code in acknowledged. Absent otherwise. */
             acknowledge?: boolean;
         };
@@ -29795,7 +29807,7 @@ export interface components {
             /** Format: uuid */
             undone_by: string | null;
             undoable: boolean;
-            /** @description What has to be undone or moved before this batch (OTHER when the reader may not see it); absent when it can be undone now. */
+            /** @description What has to be undone or moved before this batch (OTHER when the reader may not see it), or SCOPE when the reader's access does not cover the whole tenant; absent when it can be undone now. */
             undo_blocked_by?: string;
             /**
              * Format: uuid

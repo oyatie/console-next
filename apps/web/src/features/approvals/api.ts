@@ -5,6 +5,7 @@ import { fmtDate, fmtKrw, fmtNumber } from "@console/i18n/format";
 import { describeOp } from "../../reference/org/present";
 import { codeText } from "../../lib/code-text";
 import { read } from "../../lib/query";
+import { todayKst } from "../../lib/pure/today";
 import { APPROVAL_ROLE, ORG_CHANGE_STATUS, label, labeled } from "../../lib/labels";
 import type { components } from "@console/api/schema";
 import type {
@@ -136,6 +137,10 @@ const presentStatus = (key: string): ApprovalItem["status"] => {
   return { key, label: status.label, tone: status.tone ?? "neutral" };
 };
 
+/** An org change approved after its date takes effect on the day of its last approval. */
+const effective = ({ source, status }: WireApprovalDocument, day: string) =>
+  source.key === "org_change" && status.key === "IN_APPROVAL" && day < todayKst() ? t("approvals.effective.passed", { date: fmtDate(day) }) : fmtDate(day);
+
 const present = (raw: WireApprovalDocument): ApprovalItem => {
   const isPayroll = raw.source.key === "payroll";
   const baseFacts = isPayroll ? raw.facts.map(presentFact) : raw.facts;
@@ -146,7 +151,7 @@ const present = (raw: WireApprovalDocument): ApprovalItem => {
     facts: [
       ...baseFacts,
       ...(raw.effective_date && !hasPayDate
-        ? [{ key: "effective_date", label: t("approvals.field.effectiveDate"), value: fmtDate(raw.effective_date) }]
+        ? [{ key: "effective_date", label: t("approvals.field.effectiveDate"), value: effective(raw, raw.effective_date) }]
         : []),
     ],
     status: presentStatus(raw.status.key),

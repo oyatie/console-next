@@ -9,7 +9,7 @@ import { CommandError } from "../../../lib/react/command-error";
 import { useFocusInside } from "../../../lib/react/use-focus-inside";
 import { Button, Form } from "../../../ui/button/button";
 import { Field, TextInput } from "../../../ui/field/field";
-import { applySetup, governed, inlineUnitBody, changeReceipt, setupDated, STRUCTURE_READS } from "../api";
+import { applySetup, governed, inlineUnitBody, changeReceipt, setupDated, STAYED, STRUCTURE_READS } from "../api";
 import { depts, parentRef, unitIdOf, type Node } from "../domain/structure";
 import { noteChange } from "./use-change-note";
 import { InlineUnitFields } from "./inline-unit-fields";
@@ -36,7 +36,7 @@ export function DeptNameInline({ parent, unit, setup = true, onDone }: { parent:
     invalidates: STRUCTURE_READS,
     awaitFirstRead: true,
     onSuccess: (out, { name: n }) => {
-      if (out && out.sent !== "sent") return void nav({ to: "/org/changes/$id", params: { id: out.id }, search: { done: "drafted", unsent: out.sent === "unsent" || undefined } });
+      if (out && out.sent !== "sent") return void nav({ to: "/org/changes/$id", params: { id: out.id }, search: STAYED[out.sent] });
       if (out) noteChange({ id: out.id, code: out.code, message: changeReceipt(out.status, baseUnit ? t("orgChange.title.rename", { from: baseUnit.name, to: n }) : t("orgChange.title.create", { name: n }), out.code, state.values.effectiveDate) });
       else announce(setupDated(baseUnit ? t("orgUnit.rename.done", { from: baseUnit.name, name: n }) : t("orgUnit.add.done", { name: n, parent: baseParent.name }), state.values.effectiveDate).message);
       if (baseUnit) onDone(); else setName("");
