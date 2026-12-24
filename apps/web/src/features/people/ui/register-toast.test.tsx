@@ -7,7 +7,8 @@ import { RegisterToast } from "./register-toast";
 import { receipts } from "./use-register-receipts";
 
 vi.mock("@tanstack/react-router", () => ({ Link: ({ to, children }: { to: string; children: ReactNode }) => <span data-to={to}>{children}</span> }));
-vi.mock("./use-register", () => ({ useUndoRegister: () => ({ mutate: vi.fn(), isPending: false, error: undefined }) }));
+const undo = vi.hoisted(() => ({ mutate: () => {}, isPending: false, error: undefined as Error | undefined }));
+vi.mock("./use-register", () => ({ useUndoRegister: () => undo }));
 const account = vi.hoisted(() => ({ changed: () => {} }));
 vi.mock("../api", () => ({ onAccountChange: (f: () => void) => { account.changed = f; return () => {}; } }));
 beforeAll(() => loadCatalog("ko"));
@@ -46,4 +47,17 @@ test("another account in this tab never sees who this one registered", () => {
   receipts.push(person("1", "Garam", missed));
   account.changed();
   expect(renderToStaticMarkup(<RegisterToast inline />)).toBe("");
+});
+
+test("a finished receipt gives way to the next task; an undo not answered yet, or refused, does not", () => {
+  receipts.push(person("1", "Garam"));
+  const away = () => renderToStaticMarkup(<RegisterToast inline away />);
+  expect(away()).toBe("");
+  undo.isPending = true;
+  expect(away()).toContain(saved("1", "Garam"));
+  undo.isPending = false;
+  undo.error = new Error("refused");
+  expect(away()).toContain(saved("1", "Garam"));
+  undo.error = undefined;
+  receipts.clear();
 });

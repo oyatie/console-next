@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { lazy, Suspense, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import type { components } from "@console/api/schema";
@@ -45,6 +45,7 @@ import { BulkRescind, BulkSheet, RosterUnitPanel } from "./roster-actions";
 import { RosterBulk } from "./roster-bulk";
 import { BulkJobStrip } from "../../../reference/bulk-job/ui/bulk-job-strip";
 import { CANCEL_JOBS, EXIT_JOBS, jobActive, jobsQuery } from "../../../reference/bulk-job/api";
+import { useBulkComposer } from "./use-bulk-composer";
 import { useSetupCancel } from "./use-setup-cancel";
 import { RosterTable } from "./roster-table";
 import { PREFETCH_ROWS } from "./use-roster";
@@ -112,11 +113,7 @@ export function RosterConsole({
   // pages the reader asks for by scrolling to the end still join.
   const held = useHeldList(r.list, r.rows, picking);
   const displayedRows = held.rows;
-  // The bulk appointment composer the picked people open: its code is fetched while they are picked, so it opens with
-  // the press (its frame and commit bar first) rather than after a fetch that would move a docked receipt under the reader.
-  useEffect(() => {
-    if (picking) void import("./appointments-content");
-  }, [picking]);
+  useBulkComposer(picking);
   const readingAhead = useIdlePrefetch(r.list, r.listRead, { loaded: r.rows.length, cap: PREFETCH_ROWS, settling: r.loading || search.export === "register", holding: picking || Boolean(cancelling) });
 
   if (search.export === "register") {
