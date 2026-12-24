@@ -218,7 +218,7 @@ pub(super) async fn load(
                     company: (place["first_entity"] == true).then(|| ENTITY_UNDECIDED.to_owned()),
                     department: joined
                         .then(|| (None, before("org_unit").and_then(|f| f.before.clone()))),
-                    unresolved: None,
+                    unresolved: (!place["unresolved_org_unit"].is_null()).then(String::new),
                 });
             }
         }
