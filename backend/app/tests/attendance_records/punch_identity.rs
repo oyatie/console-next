@@ -31,11 +31,14 @@ async fn administrator(pool: &PgPool) -> Ctx {
     admin
 }
 
+/// The roster keeps a name as it was typed, here with the accent as a character of its own.
+const RENEE: &str = "Rene\u{301} Han";
+
 /// Two people, `(name, number)`, on the roster since January.
 async fn two_people(admin: &Ctx) -> [String; 2] {
     let (entity, workplace, branch, unit) = structure(admin).await;
     let mut ids = Vec::new();
-    for (name, number) in [("Ren\u{e9} Han", "E-101"), ("Yoo Jin", "E-102")] {
+    for (name, number) in [(RENEE, "E-101"), ("Yoo Jin", "E-102")] {
         let mut body = employee_body(number, &branch, &unit);
         body["name"] = json!(name);
         body["hire_date"] = json!("2026-01-02");
@@ -76,6 +79,17 @@ async fn recorded(pool: &PgPool) -> i64 {
         .unwrap()
 }
 
+/// Whom the import's access records name, one list a record.
+async fn subjects(pool: &PgPool) -> Vec<Value> {
+    sqlx::query_scalar(
+        "SELECT after_snap->'subject_ids' FROM audit_events
+          WHERE action = 'attendance.punch_import_read' ORDER BY created_at",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_punch_row_that_names_two_people_is_held(pool: PgPool) {
     let admin = administrator(&pool).await;
@@ -103,7 +117,7 @@ async fn a_punch_row_that_names_two_people_is_held(pool: PgPool) {
             assert_eq!(held["row_number"], 2, "{row}: {receipt}");
             assert_eq!(held["code"], code, "{row}: {receipt}");
             // Who was found, beside what the file says.
-            let found = json!({"name": "Ren\u{e9} Han", "employee_number": "E-101"});
+            let found = json!({"name": RENEE, "employee_number": "E-101"});
             assert_eq!(held["person"], found, "{row}: {receipt}");
             let said: Vec<&str> = row.split(',').collect();
             let text = |key: &str| held[key].as_str().unwrap_or_default();
@@ -112,10 +126,12 @@ async fn a_punch_row_that_names_two_people_is_held(pool: PgPool) {
         }
     }
     assert_eq!(recorded(&pool).await, 0);
+    // Every answer said something about the person its row matched.
+    assert_eq!(subjects(&pool).await, vec![json!([han]); 12]);
 
     // The same person throughout, with the name spelled as the roster import would accept it.
     let good = format!(
-        "{heading}\n{han},E-101,RENe\u{301}  han,{day}\n,E-102,Yoo Jin,{day}\n{yoo},,,2026-12-02,09:00,18:00\n"
+        "{heading}\n{han},E-101,REN\u{c9}\u{3000}han,{day}\n,E-102,Yoo Jin,{day}\n{yoo},,,2026-12-02,09:00,18:00\n"
     );
     let receipt = send(&admin, false, &good).await;
     assert_eq!(receipt["committed"], true, "{receipt}");
@@ -128,7 +144,7 @@ async fn a_heading_the_punch_import_does_not_read_is_named(pool: PgPool) {
     let admin = administrator(&pool).await;
     let [han, _] = two_people(&admin).await;
 
-    // The day's own person has their number shown, whatever the row was found by.
+    // The day's own person is shown by number and name, whatever the row was found by.
     let csv = format!(
         "employee_id,work_date,clock_in,clock_out,Terminal,,note\n{han},2026-12-01,05:00,23:00,gate 1,,\n"
     );
@@ -138,14 +154,16 @@ async fn a_heading_the_punch_import_does_not_read_is_named(pool: PgPool) {
         json!(["Terminal", "note"]),
         "{receipt}"
     );
-    assert_eq!(
-        receipt["long_spans"][0]["employee_number"], "E-101",
-        "{receipt}"
-    );
+    let long = &receipt["long_spans"][0];
+    assert_eq!(long["employee_number"], "E-101", "{receipt}");
+    assert_eq!(long["employee_name"], RENEE, "{receipt}");
+    assert_eq!(receipt["unnamed_rows"], 0, "{receipt}");
 
+    // Nothing can check the number of a row without a name.
     let known = "employee_number,work_date,clock_in\nE-101,2026-12-01,09:00\n";
     let receipt = send(&admin, true, known).await;
     assert!(receipt.get("unread_columns").is_none(), "{receipt}");
+    assert_eq!(receipt["unnamed_rows"], 1, "{receipt}");
 
     // Two columns with one heading would leave it to the import to choose.
     for (csv, named) in [

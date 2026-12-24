@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-use console_platform_db::named_row::Mismatch;
 use serde::Serialize;
 use serde_json::{Value, json};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::StoredAttendanceImportRow;
+use super::{AttendanceEmployeeResolution, StoredAttendanceImportRow};
 
 #[derive(Debug, Clone, Serialize)]
 pub(super) struct AttendanceImportRowError {
@@ -43,11 +42,12 @@ pub(super) fn attendance_row_error(
 
 pub(super) fn other_person_error(
     row: &StoredAttendanceImportRow,
-    other: &Mismatch,
+    found: &AttendanceEmployeeResolution,
+    (code, message): (&'static str, &'static str),
 ) -> AttendanceImportRowError {
     AttendanceImportRowError {
-        person: Some(json!({"name": other.name, "employee_number": other.number})),
-        ..attendance_row_error(row, other.code, other.message)
+        person: Some(json!({"name": found.name, "employee_number": found.employee_number})),
+        ..attendance_row_error(row, code, message)
     }
 }
 

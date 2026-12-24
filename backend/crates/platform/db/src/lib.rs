@@ -41,7 +41,6 @@ pub mod governance_finding;
 pub mod idempotency;
 pub mod inbox;
 pub mod lifecycle;
-pub mod named_row;
 pub mod period_lock;
 pub mod settings_read;
 pub mod statutory_read;

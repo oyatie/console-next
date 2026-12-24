@@ -29,7 +29,7 @@ use console_hr_adapter_postgres::authz::{
 pub(crate) use console_hr_adapter_postgres::clock::today_kst;
 pub(crate) use console_hr_adapter_postgres::digest::sha256_hex;
 use console_hr_adapter_postgres::directory::access_log::{
-    DirectoryAccess, access_event, actor_employee_id, import_rows_event,
+    DirectoryAccess, access_event, actor_employee_id, import_people_event, import_rows_event,
 };
 use console_hr_adapter_postgres::directory::read_list::EmployeeListQuery;
 use console_hr_adapter_postgres::directory::read_org_chart::HrOrgChartResponse;
@@ -1203,14 +1203,7 @@ async fn preview_attendance_import(
             .count(),
     )
     .map_err(|_| HrError::validation("attendance candidate row count exceeds i32"))?;
-    let preserved_rows = i32::try_from(
-        parsed
-            .rows
-            .iter()
-            .filter(|row| row.row_status != ImportRowStatus::Candidate)
-            .count(),
-    )
-    .map_err(|_| HrError::validation("attendance error row count exceeds i32"))?;
+    let preserved_rows = input_rows - candidate_rows;
     let filename = upload.filename.clone();
     let source_format = attendance_source_format(&filename)?;
     let columns = attendance_import_columns_from_rows(&parsed.rows);
@@ -1296,16 +1289,14 @@ async fn dry_run_attendance_import(
     let actor = principal.user_id;
     let org_uuid = *org.as_uuid();
 
-    let after = json!({ "run_id": run_id, "entity_type": "attendance_direct" });
-    let event = import_rows_event(&principal, "attendance_import.dry_run", run_id, after)?;
-
-    let summary = with_audit::<_, _, HrError>(&state.pool, event, |tx| {
+    let summary = with_audits::<_, _, HrError>(&state.pool, org, move |tx| {
         Box::pin(async move {
             attendance_access::require(tx, org, actor, None).await?;
             let run = import_run_for_update(tx, org_uuid, run_id).await?;
             ensure_attendance_import_run(&run, &["PREVIEWED", "DRY_RUN"])?;
             let rows = load_attendance_import_rows(tx, org_uuid, run_id).await?;
-            let summary = resolve_attendance_import_rows(tx, org_uuid, run_id, &run, &rows).await?;
+            let mut summary =
+                resolve_attendance_import_rows(tx, org_uuid, run_id, &run, &rows).await?;
             sqlx::query(
                 r#"
                 UPDATE data_import_runs
@@ -1318,7 +1309,14 @@ async fn dry_run_attendance_import(
             .bind(kept_on_run(&summary, "row_errors"))
             .execute(tx.as_mut())
             .await?;
-            Ok(summary)
+            let event = import_people_event(
+                &principal,
+                "attendance_import.dry_run",
+                run_id,
+                std::mem::take(&mut summary.matched_people),
+                json!({ "run_id": run_id, "entity_type": "attendance_direct" }),
+            )?;
+            Ok((summary, vec![event]))
         })
     })
     .await?;
@@ -1509,6 +1507,7 @@ struct AttendanceImportPreviewResponse {
     input_rows: usize,
     candidate_rows: usize,
     preserved_rows: usize,
+    unnamed_rows: usize,
     columns: Vec<AttendanceImportColumn>,
     sample_rows: Vec<AttendanceImportPreviewRow>,
     mapping_profile: Value,
@@ -1538,9 +1537,9 @@ impl AttendanceImportPreviewResponse {
             .iter()
             .filter(|row| row.row_status == ImportRowStatus::Candidate)
             .count();
-        let preserved_rows = rows
+        let unnamed_rows = rows
             .iter()
-            .filter(|row| row.row_status != ImportRowStatus::Candidate)
+            .filter(|row| row.employee_number.is_some() && row.employee_name.is_none())
             .count();
 
         Self {
@@ -1550,7 +1549,8 @@ impl AttendanceImportPreviewResponse {
             source_sha256,
             input_rows,
             candidate_rows,
-            preserved_rows,
+            preserved_rows: input_rows - candidate_rows,
+            unnamed_rows,
             columns: columns.clone(),
             sample_rows,
             mapping_profile: attendance_import_mapping_profile(&columns),
@@ -1566,22 +1566,17 @@ struct AttendanceImportDryRunSummary {
     preserved_rows: usize,
     ready_rows: usize,
     error_rows: usize,
+    /// Rows whose day is booked already, with the same times.
+    already_applied_rows: usize,
     duplicate_rows: usize,
     missing_employee_rows: usize,
     ambiguous_employee_rows: usize,
     row_errors: Vec<AttendanceImportRowError>,
     #[serde(skip_serializing)]
     ready_rows_for_apply: Vec<ResolvedAttendanceImportRow>,
-}
-
-#[derive(Debug, Serialize)]
-struct AttendanceImportApplyReport {
-    run_id: Uuid,
-    inserted: usize,
-    skipped: usize,
-    error_rows: usize,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    skipped_rows: Vec<AttendanceImportRowError>,
+    /// Everybody on file a row matched, for the access log.
+    #[serde(skip_serializing)]
+    matched_people: Vec<Uuid>,
 }
 
 #[derive(Debug, Serialize)]
@@ -4217,17 +4212,10 @@ E-001,홍길동,본사,2026-07-01,25:99
             .map_err(|err| format!("rollback dry-run transaction failed: {err}"))?;
 
         assert_eq!(summary.ready_rows, 1);
-        assert_eq!(summary.duplicate_rows, 1);
-        assert_eq!(summary.error_rows, 1);
+        assert_eq!(summary.already_applied_rows, 1);
+        assert_eq!(summary.error_rows, 0);
         assert_eq!(summary.ready_rows_for_apply[0].employee_id, employee_id);
         assert_eq!(summary.ready_rows_for_apply[0].employee_number, None);
-        assert!(
-            summary
-                .row_errors
-                .iter()
-                .any(|error| error.code == "duplicate_attendance_fact")
-        );
-
         let update_result = sqlx::query(
             "UPDATE attendance_direct_import_events SET employee_name = '위조' WHERE org_id = $1 AND run_id = $2",
         )

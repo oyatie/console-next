@@ -1,45 +1,27 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Holds the attendance rows whose employee number and name are not one person's.
-use std::collections::{BTreeSet, HashMap};
+use std::collections::BTreeSet;
 
 use console_hr_adapter_postgres::HrError;
 use console_hr_adapter_postgres::import::parsed::ImportRowStatus;
-use console_platform_db::named_row::{Mismatch, NamedRow, mismatches};
+use console_kernel_core::named_row::{Named, mismatch};
 use sqlx::Postgres;
 use uuid::Uuid;
 
 use super::attendance_import_batch::load_employees_by_number;
 use super::{AttendanceEmployeeResolution, ParsedAttendanceImportRow};
 
-/// For each row's number and name, the person the number found when the name is somebody else's.
-pub(super) async fn other_people<'a>(
-    tx: &mut sqlx::Transaction<'_, Postgres>,
-    by_number: &HashMap<String, Vec<AttendanceEmployeeResolution>>,
-    rows: impl Iterator<Item = (&'a Option<String>, &'a Option<String>)>,
-) -> Result<Vec<Option<Mismatch>>, HrError> {
-    let (mut held, mut found, mut named) = (Vec::new(), Vec::new(), Vec::new());
-    for (number, name) in rows {
-        if let Some([person]) = number
-            .as_ref()
-            .and_then(|n| by_number.get(n))
-            .map(Vec::as_slice)
-        {
-            found.push(held.len());
-            named.push(NamedRow {
-                person: person.id,
-                number: None,
-                name: name.as_deref(),
-            });
-        }
-        held.push(None);
-    }
-    for (row, other) in found
-        .into_iter()
-        .zip(mismatches(tx.as_mut(), &named).await?)
-    {
-        held[row] = other;
-    }
-    Ok(held)
+/// Why a row that says this name is not about the person its number found.
+pub(super) fn other_person(
+    name: Option<&str>,
+    found: &AttendanceEmployeeResolution,
+) -> Option<(&'static str, &'static str)> {
+    let row = Named { number: None, name };
+    let on_file = Named {
+        number: found.employee_number.as_deref(),
+        name: Some(&found.name),
+    };
+    mismatch(row, on_file)
 }
 
 /// Shows those rows as errors in the preview. The stored rows stay as the file has them: the dry
@@ -54,12 +36,14 @@ pub(super) async fn hold_in_preview(
         .filter_map(|r| r.employee_number.clone())
         .collect();
     let by_number = load_employees_by_number(tx, org_uuid, numbers).await?;
-    let said = rows.iter().map(|r| (&r.employee_number, &r.employee_name));
-    let held = other_people(tx, &by_number, said).await?;
-    for (row, other) in rows.iter_mut().zip(held) {
-        if let Some(other) = other {
+    for row in rows {
+        let found = row.employee_number.as_ref().and_then(|n| by_number.get(n));
+        let Some([person]) = found.map(Vec::as_slice) else {
+            continue;
+        };
+        if let Some((code, _)) = other_person(row.employee_name.as_deref(), person) {
             row.row_status = ImportRowStatus::Error;
-            row.validation_errors.push(other.code.to_owned());
+            row.validation_errors.push(code.to_owned());
         }
     }
     Ok(())

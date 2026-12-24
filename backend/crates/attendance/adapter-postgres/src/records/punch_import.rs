@@ -81,6 +81,8 @@ fn empty_receipt(
         long_spans,
         declared_kept: Vec::new(),
         unread_columns: Vec::new(),
+        unnamed_rows: 0,
+        subjects: Vec::new(),
         closes: MarkCounts::default(),
         opens: MarkCounts::default(),
     }
@@ -134,13 +136,15 @@ impl PgAttendanceStore {
                         let (built, resolve_errors, held) =
                             resolve::build_cells(&rows, &people, &current, &confirmed_set);
                         parse_errors.extend(resolve_errors);
-                        parse_errors.extend(resolve::held_errors(tx, &caller, held).await?);
+                        let (held, mut subjects) = resolve::held_errors(tx, &caller, held).await?;
+                        parse_errors.extend(held);
                         let cell_inputs = built.iter().map(|b| b.cell.clone()).collect();
                         let mut judged = if built.is_empty() {
                             Vec::new()
                         } else {
                             judge(tx, &caller, cell_inputs, Judging::Preview, false).await?
                         };
+                        subjects.extend(resolve::subjects(&caller, &judged));
                         let declared_kept = resolve::keep_declared(&mut judged, &built, &current);
                         let (judged_errors, long_spans) =
                             resolve::collect_judged_outcomes(&mut judged, &built);
@@ -164,6 +168,8 @@ impl PgAttendanceStore {
                                 long_spans,
                                 declared_kept,
                                 unread_columns: Vec::new(),
+                                unnamed_rows: 0,
+                                subjects,
                                 closes,
                                 opens,
                             },
@@ -219,32 +225,33 @@ impl PgAttendanceStore {
                     let current = resolve::load_current_for_rows(tx, &rows, &people).await?;
                     let (built, mut errors, held) =
                         resolve::build_cells(&rows, &people, &current, &confirmed_set);
-                    errors.extend(resolve::held_errors(tx, &caller, held).await?);
+                    let (held, mut subjects) = resolve::held_errors(tx, &caller, held).await?;
+                    errors.extend(held);
                     if !errors.is_empty() || built.is_empty() {
-                        let receipt =
+                        let mut receipt =
                             empty_receipt(false, filename, parsed_rows, errors, Vec::new());
+                        receipt.subjects = subjects;
                         return Ok(((receipt, false), Vec::new()));
                     }
                     let cell_inputs = built.iter().map(|b| b.cell.clone()).collect();
                     let mut judged = judge(tx, &caller, cell_inputs, Judging::Save, false).await?;
+                    subjects.extend(resolve::subjects(&caller, &judged));
                     let declared_kept = resolve::keep_declared(&mut judged, &built, &current);
                     let (judged_errors, long_spans) =
                         resolve::collect_judged_outcomes(&mut judged, &built);
                     errors.extend(judged_errors);
                     if !errors.is_empty() {
-                        return Ok((
-                            (
-                                empty_receipt(false, filename, parsed_rows, errors, long_spans),
-                                false,
-                            ),
-                            Vec::new(),
-                        ));
+                        let mut receipt =
+                            empty_receipt(false, filename, parsed_rows, errors, long_spans);
+                        receipt.subjects = subjects;
+                        return Ok(((receipt, false), Vec::new()));
                     }
                     let (imported_cells, unchanged_cells) = tally(&judged);
                     let (closes, opens) = deltas(&judged);
                     if imported_cells == 0 {
                         let mut receipt =
                             empty_receipt(false, filename, parsed_rows, Vec::new(), long_spans);
+                        receipt.subjects = subjects;
                         receipt.declared_kept = declared_kept;
                         receipt.unchanged_cells = unchanged_cells;
                         receipt.closes = closes;
@@ -277,6 +284,8 @@ impl PgAttendanceStore {
                                 long_spans,
                                 declared_kept,
                                 unread_columns: Vec::new(),
+                                unnamed_rows: 0,
+                                subjects,
                                 closes,
                                 opens,
                             },

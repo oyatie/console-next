@@ -44444,6 +44444,7 @@ components:
       - run_id
       - inserted
       - skipped
+      - already_applied_rows
       - error_rows
       properties:
         run_id:
@@ -44454,6 +44455,10 @@ components:
         skipped:
           type: integer
           minimum: 0
+        already_applied_rows:
+          type: integer
+          minimum: 0
+          description: Rows whose day was booked before this run, with the same times.
         error_rows:
           type: integer
           minimum: 0
@@ -44505,6 +44510,7 @@ components:
       - preserved_rows
       - ready_rows
       - error_rows
+      - already_applied_rows
       - duplicate_rows
       - missing_employee_rows
       - ambiguous_employee_rows
@@ -44527,6 +44533,10 @@ components:
         error_rows:
           type: integer
           minimum: 0
+        already_applied_rows:
+          type: integer
+          minimum: 0
+          description: Rows whose day is booked already, with the same times. Neither ready nor an error.
         duplicate_rows:
           type: integer
           minimum: 0
@@ -44550,6 +44560,7 @@ components:
       - input_rows
       - candidate_rows
       - preserved_rows
+      - unnamed_rows
       - columns
       - sample_rows
       - mapping_profile
@@ -44574,6 +44585,10 @@ components:
         preserved_rows:
           type: integer
           minimum: 0
+        unnamed_rows:
+          type: integer
+          minimum: 0
+          description: Rows with an employee number and no name, whose number nothing can check.
         columns:
           type: array
           items:
@@ -44993,7 +45008,7 @@ components:
     AttendancePunchBatchImportReceipt:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
-      required: [dry_run, committed, filename, source, evidence_kind, parsed_rows, imported_cells, unchanged_cells, error_count, errors, long_spans, closes, opens]
+      required: [dry_run, committed, filename, source, evidence_kind, parsed_rows, imported_cells, unchanged_cells, error_count, errors, long_spans, unnamed_rows, closes, opens]
       properties:
         dry_run: { type: boolean }
         committed: { type: boolean }
@@ -45012,10 +45027,11 @@ components:
           type: array
           items:
             type: object
-            required: [employee_id, work_date, value, span_minutes, threshold_minutes, source_rows, confirmed]
+            required: [employee_id, employee_name, work_date, value, span_minutes, threshold_minutes, source_rows, confirmed]
             properties:
               employee_id: { $ref: '#/components/schemas/Uuid' }
               employee_number: { type: string, nullable: true }
+              employee_name: { type: string }
               work_date: { type: string, format: date }
               value: { type: string }
               span_minutes: { type: integer, minimum: 0 }
@@ -45030,10 +45046,11 @@ components:
           type: array
           items:
             type: object
-            required: [employee_id, work_date, value, source_rows]
+            required: [employee_id, employee_name, work_date, value, source_rows]
             properties:
               employee_id: { $ref: '#/components/schemas/Uuid' }
               employee_number: { type: string, nullable: true }
+              employee_name: { type: string }
               work_date: { type: string, format: date }
               value: { type: string }
               source_rows:
@@ -45043,6 +45060,10 @@ components:
           description: The file's column headings the import does not read. Absent when there are none.
           type: array
           items: { type: string }
+        unnamed_rows:
+          description: Rows with an employee number, no employee_id and no name, whose number nothing can check.
+          type: integer
+          minimum: 0
         closes: { $ref: '#/components/schemas/AttendanceMarkCounts' }
         opens: { $ref: '#/components/schemas/AttendanceMarkCounts' }
     AttendancePunchBatchImportRequest:

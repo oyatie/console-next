@@ -4,7 +4,7 @@
 use std::collections::{HashMap, HashSet};
 
 use console_attendance_application::punch_import::ParsedPunchRow;
-use console_platform_db::named_row::{Mismatch, NamedRow, mismatches};
+use console_kernel_core::named_row::{Named, mismatch};
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
@@ -15,10 +15,11 @@ pub(super) type Reason = (&'static str, &'static str);
 /// The people a file means.
 #[derive(Default)]
 pub(super) struct People {
-    pub numbers: HashMap<Uuid, Option<String>>,
+    /// Everybody found, with the name and the number on file.
+    pub on_file: HashMap<Uuid, (String, Option<String>)>,
     /// Row by row, the person its id or number found, or why there is none. A row whose details
     /// belong to different people keeps the one found, beside what does not agree.
-    pub rows: Vec<Result<(Uuid, Option<Mismatch>), Reason>>,
+    pub rows: Vec<Result<(Uuid, Option<Reason>), Reason>>,
 }
 
 pub(super) async fn load_people(
@@ -33,45 +34,43 @@ pub(super) async fn load_people(
         .collect::<HashSet<_>>()
         .into_iter()
         .collect();
-    let found: Vec<(Uuid, Option<String>)> = sqlx::query_as(
-        "SELECT id, employee_number FROM person_employees_current
+    let found: Vec<(Uuid, String, Option<String>)> = sqlx::query_as(
+        "SELECT id, name, employee_number FROM person_employees_current
           WHERE voided_at IS NULL AND (id = ANY($1) OR employee_number = ANY($2))",
     )
     .bind(&explicit_ids)
     .bind(&numbers)
     .fetch_all(tx.as_mut())
     .await?;
+    let on_file: HashMap<Uuid, (String, Option<String>)> = found
+        .into_iter()
+        .map(|(id, name, number)| (id, (name, number)))
+        .collect();
     // Who holds each number; nobody when several do.
     let mut holders: HashMap<&str, Option<Uuid>> = HashMap::new();
-    for (id, number) in &found {
+    for (id, (_, number)) in &on_file {
         if let Some(number) = number.as_deref() {
             let holder = holders.entry(number);
             holder.and_modify(|slot| *slot = None).or_insert(Some(*id));
         }
     }
-    let known: HashSet<Uuid> = found.iter().map(|(id, _)| *id).collect();
-    let meant: Vec<_> = rows.iter().map(|r| find(r, &holders, &known)).collect();
-
-    let named: Vec<NamedRow<'_>> = rows
+    let rows = rows
         .iter()
-        .zip(&meant)
-        .filter_map(|(row, person)| {
-            Some(NamedRow {
-                person: *person.as_ref().ok()?,
+        .map(|row| {
+            let id = find(row, &holders, &on_file)?;
+            let (name, held_number) = &on_file[&id];
+            let said = Named {
                 number: number(row),
                 name: row.employee_name.as_deref(),
-            })
+            };
+            let held = Named {
+                number: held_number.as_deref(),
+                name: Some(name),
+            };
+            Ok((id, mismatch(said, held)))
         })
         .collect();
-    let mut held = mismatches(tx.as_mut(), &named).await?.into_iter();
-    let rows = meant
-        .into_iter()
-        .map(|person| person.map(|id| (id, held.next().flatten())))
-        .collect();
-    Ok(People {
-        numbers: found.into_iter().collect(),
-        rows,
-    })
+    Ok(People { on_file, rows })
 }
 
 fn number(row: &ParsedPunchRow) -> Option<&str> {
@@ -82,10 +81,10 @@ fn number(row: &ParsedPunchRow) -> Option<&str> {
 fn find(
     row: &ParsedPunchRow,
     holders: &HashMap<&str, Option<Uuid>>,
-    known: &HashSet<Uuid>,
+    on_file: &HashMap<Uuid, (String, Option<String>)>,
 ) -> Result<Uuid, Reason> {
     match (row.employee_id, number(row)) {
-        (Some(id), _) if known.contains(&id) => Ok(id),
+        (Some(id), _) if on_file.contains_key(&id) => Ok(id),
         (Some(_), _) => Err((
             "employee_not_found",
             "employee_id does not match an active employee",

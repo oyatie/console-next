@@ -11,7 +11,7 @@ use uuid::Uuid;
 use super::attendance_import_batch::{
     load_branches_by_name, load_employees_by_name, load_employees_by_number,
 };
-use super::attendance_import_people::other_people;
+use super::attendance_import_people::other_person;
 use super::attendance_import_response::other_person_error;
 use super::{
     AttendanceBranchResolution, AttendanceEmployeeResolution, AttendanceImportDryRunSummary,
@@ -26,10 +26,8 @@ enum LookupResult<T> {
 }
 
 enum PassOneOutcome {
-    Ready {
-        row_index: usize,
-        resolved: Box<ResolvedAttendanceImportRow>,
-    },
+    Ready(Box<ResolvedAttendanceImportRow>),
+    AlreadyApplied,
     Failed {
         duplicate: bool,
         missing_employee: bool,
@@ -95,16 +93,13 @@ pub(super) async fn resolve_attendance_import_rows(
     let employees_by_number = load_employees_by_number(tx, org_uuid, emp_numbers).await?;
     let employees_by_name = load_employees_by_name(tx, org_uuid, emp_names).await?;
     let branches_by_name = load_branches_by_name(tx, org_uuid, branch_names).await?;
-    let said = rows
-        .iter()
-        .map(|r| (&r.canonical.employee_number, &r.canonical.employee_name));
-    let others = other_people(tx, &employees_by_number, said).await?;
 
+    let mut matched_people = Vec::new();
     let mut resolved_fact_keys = BTreeSet::<String>::new();
     let mut outcomes = Vec::with_capacity(rows.len());
     let mut candidate_fact_keys = Vec::new();
 
-    for (row_index, row) in rows.iter().enumerate() {
+    for row in rows {
         if row.row_status != ImportRowStatus::Candidate {
             let errors = if row.validation_errors.is_empty() {
                 vec![attendance_row_error(
@@ -122,16 +117,7 @@ pub(super) async fn resolve_attendance_import_rows(
             continue;
         }
         if existing_keys.contains(&row.source_key) {
-            outcomes.push(PassOneOutcome::Failed {
-                duplicate: true,
-                missing_employee: false,
-                ambiguous_employee: false,
-                errors: vec![attendance_row_error(
-                    row,
-                    "duplicate_import_row",
-                    "attendance import row source key was already applied",
-                )],
-            });
+            outcomes.push(PassOneOutcome::AlreadyApplied);
             continue;
         }
         let employee = match lookup_employee(row, &employees_by_number, &employees_by_name) {
@@ -163,8 +149,9 @@ pub(super) async fn resolve_attendance_import_rows(
                 continue;
             }
         };
-        if let Some(other) = &others[row_index] {
-            outcomes.push(held(vec![other_person_error(row, other)]));
+        matched_people.push(employee.id);
+        if let Some(why) = other_person(row.canonical.employee_name.as_deref(), employee) {
+            outcomes.push(held(vec![other_person_error(row, employee, why)]));
             continue;
         }
         let branch = match lookup_branch(row, &branches_by_name) {
@@ -221,9 +208,8 @@ pub(super) async fn resolve_attendance_import_rows(
             continue;
         }
         candidate_fact_keys.push(fact_key.clone());
-        outcomes.push(PassOneOutcome::Ready {
-            row_index,
-            resolved: Box::new(ResolvedAttendanceImportRow {
+        outcomes.push(PassOneOutcome::Ready(Box::new(
+            ResolvedAttendanceImportRow {
                 import_row_id: row.import_row_id,
                 employee_id: employee.id,
                 branch_id: branch.id,
@@ -238,8 +224,8 @@ pub(super) async fn resolve_attendance_import_rows(
                 check_out_at: row.canonical.check_out_at.clone(),
                 minutes_worked: row.canonical.minutes_worked,
                 fact_key,
-            }),
-        });
+            },
+        )));
     }
 
     let existing_fact_keys: BTreeSet<String> = if candidate_fact_keys.is_empty() {
@@ -265,6 +251,7 @@ pub(super) async fn resolve_attendance_import_rows(
         input_rows: usize::try_from(run.input_rows).unwrap_or_default(),
         candidate_rows: usize::try_from(run.candidate_rows).unwrap_or_default(),
         preserved_rows: usize::try_from(run.preserved_rows).unwrap_or_default(),
+        matched_people,
         ..AttendanceImportDryRunSummary::default()
     };
 
@@ -288,21 +275,11 @@ pub(super) async fn resolve_attendance_import_rows(
                 }
                 summary.row_errors.extend(errors);
             }
-            PassOneOutcome::Ready {
-                row_index,
-                resolved,
-            } => {
-                if existing_fact_keys.contains(&resolved.fact_key) {
-                    summary.error_rows += 1;
-                    summary.duplicate_rows += 1;
-                    summary.row_errors.push(attendance_row_error(
-                        &rows[row_index],
-                        "duplicate_attendance_fact",
-                        "attendance fact was already imported",
-                    ));
-                } else {
-                    summary.ready_rows_for_apply.push(*resolved);
-                }
+            PassOneOutcome::Ready(resolved) if !existing_fact_keys.contains(&resolved.fact_key) => {
+                summary.ready_rows_for_apply.push(*resolved);
+            }
+            PassOneOutcome::Ready(_) | PassOneOutcome::AlreadyApplied => {
+                summary.already_applied_rows += 1;
             }
         }
     }

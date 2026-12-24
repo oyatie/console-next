@@ -7,6 +7,7 @@ required:
 - input_rows
 - candidate_rows
 - preserved_rows
+- unnamed_rows
 - columns
 - sample_rows
 - mapping_profile
@@ -31,6 +32,10 @@ properties:
   preserved_rows:
     type: integer
     minimum: 0
+  unnamed_rows:
+    type: integer
+    minimum: 0
+    description: Rows with an employee number and no name, whose number nothing can check.
   columns:
     type: array
     items:

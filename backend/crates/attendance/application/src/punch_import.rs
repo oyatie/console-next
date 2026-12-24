@@ -53,6 +53,7 @@ pub struct PunchImportLongSpan {
     pub employee_id: Uuid,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub employee_number: Option<String>,
+    pub employee_name: String,
     #[serde(with = "iso_date")]
     pub work_date: Date,
     pub value: String,
@@ -69,6 +70,7 @@ pub struct PunchImportDeclaredKept {
     pub employee_id: Uuid,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub employee_number: Option<String>,
+    pub employee_name: String,
     #[serde(with = "iso_date")]
     pub work_date: Date,
     /// The punches as the cell would have read them.
@@ -123,6 +125,11 @@ pub struct PunchBatchImportReceipt {
     /// The file's headings the import does not read.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub unread_columns: Vec<String>,
+    /// Rows found by a number alone: without a name nothing can check it.
+    pub unnamed_rows: usize,
+    /// Everybody the answer may say something about, for the access log.
+    #[serde(skip)]
+    pub subjects: Vec<Uuid>,
     pub closes: MarkCounts,
     pub opens: MarkCounts,
 }

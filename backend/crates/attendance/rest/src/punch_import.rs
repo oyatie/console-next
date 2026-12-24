@@ -9,7 +9,7 @@ use axum::routing::post;
 use axum::{Json, Router};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use console_attendance_application::punch_import::{
-    LongSpanConfirmationKey, PunchBatchImportReceipt,
+    LongSpanConfirmationKey, ParsedPunchRow, PunchBatchImportReceipt,
 };
 use serde::Deserialize;
 
@@ -207,6 +207,10 @@ async fn import_punch_batch(
             (r.row_number, who)
         })
         .collect();
+    let by_number_alone = |r: &&ParsedPunchRow| {
+        r.employee_id.is_none() && r.employee_number.is_some() && r.employee_name.is_none()
+    };
+    let unnamed_rows = rows.iter().filter(by_number_alone).count();
     let mut confirmed_long_spans = body.confirmed_long_spans;
     confirmed_long_spans.sort();
     confirmed_long_spans.dedup();
@@ -225,7 +229,17 @@ async fn import_punch_batch(
         )
         .await
         .map_err(RestError::schedule)?;
+    audit::read(
+        &state,
+        &p,
+        "attendance.punch_import_read",
+        "query".to_owned(),
+        &receipt.subjects,
+        None,
+    )
+    .await?;
     receipt.unread_columns = unread_columns;
+    receipt.unnamed_rows = unnamed_rows;
     for error in &mut receipt.errors {
         if let Some((number, name)) = written.get(&error.row_number) {
             error.employee_number.clone_from(number);

@@ -24,6 +24,7 @@ use crate::schedule::{ScheduleStoreError, codes};
 pub(super) struct BuiltCell {
     pub cell: CellInput,
     pub employee_number: Option<String>,
+    pub employee_name: String,
     pub source_rows: Vec<usize>,
     pub span_minutes: Option<u32>,
 }
@@ -53,10 +54,10 @@ pub(super) async fn load_current_for_rows(
     ) else {
         return Ok(HashMap::new());
     };
-    if people.numbers.is_empty() {
+    if people.on_file.is_empty() {
         return Ok(HashMap::new());
     }
-    let ids: Vec<Uuid> = people.numbers.keys().copied().collect();
+    let ids: Vec<Uuid> = people.on_file.keys().copied().collect();
     entries::current(tx, first, last, Some(&ids)).await
 }
 
@@ -84,13 +85,14 @@ pub(super) fn build_cells(
     for (row, person) in rows.iter().zip(&people.rows) {
         let r = row.row_number;
         match person {
-            Ok((id, Some(other))) => {
+            Ok((id, Some((code, msg)))) => {
+                let found = people.on_file.get(id).cloned();
                 let error = PunchImportRowError {
-                    person: Some(PunchImportPerson {
-                        name: other.name.clone(),
-                        employee_number: other.number.clone(),
+                    person: found.map(|(name, employee_number)| PunchImportPerson {
+                        name,
+                        employee_number,
                     }),
-                    ..err_rows(r, vec![r], other.code, other.message.to_owned())
+                    ..err_rows(r, vec![r], code, (*msg).to_owned())
                 };
                 held.push((cell(*id, row.work_date, String::new()), error));
             }
@@ -108,6 +110,8 @@ pub(super) fn build_cells(
 
     let mut built = Vec::with_capacity(grouped.len());
     for ((employee_id, work_date), punches) in grouped {
+        let on_file = people.on_file.get(&employee_id).cloned();
+        let (employee_name, employee_number) = on_file.unwrap_or_default();
         let mut source_rows: Vec<usize> = punches.iter().map(|p| p.row_number).collect();
         source_rows.sort_unstable();
         source_rows.dedup();
@@ -118,7 +122,8 @@ pub(super) fn build_cells(
                     long_span_confirmed: confirmed_long_spans.contains(&(employee_id, work_date)),
                     ..cell(employee_id, work_date, value)
                 },
-                employee_number: people.numbers.get(&employee_id).cloned().flatten(),
+                employee_number,
+                employee_name,
                 source_rows,
                 span_minutes,
             }),
@@ -128,18 +133,30 @@ pub(super) fn build_cells(
     (built, errors, held)
 }
 
-/// The held rows' errors. Whether a number or a name is someone's is told only to a caller who may
-/// record that person's day: the others are answered as for any row of that person.
+/// Whether an answer may say something about the day's person to this caller.
+fn seen(caller: &CallerScope, day: &Judged) -> bool {
+    caller.org_wide || !matches!(day.outcome, Outcome::Refused(codes::NOT_ON_ROSTER))
+}
+
+/// The people an answer about these days may say something about.
+pub(super) fn subjects(caller: &CallerScope, days: &[Judged]) -> Vec<Uuid> {
+    let seen = days.iter().filter(|day| seen(caller, day));
+    seen.map(|day| day.cell.employee_id).collect()
+}
+
+/// The held rows' errors, and the people they name. Whether a number or a name is someone's is
+/// told only to a caller who may record that person's day: the others are answered as for any row
+/// of that person.
 pub(super) async fn held_errors(
     tx: &mut Transaction<'_, Postgres>,
     caller: &CallerScope,
     held: HeldRows,
-) -> Result<Vec<PunchImportRowError>, ScheduleStoreError> {
+) -> Result<(Vec<PunchImportRowError>, Vec<Uuid>), ScheduleStoreError> {
     let (cells, errors): (Vec<_>, Vec<_>) = held.into_iter().unzip();
     let judged = judge(tx, caller, cells, Judging::Preview, false).await?;
+    let named = subjects(caller, &judged);
     let told = judged.into_iter().zip(errors).map(|(j, error)| {
-        let unseen = matches!(j.outcome, Outcome::Refused(codes::NOT_ON_ROSTER));
-        if unseen && !caller.org_wide {
+        if !seen(caller, &j) {
             let msg = format!("cell refused on {}", j.cell.work_date);
             return err_rows(
                 error.row_number,
@@ -150,7 +167,7 @@ pub(super) async fn held_errors(
         }
         error
     });
-    Ok(told.collect())
+    Ok((told.collect(), named))
 }
 
 /// Takes out of the import the days that hold typed hours, whatever the punches would have
@@ -178,6 +195,7 @@ pub(super) fn keep_declared(
             kept.push(PunchImportDeclaredKept {
                 employee_id: key.0,
                 employee_number: b.employee_number.clone(),
+                employee_name: b.employee_name.clone(),
                 work_date: key.1,
                 value: b.cell.value.clone(),
                 source_rows: b.source_rows.clone(),
@@ -222,6 +240,7 @@ pub(super) fn collect_judged_outcomes(
                 long_spans.push(PunchImportLongSpan {
                     employee_id: item.cell.employee_id,
                     employee_number: found.and_then(|b| b.employee_number.clone()),
+                    employee_name: found.map_or_else(String::new, |b| b.employee_name.clone()),
                     work_date: item.cell.work_date,
                     value: item.cell.value.clone(),
                     span_minutes,
@@ -295,7 +314,7 @@ mod tests {
             },
         ];
         let people = People {
-            numbers: HashMap::new(),
+            on_file: HashMap::new(),
             rows: vec![Ok((emp_normal, None)), Ok((emp_long, None))],
         };
         let confirmed = HashSet::from([(emp_normal, DAY)]);
