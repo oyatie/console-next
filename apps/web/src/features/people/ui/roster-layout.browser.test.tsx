@@ -224,47 +224,56 @@ test("a bulk receipt handed to the roster shows there and is taken once the rost
   }
 });
 
+// The roster with every count on it: `answer` says how many people a read's filter holds, by the list and by the counts.
+async function openCounts(answer: (url: URL) => { listed: number; counted: number }) {
+  const respond = async (route: Route) => {
+    const url = new URL(route.request().url()), { listed, counted } = answer(url);
+    if (url.pathname === "/api/v1/employees") return route.fulfill({ json: { total: listed, next_cursor: null, items: Array.from({ length: Math.min(listed, 3) }, (_, i) => ({ id: String(i), name: `Person ${i}`, employee_number: `E-${i}`, status: "ACTIVE" })) } });
+    if (url.pathname !== "/api/v1/employees/facets") return route.fallback();
+    // Counts that disagree with the list are the newer ones.
+    if (counted !== listed) await new Promise(done => setTimeout(done, 200));
+    return route.fulfill({ json: { total: counted, status: [{ value: "ACTIVE", count: counted }], employment_type: ["REGULAR", "CONTRACT", "PART_TIME"].map(value => ({ value, count: counted })), review: {
+      contract_ended: 0, contract_ending_before: 0, identity_review_required: 0, home_branch_review_required: counted,
+      register_review_required: counted, lifecycle_apply_failed: 0, department_missing: 0,
+    } } });
+  };
+  await page.route("**/api/v1/**", respond);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${server.resolvedUrls!.local[0]}roster-layout-test?counts`);
+  const foot = page.locator("main footer");
+  return {
+    foot,
+    settled: async (count: number, status: "ACTIVE" | "ON_LEAVE" = "ACTIVE") => {
+      await dom(page.getByRole("region", { name: t("people.index.label"), exact: true }).getByText(t("people.index.total", { total: count }), { exact: true })).toBeVisible();
+      await dom(foot.getByRole("link", { name: t("people.foot.missingCount", { count }), exact: true })).toBeVisible();
+      await dom(page.getByRole("contentinfo", { name: t("shell.status.label"), exact: true })).toContainText(t("people.status.barCount", { status: t(`roster.status.${status}`), count }));
+    },
+    /** Where every line of words outside the list starts, with its digits left out. */
+    starts: () => page.evaluate(() => {
+      const words = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), at: string[] = [];
+      while (words.nextNode()) {
+        const el = words.currentNode.parentElement!, range = document.createRange();
+        range.selectNodeContents(words.currentNode);
+        const { x, y } = range.getBoundingClientRect();
+        if (!el.closest("[role=grid], script") && el.checkVisibility({ visibilityProperty: true })) at.push(`${words.currentNode.textContent!.replace(/[\d,]+/, "#")} ${x.toFixed(1)},${y.toFixed(1)}`);
+      }
+      return at;
+    }),
+    close: () => page.unroute("**/api/v1/**", respond),
+  };
+}
+
 // A bulk cancel takes people off the roster batch by batch: a count that lost a digit moved its own first character and
 // everything after it, and the refresh offer made the foot 6 px higher while it showed.
 test("the roster's counts and its foot stay where they are while its people leave", async () => {
   let listed = 1029, counted = 1029;
-  const respond = async (route: Route) => {
-    const path = new URL(route.request().url()).pathname;
-    if (path === "/api/v1/employees") return route.fulfill({ json: { total: listed, next_cursor: null, items: Array.from({ length: Math.min(listed, 3) }, (_, i) => ({ id: String(i), name: `Person ${i}`, employee_number: `E-${i}`, status: "ACTIVE" })) } });
-    // Counts that disagree with the list are the newer ones.
-    if (path === "/api/v1/employees/facets" && counted !== listed) await new Promise(done => setTimeout(done, 200));
-    if (path === "/api/v1/employees/facets") return route.fulfill({ json: { total: counted, status: [{ value: "ACTIVE", count: counted }], employment_type: ["REGULAR", "CONTRACT", "PART_TIME"].map(value => ({ value, count: counted })), review: {
-      contract_ended: 0, contract_ending_before: 0, identity_review_required: 0, home_branch_review_required: counted,
-      register_review_required: counted, lifecycle_apply_failed: 0, department_missing: 0,
-    } } });
-    return route.fallback();
-  };
-  await page.route("**/api/v1/**", respond);
+  const { foot, settled, starts, close } = await openCounts(() => ({ listed, counted }));
   try {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`${server.resolvedUrls!.local[0]}roster-layout-test?counts`);
-    const foot = page.locator("main footer"), strip = page.getByRole("contentinfo", { name: t("shell.status.label"), exact: true });
-    const index = page.getByRole("region", { name: t("people.index.label"), exact: true });
-    // Where every line of words beside or in a count starts, with its digits left out.
-    const starts = () => page.evaluate(() => [...document.querySelectorAll("main footer, footer[data-surface=chrome], [role=region] > :last-child")].flatMap(el => {
-      const words = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), at: string[] = [];
-      while (words.nextNode()) {
-        const range = document.createRange();
-        range.selectNodeContents(words.currentNode);
-        const { x, y } = range.getBoundingClientRect();
-        if (words.currentNode.parentElement!.checkVisibility({ visibilityProperty: true })) at.push(`${words.currentNode.textContent!.replace(/[\d,]+/, "#")} ${x.toFixed(1)},${y.toFixed(1)}`);
-      }
-      return at;
-    }));
-    const settled = async (count: number) => {
-      await dom(index.getByText(t("people.index.total", { total: count }), { exact: true })).toBeVisible();
-      await dom(foot.getByRole("link", { name: t("people.foot.missingCount", { count: counted }), exact: true })).toBeVisible();
-      await dom(strip).toContainText(t("people.status.barCount", { status: t("roster.status.ACTIVE"), count }));
-    };
     await settled(1029);
     await settleFonts(page);
     const before = await starts(), box = await foot.boundingBox();
-    expect(before).toHaveLength(8);
+    // Five statuses above the list, four counts in the rail, one over the list, five at its foot, one in the strip.
+    expect(before.filter(line => line.includes("#"))).toHaveLength(16);
     for (const left of [969, 69, 9]) {
       listed = counted = left;
       await page.evaluate(() => (window as unknown as { rereadRoster: () => void }).rereadRoster());
@@ -278,6 +287,29 @@ test("the roster's counts and its foot stay where they are while its people leav
     await dom(foot.getByRole("button", { name: t("roster.changed"), exact: true })).toBeVisible();
     expect(await foot.boundingBox(), "foot with the refresh offer").toEqual(box);
   } finally {
-    await page.unroute("**/api/v1/**", respond);
+    await close();
+  }
+});
+
+// The room a count keeps is for the people it counts: seven on leave stand where they did before the 1,029 were shown.
+test("a filter's counts take no room from the filter shown before it", async () => {
+  const of = (url: URL) => (url.searchParams.getAll("status").join() === "ON_LEAVE" ? 7 : 1029);
+  const { settled, starts, close } = await openCounts(url => ({ listed: of(url), counted: of(url) }));
+  const onLeave = page.locator("dl").getByRole("button", { name: new RegExp(t("roster.status.ON_LEAVE")) });
+  try {
+    await settled(1029);
+    await settleFonts(page);
+    const all = await starts();
+    await onLeave.click();
+    await settled(7, "ON_LEAVE");
+    const seven = await starts();
+    await onLeave.click();
+    await settled(1029);
+    expect(await starts(), "all again").toEqual(all);
+    await onLeave.click();
+    await settled(7, "ON_LEAVE");
+    expect(await starts(), "on leave again").toEqual(seven);
+  } finally {
+    await close();
   }
 });

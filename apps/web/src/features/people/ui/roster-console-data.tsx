@@ -126,12 +126,14 @@ export function buildStatItems({
 export function buildConsoleStatusSegments({
   status,
   rangeTotal,
+  filterKey,
   sel,
   openPerson,
   sort,
 }: {
   status: StatusView;
   rangeTotal: number;
+  filterKey: string;
   sel: Selection;
   openPerson: { name: string; employee_number?: string | null } | undefined;
   sort: RosterOrder;
@@ -157,7 +159,7 @@ export function buildConsoleStatusSegments({
   );
 
   return [
-    { id: "statusCount", content: <HeldCount n={rangeTotal} text={t("people.status.barCount", { status: statusLabel, count: rangeTotal })} /> },
+    { id: "statusCount", content: <HeldCount key={filterKey} n={rangeTotal} text={t("people.status.barCount", { status: statusLabel, count: rangeTotal })} /> },
     ...(selectedStatusText ? [{ id: "selected", tone: "strong" as const, content: selectedStatusText }] : []),
     { id: "sort", content: `${t("people.status.barSort", { label: activeSortLabel })} ${order.direction === "desc" ? "↓" : "↑"}` },
   ];
