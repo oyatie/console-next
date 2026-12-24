@@ -21,7 +21,7 @@ import { SheetGrid, type SheetGridColumn, type SheetGridHandle } from "../../../
 import { ReadSkeleton } from "../../../ui/skeleton/skeleton";
 import { commitBulkCorrection, previewBulkCorrection } from "../api";
 import { LEAVE_BASES, WORK_ARRANGEMENTS } from "../domain/roster-facts";
-import { DEFAULT_COLUMNS, GRID_FIELDS, TYPES, keepsOnPaste, parseTsv, previewCounts, readCell, refusedCells, rowState, shownText, shownValue, type Cell, type GridKey } from "../domain/grid";
+import { DEFAULT_COLUMNS, GRID_FIELDS, TYPES, keepsOnPaste, parseTsv, previewCounts, readCell, refusedCells, rowState, shownText, shownValue, unsavedCells, type Cell, type GridKey } from "../domain/grid";
 import { pasteSkippedText, refusedText } from "../present";
 import { GridColumns } from "./grid-columns";
 import { GridDone } from "./grid-done";
@@ -146,16 +146,18 @@ function GridWorkspace() {
         setPreview(again);
         throw new LocalRefusal(t("bulkGrid.changedMeanwhile"));
       }
-      return commitBulkCorrection({ ...body(), preview_digest: again.preview_digest }, key);
+      return commitBulkCorrection(body(), again, key);
     },
     invalidates: ["/api/v1/employees"],
     onSuccess: (r) => (setResult(r), setStep("done")),
   });
-  // After applying, the grid keeps only what was not written: cells in error, and every cell of a refused row.
+  // After applying, the grid keeps only what was not written: cells in error or refused, cells held for a passkey, and
+  // every cell of a refused row.
   const fixLeft = () => {
-    const refused = new Set(result?.rows.filter((r) => r.outcome === "REFUSED").map((r) => r.employee_id));
-    setTyped(Object.fromEntries(rows.map((r) => [r.id, Object.fromEntries(r.cells.flatMap((c, i) => (r.typed[i] !== undefined && ("bad" in c || refused.has(r.id)) ? [[fields[i]!.key, r.typed[i]]] : [])))])));
-    if (preview) setMarks(refusedCells(preview));
+    const unsaved = result ? unsavedCells(result) : () => false;
+    const marked = preview ? refusedCells(preview) : {};
+    setTyped(Object.fromEntries(rows.map((r) => [r.id, Object.fromEntries(r.cells.flatMap((c, i) => (r.typed[i] !== undefined && ("bad" in c || marked[r.id]?.[fields[i]!.key] || unsaved(r.id, fields[i]!.key)) ? [[fields[i]!.key, r.typed[i]]] : [])))])));
+    setMarks(marked);
     setPreview(null);
     setResult(null);
     setReason(null);

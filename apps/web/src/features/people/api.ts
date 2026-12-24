@@ -1,5 +1,5 @@
 // Employee records, lifecycle events and exit cases: query descriptors.
-import { api, ApiError, assertBoundPasskey, assertPasskey, session, unwrap } from "@console/api";
+import { api, ApiError, assertBoundPasskey, assertBoundPasskeyHash, assertPasskey, session, unwrap } from "@console/api";
 import { hrWaterfallApi } from "@console/api/hr-waterfall";
 import { get, read } from "../../lib/query";
 import type { components, paths } from "@console/api/schema";
@@ -397,9 +397,14 @@ const pastOwn = (body: BulkCorrection): BulkCorrection => ({
 });
 /** Checks every row against the record now and returns what would be written, with a digest to commit by. */
 export const previewBulkCorrection = (body: BulkCorrection) => unwrap(api.POST("/api/v1/employees/corrections/bulk/preview", { body: pastOwn(body) }));
-/** Writes the previewed rows, all bound to the preview's digest. */
-export const commitBulkCorrection = (body: BulkCorrection, key: string) =>
-  unwrap(api.POST("/api/v1/employees/corrections/bulk", { params: { header: { "Idempotency-Key": key } }, body: pastOwn(body) }));
+/**
+ * Writes the previewed rows, all bound to the preview's digest. A sole holder's fields need their passkey over that
+ * preview; without it (cancelled, or none registered) the server saves the other cells and names the ones it held.
+ */
+export async function commitBulkCorrection(body: BulkCorrection, preview: components["schemas"]["BulkEmployeeCorrectionPreview"], key: string) {
+  const step_up = preview.step_up_required ? await assertBoundPasskeyHash("EXCEPTION_DECIDE", preview.preview_id, preview.preview_digest).catch(() => undefined) : undefined;
+  return unwrap(api.POST("/api/v1/employees/corrections/bulk", { params: { header: { "Idempotency-Key": key } }, body: pastOwn({ ...body, preview_digest: preview.preview_digest, step_up }) }));
+}
 
 // --- appointment notices (spec E5-notice, BE-EMP-UI §4) ---
 export type Notice = components["schemas"]["AppointmentNotice"];

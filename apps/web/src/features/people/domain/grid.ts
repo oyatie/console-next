@@ -7,6 +7,7 @@ import { isMasked } from "./card";
 import { qualificationNames } from "./roster-facts";
 
 type Preview = components["schemas"]["BulkEmployeeCorrectionPreview"];
+type Result = components["schemas"]["BulkEmployeeCorrectionResult"];
 
 /** How a column is recorded: at once (a correction), after a second person, or as a first record. */
 export type GridClass = "now" | "second" | "first";
@@ -48,9 +49,19 @@ export type Cell = { send: unknown } | { keep: true } | { bad: "date" | "choice"
 /**
  * The cells the server refused at the check (BE-EMP-UI §6): per person, each refused field's code. They stay errors in
  * the grid until typed again. A refusal of the whole row (stale record, unknown person) names no cell: the check lists it.
+ * A row that is saved may still have a cell refused (one nobody here may correct).
  */
 export const refusedCells = (p: Preview): Record<string, Record<string, string>> =>
-  Object.fromEntries(p.rows.filter((r) => r.outcome === "REFUSED").map((r) => [r.employee_id, Object.fromEntries((r.refusals ?? []).flatMap((x) => (x.field ? [[x.field, x.code]] : [])))]));
+  Object.fromEntries(p.rows.filter((r) => r.outcome === "REFUSED" || r.refusals?.length).map((r) => [r.employee_id, Object.fromEntries((r.refusals ?? []).flatMap((x) => (x.field ? [[x.field, x.code]] : [])))]));
+
+/** Whether a commit left a person's cell out: every cell of a refused row, and one it held for a passkey. */
+export const unsavedCells = (result: Result) => {
+  const rows = new Map(result.rows.map((r) => [r.employee_id, r]));
+  return (person: string, field: string) => {
+    const row = rows.get(person);
+    return row?.outcome === "REFUSED" || row?.held?.includes(field) === true;
+  };
+};
 
 /**
  * Reads a typed or pasted cell. Blank keeps the current value (spec E6: a blank paste keeps); the empty-set sign clears a

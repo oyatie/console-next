@@ -21,6 +21,8 @@ const withTotal = (rows: ColCount[]): ColCount[] => [
   rows.reduce((a, r) => ({ ...a, changed: a.changed + r.changed, now: a.now + r.now, second: a.second + r.second, refused: a.refused + r.refused }), { key: TOTAL, changed: 0, now: 0, second: 0, refused: 0 }),
 ];
 const DASH = "—";
+/** Every refusal of a row; one from before they were listed is its code alone. */
+const refusals = (r: PRow) => r.refusals?.length ? r.refusals : r.code ? [{ field: null, code: r.code }] : [];
 
 /**
  * Check (spec E6-preview): what the server will write after checking every row again — by column (changed, now, to a
@@ -47,8 +49,9 @@ export function GridPreview({ preview, columns, label, show, who, reason, onReas
   const shared = preview.shared_fields;
   const keys = shared ? Object.keys(shared) : columns.map((f) => f.key);
   const by = (key: string) => {
-    const fs = preview.rows.flatMap((r) => r.fields.filter((f) => f.field === key).map((f) => ({ f, refused: r.outcome === "REFUSED" })));
-    return { changed: shared?.[key]?.count ?? fs.length, now: fs.filter((x) => !x.refused && x.f.path !== "SECOND_PERSON").length, second: fs.filter((x) => !x.refused && x.f.path === "SECOND_PERSON").length, refused: fs.filter((x) => x.refused).length };
+    // A refused row carries no field to write, only its refusals.
+    const fs = preview.rows.flatMap((r) => r.fields.filter((f) => f.field === key));
+    return { changed: shared?.[key]?.count ?? fs.length, now: fs.filter((f) => f.path !== "SECOND_PERSON").length, second: fs.filter((f) => f.path === "SECOND_PERSON").length, refused: preview.rows.flatMap((r) => r.refusals ?? []).filter((x) => x.field === key).length };
   };
   const rows = preview.rows.filter((r) => r.outcome !== "UNCHANGED");
   return (
@@ -80,7 +83,7 @@ export function GridPreview({ preview, columns, label, show, who, reason, onReas
               { header: t("bulkGrid.col.number"), cell: (r) => <span className="num">{r.employee_number ?? who(r.employee_id)?.number ?? DASH}</span>, fit: true },
               { header: t("bulkGrid.col.name"), cell: (r) => r.name ?? who(r.employee_id)?.name ?? DASH, fit: true },
               { header: t("bulkGrid.preview.col.cells"), cell: (r) => r.fields.map((f) => label(f.field)).join(" · "), fit: true },
-              { header: t(shared ? "bulkGrid.preview.col.before" : "bulkGrid.preview.col.diff"), cell: (r) => r.code ? <span className={s.err}>{(r.refusals?.length ? r.refusals : [{ field: null, code: r.code }]).map((x) => `${x.field ? label(x.field) : t("bulkGrid.wholeRow")} · ${refusedText(x.code)}`).join(" / ")}</span> : r.fields.map((f) => <span key={f.field} className={s.diff}><s>{show(f.field, f.before) || t("bulkGrid.blank")}</s>{!shared && <>{ARROW}<b>{show(f.field, f.after) || DASH}</b></>}</span>) },
+              { header: t(shared ? "bulkGrid.preview.col.before" : "bulkGrid.preview.col.diff"), cell: (r) => <>{refusals(r).length > 0 && <span className={s.err}>{refusals(r).map((x) => `${x.field ? label(x.field) : t("bulkGrid.wholeRow")} · ${refusedText(x.code)}`).join(" / ")}</span>}{r.fields.map((f) => <span key={f.field} className={s.diff}><s>{show(f.field, f.before) || t("bulkGrid.blank")}</s>{!shared && <>{ARROW}<b>{show(f.field, f.after) || DASH}</b></>}</span>)}</> },
               { header: t("bulkGrid.preview.col.record"), cell: (r) => [...new Set(r.fields.map((f) => f.path))].map((p) => <Chip key={p} tone={p === "SECOND_PERSON" ? "info" : "warn"}>{t(`bulkGrid.path.${p}`)}</Chip>), fit: true },
             ]}
           />
@@ -90,8 +93,7 @@ export function GridPreview({ preview, columns, label, show, who, reason, onReas
         <dl className={s.stats}>
           {([["people", c.people], ["cells", c.cells], ["now", c.now], ["second", c.second]] as const).map(([k, n]) => <div key={k}><dt>{t(`bulkGrid.side.${k}`)}</dt><dd>{n}</dd></div>)}
         </dl>
-        <p className={s.note}>{t("bulkGrid.side.atomic")}</p>
-        {preview.step_up_required && <p className={s.note}>{t("bulkGrid.stepUp")}</p>}
+        <p className={s.note}>{t(preview.step_up_required ? "bulkGrid.stepUp" : "bulkGrid.side.atomic")}</p>
         {!setup && <ChoiceField label={t("bulkGrid.side.reason")} required look="chips" options={REASONS.map((r) => ({ value: r, label: t(`bulkGrid.reason.${r}`) }))} value={reason} onChange={onReason} error={tried && !reason ? t("reason.field.missing") : undefined} />}
         <Field label={t("bulkGrid.side.memo")} required={false}>{(p) => <TextInput {...p} value={memo} maxLength={1000} onChange={(e) => onMemo(e.target.value)} />}</Field>
       </Card>
