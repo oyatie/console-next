@@ -6,6 +6,8 @@ use console_payroll_adapter_postgres::lifecycle::LifecycleError;
 use console_payroll_adapter_postgres::retro::create_retro_adjustment_in_tx;
 use console_payroll_domain::pay_groups::{PeriodRule, PeriodStart};
 
+#[path = "turn_of_year/late.rs"]
+mod late;
 #[path = "turn_of_year/moved.rs"]
 mod moved;
 #[path = "turn_of_year/shop.rs"]

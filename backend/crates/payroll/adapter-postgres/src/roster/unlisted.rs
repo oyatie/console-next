@@ -10,16 +10,24 @@
 /// in, which is named, only within that group's own month and until its run closes or lists them:
 /// that run then asks about the day itself. Days that change are asked about again. None left
 /// empties the record, which no longer counts: a run's exceptions are never deleted.
+///
+/// The group's approved runs can no longer ask, so this one asks about the days of their months
+/// too, for someone registered since. Their first group asks even about days before they joined
+/// it, as nobody joins a group within a month it has closed. A day that another run names is
+/// asked about there alone.
 pub(in crate::roster) const ASK_ABOUT_UNLISTED_DAYS_SQL: &str = concat!(
     r"WITH absent AS MATERIALIZED (
-        SELECT r.org_id, r.id AS run_id, r.period_start, g.id AS group_id, g.legal_entity_id, e.id AS employee_id,
+        SELECT r.org_id, r.id AS run_id, g.id AS group_id, g.legal_entity_id, e.id AS employee_id,
                e.hire_on, e.exit_on, own.*
-        FROM payroll_draft_runs r
+        FROM payroll_draft_runs c
+        JOIN payroll_draft_runs r ON r.org_id = c.org_id AND r.pay_group_id = c.pay_group_id AND r.kind = c.kind
+         AND (r.id = c.id OR r.period_end < c.period_start
+              AND r.status IN ('APPROVED', 'DISBURSEMENT_SCHEDULED', 'PAID', 'ISSUED'))
         JOIN pay_groups g ON g.org_id = r.org_id AND g.id = r.pay_group_id
         JOIN employees e ON e.org_id = r.org_id AND e.merged_into_employee_id IS NULL
          AND e.employment_status <> 'VOIDED' AND NOT (e.employment_status = 'EXITED' AND e.exit_on IS NULL)
         CROSS JOIN LATERAL (SELECT GREATEST(r.period_start, e.hire_on) AS first, LEAST(r.period_end, e.exit_on) AS last) own
-        WHERE r.id = $1 AND r.kind = 'REGULAR'
+        WHERE c.id = $1 AND c.kind = 'REGULAR'
           AND NOT EXISTS (
             SELECT 1 FROM payroll_draft_lines l WHERE l.org_id = r.org_id AND l.run_id = r.id
               AND l.employee_id = e.id AND l.calculation_status <> 'VOID')
@@ -29,8 +37,12 @@ pub(in crate::roster) const ASK_ABOUT_UNLISTED_DAYS_SQL: &str = concat!(
             OR EXISTS (
             SELECT 1 FROM employee_pay_group_assignments m
             WHERE m.org_id = r.org_id AND m.employee_id = e.id AND m.pay_group_id = g.id AND m.superseded_at IS NULL
-              AND m.effective_from <= own.last
-              AND (m.effective_to_exclusive IS NULL OR m.effective_to_exclusive > own.first)))
+              AND (m.effective_to_exclusive IS NULL OR m.effective_to_exclusive > own.first)
+              AND (m.effective_from <= own.last OR NOT EXISTS (
+                SELECT 1 FROM employee_pay_group_assignments f JOIN pay_groups b ON b.org_id = f.org_id AND b.id = f.pay_group_id
+                WHERE f.org_id = m.org_id AND f.employee_id = m.employee_id AND f.superseded_at IS NULL
+                  AND b.legal_entity_id = g.legal_entity_id AND f.effective_from < m.effective_from
+                  AND (f.effective_to_exclusive IS NULL OR f.effective_to_exclusive > own.first)))))
           AND NOT ",
     final_pay_settled!(
         "r.org_id",
@@ -49,7 +61,15 @@ pub(in crate::roster) const ASK_ABOUT_UNLISTED_DAYS_SQL: &str = concat!(
         "r.period_end",
         "f.status = 'REJECTED' AND t.superseded_at IS NULL AND c.status NOT IN ('REJECTED', 'CANCELLED')"
     ),
-    r"), missing AS (
+    r#"), named AS MATERIALIZED (
+        SELECT q.employee_id, g.legal_entity_id, days."from", days."to"
+        FROM payroll_draft_runs c
+        JOIN payroll_run_exceptions q ON q.org_id = c.org_id AND q.run_id <> c.id AND q.carried_from_run_id IS NULL
+        JOIN payroll_draft_runs r ON r.org_id = q.org_id AND r.id = q.run_id AND r.status <> 'VOID'
+        JOIN pay_groups g ON g.org_id = r.org_id AND g.id = r.pay_group_id
+        CROSS JOIN LATERAL jsonb_to_recordset(q.detail->'unlisted_days') days("from" date, "to" date)
+        WHERE c.id = $1
+    ), missing AS (
         SELECT x.org_id, x.employee_id, d.day, before.id IS NOT NULL AS awaits, before.name AS group_name
         FROM absent x
         CROSS JOIN LATERAL (SELECT x.first + n AS day FROM generate_series(0, x.last - x.first) n) d
@@ -62,7 +82,7 @@ pub(in crate::roster) const ASK_ABOUT_UNLISTED_DAYS_SQL: &str = concat!(
             ) own
             WHERE m.org_id = x.org_id AND m.employee_id = x.employee_id AND m.superseded_at IS NULL
               AND b.id <> x.group_id AND b.legal_entity_id = x.legal_entity_id AND m.effective_from <= d.day
-              AND (m.effective_to_exclusive IS NULL OR m.effective_to_exclusive > x.period_start)
+              AND (m.effective_to_exclusive IS NULL OR m.effective_to_exclusive > x.first)
               AND d.day < (date_trunc('month', own.last_day - own.skipped) + interval '1 month')::date + own.skipped
               AND NOT EXISTS (
                 SELECT 1 FROM payroll_draft_runs p
@@ -74,7 +94,11 @@ pub(in crate::roster) const ASK_ABOUT_UNLISTED_DAYS_SQL: &str = concat!(
             -- The group they were in first lists them for its whole month.
             ORDER BY m.effective_from, m.id LIMIT 1
         ) before ON TRUE
-        WHERE EXISTS (
+        WHERE (x.run_id = $1 OR before.id IS NULL)
+          AND NOT EXISTS (
+            SELECT 1 FROM named n WHERE n.employee_id = x.employee_id AND n.legal_entity_id = x.legal_entity_id
+              AND d.day BETWEEN n."from" AND n."to")
+          AND EXISTS (
             SELECT 1 FROM employment_assignments a
             WHERE a.org_id = x.org_id AND a.employee_id = x.employee_id AND a.superseded_at IS NULL
               AND a.legal_entity_id = x.legal_entity_id
@@ -115,5 +139,5 @@ pub(in crate::roster) const ASK_ABOUT_UNLISTED_DAYS_SQL: &str = concat!(
         (org_id, run_id, employee_id, employee_display_name, kind, severity, summary_ko, detail)
     SELECT found.org_id, $1, found.employee_id, n.name, 'PRORATION', 'warn', 'days_not_listed', found.detail
     FROM found JOIN person_employees_current n ON n.org_id = found.org_id AND n.id = found.employee_id
-    WHERE NOT EXISTS (SELECT 1 FROM asked WHERE asked.employee_id = found.employee_id)"
+    WHERE NOT EXISTS (SELECT 1 FROM asked WHERE asked.employee_id = found.employee_id)"#
 );

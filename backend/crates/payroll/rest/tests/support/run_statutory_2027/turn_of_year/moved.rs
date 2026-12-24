@@ -172,6 +172,8 @@ async fn someone_registered_after_the_only_group_closed_is_asked_about_and_carri
     let (status, detail) = shop.pay(&january, &both, "2027-01").await;
     assert_eq!(status, StatusCode::OK, "{detail}");
     assert_eq!(shop.asked(&january).await, asked);
+    shop.call("POST", &december, "/calculate", None).await;
+    assert_eq!(shop.asked(&december).await[0].2, "HELD");
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

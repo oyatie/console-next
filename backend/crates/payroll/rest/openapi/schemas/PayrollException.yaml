@@ -81,8 +81,9 @@ properties:
             settlement_state: { type: string }
       unlisted_days:
         type: array
-        description: On PRORATION, days the run leaves out of someone in its pay group that no
-          other payroll run lists.
+        description: On PRORATION, days that no payroll run lists someone of this pay group for, in
+          the run's period or that of an earlier approved run of the group. Another run that asks
+          about a day asks alone.
         items:
           type: object
           required: [from, to]

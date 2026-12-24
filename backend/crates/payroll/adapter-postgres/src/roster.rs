@@ -2,7 +2,7 @@
 //! Materialise a payroll run's roster: a pay-group run lists its group's members,
 //! an import run the people the governed import ledger declares for its period.
 
-use sqlx::{Postgres, Transaction};
+use sqlx::{Acquire, Postgres, Transaction};
 use time::Date;
 use uuid::Uuid;
 
@@ -219,6 +219,24 @@ pub(crate) async fn refuse_days_not_listed_in_tx(
         )
         .with_code("days_not_listed"),
     ))
+}
+
+/// Whether the run must be calculated again before anyone can approve it. The question about days
+/// that no run lists is stored by asking it, so it is taken back here.
+pub(crate) async fn outdated_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    run_id: Uuid,
+) -> Result<bool, crate::lifecycle::LifecycleError> {
+    if attendance_changed_in_tx(tx, run_id).await? {
+        return Ok(true);
+    }
+    let mut probe = tx.begin().await?;
+    let refused = refuse_days_not_listed_in_tx(&mut probe, run_id).await;
+    probe.rollback().await?;
+    match refused {
+        Err(crate::lifecycle::LifecycleError::Refused(_)) => Ok(true),
+        other => other.map(|()| false),
+    }
 }
 
 /// Statuses a run may be closed from, and so the only ones whose lines may be
