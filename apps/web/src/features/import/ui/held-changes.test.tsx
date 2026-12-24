@@ -28,3 +28,10 @@ test("the done step names every held change of an applied row and the flow that 
   expect(out).toContain("Sales → Finance");
   expect(renderToStaticMarkup(<HeldChanges rows={[row("d", "insert", [])]} />)).toBe("");
 });
+
+test("a held value that is never sent here is a dash, not a blank", () => {
+  const out = renderToStaticMarkup(<HeldChanges rows={[row("a", "unchanged", [{ field: "address", from: null, to: null, route: "own_record" }])]} />);
+  expect(out).toContain("— → —");
+  expect(out).toContain(routeLabel("own_record"));
+  expect(out).not.toContain(t("import.rows.blank"));
+});

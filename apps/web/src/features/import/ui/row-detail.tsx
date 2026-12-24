@@ -4,7 +4,7 @@ import { EnumCode } from "../../../ui/enum-value";
 import { t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import type { ImportRow } from "../domain/contract";
-import { factText, fieldLabel, leaveTypeLabel, outcomeLabel, refusalLabel, routeLabel } from "../present";
+import { factText, fieldLabel, heldSides, leaveTypeLabel, outcomeLabel, refusalLabel, routeLabel } from "../present";
 import s from "./import.module.css";
 
 /**
@@ -40,9 +40,10 @@ export function RowDetail({ r, extra, toCreate = false }: { r: ImportRow; extra?
       )}
       {(r.deferred?.length ?? 0) > 0 && (
         <ul className={s.lines}>
-          {r.deferred!.map((h) => (
-            <li key={h.field} className={s.held}>{t("import.rows.held", { field: fieldLabel(h.field), before: factText(h.field, h.from), after: factText(h.field, h.to), route: routeLabel(h.route) })}</li>
-          ))}
+          {r.deferred!.map((h) => {
+            const [before, after] = heldSides(h);
+            return <li key={h.field} className={s.held}>{t("import.rows.held", { field: fieldLabel(h.field), before, after, route: routeLabel(h.route) })}</li>;
+          })}
         </ul>
       )}
       {leave && (

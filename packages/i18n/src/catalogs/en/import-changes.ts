@@ -12,4 +12,5 @@ export const enImportChanges = {
   "importChanges.correction": "Correction",
   "importChanges.route.placement": "placed on the unplaced people screen",
   "importChanges.route.former": "the record of someone who left stays as it is",
+  "importChanges.route.own_record": "your own record is corrected by someone else",
 } as const;

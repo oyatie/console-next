@@ -15,4 +15,5 @@ export const koImportChanges: Record<keyof typeof enImportChanges, string> = {
   "importChanges.correction": "정정",
   "importChanges.route.placement": "미배치 처리에서 배치합니다",
   "importChanges.route.former": "퇴직자의 기록은 그대로 둡니다",
+  "importChanges.route.own_record": "본인의 기록은 다른 담당자가 정정합니다",
 };
