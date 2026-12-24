@@ -94,7 +94,9 @@ export function SettlementForm({ c, aside, sheet, stale, follow, onSaved, onDone
   const refusal = problemOf(submit.error)?.code;
   const unverified = refusal === "settlement_inputs_unverified";
   const outdated = unverified || refusal === "settlement_inputs_changed";
-  const same = !outdated && (Boolean(ineligible) || KEYS.every((k) => f[k] === stored[k]));
+  // An amount typed another way ("9,200,000.00") is still the one calculated.
+  const kept = (k: keyof Fields) => f[k] === stored[k] || (wholeOf(f[k]) !== null && wholeOf(f[k]) === wholeOf(stored[k]));
+  const same = !outdated && (Boolean(ineligible) || KEYS.every(kept));
   const computed = p && (ineligible || ((outcome === undefined || outcome === "ELIGIBLE") && p.severance_pay_won != null)) && p.missing_source_fields.length === 0;
   const why =
     !computed ? t("exit.settlement.why.notComputed")

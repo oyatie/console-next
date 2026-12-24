@@ -10,6 +10,7 @@ import { DateInput } from "../../../ui/date/date-input";
 import { TextInput } from "../../../ui/field/field";
 import { SelectInput } from "../../../ui/field/select-input";
 import { Kbd } from "../../../ui/kbd/kbd";
+import { wholeOf } from "../../../ui/number-field/whole-amount";
 import { WholeInput } from "../../../ui/number-field/whole-input";
 import { PathPicker, type PathOption } from "../../../ui/path-picker/path-picker";
 import { Table, type Column } from "../../../ui/table";
@@ -116,7 +117,7 @@ export function RunTable(p: Props) {
         {tag("position")}
       </span>
     )),
-    col(t("register.run.col.pay"), (r) => <span className="num">{fmtNumber(Number(r.pay))}</span>, () => (
+    col(t("register.run.col.pay"), (r) => <span className="num">{fmtNumber(wholeOf(r.pay) ?? 0)}</span>, () => (
       <span className={s.cell}>
         <WholeInput aria-label={aria(t("register.run.col.pay"))} aria-invalid={bad("pay")} value={p.d.pay} onValue={(pay) => p.set("pay", pay)} />
         {tag("pay")}
