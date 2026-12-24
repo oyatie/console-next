@@ -17,6 +17,7 @@ mod declared_holds;
 mod declared_release;
 mod declared_shown;
 mod department;
+mod department_history;
 mod department_schedule;
 mod detail;
 mod edits;

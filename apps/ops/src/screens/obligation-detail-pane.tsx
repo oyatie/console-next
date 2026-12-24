@@ -7,7 +7,7 @@ import { COPY } from "../copy";
 import { fetchOpsObligationDetail, opsQueryKeys } from "../lib/api";
 import { readObligationFields } from "../lib/api-types";
 import { classifyOpsError, hasOpsAction } from "../lib/auth";
-import { fmtCountLabel, fmtJoin, formatObligationEvent, formatObligationKind, formatObligationRole, formatObligationState, formatUtcTimestamp } from "../lib/format";
+import { fmtCountLabel, fmtJoin, formatObligationEvent, formatObligationKind, formatObligationRole, formatObligationState, formatUtcTimestamp, todayKst } from "../lib/format";
 import { useObligationEventMutation } from "../lib/mutations";
 import { useOpsContext } from "../lib/ops-context";
 import { Badge, type BadgeTone } from "../ui/badge";
@@ -45,7 +45,7 @@ export function ObligationDetailPane({
   const [signer, setSigner] = useState("");
   const [coSigner, setCoSigner] = useState("");
   const [counselUrl, setCounselUrl] = useState("");
-  const [signedOn, setSignedOn] = useState(() => new Date().toISOString().slice(0, 10));
+  const [signedOn, setSignedOn] = useState(todayKst);
 
   const query = useQuery({
     queryKey: opsQueryKeys.obligationDetail(id),

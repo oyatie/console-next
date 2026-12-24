@@ -18,6 +18,8 @@ pub async fn submit_run_in_tx(
     if crate::roster::attendance_changed_in_tx(tx, run_id).await? {
         return Err(crate::roster::attendance_changed());
     }
+    // Someone who joined since the calculation is on no line and in no question yet.
+    crate::roster::refuse_days_not_listed_in_tx(tx, run_id).await?;
     verify_submit_calculation_parity_in_tx(tx, run_id).await?;
     sqlx::query(
         "UPDATE payroll_draft_runs \
@@ -269,15 +271,13 @@ impl RunHead {
 }
 
 /// Why the run cannot go back to calculation, if it cannot. It goes back when rejected, or when
-/// submitted on closed attendance that changed since, which nobody can approve; a settlement
-/// statement's run never does.
+/// submitted and outdated since, which nobody can approve; a settlement statement's run never does.
 pub(crate) async fn withdraw_refusal_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
     status: &str,
 ) -> Result<Option<LifecycleError>, LifecycleError> {
-    let stuck =
-        status == "SUBMITTED" && crate::roster::attendance_changed_in_tx(tx, run_id).await?;
+    let stuck = status == "SUBMITTED" && crate::roster::outdated_in_tx(tx, run_id).await?;
     if status != "REJECTED" && !stuck {
         return Ok(Some(invalid_state("withdraw", status)));
     }
@@ -294,10 +294,11 @@ pub(crate) async fn withdraw_refusal_in_tx(
     }))
 }
 
+/// Sends the run back to calculation and returns the status it had: `REJECTED` or `SUBMITTED`.
 pub async fn withdraw_run_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
-) -> Result<(), LifecycleError> {
+) -> Result<String, LifecycleError> {
     let Some(run) = run_head(tx, run_id, true).await? else {
         return Err(LifecycleError::NotFound);
     };
@@ -315,5 +316,5 @@ pub async fn withdraw_run_in_tx(
     .bind(run_id)
     .execute(tx.as_mut())
     .await?;
-    Ok(())
+    Ok(run.status)
 }

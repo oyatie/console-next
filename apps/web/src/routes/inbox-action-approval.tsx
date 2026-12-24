@@ -109,7 +109,7 @@ export function ApprovalRunWorklistBody({
                   {
                     key: "requested",
                     label: t("approvals.field.requestedAt"),
-                    value: fmtDate(d.requested_at.slice(0, 10)),
+                    value: fmtDate(d.requested_at),
                   },
                   ...(d.summary ? [{ key: "summary", label: t("approvals.viewer.body"), value: d.summary }] : []),
                   ...d.facts,

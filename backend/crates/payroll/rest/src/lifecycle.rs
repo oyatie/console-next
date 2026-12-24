@@ -348,7 +348,7 @@ pub(crate) async fn withdraw_run(
     let detail = with_audits::<_, PayrollRunDetail, RestError>(&pool, org, move |tx| {
         Box::pin(async move {
             require_run_in_tx(tx, org, actor, Feature::PayrollRunManage, run_id).await?;
-            lifecycle::withdraw_run_in_tx(tx, run_id)
+            let withdrawn_from = lifecycle::withdraw_run_in_tx(tx, run_id)
                 .await
                 .map_err(RestError::from_lifecycle)?;
             let detail = run_detail_in_tx(tx, run_id).await?;
@@ -358,7 +358,7 @@ pub(crate) async fn withdraw_run(
                 "payroll_run.withdraw",
                 "payroll_draft_run",
                 run_id,
-                None,
+                Some(json!({ "withdrawn_from": withdrawn_from })),
             )?;
             Ok((detail, vec![event]))
         })

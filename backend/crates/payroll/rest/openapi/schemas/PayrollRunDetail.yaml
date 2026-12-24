@@ -83,4 +83,4 @@ properties:
     description: The run's status admits the wage ledger and bank transfer exports. Always sent; optional for older servers.
   can_withdraw:
     type: boolean
-    description: The run goes back to calculation (withdrawPayrollRun) - REJECTED, or SUBMITTED on closed attendance that changed since, which nobody can approve; never a settlement statement's run. Always sent; optional for older servers.
+    description: The run goes back to calculation (withdrawPayrollRun) - REJECTED, or SUBMITTED on closed attendance that changed since or while days that no run lists came up, which nobody can approve; never a settlement statement's run. Always sent; optional for older servers.

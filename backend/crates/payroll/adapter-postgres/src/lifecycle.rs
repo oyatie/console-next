@@ -211,11 +211,12 @@ fn exception_from_row(row: &sqlx::postgres::PgRow) -> Result<PayrollException, L
 }
 
 /// An exception row that still counts: nobody can resolve one whose line left the run, and it
-/// counts again if the line returns. One carried from another run names no line and stays.
+/// counts again if the line returns, nor one of days that a run has come to list. One carried from
+/// another run names no line and stays.
 macro_rules! of_a_line_on_the_run {
     () => {
         "NOT EXISTS (SELECT 1 FROM payroll_draft_lines off \
-           WHERE off.id = line_id AND off.calculation_status = 'VOID')"
+           WHERE off.id = line_id AND off.calculation_status = 'VOID') AND detail->'unlisted_days' IS DISTINCT FROM '[]'::jsonb"
     };
 }
 pub(crate) use of_a_line_on_the_run;
