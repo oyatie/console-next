@@ -55,7 +55,9 @@ async fn lifecycle(t: &f::Tenant, user: UserId, role: &str, unit: Uuid) {
     let (status, created) = ctx.call("POST", f::CHANGES, Some(draft(unit))).await;
     assert_eq!(status, StatusCode::CREATED, "{created}");
     let path = format!("{}/{}", f::CHANGES, created["id"].as_str().unwrap());
-    let (status, submitted) = ctx.call("POST", &format!("{path}/submit"), None).await;
+    let (status, submitted) = ctx
+        .call("POST", &format!("{path}/submit"), Some(json!({})))
+        .await;
     assert_eq!(status, StatusCode::OK, "{submitted}");
     assert_eq!(submitted["status"], "IN_APPROVAL");
     let (status, cancelled) = ctx
@@ -91,7 +93,7 @@ async fn refused(t: &f::Tenant, ctx: &http::Ctx, unit: Uuid) {
             for (method, suffix, payload) in [
                 ("PATCH", "", Some(json!({"reason":"권한 없는 수정"}))),
                 ("POST", "/preflight", None),
-                ("POST", "/submit", None),
+                ("POST", "/submit", Some(json!({}))),
                 ("POST", "/cancel", Some(json!({"reason":"권한 없는 취소"}))),
             ] {
                 let (status, body) = ctx
@@ -143,7 +145,7 @@ async fn legacy_role_can_complete_the_draft_lifecycle_without_an_ops_flag(pool: 
     for (method, suffix, body) in [
         ("PATCH", "", Some(json!({"reason":"다른 회사 수정"}))),
         ("POST", "/preflight", None),
-        ("POST", "/submit", None),
+        ("POST", "/submit", Some(json!({}))),
         ("POST", "/cancel", Some(json!({"reason":"다른 회사 회수"}))),
     ] {
         let (status, body) = ctx
@@ -202,7 +204,11 @@ async fn subtenant_draft_grant_cannot_mutate_outside_its_scope(pool: PgPool) {
             .call(
                 if suffix.is_empty() { "PATCH" } else { "POST" },
                 &format!("{}/{id}{suffix}", f::CHANGES),
-                Some(json!({"reason":"다른 회사"})),
+                Some(if suffix == "/submit" {
+                    json!({"receipt": "other"})
+                } else {
+                    json!({"reason": "other"})
+                }),
             )
             .await;
         assert_eq!(status, StatusCode::NOT_FOUND);

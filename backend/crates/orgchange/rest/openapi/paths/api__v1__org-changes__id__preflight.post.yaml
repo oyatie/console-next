@@ -5,7 +5,8 @@ summary: Run the impact preflight (read-only; persists nothing)
 description: DRAFT or PRECHECKED only. Computes the blocker/warning receipt in-transaction and RETURNS it, and
   persists NOTHING — no status change, no stored receipt, no event, no audit row. A clean run does NOT promote
   the request, so a client must never wait for PRECHECKED before calling submit; submit is reachable straight
-  from DRAFT and recomputes the same receipt inside its own transaction, which is the only writer.
+  from DRAFT and recomputes the same receipt inside its own transaction, which is the only writer. A blocker that
+  names people records that the caller read their names.
 security:
 - bearerAuth: []
 parameters:

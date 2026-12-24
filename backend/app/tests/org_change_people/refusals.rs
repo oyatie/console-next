@@ -29,7 +29,7 @@ async fn a_dissolution_with_members_and_children_refuses_both_codes_without_writ
     let blockers = preview["preflight"]["blockers"].as_array().unwrap();
     let (status, refused) = t
         .ops
-        .call("POST", &format!("{CHANGES}/{id}/submit"), None)
+        .call("POST", &format!("{CHANGES}/{id}/submit"), Some(json!({})))
         .await;
     assert_eq!(status, StatusCode::CONFLICT, "{refused}");
     assert_eq!(refused["error"]["code"], "preflight_blocked");

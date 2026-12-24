@@ -104,7 +104,6 @@ test("an org decision refuses missing grants, stale versions, merging, and a can
   await go(admin, `/org/changes/${id}`);
   await admin.getByRole("button", { name: "초안 취소", exact: true }).click();
   const cancel = admin.getByRole("dialog", { name: "초안 취소", exact: true });
-  await cancel.getByLabel("취소 사유").fill("검증 완료");
   await cancel.getByRole("button", { name: "조직 변경 취소", exact: true }).click();
   await expect.poll(async () => (await read()).status).toBe("CANCELLED");
   const cancelled = await read();

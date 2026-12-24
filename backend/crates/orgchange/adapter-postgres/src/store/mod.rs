@@ -24,6 +24,7 @@ mod settlement;
 mod sole_holder;
 mod sole_holder_decision;
 mod step_authority;
+mod submission;
 mod submit;
 pub use sole_holder::sole_holder_eligibility_in_tx;
 

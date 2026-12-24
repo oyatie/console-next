@@ -63,13 +63,23 @@ pub(crate) async fn move_people(
     };
     let mut moved = PeopleMoved::default();
     for member in members {
+        // Whom a refusal is about: the check of a draft names them. A schedule conflict points
+        // at the appointment, which names both the person and the date.
+        let about = |e: KernelError| match e.code {
+            Some("lifecycle_schedule_conflict") => e,
+            _ => e.with_field(member.id.to_string()),
+        };
         let unit = to_unit.or(member.unit);
-        let workplace = new_workplace(tx, org_uuid, member.id, unit, cause.on).await?;
+        let workplace = new_workplace(tx, org_uuid, member.id, unit, cause.on)
+            .await
+            .map_err(about)?;
         if to_unit.is_none() && workplace.is_none() {
             continue; // follows a unit that stays at its workplace
         }
         if member.status == "ACTIVE" {
-            let audit = transfer(tx, (org, actor), &cause, member.id, to_unit, workplace).await?;
+            let audit = transfer(tx, (org, actor), &cause, member.id, to_unit, workplace)
+                .await
+                .map_err(about)?;
             moved.audits.push(audit);
         } else {
             keep_whole(
@@ -80,7 +90,8 @@ pub(crate) async fn move_people(
                 to_unit,
                 workplace,
             )
-            .await?;
+            .await
+            .map_err(about)?;
         }
         moved.employee_ids.push(member.id);
     }
@@ -200,7 +211,8 @@ async fn keep_whole(
     Ok(())
 }
 
-/// An hr refusal keeps its kind and code; a server fault is logged, not sent.
+/// An hr refusal keeps its kind and code, and the last scheduled appointment in the way of a
+/// change; a server fault is logged, not sent.
 fn refusal(error: HrError) -> KernelError {
     let kind = match error.status.as_u16() {
         409 => ErrorKind::Conflict,
@@ -212,7 +224,15 @@ fn refusal(error: HrError) -> KernelError {
             return KernelError::internal("the people of the change could not be moved");
         }
     };
-    KernelError::new(kind, error.message).with_code(error.code)
+    let mut refusal = KernelError::new(kind, error.message).with_code(error.code);
+    refusal.field = error.refusals.and_then(|all| {
+        Some(
+            all.as_array()?.last()?["lifecycle_event_id"]
+                .as_str()?
+                .to_owned(),
+        )
+    });
+    refusal
 }
 
 /// A refusal passes; an internal fault's diagnostics are logged, not sent.

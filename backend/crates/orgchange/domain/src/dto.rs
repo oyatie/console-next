@@ -23,39 +23,6 @@ impl OrgChangeTarget {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PreflightBlocker {
-    pub code: String,
-    pub label: String,
-    pub dependent_kind: String,
-    pub count: i64,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PreflightWarning {
-    pub code: String,
-    pub label: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub dependent_kind: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub count: Option<i64>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PreflightReport {
-    #[serde(with = "time::serde::rfc3339")]
-    pub computed_at: OffsetDateTime,
-    /// True when the draft was edited after this receipt was computed.
-    pub stale: bool,
-    pub blockers: Vec<PreflightBlocker>,
-    pub warnings: Vec<PreflightWarning>,
-    pub headcount: i64,
-    pub dependents_total: i64,
-}
-
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OrgChangeSummary {
@@ -210,6 +177,9 @@ pub struct OrgChangeDetail {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub preflight: Option<PreflightReport>,
     pub approval_steps: Vec<ApprovalStepView>,
+    /// The approval line a submission would create now; answered by the check only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub planned_steps: Option<Vec<PlannedStepView>>,
     pub settlement_items: Vec<SettlementItemView>,
     pub events: Vec<OrgChangeEventView>,
     #[serde(rename = "sole_holder_decision")]
@@ -285,3 +255,7 @@ pub struct OrgEntitySummary {
 #[path = "dto_org_unit.rs"]
 mod dto_org_unit;
 pub use dto_org_unit::*;
+
+#[path = "dto_preflight.rs"]
+mod dto_preflight;
+pub use dto_preflight::*;

@@ -175,7 +175,7 @@ test("a draft's submit is drawn once its check has answered, never before and th
   }, name);
   let release!: () => void;
   const held = new Promise<void>(resolve => { release = resolve; });
-  await mockRoute(page, "post", "/api/v1/org-changes/{id}/preflight", async () => { await held; return { status: 200, json: orgChange("draft") }; });
+  await mockRoute(page, "post", "/api/v1/org-changes/{id}/preflight", async () => { await held; return { status: 200, json: { ...orgChange("draft"), plannedSteps: [{ stepOrder: 1, roleKey: "hr", dueAt: AT }] } }; });
   try {
     await page.goto(orgChangeScreens[1].path);
     await page.locator("#change-title").waitFor();
@@ -183,9 +183,14 @@ test("a draft's submit is drawn once its check has answered, never before and th
     await expect(check).toContainText(t("orgChange.preflight.rerunning"));
     await page.waitForTimeout(300);
     expect(await page.evaluate(() => (window as unknown as { submitSeen: boolean[] }).submitSeen.includes(true))).toBe(false);
+    // The history below the planned line waits for it too.
+    const history = page.getByRole("complementary", { name: t("orgChange.history"), exact: true });
+    await expect(history).toHaveCount(0);
     release();
     await expect(page.getByRole("button", { name, exact: true })).toBeEnabled();
-    await expect(check).toContainText(t("orgChange.preflight.clear"));
+    await expect(check).toContainText(t("orgChange.preflight.passed.CHANGE_REHEARSED"));
+    const line = await page.getByRole("region", { name: t("orgChange.chain.planned"), exact: true }).boundingBox();
+    expect(line!.y + line!.height).toBeLessThanOrEqual((await history.boundingBox())!.y);
     expect(fixture.unexpected).toEqual([]);
   } finally { release(); await page.close(); fixture.release(); }
 });
@@ -199,6 +204,27 @@ test("a submit the server's check stops is told as a stop, not as a success", as
     const receipt = page.locator("#change-receipt");
     await expect(receipt).toContainText(t("orgChange.unsent", { count: 1 }));
     await expect(receipt).toHaveAttribute("data-tone", "danger");
+    expect(fixture.unexpected).toEqual([]);
+  } finally { await page.close(); fixture.release(); }
+});
+
+test("a submit sends the check it was read on, and a check that has changed since is run again and told", async ({ page }) => {
+  const fixture = await openDraft(page);
+  let checks = 0;
+  await mockRoute(page, "post", "/api/v1/org-changes/{id}/preflight", async () => { checks++; return { status: 200, json: orgChange("draft") }; });
+  const sent: unknown[] = [];
+  await page.route("**/api/v1/org-changes/*/submit", route => {
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ status: 409, json: { error: { code: "org_change.refuse.check_changed", message: "Changed" } } });
+  });
+  try {
+    await page.goto(orgChangeScreens[1].path);
+    await page.getByRole("button", { name: commitLabel({ kind: "orgChange", mode: "apply" }), exact: true }).click();
+    const receipt = page.locator("#change-receipt");
+    await expect(receipt).toContainText(t("org_change.refuse.check_changed"));
+    await expect(receipt).toHaveAttribute("data-tone", "danger");
+    expect(sent).toEqual([{ receipt: "read", acknowledged: [] }]);
+    await expect.poll(() => checks).toBe(2);
     expect(fixture.unexpected).toEqual([]);
   } finally { await page.close(); fixture.release(); }
 });

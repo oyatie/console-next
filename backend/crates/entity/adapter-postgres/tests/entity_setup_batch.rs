@@ -143,6 +143,10 @@ async fn a_setup_undo_restores_the_exact_records_once_and_never_blindly(owner: P
     let applied = run(&f, batch).await.batch_id.unwrap();
     assert!(f.store.list_entity_setup_batches(&f.actor).await.unwrap()[0].undoable);
 
+    // A rehearsal keeps nothing: the undo below still finds the batch as it was.
+    let rehearse = |batch| f.store.rehearse_entity_setup_undo(&f.actor, batch, port());
+    assert_eq!(rehearse(applied).await.unwrap().people, 0);
+
     let undo = f
         .store
         .undo_entity_setup_batch(&cmd(&f.actor), applied, port())
@@ -206,6 +210,12 @@ async fn a_setup_undo_restores_the_exact_records_once_and_never_blindly(owner: P
     let err = f
         .store
         .undo_entity_setup_batch(&cmd(&f.actor), second, port())
+        .await
+        .unwrap_err();
+    assert_eq!(code(err).0, "undo_conflict");
+    let err = f
+        .store
+        .rehearse_entity_setup_undo(&f.actor, second, port())
         .await
         .unwrap_err();
     assert_eq!(code(err).0, "undo_conflict");
