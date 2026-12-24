@@ -333,3 +333,29 @@ test.each([{ first: "recovery", removable: true }, { first: "erase", removable: 
     }
     await element(panel.getByRole("button", { name: t("tenants.reissue"), exact: true })).toBeVisible();
   }, 60_000);
+
+test("on a phone a failed form download says so within the page, keeps its button's focus and can be pressed again", async () => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const list = await platform(() => ({ json: [org("ACTIVE")] }));
+  list.hold.resolve();
+  const answers = [(r: Route) => r.fulfill(unavailable), (r: Route) => r.abort("connectionreset"), (r: Route) => r.fulfill({ contentType: "application/octet-stream", body: "xlsx" })];
+  await page.route("**/api/v1/employees/import/form/general", route => answers.shift()!(route));
+  const form = page.getByRole("button", { name: t("tenants.employeeForm"), exact: true });
+  await element(form).toBeVisible();
+  const before = await box(form);
+  await form.focus();
+  for (const _failure of ["503", "a dropped connection"]) {
+    const left = answers.length;
+    await page.keyboard.press("Enter");
+    await expect.poll(() => answers.length).toBe(left - 1);
+    await element(page.getByRole("main").getByRole("alert")).toBeVisible();
+    await element(form).not.toHaveAttribute("aria-disabled", "true");
+    await element(form).toBeFocused();
+    expect(await page.evaluate(() => document.scrollingElement!.scrollWidth - innerWidth)).toBe(0);
+    expect((await box(form)).x).toBe(before.x);
+  }
+  const file = page.waitForEvent("download");
+  await page.keyboard.press("Enter");
+  expect((await file).suggestedFilename()).toBe(t("import.form.file"));
+  await element(page.getByRole("main").getByRole("alert")).toHaveCount(0);
+}, 60_000);
