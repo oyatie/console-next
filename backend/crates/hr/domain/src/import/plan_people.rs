@@ -2,6 +2,7 @@
 //! may be, and what a row does to the person its employee number (or the
 //! operator's pick) names.
 
+use super::names::org_name_key;
 use super::normalize::employment_type_code;
 use super::plan::{
     Candidate, Decisions, Deferred, ENTITY_UNDECIDED, FactChange, FieldChange, ImportRow, OnFile,
@@ -58,10 +59,9 @@ pub(super) fn existing(
         return refused(base, "identity_mismatch", "birth_date");
     }
     // A hire date after someone left, on a row that does not say they left, is their rehire.
+    let says_left = row.exit_date.is_some() || status_of(row, decisions) == Ok(Some("EXITED"));
     let rehire = hire.filter(|hire| {
-        person.status == "EXITED"
-            && row.exit_date.is_none()
-            && person.exit_date.is_some_and(|exit| *hire > exit)
+        person.status == "EXITED" && !says_left && person.exit_date.is_some_and(|exit| *hire > exit)
     });
     if hire.is_some_and(|hire| {
         rehire.is_none()
@@ -154,6 +154,10 @@ pub(super) fn existing(
         && !(person.org_unit_id).is_some_and(|on_file| {
             super::plan_place::namesakes(row, unit, (None, false), facts, decisions).contains(&on_file)
         })
+        // A cell that names their workplace put them directly under it.
+        && !(person.org_unit.is_none()
+            && !unplaced
+            && super::plan_place::named_workplace(row, facts, decisions) == person.workplace_id)
     {
         deferred.push(Deferred {
             field: "org_unit",
@@ -163,14 +167,13 @@ pub(super) fn existing(
         });
     }
     if let Some(text) = &row.workplace {
-        let named = super::plan_place::named_workplace(row, facts, decisions);
         let here = (facts.workplaces.iter())
             .find(|(_, ids)| person.workplace_id.is_some_and(|at| ids.contains(&at)))
             .map(|(name, _)| name);
-        let same = match named {
-            Some(_) => named == person.workplace_id,
-            None => here == Some(text),
-        };
+        // Its own name in another spelling, or what the text places a new person at: no change.
+        let same = here.is_some_and(|here| org_name_key(here) == org_name_key(text))
+            || !unplaced
+                && super::plan_place::read_workplace(row, facts, decisions) == person.workplace_id;
         if !same {
             deferred.push(Deferred {
                 field: "workplace",
@@ -198,6 +201,7 @@ pub(super) fn existing(
             .map(|day| day.to_string())
     };
     match (person.status.as_str(), &row.exit_date) {
+        ("EXITED", None) if says_left => {}
         ("EXITED", None) => deferred.push(Deferred {
             field: "employment_status",
             from: Some(person.status.clone()),
@@ -209,7 +213,7 @@ pub(super) fn existing(
             field: "exit_date",
             from: left,
             to: read(exit).or_else(|| Some(exit.clone())),
-            route: "correction",
+            route: "former",
         }),
         (_, Some(exit)) => deferred.push(Deferred {
             field: "exit_date",
@@ -243,12 +247,27 @@ pub(super) fn existing(
     let dates = end_changes(row, person, employed)
         .and_then(|ends| Ok((ends, leave_changes(row, person, decisions)?)));
     match dates {
-        Ok((ends, leave)) => deferred.extend(ends.into_iter().chain(leave)),
+        Ok((mut ends, leave)) => {
+            // The employment profile holds the two dates, and only an employment type makes one.
+            if person.employment_type.is_none()
+                && !diff.iter().any(|d| d.field == "employment_type")
+            {
+                ends.iter_mut()
+                    .for_each(|end| end.route = "employment_type");
+            }
+            deferred.extend(ends.into_iter().chain(leave));
+        }
         Err((code, field)) => return refused(base, code, field),
     }
     // No order moves someone who left: their rehire takes the values, or nothing does.
     if person.status == "EXITED" {
-        let orders = ["lifecycle_transfer", "placement", "lifecycle", "leave"];
+        let orders = [
+            "lifecycle_transfer",
+            "placement",
+            "lifecycle",
+            "leave",
+            "employment_type",
+        ];
         for held in deferred.iter_mut().filter(|d| orders.contains(&d.route)) {
             held.route = ["former", "rehire"][usize::from(rehire.is_some())];
         }
@@ -296,19 +315,18 @@ fn status_and_number(row: &ImportRow, person: &OnFile, decisions: &Decisions) ->
     let mut out = Vec::new();
     if let Ok(Some(status)) = status_of(row, decisions)
         && status != person.status
-        && !matches!(
-            (status, person.status.as_str()),
-            ("EXITED", _) | (_, "EXITED")
-        )
+        && person.status != "EXITED"
+        // An exit date is held itself.
+        && !(status == "EXITED" && row.exit_date.is_some())
     {
         out.push(Deferred {
             field: "employment_status",
             from: Some(person.status.clone()),
             to: Some(status.to_owned()),
-            route: if status == "ON_LEAVE" {
-                "leave"
-            } else {
-                "lifecycle"
+            route: match status {
+                "EXITED" => "exit_case",
+                "ON_LEAVE" => "leave",
+                _ => "lifecycle",
             },
         });
     }

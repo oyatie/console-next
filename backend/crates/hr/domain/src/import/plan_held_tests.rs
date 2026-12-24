@@ -5,6 +5,7 @@
 use uuid::Uuid;
 
 use super::{World, person, row};
+use crate::import::names::answer_key;
 use crate::import::plan::{Decisions, ImportRow, LeaveOnFile, PlannedRow};
 
 fn planned(world: &World, r: ImportRow) -> PlannedRow {
@@ -56,6 +57,67 @@ fn another_workplace_is_held_and_the_same_one_is_no_change() {
     assert_eq!(held(&planned(&world, moved.clone())), [change]);
     moved.workplace = Some("Plant 1".into());
     assert_eq!(held(&planned(&world, moved)), []);
+}
+
+/// A workplace cell is read as it is for a new person, so what placed someone the first time is
+/// no change the second.
+#[test]
+fn a_workplace_that_reads_as_the_one_on_file_is_no_change() {
+    let mut world = placed();
+    let mut again = same();
+    for spelled in ["Plant1", "plant-1", "\u{ff30}lant 1"] {
+        again.workplace = Some(spelled.into());
+        assert_eq!(held(&planned(&world, again.clone())), [], "{spelled}");
+    }
+    // The operator said which workplace the text means.
+    again.workplace = Some("Seaside".into());
+    let key = answer_key(&again, "Seaside", false);
+    let to = |at: usize| world.company_workplaces["Acme"][at];
+    for (at, changes) in [(0, 0), (1, 1)] {
+        let mut chosen = Decisions::default();
+        (chosen.workplace_map).insert(key.clone(), Some(to(at)));
+        let plan = world.plan(std::slice::from_ref(&again), &chosen);
+        assert_eq!(held(&plan[0]).len(), changes);
+    }
+    // A name two workplaces have is still the one on file.
+    let twin = Uuid::new_v4();
+    world.workplaces.get_mut("Plant 1").unwrap().push(twin);
+    again.workplace = Some("Plant1".into());
+    assert_eq!(held(&planned(&world, again.clone())), []);
+    // A department cell that names the workplace places people directly under it.
+    world.workplaces.get_mut("Plant 1").unwrap().pop();
+    world.people[0].org_unit = None;
+    again.org_unit = Some("Plant 1".into());
+    assert_eq!(held(&planned(&world, again)), []);
+}
+
+#[test]
+fn a_status_the_import_does_not_write_is_held() {
+    let mut world = placed();
+    let mut row = same();
+    for (says, route) in [
+        ("EXITED", "exit_case"),
+        ("ON_LEAVE", "leave"),
+        ("PRE_HIRE", "lifecycle"),
+    ] {
+        row.status = Some(says.into());
+        assert_eq!(
+            held(&planned(&world, row.clone())),
+            [("employment_status", Some("ACTIVE"), says, route)]
+        );
+    }
+    // The date says it too: one line, with the date.
+    row.status = Some("EXITED".into());
+    row.exit_date = Some("2026-09-30".into());
+    assert_eq!(
+        held(&planned(&world, row.clone())),
+        [("exit_date", None, "2026-09-30", "exit_case")]
+    );
+    // Someone who left, in a row that says so without the date, is no rehire.
+    row.exit_date = None;
+    world.people[0].status = "EXITED".into();
+    world.people[0].exit_date = Some(time::macros::date!(2025 - 12 - 31));
+    assert_eq!(held(&planned(&world, row)), []);
 }
 
 #[test]
@@ -114,6 +176,25 @@ fn contract_and_probation_ends_that_differ_are_held() {
     );
 }
 
+/// Without an employment type nothing on the console takes the two dates.
+#[test]
+fn end_dates_beside_no_employment_type_ask_for_it_first() {
+    let mut world = placed();
+    world.people[0].employment_type = None;
+    world.people[0].contract_end_date = None;
+    world.people[0].probation_end_date = None;
+    let mut dated = same();
+    dated.contract_end_date = Some("2027-03-03".into());
+    dated.probation_end_date = Some("2024-06-03".into());
+    let routes = |row: &ImportRow| -> Vec<_> {
+        let plan = planned(&world, row.clone());
+        plan.deferred.iter().map(|d| d.route).collect()
+    };
+    assert_eq!(routes(&dated), ["employment_type", "employment_type"]);
+    dated.employment_type = Some("CONTRACT".into());
+    assert_eq!(routes(&dated), ["lifecycle", "correction"]);
+}
+
 #[test]
 fn leave_cells_that_differ_are_held() {
     let mut world = placed();
@@ -144,7 +225,7 @@ fn leave_cells_that_differ_are_held() {
     assert_eq!(held(&planned(&world, changed)), [change]);
 }
 
-/// Nothing is done to the record of someone who left but a correction of the day they left.
+/// Nothing is done to the record of someone who left: no screen corrects the day they left.
 #[test]
 fn what_a_former_employees_row_changes_is_named() {
     let mut world = placed();
@@ -159,7 +240,7 @@ fn what_a_former_employees_row_changes_is_named() {
         held(&planned(&world, changed.clone())),
         [
             ("workplace", Some("Plant 1"), "Plant 2", "former"),
-            ("exit_date", Some("2025-12-31"), "2025-11-30", "correction"),
+            ("exit_date", Some("2025-12-31"), "2025-11-30", "former"),
             (
                 "contract_end_date",
                 Some("2026-03-03"),
@@ -205,8 +286,8 @@ fn a_new_persons_cells_that_need_another_one_are_held() {
     assert_eq!(
         held(&alone),
         [
-            ("contract_end_date", None, "2027-03-03", "correction"),
-            ("probation_end_date", None, "2024-06-03", "correction"),
+            ("contract_end_date", None, "2027-03-03", "employment_type"),
+            ("probation_end_date", None, "2024-06-03", "employment_type"),
             ("leave_start_date", None, "2026-09-01", "leave"),
             ("leave_type", None, "CHILDCARE", "leave"),
             ("leave_return_date", None, "someday", "leave"),

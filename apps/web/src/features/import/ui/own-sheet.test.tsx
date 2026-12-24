@@ -24,12 +24,13 @@ test("a held difference reads in words and says where it is done", () => {
     deferred: [
       { field: "workplace", from: null, to: "Plant 1", route: "placement" },
       { field: "contract_end_date", from: "2026-03-03", to: "2027-03-03", route: "lifecycle" },
+      { field: "probation_end_date", from: null, to: "2024-06-03", route: "employment_type" },
       { field: "leave_type", from: null, to: "CHILDCARE", route: "former" },
       { field: "id_type", from: "RRN", to: "ARC", route: "correction" },
     ],
   } as unknown as ImportRow;
   const html = renderToStaticMarkup(<RowDetail r={r} />);
-  for (const route of ["placement", "former"] as const) {
+  for (const route of ["placement", "former", "employment_type"]) {
     expect(routeLabel(route)).not.toBe(route);
     expect(html).toContain(routeLabel(route));
   }
