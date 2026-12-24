@@ -74,8 +74,7 @@ test("the history draws its own page under the same lanes, with no filter by a d
   expect(html).toMatch(/^<section>/);
   expect(html).toContain('data-to="history" data-range="" aria-current="page"');
   expect(html).not.toContain(t("orgChange.date"));
-  const counted = vi.mocked(useQuery).mock.calls[0]![0] as { queryKey: unknown };
-  expect(counted.queryKey).toEqual(orgChangeCountsQuery().queryKey);
+  expect(JSON.stringify(vi.mocked(useQuery).mock.calls[0]![0])).toBe(JSON.stringify(orgChangeCountsQuery()));
 });
 test.each([true, false])("the history is told whether changes go through approval (%s), which decides how it names their author", (routed) => {
   search.now = { filter: "history" };

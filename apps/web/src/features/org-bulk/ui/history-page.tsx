@@ -91,7 +91,7 @@ export function HistoryPage({ views, tools, routed }: { views?: ReactNode; tools
       list={shown.length ? (
         <Table label={t("orgHistory.title")} rows={shown} groups={byDay(shown).map(day => ({ ...day, header: fmtDate(day.id, { weekday: "short" }) }))} rowId={r => r.id}
           columns={columns(rows, toUndo, routed)} selected={open?.id} onSelect={select} mobileLayout="compact" />
-      ) : <p id={nothing} tabIndex={-1} className={`muted ${s.empty}`} role="status">{rows.length ? t("orgHistory.emptyFiltered", { filters: words }) : t("orgHistory.empty")}</p>}
+      ) : <div id={nothing} tabIndex={-1} className={`muted ${s.empty}`} role="status">{rows.length ? t("orgHistory.emptyFiltered", { filters: words }) : t("orgHistory.empty")}</div>}
       foot={<ListSummaryFooter start={t("orgHistory.foot", { count: shown.length, undoable: shown.filter(r => "batchId" in r.undo).length })} />}
       record={open && {
         id: open.id,

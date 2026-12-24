@@ -26893,8 +26893,22 @@ export interface components {
             pay_date?: string | null;
             /** Format: int64 */
             gross_won?: number | null;
+            /**
+             * Format: int64
+             * @description Total deductions the payslip states.
+             */
+            total_deductions_won?: number | null;
             /** Format: int64 */
             net_won?: number | null;
+            /** @description Days worked, as the payslip states them; absent when it states none. */
+            work_days?: number | null;
+            /** @description Paid public holidays on weekdays, as the payslip states them. */
+            paid_holiday_days?: number | null;
+            /**
+             * Format: int64
+             * @description Approved overtime in whole minutes, from the hours of an older payslip that states only those; absent when its hours are not whole minutes.
+             */
+            overtime_minutes?: number | null;
         };
         IncidentLocation: {
             /** Format: double */

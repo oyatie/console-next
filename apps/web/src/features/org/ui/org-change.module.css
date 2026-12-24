@@ -1,7 +1,7 @@
 /* The org change record and list. Tokens only. */
 .receipt { outline: none; }
 .next { display: flex; flex-direction: column; gap: var(--space-3); }
-.next > p, .next [data-composer-section] > p { margin: 0; }
+.next > p, .next [data-composer-section] > p, .changed { margin: 0; }
 .next [data-composer-section]:first-child { padding-top: 0; border-top: 0; }
 .consequence { margin: 0; padding: var(--space-3); border-radius: var(--radius); border: 1px solid var(--ink); background: var(--surface); }
 .bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
@@ -12,18 +12,18 @@
 .fix { display: flex; flex-direction: column; gap: var(--space-2); }
 .form { display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--border-soft); }
 .nowrap { white-space: nowrap; }
-.changed { margin: 0; font-size: var(--text-sm); color: var(--info-tx); }
+.changed { font-size: var(--text-sm); color: var(--info-tx); }
 /* The history is a different reading of the same records: a rule sets it apart from the counted lanes. */
 .history { margin-inline-start: var(--space-3); }
-.history::before { content: ""; align-self: center; height: var(--space-4); margin-inline-start: calc(var(--space-3) * -1.5); margin-inline-end: var(--space-3); border-inline-start: 1px solid var(--border); }
+.history::before { content: ""; align-self: center; height: var(--space-4); margin-inline: calc(var(--space-3) * -1.5) var(--space-3); border-inline-start: 1px solid var(--border); }
 .waiting { display: flex; align-items: center; gap: var(--space-2); white-space: nowrap; }
 .trees { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: var(--space-3); }
 .trees > :not(svg) { align-self: start; border: 1px solid var(--border-strong); }
 .trees > :last-child { border-color: var(--ink); }
 .unit { display: flex; align-items: center; min-height: var(--row-h); overflow-wrap: anywhere; }
-.unit[data-depth] { padding-inline-start: var(--space-4); border-inline-start: 1px solid var(--border-strong); }
-.unit[data-depth="2"] { margin-inline-start: var(--space-4); }
-.unit[data-depth="3"] { margin-inline-start: calc(var(--space-4) * 2); }
+.unit[data-depth] { margin-inline-start: calc(var(--space-4) * var(--deeper, 0)); padding-inline-start: var(--space-4); border-inline-start: 1px solid var(--border-strong); }
+.unit[data-depth="2"] { --deeper: 1; }
+.unit[data-depth="3"] { --deeper: 2; }
 .unit[data-gone] { color: var(--steel); text-decoration: line-through; }
 .counted { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-1-5); white-space: nowrap; }
 @media (--phone) {

@@ -2508,7 +2508,11 @@ function buildHeroPayslipEntry(spec: (typeof HERO_PAYSLIP_SPECS)[number]) {
       period_end: spec.periodEnd,
       pay_date: spec.payDate,
       gross_won: row.grossPay,
+      total_deductions_won: row.totalDeductions,
       net_won: row.netPay,
+      work_days: spec.workDays,
+      paid_holiday_days: spec.paidHolidayDays,
+      overtime_minutes: spec.overtimeHours * 60,
     },
   };
   const detail: S["InboxDocDetail"] = {
