@@ -8,6 +8,7 @@ import { randomBytes } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { test } from 'node:test';
 import yaml from 'js-yaml';
+import { outage } from './cosign-retry.mjs';
 import { pod, refusals } from './fixtures.mjs';
 import { rolloutProgressDeadlineSeconds } from './rollout-deadline.mjs';
 
@@ -410,28 +411,24 @@ function prepareArchiveImage(image, run, pause = ms => Atomics.wait(new Int32Arr
   const cached = run(['image', 'inspect', '--format', '{{.Id}}', image], 5000);
   if (cached.error) throw cached.error;
   if (cached.status === 0) return;
-  const deadline = performance.now() + 45_000;
   const delays = [1000, 4000];
   for (let attempt = 0; ; attempt++) {
-    const remaining = Math.floor(deadline - performance.now());
-    assert.ok(remaining > 0, 'backup fixture image pull deadline exceeded');
-    const result = run(['pull', '--quiet', image], remaining);
-    if (result.error) throw result.error;
-    if (result.status === 0) return;
-    const delay = delays[attempt];
-    if (!delay || !/toomanyrequests|429 too many requests/i.test(result.stderr)) {
-      assert.fail(`backup fixture image pull failed for ${image}: ${result.stderr}`);
-    }
-    pause(delay);
+    // The runner's Docker keeps nothing of a stopped pull, so each try is long enough to finish at a slow registry.
+    const {error, status, stderr} = run(['pull', '--quiet', image], 120_000);
+    if (status === 0) return;
+    const again = error ? error.code === 'ETIMEDOUT'
+      : outage.test(stderr) || /toomanyrequests|429 too many requests|unexpected HTTP status: 5\d\d/i.test(stderr);
+    if (!again || attempt === delays.length) throw error ?? new Error(`backup fixture image pull failed for ${image}: ${stderr}`);
+    pause(delays[attempt]);
   }
 }
 
-test('backup fixture retries only rate-limited pulls of pinned images before running any container', () => {
+test('backup fixture outlasts a slow or stalled registry and retries only registry outages before running any container', () => {
   const image = `example.invalid/backup@sha256:${'a'.repeat(64)}`;
   const limited = {status: 1, stderr: 'error pulling image configuration: toomanyrequests: retry-after: 572.383µs'};
   const calls = [], waits = [];
   const run = (args, timeout) => {
-    assert.ok(timeout > 0 && timeout <= 45_000);
+    assert.ok(timeout > 0 && timeout <= 120_000);
     assert.equal(args.at(-1), image);
     calls.push(args[0]);
     return calls.length < 4 ? limited : {status: 0};
@@ -442,6 +439,18 @@ test('backup fixture retries only rate-limited pulls of pinned images before run
   prepareArchiveImage(image, run);
   assert.equal(calls.at(-1), 'image');
   assert.throws(() => prepareArchiveImage('example.invalid/backup:latest', run));
+  // As spawnSync reports a pull that it stopped at its limit.
+  const timedOut = {status: null, stderr: '', error: Object.assign(new Error('spawnSync docker ETIMEDOUT'), {code: 'ETIMEDOUT'})};
+  const pull = answer => (args, timeout) => args[0] === 'image' ? {status: 1} : answer(timeout);
+  // At a slow registry a passing run needed about 40 s for the pull, and a run ten minutes earlier was stopped at 45 s.
+  let pulls = 0;
+  prepareArchiveImage(image, pull(timeout => { pulls++; return timeout < 90_000 ? timedOut : {status: 0}; }), assert.fail);
+  assert.equal(pulls, 1, 'a slow pull finishes in its first try');
+  const answers = [timedOut, {status: 1, stderr: 'Get "https://ghcr.io/v2/": net/http: TLS handshake timeout'}, {status: 0}];
+  prepareArchiveImage(image, pull(() => answers.shift()), () => {});
+  assert.equal(answers.length, 0, 'a stalled pull and an outage are tried again');
+  assert.throws(() => prepareArchiveImage(image, pull(() => { pulls++; return timedOut; }), () => {}), /ETIMEDOUT/);
+  assert.equal(pulls, 4, 'a registry that never delivers fails after three tries');
   const failures = [];
   assert.throws(() => prepareArchiveImage(image, () => limited, ms => failures.push(ms)), /toomanyrequests/);
   assert.deepEqual(failures, [1000,4000]);
@@ -449,7 +458,7 @@ test('backup fixture retries only rate-limited pulls of pinned images before run
   assert.throws(() => prepareArchiveImage(image, () => ({error: new Error('Docker unavailable')}), assert.fail), /Docker unavailable/);
 });
 
-test('rendered object storage archives and restores WAL beyond the former two-volume ceiling', {timeout:180_000}, () => {
+test('rendered object storage archives and restores WAL beyond the former two-volume ceiling', {timeout:900_000}, () => {
   // Docker must see the bind-mounted credentials, so keep the fixture under the checkout.
   mkdirSync(join(root, '.tmp'), {recursive:true});
   const dir = mkdtempSync(join(root, '.tmp', 'backup-capacity-'));

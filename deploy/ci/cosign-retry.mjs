@@ -7,7 +7,7 @@ export const signatureRefusal = /no (matching )?signatures?|none of the expected
 // follows only a first-attempt platform run, and a production promotion attempt is not re-run without the owner, so an
 // outage that outlasts them (a server error, throttling, a refused or reset connection, a timeout) is tried again for
 // about two minutes. A refusal, or any other client error, is the answer and fails at once.
-const outage = /\b(status( code)?|returned) (5\d\d|429)\b|connection (refused|reset)|timeout|timed out|deadline exceeded/i;
+export const outage = /\b(status( code)?|returned) (5\d\d|429)\b|connection (refused|reset)|timeout|timed out|deadline exceeded/i;
 const answer = /\b(status( code)?|returned) 4(?!29)\d\d\b/i;
 const backoff = [5, 15, 30, 60];
 const pause = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
