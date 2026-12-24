@@ -357,7 +357,7 @@ async fn one_person_goes_from_an_empty_tenant_to_operating(pool: PgPool) {
         "/api/v1/org-changes/{}/submit",
         draft["id"].as_str().unwrap()
     );
-    let (status, applied) = ctx.call("POST", &submit, None).await;
+    let (status, applied) = ctx.call("POST", &submit, Some(json!({}))).await;
     assert_eq!(status, StatusCode::OK, "{applied}");
     assert_eq!(
         (&applied["status"], &applied["approvalSteps"]),

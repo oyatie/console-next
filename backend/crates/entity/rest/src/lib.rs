@@ -204,7 +204,10 @@ pub fn router(state: EntityRestState) -> Router {
             ORG_STRUCTURE_BATCHES_PATH,
             get(o::list_batches).post(o::apply_batch),
         )
-        .route(ORG_STRUCTURE_BATCH_UNDO_PATH, post(o::undo_batch))
+        .route(
+            ORG_STRUCTURE_BATCH_UNDO_PATH,
+            get(o::rehearse_undo).post(o::undo_batch),
+        )
         .route(ORG_STRUCTURE_ORDER_PATH, put(structure::reorder))
         .route(
             ASSIGNMENTS_PATH,
@@ -249,7 +252,10 @@ pub fn router(state: EntityRestState) -> Router {
             ENTITY_SETUP_BATCHES_PATH,
             get(setup_batches::list).post(setup_batches::run),
         )
-        .route(ENTITY_SETUP_BATCH_UNDO_PATH, post(setup_batches::undo))
+        .route(
+            ENTITY_SETUP_BATCH_UNDO_PATH,
+            get(setup_batches::rehearse_undo).post(setup_batches::undo),
+        )
         .route(
             ORG_STRUCTURE_UNIT_END_OPTIONS_PATH,
             get(ends::unit_end_options),

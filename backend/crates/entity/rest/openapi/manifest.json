@@ -62,6 +62,7 @@
       "post"
     ],
     "/api/v1/entity-setup/batches/{batchId}/undo": [
+      "get",
       "post"
     ],
     "/api/v1/governed-exceptions/{id}/decide": [
@@ -119,6 +120,7 @@
       "post"
     ],
     "/api/v1/org-structure/batches/{batchId}/undo": [
+      "get",
       "post"
     ],
     "/api/v1/org-structure/change-dates": [
