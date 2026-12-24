@@ -143,7 +143,7 @@ export type OpMark = "created" | "renamed" | "moved" | "dissolved" | "gained" | 
 
 /**
  * Replays org-unit ops over today's units (region, branch and site ops do not touch the tree). New units get
- * the id `new:<n>`; a reassign moves the source's direct headcount to the target. The result is a projection
+ * the id `new:<n>`; a reassign moves the people it names, else the source's direct headcount. The result is a projection
  * from today's structure, not the server's apply.
  */
 export function applyOps(units: Unit[], ops: Op[]): { units: Unit[]; marks: Map<string, OpMark[]> } {
@@ -179,8 +179,9 @@ export function applyOps(units: Unit[], ops: Op[]): { units: Unit[]; marks: Map<
       case "REASSIGN_ORG_UNIT": {
         const from = out.get(op.fromOrgUnit), to = out.get(op.toOrgUnit);
         if (!from || !to) return;
-        to.headcount += from.headcount;
-        from.headcount = 0;
+        const moved = Math.min(op.employeeIds?.length ?? from.headcount, from.headcount);
+        to.headcount += moved;
+        from.headcount -= moved;
         mark(from.id, "lost");
         return mark(to.id, "gained");
       }

@@ -15,12 +15,7 @@ still empty (`features/org-bulk/ui/bulk-edit-page.tsx`), fields that are not fil
 The reason is text on the page, tied to the control, not a tooltip.
 
 There is no prop that turns the block off. A caller whose command can also be live renders either
-`DisabledReason` or the live control, as the three files above do. One caller found,
-`features/org/ui/org-change-views.tsx`, keeps it mounted instead: `control` returns a group of toggles, the inert
-attributes go on each toggle only while the read is unavailable, and the reason is a no-break space the rest of
-the time, so the line under the group keeps its height. While the read is unavailable, the one reason describes
-every toggle in the group. The search for a second such caller was for a conditional spread of the inert
-attributes, and it found none.
+`DisabledReason` or the live control, as the three files above do.
 
 | Do not use it for | Use instead |
 |---|---|
@@ -94,8 +89,7 @@ The inert class is written twice in its selector so that it outranks a variant's
 - `.btn--primary[aria-disabled="true"]` sets a `--primary` border, a `--primary-soft` fill and `--primary` text in `baseline`, and `--border` / `--muted` / `--steel` with a solid border in non-baseline experiences.
 - `.btn--ghost.btn--danger` sets no fill, no visible border and `--danger-tx` text.
 - `.btn[aria-pressed="true"]`, the on look of a `ToggleButton`, sets a `--primary` border, a `--primary-soft` fill
-  and `--primary` text. One call site spreads the inert attributes on toggles, one of which is on:
-  `features/org/ui/org-change-views.tsx`.
+  and `--primary` text. No call site spreads the inert attributes on a toggle that is on.
 
 For those three the colours at rest come from whichever of the two stylesheets the build loads later. Neither
 stylesheet fixes that order, and the component's tests do not check a colour. Which one a build loads later was

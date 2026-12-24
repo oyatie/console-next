@@ -17,7 +17,8 @@ mod delegation;
 mod heads;
 
 pub(crate) use delegation::{
-    active_delegators_in_tx, delegator_violates_sod_in_tx, same_person_in_tx,
+    active_delegators_in_tx, delegate_name, delegations, delegator_violates_sod_in_tx,
+    same_person_in_tx,
 };
 
 const DEFAULT_STEP_BUSINESS_DAYS: u32 = 3;
