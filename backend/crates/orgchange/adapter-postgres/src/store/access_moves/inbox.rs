@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! The changes that wait for somebody who manages access.
-use super::{When, access_error, entitled, grants_on, has_closed, suggested};
+use super::{Asked, Standing, access_error, grants_of_all, has_closed};
 use crate::*;
 use console_platform_access::closing::Chooser;
 
@@ -43,7 +43,7 @@ pub async fn open_access_moves_in_tx(
     .fetch_all(tx.as_mut())
     .await?;
     let today = now.to_offset(offset!(+9)).date();
-    let mut out = Vec::new();
+    let mut changes = Vec::new();
     for row in &rows {
         let id: Uuid = row.try_get("id")?;
         let Ok(request) = request_row(row) else {
@@ -53,24 +53,50 @@ pub async fn open_access_moves_in_tx(
         let Some(closed) = has_closed(request.status) else {
             continue;
         };
-        let when: When = (request.effective_date.max(today), now);
-        let on = if closed { today } else { when.0 };
-        let mut count = 0;
-        for grant in grants_on(tx, org, id, &request, (closed, on)).await? {
-            if grant.state().is_open() {
-                let to = suggested(tx, org, &request.proposal, grant.unit).await?;
-                let may = entitled(tx, &chooser, grant.grant, to, (closed, when)).await?;
-                count += usize::from(may);
-            }
-        }
+        changes.push((id, request, closed, row.try_get("created_at")?));
+    }
+    let asked: Vec<Asked<'_>> = changes
+        .iter()
+        .map(|(id, request, closed, _)| Asked {
+            id: *id,
+            request,
+            closed: *closed,
+            on: if *closed {
+                today
+            } else {
+                request.effective_date.max(today)
+            },
+        })
+        .collect();
+    let mut grants = grants_of_all(tx, org, &asked).await?;
+    for of in grants.values_mut() {
+        of.retain(|g| g.state().is_open());
+    }
+    let open: Vec<_> = changes
+        .iter()
+        .filter_map(|(id, request, ..)| {
+            let grants = grants.get(id)?;
+            Some((request.proposal.as_slice(), grants.as_slice()))
+        })
+        .collect();
+    let standing = Standing::load(tx, org, &open).await?;
+    let mut out = Vec::new();
+    for (id, request, closed, created_at) in &changes {
+        // What one person may decide on a role in a department holds for everybody else's too.
+        let mut may = BTreeMap::new();
+        let count = grants.get(id).into_iter().flatten().filter(|g| {
+            *may.entry((g.unit, g.role, g.account == *actor.as_uuid()))
+                .or_insert_with(|| standing.entitled(&chooser, &request.proposal, g, *closed))
+        });
+        let count = count.count();
         if count > 0 {
             out.push(OpenAccessMoves {
-                id,
-                code: request.code,
-                label: request.target.label,
+                id: *id,
+                code: request.code.clone(),
+                label: request.target.label.clone(),
                 effective_date: request.effective_date,
-                created_at: row.try_get("created_at")?,
-                closed,
+                created_at: *created_at,
+                closed: *closed,
                 count,
             });
         }
