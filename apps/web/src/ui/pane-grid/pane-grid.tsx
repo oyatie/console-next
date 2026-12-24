@@ -4,6 +4,7 @@ import { hasUnsavedInput } from "../../experience/dirty-guard";
 import { isImeKey } from "../../lib/pure/ime";
 import { popupOpen } from "../../lib/pure/popup";
 import { ROW_SELECTOR } from "../../lib/pure/row-selector";
+import { onUserInput } from "../../lib/react/announce";
 import { editable, FOCUS_SETTLE_MS, rowStep } from "../long-table/row-keys";
 import { PaneSplitter, SidePane, type LeavePane, type SidePaneSpec } from "./pane-grid-side";
 import s from "./pane-grid.module.css";
@@ -266,21 +267,30 @@ export function PaneGrid({
       restoreRef.current = null;
       return;
     }
-    let waits = 60;
+    let waits = 60, frame = 0, unlisten: (() => void) | undefined;
+    const stop = () => {
+      cancelAnimationFrame(frame);
+      unlisten?.();
+    };
     // What takes the focus back can still be on its way (a record that full screen hid is read only now): it is waited for
-    // about a second.
+    // about a second, or until the next key or press.
     const land = () => {
       restoreRef.current = null;
       const active = document.activeElement;
       if (active instanceof Element && active.isConnected && active !== document.body && active !== document.documentElement) {
-        return;
+        return stop();
       }
       const target = fn();
-      if (target) target.focus();
-      else if (--waits) frame = requestAnimationFrame(land);
+      if (target || !--waits) {
+        stop();
+        target?.focus();
+        return;
+      }
+      unlisten ??= onUserInput(stop);
+      frame = requestAnimationFrame(land);
     };
-    let frame = requestAnimationFrame(land);
-    return () => cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(land);
+    return stop;
   }, [depth]);
 
   return (

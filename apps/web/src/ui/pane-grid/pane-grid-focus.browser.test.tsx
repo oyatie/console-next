@@ -24,6 +24,7 @@ beforeAll(async () => {
         const [selected, setSelected] = useState(null);
         const [restoreCalls, setRestoreCalls] = useState(0);
         const [reading, setReading] = useState(false);
+        window.read = () => setReading(false);
         const rowA = useRef(null), rowB = useRef(null);
         return React.createElement('main', { 'data-focus-race-grid': '', 'data-restore-calls': String(restoreCalls) },
           React.createElement('button', { type: 'button', 'data-outside': '' }, 'Outside'),
@@ -37,7 +38,7 @@ beforeAll(async () => {
             record: selected ? {
               id: selected, label: 'Record pane', title: 'Record ' + selected,
               // The row to return to can be read again as the pane closes.
-              onClose: () => { setSelected(null); if (window.late) { setReading(true); setTimeout(setReading, 200, false); } },
+              onClose: () => { setSelected(null); setReading(Boolean(window.late)); },
               returnFocus: () => { setRestoreCalls(c => c + 1); return rowA.current; },
               children: React.createElement('div', null,
                 React.createElement('button', { type: 'button', 'data-inside-pane': '' }, 'Inside'),
@@ -114,15 +115,22 @@ test("PaneGrid rAF returnFocus preserves intentional focus moved before rAF and 
 });
 
 // Escape twice from a full screen unit closed it before the person's record behind it was read, and the focus went nowhere.
-test("the control to return to is waited for while it is still being read", async () => {
+test.each(["nothing", "a press beside it"])("the control to return to is waited for while it is still being read, until somebody goes on (%s)", async meanwhile => {
   const { page } = mounted;
   await page.locator("[data-reset]").click();
   await page.locator('[data-row-id="a"]').click();
   await page.locator("[data-inside-pane]").focus();
   await page.evaluate(() => { Object.assign(window, { late: true }); });
   await page.keyboard.press("Escape");
-  await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute("data-row-id") ?? null)).toBe("a");
-  await page.evaluate(() => { Object.assign(window, { late: false }); });
+  await page.locator('[data-row-id="a"]').waitFor({ state: "detached" });
+  if (meanwhile !== "nothing") await page.mouse.click(700, 700);
+  const focused = await page.evaluate(async () => {
+    (window as unknown as { read(): void }).read();
+    for (let frames = 0; frames < 10; frames += 1) await new Promise(requestAnimationFrame);
+    Object.assign(window, { late: false });
+    return document.activeElement?.getAttribute("data-row-id") ?? document.activeElement?.tagName;
+  });
+  expect(focused).toBe(meanwhile === "nothing" ? "a" : "BODY");
 });
 
 test("a turn of the device keeps focus in the open record when the control it was on is not drawn at the new width", async () => {

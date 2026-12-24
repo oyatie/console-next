@@ -58,13 +58,13 @@ const BASELINE = {
 };
 
 const FOCUS_ALLOW = {
-  "access/ui/grants-page.tsx": "Returns to the button once the sheet it opened has closed; the sheet is modal.",
-  "home/ui/worklist-table.tsx": "Follows the press that folds or unfolds a row.",
-  "org-bulk/ui/stale-banner.tsx": "An alert read as it appears; only the gallery draws it.",
-  "people/ui/grid-columns.tsx": "The panel that the press opened.",
-  "people/ui/inline-field.tsx": "Returns to the value once its editor closed by a key.",
-  "platform-requests/ui/requests.tsx": "Asks whether the control last used is gone, which the list keeps itself.",
-  "structure/ui/name-box.tsx": "The name box that the press opened.",
+  "features/access/ui/grants-page.tsx": "Returns to the button once the sheet it opened has closed; the sheet is modal.",
+  "features/home/ui/worklist-table.tsx": "Follows the press that folds or unfolds a row.",
+  "features/org-bulk/ui/stale-banner.tsx": "An alert read as it appears; only the gallery draws it.",
+  "features/people/ui/grid-columns.tsx": "The panel that the press opened.",
+  "features/people/ui/inline-field.tsx": "Returns to the value once its editor closed by a key.",
+  "features/platform-requests/ui/requests.tsx": "Asks whether the control last used is gone, which the list keeps itself.",
+  "features/structure/ui/name-box.tsx": "The name box that the press opened.",
 };
 
 const posix = (p) => p.split(path.sep).join("/");
@@ -180,7 +180,7 @@ for (const f of files) {
     problems.push(`${f}: sends expected_updated_at without lib/record-versions (pinned / versionToSend)`);
   const z = zone(f);
   if (/^(features|reference|routes)\b/.test(z) && !/\.(?:test|spec)\.|\.gallery\.|\.browser-/.test(f)) {
-    const taken = focusTaken(f, src), known = f.slice(`${APP}/features/`.length);
+    const taken = focusTaken(f, src), known = f.slice(APP.length + 1);
     if (taken.length) seen.focus.add(known);
     if (!Object.hasOwn(FOCUS_ALLOW, known)) problems.push(...taken.map((line) => `${f}:${line}: a save or an effect takes the focus from whoever went on; use focusSoon or focusIfLost (lib/react/announce)`));
   }
@@ -201,7 +201,7 @@ for (const [kind, why] of [["queryKey", "query keys are derived in lib/query.ts"
 }
 for (const key of BASELINE.imports) if (!seen.imports.has(key)) problems.push(`stale baseline import (delete it): ${key}`);
 for (const f of Object.keys(LOOP_ALLOW)) if (!seen.loops.has(f)) problems.push(`stale loop allow-list entry (delete it): ${f}`);
-for (const f of Object.keys(FOCUS_ALLOW)) if (existsSync(`${APP}/features/${f}`) && !seen.focus.has(f)) problems.push(`stale focus allow-list entry (delete it): ${f}`);
+for (const f of Object.keys(FOCUS_ALLOW)) if (existsSync(`${APP}/${f}`) && !seen.focus.has(f)) problems.push(`stale focus allow-list entry (delete it): ${f}`);
 for (const f of BASELINE.placement) if (!seen.placement.has(f)) problems.push(`stale baseline placement (delete it): ${f}`);
 
 // max-lines pins: each literal path pinned in oxlint.json must sit at exactly its current count.

@@ -80,7 +80,6 @@ export function useCommand<I, O>(opts: {
   // Live state for `check`, which a failure keeps for later (render values would be stale by then).
   const sending = useRef(false);
   const failed = useRef<unknown>(undefined);
-  const answered = useRef<ReturnType<typeof watchFocus>>(undefined);
   const m = useMutation({
     mutationFn: async (input: I) => {
       const recover = recovery.current;
@@ -97,13 +96,13 @@ export function useCommand<I, O>(opts: {
     gcTime: opts.forget ? 0 : undefined,
     onMutate: () => {
       sending.current = true;
-      answered.current = watchFocus();
+      return watchFocus();
     },
     onSettled: (_out, error) => {
       sending.current = false;
       failed.current = error ?? undefined;
     },
-    onSuccess: async (out, input) => {
+    onSuccess: async (out, input, answered) => {
       key.current = null;
       checking.current = undefined;
       const reads = invalidatePaths(qc, opts.invalidates ?? []);
@@ -112,11 +111,11 @@ export function useCommand<I, O>(opts: {
       if (settle) await Promise.all(reads);
       else if (opts.awaitFirstRead) await reads[0]?.catch(() => undefined);
       if (settle !== false) await rail;
-      answered.current?.(() => opts.onSuccess?.(out, input));
+      answered(() => opts.onSuccess?.(out, input));
       if (opts.announce) announce(opts.announce(out, input));
     },
-    onError: (error) => {
-      answered.current?.(wentOn => { if (wentOn) focusStays.add(error); });
+    onError: (error, _input, answered) => {
+      answered?.(wentOn => { if (wentOn) focusStays.add(error); });
       if (keepsKey(error)) {
         checking.current = error;
         if (error instanceof ApiError && error.requestKey) key.current = error.requestKey;
