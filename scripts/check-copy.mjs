@@ -305,7 +305,7 @@ export function checkGlossary(ko, en, glossary = GLOSSARY) {
 }
 
 // Every display string the glossary reads: catalogs, gallery, boot and ops copy, display JSON, and the server's table.
-// Import header aliases and value spellings are input data that keep accepting variants.
+// Import header aliases (a form's `formerly` labels too) and value spellings are input data that keep accepting variants.
 export function glossaryEntries(files, read) {
   const ko = [], en = [];
   for (const file of files) {
@@ -314,7 +314,7 @@ export function glossaryEntries(files, read) {
     if (file.endsWith(".json")) {
       entries = [];
       const leaf = (value, id) => typeof value === "string" ? entries.push({ id, where: file, text: value })
-        : value && typeof value === "object" && Object.entries(value).forEach(([k, v]) => leaf(v, id ? `${id}.${k}` : k));
+        : value && typeof value === "object" && Object.entries(value).forEach(([k, v]) => k === "formerly" || leaf(v, id ? `${id}.${k}` : k));
       leaf(JSON.parse(text), "");
     } else entries = copyEntries(file, text, /^packages\/i18n\/src\/(?:catalogs\/|gallery)/.test(file) && !/(?:\/ko\/|[/-]ko(?:-[\w-]+)?\.ts$)/.test(file));
     // A display JSON keeps its English under an `en` key; its other plain values are codes.

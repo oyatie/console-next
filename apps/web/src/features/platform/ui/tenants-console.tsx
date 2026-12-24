@@ -21,6 +21,7 @@ import { WorklistSearchField } from "../../../ui/patterns/worklist-parts";
 import { Receipt } from "../../../ui/receipt/receipt";
 import { SortControl } from "../../../ui/sort-control/sort-control";
 import { Table } from "../../../ui/table";
+import { FormDownload } from "../../import/ui/form-download";
 import { groupsQuery, opsQuery, tenantsQuery, type Health, type Org, type OrgStatus, type Recorded } from "../api";
 import {
   filterTenants,
@@ -188,10 +189,14 @@ function TenantsConsolePage({
           </Button>
         ),
         primary: (
-          <Button size="sm" variant="secondary" onClick={() => setLookupOpen(true)}>
-            <Search size={13} aria-hidden />
-            {t("tenants.supportLookup.title")}
-          </Button>
+          <>
+            {/* The form a client fills in before it has an account here. */}
+            <FormDownload general />
+            <Button size="sm" variant="secondary" onClick={() => setLookupOpen(true)}>
+              <Search size={13} aria-hidden />
+              {t("tenants.supportLookup.title")}
+            </Button>
+          </>
         ),
       }}
       failedActions={unavailable ? unavailableReason : undefined}

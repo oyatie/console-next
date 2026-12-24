@@ -5,13 +5,14 @@
 use super::{FORM_ID, LISTS_SHEET, MARKER_SHEET, SPEC, form_columns, form_target_for_header};
 use crate::import::detect::{ColumnPlan, MappingSource, SheetDetection, known_target};
 use crate::import::grid::GridSheet;
+use crate::import::pii::import_header_match_key;
 
 /// What a workbook's marker sheet says about it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FormMarker {
     pub version: u32,
     pub roster: String,
-    /// The sheets the form adds around the roster (instructions, lists, marker).
+    /// The sheets the form adds around the roster (instructions, example, lists, marker).
     pub sheets: Vec<String>,
     /// `(field key, header as written)` in column order.
     pub columns: Vec<(String, String)>,
@@ -27,6 +28,7 @@ pub fn marker_rows(ko: bool) -> Vec<Vec<String>> {
         vec![
             "sheets".to_owned(),
             s.instructions.get(ko).to_owned(),
+            s.example.get(ko).to_owned(),
             LISTS_SHEET.to_owned(),
             MARKER_SHEET.to_owned(),
         ],
@@ -39,10 +41,24 @@ pub fn marker_rows(ko: bool) -> Vec<Vec<String>> {
     rows
 }
 
-/// A sheet the form always adds, skipped whether or not its marker still reads.
-#[must_use]
-pub fn is_reserved_sheet(name: &str) -> bool {
+fn is_reserved_sheet(name: &str) -> bool {
     name == MARKER_SHEET || name == LISTS_SHEET
+}
+
+/// A sheet the form adds around its roster, skipped whether or not the marker still reads: by its
+/// reserved name, or by the title the guide and the example open with. That title stays in the
+/// cells when a person renames the sheet or another program saves the file without the marker.
+#[must_use]
+pub fn is_our_own_sheet(sheet: &GridSheet) -> bool {
+    let first = (sheet.rows.iter().flat_map(|row| &row.cells))
+        .map(|(_, cell)| import_header_match_key(&cell.text()))
+        .find(|text| !text.is_empty());
+    let titles = [&SPEC.guide.title, &SPEC.example.title];
+    is_reserved_sheet(&sheet.name)
+        || first.is_some_and(|first| {
+            (titles.iter().flat_map(|t| [&t.en, &t.ko]))
+                .any(|title| import_header_match_key(title) == first)
+        })
 }
 
 /// The workbook's marker, if it has one that reads.
@@ -78,11 +94,11 @@ impl FormMarker {
     /// A sheet the form added around the roster, never a roster itself.
     #[must_use]
     pub fn is_form_sheet(&self, name: &str) -> bool {
-        // Only the form's own instructions sheet: an edited marker never hides another sheet.
-        let ours = [&SPEC.sheets.instructions.en, &SPEC.sheets.instructions.ko];
+        // Only the form's own guide and example: an edited marker never hides another sheet.
+        let ours = [&SPEC.sheets.instructions, &SPEC.sheets.example];
         is_reserved_sheet(name)
             || (name != self.roster
-                && ours.iter().any(|s| *s == name)
+                && ours.iter().any(|s| s.en == name || s.ko == name)
                 && self.sheets.iter().any(|s| s == name))
     }
 

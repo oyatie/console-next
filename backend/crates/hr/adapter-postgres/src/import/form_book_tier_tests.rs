@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! Each column's tier on the written form: a header colour, the input prompt of the
-//! header and its cells, and the guide's list of columns by tier.
+//! Each column's tier on the written form (a header colour, the header's help) and what the
+//! guide's table and a selected cell say about the column.
 
-use console_hr_domain::import::tier::TIERS;
+use console_hr_domain::import::tier::{TIERS, Tier};
 
 use super::super::guide::tier_fill;
 
@@ -19,12 +19,13 @@ fn fill(sheet: &console_platform_excel::umya_spreadsheet::Worksheet, x: u32, y: 
 fn forms() -> [EmployeeImportForm; 2] {
     let names = |name: &str| vec![name.to_owned()];
     [
-        form_for(false, vec![], vec![], vec![]),
+        general_form(false),
         form_for(
             true,
             names("Team Synthetic"),
             names("Synthetic Entity"),
             names("Synthetic Site"),
+            750,
         ),
     ]
 }
@@ -48,7 +49,7 @@ fn each_header_keeps_its_text_and_is_coloured_by_its_tier() {
 }
 
 #[test]
-fn every_header_and_its_cells_name_the_columns_tier_when_selected() {
+fn a_header_names_the_tier_a_row_is_held_for_and_a_cell_says_only_what_it_needs() {
     for form in forms() {
         let ko = form.locale == "ko";
         let book = read(&form);
@@ -61,73 +62,95 @@ fn every_header_and_its_cells_name_the_columns_tier_when_selected() {
         // One validation per range: Excel repairs a workbook whose validations overlap.
         let distinct: std::collections::BTreeSet<_> = sqrefs.iter().collect();
         assert_eq!(distinct.len(), sqrefs.len(), "{sqrefs:?}");
-        assert_eq!(sqrefs.len(), form.columns.len() * 2);
+        let help = |range: String| {
+            let v = validations
+                .iter()
+                .find(|v| v.sequence_of_references().get_sqref() == range);
+            v.filter(|v| v.show_input_message()).map(|v| {
+                // Excel's limits on an input message.
+                assert!(
+                    v.prompt().chars().count() <= 255 && v.prompt_title().chars().count() <= 32
+                );
+                assert!(!v.prompt().is_empty());
+                v.prompt().to_owned()
+            })
+        };
         for column in &form.columns {
             let letter = column_of(&form, column.key);
-            let tier = form_spec().tiers.get(column.tier).name.get(ko);
-            for range in [
-                format!("{letter}1"),
-                format!("{letter}2:{letter}{}", FORM_ROWS + 1),
-            ] {
-                let help = validations
-                    .iter()
-                    .find(|v| v.sequence_of_references().get_sqref() == range)
-                    .unwrap();
-                assert!(help.show_input_message());
-                assert!(help.prompt().starts_with(tier), "{}", help.prompt());
-                // Excel's limits on an input message: a longer label goes without a title.
-                let fits = column.label.chars().count() <= 32;
-                assert_eq!(
-                    help.prompt_title(),
-                    if fits { column.label.as_str() } else { "" }
-                );
-                assert!(help.prompt().chars().count() <= 255);
+            let header = help(format!("{letter}1"));
+            let cell = help(format!("{letter}2:{letter}{}", FORM_ROWS + 1));
+            let words = form_spec().tiers.get(column.tier);
+            let (name, note) = (words.name.get(ko), words.note.get(ko));
+            let tiered = column.tier != Tier::Optional;
+            let starts =
+                (header.as_ref()).is_some_and(|h| h.starts_with(&format!("{name}: {note}")));
+            assert_eq!(starts, tiered, "{}: {header:?}", column.key);
+            if !tiered {
+                assert_eq!(header, cell, "{}", column.key);
             }
+            assert!(!cell.is_some_and(|c| c.contains(note)), "{}", column.key);
+        }
+        // A column its name and list already explain says nothing.
+        for quiet in ["name", "job", "employment_type", "personal_email"] {
+            let letter = column_of(&form, quiet);
+            assert_eq!(
+                help(format!("{letter}2:{letter}{}", FORM_ROWS + 1)),
+                None,
+                "{quiet}"
+            );
         }
     }
 }
 
 #[test]
-fn the_guide_lists_every_column_under_its_tier_in_that_tiers_colour() {
+fn the_guide_is_a_short_list_of_rules_and_a_table_with_one_row_per_column() {
     for form in forms() {
         let ko = form.locale == "ko";
+        let spec = form_spec();
         let book = read(&form);
         let sheet = book
-            .sheet_by_name(form_spec().sheets.instructions.get(ko))
+            .sheet_by_name(spec.sheets.instructions.get(ko))
             .unwrap();
-        let lines = guide(&form);
-        let spec = form_spec();
-        let legend = (if ko {
-            &spec.instructions.ko
-        } else {
-            &spec.instructions.en
-        })
-        .iter()
-        .find_map(|line| match line {
-            SpecLine::Tiers { tiers } => Some(tiers),
-            _ => None,
-        })
-        .unwrap();
-        let legend = lines.iter().position(|line| line == legend).unwrap();
-        for (at, tier) in (legend + 1..).zip(TIERS) {
-            let words = form_spec().tiers.get(tier);
-            let labels: Vec<_> = form
-                .columns
-                .iter()
-                .filter(|c| c.tier == tier)
-                .map(|c| c.label.as_str())
-                .collect();
-            let line = &lines[at];
-            assert!(line.starts_with(words.name.get(ko)), "{line}");
-            assert!(line.contains(&labels.join(", ")), "{line}");
-            assert!(line.ends_with(words.note.get(ko)), "{line}");
-            let y = u32::try_from(at).unwrap() + 1;
-            assert_eq!(fill(sheet, 1, y), tier_fill(tier));
+        let row = |y: u32| [1, 2, 3, 4, 5].map(|x| sheet.value((x, y)));
+        assert_eq!(row(1), [spec.guide.title.get(ko), "", "", "", ""]);
+        let head = (1..100)
+            .find(|y| sheet.value((1, *y)) == spec.guide.head.column.get(ko))
+            .unwrap();
+        let above: Vec<String> = (2..head).map(|y| sheet.value((1, y))).collect();
+        // The limits that apply: the tenant's own number of people, and the last row with lists.
+        let people = if ko { "750" } else { "2,000" };
+        for stated in [people, "5,001"] {
+            assert!(
+                above.iter().any(|l| l.contains(stated)),
+                "{stated}: {above:?}"
+            );
         }
-        let listed = form
-            .columns
-            .iter()
-            .filter(|c| lines.iter().any(|l| l.contains(&c.label)));
-        assert_eq!(listed.count(), form.columns.len());
+        assert!(!above.iter().any(|l| l.contains('{')), "{above:?}");
+        for tier in TIERS {
+            let words = spec.tiers.get(tier);
+            let line = format!("{}: {}", words.name.get(ko), words.note.get(ko));
+            let at = 2 + above.iter().position(|l| *l == line).unwrap();
+            assert_eq!(fill(sheet, 1, u32::try_from(at).unwrap()), tier_fill(tier));
+        }
+        for (y, column) in (head + 1..).zip(&form.columns) {
+            let [label, when, format, example, values] = row(y);
+            assert_eq!(label, column.label);
+            assert!(
+                !when.is_empty() && !format.is_empty() && !example.is_empty(),
+                "{label}"
+            );
+            assert_eq!(fill(sheet, 2, y), tier_fill(column.tier));
+            if column.tier != Tier::Optional {
+                assert_eq!(when, spec.tiers.get(column.tier).name.get(ko));
+            }
+            for option in &column.options {
+                assert!(values.contains(&option.value), "{label}: {values}");
+            }
+            // The tenant's own names are named as such, and only where the form lists them.
+            let named = matches!(column.kind, "unit" | "company" | "workplace");
+            assert_eq!(values == spec.guide.listed.get(ko), ko && named, "{label}");
+        }
+        let end = head + 1 + u32::try_from(form.columns.len()).unwrap();
+        assert_eq!(row(end), [""; 5]);
     }
 }

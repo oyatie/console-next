@@ -8,12 +8,15 @@ use std::collections::BTreeMap;
 use std::io::Cursor;
 
 use console_hr_adapter_postgres::import::caps::default_caps;
-use console_hr_adapter_postgres::import::form_book::{EmployeeImportForm, form_for, write_form};
+use console_hr_adapter_postgres::import::form_book::{
+    EmployeeImportForm, form_for, general_form, write_form,
+};
+use console_hr_adapter_postgres::import::parsed::ParsedEmployeeImportWorkbook;
 use console_hr_adapter_postgres::import::sheet::SheetContext;
 use console_hr_adapter_postgres::import::workbook::parse_workbook;
 use console_hr_domain::import::detect::WorkbookMappingRequest;
 use console_hr_domain::import::facts::{FactCatalogs, read_fact};
-use console_hr_domain::import::form::form_spec;
+use console_hr_domain::import::form::{LISTS_SHEET, MARKER_SHEET, form_spec};
 use console_hr_domain::import::normalize::{employment_type_code, leave_type_code, status_code};
 use console_hr_domain::import::rrn_value::{Rrn, RrnVault, SealedRrn, VaultError};
 use console_hr_domain::profile::identity::parse_id_type_import;
@@ -163,10 +166,11 @@ fn a_filled_form_maps_every_column_by_key_and_imports_with_no_question() {
             vec!["Team Synthetic".into()],
             vec!["Synthetic Entity A".into()],
             vec!["Synthetic Site".into()],
+            2000,
         );
         let (bytes, people) = filled(&form);
         let sheets = read_workbook(&bytes, &default_caps().unwrap()).unwrap();
-        assert_eq!(sheets.len(), 4, "the reader sees the hidden sheets too");
+        assert_eq!(sheets.len(), 5, "the reader sees the hidden sheets too");
         let ctx = SheetContext {
             filename: "form.xlsx",
             org: Uuid::nil(),
@@ -222,7 +226,7 @@ fn a_filled_form_maps_every_column_by_key_and_imports_with_no_question() {
 
 #[test]
 fn a_form_whose_header_was_edited_is_read_like_any_other_sheet() {
-    let form = form_for(false, vec![], vec![], vec![]);
+    let form = general_form(false);
     let mut book =
         umya_spreadsheet::reader::xlsx::read_reader(Cursor::new(write_form(&form).unwrap()), true)
             .unwrap();
@@ -265,4 +269,109 @@ fn a_form_whose_header_was_edited_is_read_like_any_other_sheet() {
             .filter(|c| c["label"] != "Role we use")
             .all(|c| !c["target"].is_null())
     );
+}
+
+/// The upload of `book`, once every column suggested for its sheets is confirmed as suggested.
+fn uploaded(book: &umya_spreadsheet::Workbook) -> ParsedEmployeeImportWorkbook {
+    let mut bytes = Vec::new();
+    umya_spreadsheet::writer::xlsx::write_writer(book, &mut bytes).unwrap();
+    let sheets = read_workbook(&bytes, &default_caps().unwrap()).unwrap();
+    let ctx = SheetContext {
+        filename: "form.xlsx",
+        org: Uuid::nil(),
+        vault: Some(&Plain),
+    };
+    let read = |mapping| parse_workbook(&ctx, &sheets, &BTreeMap::new(), &mapping).unwrap();
+    let mut confirmed = serde_json::Map::new();
+    for sheet in read(WorkbookMappingRequest::default()).shown {
+        let columns = sheet["columns"].as_array().unwrap().iter();
+        let columns = columns.map(|c| {
+            (
+                c["column"].as_str().unwrap().to_owned(),
+                c["target"].clone(),
+            )
+        });
+        let columns: serde_json::Map<_, _> = columns.collect();
+        let mapping = serde_json::json!({"header_row": sheet["header_row"], "columns": columns});
+        confirmed.insert(sheet["name"].as_str().unwrap().to_owned(), mapping);
+    }
+    read(serde_json::from_value(serde_json::json!({ "sheets": confirmed })).unwrap())
+}
+
+#[test]
+fn the_example_people_are_never_read_as_people() {
+    for ko in [false, true] {
+        let form = general_form(ko);
+        let written = write_form(&form).unwrap();
+        let open =
+            || umya_spreadsheet::reader::xlsx::read_reader(Cursor::new(&written), true).unwrap();
+        // The form as downloaded: an empty roster and nothing else.
+        assert_eq!(uploaded(&open()).rows.len(), 0);
+        // Every sheet renamed, and saved by a program that dropped the hidden ones: the only
+        // sheet left to read is the roster, whatever it is called.
+        let mut renamed = open();
+        for (at, name) in ["Sheet1", "Sheet2", "Staff"].iter().enumerate() {
+            renamed.sheet_mut(at).unwrap().set_name(*name);
+        }
+        let roster = renamed.sheet_mut(0).unwrap();
+        for (key, value) in [
+            ("name", "Synthetic Person"),
+            ("rrn", &registration("900101", 1, 1000)),
+            ("hire_date", "2026-03-02"),
+        ] {
+            let cell = roster.cell_mut((column(&form, key), 2));
+            cell.set_value_string(value);
+        }
+        for hidden in [MARKER_SHEET, LISTS_SHEET] {
+            renamed.remove_sheet_by_name(hidden).unwrap();
+        }
+        let parsed = uploaded(&renamed);
+        assert_eq!(parsed.shown.len(), 1, "{:?}", parsed.shown);
+        assert_eq!(parsed.shown[0]["name"], "Sheet1");
+        assert_eq!((parsed.rows.len(), parsed.identities.len()), (1, 1));
+        // Without its title the example is a sheet like any other, but no person on it has a
+        // number the importer takes.
+        renamed.sheet_mut(2).unwrap().remove_row(1, 1);
+        let parsed = uploaded(&renamed);
+        let staff = parsed.rows.iter().filter(|r| r.source_sheet == "Staff");
+        assert_eq!(staff.count(), form_spec().example.people.len());
+        assert_eq!(
+            parsed.identities.len(),
+            1,
+            "no example number is ever stored"
+        );
+    }
+}
+
+#[tokio::test]
+async fn anyone_downloads_the_general_form_and_it_names_no_company() {
+    use crate::state::{AppState, DatabaseDependency};
+    use tower::ServiceExt;
+    let config = crate::config::AppConfig::from_pairs([("CONSOLE_HTTP_ADDR", "127.0.0.1:0")]);
+    // No database and no account: the form is written from the release alone.
+    let state = AppState::new(config.unwrap(), DatabaseDependency::NotConfigured).unwrap();
+    let app = crate::routes::build_router(state);
+    for (language, ko) in [("ko-KR,ko;q=0.9", true), ("en", false)] {
+        let request = http::Request::get(console_hr_rest::import_form::IMPORT_FORM_GENERAL_PATH)
+            .header("accept-language", language)
+            .body(axum::body::Body::empty());
+        let response = app.clone().oneshot(request.unwrap()).await.unwrap();
+        assert_eq!(response.status(), http::StatusCode::OK);
+        let cache = response.headers()["cache-control"].to_str().unwrap();
+        assert!(cache.contains("no-store"), "{cache}");
+        let named = response.headers()["content-disposition"].to_str().unwrap();
+        assert_eq!(named.contains("%EC"), ko, "{named}");
+        let bytes = axum::body::to_bytes(response.into_body(), 1 << 20).await;
+        let sheets = read_workbook(&bytes.unwrap(), &default_caps().unwrap()).unwrap();
+        assert_eq!(sheets[0].name, form_spec().sheets.roster.get(ko));
+        let lists = sheets.iter().find(|s| s.name == LISTS_SHEET).unwrap();
+        // Only the form's own fixed values: no department, legal entity or workplace.
+        let width = lists
+            .rows
+            .iter()
+            .flat_map(|r| &r.cells)
+            .map(|(x, _)| x)
+            .max();
+        assert_eq!(width, Some(&5));
+    }
 }

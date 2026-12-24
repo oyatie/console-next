@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use console_hr_domain::import::detect::{
     MappingSource, SheetDetection, WorkbookMappingRequest, detect, memory_key,
 };
-use console_hr_domain::import::form::{is_reserved_sheet, read_marker};
+use console_hr_domain::import::form::{is_our_own_sheet, read_marker};
 use console_hr_domain::import::grid::{GridSheet, column_letter};
 use console_hr_domain::import::review::Note;
 use console_hr_domain::import::roster_cells::{SHEET_CONFIRMED, sheet_memory_key};
@@ -78,9 +78,7 @@ pub fn parse_workbook(
             "workbook sheet names must not contain a resident registration number",
         )?;
         // The sheets our form adds around its roster are never rosters.
-        if is_reserved_sheet(&sheet.name)
-            || form.as_ref().is_some_and(|f| f.is_form_sheet(&sheet.name))
-        {
+        if is_our_own_sheet(sheet) || form.as_ref().is_some_and(|f| f.is_form_sheet(&sheet.name)) {
             continue;
         }
         // W12: a sheet skipped once is skipped again (by name) until the

@@ -359,6 +359,15 @@ const PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/employees/import/form/general",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!(
+                "../openapi/paths/api__v1__employees__import__form__general.get.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/employees/import/form/workbook",
         operations: &[Operation {
             method: "get",

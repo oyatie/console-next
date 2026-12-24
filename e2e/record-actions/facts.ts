@@ -12,7 +12,7 @@ const rosterFact = (key: string, label: string): Fact => ({
 });
 
 export const ROSTER_FACTS = [
-  rosterFact("residence_status", "비자분류"),
+  rosterFact("residence_status", "체류자격"),
   rosterFact("first_hire_date", "최초입사일"),
   rosterFact("leave_base_date", "연차적용일"),
   rosterFact("leave_settlement_basis", "연차정산"),

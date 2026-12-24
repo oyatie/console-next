@@ -1,7 +1,7 @@
 {
   "_license": "LicenseRef-Proprietary",
   "id": "console.employee_import_form",
-  "version": 4,
+  "version": 5,
   "sheets": {
     "roster": {
       "en": "Employees",
@@ -10,15 +10,29 @@
     "instructions": {
       "en": "Instructions",
       "ko": "작성 안내"
+    },
+    "example": {
+      "en": "Example",
+      "ko": "작성 예시"
     }
   },
   "filename": {
     "en": "employee-import-form.xlsx",
     "ko": "직원_가져오기_양식.xlsx"
   },
-  "date_prompt": {
-    "en": "YYYY-MM-DD, for example 2026-03-02",
-    "ko": "YYYY-MM-DD 형식(예: 2026-03-02)"
+  "formats": {
+    "text": {
+      "en": "Text",
+      "ko": "글자"
+    },
+    "date": {
+      "en": "YYYY-MM-DD",
+      "ko": "YYYY-MM-DD"
+    },
+    "list": {
+      "en": "Pick from the list",
+      "ko": "목록에서 선택"
+    }
   },
   "columns": [
     {
@@ -35,8 +49,8 @@
         "ko": "주민등록번호"
       },
       "prompt": {
-        "en": "A resident registration number, or an alien registration number for a foreign employee.",
-        "ko": "주민등록번호, 외국인은 외국인등록번호를 적습니다."
+        "en": "13 digits, with or without the hyphen. An alien registration number goes here too.",
+        "ko": "13자리, 하이픈은 있어도 없어도 됩니다. 외국인등록번호도 여기에 입력합니다."
       }
     },
     {
@@ -44,6 +58,10 @@
       "label": {
         "en": "Identity type",
         "ko": "신분증 유형"
+      },
+      "when": {
+        "en": "Someone starting soon whose number is not issued yet, or who holds a domestic residence report number",
+        "ko": "등록번호가 아직 발급되지 않은 입사 예정자, 국내거소신고번호를 쓰는 사람"
       },
       "options": {
         "enum": "idType",
@@ -91,6 +109,10 @@
       "label": {
         "en": "Legal entity",
         "ko": "법인"
+      },
+      "prompt": {
+        "en": "The name registered in the console. Leave blank when there is only one legal entity.",
+        "ko": "콘솔에 등록된 이름. 법인이 하나뿐이면 비워 둡니다."
       }
     },
     {
@@ -99,7 +121,11 @@
         "en": "Workplace",
         "ko": "사업장"
       },
-      "formerly": ["Statutory workplace"]
+      "formerly": ["Statutory workplace"],
+      "prompt": {
+        "en": "The name registered in the console. When blank, the department's workplace or the main one.",
+        "ko": "콘솔에 등록된 이름. 비워 두면 부서의 사업장이나 주 사업장으로 배치합니다."
+      }
     },
     {
       "key": "org_unit",
@@ -108,8 +134,8 @@
         "ko": "부서"
       },
       "prompt": {
-        "en": "A department as the console names it, or its path from the outermost, for example Sales Division > Sales 1",
-        "ko": "콘솔의 부서 이름, 또는 바깥 부서부터 이은 경로(예: 영업본부 > 영업1팀)"
+        "en": "The name registered in the console, or its path from the outermost department joined with >",
+        "ko": "콘솔에 등록된 이름, 또는 바깥 부서부터 > 로 이은 경로"
       }
     },
     {
@@ -124,6 +150,10 @@
       "label": {
         "en": "Employment status",
         "ko": "재직 상태"
+      },
+      "when": {
+        "en": "Someone on leave. When blank, it is read from the hire and exit dates.",
+        "ko": "휴직자. 비어 있으면 입사일과 퇴직일로 판단합니다."
       },
       "options": {
         "enum": "employeeStatus",
@@ -258,6 +288,10 @@
       "label": {
         "en": "Mobile phone",
         "ko": "휴대전화"
+      },
+      "prompt": {
+        "en": "010 and 8 digits, with or without hyphens",
+        "ko": "010과 숫자 8자리, 하이픈은 있어도 없어도 됩니다."
       }
     },
     {
@@ -265,6 +299,10 @@
       "label": {
         "en": "Exit date",
         "ko": "퇴직일"
+      },
+      "when": {
+        "en": "A former employee",
+        "ko": "퇴직자"
       }
     },
     {
@@ -272,6 +310,10 @@
       "label": {
         "en": "Contract end date",
         "ko": "계약종료일"
+      },
+      "when": {
+        "en": "A fixed-term contract",
+        "ko": "계약 기간이 있는 사람"
       }
     },
     {
@@ -279,6 +321,10 @@
       "label": {
         "en": "Probation end date",
         "ko": "수습종료일"
+      },
+      "when": {
+        "en": "Someone on probation",
+        "ko": "수습 중인 사람"
       }
     },
     {
@@ -286,6 +332,10 @@
       "label": {
         "en": "Leave start",
         "ko": "휴직 시작일"
+      },
+      "when": {
+        "en": "Someone on leave",
+        "ko": "휴직자"
       }
     },
     {
@@ -293,6 +343,10 @@
       "label": {
         "en": "Leave type",
         "ko": "휴직 유형"
+      },
+      "when": {
+        "en": "Someone on leave",
+        "ko": "휴직자"
       },
       "options": {
         "enum": "leaveType",
@@ -352,6 +406,10 @@
       "label": {
         "en": "Expected return",
         "ko": "복직 예정일"
+      },
+      "when": {
+        "en": "Someone on childcare or maternity leave",
+        "ko": "육아휴직자, 출산전후휴가 중인 사람"
       }
     },
     {
@@ -359,13 +417,30 @@
       "label": {
         "en": "Nationality",
         "ko": "국적"
+      },
+      "when": {
+        "en": "A foreign employee",
+        "ko": "외국인"
+      },
+      "prompt": {
+        "en": "The country's name or two-letter code",
+        "ko": "국가 이름 또는 두 글자 코드"
       }
     },
     {
       "key": "residence_status",
       "label": {
         "en": "Visa status",
-        "ko": "비자분류"
+        "ko": "체류자격"
+      },
+      "formerly": ["비자분류"],
+      "when": {
+        "en": "A foreign employee",
+        "ko": "외국인"
+      },
+      "prompt": {
+        "en": "The status code, together with the nationality",
+        "ko": "체류자격 기호. 국적도 함께 입력합니다."
       }
     },
     {
@@ -373,6 +448,10 @@
       "label": {
         "en": "First hire date",
         "ko": "최초입사일"
+      },
+      "when": {
+        "en": "Someone who first joined before the hire date",
+        "ko": "입사일보다 먼저 입사한 적이 있는 사람"
       }
     },
     {
@@ -476,8 +555,8 @@
         "ko": "자격증"
       },
       "prompt": {
-        "en": "Separate with commas.",
-        "ko": "쉼표로 구분합니다."
+        "en": "Several, separated by commas",
+        "ko": "여럿이면 쉼표로 구분"
       }
     },
     {
@@ -485,6 +564,10 @@
       "label": {
         "en": "Severance interim settlement date",
         "ko": "퇴직금 중도정산일"
+      },
+      "when": {
+        "en": "Someone whose severance pay was settled early",
+        "ko": "퇴직금을 중도정산한 사람"
       }
     },
     {
@@ -494,8 +577,8 @@
         "ko": "주소"
       },
       "prompt": {
-        "en": "Province, then district, for example Seoul Gangnam-gu …",
-        "ko": "시·도, 시·군·구 순서로 적습니다(예: 서울특별시 강남구 …)."
+        "en": "Province first, then city or district",
+        "ko": "시·도, 시·군·구 순서"
       }
     },
     {
@@ -545,50 +628,165 @@
       }
     }
   },
-  "instructions": {
-    "en": [
-      "How to fill in this form",
+  "guide": {
+    "title": {
+      "en": "How to fill in the employee import form",
+      "ko": "직원 가져오기 양식 작성 방법"
+    },
+    "rules": [
       {
-        "tiers": "Header colours show when each column is needed, as below; a required header also ends with *."
-      },
-      "One row per person. Do not rename, move or delete the header row: the import then reads every column exactly. A changed header is still read, but you confirm each column.",
-      "Registration numbers: 13 digits, with or without the hyphen (YYMMDD-NNNNNNN). Alien registration numbers go in the same column.",
-      "Dates: YYYY-MM-DD, for example 2026-03-02. A row without a hire date is still imported, but the person is held on Data health until it is filled in.",
-      "Status: a former employee needs an exit date; one on leave needs a leave start date and leave type, and a return date for childcare or maternity leave.",
-      "Mobile phone: 010-1234-5678 or 01012345678.",
-      {
-        "listed": "Columns with a list (identity type, status, employment type, department, legal entity, workplace, leave type, leave settlement, work pattern): pick a value from the list.",
-        "unlisted": "Identity type, status, employment type, leave type, leave settlement and work pattern: pick a value from the list."
+        "en": "One row per person. Leave the header row as it is: once a header is changed, you confirm every column yourself.",
+        "ko": "한 행에 한 사람을 입력하고 머리글 행은 그대로 둡니다. 머리글을 변경하면 열마다 직접 확인해야 합니다."
       },
       {
-        "listed": "Departments, legal entities and workplaces in the lists are the ones set up in the console when this form was downloaded. A workplace is read within the row's legal entity, so two entities may each have a workplace of the same name.",
-        "unlisted": "Department, legal entity and workplace: pick from the list where the column has one; where it has none, type the name exactly as it is registered in the console. A workplace is read within the row's legal entity, so two entities may each have a workplace of the same name."
+        "en": "The people on the Example sheet are not imported.",
+        "ko": "「작성 예시」 시트의 사람은 가져오지 않습니다."
       },
-      "Department: write it as the console names it, or give its path from the outermost department joined with >, for example Sales Division > Sales 1. A path that leads to one department of the row's legal entity places the person there; otherwise the import asks.",
-      "If the console has only one legal entity, a row with no legal entity is imported under it. A row with no workplace goes to its legal entity's only workplace; with several, to its department's workplace, or to the main workplace when the row names no department.",
-      "Upload the filled-in file on the import screen. Nothing is saved until you review the dry run and apply it."
+      {
+        "en": "Upload the file on the console's import screen. It is saved only once you check the trial run and apply it.",
+        "ko": "파일은 콘솔의 가져오기 화면에 올립니다. 모의 실행을 확인하고 반영해야 저장됩니다."
+      },
+      {
+        "en": "One file takes up to {people} people, not counting former employees. Split a larger file.",
+        "ko": "파일 하나로 퇴직자를 빼고 {people}명까지 반영합니다. 더 많으면 파일을 나눕니다."
+      },
+      {
+        "en": "The lists and the input help end at row {rows}. Rows below it are imported too, but you type every value.",
+        "ko": "선택 목록과 입력 도움말은 {rows}행까지 있습니다. 그 아래 행도 가져오지만 값을 모두 직접 입력해야 합니다."
+      },
+      {
+        "en": "When you upload again, an empty cell never deletes a recorded value.",
+        "ko": "다시 올릴 때 빈 셀은 기록된 값을 지우지 않습니다."
+      },
+      {
+        "en": "When you upload again, a recorded person (same employee or registration number) takes the file's job, title and Nationality to Note columns, except values you may not view. Other columns change nothing.",
+        "ko": "다시 올릴 때 이미 등록된 사람은 사번이나 등록번호로 찾아 직무, 직위, 국적부터 비고까지의 열만 파일의 값으로 변경합니다(열람 권한이 없는 값은 제외)."
+      },
+      {
+        "en": "When you upload again, a person missing from the file stays as recorded and is not marked as left.",
+        "ko": "다시 올릴 때 파일에 없는 사람은 그대로 둡니다. 퇴직으로 처리하지 않습니다."
+      }
     ],
-    "ko": [
-      "작성 방법",
-      {
-        "tiers": "머리글 색은 각 열이 언제 필요한지 나타냅니다(아래 참고). 필수 열 머리글에는 *도 붙습니다."
+    "head": {
+      "column": {
+        "en": "Column",
+        "ko": "열"
       },
-      "한 행에 한 사람을 적습니다. 머리글 행의 이름·순서를 바꾸거나 지우지 마십시오. 그대로 두면 모든 열을 정확히 읽습니다. 머리글을 바꿔도 읽지만, 열마다 확인해야 합니다.",
-      "등록번호: 13자리, 하이픈은 있어도 없어도 됩니다(YYMMDD-NNNNNNN). 외국인등록번호도 같은 열에 적습니다.",
-      "날짜: YYYY-MM-DD 형식(예: 2026-03-02). 입사일이 없는 행도 가져오지만, 입력할 때까지 데이터 점검에 보류됩니다.",
-      "재직 상태: 퇴직자는 퇴직일이, 휴직자는 휴직 시작일과 휴직 유형이 필요하고, 육아휴직과 출산휴가는 복직 예정일도 필요합니다.",
-      "휴대전화: 010-1234-5678 또는 01012345678.",
+      "when": {
+        "en": "When it is needed",
+        "ko": "필요한 때"
+      },
+      "format": {
+        "en": "Format",
+        "ko": "형식"
+      },
+      "example": {
+        "en": "Example",
+        "ko": "예"
+      },
+      "values": {
+        "en": "Allowed values",
+        "ko": "입력할 수 있는 값"
+      }
+    },
+    "listed": {
+      "en": "Names registered in the console when this form was downloaded",
+      "ko": "이 양식을 내려받을 때 콘솔에 등록된 이름"
+    }
+  },
+  "example": {
+    "title": {
+      "en": "Example: this sheet is never imported",
+      "ko": "작성 예시: 이 시트는 가져오지 않습니다"
+    },
+    "people": [
       {
-        "listed": "목록이 있는 열(신분증 유형, 재직 상태, 고용형태, 부서, 법인, 사업장, 휴직 유형, 연차정산, 근무형태)은 목록에서 선택하십시오.",
-        "unlisted": "신분증 유형, 재직 상태, 고용형태, 휴직 유형, 연차정산, 근무형태는 목록에서 선택하십시오."
+        "name": { "en": "Hong Gildong (example)", "ko": "홍길동(예시)" },
+        "rrn": "000000-1000000",
+        "employee_number": "1001",
+        "company": { "en": "Example Co.", "ko": "예시상사" },
+        "workplace": { "en": "Head office", "ko": "본사" },
+        "org_unit": { "en": "HR Team", "ko": "인사팀" },
+        "hire_date": "2024-03-04",
+        "employment_status": "ACTIVE",
+        "employment_type": "REGULAR",
+        "job": { "en": "HR", "ko": "인사" },
+        "position": { "en": "Assistant manager", "ko": "대리" },
+        "phone": "010-0000-0000",
+        "probation_end_date": "2024-06-03",
+        "leave_base_date": "2024-03-04",
+        "leave_settlement_basis": "HIRE_DATE",
+        "work_arrangement": "WEEKLY",
+        "address": { "en": "Seoul Jongno-gu Example-ro 1", "ko": "서울특별시 종로구 예시로 1" },
+        "personal_email": "hong@example.com",
+        "register_note": { "en": "Referred by the Seoul office", "ko": "서울 사무소 추천 입사" }
       },
       {
-        "listed": "목록의 부서, 법인, 사업장은 이 양식을 내려받을 때 콘솔에 등록된 것입니다. 사업장은 그 행의 법인 안에서 찾으므로, 법인마다 같은 이름의 사업장이 있어도 됩니다.",
-        "unlisted": "부서, 법인, 사업장은 목록이 있으면 목록에서 선택하고, 없으면 콘솔에 등록된 이름 그대로 입력하십시오. 사업장은 그 행의 법인 안에서 찾으므로, 법인마다 같은 이름의 사업장이 있어도 됩니다."
+        "name": { "en": "Nguyen Van A (example)", "ko": "응우옌 반 아(예시)" },
+        "rrn": "000000-5000000",
+        "id_type": "ARC",
+        "employee_number": "1002",
+        "company": { "en": "Example Co.", "ko": "예시상사" },
+        "workplace": { "en": "Pyeongtaek plant", "ko": "평택공장" },
+        "org_unit": { "en": "Production Team", "ko": "생산팀" },
+        "hire_date": "2025-07-01",
+        "employment_status": "ACTIVE",
+        "employment_type": "CONTRACT",
+        "job": { "en": "Production", "ko": "생산" },
+        "position": { "en": "Staff", "ko": "사원" },
+        "phone": "010-0000-0000",
+        "contract_end_date": "2027-06-30",
+        "nationality": { "en": "Vietnam", "ko": "베트남" },
+        "residence_status": "E-9",
+        "work_arrangement": "ROTATION",
+        "qualifications": { "en": "Forklift operator, Welder", "ko": "지게차운전기능사, 용접기능사" },
+        "address": { "en": "Gyeonggi-do Pyeongtaek-si Example-ro 2", "ko": "경기도 평택시 예시로 2" }
       },
-      "부서: 콘솔의 부서 이름을 적거나, 바깥 부서부터 > 로 이어 적을 수 있습니다(예: 영업본부 > 영업1팀). 그 행의 법인에서 경로가 한 부서로 이어지면 그 부서에 배치하고, 아니면 가져오기에서 묻습니다.",
-      "콘솔에 법인이 하나뿐이면 법인이 빈 행도 그 법인으로 가져옵니다. 사업장이 빈 행은 그 법인의 사업장이 하나면 그곳에, 여럿이면 부서의 사업장에, 부서도 없으면 주 사업장에 배치합니다.",
-      "작성한 파일을 가져오기 화면에 올리십시오. 모의 실행을 확인하고 반영하기 전에는 아무것도 저장되지 않습니다."
+      {
+        "name": { "en": "Kim On-leave (example)", "ko": "김휴직(예시)" },
+        "rrn": "000000-1000000",
+        "employee_number": "1003",
+        "company": { "en": "Example Co.", "ko": "예시상사" },
+        "workplace": { "en": "Head office", "ko": "본사" },
+        "org_unit": { "en": "Finance Team", "ko": "재무팀" },
+        "hire_date": "2021-09-01",
+        "employment_status": "ON_LEAVE",
+        "employment_type": "REGULAR",
+        "job": { "en": "Accounting", "ko": "회계" },
+        "position": { "en": "Manager", "ko": "과장" },
+        "phone": "010-0000-0000",
+        "leave_start_date": "2026-09-01",
+        "leave_type": "CHILDCARE",
+        "leave_return_date": "2027-08-31"
+      },
+      {
+        "name": { "en": "Lee Former (example)", "ko": "이퇴직(예시)" },
+        "rrn": "000000-1000000",
+        "employee_number": "1004",
+        "company": { "en": "Example Co.", "ko": "예시상사" },
+        "workplace": { "en": "Head office", "ko": "본사" },
+        "org_unit": { "en": "Sales Team 2", "ko": "영업2팀" },
+        "hire_date": "2019-07-01",
+        "employment_status": "EXITED",
+        "employment_type": "REGULAR",
+        "exit_date": "2025-12-31",
+        "severance_interim_date": "2023-06-30"
+      },
+      {
+        "name": { "en": "Park Path (example)", "ko": "박경로(예시)" },
+        "rrn": "000000-1000000",
+        "employee_number": "1005",
+        "company": { "en": "Example Co.", "ko": "예시상사" },
+        "workplace": { "en": "Head office", "ko": "본사" },
+        "org_unit": { "en": "Sales Division > Sales Team 1", "ko": "영업본부 > 영업1팀" },
+        "hire_date": "2023-01-02",
+        "employment_status": "ACTIVE",
+        "employment_type": "REGULAR",
+        "job": { "en": "Sales", "ko": "영업" },
+        "position": { "en": "Deputy manager", "ko": "차장" },
+        "phone": "010-0000-0000",
+        "first_hire_date": "2016-02-01"
+      }
     ]
   }
 }

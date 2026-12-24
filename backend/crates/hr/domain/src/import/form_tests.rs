@@ -45,8 +45,15 @@ fn workbook(ko: bool, roster_header: Vec<String>) -> Vec<GridSheet> {
             form_spec().sheets.instructions.get(ko),
             &[vec!["anything".into()]],
         ),
+        example(ko, form_spec().sheets.example.get(ko)),
         sheet(MARKER_SHEET, &marker_rows(ko)),
     ]
+}
+
+/// The example sheet as the form writes it, under `name`.
+fn example(ko: bool, name: &str) -> GridSheet {
+    let title = vec![form_spec().example.title.get(ko).to_owned()];
+    sheet(name, &[vec![title, headers(ko)], example_rows(ko)].concat())
 }
 
 pub(super) fn mapped(
@@ -166,7 +173,9 @@ fn a_form_upload_maps_every_column_by_key_and_skips_its_own_sheets() {
         assert_eq!(marker.version, form_spec().version);
         assert!(marker.is_form_sheet(form_spec().sheets.instructions.get(ko)));
         assert!(marker.is_form_sheet(MARKER_SHEET) && marker.is_form_sheet(LISTS_SHEET));
+        assert!(marker.is_form_sheet(form_spec().sheets.example.get(ko)));
         assert!(!marker.is_form_sheet(&marker.roster));
+        assert!(!is_our_own_sheet(&sheets[0]));
         let keys: Vec<_> = form_columns(ko).iter().map(|c| Some(c.key)).collect();
         let got = mapped(marker.detect(&sheets[0]));
         assert_eq!(got.iter().map(|c| c.0).collect::<Vec<_>>(), keys);
@@ -217,30 +226,111 @@ fn the_forms_own_labels_name_their_fields() {
     assert_eq!(form_target_for_header("Notes"), None);
 }
 
+/// Labels an earlier form wrote, as `(field key, label)`.
+fn former_labels() -> Vec<(&'static str, &'static str)> {
+    (form_spec().columns.iter())
+        .flat_map(|c| (c.formerly.iter()).map(|l| (c.key.as_str(), l.as_str())))
+        .collect()
+}
+
 #[test]
 fn a_form_downloaded_before_a_label_was_renamed_still_maps_by_key() {
-    for (key, old) in [
-        ("workplace", "Statutory workplace"),
-        ("position", "Position"),
-    ] {
+    let renamed: Vec<_> = former_labels().into_iter().map(|(key, _)| key).collect();
+    assert_eq!(renamed, ["workplace", "position", "residence_status"]);
+    for (key, old) in former_labels() {
         assert_eq!(form_target_for_header(old), Some(key));
-        let mut header = headers(false);
-        let at = form_columns(false)
+        // A client's own file, with no marker, is suggested the same column.
+        let suggested = super::super::classification::employee_import_target_for_header(old);
+        assert_eq!(suggested, Some(key));
+        for ko in [false, true] {
+            let mut header = headers(ko);
+            let at = (form_columns(ko).iter()).position(|c| c.key == key);
+            header[at.unwrap()] = old.to_owned();
+            let mut rows = marker_rows(ko);
+            let written = rows
+                .iter_mut()
+                .find(|r| r[0] == "column" && r[1] == key)
+                .unwrap();
+            written[2] = old.to_owned();
+            let roster = form_spec().sheets.roster.get(ko);
+            let sheets = vec![sheet(roster, &[header]), sheet(MARKER_SHEET, &rows)];
+            assert!(
+                read_marker(&sheets).unwrap().detect(&sheets[0]).is_some(),
+                "{key}"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_example_and_the_guide_are_never_a_roster_whatever_their_sheet_is_called() {
+    for ko in [false, true] {
+        // Renamed, even to the roster's own name, in a workbook whose marker is gone.
+        for name in ["Sheet3", form_spec().sheets.roster.get(ko)] {
+            assert!(is_our_own_sheet(&example(ko, name)), "{name}");
+        }
+        let title = vec![form_spec().guide.title.get(ko).to_owned()];
+        assert!(is_our_own_sheet(&sheet("Sheet2", &[title, headers(ko)])));
+        // Empty rows and cells left above the title change nothing.
+        let mut moved = example(ko, "Sheet3");
+        moved.rows.insert(0, row(0, &[" ".into()]));
+        assert!(is_our_own_sheet(&moved));
+        // The same people without the title are a sheet like any other: it is asked about.
+        let mut untitled = example(ko, "Sheet3");
+        untitled.rows.remove(0);
+        assert!(!is_our_own_sheet(&untitled));
+    }
+    assert!(!is_our_own_sheet(&sheet("Sheet1", &[])));
+}
+
+#[test]
+fn the_rule_on_people_already_recorded_names_columns_by_the_labels_they_have() {
+    for ko in [false, true] {
+        let named = ["job", "position", "nationality", "register_note"].map(|key| {
+            let column = form_columns(ko).into_iter().find(|c| c.key == key);
+            column.unwrap().label.to_lowercase()
+        });
+        let rules = &form_spec().guide.rules;
+        let says = |rule: &&Text| {
+            let rule = rule.get(ko).to_lowercase();
+            named.iter().all(|label| rule.contains(label.as_str()))
+        };
+        assert_eq!(rules.iter().filter(says).count(), 1, "{named:?}");
+    }
+}
+
+#[test]
+fn every_column_has_an_example_and_no_example_person_has_a_real_number() {
+    use crate::import::rrn_value::Rrn;
+    let columns = form_columns(true);
+    for person in &form_spec().example.people {
+        for key in person.keys() {
+            assert!(columns.iter().any(|c| c.key == key), "{key}");
+        }
+    }
+    for ko in [false, true] {
+        let rows = example_rows(ko);
+        for (at, column) in columns.iter().enumerate() {
+            assert!(rows.iter().any(|r| !r[at].is_empty()), "{}", column.key);
+        }
+        let rrn = columns.iter().position(|c| c.key == "rrn").unwrap();
+        for person in &rows {
+            // Thirteen digits, so it shows how one is written, on a day that does not exist.
+            let digits = person[rrn].chars().filter(char::is_ascii_digit).count();
+            assert_eq!((digits, Rrn::parse(&person[rrn]).is_err()), (13, true));
+        }
+        // The situations the example is there to show.
+        let of = |key: &str| {
+            let at = columns.iter().position(|c| c.key == key).unwrap();
+            (rows.iter()).map(|r| r[at].clone()).collect::<Vec<_>>()
+        };
+        let status: Vec<_> = of("employment_status")
             .iter()
-            .position(|c| c.key == key)
-            .unwrap();
-        header[at] = old.to_owned();
-        let mut rows = marker_rows(false);
-        let written = rows
-            .iter_mut()
-            .find(|r| r[0] == "column" && r[1] == key)
-            .unwrap();
-        written[2] = old.to_owned();
-        let sheets = vec![sheet("Employees", &[header]), sheet(MARKER_SHEET, &rows)];
-        assert!(
-            read_marker(&sheets).unwrap().detect(&sheets[0]).is_some(),
-            "{key}"
-        );
+            .map(|s| status_code(s).unwrap())
+            .collect();
+        assert_eq!(status, ["ACTIVE", "ACTIVE", "ON_LEAVE", "EXITED", "ACTIVE"]);
+        assert!(of("residence_status").iter().any(|s| s == "E-9"));
+        assert!(of("org_unit").iter().any(|unit| unit.contains(" > ")));
     }
 }
 
