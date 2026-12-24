@@ -23,6 +23,7 @@ beforeAll(async () => {
       function App() {
         const [selected, setSelected] = useState(null);
         const [restoreCalls, setRestoreCalls] = useState(0);
+        const [reading, setReading] = useState(false);
         const rowA = useRef(null), rowB = useRef(null);
         return React.createElement('main', { 'data-focus-race-grid': '', 'data-restore-calls': String(restoreCalls) },
           React.createElement('button', { type: 'button', 'data-outside': '' }, 'Outside'),
@@ -30,12 +31,13 @@ beforeAll(async () => {
           React.createElement(PaneGrid, {
             onSelect: setSelected,
             main: React.createElement('div', null,
-              React.createElement('button', { ref: rowA, type: 'button', 'data-row-id': 'a', onClick: () => setSelected('a') }, 'Row A'),
+              !reading && React.createElement('button', { ref: rowA, type: 'button', 'data-row-id': 'a', onClick: () => setSelected('a') }, 'Row A'),
               React.createElement('button', { ref: rowB, type: 'button', 'data-row-id': 'b' }, 'Row B'),
             ),
             record: selected ? {
               id: selected, label: 'Record pane', title: 'Record ' + selected,
-              onClose: () => setSelected(null),
+              // The row to return to can be read again as the pane closes.
+              onClose: () => { setSelected(null); if (window.late) { setReading(true); setTimeout(setReading, 200, false); } },
               returnFocus: () => { setRestoreCalls(c => c + 1); return rowA.current; },
               children: React.createElement('div', null,
                 React.createElement('button', { type: 'button', 'data-inside-pane': '' }, 'Inside'),
@@ -109,6 +111,18 @@ test("PaneGrid rAF returnFocus preserves intentional focus moved before rAF and 
   await expect.poll(() => page.locator('[data-pane="record"]').count()).toBe(0);
   await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute("data-row-id") ?? null)).toBe("a");
   expect(await main.getAttribute("data-restore-calls")).toBe("1");
+});
+
+// Escape twice from a full screen unit closed it before the person's record behind it was read, and the focus went nowhere.
+test("the control to return to is waited for while it is still being read", async () => {
+  const { page } = mounted;
+  await page.locator("[data-reset]").click();
+  await page.locator('[data-row-id="a"]').click();
+  await page.locator("[data-inside-pane]").focus();
+  await page.evaluate(() => { Object.assign(window, { late: true }); });
+  await page.keyboard.press("Escape");
+  await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute("data-row-id") ?? null)).toBe("a");
+  await page.evaluate(() => { Object.assign(window, { late: false }); });
 });
 
 test("a turn of the device keeps focus in the open record when the control it was on is not drawn at the new width", async () => {

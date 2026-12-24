@@ -266,14 +266,20 @@ export function PaneGrid({
       restoreRef.current = null;
       return;
     }
-    const frame = requestAnimationFrame(() => {
+    let waits = 60;
+    // What takes the focus back can still be on its way (a record that full screen hid is read only now): it is waited for
+    // about a second.
+    const land = () => {
       restoreRef.current = null;
       const active = document.activeElement;
       if (active instanceof Element && active.isConnected && active !== document.body && active !== document.documentElement) {
         return;
       }
-      fn()?.focus();
-    });
+      const target = fn();
+      if (target) target.focus();
+      else if (--waits) frame = requestAnimationFrame(land);
+    };
+    let frame = requestAnimationFrame(land);
     return () => cancelAnimationFrame(frame);
   }, [depth]);
 
