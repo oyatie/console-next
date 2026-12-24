@@ -89,6 +89,7 @@ impl Console {
             units: &self.units,
             unit_paths: &unit_paths,
             unit_workplaces: &self.unit_workplaces,
+            entity_names: &BTreeMap::new(),
             workplaces: &self.workplaces,
             today: date!(2026 - 10 - 05),
             former_load_open: true,

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Whether the workplace and department texts of a row still mean the places a person on file
-//! is at. What a text means today goes first: this run's answer, else the place that bears the
-//! name. What an earlier import was answered, and what the place was called before, count only
-//! while no place bears it.
+//! is at. Somebody at a place that bears the text is where it says, whichever of two such places
+//! the text was answered to mean. Else what it means today goes first: this run's answer, or the
+//! place that bears the name. What an earlier import was answered, and what the place was called
+//! before, count only while no place bears it.
 
 use std::collections::BTreeMap;
 
@@ -21,14 +22,20 @@ fn means(
     answer: Option<&Option<Uuid>>,
     once: bool,
 ) -> bool {
-    match answer {
-        Some(Some(id)) => *id == on_file,
-        Some(None) => named,
-        None => named || !borne && once,
-    }
+    named
+        || match answer {
+            Some(id) => *id == Some(on_file),
+            None => !borne && once,
+        }
 }
 
-pub(super) fn workplace_name<'a>(at: Option<Uuid>, facts: &PlanFacts<'a>) -> Option<&'a String> {
+/// The workplaces of the person's own legal entity, those this run plans for it among them.
+fn own_places<'a>(row: &ImportRow, at: Uuid, facts: &PlanFacts<'a>) -> Option<&'a Vec<Uuid>> {
+    (facts.company_workplaces.get(&company_key(row)))
+        .or_else(|| facts.company_workplaces.get(&workplace_entity_key(at)))
+}
+
+fn workplace_name<'a>(at: Option<Uuid>, facts: &PlanFacts<'a>) -> Option<&'a String> {
     let at = at?;
     (facts.workplaces.iter())
         .find(|(_, ids)| ids.contains(&at))
@@ -52,9 +59,7 @@ pub(super) fn same_workplace(
     if entity_moves {
         return spelled;
     }
-    // Read among the workplaces of the person's own legal entity.
-    let own = (facts.company_workplaces.get(&company_key(row)))
-        .or_else(|| facts.company_workplaces.get(&workplace_entity_key(at)));
+    let own = own_places(row, at, facts);
     let theirs = |id: &&Uuid| own.is_none_or(|own| own.contains(id));
     let workplaces: BTreeMap<String, Vec<Uuid>> = (facts.workplaces.iter())
         .map(|(name, ids)| (name.clone(), ids.iter().filter(theirs).copied().collect()))
@@ -102,23 +107,66 @@ pub(super) fn same_unit(
     )
 }
 
-/// The department on file and the row's, each under its workplace when both bear one name.
+/// The change of a place: what is on file, what the row says, and whether that is a place of
+/// another legal entity, which no order crosses.
+pub(super) type Sides = (Option<String>, Option<String>, bool);
+
+/// `from` and `to`, each under its legal entity when the place the row means (`at`: its workplace)
+/// is another entity's, for places of two entities may bear one name. A row that names the other
+/// entity says so on a line of its own.
+fn sides(
+    row: &ImportRow,
+    (from, to): (Option<&String>, &str),
+    at: Option<Uuid>,
+    (person, entity_moves): (&OnFile, bool),
+    facts: &PlanFacts<'_>,
+) -> Sides {
+    let across = || {
+        let here = person.workplace_id.filter(|_| !entity_moves)?;
+        let own = own_places(row, here, facts)?;
+        Some((here, at.filter(|at| !own.contains(at))?))
+    };
+    let Some((here, there)) = across() else {
+        return (from.cloned(), Some(to.to_owned()), false);
+    };
+    let under = |at: Uuid, place: Option<&str>| {
+        let entity = facts.entity_names.get(&at).map(String::as_str);
+        let parts: Vec<&str> = entity.into_iter().chain(place).collect();
+        (!parts.is_empty()).then(|| parts.join(" > "))
+    };
+    let from = under(here, from.map(String::as_str));
+    (from, under(there, Some(to)), true)
+}
+
+/// The department on file and the one the row's text means.
 pub(super) fn unit_sides(
     row: &ImportRow,
     text: &str,
-    person: &OnFile,
+    on_file: (&OnFile, bool),
     facts: &PlanFacts<'_>,
     decisions: &Decisions,
-) -> (Option<String>, String) {
-    let answer = (decisions.unit_map.get(&answer_key(row, text, true))).copied();
-    let named = |at: Option<Uuid>| {
-        workplace_name(at, facts).map_or_else(|| text.to_owned(), |at| format!("{at} > {text}"))
-    };
-    match answer.flatten() {
-        Some(unit) if person.org_unit.as_deref() == Some(text) => (
-            Some(named(person.workplace_id)),
-            named(facts.unit_workplaces.get(&unit).copied()),
-        ),
-        _ => (person.org_unit.clone(), text.to_owned()),
-    }
+) -> Sides {
+    let answer = decisions.unit_map.get(&answer_key(row, text, true));
+    let unit = answer.copied().unwrap_or_else(|| {
+        match namesakes(row, text, (None, false), facts, decisions)[..] {
+            [only] => Some(only),
+            _ => None,
+        }
+    });
+    let at = unit.and_then(|unit| facts.unit_workplaces.get(&unit).copied());
+    sides(row, (on_file.0.org_unit.as_ref(), text), at, on_file, facts)
+}
+
+/// The workplace on file and the one the row's text means.
+pub(super) fn workplace_sides(
+    row: &ImportRow,
+    text: &str,
+    on_file: (&OnFile, bool),
+    facts: &PlanFacts<'_>,
+    decisions: &Decisions,
+) -> Sides {
+    let answer = decisions.workplace_map.get(&answer_key(row, text, false));
+    let at = (answer.copied()).unwrap_or_else(|| bound_name(text, facts.workplaces));
+    let from = workplace_name(on_file.0.workplace_id, facts);
+    sides(row, (from, text), at, on_file, facts)
 }

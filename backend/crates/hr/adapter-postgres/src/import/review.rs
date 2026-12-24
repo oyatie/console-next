@@ -163,7 +163,8 @@ pub async fn remembered_for_run(
 }
 
 /// What a text means today goes first: an answer is recalled only while no department or
-/// workplace bears the text, or when it says which of those that do.
+/// workplace bears the text, or when it says which of those that do, or that none of several is
+/// meant ("leave unplaced").
 async fn only_unnamed(
     tx: Tx<'_, '_>,
     org: Uuid,
@@ -171,7 +172,7 @@ async fn only_unnamed(
     memory: &mut Decisions,
 ) -> Result<(), HrError> {
     let stands = |id: &Option<Uuid>, bearing: &[Uuid]| {
-        bearing.is_empty() || id.is_some_and(|id| bearing.contains(&id))
+        bearing.is_empty() || id.map_or(bearing.len() > 1, |id| bearing.contains(&id))
     };
     if !memory.unit_map.is_empty() {
         let units = active_org_units_by_name(tx).await?;

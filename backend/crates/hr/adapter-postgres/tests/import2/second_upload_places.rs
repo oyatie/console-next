@@ -261,3 +261,40 @@ async fn an_answer_is_not_recalled_once_a_place_has_the_name(pool: PgPool) {
     let next = ["Synthetic Next", "S-4", "", TOWER, FORCE];
     assert_eq!(again(&i, &[next], decisions()).await.1, Some(tower));
 }
+
+/// Two companies have a head office, and the file names no company. Whoever is at one of them is
+/// where it says, whichever a new person's text was answered to mean; a place only the other
+/// company has is listed under it; and a text left unplaced once is not asked about again.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn places_of_one_name_in_two_companies_are_told_apart(pool: PgPool) {
+    const HEAD: &str = "Head Office";
+    let i = importer(pool).await;
+    let other = [ENTITY, ENTITY.rsplit(' ').next().unwrap()].concat();
+    entity(&i, (ENTITY, "000211-0006241", ONE[2]), HEAD).await;
+    let (there, _) = entity(&i, (&other, "000211-0006259", OTHER[2]), HEAD).await;
+    sibling(&i, there, "Plant").await;
+    let at = |person: [&'static str; 5], brn, place| [person[0], person[1], brn, place, ""];
+    let first = placed(&[at(ONE, ONE[2], HEAD)]);
+    i.load("first.xlsx", &[first], decisions()).await;
+    i.operating().await;
+    let means = |to: Option<Uuid>| {
+        let mut answers = decisions();
+        (answers.workplace_map).insert(HEAD.into(), to);
+        answers
+    };
+    let (one, new) = (at(ONE, "", HEAD), at(NEW, "", HEAD));
+    let read = again(&i, &[one, new], means(Some(there))).await;
+    assert_eq!(read, (vec![vec![]], Some(there)));
+    let (moved, _) = again(&i, &[at(ONE, "", "Plant")], decisions()).await;
+    let line = format!("workplace: {ENTITY} > {HEAD} -> {other} > Plant");
+    assert_eq!(moved, [[line]]);
+    (i.load("second.xlsx", &[placed(&[new])], means(None))).await;
+    let next = placed(&[["Synthetic Next", "S-4", "", HEAD, ""]]);
+    let run = (i.preview("third.xlsx", &[next], &WorkbookMappingRequest::default()))
+        .await
+        .unwrap()
+        .run_id;
+    let plan = i.dry_run(run, decisions()).await;
+    let asked: Vec<_> = plan.review.items.iter().map(|item| item.reason).collect();
+    assert!(!asked.contains(&"workplace_unmapped"), "{asked:?}");
+}

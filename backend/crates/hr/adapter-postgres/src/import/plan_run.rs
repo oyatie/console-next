@@ -89,7 +89,7 @@ pub async fn plan_run(
         .collect();
     let (unit_workplaces, workplaces) = placement_facts(tx, org_uuid, bindable.into_iter()).await?;
     let numbering = numbering(tx, org_uuid).await?;
-    let company_workplaces =
+    let (company_workplaces, entity_names) =
         crate::import::company::company_places(tx, org_uuid, decisions).await?;
     let facts = PlanFacts {
         company_workplaces: &company_workplaces,
@@ -97,6 +97,7 @@ pub async fn plan_run(
         units: &units,
         unit_paths: &unit_paths,
         unit_workplaces: &unit_workplaces,
+        entity_names: &entity_names,
         workplaces: &workplaces,
         today: today_kst(),
         former_load_open: former_load_open(tx, org_uuid).await?,

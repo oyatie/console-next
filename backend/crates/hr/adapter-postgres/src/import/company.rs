@@ -97,12 +97,16 @@ pub fn company_of(workplace: Option<Uuid>, names: &BTreeMap<Uuid, String>) -> St
         .unwrap_or_else(|| ENTITY_UNDECIDED.to_owned())
 }
 
+/// The open workplaces of each legal entity, by the key a row names it with and by each of them,
+/// and each workplace's entity by name.
+type Places = (BTreeMap<String, Vec<Uuid>>, BTreeMap<Uuid, String>);
+
 /// Revalidated on dry run and apply: aliases cannot attach to unconfirmed employers.
 pub async fn company_places(
     tx: &mut sqlx::Transaction<'_, Postgres>,
     org: Uuid,
     decisions: &console_hr_domain::import::plan::Decisions,
-) -> Result<BTreeMap<String, Vec<Uuid>>, HrError> {
+) -> Result<Places, HrError> {
     let confirmed = console_entity_adapter_postgres::name_evidence::company_candidates(tx, org)
         .await
         .map_err(|e| HrError::internal(e.to_string()))?;
@@ -132,16 +136,18 @@ pub async fn company_places(
     if let Some(workplaces) = sole {
         places.insert(SOLE_ENTITY_KEY.to_owned(), workplaces);
     }
+    let mut names = BTreeMap::new();
     // A row naming no legal entity is read within the one its workplace belongs to.
     for candidate in &confirmed {
         for workplace in &candidate.workplaces {
+            names.insert(*workplace, candidate.name.clone());
             places.insert(
                 console_hr_domain::import::company_review::workplace_entity_key(*workplace),
                 candidate.workplaces.clone(),
             );
         }
     }
-    Ok(places)
+    Ok((places, names))
 }
 
 #[cfg(test)]

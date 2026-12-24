@@ -31,6 +31,7 @@ fn facts<'a>(
         units: names,
         unit_paths: names,
         unit_workplaces: sites,
+        entity_names: const { &BTreeMap::new() },
         workplaces: names,
         today: day(2026, 11, 22),
         former_load_open: true,
