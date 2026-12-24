@@ -1,0 +1,98 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+// People leave the list while someone works in the bulk grid: a filter, a colleague's save, a new read.
+import { expect, test, mount, pasteClipboard, readAgain } from "./grid-table-fixture.playwright";
+
+test("GridPage keeps typing with the person whose cell is open, whoever leaves the list meanwhile", async ({ page }) => {
+  await mount(page, true, "page");
+  const job = (r: number) => page.locator(`#grid-${r}-2`), filter = (name: RegExp) => page.getByRole("button", { name }).click();
+  // As someone copies down a list: a value, Enter, the next person's. A person with a value leaves "Unchanged".
+  await filter(/^Unchanged/);
+  await job(0).click();
+  for (const text of ["Welder", "Cook", "Driver"]) {
+    await page.keyboard.type(text);
+    await page.keyboard.press("Enter");
+  }
+  await filter(/^All/);
+  for (const [r, text] of ["Welder", "Cook", "Driver"].entries()) await expect(job(r)).toContainText(text);
+  await expect(job(3)).toHaveText("Assistant manager");
+
+  // A colleague records what the first row says, so it leaves "Changed" while the third is typed in, and then the third itself.
+  await filter(/^Changed/);
+  await job(2).click();
+  await page.keyboard.type("Nur");
+  await readAgain(page, { id: "emp-1", job: "Welder" });
+  await expect(page.getByRole("rowheader")).toHaveCount(2);
+  await page.keyboard.type("s");
+  await readAgain(page, { id: "emp-3", job: "Driver" });
+  await page.keyboard.type("e");
+  await page.keyboard.press("Enter");
+  await expect(job(1)).toHaveText("DriverNurse");
+  await filter(/^All/);
+  await expect(job(1)).toContainText("Cook");
+  await expect(job(3)).toHaveText("Assistant manager");
+
+  // Someone the list no longer has at all: no one else gets the text, and the page says so.
+  await job(4).click();
+  await page.keyboard.type("Cle");
+  await readAgain(page, { id: "emp-5", gone: true });
+  await page.keyboard.type("rk");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Employee 5 left this list · what you typed for them is not applied")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^All 1,999/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Changed 2/ })).toBeVisible();
+  await expect(job(4)).toHaveText("Assistant manager");
+});
+
+test("GridPage leaves the focus and the view where the person works when someone leaves the list", async ({ page }) => {
+  await mount(page, true, "page");
+  const gone = (n: number) => readAgain(page, { id: `emp-${n}`, gone: true }), rows = page.getByRole("button", { name: /^All / });
+  await page.locator("#grid-0-2").click();
+  await pasteClipboard(page.locator("#grid-0-2"), { "text/plain": "Employee number\tJob\n9999\tCook" });
+  // The last cell used is Employee 6's; the person has gone on to a line that waits under the grid.
+  await page.locator("#grid-5-2").click();
+  const waiting = page.locator("#waiting-0-3");
+  await waiting.click();
+  await page.keyboard.type("Che");
+  await gone(1);
+  await expect(rows).toHaveText(/1,999/);
+  await page.keyboard.type("f");
+  await page.keyboard.press("Enter");
+  await expect(waiting).toHaveText("Chef");
+  await expect(page.locator("#grid-4-2")).toHaveText("Assistant manager");
+  await expect(page.getByRole("button", { name: "Changed 0", exact: true })).toBeVisible();
+  for (const [n, at] of [[2, page.getByRole("button", { name: /^Columns/ })], [3, page.getByRole("button", { name: /^Changed/ })]] as const) {
+    await at.focus();
+    await gone(n);
+    await expect(rows).toHaveText(new RegExp(`1,99${10 - n}`));
+    await expect(at).toBeFocused();
+  }
+  // The rows are numbered from the top, and only those near the view are drawn.
+  const top = async () => Number(await page.getByRole("rowheader").first().textContent());
+  await page.locator("#grid-5-2").click();
+  await page.mouse.wheel(0, 9000);
+  await expect.poll(top).toBeGreaterThan(200);
+  const before = await top();
+  await gone(4);
+  await expect(rows).toHaveText(/1,996/);
+  expect(Math.abs((await top()) - before)).toBeLessThan(3);
+});
+
+for (const typing of [true, false]) test(`GridPage keeps the cell with its person when several leave at once${typing ? " while it is typed in" : ""}`, async ({ page }) => {
+  await mount(page, true, "page");
+  await page.locator("#grid-7-2").click();
+  if (typing) await page.keyboard.type("Co");
+  // One animation frame apart, and one after the other with no pause at all.
+  await page.evaluate(async () => {
+    const leave = (id: string) => window.dispatchEvent(new CustomEvent("grid-fixture-read", { detail: { id, gone: true } }));
+    leave("emp-1");
+    await new Promise(requestAnimationFrame);
+    leave("emp-2");
+    await new Promise((done) => setTimeout(done));
+    leave("emp-3");
+    leave("emp-4");
+  });
+  await page.keyboard.type(typing ? "ok" : "Cook");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("row", { name: /0008/ })).toContainText("Cook");
+  await expect(page.getByRole("button", { name: "Changed 1", exact: true })).toBeVisible();
+});

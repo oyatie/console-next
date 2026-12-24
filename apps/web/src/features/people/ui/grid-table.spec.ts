@@ -65,7 +65,7 @@ test("Tab and navigation on a filtered-empty grid do not throw", async ({ page }
   await page.getByRole("grid").focus();
   for (const key of ["ArrowDown", "Control+End", "Enter", "F2", "Delete", "F8", TAB]) await page.keyboard.press(key);
   expect(await page.locator("#after").evaluate((el) => el === document.activeElement)).toBe(true);
-  expect(await page.locator("#after").getAttribute("data-active")).toBe('{"r":0,"c":0}');
+  expect(await page.locator("#after").getAttribute("data-active")).toBe('{"row":"emp-1","col":"sex"}');
   expect(await page.locator("#after").getAttribute("data-active-changes")).toBe(activeChanges);
 });
 

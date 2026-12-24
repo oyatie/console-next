@@ -224,6 +224,21 @@ test("the legal entity column lists the tenant's legal entities, and the workpla
   await page.keyboard.press("Escape");
 });
 
+test("pressing Remove row again removes the row below, and the focus stays on the button", async () => {
+  const { page } = mounted, remove = page.getByRole("button", { name: t("importEntry.remove") });
+  const names = ["Avery Synthetic", "Briar Synthetic", "Cleo Synthetic"], first = page.locator("#grid-0-0");
+  const before = await page.evaluate(() => (window as unknown as { sheet: unknown }).sheet);
+  await paste("#grid-0-0", names.join("\n"));
+  await first.click();
+  for (const left of names.slice(1)) {
+    await remove.focus();
+    await page.keyboard.press("Enter");
+    await expect(first).toHaveText(left);
+    await expect(remove).toBeFocused();
+  }
+  await page.evaluate((was) => (window as unknown as { setSheet: (was: unknown) => void }).setSheet(was), before);
+});
+
 test("2,000 pasted people take one step and the grid draws only the rows in view", async () => {
   const { page } = mounted;
   const grid = page.getByRole("grid", { name: t("importEntry.title") });

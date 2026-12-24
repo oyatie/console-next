@@ -83,7 +83,8 @@ test("GridPage keeps the keys in the grid when undo takes the row out of the fil
   await job(page, 1).click();
   await page.keyboard.press("ControlOrMeta+z");
   await expect(job(page, 1)).toHaveCount(0);
-  await expect.poll(at).toBe("grid-0-2");
+  // In nobody's cell: the next letters would go to another person.
+  await expect.poll(at).toBe("grid");
   await page.keyboard.press("ControlOrMeta+z");
   await expect(job(page, 0)).toHaveCount(0);
   await expect.poll(at).toBe("grid");

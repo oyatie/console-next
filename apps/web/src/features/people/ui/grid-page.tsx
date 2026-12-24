@@ -67,7 +67,7 @@ function GridWorkspace() {
   const [notice, setNotice] = useState<string | null>(null);
   const [kept, setKept] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
-  const [activeCell, setActiveCell] = useState<{ r: number; c: number } | null>(null);
+  const [activeCell, setActiveCell] = useState<{ row: string; col: string } | null>(null);
   const gridHandleRef = useRef<SheetGridHandle>(null);
   const [step, setStep] = useState<"edit" | "check" | "done">("edit");
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -124,6 +124,7 @@ function GridWorkspace() {
   }));
   const count = (k: Filter) => states.filter((x) => (k === "all" ? true : k === "error" ? x.errors > 0 : k === "changed" ? x.changed > 0 && !x.errors : !x.changed && !x.errors)).length;
   const shown = rows.filter((_, i) => filter === "all" || (filter === "error" ? states[i]!.errors > 0 : filter === "changed" ? states[i]!.changed > 0 && !states[i]!.errors : !states[i]!.changed && !states[i]!.errors));
+  const firstCell = shown[0] ? { row: shown[0].id, col: cols[0]! } : null;
   const unmark = (ids: readonly string[]) => setMarks((all) => (ids.some((id) => all[id]) ? { ...all, ...Object.fromEntries(ids.map((id) => [id, {}])) } : all));
   const history = useGridUndo(useMemo(() => ({ typed, waiting, cols, notice }), [typed, waiting, cols, notice]), (was) => {
     setTyped(was.typed);
@@ -131,13 +132,13 @@ function GridWorkspace() {
     setCols(was.cols);
     setNotice(was.notice);
     setKept(null);
-    const back = rows.flatMap((row, r) => was.cols.flatMap((key, c) => (typed[row.id]?.[key] === was.typed[row.id]?.[key] ? [] : [{ row, r, key, c }]))), first = back[0];
+    const back = rows.flatMap((row) => was.cols.flatMap((key) => (typed[row.id]?.[key] === was.typed[row.id]?.[key] ? [] : [{ row, key }]))), first = back[0];
     unmark(back.map(({ row }) => row.id));
     if (first) announce([first.row.name, fieldLabel(first.key), (was.typed[first.row.id]?.[first.key] ?? first.row.current[cols.indexOf(first.key)]) || t("bulkGrid.blank"), back.length > 1 && `+${back.length - 1}`].filter(Boolean).join(" · "));
     // As a spreadsheet does, go to what changed: it may be far from the rows on screen.
-    if (filter === "all" && first) setActiveCell({ r: first.r, c: first.c });
+    if (filter === "all" && first) setActiveCell({ row: first.row.id, col: first.key });
     // The sheet of waiting rows closes with its last row: the keys stay in the grid.
-    else if (waiting.length && !was.waiting.length) setActiveCell((at) => ({ r: 0, c: 0, ...at }));
+    else if (waiting.length && !was.waiting.length) setActiveCell((at) => (shown.some(({ id }) => id === at?.row) ? { ...at! } : firstCell));
   });
   /** Pressed from the keyboard, the button keeps the focus: pressing it again undoes again, and opens no cell. */
   const fromButton = (run: () => void) => ({ detail, currentTarget }: MouseEvent<HTMLButtonElement>) => {
@@ -171,7 +172,8 @@ function GridWorkspace() {
     cellAt: (row, i) => sheetColumns[i]!.cell(row, 0),
   });
   // Changes of someone the list no longer has are applied to nobody. They stay typed, for the person may come back.
-  const left = Object.entries(typed).flatMap(([id, cells]) => (Object.values(cells).some((text) => text !== undefined) && !rows.some((row) => row.id === id) ? [picked.get(id) ?? ""] : []));
+  const listed = new Set(rows.map(({ id }) => id));
+  const left = Object.entries(typed).flatMap(([id, cells]) => (!listed.has(id) && Object.values(cells).some((text) => text !== undefined) ? [picked.get(id) ?? ""] : []));
   const said = [kept ?? notice, left.length && t("bulkGrid.left", { n: left.length, name: left[0]! })].filter(Boolean).join(" · ");
   // The grid writes a fill or a cleared range one cell at a time: together they are one change, and one undo.
   const pending = useRef<Edit[]>([]);
@@ -182,15 +184,10 @@ function GridWorkspace() {
   const cellsBy = (cls: "now" | "second") => rows.reduce((n, r) => n + r.cells.filter((c, i) => "send" in c && fields[i]!.cls === cls && r.typed[i] !== r.current[i]).length, 0);
   const errors = states.reduce((n, x) => n + x.errors, 0), emptied = states.reduce((n, x) => n + x.emptied, 0);
   const firstError = () => {
-    let source = shown;
-    let r = source.findIndex((row) => row.cells.some((cell) => "bad" in cell));
-    if (r < 0) {
-      source = rows;
-      r = source.findIndex((row) => row.cells.some((cell) => "bad" in cell));
-      if (r < 0) return;
-      setFilter("all");
-    }
-    setActiveCell({ r, c: source[r]!.cells.findIndex((cell) => "bad" in cell) });
+    const wrong = (row: GridRow) => row.cells.some((cell) => "bad" in cell), row = shown.find(wrong) ?? rows.find(wrong);
+    if (!row) return;
+    if (!shown.includes(row)) setFilter("all");
+    setActiveCell({ row: row.id, col: cols[row.cells.findIndex((cell) => "bad" in cell)]! });
   };
 
   const body = () => ({
@@ -263,7 +260,7 @@ function GridWorkspace() {
             <IconButton variant="secondary" label={`${t("bulkGrid.undo")} (${modHint("Z")})`} aria-disabled={!history.undo || undefined} onClick={history.undo && fromButton(history.undo)}><Undo2 size={16} aria-hidden /></IconButton>
             <IconButton variant="secondary" label={`${t("bulkGrid.redo")} (${modHint("Y")})`} aria-disabled={!history.redo || undefined} onClick={history.redo && fromButton(history.redo)}><Redo2 size={16} aria-hidden /></IconButton>
             <Button aria-expanded={pick} onClick={() => setPick((x) => !x)}><Columns3 size={16} aria-hidden />{t("bulkGrid.columns", { n: cols.length })}</Button>
-            <Button onClick={() => setActiveCell({ r: 0, c: 0 })}><ClipboardPaste size={16} aria-hidden />{t("bulkGrid.paste")}<Kbd keys={modHint("V")} /></Button>
+            <Button onClick={() => setActiveCell(firstCell)}><ClipboardPaste size={16} aria-hidden />{t("bulkGrid.paste")}<Kbd keys={modHint("V")} /></Button>
             <Button onClick={() => gridHandleRef.current?.fillDown()}>{t("bulkGrid.fill")}<Kbd keys="Ctrl+D" /></Button>
           </div>
           {said && <Banner tone="warn" placement="page" title={said} />}
@@ -276,7 +273,7 @@ function GridWorkspace() {
                 return state.errors ? { tone: "error", content: t("bulkGrid.status.error") } : state.changed ? { tone: "changed", content: t("bulkGrid.status.changed", { n: state.changed }) } : { tone: "same", content: t("bulkGrid.status.same") };
               } }} rowHeader={t("bulkGrid.col.row")} activeCell={activeCell} onActiveChange={setActiveCell}
               label={t("bulkGrid.title", { scope: t("bulkGrid.scopeAll") })} parsePaste={parseTsv} onPaste={paste.paste}
-              onCell={(row, ci, text) => onCell({ id: row.id, key: fields[ci]!.key, text })} />
+              onCell={(row, column, text) => onCell({ id: row.id, key: column as GridKey, text })} />
           </div>
           {paste.waiting.length > 0 && <GridPasteLines paste={paste} columns={titled} />}
         </>

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useMemo, useRef, useState, type Dispatch, type KeyboardEvent, type SetStateAction } from "react";
+import { useMemo, useRef, useState, type Dispatch, type KeyboardEvent, type MouseEvent, type SetStateAction } from "react";
+import { flushSync } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Trash2, Undo2 } from "lucide-react";
 import { t } from "@console/i18n";
@@ -39,7 +40,6 @@ type Props = {
   /** The row of the sent file the dry run was on when it came back to the sheet: the sheet opens on that person. */
   land?: number;
 };
-type At = { r: number; c: number };
 
 const why = (p: Problem) => (p === "required" ? t("importEntry.required") : refusalLabel(p));
 const parsePaste = (text: string) => readDelimited(text, { delimiter: "\t" });
@@ -61,9 +61,10 @@ function Entry({ form, sheet: kept, onSheet, onPreview, land }: Props & { form: 
   const problems = useMemo(() => problemsOf(form), [form]);
   // The rows that had problems when the filter was turned on: a row fixed in place stays in view until it is turned off.
   const [only, setOnly] = useState<ReadonlySet<string> | null>(null);
-  const [active, setActive] = useState<At | null>(() => {
-    const r = land === undefined ? -1 : rowOfFile(sheet, land);
-    return r < 0 ? null : { r, c: 0 };
+  const first = (row: string) => ({ row, col: form.columns[0]!.key });
+  const [active, setActive] = useState<{ row: string; col: string } | null>(() => {
+    const row = land === undefined ? undefined : sheet.rows[rowOfFile(sheet, land)];
+    return row ? first(row.id) : null;
   });
   const [notice, setNotice] = useState<string | null>(null);
   const bad = useMemo(() => sheet.rows.filter((r) => Object.keys(problems(r)).length > 0), [sheet.rows, problems]);
@@ -74,8 +75,8 @@ function Entry({ form, sheet: kept, onSheet, onPreview, land }: Props & { form: 
   // The grid writes a gesture (a typed cell, a fill-down, a cleared range) one cell at a time: those writes land as one
   // change, so a 2,000-row fill is one render and one undo step.
   const pending = useRef<Edit[]>([]);
-  const onCell = (row: SheetRow, c: number, text: string) => {
-    pending.current.push({ id: row.id, key: form.columns[c]!.key, text });
+  const onCell = (row: SheetRow, key: string, text: string) => {
+    pending.current.push({ id: row.id, key, text });
     if (pending.current.length > 1) return;
     queueMicrotask(() => {
       const edits = pending.current;
@@ -96,12 +97,23 @@ function Entry({ form, sheet: kept, onSheet, onPreview, land }: Props & { form: 
     e.preventDefault();
     update(undo);
   };
-  const activeRow = active ? shown[active.r] : undefined;
+  const activeRow = shown.find((row) => row.id === active?.row);
   const add = () => {
     const at = activeRow ? sheet.rows.indexOf(activeRow) : sheet.rows.length - 1;
-    update((current) => addRow(current, at));
+    const next = addRow(sheet, at);
+    update(() => next);
     setOnly(null);
-    setActive({ r: at + 1, c: 0 });
+    setActive(first(next.rows[at + 1]!.id));
+  };
+  /** The row below is next, and the focus stays on the button, so pressing it again removes that one. */
+  const remove = ({ currentTarget }: MouseEvent<HTMLButtonElement>) => {
+    if (!activeRow) return;
+    const at = shown.indexOf(activeRow), next = shown[at + 1] ?? shown[at - 1];
+    flushSync(() => {
+      update((current) => removeRows(current, [activeRow.id]));
+      setActive(next ? { ...active!, row: next.id } : null);
+    });
+    currentTarget.focus({ preventScroll: true });
   };
 
   const columns = useMemo<SheetGridColumn<SheetRow>[]>(() => form.columns.map((col) => ({
@@ -141,7 +153,7 @@ function Entry({ form, sheet: kept, onSheet, onPreview, land }: Props & { form: 
   return (
     <Card title={t("importEntry.title")} tools={<>
       <Button onClick={add}><Plus size={16} aria-hidden />{t("importEntry.add")}</Button>
-      <Button disabled={!activeRow} onClick={() => activeRow && update((current) => removeRows(current, [activeRow.id]))}><Trash2 size={16} aria-hidden />{t("importEntry.remove")}</Button>
+      <Button disabled={!activeRow} onClick={remove}><Trash2 size={16} aria-hidden />{t("importEntry.remove")}</Button>
       <Button disabled={!sheet.past.length} onClick={() => update(undo)}><Undo2 size={16} aria-hidden />{t("importEntry.undo")}<Kbd keys={modHint("Z")} /></Button>
     </>}>
       <div className="form">

@@ -26,12 +26,14 @@ beforeAll(async () => {
       ];
       function Harness() {
         const [rows, setRows] = useState(() => Array.from({ length: 11 }, (_, i) => ({ id: 'r' + i, unit: { 3: 'Night Shift', 9: 'Ops', 10: 'devops' }[i] ?? '', sex: '' })));
+        const [shown, setShown] = useState(['unit', 'sex']);
         window.setRows = setRows;
+        window.setShown = setShown;
         return h(SheetGrid, {
-          rows, rowKey: (row) => row.id, columns, leading: [], rowHeader: '#', label: 'Choices',
+          rows, rowKey: (row) => row.id, columns: columns.filter((column) => shown.includes(column.key)), leading: [], rowHeader: '#', label: 'Choices',
           tail: { header: 'Status', cell: () => ({ tone: 'same', content: '' }) },
           parsePaste: (text) => text.split('\\n').map((line) => line.split('\\t')),
-          onCell: (row, c, text) => (window.writes ??= []).push([row.id, text]) && setRows((all) => all.map((x) => (x.id === row.id ? { ...x, [columns[c].key]: text } : x))),
+          onCell: (row, column, text) => (window.writes ??= []).push([row.id, text, column]) && setRows((all) => all.map((x) => (x.id === row.id ? { ...x, [column]: text } : x))),
         });
       }
       createRoot(document.getElementById('root')).render(h('main', null, h(Harness)));
@@ -44,9 +46,9 @@ afterAll(async () => {
 });
 
 type Row = { id: string; unit: string; sex: string };
-type Harness = { writes: [id: string, text: string][]; setRows: (next: (rows: Row[]) => Row[]) => void };
+type Harness = { writes: [id: string, text: string, column: string][]; setRows: (next: (rows: Row[]) => Row[]) => void; setShown: (columns: string[]) => void };
 /** What the grid wrote since the last look, and whose row each was. */
-const written = () => mounted.page.evaluate(() => (window as unknown as Harness).writes.splice(0));
+const written = async () => (await mounted.page.evaluate(() => ((window as unknown as Harness).writes ??= []).splice(0))).map(([id, text]) => [id, text]);
 /** The list changes behind the person's back: these rows leave it, and new ones come in at the top. */
 const change = (gone: string[], added: string[] = []) => mounted.page.evaluate(([ids, more]) => (window as unknown as Harness).setRows(
   (rows) => [...more!.map((id) => ({ id, unit: "", sex: "" })), ...rows.filter((row) => !ids!.includes(row.id))]), [gone, added]);
@@ -182,6 +184,36 @@ test("a row that leaves the list while it is typed in stays until its cell is le
     await expect(page.locator("[data-editing]")).toHaveCount(0);
   }
   await expect(rows).toHaveCount(before - 2);
+});
+
+test("a column taken away while its cell is typed in stays until the cell is left, and no other column gets the text", async () => {
+  const { page } = mounted, show = (...columns: string[]) => page.evaluate((keys) => (window as unknown as Harness).setShown(keys), columns);
+  const id = await page.evaluate(() => new Promise<string>((done) => (window as unknown as Harness).setRows((all) => (done(all[2]!.id), all))));
+  await cell(2, 0).click();
+  await page.keyboard.type("Wel");
+  await show("sex");
+  await page.keyboard.type("der");
+  await page.keyboard.press("Enter");
+  expect(await page.evaluate(() => (window as unknown as Harness).writes.splice(0))).toEqual([[id, "Welder", "unit"]]);
+  await expect(page.getByRole("columnheader", { name: "Unit" })).toHaveCount(0);
+  await show("unit", "sex");
+  await expect(cell(2, 0)).toHaveText("Welder");
+});
+
+test("when the row of a cell only stood on leaves, the next letters go to nobody until a cell is chosen", async () => {
+  const { page } = mounted, ids = () => page.evaluate(() => new Promise<string[]>((done) => (window as unknown as Harness).setRows((all) => (done(all.map((row) => row.id)), all))));
+  const [, , left, next] = await ids();
+  await cell(2, 0).click();
+  await change([left!]);
+  await expect(page.getByRole("grid")).toBeFocused();
+  await page.keyboard.type("Cook");
+  await page.keyboard.press("Delete");
+  expect(await written()).toEqual([]);
+  await page.keyboard.press("ArrowDown");
+  await expect(cell(2, 0).locator("input")).toBeFocused();
+  await page.keyboard.type("Cook");
+  await page.keyboard.press("Enter");
+  expect(await written()).toEqual([[next, "Cook"]]);
 });
 
 test("Korean text still being composed stays with its row when the list changes", async () => {

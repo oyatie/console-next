@@ -1,43 +1,37 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { indexOf, type Cell } from "./range";
 
 export type At = { r: number; c: number };
-/** The cell being typed in: its row as it was when the cell was opened, and its column's key. */
-export type Open<R> = { row: R; col: string };
+/** The cell being typed in: its row as it was when the cell was opened, its column, and the sheet around it then. */
+type Open<R, C> = { row: R; col: string; rows: readonly R[]; columns: readonly C[] };
 
 /**
- * The active cell belongs to a row and a column, not to their numbers. When rows come or go it moves with its own row,
- * and a row being typed in stays in the list until its cell is left, whatever a filter or a refetch says. When the row
- * leaves while nothing is typed, the cell stands still, on the row now in its place.
+ * The active cell is a row and a column, never their numbers, and has one owner: the caller where it gives one. A list that
+ * changes only changes where the cell is drawn. What is typed in stays drawn until its cell is left, whatever a filter, a
+ * new read or the column picker takes away. A cell only stood on goes with its row, and no other takes its place unasked.
  */
-export function useActiveCell<R>({ listed, rowKey, cols, activeCell, onActiveChange }: {
-  listed: readonly R[]; rowKey: (row: R) => string; cols: readonly string[]; activeCell?: At | null; onActiveChange?: (at: At | null) => void;
+export function useActiveCell<R, C extends { key: string }>({ listed, offered, rowKey, activeCell, onActiveChange }: {
+  listed: readonly R[]; offered: readonly C[]; rowKey: (row: R) => string; activeCell?: Cell | null; onActiveChange?: (cell: Cell) => void;
 }) {
-  const [own, setOwn] = useState<At | null>(null);
-  const given = activeCell !== undefined ? activeCell : own;
-  const [held, setHeld] = useState<{ given: At | null; at: At | null; cell: Cell | null }>({ given: null, at: null, cell: null });
-  const [editing, setEditing] = useState<Open<R> | null>(null);
+  const [own, setOwn] = useState<Cell | null>(null);
+  const [editing, setEditing] = useState<Open<R, C> | null>(null);
+  /** Where the active cell was drawn last. */
+  const [place, setPlace] = useState<At>({ r: 0, c: 0 });
+  const cell = activeCell !== undefined ? activeCell : own;
 
-  const keys = listed.map(rowKey), left = editing !== null && !keys.includes(rowKey(editing.row));
-  const rows = left ? listed.toSpliced(held.at?.r ?? 0, 0, editing.row) : listed;
-  const axes = { rows: left ? rows.map(rowKey) : keys, cols };
-  const cellOf = (at: At | null) => (at && axes.rows[at.r] !== undefined && cols[at.c] !== undefined ? { row: axes.rows[at.r]!, col: cols[at.c]! } : null);
+  // Rows and columns of one moment belong together, so a column that is gone brings back the sheet as it was.
+  const { rows: now, columns } = editing && !offered.some(({ key }) => key === editing.col) ? editing : { rows: listed, columns: offered };
+  const keys = now.map(rowKey), left = editing !== null && !keys.includes(rowKey(editing.row));
+  const rows = left ? now.toSpliced(place.r, 0, editing.row) : now;
+  const axes = { rows: left ? rows.map(rowKey) : keys, cols: columns.map(({ key }) => key) };
+  const active = cell && indexOf(cell, axes);
+  if (active && (active.r !== place.r || active.c !== place.c)) setPlace(active);
 
-  const found = held.given === given && held.cell ? indexOf(held.cell, axes) : null;
-  const active = held.given !== given ? given : !found || (found.r === held.at?.r && found.c === held.at.c) ? held.at : found;
-  const cell = found ? held.cell : cellOf(active);
-  if (held.given !== given || held.at !== active || held.cell?.row !== cell?.row || held.cell?.col !== cell?.col) setHeld({ given, at: active, cell });
-
-  const setActive = (at: At | null) => {
-    // Its row is read now: what is written on the way out of a cell may take a row from the list.
-    setHeld({ given: at, at, cell: cellOf(at) });
-    setOwn(at);
-    onActiveChange?.(at);
+  const setActive = ({ r, c }: At) => {
+    const next = { row: axes.rows[r]!, col: axes.cols[c]! };
+    setOwn(next);
+    onActiveChange?.(next);
   };
-  // The caller counts rows as well, so it hears where the cell went.
-  useEffect(() => {
-    if (active !== given) onActiveChange?.(active);
-  }, [active, given, onActiveChange]);
-  return { rows, axes, active, setActive, editing, setEditing };
+  return { rows, columns, axes, cell, active, place, setActive, editing, setEditing };
 }
