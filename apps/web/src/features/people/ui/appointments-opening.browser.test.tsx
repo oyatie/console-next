@@ -108,7 +108,7 @@ async function pick() {
 }
 type Frame = { dock: string; bar: string; steps: string; roster: boolean };
 
-/** The whole people page in a development build: with its load, about 12 s a test on GitHub's usual machine and past 15 s on a slow one. */
+/** The whole people page in a development build: ticking and opening alone take several seconds on GitHub, and up to twice that on a slow machine. */
 const WHOLE_PAGE = 30_000;
 
 // A `lazy` composer showed its placeholder for 300 ms with its code already there, and only then its bar; the step line
@@ -133,11 +133,13 @@ test("the bulk composer stands with its commit bar and its steps in the frame th
 test("with the composer's code late, the last receipt gives way with the press and is back with the roster", async () => {
   let pressed!: (_?: unknown) => void;
   const late = new Promise(done => { pressed = done; }).then(() => new Promise(done => setTimeout(done, 350)));
-  await page.route(url => CODE.includes(url.pathname), async route => { await late; await route.fallback(); });
+  const asked: string[] = [];
+  await page.route(url => CODE.includes(url.pathname), async route => { asked.push(new URL(route.request().url()).pathname); await late; await route.fallback(); });
   const { receipt, rest, press, frames } = await pick();
   await press();
   pressed();
   const seen = await frames();
+  expect(asked, "the code asked for after the page had loaded").toContain(CODE[0]);
   expect([...new Set(seen.filter(frame => frame.roster).map(frame => frame.dock))].filter(at => at !== rest)).toEqual([]);
   expect(seen.filter(frame => !frame.roster && frame.dock)).toEqual([]);
   await page.evaluate(() => (window as unknown as { router: { navigate: (to: object) => Promise<void> } }).router.navigate({ to: "/people", search: {} }));
