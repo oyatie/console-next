@@ -317,6 +317,10 @@
       "when": {
         "en": "A former employee",
         "ko": "퇴직자"
+      },
+      "prompt": {
+        "en": "YYYY-MM-DD. The last day worked, not the day after it.",
+        "ko": "YYYY-MM-DD. 마지막 근무일을 입력합니다. 그다음 날이 아닙니다."
       }
     },
     {
