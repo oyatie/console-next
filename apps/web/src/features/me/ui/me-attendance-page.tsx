@@ -69,7 +69,7 @@ function MeAttendanceLists({ me, linked, head, search, go }: ComponentProps<type
     <RecordPattern
       q={primary}
       head={{ ...head, filters }}
-      strip={<MeAttendanceStrip week52={week52.data} schedule={schedule} exceptions={exceptions.data?.items} />}
+      strip={<MeAttendanceStrip week52={week52.data} schedule={schedule} exceptions={exceptions.data?.items} loading={primary.isPlaceholderData} />}
       sections={
         <MeAttendanceSections
           schedule={schedule}

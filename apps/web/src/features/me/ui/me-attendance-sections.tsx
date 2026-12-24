@@ -46,13 +46,16 @@ export function MeAttendanceStrip({
   week52,
   schedule,
   exceptions,
+  loading,
 }: {
   week52: OwnWeek52 | undefined;
   schedule: UseQueryResult<OwnScheduleCalendar>;
   exceptions: readonly OwnException[] | undefined;
+  /** The page is marked as loading, and with it what is left of the month before. */
+  loading: boolean | undefined;
 }) {
   const available = week52?.status === "available" ? week52.projection : undefined;
-  const scheduledDays = schedule.isSuccess ? countScheduledWorkDays(schedule.data) : undefined;
+  const scheduledDays = schedule.isSuccess && (loading || !schedule.isPlaceholderData) ? countScheduledWorkDays(schedule.data) : undefined;
   const openCount = countOpenOwnExceptions(exceptions);
   const uncounted = uncountedText(available);
   const items: StatRowItem[] = [

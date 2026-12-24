@@ -15,7 +15,7 @@ const NOW = `${TODAY}T14:00:00+09:00`;
 let app: MountedGallery;
 let clocks: { id: string; kind: Kind; work_date: string; occurred_at: string; state_after: string }[];
 let shift: object | undefined;
-/** The months whose reads wait to be let go. */
+/** The months whose reads wait to be let go, or of one read alone: `schedule 2026-12`. */
 let held: Map<string, (() => void)[]>;
 
 const record = (kind: Kind, occurred_at: string) => ({ id: `${kind}-${clocks.length}`, kind, work_date: TODAY, occurred_at, state_after: kind === "CLOCK_IN" ? "CLOCKED_IN" : "OFF_DUTY" });
@@ -38,7 +38,8 @@ function ownMonth(month: string): S["OwnAttendanceMonth"] {
 async function serve(route: Route) {
   const url = new URL(route.request().url());
   const month = url.searchParams.get("month") ?? "";
-  if (held.has(month)) await new Promise<void>(go => held.get(month)!.push(go));
+  const waits = held.get(month) ?? held.get(`${url.pathname.split("/").at(-1)} ${month}`);
+  if (waits) await new Promise<void>(go => waits.push(go));
   const json = (body: object) => route.fulfill({ json: body });
   if (url.pathname.endsWith("/release-toggles")) return json({ enabled: ["attendance-self-clock"] });
   if (url.pathname.endsWith("/access/me")) return json({ is_ops: false, entries: [{ domain: "attendance", enforcement: "ENFORCED", level: "edit" }] });
@@ -153,16 +154,24 @@ test.each([
   await expectElement(grid("2026-11")).toHaveCount(0);
 });
 
-test("on a phone the old month's lists stay until the next month's are there", async () => {
+test("on a phone the old month's lists stay until the next month's are there, and none of its figures after that", async () => {
   await open(390);
-  held.set("2026-12", []);
+  const reads = ["exceptions 2026-12", "schedule 2026-12"];
+  reads.forEach(read => held.set(read, []));
   const before = await drawn("[data-read-region]");
   await step("attendanceRecords.toolbar.nextMonth").click();
-  await expect.poll(() => held.get("2026-12")!.length).toBe(2);
-  await expectElement(app.page.locator("main [data-read-region]").first()).toHaveAttribute("aria-busy", "true");
+  await expect.poll(() => reads.map(read => held.get(read)!.length)).toEqual([1, 1]);
+  const region = app.page.locator("main [data-read-region]").first();
+  await expectElement(region).toHaveAttribute("aria-busy", "true");
   expect(await drawn("[data-read-region]")).toEqual(before);
-  const waiting = held.get("2026-12")!;
-  held.delete("2026-12");
-  waiting.forEach(go => go());
+  const scheduled = app.page.getByText(t("me.attendance.schedule.days"), { exact: true }).locator("..");
+  const days = (count: number) => t("me.attendance.schedule.daysValue", { count });
+  await expectElement(scheduled).toContainText(days(21));
+  // The schedule answers last: by then nothing marks the month as loading any more.
+  held.get(reads[0]!)![0]!();
   await expectElement(app.page.getByText("Late in 2026-12")).toBeVisible();
+  await expectElement(region).not.toHaveAttribute("aria-busy");
+  await expectElement(scheduled).not.toContainText(days(21));
+  held.get(reads[1]!)![0]!();
+  await expectElement(scheduled).toContainText(days(23));
 });
