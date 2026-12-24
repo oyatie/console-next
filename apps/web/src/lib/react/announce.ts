@@ -96,6 +96,16 @@ export const focusSoon = (...ids: string[]) => {
   return focusWhen(() => !at?.isConnected, true, ids);
 };
 
+/**
+ * Whether nothing that takes keys has the focus: what had it has gone or is held, or a press beside the fields gave it to
+ * the page, a heading or a group. A browser lets go of a field that became inert only a frame later.
+ */
+export const unfocused = () => document.activeElement
+  ?.matches('body, main, h1, h2, h3, h4, [role="group"], [role="region"], :disabled, [inert], [inert] *') ?? true;
+
+/** `focusSoon` for a move that comes later than the answer (a list read again, the next step drawn): only where nothing has the focus by then. */
+export const focusIfLost = (...ids: string[]) => focusWhen(unfocused, true, ids);
+
 /** The control that somebody went on to while a save was sent, for as long as that save's answer is handled. */
 let wentOnTo: Element | null = null;
 
@@ -112,7 +122,7 @@ export const watchFocus = () => {
   return (answer: (wentOn: boolean) => void) => {
     unlisten();
     const now = document.activeElement;
-    wentOnTo = acted && now !== from && now !== document.body ? now : null;
+    wentOnTo = acted && now !== from && !unfocused() ? now : null;
     try { answer(wentOnTo !== null); } finally { wentOnTo = null; }
   };
 };

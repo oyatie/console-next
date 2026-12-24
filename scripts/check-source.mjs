@@ -14,12 +14,16 @@
 //      lib/record-versions (`pinned` / `versionToSend`), so a command read before this tab's own earlier write is not
 //      refused against it (docs/design/concurrent-editing.md ME-6); a version read straight off the screen is refused.
 //   8. Public tree: no tracked delivery directories or local machine paths; deliberate refusal fixtures need a reason.
+//   9. Focus after a save: an answer (onSuccess, onError, onSettled) or an effect in a screen moves the focus only through
+//      lib/react/announce (`focusSoon`, `focusIfLost`) or after asking (`unfocused`, `focusStays`), so whoever types on
+//      elsewhere keeps the keyboard. FOCUS_ALLOW holds the effects that follow a press or an opening, each with its reason.
 // BASELINE holds today's known violations. It may only shrink: an entry that no longer matches fails
 // too, so a fix deletes its entry in the same diff.
 import { mkdtempSync, readFileSync, readdirSync, statSync, existsSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import ts from "typescript";
 import { LOOP_ALLOW, loopProblems } from "./check-loops.mjs";
 import { checkCsvCells } from "./check-csv-cells.mjs";
 
@@ -53,6 +57,16 @@ const BASELINE = {
   ],
 };
 
+const FOCUS_ALLOW = {
+  "access/ui/grants-page.tsx": "Returns to the button once the sheet it opened has closed; the sheet is modal.",
+  "home/ui/worklist-table.tsx": "Follows the press that folds or unfolds a row.",
+  "org-bulk/ui/stale-banner.tsx": "An alert read as it appears; only the gallery draws it.",
+  "people/ui/grid-columns.tsx": "The panel that the press opened.",
+  "people/ui/inline-field.tsx": "Returns to the value once its editor closed by a key.",
+  "platform-requests/ui/requests.tsx": "Asks whether the control last used is gone, which the list keeps itself.",
+  "structure/ui/name-box.tsx": "The name box that the press opened.",
+};
+
 const posix = (p) => p.split(path.sep).join("/");
 const files = [];
 const walk = (dir) => {
@@ -65,7 +79,7 @@ const walk = (dir) => {
 ROOTS.forEach(walk);
 
 const problems = [];
-const seen = { imports: new Set(), queryKey: {}, cacheWrites: {}, placement: new Set(), loops: new Set() };
+const seen = { imports: new Set(), queryKey: {}, cacheWrites: {}, placement: new Set(), loops: new Set(), focus: new Set() };
 
 // A relative product path such as features/home/ui is not an absolute home directory.
 const LOCAL_PATH = /(?<![\w.-])(?:\/(?:Users\/[^/\s"'`<>\\]+\/|home\/(?!runner\/)[^/\s"'`<>\\]+\/|private\/tmp\/)|[Cc]:\\+Users\\+)/;
@@ -119,6 +133,24 @@ const importRule = (from, to) => {
 
 const SLICE_FILE = /^(?:(?:api|present)\.ts|api\/[a-z0-9-]+\.ts|[a-z0-9-]+\.test\.ts|domain\/[a-z0-9/-]+(?:\.test)?\.ts|ui\/(?:[a-z0-9-]+(?:\.[a-z0-9-]+)*\.tsx|use-[a-z0-9-]+\.ts|[a-z0-9-]+(?:\.gallery)?\.module\.css|[a-z0-9-]+\.(?:test\.tsx?|spec\.ts|playwright\.ts)))$/;
 
+/** The lines where an answer or an effect takes the focus without asking whether somebody went on. */
+const focusTaken = (file, text) => {
+  if (!/\.focus\(/.test(text)) return [];
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+  const lines = [];
+  const visit = (node, within) => {
+    const answers = ts.isPropertyAssignment(node) && /^on(?:Success|Error|Settled)$/.test(node.name.getText(source));
+    const effect = ts.isCallExpression(node) && /^use(?:Layout)?Effect$/.test(node.expression.getText(source));
+    const holder = answers || effect ? node : within;
+    if (holder && ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === "focus"
+      && !/\b(?:unfocused|focusStays|whenQuiet|activeElement)\b/.test(holder.getText(source)))
+      lines.push(source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1);
+    ts.forEachChild(node, (child) => visit(child, holder));
+  };
+  visit(source);
+  return lines;
+};
+
 const count = (src, re) => src.match(re)?.length ?? 0;
 for (const f of files) {
   const src = readFileSync(f, "utf8");
@@ -147,6 +179,11 @@ for (const f of files) {
   if (f.startsWith(`${APP}/`) && !/\.test\.tsx?$/.test(f) && /\bapi\.(?:POST|PUT|PATCH|DELETE)\(/.test(src) && /\bexpected_updated_at\b/.test(src) && !/lib\/record-versions["']/.test(src))
     problems.push(`${f}: sends expected_updated_at without lib/record-versions (pinned / versionToSend)`);
   const z = zone(f);
+  if (/^(features|reference|routes)\b/.test(z) && !/\.(?:test|spec)\.|\.gallery\.|\.browser-/.test(f)) {
+    const taken = focusTaken(f, src), known = f.slice(`${APP}/features/`.length);
+    if (taken.length) seen.focus.add(known);
+    if (!Object.hasOwn(FOCUS_ALLOW, known)) problems.push(...taken.map((line) => `${f}:${line}: a save or an effect takes the focus from whoever went on; use focusSoon or focusIfLost (lib/react/announce)`));
+  }
   if (/^(features|reference)\//.test(z)) {
     const inSlice = f.slice(APP.length + 1 + z.length + 1);
     if (!SLICE_FILE.test(inSlice)) {
@@ -164,6 +201,7 @@ for (const [kind, why] of [["queryKey", "query keys are derived in lib/query.ts"
 }
 for (const key of BASELINE.imports) if (!seen.imports.has(key)) problems.push(`stale baseline import (delete it): ${key}`);
 for (const f of Object.keys(LOOP_ALLOW)) if (!seen.loops.has(f)) problems.push(`stale loop allow-list entry (delete it): ${f}`);
+for (const f of Object.keys(FOCUS_ALLOW)) if (existsSync(`${APP}/features/${f}`) && !seen.focus.has(f)) problems.push(`stale focus allow-list entry (delete it): ${f}`);
 for (const f of BASELINE.placement) if (!seen.placement.has(f)) problems.push(`stale baseline placement (delete it): ${f}`);
 
 // max-lines pins: each literal path pinned in oxlint.json must sit at exactly its current count.
