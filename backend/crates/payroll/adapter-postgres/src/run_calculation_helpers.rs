@@ -130,9 +130,14 @@ pub(super) async fn raise_run_exceptions_in_tx(
 ) -> Result<i64, LifecycleError> {
     let reviews = crate::roster::review_withdrawn_exits_in_tx(tx, run_id).await?;
     let carried = sqlx::query(concat!(
-        "WITH previous AS (",
-        crate::lifecycle::late_clocks::previous_run!(),
-        r")
+        r"WITH previous AS (
+            SELECT p.id FROM payroll_draft_runs r JOIN payroll_draft_runs p
+              ON p.org_id = r.org_id AND p.period_end < r.period_start
+             AND p.pay_group_id IS NOT DISTINCT FROM r.pay_group_id
+             AND p.kind IS NOT DISTINCT FROM r.kind
+             AND (r.pay_group_id IS NOT NULL OR p.source_label = r.source_label)
+            WHERE r.id = $1 ORDER BY p.period_end DESC, p.created_at DESC, p.id DESC LIMIT 1
+        )
         INSERT INTO payroll_run_exceptions
             (org_id, run_id, employee_id, employee_display_name, kind, severity,
              amount_delta_won, summary_ko, detail, linked_refs, carried_from_run_id)

@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! Clock events that came once their day was closed: the person, HR and payroll see them as such
-//! until a record holds the day.
-use console_attendance_adapter_postgres::{GridQuery, closed_to_clocks, payroll_late_clocks};
-use console_attendance_application::overtime::LateClockRow;
+//! Clock events that came once their day was closed: the person and HR see them as such until a record holds the day.
+use console_attendance_adapter_postgres::{GridQuery, closed_to_clocks};
 use console_attendance_application::records_read::MonthGrid;
 use sqlx::PgPool;
 use time::{Date, Duration, OffsetDateTime, macros::date};
@@ -13,7 +11,6 @@ use super::own_month::{linked, on, read, record};
 use super::own_uncounted::clocks;
 use super::save::cell;
 use super::support::{TestReads, World, seed};
-use super::thresholds::seed_override;
 
 const FRIDAY: Date = date!(2026 - 09 - 25);
 const MONDAY: Date = date!(2026 - 09 - 28);
@@ -73,30 +70,6 @@ async fn days_clocked_after_the_lock_are_named_until_they_are_recorded(owner: Pg
     let all: Vec<_> = (0..3).map(|n| (person, later(n))).collect();
     let (grid, marked) = board(&w).await;
     assert_eq!((counted(grid), marked), ((1, 3), all.clone()));
-
-    // Payroll asks for money where the clock runs past the schedule by more than the company
-    // takes notice of, and where nobody knows.
-    seed_override(&w, "attendance.excess.notice_minutes", None, 10, false).await;
-    let mut tx = org_tx(&w).await;
-    let (first, last) = (date!(2026 - 08 - 01), date!(2026 - 09 - 30));
-    let mut rows = payroll_late_clocks(&mut tx, w.org, &w.people, first, last)
-        .await
-        .unwrap();
-    rows.sort_by_key(|r| r.work_date);
-    let row = |n, in_minutes, out_minutes, owed| LateClockRow {
-        employee_id: person,
-        work_date: later(n),
-        in_minutes: Some(in_minutes),
-        out_minutes,
-        owed,
-    };
-    let asked = [
-        row(0, 535, Some(1082), false),
-        row(1, 540, Some(1200), true),
-        row(2, 540, None, true),
-    ];
-    assert_eq!(rows, asked);
-    drop(tx);
 
     // Reopened, they still wait for a record; the one recorded is a day like any other.
     unlock(&w, lock, OffsetDateTime::now_utc() + Duration::hours(1)).await;

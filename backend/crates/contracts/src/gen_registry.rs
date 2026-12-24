@@ -13982,15 +13982,6 @@ const PAYROLL_FRAGMENT_PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
-        path: "/api/v1/payroll/runs/{id}/exceptions/confirm",
-        operations: &[Operation {
-            method: "post",
-            body: include_str!(
-                "../../payroll/rest/openapi/paths/api__v1__payroll__runs__id__exceptions__confirm.post.yaml"
-            ),
-        }],
-    },
-    PathItem {
         path: "/api/v1/payroll/runs/{id}/exceptions/{exceptionId}/resolve",
         operations: &[Operation {
             method: "post",
@@ -14203,10 +14194,6 @@ const PAYROLL_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "PayrollClosePreflight",
         body: include_str!("../../payroll/rest/openapi/schemas/PayrollClosePreflight.yaml"),
-    },
-    NamedYaml {
-        name: "PayrollConfirmAll",
-        body: include_str!("../../payroll/rest/openapi/schemas/PayrollConfirmAll.yaml"),
     },
     NamedYaml {
         name: "PayrollDisbursement",

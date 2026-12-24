@@ -173,15 +173,6 @@ const PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
-        path: "/api/v1/payroll/runs/{id}/exceptions/confirm",
-        operations: &[Operation {
-            method: "post",
-            body: include_str!(
-                "../openapi/paths/api__v1__payroll__runs__id__exceptions__confirm.post.yaml"
-            ),
-        }],
-    },
-    PathItem {
         path: "/api/v1/payroll/runs/{id}/exceptions/{exceptionId}/resolve",
         operations: &[Operation {
             method: "post",
@@ -384,10 +375,6 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "PayrollClosePreflight",
         body: include_str!("../openapi/schemas/PayrollClosePreflight.yaml"),
-    },
-    NamedYaml {
-        name: "PayrollConfirmAll",
-        body: include_str!("../openapi/schemas/PayrollConfirmAll.yaml"),
     },
     NamedYaml {
         name: "PayrollDisbursement",

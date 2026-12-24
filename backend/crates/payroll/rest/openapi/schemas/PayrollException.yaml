@@ -79,18 +79,6 @@ properties:
             minutes: { type: integer, minimum: 1 }
             entry_id: { type: string, format: uuid }
             settlement_state: { type: string }
-      late_clock_days:
-        type: array
-        description: On RETRO_ADJUSTMENT, the days clocked after their month was closed, which no payroll run paid from a
-          record. Empty once all of them are recorded.
-        items:
-          type: object
-          required: [work_date, in_minutes, out_minutes, owed]
-          properties:
-            work_date: { type: string, format: date }
-            in_minutes: { type: [integer, 'null'], description: Minutes after midnight of the day. }
-            out_minutes: { type: [integer, 'null'], description: Minutes after midnight of the day; past 1440 the day after. }
-            owed: { type: boolean, description: The clock runs past the schedule by more than the minutes the company takes notice of, or nothing says that it does not. }
 
   linked_refs:
     type: array

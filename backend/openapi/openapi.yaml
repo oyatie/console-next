@@ -30125,48 +30125,6 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
-  /api/v1/payroll/runs/{id}/exceptions/confirm:
-    post:
-      x-console-authz: {"permission": "pay:edit", "scope": "tenant"}
-      tags:
-      - payroll
-      operationId: confirmPayrollRunExceptions
-      summary: Confirm every open exception of a kind that needs no figure any more, as `confirm_all` of the exceptions
-        counted them; the run must be CALCULATED
-      security:
-      - bearerAuth: []
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          $ref: '#/components/schemas/Uuid'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PayrollConfirmAll'
-      responses:
-        '200':
-          description: How many exceptions were confirmed.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [confirmed]
-                properties:
-                  confirmed: { type: integer }
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationError'
   /api/v1/payroll/runs/{id}/exceptions/{exceptionId}/resolve:
     post:
       x-console-authz: {"permission": "pay:edit", "scope": "tenant"}
@@ -65852,26 +65810,6 @@ components:
             $ref: '#/components/schemas/PayrollPreflightCheck'
         can_close:
           type: boolean
-    PayrollConfirmAll:
-      type: object
-      description: Open exceptions of one kind that one answer settles. Those where pay may be due and no amount is entered
-        on the run are not counted.
-      additionalProperties: false
-      required: [kind, people, days, won]
-      properties:
-        kind:
-          type: string
-          description: The kind of the exceptions, as each of them names it.
-        people:
-          type: integer
-          format: int64
-        days:
-          type: integer
-          format: int64
-        won:
-          type: integer
-          format: int64
-          description: Whole KRW already entered on the run for them; 0 when nothing is due.
     PayrollDisbursement:
       type: object
       required:
@@ -66139,18 +66077,6 @@ components:
                   minutes: { type: integer, minimum: 1 }
                   entry_id: { type: string, format: uuid }
                   settlement_state: { type: string }
-            late_clock_days:
-              type: array
-              description: On RETRO_ADJUSTMENT, the days clocked after their month was closed, which no payroll run paid from a
-                record. Empty once all of them are recorded.
-              items:
-                type: object
-                required: [work_date, in_minutes, out_minutes, owed]
-                properties:
-                  work_date: { type: string, format: date }
-                  in_minutes: { type: [integer, 'null'], description: Minutes after midnight of the day. }
-                  out_minutes: { type: [integer, 'null'], description: Minutes after midnight of the day; past 1440 the day after. }
-                  owed: { type: boolean, description: The clock runs past the schedule by more than the minutes the company takes notice of, or nothing says that it does not. }
 
         linked_refs:
           type: array
@@ -66196,11 +66122,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PayrollException'
-        confirm_all:
-          type: array
-          description: What one answer settles, by kind, over the whole run.
-          items:
-            $ref: '#/components/schemas/PayrollConfirmAll'
         total:
           type: integer
           format: int64

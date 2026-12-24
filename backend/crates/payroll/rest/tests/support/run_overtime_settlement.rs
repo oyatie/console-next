@@ -265,8 +265,6 @@ async fn imported_and_approved_overtime_settle_once_and_arrears_link_to_paid_lin
 mod carried_nonwork;
 #[path = "declared_day_payroll.rs"]
 mod declared_day;
-#[path = "late_clock_days.rs"]
-mod late_clock_days;
 #[path = "overtime_lock_order.rs"]
 mod lock_order;
 #[path = "rejected_overtime_hold.rs"]

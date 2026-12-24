@@ -109,9 +109,6 @@ async fn calculate(
             refresh_holds(tx, run_id)
                 .await
                 .map_err(RestError::from_lifecycle)?;
-            ask_about_late_clocks(tx, run_id)
-                .await
-                .map_err(RestError::from_lifecycle)?;
             if !verified.is_empty() {
                 lifecycle::wage_sources::confirm_calculated_in_tx(tx, run_id, &verified)
                     .await
@@ -219,27 +216,6 @@ fn refresh_holds<'a, 'c>(
         .map_err(attendance_error)?;
         lifecycle::overtime_holds::sync_in_tx(tx, run, &holds, &declared).await
     })
-}
-
-/// Asks about days clocked after their month was closed, back to the attendance of the run before.
-async fn ask_about_late_clocks(
-    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
-    run: Uuid,
-) -> Result<(), lifecycle::LifecycleError> {
-    let Some(since) = lifecycle::late_clocks::since_in_tx(tx, run).await? else {
-        return Ok(());
-    };
-    let period = lifecycle::overtime_holds::attendance_period(tx, run).await?;
-    let late = console_attendance_adapter_postgres::payroll_late_clocks(
-        tx,
-        period.org,
-        &period.employees,
-        since,
-        period.last,
-    )
-    .await
-    .map_err(attendance_error)?;
-    lifecycle::late_clocks::sync_in_tx(tx, run, &late).await
 }
 pub(crate) fn attendance_error(
     err: console_attendance_adapter_postgres::ScheduleStoreError,

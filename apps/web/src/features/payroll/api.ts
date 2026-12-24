@@ -178,9 +178,6 @@ export const payrollExceptionsQuery = (id: string, query?: { limit?: number; off
 export const resolvePayrollException = (id: string, exceptionId: string, body: components["schemas"]["ResolvePayrollExceptionRequest"]) =>
   unwrap(api.POST("/api/v1/payroll/runs/{id}/exceptions/{exceptionId}/resolve", { params: { path: { id, exceptionId } }, body }));
 
-export const confirmPayrollExceptions = (id: string, body: components["schemas"]["PayrollConfirmAll"]) =>
-  unwrap(api.POST("/api/v1/payroll/runs/{id}/exceptions/confirm", { params: { path: { id } }, body }));
-
 export const submitPayrollRun = (id: string) =>
   unwrap(api.POST("/api/v1/payroll/runs/{id}/submit", { params: { path: { id } } }));
 

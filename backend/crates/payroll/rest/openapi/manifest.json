@@ -55,9 +55,6 @@
     "/api/v1/payroll/runs/{id}/exceptions": [
       "get"
     ],
-    "/api/v1/payroll/runs/{id}/exceptions/confirm": [
-      "post"
-    ],
     "/api/v1/payroll/runs/{id}/exceptions/{exceptionId}/resolve": [
       "post"
     ],
@@ -117,7 +114,6 @@
     "PayrollBankTransferSummary",
     "PayrollCalculationDeduction",
     "PayrollClosePreflight",
-    "PayrollConfirmAll",
     "PayrollDisbursement",
     "PayrollEmployeeProvisionalSettlement",
     "PayrollException",

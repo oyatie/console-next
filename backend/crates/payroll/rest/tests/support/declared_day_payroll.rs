@@ -13,7 +13,7 @@ fn allow<'a>(_: &'a mut sqlx::Transaction<'_, sqlx::Postgres>) -> attendance::Te
 }
 
 /// Saves typed hours for the first person in June, released and on a weekday schedule.
-pub(super) async fn typed_june(w: &attendance::World, cells: &[(time::Date, &str)]) -> Vec<Uuid> {
+async fn typed_june(w: &attendance::World, cells: &[(time::Date, &str)]) -> Vec<Uuid> {
     let caller = w.hr();
     let (pattern, _) = w
         .store
@@ -73,10 +73,7 @@ pub(super) async fn typed_june(w: &attendance::World, cells: &[(time::Date, &str
 
 /// A closed June run for the first person whose attendance cutoff has passed under a dated
 /// employer rule, with its undisputed salary imported; returns the run's path and the caller.
-pub(super) async fn june_run(
-    pool: &PgPool,
-    w: &attendance::World,
-) -> (PgPool, Keys, String, String) {
+async fn june_run(pool: &PgPool, w: &attendance::World) -> (PgPool, Keys, String, String) {
     let org = OrgId::one();
     let keys = Keys::generate();
     let rt = runtime_role_pool(pool).await;

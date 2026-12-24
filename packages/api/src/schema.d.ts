@@ -13098,23 +13098,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/payroll/runs/{id}/exceptions/confirm": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Confirm every open exception of a kind that needs no figure any more, as `confirm_all` of the exceptions counted them; the run must be CALCULATED */
-        post: operations["confirmPayrollRunExceptions"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/payroll/runs/{id}/exceptions/{exceptionId}/resolve": {
         parameters: {
             query?: never;
@@ -30630,20 +30613,6 @@ export interface components {
             checks: components["schemas"]["PayrollPreflightCheck"][];
             can_close: boolean;
         };
-        /** @description Open exceptions of one kind that one answer settles. Those where pay may be due and no amount is entered on the run are not counted. */
-        PayrollConfirmAll: {
-            /** @description The kind of the exceptions, as each of them names it. */
-            kind: string;
-            /** Format: int64 */
-            people: number;
-            /** Format: int64 */
-            days: number;
-            /**
-             * Format: int64
-             * @description Whole KRW already entered on the run for them; 0 when nothing is due.
-             */
-            won: number;
-        };
         PayrollDisbursement: {
             id: components["schemas"]["Uuid"];
             run_id: components["schemas"]["Uuid"];
@@ -30808,17 +30777,6 @@ export interface components {
                 } & {
                     [key: string]: unknown;
                 })[];
-                /** @description On RETRO_ADJUSTMENT, the days clocked after their month was closed, which no payroll run paid from a record. Empty once all of them are recorded. */
-                late_clock_days?: {
-                    /** Format: date */
-                    work_date: string;
-                    /** @description Minutes after midnight of the day. */
-                    in_minutes: number | null;
-                    /** @description Minutes after midnight of the day; past 1440 the day after. */
-                    out_minutes: number | null;
-                    /** @description The clock runs past the schedule by more than the minutes the company takes notice of */
-                    owed: boolean;
-                }[];
             } & {
                 [key: string]: unknown;
             };
@@ -30840,8 +30798,6 @@ export interface components {
         };
         PayrollExceptionPage: {
             items: components["schemas"]["PayrollException"][];
-            /** @description What one answer settles, by kind, over the whole run. */
-            confirm_all?: components["schemas"]["PayrollConfirmAll"][];
             /** Format: int64 */
             total: number;
             /** Format: int64 */
@@ -66118,39 +66074,6 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-        };
-    };
-    confirmPayrollRunExceptions: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["schemas"]["Uuid"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PayrollConfirmAll"];
-            };
-        };
-        responses: {
-            /** @description How many exceptions were confirmed. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        confirmed: number;
-                    };
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
-            422: components["responses"]["ValidationError"];
         };
     };
     resolvePayrollRunException: {

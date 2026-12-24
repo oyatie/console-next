@@ -2,8 +2,6 @@
 use serde::Serialize;
 use time::OffsetDateTime;
 
-use super::{ConfirmAll, PayrollException};
-
 #[derive(Debug, Clone)]
 pub struct CalculationOutcome {
     pub version: i32,
@@ -30,15 +28,4 @@ pub struct RunCalcSummary {
     pub total_gross_won: Option<i64>,
     pub total_deductions_won: Option<i64>,
     pub total_net_won: Option<i64>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct ExceptionPage {
-    pub items: Vec<PayrollException>,
-    /// Of the whole run, not this page alone.
-    pub confirm_all: Vec<ConfirmAll>,
-    pub total: i64,
-    pub open: i64,
-    pub limit: i64,
-    pub offset: i64,
 }

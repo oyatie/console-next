@@ -22,15 +22,11 @@ import {
   payrollClosePreflightQuery,
   payrollExceptionsQuery,
   payrollPayslipDeliveryQuery,
-  confirmPayrollExceptions,
   resolvePayrollException,
   type PayrollException,
 } from "../api";
 import { payrollLifecycleError, preflightNote } from "../present";
-import { shiftTime } from "../domain/run-lifecycle";
 import type { PayrollRunDetail } from "../domain/run-register";
-import { ConfirmAll } from "./confirm-all";
-import { LateClockDays } from "./late-clock-days";
 import { UnlinkedRecipients, UnpaidHeld } from "./run-delivery-unlinked";
 import { LockRunPeriod } from "./run-period-lock";
 import { UnpaidByBankFile } from "./run-unpaid-transfers";
@@ -74,14 +70,6 @@ export function RunLifecyclePane({
       setHoldReason("");
     },
   });
-
-  const confirmAll = useCommand({
-    run: (shown: Parameters<typeof confirmPayrollExceptions>[1]) => confirmPayrollExceptions(detail.run.id, shown),
-    invalidates: ["/api/v1/payroll"],
-    awaitFirstRead: true,
-    announce: () => t("payrollRun.exceptions.resolvedDone"),
-  });
-  const pending = resolveCmd.isPending || confirmAll.isPending;
 
   if (tab === "preflight") {
     return (
@@ -188,15 +176,12 @@ export function RunLifecyclePane({
 
   return (
     <div className={s.paneDetail}>
-      <CommandError error={resolveCmd.error ?? confirmAll.error} own={payrollLifecycleError} />
+      <CommandError error={resolveCmd.error} own={payrollLifecycleError} />
       <QueryState q={exceptions} compact>
         {(page) => {
           return (
             <div className={s.sectionStack}>
               {!page.items.length && <Banner tone="info">{t("payrollRun.exceptions.empty")}</Banner>}
-              {page.confirm_all?.filter(settled => settled.people > 1).map(settled => (
-                <ConfirmAll key={settled.kind} title={t("payrollRun.exceptions.late")} {...settled} pending={pending} onConfirm={() => confirmAll.mutate(settled)} />
-              ))}
               {page.items.map((exc) => (
                 <Card
                   key={exc.id}
@@ -225,7 +210,6 @@ export function RunLifecyclePane({
                         <div>{t("payrollRun.exceptions.entry", { id: hold.entry_id })}</div>
                       </details>
                     </div>)}
-                    <LateClockDays days={exc.detail.late_clock_days} />
                     {exc.amount_delta_won != null && (
                       <div className="muted">{t("payroll.employee.won", { amount: fmtNumber(exc.amount_delta_won) })}</div>
                     )}
@@ -244,7 +228,7 @@ export function RunLifecyclePane({
                             size="sm"
                             variant="primary"
                             className={s.nowrap}
-                            disabled={pending || Boolean((exc.detail.attendance_holds?.length || exc.detail.declared_holds?.length) && !exc.carried_from_run_id)}
+                            disabled={resolveCmd.isPending || Boolean((exc.detail.attendance_holds?.length || exc.detail.declared_holds?.length) && !exc.carried_from_run_id)}
                             onClick={() => confirmException(exc)}
                           >
                             {t("payrollRun.exceptions.confirm")}
@@ -253,7 +237,7 @@ export function RunLifecyclePane({
                             size="sm"
                             variant="secondary"
                             className={s.nowrap}
-                            disabled={pending}
+                            disabled={resolveCmd.isPending}
                             onClick={() => {
                               setHoldTarget(exc);
                               setHoldReason("");
@@ -298,11 +282,14 @@ export function RunLifecyclePane({
 }
 
 function exceptionSummary(exc: PayrollException): string {
-  if (exc.detail.late_clock_days) return t("payrollRun.exceptions.late");
   const base = t(`payrollRun.exceptions.kind.${exc.kind}`);
   const hours = typeof exc.detail.overtime_hours === "number" ? exc.detail.overtime_hours : null;
   if (exc.kind === "OVERTIME_ALLOWANCE" && hours !== null && hours > 0) {
     return t("payrollRun.exceptions.overtimeSummary", { summary: base, hours: fmtNumber(hours) });
   }
   return base || exc.summary_ko;
+}
+
+function shiftTime(minutes: number) {
+  return String(Math.floor(minutes / 60)).padStart(2, "0") + ":" + String(minutes % 60).padStart(2, "0");
 }

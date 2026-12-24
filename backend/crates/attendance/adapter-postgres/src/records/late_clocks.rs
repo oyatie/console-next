@@ -4,20 +4,16 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use console_attendance_application::overtime::LateClockRow;
-use console_attendance_domain::records::{EntryKind, evaluate_with_decisions};
-use console_attendance_domain::schedule::{DayKind, Window};
+use console_attendance_domain::records::EntryKind;
 use console_platform_db::payroll_locks_by_day;
 use sqlx::{Postgres, Transaction};
-use time::{Date, Duration};
+use time::Date;
 use uuid::Uuid;
 
 use super::clocks::{Clocks, clocks};
 use super::entries::current;
-use super::roster::{Member, load_members};
-use super::thresholds::RecordSettings;
-use crate::schedule::universe::{Universe, today_kst};
-use crate::schedule::{ScheduleStoreError, org::load_org};
+use super::roster::Member;
+use crate::schedule::ScheduleStoreError;
 
 /// The first day anything of `$2..=$3` was closed or locked on.
 const FIRST_CLOSED_SQL: &str = "SELECT LEAST( \
@@ -133,58 +129,4 @@ pub(super) async fn unrecorded(
         })
         .filter(|(_, days): &(_, BTreeSet<_>)| !days.is_empty())
         .collect())
-}
-
-/// [`late_clocks`] of a payroll roster before today, for payroll to ask about: whoever is at work
-/// now has yet to clock out.
-pub async fn payroll_late_clocks(
-    tx: &mut Transaction<'_, Postgres>,
-    org: Uuid,
-    people: &[Uuid],
-    first: Date,
-    last: Date,
-) -> Result<Vec<LateClockRow>, ScheduleStoreError> {
-    let last = last.min(today_kst() - Duration::days(1));
-    let late = late_clocks(tx, org, people, first, last).await?;
-    if late.is_empty() {
-        return Ok(Vec::new());
-    }
-    let ids: Vec<Uuid> = late.keys().copied().collect();
-    let model = load_org(tx).await?;
-    let universe = Universe::load(tx, model, (first.year(), last.year())).await?;
-    let members: HashMap<_, _> = load_members(tx, first, last, Some(&ids))
-        .await?
-        .into_iter()
-        .map(|m| (m.id, m))
-        .collect();
-    let entities = members.values().flat_map(|m| m.setting_entities());
-    let settings = RecordSettings::load(tx, org, entities).await?;
-    let mut rows = Vec::new();
-    for (person, days) in late {
-        for (day, clock) in days {
-            let window = clock.in_minutes.zip(clock.out_minutes);
-            let window = window.filter(|(start, end)| start < end);
-            let mut owed = true;
-            if let Some(((start, end), placed)) =
-                window.zip(members.get(&person).and_then(|m| m.on(day)))
-            {
-                let (_, plan) = universe.day(&placed, &universe.layers_for(&placed), day);
-                if plan.kind != DayKind::NoSchedule {
-                    let worked = [Window { start, end }];
-                    let kind = Some(EntryKind::Times);
-                    let (_, r) = evaluate_with_decisions(&plan, kind, &worked, (&[], &[], &[]));
-                    let notice = settings.for_entity(placed.legal_entity_id)?.notice_minutes;
-                    owed = r.outside_scheduled > notice;
-                }
-            }
-            rows.push(LateClockRow {
-                employee_id: person,
-                work_date: day,
-                in_minutes: clock.in_minutes,
-                out_minutes: clock.out_minutes,
-                owed,
-            });
-        }
-    }
-    Ok(rows)
 }

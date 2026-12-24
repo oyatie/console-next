@@ -55,20 +55,17 @@ pub struct ClosePreflight {
     pub can_close: bool,
 }
 
-mod confirm_all;
 mod dto;
-pub use dto::{CalculationOutcome, ExceptionPage, RunCalcSummary};
+pub use dto::{CalculationOutcome, RunCalcSummary};
 mod delivery;
 mod employer_source;
 pub mod issuance;
-pub mod late_clocks;
 pub mod overtime;
 pub mod overtime_holds;
 pub mod professional_release;
 mod recipients;
 mod release_gate;
 pub mod wage_sources;
-pub use confirm_all::{ConfirmAll, resolve_all_in_tx};
 pub use delivery::payslip_delivery_in_tx;
 pub(crate) use issuance::register_calc_summary_in_tx;
 pub use issuance::{IssuanceLine, RunHead, latest_calc_summary_in_tx, load_payslip_issuance_in_tx};
@@ -97,6 +94,15 @@ pub struct PayrollException {
     pub carried_from_run_id: Option<Uuid>,
     #[serde(with = "console_kernel_core::timestamp")]
     pub created_at: OffsetDateTime,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ExceptionPage {
+    pub items: Vec<PayrollException>,
+    pub total: i64,
+    pub open: i64,
+    pub limit: i64,
+    pub offset: i64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -247,7 +253,6 @@ pub async fn list_exceptions_in_tx(
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Some(ExceptionPage {
         items,
-        confirm_all: confirm_all::confirm_all_in_tx(tx, run_id).await?,
         total,
         open,
         limit,
