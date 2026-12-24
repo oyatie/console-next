@@ -168,6 +168,8 @@
       "src/features/people/ui/contract-form.tsx",
       "src/features/people/ui/exit-page.tsx",
       "src/features/people/ui/facts-form.tsx",
+      "src/features/people/ui/fix-empno.tsx",
+      "src/features/people/ui/lifecycle-trail-attest.tsx",
       "src/features/people/ui/notice-page.tsx",
       "src/features/people/ui/person-act.tsx",
       "src/features/requests/ui/request-console.tsx",
@@ -180,6 +182,7 @@
     "css_budget_kb": 16,
     "deferred": ["src/ui/date/date-calendar.tsx", "src/features/import/ui/resolve-controls.tsx", "src/features/people/ui/register-console-footer.tsx"],
     "routes": [
+      "src/features/entity/ui/create-review-step.tsx",
       "src/features/entity/ui/entity-wizard-console.tsx",
       "src/features/entity/ui/entity-wizard.tsx",
       "src/features/import/ui/dryrun-step.tsx",
@@ -205,12 +208,16 @@
       "src/features/people/ui/notice-new-console.tsx",
       "src/features/people/ui/notice-new-page.tsx",
       "src/features/people/ui/records-import-page.tsx",
+      "src/features/people/ui/register-desk-dup.tsx",
+      "src/features/people/ui/register-desk.tsx",
       "src/features/people/ui/register-dup.tsx",
       "src/features/people/ui/bulk-rescind.tsx",
       "src/features/people/ui/register-route.tsx",
       "src/features/people/ui/register-run-console.tsx",
       "src/features/people/ui/register-run-page.tsx",
+      "src/features/people/ui/register-sheet.tsx",
       "src/features/people/ui/register-toast.tsx",
+      "src/features/people/ui/register-upcoming.tsx",
       "src/features/people/ui/renew-console.tsx",
       "src/features/people/ui/renew-page.tsx"
     ]

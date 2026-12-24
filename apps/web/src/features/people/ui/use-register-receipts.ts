@@ -3,10 +3,13 @@
 // person stays registered and is removed from the card instead); a server batch id would make them durable.
 import { useSyncExternalStore } from "react";
 import type { components } from "@console/api/schema";
+import { t } from "@console/i18n";
 import { onAccountChange } from "../api";
+import { employeeWarningText } from "./register-text";
+import { useUndoRegister } from "./use-register";
 
-/** `missedNumber`: why the registration number typed with the person was not recorded; such a receipt stays until dismissed. */
-export type Registered = { id: string; name: string; number: string; updatedAt: string; undoable: boolean; warnings?: components["schemas"]["EmployeeCreateWarning"][]; missedNumber?: string };
+/** `missedNumber`: why the registration number typed with the person was not recorded; such a receipt stays until dismissed. `at`: where they start and when. */
+type Registered = { id: string; name: string; number: string; updatedAt: string; undoable: boolean; warnings?: components["schemas"]["EmployeeCreateWarning"][]; missedNumber?: string; at?: string };
 
 let list: readonly Registered[] = [];
 const listeners = new Set<() => void>();
@@ -28,3 +31,24 @@ export const useReceipts = () =>
     () => list,
     () => list,
   );
+
+/**
+ * The newest registration as its receipt shows it, over the form or on the roster: what it warned of, its undo in setup, and
+ * how many earlier ones still miss the registration number typed with them.
+ */
+export function useLastRegistration() {
+  const undo = useUndoRegister();
+  const [r, ...earlier] = useReceipts();
+  if (!r) return null;
+  const drop = () => receipts.drop(r.id);
+  return {
+    r,
+    title: t("register.saved", { name: r.name, number: r.number }),
+    notes: [...(r.warnings ?? []).map(employeeWarningText), ...(r.missedNumber ? [r.missedNumber] : [])],
+    missed: earlier.filter((x) => x.missedNumber).length,
+    drop,
+    undo: r.undoable ? () => undo.mutate({ id: r.id, updatedAt: r.updatedAt }, { onSuccess: drop }) : undefined,
+    undoing: undo.isPending,
+    undoError: undo.error,
+  };
+}

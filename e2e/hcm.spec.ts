@@ -62,7 +62,7 @@ test("HCM journey: org structure → staffing → transfer → promotion → lea
   // The employment type and hire date are chosen, never defaulted (the unit came with the link).
   await fillRegister(admin, { name: "정하늘", number: "HK-0001", hired: kstDate() }, c);
   await registerSheet(admin).getByRole("textbox", { name: /^직위/ }).fill("대리");
-  await pressRegister(admin, false, c);
+  await pressRegister(admin, null, c);
   await expect(receiptOf(admin, "정하늘")).toBeVisible();
   // Unit row + link (the place comes with it) + typed 사번 + date + type + register: spec §5 row 2 counts 6.
   expect(c.done("register employee")).toBeLessThanOrEqual(6);
@@ -163,7 +163,7 @@ test("HCM journey: org structure → staffing → transfer → promotion → lea
   await revealUnit(admin, "인사부");
   await c.click(admin.getByRole("complementary", { name: "인사부", exact: true }).getByRole("link", { name: "인사부에 직원 등록" }));
   await fillRegister(admin, { name: "한가람", number: "HK-0101", hired: kstDate(), contractEnd: "2026-12-31", phone: "010-1234-0051" }, c);
-  await pressRegister(admin, false, c);
+  await pressRegister(admin, null, c);
   await expect(receiptOf(admin, "한가람")).toBeVisible();
   await openRegistered(admin, "한가람", "HK-0101");
   await expect(admin.getByRole("heading", { name: /한가람/ })).toBeVisible();

@@ -1,5 +1,4 @@
 // How people's lifecycle events and exit steps read: codes to message ids and words.
-import { ApiError } from "@console/api";
 import type { components } from "@console/api/schema";
 import { isMessageId, t, type MessageId } from "@console/i18n";
 import { fmtDate, fmtDateTime, fmtKrw, fmtMinutes, fmtMonth, fmtNumber } from "@console/i18n/format";
@@ -7,8 +6,6 @@ import type { IneligibleSeverance } from "./domain/severance";
 import type { Contract } from "./domain/facts";
 import { CHANGE_REQUEST_STATUS, EMPLOYMENT_TYPE, ID_TYPE, INSURER, LEAVE_TYPE, LIFECYCLE_EVENT, LIFECYCLE_STATE, actor, codeText, label, labeled, type Labeled } from "../../lib/labels";
 import { phoneDisplay } from "../../lib/pure/formats";
-import { outcomeUnknown } from "../../lib/react/command";
-import { failureText, signInError } from "../../lib/refusal";
 import type { ChangeRequest, LifecycleEvent } from "./api";
 import { FIELDS, type Field } from "./domain/corrections";
 import { isMasked } from "./domain/card";
@@ -19,13 +16,6 @@ import { daysBetween, type VerbWhy } from "./domain/lifecycle";
 import { tenure, type NextItem } from "./domain/roster";
 import type { WorkRow } from "./domain/data-health";
 import { retirementDate } from "./domain/employment";
-import type { PlaceOption } from "./domain/register-place";
-import { entityNameText } from "../../reference/entity/present";
-import { unitPath } from "../../reference/org/present";
-import { domainText, levelText } from "../../reference/authz/present";
-
-export const placeEntityText = (o: PlaceOption) => o.entityRecord ? entityNameText(o.entityRecord) : t("entity.name.unconfirmed");
-export const placeText = (units: components["schemas"]["OrgUnitHead"][], o: PlaceOption) => [placeEntityText(o), unitPath(units, o.unit)].join(t("uiChoice.pathSeparator"));
 
 type NextEvent = NonNullable<components["schemas"]["Employee"]["next_event"]>;
 type Case = components["schemas"]["EmployeeExitCase"];
@@ -266,28 +256,6 @@ export function eventField(x: LifecycleEvent): string | null {
     : null;
   return key && t(`empCard.f.${key}`);
 }
-/** UX-R1 PLACEMENT: the people catalog's words for a refusal code (each names the way forward), if it has them. */
-export const peopleRefusal = (code: string) => (isMessageId(`exit.error.${code}`) ? t(`exit.error.${code}` as never) : isMessageId(`people.refusal.${code}`) ? t(`people.refusal.${code}` as never) : undefined);
-
-export function employeeWarningText(w: components["schemas"]["EmployeeCreateWarning"]) {
-  return w.code === "pay_below_minimum_wage"
-    ? `${t("people.warning.pay.title")} · ${t("people.warning.pay.body", { floor: fmtKrw(w.floor_won?.toString()) })}`
-    : `${t("people.sameName.chip")} · ${t(w.code === "same_name_same_hire_date" ? "people.sameName.sameHireDate" : "people.sameName.reason")}`;
-}
-
-/**
- * A number typed with a registration that was not recorded: by its kind, why, and that the card records it. A lost
- * answer may have recorded it, so that only asks to check.
- */
-export function missedNumberText({ kind, error }: { kind: (typeof ID_TYPE.values)[number]; error: unknown }) {
-  const name = label(ID_TYPE, kind);
-  if (outcomeUnknown(error)) return t("register.rrn.unknown", { kind: name });
-  // Another person holding the number, right after a registration, is most likely this person registered twice.
-  const own = (code: string) => (code === "rrn_in_use" ? t("register.rrn.inUse") : isMessageId(`empCard.rrn.error.${code}`) ? t(`empCard.rrn.error.${code}` as never) : undefined);
-  const reason = error instanceof ApiError ? failureText(error, own) : signInError(error) ?? t("register.rrn.cancelled");
-  return t("register.rrn.missed", { kind: name, reason });
-}
-
 type GroupFacts = NonNullable<LifecycleEvent["group_transfer"]>;
 
 /** A group transfer's history line: one phrase when every dimension went the same way, else each named. */
@@ -299,9 +267,7 @@ function groupDetail(g: GroupFacts, v: { date: string; consent: string; comment:
 }
 
 export { catalogRefusal as lifecycleTrailError } from "../../lib/refusal";
-export const trailItemLabel = (id: string | null, fallback: string) => { const known = ["lifecycle.trail.record", "lifecycle.trail.documents", "lifecycle.trail.filing", "lifecycle.trail.accessReview", "lifecycle.trail.documents.hire", "lifecycle.trail.documents.appoint", "lifecycle.trail.documents.leave_start", "lifecycle.trail.documents.leave_return", "lifecycle.trail.documents.contract", "lifecycle.trail.documents.group_transfer_hire"] as const; const key = known.find((candidate) => candidate === id); return key ? t(key) : (id?.startsWith("lifecycle.trail.documents.") || id?.startsWith("enum.checklistItem.")) && isMessageId(id) ? t(id) : fallback; };
-export const trailText = (id: string) => isMessageId(id) ? t(id) : id;
-export const ownerLabel = (line: string) => { const [domain, level] = line.split("."); return `${domainText(domain ?? "")} ${level === "edit" || level === "approve" ? levelText(level) : level ?? ""}`; };
+export { ownerLabel, trailItemLabel, trailText } from "./ui/trail-text";
 export const pasteSkippedText = (result: { readOnly: number; outside: number; kept?: number } | null) =>
   result && (result.readOnly > 0 || result.outside > 0 || (result.kept ?? 0) > 0) ? t("bulkGrid.paste.skipped", { kept: 0, ...result }) : null;
 export { trailGroup } from "./domain/trail-group";

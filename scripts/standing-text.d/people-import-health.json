@@ -1,6 +1,6 @@
 {
   "baseline": {
-    "apps/web/src/features/import/ui/import-console.tsx#ImportConsole": 129,
+    "apps/web/src/features/import/ui/import-console.tsx#ImportConsole": 128,
     "apps/web/src/features/people/ui/data-health-page.tsx#DataHealthPage": 94,
     "apps/web/src/features/people/ui/unplaced-console.tsx#UnplacedConsole": 57
   },

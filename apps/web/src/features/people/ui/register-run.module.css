@@ -58,5 +58,3 @@
 /* The server still needs three more columns per person (EMP-UI 1): below 1600px the side cards go under the rows,
    side by side. Last, so it wins over .side above. */
 @media (max-width: 1599px) { .cols { grid-template-columns: minmax(0, 1fr); } .side { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); align-items: start; } }
-/* The four ways to register sit together in the head, as one control. */
-.modes { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); min-width: 0; }
