@@ -187,8 +187,9 @@ pub(crate) async fn list_exceptions(
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct ResolveExceptionBody {
-    action: String,
-    reason: Option<String>,
+    pub(crate) action: String,
+    pub(crate) reason: Option<String>,
+    pub(crate) expected_version: Option<String>,
 }
 
 pub(crate) async fn resolve_exception(
@@ -208,8 +209,7 @@ pub(crate) async fn resolve_exception(
                 run_id,
                 exception_id,
                 *actor.as_uuid(),
-                &body.action,
-                body.reason.as_deref(),
+                &body,
             )
             .await
             .map_err(RestError::from_lifecycle)?;

@@ -178,10 +178,12 @@ async fn imported_and_approved_overtime_settle_once_and_arrears_link_to_paid_lin
     .await
     .unwrap();
     let resolve = format!("exceptions/{exception}/resolve");
+    let confirm = |shown: &Value| {
+        let version = &shown["decision_version"];
+        Some(json!({"action":"CONFIRM", "expected_version": version}))
+    };
     assert_eq!(
-        post(first, resolve.clone(), Some(json!({"action":"CONFIRM"})))
-            .await
-            .0,
+        post(first, resolve.clone(), confirm(&detail)).await.0,
         StatusCode::UNPROCESSABLE_ENTITY
     );
     input["expected_revision"] = json!(1);
@@ -202,7 +204,7 @@ async fn imported_and_approved_overtime_settle_once_and_arrears_link_to_paid_lin
     .await
     .unwrap();
     assert_eq!((receipt.1, receipt.2), (50000, 0));
-    let (status, detail) = post(first, resolve, Some(json!({"action":"CONFIRM"}))).await;
+    let (status, detail) = post(first, resolve, confirm(&detail)).await;
     assert_eq!(status, StatusCode::OK, "{detail}");
     let second = closed(&pool, &rt, &keys, &token, actor, employee).await;
     assert_eq!(
@@ -269,5 +271,7 @@ mod carried_nonwork;
 mod declared_day;
 #[path = "overtime_lock_order.rs"]
 mod lock_order;
+#[path = "recalculated_exception.rs"]
+mod recalculated_exception;
 #[path = "rejected_overtime_hold.rs"]
 mod rejected_hold;

@@ -149,6 +149,7 @@ async fn full_lifecycle(pool: PgPool, itemized: bool) {
         "no verified source for the delta — must be null, never an estimate"
     );
     let exception_id = exception["id"].as_str().unwrap().to_owned();
+    let shown = &exceptions["decision_version"];
 
     // HOLD requires a reason; CONFIRM resolves; a second resolve conflicts.
     let (status, no_reason) = send(
@@ -157,7 +158,7 @@ async fn full_lifecycle(pool: PgPool, itemized: bool) {
         "POST",
         &format!("/api/v1/payroll/runs/{run}/exceptions/{exception_id}/resolve"),
         &submitter_token,
-        Some(json!({"action": "HOLD"})),
+        Some(json!({"action": "HOLD", "expected_version": shown})),
     )
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{no_reason}");
@@ -167,7 +168,7 @@ async fn full_lifecycle(pool: PgPool, itemized: bool) {
         "POST",
         &format!("/api/v1/payroll/runs/{run}/exceptions/{exception_id}/resolve"),
         &submitter_token,
-        Some(json!({"action": "CONFIRM"})),
+        Some(json!({"action": "CONFIRM", "expected_version": shown})),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{confirmed}");
@@ -178,7 +179,7 @@ async fn full_lifecycle(pool: PgPool, itemized: bool) {
         "POST",
         &format!("/api/v1/payroll/runs/{run}/exceptions/{exception_id}/resolve"),
         &submitter_token,
-        Some(json!({"action": "CONFIRM"})),
+        Some(json!({"action": "CONFIRM", "expected_version": shown})),
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "{replay}");

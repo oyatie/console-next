@@ -10,6 +10,7 @@ export const SETTLE_MS = 1_000;
  */
 export function useSettled(shown: string | null | undefined) {
   const [settled, setSettled] = useState(shown);
+  if (settled == null && shown != null) setSettled(shown);
   useEffect(() => {
     if (settled === shown) return;
     const timer = setTimeout(() => setSettled(shown), SETTLE_MS);

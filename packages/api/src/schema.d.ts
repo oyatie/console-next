@@ -30659,6 +30659,8 @@ export interface components {
             created_at: components["schemas"]["Timestamp"];
         };
         PayrollExceptionPage: {
+            /** @description Opaque version of the run these exceptions belong to, sent back as expected_version with a resolution. */
+            decision_version?: string | null;
             items: components["schemas"]["PayrollException"][];
             /** Format: int64 */
             total: number;
@@ -34098,6 +34100,8 @@ export interface components {
             action: "CONFIRM" | "HOLD";
             /** @description Required for HOLD (a blank reason is rejected with 422). */
             reason?: string;
+            /** @description The decision_version of the exceptions the reader saw. A missing one, or one of a run that was calculated again since, is refused with 409 stale_version. */
+            expected_version?: string;
         };
         ResolvedInstance: {
             /** Format: uuid */

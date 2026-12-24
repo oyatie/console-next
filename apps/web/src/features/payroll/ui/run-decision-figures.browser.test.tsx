@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, test } from "vitest";
 import { expect } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
-import { startHarness } from "../../../lib/browser-test";
+import { pressOnceDrawn, startHarness } from "../../../lib/browser-test";
 import type { PayrollRun } from "../api";
 
 const code = `
@@ -94,8 +94,9 @@ test("an approval of figures that changed under the open sheet is refused, and o
   await page.route("**/api/v1/payroll/runs/*/decision", route => {
     const version = route.request().postDataJSON().expected_version;
     sent.push(version);
-    return version === `run-at-${net}` ? route.fulfill({ json: runDetail("APPROVED", net) })
-      : route.fulfill({ status: 409, json: { error: { code: "stale_version", message: "" } } });
+    // The first press is refused for a reason that says nothing about the figures.
+    const refusal = sent.length === 1 ? "sod_violation" : version === `run-at-${net}` ? undefined : "stale_version";
+    return refusal ? route.fulfill({ status: 409, json: { error: { code: refusal, message: "" } } }) : route.fulfill({ json: runDetail("APPROVED", net) });
   });
   await page.goto(h.url + "?at=" + encodeURIComponent(`/payroll/runs/${RUN}`));
   await page.getByRole("button", { name: t("payrollRun.cta.decide") }).first().click({ timeout: 15_000 });
@@ -105,15 +106,60 @@ test("an approval of figures that changed under the open sheet is refused, and o
   await page.evaluate("readAgain()");
   await expect(sheet).toContainText("900,000");
   const commit = sheet.locator('button[type="submit"]');
-  const at = (await commit.boundingBox())!;
-  const press = () => page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
-  await press();
-  await expect(sheet.getByRole("alert")).toContainText(t("payrollRun.error.stale_version"));
-  // The second press of a double click.
-  await press();
+  await commit.click();
+  await expect(sheet.getByRole("alert")).toContainText(t("payrollRun.error.sod_violation"));
   await expect(commit).toBeEnabled();
-  expect(sent).toEqual(["run-at-840000"]);
-  await press();
+  const second = pressOnceDrawn(commit, t("payrollRun.error.stale_version"));
+  await commit.click();
+  await second;
+  await expect(commit).toBeEnabled();
+  expect(sent).toEqual(["run-at-840000", "run-at-840000"]);
+  await commit.click();
   await expect(sheet).toBeHidden();
-  expect(sent).toEqual(["run-at-840000", "run-at-900000"]);
+  expect(sent).toEqual(["run-at-840000", "run-at-840000", "run-at-900000"]);
+}, 60_000);
+
+// Somebody else calculates the run again while its open question is on screen: four hours have become forty.
+test.each(["CONFIRM", "HOLD"] as const)("%s of hours that a recalculation changed is refused, and only a later press answers the ones on screen", async action => {
+  const { page } = h;
+  let hours = 4;
+  const sent: string[] = [];
+  await serve(() => ({ ...runDetail("CALCULATED", 840_000), exceptions_open: 1, exceptions_total: 1 }));
+  await page.route("**/api/v1/payroll/runs/*/exceptions?*", route => route.fulfill({ json: { decision_version: `hours-${hours}`,
+    total: 1, open: 1, limit: 50, offset: 0, items: [{ id: id(20), run_id: RUN, line_id: id(9), employee_id: id(10),
+      employee_display_name: "Someone", kind: "OVERTIME_ALLOWANCE", severity: "warn", amount_delta_won: null, summary_ko: "", linked_refs: [],
+      detail: { overtime_hours: hours }, status: "OPEN", resolved_by: null, resolved_at: null, resolved_reason: null, carried_from_run_id: null, created_at: at }] } }));
+  await page.route("**/api/v1/payroll/runs/*/exceptions/*/resolve", route => {
+    const answer = route.request().postDataJSON();
+    expect(answer.action).toBe(action);
+    sent.push(answer.expected_version);
+    return answer.expected_version === `hours-${hours}` ? route.fulfill({ json: {} })
+      : route.fulfill({ status: 409, json: { error: { code: "stale_version", message: "" } } });
+  });
+  const summary = (value: number) => t("payrollRun.exceptions.overtimeSummary", { summary: t("payrollRun.exceptions.kind.OVERTIME_ALLOWANCE"), hours: value });
+  await page.goto(h.url + "?at=" + encodeURIComponent(`/payroll/runs/${RUN}`));
+  await page.getByRole("button", { name: t("payrollRun.tool.exceptions") }).first().click({ timeout: 15_000 });
+  await expect(page.getByText(summary(4), { exact: true })).toBeVisible();
+  let button = page.getByRole("button", { name: t("payrollRun.exceptions.confirm"), exact: true });
+  if (action === "HOLD") {
+    await page.getByRole("button", { name: t("payrollRun.exceptions.hold"), exact: true }).click();
+    const form = page.getByRole("dialog", { name: t("payrollRun.exceptions.hold") });
+    await expect(form).toContainText(summary(4));
+    await form.getByRole("textbox").fill("Next month");
+    button = form.locator('button[type="submit"]');
+  }
+  await expect(button).toBeEnabled();
+  hours = 40;
+  if (action === "HOLD") {
+    // Read again behind the form: its answer is still about the hours it opened over.
+    await page.evaluate("readAgain()");
+    await expect(page.getByRole("dialog")).toContainText(summary(40));
+  }
+  const second = pressOnceDrawn(button, t("payrollRun.error.stale_version"), summary(40));
+  await button.click();
+  await second;
+  await expect(button).toBeEnabled();
+  expect(sent).toEqual(["hours-4"]);
+  await button.click();
+  await expect.poll(() => sent).toEqual(["hours-4", "hours-40"]);
 }, 60_000);

@@ -7,6 +7,7 @@ import { fmtDate, fmtDateTime, fmtNumber } from "@console/i18n/format";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { QueryState } from "../../../lib/react/query-state";
+import { useSettled } from "../../../lib/react/settled";
 import { Banner } from "../../../ui/banner/banner";
 import { Button } from "../../../ui/button/button-base";
 import { buttonClass } from "../../../ui/button/button-class";
@@ -25,7 +26,7 @@ import {
   resolvePayrollException,
   type PayrollException,
 } from "../api";
-import { payrollLifecycleError, preflightNote } from "../present";
+import { isStaleVersion, payrollLifecycleError, preflightNote } from "../present";
 import type { PayrollRunDetail } from "../domain/run-register";
 import { UnlinkedRecipients, UnpaidHeld } from "./run-delivery-unlinked";
 import { LockRunPeriod } from "./run-period-lock";
@@ -56,12 +57,19 @@ export function RunLifecyclePane({
     ...payrollPayslipDeliveryQuery(detail.run.id, { offset, limit: PAGE_SIZE }),
     enabled: tab === "delivery",
   });
-  const [holdTarget, setHoldTarget] = useState<PayrollException | null>(null);
+  const shown = exceptions.data?.decision_version;
+  // The hold form keeps the version it opened over until a refusal says the run was calculated again.
+  const [holdTarget, setHoldTarget] = useState<{ exception: PayrollException; opened?: typeof shown } | null>(null);
   const [holdReason, setHoldReason] = useState("");
+  const deciding = holdTarget?.opened ?? shown;
+  const settled = useSettled(deciding);
 
   const resolveCmd = useCommand({
-    run: ({ exceptionId, action, reason }: { exceptionId: string; action: "CONFIRM" | "HOLD"; reason?: string }) =>
-      resolvePayrollException(detail.run.id, exceptionId, { action, ...(reason ? { reason } : {}) }),
+    run: ({ exceptionId, ...answer }: { exceptionId: string } & Parameters<typeof resolvePayrollException>[2]) =>
+      resolvePayrollException(detail.run.id, exceptionId, answer).catch((error) => {
+        if (isStaleVersion(error)) setHoldTarget(target => target && { exception: target.exception });
+        throw error;
+      }),
     invalidates: ["/api/v1/payroll"],
     awaitFirstRead: true,
     announce: () => t("payrollRun.exceptions.resolvedDone"),
@@ -170,8 +178,9 @@ export function RunLifecyclePane({
     );
   }
 
+  const held = holdTarget && (exceptions.data?.items.find(exc => exc.id === holdTarget.exception.id) ?? holdTarget.exception);
   const confirmException = (exc: PayrollException) => {
-    resolveCmd.mutate({ exceptionId: exc.id, action: "CONFIRM" });
+    resolveCmd.mutate({ exceptionId: exc.id, action: "CONFIRM", expected_version: deciding ?? undefined });
   };
 
   return (
@@ -228,7 +237,7 @@ export function RunLifecyclePane({
                             size="sm"
                             variant="primary"
                             className={s.nowrap}
-                            disabled={resolveCmd.isPending || Boolean((exc.detail.attendance_holds?.length || exc.detail.declared_holds?.length) && !exc.carried_from_run_id)}
+                            disabled={resolveCmd.isPending || !settled || Boolean((exc.detail.attendance_holds?.length || exc.detail.declared_holds?.length) && !exc.carried_from_run_id)}
                             onClick={() => confirmException(exc)}
                           >
                             {t("payrollRun.exceptions.confirm")}
@@ -239,7 +248,7 @@ export function RunLifecyclePane({
                             className={s.nowrap}
                             disabled={resolveCmd.isPending}
                             onClick={() => {
-                              setHoldTarget(exc);
+                              setHoldTarget({ exception: exc, opened: shown });
                               setHoldReason("");
                             }}
                           >
@@ -256,20 +265,21 @@ export function RunLifecyclePane({
           );
         }}
       </QueryState>
-      {holdTarget && (
+      {held && (
         <Composer
           open
           title={t("payrollRun.exceptions.hold")}
-          subtitle={holdTarget.employee_display_name}
+          subtitle={`${held.employee_display_name} · ${exceptionSummary(held)}`}
           action={{ kind: "payrollRun", mode: "record" }}
           onClose={() => setHoldTarget(null)}
           pending={resolveCmd.isPending}
           error={resolveCmd.error}
           notice={<CommandError error={resolveCmd.error} own={payrollLifecycleError} />}
           dirty={Boolean(holdReason)}
-          blocked={!holdReason.trim() ? { reason: t("payrollRun.exceptions.holdReason") } : undefined}
+          blocked={!settled ? { reason: t("payrollRun.error.stale_version") }
+            : !holdReason.trim() ? { reason: t("payrollRun.exceptions.holdReason") } : undefined}
           onSubmit={() => {
-            resolveCmd.mutate({ exceptionId: holdTarget.id, action: "HOLD", reason: holdReason.trim() });
+            resolveCmd.mutate({ exceptionId: held.id, action: "HOLD", reason: holdReason.trim(), expected_version: deciding ?? undefined });
           }}
         >
           <Field label={t("payrollRun.exceptions.holdReason")} required>

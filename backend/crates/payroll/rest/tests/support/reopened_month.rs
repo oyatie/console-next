@@ -226,7 +226,8 @@ impl ReopenedMonth {
         let items = exceptions["items"].as_array().unwrap();
         for item in items.iter().filter(|item| item["status"] == "OPEN") {
             let path = format!("exceptions/{}/resolve", item["id"].as_str().unwrap());
-            let confirm = Some(json!({"action": "CONFIRM"}));
+            let version = &exceptions["decision_version"];
+            let confirm = Some(json!({"action": "CONFIRM", "expected_version": version}));
             let (status, body) = self.post(&self.token, &path, confirm).await;
             assert_eq!(status, StatusCode::OK, "{body}");
         }

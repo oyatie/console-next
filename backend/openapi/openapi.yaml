@@ -66198,6 +66198,9 @@ components:
       - limit
       - offset
       properties:
+        decision_version:
+          type: [string, 'null']
+          description: Opaque version of the run these exceptions belong to, sent back as expected_version with a resolution.
         items:
           type: array
           items:
@@ -73318,6 +73321,10 @@ components:
         reason:
           type: string
           description: Required for HOLD (a blank reason is rejected with 422).
+        expected_version:
+          type: string
+          description: The decision_version of the exceptions the reader saw. A missing one, or one of a run that was
+            calculated again since, is refused with 409 stale_version.
     ResolvedInstance:
       type: object
       required: [id, type, title]

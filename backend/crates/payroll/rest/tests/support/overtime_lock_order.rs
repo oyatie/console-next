@@ -129,8 +129,10 @@ impl Run {
 
     async fn confirm(&self) -> Reply {
         let command = format!("exceptions/{}/resolve", self.carried);
-        self.post(&self.clerk, &command, Some(json!({"action":"CONFIRM"})))
-            .await
+        let list = format!("/api/v1/payroll/runs/{}/exceptions", self.id);
+        let (_, shown) = send(&self.rt, &self.keys, "GET", &list, &self.clerk, None).await;
+        let body = json!({"action":"CONFIRM", "expected_version": shown["decision_version"]});
+        self.post(&self.clerk, &command, Some(body)).await
     }
 
     async fn submit(&self) {

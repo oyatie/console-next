@@ -5,7 +5,7 @@ import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { fmtNumber } from "@console/i18n/format";
 import { todayKst } from "../../../lib/pure/today";
-import { readsAreStale, useCommand } from "../../../lib/react/command";
+import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { useSettled } from "../../../lib/react/settled";
 import { Button } from "../../../ui/button/button";
@@ -31,7 +31,7 @@ import {
 } from "../api";
 import type { RunLifecycleSheetKind } from "../domain/run-lifecycle";
 import type { PayrollRunDetail } from "../domain/run-register";
-import { issuedReceipt, payrollLifecycleError, preflightNote, refusedSource, runStatus, unpaidByBankFile } from "../present";
+import { issuedReceipt, isStaleVersion, payrollLifecycleError, preflightNote, refusedSource, runStatus, unpaidByBankFile } from "../present";
 
 import { RunWageSources, type SourceSelection } from "./run-wage-sources";
 import { LockRunPeriod } from "./run-period-lock";
@@ -92,7 +92,7 @@ export function RunLifecycleSheet({
             expected_version: deciding ?? undefined,
             ...(decisionReason.trim() ? { reason: decisionReason.trim() } : {}),
           }).catch((error) => {
-            if (readsAreStale(error)) setOpened(undefined);
+            if (isStaleVersion(error)) setOpened(undefined);
             throw error;
           });
         case "withdraw":
@@ -177,12 +177,8 @@ export function RunLifecycleSheet({
     if (kind === "submit" && heldLines > 0) return t("payroll.run.attentionNote");
     if (kind === "decide" && detail.run.status !== "SUBMITTED" && !cmd.isPending) return t("approvals.viewer.unavailable");
     if (kind === "decide" && !settled) return t("payrollRun.error.stale_version");
-    if (kind === "decide" && decision === "REJECT" && !decisionReason.trim()) {
-      return t("payrollRun.decision.rejectRequiresReason");
-    }
-    if (kind === "scheduleDisbursement" && (invalidDate || !scheduledDate)) {
-      return t("payrollRun.disbursement.scheduledAt");
-    }
+    if (kind === "decide" && decision === "REJECT" && !decisionReason.trim()) return t("payrollRun.decision.rejectRequiresReason");
+    if (kind === "scheduleDisbursement" && (invalidDate || !scheduledDate)) return t("payrollRun.disbursement.scheduledAt");
     if (kind === "scheduleDisbursement" && !(Date.parse(scheduledAt) > checkedAt)) {
       return t("payrollRun.disbursement.futureTime");
     }
