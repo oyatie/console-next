@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import type { ComponentProps } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { todayKst } from "../../../lib/pure/today";
@@ -45,10 +45,10 @@ function MeAttendanceLists({ me, linked, head, search, go }: ComponentProps<type
   const month = search.month ?? today.slice(0, 7);
   const week = isoMondayOf(search.week ?? today);
 
-  const week52 = useQuery({ ...myAttendanceWeek52Query(week), enabled: linked });
+  const week52 = useQuery({ ...myAttendanceWeek52Query(week), placeholderData: keepPreviousData, enabled: linked });
   const records = useQuery({ ...myAttendanceRecordsQuery(), enabled: linked });
-  const exceptions = useQuery({ ...myAttendanceExceptionsQuery(month), enabled: linked });
-  const schedule = useQuery({ ...myAttendanceScheduleQuery(month), enabled: linked, retry: false });
+  const exceptions = useQuery({ ...myAttendanceExceptionsQuery(month), placeholderData: keepPreviousData, enabled: linked });
+  const schedule = useQuery({ ...myAttendanceScheduleQuery(month), placeholderData: keepPreviousData, enabled: linked, retry: false });
 
   const primary = readGroup(linked ? [week52, records, exceptions] : [me]);
 

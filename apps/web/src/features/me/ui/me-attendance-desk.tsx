@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useState, type ComponentProps } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { CalendarDays } from "lucide-react";
 import { t } from "@console/i18n";
@@ -36,26 +36,29 @@ export function MeAttendanceDesk({ me, linked, head, search, go }: {
 }) {
   const today = todayKst();
   const thisMonth = today.slice(0, 7);
-  const month = search.month ?? thisMonth;
-  const week = weekShown(month, search.week, today);
-  const monthRead = useQuery({ ...myAttendanceMonthQuery(month), enabled: linked });
+  const asked = search.month ?? thisMonth;
+  const askedWeek = weekShown(asked, search.week, today);
+  const monthRead = useQuery({ ...myAttendanceMonthQuery(asked), placeholderData: keepPreviousData, enabled: linked });
   const todayRead = useQuery({ ...myAttendanceMonthQuery(thisMonth), enabled: linked });
   const records = useQuery({ ...myAttendanceRecordsQuery(), enabled: linked });
-  const exceptions = useQuery({ ...myAttendanceExceptionsQuery(month), enabled: linked });
+  const exceptions = useQuery({ ...myAttendanceExceptionsQuery(asked), placeholderData: keepPreviousData, enabled: linked });
   const clock = useClock(records);
   const [picked, setPicked] = useState(today);
 
   const primary = readGroup(linked ? [monthRead, records, exceptions] : [me]);
-  const data = monthRead.data;
+  // The day the grid stands on: the picked one while its week is shown, else the week's first day of this month.
+  const inWeek = [0, 1, 2, 3, 4, 5, 6].map(n => addDays(askedWeek, n)).filter(date => date.startsWith(asked));
+  const latest = { month: asked, week: askedWeek, day: inWeek.includes(picked) ? picked : inWeek[0]!, data: monthRead.data, found: exceptions.data };
+  // The month on screen stays whole, its week and its day with it, until both reads of the one asked for are there.
+  const [drawn, setDrawn] = useState(latest);
+  if (!primary.isPlaceholderData && (Object.keys(latest) as (keyof typeof latest)[]).some(key => latest[key] !== drawn[key])) setDrawn(latest);
+  const { month, week, day, data, found } = primary.isPlaceholderData ? drawn : latest;
   const placed = data && data.days.length > 0 ? data : undefined;
   const shown = placed?.weeks.find(w => w.week_start === week);
-  // The day the grid stands on: the picked one while its week is shown, else the week's first day of this month.
-  const inWeek = [0, 1, 2, 3, 4, 5, 6].map(n => addDays(week, n)).filter(date => date.startsWith(month));
-  const day = inWeek.includes(picked) ? picked : inWeek[0]!;
   const range = `${fmtDateShortWeekday(week)} – ${fmtDateShortWeekday(addDays(week, 6))}`;
   const title = week === isoMondayOf(today) ? t("attendance.period.thisWeek") : range;
 
-  const openWeek = (next: string) => go({ week: next, month: monthOfWeek(next, month) });
+  const openWeek = (next: string) => go({ week: next, month: monthOfWeek(next, asked) });
   const pick = (date: string) => {
     setPicked(date);
     // The day's own month, so a day of the neighbouring one in this week is the day chosen.
@@ -69,10 +72,11 @@ export function MeAttendanceDesk({ me, linked, head, search, go }: {
         ...head,
         filters: (
           <div className={s.filters}>
-            <PeriodStepper unit="month" variant="boxed" showCurrent={false} value={month} onChange={next => go({ month: next })} />
-            <PeriodStepper unit="week" variant="boxed" showCurrent={false} value={week} onChange={next => openWeek(isoMondayOf(next))} />
+            <PeriodStepper unit="month" variant="boxed" showCurrent={false} value={asked} onChange={next => go({ month: next })} />
+            <PeriodStepper unit="week" variant="boxed" showCurrent={false} value={askedWeek} onChange={next => openWeek(isoMondayOf(next))} />
           </div>
         ),
+        steadyTools: true,
         tools: linked ? (
           <div className={s.sectionTools}>
             <Link to="/leave" className={buttonClass("secondary")}><CalendarDays size={14} aria-hidden="true" />{t("me.desk.links.leave")}</Link>
@@ -94,7 +98,7 @@ export function MeAttendanceDesk({ me, linked, head, search, go }: {
       )}
       spine={(
         <>
-          {data && <MeDecisions data={data} exceptions={exceptions.data?.items ?? []} />}
+          {data && <MeDecisions data={data} exceptions={found?.items ?? []} />}
           <MeClocks records={records.data?.items ?? []} shift={records.data?.open_shift} />
         </>
       )}
