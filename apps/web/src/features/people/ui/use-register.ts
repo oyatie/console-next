@@ -111,6 +111,9 @@ export function useRegister(d: Draft, place: ReturnType<typeof resolvePlace>, nu
 }
 
 type Undo = { id: string; updatedAt: string };
+type Tell = (id: string, undo: RunRow["undo"], why?: RunRow["why"]) => void;
+/** The setup delete says a bare conflict only of a record changed since it was read. */
+const changedSince = (error: unknown) => problemOf(error)?.code === "conflict";
 const undoOne = async ({ id, updatedAt }: Undo) => {
   try {
     // a fixed internal code; the setup delete takes any code, and no reason list exists for it yet.
@@ -122,7 +125,14 @@ const undoOne = async ({ id, updatedAt }: Undo) => {
 };
 
 /** Undo of a registration in the setup phase (MR-26 setup delete): the record and its employee number go. */
-export const useUndoRegister = (onUndone: (id: string) => void) => useCommand({ run: undoOne, invalidates: REGISTER_READS, onSuccess: (_, { id }) => onUndone(id) });
+export const useUndoRegister = (tell: Tell) => useCommand({
+  run: (p: Undo) => undoOne(p).catch((error: unknown) => {
+    if (changedSince(error)) tell(p.id, "changed", { code: "conflict" });
+    throw error;
+  }),
+  invalidates: REGISTER_READS,
+  onSuccess: (_, { id }) => tell(id, "done"),
+});
 
 /**
  * Undo of one or several, one after another, `tell` called as each goes and with what became of it; the lists are read
@@ -130,7 +140,7 @@ export const useUndoRegister = (onUndone: (id: string) => void) => useCommand({ 
  * would wait as long), and so does another account signing in: the rest are not theirs to undo.
  * Not the bulk setup delete: that one checks no version, so it would delete what someone else changed since.
  */
-export const useUndoAll = (tell: (id: string, undo: RunRow["undo"], why?: RunRow["why"]) => void) => useCommand({
+export const useUndoAll = (tell: Tell) => useCommand({
   run: async (people: readonly Undo[]) => {
     const by = signedIn();
     for (const p of people) tell(p.id, "sent");
@@ -140,8 +150,7 @@ export const useUndoAll = (tell: (id: string, undo: RunRow["undo"], why?: RunRow
       else await undoOne(p).then(() => tell(p.id, "done"), (error) => {
         const answer = problemOf(error);
         silent = !answer?.status || [502, 503, 504].includes(answer.status);
-        // The setup delete says a bare conflict only of a record changed since it was read.
-        tell(p.id, answer?.code === "conflict" ? "changed" : "refused", !answer?.status ? { code: "no_answer" } : { code: answer?.code, message: failureText(error) });
+        tell(p.id, changedSince(error) ? "changed" : "refused", !answer?.status ? { code: "no_answer" } : { code: answer?.code, message: failureText(error) });
       });
     }
   },

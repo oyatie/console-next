@@ -5,14 +5,14 @@ import { useEffect, useSyncExternalStore } from "react";
 import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
 import { announce } from "../../../lib/react/announce";
-import { codeOf } from "../../../reference/crud/present";
+import { useOnline } from "../../../lib/react/use-online";
 import { onAccountChange } from "../api";
 import type { RunRow } from "./register-run-table";
 import { employeeWarningText } from "./register-text";
 import { useUndoRegister } from "./use-register";
 
-/** `missedNumber`: why the registration number typed with the person was not recorded; such a receipt stays until dismissed. `at`: where they start and when. */
-type Registered = { id: string; name: string; number: string; updatedAt: string; undoable: boolean; warnings?: components["schemas"]["EmployeeCreateWarning"][]; missedNumber?: string; at?: string };
+/** `missedNumber`: why the registration number typed with the person was not recorded; such a receipt stays until dismissed. `at`: where they start and when. `changed`: by someone since, so undoing is refused. */
+type Registered = { id: string; name: string; number: string; updatedAt: string; undoable: boolean; warnings?: components["schemas"]["EmployeeCreateWarning"][]; missedNumber?: string; at?: string; changed?: boolean };
 
 let list: readonly Registered[] = [];
 /** The people of the run under way, beside its page: an undo goes on when the page is left, and tells their rows. */
@@ -29,13 +29,14 @@ export const receipts = {
 };
 export const run = {
   add: (r: Omit<RunRow, "n">) => ((rows = [...rows, { ...r, n: rows.length + 1 }]), emit()),
-  /** Where the undo of one stands, wherever it was pressed. Whoever is undone stays so, also where a second undo of them is refused or lost. */
+  /** Where the undo of one stands, wherever it was pressed. Whoever is undone or found changed stays so, also where a second undo of them is refused or lost. */
   tell: (id: string, undo: RunRow["undo"], why?: RunRow["why"]) => {
     const row = rows.find((x) => x.id === id);
     const name = (row ?? list.find((x) => x.id === id))?.name;
     if (undo === "done" && name && row?.undo !== "done") announce(t("crud.person.cancelled", { name }));
     if (undo === "done") list = list.filter((x) => x.id !== id);
-    rows = rows.map((x) => (x.id !== id || x.undo === "done" ? x : { ...x, undo, why }));
+    if (undo === "changed") list = list.map((x) => (x.id === id ? { ...x, changed: true } : x));
+    rows = rows.map((x) => (x.id !== id || x.undo === "done" || (x.undo === "changed" && undo !== "done") ? x : { ...x, undo, why }));
     emit();
   },
 };
@@ -52,25 +53,27 @@ export function useRunRows() {
 
 /**
  * The newest registration as its receipt shows it, over the form or on the roster: what it warned of, its undo in setup, and
- * how many earlier ones still miss the registration number typed with them.
+ * how many earlier ones still miss the registration number typed with them. `listed`: the run beside it says who was changed.
  */
-export function useLastRegistration() {
-  const undo = useUndoRegister((id) => run.tell(id, "done"));
+export function useLastRegistration(listed = false) {
+  const online = useOnline();
+  const undo = useUndoRegister(run.tell);
   const [r, ...earlier] = useReceipts();
   if (!r) return null;
   // What was said of the person before is not said of this one; an undo still unanswered holds the next and stays in view.
-  const undoError = undo.variables?.id === r.id || undo.isChecking ? undo.error : null;
+  const undoError = undo.isChecking || (undo.variables?.id === r.id && !r.changed) ? undo.error : null;
   // Changed by someone since: undoing again meets the same refusal, so their record is the way left.
-  const changed = codeOf(undoError) === "conflict";
+  const undoable = r.undoable && !r.changed;
   return {
     r,
     title: t("register.saved", { name: r.name, number: r.number }),
-    notes: [...(r.warnings ?? []).map(employeeWarningText), ...(r.missedNumber ? [r.missedNumber] : [])],
+    notes: [...(r.warnings ?? []).map(employeeWarningText), ...(r.missedNumber ? [r.missedNumber] : []), ...(r.changed && !listed ? [t("crud.bulkCancel.refusal.conflict")] : [])],
     missed: earlier.filter((x) => x.missedNumber).length,
     drop: () => receipts.drop(r.id),
-    undo: r.undoable && !changed ? () => undo.mutate({ id: r.id, updatedAt: r.updatedAt }) : undefined,
+    // Offline a press would wait, and delete the person whenever the connection is back.
+    undo: undoable ? () => { if (online) undo.mutate({ id: r.id, updatedAt: r.updatedAt }); } : undefined,
+    undoWhy: undoable && !online && !undo.isPending ? t("register.run.undoOffline") : undefined,
     undoing: undo.isPending,
     undoError,
-    undoRefusal: (code: string) => (code === "conflict" ? t("crud.bulkCancel.refusal.conflict") : undefined),
   };
 }

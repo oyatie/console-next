@@ -14,7 +14,8 @@ import metadata from "./receipt-meta.module.css";
  *   (change, withdraw) and any open-next link, which goes here, away from the primary decision button.
  * - `checking`: the response was lost; the caller looks the request up again with the same key.
  * - `applied`: a setup change the server applied at once and can put back (spec D18): it stays until dismissed or
- *   replaced, with undo (the server's undo, not a local one); without `onUndo` once it has been undone.
+ *   replaced, with undo (the server's undo, not a local one); without `onUndo` once it has been undone. `undoWhy`
+ *   says, after the message, why nothing can be undone now: the button stays in reach and does nothing.
  * Keep one Receipt mounted and change its state: the region is `role="status"` throughout, so each
  * change is announced politely. Nothing here times out.
  * `placement="docked"` (record screens, §5): fixed at the foot beside the rail, out of the flow, so a receipt landing
@@ -26,7 +27,7 @@ export type ReceiptProps = Placement & (
   | { state: "sending"; message: string; meta?: ReactNode; actions?: ReactNode }
   | { state: "recorded"; message: string; meta?: ReactNode; actions?: ReactNode }
   | { state: "checking"; message?: string }
-  | { state: "applied"; message: string; onUndo?: () => void; onDismiss: () => void; undoing?: boolean; actions?: ReactNode });
+  | { state: "applied"; message: string; onUndo?: () => void; onDismiss: () => void; undoing?: boolean; undoWhy?: string; actions?: ReactNode });
 
 export function Receipt(props: ReceiptProps) {
   const content = (
@@ -73,9 +74,9 @@ function Body(props: ReceiptProps) {
       return (
         <div className={s.toast}>
           <Check size={16} aria-hidden />
-          <span className={s.grow}>{props.message}</span>
+          <span className={s.grow}>{[props.message, props.undoWhy].filter(Boolean).join(" · ")}</span>
           {props.onUndo && (
-            <button type="button" className={s.undo} onClick={props.onUndo} disabled={props.undoing}>
+            <button type="button" className={s.undo} onClick={props.undoWhy ? undefined : props.onUndo} disabled={props.undoing} aria-disabled={props.undoWhy ? true : undefined} aria-description={props.undoWhy}>
               <Undo2 size={14} aria-hidden />
               {t("uiReceipt.undoApplied")}
             </button>

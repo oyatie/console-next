@@ -121,11 +121,11 @@ test("the receipt of someone changed since says so and offers their record, not 
   await undo.click();
   await element(page.getByRole("alert")).toContainText(t("crud.bulkCancel.refusal.conflict"));
   await element(undo).toHaveCount(0);
-  await element(page.getByRole("link", { name: t("register.openRecord") })).toBeVisible();
+  await element(page.getByRole("status").getByRole("link", { name: t("register.openRecord") })).toBeVisible();
   // The next person registered has an undo again, and nothing said of the one before.
   await cell(2, "name").fill("Person 2");
   await cell(2, "hire").fill("2027-01-04");
   await send();
   await element(undo).toBeVisible();
-  await element(page.getByRole("alert")).toHaveCount(0);
+  await element(page.getByRole("status").filter({ hasText: "Person 2" })).not.toContainText(t("crud.bulkCancel.refusal.conflict"));
 });

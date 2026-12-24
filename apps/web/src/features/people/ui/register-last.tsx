@@ -25,11 +25,11 @@ export function RegisterLast({ onInvite }: { onInvite?: (id: string) => void }) 
         actions={<>
           <Link to="/people/$id" params={{ id: r.id }} search={{}} className="link">{t("register.openRecord")}</Link>
           {onInvite && <Button size="sm" onClick={() => onInvite(r.id)}><UserPlus size={14} aria-hidden />{t("people.account.invite")}</Button>}
-          {last.undo && <Button size="sm" disabled={last.undoing} onClick={last.undo}><Undo2 size={14} aria-hidden />{t("uiReceipt.undoApplied")}</Button>}
+          {last.undo && <Button size="sm" disabled={last.undoing} aria-disabled={last.undoWhy ? true : undefined} aria-description={last.undoWhy} onClick={last.undo}><Undo2 size={14} aria-hidden />{t("uiReceipt.undoApplied")}</Button>}
           <IconButton size="sm" variant="ghost" label={t("uiReceipt.dismiss")} onClick={last.drop}><X size={14} aria-hidden /></IconButton>
         </>}
       >
-        {notes.length > 0 && notes.join(" · ")}
+        {[...notes, last.undoWhy].filter(Boolean).join(" · ")}
       </Banner>
       {missed > 0 && (
         <Banner
@@ -40,7 +40,7 @@ export function RegisterLast({ onInvite }: { onInvite?: (id: string) => void }) 
           </>}
         />
       )}
-      <CommandError error={last.undoError} own={last.undoRefusal} />
+      <CommandError error={last.undoError} />
     </>
   );
 }

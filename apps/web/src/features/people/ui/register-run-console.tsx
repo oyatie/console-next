@@ -149,7 +149,7 @@ export function RegisterRunConsole({
           </div>
           {pasted && <div role="alert" className={s.folded}>{pasted}</div>}
           {cands.length > 0 && <div inert={held}><RegisterDup mine={f.mine} candidates={cands} places={f.options} pick={f.pick} onPick={f.setPick} tried={tried} /></div>}
-          <RegisterToast />
+          <RegisterToast listed />
         </div>
       }
       notice={

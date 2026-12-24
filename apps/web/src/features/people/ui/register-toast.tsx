@@ -12,8 +12,8 @@ import { receipts, useLastRegistration } from "./use-register-receipts";
  * on the default roster, so the receipt is the way to them). Earlier registrations whose number was not recorded stay below it as
  * one count, with the way to the people missing a number, until dismissed, so a run of registrations never hides one.
  */
-export function RegisterToast({ inline = false }: { inline?: boolean }) {
-  const last = useLastRegistration();
+export function RegisterToast({ inline = false, listed }: { inline?: boolean; listed?: boolean }) {
+  const last = useLastRegistration(listed);
   if (!last) return null;
   const { missed } = last;
   const content = <>
@@ -23,11 +23,12 @@ export function RegisterToast({ inline = false }: { inline?: boolean }) {
         state="applied"
         message={[last.title, ...last.notes].join(" · ")}
         onUndo={last.undo}
+        undoWhy={last.undoWhy}
         undoing={last.undoing}
         onDismiss={last.drop}
         actions={<Link to="/people/$id" params={{ id: last.r.id }} search={{}} className={receiptAction}>{t("register.openRecord")}</Link>}
       />
-      <CommandError error={last.undoError} own={last.undoRefusal} />
+      <CommandError error={last.undoError} />
     </div>
     {missed > 0 && (
       <Receipt
