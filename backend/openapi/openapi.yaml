@@ -52677,9 +52677,9 @@ components:
             x-extensible-enum: [address, personal_email, emergency_contacts]
         facts_unread:
           type: array
-          description: Roster fact targets whose cell could not be read, that the person's record contradicts (a residence
-            status without a foreign nationality, a first hire date after the hire date), or that would change the uploader's
-            own record; nothing is recorded for them and the row still imports.
+          description: Roster fact targets whose cell could not be read, or that the person's record contradicts (a residence
+            status without a foreign nationality, a first hire date after the hire date); nothing is recorded for them and the
+            row still imports.
           items:
             type: string
         deferred:
