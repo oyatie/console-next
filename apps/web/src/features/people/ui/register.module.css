@@ -15,6 +15,7 @@
 .numberCol { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
 /* What is wrong with the number stands beside it where there is room, else under it. */
 .numberTyped { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); min-width: 0; }
+.numberTyped > input { flex: 1 1 100%; }
 .numberTyped > [aria-invalid="true"] { border-color: var(--danger-solid); }
 
 .extra { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: var(--space-3); border: 1px dashed var(--border); border-radius: var(--radius); }

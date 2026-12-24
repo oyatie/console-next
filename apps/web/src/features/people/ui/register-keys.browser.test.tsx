@@ -234,3 +234,13 @@ test.each(CAP_CASES)("the wider caps fit their buttons at $width px ($at)", asyn
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.setViewportSize({ width: 1280, height: 720 });
 });
+
+test.each([390, 1440])("in the sheet a number typed by hand is as wide as its field at %i px", async width => {
+  await page.setViewportSize({ width, height: 900 });
+  await page.goto(`${server.resolvedUrls!.local[0]}register-keys-test?case=sheet&look=console&platform=Win32`);
+  const sheet = page.getByRole("dialog");
+  await sheet.getByText(t("register.number.manual"), { exact: true }).click();
+  const input = (await sheet.getByRole("textbox", { name: t("register.number.manualLabel"), exact: true }).boundingBox())!;
+  expect(input.width).toBe((await sheet.getByRole("radiogroup", { name: t("register.field.number") }).boundingBox())!.width);
+  await page.setViewportSize({ width: 1280, height: 720 });
+});

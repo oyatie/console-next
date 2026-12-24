@@ -251,13 +251,18 @@ test("on the page, a number typed by hand starts in its input, and no row moves 
   await form.getByText(t("register.number.manual"), { exact: true }).click();
   await element(typed).toBeFocused();
   expect(await rows(), "typed by hand").toBe(before);
-  // The same from the keyboard: back at the choice, an arrow gives the number up and another asks for it again.
+  // From the keyboard an arrow only passes over the choice: it stays on it, and Tab goes on to the input.
   await page.keyboard.press("Shift+Tab");
   await element(manual!).toBeFocused();
   await page.keyboard.press("ArrowLeft");
   await element(auto!).toBeFocused();
   await element(typed).toHaveCount(0);
   await page.keyboard.press("ArrowRight");
+  await element(typed).toBeVisible();
+  await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 300))); // a late move of the focus would come by now
+  await element(manual!).toBeFocused();
+  expect(await rows(), "typed by hand, from the keyboard").toBe(before);
+  await page.keyboard.press("Tab");
   await element(typed).toBeFocused();
   // Sent empty, the input says what is missing, beside it.
   await page.keyboard.press("Control+Enter");

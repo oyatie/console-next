@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from "react";
+import { useId, useRef, type ReactNode } from "react";
 import { t } from "@console/i18n";
 import { ID_TYPE, label } from "../../../lib/labels";
 import { FORMATS } from "../../../lib/pure/formats";
@@ -43,12 +43,14 @@ export function BirthField({ d, set, shown, bare }: FieldProps & { bare?: boolea
   );
 }
 
-/** Assigned by rule or typed; `next`: what the rule gives this person, where a rule says. Choosing to type it leads to the input. */
+/** Assigned by rule or typed; `next`: what the rule gives this person, where a rule says. Pressing "typed" leads to its input. */
 export function EmployeeNumberField({ d, set, shown, look, next }: FieldProps & { look?: "chips"; next?: string | null }) {
   const id = useId();
+  // Only a press moves on to the input: an arrow key also chooses what it passes over, and must stay there (WCAG 3.2.2).
+  const pressed = useRef(false);
   const error = shown.has("number") ? t("register.err.number") : undefined;
   return (
-    <div className={s.numberCol}>
+    <div className={s.numberCol} onPointerDownCapture={() => { pressed.current = true; }} onKeyDownCapture={() => { pressed.current = false; }}>
       <ChoiceField
         label={t("register.number")}
         required={false}
@@ -57,7 +59,7 @@ export function EmployeeNumberField({ d, set, shown, look, next }: FieldProps & 
         value={d.numberMode}
         onChange={(v) => {
           set("numberMode", v as Draft["numberMode"]);
-          if (v === "manual") focusSoon(id);
+          if (v === "manual" && pressed.current) focusSoon(id);
         }}
         hint={next && d.numberMode === "auto" ? t("register.number.next", { number: next }) : undefined}
       />
