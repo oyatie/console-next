@@ -74,7 +74,7 @@ pub(in crate::roster) const ASK_ABOUT_UNLISTED_DAYS_SQL: &str = concat!(
         CROSS JOIN LATERAL jsonb_to_recordset(q.detail->'unlisted_days') days("from" date, "to" date)
         WHERE c.id = $1
     ), missing AS (
-        SELECT x.org_id, x.employee_id, d.day, before.id IS NOT NULL AS awaits, before.name AS group_name
+        SELECT x.org_id, x.employee_id, d.day, before.id AS awaited, before.name AS group_name
         FROM absent x
         CROSS JOIN LATERAL (SELECT x.first + n AS day FROM generate_series(0, x.last - x.first) n) d
         LEFT JOIN LATERAL (
@@ -120,24 +120,31 @@ pub(in crate::roster) const ASK_ABOUT_UNLISTED_DAYS_SQL: &str = concat!(
                   AND m.superseded_at IS NULL AND m.effective_from <= LEAST(p.period_end, x.exit_on)
                   AND (m.effective_to_exclusive IS NULL OR m.effective_to_exclusive > GREATEST(p.period_start, x.hire_on)))))
     ), spans AS (
-        SELECT org_id, employee_id, awaits, group_name, unnest(range_agg(daterange(day, day, '[]'))) AS days
-        FROM missing GROUP BY org_id, employee_id, awaits, group_name
+        SELECT org_id, employee_id, awaited, group_name, unnest(range_agg(daterange(day, day, '[]'))) AS days
+        FROM missing GROUP BY org_id, employee_id, awaited, group_name
     ), found AS (
         SELECT org_id, employee_id, jsonb_strip_nulls(jsonb_build_object(
-            'unlisted_days', jsonb_agg(span ORDER BY days) FILTER (WHERE NOT awaits),
-            'awaited_days', jsonb_agg(span ORDER BY days) FILTER (WHERE awaits))) AS detail
+            'unlisted_days', jsonb_agg(span ORDER BY days) FILTER (WHERE awaited IS NULL),
+            'awaited_days', jsonb_agg(span ORDER BY days) FILTER (WHERE awaited IS NOT NULL))) AS detail
         FROM spans CROSS JOIN LATERAL jsonb_build_object(
             'from', lower(days), 'to', upper(days) - 1, 'pay_group', group_name) span
         GROUP BY org_id, employee_id
     ), asked AS (
-        SELECT x.id, x.employee_id, COALESCE(found.detail, jsonb_build_object('unlisted_days', '[]'::jsonb)) AS detail
+        SELECT x.id, x.employee_id, fresh.detail,
+               -- A group's name is no part of the answer: only other days open the question again.
+               (x.detail - 'awaited_days', jsonb_path_query_array(x.detail, '$.awaited_days[*].keyvalue() ? (@.key != "pay_group").value'))
+               <> (fresh.detail - 'awaited_days', jsonb_path_query_array(fresh.detail, '$.awaited_days[*].keyvalue() ? (@.key != "pay_group").value')) AS other_days
         FROM payroll_run_exceptions x LEFT JOIN found ON found.employee_id = x.employee_id
+        CROSS JOIN LATERAL (SELECT COALESCE(found.detail, jsonb_build_object('unlisted_days', '[]'::jsonb)) AS detail) fresh
         WHERE x.run_id = $1 AND x.carried_from_run_id IS NULL AND x.detail ?| '{unlisted_days,awaited_days}'
     ), changed AS (
         UPDATE payroll_run_exceptions x
         SET detail = asked.detail, status = 'OPEN', resolved_by = NULL, resolved_at = NULL,
             resolved_reason = NULL, updated_at = now()
-        FROM asked WHERE x.id = asked.id AND x.detail <> asked.detail
+        FROM asked WHERE x.id = asked.id AND asked.other_days
+    ), renamed AS (
+        UPDATE payroll_run_exceptions x SET detail = asked.detail, updated_at = now()
+        FROM asked WHERE x.id = asked.id AND NOT asked.other_days AND x.detail <> asked.detail
     )
     INSERT INTO payroll_run_exceptions
         (org_id, run_id, employee_id, employee_display_name, kind, severity, summary_ko, detail)

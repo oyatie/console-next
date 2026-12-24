@@ -61,3 +61,35 @@ async fn a_hire_still_to_come_does_not_stop_the_approval(pool: PgPool) {
         assert_eq!(shop.asked_days(&february).await, [(late.employee, missed)]);
     }
 }
+
+/// The question names the group whose run will list the other days. What it is called, and
+/// whether this run's readers may know it, says nothing about the days.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_renamed_group_leaves_the_answer_as_it_was(pool: PgPool) {
+    let shop = shop(pool).await;
+    let site = shop.site().await;
+    let (groups, colleagues) = shop.groups(site).await;
+    let person = shop.person(site, LONG_AGO, None).await;
+    shop.assign(&person, groups[0], LONG_AGO, Some(JANUARY))
+        .await;
+    shop.assign(&person, groups[1], JANUARY, None).await;
+    let january = shop.run(site, groups[1], JANUARY, sixteenth(-1), 25).await;
+    shop.pays(&january, &[colleagues[1]], "2027-01").await;
+    shop.decide(&january, json!({"action": "CONFIRM"})).await;
+    for (sensitive, shown) in [(false, Some("Office")), (true, None)] {
+        // rls-arming: ok owner renames the group, then restricts it.
+        sqlx::query("UPDATE pay_groups SET name='Office',sensitive=$2 WHERE id=$1")
+            .bind(groups[0])
+            .bind(sensitive)
+            .execute(&shop.pool)
+            .await
+            .unwrap();
+        shop.call("POST", &january, "/calculate", None).await;
+        let (_, days, state) = shop.asked(&january).await.remove(0);
+        let named = days["awaited_days"][0].get("pay_group");
+        assert_eq!(
+            (named, state),
+            (shown.map(|s| json!(s)).as_ref(), json!("CONFIRMED"))
+        );
+    }
+}
