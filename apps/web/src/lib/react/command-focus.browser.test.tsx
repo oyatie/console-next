@@ -25,7 +25,7 @@ beforeAll(async () => {
         useEffect(() => said === 'Read again' ? focusIfLost('done') : undefined, [said]);
         return h('main', null, h('h2', { id: 'done', tabIndex: -1 }, 'Record'), h('p', { role: 'status' }, said), h(CommandError, { error: save.error, focusOnRefusal: true }),
           h('button', { onClick: () => save.mutate() }, 'Save'), h('button', { onClick: () => setDialog(true) }, 'Open'), h('input', { 'aria-label': 'Memo' }),
-          dialog && h('div', { role: 'dialog' }, h('button', { onClick: () => save.mutate() }, 'Save here'), h('input', { 'aria-label': 'Note' })));
+          h('section', { tabIndex: -1 }, 'Section'), h('div', { tabIndex: -1 }, 'Block'), dialog && h('div', { role: 'dialog', tabIndex: -1 }, 'Window', h('button', { onClick: () => save.mutate() }, 'Save here'), h('input', { 'aria-label': 'Note' })));
       };
       window.reopen = () => { root?.unmount(); root = createRoot(document.getElementById('root')); root.render(h(QueryClientProvider, { client: new QueryClient() }, h(RouterContextProvider, { router }, h(App)))); };
       const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
@@ -67,15 +67,21 @@ test.each<[string, string, (page: Page) => Promise<void>]>([
   await element(holds === "Memo" ? page.getByLabel("Memo") : page.getByRole("heading", { name: holds })).toBeFocused();
 });
 
-test("a refusal takes it from where the press left it, and leaves it with the field somebody went on to", async () => {
+test("a refusal takes it from where the press left it or from a place that takes no keys, and leaves it with the field somebody went on to", async () => {
   const { page } = mounted;
-  for (const [code, typing] of [["forbidden", false], ["forbidden", true], ["validation", false], ["validation", true]] as const) {
+  for (const [code, on] of [["forbidden", ""], ["forbidden", "Memo"], ["validation", ""], ["validation", "Memo"], ["forbidden", "Section"], ["forbidden", "Block"], ["forbidden", "Window"]] as const) {
     await page.evaluate(() => (window as unknown as { reopen: () => void }).reopen());
+    if (on === "Window") await press(page, "Open");
     await press(page, "Save");
-    if (typing) await page.getByLabel("Memo").click();
+    if (on === "Memo") await page.getByLabel("Memo").click();
+    else if (on) {
+      const place = page.getByText(on);
+      await place.click({ position: { x: 2, y: 2 } });
+      await element(place).toBeFocused();
+    }
     await page.evaluate(sent => (window as unknown as { refuse: (code: string) => void }).refuse(sent), code);
     const refusal = page.getByRole("alert");
     await element(refusal).toBeVisible();
-    await element(typing ? page.getByLabel("Memo") : refusal).toBeFocused();
+    await element(on === "Memo" ? page.getByLabel("Memo") : refusal).toBeFocused();
   }
 });

@@ -96,12 +96,12 @@ export const focusSoon = (...ids: string[]) => {
   return focusWhen(() => !at?.isConnected, true, ids);
 };
 
-/**
- * Whether nothing that takes keys has the focus: what had it has gone or is held, or a press beside the fields gave it to
- * the page, a heading or a group. A browser lets go of a field that became inert only a frame later.
- */
-export const unfocused = () => document.activeElement
-  ?.matches('body, main, h1, h2, h3, h4, [role="group"], [role="region"], :disabled, [inert], [inert] *') ?? true;
+/** What holds the focus without taking keys: a press on its empty part, or a move by the page, gave it the focus. */
+const TAKES_NO_KEYS = 'body, main, section, h1, h2, h3, h4, div[tabindex="-1"]:not([role]), ' +
+  '[role="group"], [role="region"], [role="dialog"], [role="alertdialog"], :disabled, [inert], [inert] *';
+
+/** Whether nothing that takes keys has the focus. A browser lets go of a field that became inert only a frame later. */
+export const unfocused = () => document.activeElement?.matches(TAKES_NO_KEYS) ?? true;
 
 /** `focusSoon` for a move that comes later than the answer (a list read again, the next step drawn): only where nothing has the focus by then. */
 export const focusIfLost = (...ids: string[]) => focusWhen(unfocused, true, ids);
