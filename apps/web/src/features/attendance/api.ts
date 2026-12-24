@@ -164,6 +164,7 @@ export type ClosePreflight = S["AttendanceClosePreflight"];
 export type AttendanceSubstitution = S["AttendanceSubstitution"];
 export type AttendanceImportPreview = S["AttendanceImportPreviewResponse"];
 export type AttendanceImportDryRun = S["AttendanceImportDryRunSummary"];
+export type AttendanceImportApplied = S["AttendanceImportApplyReport"];
 export type AttendanceImportSummaryItem = S["AttendanceImportSummaryItem"];
 
 export const preflightClose = (month: string, branch_scope?: string | null) =>
