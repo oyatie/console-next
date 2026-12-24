@@ -1,20 +1,61 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Every earlier version of the form, as a client may still be filling it in: its roster is read by
-//! key, its guide asks nothing, and what someone typed below that guide is named. The fixture holds
-//! what each version wrote, in both languages, taken from the release that wrote it.
+//! key, its guide asks nothing, and what someone typed below that guide is named.
 #![allow(clippy::unwrap_used)]
 use super::own_sheet_tests::{listed, read, sheet};
 use serde_json::json;
 
 use super::*;
-use console_hr_domain::import::form::{FORM_ID, LISTS_SHEET, MARKER_SHEET};
+use console_hr_domain::import::form::{
+    FORM_ID, LISTS_SHEET, MARKER_SHEET, form_columns, form_spec,
+};
 
-#[derive(serde::Deserialize)]
+/// Each earlier version: how many of today's columns it had, and the length of every line below its
+/// guide's title, in Korean and in English. The lines were whole sentences, one to a row.
+const VERSIONS: [(u32, usize, [&[usize]; 2]); 4] = [
+    (
+        1,
+        19,
+        [
+            &[59, 96, 66, 76, 35, 59, 39, 60],
+            &[135, 170, 127, 133, 43, 124, 105, 107],
+        ],
+    ),
+    (
+        2,
+        19,
+        [
+            &[63, 96, 66, 74, 35, 40, 105, 60],
+            &[143, 170, 127, 148, 43, 82, 272, 107],
+        ],
+    ),
+    (
+        3,
+        19,
+        [
+            &[53, 53, 68, 109, 96, 66, 74, 70, 35, 40, 107, 115, 103, 60],
+            &[
+                93, 123, 170, 256, 170, 127, 148, 151, 43, 82, 272, 259, 261, 107,
+            ],
+        ],
+    ),
+    (
+        4,
+        30,
+        [
+            &[53, 53, 68, 177, 96, 66, 74, 70, 35, 52, 107, 115, 103, 60],
+            &[
+                93, 123, 170, 435, 170, 127, 148, 151, 43, 114, 272, 259, 261, 107,
+            ],
+        ],
+    ),
+];
+
 struct Former {
     version: u32,
     korean: bool,
-    roster: String,
-    instructions: String,
+    roster: &'static str,
+    instructions: &'static str,
     /// `(field key, header)`.
     columns: Vec<(String, String)>,
     guide: Vec<String>,
@@ -38,42 +79,57 @@ impl Former {
         guide.extend(typed.iter().map(|row| words(row)));
         let mut marker = vec![
             words(&[FORM_ID, &self.version.to_string()]),
-            words(&["roster", &self.roster]),
-            words(&["sheets", &self.instructions, LISTS_SHEET, MARKER_SHEET]),
+            words(&["roster", self.roster]),
+            words(&["sheets", self.instructions, LISTS_SHEET, MARKER_SHEET]),
         ];
         marker.extend((self.columns.iter()).map(|(key, header)| words(&["column", key, header])));
         vec![
             sheet(
-                &self.roster,
+                self.roster,
                 &[header.collect(), self.columns.iter().map(cell).collect()],
             ),
-            sheet(&self.instructions, &guide),
+            sheet(self.instructions, &guide),
             sheet(LISTS_SHEET, &[words(&["ACTIVE"])]),
             sheet(MARKER_SHEET, &marker),
         ]
     }
 }
 
-fn formers() -> Vec<Former> {
-    let forms = include_str!("../../tests/fixtures/former_import_forms.json");
-    serde_json::from_str(forms).unwrap()
+fn formers() -> impl Iterator<Item = Former> {
+    let spec = form_spec();
+    VERSIONS.iter().flat_map(move |&(version, columns, lines)| {
+        [true, false]
+            .into_iter()
+            .zip(lines)
+            .map(move |(korean, lines)| {
+                let title = &spec.guide.formerly[usize::from(korean)];
+                let lines = lines
+                    .iter()
+                    .map(|chars| format!("{}.", "x".repeat(chars - 1)));
+                let columns = form_columns(korean).into_iter().take(columns);
+                Former {
+                    version,
+                    korean,
+                    roster: spec.sheets.roster.get(korean),
+                    instructions: spec.sheets.instructions.get(korean),
+                    // Only the first version had no company.
+                    columns: (columns.filter(|c| version > 1 || c.key != "company"))
+                        .map(|c| (c.key.to_owned(), c.header))
+                        .collect(),
+                    guide: std::iter::once(title.clone()).chain(lines).collect(),
+                }
+            })
+    })
 }
 
 #[test]
 fn a_form_of_any_earlier_version_is_read_with_no_question() {
-    let forms = formers();
-    for version in 1..=4 {
-        for korean in [true, false] {
-            let written = |form: &Former| (form.version, form.korean) == (version, korean);
-            assert!(forms.iter().any(written), "{version} {korean}");
-        }
-    }
-    for form in forms {
+    for form in formers() {
         let what = (form.version, form.korean);
         let parsed = read(&form.filled_in(&[]), json!({}));
         assert_eq!(
             listed(&parsed),
-            [(form.roster.as_str(), "mapped", None, 1)],
+            [(form.roster, "mapped", None, 1)],
             "{what:?}"
         );
         assert!(parsed.notes.is_empty(), "{what:?}");
@@ -111,7 +167,7 @@ fn whoever_was_typed_below_an_earlier_guide_is_named_and_can_be_read() {
                 Some(("form_rows_unread", false, Some(first), typed.len())),
                 "{what:?}"
             );
-            let asked = json!({ "sheets": { &form.instructions: { "skip": false } } });
+            let asked = json!({ "sheets": { form.instructions: { "skip": false } } });
             let parsed = read(sheets, asked);
             let guide = &parsed.shown[1];
             assert_eq!(guide["status"], "needs_mapping", "{what:?}");
