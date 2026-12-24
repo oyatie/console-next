@@ -77,6 +77,7 @@ use console_kernel_core::{
     AuditAction, AuditEvent, BranchScope, KernelError, OrgId, TraceContext, UserId,
 };
 use console_leave_adapter_postgres::PgLeaveStore;
+use console_orgchange_adapter_postgres::PgOrgChangeStore;
 // `ObjectKey::Employment`'s owner. Every `employees` statement this module used
 // to hold lives there now; console-app is no longer a second writer of it.
 #[cfg(test)]
@@ -597,9 +598,17 @@ async fn get_employee_detail(
     Extension(principal): Extension<Principal>,
     Path(employee_id): Path<Uuid>,
 ) -> Result<Json<EmployeeDetailResponse>, HrApiError> {
-    Ok(Json(
-        state.hr.employee_detail(principal, employee_id).await?,
-    ))
+    let mut detail = state
+        .hr
+        .employee_detail(principal.clone(), employee_id)
+        .await?;
+    if let Some(unit) = detail.employee.org_unit_id {
+        let units = PgOrgChangeStore::new(state.pool.clone());
+        detail.org_unit_path = console_orgchange_rest::unit_path(&units, &principal, unit)
+            .await
+            .map_err(|e| HrError::from_kernel(KernelError::new(e.kind(), e.message())))?;
+    }
+    Ok(Json(detail))
 }
 
 /// Assign the employee's authoritative approval-routing branch. No inference is

@@ -3,7 +3,7 @@
 //! cleanup, and workplace void.
 
 use console_entity_application::{
-    Actor, AssignmentView, BindAssignment, MapCompanyText, UnmappedCompany, VoidRecord,
+    Actor, AssignmentView, BindAssignment, EntityNames, MapCompanyText, UnmappedCompany, VoidRecord,
 };
 use console_entity_domain::Refusal;
 use console_kernel_core::{ChangeMode, WriteClass};
@@ -48,6 +48,8 @@ fn view(r: &sqlx::postgres::PgRow) -> Result<AssignmentView, sqlx::Error> {
         valid_from: r.try_get("valid_from")?,
         valid_to: r.try_get("valid_to")?,
         cause: r.try_get("cause")?,
+        legal_entity_names: None,
+        workplace_name: None,
     })
 }
 
@@ -169,7 +171,7 @@ impl PgEntityStore {
                     "valid_from": from.to_string(), "cause": cause,
                 }))?;
                 finish(tx, &actor, &Outcome { target: Some(id), change_mode: Some(admitted.mode.as_str().into()), count: None }).await?;
-                let view = AssignmentView { id, employee_id: cmd.employee_id, legal_entity_id: Some(entity), workplace_id: Some(workplace), valid_from: from, valid_to: None, cause: cause.into() };
+                let view = AssignmentView { id, employee_id: cmd.employee_id, legal_entity_id: Some(entity), workplace_id: Some(workplace), valid_from: from, valid_to: None, cause: cause.into(), legal_entity_names: None, workplace_name: None };
                 Ok((view, vec![event]))
             })
         })
@@ -188,16 +190,41 @@ impl PgEntityStore {
         let granted = actor.scope.granted().map(<[Uuid]>::to_vec);
         with_org_conn(&self.pool, actor.org, move |tx| {
             Box::pin(async move {
+                // A row the grants reach carries today's names, as the list of legal entities shows them: the
+                // same grants put its entity and its workplace on that list.
                 let rows = sqlx::query(
-                    "SELECT id, employee_id, legal_entity_id, workplace_id, valid_from, valid_to, cause FROM employment_assignments \
-                     WHERE employee_id = $1 AND superseded_at IS NULL \
-                       AND ($2::uuid[] IS NULL OR legal_entity_id = ANY($2) OR workplace_id = ANY($2)) ORDER BY valid_from DESC",
+                    "SELECT a.id, a.employee_id, a.legal_entity_id, a.workplace_id, a.valid_from, a.valid_to, a.cause, \
+                            e.name, e.display_name, e.english_name, w.name AS workplace_name FROM employment_assignments a \
+                     LEFT JOIN LATERAL (SELECT r.name, r.display_name, r.english_name FROM legal_entity_revisions r \
+                                        WHERE r.org_id = a.org_id AND r.legal_entity_id = a.legal_entity_id \
+                                        ORDER BY r.effective_from > entity_today(), abs(r.effective_from - entity_today()), r.version DESC LIMIT 1) e ON true \
+                     LEFT JOIN LATERAL (SELECT r.name FROM workplace_revisions r WHERE r.org_id = a.org_id AND r.workplace_id = a.workplace_id \
+                                        ORDER BY r.effective_from > entity_today(), abs(r.effective_from - entity_today()), r.version DESC LIMIT 1) w ON true \
+                     WHERE a.employee_id = $1 AND a.superseded_at IS NULL \
+                       AND ($2::uuid[] IS NULL OR a.legal_entity_id = ANY($2) OR a.workplace_id = ANY($2)) ORDER BY a.valid_from DESC",
                 )
                 .bind(employee_id)
                 .bind(granted)
                 .fetch_all(tx.as_mut())
                 .await?;
-                Ok(rows.iter().map(view).collect::<Result<_, _>>()?)
+                Ok(rows
+                    .iter()
+                    .map(|r| {
+                        let name: Option<String> = r.try_get("name")?;
+                        Ok(AssignmentView {
+                            legal_entity_names: match name {
+                                Some(name) => Some(EntityNames {
+                                    name,
+                                    display_name: r.try_get("display_name")?,
+                                    english_name: r.try_get("english_name")?,
+                                }),
+                                None => None,
+                            },
+                            workplace_name: r.try_get("workplace_name")?,
+                            ..view(r)?
+                        })
+                    })
+                    .collect::<Result<_, sqlx::Error>>()?)
             })
         })
         .await
