@@ -6,6 +6,7 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterProvider, use
 import { session } from "@console/api";
 import { i18n, loadCatalog } from "@console/i18n";
 import { handedRows } from "../../../lib/handed-rows";
+import { Button } from "../../../ui/button/button";
 import { EMPTY } from "../domain/register";
 import { RegisterRun } from "./register-run-page";
 import { RunTable } from "./register-run-table";
@@ -41,7 +42,7 @@ export function Fixture() {
   const { pathname } = useLocation();
   if (pathname === "/people/import") return <pre>{handedRows()}</pre>;
   // The run left for the roster, and the way back to it.
-  if (which === "run") return pathname === "/people" ? <button type="button" onClick={() => router.history.back()}>{pathname}</button> : <RegisterRun />;
+  if (which === "run") return pathname === "/people" ? <Button onClick={() => router.history.back()}>{pathname}</Button> : <RegisterRun />;
   if (which === "desk") return <Desk />;
   return which === "table"
     ? <RunTable rows={[]} showAll={false} onShowAll={noop} d={EMPTY} set={noop} hireText="" onHire={noop} today="2026-11-19" places={["Assembly team 1", "Assembly team 2"].map(text => ({ id: text, text: `${text} · Example Precision Company › Seoul head office` }))} carried={() => false} invalid={new Set()} undoable={false} onUndo={noop} onSave={noop} />
