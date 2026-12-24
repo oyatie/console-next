@@ -72,6 +72,7 @@ export const operationAccess = {
   "GET /api/v1/org-structure": {"domain":"org","level":"view"},
   "GET /api/v1/org-structure/batches": {"domain":"org","level":"view","scopes":["TENANT","LEGAL_ENTITY","WORKPLACE"]},
   "POST /api/v1/org-structure/batches": {"domain":"org","level":"edit","scopes":["TENANT","LEGAL_ENTITY","WORKPLACE"]},
+  "GET /api/v1/org-structure/batches/{batchId}/undo": {"domain":"org","level":"edit","scopes":["TENANT","LEGAL_ENTITY","WORKPLACE"]},
   "GET /api/v1/org-units": {"domain":"org","level":"view","scopes":["TENANT","LEGAL_ENTITY","WORKPLACE"]},
   "POST /api/v1/payroll/employees/{employeeId}/contract-wages": {"domain":"pay","level":"edit","tenant":true,"scopes":["TENANT"]},
   "GET /api/v1/payroll/employees/{employeeId}/payslip-draft": {"domain":"pay","level":"edit","tenant":true,"scopes":["TENANT"]},
