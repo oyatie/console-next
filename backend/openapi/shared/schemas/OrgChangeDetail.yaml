@@ -21,6 +21,23 @@ allOf:
       type: array
       items:
         $ref: '#/components/schemas/OrgChangeApprovalStep'
+    plannedSteps:
+      type: array
+      description: Preflight only. The approval line a submission would create now, in order. Absent when the change is not routed or its line cannot be planned (a blocker says why).
+      items:
+        type: object
+        required: [stepOrder, roleKey, dueAt]
+        properties:
+          stepOrder:
+            type: integer
+            format: int32
+          roleKey:
+            $ref: '#/components/schemas/OrgChangeApprovalRoleKey'
+          assignedUserName:
+            type: string
+            description: The person the route names; absent when any holder of the role may decide, or when the caller may not see who.
+          dueAt:
+            $ref: '#/components/schemas/Timestamp'
     settlementItems:
       type: array
       items:

@@ -11,6 +11,7 @@ const session = vi.hoisted(() => ({ me: "u-maker" }));
 vi.mock("../../../lib/react/command", () => ({ useCommand: () => ({ mutate: vi.fn(), isPending: false }) }));
 vi.mock("../api", async (original) => ({ ...(await original<typeof import("../api")>()), me: () => session.me }));
 vi.mock("@tanstack/react-router", async (original) => ({ ...(await original<typeof import("@tanstack/react-router")>()), Link: (p: { to: string; children?: React.ReactNode }) => <span data-to={p.to}>{p.children}</span> }));
+vi.mock("./use-org-routed", () => ({ useOrgRouted: () => true }));
 vi.mock("./sole-holder-decision", () => ({ SoleHolderDecisionCard: () => <section data-card="sole-holder" /> }));
 vi.mock("../../../ui/sheet/sheet", () => ({
   Sheet: (p: { title: React.ReactNode; consequence?: React.ReactNode; children?: React.ReactNode; actions?: React.ReactNode }) => <>{p.title}{p.consequence}{p.children}{p.actions}</>,
@@ -22,10 +23,33 @@ const d = {
   id: "c1", code: "OC-1", status: "IN_APPROVAL", effectiveDate: "2099-01-01", draftedBy: "u-maker",
   approvalSteps: [step], events: [], settlementItems: [], proposal: [],
 } as unknown as OrgChangeDetail;
-const card = (s: NextStep, change: OrgChangeDetail = d) => renderToStaticMarkup(
+const card = (s: NextStep, change: OrgChangeDetail = d, more: Partial<Parameters<typeof ChangeNextStep>[0]> = {}) => renderToStaticMarkup(
   <ChangeNextStep d={change} s={s} title="Sales team merge" n={{ unit: () => undefined, region: () => undefined, branch: () => undefined }} today="2026-12-11" hold={false} editor={null}
-    refetch={async () => ({})} onNote={() => {}} onReopen={() => {}} onEdit={() => {}} onPreflight={() => {}} />,
+    refetch={async () => ({})} onNote={() => {}} onReopen={() => {}} onEdit={() => {}} onPreflight={() => {}} {...more} />,
 );
+
+test("a draft says who decides first, and asks to confirm only the warnings the check marks", () => {
+  const draft = { ...d, status: "DRAFT", approvalSteps: [] } as unknown as OrgChangeDetail;
+  const report = {
+    computedAt: "2026-12-11T00:00:00Z", stale: false, blockers: [], headcount: 0, dependentsTotal: 0, receipt: "r1",
+    warnings: [{ code: "FREEZE_WINDOW_REVIEW", label: "Overlaps a pay close" }, { code: "ACCESS_ENDS", label: "Access ends", count: 2, acknowledge: true }],
+  };
+  const html = card({ kind: "submit" }, draft, { report, first: { stepOrder: 1, roleKey: "org_unit_head", assignedUserName: "Synthetic Head", dueAt: "2026-12-16T00:00:00Z" } });
+  expect(html).toContain(t("orgChange.submit.next", { role: t("orgChange.chain.decidedBy", { role: t("enum.approvalRole.org_unit_head"), name: "Synthetic Head" }) }));
+  expect(html).toContain(t("orgChange.preflight.code.ACCESS_ENDS", { count: 2 }));
+  expect(html).not.toContain("Overlaps a pay close");
+  // Nothing is said about the line, and nothing asked, where the check gave neither.
+  const bare = card({ kind: "submit" }, draft);
+  expect(bare).not.toContain(t("composer.section.approvals"));
+  expect(bare).not.toContain('type="checkbox"');
+});
+
+test("a draft waits to be submitted while its check runs again, so an edit just saved is not refused as unread", () => {
+  const draft = { ...d, status: "DRAFT", approvalSteps: [] } as unknown as OrgChangeDetail;
+  const submit = (checking: boolean) => card({ kind: "submit" }, draft, { checking }).match(/<button[^>]*type="submit"[^>]*>/)![0];
+  expect(submit(true)).toContain("disabled");
+  expect(submit(false)).not.toContain("disabled");
+});
 
 test("a change in approval offers Withdraw to its drafter and to whoever administers org changes, and to nobody else", () => {
   expect(card({ kind: "awaitDecision", step, drafter: true, withdraw: true })).toContain(`>${t("orgChange.withdraw")}<`);
@@ -55,18 +79,23 @@ test("a withdrawn change says who withdrew it and why; a cancelled draft says wh
   expect(ended("DRAFT")).toContain(t("orgChange.cancelledBy", { name: "Kim" }));
 });
 
-test("withdrawing says what it does and waits for a reason; another's withdrawal says the drafter is told", () => {
-  const dialog = (me: string) => {
+test("only another's withdrawal waits for a reason, because its drafter is told it", () => {
+  const dialog = (me: string, change = d) => {
     session.me = me;
-    return renderToStaticMarkup(<CancelDialog d={d} title="Sales team merge" scheduled={false} open onClose={() => {}} refetch={async () => ({})} onNote={() => {}} />);
+    return renderToStaticMarkup(<CancelDialog d={change} title="Sales team merge" scheduled={false} open onClose={() => {}} refetch={async () => ({})} onNote={() => {}} />);
   };
   const own = dialog("u-maker");
   expect(own).toContain(t("orgChange.withdraw"));
   expect(own).toContain(t("orgChange.withdraw.consequence", { title: "Sales team merge" }));
-  expect(own).toContain(t("orgChange.withdraw.needReason"));
   expect(own).not.toContain(t("orgChange.cancel"));
-  expect(dialog("u-ops")).toContain(t("orgChange.withdraw.consequence.other", { title: "Sales team merge" }));
+  for (const html of [own, dialog("u-maker", { ...d, status: "DRAFT" }), dialog("u-ops", { ...d, status: "DRAFT" })]) {
+    expect(html).not.toContain("<textarea");
+    expect(html).not.toContain(t("orgChange.withdraw.needReason"));
+  }
+  const other = dialog("u-ops");
+  expect(other).toContain(t("orgChange.withdraw.consequence.other", { title: "Sales team merge" }));
+  expect(other).toContain(t("orgChange.withdraw.needReason"));
   // The reason stops at what the change keeps, and counts toward it as it is typed.
-  expect(own).toMatch(/<textarea[^>]*maxLength="4000"/);
-  expect(own).toContain(t("uiReason.count", { count: 0, max: 4000 }));
+  expect(other).toMatch(/<textarea[^>]*maxLength="4000"/);
+  expect(other).toContain(t("uiReason.count", { count: 0, max: 4000 }));
 });

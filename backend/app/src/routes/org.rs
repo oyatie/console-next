@@ -12,6 +12,7 @@ use console_settings_rest::SettingsRestState;
 
 use super::TenantDeps;
 use crate::lifecycle;
+use crate::wiring::orgchange_effects::PgPlacedFactsPort;
 use crate::wiring::orgchange_ports::{PgEmploymentTransferPort, PgOrgUnitWritePort};
 
 /// Approvers return a request to its drafter (with bulk decisions and printing).
@@ -29,6 +30,7 @@ pub(super) fn org_change_store(deps: &TenantDeps<'_>) -> PgOrgChangeStore {
     let mut org_changes = PgOrgChangeStore::new(pool.clone())
         .with_employment_transfer(Arc::new(PgEmploymentTransferPort))
         .with_org_unit_write(Arc::new(PgOrgUnitWritePort))
+        .with_placed_facts(Arc::new(PgPlacedFactsPort))
         .with_releases(OrgChangeReleases {
             returns: released(deps, RETURNS_RELEASE),
             policies: released(deps, POLICIES_RELEASE),
