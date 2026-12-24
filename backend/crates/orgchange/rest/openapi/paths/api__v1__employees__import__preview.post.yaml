@@ -23,7 +23,7 @@ description: >-
   totals word or a count, and no hire date) is kept PRESERVED, never a person (non-blocking summary_row_skipped).
   The phone column (휴대폰, 휴대전화, 핸드폰, 연락처, 전화번호, phone, mobile → target phone) is read as E.164 and
   staged apart, never in a raw row or a preview; apply stores it on the employment profile (a cell that is not
-  a phone number: non-blocking phone_invalid). A sheet skipped once is skipped again by name (sheets[].status
+  a phone number, or a 010 number without its eight digits: non-blocking phone_invalid). A sheet skipped once is skipped again by name (sheets[].status
   skipped, source remembered) until mapping.sheets[name].skip is false.
 security:
 - bearerAuth: []

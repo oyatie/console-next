@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! What uploading the form again does to people already recorded, as its guide states it: an
-//! empty cell deletes nothing, a person the file leaves out stays as they are, and a person it
-//! names takes the file's job, position and roster facts while every other column changes
-//! nothing on them.
+//! empty cell deletes nothing, a person the file leaves out stays as they are, and before
+//! go-live a person it names takes the file's job, position, mobile phone, end dates and roster
+//! facts while every other column changes nothing on them.
 
 use console_hr_domain::import::detect::WorkbookMappingRequest;
 use console_hr_domain::import::form::form_columns;
@@ -15,7 +15,7 @@ use crate::shared;
 
 /// The form's roster with `people`'s cells by field key, the name first, each with a made-up
 /// registration number.
-fn roster(people: &[&[(&str, &str)]]) -> console_hr_domain::import::grid::GridSheet {
+pub(super) fn roster(people: &[&[(&str, &str)]]) -> console_hr_domain::import::grid::GridSheet {
     let columns = form_columns(false);
     let headers: Vec<&str> = columns.iter().map(|c| c.header.as_str()).collect();
     let mut rows: Vec<Vec<String>> = (people.iter())
@@ -61,7 +61,7 @@ async fn recorded(i: &Importer) -> Value {
     .unwrap()
 }
 
-const FIRST: &[(&str, &str)] = &[
+pub(super) const FIRST: &[(&str, &str)] = &[
     ("name", "Synthetic One"),
     ("employee_number", "S-1"),
     ("hire_date", "2024-03-04"),
@@ -84,7 +84,7 @@ const FIRST: &[(&str, &str)] = &[
     ("personal_email", "one@example.com"),
     ("register_note", "Prefers nights"),
 ];
-const SECOND: &[(&str, &str)] = &[
+pub(super) const SECOND: &[(&str, &str)] = &[
     ("name", "Synthetic Two"),
     ("employee_number", "S-2"),
     ("hire_date", "2023-01-02"),
@@ -155,11 +155,17 @@ async fn a_second_upload_deletes_nothing_and_changes_only_what_the_guide_names(p
     // What differs and is not written is named in the review, with the flow that does it.
     assert_eq!(
         named("deferred"),
-        ["employment_status", "employment_type", "org_unit"],
+        [
+            "employment_status",
+            "employment_type",
+            "leave_start_date",
+            "leave_type",
+            "org_unit"
+        ],
         "{row}"
     );
     let phone = (plan.review.items.iter()).any(|item| item.reason == "phone_unstored");
-    assert!(phone, "{:?}", plan.review.items);
+    assert!(!phone, "{:?}", plan.review.items);
     i.apply(run, &plan.dry_run_digest).await.unwrap();
     let after = recorded(&i).await;
     assert_eq!(
@@ -167,7 +173,6 @@ async fn a_second_upload_deletes_nothing_and_changes_only_what_the_guide_names(p
         "the file leaves this person out"
     );
     let (was, now) = (&before["S-1"], &after["S-1"]);
-    assert_eq!(now["profile"], was["profile"]);
     let differs = |part: &str| -> Vec<String> {
         let now = now[part].as_object().unwrap();
         (now.iter().filter(|(key, value)| was[part][*key] != **value))
@@ -175,6 +180,10 @@ async fn a_second_upload_deletes_nothing_and_changes_only_what_the_guide_names(p
             .collect()
     };
     assert_eq!(differs("person"), ["job", "position"], "{now}");
+    let mut profile = differs("profile");
+    profile.sort();
+    let written = ["contract_end_date", "phone_e164", "probation_end_date"];
+    assert_eq!(profile, written, "{now}");
     // Every column from nationality to the note but the two this uploader may not read.
     let mut facts = [differs("facts"), differs("register")].concat();
     facts.sort();

@@ -7,6 +7,7 @@ use super::plan::{
     Candidate, Decisions, Deferred, FactChange, FieldChange, ImportRow, OnFile, PlanFacts,
     PlannedRow,
 };
+use super::plan_dates::{Standing, end_changes, leave_changes};
 use super::plan_identity::candidate;
 use super::plan_status::status_of;
 
@@ -71,7 +72,7 @@ pub(super) fn existing(
     if row.matches_person_rrn(person) == Some(false) {
         return refused(base, "identity_mismatch", "rrn");
     }
-    let mut diff = Vec::new();
+    let (mut diff, mut deferred) = (Vec::new(), Vec::new());
     for (field, file, on_file) in [
         ("job", &row.job, &person.job),
         ("position", &row.position, &person.position),
@@ -82,9 +83,24 @@ pub(super) fn existing(
             &person.worksite_address,
         ),
     ] {
-        if let Some(to) = file
-            && Some(to) != on_file.as_ref()
-        {
+        let Some(to) = file.as_ref().filter(|to| Some(*to) != on_file.as_ref()) else {
+            continue;
+        };
+        // Once live a title changes by an order with a date, as a department does, and so does
+        // a recorded place of work. The job is a plain correction, as on the record.
+        let ordered = match field {
+            "job" => false,
+            "position" => true,
+            _ => on_file.is_some(),
+        };
+        if ordered && !facts.setup {
+            deferred.push(Deferred {
+                field,
+                from: on_file.clone(),
+                to: Some(to.clone()),
+                route: "lifecycle_transfer",
+            });
+        } else {
             diff.push(FieldChange {
                 field,
                 from: on_file.clone(),
@@ -99,11 +115,16 @@ pub(super) fn existing(
             to: birth.to_string(),
         });
     }
-    let mut deferred = Vec::new();
     // Employment type fills an empty profile (the person has none yet, MR-7); a
     // different one is a correction (BW-18), never an import overwrite.
     let (kind, unmapped) = employment_type(row.employment_type.as_ref(), decisions);
     deferred.extend(unmapped);
+    let standing = Standing {
+        hire: hire.or_else(|| person.period_starts.last().copied()),
+        profile: person.has_profile || kind.is_some(),
+        setup: facts.setup,
+        rehire: rehire.is_some(),
+    };
     match (kind, &person.employment_type) {
         (Some(to), None) => diff.push(FieldChange {
             field: "employment_type",
@@ -157,6 +178,29 @@ pub(super) fn existing(
             },
         });
     }
+    // A workplace follows the department an order moves the person to; the import only names it.
+    if let Some(text) = row.workplace.as_ref().filter(|_| person.status != "EXITED") {
+        let named = super::plan_place::named_workplace(row, facts, decisions);
+        let here = (facts.workplaces.iter())
+            .find(|(_, ids)| person.workplace_id.is_some_and(|at| ids.contains(&at)))
+            .map(|(name, _)| name);
+        let same = match named {
+            Some(_) => named == person.workplace_id,
+            None => here == Some(text),
+        };
+        if !same {
+            deferred.push(Deferred {
+                field: "workplace",
+                from: here.cloned(),
+                to: Some(text.clone()),
+                route: if entity_moves {
+                    "entity_transfer"
+                } else {
+                    "lifecycle_transfer"
+                },
+            });
+        }
+    }
     deferred.extend(status_and_number(row, person, decisions));
     // A person who came in without a hire date gets it through a correction, which
     // re-dates the employment; the import only names it.
@@ -195,7 +239,7 @@ pub(super) fn existing(
         ),
         hire.or_else(|| person.period_starts.last().copied()),
     );
-    let fact_changes: Vec<FactChange> = row_facts
+    let mut fact_changes: Vec<FactChange> = row_facts
         .iter()
         .filter(|(field, to)| person.facts.get(*field) != Some(*to))
         .map(|(field, to)| FactChange {
@@ -204,16 +248,28 @@ pub(super) fn existing(
             to: to.clone(),
         })
         .collect();
+    let dated = end_changes(row, person, &standing)
+        .and_then(|ends| Ok((ends, leave_changes(row, person, decisions)?)));
+    match dated {
+        Ok(((written, held), leave)) => {
+            fact_changes.extend(written);
+            deferred.extend(held.into_iter().chain(leave));
+        }
+        Err((code, field)) => return refused(base, code, field),
+    }
+    // The staged facts and the mobile phone, by name: their values stay in the stage.
+    let mut staged_facts = row.staged_facts.clone();
+    staged_facts.extend(row.has_phone.then(|| "phone".to_owned()));
     PlannedRow {
         // The run's plan weighs a staged fact against the record at the uploader's read level.
-        outcome: if diff.is_empty() && fact_changes.is_empty() && row.staged_facts.is_empty() {
+        outcome: if diff.is_empty() && fact_changes.is_empty() && staged_facts.is_empty() {
             "unchanged"
         } else {
             "update"
         },
         facts: fact_changes,
         facts_unread: unread,
-        staged_facts: row.staged_facts.clone(),
+        staged_facts,
         employee_id: Some(person.id),
         employee_number: person.employee_number.clone(),
         observed: Some(person.observed.clone()),

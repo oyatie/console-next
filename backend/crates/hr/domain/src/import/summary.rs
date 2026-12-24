@@ -71,16 +71,16 @@ pub fn employment_type_empty_rows(plans: &[PlannedRow]) -> usize {
         .count()
 }
 
-/// W12: rows whose mobile phone is not stored. A new person's phone is kept
-/// (on the employment profile, or as their phone fact without a type); a
-/// person on file is never changed by an import (their phone is changed on the
-/// personnel card).
+/// W12: rows whose mobile phone is not stored: the uploader's own record, which they cannot
+/// change. A new person's is kept, and a person on file takes a number that differs.
 #[must_use]
-pub fn phone_unstored_rows(rows: &[ImportRow], plans: &[PlannedRow]) -> usize {
-    rows.iter()
-        .zip(plans)
-        .filter(|(row, plan)| row.has_phone && matches!(plan.outcome, "update" | "unchanged"))
-        .count()
+pub fn phone_unstored_rows(plans: &[PlannedRow]) -> usize {
+    plans.iter().filter(|plan| phone_kept(plan)).count()
+}
+
+/// Whether the row's mobile phone stays off the record.
+pub(super) fn phone_kept(plan: &PlannedRow) -> bool {
+    plan.staged_kept.iter().any(|field| field == "phone")
 }
 
 /// The plans of the rows whose department is not offered for creation: a department one

@@ -14,7 +14,7 @@ properties:
       (blocking, W02), employee_number_missing (no employee number assigned), deferred_change, summary_row_skipped and
       phone_invalid (W12, non-blocking). number_invalid (a number column's cell that is not a number, left out)
       and work_period_missing (the run has no pay period, so days and hours worked are left out) are non-blocking.
-      phone_unstored (non-blocking) names a person on file whose phone the import does not change.
+      phone_unstored (non-blocking) names the uploader's own row whose phone differs; an import never changes it.
       fact_invalid (non-blocking) names the cell of a home address, personal email or note that does not read; it is
       left out. staged_fact_kept (non-blocking) names a home address, personal email or emergency contact the person's
       record already holds, kept as it is.

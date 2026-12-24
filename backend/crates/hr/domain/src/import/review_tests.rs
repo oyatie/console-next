@@ -203,7 +203,7 @@ fn missing_hire_date_produces_non_blocking_review_finding() {
 }
 
 #[test]
-fn only_a_phone_on_file_is_sent_back_for_that_person_in_words() {
+fn only_a_phone_kept_off_the_record_is_sent_back_for_that_person_in_words() {
     let mut untyped = plan("new", "insert", None, None);
     untyped.new_person = Some(new_person(Some("E-1")));
     let mut typed = plan("typed", "insert", None, None);
@@ -211,20 +211,21 @@ fn only_a_phone_on_file_is_sent_back_for_that_person_in_words() {
         employment_type: Some("REGULAR".into()),
         ..new_person(Some("E-2"))
     });
-    let on_file = plan("on_file", "update", None, None);
-    let rows: Vec<ImportRow> = ["new", "typed", "on_file", "no_phone"]
+    let mut on_file = plan("on_file", "update", None, None);
+    on_file.staged_facts = vec!["phone".into()];
+    let mut own = plan("own", "unchanged", None, None);
+    own.staged_kept = vec!["phone".into()];
+    let rows: Vec<ImportRow> = ["new", "typed", "on_file", "own"]
         .iter()
         .map(|key| ImportRow {
             source_key: (*key).into(),
-            has_phone: *key != "no_phone",
+            has_phone: true,
             ..ImportRow::default()
         })
         .collect();
-    let mut no_phone = plan("no_phone", "insert", None, None);
-    no_phone.new_person = Some(new_person(Some("E-3")));
     let queue = review_queue(
         &rows,
-        &[untyped, typed, on_file, no_phone],
+        &[untyped, typed, on_file, own],
         &[],
         &|key, field| Some(format!("{key}:{field}")),
     );
@@ -241,11 +242,11 @@ fn only_a_phone_on_file_is_sent_back_for_that_person_in_words() {
             )
         })
         .collect();
-    // A new person's phone is stored with or without an employment type; only a
-    // person on file keeps theirs.
+    // A new person's phone is stored with or without an employment type, and one on file
+    // takes the sheet's; only the uploader's own stays as it is.
     assert_eq!(
         sent,
-        [("on_file#phone_unstored:phone", false, Some("phone"), None)]
+        [("own#phone_unstored:phone", false, Some("phone"), None)]
     );
 }
 

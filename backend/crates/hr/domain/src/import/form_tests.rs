@@ -284,18 +284,39 @@ fn the_example_and_the_guide_are_never_a_roster_whatever_their_sheet_is_called()
 }
 
 #[test]
-fn the_rule_on_people_already_recorded_names_columns_by_the_labels_they_have() {
+fn the_rules_on_people_already_recorded_name_columns_by_the_labels_they_have() {
+    let rules = &form_spec().guide.rules;
     for ko in [false, true] {
-        let named = ["job", "position", "nationality", "register_note"].map(|key| {
-            let column = form_columns(ko).into_iter().find(|c| c.key == key);
-            column.unwrap().label.to_lowercase()
-        });
-        let rules = &form_spec().guide.rules;
-        let says = |rule: &&Text| {
-            let rule = rule.get(ko).to_lowercase();
-            named.iter().all(|label| rule.contains(label.as_str()))
-        };
-        assert_eq!(rules.iter().filter(says).count(), 1, "{named:?}");
+        let columns = form_columns(ko);
+        // What is written, what is written until go-live, and what is only listed.
+        for keys in [
+            &["job", "phone", "nationality", "register_note"][..],
+            &["position", "contract_end_date", "probation_end_date"],
+            &[
+                "company",
+                "workplace",
+                "org_unit",
+                "employment_type",
+                "leave_start_date",
+                "exit_date",
+            ],
+        ] {
+            let labels: Vec<_> = (keys.iter())
+                .map(|key| {
+                    columns
+                        .iter()
+                        .find(|c| c.key == *key)
+                        .unwrap()
+                        .label
+                        .to_lowercase()
+                })
+                .collect();
+            let says = |rule: &&Text| {
+                let rule = rule.get(ko).to_lowercase();
+                labels.iter().all(|label| rule.contains(label.as_str()))
+            };
+            assert_eq!(rules.iter().filter(says).count(), 1, "{labels:?}");
+        }
     }
 }
 

@@ -105,7 +105,8 @@ async fn load_employee(
          p.employee_id IS NOT NULL AS has_profile, CASE WHEN console_employee_facts(e.org_id,e.id) ? 'phone' THEN console_employee_facts(e.org_id,e.id)->>'phone' ELSE p.phone_e164 END AS phone_e164, p.employment_type, \
          p.base_pay::text AS base_pay, p.pay_unit, \
          to_char(p.probation_end_date, 'YYYY-MM-DD') AS probation_end_date, \
-         p.probation_confirmed_at IS NOT NULL AS probation_confirmed FROM employees e \
+         p.probation_confirmed_at IS NOT NULL AS probation_confirmed, \
+         to_char(p.contract_end_date, 'YYYY-MM-DD') AS contract_end_date FROM employees e \
          LEFT JOIN employee_employment_profiles p ON p.org_id = e.org_id AND p.employee_id = e.id \
          WHERE e.org_id = $1 AND e.id = $2"
         };
@@ -148,11 +149,11 @@ async fn load_employee(
 }
 
 impl LockedEmployee {
-    /// Import restores its six scalar/profile fields and the roster facts it recorded
-    /// (`facts`: the register and personal rows as they stand); nothing else is consulted.
+    /// Import restores its scalar and profile fields and the roster facts it recorded
+    /// (the register and personal rows as they stand); nothing else is consulted.
     pub(crate) fn for_import_rollback(
         row: &sqlx::postgres::PgRow,
-        fields: &[String],
+        fields: &[&str],
         (register, personal): (RegisterRow, PersonalRow),
     ) -> Result<Self, HrError> {
         if fields.iter().any(|field| {
@@ -163,10 +164,13 @@ impl LockedEmployee {
                 "worksite_address",
                 "birth_date",
                 "employment_type",
+                "phone",
+                "contract_end_date",
+                "probation_end_date",
             ]
-            .contains(&field.as_str())
-                && !console_hr_domain::import::facts::FACT_TARGETS.contains(&field.as_str())
-                && !console_hr_domain::import::facts::STAGED_FACTS.contains(&field.as_str())
+            .contains(field)
+                && !console_hr_domain::import::facts::FACT_TARGETS.contains(field)
+                && !console_hr_domain::import::facts::STAGED_FACTS.contains(field)
         }) {
             return Err(HrError::internal("unsupported import inverse field"));
         }

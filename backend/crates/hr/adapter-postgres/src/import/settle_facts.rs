@@ -8,7 +8,7 @@
 //!   owner) unless unplaced;
 //! - every change the run made to a person on file is a row of the BW-18
 //!   correction ledger naming the run, and an employment type the person had
-//!   none of creates their profile.
+//!   none of creates their profile or fills the one they have.
 //!
 //! Each write is skipped when already there, so a replayed settle (a second
 //! apply, or one after a failure here) completes the run without doubling.
@@ -21,6 +21,7 @@ use uuid::Uuid;
 
 use crate::HrError;
 use crate::clock::today_kst;
+use crate::corrections::{PROFILE_FIELDS, read_employee, update_profile_in_tx};
 use crate::digest::sha256_hex;
 use crate::lifecycle::title_reason::coded;
 
@@ -169,8 +170,8 @@ async fn ledger(
     Ok(inserted.is_some())
 }
 
-/// The roster facts a planned row records (`facts`: `{field, from, to}`), each written to
-/// the person's personal facts or register with its ledger row, once per run: a value is
+/// The facts a planned row records (`facts`: `{field, from, to}`), each written to the
+/// person's personal facts, register or profile with its ledger row, once per run: a value is
 /// written only when its ledger row is new, so a replayed settle changes nothing a later
 /// correction made.
 async fn record_facts(
@@ -180,15 +181,15 @@ async fn record_facts(
     facts: &[Recordable],
 ) -> Result<usize, HrError> {
     // The ledger's old value is the record's own, read here.
-    let personal = crate::personal_facts::store::load_in_tx(tx, org, employee).await?;
-    let register = crate::register_facts::store::load_in_tx(tx, org, employee).await?;
+    let head = read_employee(tx, org, employee).await?;
     let mut ledgered = 0;
+    let mut profile = Vec::new();
     for (field, to, staged) in facts {
         let (field, to) = (field.as_str(), to.as_deref());
-        let old = register.stored(field).or_else(|| personal.stored(field));
+        let old = head.current(field);
         // An address or email the uploader cannot read is never overwritten: one recorded
         // since the plan stays as it is.
-        if *staged && field != "register_note" && old.is_some() {
+        if *staged && !["register_note", "phone"].contains(&field) && old.is_some() {
             continue;
         }
         let change = json!({
@@ -201,7 +202,9 @@ async fn record_facts(
         }
         ledgered += 1;
         let item = [(field, to)];
-        if field == "emergency_contacts" {
+        if PROFILE_FIELDS.contains(&field) {
+            profile.push(item[0]);
+        } else if field == "emergency_contacts" {
             crate::personal_facts::store::write_imported_contacts(tx, org, employee, actor, to)
                 .await?;
         } else if crate::register_facts::is_register_field(field) {
@@ -210,6 +213,14 @@ async fn record_facts(
         } else {
             crate::personal_facts::store::write_in_tx(tx, org, employee, &item, actor).await?;
         }
+    }
+    if !profile.is_empty() {
+        let who = (org, actor, employee);
+        update_profile_in_tx(tx, who, head.profile.is_some(), |name| {
+            let (_, to) = profile.iter().find(|(field, _)| *field == name)?;
+            Some(to.map(str::to_owned))
+        })
+        .await?;
     }
     Ok(ledgered)
 }
@@ -296,7 +307,15 @@ pub async fn record_import_facts(
     let phones = crate::import::phones::take(tx, org, run, keys).await?;
     // The staged home address, personal email and note of these rows, taken (deleted) as
     // they are recorded; a held or refused row's are taken and never written.
-    let staged = crate::import::staged_facts::take(tx, org, run, keys).await?;
+    let mut staged = crate::import::staged_facts::take(tx, org, run, keys).await?;
+    // A person on file takes the phone the plan names as they take a staged fact.
+    for (source_key, _, outcome, _) in &rows {
+        if outcome != "INSERTED"
+            && let Some(phone) = phones.get(source_key)
+        {
+            staged.insert((source_key.clone(), "phone".into()), phone.clone());
+        }
+    }
     let mut recorded = Recorded::default();
     let mut placing = Vec::new();
     let mut sexes = Vec::new();
@@ -332,16 +351,26 @@ pub async fn record_import_facts(
             continue;
         }
         for change in row["diff"].as_array().into_iter().flatten() {
-            if change["field"] == "employment_type"
-                && let Some(kind) = change["to"].as_str()
-                && profile(tx, who, kind, (None, &Value::Null), &key).await?
-            {
+            let kind = change["to"]
+                .as_str()
+                .filter(|_| change["field"] == "employment_type");
+            let created = match kind {
+                Some(kind) => profile(tx, who, kind, (None, &Value::Null), &key).await?,
+                None => false,
+            };
+            if created {
                 super::effects::record(tx, org, run, *employee, "profile_created", *employee)
                     .await?;
                 recorded.profiles += 1;
             }
-            if ledger(tx, org, actor, run, *employee, change).await? {
-                recorded.ledgered += 1;
+            if !ledger(tx, org, actor, run, *employee, change).await? {
+                continue;
+            }
+            recorded.ledgered += 1;
+            // A profile recorded without a type is filled.
+            if let Some(kind) = kind.filter(|_| !created) {
+                let fill = |name: &str| (name == "employment_type").then(|| Some(kind.to_owned()));
+                update_profile_in_tx(tx, who, true, fill).await?;
             }
         }
     }

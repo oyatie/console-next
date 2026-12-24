@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! A run's roster facts in its rollback: what each one goes back to, from the run's own
+//! A run's facts in its rollback: what each one goes back to, from the run's own
 //! ledger rows (the plan shows a governed value only as its mask), and whether a later
 //! change holds the rollback after go-live.
 
@@ -9,15 +9,14 @@ use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
 use crate::HrError;
-use crate::personal_facts::store::PersonalRow;
-use crate::register_facts::store::RegisterRow;
+use crate::corrections::LockedEmployee;
 
 /// The inverse fields of the facts `recorded` for one person, and the blockers of facts
 /// changed since (only after go-live: `setup` takes later edits back with the run).
 pub(crate) async fn inverse(
     tx: &mut Transaction<'_, Postgres>,
     (org, run, id, number): (Uuid, Uuid, Uuid, Option<&str>),
-    (register, personal): &(RegisterRow, PersonalRow),
+    head: &LockedEmployee,
     recorded: &[&Value],
     (setup, since): (bool, &str),
 ) -> Result<(Vec<InverseField>, Vec<Blocker>), HrError> {
@@ -40,10 +39,7 @@ pub(crate) async fn inverse(
         let Some((_, old, new)) = wrote.iter().find(|(f, _, _)| f == field) else {
             continue;
         };
-        let current = fact_text(
-            field,
-            register.stored(field).or_else(|| personal.stored(field)),
-        );
+        let current = fact_text(field, head.current(field));
         if !setup && current != fact_value(field, Some(new)) {
             blockers.push(Blocker {
                 employee_id: id,

@@ -10362,7 +10362,9 @@ paths:
         written. Otherwise CHANGE and PENDING rows are written through the correction ledger
         (employee_corrections.batch_id = the job), a high-risk field filed as one PROFILE_CORRECTION request per
         employee (payload.bulk_correction_id) or applied by the step-up-verified sole holder with
-        review_required; REFUSED and UNCHANGED rows are reported, not written. One employee.correct audit per
+        review_required. A commit without step_up writes every other field and names the ones it held
+        (rows[].held); with nothing else to write it is 401 step_up_required.
+        REFUSED and UNCHANGED rows are reported, not written. One employee.correct audit per
         written employee and one employee.correct.bulk for the job.
       security:
       - bearerAuth: []
@@ -10959,7 +10961,7 @@ paths:
         totals word or a count, and no hire date) is kept PRESERVED, never a person (non-blocking summary_row_skipped).
         The phone column (휴대폰, 휴대전화, 핸드폰, 연락처, 전화번호, phone, mobile → target phone) is read as E.164 and
         staged apart, never in a raw row or a preview; apply stores it on the employment profile (a cell that is not
-        a phone number: non-blocking phone_invalid). A sheet skipped once is skipped again by name (sheets[].status
+        a phone number, or a 010 number without its eight digits: non-blocking phone_invalid). A sheet skipped once is skipped again by name (sheets[].status
         skipped, source remembered) until mapping.sheets[name].skip is false.
       security:
       - bearerAuth: []
@@ -11337,7 +11339,8 @@ paths:
         Identity is the employee number (or an alias of an earlier employee number), then the resident or alien
         registration number keyed hash: one person on file with that number is that person (matched_by rrn, so a re-import updates
         rather than asks; a different name is identity_mismatch, field name, with that person as the candidate). Namesakes are
-        candidates only when their stored number does not differ; an employee number and an RRN naming two people is
+        candidates only when their stored number does not differ, and so is a person of the same name and birth date when the
+        row''s employee number is nobody''s; an employee number and an RRN naming two people is
         identity_conflict, an RRN differing from the stored one identity_mismatch (field rrn). A new person needs a name and a
         registration number (identity_number_required, field rrn; recorded in place through rows/{source_key}/identifier); a
         declared NOT_ISSUED pending hire is the exception. One registration number on two rows of the file is duplicate_in_file
@@ -45632,7 +45635,8 @@ components:
           $ref: '#/components/schemas/BulkEmployeeCorrectionCounts'
         step_up_required:
           type: boolean
-          description: A sole holder writes a high-risk field; the commit needs step_up (EXCEPTION_DECIDE bound to preview_id).
+          description: A sole holder writes a high-risk field; the commit writes it with step_up (EXCEPTION_DECIDE bound to preview_id)
+            and holds it without.
         shared_fields:
           type: object
           description: Selection only. Each requested field has one normalized value and the number of employees who will write it.
@@ -45691,7 +45695,8 @@ components:
               refusals:
                 type: array
                 description: BE-EMP-UI (EMP-UI 13). REFUSED - every refusal, each naming its field; field null is the
-                  whole row's (stale_record, an unknown employee, dates that disagree across two fields).
+                  whole row's (stale_record, an unknown employee, dates that disagree across two fields). On a CHANGE row, a
+                  field the organization lets nobody correct alone; the row's other fields are written.
                 items:
                   $ref: '#/components/schemas/BulkCorrectionRefusal'
     BulkEmployeeCorrectionRequest:
@@ -45793,6 +45798,12 @@ components:
                 enum: [CHANGE, PENDING, UNCHANGED, REFUSED]
               applied:
                 type: array
+                items:
+                  type: string
+              held:
+                type: array
+                description: The fields not written because the commit carried no step_up. A row with nothing else to write is
+                  REFUSED step_up_required.
                 items:
                   type: string
               pending_request_id:
@@ -52487,8 +52498,9 @@ components:
         phone_unstored_rows:
           type: integer
           minimum: 0
-          description: 'W12: rows whose mobile phone is not stored: a person on file (their phone is changed on the personnel
-            card). A new person''s phone is kept, on the employment profile or, with no employment type, as their phone fact.'
+          description: 'W12: rows whose mobile phone is not stored: the uploader''s own, which an import never changes. A new
+            person''s phone is kept, and a person on file takes one that differs (facts phone), on the employment profile or,
+            with no employment type, as their phone fact.'
         setup_creates:
           type: object
           description: During setup, how many legal entities (drafts), workplaces and departments the file names that the
@@ -52642,7 +52654,7 @@ components:
         facts:
           type: array
           description: insert or update — the roster facts this row records (a new person's first values, or an existing
-            person's changed ones), each written with a correction ledger row and undone by the import's rollback.
+            person's changed ones), and a contract or probation end written for a person on file, each written with a correction ledger row and undone by the import's rollback.
           items:
             type: object
             required: [field, to]
@@ -52650,9 +52662,11 @@ components:
               field:
                 type: string
                 x-extensible-enum: [nationality, residence_status, first_hire_date, leave_base_date, leave_settlement_basis,
-                  work_arrangement, qualifications, severance_interim_date, register_note]
+                  work_arrangement, qualifications, severance_interim_date, contract_end_date, probation_end_date,
+                  register_note, phone]
                 description: register_note - the note a row changes, its current and new text, in the dry-run answer alone
-                  and only to a caller who reads the note on the record; never stored with the run.
+                  and only to a caller who reads the note on the record; never stored with the run. phone - the recorded and
+                  the new number as their masks, in the dry-run answer alone.
               from:
                 type: [string, 'null']
                 description: The recorded value.
@@ -52661,20 +52675,21 @@ components:
                 description: The stored form; qualifications is a JSON list of names.
         staged_facts:
           type: array
-          description: insert or update — the home address, personal email and note this row records, by name alone, each
-            written with a correction ledger row and undone by the import's rollback. A person on file takes them at the
-            uploader's read level - the note only when it differs from the record; an address or email only while the
-            record has none.
+          description: insert or update — the home address, personal email and note this row records, and the mobile phone of
+            a person on file, by name alone, each written with a correction ledger row and undone by the import's rollback. A
+            person on file takes the note and the phone only when they differ from the record; an address or email only
+            while the record has none.
           items:
             type: string
-            x-extensible-enum: [address, personal_email, register_note, emergency_contacts]
+            x-extensible-enum: [address, personal_email, register_note, emergency_contacts, phone]
         staged_kept:
           type: array
           description: The home address or personal email the person's record already holds, which the uploader cannot read
-            - kept as it is and never compared with the file (review reason staged_fact_kept).
+            - kept as it is and never compared with the file (review reason staged_fact_kept). phone - the uploader's own
+            differs, and an import never changes their own record (review reason phone_unstored).
           items:
             type: string
-            x-extensible-enum: [address, personal_email, emergency_contacts]
+            x-extensible-enum: [address, personal_email, emergency_contacts, phone]
         facts_unread:
           type: array
           description: Roster fact targets whose cell could not be read, that the person's record contradicts (a residence
@@ -52684,14 +52699,19 @@ components:
             type: string
         deferred:
           type: array
-          description: Differences import never writes for an existing person, with the flow that does them.
+          description: Differences this import does not write for an existing person, with the flow that does them. A position
+            and a recorded worksite wait for an order, and a recorded contract or probation end for its own flow, once the
+            company is live; before that they are written (diff, facts). Leave dates always go through a leave order. A new
+            person with no employment type has no profile, so their contract and probation end are named here (correction).
           items:
             type: object
             required: [field, route]
             properties:
               field:
                 type: string
-                x-extensible-enum: [org_unit, exit_date, employment_status, employment_type, employee_number, company, hire_date]
+                x-extensible-enum: [org_unit, workplace, exit_date, employment_status, employment_type, employee_number, company, hire_date,
+                  position, worksite_name, worksite_address, contract_end_date, probation_end_date, leave_start_date, leave_type,
+                  leave_return_date]
                 description: 'company (r3:worst-case-22): the file names a legal entity other than the person''s; routed entity_transfer.'
               from:
                 type: [string, 'null']
@@ -53118,6 +53138,32 @@ components:
                 type: string
               reason_code:
                 type: [string, 'null']
+        held_changes:
+          type: array
+          description: What the file says of the applied rows' people that the import did not write, each with the flow that
+            does (the dry run's rows[].deferred). Absent when nothing was held and on runs applied before it existed.
+          items:
+            type: object
+            required: [source_key, name, field, from, to, route]
+            properties:
+              source_key:
+                type: string
+              name:
+                type: string
+              employee_id:
+                $ref: '#/components/schemas/Uuid'
+              employee_number:
+                type: [string, 'null']
+              field:
+                type: string
+              from:
+                type: [string, 'null']
+              to:
+                type: [string, 'null']
+              route:
+                type: string
+                x-extensible-enum: [lifecycle_transfer, exit_case, rehire, correction, value_map, leave, lifecycle,
+                  employee_number_change, entity_transfer]
     EmployeeImportReviewItem:
       type: object
       required: [id, reason, blocking, sheet, rows]
@@ -53135,7 +53181,7 @@ components:
             (blocking, W02), employee_number_missing (no employee number assigned), deferred_change, summary_row_skipped and
             phone_invalid (W12, non-blocking). number_invalid (a number column's cell that is not a number, left out)
             and work_period_missing (the run has no pay period, so days and hours worked are left out) are non-blocking.
-            phone_unstored (non-blocking) names a person on file whose phone the import does not change.
+            phone_unstored (non-blocking) names the uploader's own row whose phone differs; an import never changes it.
             fact_invalid (non-blocking) names the cell of a home address, personal email or note that does not read; it is
             left out. staged_fact_kept (non-blocking) names a home address, personal email or emergency contact the person's
             record already holds, kept as it is.
@@ -53475,6 +53521,10 @@ components:
             skipped:
               type: integer
               minimum: 0
+            held_changes:
+              type: integer
+              minimum: 0
+              description: How many changes the finished apply job's report names as not written (report.held_changes); absent for none.
             companies:
               type: array
               items:

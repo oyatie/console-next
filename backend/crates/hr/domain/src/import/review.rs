@@ -290,9 +290,8 @@ pub fn review_queue(
                 resolution("employee_numbers", &plan.source_key, Vec::new()),
             );
         }
-        // A new person's phone is kept, typed or not; a person on file keeps theirs
-        // (changed on their card). Said per person, never blocking.
-        if row.has_phone && matches!(plan.outcome, "update" | "unchanged") {
+        // The uploader's own phone is not theirs to change by an import: said, never blocking.
+        if super::summary::phone_kept(plan) {
             b.row(plan, "phone_unstored", false, Some("phone"), None);
         }
         // A value the record holds and the uploader cannot read is kept: said per field, no value.

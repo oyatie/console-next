@@ -42,8 +42,16 @@ pub struct OnFile {
     pub position: Option<String>,
     pub worksite_name: Option<String>,
     pub worksite_address: Option<String>,
-    /// The employment profile's employment type; `None`: no profile yet.
+    /// The employment profile's employment type; `None`: not recorded, or no profile yet.
     pub employment_type: Option<String>,
+    /// Whether the person has an employment profile, which holds the two dates below.
+    pub has_profile: bool,
+    pub contract_end_date: Option<String>,
+    pub probation_end_date: Option<String>,
+    /// The probation was confirmed as ended: its date is no longer changed.
+    pub probation_confirmed: bool,
+    /// The person's latest leave of absence.
+    pub leave: Option<LeaveOnFile>,
     /// The head's `updated_at` (RFC 3339): apply refuses if it moved.
     pub observed: String,
     /// IMPORT-2: the legacy v1 keyed hash of the stored resident registration number, if any.
@@ -56,6 +64,14 @@ pub struct OnFile {
     pub id_type: Option<String>,
     /// The roster facts recorded for the person, by correction field, in stored form.
     pub facts: BTreeMap<String, String>,
+}
+
+/// A recorded leave of absence, as an updated sheet is compared with it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LeaveOnFile {
+    pub start_date: String,
+    pub leave_type: Option<String>,
+    pub expected_return_date: Option<String>,
 }
 
 impl std::fmt::Debug for OnFile {
@@ -109,7 +125,8 @@ pub struct FactChange {
 }
 
 /// A difference import never writes for an existing person, with where it
-/// is done instead: `lifecycle_transfer` (personnel order), `exit_case` (exit
+/// is done instead: `lifecycle_transfer` (personnel order), `lifecycle` (contract
+/// renewal), `leave` (leave of absence), `correction`, `exit_case` (exit
 /// processing), `rehire` (rehire).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Deferred {
@@ -251,11 +268,12 @@ pub struct PlannedRow {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub facts_unread: Vec<String>,
     /// `insert` / `update`: the staged facts this row records (home address, personal
-    /// email, note), by name alone; the settle takes the values from the stage.
+    /// email, note, and the mobile phone of a person on file), by name alone; the settle
+    /// takes the values from the stage.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub staged_facts: Vec<String>,
-    /// Staged facts the person's record already holds and the uploader cannot read: kept,
-    /// named in the review, never compared.
+    /// Staged facts the person's record already holds and the uploader cannot read, and the
+    /// uploader's own mobile phone: kept and named in the review.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub staged_kept: Vec<String>,
 }

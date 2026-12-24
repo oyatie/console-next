@@ -171,7 +171,7 @@ fn summarize(
         auto_mapped: auto_mapped(import_rows, &rows, &decisions),
         employment_type_empty_rows: employment_type_empty_rows(&rows),
         unplaced: unplaced(not_offered(import_rows, &rows, &review)),
-        phone_unstored_rows: phone_unstored_rows(import_rows, &rows),
+        phone_unstored_rows: phone_unstored_rows(&rows),
         dry_run_digest,
         decisions,
         rows,
@@ -253,7 +253,10 @@ impl HrService {
                 .bind(json!(&summary.decisions))
                 .execute(tx.as_mut())
                 .await?;
-                // After the store: the changed note goes to a caller who reads it on the record.
+                // After the store: the changed note goes to a caller who reads it on the record,
+                // and a changed phone as its mask.
+                crate::import::plan_staged::show_phones(tx, (org_uuid, run_id), &mut summary.rows)
+                    .await?;
                 if crate::authz::authorize_hr_org_wide(&principal, Feature::EmployeeDirectoryManage)
                     .is_ok()
                 {

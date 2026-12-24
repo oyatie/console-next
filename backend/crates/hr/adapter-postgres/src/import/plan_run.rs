@@ -100,7 +100,7 @@ pub async fn plan_run(
     };
     let mut plan = plan;
     hold_own_record(tx, org_uuid, run_id, &mut plan).await?;
-    crate::import::plan_staged::weigh(tx, org_uuid, &mut plan, &staged).await?;
+    crate::import::plan_staged::weigh(tx, (org_uuid, run_id), &mut plan, &staged).await?;
     Ok(RunPlan {
         stored,
         rows,
@@ -111,7 +111,8 @@ pub async fn plan_run(
 }
 
 /// The uploader's own record takes no roster fact from the run: an HR act on one's own
-/// record is refused (`own_record_guard`), so its facts are held like an unread cell.
+/// record is refused (`own_record_guard`), so its facts are held like an unread cell, and
+/// their phone is kept.
 async fn hold_own_record(
     tx: &mut sqlx::Transaction<'_, Postgres>,
     org_uuid: Uuid,
@@ -144,8 +145,11 @@ async fn hold_own_record(
         if own.is_none_or(|own| *own == crate::own_record::OwnRecord::NotOwn) {
             continue;
         }
+        let (phone, staged): (Vec<_>, Vec<_>) =
+            (row.staged_facts.drain(..)).partition(|field| field == "phone");
+        row.staged_kept = phone;
         let held: Vec<String> = (row.facts.drain(..).map(|fact| fact.field))
-            .chain(row.staged_facts.drain(..))
+            .chain(staged)
             .collect();
         row.facts_unread.extend(held);
         row.facts_unread.sort();

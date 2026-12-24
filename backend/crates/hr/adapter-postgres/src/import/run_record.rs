@@ -88,7 +88,8 @@ macro_rules! record_select {
     () => {
         "SELECT r.id, r.source_filename, r.status, r.apply_job->>'state' AS apply_job_state, r.created_at, r.applied_at, \
          r.applied_by, a.display_name AS applied_by_name, \
-         CASE WHEN r.status IN ('APPLIED', 'ROLLED_BACK') THEN r.apply_summary END AS apply_summary, r.rolled_back_at, \
+         CASE WHEN r.status IN ('APPLIED', 'ROLLED_BACK') THEN r.apply_summary || jsonb_strip_nulls(jsonb_build_object( \
+           'held_changes', jsonb_array_length(r.apply_job #> '{report,held_changes}'))) END AS apply_summary, r.rolled_back_at, \
          r.rolled_back_by, b.display_name AS rolled_back_by_name, \
          r.rollback_reason_code, r.rollback_note, r.rollback_ledger_complete, r.rollback_job, \
          pending.id AS pending_id, pending.requested_by AS pending_requested_by, pending.created_at AS pending_created_at \

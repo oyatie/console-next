@@ -68,3 +68,29 @@ properties:
           type: string
         reason_code:
           type: [string, 'null']
+  held_changes:
+    type: array
+    description: What the file says of the applied rows' people that the import did not write, each with the flow that
+      does (the dry run's rows[].deferred). Absent when nothing was held and on runs applied before it existed.
+    items:
+      type: object
+      required: [source_key, name, field, from, to, route]
+      properties:
+        source_key:
+          type: string
+        name:
+          type: string
+        employee_id:
+          $ref: '#/components/schemas/Uuid'
+        employee_number:
+          type: [string, 'null']
+        field:
+          type: string
+        from:
+          type: [string, 'null']
+        to:
+          type: [string, 'null']
+        route:
+          type: string
+          x-extensible-enum: [lifecycle_transfer, exit_case, rehire, correction, value_map, leave, lifecycle,
+            employee_number_change, entity_transfer]
