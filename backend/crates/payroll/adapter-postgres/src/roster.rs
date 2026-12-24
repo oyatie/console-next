@@ -202,15 +202,23 @@ pub(crate) fn attendance_changed() -> crate::lifecycle::LifecycleError {
     )
 }
 
-/// The refusal while days that no run lists came up since the calculation: calculating again
-/// stores the question, which this refusal undoes.
-pub(crate) fn days_not_listed() -> crate::lifecycle::LifecycleError {
-    crate::lifecycle::LifecycleError::Refused(
+/// Refuses while days that no run lists came up since the calculation: calculating again stores
+/// the question, which this refusal undoes.
+pub(crate) async fn refuse_days_not_listed_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    run_id: Uuid,
+) -> Result<(), crate::lifecycle::LifecycleError> {
+    ask_about_unlisted_days_in_tx(tx, run_id).await?;
+    let (open, _) = crate::lifecycle::exception_counts_in_tx(tx, run_id).await?;
+    if open == 0 {
+        return Ok(());
+    }
+    Err(crate::lifecycle::LifecycleError::Refused(
         console_kernel_core::KernelError::conflict(
             "days that no run lists came up since the calculation; calculate the run again",
         )
         .with_code("days_not_listed"),
-    )
+    ))
 }
 
 /// Statuses a run may be closed from, and so the only ones whose lines may be
