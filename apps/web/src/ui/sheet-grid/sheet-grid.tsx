@@ -5,7 +5,7 @@ import { TextInput } from "../field/field";
 import { ChoiceList } from "./choice-list";
 import { heldOption, highlighted, narrow } from "./choices";
 import { readClipboard, writeClipboard } from "./clipboard";
-import { pasteBlock, type SheetGridPasteResult } from "./paste";
+import type { Box } from "./place";
 import { at as rangeAt, indexOf, inRect, moveRange, rectIn, type Range } from "./range";
 import { gridPageStep, gridViewport, useGridWindow } from "./use-grid-window";
 import s from "./sheet-grid.module.css";
@@ -30,7 +30,7 @@ export type SheetGridColumn<R> = {
   header: ReactNode;
   meta?: ReactNode;
   metaTone?: "warn" | "info";
-  options?: readonly string[];
+  options?: readonly string[] | ((row: R) => readonly string[]);
   /** Only an option is a value here: Enter takes the first option typing narrows to, where another column saves the text. */
   listed?: boolean;
   /** Editing starts from an empty cell, never from what the cell shows (a masked value is retyped, not edited). */
@@ -40,10 +40,9 @@ export type SheetGridColumn<R> = {
 type SheetGridLeadingColumn<R> = { key: string; header: ReactNode; cell: (row: R) => ReactNode; className?: string };
 type SheetGridTailColumn<R> = { header: ReactNode; cell: (row: R) => { tone: "changed" | "error" | "same"; content: ReactNode } };
 
-const id = (r: number, c: number) => `grid-${r}-${c}`;
 const same = (a: At | null, r: number, c: number) => a?.r === r && a.c === c;
-const choiceWords = <R,>(f: SheetGridColumn<R>) => f.options ?? [];
-const pickable = <R,>(f: SheetGridColumn<R>, text: string) => narrow(choiceWords(f), text);
+const choiceWords = <R,>(f: SheetGridColumn<R>, row: R) => (typeof f.options === "function" ? f.options(row) : f.options) ?? [];
+const pickable = <R,>(f: SheetGridColumn<R>, row: R, text: string) => narrow(choiceWords(f, row), text);
 export type SheetGridHandle = { fillDown: () => void };
 
 /**
@@ -52,8 +51,8 @@ export type SheetGridHandle = { fillDown: () => void };
  * so a printable key or an IME composition cannot lose its first character.
  */
 export function SheetGrid<R>({
-  rows, rowKey, columns, leading, tail, rowHeader, label, onCell, parsePaste, onPasteResult, onPasteBlock, pasteSkipsBlanks, activeCell, onActiveChange,
-  visibleRows = DEFAULT_VISIBLE, overscan = DEFAULT_OVERSCAN, handleRef,
+  rows, rowKey, columns, leading, tail, rowHeader, label, onCell, parsePaste, onPaste, activeCell, onActiveChange,
+  visibleRows = DEFAULT_VISIBLE, overscan = DEFAULT_OVERSCAN, handleRef, idPrefix = "grid",
 }: {
   rows: readonly R[];
   rowKey: (row: R) => string;
@@ -64,17 +63,17 @@ export function SheetGrid<R>({
   label: string;
   onCell: (row: R, col: number, text: string) => void;
   parsePaste: (text: string) => readonly (readonly string[])[];
-  onPasteResult?: (result: SheetGridPasteResult) => void;
-  /** Takes a pasted block at (r, c) instead of writing it cell by cell, e.g. to add the rows it runs past. */
-  onPasteBlock?: (block: readonly (readonly string[])[], r: number, c: number) => void;
-  /** A blank pasted cell leaves the cell under it as it is, where a blank means "keep" rather than "clear". */
-  pasteSkipsBlanks?: boolean;
+  /** Takes a pasted block and the selected cells. The caller says whose rows it is about: the grid never writes a block by row order itself. */
+  onPaste: (block: readonly (readonly string[])[], box: Box) => void;
   activeCell?: At | null;
   onActiveChange?: (at: At | null) => void;
   visibleRows?: number;
   overscan?: number;
   handleRef?: Ref<SheetGridHandle>;
+  /** Cell ids start with it: a second grid on the page needs its own. */
+  idPrefix?: string;
 }) {
+  const id = (r: number, c: number) => `${idPrefix}-${r}-${c}`;
   const [uncontrolledActive, setUncontrolledActive] = useState<At | null>(null);
   const active = activeCell !== undefined ? activeCell : uncontrolledActive;
   const setActive = (next: At | null) => {
@@ -131,7 +130,7 @@ export function SheetGrid<R>({
     }
     setTyped(text);
     // Opened empty on a cell that holds an option, that option is the pick: Enter keeps it, and the arrows move on from it.
-    setOpt(text ? null : heldOption(choiceWords(columns[c]!), shown(rows[r]!, r, c)));
+    setOpt(text ? null : heldOption(choiceWords(columns[c]!, rows[r]!), shown(rows[r]!, r, c)));
     startEditing(r, c);
   };
   const leave = (commit: boolean, to?: At, choice?: string) => {
@@ -140,7 +139,7 @@ export function SheetGrid<R>({
     editingNow.current = null;
     enterAfterIme.current = false;
     if (was && el) {
-      const column = columns[was.c]!, options = pickable(column, el.value), at = highlighted(options, el.value, opt, column.listed);
+      const column = columns[was.c]!, options = pickable(column, rows[was.r]!, el.value), at = highlighted(options, el.value, opt, column.listed);
       const value = choice ?? (at === null ? el.value : options[at]!);
       if (commit && !(retyping.current && value === "")) onCell(rows[was.r]!, was.c, value);
       el.value = "";
@@ -201,7 +200,7 @@ export function SheetGrid<R>({
     const cell = columns[c]!.cell(rows[r]!, r);
     if (!cell.readOnly && e.key === "Enter" && cell.suggestion) return (e.preventDefault(), onCell(rows[r]!, c, cell.suggestion.value));
     // A choice or a masked cell opens empty, and left empty keeps what it holds.
-    const fresh = Boolean(columns[c]!.options?.length || columns[c]!.blankEdit);
+    const fresh = Boolean(choiceWords(columns[c]!, rows[r]!).length || columns[c]!.blankEdit);
     if (!cell.readOnly && (e.key === "F2" || e.key === "Enter")) return (e.preventDefault(), begin(r, c, fresh ? "" : cell.value, fresh));
     if (e.key === "Backspace") return (e.preventDefault(), cell.readOnly ? undefined : begin(r, c, ""));
     if (e.key === "Delete") return (e.preventDefault(), clear(r, c));
@@ -209,7 +208,7 @@ export function SheetGrid<R>({
   const edit = (e: KeyboardEvent<HTMLInputElement>, r: number, c: number) => {
     // A key that ends an IME composition belongs to the composition; an Enter there applies once it has ended.
     if (e.nativeEvent.isComposing || e.keyCode === 229) return void (e.key === "Enter" && (enterAfterIme.current = true));
-    const options = pickable(columns[c]!, e.currentTarget.value);
+    const options = pickable(columns[c]!, rows[r]!, e.currentTarget.value);
     if (options.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
       e.preventDefault();
       const at = highlighted(options, e.currentTarget.value, opt, columns[c]!.listed), down = e.key === "ArrowDown";
@@ -223,9 +222,7 @@ export function SheetGrid<R>({
     const block = readClipboard(e.clipboardData, parsePaste);
     if (!block.length) return;
     e.preventDefault();
-    if (onPasteBlock) return onPasteBlock(block, r, c);
-    const result = pasteBlock(block, r, c, rows, (row, rr, cc) => columns[cc]?.cell(row, rr), onCell, pasteSkipsBlanks);
-    onPasteResult?.(result);
+    onPaste(block, rect && inRect(rect, r, c) ? rect : { top: r, bottom: r, left: c, right: c });
   };
   const copy = (e: ClipboardEvent) => {
     if (editing) return;
@@ -273,7 +270,7 @@ export function SheetGrid<R>({
               const bad = cell.invalid;
               const cellName = cell.label;
               const isEditing = same(editing, r, c);
-              const options = isEditing ? pickable(f, typed) : [];
+              const options = isEditing ? pickable(f, row, typed) : [];
               const on = highlighted(options, typed, opt, f.listed);
               const listId = `${id(r, c)}-options`;
               return (
@@ -296,7 +293,7 @@ export function SheetGrid<R>({
                   {same(active, r, c) && (
                     <TextInput
                       ref={input} aria-label={cellName} className={isEditing ? k.edit : k.catch} autoComplete="off" readOnly={cell.readOnly}
-                      role={choiceWords(f).length ? "combobox" : undefined} aria-expanded={choiceWords(f).length ? isEditing : undefined}
+                      role={choiceWords(f, row).length ? "combobox" : undefined} aria-expanded={choiceWords(f, row).length ? isEditing : undefined}
                       aria-controls={options.length ? listId : undefined} aria-activedescendant={on === null ? undefined : `${listId}-${on}`}
                       onInput={(e) => !cell.readOnly && (setTyped(e.currentTarget.value), setOpt(null), editingNow.current || startEditing(r, c))}
                       onCompositionStart={() => !cell.readOnly && (editingNow.current || startEditing(r, c))}

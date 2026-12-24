@@ -1,6 +1,7 @@
 // The month grid's pure parts: cell keys, range selection, drafts over a selection, paste by employee number,
 // fill-as-scheduled, and the day ledger's partition. The grid component only draws what these return.
 import type { components } from "@console/api/schema";
+import { NAME_TITLES, NUMBER_TITLES } from "../../../ui/sheet-grid/titles";
 import { parseDraft, type DraftCode } from "./grammar";
 
 type Pos = { r: number; c: number };
@@ -32,10 +33,17 @@ export type CellFacts = { key: string; planKind: string | undefined; entryId: st
 /** A day short of a schedule, as the server's marks judge it: a day of a leave of absence with nothing recorded owes none. */
 export const shortOfSchedule = (marks: readonly string[] | undefined) => marks?.includes("NO_SCHEDULE") ?? false;
 
-/** Column `c` of a month-grid row as the selection's actions read it: short of a schedule by its mark, never its plan. */
-export function cellFacts(key: string, row: components["schemas"]["AttendanceGridRow"], c: number, closed: boolean): CellFacts {
-  const cell = row.cells[c];
-  return { key, planKind: cell?.plan_kind, entryId: cell?.entry_id ?? null, own: row.own, closed, offWork: Boolean(cell?.off_work), unscheduled: shortOfSchedule(cell?.marks) };
+type GridRow = Pick<components["schemas"]["AttendanceGridRow"], "cells">;
+/** A row's cell for a date. A row carries only the days its person was on the sheet (hired, left or moved mid-month), so a day is never found by its place in the row. */
+export const cellOn = (row: GridRow, date: string) => {
+  const usual = row.cells[Number(date.slice(8)) - 1];
+  return usual?.date === date ? usual : row.cells.find((cell) => cell.date === date);
+};
+
+/** A month-grid cell as the selection's actions read it: short of a schedule by its mark, never its plan. A day the person was not on the sheet takes nothing, like a closed one. */
+export function cellFacts(key: string, row: components["schemas"]["AttendanceGridRow"], closed: boolean): CellFacts {
+  const cell = cellOn(row, splitKey(key).work_date);
+  return { key, planKind: cell?.plan_kind, entryId: cell?.entry_id ?? null, own: row.own, closed: closed || !cell, offWork: Boolean(cell?.off_work), unscheduled: shortOfSchedule(cell?.marks) };
 }
 
 /** One value into every writable cell of a selection (⌘↵, fill down); own and closed cells are skipped and counted. */
@@ -80,8 +88,6 @@ export type PasteResult = {
 };
 
 // These are input syntax, not rendered copy; keep the Korean labels escaped like the cell grammar.
-const idAliases = ["\u{c0ac}\u{bc88}", "\u{c0ac}\u{c6d0}\u{bc88}\u{d638}", "\u{c9c1}\u{c6d0}\u{bc88}\u{d638}", "\u{c9c1}\u{c6d0}\u{cf54}\u{b4dc}", "\u{c0ac}\u{c6d0}\u{cf54}\u{b4dc}", "\u{ce74}\u{b4dc}\u{bc88}\u{d638}", "\u{c0ac}\u{c6a9}\u{c790}id", "employeeno", "employeenumber", "employeeid"];
-const nameAliases = ["\u{c131}\u{ba85}", "\u{c774}\u{b984}", "\u{c9c1}\u{c6d0}\u{ba85}", "\u{c0ac}\u{c6d0}\u{ba85}", "\u{c9c1}\u{c6d0}\u{c774}\u{b984}", "name"];
 const departmentAliases = ["\u{bd80}\u{c11c}", "\u{bd80}\u{c11c}\u{ba85}", "\u{c18c}\u{c18d}", "\u{c870}\u{c9c1}", "\u{adfc}\u{bb34}\u{bd80}\u{c11c}", "department"];
 const roleAliases = ["\u{ad6c}\u{bd84}", "\u{d56d}\u{baa9}", "\u{c720}\u{d615}", "\u{adfc}\u{d0dc}\u{ad6c}\u{bd84}", "\u{adfc}\u{bb34}\u{ad6c}\u{bd84}", "\u{cd9c}\u{d1f4}\u{adfc}\u{ad6c}\u{bd84}", "\u{ae30}\u{b85d}\u{ad6c}\u{bd84}", "rowtype"];
 const MONTH_WORD = "\u{c6d4}";
@@ -135,8 +141,8 @@ export function readPaste(text: string, numbers: readonly (string | null)[], day
   let wrongMonthHeader = false;
   for (let r = 0; r < rows.length; r += 1) {
     const row = rows[r]!;
-    const id = row.findIndex((x) => hasAlias(x, idAliases));
-    const name = row.findIndex((x) => hasAlias(x, nameAliases));
+    const id = row.findIndex((x) => hasAlias(x, NUMBER_TITLES));
+    const name = row.findIndex((x) => hasAlias(x, NAME_TITLES));
     const department = row.findIndex((x) => hasAlias(x, departmentAliases));
     const role = row.findIndex((x) => hasAlias(x, roleAliases));
     const hasIdentity = id >= 0 || name >= 0 || department >= 0;
