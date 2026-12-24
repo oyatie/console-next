@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { editable } from "../../lib/editable";
 import { isImeKey } from "../../lib/pure/ime";
 import { popupOpen } from "../../lib/pure/popup";
 import { useBackBlock } from "../../lib/react/navigation-block";
@@ -47,8 +48,18 @@ function readValues(root: Element, opening: OpeningValues) {
   return { dirty, snapshot: parts.join("\n") };
 }
 
-/** One dismissal contract for modal and docked sheets. */
-export function useSheetDismiss<E extends HTMLElement>({ onClose, pending, dirty: dirtyProp, nativeEscape }: { onClose: () => void; pending?: boolean; dirty?: boolean; nativeEscape?: boolean }) {
+const MODIFIERS = new Set(["Alt", "Control", "Meta", "Shift"]);
+/** A key that goes on with the form. The way out pressed again, a shortcut and the search are ways to leave, not typing on. */
+const typesOn = (event: KeyboardEvent, target: HTMLElement) =>
+  !((event.key === "Enter" || event.key === " ") && target.closest?.("button, a"))
+  && !(event.altKey || event.ctrlKey || event.metaKey || MODIFIERS.has(event.key))
+  && (event.key !== "/" || editable(target));
+
+/**
+ * One dismissal contract for modal and docked sheets. `page`: the form is a page of its own, so the links around it are held
+ * while it is unsaved, and Escape neither leaves nor asks. `held`: a way out was pressed while a send is pending.
+ */
+export function useSheetDismiss<E extends HTMLElement>({ onClose, pending, dirty: dirtyProp, nativeEscape, page }: { onClose: () => void; pending?: boolean; dirty?: boolean; nativeEscape?: boolean; page?: boolean }) {
   const ref = useRef<E>(null);
   const controlled = dirtyProp !== undefined;
   const [changed, setChanged] = useState(false);
@@ -56,9 +67,14 @@ export function useSheetDismiss<E extends HTMLElement>({ onClose, pending, dirty
   const lastSnapshot = useRef<string | null>(null);
   const [armed, setArmedState] = useState(false);
   const armedRef = useRef(false);
+  // Whether the clicks under way, a double click or more, are the ones that raised the warning.
+  const raisedNow = useRef(false);
+  const [held, setHeld] = useState(false);
+  if (held && !pending) setHeld(false);
   const dirty = controlled ? Boolean(dirtyProp) : changed;
   const arm = useCallback(() => {
     armedRef.current = true;
+    raisedNow.current = true;
     setArmedState(true);
   }, []);
   const disarm = useCallback(() => {
@@ -96,7 +112,7 @@ export function useSheetDismiss<E extends HTMLElement>({ onClose, pending, dirty
     disarm();
   };
   const onBackdrop = () => {
-    if (!isTop()) return;
+    if (pending || !isTop()) return;
     if (controlled || dirty || ref.current?.querySelector(FORM_CONTROL)) {
       if (dirty) arm();
       return;
@@ -108,11 +124,11 @@ export function useSheetDismiss<E extends HTMLElement>({ onClose, pending, dirty
     const layer = ref.current;
     if (!layer) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return void (armedRef.current && disarm());
       const target = event.target as HTMLElement;
+      if (event.key !== "Escape") return void (armedRef.current && typesOn(event, target) && disarm());
       const ownDialog = layer.matches('[role="dialog"]') ? layer : layer.querySelector('[role="dialog"]');
       const targetDialog = target.closest?.('[role="dialog"]');
-      if (event.defaultPrevented || isImeKey(event) || target.closest?.('[role="listbox"]') || popupOpen(target)
+      if (page || event.defaultPrevented || isImeKey(event) || target.closest?.('[role="listbox"]') || popupOpen(target)
         || (targetDialog && targetDialog !== ownDialog) || !isTop()) return;
       if (pending) return;
       if (dirty && !armedRef.current) {
@@ -127,12 +143,48 @@ export function useSheetDismiss<E extends HTMLElement>({ onClose, pending, dirty
     };
     layer.addEventListener("keydown", onKeyDown);
     return () => layer.removeEventListener("keydown", onKeyDown);
-  }, [isTop, requestClose, disarm, pending, dirty, nativeEscape, arm]);
+  }, [isTop, requestClose, disarm, pending, dirty, nativeEscape, page, arm]);
+
+  // Sending is going on with the form: what the server says next is not hidden behind the warning.
+  if (armed && pending) setArmedState(false);
+  useEffect(() => {
+    if (pending) armedRef.current = false;
+  }, [pending]);
+
+  // The press that raised the warning lasts while its key is held, wherever the focus went, and a double click is one
+  // press too: neither is the second one.
+  useEffect(() => {
+    const onFirstPress = (event: MouseEvent) => {
+      if (event.detail < 2) raisedNow.current = false;
+    };
+    const onDoubleClick = (event: MouseEvent) => {
+      if (event.detail < 2 || !armedRef.current || !raisedNow.current) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    const onHeldKey = (event: KeyboardEvent) => {
+      if (!event.repeat || !armedRef.current || !(event.key === "Enter" || event.key === "Escape" || event.altKey || event.metaKey)) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    document.addEventListener("keydown", onHeldKey, true);
+    // Ahead of whatever holds the page's links, which listens on the document.
+    window.addEventListener("mousedown", onFirstPress, true);
+    window.addEventListener("click", onDoubleClick, true);
+    return () => {
+      document.removeEventListener("keydown", onHeldKey, true);
+      window.removeEventListener("mousedown", onFirstPress, true);
+      window.removeEventListener("click", onDoubleClick, true);
+    };
+  }, []);
 
   const guarded = Boolean(pending || (dirty && !armed));
   const blockBack = useCallback(() => {
     if (!isTop()) return false;
-    if (pending) return true;
+    if (pending) {
+      setHeld(true);
+      return true;
+    }
     if (dirty && !armedRef.current) {
       arm();
       return true;
@@ -145,7 +197,7 @@ export function useSheetDismiss<E extends HTMLElement>({ onClose, pending, dirty
     disarm();
     onClose();
   }, [disarm, onClose]);
-  useBackBlock(guarded, dirty, blockBack, shouldCloseOnPop, closeAfterPop);
+  useBackBlock(guarded, dirty, blockBack, shouldCloseOnPop, closeAfterPop, page);
 
-  return { ref, dirty, armed, requestClose, onInput, onBackdrop };
+  return { ref, dirty, armed, held, requestClose, onInput, onBackdrop };
 }

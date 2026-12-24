@@ -63,6 +63,9 @@ test("past hires use the go-live boundary in the preview and case, including set
   await setupCompany(admin, "과거입사회사", "본사");
   const read = apiAs(admin);
   const hired = kstDate(-90);
+  // The form previews the filings a hire opens where it is a sheet, below the desktop width.
+  const desktop = admin.viewportSize()!, sheetWidth = { width: 1000, height: 900 };
+  await admin.setViewportSize(sheetWidth);
   await go(admin, "/people/new");
   await fillRegister(admin, { name: "한준비", number: "TRAIL-SETUP", hired, unit: SETUP_DEPARTMENT });
   const setupPreview = registerSheet(admin).locator('[data-composer-section="deadlines"] [data-trail-preview-item]');
@@ -74,6 +77,7 @@ test("past hires use the go-live boundary in the preview and case, including set
     await expect(row.locator("time")).toHaveCount(0);
   }
   await pressRegister(admin);
+  await admin.setViewportSize(desktop);
   await openRegistered(admin, "한준비", "TRAIL-SETUP");
   const setupPerson = new URL(admin.url()).pathname.split("/").pop()!;
   const setupCases = await read<Case[]>(`/api/v1/employees/${setupPerson}/lifecycle-cases`);
@@ -84,6 +88,7 @@ test("past hires use the go-live boundary in the preview and case, including set
   const filings = historical[0]!.items.filter((item) => item.kind === "FIL");
   expect(filings).toHaveLength(4);
   expect(filings.every((item) => item.status === "NOT_APPLICABLE" && item.status_code === "PRE_CONSOLE" && !item.opens_on && !item.due_date)).toBe(true);
+  await admin.setViewportSize(sheetWidth);
   await go(admin, "/people/new");
   await fillRegister(admin, { name: "한과거", number: "TRAIL-PAST", hired, unit: "본사" });
   const preview = registerSheet(admin).locator('[data-composer-section="deadlines"] [data-trail-preview-item]');
@@ -96,6 +101,7 @@ test("past hires use the go-live boundary in the preview and case, including set
   }
   await audit(admin, "past hire composer preview");
   await pressRegister(admin);
+  await admin.setViewportSize(desktop);
   await openRegistered(admin, "한과거", "TRAIL-PAST");
   const person = new URL(admin.url()).pathname.split("/").pop()!;
   const cases = await read<Case[]>(`/api/v1/employees/${person}/lifecycle-cases`);
@@ -116,6 +122,8 @@ test("a solo hire and exit share their filings and show every administrative leg
   await setupCompany(admin, "사건기록회사", "본사");
   await startOperations(admin); await leaveScreen(admin);
   const read = apiAs(admin);
+  // Below the desktop width the form is the sheet that previews the filings.
+  await admin.setViewportSize({ width: 1000, height: 1000 });
   await go(admin, "/people/new");
   await fillRegister(admin, { name: "한기록", number: "TRAIL-1", hired: kstDate(), unit: "본사" });
   const hirePreview = registerSheet(admin).locator('[data-composer-section="deadlines"] [data-trail-preview-item]');
@@ -129,6 +137,7 @@ test("a solo hire and exit share their filings and show every administrative leg
   const hirePreviewKeys = await hirePreview.evaluateAll((rows) => rows.map((row) => row.getAttribute("data-trail-preview-item")));
   await audit(admin, "hire composer trail preview");
   await pressRegister(admin);
+  await admin.setViewportSize({ width: 1440, height: 1000 });
   await openRegistered(admin, "한기록", "TRAIL-1");
   const person = new URL(admin.url()).pathname.split("/").pop()!;
   const cases = await read<Case[]>(`/api/v1/employees/${person}/lifecycle-cases`);

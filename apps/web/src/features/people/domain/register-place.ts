@@ -43,3 +43,12 @@ export function resolvePlace(place: PlaceOption | undefined, entities: readonly 
   const w = own ?? all.find((x) => x.workplaceId === picked);
   return { ...place, own: own !== undefined, opensOn: w?.opensOn, ...(w ? { entityId: w.entityId, entity: w.entity, entityRecord: w.entityRecord, workplaceId: w.workplaceId, site: w.site, branchId: w.branchId } : { branchId: null }) };
 }
+
+/**
+ * The employee number the server gives next at a place, by its own order: the workplace's rule, its legal entity's, the
+ * tenant's. Null without a rule, where the server numbers from a series this read does not name.
+ */
+export const nextNumber = (rules: readonly components["schemas"]["EmployeeNumberRule"][], place: { workplaceId: string | null; entityId: string | null } | undefined) =>
+  (rules.find((r) => r.scope_kind === "WORKPLACE" && r.scope_id === place?.workplaceId)
+    ?? rules.find((r) => r.scope_kind === "LEGAL_ENTITY" && r.scope_id === place?.entityId)
+    ?? rules.find((r) => r.scope_kind === "TENANT"))?.next_number ?? null;

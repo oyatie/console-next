@@ -289,6 +289,7 @@ aside.panel { position: sticky; top: 0; }
 .table tbody tr[aria-selected="true"] td:first-child { box-shadow: var(--selected-bar); }
 .table tbody tr[data-tone="danger"] { background: var(--danger-bg); }
 .table tbody tr[data-tone="warn"] { background: var(--warn-bg); }
+.table tbody tr[data-tone="ok"] { background: var(--ok-bg); }
 .table tbody tr.table__detail td { height: auto; padding-block: var(--space-2); }
 .table tbody tr:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; box-shadow: none; }
 .stats { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-5); padding: var(--space-3) var(--space-4); }

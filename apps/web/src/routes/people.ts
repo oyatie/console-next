@@ -38,7 +38,7 @@ const dataHealth = createRoute({ getParentRoute: () => app, path: "/people/data-
 // The registration sheet opens over the roster (spec E3): a child of /people, drawn in its outlet.
 const registerEmployee = createRoute({
   getParentRoute: () => people,
-  path: "new", staticData: { access: readRequirement("/people/new"), floorplan: "P-01" },
+  path: "new", staticData: { access: readRequirement("/people/new"), floorplan: "P-04", pattern: "wizard" },
   component: lazyRouteComponent(screen(() => import("../features/people/ui/register-route")), "RegisterRoute"),
   // While its code loads nothing is drawn in the roster's outlet: a page skeleton there would squeeze the roster under it.
   pendingComponent: () => null,

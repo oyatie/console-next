@@ -125,7 +125,16 @@ pub struct InboxPayslipMeta {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gross_won: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total_deductions_won: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub net_won: Option<i64>,
+    // Days as the payslip states them (19.5), never converted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub work_days: Option<serde_json::Number>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paid_holiday_days: Option<serde_json::Number>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub overtime_minutes: Option<i64>,
 }
 
 /// List-row view. Never carries `payload` — the list is metadata only, so a

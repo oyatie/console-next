@@ -7,6 +7,7 @@ import { announce } from "../../../lib/react/announce";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { useDirtyEscape } from "../../../lib/react/dirty-escape";
+import { emailOk } from "../../../lib/pure/formats";
 import { edit, isConflict, load, resolve, type Fields } from "../../../lib/pure/three-way";
 import { todayKst } from "../../../lib/pure/today";
 import { Button, Form } from "../../../ui/button/button";
@@ -15,7 +16,7 @@ import { ConflictPanel } from "../../../ui/conflict/field-conflict";
 import { DateField } from "../../../ui/date/date-field";
 import { Field, TextInput } from "../../../ui/field/field";
 import { typedWhole } from "../../../ui/number-field/number-format";
-import { FACT_PATHS, PAY_UNITS, emailOk, factValues, factsPatch, rebaseFacts, type FactKey, type FactValues, type Facts } from "../domain/facts";
+import { FACT_PATHS, PAY_UNITS, factValues, factsPatch, rebaseFacts, type FactKey, type FactValues, type Facts } from "../domain/facts";
 import { isFieldConflict, patchFacts } from "../api";
 
 const KEYS = Object.keys(FACT_PATHS) as FactKey[];

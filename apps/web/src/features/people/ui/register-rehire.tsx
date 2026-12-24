@@ -28,7 +28,7 @@ import { retirementDate } from "../domain/employment";
 import { EMPLOYMENT_TYPES, type EmploymentType, type Where } from "../domain/register";
 import { PAY_UNITS, type PayUnit } from "../domain/facts";
 import { placeOptions } from "../domain/register-place";
-import { placeText } from "../present";
+import { placeText } from "./register-text";
 import { useTrailPreview } from "./lifecycle-trail-preview";
 import s from "./register.module.css";
 

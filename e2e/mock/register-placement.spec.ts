@@ -23,7 +23,7 @@ for (const width of [1280, 390]) for (const theme of ["light", "dark"]) {
     await page.route("**/api/v1/org-units", async route => { await held; await route.fallback(); });
     try {
       await page.goto(`/people/new?unit=${id(4003)}`);
-      const sheet = page.getByRole("dialog", { name: t("register.title"), exact: true });
+      const sheet = page.getByRole(width >= 1024 ? "region" : "dialog", { name: t("register.title"), exact: true });
       const chips = sheet.getByRole("radiogroup", { name: t("register.where") }).locator("label").filter({ has: page.getByRole("radio") });
       await expect(chips).toHaveCount(3);
       await page.evaluate(() => document.fonts.ready);
