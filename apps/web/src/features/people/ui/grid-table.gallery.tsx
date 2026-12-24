@@ -57,6 +57,12 @@ function PageFixture() {
     bulkSelection.set(new Map(people().map((employee) => [employee.id, employee.name])));
     return () => bulkSelection.set(new Map());
   }, []);
+  useEffect(() => {
+    // A colleague's save, as the next read of the list brings it.
+    const read = ({ detail }: Event & { detail?: { id: string } }) => client.setQueriesData<{ items?: { id: string }[] }>({}, (was) => (was?.items ? { ...was, items: was.items.map((item) => (item.id === detail?.id ? { ...item, ...detail } : item)) } : was));
+    window.addEventListener("grid-fixture-read", read);
+    return () => window.removeEventListener("grid-fixture-read", read);
+  }, [client]);
   return <QueryClientProvider client={client}><GridPage /></QueryClientProvider>;
 }
 

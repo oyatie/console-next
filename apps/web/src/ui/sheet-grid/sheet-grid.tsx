@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useImperativeHandle, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { AlertTriangle } from "lucide-react";
+import { matches } from "../../lib/pure/keys";
 import { TextInput } from "../field/field";
 import { ChoiceList } from "./choice-list";
 import { heldOption, highlighted, narrow } from "./choices";
 import { readClipboard, writeClipboard } from "./clipboard";
 import type { Box } from "./place";
 import { at as rangeAt, indexOf, inRect, moveRange, rectIn, type Range } from "./range";
-import { gridPageStep, gridViewport, useGridWindow } from "./use-grid-window";
+import { gridPageStep, gridViewport, useGridWindow, useKeptFocus } from "./use-grid-window";
 import s from "./sheet-grid.module.css";
 import k from "./input.module.css";
 import m from "./window.module.css";
@@ -85,11 +86,10 @@ export function SheetGrid<R>({
   // The option picked with the arrows or held by the cell opened; none until then.
   const [opt, setOpt] = useState<number | null>(null);
   const [range, setRange] = useState<Range | null>(null);
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLInputElement>(null), gridRef = useRef<HTMLDivElement>(null), keepFocus = useKeptFocus(gridRef, input);
   const focusPending = useRef(false), parkingFocus = useRef(false);
   // A blur during a move runs before re-render; handlers must read the edited cell synchronously.
   const editingNow = useRef<At | null>(null);
-  const gridRef = useRef<HTMLDivElement>(null);
   const enterAfterIme = useRef(false);
   const axes = { rows: rows.map(rowKey), cols: columns.map((column) => column.key) };
   const startEditing = (r: number, c: number) => ((editingNow.current = { r, c }), setEditing({ r, c }));
@@ -119,8 +119,9 @@ export function SheetGrid<R>({
     const box = rectIn(selection, axes) ?? { top: r, bottom: r, left: c, right: c };
     for (let ri = box.top; ri <= box.bottom; ri++) for (let ci = box.left; ci <= box.right; ci++) if (!columns[ci]!.cell(rows[ri]!, ri).readOnly) onCell(rows[ri]!, ci, "");
   };
-  // A masked cell opened to be retyped keeps its value when left empty: Backspace or Delete is what clears it.
-  const retyping = useRef(false);
+  // retyping: a masked cell opened to be retyped keeps its value when left empty; Backspace or Delete is what clears it.
+  // touched: something was typed, picked or cleared since the cell was opened. A cell only looked at says nothing when left.
+  const retyping = useRef(false), touched = useRef(false);
   const begin = (r: number, c: number, text: string, retype?: boolean) => {
     retyping.current = Boolean(retype);
     const el = input.current;
@@ -141,10 +142,11 @@ export function SheetGrid<R>({
     if (was && el) {
       const column = columns[was.c]!, options = pickable(column, rows[was.r]!, el.value), at = highlighted(options, el.value, opt, column.listed);
       const value = choice ?? (at === null ? el.value : options[at]!);
-      if (commit && !(retyping.current && value === "")) onCell(rows[was.r]!, was.c, value);
+      // Enter and Tab (`to`) also take the option the list shows for the text the cell was opened with.
+      if (commit && (touched.current || choice !== undefined || (to && opt === null && value !== el.value)) && !(retyping.current && value === "")) onCell(rows[was.r]!, was.c, value);
       el.value = "";
     }
-    retyping.current = false;
+    retyping.current = touched.current = false;
     setEditing(null);
     setTyped("");
     setOpt(null);
@@ -196,13 +198,13 @@ export function SheetGrid<R>({
       return move(focus.r, focus.c);
     }
     if (e.key === "F8") return (e.preventDefault(), nextError(r, c));
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") return (e.preventDefault(), fillDown());
+    if (matches(e, "Mod+d")) return (e.preventDefault(), fillDown());
     const cell = columns[c]!.cell(rows[r]!, r);
     if (!cell.readOnly && e.key === "Enter" && cell.suggestion) return (e.preventDefault(), onCell(rows[r]!, c, cell.suggestion.value));
     // A choice or a masked cell opens empty, and left empty keeps what it holds.
     const fresh = Boolean(choiceWords(columns[c]!, rows[r]!).length || columns[c]!.blankEdit);
     if (!cell.readOnly && (e.key === "F2" || e.key === "Enter")) return (e.preventDefault(), begin(r, c, fresh ? "" : cell.value, fresh));
-    if (e.key === "Backspace") return (e.preventDefault(), cell.readOnly ? undefined : begin(r, c, ""));
+    if (e.key === "Backspace") return (e.preventDefault(), cell.readOnly ? undefined : (begin(r, c, ""), (touched.current = true)));
     if (e.key === "Delete") return (e.preventDefault(), clear(r, c));
   };
   const edit = (e: KeyboardEvent<HTMLInputElement>, r: number, c: number) => {
@@ -211,6 +213,7 @@ export function SheetGrid<R>({
     const options = pickable(columns[c]!, rows[r]!, e.currentTarget.value);
     if (options.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
       e.preventDefault();
+      touched.current = true;
       const at = highlighted(options, e.currentTarget.value, opt, columns[c]!.listed), down = e.key === "ArrowDown";
       return setOpt(at === null ? (down ? 0 : options.length - 1) : (at + (down ? 1 : options.length - 1)) % options.length);
     }
@@ -248,7 +251,8 @@ export function SheetGrid<R>({
       if (leading.length) element?.style.setProperty("--sheet-lead", `repeat(${leading.length}, calc(var(--space-6) * 2.5))`);
       else element?.style.removeProperty("--sheet-lead");
     }} className={`${s.grid} ${m.grid}`} role="grid" tabIndex={mounted ? -1 : 0} onKeyDown={onGridKeyDown} onCopy={copy}
-      onFocus={(e) => e.target === e.currentTarget && !parkingFocus.current && !mounted && move(active?.r ?? 0, active?.c ?? 0)}
+      onFocus={(e) => (keepFocus.onFocus(), e.target === e.currentTarget && !parkingFocus.current && !mounted && move(active?.r ?? 0, active?.c ?? 0))}
+      onBlur={keepFocus.onBlur}
       aria-label={label} aria-rowcount={rows.length + 1} aria-colcount={colCount} aria-multiselectable>
       <div role="row" aria-rowindex={1} className={s.head}>
         <span role="columnheader" aria-colindex={1} className={`${s.n} ${s.stickyRow}`}>{rowHeader}</span>
@@ -283,6 +287,8 @@ export function SheetGrid<R>({
                   onFocus={(e) => e.target === e.currentTarget && (same(active, r, c) ? input.current?.focus() : setActive({ r, c }))}
                   onDoubleClick={() => (same(active, r, c) && !cell.readOnly ? begin(r, c, f.blankEdit ? "" : cell.value, f.blankEdit) : undefined)}
                   onPointerDown={(e) => {
+                    // Before the press moves the input: the blur that follows would read the new cell's.
+                    if (!isEditing && editingNow.current) leave(true);
                     const next = rangeAt(rowKey(row), f.key);
                     setRange(e.shiftKey && selection && rect ? { anchor: selection.anchor, focus: next.focus } : next);
                     if (!same(active, r, c)) setActive({ r, c });
@@ -295,7 +301,7 @@ export function SheetGrid<R>({
                       ref={input} aria-label={cellName} className={isEditing ? k.edit : k.catch} autoComplete="off" readOnly={cell.readOnly}
                       role={choiceWords(f, row).length ? "combobox" : undefined} aria-expanded={choiceWords(f, row).length ? isEditing : undefined}
                       aria-controls={options.length ? listId : undefined} aria-activedescendant={on === null ? undefined : `${listId}-${on}`}
-                      onInput={(e) => !cell.readOnly && (setTyped(e.currentTarget.value), setOpt(null), editingNow.current || startEditing(r, c))}
+                      onInput={(e) => !cell.readOnly && ((touched.current = true), setTyped(e.currentTarget.value), setOpt(null), editingNow.current || startEditing(r, c))}
                       onCompositionStart={() => !cell.readOnly && (editingNow.current || startEditing(r, c))}
                       onCompositionEnd={() => enterAfterIme.current && leave(true, { r: r + 1, c })}
                       onKeyDown={(e) => (editingNow.current ? edit(e, r, c) : nav(e, r, c))}

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useEffectEvent, useLayoutEffect, useState, type RefObject } from "react";
+import { useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from "react";
 
 export const gridViewport = (grid: HTMLDivElement) => {
   let scroller: HTMLElement | null = grid.parentElement;
@@ -64,4 +64,13 @@ export function useGridWindow(
   }, [gridRef, minimum, count]);
 
   return { first, last, rowHeight, setScrollTop };
+}
+
+/** The row under the focus may leave the list (an undo, a filter): the keys stay in the grid, on the row now in its place. Its handlers go on the grid: the browser says nothing when a focused row is taken away. */
+export function useKeptFocus(gridRef: RefObject<HTMLElement | null>, input: RefObject<HTMLElement | null>) {
+  const focused = useRef(false);
+  useLayoutEffect(() => {
+    if (focused.current && document.activeElement === document.body) (input.current ?? gridRef.current)?.focus({ preventScroll: true });
+  });
+  return { onFocus: () => void (focused.current = true), onBlur: () => void (focused.current = false) };
 }
