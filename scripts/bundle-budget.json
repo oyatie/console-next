@@ -184,6 +184,7 @@
       "src/features/entity/ui/create-review-step.tsx",
       "src/features/entity/ui/entity-wizard-console.tsx",
       "src/features/entity/ui/entity-wizard.tsx",
+      "src/features/entity/ui/nts-preview.tsx",
       "src/features/import/ui/dryrun-step.tsx",
       "src/features/import/ui/import-console.tsx",
       "src/features/import/ui/import-page.tsx",
