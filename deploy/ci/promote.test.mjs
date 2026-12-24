@@ -1192,6 +1192,36 @@ test('publisher tries the attest again after a transparency-log outage, and publ
   } finally { rmSync(fixture.directory, {recursive:true, force:true}); }
 });
 
+// The publisher shows twice that verification can fail: for the unsigned artifact, and for the signed one under the build's
+// identity. As execFileSync reports it, the failure starts with the command line, which names a certificate identity.
+const verifyFailure = detail => new Error('Command failed: cosign verify --certificate-identity=' +
+  `https://github.com/example/console/.github/workflows/platform.yml@refs/heads/dev ref\nError: ${detail}\nerror during command execution: ${detail}\n`);
+const controls = {'unsigned artifact':1, 'build identity':3}; // The verify calls of a first publish before each control.
+const unreachable = 'Get "https://ghcr.io/v2/": dial tcp: connect: connection refused';
+
+for (const [control, earlier] of Object.entries(controls)) for (const [reason, detail, tries] of [
+  ['an outage', unreachable, 5],
+  ['an outage while checking the signature', `no matching signatures: ${unreachable}`, 1],
+  ['an error that is neither', 'loading the trusted root: unexpected end of JSON input', 1],
+]) test(`the ${control} control does not take ${reason} for the refusal it expects`, async t => {
+  t.mock.method(console, 'error', () => {});
+  const failure = verifyFailure(detail);
+  const fixture = await publishingFixture({faults:{verify:[...Array(earlier), ...Array(tries).fill(failure)]}});
+  try {
+    await assert.rejects(fixture.publish(), actual => actual === failure);
+    assert.equal(fixture.calls.some(call => call[0] === 'flux' && call[1] === 'tag'), false, 'the channel stays where it was');
+  } finally { rmSync(fixture.directory, {recursive:true, force:true}); }
+});
+
+test('both controls accept a refusal as cosign words it', async () => {
+  const fixture = await publishingFixture({faults:{verify:[undefined, verifyFailure('no signatures found'), undefined,
+    verifyFailure('no matching signatures: none of the expected identities matched what was in the certificate, got subjects ' +
+      '[https://github.com/example/console/.github/workflows/promote.yml@refs/heads/dev] with issuer https://token.actions.githubusercontent.com')]}});
+  try {
+    assert.equal((await fixture.publish()).published, true);
+  } finally { rmSync(fixture.directory, {recursive:true, force:true}); }
+});
+
 test('publisher resolves only the proven SHA shadow even after the mutable tag moves', async () => {
   const fixture = await publishingFixture({shadowMoved:true});
   try {

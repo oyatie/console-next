@@ -5,7 +5,7 @@ import { cpSync, lstatSync, mkdirSync, readFileSync, readdirSync, writeFileSync 
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { load } from 'js-yaml';
-import { retryOutages, signatureRefusal } from './cosign-retry.mjs';
+import { refusedSignature, retryOutages } from './cosign-retry.mjs';
 import { readEnvironment } from './environment.mjs';
 import { attemptJobs, calledSuite, candidateRuns, collectSuiteRuns, devNightly, jobNames, missingRun, rerunGate } from './gates.mjs';
 import gatesPolicy from '../gates.json' with {type:'json'};
@@ -397,14 +397,14 @@ export async function publishEnvironment({github, proof, environment, predicate,
       `--path=${bundle}`, `--source=https://github.com/${proof.repository}`, `--revision=${proof.sha}`, '--output=json']));
     assert.match(digest ?? '', /^sha256:[a-f0-9]{64}$/, 'PROMOTE_ARTIFACT: require the published digest');
     artifact = `${deploy}@${digest}`;
-    assert.throws(() => execute('cosign', ['verify', issuer, identity('promote'), artifact]), signatureRefusal,
+    assert.throws(() => execute('cosign', ['verify', issuer, identity('promote'), artifact]), refusedSignature,
       'PROMOTE_ARTIFACT: unsigned negative control unexpectedly verified');
   }
   execute('cosign', ['sign', '--yes', artifact]);
   writeFileSync(join(directory, 'console-gates.json'), JSON.stringify(attested, null, 2) + '\n');
   execute('cosign', ['attest', '--yes', '--type', type, '--predicate', join(directory, 'console-gates.json'), artifact]);
   execute('cosign', ['verify', issuer, identity('promote'), artifact]);
-  assert.throws(() => execute('cosign', ['verify', issuer, identity('platform'), artifact]), signatureRefusal,
+  assert.throws(() => execute('cosign', ['verify', issuer, identity('platform'), artifact]), refusedSignature,
     'PROMOTE_ARTIFACT: build identity must not verify a promotion');
   let statements;
   try {
