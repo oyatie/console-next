@@ -1208,7 +1208,7 @@ for (const [control, earlier] of Object.entries(controls)) for (const [reason, d
   ['an error that is neither', 'loading the trusted root: unexpected end of JSON input', 1],
   ['a cosign that died without a word', '', 1],
   // cosign drops an error of its first lookup and goes on to report that it found no signature.
-  control === 'build identity' ? ['a signature it did not find', 'no signatures found', 1] : ['a wrong signer', wrongSigner, 1],
+  control === 'build identity' ? ['a signature it did not find', 'no signatures found', 5] : ['a wrong signer', wrongSigner, 1],
 ]) test(`the ${control} control does not take ${reason} for the refusal it expects`, async t => {
   t.mock.method(console, 'error', () => {});
   const failure = verifyFailure(detail);
@@ -1232,12 +1232,14 @@ for (const signer of [wrongSigner, 'no matching attestations: failed to verify c
   });
 }
 
+// Only the unsigned artifact may have no signature: the shadow, the signed artifact and the build identity's check of it look again.
 test('publisher looks again for a signature that cosign did not find, where there has to be one', async t => {
   t.mock.method(console, 'error', () => {});
-  const fixture = await publishingFixture({faults:{verify:[verifyFailure('no signatures found'), undefined, undefined, verifyFailure('no signatures found')]}});
+  const lost = verifyFailure('no signatures found');
+  const fixture = await publishingFixture({faults:{verify:[lost, undefined, undefined, lost, undefined, lost]}});
   try {
     assert.equal((await fixture.publish()).published, true);
-    assert.deepEqual(fixture.slept, [5000, 5000]);
+    assert.deepEqual(fixture.slept, [5000, 5000, 5000]);
   } finally { rmSync(fixture.directory, {recursive:true, force:true}); }
 });
 

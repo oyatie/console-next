@@ -292,7 +292,6 @@ export async function publishEnvironment({github, proof, environment, predicate,
   root = '.', candidateRoot = root, now = Date.now(), sleep}, tool = executeTool) {
   // A cosign sign or attest tried again adds a signature or attestation the checks below accept beside any earlier one.
   const execute = retryOutages(tool, sleep);
-  const control = retryOutages(tool, sleep, ['cosign'], false);
   validatePredicate(predicate, proof.sha, runUrl);
   assertPromotion(proof, root);
   const {channel} = readEnvironment(environment, root);
@@ -398,14 +397,15 @@ export async function publishEnvironment({github, proof, environment, predicate,
       `--path=${bundle}`, `--source=https://github.com/${proof.repository}`, `--revision=${proof.sha}`, '--output=json']));
     assert.match(digest ?? '', /^sha256:[a-f0-9]{64}$/, 'PROMOTE_ARTIFACT: require the published digest');
     artifact = `${deploy}@${digest}`;
-    assert.throws(() => control('cosign', ['verify', issuer, identity('promote'), artifact]), refusedUnsigned,
+    // Not signed yet, so a signature that is not found is the answer here.
+    assert.throws(() => retryOutages(tool, sleep, ['cosign'], false)('cosign', ['verify', issuer, identity('promote'), artifact]), refusedUnsigned,
       'PROMOTE_ARTIFACT: unsigned negative control unexpectedly verified');
   }
   execute('cosign', ['sign', '--yes', artifact]);
   writeFileSync(join(directory, 'console-gates.json'), JSON.stringify(attested, null, 2) + '\n');
   execute('cosign', ['attest', '--yes', '--type', type, '--predicate', join(directory, 'console-gates.json'), artifact]);
   execute('cosign', ['verify', issuer, identity('promote'), artifact]);
-  assert.throws(() => control('cosign', ['verify', issuer, identity('platform'), artifact]), refusedSigner,
+  assert.throws(() => execute('cosign', ['verify', issuer, identity('platform'), artifact]), refusedSigner,
     'PROMOTE_ARTIFACT: build identity must not verify a promotion');
   let statements;
   try {

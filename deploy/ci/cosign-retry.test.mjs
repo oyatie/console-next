@@ -57,9 +57,15 @@ test('a Sigstore or registry outage is tried again after a wait, and the answer 
   }
 });
 
-test('what cosign did not find is looked for again only where the call has to succeed', t => {
+test('what cosign did not find is looked for again, except where nothing is signed yet', t => {
   t.mock.method(console, 'error', () => {});
-  for (const [subcommand, detail] of [['verify', 'no signatures found'], ['verify-attestation', 'no matching attestations: ']]) {
+  for (const [subcommand, detail] of [
+    ['verify', 'no signatures found'],
+    ['verify-attestation', 'no matching attestations: '],
+    ['verify', 'no valid bundles exist in registry'],
+    // One of the two records is lost: only the signature is found.
+    ['verify-attestation', 'none of the attestations matched the predicate type: https://spdx.dev/Document/v2.3, found: https://sigstore.dev/cosign/sign/v1'],
+  ]) {
     const found = tool(cosignFailure(subcommand, detail));
     assert.equal(found.run('cosign', [subcommand, ref]), 'answer', detail);
     assert.deepEqual(found.slept, [5000]);
@@ -69,7 +75,7 @@ test('what cosign did not find is looked for again only where the call has to su
     assert.throws(() => run('cosign', [subcommand, ref]), actual => actual === failures.at(-1), detail);
     assert.equal(calls.length, 5);
     assert.deepEqual(slept, [5000, 15000, 30000, 60000]);
-    // Where a refusal is expected, it is the answer.
+    // Before the signing it is the answer.
     const failure = cosignFailure(subcommand, detail);
     let asked = 0;
     const control = retryOutages(() => { asked += 1; throw failure; }, () => assert.fail('no wait'), ['cosign'], false);
@@ -99,8 +105,6 @@ test('a refusal, a client error other than throttling, or another tool fails at 
     ['cosign', 'sign', 'getting signer: Fulcio returned 401: invalid identity token'],
     ['cosign', 'verify', 'no matching attestations: failed to verify certificate identity: no matching CertificateIdentity found, last error: ' +
       'expected SAN value "a", got "b"'],
-    // A throttled registry can read like this too, but so does an unsigned image.
-    ['cosign', 'verify', 'no valid bundles exist in registry'],
     ['buildx', 'imagetools', rekorOutage(500)],
   ]) {
     log.mock.resetCalls();

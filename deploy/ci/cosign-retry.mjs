@@ -21,17 +21,17 @@ const refused = expected => error => {
 };
 export const refusedUnsigned = refused(/^no signatures found$/);
 export const refusedSigner = refused(/no matching CertificateIdentity found|none of the expected identities matched/);
-// cosign drops an error of its first lookup, looks for the older kind of signature and reports that there is none.
-const notFound = /^(no signatures found|no matching attestations:)$/;
+// cosign drops the error of a lookup and reports on what it did find: nothing, or only one of the two records.
+const notFound = /^(no signatures found|no matching attestations:|no valid bundles exist in registry|none of the attestations matched the predicate type: .*)$/;
 const pause = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
-// Only a call that leaves the same state when it runs twice may name its tool here. Where the call has to succeed, a
-// signature that was not found is looked for again too.
-export const retryOutages = (execute, sleep = pause, tools = ['cosign'], hasToSucceed = true) => (bin, args, options) => {
+// Only a call that leaves the same state when it runs twice may name its tool here. Where there has to
+// be a signature, one that was not found is looked for again too.
+export const retryOutages = (execute, sleep = pause, tools = ['cosign'], signed = true) => (bin, args, options) => {
   for (let attempt = 1; ; attempt++) {
     try { return execute(bin, args, options); } catch (error) {
       const reason = reasonOf(error);
-      const lost = hasToSucceed && notFound.test(reason) ||
+      const lost = signed && notFound.test(reason) ||
         outage.test(reason) && !answer.test(reason) && !signatureRefusal.test(reason);
       if (!tools.includes(bin) || attempt > backoff.length || !lost) throw error;
       // On stderr, because a caller may save the tool's output.
