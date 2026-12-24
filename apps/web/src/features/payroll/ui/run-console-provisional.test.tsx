@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeAll, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import { fmtMinutes, fmtNumber } from "@console/i18n/format";
-import type { PayrollLineSummary, PayrollRunDetail } from "../domain/run-register";
+import type { PayrollLineSummary, PayrollRates, PayrollRunDetail } from "../domain/run-register";
 import { RunRegisterTable } from "./run-console-columns";
 import { RunPayslipPreview } from "./run-console-preview";
 
@@ -161,4 +161,23 @@ test("the line preview states overtime in hours and minutes, never a rounded hou
   );
   expect(html).toContain(t("format.hoursMinutes", { hours: 1, minutes: 20 }));
   expect(html).not.toContain("1.33");
+});
+
+test("the pension rate shown for December's work paid in January is December's", () => {
+  const pension = {
+    code: "NATIONAL_PENSION_EMPLOYEE", name: "NPS", basis: "PENSION_STANDARD_INCOME", bearer: "EMPLOYEE_WHOLE", floor_won: null, cap_won: null,
+    instrument_ko: "Statute", article_ko: "Art 1", promulgation_ko: "No 1", source_url: "https://example.com", provenance_ko: "Verified", retrieved_on: "2026-10-01",
+  } as const;
+  const rates: PayrollRates = { country_code: "KR", adopted: true, items: [
+    { ...pension, value: "475/10000", rate_num: 475, rate_den: 10_000, status: "ACTIVE", enforced_on: "2026-01-01", effective_from: "2026-01-01", effective_to_exclusive: "2027-01-01" },
+    { ...pension, value: "500/10000", rate_num: 500, rate_den: 10_000, status: "SCHEDULED", enforced_on: "2027-01-01", effective_from: "2027-01-01", effective_to_exclusive: null },
+  ] };
+  const december = { ...detail, run: { ...detail.run, attribution_month: "2027-01", pay_date: "2027-01-10", period_start: "2026-12-01", period_end: "2026-12-31" } };
+  const paid = { ...line("l8", "Han Hotel", false), deductions: [{ code: "NATIONAL_PENSION", amount_won: 142_500 }] } as unknown as PayrollLineSummary;
+  const html = renderToStaticMarkup(
+    <QueryClientProvider client={new QueryClient()}>
+      <RunPayslipPreview detail={december} line={paid} rates={rates} />
+    </QueryClientProvider>,
+  );
+  expect(html).toContain(t("payroll.run.rateNote.taxable", { rate: "4.75" }));
 });
