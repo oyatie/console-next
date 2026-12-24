@@ -24018,7 +24018,7 @@ export interface components {
                 field: string;
                 from?: string | null;
                 to?: string | null;
-                /** @description entity_transfer (r3:worst-case-22): a legal entity change is a group transfer (or a mistake in the file), never a personnel order; the department change of the same row takes this route too. Import never moves anyone between legal entities. placement — the person has no workplace yet and is placed in the queue of unplaced people. former — the record of someone who left stays as it is. own_record — a roster fact of the uploader, which someone else corrects; an address, email or note is named without its value. */
+                /** @description entity_transfer (r3:worst-case-22): a legal entity change is a group transfer (or a mistake in the file), never a personnel order; the department change of the same row takes this route too. Import never moves anyone between legal entities. placement — the person has no workplace yet and is placed in the queue of unplaced people. former — the record of someone who left stays as it is. own_record — a roster fact of the uploader, which someone else corrects; an address, email or note is named without its value. employment_type — the person has no employment type yet, which a contract or probation end needs first. */
                 route: string;
             }[];
             new_person?: {
