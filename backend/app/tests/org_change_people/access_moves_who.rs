@@ -47,7 +47,7 @@ async fn refused(
     grant: Uuid,
     to: Uuid,
 ) {
-    assert_eq!(offered(manager, id).await, [Uuid::nil(); 0], "{who}");
+    assert!(offered(manager, id).await.is_empty(), "{who}");
     assert_eq!(manager.waiting().await, [""; 0], "{who}");
     for to in [None, Some(("DEPARTMENT", to))] {
         let (status, body) = manager.choose(t, id, grant, to).await;

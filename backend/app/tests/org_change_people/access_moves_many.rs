@@ -76,8 +76,11 @@ async fn more_closings_and_more_access_take_no_more_reads(pool: PgPool) {
         grant_levels(&t.owner, reader, domain, &["view", "edit"]).await;
     }
     many(&t, 1, 1).await;
+    // The first log of a process can miss statements: another test's thread may register them unlogged.
+    waiting(&t, reader).await;
     let (one, reads) = waiting(&t, reader).await;
     assert_eq!(one, [1]);
+    assert_ne!(reads, 0);
     many(&t, 5, 4).await;
     let (all, again) = waiting(&t, reader).await;
     assert_eq!(all.iter().sum::<usize>(), 21);
