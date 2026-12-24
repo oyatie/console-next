@@ -9,21 +9,19 @@ use console_hr_domain::corrections::bulk::{FieldPath, RowOutcome, field_path};
 use console_hr_domain::corrections::{CorrectionRoute, route_for_current};
 use console_hr_domain::profile::mask::RevealField;
 use http::StatusCode;
-use serde::Serialize;
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
 use super::select::{ResolvedRows, RowInput};
 use super::{
-    BulkCorrectionCounts, BulkCorrectionField, BulkCorrectionPreview, BulkCorrectionPreviewRow,
-    BulkCorrectionRefusal, SharedCorrectionField, row_refusal,
+    BulkCorrectionField, BulkCorrectionPreviewRow, BulkCorrectionRefusal, SharedCorrectionField,
+    row_refusal,
 };
 use crate::HrError;
 use crate::corrections::{
     FieldValue, LockedEmployee, SecondPersonContext, check_against_record, in_setup, read_employee,
     refusal,
 };
-use crate::digest::json_sha256_hex;
 
 /// One employee's plan: the preview row, and for CHANGE / PENDING the record
 /// read and the differing values with their path.
@@ -275,97 +273,10 @@ pub(super) async fn plan<'a>(
     preview(planned, shared_fields, reason, note)
 }
 
-pub(super) struct CorrectionPlan<'a> {
-    pub preview: BulkCorrectionPreview,
-    pub records: Vec<PlannedWrites<'a>>,
-}
-
-fn count(rows: &[BulkCorrectionPreviewRow]) -> BulkCorrectionCounts {
-    let mut counts = BulkCorrectionCounts {
-        selected: rows.len(),
-        ..BulkCorrectionCounts::default()
-    };
-    for row in rows {
-        match row.outcome {
-            "CHANGE" => counts.change += 1,
-            "PENDING" => counts.pending += 1,
-            "UNCHANGED" => counts.unchanged += 1,
-            _ => counts.refused += 1,
-        }
-    }
-    counts
-}
-
-impl CorrectionPlan<'_> {
-    /// Takes out every field that needs the sole holder's step-up, for a commit that carries
-    /// none, and answers their names per row. A row with nothing else to write is refused.
-    pub fn hold_for_step_up(&mut self) -> Vec<Vec<String>> {
-        let held = (self.preview.rows.iter_mut().zip(&mut self.records))
-            .map(|(row, record)| {
-                let mut held = Vec::new();
-                record.writes.retain(|((field, _), path)| {
-                    let hold = *path == FieldPath::SoleHolderReview;
-                    if hold {
-                        held.push(field.clone());
-                    }
-                    !hold
-                });
-                if !held.is_empty() && record.writes.is_empty() {
-                    row.outcome = RowOutcome::Refused.as_str();
-                    row.code = Some("step_up_required");
-                }
-                held
-            })
-            .collect();
-        self.preview.counts = count(&self.preview.rows);
-        held
-    }
-}
-
-/// Move the planned rows into the preview and retain the writes for commit.
-fn preview<'a>(
-    planned: Vec<PlannedRow<'a>>,
-    shared_fields: BTreeMap<String, SharedCorrectionField>,
-    reason_code: &str,
-    note: Option<&str>,
-) -> Result<CorrectionPlan<'a>, HrError> {
-    let (rows, records): (Vec<_>, Vec<_>) = planned.into_iter().map(|p| (p.row, p.record)).unzip();
-    let counts = count(&rows);
-    // Grid previews keep their existing digest when there are no shared fields.
-    #[derive(Serialize)]
-    struct CanonicalPreview<'a> {
-        reason_code: &'a str,
-        note: Option<&'a str>,
-        #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-        shared_fields: &'a BTreeMap<String, SharedCorrectionField>,
-        rows: &'a [BulkCorrectionPreviewRow],
-    }
-    let digest = json_sha256_hex(&CanonicalPreview {
-        reason_code,
-        note,
-        shared_fields: &shared_fields,
-        rows: &rows,
-    })
-    .map_err(|error| HrError::internal(format!("cannot serialize correction preview: {error}")))?;
-    let preview_id = Uuid::parse_str(&digest[..32])
-        .map_err(|_| HrError::internal("preview digest is not hex"))?;
-    let step_up_required = records.iter().any(|p| {
-        p.writes
-            .iter()
-            .any(|(_, path)| *path == FieldPath::SoleHolderReview)
-    });
-    Ok(CorrectionPlan {
-        preview: BulkCorrectionPreview {
-            preview_id,
-            preview_digest: digest,
-            counts,
-            step_up_required,
-            shared_fields,
-            rows,
-        },
-        records,
-    })
-}
+#[path = "plan_preview.rs"]
+mod shown;
+pub(super) use shown::CorrectionPlan;
+use shown::preview;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]

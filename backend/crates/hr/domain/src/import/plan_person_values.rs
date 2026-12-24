@@ -3,6 +3,7 @@
 
 use super::super::normalize::employment_type_code;
 use super::super::plan::{Decisions, Deferred, ImportRow, OnFile};
+use super::super::plan_cells_id::parse_plan_date;
 use super::super::plan_status::status_of;
 
 /// IMPORT-2: a stated status or an employee number that differs from the person
@@ -72,5 +73,44 @@ pub(in crate::import) fn employment_type(
                 route: "value_map",
             }),
         ),
+    }
+}
+
+/// The day someone left, or a row that has them at work again: an import writes neither on the
+/// record of a person on file.
+pub(super) fn exit_change(
+    row: &ImportRow,
+    person: &OnFile,
+    says_left: bool,
+    rehire: Option<time::Date>,
+) -> Option<Deferred> {
+    let left = person.exit_date.map(|day| day.to_string());
+    let read = |text: &String| {
+        parse_plan_date(text, "exit_date")
+            .ok()
+            .map(|day| day.to_string())
+    };
+    match (person.status.as_str(), &row.exit_date) {
+        ("EXITED", None) if says_left => None,
+        ("EXITED", None) => Some(Deferred {
+            field: "employment_status",
+            from: Some(person.status.clone()),
+            to: rehire.map(|hire| hire.to_string()),
+            route: "rehire",
+        }),
+        ("EXITED", Some(exit)) if read(exit) == left => None,
+        ("EXITED", Some(exit)) => Some(Deferred {
+            field: "exit_date",
+            from: left,
+            to: read(exit).or_else(|| Some(exit.clone())),
+            route: "former",
+        }),
+        (_, Some(exit)) => Some(Deferred {
+            field: "exit_date",
+            from: left,
+            to: Some(exit.clone()),
+            route: "exit_case",
+        }),
+        _ => None,
     }
 }

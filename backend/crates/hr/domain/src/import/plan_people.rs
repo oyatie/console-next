@@ -6,7 +6,6 @@ use super::plan::{
     Candidate, Decisions, Deferred, ENTITY_UNDECIDED, FactChange, FieldChange, ImportRow, OnFile,
     PlanFacts, PlannedRow,
 };
-use super::plan_cells_id::parse_plan_date;
 use super::plan_dates::{Standing, end_changes, leave_changes};
 use super::plan_identity::candidate;
 use super::plan_same_place::{same_unit, same_workplace, unit_sides, workplace_name};
@@ -212,35 +211,7 @@ pub(super) fn existing(
             route: "correction",
         });
     }
-    let left = person.exit_date.map(|day| day.to_string());
-    let read = |text: &String| {
-        parse_plan_date(text, "exit_date")
-            .ok()
-            .map(|day| day.to_string())
-    };
-    match (person.status.as_str(), &row.exit_date) {
-        ("EXITED", None) if says_left => {}
-        ("EXITED", None) => deferred.push(Deferred {
-            field: "employment_status",
-            from: Some(person.status.clone()),
-            to: rehire.map(|hire| hire.to_string()),
-            route: "rehire",
-        }),
-        ("EXITED", Some(exit)) if read(exit) == left => {}
-        ("EXITED", Some(exit)) => deferred.push(Deferred {
-            field: "exit_date",
-            from: left,
-            to: read(exit).or_else(|| Some(exit.clone())),
-            route: "former",
-        }),
-        (_, Some(exit)) => deferred.push(Deferred {
-            field: "exit_date",
-            from: left,
-            to: Some(exit.clone()),
-            route: "exit_case",
-        }),
-        _ => {}
-    }
+    deferred.extend(exit_change(row, person, says_left, rehire));
     // A roster fact is a low-risk correction: a different value replaces the recorded one.
     let (mut row_facts, mut unread) = (row.facts.clone(), row.facts_unread.clone());
     super::facts::hold_inconsistent(
@@ -334,4 +305,4 @@ pub(super) fn refused(mut row: PlannedRow, code: &'static str, field: &'static s
 #[path = "plan_person_values.rs"]
 mod values;
 pub(super) use values::employment_type;
-use values::status_and_number;
+use values::{exit_change, status_and_number};
