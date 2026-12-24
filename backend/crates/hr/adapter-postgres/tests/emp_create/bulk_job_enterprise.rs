@@ -57,19 +57,19 @@ async fn place_people(pool: &PgPool, f: &Fixture, n: usize) {
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-#[ignore = "owner=hr; reason=isolated 50000-person load test; expires=2027-01-18"]
+#[ignore = "owner=hr; reason=isolated 50000-person load test; kind=measurement"]
 async fn enterprise_workforce_snapshot_and_live_progress(pool: PgPool) {
     qualify(pool, 50_000).await;
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-#[ignore = "owner=hr; reason=isolated 100-person comparison; expires=2027-01-28"]
+#[ignore = "owner=hr; reason=isolated 100-person comparison; kind=measurement"]
 async fn setup_cancellation_comparison_100(pool: PgPool) {
     qualify(pool, 100).await;
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-#[ignore = "owner=hr; reason=isolated 1000-person comparison; expires=2027-01-29"]
+#[ignore = "owner=hr; reason=isolated 1000-person comparison; kind=measurement"]
 async fn setup_cancellation_comparison_1000(pool: PgPool) {
     qualify(pool, 1_000).await;
 }

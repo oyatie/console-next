@@ -77,7 +77,11 @@ The jobs log free disk before and after cleanup, and after the build and the tes
 feature variants; hosted failure backtraces lack source lines. Local test profiles retain line tables.
 Their reports are reconciled into one exact inventory before new timings are trusted. Source ignores
 must carry an owner, reason and a staggered, unexpired review date. Manual generators use
-`kind=generator` instead of an expiry because they are tools, not quarantined assertions. Only workspace
+`kind=generator` instead of an expiry because they are tools, not quarantined assertions. Load and
+timing tests use `kind=measurement`: they need a quiet machine and nothing in them is broken. Each is
+named in `scripts/backend-measurements.mjs` with the time limit it asserts, and discovery fails for one
+that is not listed or does not assert that limit. `node scripts/backend-measurements.mjs` runs the list
+in release builds, one test at a time. Only workspace
 member sources are subject to this policy; dependency tests are outside this repository’s ownership.
 During the seven days before expiry, the job emits annotations and step-summary warnings identifying
 the owner and deadline. Fix and unignore the test, or review its reason and renew the expiry before
