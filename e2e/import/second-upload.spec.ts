@@ -7,6 +7,7 @@ import { loadCatalog, t } from "@console/i18n";
 import { expectAccessible } from "../a11y";
 import { go } from "../flows";
 import { staffedTenant } from "../setup-flows";
+import { openTenant } from "../helpers/tenant";
 import { todayPreset } from "../sheet";
 import { apiOf, bearerOf } from "../helpers/api";
 import { chooseWorkbook, confirmImportColumns } from "../helpers/import";
@@ -18,11 +19,13 @@ test.beforeAll(() => loadCatalog("ko"));
 type Person = { number: string; name: string; unit: string; phone: string; position: string };
 const COLUMNS = ["employee_number", "name", "hire_date", "rrn", "org_unit", "position", "phone"] as const;
 
-async function upload(admin: Page, file: string, people: Person[], counts: { insert: number; update: number }) {
+const lines = (people: Person[]) => people.map((p) => [p.number, p.name, "2024-03-04", rowRrn({ number: p.number, name: p.name }), p.unit, p.position, p.phone]);
+
+async function upload(admin: Page, file: string, rows: string[][], counts: { insert: number; update: number }, columns: readonly string[] = COLUMNS) {
   const wb = new ExcelJS.Workbook();
   const sheet = wb.addWorksheet("Roster");
-  sheet.addRow(COLUMNS.map((target) => t(`import.target.${target}`)));
-  for (const p of people) sheet.addRow([p.number, p.name, "2024-03-04", rowRrn({ number: p.number, name: p.name }), p.unit, p.position, p.phone]);
+  sheet.addRow(columns.map((target) => t(`import.target.${target}` as "import.target.name")));
+  for (const row of rows) sheet.addRow(row);
   await go(admin, "/people/import");
   await chooseWorkbook(admin, file, Buffer.from(await wb.xlsx.writeBuffer()));
   await admin.getByRole("button", { name: t("import.preview"), exact: true }).click();
@@ -50,10 +53,10 @@ test("a second upload writes a changed phone, names a changed department and tit
   const from = inside(team)!;
   const ann = { number: "SU-0001", name: "Ann Mover", unit: from.name, phone: "010-1234-5678", position: "Staff" };
   const ben = { number: "SU-0002", name: "Ben Stayer", unit: from.name, phone: "010-2345-6789", position: "Staff" };
-  await (await upload(admin, "roster.xlsx", [ann, ben], { insert: 2, update: 0 })).apply();
+  await (await upload(admin, "roster.xlsx", lines([ann, ben]), { insert: 2, update: 0 })).apply();
 
   const changed = [{ ...ann, unit: `${from.name} > ${team.name}`, phone: "010-9999-0000" }, { ...ben, position: "Lead" }];
-  const second = await upload(admin, "roster-later.xlsx", changed, { insert: 0, update: 1 });
+  const second = await upload(admin, "roster-later.xlsx", lines(changed), { insert: 0, update: 1 });
   const main = admin.getByRole("main");
   await expect(main.getByText("010-••••-5678").first()).toBeVisible();
   await expectAccessible(admin, "import: a second upload's trial run");
@@ -83,4 +86,26 @@ test("a second upload writes a changed phone, names a changed department and tit
   expect(items[0]!.org_unit_id).toBe(team.id);
   const trail = JSON.stringify(await (await api(`/employees/${items[0]!.id}/corrections`)).json());
   expect(trail).toContain("IMPORT_APPLY");
+});
+
+test("a legal entity, workplace and department filled in by a later upload place the people the first one left out", { tag: ["@hr"] }, async ({ browser }) => {
+  test.setTimeout(240_000);
+  const admin = await openTenant(browser, "laterplace", "Later Place Co");
+  const columns = ["employee_number", "name", "hire_date", "rrn", "company", "workplace", "org_unit"];
+  const cora = ["LP-0001", "Cora Later", "2024-03-04", rowRrn({ number: "LP-0001", name: "Cora Later" })];
+  const place = ["Later Place Co", "North office", "Support"];
+  await (await upload(admin, "roster.xlsx", [[...cora, "", "", ""]], { insert: 1, update: 0 }, columns)).apply();
+
+  const second = await upload(admin, "roster-places.xlsx", [[...cora, ...place]], { insert: 0, update: 1 }, columns);
+  const main = admin.getByRole("main");
+  for (const name of place) await expect(main.getByText(name, { exact: true }).first()).toBeVisible();
+  await expect(main.getByText(t("importChanges.placed"), { exact: true }).first()).toBeVisible();
+  await second.apply();
+
+  const api = apiOf(admin, bearerOf(admin));
+  const { items } = (await (await api("/employees?employee_number=LP-0001")).json()) as { items: { id: string }[] };
+  await go(admin, `/people/${items[0]!.id}`);
+  for (const name of place) await expect(main.getByText(name, { exact: true }).first()).toBeVisible();
+  const left = (await (await api("/employees/import/unplaced")).json()) as { count: number };
+  expect(left.count).toBe(0);
 });
