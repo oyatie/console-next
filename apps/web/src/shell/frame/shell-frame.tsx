@@ -69,7 +69,7 @@ export interface ShellLayoutProps {
 export function ShellFrame({ layout: Layout, children = <Outlet />, pending = false }: {
   layout: ComponentType<ShellLayoutProps>; children?: ReactNode; pending?: boolean;
 }) {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const claims = useSyncExternalStore(session.subscribe, () => session.claims);
   const stream = useSyncExternalStore(streamReady.subscribe, streamReady.get);
   const railRevision = useSyncExternalStore(railRefreshed.subscribe, railRefreshed.get);
@@ -235,7 +235,7 @@ export function ShellFrame({ layout: Layout, children = <Outlet />, pending = fa
       {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- WCAG 2.1.1 requires keyboard access to this named scroll container. */}
       <PageMain className="main" id="main" data-console-scope={scope} tabIndex={0} aria-label={t("shell.main")}>
         <SessionRecovery>
-        <ChangeNotice key={pathname} />
+        <ChangeNotice key={`${pathname} ${search.tab}`} />
         <HeldNotice />
         <ReadFailureContext.Provider value={bannerRecovery}>
           {!platform && <DomainNotice />}{!platform && !((access.isError || me.isError || pageFailures > 0) && supportFault && !hasSupportNotice) && <ActiveSupportBanner />}

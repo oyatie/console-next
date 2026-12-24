@@ -8,7 +8,7 @@ import s from "./live.module.css";
 /**
  * FE-RT-6: says so when a record on screen was changed by someone else. The screen already shows the new content
  * (the stream re-read it); what the user is typing lives in the form's own draft, which a re-read never replaces,
- * and a save over the change still meets the server's 409 conflict view. The shell keys it by route, so a
+ * and a save over the change still meets the server's 409 conflict view. The shell keys it by route and tab, so a
  * navigation clears it; so does dismiss.
  */
 export function ChangeNotice() {
