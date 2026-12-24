@@ -86,7 +86,9 @@ export function GoLive() {
     ? (Array.isArray(run.error.details.changed_codes) ? run.error.details.changed_codes.filter((c): c is string => typeof c === "string") : []) : [];
   const refreshing = q.isError || q.isFetching || (run.error instanceof ApiError && run.error.code === "preview_stale" && q.dataUpdatedAt <= run.submittedAt);
   const operating = q.data?.phase === "OPERATING";
-  const effectiveQ = refreshFailed ? { ...q, error: null } : q;
+  // The receipt stands above everything else, so the page opens with its first answer.
+  const opening = operating && receipt.isPending && receipt.failureCount === 0;
+  const effectiveQ = opening ? { ...q, isPending: true, data: undefined } : refreshFailed ? { ...q, error: null } : q;
 
   const buildParts = (p: NonNullable<typeof q.data>) => {
     const stats = (f: GoLiveFactsSnapshot) => [

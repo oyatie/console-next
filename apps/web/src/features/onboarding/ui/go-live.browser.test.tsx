@@ -139,3 +139,14 @@ test("a refused start reads the preview again", async () => {
   await answer(PREVIEW, preview("SETUP"));
   await element(start()).toBeEnabled();
 }, 30_000);
+
+test("the receipt page opens with its receipt, so nothing under it moves", async () => {
+  await open();
+  await answer(PREVIEW, preview("OPERATING"));
+  const now = mounted.page.getByRole("heading", { name: t("setup.receipt.liveDetails"), exact: true });
+  await expect.poll(() => times(RECEIPT)).toBe(1);
+  await element(now).toHaveCount(0);
+  await answer(RECEIPT, receipt);
+  await element(mounted.page.getByRole("heading", { name: t("setup.receipt.recorded"), exact: true })).toBeVisible();
+  await element(now).toBeVisible();
+}, 30_000);
