@@ -3,7 +3,8 @@ import type { components } from "@console/api/schema";
 import { loadCatalog, t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { OPEN_CHANGE_STATUSES } from "./api";
-import { approvedNote, awaitingRedraft, changeRail, changeTitle, datePresets, dateStops, editableChange, eventTitle, findingText, headRefusal, nextStep, reasonNote, reasonText, type Names } from "./present";
+import { ORG_CHANGE_STATUS, labeled } from "../../lib/labels";
+import { approvedNote, awaitingRedraft, changeRail, changeStatus, changeTitle, datePresets, dateStops, editableChange, eventTitle, findingText, headRefusal, nextStep, reasonNote, reasonText, type Names } from "./present";
 
 type Detail = components["schemas"]["OrgChangeDetail"];
 type Step = components["schemas"]["OrgChangeApprovalStep"];
@@ -60,7 +61,7 @@ test("a title names the unit, never a raw id (D1)", () => {
 
 test("the rail has no precheck step and counts approvals (D6), and fails where the change ended", () => {
   const r = changeRail(change({ status: "IN_APPROVAL", approvalSteps: [step(1, "APPROVED"), step(2), step(3), step(4)] }));
-  expect(r.steps.map((s) => s.label)).toEqual(["초안", "결재 1/4", "승인", "반영 2026. 11. 02."]);
+  expect(r.steps.map((s) => s.label)).toEqual(["초안", "결재 1/4", "승인", "반영 · 2026. 11. 02."]);
   expect(r.current).toBe("approval");
   const rejected = changeRail(change({ kind: "NEW", status: "REJECTED", approvalSteps: [step(1, "APPROVED"), step(2, "REJECTED"), step(3), step(4)] }));
   expect(rejected).toMatchObject({ current: "approval", failed: true });
@@ -78,8 +79,17 @@ test("the rail has no precheck step and counts approvals (D6), and fails where t
 
 test("without approval (decisions #26) the rail never says 결재 or 승인, and a 폐지 has no tick list (regression: org-03, org-05)", () => {
   const scheduled = changeRail(change({ status: "APPROVED" }));
-  expect(scheduled.steps.map((s) => s.label)).toEqual(["초안", "예약 · 2026. 11. 02.", "2026. 11. 02. 반영"]);
+  expect(scheduled.steps.map((s) => s.label)).toEqual(["초안", "예약 · 2026. 11. 02.", "반영 · 2026. 11. 02."]);
   expect(scheduled.current).toBe("approved");
+  // The schedule tried and was refused: it stopped at applying, until a new date is set.
+  const event = (action: string) => ({ at: "2026-11-02T00:05:00Z", actor: "u", actorName: null, action });
+  const late = change({ status: "APPROVED", events: [event("effectuate.refused")] });
+  expect(changeRail(late)).toMatchObject({ current: "applied", failed: true });
+  expect(changeRail(late).steps.at(-1)!.label).toBe(t("orgChange.rail.refused", { date: fmtDate("2026-11-02") }));
+  expect(changeStatus(late)).toEqual({ label: t("orgChange.status.refused"), tone: "danger" });
+  const moved = change({ status: "APPROVED", events: [event("effectuate.refused"), event("reschedule")] });
+  expect(changeRail(moved)).toMatchObject({ current: "approved", failed: false });
+  expect(changeStatus({ ...late, status: "APPLIED" })).toEqual(labeled(ORG_CHANGE_STATUS, "APPLIED"));
   const applied = changeRail(change({ status: "APPLIED" }));
   expect(applied.steps.map((s) => s.label).join(" ")).not.toMatch(/결재|승인|기안|상신|정리/);
   expect(applied.current).toBe("applied");
@@ -179,9 +189,10 @@ test.each(["조직 운영 계획", "REORG"])("a written reason stays verbatim: %
   expect(reasonNote(d)).toBe(reason);
 });
 
-test("the server's words stay where it has them, for they name the day; a bare code is said in ours", () => {
-  const label = "Set the effective date to 2026-12-25";
-  expect(findingText({ code: "assignment_starts_on_move_date", label })).toBe(label);
+test("a finding is said in the reader's language, and in the server's words only where the catalog has none", () => {
+  for (const code of ["assignment_starts_on_move_date", "employee_unassigned", "lifecycle_schedule_conflict", "assignment_after_move", "workplace_not_open", "transfer_cross_entity", "entity_change_needs_group_transfer"])
+    expect(findingText({ code, label: "raw" }), code).not.toContain("raw");
+  expect(findingText({ code: "SOMETHING_NEW", label: "raw" })).toBe("raw");
   expect(dateStops(["assignment_starts_on_move_date"])).toContain(t("orgChange.refused.code.assignment_starts_on_move_date"));
 });
 
@@ -194,6 +205,12 @@ test("the last approval says which day applies and what keeps the change from it
   expect(approvedNote(seen, "Approved", now("APPROVED"))).toEqual({ message: `Approved · ${applies}`, tone: undefined });
   const stopped = now("APPROVED", [{ code: "ORG_UNIT_UNAVAILABLE", label: "" }]);
   expect(approvedNote(seen, "Approved", stopped)).toEqual({ message: `Approved · ${applies} · ${t("orgChange.preflight.code.ORG_UNIT_UNAVAILABLE")}`, tone: "warn" });
+});
+
+test("a check that ran only in part is said again with the approval, also when the submission's did", () => {
+  const partly = { blockers: [], warnings: [{ code: "CHECKED_IN_PART", label: "" }] };
+  const d = { preflight: partly } as never;
+  expect(approvedNote(d, "Approved", { status: "APPROVED", effectiveDate: "2026-12-24", preflight: partly } as never).message).toContain(t("orgChange.preflight.code.CHECKED_IN_PART"));
 });
 
 test.each(["head_appointment_ended", "valid_to_after_current_end"] as const)("an end the server refuses as %s is explained in the panel's words", code => {

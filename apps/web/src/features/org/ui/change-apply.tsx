@@ -51,7 +51,7 @@ function Effectuate({ d, title, refetch, onNote }: { d: Detail; title: string; r
     },
   });
   const refused = refusalMet(effectuate.error);
-  if (refused) return <ChangeRefused d={d} refused={refused} canMove refetch={refetch} onMoved={(message) => onNote({ message })} />;
+  if (refused) return <ChangeRefused d={d} refused={refused} canMove refetch={refetch} onMoved={onNote} />;
   const danger = d.kind === "DISSOLVE";
   const consequence = (id: string) => (
     <div id={id} className={css.consequence} role="note">

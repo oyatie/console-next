@@ -170,7 +170,7 @@ async fn an_approval_in_time_keeps_the_date(pool: PgPool) {
 async fn the_last_approval_says_what_keeps_the_change_from_its_date(pool: PgPool) {
     let t = routed(pool).await;
     let mut sent = Vec::new();
-    for name in ["Fits", "Hired", "Dissolved", "Closed", "Unread"] {
+    for name in ["Fits", "Hired", "Dissolved", "Closed", "Unread", "Partly"] {
         let team = t.dept(name, t.sites[1]).await;
         t.person(name, team, t.workplaces[1], "ACTIVE").await;
         let ops = json!([{"op": "MOVE_ORG_UNIT", "orgUnitId": team, "parentId": t.sites[0]}]);
@@ -206,20 +206,22 @@ async fn the_last_approval_says_what_keeps_the_change_from_its_date(pool: PgPool
     let last = decided(&t, &sent[3].1).await;
     assert_eq!(found(&last), ["period_locked"], "{last}");
 
-    // It informs only: where it cannot run, the approval stands and says so.
-    let id = &sent[4].1["id"];
-    let gone = format!(
-        "UPDATE org_change_requests SET target_kind = 'BRANCH', target_ref = 'gone' \
-         WHERE id::text = '{}'",
-        id.as_str().unwrap()
-    );
-    seed(&t.owner, t.org, gone).await;
-    let last = decided(&t, &sent[4].1).await;
-    assert_eq!(last["status"], "APPROVED", "{last}");
-    assert_eq!(
-        last["preflight"]["warnings"][0]["code"], "CHECKED_IN_PART",
-        "{last}"
-    );
+    // It informs only: where it cannot run, the approval stands and says so, once.
+    let partly =
+        "jsonb_set(preflight, '{warnings}', '[{\"code\": \"CHECKED_IN_PART\", \"label\": \"\"}]')";
+    for (at, submitted) in [(4, "preflight"), (5, partly)] {
+        let id = sent[at].1["id"].as_str().unwrap();
+        let gone = format!(
+            "UPDATE org_change_requests SET target_kind = 'BRANCH', target_ref = 'gone', \
+             preflight = {submitted} WHERE id::text = '{id}'"
+        );
+        seed(&t.owner, t.org, gone).await;
+        let last = decided(&t, &sent[at].1).await;
+        assert_eq!(last["status"], "APPROVED", "{last}");
+        let told = last["preflight"]["warnings"].as_array().unwrap().iter();
+        let told: Vec<_> = told.map(|w| w["code"].as_str().unwrap()).collect();
+        assert_eq!(told, ["CHECKED_IN_PART"], "{last}");
+    }
 }
 
 /// Both take effect on the day of their last approval, the one written first first. Whoever the

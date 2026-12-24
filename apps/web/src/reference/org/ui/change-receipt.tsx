@@ -9,15 +9,17 @@ import { OtherChanges } from "./other-changes";
 import { noteChange, useChangeNote } from "./use-change-note";
 
 /**
- * The receipt a change made from the chart leaves on the chart (org-19): the user stays where they were working, sees
+ * The receipt a change made from the chart or the inbox leaves there (org-19): the user stays where they were working, sees
  * what was recorded, and opens the record from here. It stays until dismissed or replaced; nothing times out.
  */
-export function ChangeReceipt() {
+export function ChangeReceipt({ on }: { on?: "inbox" }) {
   const n = useChangeNote();
-  if (!n) return null;
+  if (!n || n.on !== on) return null;
   return (
     <Receipt
       state="applied"
+      placement={on && "docked"}
+      warns={n.tone === "warn"}
       message={foundText(n.message, n.found)}
       onDismiss={() => noteChange()}
       actions={<>

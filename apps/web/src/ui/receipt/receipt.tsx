@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Check, CheckCircle2, Loader2, SearchCheck, Undo2, X } from "lucide-react";
+import { Check, CheckCircle2, Loader2, SearchCheck, TriangleAlert, Undo2, X } from "lucide-react";
 import { t } from "@console/i18n";
 import { StatusDock } from "../status-dock/status-dock";
 import s from "./receipt.module.css";
@@ -14,7 +14,8 @@ import metadata from "./receipt-meta.module.css";
  *   (change, withdraw) and any open-next link, which goes here, away from the primary decision button.
  * - `checking`: the response was lost; the caller looks the request up again with the same key.
  * - `applied`: a setup change the server applied at once and can put back (spec D18): it stays until dismissed or
- *   replaced, with undo (the server's undo, not a local one); without `onUndo` once it has been undone.
+ *   replaced, with undo (the server's undo, not a local one); without `onUndo` once it has been undone. `warns`: something
+ *   in its message still stands in the way.
  * Keep one Receipt mounted and change its state: the region is `role="status"` throughout, so each
  * change is announced politely. Nothing here times out.
  * `placement="docked"` (record screens, §5): fixed at the foot beside the rail, out of the flow, so a receipt landing
@@ -26,7 +27,7 @@ export type ReceiptProps = Placement & (
   | { state: "sending"; message: string; meta?: ReactNode; actions?: ReactNode }
   | { state: "recorded"; message: string; meta?: ReactNode; actions?: ReactNode }
   | { state: "checking"; message?: string }
-  | { state: "applied"; message: string; onUndo?: () => void; onDismiss: () => void; undoing?: boolean; actions?: ReactNode });
+  | { state: "applied"; message: string; onUndo?: () => void; onDismiss: () => void; undoing?: boolean; warns?: boolean; actions?: ReactNode });
 
 export function Receipt(props: ReceiptProps) {
   const content = (
@@ -72,7 +73,7 @@ function Body(props: ReceiptProps) {
     case "applied":
       return (
         <div className={s.toast}>
-          <Check size={16} aria-hidden />
+          {props.warns ? <TriangleAlert size={16} aria-hidden /> : <Check size={16} aria-hidden />}
           <span className={s.grow}>{props.message}</span>
           {props.onUndo && (
             <button type="button" className={s.undo} onClick={props.onUndo} disabled={props.undoing}>

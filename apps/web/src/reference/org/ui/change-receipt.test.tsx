@@ -23,3 +23,12 @@ test("a receipt says what the check met, links each change the reader may open a
   expect(html).toContain(t("orgChange.preflight.other.hidden", { count: 1 }));
   expect(html).not.toContain("raw");
 });
+
+test("a receipt stands where its change was made, on the chart or on the inbox, and warns of what stands in the way", () => {
+  shown.note = { id: "c1", code: "OC-1", message: "Moved", on: "inbox", tone: "warn" } satisfies ChangeNote;
+  expect(renderToStaticMarkup(<ChangeReceipt />)).toBe("");
+  expect(renderToStaticMarkup(<ChangeReceipt on="inbox" />)).toContain("triangle-alert");
+  shown.note = { id: "c1", code: "OC-1", message: "Hiring was closed" } satisfies ChangeNote;
+  expect(renderToStaticMarkup(<ChangeReceipt on="inbox" />)).toBe("");
+  expect(renderToStaticMarkup(<ChangeReceipt />)).not.toContain("triangle-alert");
+});

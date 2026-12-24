@@ -14,7 +14,7 @@ import { DateField } from "../../../ui/date/date-field";
 import { Field } from "../../../ui/field/field";
 import { TextArea } from "../../../ui/field/text-area";
 import { blockerCodes, changeCommands, refusalOf } from "../api";
-import { datePresets, dateStops, reasonNote, rescheduledText } from "../present";
+import { datePresets, dateStops, reasonNote, rescheduledNote } from "../present";
 import type { Note } from "./use-note";
 import css from "./org-change.module.css";
 
@@ -58,11 +58,11 @@ export function DraftEditor({ d, scheduled, refetch, onSaved, onNote, onClose }:
   };
   const save = useCommand({
     run: () =>
-      landed(() => changeCommands(d.id).edit(body), refetch, (x) => (!body.reason || x.reason === body.reason) && (!body.effectiveDate || x.effectiveDate === body.effectiveDate || x.status === "APPLIED")),
+      landed(() => changeCommands(d.id).edit(body), refetch, (x) => x.status !== "CANCELLED" && (!body.reason || x.reason === body.reason) && (!body.effectiveDate || x.effectiveDate === body.effectiveDate || x.status === "APPLIED")),
     invalidates: ORG_READS,
     onSuccess: (saved) => {
       onSaved();
-      onNote({ message: scheduled ? rescheduledText(d, body.effectiveDate ?? d.effectiveDate, saved === LANDED ? undefined : saved.preflight) : t("orgChange.receipt.edited", { code: d.code }) });
+      onNote(scheduled ? rescheduledNote(d, body.effectiveDate ?? d.effectiveDate, saved === LANDED ? undefined : saved.preflight) : { message: t("orgChange.receipt.edited", { code: d.code }) });
       onClose();
     },
   });

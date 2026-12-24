@@ -56,7 +56,9 @@ pub(super) async fn check_approved(
         Err(PgOrgChangeError::Domain(error)) => {
             tracing::warn!(request = %id, error = %error, "approved org change left unchecked");
             let mut submitted = require_detail(tx, id).await?.preflight;
-            if let Some(report) = &mut submitted {
+            if let Some(report) = &mut submitted
+                && report.warnings.iter().all(|w| w.code != CHECKED_IN_PART)
+            {
                 report.warnings.push(checked_in_part());
             }
             Ok(submitted)

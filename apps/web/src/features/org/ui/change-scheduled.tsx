@@ -32,7 +32,7 @@ export function ChangeScheduled({ d, s, title, refetch, onNote, effectuate }: {
   const refused = refusalNow(d);
   return (
     <>
-      {refused ? <ChangeRefused d={d} refused={refused} canMove={s.canTouch} refetch={refetch} onMoved={(message) => onNote({ message })} /> : (
+      {refused ? <ChangeRefused d={d} refused={refused} canMove={s.canTouch} refetch={refetch} onMoved={onNote} /> : (
         <>
           <p>{s.days > 0 ? t("orgChange.scheduled.title", { date, days: s.days }) : t("orgChange.scheduled.due", { date })}</p>
           {s.canTouch && s.days <= 0 && effectuate}

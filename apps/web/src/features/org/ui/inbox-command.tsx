@@ -9,6 +9,7 @@ import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { QueryState } from "../../../lib/react/query-state";
 import { ORG_READS } from "../../../reference/org/api";
+import { noteChange } from "../../../reference/org/ui/use-change-note";
 import { Button } from "../../../ui/button/button";
 import { TurnChip } from "../../../ui/chip";
 import { Dialog } from "../../../ui/dialog";
@@ -51,7 +52,10 @@ export function InboxCommand({
     <CommandError error={action.error} />
   </div>;
   const refused = detail.data && (refusalMet(action.error) ?? refusalNow(detail.data));
-  if (refused) return <ChangeRefused row d={detail.data!} refused={refused} canMove busy={disabled} refetch={detail.refetch} onMoved={() => focusSoon(focusAfter)} />;
+  if (refused) return <ChangeRefused row d={detail.data!} refused={refused} canMove busy={disabled} refetch={detail.refetch} onMoved={(moved) => {
+    noteChange({ id, code: detail.data!.code, on: "inbox", ...moved });
+    focusSoon(focusAfter);
+  }} />;
   return <div className="form">
     <QueryState q={detail}>{(d) => <EffectuateConsequence d={d} />}</QueryState>
     <Button size="sm" disabled={disabled} onClick={() => setOpen(true)}>{t("org.change.effectuate")}</Button>

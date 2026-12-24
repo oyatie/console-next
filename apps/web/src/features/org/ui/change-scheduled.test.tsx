@@ -4,10 +4,12 @@ import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import type { components } from "@console/api/schema";
 import { loadCatalog, t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
+import { LANDED } from "../../../lib/react/landed";
 import { ApiError } from "../../../reference/authz/api";
 import type { Names } from "../present";
 import { ChangeApply } from "./change-apply";
 import { ChangePreflight } from "./change-preflight";
+import { ChangeRefused } from "./change-refused";
 import { ChangeScheduled } from "./change-scheduled";
 import { DraftEditor } from "./draft-editor";
 import type { Note } from "./use-note";
@@ -62,7 +64,10 @@ test("a change that only its day stopped says so once and moves to the next day 
   await run();
   expect(seen.edit).toHaveBeenCalledWith({ effectiveDate: "2026-12-12", expected_version: "v7" });
   onSuccess({ ...d, preflight: report({ warnings: [{ code: "FREEZE_WINDOW_REVIEW", label: "Payroll is closed" }] }) });
-  expect(note?.message).toBe(`${t("orgChange.receipt.rescheduled", { code: d.code, date: fmtDate("2026-12-12") })} · Payroll is closed`);
+  expect(note).toEqual({ message: `${t("orgChange.receipt.rescheduled", { code: d.code, date: fmtDate("2026-12-12") })} · Payroll is closed` });
+  // The next day can fail as well: the receipt warns of it.
+  onSuccess({ ...d, preflight: report({ blockers: [{ code: "workplace_not_open", label: "raw", dependentKind: "employee", count: 1 }] }) });
+  expect(note).toMatchObject({ tone: "warn", message: expect.stringContaining(t("orgChange.refused.code.workplace_not_open")) as string });
 
   seen.error = new ApiError(409, "preflight_blocked", "raw", ["workplace_not_open"]);
   expect(due([refused])).toContain(t("orgChange.scheduled.blocked", { what: t("orgChange.refused.code.workplace_not_open") }));
@@ -88,10 +93,32 @@ test("a due change that is applied by hand and refused for its day offers the ne
   expect(reader).not.toContain("<button");
 });
 
-test("a change that something else stopped says what, and that it applies once that is resolved", () => {
-  const html = due([event("effectuate.refused", { reason: "raw", reasonCode: "ORG_UNIT_UNAVAILABLE" })]);
-  expect(html).toContain(t("orgChange.preflight.code.ORG_UNIT_UNAVAILABLE"));
+test("a move whose answer was lost landed only on a change that still waits for its day", async () => {
+  const to = "2026-12-12";
+  const now = (status: string) => ({ ...d, status, effectiveDate: to }) as Detail;
+  const press = (found: Detail) => {
+    vi.setSystemTime(`${today}T03:00:00Z`);
+    seen.first = undefined;
+    renderToStaticMarkup(<ChangeRefused d={{ ...d, effectiveDate: today }} refused={{ reasonCode: "ASSIGNMENT_STARTS_ON_MOVE_DATE" }} canMove refetch={async () => ({ data: found })} onMoved={() => {}} />);
+    return (seen.first as unknown as Command).run();
+  };
+  seen.edit.mockRejectedValueOnce(new ApiError(409, "stale_revision", "raw"));
+  await expect(press(now("APPROVED"))).resolves.toBe(LANDED);
+  // Moved in another tab and cancelled since: it applies on no day.
+  seen.edit.mockRejectedValueOnce(new ApiError(409, "conflict", "raw"));
+  await expect(press(now("CANCELLED"))).rejects.toMatchObject({ code: "conflict" });
+});
+
+test("a change that something else stopped says what, and whether it can still apply by itself", () => {
+  const stopped = (reasonCode: string) => due([event("effectuate.refused", { reason: "raw", reasonCode })]);
+  const gone = stopped("ORG_UNIT_UNAVAILABLE");
+  expect(gone).toContain(t("orgChange.preflight.code.ORG_UNIT_UNAVAILABLE"));
+  expect(gone).toContain(t("orgChange.scheduled.refused.stays"));
+  expect(gone).not.toContain(t("orgChange.scheduled.refused.waits"));
+  const html = stopped("WORKPLACE_NOT_OPEN");
+  expect(html).toContain(t("orgChange.refused.code.workplace_not_open"));
   expect(html).toContain(t("orgChange.scheduled.refused.waits"));
+  expect(html).not.toContain(t("orgChange.scheduled.refused.stays"));
   expect(html).not.toContain("NOW");
   expect(html).not.toContain("12-12");
   expect(due([event("effectuate.refused", { reason: "raw" })])).toContain("raw");

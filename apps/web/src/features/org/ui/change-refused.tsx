@@ -12,13 +12,14 @@ import { Banner } from "../../../ui/banner/banner";
 import { Button } from "../../../ui/button/button";
 import { commitLabel } from "../../../ui/composer/actions";
 import { blockerCodes, changeCommands } from "../api";
-import { dateStops, dayAfterRefusal, refusedText, rescheduledText } from "../present";
+import { dateStops, dayAfterRefusal, refusedNext, refusedText, rescheduledNote } from "../present";
+import type { Note } from "./use-note";
 
 type Detail = components["schemas"]["OrgChangeDetail"];
 
 /**
  * A due change that could not apply: what stopped it and, where another day is all it needs, the one press that moves it
- * there. Anything else it waits for, and the schedule applies it once that is resolved. `row`: inside an inbox row.
+ * there. Else it says whether the schedule can still apply it. `row`: inside an inbox row.
  */
 export function ChangeRefused({ d, refused, canMove, row, busy, refetch, onMoved }: {
   d: Detail;
@@ -28,13 +29,13 @@ export function ChangeRefused({ d, refused, canMove, row, busy, refetch, onMoved
   /** The change is being read again: the press waits for it. */
   busy?: boolean;
   refetch: () => Promise<{ data?: Detail }>;
-  onMoved: (receipt: string) => void;
+  onMoved: (receipt: Note) => void;
 }) {
   const to = dayAfterRefusal(refused, todayKst());
   const move = useCommand({
-    run: () => landed(() => changeCommands(d.id).edit({ effectiveDate: to, expected_version: d.version }), refetch, (x) => x.effectiveDate === to),
+    run: () => landed(() => changeCommands(d.id).edit({ effectiveDate: to, expected_version: d.version }), refetch, (x) => x.effectiveDate === to && x.status === "APPROVED"),
     invalidates: ["/api/v1/me/action-inbox", ...ORG_READS],
-    onSuccess: (saved) => onMoved(rescheduledText(d, to!, saved === LANDED ? undefined : saved.preflight)),
+    onSuccess: (saved) => onMoved(rescheduledNote(d, to!, saved === LANDED ? undefined : saved.preflight)),
   });
   const press = to && canMove && (
     <Button variant={row ? undefined : "primary"} size={row ? "sm" : undefined} disabled={busy || move.isPending} onClick={() => move.mutate(undefined)}>
@@ -45,12 +46,14 @@ export function ChangeRefused({ d, refused, canMove, row, busy, refetch, onMoved
     preflight_blocked: dateStops(blockerCodes(move.error)),
     "lifecycle.refuse.stale_version": t("common.failed.code.stale_revision"),
   })[code]} />;
-  if (row) return <div className="form"><span className="muted">{refusedText(refused)}</span>{press && <div className="row">{press}</div>}{failed}</div>;
+  const title = t("orgChange.scheduled.refused", { date: fmtDate(d.effectiveDate) });
+  const next = refusedNext(refused);
+  if (row) return <div className="form"><strong>{title}</strong><span className="muted">{[refusedText(refused), next].filter(Boolean).join(" · ")}</span>{press && <div className="row">{press}</div>}{failed}</div>;
   return (
     <>
-      <Banner tone="danger" title={t("orgChange.scheduled.refused", { date: fmtDate(d.effectiveDate) })} actions={press}>
+      <Banner tone="danger" title={title} actions={press}>
         <p>{refusedText(refused)}</p>
-        {!to && <p>{t("orgChange.scheduled.refused.waits")}</p>}
+        {next && <p>{next}</p>}
       </Banner>
       {failed}
     </>

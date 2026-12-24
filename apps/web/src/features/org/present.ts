@@ -107,24 +107,25 @@ export function stepWho(s: { roleKey: string }, name?: string | null) {
   return name ? t("orgChange.chain.decidedBy", { role, name }) : role;
 }
 
-/** A check's finding: the catalog's words for its code, else the server's, which may name the day. */
-export function findingText(x: { code: string; label: string; count?: number }) {
-  const own = [`orgChange.preflight.code.${x.code}`, `common.failed.code.${x.code}`].find(isMessageId);
-  if (own) return t(own, { count: x.count ?? 0 });
-  return x.count ? t("orgChange.preflight.item", { label: x.label, count: x.count }) : x.label;
-}
-
-/** A refusal that came as its code alone; a recorded one keeps it in capitals. */
+/** The catalog's words for a code; a recorded refusal keeps it in capitals. */
 function codeText(code = "") {
   const own = [code, code.toLowerCase()].flatMap((c) => [`orgChange.preflight.code.${c}`, `orgChange.refused.code.${c}`, `common.failed.code.${c}`]).find(isMessageId);
   return own && t(own, { count: 0 });
 }
 
+/** A check's finding: the catalog's words for its code, else the server's. */
+export function findingText(x: { code: string; label: string; count?: number }) {
+  const own = [`orgChange.preflight.code.${x.code}`, `common.failed.code.${x.code}`].find(isMessageId);
+  if (own) return t(own, { count: x.count ?? 0 });
+  const label = codeText(x.code) ?? x.label;
+  return x.count ? t("orgChange.preflight.item", { label, count: x.count }) : label;
+}
+
 type Refused = Pick<Event, "reason" | "reasonCode">;
 
 /** What kept a due change from applying on the date it has now; what refused one it was moved from is over. */
-export function refusalNow(d: Pick<Detail, "events">) {
-  const last = d.events.findLast((e) => e.action === "effectuate.refused" || e.action === "reschedule");
+export function refusalNow(d: Pick<Detail, "events" | "status">) {
+  const last = d.status === "APPROVED" ? d.events.findLast((e) => e.action === "effectuate.refused" || e.action === "reschedule") : undefined;
   return last?.action === "effectuate.refused" ? last : undefined;
 }
 
@@ -144,26 +145,35 @@ export function refusalMet(error: unknown): Refused | undefined {
 export const refusedText = (e: Refused) =>
   dayOnly(e) ? t("orgChange.scheduled.refused.assignment") : codeText(e.reasonCode) ?? e.reason ?? "";
 
+/** What only another change repairs: a scheduled one keeps its content, and its schedule tries it as it is. */
+const LASTING = new Set(["ORG_UNIT_UNAVAILABLE", "ORG_UNIT_PARENT_UNAVAILABLE", "REGION_TARGET_UNAVAILABLE", "BRANCH_TARGET_UNAVAILABLE", "TRANSFER_CROSS_ENTITY", "ENTITY_CHANGE_NEEDS_GROUP_TRANSFER"]);
+
+/** Whether a refused change that no other day helps can still apply by itself. */
+export const refusedNext = (e: Refused) =>
+  dayOnly(e) ? undefined : t(LASTING.has(e.reasonCode ?? "") ? "orgChange.scheduled.refused.stays" : "orgChange.scheduled.refused.waits");
+
+/** Where the change stands; one its schedule could not apply says so, and not that it is scheduled. */
+export const changeStatus = (d: Pick<Detail, "events" | "status">) =>
+  refusalNow(d) ? { label: t("orgChange.status.refused"), tone: "danger" as const } : labeled(ORG_CHANGE_STATUS, d.status);
+
 /** What stops a new date: the reasons the catalog knows, else only that the date does. */
 export const dateStops = (codes: readonly string[]) =>
   t("orgChange.scheduled.blocked", { what: codes.map(codeText).filter(Boolean).join(" · ") || t("orgChange.scheduled.blocked.other") });
 
-/** What a new check of the change found that its page did not show yet. */
-export function foundSince(d: Pick<Detail, "preflight">, report?: Detail["preflight"]) {
+/** A receipt with what a new check found that the change did not show yet. A check cut short is said each time: it is another check. */
+function checkedNote(d: Pick<Detail, "preflight">, done: string[], report?: Detail["preflight"]) {
   const known = d.preflight?.warnings.map((x) => x.code) ?? [];
-  return [...(report?.blockers ?? []), ...(report?.warnings ?? [])].filter((x) => !known.includes(x.code)).map(findingText);
+  const found = [...(report?.blockers ?? []), ...(report?.warnings ?? [])].filter((x) => x.code === "CHECKED_IN_PART" || !known.includes(x.code));
+  return { message: [...done, ...found.map(findingText)].join(" · "), tone: report?.blockers.length ? ("warn" as const) : undefined };
 }
 
 /** The receipt of a new date. It was checked before it was kept, so what the check found is said with it. */
-export const rescheduledText = (d: Pick<Detail, "code" | "preflight">, date: string, report?: Detail["preflight"]) =>
-  [t("orgChange.receipt.rescheduled", { code: d.code, date: fmtDate(date) }), ...foundSince(d, report)].join(" · ");
+export const rescheduledNote = (d: Pick<Detail, "code" | "preflight">, date: string, report?: Detail["preflight"]) =>
+  checkedNote(d, [t("orgChange.receipt.rescheduled", { code: d.code, date: fmtDate(date) })], report);
 
 /** The receipt of an approval. The last one says which day now applies and what keeps the change from it. */
-export function approvedNote(d: Pick<Detail, "preflight">, done: string, now?: Detail) {
-  if (now?.status !== "APPROVED") return { message: done };
-  const message = [done, t("orgChange.decided.applies", { date: fmtDate(now.effectiveDate) }), ...foundSince(d, now.preflight)].join(" · ");
-  return { message, tone: now.preflight?.blockers.length ? ("warn" as const) : undefined };
-}
+export const approvedNote = (d: Pick<Detail, "preflight">, done: string, now?: Detail) =>
+  now?.status === "APPROVED" ? checkedNote(d, [done, t("orgChange.decided.applies", { date: fmtDate(now.effectiveDate) })], now.preflight) : { message: done };
 
 /** Who wrote the change and when: an approval document's drafter and drafting date only for a routed change, never on the default path. */
 export const authorLabels = (d: Pick<Detail, "approvalSteps" | "status">) =>
@@ -182,6 +192,7 @@ export function changeRail(d: Detail): { steps: { key: string; label: string }[]
   const approved = d.approvalSteps.filter((s) => s.decision === "APPROVED").length;
   const settled = d.settlementItems.filter((i) => i.done).length;
   const date = fmtDate(d.effectiveDate);
+  const refused = refusalNow(d) !== undefined;
   const submitted = d.events.find((e) => e.action === "submit")?.at ?? d.createdAt;
   const scheduled = d.status === "APPROVED" || d.effectiveDate > todayKst(new Date(submitted));
   // A change withdrawn from approval stopped at its approval, not at its draft.
@@ -194,7 +205,7 @@ export function changeRail(d: Detail): { steps: { key: string; label: string }[]
           { key: "approved", label: t("orgChange.rail.approved") },
         ]
       : scheduled ? [{ key: "approved", label: t("orgChange.rail.scheduled", { date }) }] : []),
-    { key: "applied", label: d.status === "APPROVED" ? t("orgChange.rail.ready", { date }) : t("orgChange.rail.applied", { date }) },
+    { key: "applied", label: t(refused ? "orgChange.rail.refused" : "orgChange.rail.applied", { date }) },
     ...(d.settlementItems.length > 0
       ? [
           { key: "settling", label: t("orgChange.rail.settling", { n: settled, total: d.settlementItems.length }) },
@@ -202,8 +213,8 @@ export function changeRail(d: Detail): { steps: { key: string; label: string }[]
         ]
       : []),
   ];
-  const current = withdrawn ? "approval" : ({ DRAFT: "draft", PRECHECKED: "draft", RETURNED: "draft", CANCELLED: "draft", IN_APPROVAL: "approval", REJECTED: "approval", APPROVED: routed ? "applied" : "approved", APPLIED: "applied", SETTLING: "settling", ARCHIVED: "archived" } as Record<string, string>)[d.status] ?? "draft";
-  return { steps, current, failed: d.status === "REJECTED" || d.status === "CANCELLED" };
+  const current = withdrawn ? "approval" : ({ DRAFT: "draft", PRECHECKED: "draft", RETURNED: "draft", CANCELLED: "draft", IN_APPROVAL: "approval", REJECTED: "approval", APPROVED: routed || refused ? "applied" : "approved", APPLIED: "applied", SETTLING: "settling", ARCHIVED: "archived" } as Record<string, string>)[d.status] ?? "draft";
+  return { steps, current, failed: refused || d.status === "REJECTED" || d.status === "CANCELLED" };
 }
 
 /** What the viewer can do next on this change (the next-step card). The server re-checks every command. */

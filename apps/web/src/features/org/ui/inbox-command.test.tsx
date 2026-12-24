@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import type { components } from "@console/api/schema";
 import { loadCatalog, t } from "@console/i18n";
+import { fmtDate } from "@console/i18n/format";
 import { APPROVAL_ROLE, label } from "../../../lib/labels";
 import { get, readIdentity } from "../../../lib/query";
 import type { Button } from "../../../ui/button/button";
@@ -17,7 +18,7 @@ const state = vi.hoisted(() => ({
   unitsFetching: false, unitsFailed: false, unitsFresh: true, snapshots: [] as number[],
   detail: undefined as Detail | undefined, detailFresh: true, detailFailed: false, fetching: false, pending: false, open: false, error: null as unknown,
   buttons: [] as Parameters<typeof Button>[0][], command: undefined as Command | undefined,
-  decide: vi.fn(), effectuate: vi.fn(), edit: vi.fn(), focus: vi.fn(), mutate: vi.fn(), reads: [] as string[],
+  decide: vi.fn(), effectuate: vi.fn(), edit: vi.fn(), focus: vi.fn(), mutate: vi.fn(), note: vi.fn(), reads: [] as string[],
 }));
 vi.mock("react", async original => {
   const actual = await original<typeof import("react")>();
@@ -33,6 +34,7 @@ vi.mock("../api", () => ({
   changeQuery: (id: string) => get("/api/v1/org-changes/{id}", { params: { path: { id } } }),
   changeCommands: (id: string) => ({ decide: (...args: unknown[]) => state.decide(id, ...args), effectuate: () => state.effectuate(id), edit: (...args: unknown[]) => state.edit(id, ...args) }),
 }));
+vi.mock("../../../reference/org/ui/use-change-note", () => ({ noteChange: (...args: unknown[]) => state.note(...args) }));
 vi.mock("../../../lib/react/announce", () => ({ focusSoon: (...args: unknown[]) => state.focus(...args) }));
 vi.mock("../../../lib/react/command", () => ({ useCommand: (options: Command) => {
   state.command = options;
@@ -126,6 +128,8 @@ test("a change its day stopped is moved to the next day from the inbox instead o
   const refused = { at: "2026-10-23T00:05:00Z", actor: "drafter", actorName: null, action: "effectuate.refused", reason: "raw", reasonCode: "ASSIGNMENT_STARTS_ON_MOVE_DATE" };
   state.detail = { ...detail(), status: "APPROVED", events: [refused] };
   const markup = render("effectuate");
+  // The row stands apart from the record: it says that the change did not apply, on which day, and why.
+  expect(markup).toContain(t("orgChange.scheduled.refused", { date: fmtDate("2026-10-23") }));
   expect(markup).toContain(t("orgChange.scheduled.refused.assignment"));
   expect(markup).not.toContain(t("org.change.effectuate"));
   expect(state.buttons.map((b) => b.children)).toEqual([t("composer.commit.to", { to: "10-24", verb: t("composer.verb.change") })]);
@@ -135,8 +139,11 @@ test("a change its day stopped is moved to the next day from the inbox instead o
   expect(state.edit).toHaveBeenCalledWith("change", { effectiveDate: "2026-10-24", expected_version: undefined });
   expect(state.effectuate).not.toHaveBeenCalled();
   expect(state.command!.invalidates).toEqual(expect.arrayContaining(["/api/v1/me/action-inbox", "/api/v1/org-changes"]));
-  state.command!.onSuccess(state.detail);
+  state.command!.onSuccess({ ...state.detail, preflight: { computedAt: "2026-10-23T03:00:00Z", stale: false, headcount: 3, dependentsTotal: 0, warnings: [], blockers: [{ code: "workplace_not_open", label: "raw", dependentKind: "employee", count: 1 }] } });
   expect(state.focus).toHaveBeenCalledWith("inbox-title");
+  // The row leaves with the move, so its receipt stands on the inbox.
+  expect(state.note).toHaveBeenCalledWith({ id: "change", code: "OC-2026-0012", on: "inbox", tone: "warn",
+    message: [t("orgChange.receipt.rescheduled", { code: "OC-2026-0012", date: fmtDate("2026-10-24") }), t("orgChange.preflight.item", { label: t("orgChange.refused.code.workplace_not_open"), count: 1 })].join(" · ") });
   // Applied by hand before the schedule tried, it is stopped by the same day and moved the same way.
   state.detail = { ...state.detail, events: [] };
   state.error = new ApiError(409, "assignment_starts_on_move_date", "raw");
