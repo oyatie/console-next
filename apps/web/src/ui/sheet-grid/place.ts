@@ -7,8 +7,8 @@ import { matchLine, shortened, titleKey, whoIs, type Block, type Line, type Pers
 
 export type Box = { top: number; left: number; bottom: number; right: number };
 /** A pasted line with a cell for each column of the grid: "" where the sheet has none, which keeps what is recorded. */
-export type Placed = Line & { cells: string[] };
-export type Placement = {
+type Placed = Line & { cells: string[] };
+type Placement = {
   by: "number" | "name" | null;
   /** Lines with a person are written; the others are kept for someone to say who they are. */
   lines: Placed[];

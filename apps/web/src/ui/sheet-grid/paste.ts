@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-export type SheetGridPasteResult = { applied: number; readOnly: number; outside: number; kept: number };
+type SheetGridPasteResult = { applied: number; readOnly: number; outside: number; kept: number };
 type PasteCell = { readOnly?: boolean; keepOnPaste?: boolean };
 
 /**

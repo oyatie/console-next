@@ -8,12 +8,12 @@ import { NAME_TITLES, NUMBER_TITLES } from "./titles";
 export type Person = { key: string; number: string | null; name: string; where?: string | null };
 export type Block = readonly (readonly string[])[];
 /** Why a line lands on nobody: no one on file fits, several do, the name beside the number is someone else's, or another line gives the same person other values. */
-export type Why = "notFound" | "several" | "nameDiffers" | "twice";
+type Why = "notFound" | "several" | "nameDiffers" | "twice";
 /** One pasted line (`r`: its row in the block) and the person it lands on, or why nobody and who it might be. */
 export type Line = { r: number; number: string; name: string; person?: Person; why?: Why; options?: readonly Person[] };
 /** The words over a grid's columns. They mark a block's title rows, and say which column holds the number and the name. */
 export type Titles = { number: readonly string[]; name: readonly string[]; other: readonly string[] };
-export type Who = {
+type Who = {
   by: "number" | "name" | null;
   /** The block's columns holding the employee number and the name; -1 when it has none. */
   number: number;
