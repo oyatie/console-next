@@ -1,4 +1,6 @@
 mod attendance_import_apply;
+mod employee_detail;
+use employee_detail::get_employee_detail;
 mod exit_payments;
 use exit_payments::{get_employee_exit_case, list_employee_exit_cases};
 #[cfg(feature = "payroll")]
@@ -593,16 +595,6 @@ pub(crate) fn require_home_branch_command_store(state: &HrState) -> Result<PgLea
                 "leave command database is not configured; employee creation requires the home-branch command capability",
             )
         })
-}
-
-async fn get_employee_detail(
-    State(state): State<HrState>,
-    Extension(principal): Extension<Principal>,
-    Path(employee_id): Path<Uuid>,
-) -> Result<Json<EmployeeDetailResponse>, HrApiError> {
-    Ok(Json(
-        state.hr.employee_detail(principal, employee_id).await?,
-    ))
 }
 
 /// Assign the employee's authoritative approval-routing branch. No inference is

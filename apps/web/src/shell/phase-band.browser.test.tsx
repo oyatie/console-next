@@ -8,7 +8,7 @@ import { navFixture } from "./nav.browser-fixture";
 
 beforeAll(() => loadCatalog("ko"));
 
-test("the current operating identity shows and dismisses the same receipt before the full checklist returns", async () => {
+test.each(["/people", `/people/${user.id}`])("on %s the current operating identity shows and dismisses the same receipt before the full checklist returns", async path => {
   const { server, browser, page } = await navFixture();
   const held = Promise.withResolvers<void>();
   const goLiveAt = new Date().toISOString();
@@ -21,7 +21,7 @@ test("the current operating identity shows and dismisses the same receipt before
   });
   try {
     const requested = page.waitForRequest("**/api/v1/onboarding/checklist");
-    await page.goto(new URL("/people", server.resolvedUrls!.local[0]!).href);
+    await page.goto(new URL(path, server.resolvedUrls!.local[0]!).href);
     await requested;
     const band = page.locator('header [data-phase-band="started"]');
     await element(band).toBeVisible();

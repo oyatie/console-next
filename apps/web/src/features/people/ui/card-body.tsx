@@ -18,10 +18,12 @@ const SECTIONS = ["personal", "job", "contract", "leave", "records", "family", "
 export function CardBar({ c, current, onJump }: { c: Card; current: string; onJump: (id: string) => void }) {
   const documents = useDocumentsServed();
   const singleKeys = useSingleKeys();
-  const entries = c.records.data?.items.filter((x) => !x.voided) ?? [];
-  const n = (...secs: string[]) => entries.filter((x) => secs.includes(x.section)).length;
-  const counts: Partial<Record<(typeof SECTIONS)[number], number>> = {
-    records: n("EDUCATION", "QUALIFICATION", "MILITARY", "LANGUAGE", "TRAINING") + (c.register.data?.careers?.length ?? 0),
+  const entries = c.records.data?.items.filter((x) => !x.voided);
+  // Null until the entries have answered: the chip holds the number's place.
+  const n = (...secs: string[]) => entries?.filter((x) => secs.includes(x.section)).length ?? null;
+  const history = n("EDUCATION", "QUALIFICATION", "MILITARY", "LANGUAGE", "TRAINING");
+  const counts: Partial<Record<(typeof SECTIONS)[number], number | null>> = {
+    records: history === null ? null : history + (c.register.data?.careers?.length ?? 0),
     family: n("AWARD", "FAMILY"),
     leave: (c.events.data?.items ?? []).filter((x) => x.event_type === "LEAVE_OF_ABSENCE" && x.state !== "CANCELLED").length || undefined,
   };

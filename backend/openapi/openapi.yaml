@@ -51615,6 +51615,13 @@ components:
       properties:
         employee:
           $ref: '#/components/schemas/Employee'
+        org_unit_path:
+          type: array
+          description: GET /api/v1/employees/{id} only. The names from the department below the workplace down to the
+            person's own, as far as the caller's own list of units shows them; empty when they sit on the workplace's own
+            unit. Absent without a department and for callers who may not read the units.
+          items:
+            type: string
         employment:
           description: Null when the employee has no employment profile yet (roster-import rows).
           oneOf:
@@ -54836,6 +54843,25 @@ components:
           - SETUP_BIND
           - MIGRATION
           - MIGRATION_UNMAPPED
+        legal_entity_names:
+          type: object
+          description: The legal entity's names today, on reads, where the caller's own list of legal entities shows it. Absent otherwise.
+          required:
+          - name
+          properties:
+            name:
+              type: string
+            display_name:
+              type:
+              - string
+              - 'null'
+            english_name:
+              type:
+              - string
+              - 'null'
+        workplace_name:
+          type: string
+          description: The workplace's name today, on reads, where the caller's own list of legal entities shows it. Absent otherwise.
     EmploymentAssignmentList:
       type: object
       required:

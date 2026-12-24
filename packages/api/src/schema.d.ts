@@ -23425,6 +23425,8 @@ export interface components {
         };
         EmployeeDetail: {
             employee: components["schemas"]["Employee"];
+            /** @description GET /api/v1/employees/{id} only. The names from the department below the workplace down to the person's own, as far as the caller's own list of units shows them; empty when they sit on the workplace's own unit. Absent without a department and for callers who may not read the units. */
+            org_unit_path?: string[];
             /** @description Null when the employee has no employment profile yet (roster-import rows). */
             employment: components["schemas"]["EmployeeEmploymentDetail"] | null;
             /** @description Facts recorded before employment classification; absent once classified. */
@@ -24939,6 +24941,14 @@ export interface components {
             valid_to?: string | null;
             /** @enum {string} */
             cause: "HIRE" | "TRANSFER" | "GROUP_TRANSFER" | "CORRECTION" | "SETUP_BIND" | "MIGRATION" | "MIGRATION_UNMAPPED";
+            /** @description The legal entity's names today, on reads, where the caller's own list of legal entities shows it. Absent otherwise. */
+            legal_entity_names?: {
+                name: string;
+                display_name?: string | null;
+                english_name?: string | null;
+            };
+            /** @description The workplace's name today, on reads, where the caller's own list of legal entities shows it. Absent otherwise. */
+            workplace_name?: string;
         };
         EmploymentAssignmentList: {
             items: components["schemas"]["EmploymentAssignment"][];
