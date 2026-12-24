@@ -13,7 +13,7 @@ vi.mock("@tanstack/react-query", async (original) => ({
   ...(await original<typeof import("@tanstack/react-query")>()),
   useQuery: (await import("../../../lib/read-test-helpers")).answerReads(reads),
 }));
-vi.mock("@tanstack/react-router", () => ({ Link: ({ children }: { children: ReactNode }) => <a>{children}</a> }));
+vi.mock("@tanstack/react-router", () => ({ Link: ({ children }: { children: ReactNode }) => <span>{children}</span> }));
 beforeAll(async () => { await loadCatalog("ko"); await loadCatalog("en"); }, 60_000);
 
 test.each(["en", "ko"] as const)("%s: days no run pays are named with their person, and the group they wait for", async (locale) => {
