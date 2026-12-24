@@ -264,10 +264,13 @@ test("on the page, a number typed by hand starts in its input, and no row moves 
   expect(await rows(), "typed by hand, from the keyboard").toBe(before);
   await page.keyboard.press("Tab");
   await element(typed).toBeFocused();
-  // Sent empty, the input says what is missing, beside it.
+  // Sent empty, the input says what is missing, beside it, and its border turns.
+  const border = () => typed.evaluate(el => getComputedStyle(el).borderTopColor);
+  const calm = await border();
   await page.keyboard.press("Control+Enter");
   await element(typed).toBeFocused();
   await element(typed).toHaveAccessibleDescription(t("register.err.number"));
+  expect(await border()).not.toBe(calm);
   expect(await rows(), "nothing typed").toBe(before);
   await page.keyboard.type("J6-0001");
   await page.keyboard.press("Control+Enter");
