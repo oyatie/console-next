@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! A clock-in nobody closed is named, and does not keep the next one out.
+//! A clock-in nobody closed is named, is not closed a day late, and does not keep the next one out.
 use super::write_access::grants;
 use super::*;
 
@@ -12,6 +12,12 @@ async fn a_forgotten_clock_out_is_named_and_the_next_shift_can_be_clocked_in(poo
     let app =
         build_router(app_state(runtime_role_pool(&pool).await, keys.public_pem.clone()).unwrap());
     let token = bearer(&pool, &keys, actor, "MEMBER").await;
+    sqlx::query("INSERT INTO tenant_setting_overrides(org_id,key,value,effective_from,set_by,reason_code) VALUES ($1,'attendance.console_clock_out','true',now(),$2,'TEST')")
+        .bind(*OrgId::one().as_uuid())
+        .bind(*actor.as_uuid())
+        .execute(&pool)
+        .await
+        .unwrap();
     let punch = |key: &str| json!({"kind":"CLOCK_IN","idempotency_key":key});
     assert_eq!(
         get(app.clone(), ME_PATH, &token).await.json["open_shift"],
@@ -38,6 +44,15 @@ async fn a_forgotten_clock_out_is_named_and_the_next_shift_can_be_clocked_in(poo
         get(app.clone(), ME_PATH, &token).await.json["open_shift"],
         json!({"work_date": yesterday, "missing_out": true, "next": "CLOCK_IN"})
     );
+    // A page still open since yesterday offers the clock-out: taken, it would make yesterday a day and a night long.
+    let late = json!({"kind":"CLOCK_OUT","idempotency_key":"a-day-late"});
+    let late = post(app.clone(), ME_PATH, &token, late).await;
+    assert_eq!(late.status, StatusCode::CONFLICT, "{}", late.json);
+    assert_eq!(
+        late.json["error"]["code"],
+        "attendance.refuse.no_open_shift"
+    );
+    assert_eq!(get(app.clone(), ME_PATH, &token).await.json["total"], 1);
     let written = post(app.clone(), ME_PATH, &token, punch("the-next-day")).await;
     assert_eq!(written.status, StatusCode::OK, "{}", written.json);
     assert_eq!(
@@ -45,5 +60,9 @@ async fn a_forgotten_clock_out_is_named_and_the_next_shift_can_be_clocked_in(poo
         json!({"work_date": today.to_string(), "missing_out": false, "next": "CLOCK_OUT"})
     );
     let twice = post(app, ME_PATH, &token, punch("while-at-work")).await;
-    assert_ne!(twice.status, StatusCode::OK, "{}", twice.json);
+    assert_eq!(twice.status, StatusCode::CONFLICT, "{}", twice.json);
+    assert_eq!(
+        twice.json["error"]["code"],
+        "attendance.refuse.already_clocked_in"
+    );
 }

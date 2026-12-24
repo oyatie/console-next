@@ -167,11 +167,10 @@ pub(super) async fn create_my_attendance_record(
             .bind(linked.employee_id)
             .fetch_optional(tx.as_mut())
             .await?;
-            // A clock-in nobody can close any more must not keep the next shift from being clocked in.
-            let ended = kind == "CLOCK_IN"
-                && open_shift(tx, org, linked.employee_id)
-                    .await?
-                    .is_some_and(|open| open.next == "CLOCK_IN");
+            // A shift nobody can close any more takes no further record, and does not keep the next one from starting.
+            let ended = open_shift(tx, org, linked.employee_id)
+                .await?
+                .is_some_and(|open| open.next == "CLOCK_IN");
             let previous_state = previous_state.filter(|_| !ended);
             let state_after = next_employee_attendance_state(previous_state.as_deref(), kind)?;
 

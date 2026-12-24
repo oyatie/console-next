@@ -4983,14 +4983,14 @@ E-001,홍길동,본사,2026-07-01,abc
             Err(err) => err,
         };
         assert_eq!(err.status, StatusCode::CONFLICT);
-        assert_eq!(err.code, "invalid_transition");
+        assert_eq!(err.code, "attendance.refuse.no_open_shift");
 
         let err = match next_employee_attendance_state(Some("CLOCKED_IN"), "CLOCK_IN") {
             Ok(state) => return Err(format!("duplicate clock-in returned {state}")),
             Err(err) => err,
         };
         assert_eq!(err.status, StatusCode::CONFLICT);
-        assert_eq!(err.code, "invalid_transition");
+        assert_eq!(err.code, "attendance.refuse.already_clocked_in");
         Ok(())
     }
 
