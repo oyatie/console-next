@@ -103,7 +103,7 @@ export function RunTable(p: Props) {
     )),
     col(t("register.run.col.place"), (r) => r.place, () => (
       <span className={s.cell}>
-        <PathPicker options={p.places} value={p.d.unitId} onChange={(v) => p.set("unitId", v)} onUnknown={(text) => p.set("placeTyped", text)} placeholder={t("register.place.unitPlaceholder")} label={aria(t("register.run.col.place"))} openLabel={t("register.place.open")} invalid={Boolean(bad("unit") || bad("where") || bad("workplace"))} />
+        <PathPicker dense options={p.places} value={p.d.unitId} onChange={(v) => p.set("unitId", v)} onUnknown={(text) => p.set("placeTyped", text)} placeholder={t("register.place.unitPlaceholder")} label={aria(t("register.run.col.place"))} openLabel={t("register.place.open")} invalid={Boolean(bad("unit") || bad("where") || bad("workplace"))} />
         {tag("place")}
       </span>
     )),
@@ -138,9 +138,9 @@ export function RunTable(p: Props) {
       fit: true,
       cell: (l) =>
         l.kind === "done" ? (
-          l.undo === "done" ? <span className={s.n}>{t("register.run.undone")}</span> : p.undoable && l.undo !== "changed" ? <Button variant="ghost" aria-disabled={l.undo === "sent" || Boolean(p.undoWhy) || undefined} aria-describedby={p.undoWhy} aria-label={t("register.run.undoOf", { name: l.name })} onClick={() => l.undo !== "sent" && !p.undoWhy && p.onUndo(l)}>{t("register.run.undo")}</Button> : null
+          l.undo === "done" ? <span className={s.n}>{t("register.run.undone")}</span> : p.undoable && l.undo !== "changed" ? <Button size="sm" variant="ghost" aria-disabled={l.undo === "sent" || Boolean(p.undoWhy) || undefined} aria-describedby={p.undoWhy} aria-label={t("register.run.undoOf", { name: l.name })} onClick={() => l.undo !== "sent" && !p.undoWhy && p.onUndo(l)}>{t("register.run.undo")}</Button> : null
         ) : p.onSave ? (
-          <Button variant="primary" aria-label={t("register.run.save")} onClick={p.onSave}>{t("register.run.submit")} <Kbd keys={modHint("↵")} /></Button>
+          <Button size="sm" variant="primary" aria-label={t("register.run.save")} onClick={p.onSave}>{t("register.run.submit")} <Kbd keys={modHint("↵")} /></Button>
         ) : null,
     },
   ];

@@ -2,6 +2,8 @@
 /* ui/path-picker: a search box that reads as the chosen path, with its count and the list opener. Tokens only. */
 .picker { display: flex; flex-direction: column; }
 .box { display: flex; align-items: center; gap: var(--space-2); min-height: calc(var(--target) + var(--space-2)); padding: 0 var(--space-2) 0 var(--space-3); border: 1px solid var(--control-border); border-radius: var(--radius); background: var(--surface); }
+/* In a table's cell: the row's own spacing, or the box's would take the path's room. */
+.picker[data-dense] .box { gap: 0; min-height: 0; padding: 0 0 0 var(--cell-px); }
 .picker[data-chosen] .box { border-color: var(--ok-solid); }
 .picker[data-invalid] .box { border-color: var(--danger-solid); }
 .box:focus-within { box-shadow: var(--focus); }
