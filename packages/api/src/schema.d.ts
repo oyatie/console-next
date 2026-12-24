@@ -65362,6 +65362,7 @@ export interface operations {
                             receipts: {
                                 /** Format: uuid */
                                 document_id: string;
+                                /** @description The month worked, which the run's base period ends in. */
                                 month: string;
                                 calculation_version: number;
                                 amounts: components["schemas"]["IssuedWithholdingAmounts"];
