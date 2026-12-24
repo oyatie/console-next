@@ -54,9 +54,10 @@ export function useCommand<I, O>(opts: {
   invalidates?: readonly PathPrefix[];
   /**
    * Hold `onSuccess` (the command stays pending) until the open reads under `invalidates` have re-read, so the
-   * result and what it changed land in one frame instead of the page shifting under the next click.
+   * result and what it changed land in one frame instead of the page shifting under the next click. A function decides
+   * by the answer: one that says nothing was written waits for no read, the menu's included.
    */
-  settle?: boolean;
+  settle?: boolean | ((out: O) => boolean);
   /**
    * Stay pending until the first of `invalidates` has been read again, so the result and the redrawn view land in
    * one frame (a chart that relayouts after its receipt moves what the user is about to press).
@@ -102,9 +103,10 @@ export function useCommand<I, O>(opts: {
       checking.current = undefined;
       const reads = invalidatePaths(qc, opts.invalidates ?? []);
       const rail = landRail(qc, opts.invalidates ?? []);
-      if (opts.settle) await Promise.all(reads);
+      const settle = typeof opts.settle === "function" ? opts.settle(out) : opts.settle;
+      if (settle) await Promise.all(reads);
       else if (opts.awaitFirstRead) await reads[0]?.catch(() => undefined);
-      await rail;
+      if (settle !== false) await rail;
       opts.onSuccess?.(out, input);
       if (opts.announce) announce(opts.announce(out, input));
     },
