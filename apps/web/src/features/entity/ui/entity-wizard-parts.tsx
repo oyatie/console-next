@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { lazy, Suspense, useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { TriangleAlert, X } from "lucide-react";
 import { t } from "@console/i18n";
 import { chunk, localChunk } from "../../../lib/chunk-guard";
+import { orgStructureRef } from "../../../reference/entity/api";
 import { Banner } from "../../../ui/banner/banner";
 import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
@@ -136,6 +138,8 @@ export function WizardActions({ w }: { w: WizardController }) {
   useEffect(() => {
     if (started && !review) void localChunk(import("./create-review-step")).then((m) => { review = m; }, () => undefined);
   }, [started]);
+  // What the last step draws the new company into, there before it opens.
+  useQuery({ ...orgStructureRef, enabled: started });
   return (
     <>
       {w.at > 0 && <Button onClick={() => w.go(w.steps[w.at - 1]!)}>{t("entityCreate.foot.prev")}</Button>}

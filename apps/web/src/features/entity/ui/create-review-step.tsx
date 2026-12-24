@@ -106,6 +106,7 @@ const count = (n: OrgStructureNode, kind: OrgStructureNode["kind"]): number => n
 
 /** "All" (never the account's name, decision #29), its entities as they are, and the new one marked "new" (a text tag, never colour alone). */
 function Preview({ c }: { c: CreateState }) {
+  // Until the structure is there nothing is counted: a company with people never reads as one without.
   const tree = useQuery(orgStructureRef).data;
   const ents = tree?.entities ?? [];
   const total = ents.reduce((a, e) => a + e.headcount, 0);
@@ -114,8 +115,8 @@ function Preview({ c }: { c: CreateState }) {
   return (
     <div className={s.preview}>
       <div className={s.root}>
-        <span className={s.rootLine}><b>{t("entityCreate.review.rootKicker")}</b><b className="num">{t("entityCreate.review.people", { count: total })}</b></span>
-        <Muted>{t("entityCreate.review.rootCounts", { entities: ents.length, sites, depts })}</Muted>
+        <span className={s.rootLine}><b>{t("entityCreate.review.rootKicker")}</b>{tree && <b className="num">{t("entityCreate.review.people", { count: total })}</b>}</span>
+        {tree && <Muted>{t("entityCreate.review.rootCounts", { entities: ents.length, sites, depts })}</Muted>}
       </div>
       <ul className={s.kids}>
         {ents.map((e) => <li key={e.id} className={s.kid}><b>{e.name}</b><span className="num">{fmtNumber(e.headcount)}</span></li>)}

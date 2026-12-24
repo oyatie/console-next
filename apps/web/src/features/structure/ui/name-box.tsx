@@ -1,6 +1,6 @@
 import { useInlineUnitValues } from "../../../reference/org/ui/use-inline-unit-values";
 import type { InlineUnitValues } from "../../../reference/org/api";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { t } from "@console/i18n";
 import { InlineUnitFields } from "../../../reference/org/ui/inline-unit-fields";
 import { TextInput } from "../../../ui/field/field";
@@ -16,7 +16,7 @@ import css from "./chart.module.css";
  * Enter saves (and, when adding, keeps the box open for the next one), Esc cancels. A sibling with the same name
  * is refused as typed (I-5), before anything is sent. On a zoomed-out chart the box keeps its size, to type in.
  */
-export function NameBox({ box, parent, renaming, setup = true, asOf, pending, onSubmit, onCancel }: {
+export function NameBox({ box, parent, renaming, setup = true, asOf, pending, onHeight, onSubmit, onCancel }: {
   box: Box;
   parent: ChartNode;
   /** The node renamed in place; absent when adding under `parent`. */
@@ -24,6 +24,8 @@ export function NameBox({ box, parent, renaming, setup = true, asOf, pending, on
   setup?: boolean;
   asOf?: string;
   pending: boolean;
+  /** Told what the box and the hint under it need, now and whenever that changes; nothing once it is closed. */
+  onHeight?: (height: number) => void;
   onSubmit: (name: string, values: InlineUnitValues, done: () => void) => void;
   onCancel: () => void;
 }) {
@@ -32,6 +34,19 @@ export function NameBox({ box, parent, renaming, setup = true, asOf, pending, on
   if (!pending && baseParent !== parent) setBaseParent(parent);
   const [baseRenaming] = useState(renaming);
   const [name, setName] = useState(baseRenaming?.name ?? "");
+  const node = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = node.current;
+    if (!el || !onHeight) return;
+    const told = () => onHeight(el.scrollHeight);
+    told();
+    const ro = new ResizeObserver(told);
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      onHeight(0);
+    };
+  }, [onHeight]);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
     input.current?.focus({ preventScroll: true });
@@ -46,7 +61,7 @@ export function NameBox({ box, parent, renaming, setup = true, asOf, pending, on
     if (trimmed && !clash && !pending && state.attempt()) onSubmit(trimmed, { ...state.values, submit: send }, () => setName(""));
   };
   return (
-    <OrgNode level="dept" box={{ ...box, w: Math.max(box.w, EDITOR_SIZE.w), h: Math.max(box.h, EDITOR_SIZE.h) }} states={["edit"]} className={css.nameBox}>
+    <OrgNode ref={node} level="dept" box={{ ...box, w: Math.max(box.w, EDITOR_SIZE.w), h: Math.max(box.h, EDITOR_SIZE.h) }} states={["edit"]} className={css.nameBox}>
       <span className={css.nameKicker}>{baseRenaming ? t("structure.edit.renameKicker") : t("structure.edit.addKicker", { parent: baseParent.name })}</span>
       <TextInput
         ref={input}
