@@ -61,8 +61,8 @@ fn the_same_entity_in_other_words_and_no_entity_column_move_nobody() {
     );
     assert_eq!(
         routes("주식회사 한결랩", ENTITY_UNDECIDED, "인사팀", false),
-        vec![("company", "placement")],
-        "nobody placed them yet"
+        Vec::<(&str, &str)>::new(),
+        "nobody placed them yet: their first legal entity is written"
     );
 }
 

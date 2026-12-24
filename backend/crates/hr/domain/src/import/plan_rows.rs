@@ -9,7 +9,9 @@
 //!    type, contract end or probation end), never of name, status, exit date,
 //!    leave dates, department or legal entity — those come back as `deferred` with
 //!    the flow that does them, and once live so do the title, a changed work
-//!    location and a changed contract or probation end. A
+//!    location and a changed contract or probation end. Someone nobody had placed
+//!    takes the legal entity, workplace and department the row names, as a new
+//!    person does (`plan_first_place`). A
 //!    name, date of birth or hire date that contradicts the person on file is
 //!    `identity_mismatch` (a correction request, BW-17).
 //! 4. A row without an employee number that resembles people on file waits
@@ -136,6 +138,7 @@ fn plan_row(
         diff: Vec::new(),
         deferred: Vec::new(),
         new_person: None,
+        first_place: None,
         refusal_code: None,
         refusal_field: None,
         unit_name: None,

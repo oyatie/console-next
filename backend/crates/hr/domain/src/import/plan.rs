@@ -31,7 +31,10 @@ pub struct OnFile {
     pub name_key: String,
     pub status: String,
     pub company: String,
+    /// Where they are placed today (or first, before their hire date).
     pub workplace_id: Option<Uuid>,
+    /// Whether any assignment is on record, one that has yet to start included.
+    pub assigned: bool,
     pub birth_date: Option<Date>,
     /// The first day of every employment period (registration, ONBOARD, REHIRE).
     pub period_starts: Vec<Date>,
@@ -106,6 +109,9 @@ pub const GROUP_ANSWERS: [(&str, &[&str]); 2] = [
     ("workplace_conflict", &["follow_unit", "follow_workplace"]),
     ("status_conflict", &["pre_hire"]),
 ];
+
+/// The changes that show a [`FirstPlace`]: an assignment and its head, not corrected fields.
+pub const PLACE_FIELDS: [&str; 3] = ["company", "workplace", "org_unit"];
 
 /// One field the row changes (`from` is the value on file).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -219,6 +225,27 @@ pub struct NewPerson {
     pub data_health_flags: Vec<&'static str>,
 }
 
+/// The first place of a person on file nobody had placed, written as a new person's is.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct FirstPlace {
+    /// Placed here (its legal entity follows) from `hire_date`; `None`: from the day of the apply.
+    pub workplace_id: Uuid,
+    pub hire_date: Option<String>,
+    /// The department they join; `None`: the file names none, or they are in one already.
+    pub org_unit_id: Option<Uuid>,
+    pub org_unit: Option<String>,
+    /// The departments the cell names, outermost first, for the setup that creates them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub org_unit_path: Vec<String>,
+    /// The file's department that bound none, and why, as for a new person.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unresolved_org_unit: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unplaced_reason: Option<&'static str>,
+    /// Nobody had decided their legal entity: it becomes the workplace's.
+    pub first_entity: bool,
+}
+
 /// The per-row result of the dry run. `outcome` is one of `insert`, `update`,
 /// `unchanged`, `excluded`, `refused`, `unresolved_identity`; apply runs only
 /// when every row is one of the first four. An unknown unit is no longer a
@@ -243,6 +270,9 @@ pub struct PlannedRow {
     pub deferred: Vec<Deferred>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub new_person: Option<NewPerson>,
+    /// `update`: the place written with the row's `company`, `workplace` and `org_unit` changes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub first_place: Option<FirstPlace>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub refusal_code: Option<&'static str>,
     /// `refused`: which cell (e.g. `hire_date` for `invalid_date`).

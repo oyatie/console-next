@@ -37,6 +37,8 @@ use console_settings_domain::code_lists::ReasonDomain;
 
 struct Loaded {
     heads: std::collections::BTreeMap<Uuid, crate::corrections::LockedEmployee>,
+    /// The heads as they were before the run gave people on file their first place.
+    unplaced: Vec<console_ontology_canonical_adapter_postgres::employment::PlaceHead>,
     preview: RollbackPreview,
     routed: bool,
 }

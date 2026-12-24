@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! One transaction: reverse effects, preserve provenance, append audits and mark the batch.
 
+use console_entity_adapter_postgres::employment_hire::withdraw_in_tx;
+use console_hr_domain::import::plan::PLACE_FIELDS;
 use console_kernel_core::AuditEvent;
 use console_ontology_canonical_adapter_postgres::employee_void::VoidMark;
+use console_ontology_canonical_adapter_postgres::employment::write_place_heads_in_tx;
 use console_platform_authz::Principal;
 use serde_json::json;
 use sqlx::{Postgres, Transaction};
@@ -38,7 +41,7 @@ pub(super) async fn apply(
         let fields: Vec<_> = row
             .fields
             .iter()
-            .filter(|f| f.field != "home_branch_id")
+            .filter(|f| f.field != "home_branch_id" && !PLACE_FIELDS.contains(&f.field.as_str()))
             .map(|f| (f.field.clone(), f.before.clone()))
             .collect();
         if fields.is_empty() {
@@ -59,6 +62,12 @@ pub(super) async fn apply(
         };
         apply_fields_in_tx(tx, org, row.employee_id, head, &fields, &meta).await?;
     }
+    // The first place the run gave someone on file goes, with the head that shows it.
+    let unplaced: Vec<Uuid> = loaded.unplaced.iter().map(|h| h.employee_id).collect();
+    withdraw_in_tx(tx.as_mut(), org, &unplaced)
+        .await
+        .map_err(crate::lifecycle::title_reason::coded)?;
+    write_place_heads_in_tx(tx, org, &loaded.unplaced).await?;
     // A setup leave is immutable: append its rescission instead of deleting history.
     sqlx::query("INSERT INTO employee_lifecycle_events (org_id,employee_id,event_type,from_status,to_status,effective_date, \
         comment,reason_code,signoffs,created_by,voids_event_id) \

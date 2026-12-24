@@ -3,9 +3,11 @@
 
 use super::{Loaded, RollbackPreview, coded};
 use crate::{HrError, import::caps::settings_in_tx};
+use console_hr_domain::import::plan::{ENTITY_UNDECIDED, PLACE_FIELDS};
 use console_hr_domain::import::rollback::{self, Blocker, BlockerKind, InverseField, InverseRow};
 use console_kernel_core::tenant_phase::admit_write;
 use console_kernel_core::{TenantPhase, WriteClass};
+use console_ontology_canonical_adapter_postgres::employment::PlaceHead;
 use console_platform_authz::Principal;
 use console_settings_domain::SettingKey;
 use serde_json::Value;
@@ -127,6 +129,19 @@ pub(super) async fn load(
         .flatten()
         .filter_map(|r| r["source_key"].as_str().map(|key| (key, r)))
         .collect();
+    // People the run placed whose assignment changed since.
+    let moved: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT f.employee_id FROM import_run_effects f \
+         WHERE f.org_id=$1 AND f.run_id=$2 AND f.effect='placed' AND EXISTS ( \
+           SELECT 1 FROM employment_assignments a WHERE a.org_id=f.org_id AND a.employee_id=f.employee_id \
+             AND CASE WHEN a.id=f.target_id THEN a.superseded_at IS NOT NULL OR a.valid_to IS NOT NULL \
+                 ELSE a.superseded_at IS NULL END)",
+    )
+    .bind(org)
+    .bind(run)
+    .fetch_all(tx.as_mut())
+    .await?;
+    let mut unplaced = Vec::new();
     let mut locked_heads = std::collections::BTreeMap::new();
     let mut inverse = Vec::with_capacity(heads.len());
     let mut blockers = Vec::new();
@@ -148,6 +163,15 @@ pub(super) async fn load(
                 let Some(field) = change["field"].as_str() else {
                     continue;
                 };
+                // Shown as the plan had it; undone with the assignment.
+                if PLACE_FIELDS.contains(&field) {
+                    fields.push(InverseField {
+                        field: field.into(),
+                        current: change["to"].as_str().map(str::to_owned),
+                        before: change["from"].as_str().map(str::to_owned),
+                    });
+                    continue;
+                }
                 let current = if field == "employment_type" {
                     profile.as_ref().and_then(|p| p[field].as_str())
                 } else {
@@ -174,6 +198,29 @@ pub(super) async fn load(
                     before: old.map(str::to_owned),
                 });
             }
+            let place = planned.map(|r| &r["first_place"]);
+            if let Some(place) = place.filter(|place| place.is_object()) {
+                let joined = !place["org_unit_id"].is_null();
+                let left = joined && live["org_unit_id"] != place["org_unit_id"];
+                if !setup && (left || moved.contains(&id)) {
+                    blockers.push(Blocker {
+                        employee_id: id,
+                        employee_number: number.clone(),
+                        kind: BlockerKind::ChangedSince,
+                        field: Some("workplace".into()),
+                        record: format!("/people/{id}"),
+                        since: live["updated_at"].as_str().unwrap_or_default().into(),
+                    });
+                }
+                let before = |name: &str| fields.iter().find(|f| f.field == name);
+                unplaced.push(PlaceHead {
+                    employee_id: id,
+                    company: (place["first_entity"] == true).then(|| ENTITY_UNDECIDED.to_owned()),
+                    department: joined
+                        .then(|| (None, before("org_unit").and_then(|f| f.before.clone()))),
+                    unresolved: None,
+                });
+            }
         }
         // Facts the run recorded go back to what the plan saw before them.
         let recorded_facts: Vec<&Value> = if inserted {
@@ -196,6 +243,7 @@ pub(super) async fn load(
             )
         };
         let names: Vec<&str> = (fields.iter().map(|f| f.field.as_str()))
+            .filter(|field| !PLACE_FIELDS.contains(field))
             .chain((recorded_facts.iter()).filter_map(|f| f["field"].as_str().or(f.as_str())))
             .collect();
         let now = crate::corrections::LockedEmployee::for_import_rollback(head, &names, rows)?;
@@ -263,6 +311,7 @@ pub(super) async fn load(
         .map_err(|_| HrError::internal("rollback digest"))?;
     Ok(Loaded {
         heads: locked_heads,
+        unplaced,
         routed,
         preview: RollbackPreview {
             run_id: run,

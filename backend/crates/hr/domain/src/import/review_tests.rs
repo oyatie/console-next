@@ -24,6 +24,7 @@ fn plan(
         diff: Vec::new(),
         deferred: Vec::new(),
         new_person: None,
+        first_place: None,
         refusal_code: code,
         refusal_field: field,
         unit_name: None,

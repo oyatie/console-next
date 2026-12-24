@@ -41,6 +41,8 @@ pub(super) fn person(number: &str, name: &str, status: &str) -> OnFile {
 
 #[path = "plan_facts_tests.rs"]
 mod facts;
+#[path = "plan_first_place_tests.rs"]
+mod first_place;
 #[path = "plan_held_tests.rs"]
 mod held;
 #[path = "plan_second_upload_tests.rs"]

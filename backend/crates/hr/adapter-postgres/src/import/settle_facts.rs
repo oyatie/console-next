@@ -5,7 +5,8 @@
 //! - every person the run inserted gets the employment profile when the file
 //!   gave an employment type, and a current one is placed at their workplace
 //!   (the first legal entity and workplace assignment, through the entity
-//!   owner) unless unplaced;
+//!   owner) unless unplaced; so is a person on file nobody had placed whose
+//!   place the file fills in, and their head takes it;
 //! - every change the run made to a person on file is a row of the BW-18
 //!   correction ledger naming the run, and an employment type the person had
 //!   none of creates their profile or fills the one they have.
@@ -13,8 +14,12 @@
 //! Each write is skipped when already there, so a replayed settle (a second
 //! apply, or one after a failure here) completes the run without doubling.
 
+use std::collections::BTreeMap;
+
 use console_entity_adapter_postgres::employment_hire::hire_all_in_tx;
-use console_hr_domain::{import::facts::STAGED_FACTS, text::parse_yyyy_mm_dd};
+use console_hr_domain::import::{facts::STAGED_FACTS, plan::PLACE_FIELDS, setup_org::SetupOrg};
+use console_hr_domain::text::parse_yyyy_mm_dd;
+use console_ontology_canonical_adapter_postgres::employment::{PlaceHead, write_place_heads_in_tx};
 use serde_json::{Value, json};
 use sqlx::Postgres;
 use uuid::Uuid;
@@ -233,7 +238,7 @@ type Recordable = (String, Option<String>, bool);
 fn recordable(
     row: &Value,
     source_key: &str,
-    staged: &std::collections::BTreeMap<(String, String), String>,
+    staged: &BTreeMap<(String, String), String>,
 ) -> Vec<Recordable> {
     let planned = (row["facts"].as_array().into_iter().flatten()).filter_map(|fact| {
         let field = fact["field"].as_str()?;
@@ -256,14 +261,17 @@ fn recordable(
 /// The first assignment of each current person the plan placed who has none
 /// yet, in one write, with its `placed` effect; how many were placed. A
 /// workplace closed after the apply re-planned (which re-checks it) leaves its
-/// people unplaced rather than a settle that can never finish.
+/// people unplaced rather than a settle that can never finish. The place of a
+/// person on file (`first`) is also written on their head, which an insert has
+/// already.
 async fn place(
     tx: &mut sqlx::Transaction<'_, Postgres>,
     (org, actor, run): (Uuid, Uuid, Uuid),
     people: &[(Uuid, &Value)],
+    first: &[(Uuid, &Value)],
 ) -> Result<usize, HrError> {
     let mut hires = Vec::with_capacity(people.len());
-    for (employee, person) in people {
+    for (employee, person) in people.iter().chain(first) {
         let workplace = Uuid::parse_str(person["workplace_id"].as_str().unwrap_or_default())
             .map_err(|_| HrError::internal("stored import plan has a malformed workplace id"))?;
         // Without a hire date the placement starts on the day of the apply, as the
@@ -278,6 +286,34 @@ async fn place(
         .await
         .map_err(coded)?;
     super::effects::record_all(tx, org, run, "placed", &assigned).await?;
+    let placed: BTreeMap<Uuid, Uuid> = hires.iter().map(|h| (h.0, h.1)).collect();
+    let (mut names, mut heads) = (BTreeMap::new(), Vec::new());
+    for (employee, place) in first {
+        // Placed by an earlier settle of this run: the head has it.
+        if !assigned.iter().any(|(id, _)| id == employee) {
+            continue;
+        }
+        let company = match (place["first_entity"].as_bool(), placed.get(employee)) {
+            (Some(true), Some(at)) => {
+                if !names.contains_key(at) {
+                    let setup = SetupOrg::default();
+                    let name = super::company::entity_name(tx, org, *at, &setup).await?;
+                    names.insert(*at, name);
+                }
+                names.get(at).cloned()
+            }
+            _ => None,
+        };
+        let text = |key: &str| place[key].as_str().map(str::to_owned);
+        let unit = place["org_unit_id"].as_str().and_then(|id| id.parse().ok());
+        heads.push(PlaceHead {
+            employee_id: *employee,
+            company,
+            department: unit.map(|unit: Uuid| (Some(unit), text("org_unit"))),
+            unresolved: text("unresolved_org_unit"),
+        });
+    }
+    write_place_heads_in_tx(tx, org, &heads).await?;
     Ok(assigned.len())
 }
 
@@ -317,7 +353,7 @@ pub async fn record_import_facts(
         }
     }
     let mut recorded = Recorded::default();
-    let mut placing = Vec::new();
+    let (mut placing, mut first_places) = (Vec::new(), Vec::new());
     let mut sexes = Vec::new();
     let mut with_facts = Vec::new();
     for (source_key, employee, outcome, row) in &rows {
@@ -350,7 +386,15 @@ pub async fn record_import_facts(
             }
             continue;
         }
-        for change in row["diff"].as_array().into_iter().flatten() {
+        if row["first_place"].is_object() {
+            first_places.push((*employee, &row["first_place"]));
+        }
+        let changes = (row["diff"].as_array().into_iter().flatten()).filter(|c| {
+            c["field"]
+                .as_str()
+                .is_none_or(|f| !PLACE_FIELDS.contains(&f))
+        });
+        for change in changes {
             let kind = change["to"]
                 .as_str()
                 .filter(|_| change["field"] == "employment_type");
@@ -379,7 +423,7 @@ pub async fn record_import_facts(
     for (employee, facts) in with_facts {
         recorded.ledgered += record_facts(tx, (org, actor, run), employee, &facts).await?;
     }
-    recorded.placed = place(tx, (org, actor, run), &placing).await?;
+    recorded.placed = place(tx, (org, actor, run), &placing, &first_places).await?;
     Ok(recorded)
 }
 

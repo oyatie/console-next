@@ -152,8 +152,12 @@ pub(super) fn existing(
                 .get(&super::company_review::company_key(row)),
         )
         .is_some_and(|(from, places)| !places.contains(&from));
-    // Nobody placed them yet: that is done in the queue of people with no workplace.
-    let unplaced = person.workplace_id.is_none();
+    // Nobody placed them yet: the place the file fills in is written, and what does not read to
+    // one is done in the queue of people with no workplace.
+    let (first_place, placed) =
+        super::plan_first_place::first_place(row, person, facts, decisions).unzip();
+    diff.extend(placed.into_iter().flatten());
+    let unplaced = person.workplace_id.is_none() && first_place.is_none();
     let move_route = match (entity_moves, unplaced) {
         (true, _) => "entity_transfer",
         (_, true) => "placement",
@@ -167,7 +171,10 @@ pub(super) fn existing(
             route: move_route,
         });
     }
+    let joins = first_place.as_ref().and_then(|place| place.org_unit_id);
+    let queued = (first_place.as_ref()).is_some_and(|p| p.unresolved_org_unit.is_some());
     if let Some(unit) = &row.org_unit
+        && joins.is_none()
         && Some(unit) != person.org_unit.as_ref()
         // Compared by legal entity and full path: the cell, read in the row's entity,
         // still names the department on file.
@@ -179,10 +186,10 @@ pub(super) fn existing(
             field: "org_unit",
             from: person.org_unit.clone(),
             to: Some(unit.clone()),
-            route: move_route,
+            route: if queued { "placement" } else { move_route },
         });
     }
-    if let Some(text) = &row.workplace {
+    if let Some(text) = row.workplace.as_ref().filter(|_| first_place.is_none()) {
         let named = super::plan_place::named_workplace(row, facts, decisions);
         let here = (facts.workplaces.iter())
             .find(|(_, ids)| person.workplace_id.is_some_and(|at| ids.contains(&at)))
@@ -310,6 +317,7 @@ pub(super) fn existing(
         observed: Some(person.observed.clone()),
         diff,
         deferred,
+        first_place,
         ..base
     }
 }

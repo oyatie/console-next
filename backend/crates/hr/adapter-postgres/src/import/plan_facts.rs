@@ -105,6 +105,7 @@ struct PersonRow {
     employment_status: String,
     company: String,
     workplace_id: Option<Uuid>,
+    assigned: bool,
     birth_date: Option<time::Date>,
     hire_date: Option<String>,
     exit_date: Option<String>,
@@ -188,6 +189,8 @@ pub async fn people_for_rows(
                 lv.effective_date::TEXT AS leave_start_date, lv.leave_type, \
                 lv.expected_return_date::TEXT AS leave_return_date, \
                 r.rrn_hmac, r.rrn_hmac_v2, ea.workplace_id, \
+                EXISTS (SELECT 1 FROM employment_assignments a WHERE a.org_id = e.org_id \
+                        AND a.employee_id = e.id AND a.superseded_at IS NULL) AS assigned, \
                 ARRAY(SELECT c.from_number FROM employee_number_changes c \
                       WHERE c.org_id = e.org_id AND c.employee_id = e.id \
                         AND c.undone_at IS NULL AND c.from_number IS NOT NULL) AS aliases, \
@@ -247,6 +250,7 @@ pub async fn people_for_rows(
                 status: p.employment_status,
                 company: p.company,
                 workplace_id: p.workplace_id,
+                assigned: p.assigned,
                 birth_date: p.birth_date,
                 period_starts,
                 exit_date: p.exit_date.as_deref().and_then(parse_import_date),

@@ -52639,14 +52639,16 @@ components:
           description: update/unchanged — the person's updated_at the plan saw.
         diff:
           type: array
-          description: update — the fields this row changes.
+          description: update — the fields this row changes. company, workplace and org_unit are the first place of a person
+            on file nobody had placed (first_place).
           items:
             type: object
             required: [field, to]
             properties:
               field:
                 type: string
-                enum: [job, position, worksite_name, worksite_address, birth_date, employment_type]
+                enum: [job, position, worksite_name, worksite_address, birth_date, employment_type, company, workplace,
+                  org_unit]
               from:
                 type: [string, 'null']
               to:
@@ -52724,8 +52726,40 @@ components:
                   employee_number_change, entity_transfer, placement, former]
                 description: 'entity_transfer (r3:worst-case-22): a legal entity change is a group transfer (or a mistake in the file), never a
                   personnel order; the department change of the same row takes this route too. Import never moves anyone between legal entities.
-                  placement — the person has no workplace yet and is placed in the queue of unplaced people. former — the record of someone who
+                  placement — the person has no workplace or no department yet, and what the file names does not read to one; done in the queue of unplaced people. former — the record of someone who
                   left stays as it is.'
+        first_place:
+          type: object
+          description: update — where a person on file whom nobody had placed is placed, as a new person is; undone by the
+            import's rollback. A legal entity, workplace or department already recorded is never replaced.
+          required: [workplace_id, first_entity]
+          properties:
+            workplace_id:
+              $ref: '#/components/schemas/Uuid'
+            hire_date:
+              type: [string, 'null']
+              format: date
+              description: 'The day the place starts; null: the day of the apply.'
+            org_unit_id:
+              description: 'The department they join; null: the file names none that is known, or they are in one already.'
+              oneOf:
+              - $ref: '#/components/schemas/Uuid'
+              - type: 'null'
+            org_unit:
+              type: [string, 'null']
+            org_unit_path:
+              type: array
+              items:
+                type: string
+            unresolved_org_unit:
+              type: string
+              description: The file's department that bound none, kept on the person for the unplaced list.
+            unplaced_reason:
+              type: string
+              enum: [unit_unknown, unit_ambiguous, unit_left_unplaced]
+            first_entity:
+              type: boolean
+              description: Nobody had decided their legal entity; it becomes the workplace's.
         new_person:
           type: object
           required: [status, hire_date, migrated_former]

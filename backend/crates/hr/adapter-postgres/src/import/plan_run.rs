@@ -71,6 +71,8 @@ pub async fn plan_run(
     let bindable: Vec<Uuid> = (units.values().chain(unit_paths.values()).flatten())
         .chain(decisions.unit_map.values().flatten())
         .copied()
+        // The department someone unplaced is in already says where they are.
+        .chain(people.iter().filter_map(|p| p.org_unit_id))
         .collect();
     let (unit_workplaces, workplaces) = placement_facts(tx, org_uuid, bindable.into_iter()).await?;
     let numbering = numbering(tx, org_uuid).await?;
