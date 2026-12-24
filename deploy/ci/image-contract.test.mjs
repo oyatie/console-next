@@ -288,7 +288,7 @@ const unanswered = image.includes('/console@') ? process.env.NO_ANSWER_SIGNED : 
 // The apiserver's own error when the webhook gives no answer, as a platform run printed it.
 if (attempt <= Number(unanswered ?? 0)) { console.error('Error from server (InternalError): error when creating "STDIN": Internal error occurred: failed calling webhook "policy.sigstore.dev": failed to call webhook: Post "https://webhook.sigstore-system.svc:443/validations?timeout=10s": '+(process.env.NO_ANSWER_CAUSE || 'context deadline exceeded')); process.exit(1); }
 if (process.env.THROTTLED && attempt === 1) { console.error('admission webhook "policy.sigstore.dev" denied the request: validation failed: failed policy: console-attestations: no valid bundles exist in registry failed policy: console-signature: GET https://ghcr.io/v2/example/console/manifests/sha256:0: TOOMANYREQUESTS: retry-after: 120.878µs, allowed: 44000/minute'); process.exit(1); }
-if (process.env.SIGNED_FAILURE && image.includes('/console@')) { console.error('Error from server (BadRequest): error when creating "STDIN": admission webhook "policy.sigstore.dev" denied the request: validation failed: '+process.env.SIGNED_FAILURE); process.exit(1); }
+if (process.env.SIGNED_FAILURE && image.includes('/console@') && attempt <= Number(process.env.SIGNED_FAILURE_ASKS ?? Infinity)) { console.error('Error from server (BadRequest): error when creating "STDIN": admission webhook "policy.sigstore.dev" denied the request: validation failed: '+process.env.SIGNED_FAILURE); process.exit(1); }
 if (image.includes('unsigned') && !process.env.ADMIT_UNSIGNED) { console.error('policy.sigstore.dev: '+(process.env.REGISTRY_FAILURE ? 'UNAUTHORIZED: authentication required' : 'no valid bundles exist in registry')); process.exit(1); }
 if (image.includes('wrong-identity') && !process.env.ADMIT_WRONG) { console.error('policy.sigstore.dev: '+(process.env.WRONG_FAILURE || 'failed to verify certificate identity: no matching CertificateIdentity found')); process.exit(1); }
 `, {mode:0o755});
@@ -349,6 +349,26 @@ test('a denial that reports registry throttling is neither an admission nor a re
   const result = imageAdmission({THROTTLED:'1'});
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(result.attempts, {signed:2, unsigned:2, wrong:2});
+});
+
+// Six of one run's thirteen throttled denials of signed images named only the bundles that the webhook could not download.
+// The unsigned image's own refusal has that text too, and is taken at the first ask.
+const unreadBundles = 'failed policy: console-attestations: spec.containers[0].image\nexample.invalid/console attestation keyless validation failed for authority authority-0 for example.invalid/console: no valid bundles exist in registry';
+test('missing bundles of the signed image alone are asked for again', () => {
+  const result = imageAdmission({SIGNED_FAILURE:unreadBundles, SIGNED_FAILURE_ASKS:'1'});
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(result.attempts, {signed:2, unsigned:1, wrong:1});
+  const wrong = imageAdmission({WRONG_FAILURE:unreadBundles});
+  assert.match(wrong.stderr, /PLAT_IMAGE_IDENTITY: certificate identity refusal was not proven/);
+  assert.deepEqual(wrong.attempts, {signed:1, unsigned:1, wrong:1});
+});
+
+test('a signed image whose bundles never appear fails at the bound', () => {
+  const result = imageAdmission({SIGNED_FAILURE:unreadBundles}, {fastClock:true});
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /no valid bundles exist in registry/);
+  assert.ok(result.attempts.signed > 1, 'the signed image is asked again until the bound');
+  assert.deepEqual([result.attempts.unsigned, result.attempts.wrong], [0, 0]);
 });
 
 for (const cause of ['context deadline exceeded', 'tls: failed to verify certificate: x509: certificate signed by unknown authority', 'dial tcp 10.96.0.1:443: connect: connection refused']) {

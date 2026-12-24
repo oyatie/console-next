@@ -77,12 +77,13 @@ const rs = hash => {
   if (state.scenario === 'rs-probe' || state.scenario === 'reused-hash') container.readinessProbe.httpGet.path = '/readyz';
   return {metadata:{name:'api-'+hash, labels:{'rollouts-pod-template-hash':hash}, ownerReferences:[{uid:'rollout-uid'}]}, spec:{replicas:2, template}, status:{readyReplicas:hash === 'stable' ? (state.scenario === 'stable-unavailable' ? 0 : 2) : 0}};
 };
-// The API server's reply when the webhook gave no answer, then a denial that only reports throttling: both change nothing.
+// The API server's reply when the webhook gave no answer, then the two denials a throttled registry causes. All change nothing.
 if (['set', 'patch'].includes(a[0]) && state.scenario.endsWith('-verdict')) {
   const tries = state.calls.filter(call => JSON.stringify(call) === JSON.stringify(a)).length;
   const reply = state.scenario === 'refused-verdict' ? 'admission webhook "policy.sigstore.dev" denied the request: validation failed: no matching signatures'
     : state.scenario === 'no-verdict' || tries === 1 ? 'Internal error occurred: failed calling webhook "policy.sigstore.dev": failed to call webhook: Post "https://webhook.sigstore-system.svc:443/validations?timeout=10s": context deadline exceeded'
-    : tries === 2 ? 'admission webhook "policy.sigstore.dev" denied the request: validation failed: GET https://ghcr.io/v2/example/console/manifests/sha256:0: TOOMANYREQUESTS: retry-after: 120.878µs, allowed: 44000/minute' : '';
+    : tries === 2 ? 'admission webhook "policy.sigstore.dev" denied the request: validation failed: GET https://ghcr.io/v2/example/console/manifests/sha256:0: TOOMANYREQUESTS: retry-after: 120.878µs, allowed: 44000/minute'
+    : tries === 3 || state.scenario === 'no-bundles-verdict' ? 'admission webhook "policy.sigstore.dev" denied the request: validation failed: failed policy: console-attestations: spec.containers[0].image: no valid bundles exist in registry' : '';
   if (reply) { console.error('error: failed to patch: '+reply); fs.writeFileSync('state.json', JSON.stringify(state)); process.exit(1); }
 }
 if (a[0] === 'config') out('kind-platform-fixture');
@@ -140,7 +141,7 @@ if (process.argv[2] === 'resume') state.diagnosticsBeforeResume = fs.existsSync(
 fs.writeFileSync('state.json', JSON.stringify(state));
 `, {mode:0o755});
     // Only the wait for a verdict that never comes runs on a clock 60 times faster, so its 120 s bound lasts 2 s.
-    const clock = scenario === 'no-verdict' ? ['--import', 'data:text/javascript,const now = Date.now, start = now(); Date.now = () => start + (now() - start) * 60;'] : [];
+    const clock = ['no-verdict', 'no-bundles-verdict'].includes(scenario) ? ['--import', 'data:text/javascript,const now = Date.now, start = now(); Date.now = () => start + (now() - start) * 60;'] : [];
     const result = spawnSync(process.execPath, [...clock, join(root, 'deploy/ci/canary.mjs')], {cwd:dir, encoding:'utf8', timeout:15000, env:{...process.env, PATH:`${dir}:${process.env.PATH}`}});
     const evidence = join(dir, '.tmp/evidence/canary-promotion.json');
     return {...result, state:JSON.parse(readFileSync(join(dir, 'state.json'))),
@@ -168,8 +169,8 @@ test('each canary write waits for the policy webhook to give a verdict on its im
   assert.equal(result.status, 0, result.stderr);
   const writes = result.state.calls.filter(call => ['set', 'patch'].includes(call[0]));
   assert.equal(new Set(writes.map(call => JSON.stringify(call))).size, 3);
-  assert.equal(writes.length, 9, 'each write is unanswered once, throttled once and then admitted');
-  assert.equal(result.stdout.match(/was asked 3 times/g)?.length, 3, 'a slow webhook stays visible in a passing run');
+  assert.equal(writes.length, 12, 'each write is unanswered once, throttled twice and then admitted');
+  assert.equal(result.stdout.match(/was asked 4 times/g)?.length, 3, 'a slow webhook stays visible in a passing run');
 });
 
 test('a refused canary image fails at once', () => {
@@ -224,6 +225,7 @@ test('an empty previous image is invalid publisher evidence, never a promotion s
 for (const [scenario, message] of [
   ['no-promotion', /N-1 to N must run successful canary analysis/],
   ['no-verdict', /failed calling webhook/],
+  ['no-bundles-verdict', /no valid bundles exist in registry/],
   ['no-abort', /rollout abort timed out/],
   ['image-drift', /verified image changed before fault injection/],
   ['reused-hash', /fault must produce a new candidate hash/],

@@ -2,12 +2,12 @@
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { askForVerdict } from './policy-webhook.mjs';
+import { askForVerdict, noSignedVerdict } from './policy-webhook.mjs';
 import { rolloutAnalysisDurationSeconds } from './rollout-deadline.mjs';
 const run=(...args)=>execFileSync('kubectl',args,{encoding:'utf8'});
-// The policy webhook verifies the image of every write to the workload.
+// The policy webhook verifies the image of every write to the workload. Each names a published, signed release.
 const write=async(...args)=>{
-  const result=await askForVerdict(()=>spawnSync('kubectl',args,{encoding:'utf8'}),Date.now()+120_000,`Canary: kubectl ${args[0]}`);
+  const result=await askForVerdict(()=>spawnSync('kubectl',args,{encoding:'utf8'}),Date.now()+120_000,`Canary: kubectl ${args[0]}`,noSignedVerdict);
   assert.equal(result.status,0,result.stderr);
 };
 assert.match(run('config','current-context'),/^kind-platform-/);

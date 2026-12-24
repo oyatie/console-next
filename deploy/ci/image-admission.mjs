@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { pod } from './fixtures.mjs';
-import { askForVerdict, noVerdict } from './policy-webhook.mjs';
+import { askForVerdict, noSignedVerdict, noVerdict } from './policy-webhook.mjs';
 assert.match(execFileSync('kubectl',['config','current-context'],{encoding:'utf8'}),/^kind-platform-/);
 const revision=JSON.parse(readFileSync('.tmp/exit-bundle/revision.json'));
 const pullSecret=process.env.PLATFORM_PULL_SECRET;
@@ -23,8 +23,8 @@ const check = (image, result=create(image)) => {
 // Each image is asked again while the webhook gives no verdict, within one 120-second bound for the whole probe, and its
 // verdict is then checked exactly once.
 const deadline=Date.now()+120_000;
-const answer = (image, name) => askForVerdict(()=>create(image),deadline,`Image admission: the ${name} image`);
-const positive=check(revision.image,await answer(revision.image,'signed'));assert.equal(positive.status,0,positive.stderr);
+const answer = (image, name, again) => askForVerdict(()=>create(image),deadline,`Image admission: the ${name} image`,again);
+const positive=check(revision.image,await answer(revision.image,'signed',noSignedVerdict));assert.equal(positive.status,0,positive.stderr);
 assert.match(revision.unsignedImage??'',/@sha256:[a-f0-9]{64}$/,'publisher must supply an actually unsigned image');
 const negative=check(revision.unsignedImage,await answer(revision.unsignedImage,'unsigned'));assert.notEqual(negative.status,0,'PLAT_UNSIGNED_IMAGE: unsigned image was admitted');
 assert.match(negative.stderr,/policy\.sigstore\.dev/);
