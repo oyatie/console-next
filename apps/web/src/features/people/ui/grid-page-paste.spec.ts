@@ -192,12 +192,12 @@ test("GridPage undo goes to the cell it changed, and shows its column again", as
   await page.keyboard.press("Enter");
   await page.keyboard.press("Control+End");
   await expect(page.locator("#grid-1999-2 input")).toBeFocused();
-  // In a Korean input mode the key says another letter, and the letters of an open cell are its own to undo.
+  // Under another script the key says another letter, and the letters of an open cell are its own to undo.
   await page.keyboard.type("Cook");
   await page.keyboard.press("ControlOrMeta+z");
   await page.keyboard.press("Escape");
   await expect(job).toHaveCount(0);
-  await page.evaluate(() => document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "\u314b", code: "KeyZ", ctrlKey: true, bubbles: true, cancelable: true })));
+  await page.evaluate(() => document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "\u044f", code: "KeyZ", ctrlKey: true, bubbles: true, cancelable: true })));
   await expect.poll(focused).toBe("grid-0-2");
   await expect(job).toHaveText("Assistant manager");
   await page.keyboard.press("ControlOrMeta+y");
