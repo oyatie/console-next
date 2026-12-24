@@ -214,8 +214,8 @@ pub async fn record_wage_sources_in_tx(
         }
     }
     batch::write_in_tx(tx, run_id, verifier, &month, &accepted).await?;
-    // shortcut: two statements an itemized interval, at most 1,000 an upload; read what was settled
-    // before and insert in one statement each when uploads with that many get slow.
+    // shortcut: two statements an itemized interval, at most 1,000 an upload, and more for each when
+    // the run is calculated and approved; settle them in one pass before a whole company itemizes.
     for (employee, revision, gross, premium, reconciliation) in itemized {
         let cutoff = run.variable_period_end.unwrap_or(run.period_end);
         super::overtime::write(

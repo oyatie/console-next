@@ -13,8 +13,14 @@ use tracing::{Event, Metadata, Subscriber};
 pub struct Cost(Arc<Mutex<(usize, f64)>>);
 
 impl Cost {
+    /// Every request reads something: nothing counted means that the counting is broken.
     pub fn so_far(&self) -> (usize, f64) {
-        *self.0.lock().unwrap()
+        let (statements, rows) = *self.0.lock().unwrap();
+        assert!(
+            statements > 0 && rows > 0.0,
+            "{statements} statements, {rows} rows"
+        );
+        (statements, rows)
     }
 }
 
@@ -53,7 +59,8 @@ fn rows_through(node: &Value) -> f64 {
     let count = |key: &str| node[key].as_f64().unwrap_or(0.0);
     let pass = count("Actual Rows")
         + count("Rows Removed by Filter")
-        + count("Rows Removed by Join Filter");
+        + count("Rows Removed by Join Filter")
+        + count("Rows Removed by Index Recheck");
     let below = node["Plans"].as_array().into_iter().flatten();
     pass * count("Actual Loops") + below.map(rows_through).sum::<f64>()
 }
