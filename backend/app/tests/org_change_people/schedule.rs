@@ -134,10 +134,15 @@ async fn a_due_change_that_cannot_apply_says_why_once_and_stays_scheduled(pool: 
     let [_, pangyo] = t.workplaces;
     let dev = t.dept("개발팀", t.sites[1]).await;
     let park = t.person("박개발", dev, pangyo, "ACTIVE").await;
-    let foreign = t.other_entity_site().await;
-    let ops = json!([{"op": "MOVE_ORG_UNIT", "orgUnitId": dev, "parentId": foreign}]);
+    let hub = t.dept("Hub", t.sites[1]).await;
+    let ops = json!([{"op": "MOVE_ORG_UNIT", "orgUnitId": dev, "parentId": hub}]);
     let (status, scheduled) = t.change("REORG", dev, ops, &day(2)).await;
     assert_eq!(status, StatusCode::OK, "{scheduled}");
+    // After it was sent, the department it moves under goes to another legal entity.
+    let foreign = t.other_entity_site().await;
+    let ops = json!([{"op": "MOVE_ORG_UNIT", "orgUnitId": hub, "parentId": foreign}]);
+    let (status, body) = t.change("REORG", hub, ops, &day(0)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
     let id = scheduled["id"].as_str().unwrap().to_owned();
     let on = today() + time::Duration::days(2);
     for _ in 0..2 {
@@ -156,6 +161,13 @@ async fn a_due_change_that_cannot_apply_says_why_once_and_stays_scheduled(pool: 
         .filter(|e| e["action"] == json!("effectuate.refused"))
         .collect();
     assert_eq!(refused.len(), 1, "the reason is recorded once: {record}");
+    assert!(
+        refused[0]["reason"]
+            .as_str()
+            .unwrap()
+            .contains("a transfer stays inside"),
+        "{record}"
+    );
     assert_eq!(t.head(dev).await.0, 1, "nothing applied");
     assert!(t.events(park).await.is_empty());
 }

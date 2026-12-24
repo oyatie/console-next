@@ -5,6 +5,7 @@
 mod break_floor;
 pub(crate) mod codes;
 mod crews;
+mod deciding;
 mod holiday_writes;
 mod holidays;
 pub mod import_crews;
@@ -15,6 +16,7 @@ mod patterns;
 pub(crate) mod preview;
 pub(crate) mod read;
 pub use console_attendance_domain::schedule::DayKind;
+pub use deciding::deciding_patterns_in_tx;
 pub use read::{EmployeeScheduleSpan, ScheduleDaySummary};
 mod tree;
 pub(crate) mod universe;

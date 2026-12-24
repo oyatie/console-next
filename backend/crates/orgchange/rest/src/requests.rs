@@ -151,34 +151,6 @@ pub(crate) async fn update_draft(
     )
 }
 
-pub(crate) async fn preflight(
-    State(s): State<OrgChangeRestState>,
-    h: HeaderMap,
-    Path(id): Path<Uuid>,
-) -> Result<Json<serde_json::Value>, RestError> {
-    let p = principal(&s, &h).await?;
-    respond(
-        &s.store
-            .preflight(p.user_id, id)
-            .await
-            .map_err(RestError::store)?,
-    )
-}
-
-pub(crate) async fn submit(
-    State(s): State<OrgChangeRestState>,
-    h: HeaderMap,
-    Path(id): Path<Uuid>,
-) -> Result<Json<serde_json::Value>, RestError> {
-    let p = principal(&s, &h).await?;
-    respond(
-        &s.store
-            .submit(p.user_id, id)
-            .await
-            .map_err(RestError::store)?,
-    )
-}
-
 pub(crate) async fn decide(
     State(s): State<OrgChangeRestState>,
     h: HeaderMap,

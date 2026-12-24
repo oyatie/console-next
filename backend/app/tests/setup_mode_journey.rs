@@ -93,7 +93,7 @@ async fn rename(admin: &Ctx, dept: &str, name: &str) -> Value {
         "/api/v1/org-changes/{}/submit",
         draft["id"].as_str().unwrap()
     );
-    admin.call("POST", &submit, None).await.1
+    admin.call("POST", &submit, Some(json!({}))).await.1
 }
 
 /// A high-risk correction of the employee's hire date, with no step-up.

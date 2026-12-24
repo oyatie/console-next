@@ -21,6 +21,16 @@ pub struct DraftPatch {
     pub expected_version: Option<String>,
 }
 
+/// What the drafter saw and confirmed before submitting. Empty for a client that sends
+/// neither, whose submission is judged on the current state alone.
+#[derive(Debug, Clone, Default)]
+pub struct SubmitCheck {
+    pub receipt: Option<String>,
+    pub acknowledged: Vec<String>,
+    /// The caller reads org changes only as far as its own grants reach.
+    pub confined: bool,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct ListFilter {
     pub target_ref: Option<String>,

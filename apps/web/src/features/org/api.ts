@@ -73,8 +73,9 @@ const onChange = (id: string) => ({ params: { path: { id } } });
 /** Every command on one change. Only create carries an Idempotency-Key today; the others are probed (lib/react/landed). */
 export const changeCommands = (id: string) => ({
   preflight: () => unwrap(api.POST("/api/v1/org-changes/{id}/preflight", onChange(id))),
-  submit: () => unwrap(api.POST("/api/v1/org-changes/{id}/submit", onChange(id))),
-  cancel: (reason: string) => unwrap(api.POST("/api/v1/org-changes/{id}/cancel", { ...onChange(id), body: { reason } })),
+  /** `receipt` names the check the drafter read (empty: none), so anything it did not show stops the submission. */
+  submit: (body: { receipt: string; acknowledged: string[] }) => unwrap(api.POST("/api/v1/org-changes/{id}/submit", { ...onChange(id), body })),
+  cancel: (reason?: string) => unwrap(api.POST("/api/v1/org-changes/{id}/cancel", { ...onChange(id), body: { reason } })),
   effectuate: () => unwrap(api.POST("/api/v1/org-changes/{id}/effectuate", onChange(id))),
   archive: () => unwrap(api.POST("/api/v1/org-changes/{id}/archive", onChange(id))),
   edit: (body: { effectiveDate?: string; reason?: string; expected_version?: string }) => unwrap(api.PATCH("/api/v1/org-changes/{id}", { ...onChange(id), body })),
@@ -83,6 +84,25 @@ export const changeCommands = (id: string) => ({
   settle: (itemId: string, memo?: string) =>
     unwrap(api.POST("/api/v1/org-changes/{id}/settlement-items/{itemId}/complete", { params: { path: { id, itemId } }, body: { memo } })),
 });
+
+/**
+ * Submits a draft whose check nobody has seen. What the check finds is read on the draft's page first: "unsent" with
+ * something that blocks it, "unread" with something to know.
+ */
+export async function submitUnseen(id: string): Promise<"sent" | "unsent" | "unread"> {
+  const { preflight: check } = await changeCommands(id).preflight();
+  if (check?.blockers.length) return "unsent";
+  if (!check || check.warnings.length) return "unread";
+  try {
+    await landed(() => changeCommands(id).submit({ receipt: check.receipt ?? "", acknowledged: [] }), () => readChange(id), (d) => d.status === "IN_APPROVAL");
+    return "sent";
+  } catch (e) {
+    const refusal = refusalOf(e);
+    if (refusal === "preflight_blocked") return "unsent";
+    if (refusal === "unread") return "unread";
+    throw e;
+  }
+}
 
 /** A new draft carrying a rejected change's content (`supersedesId`), with its own date and reason. */
 export const redraftChange = (d: Detail, body: { effectiveDate: string; reason: string }, key: string) =>
@@ -106,11 +126,12 @@ export function changeUnitId(d: { target: Detail["target"]; proposal?: Op[] }): 
 export const NO_REF = "00000000-0000-0000-0000-000000000000";
 
 /** How a refused command reads on the record. Everything else is shown as the server's message. */
-export type Refusal = "preflight_blocked" | "frozen" | "conflict" | "date" | "denied" | "other";
+export type Refusal = "preflight_blocked" | "unread" | "frozen" | "conflict" | "date" | "denied" | "other";
 export function refusalOf(e: unknown): Refusal {
   if (!(e instanceof ApiError)) return "other";
   if (e.status === 403) return "denied";
   if (e.code === "preflight_blocked") return "preflight_blocked";
+  if (e.code === "org_change.refuse.check_changed" || e.code === "org_change.refuse.warning_unacknowledged") return "unread";
   if (e.status === 409 && e.code === "effective_date_frozen") return "frozen";
   if (e.status === 409) return "conflict";
   // 422 carries no field pointer; the only date rule today is "today or later (KST)".

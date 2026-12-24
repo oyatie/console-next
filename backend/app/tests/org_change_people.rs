@@ -5,10 +5,14 @@
 //! and a scheduled change can be cancelled, rescheduled, or applies on its
 //! effective date by itself (regression: org-01, org-04, org-05, org-07, org-02).
 
+#[path = "org_change_people/dated.rs"]
+mod dated;
 #[path = "org_change_people/depth.rs"]
 mod depth;
 #[path = "org_change_people/dissolve.rs"]
 mod dissolve;
+#[path = "org_change_people/effects.rs"]
+mod effects;
 #[path = "org_change_people/ends.rs"]
 mod ends;
 #[path = "org_change_people/fixture.rs"]
@@ -25,6 +29,9 @@ mod held;
 mod hired_today;
 #[path = "org_change_people/impact_concurrency.rs"]
 mod impact_concurrency;
+#[allow(dead_code)]
+#[path = "../../test-support/org_change_fixtures.rs"]
+mod org_change_fixtures;
 #[path = "org_change_people/refusals.rs"]
 mod refusals;
 #[path = "org_change_people/schedule.rs"]
