@@ -3,11 +3,12 @@ import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect as dom, type Browser, type Page, type Route } from "@playwright/test";
 import { createServer, type ViteDevServer } from "vite";
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { afterAll, beforeAll, test } from "vitest";
 import { loadCatalog } from "@console/i18n";
 import { browserEngine, browserTestOptimizeDeps } from "../../../lib/browser-test";
 
 let server: ViteDevServer, browser: Browser, page: Page;
+const address = () => `${server.resolvedUrls!.local[0]}roster-receipt-test`;
 const RECEIPT = "3 people transferred as of 2026-12-11";
 type ReceiptStore = { bulkReceipt: { peek: () => unknown } };
 beforeAll(async () => {
@@ -52,6 +53,9 @@ beforeAll(async () => {
     const path = new URL(route.request().url()).pathname;
     return route.fulfill({ json: path === "/api/v1/access/me" ? { is_ops: true, entries: [] } : path === "/api/v1/org-structure" ? { entities: [] } : { items: [] } });
   });
+  // Every file of the page is built on its first read, which no test should wait for.
+  await page.goto(address());
+  await dom(page.locator("#people-title")).toBeVisible({ timeout: 45_000 });
 }, 60_000);
 afterAll(async () => { await browser?.close(); await server?.close(); });
 
@@ -62,9 +66,9 @@ test("a bulk receipt handed to the roster shows there once and puts focus on the
   await page.route("**/roster-console.tsx*", held(code.promise));
   await page.route("**/api/v1/employees**", held(reads.promise));
   const heading = page.locator("#people-title");
-  await page.goto(`${server.resolvedUrls!.local[0]}roster-receipt-test`);
+  await page.goto(address());
   // Taken: left waiting, it would show again on the next roster this tab opens.
-  await expect.poll(() => page.evaluate(() => (window as unknown as ReceiptStore).bulkReceipt.peek())).toBeNull();
+  await page.waitForFunction(() => (window as unknown as Partial<ReceiptStore>).bulkReceipt?.peek() === null);
   // Longer than a focus move waits for a heading that is not there.
   await page.waitForTimeout(1500);
   await dom(heading).toHaveCount(0);

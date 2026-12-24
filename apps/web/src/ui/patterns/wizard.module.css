@@ -7,7 +7,9 @@
   background: var(--surface);
 }
 
+/* It scrolls sideways, so a full page would squeeze it away: it keeps its line. */
 .stepsBar {
+  flex: none;
   display: flex;
   align-items: center;
   max-width: 100%;

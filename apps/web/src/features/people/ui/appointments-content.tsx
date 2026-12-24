@@ -37,7 +37,7 @@ export function AppointmentsContent({
 }: {
   tabs?: ReactNode;
   routePath?: "/people" | "/people/appointments";
-} = {}) {
+}) {
   const { bulk } = useSearch({ strict: false }) as { bulk?: "paste" };
   const context = useRouteContext({ strict: false }) as {
     peopleAccess?: { appointments?: AccessRequirement; notices?: AccessRequirement };
