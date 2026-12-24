@@ -139,7 +139,7 @@ const LASTING = new Set(["ORG_UNIT_UNAVAILABLE", "ORG_UNIT_PARENT_UNAVAILABLE", 
 export function refusedNext(e: Refused, may: boolean) {
   if (dayOnly(e)) return;
   if (!LASTING.has(e.reasonCode ?? "")) return t("orgChange.scheduled.refused.waits");
-  return [t("orgChange.scheduled.refused.stays"), may && t("orgChange.scheduled.refused.redo")].filter(Boolean).join(" · ");
+  return t(may ? "orgChange.scheduled.refused.redo" : "orgChange.scheduled.refused.stays");
 }
 
 /** What stops a new date: the reasons the catalog knows, else only that the date does. */

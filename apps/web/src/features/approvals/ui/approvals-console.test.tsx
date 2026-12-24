@@ -248,15 +248,18 @@ test("a bulk approval names refused items as the list showed them and shows its 
       { id: "org_change:oc-2", status: "REFUSED" as const, error_code: "approval_head_unresolved" },
       { id: "org_change:oc-3", status: "REFUSED" as const, error_code: "approval_head_unresolved" },
       { id: "org_change:oc-4", status: "DECIDED" as const, effective_date: "2026-12-24", preflight: { computedAt: "2026-12-24T03:00:00Z", stale: false, headcount: 3, dependentsTotal: 0, warnings: [], blockers: [{ code: "workplace_not_open", label: "raw", dependentKind: "employee", count: 1 }] } },
+      { id: "org_change:oc-5", status: "DECIDED" as const, effective_date: "2026-12-24", preflight: { computedAt: "2026-12-24T03:00:00Z", stale: false, headcount: 3, dependentsTotal: 0, warnings: [{ code: "CHECKED_IN_PART", label: "raw", acknowledge: false }], blockers: [] } },
     ],
-    names: { "org_change:oc-1": "OC-1", "org_change:oc-2": "OC-2026-09", "org_change:oc-4": "OC-4" },
+    names: { "org_change:oc-1": "OC-1", "org_change:oc-2": "OC-2026-09", "org_change:oc-4": "OC-4", "org_change:oc-5": "OC-5" },
   };
   const html = await renderInRouter(<BulkOutcome error={null} receipt={receipt} />);
-  expect(html).toContain(t("approvals.bulk.receipt", { decided: 2, refused: 2 }));
+  expect(html).toContain(t("approvals.bulk.receipt", { decided: 3, refused: 2 }));
   expect(html).toContain(t("approvals.bulk.refusedItem", { name: "OC-2026-09", reason: t("approvals.viewer.headUnresolved") }));
   expect(html).toContain(t("approvals.bulk.refusedItem", { name: t("approvals.document.title"), reason: t("approvals.viewer.headUnresolved") }));
   // Approved, and something stands in the way of its day.
   expect(html).toContain(t("approvals.bulk.refusedItem", { name: "OC-4", reason: `${t("orgChange.decided.applies", { date: fmtDate("2026-12-24") })}\n${t("orgChange.decided.drafter", { what: t("orgChange.refused.code.workplace_not_open") })}` }));
+  // Approved, and the check ran only in part.
+  expect(html).toContain(t("approvals.bulk.refusedItem", { name: "OC-5", reason: `${t("orgChange.decided.applies", { date: fmtDate("2026-12-24") })}\n${t("orgChange.preflight.code.CHECKED_IN_PART")}` }));
   expect(html).not.toContain("OC-1:");
   expect(html).not.toContain("org_change:oc-");
 

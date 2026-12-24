@@ -8,8 +8,8 @@ import s from "./approvals-page.module.css";
 
 /**
  * A bulk approval's failure (kept apart from the selection, so an uncertain outcome's check survives clearing it) and
- * what the server decided per item, naming refused items as the list showed them, and approved changes that something
- * keeps from the day they apply.
+ * what the server decided per item, naming refused items as the list showed them, and what the last check found on each
+ * approved change.
  */
 export function BulkOutcome({ error, receipt }: { error: unknown; receipt: { results: readonly BulkApprovalDecisionResult[]; names: Readonly<Record<string, string>> } | null }) {
   const refused = receipt?.results.filter(r => r.status === "REFUSED") ?? [];
@@ -23,7 +23,7 @@ export function BulkOutcome({ error, receipt }: { error: unknown; receipt: { res
           {refused.map(r => (
             <bdi key={r.id}>{t("approvals.bulk.refusedItem", { name: name(r.id), reason: r.error_code ? decisionRefusalText(r.error_code) : r.message ?? t("approvals.viewer.unavailable") })}</bdi>
           ))}
-          {receipt.results.map(r => r.effective_date && r.preflight?.blockers.length ? (
+          {receipt.results.map(r => r.effective_date && r.preflight && r.preflight.blockers.length + r.preflight.warnings.length > 0 ? (
             <bdi key={r.id}>{t("approvals.bulk.refusedItem", { name: name(r.id), reason: approvedNote({}, "", { status: "APPROVED", effectiveDate: r.effective_date, preflight: r.preflight }).message })}</bdi>
           ) : null)}
         </div>

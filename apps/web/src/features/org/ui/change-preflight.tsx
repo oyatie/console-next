@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { components } from "@console/api/schema";
@@ -61,10 +62,10 @@ export function ChangePreflight({ d, submits, report, checking, error, onRerun }
             </div>
           )}
           {report?.blockers.map((x) => (
-            <Banner key={x.code} tone="danger" title={findingText(x)}>
+            <Finding key={x.code} tone="danger" x={x}>
               {x.people && <div><ChangePeople people={x.people} count={x.count} /></div>}
               {fixFor(d, x.code, x.count)}
-            </Banner>
+            </Finding>
           ))}
           <ChangeWarnings found={report?.warnings.filter((x) => !(submits && x.acknowledge))} />
           {passed.length > 0 && <Muted>{passed.join(" · ")}</Muted>}
@@ -76,8 +77,11 @@ export function ChangePreflight({ d, submits, report, checking, error, onRerun }
 
 /** What a check warns of, each with the changes it meets. */
 export const ChangeWarnings = ({ found }: { found?: Report["warnings"] }) => found?.map((x) => (
-  <Banner key={x.code} tone="warn" title={findingText(x)}><OtherChanges found={[x]} /></Banner>
+  <Finding key={x.code} tone="warn" x={x}><OtherChanges found={[x]} /></Finding>
 ));
+
+const Finding = ({ x, tone, children }: { x: Parameters<typeof findingText>[0]; tone: "danger" | "warn"; children: ReactNode }) =>
+  <Banner tone={tone} title={findingText(x)}>{children}</Banner>;
 
 /** The fix this screen knows for a code; any other shows its label and count only. A date is changed beside the submit. */
 function fixFor(d: Detail, code: string, count: number) {

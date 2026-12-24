@@ -16,9 +16,9 @@ import { Dialog } from "../../../ui/dialog";
 import { commitLabel } from "../../../ui/composer/actions";
 import { changeCommands, changeQuery } from "../api";
 import { refusalMet, refusalNow } from "../present";
-import { ChangeRefused } from "./change-refused";
 import { EffectuateConsequence } from "./effectuate-consequence";
 import { noteApproved } from "./inbox-note";
+import { InboxRefused } from "./inbox-refused";
 
 /** The inbox keeps its inline verbs; the record supplies the current step and application consequence. */
 export function InboxCommand({
@@ -54,7 +54,7 @@ export function InboxCommand({
     <CommandError error={action.error} />
   </div>;
   const refused = detail.data && (refusalMet(action.error) ?? refusalNow(detail.data));
-  if (refused) return <ChangeRefused row d={detail.data!} refused={refused} canMove busy={disabled} refetch={detail.refetch} onMoved={(moved) => {
+  if (refused) return <InboxRefused d={detail.data!} refused={refused} canMove busy={disabled} refetch={detail.refetch} onMoved={(moved) => {
     noteChange({ id, code: detail.data!.code, on: "inbox", ...moved });
     focusSoon(focusAfter);
   }} />;

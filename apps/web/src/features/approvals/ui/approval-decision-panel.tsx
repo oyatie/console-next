@@ -132,7 +132,9 @@ export function ApprovalDecisionPanel({
   // place of the card. A decision of this person's on its way is still pending here, and shows nothing of the kind.
   const withdrawn = offered && !reject && !receipt && !command.isPending && !visibleError;
   const status = receipt?.message ?? (withdrawn ? t("approvals.viewer.unavailable") : undefined);
-  const statusLine = receipt?.tone ? <Banner tone={receipt.tone} live="polite">{receipt.message}</Banner> : status && <p role="status" tabIndex={withdrawn ? -1 : undefined} ref={withdrawn ? takeDroppedFocus : undefined}>{status}</p>;
+  const statusLine = status && (
+    <Banner tone={receipt ? receipt.tone ?? "ok" : "info"} live="polite" tabIndex={withdrawn ? -1 : undefined} ref={withdrawn ? takeDroppedFocus : undefined}>{status}</Banner>
+  );
   if (!reject && !receipt && !command.isPending) {
     const content = visibleError ? <CommandError error={visibleError} own={ownError} /> : statusLine;
     if (!content) return null;

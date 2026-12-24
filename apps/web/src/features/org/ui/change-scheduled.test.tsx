@@ -113,7 +113,7 @@ test("a change that something else stopped says what, and whether it can still a
   const stopped = (reasonCode: string) => due([event("effectuate.refused", { reason: "raw", reasonCode })]);
   const gone = stopped("ORG_UNIT_UNAVAILABLE");
   expect(gone).toContain(t("orgChange.preflight.code.ORG_UNIT_UNAVAILABLE"));
-  expect(gone).toContain(t("orgChange.scheduled.refused.stays"));
+  expect(gone).not.toContain(t("orgChange.scheduled.refused.stays"));
   expect(gone).toContain(t("orgChange.scheduled.refused.redo"));
   // Whoever may not cancel it is not told to.
   const events = [event("effectuate.refused", { reasonCode: "ORG_UNIT_UNAVAILABLE" })];
