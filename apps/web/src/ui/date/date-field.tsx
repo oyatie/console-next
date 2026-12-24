@@ -76,10 +76,10 @@ export function DateField({ label, required, value, onChange, onInvalid, onUnsav
   // With an error shown, the echo takes the error's line on commit (held beside it, the field shrank instead).
   // shortcut: a line already showing another detail (basis, a bound's reason) takes the echo unheld; hold that too if one wraps.
   const held = !yields && !filled && echo != null && details.length === 0 && shown == null;
-  // Without an echo the line of the error the date ends stays too, empty, until the field is empty again or errors go off.
+  // Without an echo or a suggestion the line of the error the date ends stays too, empty, until the field is empty again or errors go off.
   const [erred, setErred] = useState(false);
   if (!filled && erred !== (error != null)) setErred(error != null);
-  const left = showErrors && erred && filled && details.length === 0 && shown == null;
+  const left = showErrors && erred && filled && next == null && details.length === 0 && shown == null;
   return (
     <div className={s.date}>
       <Field label={label} required={required} tag={note} hint={held ? echo : left ? "\u00a0" : details.length > 0 ? details.map((detail, i) => <Fragment key={i}>{i > 0 && " · "}{detail}</Fragment>) : undefined} hintHeld={held || left} error={shown == null ? undefined : <>{shown}{remedy != null && <span className={s.remedy}>{remedy}</span>}</>}>

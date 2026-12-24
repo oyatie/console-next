@@ -2,7 +2,7 @@
 import { resolve } from "node:path";
 import { realpathSync } from "node:fs";
 import { loadCatalog, t } from "@console/i18n";
-import { fmtDateInput, fmtDateShortWeekday } from "@console/i18n/format";
+import { fmtDate, fmtDateInput, fmtDateShortWeekday } from "@console/i18n/format";
 import { chromium, expect as expectElement, type Browser, type Page } from "@playwright/test";
 import { createServer, type ViteDevServer } from "vite";
 import { afterAll, beforeAll, expect, test } from "vitest";
@@ -73,9 +73,10 @@ beforeAll(async () => {
           const [value, setValue] = useState('');
           const [presses, setPresses] = useState(0);
           return h('div', null,
-            h(DateField, { value, onChange: setValue, label: 'Hire date', required: true, today: '2026-11-15', error: value ? undefined : 'Pick a hire date' }),
+            h(DateField, { value, onChange: setValue, label: 'Hire date', required: true, today: '2026-11-15', suggestWeekday: true, error: value ? undefined : 'Pick a hire date' }),
             h('button', { type: 'button', className: 'btn btn--sm', onClick: () => setPresses(n => n + 1) }, 'More'),
             h('output', null, presses),
+            h(DateField, { value: '2026-11-12', onChange: () => {}, label: 'End date', required: false, today: '2026-11-15' }),
           );
         }
         const cases = { '?answered': Answered, '?asof': AsOf, '?short': ShortWeekday, '?field': Field, '?disabled': Disabled };
@@ -206,11 +207,20 @@ test("a refused date shows one error, why it was refused, while that line is on 
 test("a press on what is under the field lands although the date it commits ends the field's error", async () => {
   await page.goto(`${server.resolvedUrls!.local[0]}date-test?answered`);
   await expectElement(page.getByText("Pick a hire date", { exact: true })).toBeVisible();
+  const lines = page.locator("[data-hint]");
+  await expectElement(lines, "a date that never had an error keeps no line").toHaveCount(0);
   await settleFonts(page);
-  await page.getByRole("textbox", { name: /^Hire date/ }).fill("2026-11-12");
+  const hire = page.getByRole("textbox", { name: /^Hire date/ });
+  await hire.fill("2026-11-12");
   await page.getByRole("button", { name: "More" }).click();
   await expectElement(page.getByText("Pick a hire date", { exact: true })).toHaveCount(0);
   await expectElement(page.getByRole("status")).toHaveText("1");
+  await expectElement(lines).toHaveCount(1);
+  // On a weekend the suggested weekday takes the place of the line.
+  await hire.fill("2026-11-14");
+  await hire.blur();
+  await expectElement(page.getByRole("button", { name: t("uiDate.weekend.use", { next: fmtDate("2026-11-16", { weekday: "short" }) }) })).toBeVisible();
+  await expectElement(lines).toHaveCount(0);
 });
 
 // The field passes through the form's date for one render before its effects run, so these read the settled state once.
