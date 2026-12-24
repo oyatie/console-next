@@ -283,6 +283,8 @@ export function SheetGrid<R>({
                   onFocus={(e) => e.target === e.currentTarget && (same(active, r, c) ? input.current?.focus() : setActive({ r, c }))}
                   onDoubleClick={() => (same(active, r, c) && !cell.readOnly ? begin(r, c, f.blankEdit ? "" : cell.value, f.blankEdit) : undefined)}
                   onPointerDown={(e) => {
+                    // Before the press moves the input: the blur that follows would read the new cell's.
+                    if (!isEditing && editingNow.current) leave(true);
                     const next = rangeAt(rowKey(row), f.key);
                     setRange(e.shiftKey && selection && rect ? { anchor: selection.anchor, focus: next.focus } : next);
                     if (!same(active, r, c)) setActive({ r, c });

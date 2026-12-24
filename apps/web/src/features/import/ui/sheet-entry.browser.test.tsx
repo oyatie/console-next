@@ -75,6 +75,23 @@ const paste = (selector: string, text: string) => mounted.page.locator(selector)
   cell.dispatchEvent(event);
 }, text);
 
+test("a click on another cell keeps what was typed, the registration number included", async () => {
+  const { page } = mounted;
+  const [name, identity, number] = [0, 1, 3].map((c) => page.locator(`#grid-0-${c}`));
+  await name!.click();
+  await page.keyboard.type("Typed Person");
+  await identity!.click();
+  await page.keyboard.type(citizen);
+  await number!.click();
+  await page.keyboard.type("0012");
+  await name!.click();
+  await expect(name!).toHaveText("Typed Person");
+  await expect(identity!).toHaveText(MASK);
+  await expect(number!).toHaveText("0012");
+  for (const _ of [name, identity, number]) await page.getByRole("button", { name: t("importEntry.undo") }).click();
+  await expect(name!).toHaveText("");
+});
+
 test("a pasted roster grows the sheet and flags exactly the bad cell: an empty hire date is fine, a bad alien check digit is not", async () => {
   const { page } = mounted;
   const grid = page.getByRole("grid", { name: t("importEntry.title") });

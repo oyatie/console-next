@@ -38,6 +38,38 @@ test("Korean IME composition events preserve the first character", async ({ page
   await expectAxe(page, "Korean grid composition", { include: "#gallery-grid-table" });
 });
 
+test("a click on another cell keeps what was typed", async ({ page, browserName }) => {
+  await mount(page, true);
+  const [first, second, third] = [0, 1, 2].map((r) => page.locator(`#grid-${r}-2`));
+  const held = await third!.textContent();
+  await first!.click();
+  await page.keyboard.type("Welder");
+  await second!.click();
+  await expect(first!).toHaveText("Welder");
+  await expect(second!.locator("input")).toBeFocused();
+  await page.keyboard.type("Cook");
+  await page.locator("#grid-4-1").click({ modifiers: ["Shift"] });
+  await expect(second!).toHaveText("Cook");
+  await second!.click();
+  await page.keyboard.type("Driver");
+  await page.getByRole("rowheader").first().click();
+  await expect(second!).toHaveText("Driver");
+  // Opened to look at, and left the same way: nothing changes.
+  await third!.click();
+  await third!.dblclick();
+  await expect(third!.locator("input")).toHaveValue(held!);
+  await first!.click();
+  await expect(third!).toHaveText(held!);
+  // The last syllable of Korean text is still being composed when the pointer goes down.
+  if (browserName !== "chromium") return;
+  const ime = await page.context().newCDPSession(page);
+  for (const text of [imeText, imeText + imeText]) await ime.send("Input.imeSetComposition", { text, selectionStart: text.length, selectionEnd: text.length });
+  await second!.click();
+  await expect(first!).toHaveText(imeText + imeText);
+  await expect(second!.locator("input")).toBeFocused();
+  await expect(page.locator("[data-editing]")).toHaveCount(0);
+});
+
 test("a plain click collapses a rectangular selection", async ({ page }) => {
   await mount(page, true);
   await page.locator("#grid-0-0").click();
