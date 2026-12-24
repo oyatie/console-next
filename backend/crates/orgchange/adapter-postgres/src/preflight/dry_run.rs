@@ -1,4 +1,5 @@
 use crate::*;
+use console_platform_authz::cedar_pbac::visible::EmployeeVisibility;
 
 /// What the rehearsal borrows from other contexts: the transfer, the unit write, the placed facts.
 type RehearsalPorts<'a> = (
@@ -9,17 +10,18 @@ type RehearsalPorts<'a> = (
 
 /// UX-R3 STRUCT org-01: the preflight runs what submit runs. A change that
 /// would apply is replayed inside a savepoint and rolled back, and a refusal becomes a
-/// named blocker with its fix, so "preflight passed" is never followed by a 409.
+/// named blocker with its fix, so "preflight passed" is never followed by a 409, now or on
+/// the date it is scheduled for.
 /// A freeze stays the compute's warning (the hard stop is effectuate's). What it alters is
 /// read inside the savepoint and again after the rollback. `routed`: the change goes through
-/// approval, so it does not apply with the submission.
+/// approval, so it does not apply with the submission. `reader`: whom the check may name.
 pub(crate) async fn dry_run_apply(
     tx: Tx<'_, '_>,
     (org, actor, now): (OrgId, UserId, OffsetDateTime),
     id: Uuid,
     request: &RequestRow,
     ports: RehearsalPorts<'_>,
-    routed: bool,
+    (routed, reader): (bool, Option<&EmployeeVisibility>),
     report: &mut PreflightReport,
 ) -> Result<(), PgOrgChangeError> {
     if !report.blockers.is_empty() {
@@ -53,22 +55,52 @@ pub(crate) async fn dry_run_apply(
         }
         Err(PgOrgChangeError::Frozen(_)) => Ok(()),
         Err(PgOrgChangeError::Domain(refusal)) if refusal.kind != ErrorKind::Internal => {
-            // Future/routed changes retain their existing settlement warnings.
-            if !immediate {
+            let person = refusal.field.and_then(|id| Uuid::parse_str(&id).ok());
+            let code = refusal.code.unwrap_or("org_change_apply_refused");
+            if !immediate && clears_by_its_date(tx, request, code, person).await? {
                 return Ok(());
             }
-            let code = refusal.code.unwrap_or("org_change_apply_refused");
+            let people = match (person, reader) {
+                (Some(person), Some(reader)) => person_named(tx, person, reader).await?,
+                _ => Vec::new(),
+            };
             report.blockers.push(PreflightBlocker {
                 code: code.to_owned(),
                 label: blocker_label(code, request.effective_date).unwrap_or(refusal.message),
                 dependent_kind: "employee".to_owned(),
                 count: 1,
-                people: Vec::new(),
+                people,
             });
             Ok(())
         }
         Err(other) => Err(other),
     }
+}
+
+/// Whether what refuses a change today is gone by its date: a closing branch or region is
+/// emptied during settlement, and an appointment due before the change has happened by then.
+/// shortcut: such an appointment ends the rehearsal, so a refusal of someone after them is
+/// first seen on the date; replay the appointments first if that comes up.
+async fn clears_by_its_date(
+    tx: Tx<'_, '_>,
+    request: &RequestRow,
+    code: &str,
+    person: Option<Uuid>,
+) -> Result<bool, PgOrgChangeError> {
+    if request.kind == OrgChangeKind::Dissolve && request.target.kind != TargetKind::OrgUnit {
+        return Ok(true);
+    }
+    if code != "lifecycle_schedule_conflict" {
+        return Ok(false);
+    }
+    Ok(sqlx::query_scalar(
+        "SELECT NOT EXISTS (SELECT 1 FROM employee_lifecycle_events \
+         WHERE employee_id = $1 AND state = 'SCHEDULED' AND effective_date >= $2)",
+    )
+    .bind(person)
+    .bind(request.effective_date.to_string())
+    .fetch_one(tx.as_mut())
+    .await?)
 }
 
 /// The blocker's words: what stops the change and the fix (decisions #18).

@@ -142,6 +142,7 @@ export const koOrgChange: Record<keyof typeof enOrgChange, string> = {
   "orgChange.chain.waiting": "대기",
   "orgChange.preflight.item": "{label} · {count, number}",
   "orgChange.preflight.code.ACCESS_ENDS": "폐지하는 부서의 권한 {count, plural, other {#건}}이 함께 끝납니다",
+  "orgChange.preflight.code.org_change_apply_refused": "지금 내용으로는 반영할 수 없습니다. 대상 부서를 확인하십시오",
   "orgChange.preflight.code.approval_head_unresolved": "부서장이 없는 결재 단계가 있습니다. 부서장을 임명하거나 결재선을 변경하십시오",
   "orgChange.preflight.people.more": "외 {count, number}명",
   "orgChange.receipt.close": "알림 닫기",

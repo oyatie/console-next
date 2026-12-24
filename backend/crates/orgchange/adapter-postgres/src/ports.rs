@@ -77,8 +77,8 @@ pub trait EmploymentTransferPort: Send + Sync {
     /// Move `what` inside the caller's org-armed apply transaction. A person
     /// the move does not change (already at that workplace and unit) is
     /// skipped. A refusal (a legal entity crossed, a closed period, a later
-    /// scheduled event the move would break) keeps its kind and code, and the
-    /// whole change rolls back.
+    /// scheduled event the move would break) keeps its kind and code, carries
+    /// the person's id as its field, and the whole change rolls back.
     fn move_people<'tx>(
         &self,
         tx: &'tx mut Transaction<'_, Postgres>,

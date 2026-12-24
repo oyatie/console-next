@@ -195,18 +195,40 @@ pub(crate) async fn people_left(
     carried: &[Uuid],
     reader: &EmployeeVisibility,
 ) -> Result<Vec<PreflightPerson>, PgOrgChangeError> {
-    let mut q = QueryBuilder::<Postgres>::new(
-        "SELECT e.id, COALESCE(console_employee_facts(e.org_id, e.id)->>'legal_name', ''), e.employee_number FROM employees e \
-         LEFT JOIN employment_resolved_assignments ea ON ea.org_id = e.org_id AND ea.employee_id = e.id \
-         WHERE entity_employed_on(entity_today(), e.hire_on, e.exit_on, e.employment_status) \
-           AND (e.org_unit_id = ANY(",
+    let mut q = QueryBuilder::<Postgres>::new(NAMED);
+    q.push(
+        "entity_employed_on(entity_today(), e.hire_on, e.exit_on, e.employment_status) \
+         AND (e.org_unit_id = ANY(",
     );
     q.push_bind(units);
     q.push(") OR e.org_unit = ANY(");
     q.push_bind(units.iter().map(Uuid::to_string).collect::<Vec<_>>());
     q.push(")) AND e.id <> ALL(");
     q.push_bind(carried);
-    q.push(") AND ");
+    q.push(")");
+    named(tx, q, reader).await
+}
+
+/// `person`, if `reader` may open them.
+pub(crate) async fn person_named(
+    tx: Tx<'_, '_>,
+    person: Uuid,
+    reader: &EmployeeVisibility,
+) -> Result<Vec<PreflightPerson>, PgOrgChangeError> {
+    let mut q = QueryBuilder::<Postgres>::new(NAMED);
+    q.push("e.id = ").push_bind(person);
+    named(tx, q, reader).await
+}
+
+const NAMED: &str = "SELECT e.id, COALESCE(console_employee_facts(e.org_id, e.id)->>'legal_name', ''), e.employee_number FROM employees e \
+     LEFT JOIN employment_resolved_assignments ea ON ea.org_id = e.org_id AND ea.employee_id = e.id WHERE ";
+
+async fn named(
+    tx: Tx<'_, '_>,
+    mut q: QueryBuilder<Postgres>,
+    reader: &EmployeeVisibility,
+) -> Result<Vec<PreflightPerson>, PgOrgChangeError> {
+    q.push(" AND ");
     reader.push(&mut q);
     q.push(" ORDER BY e.employee_number NULLS LAST, e.id LIMIT 10");
     let rows: Vec<(Uuid, String, Option<String>)> =

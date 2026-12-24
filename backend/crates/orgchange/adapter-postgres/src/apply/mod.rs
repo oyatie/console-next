@@ -196,6 +196,7 @@ fn wrap_op_error(index: usize, e: PgOrgChangeError) -> PgOrgChangeError {
     );
     if let PgOrgChangeError::Domain(k) | PgOrgChangeError::Frozen(k) = &e {
         wrapped.code = k.code;
+        wrapped.field.clone_from(&k.field);
     }
     if matches!(&e, PgOrgChangeError::Frozen(_)) {
         PgOrgChangeError::Frozen(wrapped)

@@ -131,6 +131,7 @@ export const enOrgChange = {
   "orgChange.chain.waiting": "Waiting",
   "orgChange.preflight.item": "{label} · {count, number}",
   "orgChange.preflight.code.ACCESS_ENDS": "{count, plural, one {# access grant ends} other {# access grants end}} with the department",
+  "orgChange.preflight.code.org_change_apply_refused": "This change cannot be applied as drafted. Check the departments it names",
   "orgChange.preflight.code.approval_head_unresolved": "An approval step has no department head. Appoint one, or change the approval route",
   "orgChange.preflight.people.more": "{count, number} more",
   "orgChange.receipt.close": "Close the receipt",

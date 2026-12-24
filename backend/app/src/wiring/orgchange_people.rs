@@ -63,13 +63,19 @@ pub(crate) async fn move_people(
     };
     let mut moved = PeopleMoved::default();
     for member in members {
+        // Whom a refusal is about: the check of a draft names them.
+        let about = |e: KernelError| e.with_field(member.id.to_string());
         let unit = to_unit.or(member.unit);
-        let workplace = new_workplace(tx, org_uuid, member.id, unit, cause.on).await?;
+        let workplace = new_workplace(tx, org_uuid, member.id, unit, cause.on)
+            .await
+            .map_err(about)?;
         if to_unit.is_none() && workplace.is_none() {
             continue; // follows a unit that stays at its workplace
         }
         if member.status == "ACTIVE" {
-            let audit = transfer(tx, (org, actor), &cause, member.id, to_unit, workplace).await?;
+            let audit = transfer(tx, (org, actor), &cause, member.id, to_unit, workplace)
+                .await
+                .map_err(about)?;
             moved.audits.push(audit);
         } else {
             keep_whole(
@@ -80,7 +86,8 @@ pub(crate) async fn move_people(
                 to_unit,
                 workplace,
             )
-            .await?;
+            .await
+            .map_err(about)?;
         }
         moved.employee_ids.push(member.id);
     }

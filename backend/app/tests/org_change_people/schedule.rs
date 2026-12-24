@@ -8,6 +8,7 @@ use serde_json::json;
 use sqlx::PgPool;
 
 use super::fixture::{CHANGES, HIRE, code, day, tenant, today};
+use super::hired_today::hired_on;
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_scheduled_change_is_cancelled_moved_and_applied_on_its_date(pool: PgPool) {
@@ -134,10 +135,11 @@ async fn a_due_change_that_cannot_apply_says_why_once_and_stays_scheduled(pool: 
     let [_, pangyo] = t.workplaces;
     let dev = t.dept("개발팀", t.sites[1]).await;
     let park = t.person("박개발", dev, pangyo, "ACTIVE").await;
-    let foreign = t.other_entity_site().await;
-    let ops = json!([{"op": "MOVE_ORG_UNIT", "orgUnitId": dev, "parentId": foreign}]);
+    let ops = json!([{"op": "MOVE_ORG_UNIT", "orgUnitId": dev, "parentId": t.sites[0]}]);
     let (status, scheduled) = t.change("REORG", dev, ops, &day(2)).await;
     assert_eq!(status, StatusCode::OK, "{scheduled}");
+    // Someone joins on that very date after the change was sent.
+    hired_on(&t, dev, pangyo, &day(2)).await;
     let id = scheduled["id"].as_str().unwrap().to_owned();
     let on = today() + time::Duration::days(2);
     for _ in 0..2 {

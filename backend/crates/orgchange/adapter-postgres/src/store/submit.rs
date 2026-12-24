@@ -58,7 +58,8 @@ impl PgOrgChangeStore {
                     placed_facts.as_deref(),
                 );
                 let run = (org, actor, now);
-                dry_run_apply(tx, run, id, &request, ports, routed, &mut report).await?;
+                let seen = (routed, Some(&openable));
+                dry_run_apply(tx, run, id, &request, ports, seen, &mut report).await?;
                 let mut steps = None;
                 if routed {
                     let nodes = request.nodes(&access, org)?;
@@ -170,7 +171,8 @@ impl PgOrgChangeStore {
                     placed_facts.as_deref(),
                 );
                 let run = (org, actor, now);
-                dry_run_apply(tx, run, id, &request, ports, routed, &mut report).await?;
+                let seen = (routed, None);
+                dry_run_apply(tx, run, id, &request, ports, seen, &mut report).await?;
                 if !report.blockers.is_empty() {
                     tracing::warn!(request = %id, codes = ?report.blockers.iter().map(|b| &b.code).collect::<Vec<_>>(), "org change submit refused by preflight");
                     return Err(PgOrgChangeError::PreflightBlocked(

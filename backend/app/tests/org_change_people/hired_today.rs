@@ -10,9 +10,9 @@ use uuid::Uuid;
 
 use super::fixture::{CHANGES, Tenant, day, seed, tenant};
 
-/// A person in `unit`, hired and placed at `workplace` today.
-async fn hired_today(t: &Tenant, unit: Uuid, workplace: Uuid) -> Uuid {
-    let (org, entity, actor, id, on) = (t.org, t.entity, t.actor, Uuid::new_v4(), day(0));
+/// A person in `unit`, hired and placed at `workplace` on `on`.
+pub async fn hired_on(t: &Tenant, unit: Uuid, workplace: Uuid, on: &str) -> Uuid {
+    let (org, entity, actor, id) = (t.org, t.entity, t.actor, Uuid::new_v4());
     let sql = format!(
         "INSERT INTO employees (id, org_id, company, name, position, source_filename, source_sheet, source_row, \
          source_key, hire_date, org_unit_id, employment_status) VALUES ('{id}', '{org}', 'Co', '오늘입사', '사원', \
@@ -34,7 +34,7 @@ async fn regression_a_move_on_a_placement_day_is_named_before_submit_and_refused
     let [_, pangyo] = t.workplaces;
     let support = t.dept("경영지원본부", t.sites[0]).await;
     let dev = t.dept("개발팀", t.sites[1]).await;
-    let new = hired_today(&t, dev, pangyo).await;
+    let new = hired_on(&t, dev, pangyo, &day(0)).await;
     let ops = json!([{"op": "MOVE_ORG_UNIT", "orgUnitId": dev, "parentId": support}]);
     let id = t.draft("REORG", dev, ops, &day(0)).await;
 
