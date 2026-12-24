@@ -70,6 +70,9 @@ pub struct OwnMonthDay {
     /// Clocked in and not out, and more than four hours past the planned end of the shift.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub missing_out: bool,
+    /// The clock times came after the month was closed.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub after_close: bool,
     /// Recognised minutes; absent without a record, and while a record cannot be counted yet
     /// (no clock-out, or clock times on a day with no schedule).
     #[serde(skip_serializing_if = "Option::is_none")]

@@ -10,6 +10,11 @@ properties:
     type: array
     items:
       $ref: '#/components/schemas/PayrollException'
+  confirm_all:
+    type: array
+    description: What one answer settles, by kind, over the whole run.
+    items:
+      $ref: '#/components/schemas/PayrollConfirmAll'
   total:
     type: integer
     format: int64

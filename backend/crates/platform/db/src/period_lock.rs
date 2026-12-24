@@ -92,53 +92,15 @@ pub async fn assert_period_open_range(
     start: Date,
     end: Date,
 ) -> Result<(), KernelError> {
-    check_open(tx, domain, start, end, &[]).await
-}
-
-/// Freeze clock events for a member of the locked group on the event's business date.
-/// The shared advisory lock lets other employees clock in while ordering against group or freeze changes.
-pub async fn assert_employee_payroll_period_open(
-    tx: &mut Transaction<'_, Postgres>,
-    org: Uuid,
-    employee: Uuid,
-    date: Date,
-) -> Result<(), KernelError> {
-    let domain = PeriodLockDomain::Payroll;
-    share_period_lock_key(tx, domain, org)
-        .await
-        .map_err(sqlx_internal)?;
-    let groups: Vec<Uuid> = sqlx::query_scalar(
-        r"SELECT g.id FROM pay_groups g
-          JOIN employment_assignments a ON a.org_id = g.org_id AND a.legal_entity_id = g.legal_entity_id
-          WHERE a.org_id = $1 AND a.employee_id = $2 AND a.superseded_at IS NULL
-            AND a.valid_from <= $3 AND (a.valid_to IS NULL OR a.valid_to > $3)
-            AND (NOT EXISTS (SELECT 1 FROM pay_groups other WHERE other.org_id = g.org_id
-                              AND other.legal_entity_id = g.legal_entity_id AND other.id <> g.id)
-                 OR EXISTS (SELECT 1 FROM employee_pay_group_assignments p
-                            WHERE p.org_id = g.org_id AND p.employee_id = a.employee_id AND p.pay_group_id = g.id
-                              AND p.superseded_at IS NULL AND p.effective_from <= $3
-                              AND (p.effective_to_exclusive IS NULL OR p.effective_to_exclusive > $3)))"
-    ).bind(org).bind(employee).bind(date).fetch_all(tx.as_mut()).await.map_err(sqlx_internal)?;
-    check_open(tx, domain, date, date, &groups).await
-}
-
-async fn check_open(
-    tx: &mut Transaction<'_, Postgres>,
-    domain: PeriodLockDomain,
-    start: Date,
-    end: Date,
-    groups: &[Uuid],
-) -> Result<(), KernelError> {
     let lock = sqlx::query(
         "SELECT id, locked_by, locked_at, period_start, period_end FROM period_locks \
-         WHERE domain = $1 AND (pay_group_id IS NULL OR pay_group_id = ANY($4)) AND period_lock_effective(period_locks) \
+         WHERE domain = $1 AND pay_group_id IS NULL AND period_lock_effective(period_locks) \
            AND period_start <= $3 AND period_end >= $2 \
          ORDER BY locked_at DESC LIMIT 1",
     )
     .bind(domain.as_str())
     .bind(start)
     .bind(end)
-    .bind(groups)
     .fetch_optional(tx.as_mut())
     .await
     .map_err(|e| kernel_internal(DbError::Sqlx(e)))?;
@@ -162,6 +124,60 @@ async fn check_open(
         .with_code(PERIOD_LOCKED));
     }
     Ok(())
+}
+
+/// A payroll lock over one day of an employee.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DayLock {
+    pub employee: Uuid,
+    pub day: Date,
+    pub lock: Uuid,
+    pub in_force: bool,
+}
+
+/// For the days `(employees[i], days[i])` that a payroll lock covered by the day itself, of the
+/// company or of the pay group the employee was in then: one such lock each, one in force first.
+///
+/// A look-up, not a gate: it takes no period key, so a lock made at the same moment may not show.
+pub async fn payroll_locks_by_day(
+    tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
+    employees: &[Uuid],
+    days: &[Date],
+) -> Result<Vec<DayLock>, sqlx::Error> {
+    let rows: Vec<(Uuid, Date, Uuid, bool)> = sqlx::query_as(
+        r"SELECT DISTINCT ON (d.employee_id, d.day) d.employee_id, d.day, l.id, period_lock_effective(l)
+          FROM unnest($2::uuid[], $3::date[]) d(employee_id, day)
+          JOIN period_locks l ON l.org_id = $1 AND l.domain = $4 AND d.day BETWEEN l.period_start AND l.period_end
+            AND (l.locked_at AT TIME ZONE 'Asia/Seoul')::date <= d.day
+          WHERE l.pay_group_id IS NULL OR l.pay_group_id IN (
+            SELECT g.id FROM pay_groups g
+            JOIN employment_assignments a ON a.org_id = g.org_id AND a.legal_entity_id = g.legal_entity_id
+            WHERE a.org_id = $1 AND a.employee_id = d.employee_id AND a.superseded_at IS NULL
+              AND a.valid_from <= d.day AND (a.valid_to IS NULL OR a.valid_to > d.day)
+              AND (NOT EXISTS (SELECT 1 FROM pay_groups other WHERE other.org_id = g.org_id
+                                AND other.legal_entity_id = g.legal_entity_id AND other.id <> g.id)
+                   OR EXISTS (SELECT 1 FROM employee_pay_group_assignments p
+                              WHERE p.org_id = g.org_id AND p.employee_id = a.employee_id AND p.pay_group_id = g.id
+                                AND p.superseded_at IS NULL AND p.effective_from <= d.day
+                                AND (p.effective_to_exclusive IS NULL OR p.effective_to_exclusive > d.day))))
+          ORDER BY d.employee_id, d.day, period_lock_effective(l) DESC, l.locked_at DESC",
+    )
+    .bind(org)
+    .bind(employees)
+    .bind(days)
+    .bind(PeriodLockDomain::Payroll.as_str())
+    .fetch_all(tx.as_mut())
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(employee, day, lock, in_force)| DayLock {
+            employee,
+            day,
+            lock,
+            in_force,
+        })
+        .collect())
 }
 
 /// Serialize a period-lock CREATE with every gated write that re-checks the

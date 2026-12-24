@@ -44,3 +44,11 @@ properties:
   overtime_people_count:
     type: integer
     format: int64
+  after_close_people:
+    type: integer
+    format: int64
+    description: Everyone the filters reach, not this page alone, who clocked after the month was closed on days that no record holds yet.
+  after_close_days:
+    type: integer
+    format: int64
+    description: The days of after_close_people.

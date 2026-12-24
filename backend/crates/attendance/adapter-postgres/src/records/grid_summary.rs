@@ -67,6 +67,7 @@ pub(super) fn summarize_month_grid(
     u: &Universe,
     days: &[Date],
     rows: &[GridRow],
+    late: &HashMap<Uuid, BTreeSet<Date>>,
 ) -> MonthGridSummary {
     let scheduled_days = rows
         .iter()
@@ -146,5 +147,8 @@ pub(super) fn summarize_month_grid(
                 .count(),
         )
         .unwrap_or(0),
+        after_close_people: i64::try_from(late.len()).unwrap_or(0),
+        after_close_days: i64::try_from(late.values().map(BTreeSet::len).sum::<usize>())
+            .unwrap_or(0),
     }
 }

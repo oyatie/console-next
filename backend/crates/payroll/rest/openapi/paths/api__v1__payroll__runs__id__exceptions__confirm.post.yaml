@@ -1,0 +1,40 @@
+x-console-authz: {"permission": "pay:edit", "scope": "tenant"}
+tags:
+- payroll
+operationId: confirmPayrollRunExceptions
+summary: Confirm every open exception of a kind that needs no figure any more, as `confirm_all` of the exceptions
+  counted them; the run must be CALCULATED
+security:
+- bearerAuth: []
+parameters:
+- name: id
+  in: path
+  required: true
+  schema:
+    $ref: '#/components/schemas/Uuid'
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        $ref: '#/components/schemas/PayrollConfirmAll'
+responses:
+  '200':
+    description: How many exceptions were confirmed.
+    content:
+      application/json:
+        schema:
+          type: object
+          required: [confirmed]
+          properties:
+            confirmed: { type: integer }
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'
+  '404':
+    $ref: '#/components/responses/NotFound'
+  '409':
+    $ref: '#/components/responses/Conflict'
+  '422':
+    $ref: '#/components/responses/ValidationError'

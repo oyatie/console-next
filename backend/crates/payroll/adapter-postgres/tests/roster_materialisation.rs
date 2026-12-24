@@ -13,6 +13,8 @@
 
 #[path = "roster_materialisation/exact_time.rs"]
 mod exact_time;
+#[path = "roster_materialisation/late_clocks.rs"]
+mod late_clocks;
 #[path = "roster_materialisation/names.rs"]
 mod names;
 #[path = "roster_materialisation/pay_group.rs"]

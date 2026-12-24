@@ -33,12 +33,11 @@ mod records;
 mod resolve_exception;
 mod store;
 pub use records::{
-    BoardQuery, BoardReadAccess, BoardReadTarget, ClosePreview, GridQuery, RECORDS_PAGE_LIMIT,
-    ensure_close_snapshots, open_shift, preview_close_snapshots,
-};
-pub use records::{
-    PayrollHolds, lock_payroll_months, payroll_holds_for_employees, payroll_overtime_holds,
-    payroll_overtime_holds_for_employees, verify_overtime_component, verify_overtime_source,
+    BoardQuery, BoardReadAccess, BoardReadTarget, ClosePreview, GridQuery, PayrollHolds,
+    RECORDS_PAGE_LIMIT, closed_to_clocks, ensure_close_snapshots, lock_payroll_months, open_shift,
+    payroll_holds_for_employees, payroll_late_clocks, payroll_overtime_holds,
+    payroll_overtime_holds_for_employees, preview_close_snapshots, verify_overtime_component,
+    verify_overtime_source,
 };
 pub use schedule::{DayKind, EmployeeScheduleSpan, ScheduleDaySummary, ScheduleStoreError};
 

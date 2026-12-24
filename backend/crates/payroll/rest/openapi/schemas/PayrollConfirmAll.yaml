@@ -1,0 +1,19 @@
+type: object
+description: Open exceptions of one kind that one answer settles. Those where pay may be due and no amount is entered
+  on the run are not counted.
+additionalProperties: false
+required: [kind, people, days, won]
+properties:
+  kind:
+    type: string
+    description: The kind of the exceptions, as each of them names it.
+  people:
+    type: integer
+    format: int64
+  days:
+    type: integer
+    format: int64
+  won:
+    type: integer
+    format: int64
+    description: Whole KRW already entered on the run for them; 0 when nothing is due.

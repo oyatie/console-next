@@ -8137,7 +8137,10 @@
     }
    },
    "bulk": {
-    "st": "gap"
+    "st": "partial",
+    "be": [
+     "POST /api/v1/payroll/runs/{id}/exceptions/confirm"
+    ]
    },
    "gaps": [
     {

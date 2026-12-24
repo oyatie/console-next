@@ -41,7 +41,7 @@ pub async fn payroll_overtime_holds_for_employees(
 /// No check of attendance follows the last approval.
 ///
 /// A payroll check does not take the payroll key as a write of attendance does. It would hold the
-/// key to its commit, and every clock-in asks for it.
+/// key to its commit, and every such write asks for it.
 pub async fn lock_payroll_months(
     tx: &mut Transaction<'_, Postgres>,
     org: Uuid,

@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use console_attendance_application::CallerScope;
 use console_attendance_application::records_read::{
-    GridRow, GridTotals, HistoryRow, MonthGrid, PersonMonth,
+    GridCell, GridRow, GridTotals, HistoryRow, MonthGrid, PersonMonth,
 };
 use console_attendance_domain::records::EntryKind;
 use console_attendance_domain::schedule::DayKind;
@@ -19,6 +19,7 @@ use super::day::{add, as_shown, day_read, grid_cell};
 use super::decisions::DayRecords;
 use super::entries::history;
 use super::grid_summary::{load_positions, summarize_month_grid, summarize_work_patterns};
+use super::late_clocks::unrecorded;
 use super::roster::{load_members, load_record_members, own_employee};
 use super::thresholds::RecordSettings;
 use super::weekly_limit::{FirstRuleMonths, PartTime, lead, person_days};
@@ -110,6 +111,7 @@ impl PgAttendanceStore {
                         }
                     }
                     let total = i64::try_from(members.len()).unwrap_or(i64::MAX);
+                    let late = unrecorded(tx, caller.org_id, &members, first, last).await?;
                     let start = q
                         .cursor
                         .and_then(|c| members.iter().position(|m| m.id == c).map(|i| i + 1))
@@ -154,7 +156,10 @@ impl PgAttendanceStore {
                             .filter(|x| x.0 >= first && m.on(x.0).is_some())
                             .map(|(d, _, e, entry)| {
                                 add(&mut totals, &e);
-                                grid_cell(d, &e, entry.as_ref())
+                                GridCell {
+                                    after_close: late.get(&m.id).is_some_and(|x| x.contains(&d)),
+                                    ..grid_cell(d, &e, entry.as_ref())
+                                }
                             })
                             .collect();
                             Ok(GridRow {
@@ -173,7 +178,7 @@ impl PgAttendanceStore {
                             })
                         })
                         .collect::<Result<Vec<_>, ScheduleStoreError>>()?;
-                    let summary = summarize_month_grid(&u, &days, &rows);
+                    let summary = summarize_month_grid(&u, &days, &rows, &late);
                     Ok(MonthGrid {
                         month: q.month,
                         rows,

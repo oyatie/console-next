@@ -10,9 +10,7 @@ use uuid::Uuid;
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn clock_events_follow_the_pay_group_on_the_work_date(pool: PgPool) {
     use console_kernel_core::OrgId;
-    use console_platform_db::{
-        DbError, PERIOD_LOCKED, assert_employee_payroll_period_open, with_org_conn,
-    };
+    use console_platform_db::{DbError, payroll_locks_by_day, with_org_conn};
     use console_platform_test_support::runtime_role_pool;
     let (f, le, site) = single_group_run(&pool, "REGULAR").await;
     let employee = member(&pool, &f, "clocked", (le, site)).await;
@@ -21,38 +19,35 @@ async fn clock_events_follow_the_pay_group_on_the_work_date(pool: PgPool) {
         .fetch_one(&pool)
         .await
         .unwrap();
-    sqlx::query(
-        "INSERT INTO period_locks (org_id,domain,pay_group_id,period_start,period_end,reason)
-                 VALUES ($1,'payroll',$2,$3,$4,'Payroll freeze')",
+    let lock: Uuid = sqlx::query_scalar(
+        "INSERT INTO period_locks (org_id,domain,pay_group_id,period_start,period_end,reason,locked_at)
+                 VALUES ($1,'payroll',$2,$3,$4,'Payroll freeze','2026-05-31T12:00:00Z') RETURNING id",
     )
     .bind(f.org)
     .bind(group)
     .bind(JUNE.0)
     .bind(JUNE.1)
-    .execute(&pool)
+    .fetch_one(&pool)
     .await
     .unwrap();
     let rt = runtime_role_pool(&pool).await;
-    let check = |day| {
+    let locked = || {
+        let days = [JUNE.0, JUNE.1];
         with_org_conn::<_, _, DbError>(&rt, OrgId::from_uuid(f.org), move |tx| {
             Box::pin(async move {
-                Ok(assert_employee_payroll_period_open(tx, f.org, employee, day).await)
+                let locks = payroll_locks_by_day(tx, f.org, &[employee, employee], &days).await?;
+                Ok(locks.iter().map(|l| (l.day, l.lock, l.in_force)).collect())
             })
         })
     };
-    assert_eq!(
-        check(JUNE.0).await.unwrap().unwrap_err().code,
-        Some(PERIOD_LOCKED)
-    );
+    let first: Vec<_> = locked().await.unwrap();
+    assert_eq!(first, [(JUNE.0, lock, true), (JUNE.1, lock, true)]);
     let next = pay_group(&pool, f.org, le, super::pay_group::MONTHLY).await;
     sqlx::query("INSERT INTO employee_pay_group_assignments(org_id,employee_id,pay_group_id,effective_from,effective_to_exclusive)
                  VALUES ($1,$2,$3,'2026-06-01','2026-06-15'),($1,$2,$4,'2026-06-15',NULL)")
         .bind(f.org).bind(employee).bind(group).bind(next).execute(&pool).await.unwrap();
-    assert_eq!(
-        check(JUNE.0).await.unwrap().unwrap_err().code,
-        Some(PERIOD_LOCKED)
-    );
-    check(JUNE.1).await.unwrap().unwrap();
+    let first: Vec<_> = locked().await.unwrap();
+    assert_eq!(first, [(JUNE.0, lock, true)]);
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

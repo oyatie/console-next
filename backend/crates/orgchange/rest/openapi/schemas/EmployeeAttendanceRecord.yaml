@@ -42,3 +42,6 @@ properties:
     - LINKED
   duplicate:
     type: boolean
+  after_close:
+    type: boolean
+    description: The day was already closed, so the record is kept and counts in no pay yet. On the answer to a clock event alone; absent otherwise.

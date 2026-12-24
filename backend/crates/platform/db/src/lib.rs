@@ -61,7 +61,7 @@ pub use governance_finding::{
     OpenFinding, integrity_module_enabled_in_tx, run_best_effort_finding_tx, upsert_open_finding_tx,
 };
 pub use period_lock::{
-    PERIOD_LOCKED, PeriodLockDomain, assert_employee_payroll_period_open, assert_period_open,
-    assert_period_open_range, await_period_lock_key, lock_period_lock_key,
+    DayLock, PERIOD_LOCKED, PeriodLockDomain, assert_period_open, assert_period_open_range,
+    await_period_lock_key, lock_period_lock_key, payroll_locks_by_day,
 };
 pub use versioning::{ObjectVersionRecord, ObjectVersions};

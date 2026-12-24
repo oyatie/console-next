@@ -258,6 +258,7 @@ pub(crate) fn grid_cell(date: Date, e: &Evaluated, entry: Option<&EntryRead>) ->
         marks: e.marks.clone(),
         off_work: e.off_work,
         half_leave: e.half_leave.clone(),
+        after_close: false,
     }
 }
 

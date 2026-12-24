@@ -137,6 +137,20 @@ pub struct DeclaredHoldRow {
     pub settlement_state: &'static str,
 }
 
+/// A day clocked after its month was closed, by its first clock-in and last clock-out in minutes of
+/// the date.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct LateClockRow {
+    pub employee_id: Uuid,
+    #[serde(with = "iso_date")]
+    pub work_date: Date,
+    pub in_minutes: Option<u16>,
+    pub out_minutes: Option<u16>,
+    /// The clock runs past the schedule by more than the minutes the company takes notice of, or
+    /// nothing says that it does not: no clock-out, or no schedule.
+    pub owed: bool,
+}
+
 #[derive(Debug, Serialize)]
 pub struct OvertimeSourceRow {
     pub employee_id: Uuid,

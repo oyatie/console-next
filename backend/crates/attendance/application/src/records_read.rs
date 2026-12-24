@@ -241,6 +241,9 @@ pub struct GridCell {
     /// The halves of the day taken as approved leave: no late arrival or early leave is counted for them.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub half_leave: Vec<HalfLeave>,
+    /// Clocked after the month was closed, and in no record yet.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub after_close: bool,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Default)]
@@ -297,6 +300,10 @@ pub struct MonthGridSummary {
     pub decision_count: i64,
     pub issue_people_count: i64,
     pub overtime_people_count: i64,
+    /// Everyone the filters reach, not this page alone, clocked after the month was closed on days
+    /// that no record holds yet, and those days.
+    pub after_close_people: i64,
+    pub after_close_days: i64,
 }
 
 #[derive(Debug, Clone, Serialize)]
