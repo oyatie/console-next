@@ -20,7 +20,7 @@ properties:
     type: boolean
     description: True when no line of this run would carry a provisional mark.
   pending_provisional_rate_codes:
-    description: Deduction codes the run's lines carry as provisional, premiums read on the period end and employment insurance on the pay date.
+    description: Deduction codes the run's lines carry as provisional, every premium read on the period end.
     type: array
     items:
       type: string
