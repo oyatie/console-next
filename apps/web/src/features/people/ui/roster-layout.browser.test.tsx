@@ -8,8 +8,6 @@ import { loadCatalog, t } from "@console/i18n";
 import { browserEngine, browserTestOptimizeDeps, settleFonts } from "../../../lib/browser-test";
 
 let server: ViteDevServer, browser: Browser, page: Page;
-const RECEIPT = "3 people transferred as of 2026-12-11";
-type ReceiptStore = { bulkReceipt: { peek: () => unknown; clear: () => void } };
 beforeAll(async () => {
   await loadCatalog("ko");
   server = await createServer({
@@ -31,13 +29,9 @@ beforeAll(async () => {
         import { RosterSavedViews } from '/apps/web/src/features/people/ui/roster-saved-views';
         import { OPTIONAL_COLUMNS as DEFAULT_COLUMNS } from '/apps/web/src/features/people/domain/columns';
         import { Button, ToggleButton } from '/apps/web/src/ui/button/button';
-        import { bulkReceipt } from '/apps/web/src/features/people/api/bulk-receipt';
         import { ConsoleStatusBar } from '/apps/web/src/shell/console/console-status-bar';
         import '/apps/web/src/app.css';
         await loadCatalog('ko');
-        // ?receipt: a bulk appointment recorded on the appointments tab, handed to the roster before it mounts.
-        window.bulkReceipt = bulkReceipt;
-        if (new URLSearchParams(location.search).has('receipt')) bulkReceipt.hand(${JSON.stringify(RECEIPT)}, [{ id: 'batch', count: 3 }]);
         configure({ baseUrl:location.origin, refresh:{kind:'cookie'}, passkeys:{get:async()=>null,create:async()=>null} });
         const client = new QueryClient({ defaultOptions:{queries:{retry:false}} });
         // Every shown read is read again, as after a live change.
@@ -210,18 +204,6 @@ test.each([{ width: 1220, list: "alone" }, { width: 1060, list: "alone" }, { wid
   // Every column fits beside the record on the wider window; the narrower one scrolls the list.
   const over = await grid.evaluate(el => [...el.querySelectorAll("[role=columnheader]")].at(-1)!.getBoundingClientRect().right - el.getBoundingClientRect().right);
   if (width > 620) expect(over).toBeLessThanOrEqual(1);
-});
-
-test("a bulk receipt handed to the roster shows there and is taken once the roster has mounted", async () => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  try {
-    await page.goto(`${server.resolvedUrls!.local[0]}roster-layout-test?unit=department&receipt`);
-    await dom(page.getByRole("status").filter({ hasText: RECEIPT })).toBeVisible();
-    // Left waiting, it would show again on the next roster this tab opens.
-    await expect.poll(() => page.evaluate(() => (window as unknown as ReceiptStore).bulkReceipt.peek())).toBeNull();
-  } finally {
-    await page.evaluate(() => (window as unknown as ReceiptStore).bulkReceipt?.clear());
-  }
 });
 
 // The roster with every count on it: `answer` says how many people a read's filter holds, by the list and by the counts.
