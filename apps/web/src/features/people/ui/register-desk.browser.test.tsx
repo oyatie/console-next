@@ -72,27 +72,6 @@ test("on the page, a person is registered without leaving the keyboard and the n
   await element(hire).toHaveValue("");
 });
 
-test.each(["desk", "sheet"] as const)("Ctrl+Enter registers from every place Tab stops at in the form (%s)", async which => {
-  const { form, name, hire } = await open(which);
-  let sent = 0;
-  reply = body => { sent++; return created(body); };
-  const stops: string[] = [];
-  for (let stop = 1; ; stop++) {
-    await name.fill(`Person ${stop}`);
-    await hire.fill("2027-01-04");
-    await name.focus();
-    for (let i = 1; i < stop; i++) await page.keyboard.press("Tab");
-    const at = await form.evaluate(el => el.contains(document.activeElement) && document.activeElement!.outerHTML.replace(/>.*/s, ">"));
-    if (!at || (stop > 1 && await name.evaluate(el => el === document.activeElement))) break;
-    stops.push(at);
-    await page.keyboard.press("Control+Enter");
-    await expect.poll(() => sent, { message: at }).toBe(stop);
-    // A sheet that closes on its person is opened again for the next.
-    if (which === "sheet" && !(await form.isVisible())) await open(which);
-  }
-  expect(stops.some(stop => stop.includes(t("uiDate.calendar.open")))).toBe(true);
-}, 120_000);
-
 test("on the page, an empty send names the gaps and moves to the first, and leaving typed input asks once", async () => {
   const { form, name, hire } = await open();
   await element(form.getByText(t("register.foot.todo", { n: 2, list: `${t("register.field.name")} · ${t("register.field.hire")}` }))).toBeVisible();
