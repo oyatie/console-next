@@ -24008,19 +24008,19 @@ export interface components {
                 /** @description The stored form; qualifications is a JSON list of names. */
                 to: string;
             }[];
-            /** @description insert or update — the home address, personal email and note this row records, and the mobile phone of a person on file, by name alone, each written with a correction ledger row and undone by the import's rollback. A person on file takes the note and the phone only when they differ from the record; an address or email only while the record has none. */
+            /** @description insert or update — the home address, personal email and note this row records, and the mobile phone of a person on file, by name alone, each written with a correction ledger row and undone by the import's rollback. A person on file takes the note and the phone only when they differ from the record; an address or email only while the record has none. rrn names the first registration number recorded for a person on file. */
             staged_facts?: string[];
             /** @description The home address or personal email the person's record already holds, which the uploader cannot read - kept as it is and never compared with the file (review reason staged_fact_kept). phone - the uploader's own differs, and an import never changes their own record (review reason phone_unstored). */
             staged_kept?: string[];
             /** @description Roster fact targets whose cell could not be read, that the person's record contradicts (a residence status without a foreign nationality, a first hire date after the hire date), or that would change the uploader's own record; nothing is recorded for them and the row still imports. */
             facts_unread?: string[];
-            /** @description Differences this import does not write for an existing person, with the flow that does them. A position and a recorded worksite wait for an order, and a recorded contract or probation end for its own flow, once the company is live; before that they are written (diff, facts). Leave dates always go through a leave order. A new person with no employment type has no profile, so their contract and probation end are named here (correction). */
+            /** @description Values the import does not write, with the flow that does them. For a person on file every difference it leaves as it is - a position and a recorded worksite wait for an order, and a recorded contract or probation end for its own flow, once the company is live; before that they are written (diff, facts). Leave dates always go through a leave order. For a new person the cells that need another one (leave dates and type without the status on leave, contract and probation ends without an employment type). */
             deferred?: {
                 /** @description company (r3:worst-case-22): the file names a legal entity other than the person's; routed entity_transfer. */
                 field: string;
                 from?: string | null;
                 to?: string | null;
-                /** @description entity_transfer (r3:worst-case-22): a legal entity change is a group transfer (or a mistake in the file), never a personnel order; the department change of the same row takes this route too. Import never moves anyone between legal entities. */
+                /** @description entity_transfer (r3:worst-case-22): a legal entity change is a group transfer (or a mistake in the file), never a personnel order; the department change of the same row takes this route too. Import never moves anyone between legal entities. placement — the person has no workplace yet and is placed in the queue of unplaced people. former — the record of someone who left stays as it is. */
                 route: string;
             }[];
             new_person?: {
@@ -24219,6 +24219,8 @@ export interface components {
                 employee_number?: string | null;
                 outcome: string;
                 reason_code?: string | null;
+                /** @description The field whose cell the refusal is about. */
+                refusal_field?: string | null;
             }[];
             /** @description What the file says of the applied rows' people that the import did not write, each with the flow that does (the dry run's rows[].deferred). Absent when nothing was held and on runs applied before it existed. */
             held_changes?: {
@@ -24237,7 +24239,7 @@ export interface components {
             source_column?: string;
             /** @description Stable across dry runs of one run. */
             id: string;
-            /** @description A refusal_code, or sheet_needs_mapping, rrn_unavailable, rrn_invalid, unresolved_identity, status_unmapped, leave_type_unmapped, unit_unmapped, workplace_unmapped, employment_type_unmapped (blocking, W02), employee_number_missing (no employee number assigned), deferred_change, summary_row_skipped and phone_invalid (W12, non-blocking). number_invalid (a number column's cell that is not a number, left out) and work_period_missing (the run has no pay period, so days and hours worked are left out) are non-blocking. phone_unstored (non-blocking) names the uploader's own row whose phone differs; an import never changes it. fact_invalid (non-blocking) names the cell of a home address, personal email or note that does not read; it is left out. staged_fact_kept (non-blocking) names a home address, personal email or emergency contact the person's record already holds, kept as it is. A sheet that labels its legal entity and workplace once above its header holds the whole file (no row) with file_company_missing or file_workplace_missing (the label has nothing beside it), file_company_unknown (no certified legal entity of that name is set up; resolution company_map picks the one the label means), company_unconfirmed (one answer for the file) or file_workplace_unknown (the confirmed entity has no workplace of that name); the same run continues once they are set up. unit_to_create (non-blocking) is a department the file's workplace does not have, with workplace_id. company_unconfirmed is one item per legal entity text, rows counting the people who name it. Before go-live (setup) no item with a row blocks while some row would apply; a row nobody settled is held and the rest apply (a file whose every row would be held is asked first, as after go-live), and a person whose employment type nobody mapped comes in without one (data_health_flags employment_type_unmapped). leave_start_missing and leave_type_missing (setup, non-blocking) flag a leave of absence the file gave no start or type for, recorded from the day of the dry run, as other, until filled in. */
+            /** @description A refusal_code, or sheet_needs_mapping, rrn_unavailable, rrn_invalid, unresolved_identity, status_unmapped, leave_type_unmapped, unit_unmapped, workplace_unmapped, employment_type_unmapped (blocking, W02), employee_number_missing (no employee number assigned), deferred_change, summary_row_skipped and phone_invalid (W12, non-blocking). number_invalid (a number column's cell that is not a number, left out) and work_period_missing (the run has no pay period, so days and hours worked are left out) are non-blocking. phone_unstored (non-blocking) names the uploader's own row whose phone differs; an import never changes it. fact_invalid (non-blocking) names the cell of a home address, personal email or note that does not read, or the field of another roster fact (facts_unread); it is left out. example_people_skipped (non-blocking) names the form's own example or guide sheet with people typed on it, which are not read. staged_fact_kept (non-blocking) names a home address, personal email or emergency contact the person's record already holds, kept as it is. A sheet that labels its legal entity and workplace once above its header holds the whole file (no row) with file_company_missing or file_workplace_missing (the label has nothing beside it), file_company_unknown (no certified legal entity of that name is set up; resolution company_map picks the one the label means), company_unconfirmed (one answer for the file) or file_workplace_unknown (the confirmed entity has no workplace of that name); the same run continues once they are set up. unit_to_create (non-blocking) is a department the file's workplace does not have, with workplace_id. company_unconfirmed is one item per legal entity text, rows counting the people who name it. Before go-live (setup) no item with a row blocks while some row would apply; a row nobody settled is held and the rest apply (a file whose every row would be held is asked first, as after go-live), and a person whose employment type nobody mapped comes in without one (data_health_flags employment_type_unmapped). leave_start_missing and leave_type_missing (setup, non-blocking) flag a leave of absence the file gave no start or type for, recorded from the day of the dry run, as other, until filled in. */
             reason: string;
             blocking: boolean;
             sheet: string;
@@ -24428,10 +24430,15 @@ export interface components {
             needs_confirmation?: boolean;
             rows: number;
             /**
-             * @description W12 (r3:hire-18): remembered — skipped because an earlier import skipped a sheet of this name; send `skip: false` for it to read it this time.
+             * @description W12 (r3:hire-18): remembered — skipped because an earlier import skipped a sheet of this name. form — the import form's own guide or example sheet, skipped, with people on it who are not the example's (`rows` counts them; one with none is not listed). Send `skip: false` for the sheet to read it this time.
              * @enum {string}
              */
-            source?: "remembered";
+            source?: "remembered" | "form";
+            /** @description In the response only (never stored) — the legal entity and workplace the sheet names once above its header, which every row without its own takes. */
+            place?: {
+                company?: string | null;
+                workplace?: string | null;
+            };
             header_row?: number;
             /** @description In the response only (never stored) — the rows (1-based) of the first data rows under the header, at most three, that each column's samples are read from. */
             sample_rows?: number[];
