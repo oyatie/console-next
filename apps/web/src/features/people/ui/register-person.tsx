@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { t } from "@console/i18n";
 import { ID_TYPE, label } from "../../../lib/labels";
 import { FORMATS } from "../../../lib/pure/formats";
@@ -11,6 +12,56 @@ import { numberKind, type Draft, type Gap } from "../domain/register";
 import s from "./register.module.css";
 
 type Set = <K extends keyof Draft>(k: K, v: Draft[K]) => void;
+type FieldProps = { d: Draft; set: Set; shown: ReadonlySet<Gap> };
+
+export const NameField = ({ d, set, shown }: FieldProps) => (
+  <Field label={t("register.name")} required error={shown.has("name") ? t("register.err.name") : undefined}>
+    {(p) => <TextInput {...p} name="name" placeholder={t("register.name.placeholder")} value={d.name} onChange={(e) => set("name", e.target.value)} />}
+  </Field>
+);
+
+/** The registration number, its label naming the kind its 7th digit says. */
+export function NumberField({ shown, value, onChange, hint, conceal }: { shown: ReadonlySet<Gap>; value: string; onChange: (digits: string) => void; hint?: ReactNode; conceal?: { from: number; mark: string } }) {
+  const kind = numberKind(value);
+  return <MaskedField label={kind ? label(ID_TYPE, kind) : t("register.rrn")} required={false} format={FORMATS.rrn} value={value} onChange={onChange} hint={hint} conceal={conceal} error={shown.has("rrn") ? t("register.err.rrn") : undefined} />;
+}
+
+/** `bare`: the field alone, where its row says no more than its name. */
+export function BirthField({ d, set, shown, bare }: FieldProps & { bare?: boolean }) {
+  const birth = parseTyped(d.birth);
+  return (
+    <Field
+      label={t("register.birth")}
+      required={bare ? false : null}
+      tag={bare ? undefined : <span className={s.tag}>{t("register.birth.tag")}</span>}
+      hint={"date" in birth ? <span className={s.ok}>{fmtLongDay(birth.date, false)}</span> : bare || shown.has("birth") ? undefined : t("register.birth.hint")}
+      error={shown.has("birth") ? (typedProblem(birth) ?? undefined) : undefined}
+    >
+      {(p) => <DateInput {...p} className="num" value={d.birth} onDraftChange={(v) => set("birth", v)} onChange={(v) => set("birth", v)} />}
+    </Field>
+  );
+}
+
+/** Assigned by rule or typed; `next`: what the rule gives this person, where a rule says. */
+export function EmployeeNumberField({ d, set, shown, look, next }: FieldProps & { look?: "chips"; next?: string | null }) {
+  return (
+    <div className={s.numberCol}>
+      <ChoiceField
+        label={t("register.number")}
+        required={false}
+        look={look}
+        options={[{ value: "auto", label: t("register.number.auto") }, { value: "manual", label: t("register.number.manual") }]}
+        value={d.numberMode}
+        onChange={(v) => set("numberMode", v as Draft["numberMode"])}
+        hint={next && d.numberMode === "auto" ? t("register.number.next", { number: next }) : undefined}
+        error={shown.has("number") ? t("register.err.number") : undefined}
+      />
+      {d.numberMode === "manual" && (
+        <TextInput className="num" aria-label={t("register.number.manualLabel")} aria-invalid={shown.has("number") || undefined} value={d.number} onChange={(e) => set("number", e.target.value)} />
+      )}
+    </div>
+  );
+}
 
 /**
  * Who: name, registration number, birth date and employee number. The number's digits are held by the sheet, outside the
@@ -20,37 +71,12 @@ type Set = <K extends keyof Draft>(k: K, v: Draft[K]) => void;
 export function RegisterPerson({ d, set, shown, consoleMode, idNumber = "", onIdNumber }: {
   d: Draft; set: Set; shown: ReadonlySet<Gap>; consoleMode?: boolean; idNumber?: string; onIdNumber?: (digits: string) => void;
 }) {
-  const birth = parseTyped(d.birth);
-  const kind = numberKind(idNumber);
   return (
     <div className={s.personRow}>
-      <Field label={t("register.name")} required error={shown.has("name") ? t("register.err.name") : undefined}>
-        {(p) => <TextInput {...p} name="name" placeholder={t("register.name.placeholder")} value={d.name} onChange={(e) => set("name", e.target.value)} />}
-      </Field>
-      {onIdNumber && <MaskedField label={kind ? label(ID_TYPE, kind) : t("register.rrn")} required={false} format={FORMATS.rrn} value={idNumber} onChange={onIdNumber} error={shown.has("rrn") ? t("register.err.rrn") : undefined} />}
-      <Field
-        label={t("register.birth")}
-        required={null}
-        tag={<span className={s.tag}>{t("register.birth.tag")}</span>}
-        hint={"date" in birth ? <span className={s.ok}>{fmtLongDay(birth.date, false)}</span> : shown.has("birth") ? undefined : t("register.birth.hint")}
-        error={shown.has("birth") ? (typedProblem(birth) ?? undefined) : undefined}
-      >
-        {(p) => <DateInput {...p} className="num" value={d.birth} onDraftChange={(v) => set("birth", v)} onChange={(v) => set("birth", v)} />}
-      </Field>
-      <div className={s.numberCol}>
-        <ChoiceField
-          label={t("register.number")}
-          required={false}
-          look={consoleMode ? undefined : "chips"}
-          options={[{ value: "auto", label: t("register.number.auto") }, { value: "manual", label: t("register.number.manual") }]}
-          value={d.numberMode}
-          onChange={(v) => set("numberMode", v as Draft["numberMode"])}
-          error={shown.has("number") ? t("register.err.number") : undefined}
-        />
-        {d.numberMode === "manual" && (
-          <TextInput className="num" aria-label={t("register.number.manualLabel")} aria-invalid={shown.has("number") || undefined} value={d.number} onChange={(e) => set("number", e.target.value)} />
-        )}
-      </div>
+      <NameField d={d} set={set} shown={shown} />
+      {onIdNumber && <NumberField shown={shown} value={idNumber} onChange={onIdNumber} />}
+      <BirthField d={d} set={set} shown={shown} />
+      <EmployeeNumberField d={d} set={set} shown={shown} look={consoleMode ? undefined : "chips"} />
     </div>
   );
 }

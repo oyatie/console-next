@@ -183,12 +183,26 @@ Nothing changes with the width of the screen. `masked-field.module.css` has no m
 | `onChange` | yes | `(digits: string) => void` |  |  |
 | `required` | yes | `boolean` |  |  |
 | `value` | yes | `string` |  |  |
+| `conceal` | no | `Conceal` |  | Hide the digits from `from` on as `mark` until shown (a registration number's back part). |
+| `disabled` | no | `boolean` |  | Not this person's to enter (the hint says whose it is): drawn empty, with nothing to show. |
 | `error` | no | `ReactNode` |  |  |
 | `example` | no | `string` |  |  |
 | `hint` | no | `ReactNode` |  |  |
 | `onBlur` | no | `() => void` |  |  |
 | `status` | no | `ReactNode` |  | A live result beside the value, e.g. a status lookup chip. |
 | `warning` | no | `ReactNode` |  |  |
+
+### MaskedInput
+
+| Prop | Required | Type | Default | Description |
+| --- | --- | --- | --- | --- |
+| `format` | yes | `MaskFormat` |  |  |
+| `onChange` | yes | `(digits: string) => void` |  |  |
+| `value` | yes | `string` |  |  |
+| `after` | no | `ReactNode` |  |  |
+| `conceal` | no | `Conceal` |  |  |
+
+Also accepts the attributes of `InputHTMLAttributes` (`@types/react`). Defaults `className` to `"code"`.
 
 <!-- /ds:props -->
 

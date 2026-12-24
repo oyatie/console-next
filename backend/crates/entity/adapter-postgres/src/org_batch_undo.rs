@@ -1,31 +1,32 @@
-//! "Undo" of a setup department batch (design OM §3.5, §5.4), the replay of
-//! a batch command, and the batch list behind "setup phase records".
+//! "Undo" of a setup department batch (design OM §3.5, §5.4), and the replay of
+//! a batch command.
 //!
 //! An undo puts every unit the batch touched back to its before-image (a
 //! unit the batch created is dissolved), through the same writer, so a
 //! department moved back to its old workplace takes its people's placement
-//! back too. It is never blind: a unit that no longer holds what the batch
-//! left refuses the whole undo (later batches first, LIFO), and a created
-//! unit that has people or departments of its own by now stays. Setup only;
-//! the receipt's undo ends at go-live.
+//! back too. It is never blind: what `undo_order` finds in its way refuses the
+//! whole undo (later batches first, LIFO). Setup only; the receipt's undo ends
+//! at go-live.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use console_entity_application::{Actor, OrgSetupBatchView, OrgSetupReceipt};
-use console_entity_domain::{FieldIssue, Refusal};
-use console_kernel_core::{AuditEvent, TenantPhase, WriteClass};
-use console_platform_db::{with_audits, with_org_conn};
+use console_entity_application::{Actor, OrgSetupReceipt};
+use console_entity_domain::Refusal;
+use console_kernel_core::{AuditEvent, WriteClass};
+use console_platform_db::with_audits;
 use serde_json::json;
 use sqlx::Row;
 use uuid::Uuid;
 
 use crate::command::Outcome;
 use crate::command::claim;
+use crate::entity_batch_list::uuid;
 use crate::org_batch::{Run, Step};
 use crate::org_tree;
 use crate::org_units::OrgUnitSetupWritePort;
-use crate::{PgEntityError, PgEntityStore, Tx, admit, read_phase, today_kst};
+use crate::undo_order::ensure_last;
+use crate::{PgEntityError, PgEntityStore, Tx, admit, today_kst};
 
 /// A replayed command's receipt, re-read from its batch row.
 pub(crate) async fn replay(
@@ -48,54 +49,15 @@ pub(crate) async fn replay(
     })
 }
 
-/// Per unit, in the order the batch first touched it: the first step's
-/// before-image and the last step's version.
-fn per_unit(steps: &[Step]) -> Vec<(Uuid, Option<crate::org_batch::Before>, i64)> {
-    let mut order: Vec<Uuid> = Vec::new();
-    let mut units: HashMap<Uuid, (Option<crate::org_batch::Before>, i64)> = HashMap::new();
+/// Per unit, in the order the batch first touched it: the first step's before-image.
+fn per_unit(steps: &[Step]) -> Vec<(Uuid, Option<crate::org_batch::Before>)> {
+    let mut units: Vec<(Uuid, Option<crate::org_batch::Before>)> = Vec::new();
     for step in steps {
-        units
-            .entry(step.org_unit_id)
-            .and_modify(|u| u.1 = step.after_version)
-            .or_insert_with(|| {
-                order.push(step.org_unit_id);
-                (step.before.clone(), step.after_version)
-            });
-    }
-    order
-        .into_iter()
-        .filter_map(|id| units.remove(&id).map(|(before, after)| (id, before, after)))
-        .collect()
-}
-
-/// Whether the unit still holds what the batch left (name, kind, parent,
-/// status; the effective date aside). A later batch that was itself undone
-/// leaves it so again, which is what lets undo go last-in, first-out.
-async fn as_batch_left_it(
-    tx: &mut crate::Tx<'_>,
-    id: Uuid,
-    after: i64,
-) -> Result<bool, PgEntityError> {
-    let Some(now) = org_tree::head(tx, id).await? else {
-        return Ok(false);
-    };
-    if now.version == after {
-        return Ok(true);
-    }
-    let then: Option<serde_json::Value> = sqlx::query_scalar(
-        "SELECT attributes FROM org_unit_revisions WHERE org_unit_id = $1 AND version = $2",
-    )
-    .bind(id)
-    .bind(after)
-    .fetch_optional(tx.as_mut())
-    .await?;
-    let strip = |mut v: serde_json::Value| {
-        if let Some(map) = v.as_object_mut() {
-            map.remove("effective_from");
+        if units.iter().all(|u| u.0 != step.org_unit_id) {
+            units.push((step.org_unit_id, step.before.clone()));
         }
-        v
-    };
-    Ok(then.is_some_and(|then| strip(then) == strip(now.attributes)))
+    }
+    units
 }
 
 impl PgEntityStore {
@@ -103,8 +65,9 @@ impl PgEntityStore {
     ///
     /// # Errors
     /// `phase_not_setup`, `org_setup_batch_not_found`, `batch_not_undoable`
-    /// (an undo), `batch_already_undone`, `undo_conflict` (a unit changed
-    /// since; remedy `undo_later_batches_first`), `undo_unit_in_use`.
+    /// (an undo), `batch_already_undone`, `undo_conflict` (a unit or its former
+    /// parent changed since; remedy `undo_later_batches_first`),
+    /// `undo_unit_in_use`, `undo_blocked`.
     pub async fn undo_org_setup_batch(
         &self,
         actor: &Actor,
@@ -116,80 +79,6 @@ impl PgEntityStore {
             Box::pin(
                 async move { undo_org_setup_batch_in_tx(tx, &actor, batch, port.as_ref()).await },
             )
-        })
-        .await
-    }
-
-    /// The tenant's recent setup department batches, newest first.
-    ///
-    /// the latest 200; page by `created_at` if a setup ever runs
-    /// more batches than a screen can list.
-    ///
-    /// # Errors
-    /// Database faults.
-    pub async fn list_org_setup_batches(
-        &self,
-        actor: &Actor,
-    ) -> Result<Vec<OrgSetupBatchView>, PgEntityError> {
-        let (org, granted) = (actor.org, actor.scope.granted().map(<[Uuid]>::to_vec));
-        with_org_conn(&self.pool, org, |tx| {
-            Box::pin(async move {
-                let setup = read_phase(tx, false).await? == TenantPhase::Setup;
-                let rows = sqlx::query(
-                    "SELECT b.id, b.kind, b.undoes, b.undone_by, b.steps, b.actor_id, b.created_at, u.display_name AS actor_name, \
-                       c.outcome->>'change_mode' AS change_mode, \
-                       ARRAY(SELECT DISTINCT a.action FROM audit_events a WHERE a.org_id = b.org_id AND a.target_type = 'org_unit' \
-                         AND a.target_id IN (SELECT s->>'org_unit_id' FROM jsonb_array_elements(b.steps) s) \
-                         AND a.after_snap->>'batch_id' = b.id::text ORDER BY 1) AS actions, \
-                       ARRAY(SELECT name FROM (SELECT DISTINCT ON (r.org_unit_id) r.attributes->>'name' AS name, s.position \
-                         FROM jsonb_array_elements(b.steps) WITH ORDINALITY s(value, position) JOIN org_unit_revisions r \
-                           ON r.org_unit_id = (s.value->>'org_unit_id')::uuid AND r.version = (s.value->>'after_version')::bigint \
-                         ORDER BY r.org_unit_id, s.position DESC) names ORDER BY names.position) AS unit_names \
-                     FROM org_setup_batches b LEFT JOIN person_accounts_current u ON u.id = b.actor_id \
-                     LEFT JOIN entity_commands c ON c.command_id = b.command_id \
-                     ORDER BY b.created_at DESC, b.id LIMIT 200",
-                )
-                .fetch_all(tx.as_mut())
-                .await?;
-                let mut out = Vec::with_capacity(rows.len());
-                for r in rows {
-                    let kind: String = r.try_get("kind")?;
-                    let undone_by: Option<Uuid> = r.try_get("undone_by")?;
-                    let steps: Vec<Step> = serde_json::from_value(r.try_get("steps")?)?;
-                    out.push(OrgSetupBatchView {
-                        id: r.try_get("id")?,
-                        undoable: setup && kind == "APPLY" && undone_by.is_none(),
-                        kind,
-                        undoes: r.try_get("undoes")?,
-                        undone_by,
-                        units: steps.iter().map(Step::unit).collect(),
-                        actor_id: r.try_get("actor_id")?,
-                        actor_name: if granted.is_none() { r.try_get("actor_name")? } else { None },
-                        actions: Some(r.try_get("actions")?),
-                        unit_names: Some(r.try_get("unit_names")?),
-                        change_mode: r.try_get("change_mode")?,
-                        created_at: r.try_get("created_at")?,
-                    });
-                }
-                // A scoped reader sees a batch only when every unit it touched is in reach.
-                let Some(granted) = granted else {
-                    return Ok(out);
-                };
-                let mut seen = Vec::with_capacity(out.len());
-                for batch in out {
-                    let mut reached = true;
-                    for unit in &batch.units {
-                        if !crate::head_appointments_store::unit_reached(tx, org, unit.org_unit_id, &granted).await? {
-                            reached = false;
-                            break;
-                        }
-                    }
-                    if reached {
-                        seen.push(batch);
-                    }
-                }
-                Ok(seen)
-            })
         })
         .await
     }
@@ -233,29 +122,13 @@ pub async fn undo_org_setup_batch_in_tx(
     }
     let steps: Vec<Step> = serde_json::from_value(row.try_get("steps")?)?;
     let units = per_unit(&steps);
-    let ids: Vec<Uuid> = units.iter().map(|u| u.0).collect();
+    // The former parents too: one dissolved meanwhile would be read as standing.
+    let parents = units
+        .iter()
+        .filter_map(|u| uuid(&u.1.as_ref()?.attributes["parent_id"]));
+    let ids: Vec<Uuid> = units.iter().map(|u| u.0).chain(parents).collect();
     org_tree::lock_units(tx, &ids).await?;
-    let mut changed = Vec::new();
-    for (id, _, after) in &units {
-        if !as_batch_left_it(tx, *id, *after).await? {
-            changed.push(FieldIssue {
-                field: id.to_string(),
-                code: "changed_since_batch",
-            });
-        }
-    }
-    if !changed.is_empty() {
-        let mut refusal = Refusal::conflict(
-            "undo_conflict",
-            format!(
-                "{} org units changed after this batch; undo the later changes first",
-                changed.len()
-            ),
-        )
-        .with_remedy("undo_later_batches_first");
-        refusal.fields = changed;
-        return Err(refusal.into());
-    }
+    ensure_last(tx, actor, batch, "undo_unit_in_use").await?;
     let mut run = Run {
         actor,
         port,
@@ -269,23 +142,13 @@ pub async fn undo_org_setup_batch_in_tx(
     };
     // Reverse order: children the batch created go before their
     // parents; parents it dissolved come back before children.
-    for (i, (id, before, _)) in units.into_iter().rev().enumerate() {
+    for (i, (id, before)) in units.into_iter().rev().enumerate() {
         let head = org_tree::head(tx, id)
             .await?
             .ok_or_else(|| Refusal::not_found("org_unit_not_found"))?;
         let attributes = match before {
             Some(before) => before.attributes,
             None => {
-                let people = org_tree::members(tx, &[id]).await?;
-                let units_under = org_tree::subtree(tx, &[id]).await?.len().saturating_sub(1);
-                if people > 0 || units_under > 0 {
-                    return Err(Refusal::conflict(
-                            "undo_unit_in_use",
-                            format!("org unit {id} has {people} people and {units_under} units of its own now"),
-                        )
-                        .with_remedy(if people > 0 { "move_people_first" } else { "move_or_dissolve_units_first" })
-                        .into());
-                }
                 let mut attributes = head.attributes.clone();
                 attributes["status"] = json!("dissolved");
                 attributes

@@ -28,7 +28,7 @@ for (const [width, colorScheme] of [[1440, "light"], [390, "dark"]] as const) te
   try {
     await page.goto(employeePayScreen.path);
     await page.getByRole("button", { name: t("payroll.employee.record"), exact: true }).click();
-    const form = page.locator("[data-composer-root]");
+    const form = page.getByRole("dialog", { name: t("payroll.employee.record"), exact: true });
     await form.getByLabel(t("payroll.employee.effective"), { exact: false }).fill(original.effective_from);
     await form.getByRole("combobox").selectOption(original.wage_kind);
     await form.getByLabel(t("payroll.employee.amount"), { exact: false }).fill(String(original.amount_won));

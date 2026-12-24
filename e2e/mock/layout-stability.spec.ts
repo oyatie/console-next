@@ -111,8 +111,10 @@ for (const width of [1440, 390]) {
     } finally { held.resolve(); fixture.release(); }
   });
 
-  test(`people: the registration sheet opens and closes over the roster without moving its status bar at ${width}px`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 900 });
+  // From the desktop width the registration is a page of its own, so the sheet's widest is just under it.
+  const sheetWidth = Math.min(width, 1000);
+  test(`people: the registration sheet opens and closes over the roster without moving its status bar at ${sheetWidth}px`, async ({ page }) => {
+    await page.setViewportSize({ width: sheetWidth, height: 900 });
     const fixture = await mockScreen(page, screens[1], "populated");
     await mockLifecycleSheets(page, lifecycleSheetScreens[0]);
     await mockRoute(page, "get", "/api/v1/access/me", { status: 200, json: { account_id: user.id, is_ops: true, phase: "OPERATING", as_of: AT, entries: [] } });

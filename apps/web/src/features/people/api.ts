@@ -189,6 +189,11 @@ export const fixedTermQuery = (id: string, contract_end_date?: string) => get("/
 /** Current employees of one unit (direct members), for the positions it already uses. */
 export const unitMembersQuery = (unitId: string) => get("/api/v1/employees", { params: { query: { org_unit_id: unitId, limit: 200 } } });
 
+/** The hires coming up, by start date: the registration page's list beside the form. */
+export const upcomingHiresQuery = get("/api/v1/employees", { params: { query: { status: ["PRE_HIRE"], sort: "hire_date", limit: 50 } } });
+/** The monthly minimum wage on a day; null when the register has no figure for it. */
+export const minimumWageQuery = (on: string) => ({ ...get("/api/v1/hr/minimum-wage", { params: { query: { on, pay_unit: "MONTHLY" } } }), staleTime: 60 * 60_000, retry: false });
+
 /** Home's renewal queue, read with Home's parameters so both share one cache entry. */
 export const renewalQueueQuery = (before: string) => get("/api/v1/employees", { params: { query: { contract_ending_before: before, status: ["ACTIVE", "ON_LEAVE"], limit: 8 } } });
 

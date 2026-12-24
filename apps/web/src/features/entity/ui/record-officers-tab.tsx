@@ -49,7 +49,7 @@ export function OfficersTab({ e, act, flat }: { e: LegalEntity; act: Act; flat?:
           {c?.directors?.length === 0 && <Muted>{t("entityRecord.officers.none")}</Muted>}
         </section>
       )}
-      <p className="muted">{t("entityRecord.registry.noRrn")} · {t("entityRecord.registry.noRrnBasis")}</p>
+      <p className="muted">{t("entityRecord.registry.noRrn")}</p>
     </div>
   );
 }

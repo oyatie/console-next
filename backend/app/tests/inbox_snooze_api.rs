@@ -95,6 +95,11 @@ async fn filings(pool: &PgPool, org: Uuid, actor: Uuid) {
     let employee = fixtures::seed_employee(pool, org).await;
     sqlx::query("INSERT INTO employee_lifecycle_events (org_id,employee_id,event_type,to_status,effective_date,comment,created_by,state) VALUES ($1,$2,'ONBOARD','ACTIVE',CURRENT_DATE::text,'filing',$3,'APPLIED')")
         .bind(org).bind(employee).bind(actor).execute(pool).await.unwrap();
+    sqlx::query("UPDATE employees SET hire_date=CURRENT_DATE::text WHERE id=$1")
+        .bind(employee)
+        .execute(pool)
+        .await
+        .unwrap();
 }
 
 fn filing(page: &Value) -> &Value {

@@ -2,7 +2,7 @@ import { useQueries } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
-import { employeeWarningText } from "../present";
+import { employeeWarningText } from "./register-text";
 import { Banner } from "../../../ui/banner/banner";
 import { employeeQuery } from "../api";
 

@@ -9,8 +9,8 @@ import type { resolvePlace } from "../domain/register-place";
 type Detail = components["schemas"]["EmployeeDetail"];
 export type RegisterInput = { next: boolean; override?: components["schemas"]["DuplicateOverride"] };
 
-/** Reads a registration changes: the roster, units' headcount, entities' and workplaces' counts (their end options too) and the setup checklist. */
-export const REGISTER_READS = ["/api/v1/employees", "/api/v1/org-units", "/api/v1/legal-entities", "/api/v1/org-structure", "/api/v1/onboarding", "/api/v1/workplaces", "/api/v1/me/action-inbox", "/api/v1/statutory"] as const;
+/** Reads a registration changes: the roster, units' headcount, the next employee number, entities' and workplaces' counts (their end options too) and the setup checklist. */
+export const REGISTER_READS = ["/api/v1/employees", "/api/v1/employee-number-rules", "/api/v1/org-units", "/api/v1/legal-entities", "/api/v1/org-structure", "/api/v1/onboarding", "/api/v1/workplaces", "/api/v1/me/action-inbox", "/api/v1/statutory"] as const;
 
 type Kind = NonNullable<ReturnType<typeof numberKind>>;
 type Registration = { out: Detail; missed?: { kind: Kind; error: unknown } };
@@ -76,6 +76,7 @@ export function useRegister(d: Draft, place: ReturnType<typeof resolvePlace>, nu
             pay_unit: d.pay ? "MONTHLY" : undefined,
             hire_date: d.hire,
             contract_end_date: d.type === "CONTRACT" ? (d.contractEnd || undefined) : undefined,
+            work_email: d.workEmail.trim() || undefined,
             birth_date: birthDate(d) || undefined,
             id_type,
             duplicate_override: override,

@@ -2,7 +2,8 @@ import { beforeAll, expect, test } from "vitest";
 import { i18n, loadCatalog, t } from "@console/i18n";
 import { fmtMinutes } from "@console/i18n/format";
 import type { ChangeRequest, LifecycleEvent } from "./api";
-import { employeeWarningText, describeEvent, fmtDay, hrConfirmedTitle, nextEventText, pasteSkippedText, placeText, reasonText, receiptKey, subjectText, titleLine, titleSlots, valueText, workingDayText } from "./present";
+import { describeEvent, fmtDay, hrConfirmedTitle, nextEventText, pasteSkippedText, reasonText, receiptKey, subjectText, titleLine, titleSlots, valueText, workingDayText } from "./present";
+import { employeeWarningText, placeText } from "./ui/register-text";
 
 beforeAll(() => loadCatalog("ko"));
 
@@ -178,7 +179,7 @@ test("a setup rescission and a setup cancellation read the setup label, never th
 
 test("a number not recorded with a registration says so by its kind, why, and that the card records it; an unknown outcome asks to check", async () => {
   const { ApiError } = await import("@console/api");
-  const { missedNumberText } = await import("./present");
+  const { missedNumberText } = await import("./ui/register-text");
   expect(missedNumberText({ kind: "ARC", error: new Error("passkey_cancelled") }))
     .toBe(t("register.rrn.missed", { kind: t("enum.idType.ARC"), reason: t("register.rrn.cancelled") }));
   // Another person holds the number: right after a registration that is most likely this person registered twice.

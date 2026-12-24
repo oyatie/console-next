@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { t } from "@console/i18n";
-import { fmtMonth, fmtNumber } from "@console/i18n/format";
+import { fmtMonth } from "@console/i18n/format";
 import { Button } from "../../../ui/button/button";
 import { Dialog } from "../../../ui/dialog";
 import { EmptyState } from "../../../ui/empty-state";
 import type { InboxDocSummary } from "../api";
 import { formatShortMonthDay, payslipMonth } from "../domain/payslip";
 import { AnnualWithholding } from "./annual-withholding";
+import type { ShowPay } from "./hidden-pay";
 import s from "./payslip-page.module.css";
 
 /** Modal picker for previously issued employee payslips. */
@@ -14,12 +15,14 @@ export function PastPayslipsDialog({
   open,
   items,
   activeId,
+  pay,
   onSelect,
   onClose,
 }: {
   open: boolean;
   items: readonly InboxDocSummary[];
   activeId: string | null;
+  pay: ShowPay;
   onSelect: (item: InboxDocSummary) => void;
   onClose: () => void;
 }) {
@@ -29,7 +32,7 @@ export function PastPayslipsDialog({
         <EmptyState title={t("payslip.past.empty")} reason={null} />
       ) : (
         <div className={s.historyList}>
-          {open && <AnnualWithholding items={items} activeId={activeId} onSelect={onSelect} />}
+          {open && <AnnualWithholding items={items} activeId={activeId} pay={pay} onSelect={onSelect} />}
           <ul className="list-divided">
             {items.map(item => {
               const month = payslipMonth(item);
@@ -52,7 +55,7 @@ export function PastPayslipsDialog({
                       </div>
                       {netWon != null ? (
                         <bdi className="t-strong t-ink num">
-                          {t("payslip.netAmount", { amount: fmtNumber(netWon) })}
+                          {pay(netWon, true)}
                         </bdi>
                       ) : null}
                     </div>

@@ -25,6 +25,31 @@
   padding-inline-end: var(--space-1);
 }
 
+/* Beside the title the views read as one control. A phone has no title to stand beside and keeps the plain strip. */
+@media (--tablet) {
+  .consoleFrame > header nav {
+    gap: 0;
+    padding: 0;
+    border: 1px solid var(--control-border);
+    border-radius: var(--radius);
+  }
+
+  .consoleFrame > header nav a {
+    border-radius: 0;
+  }
+
+  .consoleFrame > header nav a + a {
+    border-inline-start: 1px solid var(--control-border);
+  }
+
+  .consoleFrame > header nav a[aria-current="page"] {
+    background: var(--control-selected);
+    color: var(--on-control-selected);
+    box-shadow: none;
+    outline-color: currentcolor;
+  }
+}
+
 .consoleFrame [data-pattern="canvas"] > header,
 .consoleFrame [data-pattern="canvas"] > div:has(> header[data-band]) {
   display: none;
@@ -37,9 +62,19 @@
 .consoleFrame [data-pattern="list-record"] header[data-band] h2 {
   flex: none;
   width: 1px;
+  margin-inline-end: calc(-1px - var(--space-3));
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/* The first lane's name starts where the title above it does, over the head's own rule. */
+.consoleFrame [data-pattern="list-record"] header[data-band] nav {
+  border-bottom: 0;
+}
+
+.consoleFrame [data-pattern="list-record"] header[data-band] nav > a:first-child {
+  padding-inline-start: 0;
 }
 
 .headSlot {
@@ -50,6 +85,20 @@
 }
 
 @media (min-width: 1024px) {
+  /* The list fills what the page head leaves of the window: at the window's own height its foot and the side pane's
+     buttons ended below the fold. */
+  .consoleFrame:has([data-pattern="list-record"]) {
+    height: calc(100dvh - var(--frame-top) - var(--frame-bottom));
+    min-height: 0;
+  }
+
+  .consoleFrame:has([data-pattern="list-record"]) > [data-read-region],
+  .consoleFrame [data-pattern="list-record"] {
+    flex: 1 1 0%;
+    height: auto;
+    min-height: 0;
+  }
+
   .consoleFrame:has([data-pattern="canvas"]) {
     min-height: calc(100dvh - var(--frame-top) - var(--frame-bottom));
   }
@@ -113,6 +162,16 @@
 
   .consoleFrame > header div:has(> .headSlot) {
     min-width: 0;
+  }
+
+  /* The chart it leads to is one of the views beside it, and a phone's row has no room for both. */
+  .start {
+    display: none;
+  }
+
+  /* On a phone the row's parts take a line each: in the flow the unseen heading would hold an empty one above them. */
+  .consoleFrame [data-pattern="list-record"] header[data-band] h2 {
+    position: absolute;
   }
 
   /* Held at the row's start: centred, its box would follow every line the row gains or loses with the tab. */

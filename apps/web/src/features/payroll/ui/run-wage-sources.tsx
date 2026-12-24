@@ -36,6 +36,14 @@ export function RunWageSources({ lines, selection, onChange }: {
     <Field label={t("payrollRun.source.label")} required={false} hint={selection.message ?? (selection.rows ? t("payrollRun.source.ready", { count: selection.rows.length }) : t("payrollRun.source.hint"))} error={selection.error}>
       {props => <TextInput {...props} type="file" accept=".csv,text/csv" onChange={e => void readFile(e.target.files?.[0])} />}
     </Field>
+    <details>
+      <summary>{t("payrollRun.source.guide")}</summary>
+      <ul>
+        <li>{t("payrollRun.source.guide.tax")}</li>
+        <li>{t("payrollRun.source.guide.overtime")}</li>
+        <li>{t("payrollRun.source.guide.employer")}</li>
+      </ul>
+    </details>
     {selection.rows?.length ? <RegisterPreview rows={selection.rows} /> : null}
   </>;
 }

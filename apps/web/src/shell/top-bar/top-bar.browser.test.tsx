@@ -74,6 +74,7 @@ beforeAll(async () => {
       items: [
         { id: "task-1", kind: "org_change_approve", title: "인사팀 신설 승인", due: "2026-11-06T09:00:00Z", days_remaining: 2, dueTone: "warn", links: [{ kind: "org_change", id: "00000000-0000-4000-8000-000000000001" }] },
         { id: "task-2", kind: "contract_renewal", title: "김민수 근로계약 갱신", due: null, days_remaining: null, links: [{ kind: "employee", id: "00000000-0000-4000-8000-000000000002" }] },
+        { id: "task-3", kind: "register_review", title: "25", due: null, days_remaining: null, links: [{ kind: "people_review", id: "register" }], context: { review_count: 25 } },
       ],
     }),
   }));
@@ -200,6 +201,7 @@ test.each([1440, 390])("needs-me badge shows turn count, opens task panel with /
   await element(panel).toBeVisible();
   await element(panel.getByRole("link", { name: t("home.inbox.viewInbox"), exact: true })).toHaveAttribute("href", "/inbox");
   await element(panel.getByRole("link", { name: /인사팀 신설 승인/ })).toHaveAttribute("href", "/org/changes/00000000-0000-4000-8000-000000000001");
+  await element(panel.getByRole("link", { name: `${t("home.review.register")} · ${t("home.worklist.personCount", { count: 25 })}`, exact: true })).toHaveAttribute("href", "/people?review=register&status=all");
   await page.keyboard.press("Escape");
   await element(panel).toHaveCount(0);
   await element(trigger).toBeFocused();

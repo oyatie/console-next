@@ -34,6 +34,7 @@ export const bootKo: Record<BootMessageId, string> = {
   "consulting.title": "컨설팅 수행 건",
   "evaluation.title": "평가 주기",
   "evaluation.create": "평가 주기 등록",
+  "shell.link.appointments": "발령",
   "shell.link.payroll": "급여",
   "shell.link.statutory": "신고",
   "requestOutcome.title": "요청 결과",

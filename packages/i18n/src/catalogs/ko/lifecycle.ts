@@ -165,7 +165,7 @@ export const koLifecycle: Record<keyof typeof enLifecycle, string> = {
   "lifecycle.blocker.replace.body": "{actor}님이 {date} {action|을를} 이미 예약했습니다. 그 예약을 이 내용으로 변경하려면 변경 사유를 선택하십시오",
   "lifecycle.blocker.replace.do": "그 예약을 이 내용으로 변경",
   "lifecycle.blocker.fixedTerm.title": "기간제 2년 한도를 넘습니다",
-  "lifecycle.blocker.fixedTerm.body": "기간제법 제4조제1항은 기간제 근로를 2년까지만 허용합니다. 다음 사유가 있을 때만 2년을 넘길 수 있습니다.",
+  "lifecycle.blocker.fixedTerm.body": "기간제 근로는 2년까지만 가능합니다. 다음 사유가 있을 때만 2년을 넘길 수 있습니다.",
   "lifecycle.blocker.fixedTerm.exception": "법정 예외를 이 화면에서 신청하는 기능은 아직 없습니다. 한도 안의 종료일을 선택하거나 고용형태를 정규직으로 전환하십시오. 법정 예외가 필요한 경우 근거를 확인한 뒤 별도로 관리하십시오.",
   "lifecycle.blocker.fixedTerm.fix": "새 종료일 다시 선택",
   "lifecycle.blocker.effective_date_before_hire": "입사일 전 날짜로는 기록할 수 없습니다",

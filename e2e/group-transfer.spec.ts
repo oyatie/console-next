@@ -138,8 +138,6 @@ test("전적: nowhere to go says why, then one act records the exit and the hire
   const deadlines = board.getByRole("region", { name: leg, exact: true }).or(board.getByRole("row").filter({ has: admin.getByRole("rowheader", { name: leg, exact: true }) }));
   await expect(deadlines).toContainText("금품청산");
   await expect(deadlines).toContainText("퇴직급여 지급");
-  await expect(deadlines).toContainText("근로기준법 제36조");
-  await expect(deadlines).toContainText("근로자퇴직급여 보장법 제9조제1항");
   await expect(deadlines).toContainText(/D-\d+|오늘까지/);
   await expect(admin.getByRole("button", { name: /^퇴직 (반려|보고 취소)$/ })).toHaveCount(0);
   await expect(admin.getByRole("link", { name: "인사 이력에서 전적 철회" })).toBeVisible();
@@ -215,7 +213,7 @@ test("전적: nowhere to go says why, then one act records the exit and the hire
   await expect(refused).toContainText("기록한 것은 없습니다");
   await expect(refused.getByRole("button", { name: "같은 법인 안이면 전보 · 전근" })).toBeVisible();
   await expectAccessible(admin, "group transfer: refused, same legal entity");
-  await admin.unrouteAll();
+  await admin.unrouteAll({ behavior: "ignoreErrors" });
   expect(await events()).toHaveLength(before);
 
   // Rescinding the 전적 takes its open settlement with it.

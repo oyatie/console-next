@@ -42,6 +42,12 @@ beforeAll(async () => {
         function Fixture() {
           const [slot,setSlot] = useState(null), [table,setTable] = useState(false);
           const noop = () => {};
+          // ?list: the roster itself, three people far down a long list; =record leaves a record open beside it.
+          const list = new URLSearchParams(location.search).get('list');
+          if (list) return h('main',{style:{width:new URLSearchParams(location.search).get('width')}},
+            h(RosterTable,{consoleMode:true,density:'compact',today:'2026-01-01',shown:DEFAULT_COLUMNS,label:t('people.table'),hasMore:false,onLoadMore:noop,empty:null,onSort:noop,selection:{kind:'ids',ids:new Set()},onSelectionChange:noop,
+              rowIndex:row=>12344+Number(row.id),activeRowId:list==='record'?'2':undefined,
+              rows:['1','2','3'].map(id=>({id,name:'Kim Seoyeon',employee_number:'E-000102'+id,status:'ACTIVE',hire_date:'2025-09-28',company:'Northwind',org_unit:'Assembly',employment_type:'REGULAR'}))}));
           if (new URLSearchParams(location.search).has('unit')) return h('main',{style:{width:new URLSearchParams(location.search).get('width')}},
             h(RosterPage,{manage:true,switcher:h('div',{className:'row'},h(ToggleButton,{pressed:true},t('people.tab.employees')),h(ToggleButton,{pressed:false},t('people.tab.accounts')))}));
           return h('div',null,
@@ -179,6 +185,27 @@ test.each([1012, 880, 390].flatMap(width => ["light", "dark"].map(theme => ({ wi
     release();
     await page.unroute("**/api/v1/**", respond);
   }
+});
+
+// The list's own width on a 1440 and a 1280 px window, alone and beside an open record.
+test.each([{ width: 1220, list: "alone" }, { width: 1060, list: "alone" }, { width: 780, list: "record" }, { width: 620, list: "record" }])("places, employee numbers and hire dates are whole in a $width px list ($list)", async ({ width, list }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${server.resolvedUrls!.local[0]}roster-layout-test?width=${width}px&list=${list}`);
+  const grid = page.getByRole("grid", { name: t("people.table"), exact: true });
+  await dom(grid.getByText("12345", { exact: true })).toBeVisible();
+  await settleFonts(page);
+  const cells = await grid.evaluate(el => [...el.querySelectorAll<HTMLElement>("[role=columnheader], [role=gridcell], [role=rowheader]")].filter(cell => /^\d{5}$|^E-\d{7}$|^\d{4}-\d{2}-\d{2}$/.test(cell.textContent!.trim())).map(cell => {
+    const text = document.createRange();
+    text.selectNodeContents(cell);
+    const box = cell.getBoundingClientRect(), style = getComputedStyle(cell);
+    const inner = [...cell.querySelectorAll<HTMLElement>("*")].some(x => x.scrollWidth > x.clientWidth && getComputedStyle(x).overflow !== "visible" && getComputedStyle(x).display !== "inline");
+    return { text: cell.textContent!.trim(), cut: inner || text.getBoundingClientRect().right > box.right - parseFloat(style.paddingRight) + 0.5, need: Math.ceil(text.getBoundingClientRect().width + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight)), has: Math.round(box.width) };
+  }));
+  expect(cells).toHaveLength(9);
+  expect(cells.filter(cell => cell.cut)).toEqual([]);
+  // Every column fits beside the record on the wider window; the narrower one scrolls the list.
+  const over = await grid.evaluate(el => [...el.querySelectorAll("[role=columnheader]")].at(-1)!.getBoundingClientRect().right - el.getBoundingClientRect().right);
+  if (width > 620) expect(over).toBeLessThanOrEqual(1);
 });
 
 test("a bulk receipt handed to the roster shows there and is taken once the roster has mounted", async () => {

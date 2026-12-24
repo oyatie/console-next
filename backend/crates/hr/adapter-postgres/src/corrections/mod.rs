@@ -60,6 +60,10 @@ pub(crate) async fn in_setup(
 /// no reason). After go-live a reason is still required.
 pub const SETUP_REASON: &str = "SETUP_ENTRY";
 
+/// The reason recorded for a change that names none because every field it fills was
+/// empty: nothing is corrected, so nobody is asked why.
+pub const FIRST_RECORD_REASON: &str = "FIRST_RECORD";
+
 /// The reason as sent; blank only during SETUP, which records [`SETUP_REASON`].
 pub(crate) fn reason_in_phase(raw: &str, setup: bool) -> Result<String, HrError> {
     if setup && raw.trim().is_empty() {
@@ -127,7 +131,8 @@ pub struct CorrectEmployeeRequest {
     /// The employee's `updated_at` as last read (RFC 3339).
     pub expected_updated_at: String,
     pub changes: Map<String, Value>,
-    /// Required after go-live; during SETUP it may be left out ([`SETUP_REASON`]).
+    /// Required after go-live unless every field was empty ([`FIRST_RECORD_REASON`]);
+    /// during SETUP it may be left out ([`SETUP_REASON`]).
     #[serde(default)]
     pub reason_code: String,
     #[serde(default)]

@@ -33,6 +33,7 @@ export const bootEn = {
   "consulting.title": "Consulting engagements",
   "evaluation.title": "Evaluation cycles",
   "evaluation.create": "Create evaluation cycle",
+  "shell.link.appointments": "Appointments",
   "shell.link.payroll": "Payroll",
   "shell.link.statutory": "Filings",
   "requestOutcome.title": "Request outcome",

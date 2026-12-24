@@ -143,7 +143,7 @@ test("an individual business never collects the owner's birth date; a 고유번�
   await expect(admin.getByRole("heading", { name: "사업자등록증 (개인사업자용)" })).toBeVisible();
   await expect(admin.getByLabel("생년월일")).toHaveValue("수집하지 않음");
   await expect(admin.getByLabel("생년월일")).toHaveAttribute("readonly", "");
-  await expect(admin.getByRole("region", { name: "받지 않는 항목" }).getByText(/공동사업자 주민등록번호 · 개인정보 보호법 제24조의2/)).toBeVisible();
+  await expect(admin.getByRole("region", { name: "받지 않는 항목" }).getByText(/공동사업자 주민등록번호/)).toBeVisible();
   await expect(admin.getByRole("list", { name: "법인 추가 단계" }).getByRole("listitem")).toHaveCount(3);
   await expectAccessible(admin, "S4 wizard: individual");
 

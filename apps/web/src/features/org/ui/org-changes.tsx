@@ -1,47 +1,54 @@
-import { useState, type ReactNode } from "react";
+import { Suspense, useState, type ReactNode } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
-import { X } from "lucide-react";
+import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
-import { fmtDate, fmtDateTime } from "@console/i18n/format";
-import { ORG_CHANGE_STATUS, actor, labeled } from "../../../lib/labels";
+import { fmtDate, fmtDayClock } from "@console/i18n/format";
+import { APPROVAL_ROLE, ORG_CHANGE_STATUS, actor, label, labeled } from "../../../lib/labels";
 import { QueryState } from "../../../lib/react/query-state";
 import { todayKst } from "../../../lib/pure/today";
-import { ToggleButton } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
 import { Chip } from "../../../ui/chip";
 import { daysBetween } from "../../../ui/date/days";
+import { DateRangeFilter } from "../../../ui/date-range/date-range-filter";
+import { DueCell } from "../../../ui/due-cell/due-cell";
 import { EmptyState } from "../../../ui/empty-state";
 import { Pager } from "../../../ui/pager";
 import { ListRecord } from "../../../ui/patterns/list-record";
+import { ReadSkeleton } from "../../../ui/skeleton/skeleton";
 import { Table } from "../../../ui/table";
 import { CHANGES_PAGE, changesViewQuery, myChangesQuery, type ChangeView } from "../api";
-import { awaitingRedraft, changeTitle } from "../present";
+import { awaitingRedraft, changeTitle, stepName } from "../present";
 import { orgChangeCountsQuery } from "../api/counts";
-import { OrgChangeViews } from "./org-change-views";
+import { OrgChangeLanes } from "./org-change-lanes";
 import { useChangeNames } from "./use-change-names";
 import { useOrgRouted } from "./use-org-routed";
 import css from "./org-change.module.css";
 
 const route = getRouteApi("/app/org");
+type OrgChangeSummary = components["schemas"]["OrgChangeSummary"];
+type Head = { views: ReactNode; tools?: ReactNode; routed: boolean };
 
 /**
  * Org changes in saved views, each with the server's count. There is no text search: the API filters by
  * status, drafter and effective dates, and searching one loaded page would pretend to search them all (§9).
  */
-export function OrgChanges({ history }: { history?: { chip: ReactNode; body: ReactNode } }) {
-  const { filter: view = "open", effective_from, effective_to } = route.useSearch();
-  const range = { effective_from, effective_to };
+export function OrgChanges({ history }: { history?: (head: Head) => ReactNode }) {
+  const { filter: view = "open", effective_from, effective_to, as_of, known_at } = route.useSearch();
   const showingHistory = view === "history";
+  // A recorded batch has no effective date: the history is neither filtered nor counted by one.
+  const range = showingHistory ? {} : { effective_from, effective_to };
   // decisions #26: the approval view exists only for a tenant that routes org changes.
   const routed = useOrgRouted();
   // org-21 (#26): with approval off nothing is ever rejected, so the closed view reads as cancelled only.
   const word = (v: ChangeView) => (v === "closed" && !routed ? "cancelled" : v);
   const navigate = route.useNavigate();
-  const [offset, setOffset] = useState(0);
+  // Each view and range starts at its first page.
+  const pageOf = [view, effective_from, effective_to].join();
+  const [page, setPage] = useState({ of: pageOf, offset: 0 });
+  const offset = page.of === pageOf ? page.offset : 0;
   const counts = useQuery(orgChangeCountsQuery(range));
   const list = useQuery({ ...changesViewQuery(showingHistory ? "all" : view, offset, undefined, range), enabled: !showingHistory, placeholderData: keepPreviousData });
-  const tabsInert = !showingHistory && (list.isPending || list.isError);
   // My rejected changes awaiting a redraft are still in progress for me: the open view leads with them. A redraft
   // on this page settles its original too, so a newer page never shows both while my changes are re-read.
   const mine = useQuery(myChangesQuery(range));
@@ -49,23 +56,12 @@ export function OrgChanges({ history }: { history?: { chip: ReactNode; body: Rea
   const lead = view === "open" && offset === 0 ? redraft : [];
   const n = useChangeNames();
   const today = todayKst();
-  const pick = (v: ChangeView) => {
-    setOffset(0);
-    void navigate({ search: (q) => ({ ...q, filter: v === "open" ? undefined : v }), replace: true });
+  const head = {
+    views: <OrgChangeLanes view={view} routed={routed} totals={counts.data} failed={counts.isError} redrafts={mine.data ? redraft.length : undefined} redraftsFailed={mine.isError} keep={{ ...range, as_of, known_at }} />,
+    tools: showingHistory ? undefined : <DateRangeFilter label={t("orgChange.date")} startLabel={t("orgChange.list.range.from")} endLabel={t("orgChange.list.range.to")} value={{ start: effective_from ?? "", end: effective_to ?? "" }}
+      onChange={({ start, end }) => void navigate({ search: q => ({ ...q, effective_from: start || undefined, effective_to: end || undefined }), replace: true })} />,
   };
-  const rangeFilter = (effective_from || effective_to) ? (
-    <ToggleButton pressed look="chip" aria-label={`${t("orgChange.list.range", { from: fmtDate(effective_from), to: fmtDate(effective_to) })} · ${t("asof.clearRange")}`} title={t("asof.clearRange")} onClick={() => {
-      setOffset(0);
-      void navigate({ search: (q) => ({ ...q, effective_from: undefined, effective_to: undefined }), replace: true });
-    }}>{t("orgChange.list.range", { from: fmtDate(effective_from), to: fmtDate(effective_to) })}<X size={14} aria-hidden /></ToggleButton>
-  ) : null;
-  const viewsBar = (
-    <div role="group" aria-label={t("orgChange.list.views")}>
-      <OrgChangeViews className="tabs" view={view} routed={routed} totals={counts.data} failed={counts.isError} redrafts={mine.data ? redraft.length : undefined} redraftsFailed={mine.isError}
-        unavailable={tabsInert ? t(list.isError ? "orgChange.list.viewsUnavailable" : "common.loading") : undefined} onPick={pick}>{history?.chip}</OrgChangeViews>
-    </div>
-  );
-  const countsNotice = !showingHistory && counts.isError && !list.isError
+  const countsNotice = counts.isError && !list.isError
     ? <QueryState q={counts} inline own={() => t("orgChange.list.countFailed")} loading={null}>{() => null}</QueryState>
     : null;
   const renderEmpty = () => (
@@ -86,6 +82,7 @@ export function OrgChanges({ history }: { history?: { chip: ReactNode; body: Rea
         { header: t("orgChange.list.col.code"), cell: (c) => <Link to="/org/changes/$id" params={{ id: c.id }} className={`code ${css.nowrap}`}>{c.code}</Link>, fit: true, card: "action" },
         { header: t("orgChange.list.col.change"), cell: (c) => changeTitle(c, n), card: "fact" },
         { header: t("orgChange.list.col.status"), cell: (c) => { const s = labeled(ORG_CHANGE_STATUS, c.status); return <Chip tone={s.tone}>{s.label}</Chip>; }, fit: true, card: "status" },
+        { header: t("orgChange.list.col.waiting"), cell: (c) => c.waitingOn ? <Waiting step={c.waitingOn} today={today} /> : null, fit: true, card: "omit", wide: true },
         {
           header: t("orgChange.list.col.effective"),
           fit: true,
@@ -97,24 +94,26 @@ export function OrgChanges({ history }: { history?: { chip: ReactNode; body: Rea
           },
         },
         { header: t("orgChange.list.col.drafter"), cell: (c) => <span className={css.nowrap}>{actor(c.draftedByName)}</span>, fit: true, wide: true },
-        { header: t("orgChange.list.col.updated"), cell: (c) => <time dateTime={c.updatedAt} className={`num ${css.nowrap}`}>{fmtDateTime(c.updatedAt)}</time>, fit: true, wide: true },
+        { header: t("orgChange.list.col.updated"), cell: (c) => <time dateTime={c.updatedAt} className={`num ${css.nowrap}`}>{fmtDayClock(c.updatedAt)}</time>, fit: true, wide: true },
       ]}
     />
   );
-  return showingHistory ? (
-    <>
-      {rangeFilter}
-      {viewsBar}
-      {history?.body}
-    </>
-  ) : (
+  const title = { title: t("orgChange.list.title") };
+  if (showingHistory) return <Suspense fallback={<ListRecord q={list} head={title} {...head} list={<ReadSkeleton layout="list" />} />}>{history?.({ ...head, routed } satisfies Head)}</Suspense>;
+  return (
     <ListRecord
       q={list}
-      head={{ title: t("orgChange.list.title"), asOf: rangeFilter }}
-      filters={viewsBar}
+      head={title}
+      {...head}
       notes={countsNotice}
       list={list.data ? (list.data.items.length || lead.length ? renderTable(list.data) : renderEmpty()) : null}
-      foot={list.data ? <Pager offset={offset} limit={CHANGES_PAGE} total={list.data.total} onPage={setOffset} /> : undefined}
+      foot={list.data ? <Pager offset={offset} limit={CHANGES_PAGE} total={list.data.total} onPage={next => setPage({ of: pageOf, offset: next })} /> : undefined}
     />
   );
+}
+
+/** Whose decision a change in approval waits on, and the days left for it. */
+function Waiting({ step, today }: { step: NonNullable<OrgChangeSummary["waitingOn"]>; today: string }) {
+  const due = step.dueAt && todayKst(new Date(step.dueAt));
+  return <div className={css.waiting}><bdi>{stepName(step) ?? label(APPROVAL_ROLE, step.roleKey)}</bdi>{due && <DueCell days={daysBetween(today, due)} />}</div>;
 }

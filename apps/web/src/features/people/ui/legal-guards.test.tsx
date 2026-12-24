@@ -9,7 +9,7 @@ import { ExitGuardFields } from "./exit-notice";
 import { useCard } from "./use-card";
 import { NoticePayFact } from "./exit-notice-pay";
 import { CommandError } from "../../../lib/react/command-error";
-import { peopleRefusal } from "../present";
+import { peopleRefusal } from "./register-text";
 import { FactsCard } from "./facts-card";
 import { ProtectedPeriods } from "./exit-protection";
 import { LeaveProtection } from "./legal-preflight";

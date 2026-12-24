@@ -1,7 +1,7 @@
+import { editable } from "../../lib/editable";
+
 /** A row must hold focus or hover this long before it triggers a detail read. */
 export const FOCUS_SETTLE_MS = 150;
-
-export const ROW_SELECTOR = "[data-row-id], [data-id]";
 
 // Single-key shortcuts of a long table, live only while focus is inside its region (KWCAG 2.2 6.1.4 / WCAG
 // 2.1.4: no page-wide single-key shortcut). Listened for on the document in the capture phase, so they run
@@ -9,10 +9,7 @@ export const ROW_SELECTOR = "[data-row-id], [data-id]";
 
 /** The find box's capture handler: an Escape or Tab pressed while a syllable is composing is the input method's. */
 export { leaveImeKey } from "../../lib/pure/ime";
-
-/** Typing goes to text entry; a focused checkbox or row is not text entry. */
-export const editable = (el: EventTarget | null) =>
-  el instanceof HTMLElement && (el.isContentEditable || /^(TEXTAREA|SELECT)$/.test(el.tagName) || (el instanceof HTMLInputElement && !/^(checkbox|radio|button)$/.test(el.type)));
+export { editable };
 
 /** Physical J/K positions work with Korean input; composing and modified keys belong to the input source. */
 export const rowStep = (e: Pick<KeyboardEvent, "key" | "code" | "isComposing" | "altKey" | "ctrlKey" | "metaKey" | "shiftKey">) =>

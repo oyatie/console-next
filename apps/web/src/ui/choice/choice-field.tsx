@@ -18,7 +18,8 @@ const MAX_VISIBLE = 5;
  * select. Nothing is ever preselected (`value` starts null). List permissions lowest first.
  * `footer` is the escape hatch, e.g. asking an admin to add a type that is not listed.
  * `look="chips"` draws short options as separate pills (a ✓ on the chosen one) and `add` ends their row (e.g.
- * "+ add kind"); `columns` lays radio cards out in a grid. `note` sits beside the label ("nothing is preselected").
+ * "+ add kind"); `look="cards"` draws the radio cards for options that are whole sentences and need no description;
+ * `columns` lays radio cards out in a grid. `note` sits beside the label ("nothing is preselected").
  */
 export function ChoiceField({ label, required, options, value, onChange, error, hint, footer, note, look, add, columns }: {
   label: string;
@@ -30,7 +31,7 @@ export function ChoiceField({ label, required, options, value, onChange, error, 
   hint?: ReactNode;
   footer?: ReactNode;
   note?: ReactNode;
-  look?: "chips";
+  look?: "chips" | "cards";
   add?: ReactNode;
   columns?: 2 | 3;
 }) {
@@ -47,7 +48,7 @@ export function ChoiceField({ label, required, options, value, onChange, error, 
         )}
       </Field>
     );
-  const cards = !chips && options.some((o) => o.description || o.disabled);
+  const cards = !chips && (look === "cards" || options.some((o) => o.description || o.disabled));
   return (
     <RadioGroup
       className={s.group}

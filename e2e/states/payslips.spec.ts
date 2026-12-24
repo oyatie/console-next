@@ -55,13 +55,15 @@ for (const state of Object.keys(payslipsScreen.states) as PayslipsState[]) {
       try {
         await page.goto(payslipsScreen.path);
         const main = page.getByRole("main");
+        const desk = width === 1440;
+        const pattern = main.locator(`[data-pattern="${desk ? "register-totals" : "phone-statement"}"]`);
 
         if (state === "loading") {
           await expect(main.locator('[aria-busy="true"]').last()).toBeVisible();
           await fits(page, `${payslipsScreen.key}/loading/${width}`);
           await expectAxe(page, `${payslipsScreen.key}/loading/${width}`);
           releaseRead();
-          await expect(main.locator('[data-pattern="phone-statement"]')).toContainText(fmtNumber(3_141_755));
+          await expect(pattern).toContainText(fmtNumber(3_141_755));
         } else if (state === "failed") {
           await expect(main.getByRole("heading", { name: t("common.loadFailed.title"), exact: true })).toBeVisible({
             timeout: 20_000,
@@ -78,10 +80,10 @@ for (const state of Object.keys(payslipsScreen.states) as PayslipsState[]) {
           await fits(page, `${payslipsScreen.key}/empty/${width}`);
           await expectAxe(page, `${payslipsScreen.key}/empty/${width}`);
         } else {
-          const stmt = main.locator('[data-pattern="phone-statement"]');
-          await expect(stmt).toContainText(fmtMonth("2026-10"));
-          await expect(stmt).toContainText(fmtNumber(3_141_755));
-          await expect(stmt.getByRole("button", { name: t("payslip.action.savePdf"), exact: true })).toBeEnabled();
+          await expect(pattern).toContainText(fmtMonth("2026-10"));
+          await expect(pattern).toContainText(fmtNumber(3_141_755));
+          const save = desk ? t("payslip.desk.savePdf", { month: fmtMonth("2026-10", "name") }) : t("payslip.action.savePdf");
+          await expect(pattern.getByRole("button", { name: save, exact: true })).toBeEnabled();
           await fits(page, `${payslipsScreen.key}/populated/${width}`);
           await expectAxe(page, `${payslipsScreen.key}/populated/${width}`);
         }

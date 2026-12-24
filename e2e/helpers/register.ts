@@ -6,8 +6,14 @@ import { loadCatalog, t } from "@console/i18n";
 type C = { click: (l: Locator) => Promise<void>; select?: (l: Locator, v: string) => Promise<void> };
 const plain: C = { click: (l) => l.click() };
 
-/** The registration sheet, opened over the roster. */
-export const registerSheet = (page: Page) => page.getByRole("dialog", { name: "직원 등록" });
+/** The registration form: the page's own region from the desktop width, the sheet over the roster below it. */
+export const registerSheet = (page: Page) => page.getByRole("dialog", { name: "직원 등록" }).or(page.getByRole("region", { name: "직원 등록", exact: true }));
+
+/** Opens the page's folded extra rows (phone, title, work email); the sheet always shows them. */
+export async function openExtra(page: Page, c: C = plain) {
+  const more = registerSheet(page).getByRole("group", { name: "추가 정보", exact: true }).locator('button[aria-expanded="false"]');
+  if (await more.count()) await c.click(more);
+}
 
 export type Person = { name: string; number?: string; unit?: string; workplace?: string; hired: string; type?: "정규직" | "계약직"; contractEnd?: string; phone?: string };
 
@@ -40,6 +46,7 @@ export async function fillRegister(page: Page, p: Person, c: C = plain) {
     await s.getByLabel(/^계약 종료일/).fill(p.contractEnd);
     await s.getByLabel(/^계약 종료일/).blur();
   }
+  await openExtra(page, c);
   await s.getByRole("textbox", { name: /^휴대전화/ }).fill(p.phone ?? "010-1234-0001");
   await s.getByRole("textbox", { name: /^직위/ }).fill("사원");
   await s.getByRole("textbox", { name: /^기본급/ }).fill("3000000");
@@ -51,16 +58,16 @@ export async function registerCommit(page: Page) {
   return registerSheet(page).getByRole("button", { name: t("register.run.submit"), exact: true });
 }
 
-/** The sheet's commit for one person, or with `next` the one that keeps the sheet open for the next person. */
-export async function pressRegister(page: Page, next = false, c: C = plain) {
+/** The form's commit for one person, or with `next` the one that goes on to the next person; `null` leaves the switch between them as it stands. */
+export async function pressRegister(page: Page, next: boolean | null = false, c: C = plain) {
   await loadCatalog("ko");
   const sheet = registerSheet(page);
   const createMore = sheet.getByRole("switch", { name: t("register.createMore"), exact: true });
-  if (await createMore.isChecked() !== next) await c.click(createMore);
+  if (next !== null && await createMore.isChecked() !== next) await c.click(createMore);
   await c.click(await registerCommit(page));
 }
 
-/** The receipt a registration leaves (in the sheet while it stays open, on the roster once it closes). */
+/** The receipt a registration leaves (over the form while it goes on, on the roster once it closes). */
 export const receiptOf = (page: Page, name: string) => page.getByRole("status").filter({ hasText: new RegExp(`${name}.* 등록했습니다 · 사번 `) }).first();
 
 /**

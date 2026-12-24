@@ -4,7 +4,6 @@ import { Field, FieldSet } from "../../../ui/field/field";
 import { SelectInput } from "../../../ui/field/select-input";
 import { KeyValue } from "../../../ui/key-value/key-value";
 import { RecordSection } from "../../../ui/record/record-section";
-import { type CreatePayGroup } from "../api";
 import type { PayGroupDraft } from "../domain/pay-group-input";
 import { payDateRule, periodRule } from "../present";
 import { lastDay, payDate, payDay } from "./use-pay-group-schema";
@@ -17,14 +16,17 @@ export function Choice<T extends string | number | boolean>({
   value,
   options,
   onChange,
+  missing,
 }: {
   label: string;
   value: T | undefined;
   options: readonly SetupOption<T>[];
   onChange: (value: T) => void;
+  /** The form was sent without it. */
+  missing?: boolean;
 }) {
   return (
-    <Field label={label} required>
+    <Field label={label} required error={missing && value === undefined ? t("payroll.setup.choose") : undefined}>
       {control => (
         <SelectInput
           {...control}
@@ -50,15 +52,14 @@ export function Choice<T extends string | number | boolean>({
 
 export function PayGroupSetupAside({
   entities,
-  groupCount,
   draft,
-  input,
 }: {
   entities: readonly { id: string; name?: string | null }[];
-  groupCount: number;
   draft: PayGroupDraft;
-  input: CreatePayGroup | null;
 }) {
+  const { pay_date_rule: pay, base_period: base, variable_period: variable } = draft;
+  const period = ({ month_offset, start_day }: PayGroupDraft["base_period"]) =>
+    month_offset === undefined || start_day === undefined ? t("payroll.setup.choose") : periodRule({ month_offset, start_day });
   return (
     <div className={s.asideStack}>
       <RecordSection id="setup-preview" title={t("payroll.setup.previewTitle")}>
@@ -67,11 +68,6 @@ export function PayGroupSetupAside({
           readOnly
           items={[
             {
-              key: "count",
-              label: t("payroll.setup.group"),
-              value: t("payroll.setup.groupCount", { count: groupCount }),
-            },
-            {
               key: "entity",
               label: t("payroll.entity"),
               value: entities.find(e => e.id === draft.legal_entity_id)?.name ?? t("payroll.setup.choose"),
@@ -79,17 +75,18 @@ export function PayGroupSetupAside({
             {
               key: "payDate",
               label: t("payroll.payDateRule"),
-              value: input ? payDateRule(input.pay_date_rule) : t("payroll.setup.choose"),
+              value: pay.month_offset === undefined || pay.day === undefined || !pay.non_business_day ? t("payroll.setup.choose")
+                : payDateRule({ month_offset: pay.month_offset, day: pay.day, non_business_day: pay.non_business_day }),
             },
             {
               key: "base",
               label: t("payroll.basePeriod"),
-              value: input ? periodRule(input.base_period) : t("payroll.setup.choose"),
+              value: period(base),
             },
             {
               key: "variable",
               label: t("payroll.variablePeriod"),
-              value: input ? periodRule(input.variable_period) : t("payroll.setup.choose"),
+              value: period(variable),
             },
           ]}
         />

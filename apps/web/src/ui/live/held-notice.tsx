@@ -1,7 +1,7 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { t } from "@console/i18n";
 import { liveHeld, showHeld } from "../../lib/live/live";
-import { ROW_SELECTOR } from "../long-table/row-keys";
+import { ROW_SELECTOR } from "../../lib/pure/row-selector";
 import { Button } from "../button/button";
 import { StatusDock } from "../status-dock/status-dock";
 import s from "./live.module.css";

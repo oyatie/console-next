@@ -122,7 +122,7 @@ test("a mutation 500 displays the same server reference that ops resolves to the
     }).toPass();
     await expect(page.getByText("/__e2e/support-reference-failure", { exact: true })).toBeVisible();
   } finally {
-    await page.unrouteAll();
+    await page.unrouteAll({ behavior: "ignoreErrors" });
     await page.reload();
   }
 });

@@ -5,9 +5,11 @@ import { useQueries } from "@tanstack/react-query";
 import type { components } from "@console/api/schema";
 import { isMessageId, t } from "@console/i18n";
 import { QueryState } from "../../../lib/react/query-state";
+import { catalogRefusal } from "../../../lib/refusal";
 import { Chip } from "../../../ui/chip";
 import { lifecycleTemplateQuery, type TemplatePreviewQuery } from "../api/lifecycle-trail";
-import { lifecycleTrailError, trailItemLabel, ownerLabel, trailGroup } from "../present";
+import { trailGroup } from "../domain/trail-group";
+import { ownerLabel, trailItemLabel } from "./trail-text";
 import { ItemWindow } from "./lifecycle-item-window";
 import { filingLabel } from "../../../reference/statutory/present";
 
@@ -25,7 +27,7 @@ export function trailPreviewSections(items: readonly TemplateItem[]) {
         <ul className="list-plain">{rows.map((item, index) => <li key={index} className="form" data-trail-preview-item={item.item_key}>
           <b>{item.insurer && item.filing_kind ? `${filingLabel(item.insurer)} ${filingLabel(item.filing_kind)}` : trailItemLabel(item.label_key ?? null, item.label)}</b>
           {item.due_disposition === "PRE_CONSOLE" ? <Chip>{t("lifecycle.trail.preConsole")}</Chip> : <ItemWindow item={{ opens_on: item.opens_on ?? null, opens_in_days: item.opens_in_days ?? null, due_date: item.due_on ?? null, due_in_days: item.due_in_days ?? null, due_disposition: item.due_disposition ?? "UNKNOWN" }} rules={item.due_disposition == null || item.due_rule_kind === "WITHOUT_DELAY" ? previewRules(item) : undefined} />}
-          {(item.instrument || item.article || item.owner_line) && <details><summary>{t("statutory.basis")}{item.owner_line && <> · {t("lifecycle.trail.owner", { line: ownerLabel(item.owner_line) })}</>}</summary>{item.instrument} {item.article}</details>}
+          {item.owner_line && <bdi className="muted">{t("lifecycle.trail.owner", { line: ownerLabel(item.owner_line) })}</bdi>}
         </li>)}</ul>
       </div>] : [];
     });
@@ -36,7 +38,7 @@ export function trailPreviewSections(items: readonly TemplateItem[]) {
 
 export function useTrailPreview(keys: readonly string[], query?: TemplatePreviewQuery) {
   const results = useQueries({ queries: keys.map((key) => lifecycleTemplateQuery(key, { ...query, effective_date: query?.effective_date && isDate(query.effective_date) ? query.effective_date : undefined })) });
-  if (results.some((q) => q.isPending || q.error)) return { documents: results.map((q, i) => <QueryState key={keys[i]} q={q} own={lifecycleTrailError}>{() => null}</QueryState>) };
+  if (results.some((q) => q.isPending || q.error)) return { documents: results.map((q, i) => <QueryState key={keys[i]} q={q} own={catalogRefusal}>{() => null}</QueryState>) };
   return trailPreviewSections(results.flatMap((q) => q.data ?? []));
 }
 

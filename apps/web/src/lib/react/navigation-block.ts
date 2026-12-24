@@ -5,6 +5,7 @@ import { useRouter } from "@tanstack/react-router";
 /**
  * Block browser history movement ONLY while `guarded` is true; otherwise let Back/Forward pass through
  * untouched and run `afterPop` once the destination rendered if `shouldCloseOnPop` held when the pop began.
+ * `links`: moves within the app are held too.
  */
 export function useBackBlock(
   guarded: boolean,
@@ -12,6 +13,7 @@ export function useBackBlock(
   onBlock: () => boolean,
   shouldCloseOnPop: () => boolean,
   afterPop: () => void,
+  links = false,
 ) {
   const router = useRouter({ warn: false });
   const onBlockRef = useRef(onBlock);
@@ -26,10 +28,14 @@ export function useBackBlock(
   useLayoutEffect(() => {
     if (!router || !guarded) return;
     return router.history.block({
-      blockerFn: ({ action }) => action !== "PUSH" && action !== "REPLACE" && onBlockRef.current(),
+      blockerFn: ({ action, currentLocation, nextLocation }) => {
+        // Another view of the same page keeps its form, and a session that ended has no input left to keep.
+        if ((action === "PUSH" || action === "REPLACE") && (!links || nextLocation.pathname === currentLocation.pathname || nextLocation.pathname === "/login")) return false;
+        return onBlockRef.current();
+      },
       enableBeforeUnload: beforeUnload,
     });
-  }, [router, guarded, beforeUnload]);
+  }, [router, guarded, beforeUnload, links]);
 
   useEffect(() => {
     if (!router) return;

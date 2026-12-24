@@ -2,7 +2,7 @@
 // changeTitle may move to reference/org/present.ts when the tree (W0) needs it too.
 import type { components } from "@console/api/schema";
 import { isMessageId, t } from "@console/i18n";
-import { fmtDate, fmtDateTime } from "@console/i18n/format";
+import { fmtDate } from "@console/i18n/format";
 import { APPROVAL_ROLE, ORG_CHANGE_KIND, ORG_CHANGE_STATUS, actor, label, labeled } from "../../lib/labels";
 import { labelTitle, opsTitle, subjectOf, type Names } from "./domain/change-title";
 import { todayKst } from "../../lib/pure/today";
@@ -90,6 +90,16 @@ const CHAIN = 4;
 const isRouted = (d: Pick<Detail, "approvalSteps" | "status">) =>
   d.approvalSteps.length > 0 || d.status === "IN_APPROVAL" || d.status === "REJECTED";
 
+/** Who a pending step waits on: the person it names, or their delegate with the name they act for. */
+export const stepName = (s: { assignedUserName?: string | null; assignedDelegateName?: string | null }) =>
+  s.assignedDelegateName ? t("orgChange.delegate", { name: s.assignedDelegateName, for: s.assignedUserName ?? "—" }) : s.assignedUserName;
+
+/** An approval step by its role, with the person's name where one is known. */
+export function stepWho(s: { roleKey: string }, name?: string | null) {
+  const role = label(APPROVAL_ROLE, s.roleKey);
+  return name ? t("orgChange.chain.decidedBy", { role, name }) : role;
+}
+
 /** Who wrote the change and when: an approval document's drafter and drafting date only for a routed change, never on the default path. */
 export const authorLabels = (d: Pick<Detail, "approvalSteps" | "status">) =>
   isRouted(d)
@@ -98,7 +108,7 @@ export const authorLabels = (d: Pick<Detail, "approvalSteps" | "status">) =>
 
 /**
  * The lifecycle rail. A change that goes through approval (it has steps): draft, approval n/4, approved, applied. Without
- * approval (decisions #26, the pilot default) there is no approval step: written, scheduled for its date, applied. A legacy
+ * approval (decisions #26, the pilot default) there is no approval step: draft, scheduled for its date, applied. A legacy
  * dissolution stored before org-05 still shows its settlement. No fake precheck step (D6).
  */
 export function changeRail(d: Detail): { steps: { key: string; label: string }[]; current: string; failed: boolean } {
@@ -109,18 +119,17 @@ export function changeRail(d: Detail): { steps: { key: string; label: string }[]
   const date = fmtDate(d.effectiveDate);
   const submitted = d.events.find((e) => e.action === "submit")?.at ?? d.createdAt;
   const scheduled = d.status === "APPROVED" || d.effectiveDate > todayKst(new Date(submitted));
-  const applies = d.applies_at ? fmtDateTime(d.applies_at) : date;
   // A change withdrawn from approval stopped at its approval, not at its draft.
   const withdrawn = routed && d.status === "CANCELLED" && [...d.events].reverse().find((e) => e.action === "cancel")?.fromStatus === "IN_APPROVAL";
   const steps = [
-    { key: "draft", label: t(d.status === "CANCELLED" && !withdrawn ? "orgChange.rail.cancelled" : routed ? "orgChange.rail.draft" : "orgChange.rail.recorded") },
+    { key: "draft", label: t(d.status === "CANCELLED" && !withdrawn ? "orgChange.rail.cancelled" : "orgChange.rail.draft") },
     ...(routed
       ? [
           { key: "approval", label: t(d.status === "REJECTED" ? "orgChange.rail.rejected" : withdrawn ? "orgChange.rail.withdrawn" : "orgChange.rail.approval", { n: approved, total }) },
           { key: "approved", label: t("orgChange.rail.approved") },
         ]
       : scheduled ? [{ key: "approved", label: t("orgChange.rail.scheduled", { date }) }] : []),
-    { key: "applied", label: d.status === "APPROVED" ? t("orgChange.rail.ready", { date: applies }) : t("orgChange.rail.applied", { date }) },
+    { key: "applied", label: d.status === "APPROVED" ? t("orgChange.rail.ready", { date }) : t("orgChange.rail.applied", { date }) },
     ...(d.settlementItems.length > 0
       ? [
           { key: "settling", label: t("orgChange.rail.settling", { n: settled, total: d.settlementItems.length }) },
@@ -217,9 +226,10 @@ export function submittedText(d: Pick<Detail, "code" | "kind" | "effectiveDate">
 /** The draft's submit button and what pressing it does: submit into approval, or (decisions #26) apply now / on its effective date. */
 export function submitWords(d: Pick<Detail, "effectiveDate">, routed: boolean, today: string) {
   if (routed) return { consequence: t("orgChange.next.draft.consequence") };
-  const later = Boolean(d.effectiveDate && d.effectiveDate > today);
   return {
-    consequence: [later ? t("orgPropose.consequence.directDated", { date: fmtDate(d.effectiveDate) }) : t("orgPropose.consequence.direct"), t("orgPropose.consequence.directUndo")].join(" "),
+    consequence: d.effectiveDate && d.effectiveDate > today
+      ? t("orgPropose.consequence.directDated", { date: fmtDate(d.effectiveDate) })
+      : [t("orgPropose.consequence.direct"), t("orgPropose.consequence.directUndo")].join(" "),
   };
 }
 

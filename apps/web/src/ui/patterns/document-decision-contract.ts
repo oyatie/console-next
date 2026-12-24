@@ -13,7 +13,7 @@ export const documentDecisionOptionalRegions = ["facts"] as const;
  * `<aside>` or a dismissible `SidePaneSpec`).
  */
 export type DocumentDecisionProps = PatternBaseProps &
-  Pick<ComponentProps<typeof PaneGrid>, "related" | "full" | "onFull" | "onSelect" | "onOpen"> & {
+  Pick<ComponentProps<typeof PaneGrid>, "startWidth" | "related" | "full" | "onFull" | "onSelect" | "onOpen"> & {
     /** Optional inline-start pane (`PaneGrid` `start`): document facts, `ChainStepper`, attachments, or inbox queue. */
     start?: ReactNode;
     /** Primary document canvas (`PaneGrid` `main`): heading, meta, diff/changes, reason, and impact sections. */
@@ -22,4 +22,6 @@ export type DocumentDecisionProps = PatternBaseProps &
     decision?: SidePaneSpec | ReactNode | false | null;
     /** Accessible `<aside>` label when `decision` is passed as a docked `ReactNode`. */
     decisionLabel?: string;
+    /** Width of the docked `<aside>`; the queue's width by default. */
+    decisionWidth?: string;
   };

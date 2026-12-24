@@ -20,10 +20,10 @@ for (const asset of ["js", "css"] as const) {
     try {
       await page.goto("/people/new");
       const name = page.getByRole("textbox", { name: /^이름/ });
-      const birth = page.getByRole("textbox", { name: /^생년월일/ });
+      const hire = page.getByRole("textbox", { name: new RegExp(`^${t("register.hire")}`) });
       const trigger = page.getByRole("button", { name: t("uiDate.calendar.open"), exact: true }).first();
       await name.fill("김보존");
-      await birth.fill("19900101");
+      await hire.fill("20260101");
       await expect(trigger).toBeVisible();
       await trigger.focus();
       await trigger.press("Enter");
@@ -32,10 +32,10 @@ for (const asset of ["js", "css"] as const) {
       await page.keyboard.press("Escape");
       await expect(trigger).toBeFocused();
       await expect(name).toHaveValue("김보존");
-      await expect(birth).toHaveValue("1990. 01. 01.");
-      await birth.fill("19900203");
-      await birth.press("Tab");
-      await expect(birth).toHaveValue("1990. 02. 03.");
+      await expect(hire).toHaveValue("2026. 01. 01.");
+      await hire.fill("20260203");
+      await hire.press("Tab");
+      await expect(hire).toHaveValue("2026. 02. 03.");
       expect(documents).toHaveLength(1);
       expect(errors).toEqual([]);
     } finally {

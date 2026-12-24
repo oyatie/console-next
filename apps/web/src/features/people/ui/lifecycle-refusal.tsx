@@ -9,7 +9,8 @@ import { BlockedPanel } from "../../../ui/blocker/blocked-panel";
 import { Button } from "../../../ui/button/button";
 import { refusalOf } from "../api";
 import { FIXED_TERM_GROUNDS } from "../domain/fixed-term";
-import { fmtDay, peopleRefusal } from "../present";
+import { fmtDay } from "../present";
+import { peopleRefusal } from "./register-text";
 import { TransferCrossEntity, type CrossEntity } from "./transfer-refusal";
 import s from "./lifecycle.module.css";
 

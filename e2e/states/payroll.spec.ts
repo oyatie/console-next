@@ -76,10 +76,9 @@ for (const screen of payrollScreens) for (const state of Object.keys(screen.stat
       } else {
         for (const group of payGroups.items) {
           const card = await groupCard(page, group);
-          for (const field of ["basePeriod", "variablePeriod", "payDateRule", "proration", "channel"] as const)
+          for (const field of ["basePeriod", "variablePeriod", "payDateRule", "proration"] as const)
             await expect(card.getByText(t(`payroll.${field}`), { exact: true })).toBeVisible();
           await expect(card.getByText(t(`payroll.rule.${group.proration}`), { exact: true })).toBeVisible();
-          await expect(card.getByText(t(`payroll.rule.${group.channel}`), { exact: true })).toBeVisible();
         }
         const overseas = await groupCard(page, payGroups.items[2]!);
         await expect(overseas).toContainText("모의상사 해외법인");

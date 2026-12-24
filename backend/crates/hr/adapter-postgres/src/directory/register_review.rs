@@ -52,30 +52,23 @@ macro_rules! register_review_sql {
     };
 }
 
-pub struct RegisterReviewInboxPage {
-    pub items: Vec<(Uuid, String, OffsetDateTime, Vec<String>)>,
+/// The longest-waiting incomplete record, and how many there are.
+pub struct RegisterReviewGroup {
+    pub first: (Uuid, String, OffsetDateTime, Vec<String>),
     pub total: i64,
-    pub has_more: bool,
 }
 
 impl HrService {
     /// Only records the caller can complete; source denial contributes no names or counts.
-    pub async fn register_review_inbox_page(
+    pub async fn register_review_group(
         &self,
         principal: &Principal,
         as_of: OffsetDateTime,
-        after: Option<(Option<OffsetDateTime>, OffsetDateTime, String)>,
-        limit: usize,
-    ) -> Result<RegisterReviewInboxPage, HrError> {
+    ) -> Result<Option<RegisterReviewGroup>, HrError> {
         let Ok(reach) = hr_reach(principal, Feature::EmployeeDirectoryManage) else {
-            return Ok(RegisterReviewInboxPage {
-                items: Vec::new(),
-                total: 0,
-                has_more: false,
-            });
+            return Ok(None);
         };
         let org = principal.org_id;
-        let limit = limit.clamp(1, 200);
         let push_base = move |q: &mut QueryBuilder<Postgres>, from: &'static str| {
             q.push(from);
             if matches!(&reach, crate::authz::HrReach::Within { scope, .. } if !scope.is_empty()) {
@@ -100,7 +93,10 @@ impl HrService {
                 push_base(&mut count, " FROM person_employees_current e ");
                 count.push(" AND NOT ").push(crate::register_non_person_gaps_sql!())
                     .push(" AND e.birth_date IS NULL)");
-                let total = count.build_query_scalar().fetch_one(tx.as_mut()).await?;
+                let total: i64 = count.build_query_scalar().fetch_one(tx.as_mut()).await?;
+                if total == 0 {
+                    return Ok(None);
+                }
                 let mut q = QueryBuilder::<Postgres>::new(concat!(
                     "SELECT e.id, e.name, e.created_at, ",
                     crate::register_missing_fields_sql!()
@@ -112,17 +108,11 @@ impl HrService {
                     "NULL::timestamptz",
                     "e.created_at",
                     "('hr_register:' || e.id::text)",
-                    after,
-                    i64::try_from(limit).unwrap_or(200),
+                    None,
+                    0,
                 );
-                let mut items = q.build_query_as().fetch_all(tx.as_mut()).await?;
-                let has_more = items.len() > limit;
-                items.truncate(limit);
-                Ok(RegisterReviewInboxPage {
-                    items,
-                    total,
-                    has_more,
-                })
+                let first = q.build_query_as().fetch_optional(tx.as_mut()).await?;
+                Ok(first.map(|first| RegisterReviewGroup { first, total }))
             })
         })
         .await

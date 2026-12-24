@@ -1,0 +1,18 @@
+/* SPDX-License-Identifier: LicenseRef-Proprietary */
+/* ui/field: a field as a line of a desktop form, its label in the left column. Tokens only. */
+.row { --field-label-w: calc(var(--panel-w) * 0.31); padding: var(--space-2) var(--cell-px); border-block-end: 1px solid var(--border-soft); }
+.row :is(:has(> label[for]:first-child), [role="radiogroup"]), .named { display: grid; grid-template-columns: var(--field-label-w) minmax(0, 1fr); gap: 0 var(--space-3); align-items: start; }
+.row :is(:has(> label[for]:first-child), [role="radiogroup"]) > * { grid-column: 2; }
+.row :is(:has(> label[for]:first-child), [role="radiogroup"]) > :first-child { display: block; grid-area: 1 / 1; line-height: var(--field-h); }
+/* A two-line label runs beside its control and what the control says. */
+.row :has(> label[for]:first-child) > :first-child { grid-row-end: span 3; }
+.row :is(:has(> label[for]:first-child), [role="radiogroup"]) > :first-child > span { margin-inline-start: var(--space-1); }
+.row :is(:has(> label[for]:first-child), [role="radiogroup"]) > :nth-child(n + 3) { margin-block-start: var(--space-1); }
+.row :has(> label[for]:first-child) > :nth-child(2) { max-width: calc(var(--panel-w) * 0.45); }
+.row [role="radiogroup"] > :nth-child(2) { justify-self: start; max-width: 100%; }
+/* What a choice brings with it (a picker, a typed value) stands under the choice. */
+.row > div > [role="radiogroup"] ~ * { margin-inline-start: calc(var(--field-label-w) + var(--space-3)); }
+.row[data-beside] [role="radiogroup"][role] { grid-template-columns: var(--field-label-w) max-content minmax(0, 1fr); }
+.row[data-beside] [role="radiogroup"][role] > :nth-child(3) { grid-area: 1 / 3; margin-block-start: 0; line-height: var(--field-h); }
+.name { font-size: var(--text-sm); font-weight: var(--fw-medium); line-height: var(--field-h); }
+.name + * { justify-self: start; }

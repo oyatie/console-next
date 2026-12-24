@@ -704,6 +704,7 @@ export function saeonEmployeeFacets(params = new URLSearchParams()): S["Employee
     review: {
       identity_review_required: 0,
       register_review_required: counts.missingInfo,
+      address_missing: counts.missingAddress,
       home_branch_review_required: 0,
       lifecycle_apply_failed: 0,
       contract_ended: 0,
@@ -2507,7 +2508,11 @@ function buildHeroPayslipEntry(spec: (typeof HERO_PAYSLIP_SPECS)[number]) {
       period_end: spec.periodEnd,
       pay_date: spec.payDate,
       gross_won: row.grossPay,
+      total_deductions_won: row.totalDeductions,
       net_won: row.netPay,
+      work_days: spec.workDays,
+      paid_holiday_days: spec.paidHolidayDays,
+      overtime_minutes: spec.overtimeHours * 60,
     },
   };
   const detail: S["InboxDocDetail"] = {

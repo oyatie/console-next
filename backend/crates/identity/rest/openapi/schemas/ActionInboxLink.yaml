@@ -2,7 +2,8 @@ type: object
 description: >-
   One server-ordered canonical source-object reference for an action-inbox
   item. Clients resolve only explicitly registered kind/id pairs; current
-  registered kinds include approval_run, work_order, support_ticket, and dispatch_offer.
+  registered kinds include approval_run, work_order, support_ticket, dispatch_offer, and
+  people_review (id: unplaced or register, the people a counted row stands for).
   Unknown kinds remain valid for forward compatibility and MUST stay inert
   until a client registry adds support. Clients MUST NOT accept a server URL
   or infer a destination from the enclosing item kind, item id, label, or a
@@ -15,7 +16,7 @@ properties:
     type: string
     description: >-
       Canonical source-object kind. Registered values include
-      approval_run, work_order, support_ticket, and dispatch_offer; other strings are
+      approval_run, work_order, support_ticket, dispatch_offer, and people_review; other strings are
       forward-compatible but inert.
   id:
     type: string

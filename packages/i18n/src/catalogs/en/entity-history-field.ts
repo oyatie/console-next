@@ -19,7 +19,7 @@ export const enEntityHistoryField = {
   "entityHistoryField.independent_lsa_evidence": "Separate Labor Standards Act workplace basis",
   "entityHistoryField.bool.true": "Yes",
   "entityHistoryField.bool.false": "No",
-  "entityHistoryField.prioritySupportBasis.SME_ACT": "Framework Act on Small and Medium Enterprises art. 2",
+  "entityHistoryField.prioritySupportBasis.SME_ACT": "As a small or medium enterprise",
   "entityHistoryField.prioritySupportBasis.GRACE_5Y": "Five-year grace period",
   "entityHistoryField.prioritySupportBasis.NOT_ELIGIBLE": "Not eligible",
   "entityHistoryField.iaciBusinessForm.CONTINUING": "Continuing",

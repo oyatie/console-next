@@ -41,7 +41,9 @@ responses:
           $ref: '#/components/schemas/ErrorBody'
   '409':
     description: 'phase_not_setup, batch_not_undoable, batch_already_undone, undo_conflict (remedy
-      undo_later_batches_first: a record or a representative / head-office role changed after the batch), or record_in_use.'
+      undo_later_batches_first: a record or a representative / head-office role changed after the batch, or a later
+      workplace or department stands under it), record_in_use, or undo_blocked (what stands in the way is out of the
+      caller''s scope).'
     content:
       application/json:
         schema:

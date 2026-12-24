@@ -2,6 +2,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { atPhoneWidth, expectAccessible } from "./a11y";
 import { go, koDate, kstDate, registerEmployee, shownDate, submitRegistration } from "./flows";
+import { registerSheet } from "./helpers/register";
 import { openUnit, panel, sheet } from "./helpers/structure";
 import { openTenant } from "./helpers/tenant";
 import { SETUP_DEPARTMENT, setupCompany, startOperations } from "./setup-flows";
@@ -92,7 +93,7 @@ test("a hire before opening keeps the hire date and points to roster import at t
   await setupCompany(admin, "개설일상사", "본사");
   await startOperations(admin);
   await submitRegistration(admin, { name: "이전입사자", unit: SETUP_DEPARTMENT, hired: "2019-01-02" });
-  const form = admin.getByRole("dialog", { name: "직원 등록", exact: true });
+  const form = registerSheet(admin);
   const hire = form.getByRole("textbox", { name: /^입사일/ });
   await expect(hire).toHaveAttribute("aria-invalid", "true");
   await expect(hire).toHaveValue(koDate("2019-01-02"));

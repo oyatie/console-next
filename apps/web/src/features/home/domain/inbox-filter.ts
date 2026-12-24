@@ -28,5 +28,8 @@ export type AttentionInboxResponse = Omit<components["schemas"]["ActionInboxResp
   items: AttentionInboxItem[];
   attention_filters?: { key: AttentionFilter; total: number; total_is_exact: boolean }[];
 };
+/** Every row once, as last read: one that moved while pages were being read is on two of them. */
+export const inboxRows = (pages: readonly AttentionInboxResponse[]): AttentionInboxItem[] =>
+  [...new Map(pages.flatMap(page => page.items).map(item => [item.id, item])).values()];
 export const isAttentionFilter = (value: unknown): value is AttentionFilter => ATTENTION_FILTERS.some(filter => filter === value);
 export type SnoozePreset = NonNullable<components["schemas"]["ActionInboxResponse"]["snooze_presets"]>[number];

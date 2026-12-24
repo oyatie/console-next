@@ -22,7 +22,7 @@ export const enExit = {
   "exit.protection.open": "No end date",
   "exit.protection.until": "Protected through {date}",
   "exit.refusal.details": "View reasons",
-  "exit.notice.title": "Written dismissal notice (Labor Standards Act Article 27)",
+  "exit.notice.title": "Written dismissal notice",
   "exit.notice.reason_text": "Dismissal grounds",
   "exit.notice.served_on": "Delivery date",
   "exit.notice.method": "Delivery method",

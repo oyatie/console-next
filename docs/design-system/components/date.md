@@ -331,6 +331,7 @@ phone rule of its own: in `date.module.css` the input's inline padding narrows t
 | `minReason` | no | `ReactNode` |  | Why a date before `min` is refused (the caller's rule), in the error only; `minFrom` also states it beforehand. |
 | `note` | no | `ReactNode` |  |  |
 | `onInvalid` | no | `(invalid: boolean) => void` |  | Whether the typed text was refused (see DateInput): an optional field's form holds its save on it. |
+| `onUnsaved` | no | `(unsaved: boolean) => void` |  | Whether the text is one the form does not have yet (see DateInput). |
 | `presets` | no | `readonly DatePreset[]` |  |  |
 | `presetsHeld` | no | `boolean` | `false` | The presets laid out but unseen and unread (worded for the dates they will likely get), for presets that wait on another field's date: they then appear when that date commits without moving this field under a press. |
 | `remedy` | no | `ReactNode` |  |  |
@@ -361,6 +362,7 @@ phone rule of its own: in `date.module.css` the input's inline padding narrows t
 | `onInvalid` | no | `(invalid: boolean) => void` |  | Whether the last committed text was refused (unreadable, outside the bounds, blocked): an optional field's form holds its save on it. |
 | `onKeyDown` | no | `KeyboardEventHandler<HTMLInputElement>` |  |  |
 | `onProblemShown` | no | `(shown: boolean) => void` |  | Whether the problem line is on screen, told before paint so a field's own error can give up its line in the same frame. |
+| `onUnsaved` | no | `(unsaved: boolean) => void` |  | Whether the text is one the form does not have (half a date, or one still being typed). A stable function: it is told again when the field goes. |
 | `required` | no | `boolean` | `false` |  |
 | `showErrors` | no | `boolean` | `true` |  |
 | `today` | no | `string` | `todayKst()` |  |

@@ -91,7 +91,7 @@ export const koRoster: Record<keyof typeof enRoster, string> = {
   "roster.exitPeek.fixValue": "명부 항목 정정 · 다른 담당자 확인",
   "roster.exitPeek.ways": "다른 길",
   "roster.exitPeek.cert": "증명서 발급",
-  "roster.exitPeek.cert.d": "경력·퇴직증명서 · 퇴직 뒤에도 청구하면 발급 (제39조)",
+  "roster.exitPeek.cert.d": "경력·퇴직증명서 · 퇴직 뒤에도 청구하면 발급",
   "roster.exitPeek.correct": "명부 항목 정정",
   "roster.exitPeek.correct.d": "퇴직일·사유 등 명부 항목이 틀렸을 때",
   "roster.exitTabs.label": "퇴직자 목록",

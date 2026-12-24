@@ -135,7 +135,7 @@ Partially exposed operations keep their current route and component; their refus
 | `POST /api/v1/hr/attendance-records/me` | exposed | expose | `/me/attendance` · `MeAttendanceSections` records clock-in and clock-out punches for the signed-in employee. |
 | `GET /api/v1/hr/attendance-summary` | hidden | allow-list | Existing operation entry in `scripts/reach-baseline.json` (owner, reason and release gate). |
 | `GET /api/v1/hr/leave-balances` | hidden | allow-list | Existing operation entry in `scripts/reach-baseline.json` (owner, reason and release gate). |
-| `GET /api/v1/hr/minimum-wage` | hidden | allow-list | Existing operation entry in `scripts/reach-baseline.json` (owner, reason and release gate). |
+| `GET /api/v1/hr/minimum-wage` | exposed | expose | `/people/new` · `RegisterDeskForm` shows the monthly amount beside the pay and warns when the pay is under it. |
 | `GET /api/v1/hr/org-chart` | hidden | allow-list | Existing operation entry in `scripts/reach-baseline.json` (owner, reason and release gate). |
 | `GET /api/v1/hr/readiness-summary` | hidden | allow-list | Existing operation entry in `scripts/reach-baseline.json` (owner, reason and release gate). |
 | `POST /api/v1/job-titles` | partial | expose | `/people/job-titles` · `JobTitlesPage`; complete refusal recovery copy. |

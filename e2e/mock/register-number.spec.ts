@@ -20,6 +20,9 @@ const FIRST = "Nguyen Van An", SECOND = "Tran Thi Binh";
 const saved = (name: string, n: number) => t("register.saved", { name, number: `UI-900${n}` });
 
 for (const width of [1440, 390]) {
+  // The desktop page keeps the 7th digit on out of view and says the birth date under the number; the sheet has a field for it.
+  const desk = width >= 1024;
+  const seen = (n: string) => (desk ? `${n.slice(0, 8)}${"●".repeat(Math.max(0, n.length - 8))}` : n);
   test(`the register sheet records a typed number once the person exists, and a number not recorded stays in view (${width}px)`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 900 });
     await page.addInitScript(() => Object.defineProperty(navigator.credentials, "get", { configurable: true, value: async () => ({ toJSON: () => ({ id: "mock-passkey-credential" }) }) }));
@@ -46,7 +49,8 @@ for (const width of [1440, 390]) {
     });
 
     await page.goto("/people/new");
-    const sheet = page.getByRole("dialog", { name: t("register.title"), exact: true });
+    const sheet = page.getByRole(desk ? "region" : "dialog", { name: t("register.title"), exact: true });
+    const hire = sheet.getByRole("textbox", { name: new RegExp(`^${t("register.hire")}`) });
     const submit = sheet.getByRole("button", { name: t("register.run.submit"), exact: true });
     await sheet.getByRole("textbox", { name: new RegExp(`^${t("register.name")}`) }).fill(FIRST);
     // Before the 7th digit the field reads as either number; the 7th names the kind, and a whole number fills the birth date.
@@ -56,18 +60,19 @@ for (const width of [1440, 390]) {
     const foreign = sheet.getByRole("textbox", { name: new RegExp(`^${t("enum.idType.ARC")}`) });
     await expect(foreign).toHaveValue(FOREIGNER.slice(0, 8));
     await foreign.pressSequentially(digits(FOREIGNER).slice(7));
-    await expect(foreign).toHaveValue(FOREIGNER);
+    await expect(foreign).toHaveValue(seen(FOREIGNER));
     const birth = sheet.getByRole("textbox", { name: new RegExp(`^${t("register.birth")}`) });
-    await expect(birth).toHaveValue("1985. 03. 15.");
+    const expectBorn = (date: string) => desk ? expect(sheet.getByText(new RegExp(`^${date} · `))).toBeVisible() : expect(birth).toHaveValue(`${date.replaceAll("-", ". ")}.`);
+    await expectBorn("1985-03-15");
     // Retyped from empty, the number passes through part numbers; the date it filled still follows it, there and back.
-    for (const [typed, born] of [[MISTYPED, "1986. 04. 20."], [FOREIGNER, "1985. 03. 15."]] as const) {
+    for (const [typed, born] of [[MISTYPED, "1986-04-20"], [FOREIGNER, "1985-03-15"]] as const) {
       await foreign.press("ControlOrMeta+a");
       await foreign.press("Backspace");
       await number.pressSequentially(digits(typed));
-      await expect(foreign).toHaveValue(typed);
-      await expect(birth).toHaveValue(born);
+      await expect(foreign).toHaveValue(seen(typed));
+      await expectBorn(born);
     }
-    await sheet.getByRole("button", { name: new RegExp(`^${t("uiDate.preset.today")}`) }).click();
+    await hire.fill(AT.slice(0, 10));
     await page.screenshot({ path: info.outputPath("filled.png") });
     await submit.click();
 
@@ -78,19 +83,20 @@ for (const width of [1440, 390]) {
     expect(recorded).toEqual([{ id: id(5001), rrn: digits(FOREIGNER), boundTo: id(5001) }]);
     const missed = t("register.rrn.missed", { kind: t("enum.idType.ARC"), reason: t("register.rrn.inUse") });
     await expect(sheet.getByRole("status").filter({ hasText: saved(FIRST, 1) })).toContainText(missed);
-    // In setup the sheet goes on to the next person, with the number and birth date cleared.
+    // In setup the form goes on to the next person, with the number and birth date cleared.
     await expect(sheet.getByRole("textbox", { name: new RegExp(`^${t("register.rrn")}`) })).toHaveValue("");
-    await expect(sheet.getByRole("textbox", { name: new RegExp(`^${t("register.birth")}`) })).toHaveValue("");
+    if (!desk) await expect(birth).toHaveValue("");
 
     await sheet.getByRole("textbox", { name: new RegExp(`^${t("register.name")}`) }).fill(SECOND);
     await sheet.getByRole("textbox", { name: new RegExp(`^${t("register.rrn")}`) }).fill(CITIZEN);
     // The label for either number starts with the citizen's words, so its absence is what shows the kind was named.
     await expect(sheet.getByRole("textbox", { name: new RegExp(`^${t("register.rrn")}`) })).toHaveCount(0);
-    await expect(sheet.getByRole("textbox", { name: new RegExp(`^${t("enum.idType.RRN")}`) })).toHaveValue(CITIZEN);
-    await sheet.getByRole("button", { name: new RegExp(`^${t("uiDate.preset.today")}`) }).click();
+    await expect(sheet.getByRole("textbox", { name: new RegExp(`^${t("enum.idType.RRN")}`) })).toHaveValue(seen(CITIZEN));
+    await hire.fill(AT.slice(0, 10));
     await submit.click();
     await expect(sheet.getByRole("status").filter({ hasText: saved(SECOND, 2) })).toBeVisible();
-    expect(created[1]).toMatchObject({ name: SECOND, id_type: "RRN" });
+    // The first person's birth date is not carried over: this one is the second number's own.
+    expect(created[1]).toMatchObject({ name: SECOND, id_type: "RRN", birth_date: "1990-01-01" });
     expect(recorded[1]).toEqual({ id: id(5002), rrn: digits(CITIZEN), boundTo: id(5002) });
     // Recorded: the receipt names no number (only a number not recorded is named).
     await expect(sheet.getByRole("status").filter({ hasText: saved(SECOND, 2) })).not.toContainText(t("enum.idType.RRN"));
@@ -107,10 +113,10 @@ for (const width of [1440, 390]) {
     await expectAxe(page, `register number ${width}`);
 
     // Closed, the sheet leaves both receipts on the roster: the number not recorded and the way to the card stay.
-    const close = sheet.getByRole("button", { name: t("uiSheet.close"), exact: true }).last();
+    const close = desk ? sheet.getByRole("button", { name: t("common.cancel"), exact: true }) : sheet.getByRole("button", { name: t("uiSheet.close"), exact: true }).last();
     await close.click();
     // After a registration the sheet may still ask once before closing (as it does without a number); that is not this spec's subject.
-    await sheet.getByRole("status").filter({ hasText: t("composer.unsaved") }).waitFor({ timeout: 2000 }).then(() => close.click(), () => undefined);
+    await sheet.getByRole("status").filter({ hasText: t(desk ? "register.unsaved" : "composer.unsaved") }).waitFor({ timeout: 2000 }).then(() => close.click(), () => undefined);
     await expect(sheet).toBeHidden();
     await expect(page.getByRole("status").filter({ hasText: saved(SECOND, 2) })).toBeVisible();
     const docked = page.getByRole("status").filter({ hasText: t("register.rrn.missedEarlier", { n: 1 }) });
@@ -136,7 +142,7 @@ test("someone without the tenant-wide directory grant is not offered the number,
   // The roster's export is switched on by the same grants answer, so once it shows the sheet reads that answer from the start.
   await expect(page.getByRole("main").getByRole("button", { name: t("roster.export"), exact: true })).toBeVisible();
   await page.getByRole("main").getByRole("link", { name: t("people.register"), exact: true }).first().click();
-  const sheet = page.getByRole("dialog", { name: t("register.title"), exact: true });
+  const sheet = page.getByRole("region", { name: t("register.title"), exact: true });
   await expect(sheet.getByRole("textbox", { name: new RegExp(`^${t("register.name")}`) })).toBeVisible();
   await expect(sheet.getByRole("textbox", { name: new RegExp(`^${t("register.rrn")}`) })).toHaveCount(0);
   expect(fixture.unexpected).toEqual([]);

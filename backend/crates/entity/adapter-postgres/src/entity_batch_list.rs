@@ -20,8 +20,8 @@ impl PgEntityStore {
         &self,
         actor: &Actor,
     ) -> Result<Vec<EntitySetupBatchView>, PgEntityError> {
-        let granted = actor.scope.granted().map(<[Uuid]>::to_vec);
-        with_org_conn(&self.pool, actor.org, move |tx| {
+        let (org, granted) = (actor.org, actor.scope.granted().map(<[Uuid]>::to_vec));
+        with_org_conn(&self.pool, org, move |tx| {
             Box::pin(async move {
                 let rows = sqlx::query(
                     "SELECT id, false AS registration, created_at, \
@@ -55,6 +55,14 @@ impl PgEntityStore {
                         receipt.actor_id = None;
                     }
                     out.push(receipt);
+                }
+                let live: Vec<Uuid> = out.iter().filter(|b| b.undoable).map(|b| b.id).collect();
+                let mut waits = crate::undo_order::waits(tx, org, granted.as_deref(), &live).await?;
+                for batch in &mut out {
+                    if let Some(wait) = waits.remove(&batch.id) {
+                        batch.undo_blocked_by = Some(wait.reason.into());
+                        batch.undo_first = wait.undo_first;
+                    }
                 }
                 Ok(out)
             })
@@ -149,6 +157,8 @@ pub(crate) async fn view(tx: &mut Tx<'_>, id: Uuid) -> Result<EntitySetupBatchVi
         kind,
         undoes: r.try_get("undoes")?,
         undone_by,
+        undo_blocked_by: None,
+        undo_first: None,
         change_mode: mode,
         records: usize::try_from(r.try_get::<i64, _>("n")?).unwrap_or(0),
         created_at: r.try_get("created_at")?,
@@ -188,6 +198,8 @@ async fn registration_view(
         kind: "APPLY".into(),
         undoes: None,
         undone_by: None,
+        undo_blocked_by: None,
+        undo_first: None,
         change_mode: r.try_get("change_mode")?,
         records: 1,
         created_at: r.try_get("created_at")?,

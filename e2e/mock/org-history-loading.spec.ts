@@ -43,7 +43,7 @@ for (const path of ["/org/changes", "/org/history"]) for (const width of [1440, 
       await page.goto(path);
       await routeReady(page);
       const main = page.getByRole("main");
-      if (path === "/org/history") await expect(main.getByText(t("orgHistory.foot", { count: 3 }), { exact: true })).toBeVisible();
+      if (path === "/org/history") await expect(main.getByText(t("orgHistory.foot", { count: 3, undoable: 0 }), { exact: true })).toBeVisible();
       else await expect(main.getByRole("link", { name: "OC-2026-0001", exact: true })).toBeVisible();
       for (const theme of ["light", "dark"]) {
         await page.locator("html").evaluate((element, value) => { element.dataset.theme = value; }, theme);
@@ -80,7 +80,7 @@ for (const chunk of ["src/features/org/ui/org-changes.tsx", "src/features/org-bu
         await page.screenshot({ path: test.info().outputPath(`loading-${theme}.png`), fullPage: true });
       }
       chunks.release();
-      await expect(page.getByRole("main").getByText(t("orgHistory.foot", { count: 3 }), { exact: true })).toBeVisible();
+      await expect(page.getByRole("main").getByText(t("orgHistory.foot", { count: 3, undoable: 0 }), { exact: true })).toBeVisible();
       await routeReady(page);
       expect([...reads].sort()).toEqual([...historyReads].sort());
       expect(fixture.unexpected).toEqual([]);
@@ -124,3 +124,21 @@ for (const state of ["changes", "refused", "intent"] as const) {
     } finally { chunks?.release(); await page.close(); fixture.release(); }
   });
 }
+
+test("the lane pressed keeps the keyboard between the changes and their history", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const fixture = await mockScreen(page, orgChangeScreens[0], "populated");
+  await mockRoute(page, "get", "/api/v1/org-structure/batches", { status: 200, json: { items: [] } });
+  await mockRoute(page, "get", "/api/v1/entity-setup/batches", { status: 200, json: { items: [] } });
+  try {
+    await page.goto("/org/changes");
+    await routeReady(page);
+    const lane = (view: "history" | "all") => page.getByRole("navigation", { name: t("orgChange.list.views"), exact: true }).getByRole("link", { name: new RegExp(`^${t(`orgChange.list.view.${view}`)}`) });
+    for (const view of ["history", "all"] as const) {
+      await lane(view).press("Enter");
+      await expect(lane(view)).toHaveAttribute("aria-current", "page");
+      await expect(lane(view)).toBeFocused();
+    }
+    expect(fixture.unexpected).toEqual([]);
+  } finally { await page.close(); fixture.release(); }
+});

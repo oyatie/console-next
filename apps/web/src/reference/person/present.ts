@@ -17,7 +17,7 @@ export type PersonIdentity = {
 };
 
 /** The one mask for hidden characters of a person's details. */
-const MASK = "••••";
+export const MASK = "••••";
 
 /** A salary account as every screen shows it: its bank and last four digits, never the number. */
 export const maskedAccount = (bankName: string, last4: string) => `${bankName} ${MASK}${last4}`;

@@ -77,7 +77,7 @@ test("J7 dissolve: one sheet sends each member somewhere, closes the unit on its
   await expect(admin.getByRole("row").filter({ hasText: "채용팀" })).toHaveCount(0);
   await go(admin, "/org");
   await admin.getByRole("status").getByRole("link", { name: /기록 보기$/ }).click();
-  await expect(admin.getByRole("main")).toContainText("2명 · 이 변경으로 소속이나 사업장이 바뀐 사람"); // org-04: was 0명
+  await expect(admin.getByRole("region", { name: t("approvals.preview.facts"), exact: true })).toContainText(t("orgChange.headcount") + t("orgPropose.diff.count", { count: 2 })); // org-04: was 0명
   await expect(admin.getByRole("region", { name: "정리 항목" })).toHaveCount(0);
   await expectAccessible(admin, "J7: the applied dissolution's record");
 

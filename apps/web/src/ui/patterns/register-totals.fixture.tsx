@@ -117,7 +117,7 @@ export default function RegisterTotalsExample({ q = READY }: { q?: ReadState }) 
             { header: t("payroll.employee.wage"), type: "money", wide: true, cell: r => r.base },
             { header: t("payroll.employee.net"), type: "money", cell: r => r.net },
             {
-              header: t("payroll.channel"),
+              header: t("empCard.f.status"),
               fit: true,
               card: "status",
               cell: r => (

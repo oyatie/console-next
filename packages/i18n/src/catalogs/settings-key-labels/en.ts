@@ -26,7 +26,7 @@ export const enSettingLabels = {
   "settingsHub.key.approval.returned.reminder_days": "Returned approval reminder",
   "settingsHub.key.approval.doc_class.registered_branch_change.requires_governing_body_decision": "Registered branch change board resolution",
   "settingsHub.key.approval.doc_class.registered_manager_appointment.requires_governing_body_decision": "Registered manager appointment board resolution",
-  "settingsHub.key.corporate.small_company_383_proviso": "Small company Commercial Act Art. 383 proviso",
+  "settingsHub.key.corporate.small_company_383_proviso": "Small company director-count exception",
   "settingsHub.key.module.benefits.enabled": "Benefits catalog",
   "settingsHub.key.module.sales.enabled": "Sales listing and inquiry boards",
   "settingsHub.key.module.consulting.enabled": "Consulting engagements",

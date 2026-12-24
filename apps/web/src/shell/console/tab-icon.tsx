@@ -16,6 +16,6 @@ export function tabIconForHref(href: string, allLinks: readonly NavLink[]): Reac
     : path === "/me/desk" ? Briefcase
     : within("/account") || within("/setup") ? Settings
     : within("/requests") || path === "/people/requests" ? ListChecks
-    : (matchedHref ? allLinks.find(link => link.to === matchedHref)?.icon : undefined) ?? allLinks[0]?.icon;
+    : (allLinks.find(link => link.to === matchedHref) ?? allLinks[0])?.icon;
   return Icon ? <Icon size={14} aria-hidden="true" /> : null;
 }

@@ -47,6 +47,8 @@ export async function phoneShellFixture() {
         import { loadCatalog } from '@console/i18n';
         import { ConsoleShell } from '/apps/web/src/shell/console/shell.tsx';
         import { employeeQuery } from '/apps/web/src/features/people/api/employee-read.ts';
+        import { RegisterDesk } from '/apps/web/src/features/people/ui/register-desk.tsx';
+        import { useRegisterForm } from '/apps/web/src/features/people/ui/use-register-form.ts';
         import '/apps/web/src/app.css';
         await loadCatalog('ko');
         // ?cold opens with no session, as a reload does, so the shell restores it through the refresh the test answers.
@@ -70,6 +72,7 @@ export async function phoneShellFixture() {
             h('button', { type: 'button', onClick: () => sheet.close() }, 'close-sheet'),
             h('button', { type: 'button', onClick: () => router.history.back() }, 'go-back'),
             h('button', { type: 'button', onClick: () => void navigate({ href: '/people/p1' }) }, 'go-person'),
+            h('button', { type: 'button', onClick: () => void navigate({ href: '/people/new' }) }, 'go-register'),
             // The employee's own pages beside My profile, which the desk bar's My desk entry stands for.
             ['/leave', '/payslips', '/me/attendance', '/account/privacy'].map(href => h('button', { key: href, type: 'button', onClick: () => void navigate({ href }) }, 'go-' + href)),
           );
@@ -79,12 +82,19 @@ export async function phoneShellFixture() {
           const { id } = useParams({ strict: false });
           return h('h1', null, useQuery(employeeQuery(id)).data?.employee?.name ?? 'person');
         }
+        // A form that is a page of its own, for what the bar, the tabs and the search do to its unsaved input.
+        function Register() {
+          const navigate = useNavigate();
+          const close = () => void navigate({ href: '/', ignoreBlocker: true });
+          return h(RegisterDesk, { form: useRegisterForm({ goesOn: true, onClose: close, onOpen: close, onRehire: close }), onInvite: close });
+        }
         // The frame's skip link comes before the shell, as ShellFrame draws it.
         const root = createRootRoute({ component: () => h(React.Fragment, null, h('a', { className: 'skip', href: '#main' }, 'skip'), h(ConsoleShell)) });
         const mk = (path, title) => createRoute({ getParentRoute: () => root, path, staticData: { access: 'signed-in' }, component: () => h(Screen, { title }) });
         const router = createRouter({
           routeTree: root.addChildren([mk('/', 'Home'), mk('/account', 'Account'), mk('/leave', 'Leave'), mk('/payslips', 'Payslips'),
-            mk('/me/attendance', 'MyAttendance'), mk('/account/privacy', 'Privacy'), mk('/notifications', 'Notifications'),
+            mk('/me/attendance', 'MyAttendance'), mk('/account/privacy', 'Privacy'), mk('/notifications', 'Notifications'), mk('/people/run', 'Run'),
+            createRoute({ getParentRoute: () => root, path: '/people/new', staticData: { access: 'signed-in' }, component: Register }),
             createRoute({ getParentRoute: () => root, path: '/people/$id', staticData: { access: 'signed-in' }, component: Person })]),
           history: createMemoryHistory({ initialEntries: ['/account'] }),
         });
@@ -114,6 +124,8 @@ export async function phoneShellFixture() {
       "/api/v1/me/action-inbox": { items: [], next_cursor: null, counts: { turn: { total: inbox?.total ?? 0, total_is_exact: inbox?.exact ?? true } }, attention_filters: [] },
       "/api/v1/auth/passkeys": [],
       "/api/v1/release-toggles": { enabled: released },
+      "/api/v1/employee-number-rules": [],
+      "/api/v1/org-structure": { as_of: "2026-11-19", tenant: { id: "t", name: "Saeon", headcount: 0, chips: [], version: 1 }, entities: [] },
       "/api/v1/employees/p1": { employee: { name: "Minji Kim" } },
       // The reader's own choice keeps the page in Console once the shell syncs the style.
       "/api/v1/me/workspace": { layout: { experience: "console" } },

@@ -55,7 +55,8 @@ for (const width of [1280, 1440, 390]) for (const theme of ["light", "dark"]) {
       const reject = page.getByRole("button", { name: commitLabel({ kind: "orgChange", mode: "reject" }), exact: true });
       await expect(reject).toBeEnabled();
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-      await expect(proposal).toContainText(record.reason);
+      const reason = page.getByRole("region", { name: t("orgChange.reason"), exact: true });
+      await expect(reason).toContainText(record.reason);
       const history = changeHistory(page);
       const rows = history.getByRole("listitem");
       await expect(rows).toHaveCount(record.events.length);
@@ -80,7 +81,7 @@ for (const width of [1280, 1440, 390]) for (const theme of ["light", "dark"]) {
       const existingRows = await rowPositions();
       releaseRead();
       await expect(page.getByRole("status").filter({ hasText: t("orgChange.decided.REJECTED", { role: "인사", code: record.code }) })).toBeVisible();
-      await expect(proposal).toContainText(record.reason);
+      await expect(reason).toContainText(record.reason);
       expect(await position()).toEqual(before);
       await expect(rows).toHaveCount(record.events.length);
       await expect(rows.first()).toContainText(t("orgChange.event.rejected", { actor: user.display_name, role: "인사" }));
@@ -88,14 +89,10 @@ for (const width of [1280, 1440, 390]) for (const theme of ["light", "dark"]) {
       expect((await rowPositions()).filter(row => existingRows.some(existing => existing.text === row.text)))
         .toEqual(existingRows);
       if (width === 390) {
-        const dock = page.locator("[data-status-dock]");
-        // Clearance must exist before scrolling, including receipts that wrap after they mount.
-        const main = await scrolled.elementHandle();
-        await expect.poll(() => rows.last().evaluate((row, main) =>
-          row.getBoundingClientRect().bottom - (main!.scrollHeight - main!.clientHeight - main!.scrollTop), main)).toBeLessThanOrEqual((await dock.boundingBox())!.y);
-        await scrolled.evaluate(main => { main.scrollTop = main.scrollHeight; });
-        await expect.poll(async () => (await rows.last().boundingBox())!.y + (await rows.last().boundingBox())!.height)
-          .toBeLessThanOrEqual((await dock.boundingBox())!.y);
+        // The receipt stands in the page, beside the next step: it floats over no row.
+        await expect(page.locator("[data-status-dock]")).toHaveCount(0);
+        const receipt = (await page.locator("#change-receipt").boundingBox())!, last = (await rows.last().boundingBox())!;
+        expect(receipt.y >= last.y + last.height || receipt.y + receipt.height <= last.y).toBe(true);
       }
       await fits(page, "org rejection");
       await page.screenshot({ path: test.info().outputPath("rejected.png") });
@@ -123,7 +120,7 @@ for (const width of [1440, 390]) {
       const proposal = page.getByRole("region", { name: t("orgChange.proposal"), exact: true });
       const submit = page.getByRole("button", { name: commitLabel({ kind: "orgChange", mode: "apply" }), exact: true });
       await expect(submit).toBeEnabled();
-      await expect(proposal).toContainText(t("orgChange.headcount.value", { count: record.preflight!.headcount }));
+      await expect(page.getByRole("region", { name: t("approvals.preview.facts"), exact: true })).toContainText(t("orgPropose.diff.count", { count: record.preflight!.headcount }));
       const before = (await proposal.boundingBox())!.height;
       await submit.click();
       await expect(page.locator("#change-receipt")).toBeFocused();
@@ -154,6 +151,54 @@ test("org history opens newest-first and keeps an older page anchored on refresh
     await expect(rows.first()).toContainText("기록자 1949님");
     await history.getByRole("button", { name: t("common.page.prev"), exact: true }).click();
     await expect(rows.first()).toContainText("새 기록자님");
+    expect(fixture.unexpected).toEqual([]);
+  } finally { await page.close(); fixture.release(); }
+});
+
+/** A draft the reader may submit, on its record. */
+const openDraft = async (page: Page) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const fixture = await mockScreen(page, orgChangeScreens[1], "draft");
+  await mockRoute(page, "get", "/api/v1/me/authz", { status: 200, json: { ...authz, capabilities: [...authz.capabilities,
+    { feature: "org_change_draft", permission: "allow", branch_scope: { kind: "all" }, org_wide: true, scoped: false },
+  ] } });
+  return fixture;
+};
+
+test("a draft's submit is drawn once its check has answered, never before and then moved by it", async ({ page }) => {
+  const fixture = await openDraft(page);
+  const name = commitLabel({ kind: "orgChange", mode: "apply" });
+  await page.addInitScript(label => {
+    const seen: boolean[] = (window as unknown as { submitSeen: boolean[] }).submitSeen = [];
+    const look = () => { seen.push([...document.querySelectorAll("button")].some(b => b.textContent?.startsWith(label))); requestAnimationFrame(look); };
+    requestAnimationFrame(look);
+  }, name);
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await mockRoute(page, "post", "/api/v1/org-changes/{id}/preflight", async () => { await held; return { status: 200, json: orgChange("draft") }; });
+  try {
+    await page.goto(orgChangeScreens[1].path);
+    await page.locator("#change-title").waitFor();
+    const check = page.getByRole("region", { name: t("orgChange.preflight"), exact: true });
+    await expect(check).toContainText(t("orgChange.preflight.rerunning"));
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => (window as unknown as { submitSeen: boolean[] }).submitSeen.includes(true))).toBe(false);
+    release();
+    await expect(page.getByRole("button", { name, exact: true })).toBeEnabled();
+    await expect(check).toContainText(t("orgChange.preflight.clear"));
+    expect(fixture.unexpected).toEqual([]);
+  } finally { release(); await page.close(); fixture.release(); }
+});
+
+test("a submit the server's check stops is told as a stop, not as a success", async ({ page }) => {
+  const fixture = await openDraft(page);
+  await mockRoute(page, "post", "/api/v1/org-changes/{id}/submit", { status: 409, json: { error: { code: "preflight_blocked", message: "Blocked", reasons: ["ORG_UNIT_ACTIVE_MEMBERS"] } } });
+  try {
+    await page.goto(orgChangeScreens[1].path);
+    await page.getByRole("button", { name: commitLabel({ kind: "orgChange", mode: "apply" }), exact: true }).click();
+    const receipt = page.locator("#change-receipt");
+    await expect(receipt).toContainText(t("orgChange.unsent", { count: 1 }));
+    await expect(receipt).toHaveAttribute("data-tone", "danger");
     expect(fixture.unexpected).toEqual([]);
   } finally { await page.close(); fixture.release(); }
 });

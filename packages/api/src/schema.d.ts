@@ -5695,7 +5695,7 @@ export interface paths {
         head?: never;
         /**
          * Correct employee master data
-         * @description BW-18, MR-8: the one correction path for every scalar employee field. Org-wide employee_directory_manage only; a branch-scoped caller files a PROFILE_CORRECTION change request instead. Each changed field is recorded as a correction in the ledger (old and new value, reason). `name`, `phone`, `job`, `work_email`, `id_type` and typed catalog ids (`grade_id`, `job_title_id`, `position_kind_id`, `job_id`, `job_family_id`) apply at once. Catalog ids must name an active entry of their kind in the caller's tenant (422 `job_title_unknown`); corrections preserve before/after ids in the ledger and create no lifecycle event. `hire_date`, `exit_date`, `birth_date`, `employee_number`, `employment_type`, `base_pay` (whole won), `pay_unit` and `probation_end_date` go to a second person through a BW-17 change request (202 with `pending_request`) when another eligible holder exists; a sole holder applies them with `review_required` after an EXCEPTION_DECIDE passkey step-up bound to this employee id with payload_hash = SHA-256 hex of `changes` serialized with sorted keys and no whitespace (401 step_up_required without, step_up_failed when it does not verify), unless `authz.sole_holder.mode` is `refuse` (403). Cedar change_request_decide decides the sole holder's self-decision. A field that holds no value yet is a first recording and applies at once. Only `job`, `work_email` and `probation_end_date` may be cleared (null). `position_id` (a promotion or transfer) and the placement text twins `company`, `worksite_name`, `worksite_address` and `org_unit` (the employment assignment: a re-bind or a TRANSFER) are refused with 409 `employee_correction_unavailable`. `exit_date` is corrected only on an EXITED record (409 `exit_date_needs_exit`) that has no live exit case (409 `exit_case_owns_exit_date`), on or after the hire date. A taken `employee_number` is 409 `employee_number_in_use`; `pay_unit` on a record without one needs `base_pay` in the same change (422). A record without an employment profile is 409 `employee_profile_missing` for profile fields other than `phone`, which is then kept on the person (read back as the detail's `phone_e164`); a merged record is 409 `employee_merged`. Worker register items (MR-23; Labor Standards Act §41, Enforcement Decree §20 items 2, 4, 5, 8 and 9): `sex`, `address`, `careers` and `register_note` apply at once and may be cleared (null = not entered; `careers: []` = "no prior experience"); `exit_reason` (exit reason, an exit_reason catalog code, never cleared) applies at once when none is recorded and otherwise takes the high-risk path. It is recorded only on an EXITED record (409 `employee_not_exited`) whose exit no live exit case owns (409 `exit_case_owns_exit_reason`). Read them with GET /employees/{id}/register-facts. Personal details extras (MR-34): `name_hanja`, `name_en`, `nationality`, `personal_email`, `emergency_contacts` and `photo` apply at once and may be cleared (null = not entered); `group_service_start_date` (group hire date, the service start date) applies at once when none is recorded and otherwise takes the high-risk path, and is never after the hire date (422). `photo` is the id of a confirmed upload of this employee (409 `photo_upload_unconfirmed`, 404 `photo_upload_not_found`). Roster facts `residence_status`, `first_hire_date`, `leave_base_date`, `leave_settlement_basis`, `work_arrangement`, `qualifications` and `severance_interim_date` apply at once and may be cleared. Read them with GET /employees/{id}/personal-facts.
+         * @description BW-18, MR-8: the one correction path for every scalar employee field. Org-wide employee_directory_manage only; a branch-scoped caller files a PROFILE_CORRECTION change request instead. Each changed field is recorded as a correction in the ledger (old and new value, reason). `name`, `phone`, `job`, `work_email`, `id_type` and typed catalog ids (`grade_id`, `job_title_id`, `position_kind_id`, `job_id`, `job_family_id`) apply at once. Catalog ids must name an active entry of their kind in the caller's tenant (422 `job_title_unknown`); corrections preserve before/after ids in the ledger and create no lifecycle event. `hire_date`, `exit_date`, `birth_date`, `employee_number`, `employment_type`, `base_pay` (whole won), `pay_unit` and `probation_end_date` go to a second person through a BW-17 change request (202 with `pending_request`) when another eligible holder exists; a sole holder applies them with `review_required` after an EXCEPTION_DECIDE passkey step-up bound to this employee id with payload_hash = SHA-256 hex of `changes` serialized with sorted keys and no whitespace (401 step_up_required without, step_up_failed when it does not verify), unless `authz.sole_holder.mode` is `refuse` (403). Cedar change_request_decide decides the sole holder's self-decision. A field that holds no value yet is a first recording and applies at once. Only `job`, `work_email` and `probation_end_date` may be cleared (null). `position_id` (a promotion or transfer) and the placement text twins `company`, `worksite_name`, `worksite_address` and `org_unit` (the employment assignment: a re-bind or a TRANSFER) are refused with 409 `employee_correction_unavailable`. `exit_date` is corrected only on an EXITED record (409 `exit_date_needs_exit`) that has no live exit case (409 `exit_case_owns_exit_date`), on or after the hire date. A taken `employee_number` is 409 `employee_number_in_use`; `pay_unit` on a record without one needs `base_pay` in the same change (422). A record without an employment profile gets one from its first `employment_type`; other profile fields without it are 409 `employee_profile_missing`, except `phone`, which is then kept on the person (read back as the detail's `phone_e164`); a merged record is 409 `employee_merged`. Worker register items (MR-23; Labor Standards Act §41, Enforcement Decree §20 items 2, 4, 5, 8 and 9): `sex`, `address`, `careers` and `register_note` apply at once and may be cleared (null = not entered; `careers: []` = "no prior experience"); `exit_reason` (exit reason, an exit_reason catalog code, never cleared) applies at once when none is recorded and otherwise takes the high-risk path. It is recorded only on an EXITED record (409 `employee_not_exited`) whose exit no live exit case owns (409 `exit_case_owns_exit_reason`). Read them with GET /employees/{id}/register-facts. Personal details extras (MR-34): `name_hanja`, `name_en`, `nationality`, `personal_email`, `emergency_contacts` and `photo` apply at once and may be cleared (null = not entered); `group_service_start_date` (group hire date, the service start date) applies at once when none is recorded and otherwise takes the high-risk path, and is never after the hire date (422). `photo` is the id of a confirmed upload of this employee (409 `photo_upload_unconfirmed`, 404 `photo_upload_not_found`). Roster facts `residence_status`, `first_hire_date`, `leave_base_date`, `leave_settlement_basis`, `work_arrangement`, `qualifications` and `severance_interim_date` apply at once and may be cleared. Read them with GET /employees/{id}/personal-facts.
          */
         patch: operations["correctEmployee"];
         trace?: never;
@@ -12393,7 +12393,7 @@ export interface paths {
         put?: never;
         /**
          * Undo a setup department batch
-         * @description SETUP only. Puts every unit the batch touched back (a unit it created is dissolved; a department moved back takes its people's workplace placement back). Refused, applying nothing, when a unit no longer holds what the batch left (undo_conflict, remedy undo_later_batches_first; errors[].field = the unit id), when a created unit has people or departments of its own (undo_unit_in_use), or when the batch is an undo (batch_not_undoable) or was undone (batch_already_undone).
+         * @description SETUP only. Puts every unit the batch touched back (a unit it created is dissolved; a department moved back takes its people's workplace placement back). Refused, applying nothing, when a unit no longer holds what the batch left or its former parent was dissolved (undo_conflict, remedy undo_later_batches_first; errors[].field = the unit id), when a created unit has people or departments of its own (undo_unit_in_use), when what stands in the way is out of the caller's scope (undo_blocked), or when the batch is an undo (batch_not_undoable) or was undone (batch_already_undone).
          */
         post: operations["undoOrgSetupBatch"];
         delete?: never;
@@ -18131,9 +18131,9 @@ export interface components {
             /** @description Command refusal code when can_decide is false; absent when allowed. */
             cannot_reason?: string;
         };
-        /** @description One server-ordered canonical source-object reference for an action-inbox item. Clients resolve only explicitly registered kind/id pairs; current registered kinds include approval_run, work_order, support_ticket, and dispatch_offer. Unknown kinds remain valid for forward compatibility and MUST stay inert until a client registry adds support. Clients MUST NOT accept a server URL or infer a destination from the enclosing item kind, item id, label, or a code prefix. */
+        /** @description One server-ordered canonical source-object reference for an action-inbox item. Clients resolve only explicitly registered kind/id pairs; current registered kinds include approval_run, work_order, support_ticket, dispatch_offer, and people_review (id: unplaced or register, the people a counted row stands for). Unknown kinds remain valid for forward compatibility and MUST stay inert until a client registry adds support. Clients MUST NOT accept a server URL or infer a destination from the enclosing item kind, item id, label, or a code prefix. */
         ActionInboxLink: {
-            /** @description Canonical source-object kind. Registered values include approval_run, work_order, support_ticket, and dispatch_offer; other strings are forward-compatible but inert. */
+            /** @description Canonical source-object kind. Registered values include approval_run, work_order, support_ticket, dispatch_offer, and people_review; other strings are forward-compatible but inert. */
             kind: string;
             /** @description Canonical source-object identifier. Clients trim surrounding whitespace and reject a blank result before route construction. */
             id: string;
@@ -21677,7 +21677,7 @@ export interface components {
                  */
                 severance_interim_date?: string | null;
             };
-            /** @description Required after go-live; during setup it may be left out and is recorded as SETUP_ENTRY. */
+            /** @description Required after go-live unless every changed field was empty (recorded as FIRST_RECORD); during setup it may be left out and is recorded as SETUP_ENTRY. */
             reason_code?: string;
             note?: string;
             step_up?: components["schemas"]["MobilePasskeyStepUpEnvelope"];
@@ -25120,6 +25120,13 @@ export interface components {
             /** Format: date-time */
             created_at: string;
             undoable: boolean;
+            /** @description What has to be undone or moved before this batch (OTHER when the reader may not see it); absent when it can be undone now. */
+            undo_blocked_by?: string;
+            /**
+             * Format: uuid
+             * @description The batch whose undo clears the way; absent when no undo surely does. A scoped reader's own lists may leave that batch out.
+             */
+            undo_first?: string;
             /** Format: uuid */
             actor_id?: string | null;
             actor_name?: string | null;
@@ -26878,8 +26885,22 @@ export interface components {
             pay_date?: string | null;
             /** Format: int64 */
             gross_won?: number | null;
+            /**
+             * Format: int64
+             * @description Total deductions the payslip states.
+             */
+            total_deductions_won?: number | null;
             /** Format: int64 */
             net_won?: number | null;
+            /** @description Days worked, as the payslip states them; absent when it states none. */
+            work_days?: number | null;
+            /** @description Paid public holidays on weekdays, as the payslip states them. */
+            paid_holiday_days?: number | null;
+            /**
+             * Format: int64
+             * @description Approved overtime in whole minutes, from the hours of an older payslip that states only those; absent when its hours are not whole minutes.
+             */
+            overtime_minutes?: number | null;
         };
         IncidentLocation: {
             /** Format: double */
@@ -29422,6 +29443,8 @@ export interface components {
             dueAt?: components["schemas"]["Timestamp"];
             assignedUserId?: components["schemas"]["Uuid"];
             assignedUserName?: string;
+            /** @description Who may decide the pending step today in the assignee's place; omitted without a delegation in force, and for a reader confined to part of the tenant. */
+            assignedDelegateName?: string;
             actedAsDelegateFor?: components["schemas"]["Uuid"];
             actedAsDelegateForName?: string;
             memo?: string;
@@ -29557,6 +29580,15 @@ export interface components {
             createdAt: components["schemas"]["Timestamp"];
             updatedAt: components["schemas"]["Timestamp"];
             supersedesId?: components["schemas"]["Uuid"];
+            /** @description The approval step a request in approval waits on now; omitted in every other status. */
+            waitingOn?: {
+                roleKey: components["schemas"]["OrgChangeApprovalRoleKey"];
+                /** @description The person the route names for the step; omitted when any holder of the role may decide, and for a reader confined to part of the tenant. */
+                assignedUserName?: string;
+                /** @description Who may decide the step today in that person's place; omitted without a delegation in force, and for a reader confined to part of the tenant. */
+                assignedDelegateName?: string;
+                dueAt?: components["schemas"]["Timestamp"];
+            };
         };
         OrgChangeTarget: {
             kind: components["schemas"]["OrgChangeTargetKind"];
@@ -29722,6 +29754,13 @@ export interface components {
             /** Format: uuid */
             undone_by: string | null;
             undoable: boolean;
+            /** @description What has to be undone or moved before this batch (OTHER when the reader may not see it); absent when it can be undone now. */
+            undo_blocked_by?: string;
+            /**
+             * Format: uuid
+             * @description The batch whose undo clears the way; absent when no undo surely does. A scoped reader's own lists may leave that batch out.
+             */
+            undo_first?: string;
             units: components["schemas"]["OrgSetupUnit"][];
             /** Format: uuid */
             actor_id: string;
@@ -51314,7 +51353,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description phase_not_setup, batch_not_undoable, batch_already_undone, undo_conflict (remedy undo_later_batches_first: a record or a representative / head-office role changed after the batch), or record_in_use. */
+            /** @description phase_not_setup, batch_not_undoable, batch_already_undone, undo_conflict (remedy undo_later_batches_first: a record or a representative / head-office role changed after the batch, or a later workplace or department stands under it), record_in_use, or undo_blocked (what stands in the way is out of the caller's scope). */
             409: {
                 headers: {
                     [name: string]: unknown;

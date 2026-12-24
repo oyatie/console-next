@@ -155,7 +155,7 @@ export function PhoneBottomNav({
         <bdi className={s.label}>{item.label}</bdi>
         <div className={s.iconRow}>
           <Icon size={20} aria-hidden="true" />
-          {item.count !== undefined && item.count > 0 ? <Badge count={item.count} more={item.countMore} tone="attention" /> : null}
+          {item.count !== undefined && item.count > 0 ? <Badge count={item.count} more={item.countMore} max={99} tone="attention" /> : null}
         </div>
       </>
     );

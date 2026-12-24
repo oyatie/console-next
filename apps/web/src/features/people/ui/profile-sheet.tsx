@@ -1,4 +1,3 @@
-import { MissingEmployment } from "./missing-employment";
 import { useState } from "react";
 import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
@@ -15,7 +14,7 @@ import { Field, TextInput } from "../../../ui/field/field";
 import { TextArea } from "../../../ui/field/text-area";
 import { MaskedField } from "../../../ui/masked-field/masked-field";
 import { correctEmployee, fileRequest, type ChangeRequest, type Correction, type CorrectionChanges } from "../api";
-import { changes, EMPTY, FIELDS, needsSecond, type Current, type Draft, type Field as Key } from "../domain/corrections";
+import { changes, EMPTY, secondPersonFields, type Current, type Draft, type Field as Key } from "../domain/corrections";
 import { Composer } from "../../../ui/composer/composer";
 import s from "./lifecycle.module.css";
 
@@ -42,6 +41,7 @@ export function ProfileSheet({ d, mode, onClose, onDone }: { d: Detail; mode: "c
   const [tried, setTried] = useState(false);
   const current: Current = { name: e.name, phone: (m?.phone_e164 ?? d.phone_e164) ?? undefined, hire_date: e.hire_date ?? undefined, employment_type: m?.employment_type ?? undefined, base_pay: m?.base_pay != null ? String(m.base_pay) : undefined };
   const diff = changes(current, v);
+  const second = secondPersonFields(diff, current);
   const other = mode === "request" && kind === "OTHER";
   const missing = { kind: !kind, fields: kind === "PROFILE_CORRECTION" && Object.keys(diff).length === 0, reason: !reason.trim(), note: other && !note.trim() };
   const count = Object.values(missing).filter(Boolean).length;
@@ -69,7 +69,7 @@ export function ProfileSheet({ d, mode, onClose, onDone }: { d: Detail; mode: "c
   const hint = (k: Key) => t("profile.current", { value: was(k) });
   const consequence =
     mode === "request" ? t("profile.request.consequence", { name: e.name })
-    : needsSecond(diff) ? t("profile.correct.consequence.second", { name: e.name })
+    : second.length ? t("profile.correct.consequence.second", { name: e.name })
     : t("profile.correct.consequence", { name: e.name });
   return (
     <Composer
@@ -112,8 +112,7 @@ export function ProfileSheet({ d, mode, onClose, onDone }: { d: Detail; mode: "c
           {/* A field the requester may not read is not offered (no pay change proposed unseen). HR
               corrects a phone kept on the person too, when there is no employment profile. */}
           {(m || mode === "correct") && !hidden("phone") && <MaskedField label={t("profile.field.phone")} required={false} format={FORMATS.phone} value={v.phone} onChange={(phone) => set({ phone })} hint={hint("phone")} />}
-          {m && (
-            <>
+          {/* The first employment type makes the employment record a pay is kept on. */}
           <ChoiceField
             label={t("profile.field.employment_type")}
             required={false}
@@ -123,15 +122,12 @@ export function ProfileSheet({ d, mode, onClose, onDone }: { d: Detail; mode: "c
             onChange={(employment_type) => set({ employment_type })}
             footer={v.employment_type && <Button variant="ghost" onClick={() => set({ employment_type: "" })}>{t("profile.clear")}</Button>}
           />
-          {!hidden("base_pay") && (
+          {(m || v.employment_type) && !hidden("base_pay") && (
           <Field label={t("profile.field.base_pay")} required={false} unit={t("profile.won")} hint={hint("base_pay")}>
             {(p) => <TextInput {...p} className="num" inputMode="numeric" value={v.base_pay ? fmtNumber(Number(v.base_pay)) : ""} onChange={(x) => set({ base_pay: x.target.value.replace(/\D/g, "") })} />}
           </Field>
           )}
-            </>
-          )}
-          {!m && <MissingEmployment number={e.employee_number} />}
-          {mode === "correct" && needsSecond(diff) && <p className={s.note}>{t("profile.correct.secondNote", { fields: FIELDS.filter((f) => f in diff && f !== "name" && f !== "phone").map((f) => t(`profile.field.${f}`)).join(", ") })}</p>}
+          {mode === "correct" && second.length > 0 && <p className={s.note}>{t("profile.correct.secondNote", { fields: second.map((f) => t(`profile.field.${f}`)).join(", ") })}</p>}
         </section>
       )}
       <section className={s.section} aria-labelledby="pf-why">

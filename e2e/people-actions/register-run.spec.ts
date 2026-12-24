@@ -4,7 +4,6 @@ import { clickCounter } from "../clicks";
 import { koDate, go } from "../flows";
 import { tenantInSetup } from "../setup-flows";
 import { apiOf, bearerOf, codeOf, headcount } from "../helpers/api";
-import { registerSheet } from "../helpers/register";
 import { addDepartments } from "../structure-flows";
 
 // 연속 등록 (spec employee-ux E3-run) from an empty database through the UI: one row per person, saved with ⌘↵ into
@@ -45,7 +44,7 @@ test("연속 등록: rows saved with ⌘↵, carried values, gaps named, a names
 
   const c = clickCounter();
   await go(admin, "/people/new");
-  await c.click(registerSheet(admin).getByRole("link", { name: "연속 등록" }));
+  await c.click(admin.getByRole("main").getByRole("link", { name: "연속 등록", exact: true }));
   await expect(admin.getByRole("heading", { name: "연속 등록", level: 1 })).toBeVisible();
   await expect(cell(admin, 1, "이름")).toBeFocused();
   // Nothing carried, nothing chosen: the chips are off (an empty field cannot be switched on).

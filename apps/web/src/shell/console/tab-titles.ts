@@ -61,6 +61,7 @@ const STATIC_ROUTES: Readonly<Record<string, MessageId>> = {
   "/payroll/runs/new": "shellRoutes.payrollRunNew",
   "/payroll/setup": "shellRoutes.payrollSetup",
   "/payroll/reference": "shellRoutes.payrollReference",
+  "/statutory": "shell.link.statutory",
   "/access": "shellRoutes.accessRoles",
   "/access/roles": "shellRoutes.accessRoles",
   "/access/roles/new": "shellRoutes.accessRoleNew",
@@ -121,9 +122,6 @@ function resolveQueryViewTitle(path: string, searchStr: string): string | RouteT
     if (tab === "import") return t("shellRoutes.attendanceImport");
     return attendanceMonthMeta(params);
   }
-  if (path === "/statutory") {
-    return t("shell.link.statutory");
-  }
   return null;
 }
 
@@ -152,7 +150,7 @@ export function resolveRouteTabMeta({
   const dynamic = resolveDynamicRouteMeta(path);
   if (dynamic) return dynamic;
   const matchedTo = activeLink(path, allLinks);
-  const matched = matchedTo ? allLinks.find(link => link.to === matchedTo) : undefined;
+  const matched = allLinks.find(link => link.to === matchedTo);
   if (matched) return { title: t(matched.label), isFallback: false, recordSpec: null };
   return { title: platform ? t("shell.link.tenants") : t("shell.link.home"), isFallback: false, recordSpec: null };
 }

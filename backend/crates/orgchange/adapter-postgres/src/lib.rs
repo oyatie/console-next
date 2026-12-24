@@ -34,7 +34,8 @@ use console_orgchange_domain::{
     OrgUnitDetailView, OrgUnitHeadView, OrgUnitKind, OrgUnitListView, OrgUnitMemberView,
     OrgUnitMembersView, OrgUnitReference, OrgUnitRevisionView, OrgUnitStatus, PreflightBlocker,
     PreflightReport, PreflightWarning, SITE_IS_A_WORKPLACE, SettlementItemView, SettlementKey,
-    StepDecision, TargetKind, TreeEntry, refuse_retired, tree_order, validate_proposal,
+    StepDecision, TargetKind, TreeEntry, WaitingStep, refuse_retired, tree_order,
+    validate_proposal,
 };
 use console_platform_db::{
     DbError, PeriodLockDomain, assert_period_open, with_audit, with_audits, with_org_conn,

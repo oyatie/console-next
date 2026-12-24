@@ -19,7 +19,7 @@ import {
   shortMonthDay,
   type OptionalWorklistColumn,
 } from "../domain/inline-decide";
-import { ntsAnchor, reasonLines, recordAction, taskTitleKey, type RowAction } from "./grouped-queue";
+import { ntsAnchor, personOrPeople, reasonLines, recordAction, taskTitleKey, type RowAction } from "./grouped-queue";
 import s from "./worklist-console.module.css";
 import { CompactSubject } from "./worklist-subject";
 
@@ -174,7 +174,7 @@ export function ConsoleWorklistTable({
       cell: item => {
         const group = isCollapsedFold(item) ? foldedMap.get(item.id)! : [item];
         const taskLabel = t(taskTitleKey(item));
-        const rowLabel = group.length > 1 ? t("home.inbox.foldCount", { kind: taskLabel, count: group.length }) : `${taskLabel} ${item.title}`;
+        const rowLabel = group.length > 1 ? t("home.inbox.foldCount", { kind: taskLabel, count: group.length }) : `${taskLabel} ${personOrPeople(item)}`;
         return (
           <div role="presentation" onClick={e => e.stopPropagation()}>
             <Check

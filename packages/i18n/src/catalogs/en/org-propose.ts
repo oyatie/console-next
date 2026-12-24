@@ -112,7 +112,7 @@ export const enOrgPropose = {
   "orgPropose.consequence.start": "Submitting starts approval; once approved it can apply from {date}.",
   "orgPropose.consequence.startNoDate": "Submitting starts approval; once approved it can apply from the effective date.",
   "orgPropose.consequence.manual": "Once approved it applies by itself on its date.",
-  "orgPropose.consequence.final": "After submitting you cannot withdraw or edit it; ask an approver to reject it if something needs fixing.",
+  "orgPropose.consequence.final": "After submitting it cannot be edited; you can withdraw it while it is in approval.",
   "orgPropose.consequence.direct": "It applies at once.",
   "orgPropose.consequence.directDated": "It applies by itself on {date}. Until then the schedule can be edited or cancelled.",
   "orgPropose.consequence.directUndo": "To undo it afterwards, record a new org change. The change and its reason stay on record.",

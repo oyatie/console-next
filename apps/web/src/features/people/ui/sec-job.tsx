@@ -11,7 +11,6 @@ import { daysBetween } from "../domain/roster";
 import { EmploymentPlacement } from "./employment-placement";
 import { EmploymentRecord } from "./employment-record";
 import type { Card } from "./use-card";
-import { MissingEmployment } from "./missing-employment";
 import s from "./card.module.css";
 import { Muted } from "../../../ui/muted/muted";
 import { useReleaseToggle } from "../../../lib/release-toggles";
@@ -42,12 +41,12 @@ export function SecJob({ c, calm = false, onFix, onAct, onTab, onContract }: { c
   const left = end ? daysBetween(todayKst(), end) : 0;
   // A reader without the grant does not read the job facts: say so rather than show them as empty.
   const none = <Muted>{t(c.readable ? "empCard.none" : "people.field.restricted")}</Muted>;
-  const rc = (field: string, key: string) => c.editable && <FieldMark kind="rc" field={field} onPress={() => onFix(key)} />;
+  const rc = (field: string, key: string, empty = false) => c.editable && <FieldMark kind={empty ? "first" : "rc"} field={field} onPress={() => onFix(key)} />;
+  const type = (d.employment ?? d.pending_employment)?.employment_type;
   const verb = (field: string, text: string, act: string) => c.editable && <FieldMark kind="verb" field={field} text={text} onPress={() => onAct(act)} />;
   const count = items.filter((x) => x.state !== "CANCELLED").length;
   return (
     <RecordSection id="s2" no={2} title={t("empCard.sec.job")} two tools={<Button variant="ghost" onClick={onTab}><History size={14} aria-hidden /> {t("empCard.job.events", { count })}</Button>}>
-      {c.editable && !d.employment && !d.pending_employment && <MissingEmployment number={e.employee_number} />}
       <FieldRow label={t("empCard.f.status")}  mark={<FieldMark kind="lock" field={t("empCard.f.status")} />}>
         {status.label}
         {e.status_since && <Muted> · {t("empCard.status.since", { date: fmtDate(e.status_since) })}</Muted>}
@@ -75,13 +74,13 @@ export function SecJob({ c, calm = false, onFix, onAct, onTab, onContract }: { c
       </FieldRow>
       <FieldRow id="f-job" no="6" label={t("empCard.f.job")} mark={rc(t("empCard.f.job"), "job")}>{title(k.job_id) ?? e.job ?? <span className={s.warn}>{t("empCard.missing")}</span>}</FieldRow>
       <FieldRow id="f-family" label={t("empCard.f.family")} mark={rc(t("empCard.f.family"), "family")}>{title(k.job_family_id) ?? none}</FieldRow>
-      <FieldRow id="f-employment_type" no="7" label={t("empCard.f.type")} mark={rc(t("empCard.f.type"), "employment_type")}>{d.employment?.employment_type ? label(EMPLOYMENT_TYPE, d.employment.employment_type) : <span className={s.warn}>{t("empCard.type.missing")}</span>}</FieldRow>
+      <FieldRow id="f-employment_type" no="7" label={t("empCard.f.type")} mark={rc(t("empCard.f.type"), "employment_type", !type)}>{type ? label(EMPLOYMENT_TYPE, type) : <span className={s.warn}>{t("empCard.type.missing")}</span>}</FieldRow>
       {end && (
         <FieldRow id="f-contract_end" no="7" label={t("empCard.f.contractEnd")} mark={verb(t("empCard.f.contractEnd"), t("empCard.verb.renew"), "CONTRACT_RENEWAL")}>
           <span className={s.num}>{fmtDate(end)}</span> <span className={left < 0 ? s.warn : s.steel}>{left < 0 ? t("empCard.contractEnd.past") : t("empCard.contractEnd.left", { days: left })}</span>
         </FieldRow>
       )}
-      <FieldRow id="f-hire_date" no="7" label={t("empCard.f.hire")}  mark={c.editable && <FieldMark kind="corTwo" field={t("empCard.f.hire")} onPress={() => onFix("hire_date")} />}>
+      <FieldRow id="f-hire_date" no="7" label={t("empCard.f.hire")}  mark={c.editable && <FieldMark kind={e.hire_date ? "corTwo" : "first"} field={t("empCard.f.hire")} onPress={() => onFix("hire_date")} />}>
         <span className={s.num}>{e.hire_date ? fmtDate(e.hire_date) : t("empCard.missing")}</span>
       </FieldRow>
       <FieldRow

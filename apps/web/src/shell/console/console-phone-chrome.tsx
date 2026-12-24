@@ -81,6 +81,7 @@ export function ConsolePhoneBottom({
   inboxName,
   inboxDescription,
   approvalsCount,
+  approvalsDescription,
   platform,
   mode,
   unlinked,
@@ -95,6 +96,7 @@ export function ConsolePhoneBottom({
   inboxName?: string;
   inboxDescription?: string;
   approvalsCount?: number;
+  approvalsDescription?: string;
   platform: boolean;
   mode?: "self-service";
   /** An account with no employee record has no certificates of its own to open. */
@@ -110,7 +112,7 @@ export function ConsolePhoneBottom({
   const items: PhoneNavItem[] =
     !platform && mode === "self-service"
       ? [
-          { id: "/", href: "/", label: t("shell.link.home"), icon: Home, count: inboxCount },
+          { id: "/", href: "/", label: t("shell.link.home"), icon: Home, count: inboxCount, countMore: !inboxExact, description: inboxDescription },
           { id: "/leave", href: "/leave", label: t("shell.link.leave"), icon: CalendarDays },
           { id: "/payslips", href: "/payslips", label: t("shell.link.payroll"), icon: Banknote },
           ...(unlinked ? [] : [{ id: CERTIFICATES, href: CERTIFICATES, label: t("shell.link.certificates"), icon: FileText }]),
@@ -119,7 +121,7 @@ export function ConsolePhoneBottom({
       : links.map(link =>
           link.countKey === "inbox"
             ? { id: link.to, href: link.to, label: t(link.label), icon: link.icon, count: inboxCount, countMore: !inboxExact, name: inboxName, description: inboxDescription }
-            : { id: link.to, href: link.to, label: t(link.label), icon: link.icon, count: link.countKey === "approvals" ? approvalsCount : undefined },
+            : { id: link.to, href: link.to, label: t(link.label), icon: link.icon, ...(link.countKey === "approvals" && { count: approvalsCount, description: approvalsDescription }) },
         );
   const here = useLocation({ select: location => location.href });
   if (!platform && mode !== "self-service" && !items.some(item => item.id === "/account")) {

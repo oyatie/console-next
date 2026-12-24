@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test } from "@playwright/test";
 import { apiAs, soloTenant } from "./chaos";
-import { go } from "./flows";
+import { go, kstDate } from "./flows";
 import { pressRegister, registerSheet } from "./helpers/register";
 
 test("Home attention shares the authorized worklist and preserves item aging", { tag: ["@hr", "@regression"] }, async ({ browser }) => {
@@ -10,7 +10,7 @@ test("Home attention shares the authorized worklist and preserves item aging", {
   await go(page, "/people/new");
   const sheet = registerSheet(page);
   await sheet.getByRole("textbox", { name: /^이름/ }).fill("업무확인직원");
-  await sheet.getByRole("button", { name: /^오늘/ }).click();
+  await sheet.getByRole("textbox", { name: /^입사일/ }).fill(kstDate());
   const registered = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === "/api/v1/employees");
   await pressRegister(page);
   expect((await registered).status()).toBe(201);

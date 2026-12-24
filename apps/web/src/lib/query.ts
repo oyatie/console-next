@@ -1,7 +1,7 @@
 // Query descriptors whose keys derive from the API path: `[path, params]`. A command invalidates by
 // path prefix, so a read is refreshed by every write under its path, and two screens asking the
 // same path with the same params share one cache entry.
-import { hashKey, isCancelledError, type Query, type QueryClient } from "@tanstack/react-query";
+import { hashKey, isCancelledError, type FetchQueryOptions, type Query, type QueryClient } from "@tanstack/react-query";
 export type { QueryClient } from "@tanstack/react-query";
 import { api, unwrap } from "@console/api";
 import type { AllPaths as paths } from "@console/api/pending";
@@ -34,10 +34,12 @@ export const get = <P extends Gettable>(path: P, init?: { params: Params<P> }) =
 /** A read the API client wraps (not a plain GET), keyed by its path all the same. */
 export const read = <T>(path: string, queryFn: (context?: { signal?: AbortSignal }) => Promise<T>, params?: unknown) => ({ queryKey: [path, params ?? null] as const, queryFn });
 
-export async function fetchSharedRead<T>(client: QueryClient, descriptor: { queryKey: readonly unknown[]; queryFn: () => Promise<T> }, signal?: AbortSignal) {
+type SharedRead<T> = Pick<FetchQueryOptions<T>, "retry"> & { queryKey: readonly unknown[]; queryFn: () => Promise<T> };
+
+export async function fetchSharedRead<T>(client: QueryClient, descriptor: SharedRead<T>, signal?: AbortSignal) {
   for (;;) {
     try {
-      return await client.fetchQuery({ ...descriptor, staleTime: 0, retry: false });
+      return await client.fetchQuery({ retry: false, ...descriptor, staleTime: 0 });
     } catch (error) {
       // The caller's own query was cancelled (its readers left): nobody waits for the answer, so nothing reads again.
       if (!isCancelledError(error) || signal?.aborted) throw error;

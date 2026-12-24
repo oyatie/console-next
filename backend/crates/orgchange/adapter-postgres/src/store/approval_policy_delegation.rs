@@ -2,29 +2,51 @@
 //! Active delegation lookup and delegator separation-of-duties checks for org-change steps.
 use crate::*;
 
-/// Lists active delegators who have granted `actor` substitute approval authority
-/// for `org_structure` today (KST, as delegations are entered) when tenant policy
-/// permits delegation. A deactivated delegator delegates nothing.
+/// The `org_structure` delegations in force today (KST, as they are entered) where the tenant's
+/// policy permits them. A deactivated account neither delegates nor stands in.
+macro_rules! delegations {
+    () => {
+        "approval_delegations d \
+         JOIN users g ON g.id = d.delegator_user_id AND g.org_id = d.org_id AND g.is_active \
+         JOIN users a ON a.id = d.delegate_user_id AND a.org_id = d.org_id AND a.is_active \
+         WHERE d.revoked_at IS NULL \
+           AND (now() AT TIME ZONE 'Asia/Seoul')::date BETWEEN d.valid_from AND d.valid_to \
+           AND (d.doc_classes IS NULL OR 'org_structure' = ANY(d.doc_classes)) \
+           AND COALESCE((SELECT p.allow_delegation FROM approval_policies p \
+                         WHERE p.org_id = d.org_id AND p.doc_class = 'org_structure' AND p.active = true \
+                         ORDER BY p.version DESC LIMIT 1), true) "
+    };
+}
+pub(crate) use delegations;
+
+/// The name of who may decide the pending step `s` today in its assignee's place; never the drafter,
+/// who may not decide their own request.
+macro_rules! delegate_name {
+    () => {
+        concat!(
+            "(SELECT (SELECT n.display_name FROM person_accounts_current n WHERE n.id = d.delegate_user_id) FROM ",
+            $crate::store::delegations!(),
+            "AND s.decision = 'PENDING' AND d.org_id = s.org_id AND d.delegator_user_id = s.assigned_user_id \
+             AND d.delegate_user_id <> (SELECT q.drafted_by FROM org_change_requests q WHERE q.id = s.request_id) \
+             ORDER BY d.created_at DESC LIMIT 1) AS assigned_delegate_name"
+        )
+    };
+}
+pub(crate) use delegate_name;
+
+/// Lists active delegators who have granted `actor` substitute approval authority today.
 pub(crate) async fn active_delegators_in_tx(
     tx: Tx<'_, '_>,
     org: OrgId,
     actor: UserId,
 ) -> Result<Vec<Uuid>, PgOrgChangeError> {
-    let rows: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT d.delegator_user_id FROM approval_delegations d \
-         JOIN users u ON u.id = d.delegator_user_id AND u.org_id = d.org_id AND u.is_active \
-         WHERE d.org_id = $1 AND d.delegate_user_id = $2 \
-           AND d.valid_from <= $3 AND d.valid_to >= $3 \
-           AND d.revoked_at IS NULL \
-           AND (d.doc_classes IS NULL OR 'org_structure' = ANY(d.doc_classes)) \
-           AND COALESCE((SELECT p.allow_delegation FROM approval_policies p \
-                         WHERE p.org_id = $1 AND p.doc_class = 'org_structure' AND p.active = true \
-                         ORDER BY p.version DESC LIMIT 1), true) \
-         ORDER BY d.created_at DESC",
-    )
+    let rows: Vec<Uuid> = sqlx::query_scalar(concat!(
+        "SELECT d.delegator_user_id FROM ",
+        delegations!(),
+        "AND d.org_id = $1 AND d.delegate_user_id = $2 ORDER BY d.created_at DESC",
+    ))
     .bind(*org.as_uuid())
     .bind(*actor.as_uuid())
-    .bind(today_kst())
     .fetch_all(tx.as_mut())
     .await?;
     Ok(rows)

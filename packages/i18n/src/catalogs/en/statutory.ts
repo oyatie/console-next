@@ -98,7 +98,7 @@ export const enStatutory = {
   "statutory.nationality": "Nationality",
   "statutory.income_threshold_pending": "2027 income threshold amount pending publication",
   "statutory.rule": "Review applicable law",
-  "statutory.coverageRule": "Covered by the employment filing · Act on the Collection of Insurance Premiums for Employment Insurance and Industrial Accident Compensation Insurance, Article 16-10(7)",
+  "statutory.coverageRule": "The employment insurance filing can cover this one",
   "statutory.birthDateRestricted": "Date-of-birth confirmation requires tenant-wide employee management access. Request confirmation from the employee card.",
   "statutory.preparing": "Preparation",
   "statutory.pension_lecturer_covered": "Pension lecturer exception verified",

@@ -5,6 +5,7 @@ import { beforeAll, expect, test, vi } from "vitest";
 import { loadCatalog } from "@console/i18n";
 import type { Composer } from "../../../ui/composer/composer";
 import { RegisterSheet } from "./register-sheet";
+import { useRegisterForm } from "./use-register-form";
 import { receipts } from "./use-register-receipts";
 
 const state = vi.hoisted(() => ({ opensOn: "2020-03-02" as string | undefined, error: undefined as unknown, submit: () => {}, mutate: vi.fn(), phase: "OPERATING", scoped: false, registered: (() => {}) as (result: { out: unknown; missed?: unknown }, input: { next: boolean }) => void }));
@@ -26,7 +27,10 @@ vi.mock("./register-place", () => ({ RegisterPlace: ({ hidePreview }: { hidePrev
 vi.mock("./register-toast", () => ({ RegisterToast: () => null }));
 let ApiError: typeof import("@console/api").ApiError;
 beforeAll(async () => { ({ ApiError } = await vi.importActual<typeof import("@console/api")>("@console/api")); vi.stubGlobal("requestAnimationFrame", vi.fn()); await loadCatalog("ko"); });
-const render = () => renderToStaticMarkup(<RegisterSheet preset="unit" onClose={() => {}} onOpen={() => {}} onRehire={() => {}} />);
+function Sheet({ goesOn }: { goesOn?: boolean }) {
+  return <RegisterSheet form={useRegisterForm({ preset: "unit", goesOn, onClose: () => {}, onOpen: () => {}, onRehire: () => {} })} />;
+}
+const render = (goesOn?: boolean) => renderToStaticMarkup(<Sheet goesOn={goesOn} />);
 
 test("a pre-opening hire keeps the typed date and names the opening date and import route at the hire field", () => {
   state.opensOn = "2020-03-02";
@@ -72,6 +76,15 @@ test.each([["SETUP", true], ["OPERATING", false]])("in %s the sheet goes on to t
   state.submit();
   expect(state.mutate.mock.calls[0]?.[0]).toEqual({ next });
   state.phase = "OPERATING";
+});
+
+// The page of its own goes on to the next person from the start, whatever the phase.
+test("a form that starts out going on keeps the page for the next person after go-live", () => {
+  state.opensOn = "2019-01-02";
+  render(true);
+  state.mutate.mockClear();
+  state.submit();
+  expect(state.mutate.mock.calls[0]?.[0]).toEqual({ next: true });
 });
 
 // Undoing a setup registration deletes the person, which only a tenant-wide grant may do: a scoped admin's receipt

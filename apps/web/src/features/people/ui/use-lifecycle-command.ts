@@ -8,7 +8,6 @@ import type { Draft } from "./use-lifecycle-draft";
 
 /** APPOINT with no role: the employee holds no role after (vacate_position_kind). */
 export const VACATE = "vacate";
-export const NO_ACKS = { korean_labor_law_ack: false, payroll_cutoff_ack: false, retirement_settlement_ack: false, privacy_notice_ack: false };
 
 /** What the sheet knows beyond the typed draft: the version it read (BW-11 pin) and what it replaces or corrects. */
 export type Context = {
@@ -34,7 +33,6 @@ export function lifecycleBody(v: Draft, c: Context): LifecycleRequest {
     effective_date: v.date,
     exception_id: kind === "CONTRACT_RENEWAL" ? v.exceptionId || undefined : undefined,
     comment: v.comment.trim(),
-    signoffs: { ...NO_ACKS, ...v.acks },
     to_org_unit_id: kind === "TRANSFER" || kind === "GROUP_TRANSFER" ? v.unit : undefined,
     to_workplace_id: kind === "GROUP_TRANSFER" ? v.workplaceId : undefined,
     group_transfer: kind === "GROUP_TRANSFER" ? factsBody(v) : undefined,

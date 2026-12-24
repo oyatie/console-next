@@ -124,9 +124,9 @@ impl PgOrgChangeStore {
                 for row in &rows {
                     match summary_from_row(tx, row, at, now).await {
                         Ok(mut item) => {
-                            // Who drafted a request is for readers of the whole tenant.
+                            // Who drafted a request, and who decides it, is for readers of the whole tenant.
                             if access.is_some() {
-                                item.drafted_by_name = None;
+                                item.conceal_names();
                             }
                             items.push(item);
                         }

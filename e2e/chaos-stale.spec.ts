@@ -86,7 +86,7 @@ test("a session that ends mid-edit records nothing, re-auths in place and keeps 
   const dialog = admin.getByRole("dialog", { name: "다시 로그인" });
   await expect(dialog).toContainText("작성 중인 내용은 이 화면에 그대로 있으니");
   expect(await mainPhone()).toBe(0);
-  await admin.unrouteAll();
+  await admin.unrouteAll({ behavior: "ignoreErrors" });
   await faultNext(admin, /\/api\/v1\/legal-entities\/[^/]+$/, "slow", "PUT");
   const saved = admin.waitForResponse((r) => r.request().method() === "PUT" && new URL(r.url()).pathname === `/api/v1/legal-entities/${id}`);
   await dialog.getByRole("button", { name: "패스키로 다시 로그인" }).click();

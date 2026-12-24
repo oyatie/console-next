@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { lazy, Suspense } from "react";
 import { Link } from "@tanstack/react-router";
 import { TriangleAlert, X } from "lucide-react";
 import { t } from "@console/i18n";
+import { chunk } from "../../../lib/chunk-guard";
 import { Banner } from "../../../ui/banner/banner";
 import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
 import { Card } from "../../../ui/card/card";
+import { ReadSkeleton } from "../../../ui/skeleton/skeleton";
 import type { WizardStep } from "../domain/create";
 import { FoundingChoice } from "./create-founding";
 import { CertChecklist, NotCollected, OriginalCard } from "./create-cert-aside";
@@ -14,10 +17,13 @@ import { CertForm } from "./create-cert-form";
 import { IdOrgForm } from "./create-idorg-form";
 import { KindAndName } from "./create-kind-and-name";
 import { RegistryForm } from "./create-registry-form";
-import { ReviewNextAside, ReviewStep } from "./create-review-step";
 import type { CreateState } from "./use-create";
 import type { useEntityWizardController } from "./use-entity-wizard";
 import s from "./entity-create.module.css";
+
+// The last step: the first ones do not wait for it.
+const ReviewStep = lazy(() => chunk(import("./create-review-step")).then((m) => ({ default: m.ReviewStep })));
+const ReviewNextAside = lazy(() => chunk(import("./create-review-step")).then((m) => ({ default: m.ReviewNextAside })));
 
 type WizardController = ReturnType<typeof useEntityWizardController>;
 
@@ -95,11 +101,11 @@ export function WizardRegistryCard({ c, flat }: { c: CreateState; flat?: boolean
 }
 
 export function WizardReviewAside({ c, flat }: { c: CreateState; flat?: boolean }) {
-  return <ReviewNextAside c={c} flat={flat} />;
+  return <Suspense fallback={null}><ReviewNextAside c={c} flat={flat} /></Suspense>;
 }
 
 export function WizardReviewMain({ c, go, flat }: { c: CreateState; go: (s: WizardStep) => void; flat?: boolean }) {
-  return <ReviewStep c={c} goTo={go} flat={flat} />;
+  return <Suspense fallback={<ReadSkeleton layout="form" />}><ReviewStep c={c} goTo={go} flat={flat} /></Suspense>;
 }
 
 export function WizardConsequence({ w }: { w: WizardController }) {

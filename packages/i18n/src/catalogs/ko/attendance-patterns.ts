@@ -36,7 +36,7 @@ export const koAttendancePatterns: Record<keyof typeof enAttendancePatterns, str
   "attendancePatterns.kind.DEEMED": "간주 (사업장 밖)",
   "attendancePatterns.kind.DEEMED.hint": "출장·외근의 소정근로 간주",
   "attendancePatterns.kind.DISCRETIONARY": "재량",
-  "attendancePatterns.kind.DISCRETIONARY.hint": "시행령 제31조 업무만",
+  "attendancePatterns.kind.DISCRETIONARY.hint": "법령이 정한 업무만",
   // Holiday handling
   "attendancePatterns.holidayRule.OFF": "공휴일에 쉼",
   "attendancePatterns.holidayRule.OFF.hint": "공휴일·약정휴일인 근무일은 유급휴일이 됩니다",

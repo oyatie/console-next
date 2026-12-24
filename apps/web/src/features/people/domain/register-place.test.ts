@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test } from "vitest";
 import type { components } from "@console/api/schema";
-import { placeOptions, resolvePlace, type PlaceOption } from "./register-place";
+import { nextNumber, placeOptions, resolvePlace, type PlaceOption } from "./register-place";
 
 test("registration uses the server's first permitted placement date, including for a picked workplace", () => {
   const entity = { id: "entity", current: { name: "법인", effective_from: "2026-10-24" }, workplaces: [{ id: "workplace", default_branch_id: "branch", placement_opens_on: "2020-03-02", current: { name: "본사", effective_from: "2026-10-24" } }] } as unknown as components["schemas"]["LegalEntity"];
@@ -20,4 +20,13 @@ test("a grant narrower than the tenant offers only the places its structure show
   const ids = (tenantWide: boolean) => placeOptions(units, roots, [], null, tenantWide).map((o) => o.unit.id);
   expect(ids(false)).toEqual(["site-a", "team-a"]);
   expect(ids(true)).toEqual(["site-a", "team-a", "site-b", "loose"]);
+});
+
+test("the next employee number comes from the narrowest rule over the place, and from none without a rule", () => {
+  const rule = (scope_kind: string, scope_id: string | null, next_number: string) => ({ scope_kind, scope_id, next_number }) as components["schemas"]["EmployeeNumberRule"];
+  const rules = [rule("TENANT", null, "T-1"), rule("LEGAL_ENTITY", "le", "L-1"), rule("WORKPLACE", "wp", "W-1")];
+  expect(nextNumber(rules, { workplaceId: "wp", entityId: "le" })).toBe("W-1");
+  expect(nextNumber(rules, { workplaceId: "other", entityId: "le" })).toBe("L-1");
+  expect(nextNumber(rules, undefined)).toBe("T-1");
+  expect(nextNumber([], undefined)).toBeNull();
 });

@@ -85,6 +85,8 @@ test("uncommitted combobox filter text in employee registration closes cleanly, 
   const fixture = await mockScreen(page, screens[1], "populated");
   await mockLifecycleSheets(page, lifecycleSheetScreens[0]);
   await mockRoute(page, "get", "/api/v1/access/me", { status: 200, json: { account_id: user.id, is_ops: true, phase: "OPERATING", as_of: AT, entries: [] } });
+  // Below the desktop width the registration is a sheet.
+  await page.setViewportSize({ width: 1000, height: 800 });
   await page.goto("/people/new");
   const probe = page.getByRole("dialog", { name: t("register.title"), exact: true });
   const placement = probe.getByRole("combobox", { name: t("register.place.label"), exact: true });
@@ -94,6 +96,7 @@ test("uncommitted combobox filter text in employee registration closes cleanly, 
   await probe.getByRole("button", { name: t("uiSheet.close"), exact: true }).last().click();
   await expect(probe).toBeHidden();
 
+  await page.setViewportSize({ width: 1280, height: 720 });
   await go(page, `/people/${id(4000)}?act=TRANSFER`);
   const transfer = page.getByRole("dialog");
   await transfer.getByRole("combobox").first().fill("인사");
@@ -194,6 +197,8 @@ test("Back from a URL-opened Sheet (PUSH onClose) leaves no dead history entry",
   await orgPanelReads(page);
   await mockLifecycleSheets(page, lifecycleSheetScreens[0]);
   await mockRoute(page, "get", "/api/v1/access/me", { status: 200, json: { account_id: user.id, is_ops: true, phase: "OPERATING", as_of: AT, entries: [] } });
+  // Below the desktop width the registration is a sheet.
+  await page.setViewportSize({ width: 1000, height: 800 });
   await go(page, "/");
   await go(page, "/people/new");
   await expect(page.getByRole("dialog", { name: t("register.title"), exact: true })).toBeVisible();
@@ -201,6 +206,7 @@ test("Back from a URL-opened Sheet (PUSH onClose) leaves no dead history entry",
   await expect(page).toHaveURL(/\/$/);
   await routeReady(page, "/");
   await expect(page.getByRole("dialog", { name: t("register.title"), exact: true })).toHaveCount(0);
+  await page.setViewportSize({ width: 1280, height: 720 });
   await go(page, "/org?tab=entities");
   await page.getByRole("link", { name: t("entityQuick.title"), exact: true }).first().click();
   await expect(page).toHaveURL(/add=true/);
@@ -456,7 +462,8 @@ test("open Sheet, CommandPalette, and Combobox popover contain overscroll withou
   await page.keyboard.press("Escape");
   await expect(paletteDialog).toHaveCount(0);
 
-  // 2. Sheet + Combobox .popover (/people/new)
+  // 2. Sheet + Combobox .popover (/people/new, a sheet below the desktop width)
+  await page.setViewportSize({ width: 1000, height: 900 });
   await go(page, "/people/new");
   const sheet = page.getByRole("dialog", { name: t("register.title"), exact: true });
   await expect(sheet).toBeVisible();

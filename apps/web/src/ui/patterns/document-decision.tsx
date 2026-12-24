@@ -23,6 +23,7 @@ export function DocumentDecision({
   document,
   decision,
   decisionLabel,
+  decisionWidth,
   foot,
   facts: _facts,
   overlays,
@@ -68,7 +69,7 @@ export function DocumentDecision({
             />
           </div>
           {dockedDecision ? (
-            <aside className={s.decisionAside} aria-label={decisionLabel}>
+            <aside ref={el => { if (decisionWidth) el?.style.setProperty("--decision-w", decisionWidth); }} className={s.decisionAside} aria-label={decisionLabel}>
               {dockedDecision}
             </aside>
           ) : null}

@@ -89,7 +89,7 @@ export function buildPanelBasicItems(opts: {
           },
         ]
       : []),
-    ...(p?.nationality || r?.sex ? [{ key: "natSex", label: t("empCard.f.nationality"), value: [p?.nationality, r?.sex ? t(SEX_LABEL[r.sex]) : null].filter(Boolean).join(MID_DOT) }] : []),
+    ...(p?.nationality || r?.sex ? [{ key: "natSex", label: [p?.nationality && t("import.target.nationality"), r?.sex && t("empCard.f.sex")].filter(Boolean).join(MID_DOT), value: [p?.nationality, r?.sex ? t(SEX_LABEL[r.sex]) : null].filter(Boolean).join(MID_DOT) }] : []),
     ...customFor("PERSONAL"),
   ];
 

@@ -52,12 +52,15 @@ test("the English UI names a 법인 by its English name on every surface, and Ko
   await english(p.getByRole("row").filter({ hasText: "김영문" }));
   await english(orgRail(p, en));
 
-  // The register sheet's scope (one 법인).
+  // The register sheet's scope (one 법인), which the narrower window's sheet names.
+  const desktop = p.viewportSize()!;
+  await p.setViewportSize({ width: 1000, height: desktop.height });
   await go(p, "/people/new");
   const sheet = p.getByRole("dialog", { name: "Register employee" });
   await expect(sheet).toContainText(`scope ${EN}`);
   await expect(sheet).not.toContainText("누리");
   await p.keyboard.press("Escape");
+  await p.setViewportSize(desktop);
 
   // The 법인 list.
   await go(p, "/org/entities");
@@ -72,6 +75,7 @@ test("the English UI names a 법인 by its English name on every surface, and Ko
   await go(p, record);
   await expect(p.getByRole("heading", { level: 1 })).toHaveText(`${LEGAL} · ${EN}`);
   await expect(p.getByRole("navigation", { name: ko["uiCrumbs.label"] })).toContainText(LEGAL);
+  await p.setViewportSize({ width: 1000, height: desktop.height });
   await go(p, "/people/new");
   await expect(p.getByRole("dialog", { name: "직원 등록" })).toContainText(LEGAL);
 });

@@ -231,7 +231,7 @@ test.describe("one state contract across console routes", () => {
   for (const path of ["/", "/people", "/attendance", "/people/import", "/org/entities/new", "/access/roles/new", "/access/grants/bulk", "/people/grid", "/people/bulk", "/people/renew", "/people/numbering", "/org/paste", "/org/import", "/platform"]) test(`${path.replaceAll(record, "$id")}: a real account with no grant sees its honest state`, async () => {
     await go(exec, path);
     if (path === "/") {
-      await expect(exec.getByText("이 계정으로 처리할 업무가 없습니다", { exact: true })).toBeVisible();
+      await expect(exec.getByRole("button", { name: "패스키 등록", exact: true })).toBeVisible();
       await expect(exec.getByRole("region", { name: "이 화면에 접근 권한이 없습니다" })).toHaveCount(0);
     } else if (path === "/platform") {
       await expect(exec.getByRole("heading", { name: "페이지를 찾을 수 없습니다", exact: true })).toBeVisible();
@@ -365,7 +365,7 @@ test.describe("one state contract across console routes", () => {
           await startOperations(admin);
         }
         await go(exec, "/");
-        await expect(exec.getByText("이 계정으로 처리할 업무가 없습니다", { exact: true })).toBeVisible();
+        await expect(exec.getByRole("button", { name: "패스키 등록", exact: true })).toBeVisible();
         await expect(exec.getByRole("region", { name: "이 화면에 접근 권한이 없습니다" })).toHaveCount(0);
         await expect(exec.getByRole("navigation", { name: "주 메뉴" })).toBeVisible();
         expect(checklistReads).toEqual([]);

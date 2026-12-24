@@ -56,7 +56,7 @@ for (const screen of orgChangeScreens) for (const state of Object.keys(screen.st
         const record = orgChange(state);
         await expect(main.getByRole("heading", { level: 1 })).toHaveText(t("orgChange.title.create", { name: state === "long" ? LONG_NAME.repeat(3) : "검증부서 1" }));
         await expect(main.getByRole("heading", { level: 1 }).locator("xpath=ancestor::header[1]")).toContainText(t(`enum.orgChangeStatus.${record.status}`));
-        await expect(main.getByRole("region", { name: t("orgChange.proposal"), exact: true })).toContainText(state === "long" ? LONG_NAME.repeat(8) : "조직 운영 개선");
+        await expect(main.getByRole("region", { name: t("orgChange.reason"), exact: true })).toContainText(state === "long" ? LONG_NAME.repeat(8) : "조직 운영 개선");
         // A side panel in Classic, a section of the document rail in Console.
         const history = main.getByRole("complementary", { name: t("orgChange.history"), exact: true }).or(main.getByRole("region", { name: t("orgChange.history"), exact: true }));
         await expect(history.getByRole("listitem")).toHaveCount(Math.min(record.events.length, 50));
@@ -92,12 +92,12 @@ test("saved views use server filters and keep phone cards linked to their record
   try {
     await page.goto(screen.path);
     const main = page.getByRole("main");
-    const views = main.getByRole("group", { name: t("orgChange.list.views") });
+    const views = main.getByRole("navigation", { name: t("orgChange.list.views") });
     const table = main.getByRole("table", { name: t("orgChange.list.title") });
     for (const [view, count] of [["open", 2], ["ready", 1], ["done", 1], ["mine", 2]] as const) {
-      const pick = views.getByRole("button", { name: t(`orgChange.list.view.${view}`, { count: fmtNumber(count) }), exact: true });
+      const pick = views.getByRole("link", { name: `${t(`orgChange.list.view.${view}`)} ${fmtNumber(count)}`, exact: true });
       await pick.click();
-      await expect(pick).toHaveAttribute("aria-pressed", "true");
+      await expect(pick).toHaveAttribute("aria-current", "page");
       await expect(table.locator("tbody > tr")).toHaveCount(count);
     }
     const code = table.getByRole("link", { name: "OC-2026-0001", exact: true });
@@ -141,7 +141,7 @@ for (const state of ["applied", "approval", "draft", "rejected"] as const) for (
     try {
       await page.goto(screen.path);
       const main = page.getByRole("main");
-      const reason = state === "approval" ? main.locator("blockquote").first() : main.getByRole("region", { name: t("orgChange.proposal"), exact: true }).locator("dd").first();
+      const reason = main.getByRole("region", { name: t("orgChange.reason"), exact: true }).locator("blockquote");
       await expect(reason).toHaveText(t("orgUnit.gov.reasonNew"));
       await expect(main.getByText("NEW", { exact: true })).toHaveCount(0);
       if (state === "draft" || state === "rejected") {

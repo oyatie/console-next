@@ -67,7 +67,7 @@ test("a slot names its label before its count, as the desk bar does, and carries
   // The content reads label, then count: "Approvals 4", never "4 Approvals".
   expect(approvals.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()).toBe("Approvals 4");
   expect(todo).toContain('aria-label="To-dos · loading"');
-  expect(todo).toContain(">1,234+</data>");
+  expect(todo).toContain(">99+</data>");
   const describedBy = todo.match(/aria-describedby="([^"]+)"/)?.[1];
   expect(describedBy).toBeTruthy();
   expect(markup).toContain(`<bdi id="${describedBy}" class="sr-only">1,234 or more to-dos</bdi>`);

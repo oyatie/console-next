@@ -22,6 +22,7 @@ macro_rules! heads {
          FROM org_unit_revisions ORDER BY org_unit_id, version DESC)"
     };
 }
+pub(crate) use heads;
 
 /// A unit's current revision.
 #[derive(Debug, Clone)]

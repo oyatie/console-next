@@ -1,8 +1,6 @@
 import { useEffect, useState } from "react";
 import { t } from "@console/i18n";
 import { Button } from "../../../ui/button/button";
-import { Sheet } from "../../../ui/sheet/sheet";
-import { MissingEmployment } from "./missing-employment";
 import { Toast } from "../../../ui/toast/toast";
 import type { Correction } from "../api";
 import { FIELD_CLASS, type FixField } from "../domain/fix";
@@ -39,9 +37,7 @@ export function FixHost({ c, act, onClose, onAct }: { c: Card; act?: string; onC
   return (
     <>
       {said && !act && <Toast state="done" actions={<Button variant="ghost" onClick={() => setSaid(null)}>{t("empCard.quick.dismiss")}</Button>}>{said}</Toast>}
-      {field && FIELDS.has(field) && (!c.d.employment && !c.d.pending_employment && ["employment_type", "base_pay"].includes(field)
-        ? <Sheet open title={t("people.employment.missing.title")} onClose={onClose} consequence={null} actions={null}><MissingEmployment number={c.e.employee_number} /></Sheet>
-        : FIELD_CLASS[field] === "rev"
+      {field && FIELDS.has(field) && (FIELD_CLASS[field] === "rev"
         ? <FixRevise key={field} c={c} field={field} onClose={onClose} onCorrected={corrected} onChanged={changed} />
         : <FixCorrect key={field} c={c} field={field} onClose={onClose} onDone={corrected} />)}
       {act === "multi" && <FixMulti c={c} onClose={onClose} onDone={corrected} onAct={onAct} />}

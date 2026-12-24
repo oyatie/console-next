@@ -5,7 +5,8 @@ import { t } from "@console/i18n";
 import { hasUnsavedInput } from "../../experience/dirty-guard";
 import { popupOpen } from "../../lib/pure/popup";
 import { Button, IconButton } from "../button/button";
-import { editable, FOCUS_SETTLE_MS, ROW_SELECTOR } from "../long-table/row-keys";
+import { ROW_SELECTOR } from "../../lib/pure/row-selector";
+import { editable, FOCUS_SETTLE_MS } from "../long-table/row-keys";
 import { useMountFocus } from "../page/use-mount-focus";
 import { SidePanelReadContext } from "../side-panel/read-context";
 import s from "./flexible-columns.module.css";
@@ -175,6 +176,8 @@ export function FlexibleColumns({ list, record, related, onSelect, onOpen, onFin
       if (activePane?.querySelector('[data-escape-scope][aria-busy="true"]')) return;
       e.preventDefault();
       e.stopPropagation();
+      // A key held down is one press.
+      if (e.repeat) return;
       if (full && onFull && !window.matchMedia("(max-width: 639px)").matches) onFull(false);
       else if (!armedFor && activePane && hasUnsavedInput(activePane)) setArmedFor(closingKey);
       else closePane((openRelated ?? openRecord)!);

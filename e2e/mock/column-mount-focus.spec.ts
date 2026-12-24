@@ -77,6 +77,8 @@ test("cold registration focuses the name cell after the held page opens @ui-stat
 test("registration takes name focus from the departing sheet @ui-state", async ({ page }) => {
   const fixture = await mockScreen(page, lifecycleSheetScreens[0], "populated");
   try {
+    // Below the desktop width the registration is a sheet over the roster.
+    await page.setViewportSize({ width: 1000, height: 800 });
     await page.goto("/people/new");
     await page.getByRole("dialog").getByRole("link", { name: t("register.run.open"), exact: true }).click();
     await expect(page.locator('[data-run="name"]')).toBeFocused();

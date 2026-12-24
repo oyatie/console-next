@@ -57,14 +57,6 @@ type Resolved =
 /** The lifecycle acts this page opens; any other `act` (an exit step) belongs to the exit card. */
 const LIFECYCLE_ACT = /^(?:[A-Z_]+(?::(?:job|relocate))?|rehire|menu|(?:cancel|edit|again|correct|rescind):.+)$/;
 /**
- * The statements a correction re-signs when its kind is not on offer now (a leave corrected while on leave): the
- * server's standing rule for every event, plus payroll for a leave.
- * mirrors the server's list; a correction preview of required_signoffs (backend ask) would replace it.
- */
-const CORRECTION_SIGNOFFS: Record<string, string[]> = { LEAVE_OF_ABSENCE: ["privacy_notice_ack", "korean_labor_law_ack", "payroll_cutoff_ack"] };
-const BASE_SIGNOFFS = ["privacy_notice_ack", "korean_labor_law_ack"];
-
-/**
  * What `?act=` opens: a verb (TRANSFER…), `cancel:<event>` (withdraw a reservation), `edit:<event>` (change a
  * reservation, its date kept) or `again:<event>` (record a failed or withdrawn one again, date empty).
  * Null while what it needs is still loading. Only what the server offers opens; anything else says why.
@@ -90,8 +82,7 @@ function resolve(d: Detail, act: string, events: LifecycleEvent[] | undefined): 
   if (verb === "rescind") return x && voidable(x) ? { kind: "rescind", x } : unavailable();
   if (verb === "correct") {
     if (!x || !correctable(x)) return unavailable();
-    const signoffs = listed?.required_signoffs ?? CORRECTION_SIGNOFFS[x.event_type] ?? BASE_SIGNOFFS;
-    return { kind: "form", offer: { event_type: type, required_signoffs: signoffs } as Offer, seed: { from: x, mode: "correct" } };
+    return { kind: "form", offer: { event_type: type, required_signoffs: [] } as Offer, seed: { from: x, mode: "correct" } };
   }
   if (!listed || !state?.enabled) return unavailable(undefined, why);
   const offer = { ...listed, event_type: type, min: state.min, max: state.max, after: state.after, before: state.before } as Offer;

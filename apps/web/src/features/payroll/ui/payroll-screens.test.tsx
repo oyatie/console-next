@@ -21,7 +21,7 @@ vi.mock("@tanstack/react-query", async (original) => ({
   useQuery: (await import("../../../lib/read-test-helpers")).answerReads(reads),
 }));
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({ children }: { children: unknown }) => <span>{children as never}</span>,
+  Link: ({ children, params }: { children: unknown; params?: { id?: string } }) => <span data-person={params?.id}>{children as never}</span>,
   useNavigate: () => () => {},
   useSearch: () => ({ entity: "ent-1" }),
   useRouter: () => undefined,
@@ -94,7 +94,8 @@ test("the delivery pane lists who is waiting for an account link", () => {
     <QueryClientProvider client={new QueryClient()}><RunLifecyclePane tab="delivery" detail={detail} /></QueryClientProvider>,
   );
   expect(html).toContain(t("payrollRun.delivery.unlinkedTitle", { count: 2 }));
-  expect(html).toContain("Han Waiting");
+  // The name opens the person's card, where the account invite is.
+  expect(html).toContain('<span data-person="e7">Han Waiting</span>');
   expect(html).toContain("Seo Unmatched");
 });
 

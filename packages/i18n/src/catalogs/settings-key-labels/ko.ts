@@ -27,7 +27,7 @@ export const koSettingLabels: Record<keyof typeof enSettingLabels, string> = {
   "settingsHub.key.approval.returned.reminder_days": "반려 문서 재상신 알림",
   "settingsHub.key.approval.doc_class.registered_branch_change.requires_governing_body_decision": "등기 지점 변경 이사회 의결 필요",
   "settingsHub.key.approval.doc_class.registered_manager_appointment.requires_governing_body_decision": "지배인 선임 이사회 의결 필요",
-  "settingsHub.key.corporate.small_company_383_proviso": "소규모 법인 상법 제383조 단서 해당",
+  "settingsHub.key.corporate.small_company_383_proviso": "소규모 법인 이사 수 특례 해당",
   "settingsHub.key.module.benefits.enabled": "복리후생 카탈로그",
   "settingsHub.key.module.sales.enabled": "매물 및 고객 문의",
   "settingsHub.key.module.consulting.enabled": "컨설팅 프로젝트",

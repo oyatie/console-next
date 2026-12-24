@@ -11,6 +11,7 @@ export const koRequests: Record<keyof typeof enRequests, string> = {
   "requests.reason.SHIFT_POLICY": "교대조 정책 문의",
   "requests.reason.REVIEWED": "검토 완료",
   "requests.reason.SETUP_ENTRY": "운영 시작 전 입력",
+  "requests.reason.FIRST_RECORD": "처음 등록",
   "requests.reason.OTHER": "기타",
   "requests.title": "변경 요청",
   "requests.list": "요청 목록",

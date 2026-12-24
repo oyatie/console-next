@@ -1,32 +1,25 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useQuery } from "@tanstack/react-query";
+import { X } from "lucide-react";
 import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
-import { fmtDate, fmtDateTime } from "@console/i18n/format";
-import { unitsQuery } from "../../../reference/org/api";
+import { fmtDateTime } from "@console/i18n/format";
 import { Banner } from "../../../ui/banner/banner";
-import { ReceiptReference } from "../../../ui/composer/receipt-reference";
-import { KeyValue } from "../../../ui/key-value/key-value";
-import { Receipt } from "../../../ui/receipt/receipt";
-import { StatusDock } from "../../../ui/status-dock/status-dock";
+import { IconButton } from "../../../ui/button/button";
 import { TimelineLanes } from "../../../ui/timeline-lanes/timeline-lanes";
-import { describeOp, eventTitle, reasonText, type Names } from "../present";
+import { eventTitle, type Names } from "../present";
 import { ChangeNextStep } from "./change-next-step";
 import { DraftEditor } from "./draft-editor";
-import { UnitDiff } from "./unit-parts";
 import type { useOrgChangeRecord } from "./use-org-change-record";
 import css from "./org-change.module.css";
 
 type Detail = components["schemas"]["OrgChangeDetail"];
-const PREVIEWED = new Set<string>(["CREATE_ORG_UNIT", "RENAME_ORG_UNIT", "MOVE_ORG_UNIT", "DISSOLVE_ORG_UNIT", "REASSIGN_ORG_UNIT"]);
 
-export function OrgChangeReceiptDock({ code, receipt }: { code: string; receipt: NonNullable<ReturnType<typeof useOrgChangeRecord>["note"]> }) {
+/** What the last command recorded, beside the next step it leads to, with the way back; it never covers or moves the document. */
+export function OrgChangeReceipt({ receipt, onClose }: { receipt: NonNullable<ReturnType<typeof useOrgChangeRecord>["note"]>; onClose: () => void }) {
   return (
-    <StatusDock>
-      <div id="change-receipt" tabIndex={-1} className={css.receipt}>
-        <Receipt state="recorded" message={receipt.message} meta={<ReceiptReference value={code} />} actions={receipt.actions} />
-      </div>
-    </StatusDock>
+    <Banner id="change-receipt" tabIndex={-1} tone={receipt.tone ?? "ok"} live="polite" placement="page" actions={<IconButton label={t("orgChange.receipt.close")} onClick={onClose}><X size={16} aria-hidden /></IconButton>}>
+      <div className={css.bar}><strong>{receipt.message}</strong>{receipt.actions}</div>
+    </Banner>
   );
 }
 
@@ -94,39 +87,5 @@ export function OrgChangeNextStep({
       onPreflight={() => st.preflight.mutate(undefined)}
       flat={flat}
     />
-  );
-}
-
-export function ProposalBody({ d, n, headcount, flat }: { d: Detail; n: Names; headcount: number; flat?: boolean }) {
-  return (
-    <>
-      <ol className={css.ops}>{d.proposal.map((op, i) => <li key={i}>{describeOp(op, n)}</li>)}</ol>
-      <KeyValue
-        readOnly
-        items={[
-          { key: "reason", label: t("orgChange.reason"), value: <blockquote className={css.quote}>{reasonText(d)}</blockquote> },
-          {
-            key: "headcount",
-            label: t("orgChange.headcount"),
-            value: <bdi className="num">{t(d.status === "APPLIED" ? "orgChange.headcount.moved" : "orgChange.headcount.value", { count: headcount })}</bdi>,
-          },
-        ]}
-      />
-      <Preview d={d} n={n} flat={flat} />
-    </>
-  );
-}
-
-function Preview({ d, n, flat }: { d: Detail; n: Names; flat?: boolean }) {
-  const units = useQuery(unitsQuery);
-  const pending = d.status === "DRAFT" || d.status === "PRECHECKED" || d.status === "RETURNED" || d.status === "IN_APPROVAL" || d.status === "APPROVED" || d.status === "REJECTED";
-  const ops = d.proposal.filter((op) => PREVIEWED.has(op.op));
-  if (!pending || !units.data || ops.length === 0) return null;
-  const then = t("orgPropose.diff.then", { date: fmtDate(d.effectiveDate) });
-  return (
-    <>
-      <h3 className={css.formHead}>{t("orgChange.preview")}</h3>
-      {ops.map((op, i) => <UnitDiff key={i} units={units.data.items} op={op} summary={describeOp(op, n)} then={then} flat={flat} />)}
-    </>
   );
 }

@@ -4,7 +4,7 @@ export const koCapture: Record<keyof typeof enCapture, string> = {
   "capture.headcount.label": "상시근로자수",
   "capture.headcount.value": "{count, number}명",
   "capture.headcount.held": "산정 보류",
-  "capture.headcount.live": "{date} 재직 {count, number}명 (상시근로자수는 근로기준법 시행령 제7조의2에 따라 따로 산정합니다)",
+  "capture.headcount.live": "{date} 재직 {count, number}명 (상시근로자수는 따로 산정합니다)",
   "capture.headcount.missing": "산정에 필요한 것:",
   "capture.headcount.missing.statutory_rule_rows": "법정 기준값",
   "capture.headcount.missing.operating_day_calendar": "가동일 달력",

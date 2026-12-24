@@ -4,7 +4,7 @@ import { popupOpen } from "../pure/popup";
 
 /**
  * Esc closes an inline form, but never drops typed text on the first press: with input, the first Esc
- * only arms (the caller shows `armed` as a notice) and a second one closes. Put `ref` on the form's
+ * only arms (the caller shows `armed` as a notice) and a second one closes; a key held down is one press. Put `ref` on the form's
  * container. Esc that a picker, a dialog or an IME composition already handled is left alone.
  */
 export function useDirtyEscape<E extends HTMLElement = HTMLElement>(dirty: boolean, close: () => void) {
@@ -18,6 +18,7 @@ export function useDirtyEscape<E extends HTMLElement = HTMLElement>(dirty: boole
       const target = e.target as HTMLElement;
       if (e.defaultPrevented || isImeKey(e) || target.closest('[role="listbox"], [role="dialog"]') || popupOpen(target)) return;
       e.preventDefault();
+      if (e.repeat) return;
       if (dirty && !armed) return setArmed(true);
       setArmed(false);
       close();

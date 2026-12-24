@@ -3,10 +3,8 @@ import { t } from "@console/i18n";
 import { CommandError } from "../../../lib/react/command-error";
 import { Receipt } from "../../../ui/receipt/receipt";
 import { receiptAction } from "../../../ui/receipt/receipt-action";
-import { employeeWarningText } from "../present";
-import { receipts, useReceipts, type Registered } from "./use-register-receipts";
-import { useUndoRegister } from "./use-register";
 import { StatusDock } from "../../../ui/status-dock/status-dock";
+import { receipts, useLastRegistration } from "./use-register-receipts";
 
 /**
  * The newest registration as a receipt (spec §1.4 R37: bottom-left): who, and the employee number the server gave; in the setup
@@ -15,12 +13,22 @@ import { StatusDock } from "../../../ui/status-dock/status-dock";
  * one count, with the way to the people missing a number, until dismissed, so a run of registrations never hides one.
  */
 export function RegisterToast({ inline = false }: { inline?: boolean }) {
-  const [last, ...earlier] = useReceipts();
+  const last = useLastRegistration();
   if (!last) return null;
-  const missed = earlier.filter((r) => r.missedNumber).length;
+  const { missed } = last;
   const content = <>
     {/* One receipt stays mounted for the newest, so its live region announces each registration as it changes. */}
-    <RegisterReceipt key="newest" r={last} />
+    <div key="newest">
+      <Receipt
+        state="applied"
+        message={[last.title, ...last.notes].join(" · ")}
+        onUndo={last.undo}
+        undoing={last.undoing}
+        onDismiss={last.drop}
+        actions={<Link to="/people/$id" params={{ id: last.r.id }} search={{}} className={receiptAction}>{t("register.openRecord")}</Link>}
+      />
+      <CommandError error={last.undoError} />
+    </div>
     {missed > 0 && (
       <Receipt
         state="applied"
@@ -31,21 +39,4 @@ export function RegisterToast({ inline = false }: { inline?: boolean }) {
     )}
   </>;
   return inline ? content : <StatusDock>{content}</StatusDock>;
-}
-
-function RegisterReceipt({ r }: { r: Registered }) {
-  const undo = useUndoRegister();
-  return (
-    <div>
-      <Receipt
-        state="applied"
-        message={[t("register.saved", { name: r.name, number: r.number }), ...(r.warnings ?? []).map(employeeWarningText), ...(r.missedNumber ? [r.missedNumber] : [])].join(" · ")}
-        onUndo={r.undoable ? () => undo.mutate({ id: r.id, updatedAt: r.updatedAt }, { onSuccess: () => receipts.drop(r.id) }) : undefined}
-        undoing={undo.isPending}
-        onDismiss={() => receipts.drop(r.id)}
-        actions={<Link to="/people/$id" params={{ id: r.id }} search={{}} className={receiptAction}>{t("register.openRecord")}</Link>}
-      />
-      <CommandError error={undo.error} />
-    </div>
-  );
 }

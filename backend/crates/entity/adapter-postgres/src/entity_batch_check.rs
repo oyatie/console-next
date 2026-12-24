@@ -136,13 +136,31 @@ pub(crate) async fn touched_entities(
     Ok(entities.into_iter().collect())
 }
 
+/// The representative / head-office roles of the legal entity `$e`, as a batch pins them.
+macro_rules! role_facts {
+    ($e:literal) => {
+        concat!(
+            "jsonb_build_object('id', ",
+            $e,
+            ".id, 'primary_workplace_id', ",
+            $e,
+            ".primary_workplace_id, 'head_office_workplace_id', ",
+            $e,
+            ".head_office_workplace_id, 'head_office_has_no_workplace', ",
+            $e,
+            ".head_office_has_no_workplace)"
+        )
+    };
+}
+pub(crate) use role_facts;
+
 /// The representative / head-office roles of `entities`, in order.
 pub(crate) async fn roles(tx: &mut Tx<'_>, entities: &[Uuid]) -> Result<Vec<Value>, PgEntityError> {
-    Ok(sqlx::query_scalar(
-        "SELECT jsonb_build_object('id', id, 'primary_workplace_id', primary_workplace_id, \
-           'head_office_workplace_id', head_office_workplace_id, 'head_office_has_no_workplace', head_office_has_no_workplace) \
-         FROM legal_entities WHERE id = ANY($1) ORDER BY id",
-    )
+    Ok(sqlx::query_scalar(concat!(
+        "SELECT ",
+        role_facts!("e"),
+        " FROM legal_entities e WHERE e.id = ANY($1) ORDER BY e.id"
+    ))
     .bind(entities)
     .fetch_all(tx.as_mut())
     .await?)

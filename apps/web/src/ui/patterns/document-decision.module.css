@@ -7,6 +7,11 @@
   background: var(--surface);
 }
 
+/* A read kept on loss is wrapped to be made inert; the wrapper must not end the panes above the frame's foot. */
+:global([data-read-region]) > div:has(> .workspace) {
+  display: contents;
+}
+
 .paneWrap {
   display: flex;
   flex: 1 1 0%;
@@ -29,8 +34,8 @@
   overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
-  flex: 0 0 var(--queue-w);
-  width: var(--queue-w);
+  flex: 0 0 var(--decision-w, var(--queue-w));
+  width: var(--decision-w, var(--queue-w));
   min-width: 0;
   border-inline-start: 1px solid var(--border-strong);
   background: var(--surface);
@@ -39,6 +44,10 @@
 @media (--below-wide) {
   .workspace[data-docked-decision] {
     flex-direction: column;
+  }
+
+  .workspace[data-docked-decision] > .paneWrap {
+    flex: none;
   }
 
   .decisionAside {

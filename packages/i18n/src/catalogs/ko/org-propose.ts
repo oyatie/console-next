@@ -114,7 +114,7 @@ export const koOrgPropose: Record<keyof typeof enOrgPropose, string> = {
   "orgPropose.consequence.start": "상신하면 결재가 시작되고, 승인되면 {date}부터 시행할 수 있습니다.",
   "orgPropose.consequence.startNoDate": "상신하면 결재가 시작되고, 승인되면 적용일부터 시행할 수 있습니다.",
   "orgPropose.consequence.manual": "승인되면 적용일에 저절로 반영됩니다.",
-  "orgPropose.consequence.final": "상신한 뒤에는 회수하거나 수정할 수 없으니, 수정할 일이 생기면 결재자에게 반려를 요청하십시오.",
+  "orgPropose.consequence.final": "상신한 뒤에는 수정할 수 없습니다. 결재 중에는 회수할 수 있습니다.",
   "orgPropose.consequence.direct": "바로 반영됩니다.",
   "orgPropose.consequence.directDated": "{date}에 저절로 반영됩니다. 그 전에는 예약을 수정하거나 취소할 수 있습니다.",
   "orgPropose.consequence.directUndo": "반영한 뒤에 되돌리려면 새 조직 변경을 기록합니다. 변경과 사유는 기록에 남습니다.",

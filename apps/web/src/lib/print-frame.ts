@@ -7,6 +7,7 @@ const PRINT_CLEANUP_FALLBACK_MS = 60_000;
  * cleanup, which also runs after printing, on page hide, or after a fallback delay.
  */
 export function printHtml(html: string): () => void {
+  const from = window.document.activeElement;
   const frame = window.document.createElement("iframe");
   frame.className = "sr-only";
   frame.setAttribute("aria-hidden", "true");
@@ -20,6 +21,8 @@ export function printHtml(html: string): () => void {
       fallbackTimer = null;
     }
     window.removeEventListener("pagehide", cleanup);
+    // The keyboard goes back to where printing was asked for.
+    if (window.document.activeElement === frame && from instanceof HTMLElement) from.focus({ preventScroll: true });
     frame.remove();
   };
   window.addEventListener("pagehide", cleanup, { once: true });

@@ -58,6 +58,16 @@ async fn correct(
     changes: Value,
     holders: SecondPersonContext,
 ) -> Result<CorrectionOutcome, HrError> {
+    correct_for(w, pool, changes, "DATA_ENTRY_ERROR", holders).await
+}
+
+async fn correct_for(
+    w: &World,
+    pool: &PgPool,
+    changes: Value,
+    reason: &str,
+    holders: SecondPersonContext,
+) -> Result<CorrectionOutcome, HrError> {
     let updated_at: OffsetDateTime =
         sqlx::query_scalar("SELECT updated_at FROM employees WHERE id = $1")
             .bind(w.in_a)
@@ -67,7 +77,7 @@ async fn correct(
     let body: CorrectEmployeeRequest = serde_json::from_value(json!({
         "expected_updated_at": updated_at.format(&Rfc3339).unwrap(),
         "changes": changes,
-        "reason_code": "DATA_ENTRY_ERROR",
+        "reason_code": reason,
     }))
     .unwrap();
     w.hr.correct_employee(w.hr(w.hr_one), &passkey_service(), w.in_a, body, holders)
@@ -95,7 +105,7 @@ async fn phone_fact(pool: &PgPool, w: &World) -> (Option<String>, Vec<(Option<Va
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_phone_without_a_profile_is_kept_on_the_person_and_type_still_needs_one(pool: PgPool) {
+async fn a_phone_without_a_profile_is_kept_on_the_person_and_pay_still_needs_one(pool: PgPool) {
     let w = world(&pool).await;
     let done = correct(&w, &pool, json!({"phone": "010-1234-0002"}), SECOND)
         .await
@@ -124,14 +134,72 @@ async fn a_phone_without_a_profile_is_kept_on_the_person_and_type_still_needs_on
     .unwrap();
     assert_eq!(profiles, 0, "a phone makes no profile");
 
-    // The employment type and pay still need a profile.
-    let err = correct(&w, &pool, json!({"employment_type": "contract"}), SECOND)
+    // Pay is kept on the employment record the employment type makes.
+    let err = correct(&w, &pool, json!({"base_pay": 3_000_000}), SECOND)
         .await
         .unwrap_err();
     assert_eq!(
         (err.status, err.code),
         (StatusCode::CONFLICT, "employee_profile_missing")
     );
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn the_first_employment_type_makes_the_profile_at_once_and_a_later_one_is_a_correction(
+    pool: PgPool,
+) {
+    let w = world(&pool).await;
+    // Nothing is corrected, so no reason is asked and no second person waits; the rest of the
+    // employment record may come with it, checked as usual.
+    let refused = correct_for(
+        &w,
+        &pool,
+        json!({"employment_type": "contract", "pay_unit": "monthly"}),
+        "",
+        SECOND,
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(refused.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let first = correct_for(
+        &w,
+        &pool,
+        json!({"employment_type": "contract"}),
+        "",
+        SECOND,
+    )
+    .await
+    .unwrap();
+    assert_eq!(first.applied, vec!["employment_type".to_owned()]);
+    assert!(first.pending_request.is_none() && !first.review_required);
+    let recorded: (String, Option<Value>, Value, String) = sqlx::query_as(
+        "SELECT p.employment_type, c.old_value, c.new_value, c.reason_code \
+         FROM employee_employment_profiles p JOIN employee_corrections c USING (org_id, employee_id) \
+         WHERE p.employee_id = $1 AND c.field = 'employment_type'",
+    )
+    .bind(w.in_a)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        recorded,
+        (
+            "CONTRACT".into(),
+            None,
+            json!("CONTRACT"),
+            "FIRST_RECORD".into()
+        )
+    );
+
+    // From here a value is corrected: a reason is required, and a second person confirms it.
+    let unexplained = correct_for(&w, &pool, json!({"employment_type": "regular"}), "", SECOND)
+        .await
+        .unwrap_err();
+    assert_eq!(unexplained.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let second = correct(&w, &pool, json!({"employment_type": "regular"}), SECOND)
+        .await
+        .unwrap();
+    assert!(second.applied.is_empty() && second.pending_request.is_some());
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

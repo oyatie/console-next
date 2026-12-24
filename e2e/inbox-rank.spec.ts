@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test } from "@playwright/test";
 import { apiAs, soloTenant } from "./chaos";
-import { go } from "./flows";
+import { go, kstDate } from "./flows";
 import { pressRegister, receiptOf, registerSheet } from "./helpers/register";
 
-test("undated inbox pages keep people in creation order across cursors", { tag: ["@hr", "@regression"] }, async ({ browser }) => {
+test("everybody with missing details is one inbox row across cursors", { tag: ["@hr", "@regression"] }, async ({ browser }) => {
   const page = await soloTenant(browser, "inboxage", "업무함등록순서");
   const api = apiAs(page);
   const names = ["등록첫째", "등록둘째", "등록셋째"];
@@ -12,11 +12,11 @@ test("undated inbox pages keep people in creation order across cursors", { tag: 
     await go(page, "/people/new");
     const sheet = registerSheet(page);
     await sheet.getByRole("textbox", { name: /^이름/ }).fill(name);
-    await sheet.getByRole("button", { name: /^오늘/ }).click();
+    await sheet.getByRole("textbox", { name: /^입사일/ }).fill(kstDate());
     await pressRegister(page);
     await expect(receiptOf(page, name)).toBeVisible();
   }
-  type Inbox = { items: { id: string; kind: string; title: string }[]; next_cursor: string | null };
+  type Inbox = { items: { id: string; kind: string; title: string; context?: { review_count?: number } }[]; next_cursor: string | null };
   let cursor: string | null = null;
   const rows: Inbox["items"] = [];
   do {
@@ -27,5 +27,5 @@ test("undated inbox pages keep people in creation order across cursors", { tag: 
     expect(rows.length).toBeLessThan(30);
     cursor = result.next_cursor;
   } while (cursor);
-  expect(rows.filter(row => row.kind === "register_review").map(row => row.title)).toEqual(names);
+  expect(rows.filter(row => row.kind === "register_review").map(row => [row.title, row.context?.review_count])).toEqual([[String(names.length), names.length]]);
 });

@@ -100,7 +100,7 @@ test("an org change is drafted, submitted from its page, rejected with a reason 
   await expect(admin.getByRole("heading", { name: "영남권 신설", level: 1 })).toBeVisible();
   await expect(admin.getByText(/부서 신설 — .*영남권/).first()).toBeVisible();
   await expect(admin.getByRole("region", { name: "사전 점검" })).toContainText("통과");
-  await expect(admin.locator('.rail-steps [aria-current="step"]')).toHaveText("작성");
+  await expect(admin.locator('.rail-steps [aria-current="step"]')).toHaveText("1 초안");
   await checkScreen(admin, "org change page (draft)");
 
   // Re-dating starts from an empty date: nothing is chosen for the user.
@@ -117,7 +117,7 @@ test("an org change is drafted, submitted from its page, rejected with a reason 
   await admin.getByRole("button", { name: "조직 변경 결재 요청" }).click();
   expect((await submitted).status()).toBe(200);
   await expect(admin.getByRole("status").filter({ hasText: "영남권 신설을 상신했습니다" })).toBeVisible();
-  await expect(admin.locator('.rail-steps [aria-current="step"]')).toHaveText("결재 0/4");
+  await expect(admin.locator('.rail-steps [aria-current="step"]')).toHaveText("2 결재 0/4");
   await expect(admin.getByText(t("orgChange.turn.drafter"), { exact: true })).toBeVisible();
   await expect(admin.getByRole("complementary", { name: "기록" })).toContainText("김기안님이 조직 변경을 상신했습니다");
   const changeUrl = admin.url();
@@ -165,7 +165,7 @@ test("an org change is drafted, submitted from its page, rejected with a reason 
   await reject.click();
   expect((await rejected).status()).toBe(200);
   await expect(exec.getByRole("status").filter({ hasText: "인사 단계를 반려했습니다" })).toBeVisible();
-  await expect(exec.locator('.rail-steps__item[data-state="failed"]')).toHaveText("결재 0/4 · 반려됨");
+  await expect(exec.locator('.rail-steps__item[data-state="failed"]')).toHaveText("2 결재 0/4 · 반려됨");
   await expect(exec.getByText("진행 안 함")).toHaveCount(3);
   await checkScreen(exec, "org change page (rejected)");
   // Deciding in the stale tab names who decided first and when, instead of an error or a second decision (3.7).
@@ -175,7 +175,7 @@ test("an org change is drafted, submitted from its page, rejected with a reason 
   expect((await conflict).status()).toBe(409);
   await expect(stale.getByRole("status").filter({ hasText: /님이 .+에 이미 처리했습니다/ })).toBeVisible();
   await expect(stale.getByRole("button", { name: "조직 변경 승인", exact: true })).toHaveCount(0);
-  await expect(stale.locator('.rail-steps__item[data-state="failed"]')).toHaveText("결재 0/4 · 반려됨");
+  await expect(stale.locator('.rail-steps__item[data-state="failed"]')).toHaveText("2 결재 0/4 · 반려됨");
   await stale.close();
 
   // My rejected change waits for my redraft: Home's turn leads to the reason, and the default view still lists it.
@@ -186,11 +186,12 @@ test("an org change is drafted, submitted from its page, rejected with a reason 
   await expect(homeRow.getByRole("link", { name: t("home.inbox.open"), exact: true })).toHaveAttribute("href", new URL(changeUrl).pathname);
   await expect(homeRow).toContainText(t("home.inbox.reason.org_change_rejected"));
   await go(admin, "/org/changes");
-  await expect(admin.getByRole("button", { name: "진행 중 1" })).toHaveAttribute("aria-pressed", "true");
+  const lane = (name: string) => admin.getByRole("navigation", { name: t("orgChange.list.views"), exact: true }).getByRole("link", { name, exact: true });
+  await expect(lane("진행 중 1")).toHaveAttribute("aria-current", "page");
   await expect(admin.getByRole("row", { name: /영남권 신설/ })).toContainText("반려됨");
   // The list's views carry the server's counts; the rejected change is under 반려·취소.
   await go(admin, "/org/changes?view=closed");
-  await expect(admin.getByRole("button", { name: "반려·취소 1" })).toHaveAttribute("aria-pressed", "true");
+  await expect(lane("반려·취소 1")).toHaveAttribute("aria-current", "page");
   await expect(admin.getByRole("row", { name: /영남권 신설/ })).toContainText("반려됨");
   await checkScreen(admin, "org changes list");
 
@@ -212,13 +213,16 @@ test("an org change is drafted, submitted from its page, rejected with a reason 
   const replaced = admin.getByRole("link", { name: t("orgChange.supersedes", { code: original.code }) });
   await expect(replaced).toBeVisible();
   await expect(replaced).toHaveAttribute("href", new URL(changeUrl).pathname);
-  await expect(admin.locator('.rail-steps [aria-current="step"]')).toHaveText("결재 0/4");
+  await expect(admin.locator('.rail-steps [aria-current="step"]')).toHaveText("2 결재 0/4");
   await checkScreen(admin, "org change page (redrafted)");
-  // That link opens the rejected original with its reason, and the redraft's receipt stays on the redraft.
+  // That link opens the rejected original beside the redraft, with its reason and without the redraft's receipt.
+  const opened = admin.context().waitForEvent("page");
   await replaced.click();
-  await routeReady(admin, changeUrl);
-  await expect(admin.getByText("반려 사유: 시행일을 다음 달로 바꿔 다시 올려 주십시오")).toBeVisible();
-  await expect(admin.getByRole("status").filter({ hasText: "다시 기안해 상신했습니다" })).toHaveCount(0);
+  const beside = await opened;
+  await routeReady(beside, changeUrl);
+  await expect(beside.getByText("반려 사유: 시행일을 다음 달로 바꿔 다시 올려 주십시오")).toBeVisible();
+  await expect(beside.getByRole("status").filter({ hasText: "다시 기안해 상신했습니다" })).toHaveCount(0);
+  await beside.close();
   // The approver opening the redraft cold, before any record is read, gets the same link once the original's read
   // lands, and nothing on the page moves when it does.
   const cold = await exec.context().newPage();
@@ -232,7 +236,7 @@ test("an org change is drafted, submitted from its page, rejected with a reason 
   await admin.bringToFront();
   // Once redrafted, the rejected original leaves the default view; the redraft is the one in progress.
   await go(admin, "/org/changes");
-  await expect(admin.getByRole("button", { name: "진행 중 1" })).toBeVisible();
+  await expect(lane("진행 중 1")).toBeVisible();
   await expect(admin.getByRole("row", { name: /영남권 신설/ })).toContainText("결재 중");
   // In the inbox the redraft waits on others; the rejection it settles leaves my turn.
   await go(admin, "/inbox?tab=waiting");

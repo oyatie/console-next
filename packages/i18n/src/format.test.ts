@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, expect, test } from "vitest";
 import { i18n, loadCatalog, t } from "./index";
-import { fmtDate, fmtDateInput, fmtDateShortWeekday, fmtDateTime, fmtDateTimeShort, fmtKrw, fmtMinutes, fmtMonth, fmtNumber, fmtRecordTime, fmtWeekday, parseTimestamp } from "./format";
+import { fmtClock, fmtDate, fmtDayClock, fmtDateInput, fmtDateShortWeekday, fmtDateTime, fmtDateTimeShort, fmtKrw, fmtMinutes, fmtMonth, fmtNumber, fmtRecordTime, fmtWeekday, parseTimestamp } from "./format";
 
 beforeAll(() => loadCatalog("ko"));
 afterEach(() => i18n.set("ko"));
@@ -75,6 +75,13 @@ test("a record's time is today's clock time, or the date of a record from an ear
   expect(fmtRecordTime("2026-11-05T15:10:00Z", now)).toBe(t("format.todayAt", { time: "00:10" }));
   expect(fmtRecordTime("2026-11-05T14:50:00Z", now)).toBe(fmtDate("2026-11-05"));
   expect(fmtRecordTime(undefined, now)).toBe("—");
+});
+
+test("a time beside its day is the bare Korean business clock", () => {
+  expect(fmtClock("2026-10-02T07:40:00Z")).toBe("16:40");
+  expect(fmtClock("not a time")).toBe("—");
+  expect(fmtDayClock("2026-10-01T16:40:00Z")).toBe(`${fmtDate("2026-10-02")} 01:40`);
+  expect(fmtDayClock(null)).toBe("—");
 });
 
 test("English timestamps keep the same KST instant and label", () => {

@@ -146,9 +146,9 @@ test("on a desktop the to-do link says when its count is still loading or cannot
 test("on a desktop a counted to-do link is named as drawn and described in Classic's words, a lower bound with its plus", async () => {
   await openPhoneShell("LINKED", { width: 1440, inbox: { total: 1234, exact: false } });
   const todo = menu().locator('a[href="/"]');
-  await element(todo).toHaveAccessibleName(`${t("shell.link.todo")} 1,234+`);
+  await element(todo).toHaveAccessibleName(`${t("shell.link.todo")} 99+`);
   await element(todo).toHaveAccessibleDescription(t("shell.needsMe.countMoreDescription", { count: 1234 }));
-  await element(todo.locator("data")).toHaveText("1,234+");
+  await element(todo.locator("data")).toHaveText("99+");
   expect(await nameMismatches(page)).toEqual([]);
 
   await openPhoneShell("LINKED", { width: 1440, inbox: { total: 3, exact: true } });

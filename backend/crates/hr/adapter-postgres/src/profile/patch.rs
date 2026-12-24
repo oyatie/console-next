@@ -18,7 +18,7 @@ use uuid::Uuid;
 use super::read::{EmploymentFacts, load_facts};
 use crate::authz::{authorize_hr_person, hr_reach};
 use crate::corrections::{
-    FieldValue, LedgerMeta, apply_fields_in_tx, lock_employee, normalize_value,
+    FIRST_RECORD_REASON, FieldValue, LedgerMeta, apply_fields_in_tx, lock_employee, normalize_value,
 };
 use crate::{HrError, HrService};
 
@@ -36,10 +36,6 @@ const WRITABLE: [&str; 6] = [
 /// 409 `correction_required`: a recorded value is changed only through the
 /// governed correction (BW-18), never by a field edit.
 const CORRECTION_REQUIRED: &str = "correction_required";
-
-/// The ledger reason of a first recording through this PATCH (no correction
-/// reason applies: nothing was recorded before).
-const FIRST_RECORD: &str = "FIRST_RECORD";
 
 pub(crate) fn refusal_error(refusal: &Refusal) -> HrError {
     HrError {
@@ -239,7 +235,7 @@ impl HrService {
                 let head = lock_employee(tx, org_uuid, employee_id).await?;
                 let meta = LedgerMeta {
                     import_run_id: None,
-                    reason_code: FIRST_RECORD,
+                    reason_code: FIRST_RECORD_REASON,
                     note: None,
                     corrected_by: *actor.as_uuid(),
                     change_request_id: None,

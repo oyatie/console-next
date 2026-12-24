@@ -177,3 +177,14 @@ test.each(COMPOSING)("the key map's filter keeps what was typed through an Escap
   await box.press("Escape");
   await element(box).toHaveValue("");
 });
+
+test("dirty: holding Escape is one press, so it asks and the next press closes", async () => {
+  await open("dirty");
+  await page.getByRole("button", { name: "More" }).focus();
+  for (let i = 0; i < 4; i++) await page.keyboard.down("Escape");
+  await page.keyboard.up("Escape");
+  await element(page.locator("#armed")).toHaveText("true");
+  await element(page.locator("#closed")).toHaveText("0");
+  await page.keyboard.press("Escape");
+  await element(page.locator("#closed")).toHaveText("1");
+});

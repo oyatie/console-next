@@ -32,7 +32,7 @@ export const enAttendancePatterns = {
   "attendancePatterns.kind.DEEMED": "Deemed (off-site)",
   "attendancePatterns.kind.DEEMED.hint": "Deemed hours for trips and field work",
   "attendancePatterns.kind.DISCRETIONARY": "Discretionary",
-  "attendancePatterns.kind.DISCRETIONARY.hint": "Only the jobs in Enforcement Decree §31",
+  "attendancePatterns.kind.DISCRETIONARY.hint": "Only the jobs the law lists",
   "attendancePatterns.holidayRule.OFF": "Off on public holidays",
   "attendancePatterns.holidayRule.OFF.hint": "A work day that is a public or company holiday becomes a paid holiday",
   "attendancePatterns.holidayRule.WORK": "Works on public holidays",

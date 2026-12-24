@@ -60,14 +60,14 @@ for (const width of [1440, 390]) for (const phase of ["OPERATING", "SETUP"] as c
       if (width === 390) await openNav(page);
       await expect(rail.getByRole("link", { name: t("shell.link.people"), exact: true })).toBeVisible();
       // A ready attendance module joins the setup targets before go-live.
-      await expect(entries).toHaveCount(phase === "SETUP" ? 3 : 7);
+      await expect(entries).toHaveCount(phase === "SETUP" ? 3 : 9);
       const after = await snapshot();
       await info.attach("rail-entries", { body: JSON.stringify({ savedPhase, phase, before, after }), contentType: "application/json" });
       expect(before, "saved entries must wait for the current answer").toEqual([]);
       expect(after.map(item => item.to)).toEqual(
         phase === "SETUP"
           ? ["/", "/people", "/attendance"]
-          : ["/", "/people", "/org", "/attendance", "/approvals", "/statutory", "/settings"],
+          : ["/", "/people", "/org", "/attendance", "/approvals", "/statutory", "/people/appointments", "/people/certificates", "/settings"],
       );
       await expectStable(page, "current rail answer");
       for (const theme of ["light", "dark"]) {

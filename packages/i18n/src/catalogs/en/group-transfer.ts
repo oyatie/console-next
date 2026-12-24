@@ -16,7 +16,7 @@ export const enGroupTransfer = {
   "groupTransfer.blocked.unplaced.why": "A group transfer ends employment at the current legal entity, so that entity must be recorded first. Place the person from Unplaced first.",
   "groupTransfer.blocked.unplaced.do": "Open Unplaced",
   "groupTransfer.sameEntity": "Same legal entity: transfer or relocate",
-  "groupTransfer.consent": "Employee consent · Civil Act, Article 657(1)",
+  "groupTransfer.consent": "Employee consent",
   "groupTransfer.consentRef": "Consent evidence",
   "groupTransfer.consentRef.missing": "Enter the consent evidence · nothing is recorded without it",
   "groupTransfer.consentDate": "Consent date",

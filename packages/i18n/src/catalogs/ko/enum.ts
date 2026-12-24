@@ -226,7 +226,7 @@ export const koEnum: Record<keyof typeof enEnum, string> = {
   "enum.probationState.OVERDUE": "종료 확인 필요",
   "enum.probationState.CONFIRMED": "수습 종료",
   "enum.checklistItem.CONTRACT_RECORDED": "입사일부터의 근로계약 기록",
-  "enum.checklistItem.CONTRACT_DELIVERED": "근로계약서 교부 (근로기준법 제17조 제2항)",
+  "enum.checklistItem.CONTRACT_DELIVERED": "근로계약서 교부",
   "enum.checklistItem.ID_REGISTERED": "신분증 종류 등록",
   "enum.checklistItem.BIRTH_DATE_RECORDED": "생년월일 등록",
   "enum.checklistItem.PAY_RECORDED": "기본급 등록",

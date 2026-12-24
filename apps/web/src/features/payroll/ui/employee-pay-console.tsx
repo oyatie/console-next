@@ -153,11 +153,9 @@ export function EmployeePayConsole() {
         id="emp-pay-contract"
         title={t("payroll.employee.contract")}
         tools={
-          !recordOpen ? (
-            <Button size="sm" variant="secondary" className={s.nowrap} onClick={() => setRecordOpen(true)}>
-              {t("payroll.employee.record")}
-            </Button>
-          ) : undefined
+          <Button size="sm" variant="secondary" className={s.nowrap} onClick={() => setRecordOpen(true)}>
+            {t("payroll.employee.record")}
+          </Button>
         }
       >
         <div className={s.sectionStack}>
@@ -186,7 +184,7 @@ export function EmployeePayConsole() {
               reason={t("payroll.employee.noContractReason")}
             />
           )}
-          {recordOpen ? <ContractWageForm employeeId={employeeId} onClose={() => setRecordOpen(false)} /> : null}
+          {recordOpen ? <ContractWageForm employeeId={employeeId} current={contract} onClose={() => setRecordOpen(false)} /> : null}
         </div>
       </RecordSection>
 

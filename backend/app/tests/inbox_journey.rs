@@ -2,6 +2,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! The release router serves the same queue as Home, with no workspace opt-in.
 
+#[path = "inbox_journey/counted_rows.rs"]
+mod counted_rows;
 #[path = "inbox_journey/first_page.rs"]
 mod first_page;
 #[path = "support/http.rs"]
@@ -220,21 +222,14 @@ async fn two_thousand_product_created_people_keep_first_page_under_budget_and_cu
     let (ctx, probe) = inbox_pool::context(&pool, org, user).await;
     inbox(&ctx).await;
     let (_, _, branch, unit) = http::structure(&ctx).await;
-    let mut expected = BTreeSet::new();
+    let mut created_first = None;
     for index in 0..2_000 {
         let body = http::employee_body(&format!("INBOX-{index:04}"), &branch, &unit);
         let (status, created) = ctx.call("POST", "/api/v1/employees", Some(body)).await;
         assert_eq!(status, StatusCode::CREATED, "person {index}: {created}");
-        expected.insert(format!(
-            "hr_register:{}",
-            created["employee"]["id"].as_str().unwrap()
-        ));
+        created_first.get_or_insert_with(|| created["employee"]["id"].as_str().unwrap().to_owned());
     }
-    let employee = expected
-        .first()
-        .unwrap()
-        .strip_prefix("hr_register:")
-        .unwrap();
+    let employee = created_first.as_deref().unwrap();
     let exit: uuid::Uuid = sqlx::query_scalar(
         "INSERT INTO employee_exit_cases (org_id,employee_id,status,effective_exit_date,site_manager_note,reported_by) VALUES ($1,$2,'REPORTED',(clock_timestamp() AT TIME ZONE 'Asia/Seoul')::date,'업무함 기한 검증',$3) RETURNING id"
     ).bind(org).bind(uuid::Uuid::parse_str(employee).unwrap()).bind(user.as_uuid()).fetch_one(&pool).await.unwrap();
@@ -321,8 +316,12 @@ async fn two_thousand_product_created_people_keep_first_page_under_budget_and_cu
     let actual = seen
         .into_iter()
         .filter(|id| id.starts_with("hr_register:"))
-        .collect::<BTreeSet<_>>();
-    assert_eq!(actual, expected, "every pre-snapshot record traverses once");
+        .collect::<Vec<_>>();
+    assert_eq!(
+        actual,
+        [format!("hr_register:{org}")],
+        "everybody's missing details are one row"
+    );
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { createElement, useEffect, useRef, useState } from "react";
+import { createElement, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
@@ -23,12 +23,17 @@ export function useOrgChangeRecord(d: Detail | undefined, n: Names, can: ReturnT
   const navigate = route.useNavigate();
   const [editing, setEditing] = useState(false);
   const editable = Boolean(d && editableChange(d, me()));
-  const preflight = useCommand({ run: () => changeCommands(d!.id).preflight() });
+  // The latest answer stays up while the draft is checked again.
+  const [answer, setAnswer] = useState<Detail["preflight"]>();
+  const preflight = useCommand({ run: () => changeCommands(d!.id).preflight(), onSuccess: (x) => setAnswer(x.preflight) });
+  const [asked, setAsked] = useState(false);
   const checked = useRef<string>(undefined);
   const updatedAt = d?.updatedAt;
-  useEffect(() => {
+  // Before paint: the draft opens already being checked, so its submit button is never drawn and then moved by the answer.
+  useLayoutEffect(() => {
     if (!editable || !updatedAt || preflight.isPending || checked.current === updatedAt) return;
     checked.current = updatedAt;
+    setAsked(true);
     preflight.mutate(undefined);
   }, [editable, updatedAt, preflight]);
 
@@ -40,6 +45,9 @@ export function useOrgChangeRecord(d: Detail | undefined, n: Names, can: ReturnT
   const title = d ? changeTitle(d, n) : t("structure.tab.changes");
   useEffect(() => {
     if (!done || !d) return;
+    void navigate({ search: (x) => ({ ...x, done: undefined }), replace: true });
+    // A draft whose submit was blocked says so itself, with the blockers.
+    if (unsent) return;
     const unit = changeUnitId(d);
     const message =
       done === "submitted" ? submittedText(d, title, routed, today)
@@ -49,10 +57,11 @@ export function useOrgChangeRecord(d: Detail | undefined, n: Names, can: ReturnT
       message,
       actions: unit ? createElement(Link, { to: "/org", search: { sel: unit } as never }, t("orgChange.receipt.backToOrg")) : undefined,
     });
-    void navigate({ search: (x) => ({ ...x, done: undefined }), replace: true });
-  }, [done, d, title, show, navigate, routed, today]);
+  }, [done, unsent, d, title, show, navigate, routed, today]);
 
-  const report = editable ? (preflight.data?.preflight ?? d?.preflight) : undefined;
+  const settling = asked && !answer && !preflight.error;
+  const checking = settling || preflight.isPending;
+  const report = editable && !settling ? (answer ?? d?.preflight) : undefined;
   const leftDraft = editing && !editable;
   const rail = d ? changeRail(d) : undefined;
   const unit = d ? changeUnitId(d) : undefined;
@@ -71,6 +80,8 @@ export function useOrgChangeRecord(d: Detail | undefined, n: Names, can: ReturnT
     editing,
     setEditing,
     preflight,
+    checking,
+    settling,
     report,
     leftDraft,
     rail,

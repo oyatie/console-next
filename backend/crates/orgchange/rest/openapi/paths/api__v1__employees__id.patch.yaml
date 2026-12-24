@@ -32,9 +32,9 @@ description: >-
   (409 `exit_case_owns_exit_date`), on or after the hire date. A taken
   `employee_number` is 409 `employee_number_in_use`; `pay_unit` on a
   record without one needs `base_pay` in the same change (422). A record
-  without an employment profile is 409 `employee_profile_missing` for
-  profile fields other than `phone`, which is then kept on the person (read
-  back as the detail's `phone_e164`); a merged record is 409 `employee_merged`. Worker register
+  without an employment profile gets one from its first `employment_type`; other
+  profile fields without it are 409 `employee_profile_missing`, except `phone`,
+  which is then kept on the person (read back as the detail's `phone_e164`); a merged record is 409 `employee_merged`. Worker register
   items (MR-23; Labor Standards Act §41, Enforcement Decree §20 items 2, 4, 5, 8 and 9): `sex`,
   `address`, `careers` and `register_note` apply at once and may be
   cleared (null = not entered; `careers: []` = "no prior experience"); `exit_reason` (exit

@@ -147,7 +147,6 @@ export function PayrollRunCreateConsole() {
             value: periodRule(selectedGroup.variable_period),
           },
           { key: "proration", label: t("payroll.proration"), value: t(`payroll.rule.${selectedGroup.proration}`) },
-          { key: "channel", label: t("payroll.channel"), value: t(`payroll.rule.${selectedGroup.channel}`) },
         ]}
       />
     </RecordSection>

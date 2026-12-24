@@ -12,6 +12,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterContextProvider } from '@tanstack/react-router';
 import { configure, session } from '@console/api';
 import { i18n, loadCatalog } from '@console/i18n';
+import { useHiddenPay } from '/apps/web/src/features/payslip/ui/hidden-pay.tsx';
 import { PastPayslipsDialog } from '/apps/web/src/features/payslip/ui/past-payslips-dialog.tsx';
 import '/apps/web/src/app.css';
 configure({ baseUrl: location.origin, refresh: { kind: 'cookie' }, passkeys: { get: async () => null, create: async () => null } });
@@ -26,8 +27,9 @@ const items = [{ id: 'current', title: '2026-06', payslip_meta: { attribution_mo
 function History() {
   const [open, setOpen] = useState(true);
   const [doc, select] = useState('');
+  const { pay } = useHiddenPay();
   return e('div', {}, e('button', { id: 'history', onClick: () => setOpen(true) }, doc),
-    e(PastPayslipsDialog, { open, items, activeId: 'current', onSelect: item => { select(item.id); setOpen(false); }, onClose: () => setOpen(false) }));
+    e(PastPayslipsDialog, { open, items, pay, activeId: 'current', onSelect: item => { select(item.id); setOpen(false); }, onClose: () => setOpen(false) }));
 }
 createRoot(document.getElementById('root')).render(e(QueryClientProvider, { client },
   e(RouterContextProvider, { router }, e(History))));

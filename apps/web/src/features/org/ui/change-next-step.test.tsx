@@ -10,6 +10,7 @@ import { CancelDialog } from "./cancel-dialog";
 const session = vi.hoisted(() => ({ me: "u-maker" }));
 vi.mock("../../../lib/react/command", () => ({ useCommand: () => ({ mutate: vi.fn(), isPending: false }) }));
 vi.mock("../api", async (original) => ({ ...(await original<typeof import("../api")>()), me: () => session.me }));
+vi.mock("@tanstack/react-router", async (original) => ({ ...(await original<typeof import("@tanstack/react-router")>()), Link: (p: { to: string; children?: React.ReactNode }) => <span data-to={p.to}>{p.children}</span> }));
 vi.mock("./sole-holder-decision", () => ({ SoleHolderDecisionCard: () => <section data-card="sole-holder" /> }));
 vi.mock("../../../ui/sheet/sheet", () => ({
   Sheet: (p: { title: React.ReactNode; consequence?: React.ReactNode; children?: React.ReactNode; actions?: React.ReactNode }) => <>{p.title}{p.consequence}{p.children}{p.actions}</>,

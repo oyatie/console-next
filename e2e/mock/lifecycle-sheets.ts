@@ -59,6 +59,8 @@ export async function mockLifecycleSheets(page: Page, screen: Screen) {
   await mockRoute(page, "get", "/api/v1/hr/exit-cases", { status: 200, json: { items: [], total: 0, offset: 0, limit: 200 } });
   await mockRoute(page, "get", "/api/v1/employees/{id}/rrn", { status: 200, json: { employee_id: id(4000), recorded: false } });
   await mockRoute(page, "get", "/api/v1/employees/{id}/bank-account", { status: 200, json: { employee_id: id(4000), account: null, can_edit: false, can_confirm: false } });
+  await mockRoute(page, "get", "/api/v1/employee-number-rules", { status: 200, json: [] });
+  await mockRoute(page, "get", "/api/v1/hr/minimum-wage", request => ({ status: 200, json: { on: new URL(request.url()).searchParams.get("on")!, hourly_won: 10320, floor_won: 2156880, pay_unit: "MONTHLY" as const, instrument: { name_ko: "Synthetic notice", promulgation_ko: "", url: "https://example.invalid", enforced_on: "2026-01-01" } } }));
   await mockRoute(page, "get", "/api/v1/lifecycle-case-templates/{key}", { status: 200, json: [] });
   await mockRoute(page, "get", "/api/v1/employees/{id}/lifecycle-cases", { status: 200, json: [] });
   await mockRoute(page, "get", "/api/v1/person-binding-reviews", { status: 200, json: { items: [], total: 0, offset: 0, limit: 100 } });

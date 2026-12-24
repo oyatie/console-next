@@ -2,14 +2,13 @@ import { expect, test } from "@playwright/test";
 import { expectAccessible } from "./a11y";
 import { clickCounter } from "./clicks";
 import { go, koDate, kstDate, registerEmployee, registerSheet, routeReady, shownDate, submitRegistration } from "./flows";
-import { todayPreset } from "./sheet";
-import { fillRegister, openRegistered, pressRegister, receiptOf, registerCommit } from "./helpers/register";
+import { fillRegister, openExtra, openRegistered, pressRegister, receiptOf, registerCommit } from "./helpers/register";
 import { rosterFind } from "./helpers/roster";
 import { ko } from "../packages/i18n/src/catalogs/ko";
 import { staffedTenant } from "./setup-flows";
 import { alienRrn } from "./helpers/import-layouts";
 
-// J1 인원 등록 (spec employee-ux E3): the sheet over the roster, nothing preselected, errors only after a commit
+// J1 인원 등록 (spec employee-ux E3): the registration page, nothing preselected, errors only after a commit
 // attempt, the foot naming what registering does, a namesake asked about, and the receipt.
 test("J1 register: the sheet asks for nothing in advance, names every gap on commit, and registers in one call", { tag: ["@smoke", "@hr"] }, async ({ browser }) => {
   const { admin } = await staffedTenant(browser, "j1co", "등록주식회사");
@@ -21,12 +20,13 @@ test("J1 register: the sheet asks for nothing in advance, names every gap on com
   const s = registerSheet(admin);
   // Nothing is chosen: no type, no date, no place; the foot lists what is still to fill and nothing is red.
   await expect(s.getByRole("combobox", { name: ko["register.type"] })).toHaveValue("");
-  await expect(s.getByRole("button", { name: /^오늘/ })).toHaveAttribute("aria-pressed", "false");
+  await expect(s.getByRole("textbox", { name: /^입사일/ })).toHaveValue("");
   await expect(s).toContainText("채울 것 2개");
   await expect(s.getByRole("alert")).toHaveCount(0);
   await expectAccessible(admin, "J1: empty register sheet");
 
   // A commit attempt names every gap, moves to the first, and keeps what was typed; 13월 is named as such.
+  await openExtra(admin);
   await s.getByRole("textbox", { name: /^생년월일/ }).fill("1999.11.03");
   await s.getByRole("textbox", { name: /^생년월일/ }).blur();
   await expect(s.getByRole("textbox", { name: /^생년월일/ })).toHaveValue(koDate("1999-11-03"));
@@ -39,9 +39,6 @@ test("J1 register: the sheet asks for nothing in advance, names every gap on com
   await expectAccessible(admin, "J1: register sheet with errors");
   // 20271012 is read as a date too; a future date registers the person as 입사 예정.
   const hired = s.getByRole("textbox", { name: /^입사일/ });
-  await hired.fill("20261115");
-  await todayPreset(s).click();
-  await expect(hired).toHaveValue(koDate(kstDate()));
   await hired.fill("2026-13-01");
   await hired.blur();
   await hired.fill("20271012");
@@ -49,8 +46,9 @@ test("J1 register: the sheet asks for nothing in advance, names every gap on com
   await pressRegister(admin, true);
   await expect(s.getByRole("alert").filter({ hasText: "1개를 수정해야 등록됩니다" })).toBeVisible();
   await expect(hired).toHaveValue(koDate("2027-10-12"));
-  await expect(s).toContainText("입사 예정");
-  await s.getByRole("button", { name: /^닫기$/ }).last().click();
+  await s.getByRole("textbox", { name: /^이름/ }).fill("박예정");
+  await expect(s).toContainText("입사 예정 (");
+  await s.getByRole("button", { name: "취소", exact: true }).click();
   c.done("J1 explore");
 
   // One person placed in a unit: open, place, date, type, register (spec §5 row 2: 6).
@@ -101,7 +99,7 @@ test("J1 register: the sheet asks for nothing in advance, names every gap on com
   await routeReady(admin);
   await fillRegister(admin, { name: foreign, unit: hiringUnit, hired: kstDate() }, c);
   await registerSheet(admin).getByRole("textbox", { name: new RegExp(`^${ko["register.rrn"]}`) }).fill(foreigner);
-  await expect(registerSheet(admin).getByRole("textbox", { name: new RegExp(`^${ko["enum.idType.ARC"]}`) })).toHaveValue(foreigner);
+  await expect(registerSheet(admin).getByRole("textbox", { name: new RegExp(`^${ko["enum.idType.ARC"]}`) })).toHaveValue(`${foreigner.slice(0, 8)}●●●●●●`);
   await expect(registerSheet(admin).getByRole("textbox", { name: new RegExp(`^${ko["register.birth"]}`) })).toHaveValue(koDate("1985-03-15"));
   // The transport re-wraps each request, so its body is not observable to the page's request event; a route sees it.
   const sent: (string | null)[] = [];

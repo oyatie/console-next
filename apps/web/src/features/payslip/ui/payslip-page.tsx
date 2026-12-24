@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useEffect, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import { useRef, useState } from "react";
 import { Download, History } from "lucide-react";
 import { t } from "@console/i18n";
 import { fmtMonth, fmtNumber } from "@console/i18n/format";
 import { QueryState } from "../../../lib/react/query-state";
-import { queryView } from "../../../lib/react/query-view";
 import { ReadReference } from "../../../lib/react/read-reference";
+import { useIsDesktop } from "../../../lib/react/use-desktop";
 import { readFailureText } from "../../../lib/refusal";
 import { Button } from "../../../ui/button/button";
 import { EmptyState } from "../../../ui/empty-state";
@@ -16,76 +14,30 @@ import { Ledger } from "../../../ui/ledger/ledger";
 import { PhoneStatement } from "../../../ui/patterns/phone-statement";
 import { PeriodStepper } from "../../../ui/period-stepper/period-stepper";
 import { Skeleton } from "../../../ui/skeleton/skeleton";
-import { myPayslipDetailQuery, myPayslipsListQuery, type InboxDocSummary } from "../api";
-import {
-  findDocForMonth,
-  formatShortMonthDay,
-  parsePayslipPayload,
-  payslipMonth,
-  selectPayslipDoc,
-  stepBoundaries,
-} from "../domain/payslip";
+import type { InboxDocSummary } from "../api";
+import { formatShortMonthDay, stepBoundaries } from "../domain/payslip";
 import { presentContextStats, presentDeductionRows, presentEarningRows, presentSummaryStats } from "../present";
 import { PastPayslipsDialog } from "./past-payslips-dialog";
-import { printPayslip } from "./payslip-print";
+import { PayslipDesk } from "./payslip-desk";
+import { usePayslip, type PayslipState } from "./use-payslip";
 import s from "./payslip-page.module.css";
 
-/** Employee self-service issued payslip statement (`P13` `PhoneStatement` at `/payslips`). */
+/** My issued payslips (`/payslips`): the year's register on a desktop, one month's statement (`P13`) below it. */
 export function PayslipPage() {
-  const search = useSearch({ strict: false }) as { doc?: string; month?: string };
-  const navigate = useNavigate();
+  const c = usePayslip();
+  return useIsDesktop() ? <PayslipDesk c={c} /> : <PayslipStatement c={c} />;
+}
+
+function PayslipStatement({ c }: { c: PayslipState }) {
+  const { listQuery, items, active, month, detailQuery, payload: displayPayload, pay, payLine } = c;
   const [historyOpen, setHistoryOpen] = useState(false);
-  const printCleanupRef = useRef<(() => void) | null>(null);
-
-  useEffect(
-    () => () => {
-      printCleanupRef.current?.();
-      printCleanupRef.current = null;
-    },
-    [],
-  );
-
-  const listQuery = useQuery(myPayslipsListQuery);
-  const items = listQuery.data?.items ?? [];
-  const { active, month } = selectPayslipDoc(items, search);
+  const hero = useRef<HTMLDivElement>(null);
   const { disablePrev, disableNext, latestDoc } = stepBoundaries(month, items);
-
-  const detailQuery = useQuery({
-    ...myPayslipDetailQuery(active?.id ?? ""),
-    enabled: Boolean(active?.id),
-  });
-
-  const detailView = queryView(detailQuery);
-  const detailMatchesActive = Boolean(
-    active?.id && !detailQuery.isPlaceholderData && detailQuery.data?.id === active.id,
-  );
-  const payload = detailMatchesActive ? parsePayslipPayload(detailQuery.data?.payload) : null;
-  const displayPayload =
-    detailMatchesActive && detailView !== "denied" && detailView !== "not-found" ? payload : null;
-  const breakdownInvalid = displayPayload?.earningItems === null;
   const activePayDate = formatShortMonthDay(active?.payslip_meta?.pay_date ?? displayPayload?.payDate);
 
   const selectDoc = (doc: InboxDocSummary) => {
-    const docMonth = payslipMonth(doc);
     setHistoryOpen(false);
-    void navigate({
-      to: "/payslips",
-      search: docMonth ? { doc: doc.id, month: docMonth } : { doc: doc.id },
-    });
-  };
-
-  const handleMonthStep = (nextMonth: string) => {
-    const matched = findDocForMonth(items, nextMonth);
-    void navigate({
-      to: "/payslips",
-      search: matched ? { doc: matched.id, month: nextMonth } : { month: nextMonth },
-    });
-  };
-
-  const handleSavePdf = () => {
-    if (!displayPayload || breakdownInvalid) return;
-    printCleanupRef.current?.();
-    printCleanupRef.current = printPayslip(displayPayload, month);
+    c.selectDoc(doc);
   };
 
   const periodControl =
@@ -98,7 +50,7 @@ export function PayslipPage() {
         disablePrev={disablePrev}
         disableNext={disableNext}
         label={t("payslip.period.label")}
-        onChange={handleMonthStep}
+        onChange={c.selectMonth}
       />
     ) : undefined;
 
@@ -149,18 +101,25 @@ export function PayslipPage() {
       >
         {() =>
           displayPayload ? (
-            <div className={s.heroWrap}>
+            <>
               <div className="t-xs muted">{t("payslip.netPay")}</div>
               <div className="t-2xl t-strong num">
-                {t("payslip.netAmount", { amount: fmtNumber(displayPayload.netWon) })}
+                {pay(displayPayload.netWon, true)}
               </div>
-            </div>
+            </>
           ) : (
             detailUnavailable
           )
         }
       </QueryState>
     );
+
+  // The past payslips keep their amounts hidden too, so the way back stays where no breakdown shows. Pressing it
+  // takes it away: focus stays on what it uncovered.
+  const showAmounts = () => {
+    c.setHidden(false);
+    hero.current?.focus();
+  };
 
   const contextItems = displayPayload ? presentContextStats(displayPayload) : [];
 
@@ -170,8 +129,8 @@ export function PayslipPage() {
         <Button
           variant="primary"
           size="lg"
-          disabled={!displayPayload || breakdownInvalid}
-          onClick={handleSavePdf}
+          disabled={!c.canSavePdf}
+          onClick={() => c.savePdf()}
         >
           <Download size={16} aria-hidden="true" />
           {t("payslip.action.savePdf")}
@@ -192,6 +151,7 @@ export function PayslipPage() {
       open={historyOpen}
       items={items}
       activeId={active?.id ?? null}
+      pay={pay}
       onSelect={selectDoc}
       onClose={() => setHistoryOpen(false)}
     />
@@ -203,10 +163,15 @@ export function PayslipPage() {
       head={{ title: t("payslip.title"), titleId: "payslip-title" }}
       period={periodControl}
       periodMeta={periodMeta}
-      hero={heroContent}
+      hero={
+        <div ref={hero} tabIndex={-1} className={s.heroWrap}>
+          {heroContent}
+          {c.hidden && items.length > 0 && <Button size="sm" onClick={showAmounts}>{t("payslip.desk.show")}</Button>}
+        </div>
+      }
       stats={
         displayPayload ? (
-          <StatRow items={presentSummaryStats(displayPayload)} label={t("payslip.statsLabel")} />
+          <StatRow items={presentSummaryStats(displayPayload, pay)} label={t("payslip.statsLabel")} />
         ) : undefined
       }
       ledgers={
@@ -217,15 +182,15 @@ export function PayslipPage() {
               unit={t("payslip.unitWon")}
               headerSurface="muted"
               detailLayout="inline"
-              rows={presentEarningRows(displayPayload)}
+              rows={presentEarningRows(displayPayload).map(payLine)}
               totals={[
-                {
+                payLine({
                   key: "gross",
                   label: t("payslip.grossTotal"),
                   amount: fmtNumber(displayPayload.grossWon),
                   numericValue: displayPayload.grossWon,
-                  kind: "total",
-                },
+                  kind: "total" as const,
+                }),
               ]}
             />
             <Ledger
@@ -233,16 +198,16 @@ export function PayslipPage() {
               unit={t("payslip.unitWon")}
               headerSurface="muted"
               detailLayout="inline"
-              rows={presentDeductionRows(displayPayload)}
+              rows={presentDeductionRows(displayPayload).map(payLine)}
               empty={t("payslip.deductionsEmpty")}
               totals={[
-                {
+                payLine({
                   key: "deductions",
                   label: t("payslip.deductionsTotal"),
                   amount: fmtNumber(displayPayload.totalDeductionsWon),
                   numericValue: displayPayload.totalDeductionsWon,
-                  kind: "total",
-                },
+                  kind: "total" as const,
+                }),
               ]}
             />
           </>

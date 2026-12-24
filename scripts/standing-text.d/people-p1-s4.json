@@ -1,6 +1,6 @@
 {
   "baseline": {
-    "apps/web/src/features/people/ui/rrn-entry.tsx#RrnEntrySheet": 21
+    "apps/web/src/features/people/ui/rrn-entry.tsx#RrnEntrySheet": 20
   },
   "newScreens": {
     "apps/web/src/features/people/ui/rrn-entry.tsx#RrnEntrySheet": {

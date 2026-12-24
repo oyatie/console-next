@@ -19,19 +19,20 @@ pub(crate) async fn load_detail(
     let proposal = parse_proposal(&proposal_json)?;
     let preflight = preflight_from_row(&row, summary.status)?;
 
-    let step_rows = sqlx::query(
+    let step_rows = sqlx::query(concat!(
         "SELECT s.id, s.step_order, s.role_key, s.decision, s.decided_by, \
          u.display_name AS decided_by_name, s.decided_at, s.due_at, \
          s.assigned_user_id, au.display_name AS assigned_user_name, \
-         s.acted_as_delegate_for, du.display_name AS acted_as_delegate_for_name, s.memo \
-         FROM org_change_approval_steps s \
+         s.acted_as_delegate_for, du.display_name AS acted_as_delegate_for_name, s.memo, ",
+        delegate_name!(),
+        " FROM org_change_approval_steps s \
          LEFT JOIN person_accounts_current u ON u.id = s.decided_by \
          LEFT JOIN person_accounts_current au ON au.id = s.assigned_user_id \
          LEFT JOIN person_accounts_current du ON du.id = s.acted_as_delegate_for \
          WHERE s.request_id = $1 \
            AND s.round = (SELECT COALESCE(MAX(m.round), 1) FROM org_change_approval_steps m WHERE m.request_id = $1) \
          ORDER BY s.step_order",
-    )
+    ))
     .bind(id)
     .fetch_all(tx.as_mut())
     .await?;
@@ -50,6 +51,7 @@ pub(crate) async fn load_detail(
             due_at: step.try_get("due_at")?,
             assigned_user_id: step.try_get("assigned_user_id")?,
             assigned_user_name: step.try_get("assigned_user_name")?,
+            assigned_delegate_name: step.try_get("assigned_delegate_name")?,
             acted_as_delegate_for: step.try_get("acted_as_delegate_for")?,
             acted_as_delegate_for_name: step.try_get("acted_as_delegate_for_name")?,
             memo: step.try_get("memo")?,
@@ -261,7 +263,7 @@ pub(super) fn conceal_participants(detail: &mut OrgChangeDetail, actor: UserId) 
     if detail.summary.drafted_by != viewer {
         detail.summary.drafted_by = Uuid::nil();
     }
-    detail.summary.drafted_by_name = None;
+    detail.summary.conceal_names();
     for event in &mut detail.events {
         if event.actor != viewer {
             event.actor = Uuid::nil();
@@ -278,6 +280,7 @@ pub(super) fn conceal_participants(detail: &mut OrgChangeDetail, actor: UserId) 
     for step in &mut detail.approval_steps {
         step.assigned_user_id = step.assigned_user_id.filter(|id| *id == viewer);
         step.assigned_user_name = None;
+        step.assigned_delegate_name = None;
         step.decided_by = step.decided_by.filter(|id| *id == viewer);
         step.decided_by_name = None;
         // A delegate keeps the authority reference for their own decision receipt.

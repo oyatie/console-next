@@ -25,7 +25,7 @@ class CalendarBoundary extends Component<{ children: ReactNode }, { failed: bool
 }
 
 /** The one keyboard-and-calendar date input used by DateField and fields that already own their label. */
-export function DateInput({ id, value, onChange, onDraftChange, onInvalid, onProblemShown, required = false, today = todayKst(), min, minReason, max, maxReason, disabledDates = [], label, className, disabled, showErrors = true, displayFormat = "default", "aria-describedby": describedBy, "aria-invalid": ariaInvalid, inputRef, onBlur, onKeyDown }: {
+export function DateInput({ id, value, onChange, onDraftChange, onInvalid, onUnsaved, onProblemShown, required = false, today = todayKst(), min, minReason, max, maxReason, disabledDates = [], label, className, disabled, showErrors = true, displayFormat = "default", "aria-describedby": describedBy, "aria-invalid": ariaInvalid, inputRef, onBlur, onKeyDown }: {
   id?: string;
   value: string;
   onChange: (value: string) => void;
@@ -34,6 +34,8 @@ export function DateInput({ id, value, onChange, onDraftChange, onInvalid, onPro
   onDraftChange?: (text: string) => void;
   /** Whether the last committed text was refused (unreadable, outside the bounds, blocked): an optional field's form holds its save on it. */
   onInvalid?: (invalid: boolean) => void;
+  /** Whether the text is one the form does not have (half a date, or one still being typed). A stable function: it is told again when the field goes. */
+  onUnsaved?: (unsaved: boolean) => void;
   /** Whether the problem line is on screen, told before paint so a field's own error can give up its line in the same frame. */
   onProblemShown?: (shown: boolean) => void;
   required?: boolean;
@@ -72,6 +74,11 @@ export function DateInput({ id, value, onChange, onDraftChange, onInvalid, onPro
     : undefined;
   const problemShown = Boolean(problem);
   useLayoutEffect(() => onProblemShown?.(problemShown), [onProblemShown, problemShown]);
+  const unsaved = text.trim() !== "" && text !== (isDate(value) ? fmtDateInput(value) : value);
+  useLayoutEffect(() => {
+    onUnsaved?.(unsaved);
+    return () => onUnsaved?.(false);
+  }, [onUnsaved, unsaved]);
   const described = [describedBy, problem && errorId].filter(Boolean).join(" ") || undefined;
   const initial = minimum && today < minimum ? minimum : maximum && today > maximum ? maximum : today;
   const selected = isDate(value) && inBounds(value, minimum, maximum) && !blocked.has(value) ? value : undefined;

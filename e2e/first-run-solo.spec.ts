@@ -124,7 +124,7 @@ test("a solo administrator goes from an empty tenant to operating", { tag: ["@fi
     await expect(admin.getByRole("option", { name: /› 판교지점 \d+명$/ })).toBeVisible();
     // Dismiss the picker and sheet before reopening; rapid history changes can keep the probe mounted.
     await placement.press("Escape");
-    await c.click(probe.getByRole("button", { name: "닫기", exact: true }).last());
+    await c.click(probe.getByRole("button", { name: t("common.cancel"), exact: true }));
     await expect(probe).toBeHidden();
     expect(c.done("org: two departments, applied at once")).toBeLessThanOrEqual(BUDGET.org);
   });
@@ -147,7 +147,7 @@ test("a solo administrator goes from an empty tenant to operating", { tag: ["@fi
     await expect(sheet.getByRole("textbox", { name: /^입사일/ })).toBeFocused();
     await fillRegister(admin, { name: "김직원", unit: "영업팀", hired: kstDate() }, c);
     await expectAccessible(admin, "register employee (placement)");
-    await pressRegister(admin, false, c);
+    await pressRegister(admin, null, c);
     await expect(receiptOf(admin, "김직원")).toBeVisible();
     await openRegistered(admin, "김직원");
     await expect(admin.getByRole("heading", { name: /김직원/, level: 1 })).toBeVisible();

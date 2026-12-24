@@ -76,6 +76,7 @@ export function WorkspaceTabs({
 }) {
   const stripRef = useRef<HTMLElement>(null);
   const measureRef = useRef<HTMLDivElement>(null);
+  const closing = useRef<{ id: string; next: HTMLElement | undefined } | null>(null);
   const activeIndex = activeId !== undefined ? tabs.findIndex(tab => tab.id === activeId) : 0;
   const hasAdd = Boolean(onAdd);
   const hasClose = Boolean(onClose);
@@ -132,6 +133,13 @@ export function WorkspaceTabs({
     }
     return () => observer.disconnect();
   }, [tabs, activeIndex, hasAdd, hasClose]);
+
+  // The page may hold its tab open (unsaved input), so its neighbour takes the focus only once the tab is gone.
+  useLayoutEffect(() => {
+    if (!closing.current || tabs.some(tab => tab.id === closing.current!.id)) return;
+    if (document.activeElement === document.body) closing.current.next?.focus();
+    closing.current = null;
+  }, [tabs]);
 
   if (tabs.length === 0) return null;
 
@@ -192,9 +200,8 @@ export function WorkspaceTabs({
     if (!onClose) return;
     const stripEl = stripRef.current;
     const links = stripEl ? Array.from(stripEl.querySelectorAll<HTMLElement>("[data-workspace-tab]")) : [];
-    const fallbackTarget = links[visiblePosition + 1] ?? links[visiblePosition - 1];
+    closing.current = { id: tabId, next: links[visiblePosition + 1] ?? links[visiblePosition - 1] };
     onClose(tabId);
-    fallbackTarget?.focus();
   };
 
   return (

@@ -3,7 +3,7 @@ import { loadCatalog, t } from "@console/i18n";
 import { expectAccessible } from "./a11y";
 import { apiAs, sent, soloTenant } from "./chaos";
 import { go, kstDate } from "./flows";
-import { openRegistered, pressRegister, receiptOf, registerSheet } from "./helpers/register";
+import { openExtra, openRegistered, pressRegister, receiptOf, registerSheet } from "./helpers/register";
 import { requireActionInbox } from "./require-action-inbox";
 import { sheet as actSheet } from "./sheet";
 import { worklistRow } from "./helpers/worklist";
@@ -25,8 +25,9 @@ for (const explicit of [false, true]) {
     await pressRegister(page);
     await expect(sheet.getByRole("alert")).toContainText("입사일");
     expect(creates.count()).toBe(0);
-    await sheet.getByRole("button", { name: /^오늘/ }).click();
+    await sheet.getByRole("textbox", { name: /^입사일/ }).fill(kstDate());
     if (explicit) await sheet.getByRole("radiogroup", { name: /^어디에 둡니까/ }).getByText("미배치로 둠", { exact: true }).click();
+    await openExtra(page);
     await sheet.getByRole("textbox", { name: /^휴대전화/ }).fill("010-12");
     await pressRegister(page);
     await expect(sheet.getByRole("alert")).toContainText("휴대전화");
@@ -82,7 +83,7 @@ for (const explicit of [false, true]) {
         await go(page, "/people/new");
         const nextSheet = registerSheet(page);
         await nextSheet.getByRole("textbox", { name: /^이름/ }).fill(name);
-        await nextSheet.getByRole("button", { name: /^오늘/ }).click();
+        await nextSheet.getByRole("textbox", { name: /^입사일/ }).fill(kstDate());
         await pressRegister(page);
         await expect(receiptOf(page, name)).toBeVisible();
       }
@@ -94,7 +95,7 @@ for (const explicit of [false, true]) {
       expect(first.next_cursor).not.toBeNull();
       const items = [...first.items];
       let cursor = first.next_cursor;
-      let secondRegisterCursor: string | null = null;
+      let registerCursor: string | null = null;
       while (cursor) {
         const next = await api<Inbox>(`/api/v1/me/action-inbox?limit=1&cursor=${encodeURIComponent(cursor!)}`);
         expect(next.items).toHaveLength(1);
@@ -102,20 +103,19 @@ for (const explicit of [false, true]) {
         expect(items.map((item) => item.id)).not.toContain(next.items[0]!.id);
         items.push(...next.items);
         cursor = next.next_cursor;
-        if (next.items.some(({ id, title }) => id.startsWith("hr_register:") && title === "최다음")) secondRegisterCursor = cursor;
+        if (next.items.some(({ id }) => id.startsWith("hr_register:"))) registerCursor = cursor;
       }
       expect(cursor).toBeNull();
       expect(items.map((item) => item.id)).toEqual(snapshot.items.map((item) => item.id));
-      expect(items.filter((item) => item.id.startsWith("hr_register:")).map((item) => item.title)).toEqual(["최최소", "최다음", "최마지막"]);
+      // Everybody's missing details are one row that counts them.
+      const register = items.filter((item) => item.id.startsWith("hr_register:"));
+      expect(register.map((item) => item.title)).toEqual(["3"]);
       for (const name of ["최최소", "최다음", "최마지막"])
         expect(items.filter((item) => item.title === name && item.id.startsWith("insurance_filing_ACQUIRE_"))).toHaveLength(4);
-      expect(secondRegisterCursor).not.toBeNull();
-      const otherSourceCursor = secondRegisterCursor!.replace("hr_register:", "support:");
+      expect(registerCursor).not.toBeNull();
+      const otherSourceCursor = registerCursor!.replace("hr_register:", "support:");
       const third = await api<Inbox>(`/api/v1/me/action-inbox?limit=1&cursor=${encodeURIComponent(otherSourceCursor)}`);
-      expect(third.items).toHaveLength(1);
-      expect(["최다음", "최마지막"]).toContain(third.items[0]!.title);
-      expect(third.items[0]!.id).not.toBe(items.find((item) => item.id.startsWith("hr_register:") && item.title === "최다음")!.id);
-      expect(third.next_cursor).not.toBeNull();
+      expect(third.items.map((item) => item.id)).not.toContain(register[0]!.id);
     }
   });
 }

@@ -103,6 +103,8 @@ const OWN_LISTENERS = [
   "features/account/ui/use-self-reveal.ts",
   "features/people/ui/grid-columns.tsx",
   "features/people/ui/masked-value.tsx",
+  // Not a shortcut: keys pressed while a registration is sent hold the focus move that follows it.
+  "features/people/ui/register-desk.tsx",
   "features/structure/ui/use-drag-move.ts",
   // Not a shortcut: any key cancels a focus move that is still waiting, and ends a receipt's hold on heading reads.
   "lib/react/announce.ts",
@@ -112,6 +114,8 @@ const OWN_LISTENERS = [
   "ui/composer/composer.tsx",
   "ui/flexible-columns/flexible-columns.tsx",
   "ui/long-table/row-keys.ts",
+  // Not a shortcut: a key held down on the way out of unsaved input is one press, wherever the focus went.
+  "ui/sheet/sheet-dismiss.ts",
   // Not a shortcut: Escape dismisses a hovered tooltip without moving pointer or focus (WCAG 1.4.13).
   "ui/tooltip/tooltip.tsx",
 ];

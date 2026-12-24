@@ -44,7 +44,7 @@ test("a lazy screen chunk missing once reloads the page once, afresh, and the sc
   expect(busted(page.url())).toBe(false); // the parameter is gone before the router reads the URL
   expect([...requestedOn]).toEqual([1, 2]);
   await expect(page.getByText(CRASHED)).toBeHidden();
-  await page.unrouteAll();
+  await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
 test("a lazy screen chunk that stays missing reloads once, then shows the error screen; its button reloads afresh", async ({ browser }) => {
@@ -75,7 +75,7 @@ test("a lazy screen chunk that stays missing reloads once, then shows the error 
     expect(busted(docs[2]!)).toBe(true);
 
     // The chunk is back: the button brings the screen, and that load clears the guard for the next deploy.
-    await page.unrouteAll();
+    await page.unrouteAll({ behavior: "ignoreErrors" });
     await page.getByRole("button", { name: RELOAD }).click();
     await expect(page.getByRole("button", { name: "고객 계정 개설" })).toBeVisible();
     expect(await page.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith("console.chunk-reload:")))).toEqual([]);
@@ -88,7 +88,7 @@ test("a lazy screen chunk that stays missing reloads once, then shows the error 
     await expect(page.getByText("/platform", { exact: true })).toBeVisible();
     await expect(page.getByText(release, { exact: true })).toBeVisible();
   } finally {
-    await page.unrouteAll();
+    await page.unrouteAll({ behavior: "ignoreErrors" });
     await page.reload();
   }
 });

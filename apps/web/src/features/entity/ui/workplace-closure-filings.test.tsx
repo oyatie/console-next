@@ -46,7 +46,7 @@ test("a withdrawal retains the receipt and removes the action controls", async (
 test("insurance shows the authority rule and the date-confirmation control", async () => {
   const html = await render([{ ...filing, kind: "EI" }]);
   expect(html).toContain(t("entityRecordClose.filing.date"));
-  expect(html).toContain(t("entityRecordClose.filing.rule.EI"));
+  expect(html).toContain(t("entityRecordClose.filing.rule.EI").replaceAll("'", "&#x27;"));
 });
 
 test("a pending read of an open workplace's filings holds no space it would give back", () => {
