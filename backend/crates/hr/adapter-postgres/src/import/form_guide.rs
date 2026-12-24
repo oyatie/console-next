@@ -72,8 +72,9 @@ fn table_row(
     column: &FormColumn,
     example: String,
     ko: bool,
-) -> [String; 5] {
+) -> [String; 6] {
     let spec = form_spec();
+    let again = described(column).map(|c| spec.guide.again.says(c.again).get(ko));
     let when = match (column.tier, described(column).and_then(|c| c.when.as_ref())) {
         (Tier::Optional, Some(when)) => when,
         (tier, _) => &spec.tiers.get(tier).name,
@@ -95,6 +96,7 @@ fn table_row(
         format.to_owned(),
         example,
         values,
+        again.unwrap_or_default().to_owned(),
     ]
 }
 
@@ -113,7 +115,7 @@ pub(super) fn write_guide(sheet: &mut Worksheet, form: &EmployeeImportForm, ko: 
     y += 1;
     for tier in TIERS {
         typed(sheet, 0, y, &tier_line(tier, ko));
-        for x in 1..=5 {
+        for x in 1..=6 {
             let style = sheet.style_mut((x, y));
             style.set_background_color(tier_fill(tier));
         }
@@ -127,6 +129,7 @@ pub(super) fn write_guide(sheet: &mut Worksheet, form: &EmployeeImportForm, ko: 
         &head.format,
         &head.example,
         &head.values,
+        &head.again,
     ];
     for (x, title) in (0..).zip(titles) {
         typed(sheet, x, y, title.get(ko));
@@ -154,12 +157,20 @@ pub(super) fn write_guide(sheet: &mut Worksheet, form: &EmployeeImportForm, ko: 
             }
         }
     }
+    y += 2;
+    typed(sheet, 0, y, guide.again.title.get(ko));
+    sheet.style_mut((1, y)).font_mut().set_bold(true);
+    for rule in &guide.again.rules {
+        y += 1;
+        typed(sheet, 0, y, rule.get(ko));
+    }
     for (letter, width) in [
         ("A", 24.0),
         ("B", 32.0),
         ("C", 42.0),
         ("D", 26.0),
         ("E", 48.0),
+        ("F", 26.0),
     ] {
         sheet.column_dimension_mut(letter).set_width(width);
     }

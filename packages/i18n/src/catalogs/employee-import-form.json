@@ -37,6 +37,7 @@
   "columns": [
     {
       "key": "name",
+      "again": "matches",
       "label": {
         "en": "Name",
         "ko": "성명"
@@ -44,6 +45,7 @@
     },
     {
       "key": "rrn",
+      "again": "once",
       "label": {
         "en": "Resident registration no.",
         "ko": "주민등록번호"
@@ -55,6 +57,7 @@
     },
     {
       "key": "id_type",
+      "again": "stays",
       "label": {
         "en": "Identity type",
         "ko": "신분증 유형"
@@ -99,6 +102,7 @@
     },
     {
       "key": "employee_number",
+      "again": "stays",
       "label": {
         "en": "Employee number",
         "ko": "사번"
@@ -106,6 +110,7 @@
     },
     {
       "key": "company",
+      "again": "stays",
       "label": {
         "en": "Legal entity",
         "ko": "법인"
@@ -117,6 +122,7 @@
     },
     {
       "key": "workplace",
+      "again": "stays",
       "label": {
         "en": "Workplace",
         "ko": "사업장"
@@ -129,6 +135,7 @@
     },
     {
       "key": "org_unit",
+      "again": "stays",
       "label": {
         "en": "Department",
         "ko": "부서"
@@ -140,6 +147,7 @@
     },
     {
       "key": "hire_date",
+      "again": "matches",
       "label": {
         "en": "Hire date",
         "ko": "입사일"
@@ -147,6 +155,7 @@
     },
     {
       "key": "employment_status",
+      "again": "stays",
       "label": {
         "en": "Employment status",
         "ko": "재직 상태"
@@ -195,6 +204,7 @@
     },
     {
       "key": "employment_type",
+      "again": "once",
       "label": {
         "en": "Employment type",
         "ko": "고용형태"
@@ -270,6 +280,7 @@
     },
     {
       "key": "job",
+      "again": "changes",
       "label": {
         "en": "Job",
         "ko": "직무"
@@ -277,6 +288,7 @@
     },
     {
       "key": "position",
+      "again": "changes",
       "label": {
         "en": "Title",
         "ko": "직위"
@@ -285,6 +297,7 @@
     },
     {
       "key": "phone",
+      "again": "stays",
       "label": {
         "en": "Mobile phone",
         "ko": "휴대전화"
@@ -296,6 +309,7 @@
     },
     {
       "key": "exit_date",
+      "again": "stays",
       "label": {
         "en": "Exit date",
         "ko": "퇴직일"
@@ -307,6 +321,7 @@
     },
     {
       "key": "contract_end_date",
+      "again": "stays",
       "label": {
         "en": "Contract end date",
         "ko": "계약종료일"
@@ -322,6 +337,7 @@
     },
     {
       "key": "probation_end_date",
+      "again": "stays",
       "label": {
         "en": "Probation end date",
         "ko": "수습종료일"
@@ -337,6 +353,7 @@
     },
     {
       "key": "leave_start_date",
+      "again": "stays",
       "label": {
         "en": "Leave start",
         "ko": "휴직 시작일"
@@ -352,6 +369,7 @@
     },
     {
       "key": "leave_type",
+      "again": "stays",
       "label": {
         "en": "Leave type",
         "ko": "휴직 유형"
@@ -419,6 +437,7 @@
     },
     {
       "key": "leave_return_date",
+      "again": "stays",
       "label": {
         "en": "Expected return",
         "ko": "복직 예정일"
@@ -434,6 +453,7 @@
     },
     {
       "key": "nationality",
+      "again": "changes",
       "label": {
         "en": "Nationality",
         "ko": "국적"
@@ -449,6 +469,7 @@
     },
     {
       "key": "residence_status",
+      "again": "changes",
       "label": {
         "en": "Visa status",
         "ko": "체류자격"
@@ -465,6 +486,7 @@
     },
     {
       "key": "first_hire_date",
+      "again": "changes",
       "label": {
         "en": "First hire date",
         "ko": "최초입사일"
@@ -476,6 +498,7 @@
     },
     {
       "key": "leave_base_date",
+      "again": "changes",
       "label": {
         "en": "Leave base date",
         "ko": "연차적용일"
@@ -483,6 +506,7 @@
     },
     {
       "key": "leave_settlement_basis",
+      "again": "changes",
       "label": {
         "en": "Leave settlement",
         "ko": "연차정산"
@@ -509,6 +533,7 @@
     },
     {
       "key": "work_arrangement",
+      "again": "changes",
       "label": {
         "en": "Work pattern",
         "ko": "근무형태"
@@ -570,6 +595,7 @@
     },
     {
       "key": "qualifications",
+      "again": "changes",
       "label": {
         "en": "Qualifications",
         "ko": "자격증"
@@ -581,6 +607,7 @@
     },
     {
       "key": "severance_interim_date",
+      "again": "changes",
       "label": {
         "en": "Severance interim settlement date",
         "ko": "퇴직금 중도정산일"
@@ -592,6 +619,7 @@
     },
     {
       "key": "address",
+      "again": "once",
       "label": {
         "en": "Home address",
         "ko": "주소"
@@ -603,6 +631,7 @@
     },
     {
       "key": "personal_email",
+      "again": "once",
       "label": {
         "en": "Personal email",
         "ko": "개인 이메일"
@@ -610,6 +639,7 @@
     },
     {
       "key": "register_note",
+      "again": "changes",
       "label": {
         "en": "Note",
         "ko": "비고"
@@ -667,8 +697,8 @@
         "ko": "직원은 「직원 명부」 시트에 입력합니다. 「작성 예시」 시트는 가져오지 않습니다."
       },
       {
-        "en": "Upload the file on the console's import screen. It is saved only once you check the trial run and apply it.",
-        "ko": "파일은 콘솔의 가져오기 화면에 올립니다. 모의 실행을 확인하고 반영해야 저장됩니다."
+        "en": "Upload the file on the console's import screen. It is saved only once you check the dry run and apply it.",
+        "ko": "파일은 콘솔의 가져오기 화면에 올립니다. 모의 반영 결과를 확인하고 반영해야 저장됩니다."
       },
       {
         "en": "One file takes up to {people} people, not counting former employees. Split a larger file.",
@@ -679,32 +709,8 @@
         "ko": "선택 목록과 입력 도움말은 {rows}행까지 있습니다. 그 아래 행도 가져오지만 값을 모두 직접 입력해야 합니다."
       },
       {
-        "en": "Before go-live, a legal entity, workplace or department you type here that the console does not have yet is registered with the import. After go-live, type registered names only.",
-        "ko": "운영 시작 전에는 콘솔에 없는 법인, 사업장, 부서 이름을 입력하면 반영할 때 새로 등록합니다. 운영을 시작한 뒤에는 등록된 이름만 입력합니다."
-      },
-      {
-        "en": "When you upload again, an empty cell never deletes a recorded value.",
-        "ko": "다시 올릴 때 빈 셀은 기록된 값을 지우지 않습니다."
-      },
-      {
-        "en": "When you upload again, a recorded person is found by employee number or registration number. If the Name, Resident registration no. or Hire date differs from the record, the row is not imported. After go-live, the file can be applied only once that row is corrected or left out.",
-        "ko": "다시 올릴 때 이미 등록된 사람은 사번이나 등록번호로 찾습니다. 성명, 주민등록번호, 입사일이 기록과 다르면 그 행은 가져오지 않습니다. 운영을 시작한 뒤에는 그 행을 고치거나 제외해야 파일을 반영할 수 있습니다."
-      },
-      {
-        "en": "The Job, Title and Nationality to Note columns of a recorded person change to the file's values, except Home address and Personal email.",
-        "ko": "이미 등록된 사람의 직무, 직위와 국적부터 비고까지의 열은 파일의 값으로 변경합니다. 단, 주소와 개인 이메일은 제외합니다."
-      },
-      {
-        "en": "Employment type, Resident registration no., Home address and Personal email are recorded only while a recorded person has none.",
-        "ko": "고용형태, 주민등록번호, 주소, 개인 이메일은 이미 등록된 사람에게 기록이 없을 때만 저장합니다."
-      },
-      {
-        "en": "Every other column of a recorded person changes nothing. The trial run lists the values that differ and where to change them on the console.",
-        "ko": "이미 등록된 사람의 나머지 열은 변경하지 않습니다. 기록과 다른 값과 콘솔에서 변경할 곳은 모의 실행에 표시합니다."
-      },
-      {
-        "en": "When you upload again, a person missing from the file stays as recorded and is not marked as left.",
-        "ko": "다시 올릴 때 파일에 없는 사람은 그대로 둡니다. 퇴직으로 처리하지 않습니다."
+        "en": "Before go-live, a legal entity, workplace or department you type for a new person that the console does not have yet is registered with the import. After go-live, type registered names only.",
+        "ko": "운영 시작 전에는 새 직원의 행에 콘솔에 없는 법인, 사업장, 부서 이름을 입력하면 반영할 때 새로 등록합니다. 운영을 시작한 뒤에는 등록된 이름만 입력합니다."
       }
     ],
     "head": {
@@ -727,11 +733,51 @@
       "values": {
         "en": "Allowed values",
         "ko": "입력할 수 있는 값"
+      },
+      "again": {
+        "en": "Someone already recorded",
+        "ko": "이미 등록된 사람"
       }
     },
     "listed": {
       "en": "Names registered in the console when this form was downloaded",
       "ko": "이 양식을 내려받을 때 콘솔에 등록된 이름"
+    },
+    "again": {
+      "title": {
+        "en": "Uploading people who are already recorded",
+        "ko": "이미 등록된 사람을 다시 올릴 때"
+      },
+      "rules": [
+        {
+          "en": "They are found by employee number or registration number. If the Name, Resident registration no. or Hire date differs from the record, the row is not imported. After go-live, the file can be applied only once that row is corrected or left out.",
+          "ko": "사번이나 등록번호로 찾습니다. 성명, 주민등록번호, 입사일이 기록과 다르면 그 행은 가져오지 않습니다. 운영을 시작한 뒤에는 그 행을 고치거나 제외해야 파일을 반영할 수 있습니다."
+        },
+        {
+          "en": "The dry run lists every value that differs from the record and is not saved.",
+          "ko": "기록과 다르지만 저장하지 않는 값은 모의 반영 결과에 모두 표시합니다."
+        },
+        {
+          "en": "An empty cell never deletes a recorded value. A person missing from the file stays as recorded.",
+          "ko": "빈 셀은 기록된 값을 지우지 않습니다. 파일에 없는 사람은 그대로 둡니다."
+        }
+      ],
+      "changes": {
+        "en": "Changed",
+        "ko": "변경"
+      },
+      "once": {
+        "en": "Saved only if none is recorded",
+        "ko": "기록이 없을 때만 저장"
+      },
+      "stays": {
+        "en": "Not changed",
+        "ko": "변경 안 함"
+      },
+      "matches": {
+        "en": "Must match the record",
+        "ko": "기록과 같아야 함"
+      }
     }
   },
   "example": {

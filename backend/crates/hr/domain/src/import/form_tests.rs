@@ -324,35 +324,37 @@ fn people_typed_on_the_example_sheet_are_counted_and_the_example_people_are_not(
     }
 }
 
+/// Under headings the form does not know, people pasted over the guide are asked about.
+#[test]
+fn people_pasted_over_the_guide_are_a_sheet_like_any_other() {
+    for ko in [false, true] {
+        let marker = [sheet(MARKER_SHEET, &marker_rows(ko))];
+        let marker = read_marker(&marker).unwrap();
+        let name = form_spec().sheets.instructions.get(ko);
+        let mut rows = vec![vec!["Who".to_owned(), "Since".into()], typed("Kim One")];
+        assert_eq!(own_sheet(Some(&marker), &sheet(name, &rows)), None);
+        rows.insert(0, vec![form_spec().guide.title.get(ko).to_owned()]);
+        assert_eq!(own_sheet(Some(&marker), &sheet(name, &rows)), Some(0));
+    }
+}
+
 /// The label of the form's column for `key`.
 fn label(key: &str, ko: bool) -> String {
     let column = form_columns(ko).into_iter().find(|c| c.key == key);
     column.unwrap().label
 }
 
-/// What the planner does to a person on file, column by column, as the guide says it.
+/// A row that differs in one of these is another person, or a mistake: the guide names them by
+/// the labels they have.
 #[test]
-fn the_rules_on_people_already_recorded_name_columns_by_the_labels_they_have() {
+fn the_guide_names_the_columns_that_must_match_a_recorded_person() {
     for ko in [false, true] {
-        for keys in [
-            // A row that differs in one of these is another person, or a mistake.
-            &["name", "rrn", "hire_date"][..],
-            // Changed to the file's value.
-            &["job", "position", "nationality", "register_note"],
-            // Recorded only while the person has none.
-            &["employment_type", "rrn", "address", "personal_email"],
-        ] {
-            let named: Vec<_> = keys
-                .iter()
-                .map(|key| label(key, ko).to_lowercase())
-                .collect();
-            let says = |rule: &&Text| {
-                let rule = rule.get(ko).to_lowercase();
-                named.iter().all(|label| rule.contains(label.as_str()))
-            };
-            let rules = form_spec().guide.rules.iter();
-            assert_eq!(rules.filter(says).count(), 1, "{named:?}");
-        }
+        let labels = ["name", "rrn", "hire_date"].map(|key| label(key, ko).to_lowercase());
+        let says = |rule: &&Text| {
+            let rule = rule.get(ko).to_lowercase();
+            labels.iter().all(|label| rule.contains(label.as_str()))
+        };
+        assert_eq!(form_spec().guide.again.rules.iter().filter(says).count(), 1);
     }
 }
 

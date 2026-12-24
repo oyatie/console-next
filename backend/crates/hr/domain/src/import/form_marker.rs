@@ -106,12 +106,11 @@ pub fn own_sheet(marker: Option<&FormMarker>, sheet: &GridSheet) -> Option<usize
     }
     let title = sheet.rows.iter().find_map(first_text);
     let opens_with = |text: &Text| title.as_ref().is_some_and(|title| says(text, title));
-    let named = |text: &Text| {
-        marker.is_some_and(|m| m.is_form_sheet(&sheet.name))
-            && [&text.en, &text.ko].contains(&&sheet.name)
-    };
-    let example = opens_with(&SPEC.example.title) || named(&names.example);
-    if !example && !opens_with(&SPEC.guide.title) && !named(&names.instructions) {
+    let example = opens_with(&SPEC.example.title)
+        || marker.is_some_and(|m| m.is_form_sheet(&sheet.name))
+            && [&names.example.en, &names.example.ko].contains(&&sheet.name);
+    // A guide that lost its title was pasted over: what is on it is read.
+    if !example && !opens_with(&SPEC.guide.title) {
         return None;
     }
     let is_header = |row: &GridRow| {

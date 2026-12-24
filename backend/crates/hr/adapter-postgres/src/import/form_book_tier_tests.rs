@@ -110,8 +110,8 @@ fn the_guide_is_a_short_list_of_rules_and_a_table_with_one_row_per_column() {
         let sheet = book
             .sheet_by_name(spec.sheets.instructions.get(ko))
             .unwrap();
-        let row = |y: u32| [1, 2, 3, 4, 5].map(|x| sheet.value((x, y)));
-        assert_eq!(row(1), [spec.guide.title.get(ko), "", "", "", ""]);
+        let row = |y: u32| [1, 2, 3, 4, 5, 6].map(|x| sheet.value((x, y)));
+        assert_eq!(row(1), [spec.guide.title.get(ko), "", "", "", "", ""]);
         let head = (1..100)
             .find(|y| sheet.value((1, *y)) == spec.guide.head.column.get(ko))
             .unwrap();
@@ -132,7 +132,7 @@ fn the_guide_is_a_short_list_of_rules_and_a_table_with_one_row_per_column() {
             assert_eq!(fill(sheet, 1, u32::try_from(at).unwrap()), tier_fill(tier));
         }
         for (y, column) in (head + 1..).zip(&form.columns) {
-            let [label, when, format, example, values] = row(y);
+            let [label, when, format, example, values, again] = row(y);
             assert_eq!(label, column.label);
             assert!(
                 !when.is_empty() && !format.is_empty() && !example.is_empty(),
@@ -148,8 +148,17 @@ fn the_guide_is_a_short_list_of_rules_and_a_table_with_one_row_per_column() {
             // The tenant's own names are named as such, and only where the form lists them.
             let named = matches!(column.kind, "unit" | "company" | "workplace");
             assert_eq!(values == spec.guide.listed.get(ko), ko && named, "{label}");
+            let described = spec.columns.iter().find(|c| c.key == column.key).unwrap();
+            assert_eq!(again, spec.guide.again.says(described.again).get(ko));
         }
         let end = head + 1 + u32::try_from(form.columns.len()).unwrap();
-        assert_eq!(row(end), [""; 5]);
+        assert_eq!(row(end), [""; 6]);
+        // What only matters once people are recorded comes after the table.
+        let later = &spec.guide.again;
+        let below = std::iter::once(&later.title).chain(&later.rules);
+        for (y, line) in (end + 1..).zip(below) {
+            assert_eq!(row(y), [line.get(ko), "", "", "", "", ""]);
+            assert!(!above.contains(&line.get(ko).to_owned()));
+        }
     }
 }

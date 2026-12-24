@@ -5,6 +5,9 @@
 use uuid::Uuid;
 
 use super::{World, person, row};
+use crate::import::company_review::company_key;
+use crate::import::facts::STAGED_FACTS;
+use crate::import::form::{Again, form_spec};
 use crate::import::names::answer_key;
 use crate::import::plan::{Decisions, ImportRow, LeaveOnFile, PlannedRow};
 
@@ -174,6 +177,83 @@ fn contract_and_probation_ends_that_differ_are_held() {
         planned(&world, changed).refusal_field,
         Some("contract_end_date")
     );
+}
+
+/// The guide says, column by column, what a later upload does to a person on file: this is it.
+/// An address, email or note is weighed against the record outside the planner.
+#[test]
+fn every_column_of_a_person_on_file_does_what_the_guide_says() {
+    // The row differs from the record in `key` alone; `recorded`: the record holds a value.
+    let differs = |key: &str, recorded: bool| {
+        let mut world = placed();
+        let mut row = same();
+        let person = &mut world.people[0];
+        (person.facts).insert("nationality".into(), "VNM".into());
+        match key {
+            "name" => row.name_key = "kimtwo".into(),
+            "rrn" => {
+                row.has_rrn = true;
+                person.rrn_hmac_v2 = recorded.then(|| b"another".to_vec());
+            }
+            "id_type" => row.id_type = Some("DOMESTIC_RESIDENCE".into()),
+            "employee_number" => {
+                row.employee_number = Some("E-7".into());
+                person.rrn_hmac_v2 = row.rrn_hmac_v2.clone();
+            }
+            "company" => {
+                row.company = "Beta".into();
+                (world.company_workplaces).insert(company_key(&row), vec![Uuid::new_v4()]);
+            }
+            "workplace" => row.workplace = Some("Plant 2".into()),
+            "org_unit" => row.org_unit = Some("Sales".into()),
+            "hire_date" => row.hire_date = Some("2024-03-05".into()),
+            "employment_status" => row.status = Some("ON_LEAVE".into()),
+            "employment_type" => {
+                row.employment_type = Some("REGULAR".into());
+                person.employment_type = recorded.then(|| "CONTRACT".into());
+            }
+            "job" => {
+                row.job = Some("Sales".into());
+                person.job = recorded.then(|| "HR".into());
+            }
+            "position" => row.position = Some("Lead".into()),
+            "phone" => row.has_phone = true,
+            "exit_date" => row.exit_date = Some("2026-09-30".into()),
+            "contract_end_date" => row.contract_end_date = Some("2027-03-03".into()),
+            "probation_end_date" => row.probation_end_date = Some("2024-06-03".into()),
+            "leave_start_date" => row.leave_start_date = Some("2026-05-01".into()),
+            "leave_type" => row.leave_type = Some("CHILDCARE".into()),
+            "leave_return_date" => row.leave_return_date = Some("2027-01-31".into()),
+            fact => {
+                row.facts.insert(fact.into(), "2020-01-01".into());
+                if recorded {
+                    person.facts.insert(fact.into(), "2019-01-01".into());
+                }
+            }
+        }
+        planned(&world, row)
+    };
+    let written = |plan: &PlannedRow| {
+        !plan.diff.is_empty() || !plan.facts.is_empty() || !plan.staged_facts.is_empty()
+    };
+    for column in &form_spec().columns {
+        let key = column.key.as_str();
+        if STAGED_FACTS.contains(&key) {
+            continue;
+        }
+        let (over, first) = (differs(key, true), differs(key, false));
+        let does = (written(&over), written(&first));
+        match column.again {
+            Again::Changes => assert_eq!(does, (true, true), "{key}"),
+            Again::Once => assert_eq!(does, (false, true), "{key}"),
+            Again::Matches => assert_eq!(over.outcome, "refused", "{key}"),
+            Again::Stays => {
+                assert_eq!((does, over.outcome), ((false, false), "unchanged"), "{key}");
+                // Named, a phone among the review's own items.
+                assert!(key == "phone" || !over.deferred.is_empty(), "{key}");
+            }
+        }
+    }
 }
 
 /// Without an employment type nothing on the console takes the two dates.
