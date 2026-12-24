@@ -42,8 +42,10 @@ export function SecJob({ c, calm = false, onFix, onAct, onTab, onContract }: { c
   const left = end ? daysBetween(todayKst(), end) : 0;
   // A reader without the grant does not read the job facts: say so rather than show them as empty.
   const none = <Muted>{t(c.readable ? "empCard.none" : "people.field.restricted")}</Muted>;
-  // A field that holds something the catalog has still to name stays empty: "none" is only said of one that holds nothing.
-  const named = (id: string | null | undefined, other?: string | null, empty: ReactNode = none) => title(id) ?? other ?? (id && c.naming ? null : empty);
+  // Until the list of titles has answered, the person's own answer names what it can and the rest stays empty: "none" is
+  // only said of a field that holds nothing.
+  const held = c.manage ? e : undefined;
+  const named = (id: string | null | undefined, label?: string | null, empty: ReactNode = none) => title(id) ?? label ?? (id && c.manage ? null : empty);
   const rc = (field: string, key: string, empty = false) => c.editable && <FieldMark kind={empty ? "first" : "rc"} field={field} onPress={() => onFix(key)} />;
   const type = (d.employment ?? d.pending_employment)?.employment_type;
   const verb = (field: string, text: string, act: string) => c.editable && <FieldMark kind="verb" field={field} text={text} onPress={() => onAct(act)} />;
@@ -67,12 +69,12 @@ export function SecJob({ c, calm = false, onFix, onAct, onTab, onContract }: { c
         <EmploymentPlacement employeeId={e.id} className={s.placements} />
       </FieldRow>
       <FieldRow id="f-grade" label={t("empCard.f.grade")} sub={!c.readable || promoted ? t(c.readable ? "empCard.grade.since" : "empFix.catalog.scope", { date: promoted ? fmtDate(promoted.effective_date) : "" }) : undefined} mark={rc(t("empCard.f.grade"), "grade")}>
-        {named(k.grade_id)}
+        {named(k.grade_id, held?.grade_label)}
         {p?.event_type === "PROMOTE" && plan(title(p.to_grade_id))}
       </FieldRow>
-      <FieldRow id="f-position" label={t("empCard.f.position")} mark={rc(t("empCard.f.position"), "position")}>{named(k.job_title_id, e.position)}</FieldRow>
+      <FieldRow id="f-position" label={t("empCard.f.position")} mark={rc(t("empCard.f.position"), "position")}>{named(k.job_title_id, held?.job_title_label ?? e.position)}</FieldRow>
       <FieldRow id="f-title" label={t("empCard.f.title")} sub={appointed && k.position_kind_id && t("empCard.since", { date: fmtDate(appointed.effective_date) })} mark={rc(t("empCard.f.title"), "title")}>
-        {named(k.position_kind_id)}
+        {named(k.position_kind_id, held?.position_kind_label)}
         {p?.event_type === "APPOINT" && plan(title(p.to_position_kind_id))}
       </FieldRow>
       <FieldRow id="f-job" no="6" label={t("empCard.f.job")} mark={rc(t("empCard.f.job"), "job")}>{named(k.job_id, e.job, <span className={s.warn}>{t("empCard.missing")}</span>)}</FieldRow>

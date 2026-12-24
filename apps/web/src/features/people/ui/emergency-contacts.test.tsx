@@ -72,7 +72,6 @@ function makeCard(contacts: unknown[] = []): Card {
       updated_at: "2026-10-20T00:00:00Z",
     } as Card["e"],
     manage: true,
-    naming: false,
     editable: true,
     readable: true,
     request: false,

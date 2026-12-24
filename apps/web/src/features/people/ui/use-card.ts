@@ -32,10 +32,7 @@ export function useCard(d: Detail) {
   const register = useQuery({ ...registerFactsQuery(e.id), enabled: manage, retry: false });
   const facts = useQuery({ ...factsQuery(e.id), enabled: manage, retry: false });
   const records = useQuery({ ...recordsQuery(e.id), enabled: manage, retry: false });
-  const catalog = useQuery({ ...jobTitlesQuery, enabled: manage });
-  const k = d.classification;
-  // The person's own grade, job title and position are named in their answer; the catalog names every other id.
-  const own = (id: string) => (!manage ? undefined : id === k.grade_id ? e.grade_label : id === k.job_title_id ? e.job_title_label : id === k.position_kind_id ? e.position_kind_label : undefined);
+  const titles = useQuery({ ...jobTitlesQuery, enabled: manage }).data?.items ?? [];
   // The earliest reservation (a dated act not applied yet): the head's next-scheduled line and the tag on the field it changes.
   const planned = (events.data?.items ?? []).filter((x) => x.state === "SCHEDULED").sort((a, b) => a.effective_date.localeCompare(b.effective_date))[0];
   const units = useQuery(unitsQuery).data?.items;
@@ -69,9 +66,7 @@ export function useCard(d: Detail) {
     settled: [personal, register, facts].every((q) => q.isFetched),
     planned,
     /** A grade, position, duty title, job or job family id as the tenant's list names it. */
-    title: (id: string | null | undefined) => (id && (catalog.data?.items.find((x) => x.id === id)?.label ?? own(id))) || undefined,
-    /** The catalog has not answered yet: an id it still has to name is not "none". */
-    naming: manage && catalog.isPending,
+    title: (id: string | null | undefined) => titles.find((x) => x.id === id)?.label,
     setup: phase === "SETUP",
     place: { entity: entityName(entity ?? { current: answered.entity }) || e.company, workplace: workplace?.current?.name ?? answered.workplace ?? null, path },
   };

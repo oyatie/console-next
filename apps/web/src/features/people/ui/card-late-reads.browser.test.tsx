@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
 import { expect as element } from "@playwright/test";
+import type { components } from "@console/api";
 import { t } from "@console/i18n";
 import { openBrowserTestPage, type Page } from "../../../lib/browser-test";
 import { authz, id } from "../../../../../../e2e/mock/fixtures";
@@ -9,7 +10,7 @@ import { mockRoute } from "../../../../../../e2e/mock/route";
 import { openCardHarness } from "./card-page.browser-harness";
 
 const company = unplacedTarget.structure.entities[0]!, workplace = company.children[0]!;
-const COMPANY = company.name, WORKPLACE = workplace.name, UNIT = workplace.children[0]!.name, GRADE = "Grade seven";
+const COMPANY = company.name, WORKPLACE = workplace.name, UNIT = workplace.children[0]!.name, GRADE = "Grade seven", BEFORE = "Grade six";
 const person = { ...moveDetail, employee: { ...moveDetail.employee, employee_number: "E-4000", org_unit_id: id(4003), org_unit: UNIT, grade_label: GRADE }, classification: { ...moveDetail.classification, grade_id: id(4100) } };
 const named = { ...person, org_unit_path: [UNIT] };
 const placement = { id: id(4200), employee_id: id(4000), legal_entity_id: id(4001), workplace_id: id(4012), valid_from: "2024-03-02", valid_to: null, cause: "HIRE" as const };
@@ -39,7 +40,7 @@ beforeAll(async () => {
   await mockRoute(page, "get", "/api/v1/me/authz", { status: 200, json: { ...authz, capabilities: [...authz.capabilities, grant, { ...grant, feature: "employee_directory_manage" }] } });
   // No account yet: the invite button is what this read adds.
   await mockRoute(page, "get", "/api/v1/directory/people", { status: 200, json: { items: [], total: 0, offset: 0, limit: 20 } });
-  await mockRoute(page, "get", "/api/v1/job-titles", { status: 200, json: { items: [{ id: id(4100), kind: "GRADE", label: GRADE, grade_rank: 1, active: true }], can_manage: false } });
+  await mockRoute(page, "get", "/api/v1/job-titles", { status: 200, json: { items: [[4100, GRADE], [4101, BEFORE]].map(([n, label]) => ({ id: id(Number(n)), kind: "GRADE" as const, label: String(label), grade_rank: 1, active: true })), can_manage: false } });
 }, 120_000);
 let release = () => {};
 // A read a failed test left waiting would hold the next one's.
@@ -105,12 +106,22 @@ test("before the records answer no count is shown and nothing is called empty; t
   expect(await moved()).toEqual([]);
 }, 60_000);
 
-test("before the job titles answer the grade is the one the person's own answer names, never none", async () => {
+test("before the job titles answer the grade is the one the person's own answer names, never none, and a promotion names neither end", async () => {
+  const promoted: components["schemas"]["EmployeeLifecycleEvent"] = {
+    id: id(4400), employee_id: id(4000), event_type: "PROMOTE", state: "APPLIED", to_status: "ACTIVE", effective_date: "2026-03-02", comment: "",
+    from_grade_id: id(4101), to_grade_id: id(4100), created_by: id(1), created_by_name: "Recorder", created_at: "2026-03-02T00:00:00Z",
+    signoffs: { privacy_notice_ack: false, korean_labor_law_ack: false, payroll_cutoff_ack: false, retirement_settlement_ack: false },
+  };
+  await mockRoute(page, "get", "/api/v1/employees/{id}/lifecycle-events", { status: 200, json: { items: [promoted], head_version: 1, next_cursor: null } });
+  const history = page.getByRole("complementary", { name: t("empCard.spine.title"), exact: true });
   const answer = await openWithout(TITLES);
+  await element(history).toBeVisible();
+  await element(history).not.toContainText("→");
   await element(page.locator("#f-grade")).toContainText(GRADE);
   await element(page.locator("#f-grade")).not.toContainText(t("empCard.none"));
   await answer();
   await element(page.locator("#f-grade")).toContainText(GRADE);
+  await element(history).toContainText(t("empCard.spine.arrow", { from: BEFORE, to: GRADE }));
 }, 60_000);
 
 test("a server that does not send the names yet leaves the record waiting for the lists, as before", async () => {
