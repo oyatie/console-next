@@ -68,9 +68,11 @@ async fn latest(tx: &mut Transaction<'_, Postgres>, run: Uuid) -> Result<Option<
 }
 
 async fn version(tx: &mut Transaction<'_, Postgres>, run: Uuid) -> Result<Option<i32>, Error> {
-    Ok(sqlx::query_scalar(
-        "SELECT max(version) FROM payroll_current_line_calculations WHERE run_id=$1",
-    )
+    Ok(sqlx::query_scalar(concat!(
+        "SELECT max(c.version) FROM payroll_draft_lines l JOIN ",
+        calculation_in_force!("$1"),
+        " WHERE l.run_id=$1",
+    ))
     .bind(run)
     .fetch_one(tx.as_mut())
     .await?)

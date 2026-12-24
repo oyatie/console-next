@@ -10,6 +10,9 @@
 //! Pay groups separately persist explicit legal-entity pay rules, without defaults.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+#[macro_use]
+mod calculation_in_force;
+
 pub mod annual;
 pub mod approval_steps;
 pub mod contract_source;

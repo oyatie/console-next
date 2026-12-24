@@ -56,17 +56,17 @@ impl EmployerInsuranceSource {
     }
 }
 
-/// Serialize the single active monthly assessment across payroll runs. Voiding a line releases it.
+/// Serialize the single active monthly assessment of each person across payroll runs. Voiding a line releases it.
 pub(super) async fn claim_month(
     tx: &mut Transaction<'_, Postgres>,
     run: Uuid,
-    employee: Uuid,
+    employees: &[Uuid],
     month: &str,
 ) -> Result<(), LifecycleError> {
     sqlx::query("UPDATE payroll_draft_lines SET employer_assessment_month=($3 || '-01')::date,
         employer_assessment_entity_id=legal_entity_id, employer_assessment_workplace_id=workplace_id
-        WHERE run_id=$1 AND employee_id=$2 AND calculation_status <> 'VOID'")
-        .bind(run).bind(employee).bind(month).execute(tx.as_mut()).await.map_err(|err| {
+        WHERE run_id=$1 AND employee_id=ANY($2) AND calculation_status <> 'VOID'")
+        .bind(run).bind(employees).bind(month).execute(tx.as_mut()).await.map_err(|err| {
             if err.as_database_error().and_then(|e| e.constraint()) == Some("payroll_active_monthly_employer_assessment") {
                 LifecycleError::InvalidState("another active payroll line already carries this employee's employer assessment for this establishment and month".into())
             } else { err.into() }

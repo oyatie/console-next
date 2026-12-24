@@ -20,39 +20,53 @@
 /// run is approved without them, and the next one asks.
 macro_rules! days_not_listed {
     ($then:literal) => { concat!(
-    r"WITH absent AS MATERIALIZED (
-        SELECT r.org_id, r.id AS run_id, g.id AS group_id, g.legal_entity_id, e.id AS employee_id,
-               e.hire_on, e.exit_on, own.*
+    r"WITH runs AS MATERIALIZED (
+        SELECT r.org_id, r.id, r.period_start, r.period_end, g.id AS group_id, g.legal_entity_id,
+               NOT EXISTS (
+                   SELECT 1 FROM pay_groups b
+                   WHERE b.org_id = g.org_id AND b.legal_entity_id = g.legal_entity_id AND b.id <> g.id) AS only_group
         FROM payroll_draft_runs c
         JOIN payroll_draft_runs r ON r.org_id = c.org_id AND r.pay_group_id = c.pay_group_id AND r.kind = c.kind
          AND (r.id = c.id OR r.period_end < c.period_start
               AND r.status IN ('APPROVED', 'DISBURSEMENT_SCHEDULED', 'PAID', 'ISSUED'))
         JOIN pay_groups g ON g.org_id = r.org_id AND g.id = r.pay_group_id
-        JOIN employees e ON e.org_id = r.org_id AND e.merged_into_employee_id IS NULL
+        WHERE c.id = $1 AND c.kind = 'REGULAR'
+    ), bare AS MATERIALIZED (
+        -- Whom the entity employed in each run's period, less whom the run lists: two lists compared once,
+        -- however few lines the database's statistics expect of a run made a moment ago.
+        SELECT r.id AS run_id, a.employee_id
+        FROM runs r
+        JOIN employment_assignments a ON a.org_id = r.org_id AND a.legal_entity_id = r.legal_entity_id
+         AND a.superseded_at IS NULL AND a.valid_from <= r.period_end AND (a.valid_to IS NULL OR a.valid_to > r.period_start)
+        WHERE r.only_group OR EXISTS (
+            SELECT 1 FROM employee_pay_group_assignments m
+            WHERE m.org_id = a.org_id AND m.employee_id = a.employee_id AND m.pay_group_id = r.group_id AND m.superseded_at IS NULL)
+        EXCEPT
+        SELECT l.run_id, l.employee_id FROM runs r
+        JOIN payroll_draft_lines l ON l.org_id = r.org_id AND l.run_id = r.id AND l.calculation_status <> 'VOID'
+    ), absent AS MATERIALIZED (
+        SELECT r.org_id, r.id AS run_id, r.group_id, r.legal_entity_id, e.id AS employee_id,
+               e.hire_on, e.exit_on, own.*
+        FROM bare
+        JOIN runs r ON r.id = bare.run_id
+        JOIN employees e ON e.org_id = r.org_id AND e.id = bare.employee_id AND e.merged_into_employee_id IS NULL
          AND e.employment_status <> 'VOIDED' AND NOT (e.employment_status = 'EXITED' AND e.exit_on IS NULL)
          AND (e.hire_on IS NULL OR e.hire_on <= entity_today())
         CROSS JOIN LATERAL (SELECT GREATEST(r.period_start, e.hire_on) AS first, LEAST(r.period_end, e.exit_on) AS last) own
-        WHERE c.id = $1 AND c.kind = 'REGULAR'
-          AND NOT EXISTS (
-            SELECT 1 FROM payroll_draft_lines l WHERE l.org_id = r.org_id AND l.run_id = r.id
-              AND l.employee_id = e.id AND l.calculation_status <> 'VOID')
-          AND (NOT EXISTS (
-            SELECT 1 FROM pay_groups b
-            WHERE b.org_id = g.org_id AND b.legal_entity_id = g.legal_entity_id AND b.id <> g.id)
-            OR EXISTS (
+        WHERE (r.only_group OR EXISTS (
             SELECT 1 FROM employee_pay_group_assignments m
-            WHERE m.org_id = r.org_id AND m.employee_id = e.id AND m.pay_group_id = g.id AND m.superseded_at IS NULL
+            WHERE m.org_id = r.org_id AND m.employee_id = e.id AND m.pay_group_id = r.group_id AND m.superseded_at IS NULL
               AND (m.effective_to_exclusive IS NULL OR m.effective_to_exclusive > own.first)
               AND (m.effective_from <= own.last OR NOT EXISTS (
                 SELECT 1 FROM employee_pay_group_assignments f JOIN pay_groups b ON b.org_id = f.org_id AND b.id = f.pay_group_id
                 WHERE f.org_id = m.org_id AND f.employee_id = m.employee_id AND f.superseded_at IS NULL
-                  AND b.legal_entity_id = g.legal_entity_id AND f.effective_from < m.effective_from
+                  AND b.legal_entity_id = r.legal_entity_id AND f.effective_from < m.effective_from
                   AND (f.effective_to_exclusive IS NULL OR f.effective_to_exclusive > own.first)))))
           AND NOT ",
     final_pay_settled!(
         "r.org_id",
         "e.id",
-        "g.legal_entity_id",
+        "r.legal_entity_id",
         "r.period_start",
         "r.period_end"
     ),
@@ -61,7 +75,7 @@ macro_rules! days_not_listed {
     final_pay!(
         "r.org_id",
         "e.id",
-        "g.legal_entity_id",
+        "r.legal_entity_id",
         "r.period_start",
         "r.period_end",
         "f.status = 'REJECTED' AND t.superseded_at IS NULL AND c.status NOT IN ('REJECTED', 'CANCELLED')"

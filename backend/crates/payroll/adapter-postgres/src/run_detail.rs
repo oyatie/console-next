@@ -249,11 +249,11 @@ pub async fn get_run_with_filter_in_tx(
         run.restrict_to_register();
         source_summary = serde_json::json!({});
         let counts = sqlx::query_as::<_, (i64, i64)>(concat!(
-                "SELECT COUNT(*) FILTER (WHERE ex.status = 'OPEN'), COUNT(*)
-                 FROM payroll_run_exceptions ex WHERE ex.run_id = $1 AND EXISTS (
-                   SELECT 1 FROM payroll_register_lines($1,$2) p
-                   WHERE (ex.line_id = p.line_id OR (ex.line_id IS NULL AND ex.employee_id = p.employee_id))
-                 ) AND ",
+                "WITH mine AS MATERIALIZED (SELECT line_id, employee_id FROM payroll_register_lines($1,$2))
+                 SELECT COUNT(*) FILTER (WHERE ex.status = 'OPEN'), COUNT(*)
+                 FROM payroll_run_exceptions ex WHERE ex.run_id = $1
+                   AND (ex.line_id IN (SELECT line_id FROM mine)
+                        OR (ex.line_id IS NULL AND ex.employee_id IN (SELECT employee_id FROM mine))) AND ",
                 lifecycle::of_a_line_on_the_run!(),
             )).bind(run_id).bind(scope).fetch_one(tx.as_mut()).await?;
         (counts, None, None)
