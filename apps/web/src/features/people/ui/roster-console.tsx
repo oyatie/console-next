@@ -23,6 +23,7 @@ import { StatRow } from "../../../ui/key-value/key-value";
 import { rowById } from "../../../ui/long-table/row-keys";
 import { ListRecord } from "../../../ui/patterns/list-record";
 import { ListSummaryFooter } from "../../../ui/patterns/list-record-parts";
+import { HeldCount } from "../../../ui/widest/widest";
 import { RecordBannerBand } from "../../../ui/patterns/record-banner-band";
 import { WorklistSearchField } from "../../../ui/patterns/worklist-parts";
 import { Receipt } from "../../../ui/receipt/receipt";
@@ -144,6 +145,8 @@ export function RosterConsole({
   const rangeTotal = total ?? displayedRows.length;
   // The foot counts gaps on the server, not in the loaded rows, so the numbers hold still while pages arrive.
   const unplacedCount = r.review.totals.unplaced ?? 0;
+  const unplacedText = t("people.foot.unplacedCount", { count: unplacedCount });
+  const missingText = t("people.foot.missingCount", { count: registerMissingCount });
   const empTypeCount = (code: EmpType) =>
     empTypes.size > 0 && !empTypes.has(code)
       ? 0
@@ -188,7 +191,7 @@ export function RosterConsole({
       tools={!isPhone || (Boolean(r.list.error) && !r.list.data) ? <div className={s.consoleDesktopTools}>{!isPhone ? asOfControl : null}{!isPhone ? sortControl : null}{savedViews}</div> : undefined}
       stats={!firstRun ? <StatRow label={t("people.stat.label")} items={buildStatItems({ status, review, statusTotals: r.status.totals, registerMissingCount, setFilter })} /> : undefined}
       rail={!firstRun ? <RosterConsoleRail entities={entitiesQ.isPending ? undefined : entities} facets={r.facets} unit={unit} idsActive={ids.length > 0} expandedEntities={expandedEntities} toggleEntityExpand={toggleEntityExpand} empTypes={empTypes} setEmpTypes={setEmpTypes} review={review} inProbation={inProbation} addressMissing={addressMissing} registerMissingCount={registerMissingCount} addressMissingCount={addressMissingCount} probationCount={probationCount} soonDays={soonDays} contractSoonCount={contractSoonCount} activeFilterCount={activeFilterCount} q={q} status={status} setFilter={setFilter} resetAll={reset} phoneTools={isPhone ? <>{asOfControl}{sortControl}{savedViews}</> : undefined} /> : undefined}
-      indexBar={!voided && !firstRun ? <IndexBar label={t("people.index.label")} items={CHOSUNG.map(ch => ({ id: ch, label: ch }))} active={activeChosung} onSelect={setActiveChosung} range={<RosterIndexTotal total={rangeTotal} shown={displayedRows.length > 0} />} /> : undefined}
+      indexBar={!voided && !firstRun ? <IndexBar label={t("people.index.label")} items={CHOSUNG.map(ch => ({ id: ch, label: ch }))} active={activeChosung} onSelect={setActiveChosung} range={<RosterIndexTotal key={r.filterKey} total={rangeTotal} shown={displayedRows.length > 0} />} /> : undefined}
       notes={
         <>
           {contractWindow.isError ? <QueryState q={contractWindow} inline>{() => null}</QueryState> : null}
@@ -252,25 +255,24 @@ export function RosterConsole({
       foot={
         !voided && !firstRun && displayedRows.length > 0 ? (
           <ListSummaryFooter
+            key={r.filterKey}
             start={
               <>
-                <bdi>{t("people.foot.typeCount", { label: label(EMPLOYMENT_TYPE, "REGULAR"), count: empTypeCount("REGULAR") })}</bdi>
-                <bdi>{t("people.foot.typeCount", { label: label(EMPLOYMENT_TYPE, "CONTRACT"), count: empTypeCount("CONTRACT") })}</bdi>
-                <bdi>{t("people.foot.typeCount", { label: label(EMPLOYMENT_TYPE, "PART_TIME"), count: empTypeCount("PART_TIME") })}</bdi>
+                {(["REGULAR", "CONTRACT", "PART_TIME"] as const).map(code => <HeldCount key={code} n={empTypeCount(code)} text={t("people.foot.typeCount", { label: label(EMPLOYMENT_TYPE, code), count: empTypeCount(code) })} />)}
                 {r.changed ? <Button size="sm" variant="ghost" onClick={() => void r.list.refetch()}>{t("roster.changed")}</Button> : null}
               </>
             }
             end={registerMissingCount > 0 || (canUnplaced && unplacedCount > 0) ? (
               // Each gap is counted once here, with the way to fill it: placing people, or the data check.
               <>
-                {canUnplaced && unplacedCount > 0 ? <Link to="/people/unplaced" search={{}}>{t("people.foot.unplacedCount", { count: unplacedCount })}</Link> : null}
-                {registerMissingCount > 0 ? <Link to="/people/data-health">{t("people.foot.missingCount", { count: registerMissingCount })}</Link> : null}
+                {canUnplaced && unplacedCount > 0 ? <HeldCount n={unplacedCount} text={unplacedText}><Link to="/people/unplaced" search={{}}>{unplacedText}</Link></HeldCount> : null}
+                {registerMissingCount > 0 ? <HeldCount n={registerMissingCount} text={missingText}><Link to="/people/data-health">{missingText}</Link></HeldCount> : null}
               </>
             ) : undefined}
           />
         ) : undefined
       }
-      statusSegments={!r.loading && !r.list.error && !firstRun ? buildConsoleStatusSegments({ status, rangeTotal, sel, openPerson, sort }) : null}
+      statusSegments={!r.loading && !r.list.error && !firstRun ? buildConsoleStatusSegments({ status, rangeTotal, filterKey: r.filterKey, sel, openPerson, sort }) : null}
       overlays={
         <>
           <PeopleJump />

@@ -32,6 +32,7 @@ beforeAll(async () => {
         import { OPTIONAL_COLUMNS as DEFAULT_COLUMNS } from '/apps/web/src/features/people/domain/columns';
         import { Button, ToggleButton } from '/apps/web/src/ui/button/button';
         import { bulkReceipt } from '/apps/web/src/features/people/api/bulk-receipt';
+        import { ConsoleStatusBar } from '/apps/web/src/shell/console/console-status-bar';
         import '/apps/web/src/app.css';
         await loadCatalog('ko');
         // ?receipt: a bulk appointment recorded on the appointments tab, handed to the roster before it mounts.
@@ -39,6 +40,8 @@ beforeAll(async () => {
         if (new URLSearchParams(location.search).has('receipt')) bulkReceipt.hand(${JSON.stringify(RECEIPT)}, [{ id: 'batch', count: 3 }]);
         configure({ baseUrl:location.origin, refresh:{kind:'cookie'}, passkeys:{get:async()=>null,create:async()=>null} });
         const client = new QueryClient({ defaultOptions:{queries:{retry:false}} });
+        // Every shown read is read again, as after a live change.
+        window.rereadRoster = () => void client.invalidateQueries();
         function Fixture() {
           const [slot,setSlot] = useState(null), [table,setTable] = useState(false);
           const noop = () => {};
@@ -48,6 +51,7 @@ beforeAll(async () => {
             h(RosterTable,{consoleMode:true,density:'compact',today:'2026-01-01',shown:DEFAULT_COLUMNS,label:t('people.table'),hasMore:false,onLoadMore:noop,empty:null,onSort:noop,selection:{kind:'ids',ids:new Set()},onSelectionChange:noop,
               rowIndex:row=>12344+Number(row.id),activeRowId:list==='record'?'2':undefined,
               rows:['1','2','3'].map(id=>({id,name:'Kim Seoyeon',employee_number:'E-000102'+id,status:'ACTIVE',hire_date:'2025-09-28',company:'Northwind',org_unit:'Assembly',employment_type:'REGULAR'}))}));
+          if (new URLSearchParams(location.search).has('counts')) return h('div',null,h('main',null,h(RosterPage,{manage:true})),h(ConsoleStatusBar,{currentTitle:'',inboxExact:true}));
           if (new URLSearchParams(location.search).has('unit')) return h('main',{style:{width:new URLSearchParams(location.search).get('width')}},
             h(RosterPage,{manage:true,switcher:h('div',{className:'row'},h(ToggleButton,{pressed:true},t('people.tab.employees')),h(ToggleButton,{pressed:false},t('people.tab.accounts')))}));
           return h('div',null,
@@ -217,5 +221,95 @@ test("a bulk receipt handed to the roster shows there and is taken once the rost
     await expect.poll(() => page.evaluate(() => (window as unknown as ReceiptStore).bulkReceipt.peek())).toBeNull();
   } finally {
     await page.evaluate(() => (window as unknown as ReceiptStore).bulkReceipt?.clear());
+  }
+});
+
+// The roster with every count on it: `answer` says how many people a read's filter holds, by the list and by the counts.
+async function openCounts(answer: (url: URL) => { listed: number; counted: number }) {
+  const respond = async (route: Route) => {
+    const url = new URL(route.request().url()), { listed, counted } = answer(url);
+    if (url.pathname === "/api/v1/employees") return route.fulfill({ json: { total: listed, next_cursor: null, items: Array.from({ length: Math.min(listed, 3) }, (_, i) => ({ id: String(i), name: `Person ${i}`, employee_number: `E-${i}`, status: "ACTIVE" })) } });
+    if (url.pathname !== "/api/v1/employees/facets") return route.fallback();
+    // Counts that disagree with the list are the newer ones.
+    if (counted !== listed) await new Promise(done => setTimeout(done, 200));
+    return route.fulfill({ json: { total: counted, status: [{ value: "ACTIVE", count: counted }], employment_type: ["REGULAR", "CONTRACT", "PART_TIME"].map(value => ({ value, count: counted })), review: {
+      contract_ended: 0, contract_ending_before: 0, identity_review_required: 0, home_branch_review_required: counted,
+      register_review_required: counted, lifecycle_apply_failed: 0, department_missing: 0,
+    } } });
+  };
+  await page.route("**/api/v1/**", respond);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${server.resolvedUrls!.local[0]}roster-layout-test?counts`);
+  const foot = page.locator("main footer");
+  return {
+    foot,
+    settled: async (count: number, status: "ACTIVE" | "ON_LEAVE" = "ACTIVE") => {
+      await dom(page.getByRole("region", { name: t("people.index.label"), exact: true }).getByText(t("people.index.total", { total: count }), { exact: true })).toBeVisible();
+      await dom(foot.getByRole("link", { name: t("people.foot.missingCount", { count }), exact: true })).toBeVisible();
+      await dom(page.getByRole("contentinfo", { name: t("shell.status.label"), exact: true })).toContainText(t("people.status.barCount", { status: t(`roster.status.${status}`), count }));
+    },
+    /** Where every line of words outside the list starts, with its digits left out. */
+    starts: () => page.evaluate(() => {
+      const words = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), at: string[] = [];
+      while (words.nextNode()) {
+        const el = words.currentNode.parentElement!, range = document.createRange();
+        range.selectNodeContents(words.currentNode);
+        const { x, y } = range.getBoundingClientRect();
+        if (!el.closest("[role=grid], script") && el.checkVisibility({ visibilityProperty: true })) at.push(`${words.currentNode.textContent!.replace(/[\d,]+/, "#")} ${x.toFixed(1)},${y.toFixed(1)}`);
+      }
+      return at;
+    }),
+    close: () => page.unroute("**/api/v1/**", respond),
+  };
+}
+
+// A bulk cancel takes people off the roster batch by batch: a count that lost a digit moved its own first character and
+// everything after it, and the refresh offer made the foot 6 px higher while it showed.
+test("the roster's counts and its foot stay where they are while its people leave", async () => {
+  let listed = 1029, counted = 1029;
+  const { foot, settled, starts, close } = await openCounts(() => ({ listed, counted }));
+  try {
+    await settled(1029);
+    await settleFonts(page);
+    const before = await starts(), box = await foot.boundingBox();
+    // Five statuses above the list, four counts in the rail, one over the list, five at its foot, one in the strip.
+    expect(before.filter(line => line.includes("#"))).toHaveLength(16);
+    for (const left of [969, 69, 9]) {
+      listed = counted = left;
+      await page.evaluate(() => (window as unknown as { rereadRoster: () => void }).rereadRoster());
+      await settled(left);
+      expect(await starts(), `${left} left`).toEqual(before);
+      expect(await foot.boundingBox(), `foot, ${left} left`).toEqual(box);
+    }
+    // Someone else left since the list was read: the foot offers to read it again.
+    counted = 8;
+    await page.evaluate(() => (window as unknown as { rereadRoster: () => void }).rereadRoster());
+    await dom(foot.getByRole("button", { name: t("roster.changed"), exact: true })).toBeVisible();
+    expect(await foot.boundingBox(), "foot with the refresh offer").toEqual(box);
+  } finally {
+    await close();
+  }
+});
+
+// The room a count keeps is for the people it counts: seven on leave stand where they did before the 1,029 were shown.
+test("a filter's counts take no room from the filter shown before it", async () => {
+  const of = (url: URL) => (url.searchParams.getAll("status").join() === "ON_LEAVE" ? 7 : 1029);
+  const { settled, starts, close } = await openCounts(url => ({ listed: of(url), counted: of(url) }));
+  const onLeave = page.locator("dl").getByRole("button", { name: new RegExp(t("roster.status.ON_LEAVE")) });
+  try {
+    await settled(1029);
+    await settleFonts(page);
+    const all = await starts();
+    await onLeave.click();
+    await settled(7, "ON_LEAVE");
+    const seven = await starts();
+    await onLeave.click();
+    await settled(1029);
+    expect(await starts(), "all again").toEqual(all);
+    await onLeave.click();
+    await settled(7, "ON_LEAVE");
+    expect(await starts(), "on leave again").toEqual(seven);
+  } finally {
+    await close();
   }
 });
