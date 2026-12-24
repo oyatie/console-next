@@ -343,7 +343,7 @@ test("on the page, nothing moves while an answered duplicate is sent", async () 
   await page.keyboard.press("Control+Enter");
   await element(form.getByRole("button", { name: t("register.run.submit"), exact: true })).toBeDisabled();
   await element(answers).toBeVisible();
-  await element(form.getByRole("group", { name: t("register.dup.title"), exact: true })).toHaveAttribute("tabindex", "0");
+  for (const pane of ["register.one", "register.dup.title"] as const) await element(form.getByRole("group", { name: t(pane), exact: true })).toHaveAttribute("tabindex", "0");
   expect(await field.boundingBox()).toEqual(before);
   release();
   await element(answers).toHaveCount(0);
