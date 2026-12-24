@@ -78,4 +78,6 @@ test.each(["fact_invalid", "phone_invalid", "number_invalid", "example_people_sk
   expect(html).toContain(t(`importReview.reason.${reason}` as "importReview.reason.fact_invalid"));
   expect(html).toContain(t(`importReview.info.${reason === "example_people_skipped" ? reason : "leftOut"}` as "importReview.info.other"));
   expect(html).not.toContain(t("importReview.info.other"));
+  // The sheet can be imported too: the step that does it is one press away.
+  expect(html.includes(t("importReview.toSheets"))).toBe(reason === "example_people_skipped");
 });

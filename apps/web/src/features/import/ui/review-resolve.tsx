@@ -96,11 +96,6 @@ export function ReviewResolve({ item, dry, picks, busy, onResolve, onSheets, onD
         )}
         {kind === "number" && res && row && <NumberAnswer sourceKey={res.key} name={row.name} picks={picks} busy={busy} onResolve={onResolve} />}
       </Suspense>
-      {kind === "mapping" && (
-        <>
-          <Button variant="primary" onClick={onSheets}>{t("importReview.toSheets")}</Button>
-        </>
-      )}
       {/* After go-live a different name or date is the person's correction: open it beside this run. A refused row names
           nobody itself; the person its number found is its candidate. */}
       {item.reason === "identity_mismatch" && found && CORRECTABLE.has(item.field ?? "") && (
@@ -111,6 +106,7 @@ export function ReviewResolve({ item, dry, picks, busy, onResolve, onSheets, onD
         </Toolbar>
       )}
       {kind === "info" && <p>{info(item, row)}</p>}
+      {(kind === "mapping" || item.reason === "example_people_skipped") && <Button variant="primary" onClick={onSheets}>{t("importReview.toSheets")}</Button>}
       {/* Set up in another tab: this run stays open here and is checked again without a new upload. A row's company label
           may name an entity not set up yet, so it is offered there too. */}
       {setup && (
