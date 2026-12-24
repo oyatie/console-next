@@ -202,6 +202,17 @@ pub(crate) fn attendance_changed() -> crate::lifecycle::LifecycleError {
     )
 }
 
+/// The refusal while days that no run lists came up since the calculation: calculating again
+/// stores the question, which this refusal undoes.
+pub(crate) fn days_not_listed() -> crate::lifecycle::LifecycleError {
+    crate::lifecycle::LifecycleError::Refused(
+        console_kernel_core::KernelError::conflict(
+            "days that no run lists came up since the calculation; calculate the run again",
+        )
+        .with_code("days_not_listed"),
+    )
+}
+
 /// Statuses a run may be closed from, and so the only ones whose lines may be
 /// written.
 pub(crate) const CLOSEABLE: [&str; 3] = ["STAGED", "BLOCKED_LEGAL_GATE", "READY_FOR_REVIEW"];

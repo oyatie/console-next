@@ -18,6 +18,11 @@ pub async fn submit_run_in_tx(
     if crate::roster::attendance_changed_in_tx(tx, run_id).await? {
         return Err(crate::roster::attendance_changed());
     }
+    // Someone who joined since the calculation is on no line and in no question yet.
+    crate::roster::ask_about_unlisted_days_in_tx(tx, run_id).await?;
+    if exception_counts_in_tx(tx, run_id).await?.0 > 0 {
+        return Err(crate::roster::days_not_listed());
+    }
     verify_submit_calculation_parity_in_tx(tx, run_id).await?;
     sqlx::query(
         "UPDATE payroll_draft_runs \

@@ -253,3 +253,28 @@ async fn a_closed_run_without_a_pay_group_lists_its_people(pool: PgPool) {
     let asked = vec![(json!(person.employee), missed, json!("OPEN"))];
     assert_eq!(found, [asked.clone(), vec![], asked.clone(), asked]);
 }
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn days_missed_since_the_calculation_stop_the_submission(pool: PgPool) {
+    let shop = shop(pool).await;
+    let site = shop.site().await;
+    let group = shop.group(site).await;
+    let colleague = shop.person(site, LONG_AGO, None).await.employee;
+    let december = shop.run(site, group, DECEMBER, THIS_MONTH, 25).await;
+    let (status, detail) = shop.pay(&december, &[colleague], "2026-12").await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(shop.asked(&december).await, []);
+    let late = shop.person(site, date!(2026 - 12 - 11), None).await;
+
+    let submit = format!("/api/v1/payroll/runs/{}/submit", december.id);
+    let sent = send(&shop.rt, &shop.keys, "POST", &submit, &shop.token, None).await;
+    assert_eq!(sent.0, StatusCode::CONFLICT, "{}", sent.1);
+    assert_eq!(sent.1["error"]["code"], "days_not_listed", "{}", sent.1);
+    // The calculation it is sent back to asks about them.
+    shop.call("POST", &december, "/calculate", None).await;
+    let missed = days("2026-12-11", "2026-12-31");
+    let asked = [(json!(late.employee), missed, json!("OPEN"))];
+    assert_eq!(shop.asked(&december).await, asked);
+    shop.decide(&december, json!({"action": "CONFIRM"})).await;
+    shop.call("POST", &december, "/submit", None).await;
+}
