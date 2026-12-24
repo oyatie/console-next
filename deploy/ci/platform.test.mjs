@@ -446,9 +446,11 @@ test('backup fixture outlasts a slow or stalled registry and retries only regist
   let pulls = 0;
   prepareArchiveImage(image, pull(timeout => { pulls++; return timeout < 90_000 ? timedOut : {status: 0}; }), assert.fail);
   assert.equal(pulls, 1, 'a slow pull finishes in its first try');
-  const answers = [timedOut, {status: 1, stderr: 'Get "https://ghcr.io/v2/": net/http: TLS handshake timeout'}, {status: 0}];
-  prepareArchiveImage(image, pull(() => answers.shift()), () => {});
-  assert.equal(answers.length, 0, 'a stalled pull and an outage are tried again');
+  for (const stderr of ['Get "https://ghcr.io/v2/": net/http: TLS handshake timeout', 'received unexpected HTTP status: 503 Service Unavailable']) {
+    const answers = [timedOut, {status: 1, stderr}, {status: 0}];
+    prepareArchiveImage(image, pull(() => answers.shift()), () => {});
+    assert.equal(answers.length, 0, `a stalled pull and an outage are tried again: ${stderr}`);
+  }
   assert.throws(() => prepareArchiveImage(image, pull(() => { pulls++; return timedOut; }), () => {}), /ETIMEDOUT/);
   assert.equal(pulls, 4, 'a registry that never delivers fails after three tries');
   const failures = [];
@@ -458,7 +460,7 @@ test('backup fixture outlasts a slow or stalled registry and retries only regist
   assert.throws(() => prepareArchiveImage(image, () => ({error: new Error('Docker unavailable')}), assert.fail), /Docker unavailable/);
 });
 
-test('rendered object storage archives and restores WAL beyond the former two-volume ceiling', {timeout:900_000}, () => {
+test('rendered object storage archives and restores WAL beyond the former two-volume ceiling', {timeout:180_000}, () => {
   // Docker must see the bind-mounted credentials, so keep the fixture under the checkout.
   mkdirSync(join(root, '.tmp'), {recursive:true});
   const dir = mkdtempSync(join(root, '.tmp', 'backup-capacity-'));
