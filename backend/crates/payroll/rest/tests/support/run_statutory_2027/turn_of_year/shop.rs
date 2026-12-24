@@ -88,6 +88,20 @@ impl Shop {
             .bind(self.org.as_uuid()).bind(site.entity).fetch_one(&self.pool).await.unwrap()
     }
 
+    /// Puts the person in a pay group from `since`, up to `until` when they leave it again.
+    pub(super) async fn assign(
+        &self,
+        person: &Person,
+        group: Uuid,
+        since: Date,
+        until: Option<Date>,
+    ) {
+        // rls-arming: ok owner seeds the membership the roster reads.
+        sqlx::query("INSERT INTO employee_pay_group_assignments (org_id,employee_id,pay_group_id,effective_from,effective_to_exclusive) VALUES ($1,$2,$3,$4,$5)")
+            .bind(self.org.as_uuid()).bind(person.employee).bind(group).bind(since).bind(until)
+            .execute(&self.pool).await.unwrap();
+    }
+
     /// The group's run of `month`, on the dates its rules derive, past attendance close.
     pub(super) async fn run(
         &self,

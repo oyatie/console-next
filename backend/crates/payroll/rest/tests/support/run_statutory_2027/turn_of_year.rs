@@ -71,7 +71,7 @@ async fn wages_paid_the_month_after_are_charged_and_counted_in_the_month_worked(
         let stays = shop.person(site, long_ago, None).await;
         let last_day = Some(date!(2026 - 12 - 31));
         let leaver = shop.person(site, long_ago, last_day).await;
-        let hired = shop.person(site, date!(2026 - 12 - 10), None).await;
+        let hired = shop.person(site, DECEMBER, None).await;
 
         // Both runs open beside each other: December's work paid in January, January's in February.
         let december = shop.run(site, group, JANUARY, LAST_MONTH, day).await;
@@ -144,16 +144,44 @@ async fn a_month_paid_by_two_groups_is_assessed_once(pool: PgPool) {
     let (status, detail) = shop.pay(&december, &[person.employee], "2026-12").await;
     assert_eq!(status, StatusCode::OK, "{detail}");
 
-    // The group they move to pays December's work in January.
+    // The group they move to pays December's work in January, which they have been paid for.
     let month_after = shop.group(site).await;
-    sqlx::query("INSERT INTO employee_pay_group_assignments (org_id,employee_id,pay_group_id,effective_from) VALUES ($1,$2,$3,'2020-01-02')")
-        .bind(shop.org.as_uuid()).bind(person.employee).bind(month_after).execute(&shop.pool).await.unwrap();
+    let since = date!(2020 - 01 - 02);
+    shop.assign(&person, month_after, since, None).await;
     let again = shop.run(site, month_after, JANUARY, LAST_MONTH, 11).await;
+    assert!(shop.listed(&again).await.is_empty());
     let (status, refused) = shop.pay(&again, &[person.employee], "2026-12").await;
-    assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
     let january = shop.run(site, month_after, FEBRUARY, LAST_MONTH, 11).await;
     let (status, detail) = shop.pay(&january, &[person.employee], "2027-01").await;
     assert_eq!(status, StatusCode::OK, "{detail}");
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_move_to_a_group_paying_within_the_month_leaves_no_month_unpaid(pool: PgPool) {
+    let shop = shop(pool).await;
+    let site = shop.site().await;
+    let person = shop.person(site, date!(2020 - 01 - 02), None).await;
+    let (month_after, same_month) = (shop.group(site).await, shop.group(site).await);
+    let since = date!(2020 - 01 - 02);
+    shop.assign(&person, month_after, since, Some(JANUARY))
+        .await;
+    shop.assign(&person, same_month, JANUARY, None).await;
+
+    // Both runs are named January: one pays December's work, the other January's.
+    let december = shop.run(site, month_after, JANUARY, LAST_MONTH, 10).await;
+    let january = shop.run(site, same_month, JANUARY, THIS_MONTH, 25).await;
+    for (run, month) in [(&december, "2026-12"), (&january, "2027-01")] {
+        assert_eq!(shop.listed(run).await, [person.employee], "{month}");
+        let (status, detail) = shop.pay(run, &[person.employee], month).await;
+        assert_eq!(status, StatusCode::OK, "{detail}");
+        assert_eq!(premiums(&detail)[0].3, month);
+        shop.issue(run).await;
+    }
+    for (year, month) in [(2026, "2026-12"), (2027, "2027-01")] {
+        let paid = shop.year(&person, year).await;
+        assert_eq!(paid, (3_000_000, vec![month.to_owned()]));
+    }
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
