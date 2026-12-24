@@ -51,8 +51,8 @@ const far = () => mounted.page.locator("#scroller").evaluate((el) => new Promise
   }));
 }));
 const leaves = () => inPage((sheet) => sheet.leave("r4"));
-/** As a Korean keyboard does: the syllable is in the cell, and not yet its text. */
-const SYLLABLE = "\uD55C";
+/** As a Korean or a Japanese keyboard does: the syllable is in the cell, and not yet its text. */
+const SYLLABLE = "\u3042";
 const compose = async (method: "Input.imeSetComposition" | "Input.insertText") => {
   const cdp = await mounted.page.context().newCDPSession(mounted.page);
   await cdp.send(method as "Input.imeSetComposition", { text: SYLLABLE, selectionStart: 1, selectionEnd: 1 });
