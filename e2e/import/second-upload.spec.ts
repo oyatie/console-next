@@ -9,6 +9,7 @@ import { go } from "../flows";
 import { staffedTenant } from "../setup-flows";
 import { openTenant } from "../helpers/tenant";
 import { todayPreset } from "../sheet";
+import { commitLabel } from "../../apps/web/src/ui/composer/actions";
 import { apiOf, bearerOf } from "../helpers/api";
 import { chooseWorkbook, confirmImportColumns } from "../helpers/import";
 import { rowRrn } from "../helpers/import-layouts";
@@ -26,7 +27,9 @@ async function upload(admin: Page, file: string, rows: string[][], counts: { ins
   const sheet = wb.addWorksheet("Roster");
   sheet.addRow(columns.map((target) => t(`import.target.${target}` as "import.target.name")));
   for (const row of rows) sheet.addRow(row);
-  await go(admin, "/people/import");
+  const again = admin.getByRole("link", { name: t("import.again"), exact: true });
+  if (await again.isVisible()) await again.click();
+  else await go(admin, "/people/import");
   await chooseWorkbook(admin, file, Buffer.from(await wb.xlsx.writeBuffer()));
   await admin.getByRole("button", { name: t("import.preview"), exact: true }).click();
   const read = await confirmImportColumns(admin);
@@ -58,7 +61,7 @@ test("a second upload writes a changed phone, names a changed department and tit
   const changed = [{ ...ann, unit: `${from.name} > ${team.name}`, phone: "010-9999-0000" }, { ...ben, position: "Lead" }];
   const second = await upload(admin, "roster-later.xlsx", lines(changed), { insert: 0, update: 1 });
   const main = admin.getByRole("main");
-  await expect(main.getByText("010-••••-5678").first()).toBeVisible();
+  await expect(main.getByText("010-••••-5678").filter({ visible: true }).first()).toBeVisible();
   await expectAccessible(admin, "import: a second upload's trial run");
   await second.apply();
 
@@ -77,20 +80,21 @@ test("a second upload writes a changed phone, names a changed department and tit
   await expect(sheet.getByRole("grid")).toContainText(team.name);
   await todayPreset(sheet).click();
   await sheet.getByRole("radiogroup", { name: new RegExp(`^${t("lifecycle.reasonCode")}`) }).getByRole("radio").first().locator("xpath=ancestor::label[1]").click();
-  await sheet.getByRole("textbox", { name: new RegExp(`^${t("bulk.reason")}`) }).fill("Moved in the updated sheet");
-  await sheet.getByRole("button", { name: new RegExp(`^${t("enum.lifecycleEvent.TRANSFER")} 1`) }).click();
+  await sheet.getByRole("textbox", { name: t("bulk.reason") }).fill("Moved in the updated sheet");
+  await sheet.getByRole("button", { name: commitLabel({ kind: "TRANSFER", mode: "apply", count: 1 }), exact: true }).click();
   await expect(sheet).toBeHidden();
   await expect(admin.getByRole("row", { name: new RegExp(ann.name) })).toContainText(team.name);
 
   const { items } = (await (await api(`/employees?employee_number=${ann.number}`)).json()) as { items: { id: string; org_unit_id: string }[] };
   expect(items[0]!.org_unit_id).toBe(team.id);
-  const trail = JSON.stringify(await (await api(`/employees/${items[0]!.id}/corrections`)).json());
-  expect(trail).toContain("IMPORT_APPLY");
+  const detail = (await (await api(`/employees/${items[0]!.id}`)).json()) as { phone_e164: string };
+  expect(detail.phone_e164).toMatch(/0000$/);
 });
 
 test("a legal entity, workplace and department filled in by a later upload place the people the first one left out", { tag: ["@hr"] }, async ({ browser }) => {
   test.setTimeout(240_000);
   const admin = await openTenant(browser, "laterplace", "Later Place Co");
+  const api = apiOf(admin, bearerOf(admin));
   const columns = ["employee_number", "name", "hire_date", "rrn", "company", "workplace", "org_unit"];
   const cora = ["LP-0001", "Cora Later", "2024-03-04", rowRrn({ number: "LP-0001", name: "Cora Later" })];
   const place = ["Later Place Co", "North office", "Support"];
@@ -102,7 +106,6 @@ test("a legal entity, workplace and department filled in by a later upload place
   await expect(main.getByText(t("importChanges.placed"), { exact: true }).first()).toBeVisible();
   await second.apply();
 
-  const api = apiOf(admin, bearerOf(admin));
   const { items } = (await (await api("/employees?employee_number=LP-0001")).json()) as { items: { id: string }[] };
   await go(admin, `/people/${items[0]!.id}`);
   for (const name of place) await expect(main.getByText(name, { exact: true }).first()).toBeVisible();
