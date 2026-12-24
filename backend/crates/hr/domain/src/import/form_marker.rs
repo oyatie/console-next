@@ -136,6 +136,9 @@ fn is_former_guide(sheet: &GridSheet) -> bool {
     title.is_some_and(|title| is_former_title(&title))
 }
 
+/// The shortest line those guides held has 35 characters: no name ending in a full stop does.
+const FORMER_LINE: usize = 30;
+
 /// A row of such a guide: below its title it held one column of whole sentences, which no name,
 /// number or heading is.
 fn is_former_line(row: &GridRow) -> bool {
@@ -145,7 +148,8 @@ fn is_former_line(row: &GridRow) -> bool {
     let [text] = &texts[..] else {
         return false;
     };
-    text.trim_end().ends_with('.') || is_former_title(&import_header_match_key(text))
+    text.trim_end().ends_with('.') && text.chars().count() >= FORMER_LINE
+        || is_former_title(&import_header_match_key(text))
 }
 
 /// Whether every heading of the row is one of the form's own labels.

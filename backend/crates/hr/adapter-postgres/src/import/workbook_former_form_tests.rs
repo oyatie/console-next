@@ -88,11 +88,12 @@ fn a_form_of_any_earlier_version_is_read_with_no_question() {
 
 #[test]
 fn whoever_was_typed_below_an_earlier_guide_is_named_and_can_be_read() {
-    let typed: [&[&str]; 4] = [
+    let typed: [&[&str]; 5] = [
         &["Wer", "Seit"],
         &["Kim One", "2024-03-04"],
         // A list of names alone, and a number.
         &["Lee Two"],
+        &["Lee Two Jr."],
         &["900101-1234567"],
     ];
     for form in formers() {
