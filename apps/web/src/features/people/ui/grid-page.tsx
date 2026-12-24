@@ -126,9 +126,9 @@ function GridWorkspace() {
   const shown = rows.filter((_, i) => filter === "all" || (filter === "error" ? states[i]!.errors > 0 : filter === "changed" ? states[i]!.changed > 0 && !states[i]!.errors : !states[i]!.changed && !states[i]!.errors));
   const firstCell = shown[0] ? { row: shown[0].id, col: cols[0]! } : null;
   const unmark = (ids: readonly string[]) => setMarks((all) => (ids.some((id) => all[id]) ? { ...all, ...Object.fromEntries(ids.map((id) => [id, {}])) } : all));
-  /** Gives the keys to the grid: to the chosen cell, or to the first one. */
+  /** Gives the keys to the grid: to the chosen cell, or to the first one where none was chosen yet. */
   const toGrid = () => {
-    if (!shown.some(({ id }) => id === activeCell?.row) || !cols.some((key) => key === activeCell?.col)) setActiveCell(firstCell);
+    if (!activeCell) setActiveCell(firstCell);
     gridHandleRef.current?.focus();
   };
   const history = useGridUndo(useMemo(() => ({ typed, waiting, cols, notice }), [typed, waiting, cols, notice]), (was) => {

@@ -1,6 +1,18 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 // People leave the list while someone works in the bulk grid: a filter, a colleague's save, a new read.
+import type { Page } from "@playwright/test";
 import { expect, test, mount, pasteClipboard, readAgain } from "./grid-table-fixture.playwright";
+
+/** For a paste from the keyboard, as a person does it: the browser says where it goes, which is seldom the element that has the keys. */
+async function copy(page: Page, text: string) {
+  await page.evaluate((value) => {
+    const from = document.body.appendChild(document.createElement("textarea"));
+    from.value = value;
+    from.select();
+  }, text);
+  await page.keyboard.press("ControlOrMeta+c");
+  await page.evaluate(() => document.querySelector("body > textarea")!.remove());
+}
 
 test("GridPage keeps typing with the person whose cell is open, whoever leaves the list meanwhile", async ({ page }) => {
   await mount(page, true, "page");
@@ -66,8 +78,8 @@ test("GridPage leaves the focus and the view where the person works when someone
     await expect(rows).toHaveText(new RegExp(`1,99${10 - n}`));
     await expect(at).toBeFocused();
   }
-  // The rows are numbered from the top, and only those near the view are drawn.
-  const top = async () => Number(await page.getByRole("rowheader").first().textContent());
+  // The rows are numbered from the top; after the active one only those near the view are drawn.
+  const top = async () => Number(await page.getByRole("rowheader").nth(1).textContent());
   await page.locator("#grid-5-2").click();
   await page.mouse.wheel(0, 9000);
   await expect.poll(top).toBeGreaterThan(200);
@@ -100,15 +112,8 @@ for (const typing of [true, false]) test(`GridPage keeps the cell with its perso
 test("GridPage takes a sheet that names its people while no cell is chosen, and asks for a cell for a value that names nobody", async ({ page }) => {
   await mount(page, true, "page");
   const says = page.getByText("Choose a cell first"), changed = (n: number) => expect(page.getByRole("button", { name: `Changed ${n}`, exact: true })).toBeVisible();
-  // From the keyboard, as a person does: the browser says where a paste goes, which is seldom the grid that has the keys.
   const copyThenLose = async (text: string, r: number, id: string) => {
-    await page.evaluate((value) => {
-      const from = document.body.appendChild(document.createElement("textarea"));
-      from.value = value;
-      from.select();
-    }, text);
-    await page.keyboard.press("ControlOrMeta+c");
-    await page.evaluate(() => document.querySelector("body > textarea")!.remove());
+    await copy(page, text);
     await page.locator(`#grid-${r}-2`).click();
     await readAgain(page, { id, gone: true });
     await expect(page.getByRole("grid")).toBeFocused();
@@ -130,7 +135,7 @@ test("GridPage takes a sheet that names its people while no cell is chosen, and 
   await expect(says).toHaveCount(0);
 });
 
-test("the Paste button keeps the chosen cell, and chooses the first where there is none", async ({ page }) => {
+test("the Paste button keeps the chosen cell, chooses the first where none was chosen yet, and nobody's where its person left", async ({ page }) => {
   await mount(page, true, "page");
   const button = page.getByRole("button", { name: /^Paste/ });
   await button.click();
@@ -138,4 +143,19 @@ test("the Paste button keeps the chosen cell, and chooses the first where there 
   await page.locator("#grid-4-2").click();
   await button.click();
   await expect(page.locator("#grid-4-2 input")).toBeFocused();
+
+  // The person whose cell takes the value has it now, and leaves "Unchanged".
+  const says = page.getByText("Choose a cell first");
+  await copy(page, "Cook");
+  await page.getByRole("button", { name: /^Unchanged/ }).click();
+  await page.locator("#grid-4-2").click();
+  await page.keyboard.press("ControlOrMeta+v");
+  await expect(page.getByRole("button", { name: "Changed 1", exact: true })).toBeVisible();
+  await expect(page.getByRole("grid")).toBeFocused();
+  await expect(says).toHaveCount(0);
+  await button.click();
+  await expect(page.getByRole("grid")).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+v");
+  await expect(says).toBeVisible();
+  await expect(page.getByRole("button", { name: "Changed 1", exact: true })).toBeVisible();
 });

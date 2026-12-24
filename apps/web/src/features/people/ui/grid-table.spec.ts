@@ -18,7 +18,7 @@ test("focused row does not pin rendering during parent scrolling", async ({ page
   await expect.poll(() => page.locator("#grid-0-0 input").evaluate((el) => el === document.activeElement)).toBe(true);
   await page.locator("#scroller").evaluate((el, y) => { el.scrollTop = y; }, 1000 * await rowHeight(page));
   await expectWindowAt(page, 1000);
-  expect(await page.getByRole("grid").evaluate((el) => el === document.activeElement)).toBe(true);
+  await expect(page.locator("#grid-0-0 input")).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await expect.poll(() => page.locator("#grid-1-0 input").evaluate((el) => el === document.activeElement)).toBe(true);
   await page.locator("#scroller").evaluate((el, y) => { el.scrollTop = y; }, 200 * await rowHeight(page));
@@ -32,9 +32,10 @@ test("scrolling an edited cell out of view keeps its draft", async ({ page }) =>
   await page.locator("#grid-0-2 input").fill("Updated draft");
   await page.locator("#scroller").evaluate((el, y) => { el.scrollTop = y; }, 1000 * await rowHeight(page));
   await expectWindowAt(page, 1000);
-  expect(await page.getByRole("grid").evaluate((el) => el === document.activeElement)).toBe(true);
-  await page.locator("#scroller").evaluate((el) => { el.scrollTop = 0; });
-  await expect.poll(() => page.locator("#grid-0-2").textContent()).toBe("Updated draft");
+  await expect(page.locator("#grid-0-2 input")).toBeFocused();
+  await page.keyboard.type(" too");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#grid-0-2")).toHaveText("Updated draft too");
 });
 
 for (const bounded of [false, true]) {
@@ -178,15 +179,16 @@ test("density changes keep virtual spacers aligned with rows", async ({ page }) 
   }
 });
 
-test("GridPage Paste goes back to the chosen cell after it unmounts", async ({ page }) => {
+test("GridPage Paste goes back to the chosen cell after it scrolls away", async ({ page }) => {
   await mount(page, true, "page");
   await page.getByRole("grid").waitFor();
   await page.locator("#grid-3-1").click();
   await page.mouse.wheel(0, 9000);
-  await expect(page.locator("#grid-3-1")).toHaveCount(0);
+  await expect(page.locator("#grid-3-1")).not.toBeInViewport();
   for (let i = 0; i < 2; i++) {
     await page.getByRole("button", { name: /^Paste/ }).click();
     await expect.poll(() => page.evaluate(() => document.activeElement?.closest('[role="gridcell"]')?.id)).toBe("grid-3-1");
+    await expect(page.locator("#grid-3-1")).toBeInViewport();
   }
   await expectBoundedRows(page);
 });

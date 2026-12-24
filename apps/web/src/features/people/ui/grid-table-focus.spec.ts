@@ -13,10 +13,11 @@ test("Shift+Tab restores the active cell after its row scrolls out of the window
     el.scrollTop = 1000 * parseFloat(getComputedStyle(el).getPropertyValue("--row-h"));
   });
   await expectWindowAt(page, 1000);
-  await expect(page.locator("#grid-7-1")).toHaveCount(0);
+  await expect(page.locator("#grid-7-1")).not.toBeInViewport();
   await page.locator("#after").focus();
   await page.keyboard.press(`Shift+${TAB}`);
   await expect(page.locator("#grid-7-1 input")).toBeFocused();
+  await expect(page.locator("#grid-7-1")).toBeInViewport();
   await page.keyboard.press("ArrowDown");
   await expect(page.locator("#grid-8-1 input")).toBeFocused();
 });
@@ -106,6 +107,7 @@ test("Shift+click extends the anchor into a rectangle", async ({ page }) => {
 
 test("Ctrl+D fills and Delete clears every column in the selection", async ({ page }) => {
   await mount(page, true);
+  await page.locator("#grid-0-0").click();
   await page.locator("#grid-0-0").evaluate((cell) => {
     const data = new DataTransfer();
     data.setData("text/plain", "F\tHQ\nM\tRemote\nM\tBranch");
@@ -128,6 +130,7 @@ test("Ctrl+D fills and Delete clears every column in the selection", async ({ pa
 
 test("Backspace clears only the active cell and enters edit", async ({ page }) => {
   await mount(page, true);
+  await page.locator("#grid-0-0").click();
   await page.locator("#grid-0-0").evaluate((cell) => {
     const data = new DataTransfer();
     data.setData("text/plain", "F\tHQ\nM\tRemote");

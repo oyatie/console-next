@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+// A sheet of sixty rows in a low view, for its browser tests, which drive the list from the window.
+import { useLayoutEffect, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import { loadCatalog } from "@console/i18n";
+import "../../app.css";
+import { SheetGrid, type SheetGridHandle } from "./sheet-grid";
+
+type Row = { id: string; unit: string; note: string };
+type Key = "unit" | "note";
+type At = { row: string; col: string } | null;
+export type Sheet = {
+  /** What was written and pasted since the sheet was opened. */
+  said: string[];
+  /** Where a syllable is being composed, if anywhere. */
+  composing: Element | null;
+  fresh: (n: number) => void;
+  leave: (...ids: string[]) => void;
+  enter: (id: string, at: number) => void;
+  sort: () => void;
+  setKeys: (keys: Key[]) => void;
+  setCell: (cell: At) => void;
+  takeKeys: () => void;
+};
+const sheet = window as unknown as Sheet;
+const row = (id: string): Row => ({ id, unit: "Was", note: "" });
+
+// oxlint-disable-next-line react/only-export-components -- Browser-only fixture: its test knows it by the names on the window.
+function Sixty() {
+  const [rows, setRows] = useState(() => Array.from({ length: 60 }, (_, i) => row(`r${i}`)));
+  const [keys, setKeys] = useState<Key[]>(["unit", "note"]);
+  const [cell, setCell] = useState<At>(null);
+  const handleRef = useRef<SheetGridHandle>(null);
+  useLayoutEffect(() => void Object.assign(sheet, {
+    setKeys, setCell,
+    takeKeys: () => handleRef.current!.focus(),
+    leave: (...ids) => setRows((all) => all.filter((x) => !ids.includes(x.id))),
+    enter: (id, at) => setRows((all) => all.toSpliced(at, 0, row(id))),
+    sort: () => setRows((all) => [...all.slice(20), ...all.slice(0, 20)]),
+  } satisfies Partial<Sheet>), []);
+  return (
+    <main>
+      <div id="scroller" ref={(el) => void (el && Object.assign(el.style, { height: "400px", overflow: "auto" }))}>
+        <SheetGrid<Row> handleRef={handleRef} rows={rows} rowKey={(x) => x.id} rowHeader="#" label="People" activeCell={cell} onActiveChange={setCell}
+          columns={keys.map((key) => ({ key, header: key, cell: (x) => ({ label: `${x.id}.${key}`, value: x[key], invalid: x.id === "r8" && key === "unit" }) }))}
+          leading={[{ key: "name", header: "Name", cell: (x) => x.id }]} tail={{ header: "Status", cell: () => ({ tone: "same", content: "" }) }}
+          parsePaste={(text) => text.split("\n").map((line) => line.split("\t"))}
+          onCell={(x, key, text) => {
+            sheet.said.push(`${x.id}.${key}=${text}`);
+            setRows((all) => all.map((y) => (y.id === x.id ? { ...y, [key]: text } : y)));
+          }}
+          // Two lines stand for a sheet that names its people, one value for a block that names nobody.
+          onPaste={(block, box) => {
+            sheet.said.push(`paste at ${box ? `${rows[box.top]!.id}.${keys[box.left]!}` : "no cell"}`);
+            if (box && block[0]![0] === "and leaves") sheet.leave(rows[box.top]!.id);
+            return box || block.length > 1 ? undefined : false;
+          }} />
+      </div>
+      <input id="outside" aria-label="outside" />
+    </main>
+  );
+}
+
+// An input that is moved or left has its syllable finished, and does not always say so.
+document.addEventListener("compositionstart", () => (sheet.composing = document.activeElement));
+for (const end of ["compositionend", "focusin"]) document.addEventListener(end, () => (sheet.composing = null));
+await loadCatalog("en");
+const root = createRoot(document.getElementById("root")!);
+sheet.fresh = (n) => {
+  sheet.said = [];
+  root.render(<Sixty key={n} />);
+};
+sheet.fresh(0);
