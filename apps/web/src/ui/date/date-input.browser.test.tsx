@@ -69,7 +69,16 @@ beforeAll(async () => {
           return h(DateField, { value, onChange: setValue, label: 'End date', today: '2026-11-15', disabled: true,
             presets: [{ label: 'Today', date: '2026-11-15' }] });
         }
-        const cases = { '?asof': AsOf, '?short': ShortWeekday, '?field': Field, '?disabled': Disabled };
+        function Answered() {
+          const [value, setValue] = useState('');
+          const [presses, setPresses] = useState(0);
+          return h('div', null,
+            h(DateField, { value, onChange: setValue, label: 'Hire date', required: true, today: '2026-11-15', error: value ? undefined : 'Pick a hire date' }),
+            h('button', { type: 'button', className: 'btn btn--sm', onClick: () => setPresses(n => n + 1) }, 'More'),
+            h('output', null, presses),
+          );
+        }
+        const cases = { '?answered': Answered, '?asof': AsOf, '?short': ShortWeekday, '?field': Field, '?disabled': Disabled };
         createRoot(document.getElementById('root')).render(h(StrictMode, null, h(cases[location.search] ?? App)));
       ` : undefined,
       configureServer: vite => {
@@ -192,6 +201,16 @@ test("a refused date shows one error, why it was refused, while that line is on 
   await page.getByRole("button", { name: /^Today/ }).click();
   await expectElement(input).toHaveValue(fmtDateInput("2026-11-15"));
   await expectElement(page.locator("[data-save-held]")).toHaveCount(0);
+});
+
+test("a press on what is under the field lands although the date it commits ends the field's error", async () => {
+  await page.goto(`${server.resolvedUrls!.local[0]}date-test?answered`);
+  await expectElement(page.getByText("Pick a hire date", { exact: true })).toBeVisible();
+  await settleFonts(page);
+  await page.getByRole("textbox", { name: /^Hire date/ }).fill("2026-11-12");
+  await page.getByRole("button", { name: "More" }).click();
+  await expectElement(page.getByText("Pick a hire date", { exact: true })).toHaveCount(0);
+  await expectElement(page.getByRole("status")).toHaveText("1");
 });
 
 // The field passes through the form's date for one render before its effects run, so these read the settled state once.
