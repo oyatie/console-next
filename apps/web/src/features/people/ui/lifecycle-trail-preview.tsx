@@ -5,9 +5,11 @@ import { useQueries } from "@tanstack/react-query";
 import type { components } from "@console/api/schema";
 import { isMessageId, t } from "@console/i18n";
 import { QueryState } from "../../../lib/react/query-state";
+import { catalogRefusal } from "../../../lib/refusal";
 import { Chip } from "../../../ui/chip";
 import { lifecycleTemplateQuery, type TemplatePreviewQuery } from "../api/lifecycle-trail";
-import { lifecycleTrailError, trailItemLabel, ownerLabel, trailGroup } from "../present";
+import { trailGroup } from "../domain/trail-group";
+import { ownerLabel, trailItemLabel } from "./trail-text";
 import { ItemWindow } from "./lifecycle-item-window";
 import { filingLabel } from "../../../reference/statutory/present";
 
@@ -36,7 +38,7 @@ export function trailPreviewSections(items: readonly TemplateItem[]) {
 
 export function useTrailPreview(keys: readonly string[], query?: TemplatePreviewQuery) {
   const results = useQueries({ queries: keys.map((key) => lifecycleTemplateQuery(key, { ...query, effective_date: query?.effective_date && isDate(query.effective_date) ? query.effective_date : undefined })) });
-  if (results.some((q) => q.isPending || q.error)) return { documents: results.map((q, i) => <QueryState key={keys[i]} q={q} own={lifecycleTrailError}>{() => null}</QueryState>) };
+  if (results.some((q) => q.isPending || q.error)) return { documents: results.map((q, i) => <QueryState key={keys[i]} q={q} own={catalogRefusal}>{() => null}</QueryState>) };
   return trailPreviewSections(results.flatMap((q) => q.data ?? []));
 }
 

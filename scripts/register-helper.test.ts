@@ -28,6 +28,8 @@ const fill = async (style: "classic" | "console") => {
       evaluate: async (fn: (el: unknown) => unknown) => fn(role === "combobox" ? new SelectStub() : {}),
       fill: async (value: string) => { if (name.includes("일")) filled.push(value); },
       blur: async () => { blurred.push(name); },
+      // Nothing is folded: the extra rows show, as in the sheet.
+      locator: () => ({ count: async () => 0 }),
       click: async () => { clicked.push(name); },
       selectOption: async (value: string) => { selected.push(value); },
     };

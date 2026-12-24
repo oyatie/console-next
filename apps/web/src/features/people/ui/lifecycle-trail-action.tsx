@@ -1,21 +1,23 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { problemOf } from "../api";
 import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { Button } from "../../../ui/button/button";
+import { chunk } from "../../../lib/chunk-guard";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { closeLifecycleCase, LIFECYCLE_CASE_READS, type CaseItem } from "../api/lifecycle-trail";
 import { lifecycleTrailError } from "../present";
-import { AttestSheet } from "./lifecycle-trail-attest";
+
+const AttestSheet = lazy(() => chunk(import("./lifecycle-trail-attest")).then(m => ({ default: m.AttestSheet })));
 
 export function CaseItemAction({ caseId, item }: { caseId: string; item: CaseItem }) {
   const [open, setOpen] = useState(false);
   if (!["OPEN", "BLOCKED", "PENDING_TRIGGER"].includes(item.status) || !item.owner_line || !item.completion_rule_ref) return null;
   const future = item.status === "PENDING_TRIGGER" || (item.opens_in_days !== null && item.opens_in_days > 0);
   return <><Button disabled={future} onClick={() => setOpen(true)}>{t("lifecycle.trail.attest")}</Button>
-    {open && <AttestSheet caseId={caseId} item={item} onClose={() => setOpen(false)} />}</>;
+    <Suspense fallback={null}>{open && <AttestSheet caseId={caseId} item={item} onClose={() => setOpen(false)} />}</Suspense></>;
 }
 
 

@@ -65,7 +65,7 @@ function OpenSheet(p: Props) {
               <Heading slot="title" className={s.title}>{p.title}</Heading>
               {p.subtitle != null && <p className={s.subtitle}>{p.subtitle}</p>}
             </div>
-            <Button className="btn btn--ghost" aria-label={t("uiSheet.close")} isDisabled={p.pending} onPress={requestClose}><X size={16} aria-hidden /></Button>
+            <button type="button" className="btn btn--ghost" aria-label={t("uiSheet.close")} disabled={p.pending} onClick={requestClose}><X size={16} aria-hidden /></button>
           </div>
           <div className={s.body} inert={p.pending || p.locked || undefined} onInputCapture={onInput} onChangeCapture={onInput}>{p.loading ? <Skeleton bones={["title", "row", "row", "row"]} label={t("common.loading")} /> : p.children}</div>
           {armed && dirty && <div className={s.unsaved} role="status">{t("composer.unsaved")}</div>}

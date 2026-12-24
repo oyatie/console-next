@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Outlet, useChildMatches } from "@tanstack/react-router";
+import { useIsDesktop } from "../../../lib/react/use-desktop";
 import { myAccessQuery } from "../../../reference/authz/api";
 import { accessRefusal, type AccessRequirement } from "../../../reference/authz/domain/access";
 import { AccessGate } from "../../../reference/authz/ui/access-gate";
@@ -16,13 +17,15 @@ const REGISTER: AccessRequirement = { domain: "hr_basic", level: "edit" };
 export function PeopleRoute() {
   // While a sheet is open it shows its own receipt; the page's would sit under the sheet's backdrop.
   const sheet = useChildMatches().length > 0;
+  // On a desktop the child is a page of its own, so nothing of the roster is drawn or read under it.
+  const page = useIsDesktop() && sheet;
   const content = (
     <>
       {/* On a phone the sheet covers the whole screen: the roster under it is not laid out at all (its filter row is wider
           than a phone and would scroll the page sideways behind the sheet). */}
-      <div className={sheet ? `${s.pageWrap} ${s.under}` : s.pageWrap}>
+      {!page && <div className={sheet ? `${s.pageWrap} ${s.under}` : s.pageWrap}>
         <People />
-      </div>
+      </div>}
       <Outlet />
       {!sheet && <RegisterToast />}
     </>

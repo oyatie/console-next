@@ -15,6 +15,12 @@ export const maskedBirth = () => `${dots(4)}-${dots(2)}-${dots(2)}`;
 /** A registration number as shown off its cell: nothing of it. */
 export const maskedRrn = () => `${dots(6)}-${dots(7)}`;
 
+/**
+ * A registration number being typed: the birth date and the 7th (century and sex) digit show, the rest hide behind the
+ * larger dot the registration board draws, until the show toggle opens them.
+ */
+export const RRN_CONCEAL = { from: 7, mark: "●" };
+
 /** Whether a value is shown as a mask (ours or the server's), so it is not the value itself. */
 export const isMasked = (v: string) => v.includes(DOT);
 

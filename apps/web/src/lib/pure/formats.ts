@@ -5,6 +5,9 @@
 /** ASCII digits only. Full-width digits (０-９) count as digits; everything else is dropped. */
 export const digitsOf = (s: string) => s.replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/\D/g, "");
 
+/** A plain address check (one @, a dot after it); the server validates again. */
+export const emailOk = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
+
 /** Fills `#` slots of `mask` with `digits`, stopping at the last digit (no dangling separators). */
 export function applyMask(digits: string, mask: string) {
   let out = "";

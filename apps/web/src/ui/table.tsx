@@ -51,7 +51,7 @@ function computeGroupPins<R>(
  * List table. With `onSelect` it is an ARIA grid with a roving row focus: J/K or arrows move focus
  * between rows (only while a row has focus — no global single-key shortcuts, KWCAG 2.2 6.1.4), and
  * Enter, Space or a click selects the focused row; where rows have a checkbox, `onToggle` gives Space to it.
- * `tone` marks a row that needs attention (a refusal to resolve); `detail` adds a full-width row under a row for
+ * `tone` marks a row that needs attention (a refusal to resolve) or was just done (`ok`); `detail` adds a full-width row under a row for
  * what resolves it in place (a name clash and its answers).
  * Bounded lists use this native table; headcount lists use LongTable's server paging and virtualization.
  * Read states belong to the surrounding QueryState boundary; it removes content after a server refusal.
@@ -67,7 +67,7 @@ export function Table<R>({ label, rows, columns, rowId, rowAttrs, selected, onSe
   onSelect?: (id: string) => void;
   onToggle?: (id: string) => void;
   onOpen?: (id: string) => void;
-  tone?: (r: R) => "danger" | "warn" | undefined;
+  tone?: (r: R) => "danger" | "warn" | "ok" | undefined;
   detail?: (r: R) => ReactNode;
   groups?: { id: string; header: ReactNode; rows: R[] }[];
   columnGroups?: readonly TableColumnGroup[];

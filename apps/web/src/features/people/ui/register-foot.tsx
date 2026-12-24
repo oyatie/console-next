@@ -10,9 +10,9 @@ const names = (gs: readonly Gap[]) => gs.map((g) => t(`register.field.${g}`)).jo
 /**
  * The sheet's foot sentence (spec E3): before a commit attempt, what is still to fill; after one, how many fields to
  * fix (the first has focus); with a possible duplicate, that the choice comes first; once complete, exactly what
- * registering does — who, where, as what status from which date, and the employee number.
+ * registering does — who, where, as what status from which date, and the employee number. `terse`: that line alone.
  */
-export function RegisterFoot({ d, gaps, tried, dup, place, status, setup }: { d: Draft; gaps: readonly Gap[]; tried: boolean; dup: boolean; place: string; status: string; setup: boolean }) {
+export function RegisterFoot({ d, gaps, tried, dup, place, status, setup, terse }: { d: Draft; gaps: readonly Gap[]; tried: boolean; dup: boolean; place: string; status: string; setup: boolean; terse?: boolean }) {
   if (dup)
     return (
       <>
@@ -23,10 +23,12 @@ export function RegisterFoot({ d, gaps, tried, dup, place, status, setup }: { d:
     return (
       <>
         <b role="alert" className={s.err}>{t("register.foot.errors", { n: gaps.length, list: names(gaps) })}</b>
-        <span className={s.hint}>{t("register.foot.errorsHint", { first: t(`register.field.${gaps[0]!}`) })}</span>
+        {!terse && <span className={s.hint}>{t("register.foot.errorsHint", { first: t(`register.field.${gaps[0]!}`) })}</span>}
       </>
     );
-  const todo = gaps.filter((g) => REQUIRED.includes(g));
+  const required = gaps.filter((g) => REQUIRED.includes(g));
+  // A value half typed is named too, once nothing required is empty.
+  const todo = required.length ? required : gaps;
   if (gaps.length > 0)
     return (
       <>
@@ -35,8 +37,8 @@ export function RegisterFoot({ d, gaps, tried, dup, place, status, setup }: { d:
     );
   return (
     <>
-      <b>{t("register.foot.ready", { name: d.name.trim(), place: place || t("register.where.none"), status, date: fmtDate(d.hire), number: d.numberMode === "manual" ? d.number.trim() : t("register.foot.numberAuto") })}</b>
-      <span className={s.hint}>{t(setup ? "register.foot.readyHint" : "register.foot.readyHintOp")}</span>
+      <b>{t(place ? "register.foot.ready" : "register.readyUnplaced", { name: d.name.trim(), place, status, date: fmtDate(d.hire), number: d.numberMode === "manual" ? d.number.trim() : t("register.foot.numberAuto") })}</b>
+      {!terse && <span className={s.hint}>{t(setup ? "register.foot.readyHint" : "register.foot.readyHintOp")}</span>}
     </>
   );
 }
