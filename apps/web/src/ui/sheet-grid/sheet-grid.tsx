@@ -8,6 +8,7 @@ import { heldOption, highlighted, narrow } from "./choices";
 import { readClipboard, writeClipboard } from "./clipboard";
 import type { Box } from "./place";
 import { at as rangeAt, indexOf, inRect, moveRange, rectIn, type Range } from "./range";
+import { useActiveCell, type At, type Open } from "./use-active-cell";
 import { gridPageStep, gridViewport, useGridWindow, useKeptFocus } from "./use-grid-window";
 import s from "./sheet-grid.module.css";
 import k from "./input.module.css";
@@ -15,7 +16,6 @@ import m from "./window.module.css";
 
 const DEFAULT_VISIBLE = 25, DEFAULT_OVERSCAN = 10;
 
-type At = { r: number; c: number };
 type SheetGridCell = {
   label: string;
   value: string;
@@ -52,7 +52,7 @@ export type SheetGridHandle = { fillDown: () => void };
  * so a printable key or an IME composition cannot lose its first character.
  */
 export function SheetGrid<R>({
-  rows, rowKey, columns, leading, tail, rowHeader, label, onCell, parsePaste, onPaste, activeCell, onActiveChange,
+  rows: listed, rowKey, columns, leading, tail, rowHeader, label, onCell, parsePaste, onPaste, activeCell, onActiveChange,
   visibleRows = DEFAULT_VISIBLE, overscan = DEFAULT_OVERSCAN, handleRef, idPrefix = "grid",
 }: {
   rows: readonly R[];
@@ -75,13 +75,7 @@ export function SheetGrid<R>({
   idPrefix?: string;
 }) {
   const id = (r: number, c: number) => `${idPrefix}-${r}-${c}`;
-  const [uncontrolledActive, setUncontrolledActive] = useState<At | null>(null);
-  const active = activeCell !== undefined ? activeCell : uncontrolledActive;
-  const setActive = (next: At | null) => {
-    setUncontrolledActive(next);
-    onActiveChange?.(next);
-  };
-  const [editing, setEditing] = useState<At | null>(null);
+  const { rows, axes, active, setActive, editing, setEditing } = useActiveCell({ listed, rowKey, cols: columns.map((column) => column.key), activeCell, onActiveChange });
   const [typed, setTyped] = useState("");
   // The option picked with the arrows or held by the cell opened; none until then.
   const [opt, setOpt] = useState<number | null>(null);
@@ -89,10 +83,9 @@ export function SheetGrid<R>({
   const input = useRef<HTMLInputElement>(null), gridRef = useRef<HTMLDivElement>(null), keepFocus = useKeptFocus(gridRef, input);
   const focusPending = useRef(false), parkingFocus = useRef(false);
   // A blur during a move runs before re-render; handlers must read the edited cell synchronously.
-  const editingNow = useRef<At | null>(null);
+  const editingNow = useRef<Open<R> | null>(null);
   const enterAfterIme = useRef(false);
-  const axes = { rows: rows.map(rowKey), cols: columns.map((column) => column.key) };
-  const startEditing = (r: number, c: number) => ((editingNow.current = { r, c }), setEditing({ r, c }));
+  const startEditing = (r: number, c: number) => setEditing((editingNow.current = { row: rows[r]!, col: columns[c]!.key }));
   const shown = (row: R, r: number, c: number) => columns[c]!.cell(row, r).value;
   const validActive = Boolean(active && rows[active.r] && columns[active.c]);
   const storedFocus = range && indexOf(range.focus, axes);
@@ -139,11 +132,12 @@ export function SheetGrid<R>({
     const was = editingNow.current;
     editingNow.current = null;
     enterAfterIme.current = false;
-    if (was && el) {
-      const column = columns[was.c]!, options = pickable(column, rows[was.r]!, el.value), at = highlighted(options, el.value, opt, column.listed);
+    const c = was ? axes.cols.indexOf(was.col) : -1;
+    if (was && el && c >= 0) {
+      const column = columns[c]!, options = pickable(column, was.row, el.value), at = highlighted(options, el.value, opt, column.listed);
       const value = choice ?? (at === null ? el.value : options[at]!);
       // Enter and Tab (`to`) also take the option the list shows for the text the cell was opened with.
-      if (commit && (touched.current || choice !== undefined || (to && opt === null && value !== el.value)) && !(retyping.current && value === "")) onCell(rows[was.r]!, was.c, value);
+      if (commit && (touched.current || choice !== undefined || (to && opt === null && value !== el.value)) && !(retyping.current && value === "")) onCell(was.row, c, value);
       el.value = "";
     }
     retyping.current = touched.current = false;
@@ -152,7 +146,7 @@ export function SheetGrid<R>({
     setOpt(null);
     if (to) move(to.r, to.c);
   };
-  const { first, last, rowHeight, setScrollTop } = useGridWindow(gridRef, rows.length, visibleRows, overscan, validActive ? active!.r : null, (top, bottom) => {
+  const { first, last, rowHeight, setScrollTop } = useGridWindow(gridRef, rows.length, visibleRows, overscan, validActive ? active!.r : null, editing !== null, (top, bottom) => {
     if (input.current && document.activeElement === input.current) {
       const bounds = input.current.getBoundingClientRect();
       if (bounds.bottom <= top || bounds.top >= bottom) {
@@ -273,7 +267,7 @@ export function SheetGrid<R>({
               const changed = cell.changed;
               const bad = cell.invalid;
               const cellName = cell.label;
-              const isEditing = same(editing, r, c);
+              const isEditing = editing?.col === f.key && rowKey(editing.row) === rowKey(row);
               const options = isEditing ? pickable(f, row, typed) : [];
               const on = highlighted(options, typed, opt, f.listed);
               const listId = `${id(r, c)}-options`;

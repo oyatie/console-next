@@ -56,6 +56,7 @@ beforeAll(async () => {
       const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
       function Harness() {
         const [sheet, setSheet] = useState(null);
+        Object.assign(window, { sheet, setSheet });
         return h('main', null, h(SheetEntry, { sheet, onSheet: setSheet, onPreview: () => {} }));
       }
       createRoot(document.getElementById('root')).render(h(QueryClientProvider, { client }, h(Harness)));
@@ -106,6 +107,22 @@ test("a double click and Enter take the option shown for a pasted name in anothe
   await expect(workplace).toHaveText("Head Office");
   for (const _ of ["workplace", "company", "paste"]) await page.getByRole("button", { name: t("importEntry.undo") }).click();
   await expect(company).toHaveText("");
+});
+
+test("typing stays with its row when a row above it goes", async () => {
+  const { page } = mounted;
+  type Entry = { rows: { id: string }[] };
+  const before = await page.evaluate(() => (window as unknown as { sheet: Entry }).sheet);
+  await paste("#grid-0-0", ["Alpha Synthetic", "Beta Synthetic", "Gamma Synthetic"].join("\n"));
+  await page.locator("#grid-1-3").click();
+  await page.keyboard.type("E-1");
+  await page.evaluate(() => (window as unknown as { setSheet: (next: (was: Entry) => Entry) => void }).setSheet((was) => ({ ...was, rows: was.rows.slice(1) })));
+  await page.keyboard.type("02");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#grid-0-0")).toHaveText("Beta Synthetic");
+  await expect(page.locator("#grid-0-3")).toHaveText("E-102");
+  await expect(page.locator("#grid-1-3")).toHaveText("");
+  await page.evaluate((was) => (window as unknown as { setSheet: (was: Entry) => void }).setSheet(was), before);
 });
 
 test("a pasted roster grows the sheet and flags exactly the bad cell: an empty hire date is fine, a bad alien check digit is not", async () => {

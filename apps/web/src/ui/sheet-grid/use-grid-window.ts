@@ -21,13 +21,16 @@ export function gridPageStep(grid: HTMLDivElement, minimum: number) {
 }
 
 export function useGridWindow(
-  gridRef: RefObject<HTMLDivElement | null>, count: number, minimum: number, overscan: number, activeRow: number | null,
+  gridRef: RefObject<HTMLDivElement | null>, count: number, minimum: number, overscan: number, activeRow: number | null, typing: boolean,
   onViewport: (top: number, bottom: number) => void,
 ) {
   const [rowHeight, setRowHeight] = useState(1), [scrollTop, setScrollTop] = useState(0);
   const [viewportRows, setViewportRows] = useState(minimum);
   const windowSize = viewportRows + overscan;
-  const first = Math.max(0, Math.min(count - windowSize, Math.floor(scrollTop / rowHeight) - Math.floor(overscan / 2)));
+  const scrolled = Math.max(0, Math.min(count - windowSize, Math.floor(scrollTop / rowHeight) - Math.floor(overscan / 2)));
+  // Rows that come in above can push the row being typed in out of the window: it stays drawn, for its text goes with it.
+  const out = typing && activeRow !== null && (activeRow < scrolled || activeRow >= scrolled + windowSize);
+  const first = out ? Math.max(0, Math.min(count - windowSize, activeRow - Math.floor(overscan / 2))) : scrolled;
   const last = Math.min(count, first + windowSize);
 
   const onScroll = useEffectEvent((minimumRows: number, rowCount: number, resized = false) => {
@@ -49,7 +52,8 @@ export function useGridWindow(
   useLayoutEffect(() => {
     const update = () => onScroll(minimum, count);
     const onResize = () => onScroll(minimum, count, true);
-    update();
+    // More rows or fewer can move the focused cell out of view, as a resize can.
+    onResize();
     const observer = new ResizeObserver(onResize);
     observer.observe(gridRef.current!.firstElementChild!.firstElementChild!);
     observer.observe(gridRef.current!.parentElement!);

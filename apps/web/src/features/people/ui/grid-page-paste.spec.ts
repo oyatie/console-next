@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { expect, test, gridActionBar, mount, pasteClipboard } from "./grid-table-fixture.playwright";
+import { expect, test, gridActionBar, mount, pasteClipboard, readAgain } from "./grid-table-fixture.playwright";
 import { expectAxe } from "../../../../../../e2e/a11y";
 
 test("GridPage keeps a recorded value under a blank pasted cell and writes the cell below it", async ({ page }) => {
@@ -45,6 +45,47 @@ test("GridPage stores nothing of a cell that was only opened, so what a colleagu
   await page.evaluate((ids) => ids.forEach((id) => window.dispatchEvent(new CustomEvent("grid-fixture-read", { detail: { id, job: "Nurse", updated_at: "2026-11-02T00:00:00Z" } }))), ["emp-1", "emp-2", "emp-3"]);
   for (const r of leave.keys()) await expect(job(r)).toHaveText("Nurse");
   await expect(page.getByRole("button", { name: /^Changed 0/ })).toBeVisible();
+});
+
+test("GridPage keeps typing with the person whose cell is open, whoever leaves the list meanwhile", async ({ page }) => {
+  await mount(page, true, "page");
+  const job = (r: number) => page.locator(`#grid-${r}-2`), filter = (name: RegExp) => page.getByRole("button", { name }).click();
+  // As someone copies down a list: a value, Enter, the next person's. A person with a value leaves "Unchanged".
+  await filter(/^Unchanged/);
+  await job(0).click();
+  for (const text of ["Welder", "Cook", "Driver"]) {
+    await page.keyboard.type(text);
+    await page.keyboard.press("Enter");
+  }
+  await filter(/^All/);
+  for (const [r, text] of ["Welder", "Cook", "Driver"].entries()) await expect(job(r)).toContainText(text);
+  await expect(job(3)).toHaveText("Assistant manager");
+
+  // A colleague records what the first row says, so it leaves "Changed" while the third is typed in, and then the third itself.
+  await filter(/^Changed/);
+  await job(2).click();
+  await page.keyboard.type("Nur");
+  await readAgain(page, { id: "emp-1", job: "Welder" });
+  await expect(page.getByRole("rowheader")).toHaveCount(2);
+  await page.keyboard.type("s");
+  await readAgain(page, { id: "emp-3", job: "Driver" });
+  await page.keyboard.type("e");
+  await page.keyboard.press("Enter");
+  await expect(job(1)).toHaveText("DriverNurse");
+  await filter(/^All/);
+  await expect(job(1)).toContainText("Cook");
+  await expect(job(3)).toHaveText("Assistant manager");
+
+  // Someone the list no longer has at all: no one else gets the text, and the page says so.
+  await job(4).click();
+  await page.keyboard.type("Cle");
+  await readAgain(page, { id: "emp-5", gone: true });
+  await page.keyboard.type("rk");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Employee 5 left this list · what you typed for them is not applied")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^All 1,999/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Changed 2/ })).toBeVisible();
+  await expect(job(4)).toHaveText("Assistant manager");
 });
 
 // A sheet in another order, with someone who has left and without someone who is on screen: every value lands on the

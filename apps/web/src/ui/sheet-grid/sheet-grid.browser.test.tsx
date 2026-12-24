@@ -26,11 +26,12 @@ beforeAll(async () => {
       ];
       function Harness() {
         const [rows, setRows] = useState(() => Array.from({ length: 11 }, (_, i) => ({ id: 'r' + i, unit: { 3: 'Night Shift', 9: 'Ops', 10: 'devops' }[i] ?? '', sex: '' })));
+        window.setRows = setRows;
         return h(SheetGrid, {
           rows, rowKey: (row) => row.id, columns, leading: [], rowHeader: '#', label: 'Choices',
           tail: { header: 'Status', cell: () => ({ tone: 'same', content: '' }) },
           parsePaste: (text) => text.split('\\n').map((line) => line.split('\\t')),
-          onCell: (row, c, text) => (window.writes ??= []).push(text) && setRows((all) => all.map((x) => (x.id === row.id ? { ...x, [columns[c].key]: text } : x))),
+          onCell: (row, c, text) => (window.writes ??= []).push([row.id, text]) && setRows((all) => all.map((x) => (x.id === row.id ? { ...x, [columns[c].key]: text } : x))),
         });
       }
       createRoot(document.getElementById('root')).render(h('main', null, h(Harness)));
@@ -42,6 +43,13 @@ afterAll(async () => {
   await mounted?.close();
 });
 
+type Row = { id: string; unit: string; sex: string };
+type Harness = { writes: [id: string, text: string][]; setRows: (next: (rows: Row[]) => Row[]) => void };
+/** What the grid wrote since the last look, and whose row each was. */
+const written = () => mounted.page.evaluate(() => (window as unknown as Harness).writes.splice(0));
+/** The list changes behind the person's back: these rows leave it, and new ones come in at the top. */
+const change = (gone: string[], added: string[] = []) => mounted.page.evaluate(([ids, more]) => (window as unknown as Harness).setRows(
+  (rows) => [...more!.map((id) => ({ id, unit: "", sex: "" })), ...rows.filter((row) => !ids!.includes(row.id))]), [gone, added]);
 const cell = (r: number, c: number) => mounted.page.locator(`#grid-${r}-${c}`);
 async function enter(r: number, c: number, text: string, ...keys: string[]) {
   await cell(r, c).click();
@@ -114,7 +122,7 @@ test("a cell that holds an option opens on it, Enter keeps it, and the arrows mo
 
 test("a cell only opened writes nothing, but Enter takes the option the list shows for its text", async () => {
   const { page } = mounted;
-  const writes = () => page.evaluate(() => (window as unknown as { writes: string[] }).writes.splice(0));
+  const writes = async () => (await written()).map(([, text]) => text);
   const elsewhere = () => cell(8, 1).click();
   const [enterKey, tab] = ["Enter", "Tab"].map((key) => () => page.keyboard.press(key));
   await writes();
@@ -133,4 +141,65 @@ test("a cell only opened writes nothing, but Enter takes the option the list sho
   await page.keyboard.press("Enter");
   await expect(cell(10, 0)).toHaveText("DevOps");
   expect(await writes()).toEqual(["DevOps"]);
+});
+
+test("typing stays with its row when rows above it leave or come, however many", async () => {
+  const { page } = mounted, open = page.locator("[data-editing] input");
+  await written();
+  await cell(5, 0).click();
+  await page.keyboard.type("Wel");
+  await change(["r2"]);
+  await expect(cell(4, 0).locator("input")).toBeFocused();
+  await page.keyboard.type("d");
+  await change([], ["new"]);
+  await page.keyboard.type("e");
+  await change([], Array.from({ length: 60 }, (_, i) => `more${i}`));
+  await expect(open).toBeFocused();
+  await page.keyboard.type("r");
+  await expect(open).toHaveValue("Welder");
+  await expect(open).toBeInViewport();
+  await page.keyboard.press("Enter");
+  expect(await written()).toEqual([["r5", "Welder"]]);
+  // The next cell down is the next row's.
+  await page.keyboard.type("Cook");
+  await page.keyboard.press("Enter");
+  expect(await written()).toEqual([["r6", "Cook"]]);
+  await change(["new", ...Array.from({ length: 60 }, (_, i) => `more${i}`)]);
+});
+
+test("a row that leaves the list while it is typed in stays until its cell is left, and no other row gets the text", async () => {
+  const { page } = mounted;
+  const rows = page.getByRole("row"), before = await rows.count();
+  for (const leave of [() => page.keyboard.press("Enter"), () => cell(0, 1).click()]) {
+    const id = await page.evaluate(() => new Promise<string>((done) => (window as unknown as Harness).setRows((all) => (done(all[3]!.id), all))));
+    await cell(3, 0).click();
+    await page.keyboard.type("Wel");
+    await change([id]);
+    await page.keyboard.type("der");
+    await expect(cell(3, 0).locator("input")).toHaveValue("Welder");
+    await leave();
+    expect(await written()).toEqual([[id, "Welder"]]);
+    await expect(page.locator("[data-editing]")).toHaveCount(0);
+  }
+  await expect(rows).toHaveCount(before - 2);
+});
+
+test("Korean text still being composed stays with its row when the list changes", async () => {
+  const { page } = mounted;
+  if (page.context().browser()!.browserType().name() !== "chromium") return;
+  const ime = await page.context().newCDPSession(page);
+  // As an input method builds them: a syllable, the same with its last consonant, and a second one after it.
+  const syllable = (first: number, vowel: number, last = 0) => String.fromCharCode(0xac00 + (first * 21 + vowel) * 28 + last);
+  const syllables = [syllable(0, 0), syllable(0, 0, 4), syllable(0, 0, 4) + syllable(18, 8)];
+  const compose = (text: string) => ime.send("Input.imeSetComposition", { text, selectionStart: text.length, selectionEnd: text.length });
+  const id = await page.evaluate(() => new Promise<string>((done) => (window as unknown as Harness).setRows((all) => (done(all[4]!.id), all))));
+  await cell(4, 0).click();
+  await compose(syllables[0]!);
+  await change([], ["above"]);
+  await compose(syllables[1]!);
+  await change([id]);
+  await compose(syllables[2]!);
+  await ime.send("Input.insertText", { text: syllables[2]! });
+  await page.keyboard.press("Enter");
+  expect(await written()).toEqual([[id, syllables[2]]]);
 });

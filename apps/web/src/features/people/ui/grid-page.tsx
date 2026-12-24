@@ -99,7 +99,7 @@ function GridWorkspace() {
       return tp[c] === undefined || tp[c] === current[c] ? { keep: true as const } : readCell(f, tp[c]!, words(f.key));
     }) };
   });
-  const states = rows.map((r) => rowState(r.cells, r.current, r.typed.map((x, c) => x ?? r.current[c]!)));
+  const stateOf = (r: GridRow) => rowState(r.cells, r.current, r.typed.map((x, c) => x ?? r.current[c]!)), states = rows.map(stateOf);
   const sheetColumns: SheetGridColumn<GridRow>[] = fields.map((field, c) => ({
     key: field.key,
     header: fieldLabel(field.key),
@@ -170,6 +170,9 @@ function GridWorkspace() {
     rows, shown, columns: titled, waiting, setWaiting: (lines) => (history.remember(), setWaiting(lines)), setNotice, write, person: ({ id: key, number, name, where }) => ({ key, number, name, where }),
     cellAt: (row, i) => sheetColumns[i]!.cell(row, 0),
   });
+  // Changes of someone the list no longer has are applied to nobody. They stay typed, for the person may come back.
+  const left = Object.entries(typed).flatMap(([id, cells]) => (Object.values(cells).some((text) => text !== undefined) && !rows.some((row) => row.id === id) ? [picked.get(id) ?? ""] : []));
+  const said = [kept ?? notice, left.length && t("bulkGrid.left", { n: left.length, name: left[0]! })].filter(Boolean).join(" · ");
   // The grid writes a fill or a cleared range one cell at a time: together they are one change, and one undo.
   const pending = useRef<Edit[]>([]);
   const onCell = (edit: Edit) => {
@@ -263,13 +266,13 @@ function GridWorkspace() {
             <Button onClick={() => setActiveCell({ r: 0, c: 0 })}><ClipboardPaste size={16} aria-hidden />{t("bulkGrid.paste")}<Kbd keys={modHint("V")} /></Button>
             <Button onClick={() => gridHandleRef.current?.fillDown()}>{t("bulkGrid.fill")}<Kbd keys="Ctrl+D" /></Button>
           </div>
-          {(kept ?? notice) && <Banner tone="warn" placement="page" title={kept ?? notice} />}
+          {said && <Banner tone="warn" placement="page" title={said} />}
           {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Scrollable SheetGrid host needs keyboard access. */}
           <div className={s.gridWrapFlush} tabIndex={0} role="region" aria-label={t("bulkGrid.title", { scope: t("bulkGrid.scopeAll") })}>
             <SheetGrid handleRef={gridHandleRef} rows={shown} rowKey={(row) => row.id} columns={sheetColumns}
               leading={[{ key: "number", header: t("bulkGrid.col.number"), cell: (row) => row.number ?? "—", className: "num" }, { key: "name", header: t("bulkGrid.col.name"), cell: (row) => row.name }]}
               tail={{ header: t("bulkGrid.col.status"), cell: (row) => {
-                const state = states[rows.indexOf(row)]!;
+                const state = stateOf(row);
                 return state.errors ? { tone: "error", content: t("bulkGrid.status.error") } : state.changed ? { tone: "changed", content: t("bulkGrid.status.changed", { n: state.changed }) } : { tone: "same", content: t("bulkGrid.status.same") };
               } }} rowHeader={t("bulkGrid.col.row")} activeCell={activeCell} onActiveChange={setActiveCell}
               label={t("bulkGrid.title", { scope: t("bulkGrid.scopeAll") })} parsePaste={parseTsv} onPaste={paste.paste}

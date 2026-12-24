@@ -59,7 +59,7 @@ function PageFixture() {
   }, []);
   useEffect(() => {
     // A colleague's save, as the next read of the list brings it.
-    const read = ({ detail }: Event & { detail?: { id: string } }) => client.setQueriesData<{ items?: { id: string }[] }>({}, (was) => (was?.items ? { ...was, items: was.items.map((item) => (item.id === detail?.id ? { ...item, ...detail } : item)) } : was));
+    const read = ({ detail }: Event & { detail?: { id: string; gone?: true } }) => client.setQueriesData<{ items?: { id: string }[] }>({}, (was) => (was?.items ? { ...was, items: was.items.flatMap((item) => (item.id !== detail?.id ? [item] : detail.gone ? [] : [{ ...item, ...detail }])) } : was));
     window.addEventListener("grid-fixture-read", read);
     return () => window.removeEventListener("grid-fixture-read", read);
   }, [client]);

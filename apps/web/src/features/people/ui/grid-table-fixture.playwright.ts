@@ -75,6 +75,6 @@ export async function pasteClipboard(cell: Locator, values: Record<string, strin
   }, values);
 }
 
-/** The list is read again after a colleague recorded something else of one person. */
-export const readAgain = (page: Page, detail: { id: string; job: string | null }) =>
+/** The list is read again after a colleague recorded something else of one person, or took them out of it. */
+export const readAgain = (page: Page, detail: { id: string; job: string | null } | { id: string; gone: true }) =>
   page.evaluate((changed) => { window.dispatchEvent(new CustomEvent("grid-fixture-read", { detail: changed })); }, detail);
