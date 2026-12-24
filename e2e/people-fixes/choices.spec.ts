@@ -36,8 +36,7 @@ test("solo: bulk catalog promotions preserve IDs and demotion rules; inactive en
   await pickBulk(admin, "PC-0001");
   // 3b6934435: the selected-person read gates the whole form until its rows settle.
   const promotion = admin.getByRole("group", { name: "무엇을" }).getByRole("button", { name: "승진" });
-  await expect(admin.getByRole("main").locator('[aria-busy="true"]')).toBeVisible();
-  await expect(admin.getByRole("main").locator('[data-read-layout="form"]')).toBeVisible();
+  await expect(admin.getByRole("main").locator('[data-read-layout="form"][aria-busy="true"]')).toBeVisible();
   await expect(admin.getByRole("group", { name: "무엇을" })).toHaveCount(0);
   rosterRead.resolve();
   await expect(promotion).toBeEnabled();
