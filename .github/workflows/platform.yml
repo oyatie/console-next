@@ -219,13 +219,13 @@ jobs:
           sources=()
           unsigned_sources=()
           mkdir -p .tmp/previous
-          if flux pull artifact "oci://${DEPLOY}:shadow" --output=.tmp/previous 2> .tmp/previous-error.txt; then
+          if node deploy/ci/cosign-retry.mjs flux pull artifact "oci://${DEPLOY}:shadow" --output=.tmp/previous 2> .tmp/previous-error.txt; then
             cp .tmp/previous/revision.json .tmp/previous-revision.json
           else
             # Only an absent first artifact is bootstrapping; auth/network failures remain errors. GHCR answers a
             # package that does not exist yet with 'denied', so that case is confirmed by the package API's 404.
             cat .tmp/previous-error.txt >&2
-            if ! grep -Eqi 'MANIFEST_UNKNOWN|manifest unknown|not found|404' .tmp/previous-error.txt; then
+            if ! grep -Eqi 'MANIFEST_UNKNOWN|manifest unknown|not found' .tmp/previous-error.txt; then
               pkg="${DEPLOY#ghcr.io/*/}"
               code="$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer ${GH_TOKEN}" \
                 "https://api.github.com/orgs/${GITHUB_REPOSITORY_OWNER}/packages/container/${pkg//\//%2F}")"
@@ -241,25 +241,25 @@ jobs:
             tag="${IMAGE}:${GITHUB_SHA}-${GITHUB_RUN_ID}-${arch}"
             docker tag "console-platform:${arch}" "${tag}"
             push "${tag}"
-            digest="$(buildx imagetools inspect "${tag}" --format '{{json .Manifest}}' | jq -er .digest)"
+            digest="$(node deploy/ci/cosign-retry.mjs buildx imagetools inspect "${tag}" --format '{{json .Manifest}}' | jq -er .digest)"
             sources+=("${IMAGE}@${digest}")
             unsigned_tag="${IMAGE}-unsigned:${GITHUB_SHA}-${GITHUB_RUN_ID}-${arch}"
             docker tag "console-platform:${arch}" "${unsigned_tag}"
             push "${unsigned_tag}"
             unsigned_sources+=("${IMAGE}-unsigned@${digest}")
           done
-          buildx imagetools create --tag "${IMAGE}:${GITHUB_SHA}" "${sources[@]}"
-          buildx imagetools create --tag "${IMAGE}-unsigned:${GITHUB_SHA}" "${unsigned_sources[@]}"
-          digest="$(buildx imagetools inspect "${IMAGE}:${GITHUB_SHA}" --format '{{json .Manifest}}' | jq -er .digest)"
-          buildx imagetools inspect "${IMAGE}@${digest}" --raw > .tmp/index.json
+          node deploy/ci/cosign-retry.mjs buildx imagetools create --tag "${IMAGE}:${GITHUB_SHA}" "${sources[@]}"
+          node deploy/ci/cosign-retry.mjs buildx imagetools create --tag "${IMAGE}-unsigned:${GITHUB_SHA}" "${unsigned_sources[@]}"
+          digest="$(node deploy/ci/cosign-retry.mjs buildx imagetools inspect "${IMAGE}:${GITHUB_SHA}" --format '{{json .Manifest}}' | jq -er .digest)"
+          node deploy/ci/cosign-retry.mjs buildx imagetools inspect "${IMAGE}@${digest}" --raw > .tmp/index.json
           jq -e '[.manifests[].platform | .os + "/" + .architecture] | sort == ["linux/amd64", "linux/arm64"]' .tmp/index.json
           echo "digest=${digest}" >> "${GITHUB_OUTPUT}"
           echo "name=${IMAGE}" >> "${GITHUB_OUTPUT}"
           node deploy/ci/cosign-retry.mjs cosign sign --yes "${IMAGE}@${digest}"
           # Runtime image SBOM: only the two shipped multi-arch container images. Workspace lockfiles stay out of it;
           # ci.yml's supply-chain job audits them before merge (npm audit, cargo deny and cargo audit).
-          syft "registry:${IMAGE}@${digest}" --platform linux/amd64 -o spdx-json=.tmp/sbom-amd64.json
-          syft "registry:${IMAGE}@${digest}" --platform linux/arm64 -o spdx-json=.tmp/sbom-arm64.json
+          node deploy/ci/cosign-retry.mjs syft "registry:${IMAGE}@${digest}" --platform linux/amd64 -o spdx-json=.tmp/sbom-amd64.json
+          node deploy/ci/cosign-retry.mjs syft "registry:${IMAGE}@${digest}" --platform linux/arm64 -o spdx-json=.tmp/sbom-arm64.json
           node deploy/ci/sbom.mjs .tmp/sbom-amd64.json .tmp/sbom-arm64.json .tmp/sbom.json
       # The transparency log can refuse writes for minutes: each attestation gets three tries, and the last one fails
       # the job. The release gate reads the first try's name; a failure it continues past still reports success there.
@@ -320,18 +320,20 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           node deploy/ci/render.mjs exit-test "${IMAGE}@${IMAGE_DIGEST}" .tmp/bundle
-          unsigned_digest="$(buildx imagetools inspect "${IMAGE}-unsigned:${GITHUB_SHA}" --format '{{json .Manifest}}' | jq -er .digest)"
+          unsigned_digest="$(node deploy/ci/cosign-retry.mjs buildx imagetools inspect "${IMAGE}-unsigned:${GITHUB_SHA}" --format '{{json .Manifest}}' | jq -er .digest)"
           jq --arg unsigned "${IMAGE}-unsigned@${unsigned_digest}" --arg wrong "${IMAGE}-wrong-identity@${unsigned_digest}" \
             '. + {unsignedImage: $unsigned, wrongIdentityImage: $wrong}' .tmp/bundle/revision.json > .tmp/revision.json
           mv .tmp/revision.json .tmp/bundle/revision.json
           node deploy/ci/previous-release.mjs .tmp/bundle/revision.json .tmp/previous-revision.json
           cp .tmp/sbom.json .tmp/bundle/image-sbom.json
           bash deploy/ci/validate.sh .tmp/bundle
-          flux push artifact "oci://${DEPLOY}:shadow-${GITHUB_SHA}" --path=.tmp/bundle \
-            --source="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" --revision="${GITHUB_SHA}" --output=json > .tmp/artifact.json
+          # Flux stamps each push with the time, so one fixed here keeps a repeated push on the same digest.
+          node deploy/ci/cosign-retry.mjs flux push artifact "oci://${DEPLOY}:shadow-${GITHUB_SHA}" --path=.tmp/bundle \
+            --source="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" --revision="${GITHUB_SHA}" \
+            --annotations="org.opencontainers.image.created=$(date -u +%Y-%m-%dT%H:%M:%SZ)" --output=json > .tmp/artifact.json
           digest="$(jq -er '.digest' .tmp/artifact.json)"
           node deploy/ci/cosign-retry.mjs cosign sign --yes "${DEPLOY}@${digest}"
-          flux tag artifact "oci://${DEPLOY}@${digest}" --tag=shadow
+          node deploy/ci/cosign-retry.mjs flux tag artifact "oci://${DEPLOY}@${digest}" --tag=shadow
           echo "reference=oci://${DEPLOY}@${digest}" >> "${GITHUB_OUTPUT}"
 
   # On a merge group this scan is advisory: the merge ruleset requires only ci-ok and the code-scanning gate, so a

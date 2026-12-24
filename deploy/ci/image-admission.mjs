@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
+import { retryOutages } from './cosign-retry.mjs';
 import { pod } from './fixtures.mjs';
 import { askForVerdict, noSignedVerdict, noVerdict } from './policy-webhook.mjs';
 assert.match(execFileSync('kubectl',['config','current-context'],{encoding:'utf8'}),/^kind-platform-/);
@@ -20,6 +21,12 @@ const check = (image, result=create(image)) => {
     'PLAT_IMAGE_REGISTRY: registry access failed; signature refusal was not proven');
   return result;
 };
+// Before the probe's bound starts, because a throttled registry can hold this check for two minutes.
+assert.match(revision.wrongIdentityImage??'',/@sha256:[a-f0-9]{64}$/,'publisher must supply an image signed by the other workflow');
+const identity=process.env.PLATFORM_WORKFLOW_IDENTITY;
+assert.ok(identity?.includes('/platform.yml@'), 'the expected workflow identity must be supplied');
+const signature=retryOutages(execFileSync)('cosign',['verify','--certificate-oidc-issuer=https://token.actions.githubusercontent.com',`--certificate-identity=${identity.replace('/platform.yml@','/platform-negative-signer.yml@')}`,revision.wrongIdentityImage]);
+writeFileSync('.tmp/evidence/wrong-image-signature.json',signature);
 // Each image is asked again while the webhook gives no verdict, within one 120-second bound for the whole probe, and its
 // verdict is then checked exactly once.
 const deadline=Date.now()+120_000;
@@ -30,11 +37,6 @@ const negative=check(revision.unsignedImage,await answer(revision.unsignedImage,
 assert.match(negative.stderr,/policy\.sigstore\.dev/);
 assert.match(negative.stderr,/no matching signatures|failed to verify|no signatures found|no valid bundles exist in registry|verification failed/i);
 writeFileSync('.tmp/evidence/unsigned-image.txt',negative.stderr);
-assert.match(revision.wrongIdentityImage??'',/@sha256:[a-f0-9]{64}$/,'publisher must supply an image signed by the other workflow');
-const identity=process.env.PLATFORM_WORKFLOW_IDENTITY;
-assert.ok(identity?.includes('/platform.yml@'), 'the expected workflow identity must be supplied');
-const signature=execFileSync('cosign',['verify','--certificate-oidc-issuer=https://token.actions.githubusercontent.com',`--certificate-identity=${identity.replace('/platform.yml@','/platform-negative-signer.yml@')}`,revision.wrongIdentityImage]);
-writeFileSync('.tmp/evidence/wrong-image-signature.json',signature);
 const wrong=check(revision.wrongIdentityImage,await answer(revision.wrongIdentityImage,'other signer\'s'));
 assert.notEqual(wrong.status,0,'PLAT_IMAGE_IDENTITY: image signed by a different identity was admitted');
 assert.match(wrong.stderr,/policy\.sigstore\.dev/);

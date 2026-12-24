@@ -54,6 +54,7 @@ test('an image push the registry fails is tried again, and one that keeps failin
   const publish = failures => {
     const dir = mkdtempSync(join(tmpdir(), 'image-push-'));
     try {
+      symlinkSync(join(root, 'deploy'), join(dir, 'deploy'));
       const stub = (name, body) => writeFileSync(join(dir, name), `#!/usr/bin/env bash\n${body}\n`, {mode:0o755});
       stub('flux', 'echo "MANIFEST_UNKNOWN" >&2; exit 1');
       stub('sleep', 'echo "sleep $*" >> calls');
@@ -75,6 +76,53 @@ echo index >> calls; exit 7`);
   assert.deepEqual(publish(0), {status:7, calls:[...amd64, 'push arm64', 'push arm64', 'index']});
   assert.deepEqual(publish(2), {status:7, calls:[...amd64, 'push arm64', 'sleep 10', 'push arm64', 'sleep 30', 'push arm64', 'push arm64', 'index']});
   assert.deepEqual(publish(9), {status:1, calls:[...amd64, 'push arm64', 'sleep 10', 'push arm64', 'sleep 30', 'push arm64']});
+});
+
+test('a registry that throttles every call of the image step once changes nothing it publishes', () => {
+  const {run} = yaml.load(read('.github/workflows/platform.yml')).jobs.publish.steps.find(s => s.id === 'image');
+  const publish = (throttled, previous = '') => {
+    const dir = mkdtempSync(join(tmpdir(), 'image-throttled-'));
+    try {
+      symlinkSync(join(root, 'deploy'), join(dir, 'deploy'));
+      writeFileSync(join(dir, 'tool'), `#!/usr/bin/env node
+const fs = require('node:fs'), path = require('node:path');
+const tool = path.basename(process.argv[1]), a = process.argv.slice(2), call = [tool, ...a].join(' ');
+if (tool === 'docker') process.exit();
+const before = fs.readFileSync('calls', 'utf8').split('\\n').filter(line => line === call).length;
+fs.appendFileSync('calls', call+'\\n');
+if (tool === 'flux' && process.env.PREVIOUS) { console.error(process.env.PREVIOUS); process.exit(1); }
+if (before < Number(process.env.THROTTLED)) { console.error('GET https://ghcr.io/v2/: TOOMANYREQUESTS: retry-after: 2.404µs, allowed: 44000/minute'); process.exit(1); }
+if (tool === 'flux') fs.writeFileSync('.tmp/previous/revision.json', '{"image":"previous"}');
+if (a.includes('--raw')) console.log('{"manifests":[{"platform":{"os":"linux","architecture":"amd64"}},{"platform":{"os":"linux","architecture":"arm64"}}]}');
+else if (a[1] === 'inspect') console.log('{"digest":"sha256:d"}');
+if (tool === 'syft') fs.writeFileSync(a.at(-1).split('=')[1], JSON.stringify({spdxVersion:'SPDX-2.3',name:'sbom',documentNamespace:'example'}));
+`, {mode:0o755});
+      for (const tool of ['docker', 'flux', 'buildx', 'cosign', 'syft']) symlinkSync('tool', join(dir, tool));
+      writeFileSync(join(dir, 'curl'), '#!/bin/sh\nprintf 200\n', {mode:0o755});
+      writeFileSync(join(dir, 'calls'), '');
+      const result = spawnSync('bash', ['-e', '-c', run], {cwd:dir, encoding:'utf8', env:{
+        ...process.env, NODE_OPTIONS:'--import=data:text/javascript,Atomics.wait=()=>0', PATH:`${dir}:${process.env.PATH}`,
+        THROTTLED:throttled, PREVIOUS:previous, IMAGE:'example/image', DEPLOY:'ghcr.io/example/deploy', GITHUB_SHA:'sha', GITHUB_RUN_ID:'1',
+        GITHUB_REPOSITORY_OWNER:'example', GITHUB_OUTPUT:join(dir, 'output')}});
+      const saved = file => existsSync(join(dir, file)) ? readFileSync(join(dir, file), 'utf8') : null;
+      return {...result, calls:saved('calls').trim().split('\n'), published:['output', '.tmp/index.json', '.tmp/previous-revision.json', '.tmp/sbom.json'].map(saved)};
+    } finally { rmSync(dir, {recursive:true, force:true}); }
+  };
+  const quiet = publish(0), slow = publish(1);
+  assert.equal(quiet.status, 0, quiet.stderr);
+  assert.equal(slow.status, 0, slow.stderr);
+  assert.deepEqual(slow.published, quiet.published);
+  assert.equal(slow.published[2], '{"image":"previous"}');
+  // The step looks some digests up twice, so distinct calls are compared.
+  assert.deepEqual([...new Set(slow.calls)], [...new Set(quiet.calls)], 'a repeated write names the same tag and digests');
+  assert.equal(slow.calls.length, quiet.calls.length + new Set(quiet.calls).size);
+  // A throttled reply's retry time can hold the digits 404, which must not read as an absent package.
+  const lost = publish(9);
+  assert.notEqual(lost.status, 0, 'an unreadable previous artifact is not a first publish');
+  assert.equal(lost.published[2], null);
+  const first = publish(0, 'GET https://ghcr.io/v2/example/deploy/manifests/shadow: MANIFEST_UNKNOWN: manifest unknown');
+  assert.equal(first.status, 0, first.stderr);
+  assert.equal(first.published[2], '{}\n');
 });
 
 test('every GitHub attestation retries through a transparency-log outage and its last try fails the job', () => {
@@ -416,8 +464,7 @@ function prepareArchiveImage(image, run, pause = ms => Atomics.wait(new Int32Arr
     // The runner's Docker keeps nothing of a stopped pull, so each try is long enough to finish at a slow registry.
     const {error, status, stderr} = run(['pull', '--quiet', image], 120_000);
     if (status === 0) return;
-    const again = error ? error.code === 'ETIMEDOUT'
-      : outage.test(stderr) || /toomanyrequests|429 too many requests|unexpected HTTP status: 5\d\d/i.test(stderr);
+    const again = error ? error.code === 'ETIMEDOUT' : outage.test(stderr);
     if (!again || attempt === delays.length) throw error ?? new Error(`backup fixture image pull failed for ${image}: ${stderr}`);
     pause(delays[attempt]);
   }
