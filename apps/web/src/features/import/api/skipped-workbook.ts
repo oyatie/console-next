@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import type { Cell } from "exceljs";
-import { reasonFormWorkbook } from "./api";
-import type { ImportOutcome, ImportPreview, ImportReport } from "./domain/contract";
-import { fieldLabel, outcomeLabel, refusalLabel } from "./present";
+import { reasonFormWorkbook } from "../api";
+import type { ImportOutcome, ImportPreview, ImportReport } from "../domain/contract";
+import { fieldLabel, outcomeLabel, refusalLabel } from "../present";
 
 export type Skipped = NonNullable<ImportReport["skipped_rows"]>[number];
 /** The file an apply read, while the page still holds it, with the columns it was read by. */

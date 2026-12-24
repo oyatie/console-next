@@ -258,4 +258,5 @@ export const enTenants = {
   "tenants.groups.inviteExpires": "Expires {at}",
   "tenants.groups.cancelInvite": "Cancel invite",
   "tenants.groups.cancelInviteDone": "Cancelled invitation for {org}",
+  "tenants.employeeForm": "Download employee form",
 } as const;

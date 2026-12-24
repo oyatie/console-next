@@ -67,7 +67,7 @@ test.each([[false, false], [false, true], [true, false], [true, true]] as const)
 test("while the page holds the uploaded file, the rows left out come back in it instead of as a list", async () => {
   const uploaded = { file: new Blob(), preview: { sheets: [] } as unknown as ImportPreview };
   const { card } = await applied(() => <DoneStep runId={appliedRun.id} report={skippedReport} uploaded={uploaded} />);
-  expect(card).toContain(t("import.downloadSkipped", { count: 1 }));
+  expect(card).toContain(t("importReview.downloadSkipped", { count: 1 }));
   expect(card).not.toContain(t("import.downloadSkippedCsv", { count: 1 }));
 });
 

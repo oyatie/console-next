@@ -18,7 +18,7 @@ import { JobStep } from "./job-step";
 import { keepJob, keptJob } from "../domain/job";
 import { RollbackPanel } from "./rollback-panel";
 import { HeldChanges } from "./held-changes";
-import type { Uploaded } from "../skipped-workbook";
+import type { Uploaded } from "../api/skipped-workbook";
 import { SkippedDownload, SkippedRows } from "./skipped-rows";
 
 /** What apply wrote. Differences import never writes stay with their own flows (appointment, exit, correction). */

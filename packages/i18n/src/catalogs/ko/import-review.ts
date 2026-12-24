@@ -203,4 +203,5 @@ export const koImportReview: Record<keyof typeof enImportReview, string> = {
   "importReview.hint.status_unmapped": "선택 항목 검토 패널에서 파일의 재직 상태 값을 연결하십시오.",
   "importReview.hint.former_load_closed": "첫 급여 기간 확정 이후에는 퇴직자를 일괄 등록할 수 없습니다.",
   "importReview.hint.unresolved_identity": "선택 항목 검토 패널에서 동명이인 중 해당 직원을 선택하거나 신규 등록을 선택하십시오.",
+  "importReview.downloadSkipped": "반영하지 않은 행 내려받기 ({count, number}건)",
 };

@@ -21,7 +21,6 @@ import { WorklistSearchField } from "../../../ui/patterns/worklist-parts";
 import { Receipt } from "../../../ui/receipt/receipt";
 import { SortControl } from "../../../ui/sort-control/sort-control";
 import { Table } from "../../../ui/table";
-import { FormDownload } from "../../import/ui/form-download";
 import { groupsQuery, opsQuery, tenantsQuery, type Health, type Org, type OrgStatus, type Recorded } from "../api";
 import {
   filterTenants,
@@ -31,6 +30,7 @@ import {
   type TenantSortField,
   type View,
 } from "../domain/tenants";
+import { EmployeeFormDownload } from "./employee-form-download";
 import { TenantConsoleOverlays, type IssuedTenantCode } from "./tenant-console-overlays";
 import { TenantConsolePanel } from "./tenant-console-panel";
 import { buildTenantColumns, statusesForView, viewForStatuses } from "./tenants-console-data";
@@ -189,14 +189,13 @@ function TenantsConsolePage({
           </Button>
         ),
         primary: (
-          <>
-            {/* The form a client fills in before it has an account here. */}
-            <FormDownload general />
+          <div className="row">
+            <EmployeeFormDownload />
             <Button size="sm" variant="secondary" onClick={() => setLookupOpen(true)}>
               <Search size={13} aria-hidden />
               {t("tenants.supportLookup.title")}
             </Button>
-          </>
+          </div>
         ),
       }}
       failedActions={unavailable ? unavailableReason : undefined}

@@ -43,8 +43,6 @@ export const formQuery = get("/api/v1/employees/import/form");
 export const formWorkbook = () => unwrap(api.GET("/api/v1/employees/import/form/workbook", { parseAs: "blob" })) as Promise<Blob>;
 /** The form with a column before its own for why each row was left out; an upload ignores that column. */
 export const reasonFormWorkbook = () => unwrap(api.GET("/api/v1/employees/import/form/workbook", { params: { query: { reason: true } }, parseAs: "blob" })) as Promise<Blob>;
-/** The same form with no company's names in it. Its address opens without signing in, for a client with no account yet. */
-export const generalFormWorkbook = () => unwrap(api.GET("/api/v1/employees/import/form/general", { parseAs: "blob" })) as Promise<Blob>;
 
 /** What a chosen file is, read from its first bytes before any upload. */
 export const sniff = async (file: Blob) => workbookKind(new Uint8Array(await file.slice(0, HEAD_BYTES).arrayBuffer()));

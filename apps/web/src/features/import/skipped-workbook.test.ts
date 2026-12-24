@@ -4,7 +4,7 @@ import { beforeAll, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import type { ImportPreview } from "./domain/contract";
 import { fieldLabel } from "./present";
-import { skippedWorkbook } from "./skipped-workbook";
+import { skippedWorkbook } from "./api/skipped-workbook";
 
 const blank = vi.hoisted(() => ({ read: async () => new Blob() }));
 vi.mock("./api", () => ({ reasonFormWorkbook: () => blank.read() }));

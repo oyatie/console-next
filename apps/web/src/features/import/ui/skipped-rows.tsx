@@ -7,7 +7,7 @@ import { CommandError } from "../../../lib/react/command-error";
 import { Button } from "../../../ui/button/button";
 import { Card } from "../../../ui/card/card";
 import { Table } from "../../../ui/table";
-import { skippedReason, skippedWorkbook, type Skipped, type Uploaded } from "../skipped-workbook";
+import { skippedReason, skippedWorkbook, type Skipped, type Uploaded } from "../api/skipped-workbook";
 
 /** Rows the apply held back: where each is in the file and why. They are corrected in the file and imported again. */
 export function SkippedRows({ rows }: { rows: Skipped[] }) {
@@ -41,7 +41,7 @@ export function SkippedDownload({ rows, uploaded }: { rows: Skipped[]; uploaded?
     rows.map((x) => [x.sheet, x.row, x.source_key, x.employee_number ?? "", x.outcome, x.reason_code ?? ""]),
   );
   return <>
-    {uploaded && <Button disabled={file.isPending} onClick={() => file.mutate(undefined)}>{t("import.downloadSkipped", { count: rows.length })}</Button>}
+    {uploaded && <Button disabled={file.isPending} onClick={() => file.mutate(undefined)}>{t("importReview.downloadSkipped", { count: rows.length })}</Button>}
     {(!uploaded || file.error) && <Button onClick={csv}>{t("import.downloadSkippedCsv", { count: rows.length })}</Button>}
     {file.error && <CommandError error={file.error} read />}
   </>;

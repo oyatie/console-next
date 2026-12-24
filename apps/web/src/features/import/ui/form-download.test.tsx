@@ -11,7 +11,7 @@ vi.mock("../../../lib/react/command", () => ({ useCommand: (options: typeof comm
   return { isPending: command.pending, error: null, mutate: vi.fn(), reset: vi.fn() };
 } }));
 vi.mock("../../../lib/download", () => ({ saveFile: (blob: Blob, name: string) => saved.calls.push([blob, name]) }));
-vi.mock("../api", () => ({ formWorkbook: vi.fn(), generalFormWorkbook: vi.fn() }));
+vi.mock("../api", () => ({ formWorkbook: vi.fn() }));
 beforeAll(() => loadCatalog("ko"));
 
 test("the form downloads from the server and saves under the form's own name", async () => {
@@ -23,11 +23,6 @@ test("the form downloads from the server and saves under the form's own name", a
   const blob = new Blob(["xlsx"]);
   command.options.onSuccess!(blob);
   expect(saved.calls).toEqual([[blob, t("import.form.file")]]);
-});
-
-test("the general form is the one no company's names are in", async () => {
-  expect(renderToStaticMarkup(<FormDownload general />)).toContain(`>${t("import.form.downloadGeneral")}</button>`);
-  expect(command.options.run).toBe((await import("../api")).generalFormWorkbook);
 });
 
 test("a download in flight cannot be pressed again", () => {

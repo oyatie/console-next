@@ -6,7 +6,7 @@ import { expect, test } from "@playwright/test";
 import ExcelJS from "exceljs";
 import { ko } from "../../packages/i18n/src/catalogs/ko";
 import { expectAccessible } from "../a11y";
-import { go } from "../flows";
+import { go, vendorPage } from "../flows";
 import { SETUP_DEPARTMENT, tenantInSetup } from "../setup-flows";
 import { apiOf, bearerOf } from "../helpers/api";
 import { chooseWorkbook } from "../helpers/import";
@@ -47,10 +47,13 @@ test("the import form comes back filled with every column mapped, and a row it l
   const roster = book.worksheets.find((s) => s.state === "visible")!;
   const headers = form.columns.map((c) => c.header);
   expect(texts(roster, 1)).toEqual(headers);
-  // The copy anyone downloads without signing in is the same form, with nobody's departments in it.
-  const general = await request.get("/api/v1/employees/import/form/general", { headers: { "accept-language": "ko" } });
-  expect(general.ok()).toBe(true);
-  const shared = await open(await general.body());
+  // The platform operator hands out the same form with nobody's departments in it, and its address needs no sign-in.
+  const operator = await vendorPage(browser);
+  await go(operator, "/platform");
+  const handed = operator.waitForEvent("download");
+  await operator.getByRole("button", { name: ko["tenants.employeeForm"], exact: true }).click();
+  const shared = await open(await readFile(await (await handed).path()));
+  expect((await request.get("/api/v1/employees/import/form/general")).status()).toBe(200);
   expect(texts(shared.worksheets[0]!, 1)).toEqual(headers);
   expect(JSON.stringify(shared.getWorksheet("console_lists")!.getSheetValues())).not.toContain(SETUP_DEPARTMENT);
 
@@ -93,7 +96,7 @@ test("the import form comes back filled with every column mapped, and a row it l
 
   // The one left out comes back in the form, why first, and goes in once its number is corrected.
   const again = admin.waitForEvent("download");
-  await admin.getByRole("button", { name: t("import.downloadSkipped", { count: 1 }) }).click();
+  await admin.getByRole("button", { name: t("importReview.downloadSkipped", { count: 1 }) }).click();
   const back = await open(await readFile(await (await again).path()));
   const rows = back.worksheets[0]!;
   expect(texts(rows, 1).slice(1)).toEqual(headers);

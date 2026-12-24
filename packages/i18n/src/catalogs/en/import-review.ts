@@ -199,4 +199,5 @@ export const enImportReview = {
   "importReview.hint.status_unmapped": "Map the employment status value in the inspector.",
   "importReview.hint.former_load_closed": "Former employees cannot be imported after the first pay period is confirmed.",
   "importReview.hint.unresolved_identity": "Select the matching employee or register as new in the inspector.",
+  "importReview.downloadSkipped": "Download rows not applied ({count, number})",
 } as const;
