@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { expect, test, mount, expectWindowAt } from "./grid-table-fixture.playwright";
+import { expect, test, mount, expectWindowAt, pasteClipboard } from "./grid-table-fixture.playwright";
 import { expectAxe } from "../../../../../../e2e/a11y";
 
 const imeText = "\u3131";
@@ -79,6 +79,19 @@ test("a click inside the open cell only moves the caret", async ({ page }) => {
   await page.keyboard.type("X");
   await expect(cell).toHaveAttribute("data-editing", "true");
   await expect(input).toHaveValue("XWelder");
+});
+
+test("GridPage takes the option shown for a wrong choice with a double click and Enter", async ({ page }) => {
+  await mount(page, true, "page");
+  const sex = page.locator("#grid-0-0");
+  await sex.click();
+  await pasteClipboard(sex, { "text/plain": "f" });
+  await expect(sex).toHaveAttribute("aria-invalid", "true");
+  await sex.dblclick();
+  await expect(sex.getByRole("option", { name: "F" })).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Enter");
+  await expect(sex).not.toHaveAttribute("aria-invalid", "true");
+  await expect(sex).toHaveText("MF");
 });
 
 test("GridPage stores nothing of a cell that was only opened, so what a colleague records later stays", async ({ page }) => {

@@ -92,6 +92,22 @@ test("a click on another cell keeps what was typed, the registration number incl
   await expect(name!).toHaveText("");
 });
 
+test("a double click and Enter take the option shown for a pasted name in another spelling", async () => {
+  const { page } = mounted;
+  const [company, workplace] = [page.locator("#grid-0-6"), page.locator("#grid-0-7")];
+  await paste("#grid-0-6", "entity beta ltd.\thead office");
+  await expect(workplace).toHaveText("head office");
+  for (const cell of [company, workplace]) {
+    await cell.click();
+    await cell.dblclick();
+    await page.keyboard.press("Enter");
+  }
+  await expect(company).toHaveText("Entity Beta Ltd.");
+  await expect(workplace).toHaveText("Head Office");
+  for (const _ of ["workplace", "company", "paste"]) await page.getByRole("button", { name: t("importEntry.undo") }).click();
+  await expect(company).toHaveText("");
+});
+
 test("a pasted roster grows the sheet and flags exactly the bad cell: an empty hire date is fine, a bad alien check digit is not", async () => {
   const { page } = mounted;
   const grid = page.getByRole("grid", { name: t("importEntry.title") });

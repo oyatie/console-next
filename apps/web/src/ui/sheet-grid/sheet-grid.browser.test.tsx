@@ -25,12 +25,12 @@ beforeAll(async () => {
         { key: 'sex', header: 'Sex', options: ['Male', 'Female'], listed: true, cell: (row, r) => ({ label: 'Sex ' + (r + 1), value: row.sex }) },
       ];
       function Harness() {
-        const [rows, setRows] = useState(() => Array.from({ length: 10 }, (_, i) => ({ id: 'r' + i, unit: i === 3 ? 'Night Shift' : i === 9 ? 'Ops' : '', sex: '' })));
+        const [rows, setRows] = useState(() => Array.from({ length: 11 }, (_, i) => ({ id: 'r' + i, unit: { 3: 'Night Shift', 9: 'Ops', 10: 'devops' }[i] ?? '', sex: '' })));
         return h(SheetGrid, {
           rows, rowKey: (row) => row.id, columns, leading: [], rowHeader: '#', label: 'Choices',
           tail: { header: 'Status', cell: () => ({ tone: 'same', content: '' }) },
           parsePaste: (text) => text.split('\\n').map((line) => line.split('\\t')),
-          onCell: (row, c, text) => setRows((all) => all.map((x) => (x.id === row.id ? { ...x, [columns[c].key]: text } : x))),
+          onCell: (row, c, text) => (window.writes ??= []).push(text) && setRows((all) => all.map((x) => (x.id === row.id ? { ...x, [columns[c].key]: text } : x))),
         });
       }
       createRoot(document.getElementById('root')).render(h('main', null, h(Harness)));
@@ -110,4 +110,27 @@ test("a cell that holds an option opens on it, Enter keeps it, and the arrows mo
   await mounted.page.keyboard.press("ArrowDown");
   await mounted.page.keyboard.press("Enter");
   await expect(cell(9, 0)).toHaveText("Seoul Head Office");
+});
+
+test("a cell only opened writes nothing, but Enter takes the option the list shows for its text", async () => {
+  const { page } = mounted;
+  const writes = () => page.evaluate(() => (window as unknown as { writes: string[] }).writes.splice(0));
+  const elsewhere = () => cell(8, 1).click();
+  const [enterKey, tab] = ["Enter", "Tab"].map((key) => () => page.keyboard.press(key));
+  await writes();
+  // A name that is no option, and one that is: the same text again is no change.
+  for (const [r, text] of [[3, "Night Shift"], [9, "Seoul Head Office"]] as const) for (const leave of [enterKey!, tab!, elsewhere]) {
+    await cell(r, 0).dblclick();
+    await expect(cell(r, 0).locator("input")).toHaveValue(text);
+    await leave();
+    await expect(cell(r, 0)).toHaveText(text);
+  }
+  expect(await writes()).toEqual([]);
+  await cell(10, 0).dblclick();
+  await elsewhere();
+  expect(await writes()).toEqual([]);
+  await cell(10, 0).dblclick();
+  await page.keyboard.press("Enter");
+  await expect(cell(10, 0)).toHaveText("DevOps");
+  expect(await writes()).toEqual(["DevOps"]);
 });
