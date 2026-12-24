@@ -1,7 +1,7 @@
 //! The lifecycle gate: acknowledgements, state rule and no-op rule. Kept in
 //! the adapter while the refusals carry HrError-only codes.
 
-use console_hr_domain::lifecycle::classification::classification_noop;
+use console_hr_domain::lifecycle::classification::{classification_after, classification_noop};
 use console_hr_domain::lifecycle::event::{
     EmployeeForLifecycle, NormalizedEmployeeLifecycleTransition,
 };
@@ -151,7 +151,7 @@ pub fn lifecycle_state_rule(
     Ok(())
 }
 
-/// 422 `lifecycle_noop`: a TRANSFER that changes neither company nor unit, a
+/// 422 `lifecycle_noop`: a TRANSFER that changes neither company, unit nor recorded place, a
 /// PROMOTE to the title and grade the employee already holds, an APPOINT that
 /// changes nothing, or an employment type change to the current employment
 /// type.
@@ -165,6 +165,7 @@ pub fn reject_lifecycle_noop(
             // A named workplace is checked against the assignment when the
             // target resolves (E-S3b).
             transition.to_workplace_id.is_none()
+                && classification_after(current, transition) == current.classification
                 && match (transition.to_org_unit_id, &transition.to_org_unit) {
                     (Some(unit), _) => current.org_unit_id == Some(unit),
                     (None, Some(text)) => current.org_unit.as_deref() == Some(text.as_str()),

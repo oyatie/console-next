@@ -94,7 +94,7 @@ pub async fn apply_lifecycle_head<'c, H: LifecycleApplyHooks<sqlx::Transaction<'
             .execute(tx.as_mut())
             .await?;
         }
-        apply_classification(tx, org_uuid, employee_id, &transition.event_type, target).await?;
+        apply_classification(tx, org_uuid, employee_id, transition, target).await?;
     }
     hooks
         .after_apply(tx, &hook_event)

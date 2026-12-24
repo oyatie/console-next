@@ -48630,6 +48630,15 @@ components:
           oneOf:
           - $ref: '#/components/schemas/EmploymentType'
           - type: 'null'
+        to_worksite_name:
+          type: [string, 'null']
+          maxLength: 200
+          description: TRANSFER only. The recorded place of work after, as text (a client's site, for one); the registered
+            workplace is to_workplace_id. On its own it is a TRANSFER; the same place and address is 422 lifecycle_noop.
+        to_worksite_address:
+          type: [string, 'null']
+          maxLength: 200
+          description: TRANSFER only, with to_worksite_name. A new place named without an address leaves none.
         to_job_title_id:
           description: PROMOTE only (BW-13). An active catalog title; its label becomes the position (wins over
             to_position) and the employee's job_title_id is set. Unknown or inactive is 422 job_title_unknown. A PROMOTE
@@ -54225,6 +54234,18 @@ components:
         to_employment_type:
           $ref: '#/components/schemas/EmploymentType'
           description: EMPLOYMENT_TYPE_CHANGE only, the employment type after.
+        from_worksite_name:
+          type: string
+          description: A TRANSFER that names the recorded place of work, the place before.
+        to_worksite_name:
+          type: string
+          description: A TRANSFER that names the recorded place of work, the place after.
+        from_worksite_address:
+          type: string
+          description: The address of from_worksite_name.
+        to_worksite_address:
+          type: string
+          description: The address of to_worksite_name.
         effective_date:
           type: string
           description: The day the event takes effect. The opening ONBOARD or REHIRE of the current employment shows the

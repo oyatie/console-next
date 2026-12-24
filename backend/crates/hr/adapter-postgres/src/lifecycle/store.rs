@@ -24,6 +24,7 @@ pub async fn load_employee_for_lifecycle(
         r#"
         SELECT e.company, e.org_unit, e.org_unit_id, e.position, e.job_title_id, e.employment_status,
                e.grade_id, e.position_kind_id, e.job_id, e.job_family_id, e.job,
+               e.worksite_name, e.worksite_address,
                p.employment_type, p.contract_start_date, p.contract_end_date
         FROM employees e
         LEFT JOIN employee_employment_profiles p
@@ -84,6 +85,8 @@ fn current_from_row(row: &sqlx::postgres::PgRow) -> Result<EmployeeForLifecycle,
             job_id: row.try_get("job_id")?,
             job_family_id: row.try_get("job_family_id")?,
             job: row.try_get("job")?,
+            worksite_name: row.try_get("worksite_name")?,
+            worksite_address: row.try_get("worksite_address")?,
         },
     })
 }
@@ -99,7 +102,7 @@ pub(crate) async fn load_employee_heads(
     employees: &[Uuid],
 ) -> Result<BTreeMap<Uuid, LifecycleHead>, HrError> {
     let rows = sqlx::query("SELECT e.id,e.company,e.org_unit,e.org_unit_id,e.position,e.job_title_id,e.employment_status, \
-        e.grade_id,e.position_kind_id,e.job_id,e.job_family_id,e.job,e.hire_date,e.head_version, \
+        e.grade_id,e.position_kind_id,e.job_id,e.job_family_id,e.job,e.worksite_name,e.worksite_address,e.hire_date,e.head_version, \
         p.employment_type,p.contract_start_date,p.contract_end_date,p.contract_end_date::text AS guard_contract_end \
         FROM employees e LEFT JOIN employee_employment_profiles p ON p.employee_id=e.id AND p.org_id=e.org_id \
         WHERE e.org_id=$1 AND e.id=ANY($2) ORDER BY e.id FOR NO KEY UPDATE OF e")

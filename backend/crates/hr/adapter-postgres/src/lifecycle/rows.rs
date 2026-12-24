@@ -40,7 +40,8 @@ macro_rules! lifecycle_event_select {
              l.from_grade_id, l.to_grade_id, l.from_position_kind_id, l.to_position_kind_id, \
              l.from_job_id, l.to_job_id, l.from_job_family_id, l.to_job_family_id, \
              l.from_job, l.to_job, l.from_employment_type, l.to_employment_type, \
-             l.from_contract_start_date, \
+             l.from_contract_start_date, l.from_worksite_name, l.from_worksite_address, \
+             l.to_worksite_name, l.to_worksite_address, \
              g.to_legal_entity_id AS gt_to, g.continuity AS gt_continuity, \
              g.annual_leave_continuity AS gt_annual_leave, g.seniority_continuity AS gt_seniority, \
              (SELECT c.id FROM employee_exit_cases c WHERE g.lifecycle_event_id IS NOT NULL \

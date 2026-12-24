@@ -15,7 +15,7 @@ use console_hr_domain::lifecycle::job_title::check_demotion_reason;
 use console_hr_domain::text::normalize_enum_text;
 use console_kernel_core::KernelError;
 use console_ontology_canonical_adapter_postgres::employment_job_title::{
-    set_employee_classification, set_employee_job_title,
+    set_employee_classification, set_employee_job_title, set_employee_worksite,
 };
 use sqlx::{Postgres, Row};
 use time::Date;
@@ -168,16 +168,31 @@ async fn write_classification(
     Ok(())
 }
 
-/// Writes what a PROMOTE, APPOINT or employment type change leaves on the employee.
+async fn write_worksite(
+    tx: &mut sqlx::Transaction<'_, Postgres>,
+    org: Uuid,
+    employee: Uuid,
+    head: &console_hr_domain::lifecycle::classification::Classification,
+) -> Result<(), HrError> {
+    let (name, address) = (&head.worksite_name, &head.worksite_address);
+    set_employee_worksite(tx, org, employee, name.as_deref(), address.as_deref()).await?;
+    Ok(())
+}
+
+/// Writes what a PROMOTE, APPOINT or employment type change leaves on the employee, and
+/// the recorded place of work a TRANSFER names.
 pub async fn apply_classification(
     tx: &mut sqlx::Transaction<'_, Postgres>,
     org: Uuid,
     employee: Uuid,
-    event_type: &str,
+    transition: &NormalizedEmployeeLifecycleTransition,
     target: &LifecycleTarget,
 ) -> Result<(), HrError> {
-    if matches!(event_type, "PROMOTE" | "APPOINT") {
+    if matches!(transition.event_type.as_str(), "PROMOTE" | "APPOINT") {
         write_classification(tx, org, employee, &target.classification).await?;
+    }
+    if transition.classify.to_worksite_name.is_some() {
+        write_worksite(tx, org, employee, &target.classification).await?;
     }
     if let Some(window) = &target.employment {
         write_window(tx, org, employee, window).await?;
@@ -201,6 +216,10 @@ pub fn columns_from_row(row: &sqlx::postgres::PgRow) -> Result<ClassificationCol
         to_job: row.try_get("to_job")?,
         from_employment_type: row.try_get("from_employment_type")?,
         to_employment_type: row.try_get("to_employment_type")?,
+        from_worksite_name: row.try_get("from_worksite_name")?,
+        to_worksite_name: row.try_get("to_worksite_name")?,
+        from_worksite_address: row.try_get("from_worksite_address")?,
+        to_worksite_address: row.try_get("to_worksite_address")?,
         from_contract_start_date: row.try_get("from_contract_start_date")?,
     })
 }
@@ -216,7 +235,8 @@ pub async fn load_before(
         "SELECT from_grade_id, to_grade_id, from_position_kind_id, to_position_kind_id, \
                 from_job_id, to_job_id, from_job_family_id, to_job_family_id, from_job, to_job, \
                 from_employment_type, to_employment_type, from_contract_start_date, \
-                from_contract_end_date \
+                from_contract_end_date, from_worksite_name, from_worksite_address, \
+                to_worksite_name, to_worksite_address \
          FROM employee_lifecycle_events WHERE org_id = $1 AND id = $2",
     )
     .bind(org)
@@ -252,20 +272,28 @@ pub fn restore_classification(
             head.contract_start_date = before.from_contract_start_date;
             head.contract_end_date = *from_end;
         }
+        "TRANSFER" if before.to_worksite_name.is_some() => {
+            let c = &mut head.classification;
+            c.worksite_name.clone_from(&before.from_worksite_name);
+            c.worksite_address.clone_from(&before.from_worksite_address);
+        }
         _ => {}
     }
 }
 
-/// Writes the restored head of a voided PROMOTE (title and grade), APPOINT or employment
-/// type change.
+/// Writes the restored head of a voided PROMOTE (title and grade), APPOINT, employment
+/// type change or TRANSFER (the recorded place of work it named).
 pub async fn write_restored(
     tx: &mut sqlx::Transaction<'_, Postgres>,
     org: Uuid,
     employee: Uuid,
-    event_type: &str,
+    (event_type, before): (&str, &ClassificationColumns),
     head: &EmployeeForLifecycle,
 ) -> Result<(), HrError> {
     match (event_type, &head.employment_type) {
+        ("TRANSFER", _) if before.to_worksite_name.is_some() => {
+            write_worksite(tx, org, employee, &head.classification).await
+        }
         ("PROMOTE", _) => {
             set_employee_job_title(tx, org, employee, head.job_title_id).await?;
             write_classification(tx, org, employee, &head.classification).await
