@@ -6,6 +6,7 @@ import { tg } from "@console/i18n/gallery";
 import { announce } from "../../../lib/react/announce";
 import { Banner } from "../../../ui/banner/banner";
 import { Button } from "../../../ui/button/button";
+import { pasteBlock } from "../../../ui/sheet-grid/paste";
 import { SheetGrid, type SheetGridColumn } from "../../../ui/sheet-grid/sheet-grid";
 import { unitsQuery } from "../../../reference/org/api";
 import { IDS_PER_READ, byIdsQuery } from "../api";
@@ -82,6 +83,7 @@ function TableFixture({ readOnly }: { readOnly: boolean }) {
         suggestion: readOnly && r === 1 && c === 1 ? { value: row.current[2]!, content: t("bulkGrid.err.suggest", { value: row.current[2]! }) } : undefined };
     },
   }));
+  const onCell = (changedRow: GridRow, col: number, text: string) => setRows((current) => current.map((row) => row.id === changedRow.id ? { ...row, typed: row.typed.map((value, i) => i === col ? text : value) } : row));
   return <div className={`${s.page} ${g.table}`}>
     <header className={g.before}>
       <Button id="filter-empty" onClick={() => setRows([])}>{tg("empty.title")}</Button>
@@ -92,9 +94,13 @@ function TableFixture({ readOnly }: { readOnly: boolean }) {
         leading={[{ key: "number", header: t("bulkGrid.col.number"), cell: (row) => row.number, className: "num" }, { key: "name", header: t("bulkGrid.col.name"), cell: (row) => row.name }]}
         tail={{ header: t("bulkGrid.col.status"), cell: (row) => row.cells.some((cell) => "bad" in cell) ? { tone: "error", content: t("bulkGrid.status.error") } : { tone: "same", content: t("bulkGrid.status.same") } }}
         rowHeader={t("bulkGrid.col.row")} label={t("bulkGrid.title", { scope: t("bulkGrid.scopeAll") })} parsePaste={parseTsv}
-        onPasteResult={(next) => { const notice = pasteSkippedText(next); setPasteNotice(notice); if (notice) announce(notice); }}
+        onPaste={(block, { top, left }) => {
+          const notice = pasteSkippedText(pasteBlock(block, top, left, rows, (row, r, c) => columns[c]?.cell(row, r), onCell));
+          setPasteNotice(notice);
+          if (notice) announce(notice);
+        }}
         activeCell={activeCell} onActiveChange={(at) => { setActiveCell(at); setActiveChanges((n) => n + 1); }}
-        onCell={(changedRow, col, text) => setRows((current) => current.map((row) => row.id === changedRow.id ? { ...row, typed: row.typed.map((value, i) => i === col ? text : value) } : row))} />
+        onCell={onCell} />
     </div>
     <Button id="after" data-active={JSON.stringify(activeCell)} data-active-changes={activeChanges}>{t("bulkGrid.back")}</Button>
   </div>;

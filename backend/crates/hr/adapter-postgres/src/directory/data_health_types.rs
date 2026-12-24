@@ -5,10 +5,20 @@ use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+pub use super::data_health_work::{Step, Window};
+
 #[derive(Debug, Default, Deserialize)]
 pub struct DataHealthQuery {
     pub category: Option<String>,
     pub limit: Option<i64>,
+    /// One status or a comma-separated list, as the directory list takes it.
+    pub status: Option<String>,
+    pub legal_entity_id: Option<Uuid>,
+    pub workplace_id: Option<Uuid>,
+    /// The steps whose work is wanted, comma-separated; every step without it.
+    pub steps: Option<String>,
+    /// One person of the cohort alone.
+    pub employee_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -108,11 +118,89 @@ pub struct LatestImportRunHealth {
     pub applied_at: Option<OffsetDateTime>,
 }
 
+/// A person as the directory list names them to the same reader.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DataHealthPerson {
+    pub employee_id: Uuid,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub employee_number: Option<String>,
+    pub name: String,
+}
+
+/// One detail missing for one step on one day, and the people missing it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DataHealthWorkRow {
+    pub step: Step,
+    pub field: String,
+    /// Absent when no step with a day of its own waits for the detail.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub due_on: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub due_in_days: Option<i64>,
+    pub window: Window,
+    pub statutory: bool,
+    /// The insurer whose report is due first.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub insurer: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pay_group: Option<String>,
+    /// `YYYY-MM`: the month the payroll is for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pay_month: Option<String>,
+    pub people_count: i64,
+    pub first: DataHealthPerson,
+    pub employee_ids: Vec<Uuid>,
+    /// Those of `employee_ids` whose detail this reader may record.
+    pub recordable_ids: Vec<Uuid>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DataHealthStepCount {
+    pub step: Step,
+    pub people: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DataHealthPlaceCount {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub legal_entity_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub workplace_id: Option<Uuid>,
+    pub people: i64,
+}
+
+/// The rows of a group, and the people in them, each once.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct DataHealthTally {
+    pub people: i64,
+    pub rows: i64,
+}
+
+/// Missing details by the step they block, for the steps asked for. The tallies are of every row,
+/// of which `rows` holds the soonest of each window.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DataHealthWork {
+    pub overdue: DataHealthTally,
+    pub week: DataHealthTally,
+    /// Overdue, this week and later.
+    pub dated: DataHealthTally,
+    pub undated: DataHealthTally,
+    pub rows: Vec<DataHealthWorkRow>,
+    /// People by step, whichever steps are asked for.
+    pub steps: Vec<DataHealthStepCount>,
+    /// People with work by place, whichever place is chosen.
+    pub places: Vec<DataHealthPlaceCount>,
+    /// Details nobody is missing.
+    pub complete: Vec<&'static str>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct PeopleDataHealthResponse {
     pub cohort: DataHealthCohort,
     pub statutory_register: StatutoryRegisterHealth,
-    pub id_summary: IdHealthSummary,
+    /// Only for a manager of every record: over one named person the kinds tell who is a foreigner.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id_summary: Option<IdHealthSummary>,
     pub placement_summary: PlacementHealthSummary,
     pub bank_account: BankAccountHealth,
     pub identity_review: IdentityReviewHealth,
@@ -125,6 +213,7 @@ pub struct PeopleDataHealthResponse {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub emergency_contacts_pending: Option<i64>,
     pub drilldown_items: Vec<DataHealthDrilldownItem>,
+    pub work: DataHealthWork,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub latest_import: Option<LatestImportRunHealth>,
 }

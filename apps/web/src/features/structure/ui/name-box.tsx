@@ -14,7 +14,7 @@ import css from "./chart.module.css";
 /**
  * The inline name box (spec S2 *Inline edits*): a new department under `parent` (the ghost box), or a rename in place.
  * Enter saves (and, when adding, keeps the box open for the next one), Esc cancels. A sibling with the same name
- * is refused as typed (I-5), before anything is sent.
+ * is refused as typed (I-5), before anything is sent. On a zoomed-out chart the box keeps its size, to type in.
  */
 export function NameBox({ box, parent, renaming, setup = true, asOf, pending, onSubmit, onCancel }: {
   box: Box;

@@ -14,7 +14,7 @@ vi.mock("./use-case-actions", () => ({ useOwnRecord: () => false }));
 vi.mock("../../../reference/payroll/ui/employee-pay-link", () => ({ EmployeePayLink: () => null }));
 vi.mock("./end-actions", () => ({ EndActions: () => null }));
 vi.mock("./employee-warnings", () => ({ EmployeeWarnings: () => null }));
-vi.mock("../ExitCase", () => ({ ExitCases: () => null }));
+vi.mock("./exit-block", () => ({ ExitCases: () => null }));
 beforeAll(() => loadCatalog("ko"));
 
 // A person with a catalog grade and a title: the grade's catalog entry is what the old reads put in the title's place.

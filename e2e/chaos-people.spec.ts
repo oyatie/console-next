@@ -39,9 +39,10 @@ test("register on a bad connection: a lost answer still makes one employee, and 
   await expect(checking).toContainText(NETWORK_ERROR);
   await expect(registerSheet(admin).getByRole("textbox", { name: /^이름/ })).toHaveValue("유실직원");
   await expect(await registerCommit(admin)).toBeDisabled();
-  await admin.keyboard.press("Enter");
-  expect(creates.count()).toBe(1);
+  const check = registerSheet(admin).getByRole("button", { name: t("requestOutcome.check"), exact: true });
+  await expect(check).toBeFocused();
   await expectAccessible(admin, "register employee: a lost answer");
+  expect(creates.count()).toBe(1);
   const key = [...creates.keys()][0]!;
   const outcome = checking.getByRole("link", { name: "요청 결과 보기", exact: true });
   await expect(outcome).toHaveAttribute("href", `/requests/${key}`);
@@ -54,6 +55,19 @@ test("register on a bad connection: a lost answer still makes one employee, and 
   expect(creates.keys().size).toBe(1);
   expect(creates.count()).toBe(1);
   expect(await named("유실직원")).toHaveLength(1);
+
+  // The check has the focus after a lost answer: Enter finishes the same registration, and never registers a second person.
+  const second = "Checked Hire";
+  await go(admin, "/people/new");
+  await fillRegister(admin, { name: second, number: "CH-0003", unit: "인사팀", hired: kstDate() });
+  const checked = sent(admin, /\/api\/v1\/employees$/);
+  await faultNext(admin, /\/api\/v1\/employees$/, "lost");
+  await pressRegister(admin);
+  await expect(check).toBeFocused();
+  await admin.keyboard.press("Enter");
+  await expect(receiptOf(admin, second)).toBeVisible();
+  expect(checked.keys().size).toBe(1);
+  expect(await named(second)).toHaveLength(1);
 
   // 「등록하고 다음 사람」 pressed twice on a 5 s answer: one person, and the sheet is ready for the next.
   await go(admin, "/people/new");

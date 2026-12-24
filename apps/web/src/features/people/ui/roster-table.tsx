@@ -7,7 +7,7 @@ import { t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { Chip } from "../../../ui/chip";
 import { LongTable, type LongColumn } from "../../../ui/long-table/long-table";
-import { EMPLOYEE_STATUS, EMPLOYMENT_TYPE, label, labeled } from "../../../lib/labels";
+import { EMPLOYMENT_TYPE, label } from "../../../lib/labels";
 import { useReleaseToggle } from "../../../lib/release-toggles";
 import { entitiesRef } from "../../../reference/entity/api";
 import { unitsQuery } from "../../../reference/org/api";
@@ -19,16 +19,11 @@ import type { ColumnId } from "../domain/columns";
 import { Meter } from "../../../ui/meter/meter";
 import { nextText } from "../present";
 import { missingLabel } from "./roster-console-data";
+import { StatusChip } from "./status-chip";
 import s from "./roster.module.css";
 import { Muted } from "../../../ui/muted/muted";
 
 type Employee = components["schemas"]["Employee"] & { custom_fields?: Record<string, string> };
-
-export function StatusChip({ status }: { status?: string | null }) {
-  const st = labeled(EMPLOYEE_STATUS, status ?? "UNKNOWN");
-  // active is the quiet default (plain text); every other state stands out as a chip.
-  return status === "ACTIVE" ? <bdi className={s.steel}>{st.label}</bdi> : <Chip tone={st.tone}>{st.label}</Chip>;
-}
 
 /** The most urgent next item, with "+n" when there are more (all of them in the tooltip and in the panel). */
 function Next({ e, today, soonDays }: { e: Employee; today: string; soonDays?: number }) {
