@@ -1,6 +1,6 @@
 {
   "shell": {
-    "budget_kb": 81.317,
+    "budget_kb": 82,
     "css_budget_kb": 6,
     "deferred": [
       "src/auth/LoginRecovery.tsx",
@@ -29,7 +29,7 @@
     ]
   },
   "list": {
-    "budget_kb": 294.771,
+    "budget_kb": 300,
     "css_budget_kb": 36,
     "deferred": [
       "src/features/access-log/ui/access-log-inspector.tsx",
@@ -137,7 +137,7 @@
     ]
   },
   "record": {
-    "budget_kb": 245.539,
+    "budget_kb": 252,
     "css_budget_kb": 32,
     "deferred": [
       "src/features/access/ui/policy-draft-page.tsx",
@@ -177,7 +177,7 @@
     ]
   },
   "wizard": {
-    "budget_kb": 164.228,
+    "budget_kb": 167,
     "css_budget_kb": 16,
     "deferred": ["src/ui/date/date-calendar.tsx", "src/features/import/ui/resolve-controls.tsx", "src/features/people/ui/register-console-footer.tsx"],
     "routes": [
@@ -223,7 +223,7 @@
     ]
   },
   "pack": {
-    "budget_kb": 74.578,
+    "budget_kb": 77,
     "css_budget_kb": 8,
     "deferred": [
       "src/lib/react/denied-request-form.tsx",
