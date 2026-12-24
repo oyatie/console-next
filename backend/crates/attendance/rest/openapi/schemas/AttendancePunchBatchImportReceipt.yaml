@@ -44,5 +44,9 @@ properties:
         source_rows:
           type: array
           items: { type: integer, minimum: 1 }
+  unread_columns:
+    description: The file's column headings the import does not read. Absent when there are none.
+    type: array
+    items: { type: string }
   closes: { $ref: '#/components/schemas/AttendanceMarkCounts' }
   opens: { $ref: '#/components/schemas/AttendanceMarkCounts' }

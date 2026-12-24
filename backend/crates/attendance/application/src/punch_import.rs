@@ -20,6 +20,9 @@ pub struct ParsedPunchRow {
     pub row_number: usize,
     pub employee_id: Option<Uuid>,
     pub employee_number: Option<String>,
+    /// Never finds the person: it only checks the one the id or number found.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub employee_name: Option<String>,
     #[serde(with = "iso_date")]
     pub work_date: Date,
     pub clock_in_minutes: u16,
@@ -101,6 +104,9 @@ pub struct PunchBatchImportReceipt {
     pub long_spans: Vec<PunchImportLongSpan>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub declared_kept: Vec<PunchImportDeclaredKept>,
+    /// The file's headings the import does not read.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unread_columns: Vec<String>,
     pub closes: MarkCounts,
     pub opens: MarkCounts,
 }

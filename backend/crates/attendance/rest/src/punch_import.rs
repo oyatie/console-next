@@ -179,7 +179,7 @@ async fn import_punch_batch(
     };
 
     let parse_filename = filename.clone();
-    let (rows, parse_errors) = tokio::task::spawn_blocking(move || {
+    let (rows, parse_errors, unread_columns) = tokio::task::spawn_blocking(move || {
         let bytes = match upload {
             RawUpload::Base64(b64) => STANDARD.decode(b64.trim()).map_err(|_| {
                 PunchParseError::validation("content_base64 must be valid standard base64")
@@ -202,7 +202,7 @@ async fn import_punch_batch(
     confirmed_long_spans.sort();
     confirmed_long_spans.dedup();
 
-    let (receipt, fresh) = state
+    let (mut receipt, fresh) = state
         .store
         .import_punch_batch(
             &c,
@@ -216,6 +216,7 @@ async fn import_punch_batch(
         )
         .await
         .map_err(RestError::schedule)?;
+    receipt.unread_columns = unread_columns;
 
     let status = if fresh {
         StatusCode::CREATED

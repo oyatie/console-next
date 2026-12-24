@@ -18,6 +18,8 @@ use serde_json::json;
 use time::Date;
 use uuid::Uuid;
 
+#[path = "punch_import_people.rs"]
+mod people;
 #[path = "punch_import_resolve.rs"]
 mod resolve;
 
@@ -78,6 +80,7 @@ fn empty_receipt(
         errors,
         long_spans,
         declared_kept: Vec::new(),
+        unread_columns: Vec::new(),
         closes: MarkCounts::default(),
         opens: MarkCounts::default(),
     }
@@ -126,19 +129,12 @@ impl PgAttendanceStore {
                 OrgId::from_uuid(caller.org_id),
                 move |tx| {
                     Box::pin(async move {
-                        let (by_number, known_ids) =
-                            resolve::resolve_employee_numbers(tx, &rows).await?;
-                        let current =
-                            resolve::load_current_for_rows(tx, &rows, &by_number, &known_ids)
-                                .await?;
-                        let (built, resolve_errors) = resolve::build_cells(
-                            &rows,
-                            &by_number,
-                            &known_ids,
-                            &current,
-                            &confirmed_set,
-                        );
+                        let people = people::load_people(tx, &rows).await?;
+                        let current = resolve::load_current_for_rows(tx, &rows, &people).await?;
+                        let (built, resolve_errors, held) =
+                            resolve::build_cells(&rows, &people, &current, &confirmed_set);
                         parse_errors.extend(resolve_errors);
+                        parse_errors.extend(resolve::held_errors(tx, &caller, held).await?);
                         let cell_inputs = built.iter().map(|b| b.cell.clone()).collect();
                         let mut judged = if built.is_empty() {
                             Vec::new()
@@ -167,6 +163,7 @@ impl PgAttendanceStore {
                                 errors: parse_errors,
                                 long_spans,
                                 declared_kept,
+                                unread_columns: Vec::new(),
                                 closes,
                                 opens,
                             },
@@ -218,17 +215,11 @@ impl PgAttendanceStore {
                         .bind(caller.org_id)
                         .execute(tx.as_mut())
                         .await?;
-                    let (by_number, known_ids) =
-                        resolve::resolve_employee_numbers(tx, &rows).await?;
-                    let current =
-                        resolve::load_current_for_rows(tx, &rows, &by_number, &known_ids).await?;
-                    let (built, mut errors) = resolve::build_cells(
-                        &rows,
-                        &by_number,
-                        &known_ids,
-                        &current,
-                        &confirmed_set,
-                    );
+                    let people = people::load_people(tx, &rows).await?;
+                    let current = resolve::load_current_for_rows(tx, &rows, &people).await?;
+                    let (built, mut errors, held) =
+                        resolve::build_cells(&rows, &people, &current, &confirmed_set);
+                    errors.extend(resolve::held_errors(tx, &caller, held).await?);
                     if !errors.is_empty() || built.is_empty() {
                         let receipt =
                             empty_receipt(false, filename, parsed_rows, errors, Vec::new());
@@ -285,6 +276,7 @@ impl PgAttendanceStore {
                                 errors: Vec::new(),
                                 long_spans,
                                 declared_kept,
+                                unread_columns: Vec::new(),
                                 closes,
                                 opens,
                             },
