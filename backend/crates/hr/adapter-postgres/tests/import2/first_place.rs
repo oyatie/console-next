@@ -155,6 +155,19 @@ async fn once_live_a_later_sheet_places_people_and_a_move_since_holds_the_rollba
     let moved = i.f.hr.preview_import_rollback(user(), run).await.unwrap();
     let held: Vec<_> = moved.blockers.iter().map(|b| b.field.as_deref()).collect();
     assert_eq!(held, [Some("workplace")]);
+    sqlx::query("UPDATE employment_assignments SET valid_to = NULL WHERE org_id = $1")
+        .bind(i.org())
+        .execute(&i.owner)
+        .await
+        .unwrap();
+    roll_back(&i, run).await;
+    let list = (i.f.hr.import_unplaced(user(), UnplacedQuery::default())).await;
+    let list = serde_json::to_value(list.unwrap()).unwrap();
+    assert_eq!(
+        (&list["count"], &list["items"][0]["source_org_unit"]),
+        (&json!(1), &json!(null)),
+        "unplaced as before, without the department the rolled back file named"
+    );
 }
 
 /// Placing oneself is an act on one's own record: someone else does it, as on the unplaced list.

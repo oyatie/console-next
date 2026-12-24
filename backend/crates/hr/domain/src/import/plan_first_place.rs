@@ -45,7 +45,7 @@ pub(super) fn first_place(
     let workplace = (facts.workplaces.iter())
         .find(|(_, ids)| ids.contains(&workplace_id))
         .map(|(name, _)| name.clone());
-    let recorded = Some(person.company.clone()).filter(|_| !first_entity);
+    let recorded = (!first_entity).then(|| person.company.clone());
     let company = Some(row.company.clone()).filter(|c| !c.is_empty() && first_entity);
     let changes = [
         ("company", recorded, company),

@@ -85,7 +85,7 @@ pub struct PlaceHead {
     pub company: Option<String>,
     /// The department and its display name (`None`, `None` clears it).
     pub department: Option<(Option<Uuid>, Option<String>)>,
-    /// The file's department that bound none, for the unplaced queue.
+    /// The file's department that bound none, for the unplaced queue; an empty text clears it.
     pub unresolved: Option<String>,
 }
 
@@ -111,8 +111,10 @@ pub async fn write_place_heads_in_tx(
         "UPDATE employees e SET company = COALESCE(h.company, e.company), \
            org_unit_id = CASE WHEN h.moves THEN h.unit ELSE e.org_unit_id END, \
            org_unit = CASE WHEN h.moves THEN h.name ELSE e.org_unit END, \
-           source_metadata = COALESCE(e.source_metadata, '{}'::jsonb) \
-             || jsonb_strip_nulls(jsonb_build_object('unresolved_org_unit', h.unresolved)), \
+           source_metadata = CASE WHEN h.unresolved = '' \
+             THEN e.source_metadata - 'unresolved_org_unit' \
+             ELSE COALESCE(e.source_metadata, '{}'::jsonb) \
+               || jsonb_strip_nulls(jsonb_build_object('unresolved_org_unit', h.unresolved)) END, \
            head_version = e.head_version + 1, updated_at = now() \
          FROM jsonb_to_recordset($2) h(id uuid, company text, moves boolean, unit uuid, \
            name text, unresolved text) \
