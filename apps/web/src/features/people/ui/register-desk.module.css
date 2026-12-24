@@ -29,4 +29,4 @@
 .place > div > span { min-height: 1lh; }
 .place[data-held] > div > span { visibility: hidden; }
 .place > div > div[data-form-value] { max-width: calc(var(--panel-w) * 0.9); }
-.number > div > input { width: calc(var(--panel-w) * 0.45); }
+.number > div > div > input { width: calc(var(--panel-w) * 0.45); }

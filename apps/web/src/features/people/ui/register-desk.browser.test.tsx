@@ -238,3 +238,35 @@ test.each(["ko", "en"] as const)("at 1440 px the coming hires' names and every h
   expect(cut).toEqual([]);
   await page.unroute("**/api/v1/employees?*");
 });
+
+// The input came as a line of its own: choosing it moved every row below, and the next person's empty form moved them back.
+test("on the page, a number typed by hand starts in its input, and no row moves for it or for the next person", async () => {
+  const { form, name, hire } = await open();
+  const rows = async () => (await form.getByRole("group", { name: t("register.extra.title"), exact: true }).boundingBox())!.y - (await name.boundingBox())!.y;
+  const typed = form.getByRole("textbox", { name: t("register.number.manualLabel"), exact: true });
+  const [auto, manual] = [t("register.number.auto"), t("register.number.manual")].map(label => form.getByRole("radio", { name: label, exact: true }));
+  await name.fill("Hong Gildong");
+  await hire.fill("2027-01-04");
+  const before = await rows();
+  await form.getByText(t("register.number.manual"), { exact: true }).click();
+  await element(typed).toBeFocused();
+  expect(await rows(), "typed by hand").toBe(before);
+  // The same from the keyboard: back at the choice, an arrow gives the number up and another asks for it again.
+  await page.keyboard.press("Shift+Tab");
+  await element(manual!).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await element(auto!).toBeFocused();
+  await element(typed).toHaveCount(0);
+  await page.keyboard.press("ArrowRight");
+  await element(typed).toBeFocused();
+  // Sent empty, the input says what is missing, beside it.
+  await page.keyboard.press("Control+Enter");
+  await element(typed).toBeFocused();
+  await element(typed).toHaveAccessibleDescription(t("register.err.number"));
+  expect(await rows(), "nothing typed").toBe(before);
+  await page.keyboard.type("J6-0001");
+  await page.keyboard.press("Control+Enter");
+  await element(form.getByRole("status").filter({ hasText: "Hong Gildong" })).toBeVisible();
+  await element(auto!).toBeChecked();
+  expect(await rows(), "the next person").toBe(before);
+});

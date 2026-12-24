@@ -14,5 +14,7 @@
 .row > div > [role="radiogroup"] ~ * { margin-inline-start: calc(var(--field-label-w) + var(--space-3)); }
 .row[data-beside] [role="radiogroup"][role] { grid-template-columns: var(--field-label-w) max-content minmax(0, 1fr); }
 .row[data-beside] [role="radiogroup"][role] > :nth-child(3) { grid-area: 1 / 3; margin-block-start: 0; line-height: var(--field-h); }
+.row[data-beside] > div { display: flex; flex-direction: row; }
+.row[data-beside] > div > [role="radiogroup"] ~ * { flex: 1 1 0%; margin-inline-start: 0; }
 .name { font-size: var(--text-sm); font-weight: var(--fw-medium); line-height: var(--field-h); }
 .name + * { justify-self: start; }
