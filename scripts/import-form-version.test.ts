@@ -14,7 +14,7 @@ type Words = Record<"en" | "ko", string>;
 type Column = { key: string; label: Words; formerly?: string[]; options?: { values: { code: string; ko?: string; label: Words }[] } };
 type Form = {
   version: number; columns: Column[]; reason?: Words; sheets?: Record<string, Words>; formats?: Record<string, Words>;
-  example?: { title: Words }; guide?: { title: Words };
+  example?: { title: Words }; guide?: { title: Words; formerly?: string[] };
 };
 /** What the import's field catalogue says of a column: whether it is required, how its cells are written, and other headers read as it. */
 type Field = { target: string; tier: string; format: string; value_type: string; aliases: string[] };
@@ -37,7 +37,7 @@ function problems(base: Described, now: Described) {
     ? [`the form changed: raise its version above ${base.form.version}`] : [];
   // The server knows a copy's reason column and its own guide and example sheets by these words alone.
   const fixed = (["reason", "example", "guide"] as const).flatMap((part) => {
-    const words = (form: Form) => both(part === "reason" ? form.reason : form[part]?.title);
+    const words = (form: Form) => [...both(part === "reason" ? form.reason : form[part]?.title), ...(part === "guide" ? form.guide?.formerly ?? [] : [])];
     return words(base.form).filter((word) => !words(now.form).includes(word))
       .map((word) => `${part}: "${word}" is on copies already sent out; the server has to keep reading it`);
   });
@@ -116,6 +116,7 @@ test("what copies already sent out hold is still read, whatever the version", ()
   expect(next({ reason: words("Reason") })).toHaveLength(2);
   expect(next({ example: { title: words("Sample") } })).toHaveLength(2);
   expect(next({ guide: { title: words("Guide") } })).toHaveLength(2);
+  expect(next({ guide: { title: words("Guide"), formerly: both(words("How to")) } })).toEqual([]);
   // A copy names its own roster sheet, and a mark or a format is no word to read.
   expect(next({ sheets: { ...sent.form.sheets, roster: words("People") }, formats: { text: words("Letters") } })).toEqual([]);
   // A column taken away: gone, taken by another column, or read by the importer's own spellings of its field.

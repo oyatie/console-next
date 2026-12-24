@@ -107,6 +107,8 @@ struct PersonRow {
     employment_status: String,
     company: String,
     workplace_id: Option<Uuid>,
+    workplace_names: Vec<String>,
+    unit_names: Vec<String>,
     birth_date: Option<time::Date>,
     hire_date: Option<String>,
     exit_date: Option<String>,
@@ -190,6 +192,11 @@ pub async fn people_for_rows(
                 lv.effective_date::TEXT AS leave_start_date, lv.leave_type, \
                 lv.expected_return_date::TEXT AS leave_return_date, \
                 r.rrn_hmac, r.rrn_hmac_v2, ea.workplace_id, \
+                ARRAY(SELECT DISTINCT w.name FROM workplace_revisions w \
+                      WHERE w.org_id = e.org_id AND w.workplace_id = ea.workplace_id) AS workplace_names, \
+                ARRAY(SELECT DISTINCT u.attributes->>'name' FROM org_unit_revisions u \
+                      WHERE u.org_id = e.org_id AND u.org_unit_id = e.org_unit_id \
+                        AND u.attributes->>'name' IS NOT NULL) AS unit_names, \
                 ARRAY(SELECT c.from_number FROM employee_number_changes c \
                       WHERE c.org_id = e.org_id AND c.employee_id = e.id \
                         AND c.undone_at IS NULL AND c.from_number IS NOT NULL) AS aliases, \
@@ -249,6 +256,8 @@ pub async fn people_for_rows(
                 status: p.employment_status,
                 company: p.company,
                 workplace_id: p.workplace_id,
+                workplace_names: p.workplace_names,
+                unit_names: p.unit_names,
                 birth_date: p.birth_date,
                 period_starts,
                 exit_date: p.exit_date.as_deref().and_then(parse_import_date),

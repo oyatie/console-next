@@ -9,7 +9,7 @@ use console_hr_domain::import::form::{
 use console_hr_domain::import::grid::{Cell, GridRow, cell_ref};
 use uuid::Uuid;
 
-fn sheet(name: &str, rows: &[Vec<String>]) -> GridSheet {
+pub(super) fn sheet(name: &str, rows: &[Vec<String>]) -> GridSheet {
     let cells = |row: &Vec<String>| {
         (0..)
             .zip(row)
@@ -30,7 +30,7 @@ fn sheet(name: &str, rows: &[Vec<String>]) -> GridSheet {
     }
 }
 
-fn read(sheets: &[GridSheet], mapping: Value) -> ParsedEmployeeImportWorkbook {
+pub(super) fn read(sheets: &[GridSheet], mapping: Value) -> ParsedEmployeeImportWorkbook {
     let ctx = SheetContext {
         filename: "synthetic.xlsx",
         org: Uuid::nil(),
@@ -62,7 +62,9 @@ fn example(people: &[&str]) -> Vec<Vec<String>> {
 }
 
 /// `(name, status, source, rows)` of each sheet the preview lists.
-fn listed(parsed: &ParsedEmployeeImportWorkbook) -> Vec<(&str, &str, Option<&str>, u64)> {
+pub(super) fn listed(
+    parsed: &ParsedEmployeeImportWorkbook,
+) -> Vec<(&str, &str, Option<&str>, u64)> {
     (parsed.shown.iter())
         .map(|s| {
             let text = |key: &str| s[key].as_str();

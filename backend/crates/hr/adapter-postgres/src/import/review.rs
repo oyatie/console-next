@@ -7,10 +7,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use console_entity_adapter_postgres::employment_hire::open_workplaces;
 use console_entity_adapter_postgres::employment_moves::open_workplace_entity;
 use console_hr_domain::import::company_review::company_key;
-use console_hr_domain::import::names::{answer_key, with_candidates};
+use console_hr_domain::import::names::{answer_key, org_name_key, with_candidates};
 use console_hr_domain::import::normalize::known_code;
 use console_hr_domain::import::plan::{Decisions, ImportRow, PlannedRow};
 use console_hr_domain::import::review::{ReviewQueue, review_queue};
+use console_hr_domain::import::unit_path::path_key;
 use serde_json::Value;
 use sqlx::Postgres;
 use uuid::Uuid;
@@ -22,6 +23,7 @@ use crate::import::memory::{merge, remembered_values};
 use crate::import::plan_facts::import_row;
 use crate::import::preview::notes_from;
 use crate::import::types::{RememberedEntry, StoredEmployeeImportRow};
+use crate::import::unit_paths::unit_paths_named;
 use crate::lifecycle::title_reason::coded;
 
 type Tx<'a, 'b> = &'a mut sqlx::Transaction<'b, Postgres>;
@@ -107,6 +109,7 @@ pub async fn remembered_for_run(
     let mut memory = remembered_values(tx, org).await?;
     memory.unit_map.retain(|k, _| units.contains(k));
     memory.workplace_map.retain(|k, _| places.contains(k));
+    only_unnamed(tx, org, &rows, &mut memory).await?;
     memory.employment_type_map.retain(|k, _| kinds.contains(k));
     memory.status_map.retain(|k, _| statuses.contains(k));
     memory.leave_type_map.retain(|k, _| leaves.contains(k));
@@ -157,6 +160,36 @@ pub async fn remembered_for_run(
         .map(|(decision, key)| RememberedEntry { decision, key })
         .collect();
     Ok((merged, used))
+}
+
+/// What a text means today goes first: an answer is recalled only while no department or
+/// workplace bears the text, or when it says which of those that do.
+async fn only_unnamed(
+    tx: Tx<'_, '_>,
+    org: Uuid,
+    rows: &[ImportRow],
+    memory: &mut Decisions,
+) -> Result<(), HrError> {
+    let stands = |id: &Option<Uuid>, bearing: &[Uuid]| {
+        bearing.is_empty() || id.is_some_and(|id| bearing.contains(&id))
+    };
+    if !memory.unit_map.is_empty() {
+        let units = active_org_units_by_name(tx).await?;
+        let paths = unit_paths_named(tx, rows).await?;
+        memory.unit_map.retain(|text, id| {
+            let path = || paths.get(&path_key(text)?);
+            (units.get(text).or_else(path)).is_none_or(|bearing| stands(id, bearing))
+        });
+    }
+    if !memory.workplace_map.is_empty() {
+        let open = open_workplaces(tx.as_mut(), org).await.map_err(coded)?;
+        memory.workplace_map.retain(|text, id| {
+            let key = org_name_key(text);
+            let named = open.iter().filter(|(name, _)| org_name_key(name) == key);
+            stands(id, &named.map(|(_, id)| *id).collect::<Vec<_>>())
+        });
+    }
+    Ok(())
 }
 
 /// The queue of the planned run: its parse notes plus the plan's items.

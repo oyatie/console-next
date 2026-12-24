@@ -157,3 +157,45 @@ fn two_departments_of_one_name_are_told_apart_by_their_workplace() {
         (Some("Head office > Sales"), Some("Plant > Sales"))
     );
 }
+
+/// A new person's row is asked which of the two it means, so an answer given once settles neither.
+#[test]
+fn two_workplaces_of_one_name_go_before_the_earlier_answer() {
+    for setup in [false, true] {
+        let (mut world, both) = companies(setup);
+        let answers = confirmed(&both);
+        let towers = [Uuid::new_v4(), Uuid::new_v4()];
+        world.workplaces.insert(TEXTS.0.into(), towers.to_vec());
+        let key = company_key(&both[0].row);
+        (world.company_workplaces.get_mut(&key).unwrap()).extend(towers);
+        let place = [vec!["workplace"], vec![]];
+        assert_eq!(listed(&world, &both, &answers), place, "{setup}");
+        // Somebody at either of them is where the text says.
+        world.people[0].workplace_id = Some(towers[1]);
+        assert_eq!(listed(&world, &both, &answers)[0], ["org_unit"; 0]);
+    }
+}
+
+/// Nobody moved: an older file still names the place as it was called then.
+#[test]
+fn a_place_renamed_since_the_file_is_still_the_place_on_file() {
+    for setup in [false, true] {
+        let (mut world, mut both) = companies(setup);
+        for (company, person) in both.iter_mut().zip(&mut world.people) {
+            (company.row.chosen_workplace, company.row.chosen_unit) = (None, None);
+            person.workplace_names = vec![TEXTS.0.into(), "Head office".into()];
+            person.unit_names = vec![TEXTS.1.into(), "Sales".into()];
+        }
+        let answers = confirmed(&both);
+        assert_eq!(listed(&world, &both, &answers), NOBODY, "{setup}");
+        // Another place of the company has the name now: the text means that one.
+        let (tower, force) = (Uuid::new_v4(), Uuid::new_v4());
+        world.workplaces.insert(TEXTS.0.into(), vec![tower]);
+        let key = company_key(&both[0].row);
+        world.company_workplaces.get_mut(&key).unwrap().push(tower);
+        world.units.insert(TEXTS.1.into(), vec![force]);
+        world.unit_workplaces.insert(force, both[0].office);
+        let places = [vec!["org_unit", "workplace"], vec![]];
+        assert_eq!(listed(&world, &both, &answers), places, "{setup}");
+    }
+}

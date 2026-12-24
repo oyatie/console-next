@@ -687,6 +687,7 @@
       "en": "How to fill in the employee import form",
       "ko": "직원 가져오기 양식 작성 방법"
     },
+    "formerly": ["How to fill in this form", "작성 방법"],
     "rules": [
       {
         "en": "One row per person. Leave the header row as it is: once a header is changed, you confirm every column yourself.",

@@ -124,6 +124,8 @@ pub struct SpecFormats {
 #[derive(Debug, Deserialize)]
 pub struct SpecGuide {
     pub title: Text,
+    /// The titles versions 1 to 4 opened their guide with.
+    pub formerly: Vec<String>,
     pub rules: Vec<Text>,
     pub head: SpecGuideHead,
     /// The values of a column whose list holds the tenant's own names.

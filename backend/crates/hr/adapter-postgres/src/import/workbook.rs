@@ -370,3 +370,7 @@ mod ready_tests;
 #[cfg(test)]
 #[path = "workbook_own_sheet_tests.rs"]
 mod own_sheet_tests;
+
+#[cfg(test)]
+#[path = "workbook_former_form_tests.rs"]
+mod former_form_tests;
