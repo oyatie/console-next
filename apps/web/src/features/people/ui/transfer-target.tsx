@@ -11,7 +11,7 @@ import s from "./lifecycle.module.css";
 type Unit = components["schemas"]["OrgUnitHead"];
 
 /** One unit out of `options`, searched by its full path with its headcount (the transfer and group transfer sheets). */
-export function UnitTarget({ label, icon, options, units, value, onChange, error, note, empty }: {
+export function UnitTarget({ label, icon, options, units, value, onChange, error, note, empty, required = true }: {
   label: string;
   icon: ReactNode;
   options: readonly PlaceOption[];
@@ -21,10 +21,12 @@ export function UnitTarget({ label, icon, options, units, value, onChange, error
   error?: ReactNode;
   note?: ReactNode;
   empty?: string;
+  /** False once something else the sheet takes stands for the unit. */
+  required?: boolean;
 }) {
   return (
     <div className={s.block} data-invalid={error != null || undefined}>
-      <span className={s.flabel}>{label}<Marker required /></span>
+      <span className={s.flabel}>{label}<Marker required={required} /></span>
       <PathPicker
         options={options.map((o) => ({ id: o.unit.id, text: placeText(units, o), content: <PlacePath option={o} units={units} />, count: t("register.place.count", { n: o.unit.headcount }) }))}
         icon={icon}

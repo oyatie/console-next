@@ -17,7 +17,7 @@ import { unitPath } from "../../../reference/org/present";
 import { checklistRef, orgStructureRef } from "../../../reference/entity/api";
 import { exitGuardsQuery, fixedTermQuery, jobTitlesQuery, type LifecycleEvent } from "../api";
 import { appointmentMode, unitByName, type SheetVerb } from "../domain/lifecycle";
-import { moveKind } from "../domain/move";
+import { moveKind, sides, worksiteChange } from "../domain/move";
 import { returnRequired } from "../domain/leave";
 import { applies, effectivePresets } from "../domain/presets";
 import { type JobTitle, activeTitles, currentTitle, DEMOTION_REASON, isDemotion } from "../domain/titles";
@@ -76,11 +76,16 @@ export function LifecycleSheet({ d: detail, events, head, units, act, offer, see
   const correcting = seed?.mode === "correct" ? from : undefined;
   const locked = seed?.mode === "edit" || Boolean(correcting);
   // A carried unit the employee already belongs to (a reorganization moved them) is said, not prefilled.
-  const named = kind === "TRANSFER" ? unitByName(from?.to_org_unit, units.filter((u) => u.kind !== "COMPANY")) : null;
-  const carriedUnit = named === e.org_unit_id ? null : named;
+  const unitCarried = kind === "TRANSFER" && from !== undefined && sides(from).unit;
+  const named = unitCarried ? unitByName(from.to_org_unit, units.filter((u) => u.kind !== "COMPANY")) : null;
+  // A correction of the recorded place of work keeps the unit that went with it: without it the unit would go back.
+  const kept = correcting?.to_worksite_name ? named : null;
+  const carriedUnit = named === e.org_unit_id ? kept : named;
   const f = useDraft(e.id, act, {
     date: locked ? from!.effective_date : "",
     unit: carriedUnit ?? "",
+    worksite: from?.to_worksite_name ?? "",
+    worksiteAddress: from?.to_worksite_address ?? "",
     position: kind === "PROMOTE" ? (from?.to_position ?? "") : "",
     gradeId: kind === "PROMOTE" ? (from?.to_grade_id ?? "") : "",
     titleId: kind === "PROMOTE" ? (from?.to_job_title_id ?? "") : "",
@@ -96,7 +101,7 @@ export function LifecycleSheet({ d: detail, events, head, units, act, offer, see
     comment: locked ? from!.comment : "",
   });
   const v0 = { ...f.draft, ...(kind === "APPOINT" && appointMode === "role" ? { jobId: "", familyId: "" } : kind === "APPOINT" && appointMode === "job" ? { roleId: "" } : {}) };
-  const transfer = useTransferOptions(e);
+  const transfer = useTransferOptions(e, kept);
   const placement = useQuery({ ...orgStructureRef, enabled: false });
   const target = transfer.options.find((o) => o.unit.id === v0.unit);
   const actionKind = kind === "TRANSFER"
@@ -148,9 +153,13 @@ export function LifecycleSheet({ d: detail, events, head, units, act, offer, see
   // In setup nothing asks a reason (owner), a demotion's code aside: the server records its own.
   const setup = useQuery({ ...checklistRef, retry: false }).data?.phase === "SETUP";
   const askVoid = !setup && Boolean(correcting);
+  const place = kind === "TRANSFER" ? worksiteChange(e, v0.worksite, v0.worksiteAddress) : null;
+  const placeKey = place && place.from.name === place.to.name ? "address" : "name";
+  const joined = (unit: string | false | undefined, k: "from" | "to") => [unit, place && (place[k][placeKey] ?? "—")].filter(Boolean).join(", ");
+  const unitFrom = actionKind === "relocate" ? `${fromSite} › ${origin}` : origin;
   // Each still-missing input, in screen order; the frame focuses the first after a refused submit.
   const missing = {
-    unit: kind === "TRANSFER" && !v0.unit,
+    unit: kind === "TRANSFER" && !v0.unit && (unitCarried || !(place || (correcting && v0.worksite.trim()))),
     position: kind === "PROMOTE" && !v0.gradeId && (catalog.length > 0 ? !v0.titleId : !v0.position.trim()),
     leaveType: kind === "LEAVE_OF_ABSENCE" && !LEAVE_TYPE.values.some((type) => type === v0.leaveType),
     // A date outside what the server accepts is not sent: the date field says why beside it.
@@ -175,8 +184,9 @@ export function LifecycleSheet({ d: detail, events, head, units, act, offer, see
   const v = {
     name: e.name,
     date: when !== "none" ? fmtDay(v0.date) : "",
-    from: actionKind === "relocate" ? `${fromSite} › ${origin}` : origin,
-    to: actionKind === "relocate" ? `${toSite} › ${unitName}` : unitName ?? t("lifecycle.placeholder.unit"),
+    origin: unitFrom,
+    from: joined((Boolean(v0.unit) || !place) && unitFrom, "from"),
+    to: joined(actionKind === "relocate" ? `${toSite} › ${unitName}` : unitName ?? (!place && t("lifecycle.placeholder.unit")), "to"),
     fromPosition: [v0.gradeId ? nowGrade?.label ?? "—" : null, v0.position.trim() ? nowTitle?.label ?? e.position ?? "—" : null].filter(Boolean).join(" · ") || nowTitle?.label || e.position || "—",
     fromGrade: nowGrade?.label ?? "—",
     toGrade: items.find((x) => x.id === v0.gradeId)?.label ?? "—",
@@ -194,7 +204,7 @@ export function LifecycleSheet({ d: detail, events, head, units, act, offer, see
   };
   const show = (k: keyof typeof missing) => tried && missing[k];
   const carryNote =
-    kind === "TRANSFER" && from?.to_org_unit && !carriedUnit && !correcting ? t(named ? "lifecycle.carry.unitCurrent" : "lifecycle.carry.unitMissing", { name: from.to_org_unit })
+    unitCarried && from?.to_org_unit && !carriedUnit && !correcting ? t(named ? "lifecycle.carry.unitCurrent" : "lifecycle.carry.unitMissing", { name: from.to_org_unit })
     : from && !locked && from.state === "APPLY_FAILED" ? t("lifecycle.carry.failed")
     : from && !locked ? t("person.form.carried", { date: fmtDay(from.effective_date), action: label(LIFECYCLE_EVENT, from.event_type) })
     : undefined;
@@ -227,7 +237,7 @@ export function LifecycleSheet({ d: detail, events, head, units, act, offer, see
   );
   // "Now: workplace › department › team · since date": the current place and since when (the last move or the hire).
   const here = current ? unitPath([...units], current) : e.workplace_id ? `${fromSite} › ${origin}` : undefined;
-  const since = events.filter((x) => x.state === "APPLIED" && !x.voided_by && ["TRANSFER", "ONBOARD", "REHIRE"].includes(x.event_type)).map((x) => x.effective_date).sort().at(-1) ?? e.hire_date ?? "—";
+  const since = events.filter((x) => x.state === "APPLIED" && !x.voided_by && (["ONBOARD", "REHIRE"].includes(x.event_type) || (x.event_type === "TRANSFER" && sides(x).unit))).map((x) => x.effective_date).sort().at(-1) ?? e.hire_date ?? "—";
   const dateControl = (
         locked ? (
           <LockedDate date={v0.date} correcting={Boolean(correcting)} onRebook={() => onOpen(`cancel:${from!.id}`)} />
@@ -293,6 +303,7 @@ export function LifecycleSheet({ d: detail, events, head, units, act, offer, see
         onOpen={onOpen}
         onClose={onClose}
         detail={detail}
+        transfer={transfer}
         kind={kind}
         appointMode={appointMode}
         v={v0}

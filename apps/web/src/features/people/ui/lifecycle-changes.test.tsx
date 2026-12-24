@@ -32,3 +32,10 @@ test("the workplace row has one from-to pair without an embedded consequence", (
   expect(html).not.toContain("전근");
   expect(html).not.toContain("명부");
 });
+
+test("another place of work shows the old address going with the old place", () => {
+  const employee = { org_unit: "재무팀", workplace_id: "branch", worksite_name: "Plant 1", worksite: "9 Hill Road" } as Employee;
+  const html = renderToStaticMarkup(<LifecycleChanges kind="TRANSFER" e={employee} units={units} v={{ ...EMPTY, worksite: "Plant 2" }} words={words} site={{ from: "본사", to: "본사" }} />);
+  expect(html).toMatch(/근무지<.*Plant 1<.*→ Plant 2<.*근무지 주소<.*9 Hill Road<.*→ —</);
+  expect(html).not.toContain("사업장");
+});

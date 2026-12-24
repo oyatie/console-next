@@ -13,25 +13,29 @@ import { LeaveFields } from "./lifecycle-leave";
 import { CatalogPicker } from "./catalog-picker";
 import { PromoteTarget } from "./lifecycle-promote";
 import { RenewalFields } from "./lifecycle-renewal";
-import { Field } from "../../../ui/field/field";
+import { Field, TextInput } from "../../../ui/field/field";
 import { TextArea } from "../../../ui/field/text-area";
 import { DEMOTION_REASON } from "../domain/titles";
 import { ReasonCodeField } from "../../../reference/reason/ui/reason-code-field";
 import { UnitTarget } from "./transfer-target";
-import { useTransferOptions } from "./use-transfer-options";
+import type { useTransferOptions } from "./use-transfer-options";
 import type { Draft } from "./use-lifecycle-draft";
 import s from "./lifecycle.module.css";
 
 type Detail = components["schemas"]["EmployeeDetail"];
+/** The longest place of work or address the server records. */
+const PLACE_MAX = 200;
 
 /**
  * The sheet's "what" section: the target of each kind of act (unit, title or position, leave facts, return, new
  * contract end). A correction keeps the dates a second person must approve (the return date, the contract end).
  */
-export function LifecycleWhat({ detail, kind, appointMode, v, set, today, bounds, lastLeave, currentTitle, contractEnd, show, note, correcting, what, dateSlot, tried, onOpen }: {
+export function LifecycleWhat({ detail, transfer, kind, appointMode, v, set, today, bounds, lastLeave, currentTitle, contractEnd, show, note, correcting, what, dateSlot, tried, onOpen }: {
   onOpen: (act: string) => void;
   onClose: () => void;
   detail: Detail;
+  /** Where a transfer can go, as the sheet read it. */
+  transfer: ReturnType<typeof useTransferOptions>;
   kind: Verb;
   appointMode?: "role" | "job" | "all";
   v: Draft;
@@ -50,12 +54,21 @@ export function LifecycleWhat({ detail, kind, appointMode, v, set, today, bounds
   tried: boolean;
 }) {
   const e = detail.employee;
-  const transfer = useTransferOptions(e);
   return (
     <section className={s.section} aria-labelledby="lc-what">
       <h3 id="lc-what" className="sr-only">{t("lifecycle.section.what")}</h3>
       <div ref={what} className={s.block}>
-        {kind === "TRANSFER" && <UnitTarget label={t("lifecycle.transfer.unit")} icon={<Network size={16} aria-hidden />} {...transfer} value={v.unit} onChange={(unit) => set({ unit })} error={show("unit") ? t("lifecycle.transfer.missing") : undefined} note={note} />}
+        {kind === "TRANSFER" && <UnitTarget label={t("lifecycle.transfer.unit")} icon={<Network size={16} aria-hidden />} {...transfer} required={!v.worksite.trim()} value={v.unit} onChange={(unit) => set({ unit })} error={show("unit") ? t("lifecycle.transfer.missing") : undefined} note={note} />}
+        {kind === "TRANSFER" && (
+          <Field label={t("import.target.worksite_name")} required={false} hint={e.worksite_name ? t("lifecycle.now", { where: e.worksite_name }) : undefined}>
+            {(p) => <TextInput {...p} maxLength={PLACE_MAX} value={v.worksite} onChange={(ev) => set({ worksite: ev.target.value })} />}
+          </Field>
+        )}
+        {kind === "TRANSFER" && v.worksite.trim() !== "" && (
+          <Field label={t("import.target.worksite_address")} required={false}>
+            {(p) => <TextInput {...p} maxLength={PLACE_MAX} value={v.worksiteAddress} onChange={(ev) => set({ worksiteAddress: ev.target.value })} />}
+          </Field>
+        )}
         {kind === "PROMOTE" && <CatalogPicker kind="GRADE" label={t("empFix.field.grade")} currentId={detail.classification.grade_id} value={v.gradeId || null} onChange={(gradeId) => set({ gradeId })} required={false} />}
         {kind === "PROMOTE" && (
           <PromoteTarget
