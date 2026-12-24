@@ -224,6 +224,9 @@ test("a bulk receipt handed to the roster shows there and is taken once the rost
   }
 });
 
+/** The whole page in a development build, read again up to five times: near 15 s on a slow GitHub machine. */
+const WHOLE_PAGE = 30_000;
+
 // The roster with every count on it: `answer` says how many people a read's filter holds, by the list and by the counts.
 async function openCounts(answer: (url: URL) => { listed: number; counted: number }) {
   const respond = async (route: Route) => {
@@ -289,7 +292,7 @@ test("the roster's counts and its foot stay where they are while its people leav
   } finally {
     await close();
   }
-});
+}, WHOLE_PAGE);
 
 // The room a count keeps is for the people it counts: seven on leave stand where they did before the 1,029 were shown.
 test("a filter's counts take no room from the filter shown before it", async () => {
@@ -312,4 +315,4 @@ test("a filter's counts take no room from the filter shown before it", async () 
   } finally {
     await close();
   }
-});
+}, WHOLE_PAGE);
