@@ -164,9 +164,9 @@ test("leave that cannot be approved says why, and is returned or rejected as the
 
 test("a balance nobody entered leads to the roster import, for whoever may use it", async () => {
   const refused = document({ decision_refusal: "leave_balance_unknown" });
-  const panel = (kind: "TENANT" | "WORKPLACE") => {
+  const panel = async (kind: "TENANT" | "WORKPLACE") => {
     const client = new QueryClient();
-    client.setQueryData(myAccessQuery.queryKey, { is_ops: false, entries: [{ domain: "hr_basic", level: "edit", enforcement: "ENFORCED", scope: { kind } }] } as never);
+    await client.fetchQuery({ ...myAccessQuery, queryFn: async () => ({ is_ops: false, entries: [{ domain: "hr_basic", level: "edit", enforcement: "ENFORCED", scope: { kind } }] }) as never });
     return html(<ApprovalDecisionPanel docked document={refused} />, client);
   };
   expect(await panel("TENANT")).toContain('href="/people/import"');
