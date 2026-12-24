@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! A person's confirmed column binding governs mixed workplace and site values.
 #![allow(clippy::unwrap_used)]
+use serde_json::json;
+
 use super::*;
 use console_hr_domain::import::grid::{Cell, GridRow};
 use uuid::Uuid;

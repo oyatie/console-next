@@ -2,7 +2,6 @@
 //! may be, and what a row does to the person its employee number (or the
 //! operator's pick) names.
 
-use super::normalize::employment_type_code;
 use super::plan::{
     Candidate, Decisions, Deferred, ENTITY_UNDECIDED, FactChange, FieldChange, ImportRow, OnFile,
     PlanFacts, PlannedRow,
@@ -324,72 +323,6 @@ pub(super) fn existing(
     }
 }
 
-/// IMPORT-2: a stated status or an employee number that differs from the person
-/// on file is never written by import; it comes back with the flow that does it.
-fn status_and_number(row: &ImportRow, person: &OnFile, decisions: &Decisions) -> Vec<Deferred> {
-    let mut out = Vec::new();
-    if let Ok(Some(status)) = status_of(row, decisions)
-        && status != person.status
-        && person.status != "EXITED"
-        // An exit date is held itself.
-        && !(status == "EXITED" && row.exit_date.is_some())
-    {
-        out.push(Deferred {
-            field: "employment_status",
-            from: Some(person.status.clone()),
-            to: Some(status.to_owned()),
-            // No order makes someone who started a pending hire; a pending hire starts by itself.
-            route: match (person.status.as_str(), status) {
-                (_, "EXITED") => "exit_case",
-                (_, "PRE_HIRE") => "started",
-                ("PRE_HIRE", _) => "pre_hire",
-                (_, "ON_LEAVE") => "leave",
-                _ => "lifecycle",
-            },
-        });
-    }
-    if let Some(number) = &row.employee_number
-        && person.employee_number.as_ref() != Some(number)
-        && !person.aliases.contains(number)
-    {
-        out.push(Deferred {
-            field: "employee_number",
-            from: person.employee_number.clone(),
-            to: Some(number.clone()),
-            route: "employee_number_change",
-        });
-    }
-    out
-}
-
-/// The employment type code of the row: the operator's answer, else the code
-/// or a label with one meaning (W02, reported as `auto_mapped`). A label
-/// nobody mapped stays empty and comes back deferred (`value_map`), which the
-/// review queue makes a blocking question.
-pub(super) fn employment_type(
-    text: Option<&String>,
-    decisions: &Decisions,
-) -> (Option<String>, Option<Deferred>) {
-    let Some(value) = text else {
-        return (None, None);
-    };
-    if let Some(answer) = decisions.employment_type_map.get(value) {
-        return (answer.clone(), None);
-    }
-    match employment_type_code(value) {
-        Some(code) => (Some(code.to_owned()), None),
-        None => (
-            None,
-            Some(Deferred {
-                field: "employment_type",
-                from: None,
-                to: Some(value.clone()),
-                route: "value_map",
-            }),
-        ),
-    }
-}
-
 pub(super) fn refused(mut row: PlannedRow, code: &'static str, field: &'static str) -> PlannedRow {
     row.outcome = "refused";
     row.facts.clear();
@@ -397,3 +330,8 @@ pub(super) fn refused(mut row: PlannedRow, code: &'static str, field: &'static s
     row.refusal_field = Some(field);
     row
 }
+
+#[path = "plan_person_values.rs"]
+mod values;
+pub(super) use values::employment_type;
+use values::status_and_number;

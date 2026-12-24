@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Whether the workplace and department texts of a row still mean the places a person on file
 //! is at. What a text means today goes first: this run's answer, else the place that bears the
-//! name. What an earlier import was answered counts only while no place bears it.
+//! name. What an earlier import was answered, and what the place was called before, count only
+//! while no place bears it.
 
 use std::collections::BTreeMap;
 
@@ -12,17 +13,18 @@ use super::names::{answer_key, bound_name, org_name_key};
 use super::plan::{Decisions, ImportRow, OnFile, PlanFacts};
 use super::plan_place::namesakes;
 
-/// `named`: the text is the name of the place `on_file`; `borne`: some place bears it.
+/// `named`: the text is the name of the place `on_file`; `borne`: some place bears it; `once`:
+/// it meant the place before, by an earlier answer or as its earlier name.
 fn means(
     on_file: Uuid,
     (named, borne): (bool, bool),
     answer: Option<&Option<Uuid>>,
-    earlier: Option<Uuid>,
+    once: bool,
 ) -> bool {
     match answer {
         Some(Some(id)) => *id == on_file,
         Some(None) => named,
-        None => named || !borne && earlier == Some(on_file),
+        None => named || !borne && once,
     }
 }
 
@@ -58,12 +60,17 @@ pub(super) fn same_workplace(
         .map(|(name, ids)| (name.clone(), ids.iter().filter(theirs).copied().collect()))
         .filter(|(_, ids): &(String, Vec<Uuid>)| !ids.is_empty())
         .collect();
-    let borne = bound_name(text, &workplaces);
+    let bound = bound_name(text, &workplaces);
+    // Two places of one name bear it as one does: a new person's row is asked which it means.
+    let is_text = |name: &String| org_name_key(name) == org_name_key(text);
     means(
         at,
-        (borne.map_or(spelled, |id| id == at), borne.is_some()),
+        (
+            bound.map_or(spelled, |id| id == at),
+            workplaces.keys().any(is_text),
+        ),
         (decisions.workplace_map).get(&answer_key(row, text, false)),
-        row.chosen_workplace,
+        row.chosen_workplace == Some(at) || person.workplace_names.iter().any(is_text),
     )
 }
 
@@ -90,7 +97,8 @@ pub(super) fn same_unit(
         on_file,
         (spelled || any.contains(&on_file), borne),
         (decisions.unit_map).get(&answer_key(row, text, true)),
-        row.chosen_unit,
+        // shortcut: an older path is known by its earlier names only when it is the name alone.
+        row.chosen_unit == Some(on_file) || person.unit_names.iter().any(|name| name == text),
     )
 }
 

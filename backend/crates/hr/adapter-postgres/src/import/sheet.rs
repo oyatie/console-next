@@ -13,8 +13,8 @@ use console_hr_domain::import::classification::{
     normalize_header_label,
 };
 use console_hr_domain::import::detect::ColumnPlan;
-use console_hr_domain::import::facts::{STAGED_FACTS, read_staged};
-use console_hr_domain::import::grid::{Cell, GridRow, GridSheet, cell_ref, column_letter};
+use console_hr_domain::import::facts::STAGED_FACTS;
+use console_hr_domain::import::grid::{Cell, GridSheet, cell_ref, column_letter};
 use console_hr_domain::import::review::Note;
 use console_hr_domain::import::roster_cells::{import_phone, is_summary_row};
 use console_hr_domain::import::rrn::is_rrn_value;
@@ -329,41 +329,6 @@ mod tests;
 #[path = "sheet_w12_tests.rs"]
 mod w12_tests;
 
-/// A staged fact cell in the form the record keeps: an address through the register's
-/// own address check.
-fn staged_value(target: &str, text: &str) -> Option<String> {
-    let value = read_staged(target, text)?;
-    let value = if target == "address" {
-        let checked =
-            crate::register_facts::normalize("address", &serde_json::Value::String(value))
-                .ok()??;
-        crate::import::fact_catalogs::canonical_address(&checked)?
-    } else {
-        value
-    };
-    // The stage's own bound (data_import_row_facts.value).
-    (value.chars().count() <= 2000).then_some(value)
-}
-
-/// An emergency contact in three columns (name, relation, phone), read as its one cell.
-fn contact_columns(targets: &Targets<'_>, row: &GridRow) -> Option<(u32, String)> {
-    let (name, phone) = (
-        targets.text(row, "emergency_contact_name"),
-        targets.text(row, "emergency_contact_phone"),
-    );
-    let column = (targets.column("emergency_contact_name"))
-        .or_else(|| targets.column("emergency_contact_phone"))?;
-    (name.is_some() || phone.is_some()).then(|| {
-        let relation = targets
-            .text(row, "emergency_contact_relation")
-            .unwrap_or_default();
-        (
-            column,
-            format!(
-                "{}/{relation}/{}",
-                name.unwrap_or_default(),
-                phone.unwrap_or_default()
-            ),
-        )
-    })
-}
+#[path = "sheet_staged.rs"]
+mod staged;
+use staged::{contact_columns, staged_value};

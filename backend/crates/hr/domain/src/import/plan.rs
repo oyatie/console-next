@@ -35,6 +35,9 @@ pub struct OnFile {
     pub workplace_id: Option<Uuid>,
     /// Whether any assignment is on record, one that has yet to start included.
     pub assigned: bool,
+    /// Every name their workplace has borne, and their department: an older file may still say one.
+    pub workplace_names: Vec<String>,
+    pub unit_names: Vec<String>,
     pub birth_date: Option<Date>,
     /// The first day of every employment period (registration, ONBOARD, REHIRE).
     pub period_starts: Vec<Date>,

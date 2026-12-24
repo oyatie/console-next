@@ -34,7 +34,7 @@ export const koImportReview: Record<keyof typeof enImportReview, string> = {
   "importReview.info.phone_unstored": "변경하지 않습니다. 본인의 휴대전화는 본인이 올린 파일로 변경할 수 없습니다.",
   "importReview.info.staged_fact_kept": "변경하지 않습니다. 인사카드에 이미 값이 있어 그대로 유지됩니다.",
   "importReview.info.leftOut": "파일의 값을 읽을 수 없거나 다른 열과 맞지 않아 저장하지 않습니다.",
-  "importReview.info.form_rows_unread": "{row, number}행부터 {count, number}행을 읽지 않았습니다. 직원 행이면 이 시트를 가져오고 머리글 행을 선택하십시오.",
+  "importReview.info.form_rows_unread": "{count, plural, =1 {{row, number}행을} other {{row, number}행부터 모두 {count, number}개 행을}} 읽지 않았습니다. 직원 행이면 이 시트를 가져오고 머리글 행을 선택하십시오.",
   "importReview.info.other": "적힌 대로 반영합니다.",
   "importReview.reason.sheet_needs_mapping": "열 연결을 확인해야 하는 시트",
   "importReview.reason.unresolved_identity": "누구인지 확인(동명이인)",

@@ -126,6 +126,32 @@ fn is_own_line(row: &GridRow) -> bool {
     is_example_person(row) || OWN_LINES.contains(&line_key(texts))
 }
 
+fn is_former_title(key: &str) -> bool {
+    (SPEC.guide.formerly.iter()).any(|title| import_header_match_key(title) == key)
+}
+
+/// Whether the sheet is the guide of an earlier version, by the title it opens with.
+fn is_former_guide(sheet: &GridSheet) -> bool {
+    let title = sheet.rows.iter().find_map(first_text);
+    title.is_some_and(|title| is_former_title(&title))
+}
+
+/// The shortest line those guides held has 35 characters: no name ending in a full stop does.
+const FORMER_LINE: usize = 30;
+
+/// A row of such a guide: below its title it held one column of whole sentences, which no name,
+/// number or heading is.
+fn is_former_line(row: &GridRow) -> bool {
+    let texts: Vec<_> = (row.cells.iter().map(|(_, cell)| cell.text()))
+        .filter(|text| !text.trim().is_empty())
+        .collect();
+    let [text] = &texts[..] else {
+        return false;
+    };
+    text.trim_end().ends_with('.') && text.chars().count() >= FORMER_LINE
+        || is_former_title(&import_header_match_key(text))
+}
+
 /// Whether every heading of the row is one of the form's own labels.
 fn is_own_heading(row: &GridRow) -> bool {
     let texts: Vec<_> = (row.cells.iter().map(|(_, cell)| cell.text()))
@@ -163,12 +189,14 @@ pub fn own_sheet(marker: Option<&FormMarker>, sheet: &GridSheet) -> Option<Unrea
     let example = opens_with(&SPEC.example.title)
         || marker.is_some_and(|m| m.is_form_sheet(&sheet.name))
             && [&names.example.en, &names.example.ko].contains(&&sheet.name);
+    let former = is_former_guide(sheet);
     // A guide that lost its title was pasted over: what is on it is read.
-    if !example && !opens_with(&SPEC.guide.title) {
+    if !example && !former && !opens_with(&SPEC.guide.title) {
         return None;
     }
+    let ours = |row: &GridRow| is_own_line(row) || is_own_heading(row);
     let mut unread = (sheet.rows.iter())
-        .filter(|row| !(row.is_blank() || is_own_line(row) || is_own_heading(row)));
+        .filter(|row| !(row.is_blank() || ours(row) || former && is_former_line(row)));
     let first = unread.next().map(|row| row.index + 1);
     Some(Unread {
         rows: usize::from(first.is_some()) + unread.count(),
@@ -181,7 +209,8 @@ pub fn own_sheet(marker: Option<&FormMarker>, sheet: &GridSheet) -> Option<Unrea
 #[must_use]
 pub fn without_own_lines(sheet: &GridSheet) -> GridSheet {
     let mut sheet = sheet.clone();
-    sheet.rows.retain(|row| !is_own_line(row));
+    let former = is_former_guide(&sheet);
+    (sheet.rows).retain(|row| !(is_own_line(row) || former && is_former_line(row)));
     sheet
 }
 

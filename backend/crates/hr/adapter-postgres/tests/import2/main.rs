@@ -66,6 +66,7 @@ mod rrn_read;
 mod rrn_tombstone;
 mod second_upload;
 mod second_upload_changes;
+mod second_upload_places;
 mod settle_beside_hr;
 mod settle_statements;
 mod setup_holds;
