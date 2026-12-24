@@ -1,34 +1,10 @@
-import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { afterEach, expect, test, vi } from "vitest";
 import { isModuleNotFoundError } from "@tanstack/router-core";
 import { i18n, loadBootCatalog, t } from "@console/i18n";
 import { chunk, crashed, isChunkError, localChunk } from "./chunk-guard";
+import { page, SRC, type Guard } from "./chunk-guard.fixture";
 import { resolveStatusOrigin } from "./live/status-origin";
-
-const SRC = readFileSync(new URL("../../public/chunk-guard.js", import.meta.url), "utf8");
-type Guard = { handled(error: unknown): void; recover(): boolean; loaded(): void; fail(): void; start(statusOrigin?: string): void };
-
-/** One page load of public/chunk-guard.js over a tab's sessionStorage: what it navigated to, and its API. */
-function page(storage: Map<string, string>, entry = "/assets/index-A.js", search = "") {
-  const navigations: string[] = [];
-  const listeners: Record<string, (e: unknown) => void> = {};
-  const loc = { pathname: "/account", search, hash: "", replace: (u: string) => navigations.push(u) };
-  const history = { state: null, replaceState: (_: unknown, __: string, u: string) => void (loc.search = u.includes("?") ? u.slice(u.indexOf("?")) : "") };
-  const sessionStorage = {
-    get length() {
-      return storage.size;
-    },
-    key: (i: number) => [...storage.keys()][i] ?? null,
-    getItem: (k: string) => storage.get(k) ?? null,
-    setItem: (k: string, v: string) => void storage.set(k, v),
-    removeItem: (k: string) => void storage.delete(k),
-  };
-  const window = { addEventListener: (type: string, f: (e: unknown) => void) => (listeners[type] = f) } as Record<string, unknown>;
-  const document = { querySelectorAll: () => [{ src: `http://localhost${entry}` }] };
-  runInNewContext(SRC, { window, document, location: loc, history, sessionStorage, Date, setTimeout });
-  return { navigations, listeners, loc, guard: window.consoleChunkGuard as Guard };
-}
 
 test("a missing chunk reloads once per build, with a fetch of index.html that a stale cache cannot answer", () => {
   const tab = new Map<string, string>();
@@ -76,6 +52,18 @@ test("a page that loads clears the guard, so a later deploy reloads once again",
   going.guard.recover();
   going.guard.loaded();
   expect(page(tab, "/assets/index-C.js").guard.recover()).toBe(false);
+});
+
+test("the reload keeps what the page's history entry holds: a form's step and the key its draft is kept under", () => {
+  const tab = new Map<string, string>();
+  const held = { key: "entry-1", wizardStep: "review" };
+  const first = page(tab, undefined, "", held);
+  first.guard.recover();
+  const search = first.navigations[0]!.slice("/account".length);
+  // A replaced page starts on an entry that holds nothing.
+  expect(page(tab, "/assets/index-B.js", search).history.state).toEqual(held);
+  // Taken once: a later entry never gets it.
+  expect(page(tab, "/assets/index-B.js", "?_r=5").history.state).toBeNull();
 });
 
 test("the busting parameter keeps the rest of the query as it was written", () => {

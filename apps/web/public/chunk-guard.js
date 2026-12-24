@@ -5,6 +5,7 @@
 // The reload is a navigation to a fresh URL (`_r`), so the browser fetches index.html instead of revalidating it.
 (function () {
   var PREFIX = "console.chunk-reload:";
+  var STATE = PREFIX + "state";
   var BUST = /([?&])_r=\d+$/;
   var DEFAULT_STATUS_ORIGIN = "https://status.cosskorea.com";
   var reloading = false;
@@ -89,7 +90,17 @@
   window.addEventListener("beforeunload", function () { leaving = true; });
   window.addEventListener("pageshow", function () { leaving = false; });
   // The busting parameter is only for the request: drop it before the router reads the URL.
-  if (BUST.test(location.search)) history.replaceState(history.state, "", location.pathname + location.search.replace(BUST, "") + location.hash);
+  if (BUST.test(location.search)) history.replaceState(heldState(), "", location.pathname + location.search.replace(BUST, "") + location.hash);
+
+  // The navigation starts an entry that holds nothing: what the page kept on its own (a form's step, its draft's key) goes along.
+  function heldState() {
+    try {
+      var held = sessionStorage.getItem(STATE);
+      sessionStorage.removeItem(STATE);
+      if (held) return JSON.parse(held);
+    } catch {}
+    return history.state;
+  }
 
   // The running build: its entry script's URL (content-hashed in a build). Read late: the tag follows this script.
   function version() {
@@ -98,6 +109,9 @@
   }
   function reload() {
     reloading = true;
+    try {
+      if (history.state) sessionStorage.setItem(STATE, JSON.stringify(history.state));
+    } catch {}
     var q = location.search.replace(BUST, "");
     location.replace(location.pathname + q + (q ? "&" : "?") + "_r=" + Date.now() + location.hash);
   }
