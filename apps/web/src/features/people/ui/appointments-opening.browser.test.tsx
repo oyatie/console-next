@@ -9,7 +9,7 @@ import { browserEngine, browserTestOptimizeDeps, settleFonts } from "../../../li
 
 const CODE = ["appointments-content", "bulk-console"].map(name => `/apps/web/src/features/people/ui/${name}.tsx`);
 const saved = { name: "Hong Gildong", number: "E-9" };
-let server: ViteDevServer, browser: Browser, page: Page;
+let server: ViteDevServer, browser: Browser, pages: Page[], page: Page;
 beforeAll(async () => {
   await loadCatalog("ko");
   server = await createServer({
@@ -50,15 +50,22 @@ beforeAll(async () => {
   });
   await server.listen();
   browser = await browserEngine().launch();
+  // A context per test: a page keeps the code it has read, and the second test wants it late.
+  pages = [await open(), await open()];
+  await pages[0]!.goto(`${server.resolvedUrls!.local[0]}appointments-opening-test`); // compiled here, not in a test's time
 }, 60_000);
 afterAll(async () => { await browser?.close(); await server?.close(); });
 
 /** What the composer's own reads wait for; the roster's are answered at once. */
 let read: Promise<unknown>;
-beforeEach(async () => {
+beforeEach(() => {
   read = Promise.resolve();
+  page = pages.shift()!;
+});
+
+async function open() {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-  page = await context.newPage();
+  const page = await context.newPage();
   await page.route("**/api/v1/**", async route => {
     const url = new URL(route.request().url());
     if (url.pathname === "/api/v1/reason-codes") await read;
@@ -66,8 +73,8 @@ beforeEach(async () => {
     await route.fulfill({ json: url.pathname === "/api/v1/access/me" ? { is_ops: true, entries: [], decisions: { bulk_appointment: true } } : url.pathname === "/api/v1/org-structure" ? { entities: [] }
       : url.pathname === "/api/v1/employees" ? { total: 3, next_cursor: null, items: people } : { items: [] } });
   });
-  return () => context.close();
-});
+  return page;
+}
 
 /** Three people ticked, and every frame from the press on: what stands in the dock, the commit bar and the step line. */
 async function pick() {
