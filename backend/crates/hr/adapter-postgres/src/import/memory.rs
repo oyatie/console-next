@@ -8,6 +8,7 @@
 use std::collections::BTreeMap;
 
 use console_hr_domain::import::detect::memory_key;
+use console_hr_domain::import::exit_day::exit_day_memory_key;
 use console_hr_domain::import::plan::Decisions;
 use console_hr_domain::import::roster_cells::{SHEET_CONFIRMED, sheet_memory_key};
 use console_kernel_core::OrgId;
@@ -178,6 +179,10 @@ pub async fn forget_run(
             if let Some(label) = column["label"].as_str() {
                 labels.push((memory_key(label), column["target"].as_str().map(Into::into)));
             }
+        }
+        let exit = &sheet["exit_day"];
+        if let (Some(label), Some(day)) = (exit["label"].as_str(), exit["answer"].as_str()) {
+            labels.push((exit_day_memory_key(label), Some(day.into())));
         }
     }
     let (keys, targets): (Vec<_>, Vec<_>) = labels.into_iter().unzip();

@@ -20,7 +20,7 @@ use console_hr_domain::import::roster_cells::{import_phone, is_summary_row};
 use console_hr_domain::import::rrn::is_rrn_value;
 use console_hr_domain::import::rrn_value::{RrnVault, SealedRrn};
 
-use crate::import::sheet_canonical::{DECIMAL_TARGETS, Targets, canonical};
+use crate::import::sheet_canonical::{DECIMAL_TARGETS, DatesRead, Targets, canonical};
 use crate::import::sheet_identity::extract_row_identity;
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -112,7 +112,7 @@ pub fn sheet_rows(
     header_row: u32,
     plans: &[ColumnPlan],
     source: &str,
-    two_digit_year_base: Option<time::Date>,
+    dates: DatesRead,
 ) -> SheetRows {
     let plans: Vec<ColumnPlan> = plans
         .iter()
@@ -278,7 +278,7 @@ pub fn sheet_rows(
         out.rows.push(ParsedEmployeeImportRow {
             company,
             canonical: name.as_ref().map(|_| {
-                let mut fields = canonical(row, &targets, extracted, two_digit_year_base);
+                let mut fields = canonical(row, &targets, extracted, dates);
                 if let Some((text, _)) = &place.workplace {
                     fields.workplace = Some(text.clone());
                 }

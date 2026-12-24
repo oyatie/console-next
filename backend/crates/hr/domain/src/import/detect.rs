@@ -14,6 +14,7 @@ use super::classification::{
 };
 use super::detect_candidates::candidates;
 pub use super::detect_candidates::{CandidateCell, HeaderCandidate};
+use super::exit_day::{EXIT_DATE, ExitDay, says_last_day};
 use super::fields::EMPLOYEE_IMPORT_FIELD_DEFINITIONS;
 use super::grid::{GridRow, GridSheet, column_letter, parse_column_letter};
 use super::rrn::is_rrn_value;
@@ -52,6 +53,9 @@ pub struct SheetMappingRequest {
     /// in the hundred years up to it); `None`: they stay a question.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub two_digit_year_base: Option<String>,
+    /// Which day the sheet's exit column holds, where its heading does not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exit_day: Option<ExitDay>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -187,6 +191,8 @@ fn plan_row(
     columns.sort_unstable();
     columns.dedup();
     let mut taken: Vec<&'static str> = Vec::new();
+    // Beside a column of last working days, another exit column holds the day after.
+    let last_days = (columns.iter().copied()).find(|column| says_last_day(&label(row, *column)));
     columns
         .into_iter()
         .filter_map(|column| {
@@ -201,6 +207,8 @@ fn plan_row(
             }
             // A second column of one target keeps its cells, mapped to nothing.
             let target = target.filter(|t| LIST_TARGETS.contains(t) || !taken.contains(t));
+            let aside = source != MappingSource::Operator && last_days.is_some_and(|c| c != column);
+            let target = target.filter(|t| *t != EXIT_DATE || !aside);
             taken.extend(target);
             Some(ColumnPlan {
                 column,

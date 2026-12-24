@@ -228,9 +228,11 @@ fn the_forms_own_labels_name_their_fields() {
 }
 
 /// Every label an earlier form wrote and this one does not, as those files hold them.
-const FORMER_LABELS: [(&str, &str); 3] = [
+const FORMER_LABELS: [(&str, &str); 5] = [
     ("workplace", "Statutory workplace"),
     ("position", "Position"),
+    ("exit_date", "Exit date"),
+    ("exit_date", "퇴직일"),
     ("residence_status", "비자분류"),
 ];
 

@@ -195,7 +195,7 @@ export const enImportReview = {
   "importReview.hint.phone_unstored": "An import does not change the phone of a person already on file: the phone on their record stays. To change it, correct it on their record after the import.",
   "importReview.hint.missing_hire_date": "This person comes in without a hire date and is listed on Data health. Enter it here, or later on their record.",
   "importReview.hint.identity_number_required": "A new employee needs a name and a resident or alien registration number. Record it here with passkey verification, or leave the row out.",
-  "importReview.hint.exit_date_required": "Exited rows require an exit date.",
+  "importReview.hint.exit_date_required": "Exited rows require a last working day.",
   "importReview.hint.leave_start_required": "On-leave rows require a leave start date.",
   "importReview.hint.leave_type_unmapped": "Map the leave type value in the inspector.",
   "importReview.hint.leave_return_required": "Childcare and maternity leave require an expected return date.",

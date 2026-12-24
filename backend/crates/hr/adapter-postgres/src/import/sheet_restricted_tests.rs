@@ -2,6 +2,7 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use console_hr_domain::import::detect::{ColumnPlan, MappingSource};
+use console_hr_domain::import::exit_day::ExitDay;
 use console_hr_domain::import::grid::{Cell, GridRow, GridSheet};
 use uuid::Uuid;
 
@@ -72,7 +73,14 @@ fn sheet_rows_strips_disallowed_restricted_targets_before_reading_cells() {
         org: Uuid::nil(),
         vault: None,
     };
-    let out = sheet_rows(&ctx, &sheet, 0, &plans, "operator", None);
+    let out = sheet_rows(
+        &ctx,
+        &sheet,
+        0,
+        &plans,
+        "operator",
+        (None, ExitDay::LastDay),
+    );
     assert_eq!(out.columns[1].target, None);
     assert_eq!(out.columns[1].classification, "restricted");
     assert!(!out.columns[1].preview_allowed);

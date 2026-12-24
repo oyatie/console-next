@@ -233,6 +233,7 @@ fn an_unrecognised_sheet_is_reported_and_keeps_no_cell_until_mapped() {
             "업무일지".into(),
             SheetMappingRequest {
                 two_digit_year_base: None,
+                exit_day: None,
                 header_row: Some(1),
                 columns: BTreeMap::from([("B".into(), Some("name".into())), ("C".into(), None)]),
                 skip: None,

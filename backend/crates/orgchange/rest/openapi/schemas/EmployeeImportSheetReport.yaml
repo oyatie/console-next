@@ -28,6 +28,34 @@ properties:
         type: [string, 'null']
       workplace:
         type: [string, 'null']
+  exit_day:
+    type: object
+    description: The sheet's exit column has a heading that does not say which day it holds, and somebody has a date in
+      it. Send the answer as the mapping's `exit_day`; until then the sheet is needs_mapping and no values are staged.
+      The person is in the response only (never stored).
+    required: [label, answer]
+    properties:
+      label:
+        type: string
+        description: The column's heading.
+      column:
+        type: string
+        description: Column letter.
+      name:
+        type: string
+        description: The first person with a date in the column, shown as the column's samples are.
+      date:
+        type: string
+        format: date
+        description: The date in that person's row.
+      day_before:
+        type: string
+        format: date
+      answer:
+        type: [string, 'null']
+        enum: [last_day, day_after, null]
+        description: last_day — the column holds the last working day; day_after — the day after it, so each date is
+          read as the day before. Given with this file, or remembered under the heading.
   header_row:
     type: integer
     minimum: 1
