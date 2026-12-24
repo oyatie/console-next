@@ -60,7 +60,7 @@ export function LifecycleWhat({ detail, transfer, kind, appointMode, v, set, tod
       <div ref={what} className={s.block}>
         {kind === "TRANSFER" && <UnitTarget label={t("lifecycle.transfer.unit")} icon={<Network size={16} aria-hidden />} {...transfer} required={!v.worksite.trim()} value={v.unit} onChange={(unit) => set({ unit })} error={show("unit") ? t("lifecycle.transfer.missing") : undefined} note={note} />}
         {kind === "TRANSFER" && (
-          <Field label={t("import.target.worksite_name")} required={false} hint={e.worksite_name ? t("lifecycle.now", { where: e.worksite_name }) : undefined}>
+          <Field label={t("import.target.worksite_name")} required={false}>
             {(p) => <TextInput {...p} maxLength={PLACE_MAX} value={v.worksite} onChange={(ev) => set({ worksite: ev.target.value })} />}
           </Field>
         )}

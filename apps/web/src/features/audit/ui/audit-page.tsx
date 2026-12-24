@@ -6,10 +6,9 @@ import { fmtDateTime, fmtNumber } from "@console/i18n/format";
 import { saveFile } from "../../../lib/download";
 import { codeText } from "../../../lib/labels";
 import { announce } from "../../../lib/react/announce";
-import { CommandError } from "../../../lib/react/command-error";
 import { useExport } from "../../../lib/react/download";
 import { useIsDesktop } from "../../../lib/react/use-desktop";
-import { failureText } from "../../../lib/refusal";
+import { failureText, readFailureText } from "../../../lib/refusal";
 import { useReleaseToggle } from "../../../lib/release-toggles";
 import { AuditTabs } from "../../../reference/audit/ui/audit-tabs";
 import { Banner } from "../../../ui/banner/banner";
@@ -165,7 +164,9 @@ export function AuditPage() {
       notes={
         <>
           {attestationBanner}
-          {auditExportEnabled && <CommandError error={exporting.error} read />}
+          {auditExportEnabled && exporting.error && (
+            <div role="alert" className="t-sm">{readFailureText(exporting.error)}</div>
+          )}
         </>
       }
       stats={
