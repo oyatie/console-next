@@ -4,6 +4,7 @@ import { ArrowLeft, Maximize2, Minimize2, X } from "lucide-react";
 import { t } from "@console/i18n";
 import { hasUnsavedInput } from "../../experience/dirty-guard";
 import { popupOpen } from "../../lib/pure/popup";
+import { unfocused } from "../../lib/react/announce";
 import { Button, IconButton } from "../button/button";
 import { ROW_SELECTOR } from "../../lib/pure/row-selector";
 import { editable, FOCUS_SETTLE_MS } from "../long-table/row-keys";
@@ -154,7 +155,15 @@ export function FlexibleColumns({ list, record, related, onSelect, onOpen, onFin
     const fn = restoreRef.current;
     if (!fn || depth < 0) return;
     restoreRef.current = null;
-    const frame = requestAnimationFrame(() => fn()?.focus());
+    let frame = 0, waits = 60;
+    // What takes the focus back can still be on its way (a record that full screen hid is read again): it is waited for
+    // about a second, and only while nothing else has the focus.
+    const land = () => {
+      const target = fn();
+      if (target) target.focus();
+      else if (--waits && unfocused()) frame = requestAnimationFrame(() => { if (unfocused()) land(); });
+    };
+    frame = requestAnimationFrame(land);
     return () => cancelAnimationFrame(frame);
   }, [depth]);
 

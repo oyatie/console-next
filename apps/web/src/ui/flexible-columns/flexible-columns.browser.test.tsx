@@ -21,6 +21,8 @@ const columnTest = columnsFixture(`
     const [sel2, setSel2] = useState(null);
     const [opened, setOpened] = useState(null);
     const [dialog, setDialog] = useState(false);
+    const [loading, setLoading] = useState(false);
+    window.setLoading = setLoading;
     const findRef = useRef(null);
     const rowA = useRef(null), rowB = useRef(null);
     const unitBtn = useRef(null);
@@ -49,7 +51,7 @@ const columnTest = columnsFixture(`
           returnFocus: () => (sel === 'b' ? rowB.current : rowA.current),
           children: React.createElement('div', null,
             React.createElement('h2', null, sel === 'b' ? '상세 B' : '상세 A'),
-            React.createElement(Button, { ref: unitBtn, onClick: () => setSel2('unit-1') }, '인사팀 열기'),
+            !loading && React.createElement(Button, { ref: unitBtn, onClick: () => setSel2('unit-1') }, '인사팀 열기'),
             React.createElement(Button, { onClick: () => setDialog(true) }, '모달 열기'),
             React.createElement(Button, { 'aria-expanded': 'true', 'aria-haspopup': 'listbox' }, 'Open select'),
             React.createElement('input', { 'aria-label': '내부 입력' }),
@@ -285,6 +287,23 @@ for (const width of [1440, 1024]) for (const depth of [1, 2]) for (const close o
     await element(depth === 2 ? unit : row).toBeFocused();
   });
 }
+
+// Escape twice from full screen closes the unit before the record behind it is read again.
+for (const goesOn of [false, true]) columnTest(`the button that opened a pane is waited for${goesOn ? ", unless something else has the focus by then" : ""}`, 1440, async page => {
+  await page.getByRole("button", { name: "직원 A", exact: true }).click();
+  const unit = recordColumn(page).getByRole("button", { name: "인사팀 열기", exact: true });
+  await unit.click();
+  const load = (on: boolean) => page.evaluate(on => (window as unknown as { setLoading: (on: boolean) => void }).setLoading(on), on);
+  await load(true);
+  await page.getByRole("complementary", { name: "소속 부서 상세", exact: true }).getByRole("heading").press("Escape");
+  await page.waitForTimeout(150);
+  const search = page.getByRole("searchbox", { name: "목록 검색", exact: true });
+  if (goesOn) await search.focus();
+  await load(false);
+  await element(unit).toBeVisible();
+  await page.waitForTimeout(100);
+  await element(goesOn ? search : unit).toBeFocused();
+});
 
 columnTest("phone ignores full, hides the toggle and closes on the first Escape", 390, async page => {
   await page.getByRole("button", { name: "직원 A", exact: true }).click();
