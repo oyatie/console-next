@@ -23,8 +23,11 @@ pub(crate) async fn refresh_after_apply(pool: &PgPool, org: OrgId, inserted: usi
     let refreshed = with_org_conn::<_, _, HrError>(pool, org, |tx| {
         Box::pin(async move {
             // The import's answer waits for the refresh, and so does a migration that queues for
-            // a table behind it: give up on a lock another session keeps.
-            sqlx::query("SET LOCAL lock_timeout = '1s'")
+            // a table behind it: give up on a lock another session keeps. Two seconds, because
+            // Postgres cancels an autovacuum that stands in the way only after one
+            // (deadlock_timeout), and that vacuum starts again by itself. One against transaction
+            // id wraparound is not cancelled: the refresh gives up behind it.
+            sqlx::query("SET LOCAL lock_timeout = '2s'")
                 .execute(tx.as_mut())
                 .await?;
             sqlx::query("SELECT hr_refresh_import_statistics()")
