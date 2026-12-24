@@ -84,10 +84,10 @@ export const routeCounts = (fields: readonly (FixField | "unit")[]) => ({
 /** Why a field is corrected (the ledger keeps the code); none is preselected. */
 export const FIX_REASONS = ["INPUT_ERROR", "SOURCE_MISMATCH", "IMPORTED_WRONG", "SELF_REQUEST", "OTHER"] as const;
 
-/** A typed date as YYYY-MM-DD: accepts 2026-10-12, 2026.10.12, 2026/10/12 and 20261012; null when it is not a calendar day. */
+/** A typed date as YYYY-MM-DD: accepts 2026-10-12, 2026.10.12, 2026/10/12 and 20261012; null when it is not a calendar day. Only eight digits may stand unseparated: 251224 is no day of the year 2512. */
 export function normalizeDate(typed: string): string | null {
-  const d = typed.trim().replace(/[./\s]+/g, "-").replace(/-$/, "");
-  const m = /^(\d{4})-?(\d{1,2})-?(\d{1,2})$/.exec(d);
+  const d = typed.trim().replace(/[-./\s]+/g, "-").replace(/-$/, "");
+  const m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(d) ?? /^(\d{4})(\d{2})(\d{2})$/.exec(d);
   if (!m) return null;
   const iso = `${m[1]}-${m[2]!.padStart(2, "0")}-${m[3]!.padStart(2, "0")}`;
   return isDate(iso) ? iso : null;

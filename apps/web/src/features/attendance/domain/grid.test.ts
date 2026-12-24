@@ -82,8 +82,8 @@ test("a sheet cell is short of a schedule by its mark, not its plan, so a leave 
   const day = { date: "2026-10-01", plan_kind: "NO_SCHEDULE", recognised: 0, unrecognised: 0, not_worked: 0 } as const;
   const away = row([{ ...day, marks: [], off_work: "LEAVE_OF_ABSENCE" }]);
   const short = row([{ ...day, marks: ["NO_SCHEDULE"] }]);
-  expect([cellFacts("away|1", away, 0, false), cellFacts("short|1", short, 0, false)].map((c) => [c.unscheduled, c.offWork])).toEqual([[false, true], [true, false]]);
-  const r = fillSchedule([cellFacts("away|1", away, 0, false), cellFacts("short|1", short, 0, false)], {});
+  expect([cellFacts("away|2026-10-01", away, false), cellFacts("short|2026-10-01", short, false)].map((c) => [c.unscheduled, c.offWork])).toEqual([[false, true], [true, false]]);
+  const r = fillSchedule([cellFacts("away|2026-10-01", away, false), cellFacts("short|2026-10-01", short, false)], {});
   expect(r.skipped).toEqual({ rest: 0, leave: 1, recorded: 0, locked: 0, unscheduled: 1 });
 });
 

@@ -4,6 +4,7 @@ export const enAttendanceSchedule = {
   "attendanceSchedule.tree.inherited": "{pattern} · from {from}",
   "attendanceSchedule.tree.noSchedule": "No schedule",
   "attendanceSchedule.tree.missing": "No schedule for {count, number} people",
+  "attendanceSchedule.notOnSheet": "{date}: this person is not on this sheet that day",
   "attendanceSchedule.unscheduled.banner": "{count, number} people have no work schedule, so their missing records and overtime are not judged · {total, number} in all",
   "attendanceSchedule.receipt.cancel": "Cancel before it starts",
   "attendanceSchedule.tree.label": "Scope (entity › workplace › department)",

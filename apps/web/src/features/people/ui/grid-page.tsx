@@ -7,7 +7,6 @@ import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
 import { chunk } from "../../../lib/chunk-guard";
 import { label } from "../../../lib/labels";
-import { announce } from "../../../lib/react/announce";
 import { QueryState } from "../../../lib/react/query-state";
 import { useCommand } from "../../../lib/react/command";
 import { modHint } from "../../../lib/mod-hint";
@@ -22,12 +21,14 @@ import { ReadSkeleton } from "../../../ui/skeleton/skeleton";
 import { commitBulkCorrection, previewBulkCorrection } from "../api";
 import { LEAVE_BASES, WORK_ARRANGEMENTS } from "../domain/roster-facts";
 import { DEFAULT_COLUMNS, GRID_FIELDS, TYPES, keepsOnPaste, parseTsv, previewCounts, readCell, refusedCells, rowState, shownText, shownValue, type Cell, type GridKey } from "../domain/grid";
-import { pasteSkippedText, refusedText } from "../present";
+import { refusedText } from "../present";
 import { GridColumns } from "./grid-columns";
 import { GridDone } from "./grid-done";
+import { GridPasteLines } from "./grid-paste-lines";
 import { GridPreview } from "./grid-preview";
 import { useBulkSelection } from "./use-bulk-selection";
 import { useGridData } from "./use-grid-data";
+import { useGridPaste } from "./use-grid-paste";
 import s from "./grid-page.module.css";
 import { LocalRefusal } from "../../../lib/refusal";
 
@@ -36,7 +37,7 @@ const GridConsole = lazy(() => chunk(import("./grid-console")).then((m) => ({ de
 type Preview = components["schemas"]["BulkEmployeeCorrectionPreview"];
 type Result = components["schemas"]["BulkEmployeeCorrectionResult"];
 type Filter = "all" | "changed" | "error" | "same";
-type GridRow = { id: string; number: string; name: string; current: readonly string[]; typed: readonly (string | undefined)[]; cells: readonly Cell[] };
+type GridRow = { id: string; number: string | null; name: string; where?: string | null; current: readonly string[]; typed: readonly (string | undefined)[]; cells: readonly Cell[] };
 const TYPE = { type: "employmentType", values: TYPES };
 
 /**
@@ -58,7 +59,6 @@ function GridWorkspace() {
   const [filter, setFilter] = useState<Filter>("all");
   const [activeCell, setActiveCell] = useState<{ r: number; c: number } | null>(null);
   const gridHandleRef = useRef<SheetGridHandle>(null);
-  const [pasteNotice, setPasteNotice] = useState<string | null>(null);
   const [step, setStep] = useState<"edit" | "check" | "done">("edit");
   const [preview, setPreview] = useState<Preview | null>(null);
   const [reason, setReason] = useState<string | null>(null);
@@ -81,7 +81,7 @@ function GridWorkspace() {
   const rows: GridRow[] = data.people.map((e, i) => {
     const current = fields.map((f) => shownValue(f, data.value(i, f.key), words(f.key)));
     const tp = fields.map((f) => typed[e.id]?.[f.key]);
-    return { id: e.id, number: e.employee_number ?? "—", name: e.name, current, typed: tp, cells: fields.map((f, c) => {
+    return { id: e.id, number: e.employee_number ?? null, name: e.name, where: e.org_unit, current, typed: tp, cells: fields.map((f, c) => {
       const refused = marks[e.id]?.[f.key];
       if (refused) return { bad: "server" as const, code: refused };
       return tp[c] === undefined || tp[c] === current[c] ? { keep: true as const } : readCell(f, tp[c]!, words(f.key));
@@ -112,6 +112,19 @@ function GridWorkspace() {
   }));
   const count = (k: Filter) => states.filter((x) => (k === "all" ? true : k === "error" ? x.errors > 0 : k === "changed" ? x.changed > 0 && !x.errors : !x.changed && !x.errors)).length;
   const shown = rows.filter((_, i) => filter === "all" || (filter === "error" ? states[i]!.errors > 0 : filter === "changed" ? states[i]!.changed > 0 && !states[i]!.errors : !states[i]!.changed && !states[i]!.errors));
+  const write = (edits: readonly { id: string; key: GridKey; text: string }[]) => {
+    setTyped((all) => {
+      const next = { ...all };
+      for (const { id, key, text } of edits) next[id] = { ...next[id], [key]: text };
+      return next;
+    });
+    setMarks((all) => (edits.some(({ id }) => all[id]) ? { ...all, ...Object.fromEntries(edits.map(({ id }) => [id, {}])) } : all));
+  };
+  const titled = fields.map(({ key }) => ({ key, title: fieldLabel(key) }));
+  const paste = useGridPaste({
+    rows, shown, columns: titled, write, person: ({ id: key, number, name, where }) => ({ key, number, name, where }),
+    cellAt: (row, i) => sheetColumns[i]!.cell(row, 0),
+  });
   const cellsBy = (cls: "now" | "second") => rows.reduce((n, r) => n + r.cells.filter((c, i) => "send" in c && fields[i]!.cls === cls && r.typed[i] !== r.current[i]).length, 0);
   const errors = states.reduce((n, x) => n + x.errors, 0);
   const firstError = () => {
@@ -193,22 +206,22 @@ function GridWorkspace() {
             <Button onClick={() => setActiveCell({ r: 0, c: 0 })}><ClipboardPaste size={16} aria-hidden />{t("bulkGrid.paste")}<Kbd keys={modHint("V")} /></Button>
             <Button onClick={() => gridHandleRef.current?.fillDown()}>{t("bulkGrid.fill")}<Kbd keys="Ctrl+D" /></Button>
           </div>
-          {pasteNotice && <Banner tone="warn" placement="page" title={pasteNotice} />}
+          {paste.notice && <Banner tone="warn" placement="page" title={paste.notice} />}
           {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Scrollable SheetGrid host needs keyboard access. */}
           <div className={s.gridWrapFlush} tabIndex={0} role="region" aria-label={t("bulkGrid.title", { scope: t("bulkGrid.scopeAll") })}>
             <SheetGrid handleRef={gridHandleRef} rows={shown} rowKey={(row) => row.id} columns={sheetColumns}
-              leading={[{ key: "number", header: t("bulkGrid.col.number"), cell: (row) => row.number, className: "num" }, { key: "name", header: t("bulkGrid.col.name"), cell: (row) => row.name }]}
+              leading={[{ key: "number", header: t("bulkGrid.col.number"), cell: (row) => row.number ?? "—", className: "num" }, { key: "name", header: t("bulkGrid.col.name"), cell: (row) => row.name }]}
               tail={{ header: t("bulkGrid.col.status"), cell: (row) => {
                 const state = states[rows.indexOf(row)]!;
                 return state.errors ? { tone: "error", content: t("bulkGrid.status.error") } : state.changed ? { tone: "changed", content: t("bulkGrid.status.changed", { n: state.changed }) } : { tone: "same", content: t("bulkGrid.status.same") };
               } }} rowHeader={t("bulkGrid.col.row")} activeCell={activeCell} onActiveChange={setActiveCell}
-              label={t("bulkGrid.title", { scope: t("bulkGrid.scopeAll") })} parsePaste={parseTsv} pasteSkipsBlanks
-              onPasteResult={(next) => { const notice = pasteSkippedText(next); setPasteNotice(notice); if (notice) announce(notice); }}
-              onCell={(row, ci, text) => (setTyped((x) => ({ ...x, [row.id]: { ...x[row.id], [fields[ci]!.key]: text } })), setMarks((m) => (m[row.id] ? { ...m, [row.id]: {} } : m)))} />
+              label={t("bulkGrid.title", { scope: t("bulkGrid.scopeAll") })} parsePaste={parseTsv} onPaste={paste.paste}
+              onCell={(row, ci, text) => write([{ id: row.id, key: fields[ci]!.key, text }])} />
           </div>
+          {paste.waiting.length > 0 && <GridPasteLines paste={paste} columns={titled} />}
         </>
       )}
-      {step === "done" && result && c && <GridDone result={result} cells={c.cells} now={c.now} reason={reason ? t(`bulkGrid.reason.${reason}` as never) : ""} left={errors} refusedCells={preview ? Object.values(refusedCells(preview)).reduce((n, m) => n + Object.keys(m).length, 0) : 0} onFix={fixLeft} />}
+      {step === "done" && result && c && <GridDone result={result} cells={c.cells} now={c.now} reason={reason ? t(`bulkGrid.reason.${reason}` as never) : ""} left={errors} held={paste.waiting.length} refusedCells={preview ? Object.values(refusedCells(preview)).reduce((n, m) => n + Object.keys(m).length, 0) : 0} onFix={fixLeft} />}
       {step === "check" && preview && <GridPreview preview={preview} columns={fields} label={fieldLabel} show={(key, raw) => { const f = GRID_FIELDS.find((x) => x.key === key); return f ? shownText(f, raw, words(f.key)) : (raw ?? ""); }} who={(id) => rows.find((r) => r.id === id)} reason={reason} onReason={setReason} memo={memo} onMemo={setMemo} tried={tried} setup={setup} />}
     </>
   );
@@ -222,6 +235,7 @@ function GridWorkspace() {
         step={step}
         body={stepBody}
         errors={errors}
+        held={paste.waiting.length}
         changedPeople={rows.filter((_, i) => states[i]!.changed > 0).length}
         nowCells={cellsBy("now")}
         secondCells={cellsBy("second")}
