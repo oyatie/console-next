@@ -44,6 +44,9 @@ test.each([
 test("phone: an incomplete number has no E.164 form", () => {
   expect(phoneE164("010-234")).toBeNull();
   expect(complete(FORMATS.phone, "010234")).toBe(false);
+  // A mobile number is always eleven digits; a landline and an old 011 number may have ten.
+  for (const raw of ["010-123-0001", "+82 10-123-0001"]) expect(phoneE164(raw)).toBeNull();
+  expect(phoneE164("011-123-0001")).toBe("+82111230001");
 });
 
 test("insurance numbers are grouped by four, with a length band", () => {
