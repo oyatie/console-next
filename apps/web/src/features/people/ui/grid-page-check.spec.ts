@@ -5,8 +5,9 @@ import { expect, test, gridActionBar, mount, pasteClipboard, readAgain } from ".
 
 const PREVIEW = "**/api/v1/employees/corrections/bulk/preview";
 type Sent = { employee_id: string; changes: Record<string, string | null> }[];
-/** Answers each check with the rows it was sent, as the server does, and holds the first answer until told. */
-async function checks(page: Page, hold?: Promise<void>) {
+const RECORDED = "Assistant manager";
+/** Answers each check with the rows it was sent and the job on record, as the server does, and holds the first answer until told. */
+async function checks(page: Page, hold?: Promise<void>, recorded = () => RECORDED) {
   const sent: Sent[] = [];
   await page.route(PREVIEW, async (route) => {
     const rows = route.request().postDataJSON().rows as Sent;
@@ -15,7 +16,7 @@ async function checks(page: Page, hold?: Promise<void>) {
     await route.fulfill({ json: {
       preview_id: "preview", preview_digest: `digest-${sent.length}`, step_up_required: false,
       counts: { selected: rows.length, change: rows.length, pending: 0, unchanged: 0, refused: 0 },
-      rows: rows.map(({ employee_id, changes }) => ({ employee_id, outcome: "CHANGE", fields: Object.entries(changes).map(([field, after]) => ({ field, before: "Assistant manager", after, path: "NOW" })) })),
+      rows: rows.map(({ employee_id, changes }) => ({ employee_id, outcome: "CHANGE", fields: Object.entries(changes).map(([field, after]) => ({ field, before: recorded(), after, path: "NOW" })) })),
     } });
   });
   return sent;
@@ -27,7 +28,6 @@ const type = async (page: Page, r: number, text: string) => {
   await page.keyboard.press("Enter");
 };
 
-const RECORDED = "Assistant manager";
 for (const [way, back] of Object.entries({
   typing: (page: Page) => type(page, 1, RECORDED),
   fill: async (page: Page) => {
@@ -130,4 +130,36 @@ test("GridPage applies only what the check on screen shows", async ({ page }) =>
   expect(applied).toEqual([]);
   await page.getByRole("button", { name: /^Apply 1 cell/ }).click();
   await expect.poll(() => applied.map(({ rows, preview_digest }) => [rows[0]!.changes, preview_digest])).toEqual([[{ job: "Cook" }, `digest-${sent.length}`]]);
+});
+
+test("GridPage applies nothing over what a colleague recorded since the check, though the list was not read again, and has no way back while it saves", async ({ page }) => {
+  let recorded = RECORDED;
+  await checks(page, undefined, () => recorded);
+  let applied = 0;
+  let save = () => {};
+  const saved = new Promise<void>((resolve) => { save = resolve; });
+  await page.route("**/api/v1/employees/corrections/bulk", async (route) => {
+    applied += 1;
+    await saved;
+    await route.fulfill({ json: { batch_id: "batch", counts: { selected: 1, change: 1, pending: 0, unchanged: 0, refused: 0 }, rows: [{ employee_id: "emp-1", outcome: "CHANGE" }] } });
+  });
+  await mount(page, true, "page");
+  await type(page, 0, "Welder");
+  await page.getByRole("button", { name: "Check", exact: true }).click();
+  await page.getByText("Typing mistake").click();
+  recorded = "Nurse";
+  const apply = page.getByRole("button", { name: /^Apply 1 cell/ }), back = page.getByRole("button", { name: "Back to editing" });
+  await apply.click();
+  await expect(page.getByText("checked again, review and apply")).toBeVisible();
+  await expect(page.getByRole("table").last()).toContainText("Nurse");
+  expect(applied).toBe(0);
+  // Seen and applied: until the server has answered there is no way back to edits that are already being saved.
+  await apply.click();
+  await expect.poll(() => applied).toBe(1);
+  await expect(back).toHaveAttribute("aria-disabled", "true");
+  await back.click({ force: true });
+  await expect(apply).toBeVisible();
+  save();
+  await expect(apply).toHaveCount(0);
+  await expect(page.getByRole("grid")).toHaveCount(0);
 });

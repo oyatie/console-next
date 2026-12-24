@@ -137,7 +137,7 @@ export function GridConsole({
           </>
         ) : previewCounts ? (
           <>
-            <Button variant="ghost" onClick={onBack}>
+            <Button variant="ghost" aria-disabled={commitPending || undefined} onClick={() => commitPending || onBack()}>
               {t("bulkGrid.back")}
             </Button>
             <Button variant="primary" aria-disabled={commitPending || undefined} onClick={onCommit}>
