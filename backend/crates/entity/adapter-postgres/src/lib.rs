@@ -117,7 +117,7 @@ pub use org_end::{EndOffer, OrgUnitEndOptions, OrgUnitErased};
 pub use org_units::{OrgUnitSetupFuture, OrgUnitSetupWritePort, RoutedFuture};
 pub use record_end::{OpenExitCase, RecordEndOptions};
 pub use registration_end::RegistrationEndOptions;
-pub use setup_draft::{Draft, create_drafts_in_tx, void_drafts_in_tx};
+pub use setup_draft::{Draft, create_drafts_in_tx, draft_name, void_drafts_in_tx};
 
 use console_entity_application::{Actor, Revision};
 use console_entity_domain::Refusal;

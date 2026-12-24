@@ -6,6 +6,7 @@
 
 use std::collections::BTreeMap;
 
+use console_entity_adapter_postgres::draft_name;
 use console_entity_adapter_postgres::employment_moves::{entity_label, open_workplace_entity};
 use console_hr_domain::import::plan::PlannedRow;
 use console_hr_domain::import::setup_org::SetupOrg;
@@ -68,25 +69,38 @@ pub async fn entity_names(
         if names.contains_key(&workplace) {
             continue;
         }
-        // A workplace or legal entity the apply creates first is named as the file names it.
-        let entity = match setup.workplaces.iter().find(|w| w.id == workplace) {
-            Some(new) => new.legal_entity_id,
-            None => open_workplace_entity(tx.as_mut(), org, workplace, None)
-                .await
-                .map_err(coded)?,
-        };
-        let label = match setup.legal_entities.iter().find(|e| e.id == entity) {
-            Some(new) => Some(new.name.clone()),
-            None => entity_label(tx.as_mut(), org, entity, today_kst())
-                .await
-                .map_err(coded)?,
-        };
-        let name = label
-            .filter(|name| !name.trim().is_empty())
-            .unwrap_or_else(|| ENTITY_UNDECIDED.to_owned());
-        names.insert(workplace, name);
+        names.insert(workplace, entity_name(tx, org, workplace, setup).await?);
     }
     Ok(names)
+}
+
+/// The name of the legal entity of `workplace` today.
+///
+/// # Errors
+/// As [`entity_names`].
+pub async fn entity_name(
+    tx: &mut sqlx::Transaction<'_, Postgres>,
+    org: Uuid,
+    workplace: Uuid,
+    setup: &SetupOrg,
+) -> Result<String, HrError> {
+    let entity = match setup.workplaces.iter().find(|w| w.id == workplace) {
+        Some(new) => new.legal_entity_id,
+        None => open_workplace_entity(tx.as_mut(), org, workplace, None)
+            .await
+            .map_err(coded)?,
+    };
+    // A legal entity setup drafted is named as the file named it, in this apply or an earlier one.
+    let label = match setup.legal_entities.iter().find(|e| e.id == entity) {
+        Some(new) => Some(new.name.clone()),
+        None => match entity_label(tx.as_mut(), org, entity, today_kst()).await {
+            Ok(None) => draft_name(tx, org, entity).await?,
+            named => named.map_err(coded)?,
+        },
+    };
+    Ok(label
+        .filter(|name| !name.trim().is_empty())
+        .unwrap_or_else(|| ENTITY_UNDECIDED.to_owned()))
 }
 
 /// The legal entity text of one planned new person.
