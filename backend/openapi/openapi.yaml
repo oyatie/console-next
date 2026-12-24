@@ -27490,7 +27490,9 @@ paths:
       description: >-
         DRAFT or PRECHECKED: every edit returns the request to DRAFT, so a stored preflight receipt must be re-run before
         submit. APPROVED before its effective date (scheduled-change edit): only effectiveDate and reason move (a kind or proposal is 409
-        org_change_scheduled_content); moved to today it applies at once; under approval.policy.org_structure = route
+        org_change_scheduled_content). A new date is checked first: what would stop the change on that date but not on the
+        current one is 409 preflight_blocked with the blocker codes in error.reasons, and the response's preflight is what
+        the check found (not stored). Moved to today it applies at once; under approval.policy.org_structure = route
         only a caller holding org_change_apply may move it (403 org_change_scheduled_locked). Omitted fields are left
         unchanged.
       security:
@@ -27539,6 +27541,8 @@ paths:
         A successful solo decision returns sole_holder_exception and, when another step remains, the next offer.
         Invalid step-up returns 401 step_up_failed. The review period and notice audience are fingerprinted.
         Steps decide strictly in order and a rejection ends the request as REJECTED.
+        When the last approval comes after effectiveDate, effectiveDate becomes that day (Asia/Seoul); a date.passed event
+        keeps both dates.
         CANCELLED returns 409 lifecycle.refuse.withdrawn before checking expected_version;
         a mismatch returns 409 lifecycle.refuse.stale_version with error.details.current_version.
         Missing or expired approval authority returns 403 org_change.refuse.missing_grant, before document-version checks.
@@ -28022,7 +28026,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
     post:
-      x-console-authz: {"permission": "OrgChangeApply", "scope": "capability"}
+      x-console-authz: {"permission": "OrgChangeApply", "scope": "tenant"}
       tags:
       - entity
       operationId: applyOrgSetupBatch
@@ -28090,7 +28094,7 @@ paths:
   /api/v1/org-structure/batches/{batchId}/undo:
     get:
       # SPDX-License-Identifier: LicenseRef-Proprietary
-      x-console-authz: {"permission": "OrgChangeApply", "scope": "capability"}
+      x-console-authz: {"permission": "OrgChangeApply", "scope": "tenant"}
       tags:
       - entity
       operationId: rehearseOrgSetupUndo
@@ -63856,6 +63860,10 @@ components:
           description: An OrgChangeStatus wire value.
         reason:
           type: string
+          description: The two dates, old and new, joined by a slash where the action is date.passed.
+        reasonCode:
+          type: string
+          description: The stable code of a returned step's reason, or of what refused the change on its date (an error code in capitals).
     OrgChangeKind:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: string
@@ -63980,6 +63988,23 @@ components:
         count:
           type: integer
           format: int64
+        changes:
+          type: array
+          description: OTHER_OPEN_CHANGE only. Those of the counted changes which the reader may open, first to take effect first.
+          items:
+            type: object
+            required: [id, code, effectiveDate]
+            properties:
+              id:
+                $ref: '#/components/schemas/Uuid'
+              code:
+                type: string
+              draftedByName:
+                type: string
+                description: Absent when the reader's access covers only part of the tenant.
+              effectiveDate:
+                type: string
+                format: date
         acknowledge:
           type: boolean
           description: True when a submission that sends the check's receipt must name this code in acknowledged. Absent otherwise.
@@ -64496,8 +64521,9 @@ components:
           - PEOPLE
           - LATER_CHANGE
           - PARENT
+          - SCOPE
           - OTHER
-          description: What has to be undone or moved before this batch (OTHER when the reader may not see it); absent when it can be undone now.
+          description: What has to be undone or moved before this batch (OTHER when the reader may not see it), or SCOPE when the reader's access does not cover the whole tenant; absent when it can be undone now.
         undo_first:
           type: string
           format: uuid

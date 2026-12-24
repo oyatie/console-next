@@ -20,8 +20,10 @@ pub(crate) async fn apply_org_unit_op(
         effective_date.day()
     );
     let active_head = |head: Option<UnitHead>| {
-        head.filter(|head| !head.dissolved)
-            .ok_or_else(|| PgOrgChangeError::from(KernelError::conflict("org unit is not active")))
+        head.filter(|head| !head.dissolved).ok_or_else(|| {
+            let gone = KernelError::conflict("org unit is not active");
+            PgOrgChangeError::from(gone.with_code("ORG_UNIT_UNAVAILABLE"))
+        })
     };
     if let OrgProposalOp::RenameOrgUnit { org_unit_id, .. }
     | OrgProposalOp::DissolveOrgUnit { org_unit_id, .. } = op
@@ -39,9 +41,9 @@ pub(crate) async fn apply_org_unit_op(
             parent_id,
             name,
         } => {
-            let parent = resolve_parent(tx, org, *parent_id).await?.map_err(|()| {
-                PgOrgChangeError::from(KernelError::conflict("parent org unit is not active"))
-            })?;
+            let parent = resolve_parent(tx, org, *parent_id)
+                .await?
+                .map_err(parent_gone)?;
             let mut attributes = serde_json::json!({
                 "name": name,
                 "kind": kind.as_attr(),
@@ -81,9 +83,7 @@ pub(crate) async fn apply_org_unit_op(
             let head = active_head(load_unit_head(tx, *org_unit_id).await?)?;
             let parent = resolve_parent(tx, org, Some(*parent_id))
                 .await?
-                .map_err(|()| {
-                    PgOrgChangeError::from(KernelError::conflict("parent org unit is not active"))
-                })?;
+                .map_err(parent_gone)?;
             if !head.kind.admits_parent(parent.as_ref().map(|p| p.kind)) {
                 return Err(
                     KernelError::conflict("org unit kind cannot nest under that parent").into(),
@@ -159,4 +159,10 @@ pub(crate) async fn apply_org_unit_op(
         now,
     )?
     .with_snapshots(before, Some(after)))
+}
+
+fn parent_gone((): ()) -> PgOrgChangeError {
+    KernelError::conflict("parent org unit is not active")
+        .with_code("ORG_UNIT_PARENT_UNAVAILABLE")
+        .into()
 }

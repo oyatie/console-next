@@ -40,6 +40,7 @@ pub(crate) const SELECT_REQUEST_PAGE: &str = select_request!(
      ORDER BY r.created_at DESC, r.id LIMIT $4 OFFSET $5"
 );
 
+#[derive(Clone)]
 pub(crate) struct RequestRow {
     pub(crate) code: String,
     pub(crate) reason: String,

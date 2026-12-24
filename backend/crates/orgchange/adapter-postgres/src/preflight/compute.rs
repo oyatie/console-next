@@ -187,6 +187,7 @@ pub(crate) async fn compute_preflight(
                 dependent_kind: Some("employee".to_owned()),
                 count: Some(scoped_people),
                 acknowledge: false,
+                changes: Vec::new(),
             });
             dependents_total += scoped_people;
         }
@@ -201,6 +202,7 @@ pub(crate) async fn compute_preflight(
                 count: Some(ending),
                 // People lose what they can open that day, and only a new grant brings it back.
                 acknowledge: true,
+                changes: Vec::new(),
             });
         }
     }
@@ -234,6 +236,7 @@ pub(crate) async fn compute_preflight(
             dependent_kind: None,
             count: None,
             acknowledge: false,
+            changes: Vec::new(),
         });
     }
 

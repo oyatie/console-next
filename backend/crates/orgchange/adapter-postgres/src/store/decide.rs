@@ -199,6 +199,11 @@ impl PgOrgChangeStore {
                     .bind(now)
                     .execute(tx.as_mut())
                     .await?;
+                    if next == OrgChangeStatus::Approved {
+                        let run = (org, actor, now);
+                        super::dates::date_today_if_past(tx, run, id, request.effective_date)
+                            .await?;
+                    }
                 }
                 // A decision taken on a delegator's authority names them in the trail.
                 let event_reason = match acted_as_delegate_for {

@@ -96,10 +96,7 @@ impl RestError {
             );
         }
         let message = e.message();
-        let code = match &e {
-            PgOrgChangeError::Domain(k) | PgOrgChangeError::Frozen(k) => k.code,
-            _ => None,
-        };
+        let code = e.code();
         if let PgOrgChangeError::PreflightBlocked(codes) = e {
             let mut refusal = Self::new(StatusCode::CONFLICT, "preflight_blocked", message);
             refusal.reasons = codes;

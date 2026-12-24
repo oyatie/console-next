@@ -13,6 +13,23 @@ properties:
   count:
     type: integer
     format: int64
+  changes:
+    type: array
+    description: OTHER_OPEN_CHANGE only. Those of the counted changes which the reader may open, first to take effect first.
+    items:
+      type: object
+      required: [id, code, effectiveDate]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        code:
+          type: string
+        draftedByName:
+          type: string
+          description: Absent when the reader's access covers only part of the tenant.
+        effectiveDate:
+          type: string
+          format: date
   acknowledge:
     type: boolean
     description: True when a submission that sends the check's receipt must name this code in acknowledged. Absent otherwise.

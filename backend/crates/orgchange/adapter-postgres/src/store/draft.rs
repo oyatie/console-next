@@ -23,6 +23,7 @@ impl PgOrgChangeStore {
         let org = current_org().map_err(KernelError::from)?;
         let now = OffsetDateTime::now_utc();
         let (people, units) = (self.employment_transfer(), self.org_unit_write.clone());
+        let placed_facts = self.placed_facts.clone();
 
         with_audits(&self.pool, org, |tx| {
             Box::pin(async move {
@@ -59,9 +60,18 @@ impl PgOrgChangeStore {
                         &request.target,
                     )?;
                     may_touch_scheduled(tx, org, &request, holds_apply).await?;
-                    let ports = (people.as_deref(), units.as_deref());
-                    let audits = reschedule_in_tx(tx, (org, actor, now), id, &patch, ports).await?;
-                    return Ok((require_detail(tx, id).await?, audits));
+                    let ports = (
+                        people.as_deref(),
+                        units.as_deref(),
+                        placed_facts.as_deref(),
+                    );
+                    let run = (org, actor, now);
+                    let (checked, audits) =
+                        reschedule_in_tx(tx, run, id, &request, &patch, ports).await?;
+                    let mut detail = require_detail(tx, id).await?;
+                    // Answered, not stored: the record keeps what its submission was checked on.
+                    detail.preflight = checked.or(detail.preflight);
+                    return Ok((detail, audits));
                 }
                 if !request.status.is_draft_editable() {
                     return Err(KernelError::conflict(

@@ -2,7 +2,7 @@ use crate::*;
 use console_platform_authz::cedar_pbac::visible::EmployeeVisibility;
 
 /// What the rehearsal borrows from other contexts: the transfer, the unit write, the placed facts.
-type RehearsalPorts<'a> = (
+pub(crate) type RehearsalPorts<'a> = (
     Option<&'a dyn EmploymentTransferPort>,
     Option<&'a dyn OrgUnitWritePort>,
     Option<&'a dyn PlacedFactsPort>,

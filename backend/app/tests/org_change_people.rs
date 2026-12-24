@@ -29,9 +29,17 @@ mod held;
 mod hired_today;
 #[path = "org_change_people/impact_concurrency.rs"]
 mod impact_concurrency;
+#[path = "org_change_people/late.rs"]
+mod late;
 #[allow(dead_code)]
 #[path = "../../test-support/org_change_fixtures.rs"]
 mod org_change_fixtures;
+#[path = "org_change_people/overlap.rs"]
+mod overlap;
+#[path = "../../test-support/person_fixtures.rs"]
+mod person_fixtures;
+#[path = "org_change_people/redate.rs"]
+mod redate;
 #[path = "org_change_people/refusals.rs"]
 mod refusals;
 #[path = "org_change_people/schedule.rs"]
