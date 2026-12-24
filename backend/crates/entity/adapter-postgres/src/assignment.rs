@@ -194,12 +194,12 @@ impl PgEntityStore {
                 // same grants put its entity and its workplace on that list.
                 let rows = sqlx::query(
                     "SELECT a.id, a.employee_id, a.legal_entity_id, a.workplace_id, a.valid_from, a.valid_to, a.cause, \
-                            e.name, e.display_name, e.english_name, w.name AS workplace_name FROM employment_assignments a \
+                            company.name, company.display_name, company.english_name, place.name AS workplace_name FROM employment_assignments a \
                      LEFT JOIN LATERAL (SELECT r.name, r.display_name, r.english_name FROM legal_entity_revisions r \
                                         WHERE r.org_id = a.org_id AND r.legal_entity_id = a.legal_entity_id \
-                                        ORDER BY r.effective_from > entity_today(), abs(r.effective_from - entity_today()), r.version DESC LIMIT 1) e ON true \
+                                        ORDER BY r.effective_from > entity_today(), abs(r.effective_from - entity_today()), r.version DESC LIMIT 1) company ON true \
                      LEFT JOIN LATERAL (SELECT r.name FROM workplace_revisions r WHERE r.org_id = a.org_id AND r.workplace_id = a.workplace_id \
-                                        ORDER BY r.effective_from > entity_today(), abs(r.effective_from - entity_today()), r.version DESC LIMIT 1) w ON true \
+                                        ORDER BY r.effective_from > entity_today(), abs(r.effective_from - entity_today()), r.version DESC LIMIT 1) place ON true \
                      WHERE a.employee_id = $1 AND a.superseded_at IS NULL \
                        AND ($2::uuid[] IS NULL OR a.legal_entity_id = ANY($2) OR a.workplace_id = ANY($2)) ORDER BY a.valid_from DESC",
                 )
