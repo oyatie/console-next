@@ -41,6 +41,8 @@ export type PayslipPayload = {
   employeeCompany: string | null;
   orgUnit: string | null;
   position: string | null;
+  /** Whether a pay account was on file at issue; null when the payslip does not say. */
+  bankRegistered: boolean | null;
   workDays: number | null;
   paidHolidayDays: number | null;
   overtimeHours: number | null;
@@ -196,6 +198,7 @@ export function parsePayslipPayload(raw: unknown): PayslipPayload | null {
     employeeCompany: asText(obj.employee_company),
     orgUnit: asText(obj.org_unit),
     position: asText(obj.position),
+    bankRegistered: typeof obj.bank_account_registered === "boolean" ? obj.bank_account_registered : null,
     workDays: asNonNegativeNumber(obj.work_days),
     paidHolidayDays: asNonNegativeNumber(obj.paid_holiday_days),
     overtimeHours: asNonNegativeNumber(obj.overtime_hours),
