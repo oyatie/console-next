@@ -667,12 +667,14 @@ test("backend artifacts have one same-run producer and no staleness or promotion
   assert.equal(first.if, undefined);
   assert.equal(first["continue-on-error"], true);
   assert.equal(first.with.path, "backend/target/release/console-app");
+  assert.equal(first.with["if-no-files-found"], "error");
   assert.equal(second.uses, first.uses);
   assert.equal(second.if, `\${{ steps.${first.id}.outcome == 'failure' }}`);
   assert.equal(second["continue-on-error"], undefined, "a second failure stops the job");
   assert.deepEqual(second.with, { ...first.with, overwrite: true });
   const steps = ci.jobs["backend-release"].steps;
-  assert.equal(steps.indexOf(second), steps.indexOf(first) + 1);
+  const [wait, next] = steps.slice(steps.indexOf(first) + 1);
+  assert.deepEqual([wait.if, wait.run, next], [second.if, "sleep 30", second]);
 });
 
 test("a design-system PR runs the repository text gates and passes ci-ok with every backend job skipped", () => {
