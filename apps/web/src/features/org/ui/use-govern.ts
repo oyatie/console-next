@@ -57,7 +57,7 @@ export function useGovernSubmit(build: () => Body, s: GovernState, after?: (out:
     onSuccess: (out) => {
       if (out.sent !== "sent") return void nav({ to: "/org/changes/$id", params: { id: out.id }, search: STAYED[out.sent] });
       const message =
-        s.mode === "route" ? t("orgChange.receipt.routedChart", { title: out.title, code: out.code })
+        s.mode === "route" ? t("orgChange.receipt.routedChart", { title: out.title, code: out.code, date: fmtDate(s.g.date) })
         : s.mode === "schedule" ? t("orgChange.receipt.scheduled", { title: out.title, code: out.code, date: fmtDate(s.g.date) })
         : t("orgChange.receipt.applied", { title: out.title, code: out.code });
       noteChange({ id: out.id, code: out.code, found: out.found, message: [message, out.more].filter(Boolean).join(" · ") });
