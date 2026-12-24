@@ -27533,6 +27533,7 @@ paths:
           $ref: '#/components/responses/ServiceUnavailable'
   /api/v1/org-changes/{id}/access-moves:
     get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       tags:
       - org
       operationId: getOrgChangeAccessMoves
@@ -27565,6 +27566,7 @@ paths:
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
     put:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       tags:
       - org
       operationId: chooseOrgChangeAccessMoves
@@ -42569,6 +42571,13 @@ components:
               type: string
             command_id:
               type: [string, 'null']
+            refused:
+              type: object
+              required: [reason_code]
+              description: Present on an approved org change that could not take effect on its date; the recorded code of what stopped it.
+              properties:
+                reason_code:
+                  type: [string, 'null']
             grants:
               type: array
               items:

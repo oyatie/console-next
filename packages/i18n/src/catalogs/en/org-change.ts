@@ -73,7 +73,6 @@ export const enOrgChange = {
   "orgChange.decide.prevMemo": "{role} step · {name}: {memo}",
   "orgChange.decided.APPROVED": "Approved the {role} step · {code}",
   "orgChange.decided.applies": "Effective {date}",
-  "orgChange.decided.drafter": "Needs the drafter: {what}",
   "orgChange.decided.REJECTED": "Rejected at the {role} step · {code}",
   "orgChange.decided.openNextStep": "Open the next step ({role})",
   "orgChange.decided.openNext": "Open the next approval",
