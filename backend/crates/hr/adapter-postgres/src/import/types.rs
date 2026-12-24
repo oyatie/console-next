@@ -50,6 +50,9 @@ pub struct SkippedImportRow {
     pub outcome: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason_code: Option<String>,
+    /// The field whose cell the refusal is about.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refusal_field: Option<String>,
 }
 
 /// New people of the run missing each register item (the exit reason: former

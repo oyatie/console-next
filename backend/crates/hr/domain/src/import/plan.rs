@@ -44,6 +44,10 @@ pub struct OnFile {
     pub worksite_address: Option<String>,
     /// The employment profile's employment type; `None`: no profile yet.
     pub employment_type: Option<String>,
+    pub contract_end_date: Option<String>,
+    pub probation_end_date: Option<String>,
+    /// The person's latest leave of absence.
+    pub leave: Option<LeaveOnFile>,
     /// The head's `updated_at` (RFC 3339): apply refuses if it moved.
     pub observed: String,
     /// IMPORT-2: the legacy v1 keyed hash of the stored resident registration number, if any.
@@ -56,6 +60,14 @@ pub struct OnFile {
     pub id_type: Option<String>,
     /// The roster facts recorded for the person, by correction field, in stored form.
     pub facts: BTreeMap<String, String>,
+}
+
+/// A recorded leave of absence, as an updated sheet is compared with it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LeaveOnFile {
+    pub start_date: String,
+    pub leave_type: Option<String>,
+    pub expected_return_date: Option<String>,
 }
 
 impl std::fmt::Debug for OnFile {
@@ -109,8 +121,10 @@ pub struct FactChange {
 }
 
 /// A difference import never writes for an existing person, with where it
-/// is done instead: `lifecycle_transfer` (personnel order), `exit_case` (exit
-/// processing), `rehire` (rehire).
+/// is done instead: `lifecycle_transfer` (personnel order), `placement` (the queue of
+/// people with no workplace), `lifecycle` (contract renewal), `leave` (leave of absence),
+/// `correction`, `exit_case` (exit processing), `rehire` (rehire); `former`: nowhere, the
+/// record of someone who left stays as it is.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Deferred {
     pub field: &'static str,
@@ -251,7 +265,8 @@ pub struct PlannedRow {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub facts_unread: Vec<String>,
     /// `insert` / `update`: the staged facts this row records (home address, personal
-    /// email, note), by name alone; the settle takes the values from the stage.
+    /// email, note), by name alone; the settle takes the values from the stage. `rrn`: the
+    /// first registration number recorded for a person on file.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub staged_facts: Vec<String>,
     /// Staged facts the person's record already holds and the uploader cannot read: kept,

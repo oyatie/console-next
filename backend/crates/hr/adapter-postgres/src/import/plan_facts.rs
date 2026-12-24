@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use console_entity_adapter_postgres::employment_hire::{open_workplaces, unit_placement};
 use console_hr_domain::import::cells::parse_import_date;
-use console_hr_domain::import::plan::{ImportRow, OnFile};
+use console_hr_domain::import::plan::{ImportRow, LeaveOnFile, OnFile};
 use sqlx::Postgres;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -117,6 +117,11 @@ struct PersonRow {
     updated_at: OffsetDateTime,
     starts: Vec<String>,
     employment_type: Option<String>,
+    contract_end_date: Option<String>,
+    probation_end_date: Option<String>,
+    leave_start_date: Option<String>,
+    leave_type: Option<String>,
+    leave_return_date: Option<String>,
     rrn_hmac: Option<Vec<u8>>,
     rrn_hmac_v2: Option<Vec<u8>>,
     aliases: Vec<String>,
@@ -175,7 +180,11 @@ pub async fn people_for_rows(
                       WHERE l.org_id = e.org_id AND l.employee_id = e.id \
                         AND l.event_type IN ('ONBOARD', 'REHIRE') \
                         AND l.state IN ('APPLIED', 'SCHEDULED')) AS starts, \
-                p.employment_type, r.rrn_hmac, r.rrn_hmac_v2, ea.workplace_id, \
+                p.employment_type, \
+                p.contract_end_date::TEXT AS contract_end_date, p.probation_end_date::TEXT AS probation_end_date, \
+                lv.effective_date::TEXT AS leave_start_date, lv.leave_type, \
+                lv.expected_return_date::TEXT AS leave_return_date, \
+                r.rrn_hmac, r.rrn_hmac_v2, ea.workplace_id, \
                 ARRAY(SELECT c.from_number FROM employee_number_changes c \
                       WHERE c.org_id = e.org_id AND c.employee_id = e.id \
                         AND c.undone_at IS NULL AND c.from_number IS NOT NULL) AS aliases, \
@@ -190,7 +199,12 @@ pub async fn people_for_rows(
          FROM person_employees_current e \
          LEFT JOIN employee_employment_profiles p ON p.org_id = e.org_id AND p.employee_id = e.id \
          LEFT JOIN employee_rrn r ON r.org_id = e.org_id AND r.employee_id = e.id \
-         ",
+         LEFT JOIN LATERAL (SELECT l.effective_date, l.leave_type, l.expected_return_date \
+             FROM employee_lifecycle_events l \
+             WHERE l.org_id = e.org_id AND l.employee_id = e.id \
+               AND l.event_type = 'LEAVE_OF_ABSENCE' AND l.state = 'APPLIED' AND NOT",
+        crate::event_voided!("l"),
+        "    ORDER BY l.effective_date DESC, l.created_at DESC LIMIT 1) lv ON TRUE ",
         crate::assignment_lateral!(),
         "         WHERE e.org_id = $1 AND e.merged_into_employee_id IS NULL \
            AND (e.employee_number = ANY($2) \
@@ -240,6 +254,13 @@ pub async fn people_for_rows(
                 worksite_name: p.worksite_name,
                 worksite_address: p.worksite_address,
                 employment_type: p.employment_type,
+                contract_end_date: p.contract_end_date,
+                probation_end_date: p.probation_end_date,
+                leave: p.leave_start_date.map(|start_date| LeaveOnFile {
+                    start_date,
+                    leave_type: p.leave_type,
+                    expected_return_date: p.leave_return_date,
+                }),
                 observed: p
                     .updated_at
                     .format(&Rfc3339)

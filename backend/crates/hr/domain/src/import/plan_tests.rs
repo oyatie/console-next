@@ -41,6 +41,8 @@ pub(super) fn person(number: &str, name: &str, status: &str) -> OnFile {
 
 #[path = "plan_facts_tests.rs"]
 mod facts;
+#[path = "plan_held_tests.rs"]
+mod held;
 #[path = "plan_world_tests.rs"]
 mod world;
 pub(super) use world::World;
@@ -68,6 +70,7 @@ fn a_known_number_is_that_person_whatever_its_place_in_the_file() {
 fn import_never_moves_status_unit_or_exit_it_defers_them() {
     let mut on_leave = person("E-1", "김일", "ON_LEAVE");
     on_leave.job = Some("회계".into());
+    on_leave.workplace_id = Some(Uuid::new_v4());
     let world = World::new(vec![on_leave]);
     let mut changed = row("f|r2", Some("E-1"), "김일");
     changed.job = Some("인사".into());

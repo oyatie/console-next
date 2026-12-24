@@ -313,3 +313,41 @@ fn a_kept_staged_fact_is_named_and_never_blocks() {
         ]
     );
 }
+
+/// A roster fact that did not read stays empty on the person, and the review list says so.
+#[test]
+fn a_fact_that_did_not_read_is_listed_for_its_row() {
+    let mut new = plan("new", "insert", None, None);
+    new.new_person = Some(new_person(Some("E-1")));
+    new.facts_unread = vec!["nationality".into()];
+    let mut refused = plan(
+        "refused",
+        "refused",
+        Some("identity_mismatch"),
+        Some("name"),
+    );
+    refused.facts_unread = vec!["nationality".into()];
+    let rows = ["new", "refused"].map(|key| ImportRow {
+        source_key: key.into(),
+        ..ImportRow::default()
+    });
+    let queue = review_queue(&rows, &[new, refused], &[], &|_, _| Some("J2".into()));
+    let listed: Vec<_> = (queue.items.iter())
+        .filter(|item| item.reason == "fact_invalid")
+        .map(|item| {
+            (
+                item.id.as_str(),
+                item.blocking,
+                item.field,
+                item.cell.as_deref(),
+            )
+        })
+        .collect();
+    let of_new = (
+        "new#fact_invalid:nationality",
+        false,
+        Some("nationality"),
+        Some("J2"),
+    );
+    assert_eq!(listed, [of_new]);
+}

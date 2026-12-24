@@ -55,6 +55,7 @@ pub async fn final_report(
             outcome: row["outcome"].as_str().unwrap_or_default().to_owned(),
             // The planned row carries its refusal as `refusal_code`: the held row names why it was held.
             reason_code: row["refusal_code"].as_str().map(str::to_owned),
+            refusal_field: row["refusal_field"].as_str().map(str::to_owned),
         })
         .collect();
     Ok(report)

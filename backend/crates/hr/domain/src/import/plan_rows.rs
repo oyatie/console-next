@@ -29,11 +29,12 @@
 
 use std::collections::BTreeMap;
 
-use super::plan::{Decisions, ImportRow, NewPerson, PlanFacts, PlannedRow};
+use super::plan::{Decisions, Deferred, ImportRow, NewPerson, PlanFacts, PlannedRow};
 use super::plan_cells_id::{
     apply_cell_overrides, is_pre_hire_not_issued_candidate, new_identity_refusal,
     not_issued_key_counts, parse_plan_date, resolve_new_person_id_type, validate_row_id_precheck,
 };
+use super::plan_dates::{ends, leave_without_status};
 use super::plan_group;
 use super::plan_identity::{Identity, candidate, identify};
 use super::plan_numbers;
@@ -220,20 +221,10 @@ fn new_person(
     decisions: &Decisions,
 ) -> PlannedRow {
     // r3:hire-16: the profile's dated ends, as typed dates or refused.
-    let mut ends = [None, None];
-    for (slot, (field, raw)) in ends.iter_mut().zip([
-        ("contract_end_date", &row.contract_end_date),
-        ("probation_end_date", &row.probation_end_date),
-    ]) {
-        if let Some(raw) = raw {
-            match parse_plan_date(raw, field) {
-                Ok(date) if hire.is_none_or(|h| date >= h) => *slot = Some(date.to_string()),
-                Err((code, f)) => return refused(base, code, f),
-                _ => return refused(base, "invalid_date", field),
-            }
-        }
-    }
-    let [contract_end_date, probation_end_date] = ends;
+    let [contract_end_date, probation_end_date] = match ends(row, hire) {
+        Ok(ends) => ends,
+        Err((code, field)) => return refused(base, code, field),
+    };
     let (status, leave) = match plan_status::new_status(row, (hire, exit), facts, decisions) {
         Ok(status) => status,
         Err((code, field)) => return refused(base, code, field),
@@ -294,6 +285,24 @@ fn new_person(
     };
     // Read within the employer once it is confirmed: not unknown yet, so not asked about.
     let waiting = plan_place::awaits_employer(row, decisions);
+    // The employment profile holds the end dates and only an employment type makes one: without
+    // it they are held, and so is a leave the status does not say the person is on.
+    let mut deferred = Vec::from_iter(unmapped.clone());
+    if kind.is_none() {
+        let ends = [
+            ("contract_end_date", &contract_end_date),
+            ("probation_end_date", &probation_end_date),
+        ];
+        deferred.extend(ends.into_iter().filter_map(|(field, end)| {
+            Some(Deferred {
+                field,
+                from: None,
+                to: Some(end.clone()?),
+                route: "correction",
+            })
+        }));
+    }
+    deferred.extend(leave_without_status(row, status, decisions));
     let (first, held) = super::facts::first_records(row, hire);
     PlannedRow {
         new_person: Some(NewPerson {
@@ -338,7 +347,7 @@ fn new_person(
         staged_facts: row.staged_facts.clone(),
         unit_name: unresolved.filter(|_| !left && !waiting),
         workplace_name: workplace_name.filter(|_| !waiting),
-        deferred: unmapped.into_iter().collect(),
+        deferred,
         ..base
     }
 }

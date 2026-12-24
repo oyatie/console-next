@@ -68,3 +68,6 @@ properties:
           type: string
         reason_code:
           type: [string, 'null']
+        refusal_field:
+          type: [string, 'null']
+          description: The field whose cell the refusal is about.

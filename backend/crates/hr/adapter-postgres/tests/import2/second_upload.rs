@@ -2,7 +2,7 @@
 //! What uploading the form again does to people already recorded, as its guide states it: an
 //! empty cell deletes nothing, a person the file leaves out stays as they are, and a person it
 //! names takes the file's job, position and roster facts while every other column changes
-//! nothing on them.
+//! nothing on them and is named in the trial run.
 
 use console_hr_domain::import::detect::WorkbookMappingRequest;
 use console_hr_domain::import::form::form_columns;
@@ -118,6 +118,7 @@ async fn a_second_upload_deletes_nothing_and_changes_only_what_the_guide_names(p
         ("name", "Synthetic One"),
         ("employee_number", "S-1"),
         ("hire_date", "2024-03-04"),
+        ("workplace", "Another site"),
         ("org_unit", "Ops"),
         ("employment_status", "On leave"),
         ("employment_type", "Regular"),
@@ -155,7 +156,16 @@ async fn a_second_upload_deletes_nothing_and_changes_only_what_the_guide_names(p
     // What differs and is not written is named in the review, with the flow that does it.
     assert_eq!(
         named("deferred"),
-        ["employment_status", "employment_type", "org_unit"],
+        [
+            "contract_end_date",
+            "employment_status",
+            "employment_type",
+            "leave_start_date",
+            "leave_type",
+            "org_unit",
+            "probation_end_date",
+            "workplace",
+        ],
         "{row}"
     );
     let phone = (plan.review.items.iter()).any(|item| item.reason == "phone_unstored");
@@ -185,4 +195,113 @@ async fn a_second_upload_deletes_nothing_and_changes_only_what_the_guide_names(p
         .collect();
     named.sort_unstable();
     assert_eq!(facts, named);
+}
+
+/// What the trial run says of each row: `(row, reason, field or cell)`.
+fn said(
+    plan: &console_hr_adapter_postgres::import::types::EmployeeImportDryRunSummary,
+) -> Vec<String> {
+    let mut said: Vec<String> = (plan.review.items.iter())
+        .filter(|item| !item.blocking && item.reason != "employee_number_missing")
+        .map(|item| {
+            let at = item.field.or(item.cell.as_deref()).unwrap_or("-");
+            format!("{} {}:{at}", item.row.unwrap_or_default(), item.reason)
+        })
+        .collect();
+    said.sort();
+    said
+}
+
+/// A first import that leaves a cell out names it: columns that need another one, and an email or
+/// a note that does not read.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_new_persons_cells_that_are_left_out_are_named(pool: PgPool) {
+    let i = importer(pool).await;
+    shared::setup_headquarters(&i, i.f.branch).await;
+    let people: &[&[(&str, &str)]] = &[
+        &[
+            ("name", "Synthetic One"),
+            ("hire_date", "2024-03-04"),
+            ("contract_end_date", "2027-03-03"),
+            ("leave_start_date", "2026-09-01"),
+        ],
+        &[
+            ("name", "Synthetic Two"),
+            ("hire_date", "2024-03-04"),
+            ("employment_type", "Regular"),
+            ("nationality", "Atlantis"),
+            ("personal_email", "not an email"),
+            ("register_note", "900101-1234567"),
+        ],
+    ];
+    let sheets = [roster(people)];
+    let run = (i.preview("f.xlsx", &sheets, &WorkbookMappingRequest::default()))
+        .await
+        .unwrap()
+        .run_id;
+    let plan = i.dry_run(run, decisions()).await;
+    let columns = form_columns(false);
+    let cell = |key: &str| {
+        let at = columns.iter().position(|c| c.key == key).unwrap();
+        console_hr_domain::import::grid::cell_ref(u32::try_from(at).unwrap(), 2)
+    };
+    let mut expected = vec![
+        "2 deferred_change:contract_end_date".to_owned(),
+        "2 deferred_change:leave_start_date".to_owned(),
+        "3 fact_invalid:nationality".to_owned(),
+        format!("3 fact_invalid:{}", cell("personal_email")),
+        format!("3 fact_invalid:{}", cell("register_note")),
+    ];
+    expected.sort();
+    assert_eq!(said(&plan), expected);
+    i.apply(run, &plan.dry_run_digest).await.unwrap();
+}
+
+/// Somebody who came in with a name and a hire date alone: the second upload records the first
+/// registration number and employment type, and names the place it does not fill in.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_second_upload_says_what_it_fills_in_and_what_it_does_not(pool: PgPool) {
+    let i = importer(pool).await;
+    shared::setup_headquarters(&i, i.f.branch).await;
+    let person = sqlx::query_scalar::<_, uuid::Uuid>(
+        "INSERT INTO employees (org_id, name, company, employee_number, employment_status, hire_date, source_filename, source_sheet, source_row, source_key) \
+         VALUES ($1, 'Synthetic Bare', 'x', 'B-1', 'ACTIVE', '2024-03-04', 'f', 's', 1, 'bare') RETURNING id",
+    )
+    .bind(i.org())
+    .fetch_one(&i.owner)
+    .await
+    .unwrap();
+    let filled: &[(&str, &str)] = &[
+        ("name", "Synthetic Bare"),
+        ("employee_number", "B-1"),
+        ("hire_date", "2024-03-04"),
+        ("workplace", "Another site"),
+        ("employment_type", "Regular"),
+    ];
+    let run = (i.preview(
+        "f.xlsx",
+        &[roster(&[filled])],
+        &WorkbookMappingRequest::default(),
+    ))
+    .await
+    .unwrap()
+    .run_id;
+    let plan = i.dry_run(run, decisions()).await;
+    let row = &plan.rows[0];
+    assert_eq!(
+        (row.outcome, row.staged_facts.as_slice()),
+        ("update", &["rrn".to_owned()][..])
+    );
+    let held: Vec<_> = row.deferred.iter().map(|d| (d.field, d.route)).collect();
+    assert_eq!(held, [("workplace", "placement")]);
+    i.apply(run, &plan.dry_run_digest).await.unwrap();
+    let now: (Option<String>, i64) = sqlx::query_as(
+        "SELECT (SELECT employment_type FROM employee_employment_profiles WHERE employee_id = $1), \
+                (SELECT count(*) FROM employee_rrn WHERE employee_id = $1)",
+    )
+    .bind(person)
+    .fetch_one(&i.owner)
+    .await
+    .unwrap();
+    assert_eq!(now, (Some("REGULAR".into()), 1));
 }
