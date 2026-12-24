@@ -93,3 +93,31 @@ async fn a_renamed_group_leaves_the_answer_as_it_was(pool: PgPool) {
         );
     }
 }
+
+/// Opening a run while it is being decided neither waits for the decision nor stands in its way.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_run_being_decided_can_be_opened(pool: PgPool) {
+    let shop = shop(pool).await;
+    let site = shop.site().await;
+    let group = shop.group(site).await;
+    let colleague = shop.person(site, LONG_AGO, None).await;
+    let december = shop.run(site, group, DECEMBER, THIS_MONTH, 25).await;
+    shop.pays(&december, &[colleague.employee], "2026-12").await;
+    shop.call("POST", &december, "/submit", None).await;
+    shop.person(site, date!(2026 - 12 - 11), None).await;
+
+    let mut deciding = shop.pool.begin().await.unwrap();
+    // rls-arming: ok owner holds the run as an approval, a rejection and a withdrawal do.
+    sqlx::query("SELECT 1 FROM payroll_draft_runs WHERE id=$1 FOR UPDATE")
+        .bind(december.id)
+        .execute(&mut *deciding)
+        .await
+        .unwrap();
+    let read = tokio::time::timeout(
+        std::time::Duration::from_secs(20),
+        shop.call("GET", &december, "", None),
+    );
+    let read = read.await.expect("the read waits for the decision");
+    assert_eq!(read["can_withdraw"], true);
+    deciding.commit().await.unwrap();
+}

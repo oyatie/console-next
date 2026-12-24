@@ -18,7 +18,8 @@
 ///
 /// Nobody is asked about before the day they are hired, as no roster lists them until then: the
 /// run is approved without them, and the next one asks.
-pub(in crate::roster) const ASK_ABOUT_UNLISTED_DAYS_SQL: &str = concat!(
+macro_rules! days_not_listed {
+    ($then:literal) => { concat!(
     r"WITH absent AS MATERIALIZED (
         SELECT r.org_id, r.id AS run_id, g.id AS group_id, g.legal_entity_id, e.id AS employee_id,
                e.hire_on, e.exit_on, own.*
@@ -137,7 +138,13 @@ pub(in crate::roster) const ASK_ABOUT_UNLISTED_DAYS_SQL: &str = concat!(
         FROM payroll_run_exceptions x LEFT JOIN found ON found.employee_id = x.employee_id
         CROSS JOIN LATERAL (SELECT COALESCE(found.detail, jsonb_build_object('unlisted_days', '[]'::jsonb)) AS detail) fresh
         WHERE x.run_id = $1 AND x.carried_from_run_id IS NULL AND x.detail ?| '{unlisted_days,awaited_days}'
-    ), changed AS (
+    )"#,
+    $then
+    ) };
+}
+
+pub(in crate::roster) const ASK_ABOUT_UNLISTED_DAYS_SQL: &str = days_not_listed!(
+    ", changed AS (
         UPDATE payroll_run_exceptions x
         SET detail = asked.detail, status = 'OPEN', resolved_by = NULL, resolved_at = NULL,
             resolved_reason = NULL, updated_at = now()
@@ -150,5 +157,11 @@ pub(in crate::roster) const ASK_ABOUT_UNLISTED_DAYS_SQL: &str = concat!(
         (org_id, run_id, employee_id, employee_display_name, kind, severity, summary_ko, detail)
     SELECT found.org_id, $1, found.employee_id, n.name, 'PRORATION', 'warn', 'days_not_listed', found.detail
     FROM found JOIN person_employees_current n ON n.org_id = found.org_id AND n.id = found.employee_id
-    WHERE NOT EXISTS (SELECT 1 FROM asked WHERE asked.employee_id = found.employee_id)"#
+    WHERE NOT EXISTS (SELECT 1 FROM asked WHERE asked.employee_id = found.employee_id)"
+);
+
+/// Whether asking now would open a question, for a read: it writes nothing and waits for nobody.
+pub(in crate::roster) const UNLISTED_DAYS_CAME_UP_SQL: &str = days_not_listed!(
+    " SELECT EXISTS (SELECT 1 FROM found WHERE NOT EXISTS (
+            SELECT 1 FROM asked WHERE asked.employee_id = found.employee_id AND NOT asked.other_days))"
 );

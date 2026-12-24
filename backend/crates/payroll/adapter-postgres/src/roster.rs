@@ -2,7 +2,7 @@
 //! Materialise a payroll run's roster: a pay-group run lists its group's members,
 //! an import run the people the governed import ledger declares for its period.
 
-use sqlx::{Acquire, Postgres, Transaction};
+use sqlx::{Postgres, Transaction};
 use time::Date;
 use uuid::Uuid;
 
@@ -21,7 +21,7 @@ use closed_sql::{
 pub(crate) use placement::place_lines_in_tx;
 pub(crate) use projection::{RosterLine, live_lines_in_tx, projected_lines_in_tx};
 use sql::MATERIALISE_ROSTER_SQL;
-use unlisted::ASK_ABOUT_UNLISTED_DAYS_SQL;
+use unlisted::{ASK_ABOUT_UNLISTED_DAYS_SQL, UNLISTED_DAYS_CAME_UP_SQL};
 
 /// Whether a line of the run reads closed attendance that was replaced, or reopened, since, or
 /// someone it took out belongs on the run again.
@@ -221,22 +221,16 @@ pub(crate) async fn refuse_days_not_listed_in_tx(
     ))
 }
 
-/// Whether the run must be calculated again before anyone can approve it. The question about days
-/// that no run lists is stored by asking it, so it is taken back here.
+/// Whether the run must be calculated again before anyone can approve it.
 pub(crate) async fn outdated_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
-) -> Result<bool, crate::lifecycle::LifecycleError> {
-    if attendance_changed_in_tx(tx, run_id).await? {
-        return Ok(true);
-    }
-    let mut probe = tx.begin().await?;
-    let refused = refuse_days_not_listed_in_tx(&mut probe, run_id).await;
-    probe.rollback().await?;
-    match refused {
-        Err(crate::lifecycle::LifecycleError::Refused(_)) => Ok(true),
-        other => other.map(|()| false),
-    }
+) -> Result<bool, sqlx::Error> {
+    Ok(attendance_changed_in_tx(tx, run_id).await?
+        || sqlx::query_scalar(UNLISTED_DAYS_CAME_UP_SQL)
+            .bind(run_id)
+            .fetch_one(tx.as_mut())
+            .await?)
 }
 
 /// Statuses a run may be closed from, and so the only ones whose lines may be
