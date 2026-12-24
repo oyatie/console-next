@@ -73,6 +73,7 @@ export const enBulkGrid = {
   "bulkGrid.wholeRow": "Whole row",
   "bulkGrid.err.suggest": "Did you mean {value} · Enter replaces",
   "bulkGrid.foot": "{n, number} people · {now, number} cells now · {second, number} awaiting a second person · {errors, number} errors",
+  "bulkGrid.emptied": "{n, number} emptied",
   "bulkGrid.firstError": "Fix errors first",
   "bulkGrid.toCheck": "Check · excluding {n, number} errors",
   "bulkGrid.toCheckClean": "Check",

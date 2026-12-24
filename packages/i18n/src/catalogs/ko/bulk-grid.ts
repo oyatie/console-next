@@ -75,6 +75,7 @@ export const koBulkGrid: Record<keyof typeof enBulkGrid, string> = {
   "bulkGrid.wholeRow": "줄 전체",
   "bulkGrid.err.suggest": "비슷한 값: {value} · Enter 변경",
   "bulkGrid.foot": "{n, number}명 · 바로 반영 {now, number}칸 · 확인 대기 {second, number}칸 · 오류 {errors, number}칸",
+  "bulkGrid.emptied": "비움 {n, number}칸",
   "bulkGrid.firstError": "오류 칸 먼저 수정",
   "bulkGrid.toCheck": "확인으로 · 오류 {n, number}칸 제외",
   "bulkGrid.toCheckClean": "확인으로",

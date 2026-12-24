@@ -8,7 +8,7 @@ import { heldOption, highlighted, narrow } from "./choices";
 import { readClipboard, writeClipboard } from "./clipboard";
 import type { Box } from "./place";
 import { at as rangeAt, indexOf, inRect, moveRange, rectIn, type Range } from "./range";
-import { gridPageStep, gridViewport, useGridWindow } from "./use-grid-window";
+import { gridPageStep, gridViewport, useGridWindow, useKeptFocus } from "./use-grid-window";
 import s from "./sheet-grid.module.css";
 import k from "./input.module.css";
 import m from "./window.module.css";
@@ -86,11 +86,10 @@ export function SheetGrid<R>({
   // The option picked with the arrows or held by the cell opened; none until then.
   const [opt, setOpt] = useState<number | null>(null);
   const [range, setRange] = useState<Range | null>(null);
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLInputElement>(null), gridRef = useRef<HTMLDivElement>(null), keepFocus = useKeptFocus(gridRef, input);
   const focusPending = useRef(false), parkingFocus = useRef(false);
   // A blur during a move runs before re-render; handlers must read the edited cell synchronously.
   const editingNow = useRef<At | null>(null);
-  const gridRef = useRef<HTMLDivElement>(null);
   const enterAfterIme = useRef(false);
   const axes = { rows: rows.map(rowKey), cols: columns.map((column) => column.key) };
   const startEditing = (r: number, c: number) => ((editingNow.current = { r, c }), setEditing({ r, c }));
@@ -249,7 +248,8 @@ export function SheetGrid<R>({
       if (leading.length) element?.style.setProperty("--sheet-lead", `repeat(${leading.length}, calc(var(--space-6) * 2.5))`);
       else element?.style.removeProperty("--sheet-lead");
     }} className={`${s.grid} ${m.grid}`} role="grid" tabIndex={mounted ? -1 : 0} onKeyDown={onGridKeyDown} onCopy={copy}
-      onFocus={(e) => e.target === e.currentTarget && !parkingFocus.current && !mounted && move(active?.r ?? 0, active?.c ?? 0)}
+      onFocus={(e) => (keepFocus.onFocus(), e.target === e.currentTarget && !parkingFocus.current && !mounted && move(active?.r ?? 0, active?.c ?? 0))}
+      onBlur={keepFocus.onBlur}
       aria-label={label} aria-rowcount={rows.length + 1} aria-colcount={colCount} aria-multiselectable>
       <div role="row" aria-rowindex={1} className={s.head}>
         <span role="columnheader" aria-colindex={1} className={`${s.n} ${s.stickyRow}`}>{rowHeader}</span>

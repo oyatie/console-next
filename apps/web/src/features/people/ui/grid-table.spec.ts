@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { expect, test, mount, expectWindowAt, expectBoundedRows, gridActionBar, rowHeight } from "./grid-table-fixture.playwright";
+import { TAB, expect, test, mount, expectWindowAt, expectBoundedRows, gridActionBar, rowHeight } from "./grid-table-fixture.playwright";
 import { expectAxe } from "../../../../../../e2e/a11y";
 
 const unicode = "a \u3131";
@@ -63,7 +63,7 @@ test("Tab and navigation on a filtered-empty grid do not throw", async ({ page }
   await page.locator("#filter-empty").click();
   expect(await page.getByRole("rowheader").count()).toBe(0);
   await page.getByRole("grid").focus();
-  for (const key of ["ArrowDown", "Control+End", "Enter", "F2", "Delete", "F8", "Tab"]) await page.keyboard.press(key);
+  for (const key of ["ArrowDown", "Control+End", "Enter", "F2", "Delete", "F8", TAB]) await page.keyboard.press(key);
   expect(await page.locator("#after").evaluate((el) => el === document.activeElement)).toBe(true);
   expect(await page.locator("#after").getAttribute("data-active")).toBe('{"r":0,"c":0}');
   expect(await page.locator("#after").getAttribute("data-active-changes")).toBe(activeChanges);
@@ -90,7 +90,7 @@ for (const key of ["F2", "Enter", "typing"]) {
   test(`${key} at the grid tab stop accepts Unicode text`, async ({ page }) => {
     await mount(page, true);
     await page.locator("#filter-empty").focus();
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(TAB);
     if (key !== "typing") await page.keyboard.press(key);
     await expect.poll(() => page.locator("#grid-0-0 input").count()).toBe(1);
     await page.keyboard.type(unicode);
@@ -145,12 +145,12 @@ test("Shift+Tab leaves the grid's single tab stop", async ({ page }) => {
   await mount(page, true);
   await page.locator("#grid-0-0").focus();
   await expect.poll(() => page.locator("#grid-0-0 input").evaluate((el) => el === document.activeElement)).toBe(true);
-  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press(`Shift+${TAB}`);
   expect(await page.evaluate(() => document.activeElement?.closest('[role="grid"]'))).toBeNull();
   expect(await page.locator("#filter-empty").evaluate((el) => el === document.activeElement)).toBe(true);
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(TAB);
   await expect.poll(() => page.locator("#grid-0-0 input").evaluate((el) => el === document.activeElement)).toBe(true);
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(TAB);
   expect(await page.locator("#after").evaluate((el) => el === document.activeElement)).toBe(true);
 });
 

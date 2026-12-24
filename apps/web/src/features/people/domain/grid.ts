@@ -107,19 +107,22 @@ export function shownText(f: GridField, raw: string | null | undefined, words: R
 /** Tab-separated rows as a spreadsheet copy gives them (a trailing newline is not a row). */
 export const parseTsv = (text: string) => readDelimited(text, { delimiter: "\t" });
 
-export type RowState = { changed: number; errors: number };
+export type RowState = { changed: number; errors: number; /** Of the changed cells, those left empty. */ emptied: number };
 /** A row's status from its cells: how many differ from the record, how many are not values. */
 export function rowState(cells: readonly Cell[], current: readonly string[], typed: readonly string[]): RowState {
-  let changed = 0, errors = 0;
+  let changed = 0, errors = 0, emptied = 0;
   cells.forEach((c, i) => {
     if ("bad" in c) errors++;
-    else if ("send" in c && typed[i]!.trim() !== current[i]) changed++;
+    else if ("send" in c && typed[i]!.trim() !== current[i]) {
+      changed++;
+      if (c.send === null) emptied++;
+    }
   });
-  return { changed, errors };
+  return { changed, errors, emptied };
 }
 
 /** Counts per column and per path from the server's preview (only fields whose value differs are listed). */
 export const previewCounts = (p: Preview) => {
   const cells = p.rows.flatMap((r) => (r.outcome === "REFUSED" ? [] : r.fields));
-  return { people: p.rows.filter((r) => r.outcome === "CHANGE" || r.outcome === "PENDING").length, cells: cells.length, now: cells.filter((f) => f.path !== "SECOND_PERSON").length, second: cells.filter((f) => f.path === "SECOND_PERSON").length, refused: p.rows.filter((r) => r.outcome === "REFUSED").length };
+  return { people: p.rows.filter((r) => r.outcome === "CHANGE" || r.outcome === "PENDING").length, cells: cells.length, now: cells.filter((f) => f.path !== "SECOND_PERSON").length, second: cells.filter((f) => f.path === "SECOND_PERSON").length, emptied: cells.filter((f) => f.after === null).length, refused: p.rows.filter((r) => r.outcome === "REFUSED").length };
 };

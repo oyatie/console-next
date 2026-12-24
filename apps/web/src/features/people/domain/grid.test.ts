@@ -23,9 +23,10 @@ test("a typed cell reads as a value, a keep, or why it is not one", () => {
   expect(readCell(f("address"), "••••경기 평택시 고덕동 31", SEX)).toEqual({ bad: "address" });
 });
 
-test("a spreadsheet copy splits into rows and cells; a row counts its changes and errors", () => {
+test("a spreadsheet copy splits into rows and cells; a row counts its changes, the cells it empties and its errors", () => {
   expect(parseTsv("a\tb\nc\td\n")).toEqual([["a", "b"], ["c", "d"]]);
-  expect(rowState([{ send: "FEMALE" }, { keep: true }, { bad: "date" }], ["남", "x", ""], ["여", "", "2026-13-01"])).toEqual({ changed: 1, errors: 1 });
+  expect(rowState([{ send: "FEMALE" }, { keep: true }, { bad: "date" }], ["남", "x", ""], ["여", "", "2026-13-01"])).toEqual({ changed: 1, errors: 1, emptied: 0 });
+  expect(rowState([{ send: null }, { send: "a" }, { send: null }], ["x", "", ""], ["", "a", ""])).toEqual({ changed: 2, errors: 0, emptied: 1 });
 });
 
 test("a quoted spreadsheet cell keeps embedded tabs, newlines and commas", () => {

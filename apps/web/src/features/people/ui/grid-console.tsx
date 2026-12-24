@@ -23,6 +23,7 @@ export function GridConsole({
   step,
   body,
   errors,
+  emptied,
   held,
   changedPeople,
   nowCells,
@@ -46,6 +47,8 @@ export function GridConsole({
   step: "edit" | "check" | "done";
   body: ReactNode;
   errors: number;
+  /** Cells that would be left empty, of those counted. */
+  emptied: number;
   /** Pasted rows still waiting for someone to say who they are about. */
   held: number;
   changedPeople: number;
@@ -114,6 +117,7 @@ export function GridConsole({
               step === "check" && previewCounts
                 ? t(previewCounts.refused ? "bulkGrid.preview.foot" : "bulkGrid.preview.footClean", { ...previewCounts, n: previewCounts.people })
                 : t("bulkGrid.foot", { n: changedPeople, now: nowCells, second: secondCells, errors }),
+              emptied > 0 && t("bulkGrid.emptied", { n: emptied }),
               held > 0 && t("bulkGrid.paste.held", { n: held }),
             ].filter(Boolean).join(" · ")}</b>
       }
@@ -137,7 +141,7 @@ export function GridConsole({
               {t("bulkGrid.back")}
             </Button>
             <Button variant="primary" aria-disabled={commitPending || undefined} onClick={onCommit}>
-              {t("bulkGrid.commit", { n: previewCounts.people, cells: previewCounts.cells })}
+              {[t("bulkGrid.commit", { n: previewCounts.people, cells: previewCounts.cells }), emptied > 0 && t("bulkGrid.emptied", { n: emptied })].filter(Boolean).join(" · ")}
               <Kbd keys={modHint("↵")} />
             </Button>
           </>

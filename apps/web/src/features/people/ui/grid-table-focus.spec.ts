@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { expect, test, mount, expectWindowAt } from "./grid-table-fixture.playwright";
+import { TAB, expect, test, mount, expectWindowAt } from "./grid-table-fixture.playwright";
 import { expectAxe } from "../../../../../../e2e/a11y";
 
 const imeText = "\u3131";
@@ -7,7 +7,7 @@ const imeText = "\u3131";
 test("Shift+Tab restores the active cell after its row scrolls out of the window", async ({ page }) => {
   await mount(page, true);
   await page.locator("#grid-7-1").click();
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(TAB);
   await expect(page.locator("#after")).toBeFocused();
   await page.locator("#scroller").evaluate((el) => {
     el.scrollTop = 1000 * parseFloat(getComputedStyle(el).getPropertyValue("--row-h"));
@@ -15,7 +15,7 @@ test("Shift+Tab restores the active cell after its row scrolls out of the window
   await expectWindowAt(page, 1000);
   await expect(page.locator("#grid-7-1")).toHaveCount(0);
   await page.locator("#after").focus();
-  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press(`Shift+${TAB}`);
   await expect(page.locator("#grid-7-1 input")).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await expect(page.locator("#grid-8-1 input")).toBeFocused();
