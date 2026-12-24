@@ -1232,6 +1232,15 @@ for (const signer of [wrongSigner, 'no matching attestations: failed to verify c
   });
 }
 
+test('publisher looks again for a signature that cosign did not find, where there has to be one', async t => {
+  t.mock.method(console, 'error', () => {});
+  const fixture = await publishingFixture({faults:{verify:[verifyFailure('no signatures found'), undefined, undefined, verifyFailure('no signatures found')]}});
+  try {
+    assert.equal((await fixture.publish()).published, true);
+    assert.deepEqual(fixture.slept, [5000, 5000]);
+  } finally { rmSync(fixture.directory, {recursive:true, force:true}); }
+});
+
 test('publisher resolves only the proven SHA shadow even after the mutable tag moves', async () => {
   const fixture = await publishingFixture({shadowMoved:true});
   try {

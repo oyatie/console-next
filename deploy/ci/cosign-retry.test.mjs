@@ -57,6 +57,27 @@ test('a Sigstore or registry outage is tried again after a wait, and the answer 
   }
 });
 
+test('what cosign did not find is looked for again only where the call has to succeed', t => {
+  t.mock.method(console, 'error', () => {});
+  for (const [subcommand, detail] of [['verify', 'no signatures found'], ['verify-attestation', 'no matching attestations: ']]) {
+    const found = tool(cosignFailure(subcommand, detail));
+    assert.equal(found.run('cosign', [subcommand, ref]), 'answer', detail);
+    assert.deepEqual(found.slept, [5000]);
+    // Never signed: every try says so, and the call fails.
+    const failures = Array.from({length:5}, () => cosignFailure(subcommand, detail));
+    const {run, calls, slept} = tool(...failures);
+    assert.throws(() => run('cosign', [subcommand, ref]), actual => actual === failures.at(-1), detail);
+    assert.equal(calls.length, 5);
+    assert.deepEqual(slept, [5000, 15000, 30000, 60000]);
+    // Where a refusal is expected, it is the answer.
+    const failure = cosignFailure(subcommand, detail);
+    let asked = 0;
+    const control = retryOutages(() => { asked += 1; throw failure; }, () => assert.fail('no wait'), ['cosign'], false);
+    assert.throws(() => control('cosign', [subcommand, ref]), actual => actual === failure, detail);
+    assert.equal(asked, 1);
+  }
+});
+
 test('an outage that outlasts five tries fails with its last error', t => {
   t.mock.method(console, 'error', () => {});
   const failures = [500, 502, 503, 504, 500].map(status => cosignFailure('sign', rekorOutage(status)));
