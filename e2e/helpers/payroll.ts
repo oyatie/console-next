@@ -5,9 +5,10 @@ import { commitLabel } from "../../apps/web/src/ui/composer/actions";
 import { go } from "../flows";
 
 // The minimum wage and the national pension rate as the migrations record them, a row for each year.
+const wage = (hour: number, month: number) => `시간급 ${hour}원 · 월 환산액 ${month}원`;
 const STATUTORY_RATES = [
-  { code: "MINIMUM_WAGE", effective_from: "2026-01-01", effective_to_exclusive: "2027-01-01", value: "시간급 10320원 · 월 환산액 2156880원" },
-  { code: "MINIMUM_WAGE", effective_from: "2027-01-01", effective_to_exclusive: "2028-01-01", value: "시간급 10700원 · 월 환산액 2236300원" },
+  { code: "MINIMUM_WAGE", effective_from: "2026-01-01", effective_to_exclusive: "2027-01-01", value: wage(10320, 2156880) },
+  { code: "MINIMUM_WAGE", effective_from: "2027-01-01", effective_to_exclusive: "2028-01-01", value: wage(10700, 2236300) },
   { code: "NATIONAL_PENSION_EMPLOYEE", effective_from: "2026-01-01", effective_to_exclusive: "2027-01-01", value: "475/10000" },
   { code: "NATIONAL_PENSION_EMPLOYEE", effective_from: "2027-01-01", effective_to_exclusive: "2028-01-01", value: "500/10000" },
 ];
