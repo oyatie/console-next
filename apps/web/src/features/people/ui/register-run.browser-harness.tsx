@@ -27,10 +27,11 @@ export const api = {
   reply: created,
   /** Everyone sent to be registered, in order. */
   sent: [] as Sent[],
+  undo: (_id: string): Reply => ({ status: 200, json: {} }),
   access: WHOLE as object, phase: "OPERATING", places: async () => 200,
 };
 beforeEach(async () => {
-  Object.assign(api, { reply: created, sent: [], access: WHOLE, phase: "OPERATING", places: async () => 200 });
+  Object.assign(api, { reply: created, sent: [], undo: () => ({ status: 200, json: {} }), access: WHOLE, phase: "OPERATING", places: async () => 200 });
   await loadCatalog("ko");
   i18n.set("ko");
 });
@@ -48,7 +49,7 @@ beforeAll(async () => {
   await page.route("**/api/v1/onboarding/checklist", route => route.fulfill({ json: { phase: api.phase, steps: [] } }));
   for (const [read, json] of Object.entries(COMPANY)) await page.route(`**/api/v1/${read}`, async route => route.fulfill({ status: await api.places(), json }));
   await page.route("**/api/v1/employee-number-rules", route => route.fulfill({ json: [] }));
-  await page.route("**/api/v1/employees/*", route => route.fulfill({ json: {} }));
+  await page.route("**/api/v1/employees/*", route => route.fulfill(route.request().method() === "DELETE" ? api.undo(route.request().url().split("/").at(-1)!) : { json: {} }));
   await page.route("**/api/v1/employees", async route => {
     if (route.request().method() !== "POST") return route.fallback();
     const body = route.request().postDataJSON() as Sent;

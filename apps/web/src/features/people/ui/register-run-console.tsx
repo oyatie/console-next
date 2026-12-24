@@ -4,7 +4,10 @@ import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { modHint } from "../../../lib/mod-hint";
 import { CommandError } from "../../../lib/react/command-error";
+import { failureText } from "../../../lib/refusal";
 import type { ReadState } from "../../../lib/react/query-view";
+import { BulkJobRefused } from "../../../reference/bulk-job/ui/bulk-job-refused";
+import { codeOf } from "../../../reference/crud/present";
 import { Button } from "../../../ui/button/button";
 import { Kbd } from "../../../ui/kbd/kbd";
 import { Crumbs } from "../../../ui/page-head/crumbs";
@@ -73,6 +76,7 @@ export function RegisterRunConsole({
   const unit = f.place?.unit;
   // The server deletes a registration made in setup for whoever edits the whole tenant.
   const undoable = setup && f.tenantWide;
+  const left = rows.flatMap((r) => (r.refused ? [{ id: r.id, name: r.name, code: codeOf(r.refused), message: failureText(r.refused) }] : []));
   // Held while a person is sent, and while what became of them is unknown.
   const held = reg.isPending || undefined;
   const drawn = q.data !== undefined;
@@ -148,6 +152,7 @@ export function RegisterRunConsole({
           )}
           {reg.error && !f.openingRefused && (cands.length === 0 || reg.isChecking) ? <RegisterError form={f} /> : null}
           <CommandError error={undoError} />
+          {left.length > 0 && <div role="alert"><BulkJobRefused refused={left} total={left.length} copy="crud.bulkCancel" /></div>}
         </>
       }
       actions={actions}

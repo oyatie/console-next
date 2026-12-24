@@ -17,7 +17,7 @@ import { resolvePlace } from "../domain/register-place";
 import { placeText } from "./register-text";
 import { receipts } from "./use-register-receipts";
 import { type RunRow } from "./register-run-table";
-import { useUndoRegister } from "./use-register";
+import { useUndoAll, useUndoRegister } from "./use-register";
 import { focusFirstInput, useRegisterFocus } from "./use-register-focus";
 import { useRegisterForm } from "./use-register-form";
 
@@ -78,7 +78,11 @@ export function RegisterRun() {
   useKeys({ "registerRun.next": () => save(false), "registerRun.finish": () => save(true) });
 
   const undo = useUndoRegister();
-  const undone = (id: string) => (receipts.drop(id), setRows((rs) => rs.map((x) => (x.id === id ? { ...x, undone: true } : x))));
+  const undone = (id: string, refused?: unknown) => {
+    if (!refused) receipts.drop(id);
+    setRows((rs) => rs.map((x) => (x.id === id ? { ...x, undone: !refused, refused } : x)));
+  };
+  const undoAll = useUndoAll(undone);
   const undoRow = (r: RunRow) => {
     const pressed = document.activeElement;
     undo.mutate({ id: r.id, updatedAt: r.updatedAt }, { onSuccess: () => {
@@ -87,15 +91,12 @@ export function RegisterRun() {
       if (document.activeElement === pressed) focusFirstInput(f.body);
     } });
   };
-  // the run is undone row by row (no server batch id, EMP-UI 6); a failure stops it and names what is left.
-  const undoAll = async () => {
-    try {
-      for (const r of rows.filter((x) => !x.undone)) await undo.mutateAsync({ id: r.id, updatedAt: r.updatedAt }).then(() => undone(r.id));
-    } catch {
-      // The refusal shows under the table (undo.error); the rows not yet undone stay as they are.
-    }
-  };
   const live = rows.filter((r) => !r.undone);
+  const onUndoAll = () => {
+    undo.reset();
+    // The button goes with the last of them; whoever moved on meanwhile keeps their field.
+    undoAll.mutate(live, { onSuccess: () => { if (document.activeElement === document.body) focusFirstInput(f.body); } });
+  };
   const title = f.place ? t("register.run.titleAt", { place: placeText(f.units, f.place) }) : t("register.run.title");
   const places = options.map((o) => ({ id: o.unit.id, text: unitFirst(f.entities.length > 1 ? placeText(f.units, o) : unitPath(f.units, o.unit)), name: o.unit.name }));
 
@@ -118,10 +119,10 @@ export function RegisterRun() {
         places={places}
         carried={(k) => isCarried(f.d, from, k, carry)}
         undoError={undo.error}
-        undoing={undo.isPending}
+        undoing={undo.isPending || undoAll.isPending}
         onUndoRow={undoRow}
         onUndone={undone}
-        onUndoAll={() => void undoAll()}
+        onUndoAll={onUndoAll}
         onSave={save}
       />
     </Suspense>

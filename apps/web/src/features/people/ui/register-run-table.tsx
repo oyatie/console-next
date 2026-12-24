@@ -21,7 +21,7 @@ const TYPE = { type: "employmentType", values: EMPLOYMENT_TYPES };
 const SHOWN_DONE = 5;
 
 /** One person registered in this run, as its row reads. */
-export type RunRow = { id: string; n: number; name: string; birth: string; number: string; type: string; place: string; hire: string; phone: string; position: string; /** In won. */ pay: number | null; updatedAt: string; undone: boolean };
+export type RunRow = { id: string; n: number; name: string; birth: string; number: string; type: string; place: string; hire: string; phone: string; position: string; /** In won. */ pay: number | null; updatedAt: string; undone: boolean; /** Why the last undo of all left them. */ refused?: unknown };
 type Entry = { kind: "entry" };
 type Line = (RunRow & { kind: "done" }) | Entry;
 

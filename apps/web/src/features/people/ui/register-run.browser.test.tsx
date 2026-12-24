@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test } from "vitest";
-import { expect as element } from "@playwright/test";
+import { expect as element, type Request } from "@playwright/test";
 import { i18n, loadCatalog, t } from "@console/i18n";
 import { api, at, cell, created, mayBe, open, page, PART, place, refused, send, url } from "./register-run.browser-harness";
 
@@ -197,6 +197,36 @@ test("a person undone on the receipt is undone in the row too, and undo all goes
   await page.getByRole("button", { name: t("register.run.undoAll", { n: 2 }), exact: true }).click();
   await total(0);
   expect(removed.sort()).toEqual(api.sent.map(person => person.idempotency_key).sort());
+});
+
+test("undo all undoes everyone first and reads each list again once", async () => {
+  await several(4);
+  const asked: string[] = [];
+  const note = (request: Request) => void asked.push(`${request.method()} ${new URL(request.url()).pathname.split("/")[3]}`);
+  page.on("request", note);
+  await page.getByRole("button", { name: t("register.run.undoAll", { n: 4 }), exact: true }).click();
+  await total(0);
+  const lists = ["GET legal-entities", "GET org-structure", "GET org-units"];
+  await element.poll(() => asked.filter(ask => ask.startsWith("DELETE") || lists.includes(ask))).toEqual([...Array(4).fill("DELETE employees"), "GET org-units", "GET legal-entities", "GET org-structure"]);
+  page.off("request", note);
+  await element(cell(5, "name")).toBeFocused();
+});
+
+test("whoever cannot be undone stays with the reason while the others are undone, and goes with the next undo", async () => {
+  await several(4);
+  const second = api.sent[1]!.idempotency_key;
+  let why = refused(409, "account_linked");
+  api.undo = id => (id === second ? why : { status: 200, json: {} });
+  await page.getByRole("button", { name: t("register.run.undoAll", { n: 4 }), exact: true }).click();
+  await total(1);
+  const alert = page.getByRole("alert").filter({ hasText: "Person 2" });
+  await element(alert).toContainText(t("crud.refused.account_linked"));
+  await element(undoOf(2)).toBeVisible();
+  // An answer that was lost may have undone them: they are gone, which is what was asked.
+  why = refused(404, "not_found");
+  await undoOf(2).click();
+  await total(0);
+  await element(alert).toHaveCount(0);
 });
 
 test("a person undone from the keyboard leaves the focus at the name", async () => {

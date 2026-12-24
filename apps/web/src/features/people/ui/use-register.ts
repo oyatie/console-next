@@ -103,12 +103,25 @@ export function useRegister(d: Draft, place: ReturnType<typeof resolvePlace>, nu
   });
 }
 
+type Undo = { id: string; updatedAt: string };
+const undoOne = async ({ id, updatedAt }: Undo) => {
+  try {
+    // a fixed internal code; the setup delete takes any code, and no reason list exists for it yet.
+    await setupDeleteEmployee(id, { expected_updated_at: updatedAt, reason_code: "REGISTRATION_UNDO", register_kept: true });
+  } catch (error) {
+    // Gone already, by an undo whose answer was lost or by someone else.
+    if (problemOf(error)?.code !== "not_found") throw error;
+  }
+};
+
 /** Undo of a registration in the setup phase (MR-26 setup delete): the record and its employee number go. */
-export function useUndoRegister() {
-  return useCommand({
-    run: ({ id, updatedAt }: { id: string; updatedAt: string }) =>
-      // a fixed internal code; the setup delete takes any code, and no reason list exists for it yet.
-      setupDeleteEmployee(id, { expected_updated_at: updatedAt, reason_code: "REGISTRATION_UNDO", register_kept: true }),
-    invalidates: REGISTER_READS,
-  });
-}
+export const useUndoRegister = () => useCommand({ run: undoOne, invalidates: REGISTER_READS });
+
+/**
+ * Undo of several, one after another, `tell` called with each one's outcome; the lists are read again once, after the last.
+ * Not the bulk setup delete: that one checks no version, so it would delete what someone else changed since.
+ */
+export const useUndoAll = (tell: (id: string, refused?: unknown) => void) => useCommand({
+  run: async (people: readonly Undo[]) => { for (const p of people) await undoOne(p).then(() => tell(p.id), (error) => tell(p.id, error)); },
+  invalidates: REGISTER_READS,
+});
