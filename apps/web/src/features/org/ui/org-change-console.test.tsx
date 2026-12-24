@@ -14,10 +14,10 @@ import { unitsQuery } from "../../../reference/org/api";
 
 const toggleState = vi.hoisted(() => ({ orgChrome: false }));
 // The signed-in user and their rights, as a test sets them; by default nobody is signed in and the real rights apply.
-const viewer = vi.hoisted(() => ({ me: undefined as string | undefined, canDraft: false, settling: false }));
+const viewer = vi.hoisted(() => ({ me: undefined as string | undefined, canDraft: false, settling: false, checking: false }));
 vi.mock("./use-org-change-record", async original => {
   const real = await original<typeof import("./use-org-change-record")>();
-  return { useOrgChangeRecord: (...args: Parameters<typeof real.useOrgChangeRecord>) => ({ ...real.useOrgChangeRecord(...args), ...(viewer.settling && { settling: true, report: undefined }) }) };
+  return { useOrgChangeRecord: (...args: Parameters<typeof real.useOrgChangeRecord>) => ({ ...real.useOrgChangeRecord(...args), ...(viewer.settling && { settling: true, report: undefined }), ...(viewer.checking && { checking: true }) }) };
 });
 vi.mock("../api", async original => ({ ...await original<typeof import("../api")>(), me: () => viewer.me }));
 vi.mock("../../../reference/authz/ui/use-can", async original => {
@@ -38,6 +38,7 @@ beforeEach(() => {
   viewer.me = undefined;
   viewer.canDraft = false;
   viewer.settling = false;
+  viewer.checking = false;
 });
 type Detail = components["schemas"]["OrgChangeDetail"];
 const written: Detail = {
@@ -166,6 +167,8 @@ const blocked: Detail = {
     computedAt: "2026-12-01T00:10:00Z", headcount: 4, dependents: 1,
     blockers: [{ code: "ORG_UNIT_ACTIVE_MEMBERS", label: "People are left", count: 1 }],
     warnings: [{ code: "FREEZE_WINDOW_REVIEW", label: "Overlaps a pay close" }],
+    passed: ["ORG_UNIT_ACTIVE_CHILDREN", "CHANGE_REHEARSED", "A_LATER_CHECK"],
+    effects: [{ code: "ACCESS_SCOPE", count: 2 }, { code: "INSURANCE_WORKPLACE", count: 0 }, { code: "A_LATER_EFFECT", count: 1 }],
   } as unknown as Detail["preflight"],
 };
 const inOrder = (html: string, ...parts: string[]) => {
@@ -195,6 +198,16 @@ test("a draft still being checked draws no links that its answer would move", as
   expect(await render(blocked, [], orgUnits)).not.toContain(t("orgChange.related"));
   viewer.settling = false;
   expect(await render(blocked, [], orgUnits)).toContain(t("orgChange.related"));
+});
+
+test("the record holds its submit while the check runs again", async () => {
+  viewer.canDraft = true;
+  viewer.me = "drafter";
+  const clear = { ...blocked, id: "clear", preflight: { ...blocked.preflight!, blockers: [], warnings: [] } };
+  const submit = async () => (await render(clear, [], orgUnits)).match(/<button[^>]*type="submit"[^>]*>/)![0];
+  expect(await submit()).not.toContain("disabled");
+  viewer.checking = true;
+  expect(await submit()).toContain("disabled");
 });
 
 test("when the units cannot be read the document says so and offers a retry, never an id for a name", async () => {
@@ -258,4 +271,59 @@ test("the approval line names whose turn it is and until when", async () => {
   const both = t("orgChange.chain.decidedBy", { role: t("enum.approvalRole.hr"), name: t("orgChange.delegate", { name: "Kim Dongsu", for: "Synthetic approver" }) });
   expect(delegated).toContain(`<strong>${both}</strong>`);
   expect(delegated).toContain(t("orgChange.turn", { role: both }));
+});
+
+const rowsOf = (html: string, table: string) => [...pane(html, table).split("</table>")[0]!.matchAll(/<tr.*?<\/tr>/g)].slice(1).map(([row]) => row.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
+
+test("the people who block it are named with their numbers and open their records; the rest are only counted", async () => {
+  viewer.canDraft = true;
+  viewer.me = "drafter";
+  const people = [{ employeeId: "p4", name: "Synthetic Lee", employeeNumber: "11208" }, { employeeId: "p5", name: "Synthetic Ha" }];
+  const html = await render({ ...blocked, id: "named", preflight: { ...blocked.preflight!, blockers: [{ ...blocked.preflight!.blockers[0]!, count: 3, people }] } }, [], orgUnits);
+  const named = `Synthetic Lee 11208 · Synthetic Ha · ${t("orgChange.preflight.people.more", { count: 1 })}`;
+  expect(rowsOf(html, t("orgChange.transfers")).at(-1)).toContain(named);
+  const banner = pane(html, t("orgChange.next.title"));
+  expect(banner.replace(/<[^>]+>/g, "")).toContain(named);
+  for (const p of people) expect(html.split(`href="/people/${p.employeeId}"`)).toHaveLength(3);
+});
+
+test("a warning to confirm is said once: as a tick to whoever submits, as a warning to anyone else", async () => {
+  viewer.me = "drafter";
+  for (const canDraft of [true, false]) {
+    viewer.canDraft = canDraft;
+    const html = await render({ ...blocked, id: `asked-${canDraft}`, preflight: { ...blocked.preflight!, warnings: [{ code: "ACCESS_ENDS", label: "Access ends", count: 2, acknowledge: true }] } }, [], orgUnits);
+    expect(html.split(t("orgChange.preflight.code.ACCESS_ENDS", { count: 2 }))).toHaveLength(2);
+    expect(html.includes('type="checkbox"')).toBe(canDraft);
+  }
+});
+
+test("the checks that ran clear and what the change alters are listed by what the server ran, and nothing it does not know", async () => {
+  viewer.canDraft = true;
+  viewer.me = "drafter";
+  const html = await render(blocked, [], orgUnits);
+  const passed = ["ORG_UNIT_ACTIVE_CHILDREN", "CHANGE_REHEARSED"] as const;
+  expect(html).toContain(t("orgChange.preflight.passed", { count: 2 }));
+  expect(html).toContain(passed.map((code) => t(`orgChange.preflight.passed.${code}`)).join(" · "));
+  const effects = [
+    `${t("orgChange.effects.ACCESS_SCOPE")} ${t("orgChange.effects.ACCESS_SCOPE.count", { count: 2 })} ${t("orgChange.effects.changed")}`,
+    `${t("orgChange.effects.INSURANCE_WORKPLACE")} ${t("orgPropose.diff.count", { count: 0 })} ${t("orgChange.effects.same")}`,
+  ];
+  expect(rowsOf(html, t("orgChange.effects"))).toEqual(effects);
+  expect(html).not.toContain("A_LATER");
+  // Whoever approves it reads what it alters from the check it was submitted with.
+  viewer.me = "approver";
+  const submitted = await render({ ...routed, id: "submitted", preflight: blocked.preflight }, [], orgUnits);
+  expect(rowsOf(submitted, t("orgChange.effects"))).toEqual(effects);
+});
+
+test("a draft shows the line it would go through, in order, from its drafter", async () => {
+  viewer.canDraft = true;
+  viewer.me = "drafter";
+  const html = await render({ ...blocked, id: "planned", plannedSteps: [
+    { stepOrder: 1, roleKey: "org_unit_head", assignedUserName: "Synthetic Head", dueAt: "2099-12-04T00:00:00Z" },
+    { stepOrder: 2, roleKey: "hr", dueAt: "2099-12-09T00:00:00Z" },
+  ] }, [], orgUnits);
+  inOrder(pane(html, t("orgChange.chain.planned")), "Synthetic HR", t("orgChange.chain.decidedBy", { role: t("enum.approvalRole.org_unit_head"), name: "Synthetic Head" }),
+    t("orgChange.until", { date: fmtDate("2099-12-04") }), t("enum.approvalRole.hr"), t("orgChange.history"));
+  expect(await render(blocked, [], orgUnits)).not.toContain(t("orgChange.chain.planned"));
 });

@@ -113,7 +113,7 @@ export const enImport = {
   "import.rows.change": "{field}: {before} → {after}",
   "import.rows.blank": "(blank)",
   "import.rows.held": "{field}: {before} → {after} · {route}",
-  "import.rows.factUnread": "{field}: not read, left empty to fill in later",
+  "import.rows.factUnread": "{field}: cannot be saved, left empty to fill in later",
   "import.rows.staged": "{field}: from the file",
   "import.rows.refused": "{field}: {why}",
   "import.rows.unitName": "Department {name} was not found; the person comes in unplaced",

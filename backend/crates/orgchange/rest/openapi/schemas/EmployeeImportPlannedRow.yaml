@@ -107,12 +107,15 @@ properties:
         route:
           type: string
           x-extensible-enum: [lifecycle_transfer, exit_case, rehire, correction, value_map, leave, lifecycle,
-            employee_number_change, entity_transfer, placement, former, own_record]
+            employee_number_change, entity_transfer, placement, former, own_record, employment_type,
+            started, pre_hire]
           description: 'entity_transfer (r3:worst-case-22): a legal entity change is a group transfer (or a mistake in the file), never a
             personnel order; the department change of the same row takes this route too. Import never moves anyone between legal entities.
             placement — the person has no workplace or no department yet, and what the file names does not read to one; done in the queue of unplaced people. former — the record of someone who
             left stays as it is. own_record — a roster fact or first place of the uploader, which someone else corrects; an address, email or note
-            is named without its value.'
+            is named without its value. employment_type — the person has no employment type yet, which a contract or probation
+            end needs first. started — the file has a pending hire who has already started: no order undoes a start.
+            pre_hire — a pending hire becomes active on the hire date.'
   first_place:
     type: object
     description: update — where a person on file whom nobody had placed is placed, as a new person is; undone by the

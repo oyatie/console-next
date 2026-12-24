@@ -110,7 +110,7 @@ export function MonthConsoleView({
       : null;
   const focusedRow = range ? rows.find((r) => r.employee_id === range.focus.row) : undefined;
   const activeRow = focusedRow ?? filteredRows[0] ?? rows[0];
-  const dailyFooter = useMemo(() => summarizeDailyFooter(filteredRows, days.length), [filteredRows, days.length]);
+  const dailyFooter = useMemo(() => summarizeDailyFooter(filteredRows, days), [filteredRows, days]);
   const footerRows: readonly GridFooterRow[] = useMemo(() => {
     if (filteredRows.length === 0) return [];
     const hasApprovedOt = dailyFooter.approvedOtMinutes.some((m) => m > 0);

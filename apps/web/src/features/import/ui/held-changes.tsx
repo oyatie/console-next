@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useQuery } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { myAccessQuery } from "../../../reference/authz/api";
 import { accessRefusal } from "../../../reference/authz/domain/access";
@@ -12,6 +12,7 @@ import { Table } from "../../../ui/table";
 import type { HeldChange } from "../domain/contract";
 import { appointmentLines } from "../domain/changes";
 import { fieldLabel, heldSides, routeLabel } from "../present";
+import { PersonName } from "./person-name";
 
 const KINDS = ["TRANSFER", "PROMOTE"] as const;
 
@@ -44,7 +45,7 @@ export function HeldChanges({ changes }: { changes: HeldChange[] }) {
         rows={changes}
         rowId={(h) => `${h.source_key}:${h.field}`}
         columns={[
-          { header: t("import.rows.col.name"), cell: (h) => h.employee_id ? <Link to="/people/$id" params={{ id: h.employee_id }} search={{}}>{h.name}</Link> : h.name },
+          { header: t("import.rows.col.name"), cell: (h) => <PersonName id={h.employee_id} name={h.name} /> },
           { header: t("import.done.held.field"), cell: (h) => fieldLabel(h.field) },
           { header: t("import.done.held.change"), cell: (h) => heldSides(h).join(" → ") },
           { header: t("import.done.held.route"), cell: (h) => routeLabel(h.route) },

@@ -16,9 +16,8 @@ type Detail = components["schemas"]["OrgChangeDetail"];
 const REASON_MAX = 4000;
 
 /**
- * Cancelling a draft or a scheduled change (schedule cancel, org-02), or withdrawing one in approval, with its reason: what
- * it does is said first, and the button waits for the reason. Cancelled, nothing of it applies and the reason stays on the
- * record; whoever withdraws another's change tells its drafter the reason.
+ * Cancelling a draft or a scheduled change (schedule cancel, org-02), or withdrawing one in approval: what it does is said
+ * first. Only whoever withdraws another's change gives a reason, because its drafter is told it.
  */
 export function CancelDialog({ d, title, scheduled, open, onClose, refetch, onNote }: {
   d: Detail;
@@ -32,11 +31,12 @@ export function CancelDialog({ d, title, scheduled, open, onClose, refetch, onNo
   const [reason, setReason] = useState("");
   const withdraw = d.status === "IN_APPROVAL";
   const words = scheduled ? "orgChange.scheduled.cancel" : withdraw ? "orgChange.withdraw" : "orgChange.cancel";
+  const told = withdraw && d.draftedBy !== me();
   const consequence = scheduled ? "orgChange.scheduled.cancel.consequence"
     : !withdraw ? "orgChange.cancel.consequence"
-    : d.draftedBy === me() ? "orgChange.withdraw.consequence" : "orgChange.withdraw.consequence.other";
+    : told ? "orgChange.withdraw.consequence.other" : "orgChange.withdraw.consequence";
   const cancel = useCommand({
-    run: () => probed(() => changeCommands(d.id).cancel(reason.trim()), refetch, (x) => x.status === "CANCELLED", (x) => movedElsewhere(x, ["CANCELLED"])),
+    run: () => probed(() => changeCommands(d.id).cancel(told ? reason.trim() : undefined), refetch, (x) => x.status === "CANCELLED", (x) => movedElsewhere(x, ["CANCELLED"])),
     invalidates: ORG_READS,
     onSuccess: (other) => {
       onClose();
@@ -49,13 +49,14 @@ export function CancelDialog({ d, title, scheduled, open, onClose, refetch, onNo
       action={{ kind: "orgChange", mode: withdraw ? "withdraw" : "cancel" }}
       consequence={t(consequence, { title })}
       error={cancel.error} notice={<CommandError error={cancel.error} />}
-      blocked={!reason.trim() ? { reason: t(withdraw ? "orgChange.withdraw.needReason" : "orgChange.cancel.needReason") } : undefined}
-      onSubmit={() => { if (reason.trim()) cancel.mutate(undefined); }}
+      blocked={told && !reason.trim() ? { reason: t("orgChange.withdraw.needReason") } : undefined}
+      onSubmit={() => cancel.mutate(undefined)}
     >
-      <Field label={t("composer.reason", { verb: verbLabel(withdraw ? "withdraw" : "cancel") })} required
-        hint={t("uiReason.count", { count: reason.length, max: REASON_MAX })}>
-        {(p) => <TextArea {...p} maxLength={REASON_MAX} value={reason} onChange={(e) => setReason(e.target.value)} />}
-      </Field>
+      {told && (
+        <Field label={t("composer.reason", { verb: verbLabel("withdraw") })} required hint={t("uiReason.count", { count: reason.length, max: REASON_MAX })}>
+          {(p) => <TextArea {...p} maxLength={REASON_MAX} value={reason} onChange={(e) => setReason(e.target.value)} />}
+        </Field>
+      )}
     </Composer>
   );
 }

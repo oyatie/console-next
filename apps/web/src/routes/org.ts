@@ -10,7 +10,7 @@ type OrgAct = (typeof ORG_ACTS)[number];
 const KINDS = ["DEPARTMENT"] as const;
 const STRUCTURE_VIEWS = ["chart", "list", "outline"] as const;
 const VIEWS = ["open", "mine", "approval", "ready", "done", "closed", "all"] as const;
-const DONE = ["submitted", "drafted", "redrafted"] as const;
+const DONE = ["submitted", "drafted", "redrafted", "unread"] as const;
 const oneOf = <T extends string>(all: readonly T[], v: unknown): T | undefined => (all.includes(v as T) ? (v as T) : undefined);
 
 const org = createRoute({

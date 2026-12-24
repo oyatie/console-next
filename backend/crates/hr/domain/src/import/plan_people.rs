@@ -10,6 +10,7 @@ use super::plan::{
 use super::plan_cells_id::parse_plan_date;
 use super::plan_dates::{Standing, end_changes, leave_changes};
 use super::plan_identity::candidate;
+use super::plan_same_place::{same_unit, same_workplace, unit_sides, workplace_name};
 use super::plan_status::status_of;
 
 /// People of the same name (spaces ignored) a row without an employee number
@@ -58,10 +59,9 @@ pub(super) fn existing(
         return refused(base, "identity_mismatch", "birth_date");
     }
     // A hire date after someone left, on a row that does not say they left, is their rehire.
+    let says_left = row.exit_date.is_some() || status_of(row, decisions) == Ok(Some("EXITED"));
     let rehire = hire.filter(|hire| {
-        person.status == "EXITED"
-            && row.exit_date.is_none()
-            && person.exit_date.is_some_and(|exit| *hire > exit)
+        person.status == "EXITED" && !says_left && person.exit_date.is_some_and(|exit| *hire > exit)
     });
     if hire.is_some_and(|hire| {
         rehire.is_none()
@@ -173,39 +173,34 @@ pub(super) fn existing(
     }
     let joins = first_place.as_ref().and_then(|place| place.org_unit_id);
     let queued = (first_place.as_ref()).is_some_and(|p| p.unresolved_org_unit.is_some());
+    let at = (first_place.as_ref().map(|place| place.workplace_id)).or(person.workplace_id);
+    let on_file = (person, entity_moves);
     if let Some(unit) = &row.org_unit
         && joins.is_none()
-        && Some(unit) != person.org_unit.as_ref()
-        // Compared by legal entity and full path: the cell, read in the row's entity,
-        // still names the department on file.
-        && !(person.org_unit_id).is_some_and(|on_file| {
-            super::plan_place::namesakes(row, unit, (None, false), facts, decisions).contains(&on_file)
-        })
+        && !same_unit(row, unit, on_file, facts, decisions)
+        // A cell that names their workplace put them directly under it.
+        && !(person.org_unit.is_none()
+            && at.is_some()
+            && super::plan_place::named_workplace(row, facts, decisions) == at)
     {
+        let (from, to) = unit_sides(row, unit, person, facts, decisions);
         deferred.push(Deferred {
             field: "org_unit",
-            from: person.org_unit.clone(),
-            to: Some(unit.clone()),
+            from,
+            to: Some(to),
             route: if queued { "placement" } else { move_route },
         });
     }
-    if let Some(text) = row.workplace.as_ref().filter(|_| first_place.is_none()) {
-        let named = super::plan_place::named_workplace(row, facts, decisions);
-        let here = (facts.workplaces.iter())
-            .find(|(_, ids)| person.workplace_id.is_some_and(|at| ids.contains(&at)))
-            .map(|(name, _)| name);
-        let same = match named {
-            Some(_) => named == person.workplace_id,
-            None => here == Some(text),
-        };
-        if !same {
-            deferred.push(Deferred {
-                field: "workplace",
-                from: here.cloned(),
-                to: Some(text.clone()),
-                route: move_route,
-            });
-        }
+    if let Some(text) = &row.workplace
+        && first_place.is_none()
+        && !same_workplace(row, text, on_file, facts, decisions)
+    {
+        deferred.push(Deferred {
+            field: "workplace",
+            from: workplace_name(person.workplace_id, facts).cloned(),
+            to: Some(text.clone()),
+            route: move_route,
+        });
     }
     deferred.extend(status_and_number(row, person, decisions));
     // A person who came in without a hire date gets it through a correction, which
@@ -225,6 +220,7 @@ pub(super) fn existing(
             .map(|day| day.to_string())
     };
     match (person.status.as_str(), &row.exit_date) {
+        ("EXITED", None) if says_left => {}
         ("EXITED", None) => deferred.push(Deferred {
             field: "employment_status",
             from: Some(person.status.clone()),
@@ -236,7 +232,7 @@ pub(super) fn existing(
             field: "exit_date",
             from: left,
             to: read(exit).or_else(|| Some(exit.clone())),
-            route: "correction",
+            route: "former",
         }),
         (_, Some(exit)) => deferred.push(Deferred {
             field: "exit_date",
@@ -277,7 +273,13 @@ pub(super) fn existing(
     }
     // No order moves someone who left: their rehire takes the values, or nothing does.
     if person.status == "EXITED" {
-        let orders = ["lifecycle_transfer", "placement", "lifecycle", "leave"];
+        let orders = [
+            "lifecycle_transfer",
+            "placement",
+            "lifecycle",
+            "leave",
+            "employment_type",
+        ];
         for held in deferred.iter_mut().filter(|d| orders.contains(&d.route)) {
             held.route = ["former", "rehire"][usize::from(rehire.is_some())];
         }
@@ -328,19 +330,21 @@ fn status_and_number(row: &ImportRow, person: &OnFile, decisions: &Decisions) ->
     let mut out = Vec::new();
     if let Ok(Some(status)) = status_of(row, decisions)
         && status != person.status
-        && !matches!(
-            (status, person.status.as_str()),
-            ("EXITED", _) | (_, "EXITED")
-        )
+        && person.status != "EXITED"
+        // An exit date is held itself.
+        && !(status == "EXITED" && row.exit_date.is_some())
     {
         out.push(Deferred {
             field: "employment_status",
             from: Some(person.status.clone()),
             to: Some(status.to_owned()),
-            route: if status == "ON_LEAVE" {
-                "leave"
-            } else {
-                "lifecycle"
+            // No order makes someone who started a pending hire; a pending hire starts by itself.
+            route: match (person.status.as_str(), status) {
+                (_, "EXITED") => "exit_case",
+                (_, "PRE_HIRE") => "started",
+                ("PRE_HIRE", _) => "pre_hire",
+                (_, "ON_LEAVE") => "leave",
+                _ => "lifecycle",
             },
         });
     }

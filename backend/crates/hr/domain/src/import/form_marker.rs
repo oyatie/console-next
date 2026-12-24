@@ -2,8 +2,12 @@
 //! The form's marker sheet: what it records about the form a workbook was written from, and the roster
 //! sheet it maps by field key while the header row still reads exactly as the marker recorded it.
 
+use std::collections::BTreeSet;
+use std::sync::LazyLock;
+
 use super::{
-    FORM_ID, LISTS_SHEET, MARKER_SHEET, SPEC, SpecValue, Text, form_columns, form_target_for_header,
+    FORM_ID, LISTS_SHEET, MARKER_SHEET, SPEC, SpecValue, Text, form_columns,
+    form_target_for_header, guide_lines,
 };
 use crate::import::detect::{ColumnPlan, MappingSource, SheetDetection, known_target};
 use crate::import::grid::{GridRow, GridSheet};
@@ -88,15 +92,65 @@ fn is_example_person(row: &GridRow) -> bool {
         .any(|name| cells.iter().any(|cell| says(name, cell)))
 }
 
+/// The rows the form itself writes on its guide and its example, their cells as [`line_key`]
+/// reads them; the headings and the made-up people of the example are known by themselves.
+/// shortcut: a line whose words changed since the form was downloaded is named as unread; keep
+/// the former words beside the new ones if that is ever noise.
+static OWN_LINES: LazyLock<BTreeSet<Vec<String>>> = LazyLock::new(|| {
+    let mut lines = BTreeSet::new();
+    for ko in [false, true] {
+        for listed in [false, true] {
+            let guide = guide_lines(ko, (0, 0), &|c| listed && c.options.is_empty());
+            let written = guide.into_iter().filter(|line| !line.cells.is_empty());
+            lines.extend(written.map(|line| line_key(line.cells)));
+        }
+        lines.insert(line_key([SPEC.example.title.get(ko).to_owned()]));
+    }
+    lines
+});
+
+/// A row's texts compared as headers are, its numbers aside: the limits the guide states are the
+/// tenant's own.
+fn line_key(cells: impl IntoIterator<Item = String>) -> Vec<String> {
+    let text = |cell: String| {
+        let mut key = import_header_match_key(&cell);
+        key.retain(|c| !c.is_ascii_digit() && c != ',');
+        key
+    };
+    let cells = cells.into_iter().filter(|cell| !cell.trim().is_empty());
+    cells.map(text).collect()
+}
+
+fn is_own_line(row: &GridRow) -> bool {
+    let texts = row.cells.iter().map(|(_, cell)| cell.text());
+    is_example_person(row) || OWN_LINES.contains(&line_key(texts))
+}
+
+/// Whether every heading of the row is one of the form's own labels.
+fn is_own_heading(row: &GridRow) -> bool {
+    let texts: Vec<_> = (row.cells.iter().map(|(_, cell)| cell.text()))
+        .filter(|text| !text.trim().is_empty())
+        .collect();
+    texts.len() >= 3 && texts.iter().all(|t| form_target_for_header(t).is_some())
+}
+
+/// What stands on one of the form's own sheets that the form did not write: how many rows, and
+/// the first of them (1-based).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Unread {
+    pub rows: usize,
+    pub first: Option<u32>,
+}
+
 /// A sheet the form adds around its roster, skipped whether or not the marker still reads: by its
 /// name, or by the title the guide and the example open with, which stays in the cells when a
-/// person renames the sheet or another program saves the file without the marker. `Some` counts
-/// the rows of people on it who are not the example's, for the preview to say they stay out;
-/// `None` is a sheet to read. The roster's own sheet is read whatever was pasted into it.
+/// person renames the sheet or another program saves the file without the marker. `Some` holds
+/// what else stands on it, for the preview to say it stays out; `None` is a sheet to read. The
+/// roster's own sheet is read whatever was pasted into it.
 #[must_use]
-pub fn own_sheet(marker: Option<&FormMarker>, sheet: &GridSheet) -> Option<usize> {
+pub fn own_sheet(marker: Option<&FormMarker>, sheet: &GridSheet) -> Option<Unread> {
     if is_reserved_sheet(&sheet.name) {
-        return Some(0);
+        return Some(Unread::default());
     }
     let names = &SPEC.sheets;
     if marker.is_some_and(|m| m.roster == sheet.name)
@@ -106,40 +160,28 @@ pub fn own_sheet(marker: Option<&FormMarker>, sheet: &GridSheet) -> Option<usize
     }
     let title = sheet.rows.iter().find_map(first_text);
     let opens_with = |text: &Text| title.as_ref().is_some_and(|title| says(text, title));
-    let named = |text: &Text| {
-        marker.is_some_and(|m| m.is_form_sheet(&sheet.name))
-            && [&text.en, &text.ko].contains(&&sheet.name)
-    };
-    let example = opens_with(&SPEC.example.title) || named(&names.example);
-    if !example && !opens_with(&SPEC.guide.title) && !named(&names.instructions) {
+    let example = opens_with(&SPEC.example.title)
+        || marker.is_some_and(|m| m.is_form_sheet(&sheet.name))
+            && [&names.example.en, &names.example.ko].contains(&&sheet.name);
+    // A guide that lost its title was pasted over: what is on it is read.
+    if !example && !opens_with(&SPEC.guide.title) {
         return None;
     }
-    let is_header = |row: &GridRow| {
-        let labels = row
-            .cells
-            .iter()
-            .filter_map(|(_, c)| form_target_for_header(&c.text()));
-        labels.count() >= 3
-    };
-    let from = match sheet.rows.iter().position(is_header) {
-        Some(at) => at + 1,
-        // Only the title is left above the people.
-        None if example => usize::from(opens_with(&SPEC.example.title)),
-        None => return Some(0),
-    };
-    let people = sheet.rows.iter().skip(from);
-    Some(
-        people
-            .filter(|row| !row.is_blank() && !is_example_person(row))
-            .count(),
-    )
+    let mut unread = (sheet.rows.iter())
+        .filter(|row| !(row.is_blank() || is_own_line(row) || is_own_heading(row)));
+    let first = unread.next().map(|row| row.index + 1);
+    Some(Unread {
+        rows: usize::from(first.is_some()) + unread.count(),
+        first,
+    })
 }
 
-/// The sheet without the example's made-up people, for one read because real people are on it.
+/// The sheet without the rows the form wrote on it, for one read because of what else is on it.
+/// Its headings stay: people may stand under them.
 #[must_use]
-pub fn without_example_people(sheet: &GridSheet) -> GridSheet {
+pub fn without_own_lines(sheet: &GridSheet) -> GridSheet {
     let mut sheet = sheet.clone();
-    sheet.rows.retain(|row| !is_example_person(row));
+    sheet.rows.retain(|row| !is_own_line(row));
     sheet
 }
 

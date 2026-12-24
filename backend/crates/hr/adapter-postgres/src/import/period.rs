@@ -78,6 +78,7 @@ pub fn drop_period_values(parsed: &mut ParsedEmployeeImportWorkbook) {
             sheet,
             row: None,
             cell: None,
+            rows: 1,
         });
     }
 }

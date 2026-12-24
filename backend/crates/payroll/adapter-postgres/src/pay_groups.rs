@@ -6,6 +6,8 @@ pub mod exit_payment_receipts;
 pub mod exit_statement;
 mod facts;
 pub mod membership;
+mod next_payday;
+pub use next_payday::{NextPayday, next_paydays_in_tx};
 mod work_calendar;
 pub(crate) use facts::require_run_command_in_tx;
 pub use facts::{

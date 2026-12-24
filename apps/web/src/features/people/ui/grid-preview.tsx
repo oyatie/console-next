@@ -36,7 +36,7 @@ export function GridPreview({ preview, columns, label, show, who, reason, onReas
   /** How a field's value from the check reads. */
   show: (key: string, raw: string | null | undefined) => string;
   /** The grid's employee number and name for a person (a refused row carries neither). */
-  who: (id: string) => { number: string; name: string } | undefined;
+  who: (id: string) => { number: string | null; name: string } | undefined;
   reason: string | null;
   onReason: (r: string) => void;
   memo: string;

@@ -45,6 +45,8 @@ mod facts;
 mod first_place;
 #[path = "plan_held_tests.rs"]
 mod held;
+#[path = "plan_same_place_tests.rs"]
+mod same_place;
 #[path = "plan_second_upload_tests.rs"]
 mod second_upload;
 #[path = "plan_world_tests.rs"]

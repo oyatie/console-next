@@ -15,7 +15,11 @@ export const enImportChanges = {
   "importChanges.phoneMiddle": "{phone} (middle digits changed)",
   "importChanges.order.TRANSFER": "Draft a transfer for {n, plural, one {# person} other {# people}}",
   "importChanges.order.PROMOTE": "Draft a promotion for {n, plural, one {# person} other {# people}}",
+  "importChanges.openPerson": "Open the employee record",
   "importChanges.route.placement": "placed on the unplaced people screen",
   "importChanges.route.former": "the record of someone who left stays as it is",
+  "importChanges.route.employment_type": "fill in Employment type first",
+  "importChanges.route.started": "already started: cancel the registration if they never did, or leave it if the file is wrong",
+  "importChanges.route.pre_hire": "becomes active on the hire date",
   "importChanges.route.own_record": "your own record is corrected by someone else",
 } as const;

@@ -4,11 +4,11 @@ import { fieldLabel } from "../present";
 import type { HeldChange, ImportDeferred, ImportRow } from "./contract";
 
 /**
- * One changed cell: whose (the row's source key, employee number and name), which field, now → file, and the
+ * One changed cell: whose (the row's source key, the person on file, employee number and name), which field, now → file, and the
  * procedure that owns it when the import only names the difference (`route`), else none (recorded as a correction).
  * `staged`: the value is taken from the file and is not sent to this page.
  */
-export type ChangedCell = { key: string; number?: string; name: string; field: string; from?: string | null; to?: string | null; route?: ImportDeferred["route"]; staged?: true };
+export type ChangedCell = { key: string; person?: string | null; number?: string; name: string; field: string; from?: string | null; to?: string | null; route?: ImportDeferred["route"]; staged?: true };
 
 /** The fields a row takes from the file whose values the plan does not carry (a home address, a personal email). */
 export const stagedOnly = (r: ImportRow): string[] => (r.staged_facts ?? []).filter((field) => !(r.facts ?? []).some((c) => c.field === field));
@@ -16,7 +16,7 @@ export const stagedOnly = (r: ImportRow): string[] => (r.staged_facts ?? []).fil
 /** Every cell an update row changes, then every difference another procedure owns, in row order. */
 export const changedCells = (rows: readonly ImportRow[]): ChangedCell[] =>
   rows.flatMap((r) => {
-    const who = { key: r.source_key, number: r.employee_number, name: r.name };
+    const who = { key: r.source_key, person: r.employee_id, number: r.employee_number, name: r.name };
     const written = r.outcome === "update" ? [...(r.diff ?? []), ...(r.facts ?? [])] : [];
     const staged = r.outcome === "update" ? stagedOnly(r) : [];
     return [

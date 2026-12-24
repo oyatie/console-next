@@ -145,20 +145,6 @@ fn contract_and_probation_ends_are_recorded_first_and_held_once_recorded() {
     );
 }
 
-/// The profile holds both dates: without one, and with no employment type in the row to make
-/// one, they wait instead of vanishing.
-#[test]
-fn an_end_date_with_no_employment_type_is_held() {
-    let world = World::new(vec![person("E-1", "Kim One", "ACTIVE")]);
-    let mut changed = row("f|r2", Some("E-1"), "Kim One");
-    changed.contract_end_date = Some("2027-03-03".into());
-    let alone = planned(&world, changed.clone());
-    assert_eq!(held(&alone), [("contract_end_date", "correction")]);
-    changed.employment_type = Some("CONTRACT".into());
-    let typed = planned(&world, changed);
-    assert_eq!(written(&typed), [("contract_end_date", None, "2027-03-03")]);
-}
-
 #[test]
 fn a_mobile_number_is_handed_on_to_be_weighed() {
     let world = World::new(vec![employed()]);

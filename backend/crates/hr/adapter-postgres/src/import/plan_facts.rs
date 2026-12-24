@@ -93,6 +93,8 @@ pub fn import_row(
         facts: BTreeMap::new(),
         facts_unread: Vec::new(),
         staged_facts: Vec::new(),
+        chosen_unit: None,
+        chosen_workplace: None,
     }
 }
 
@@ -177,7 +179,10 @@ pub async fn people_for_rows(
     hashes_v1_no_v2.dedup();
     let found: Vec<PersonRow> = sqlx::query_as(concat!(
         "SELECT e.id, e.employee_number, e.name, lower(regexp_replace(e.name, '\\s', '', 'g')) AS name_key, e.employment_status, e.company, e.birth_date, \
-                e.hire_date::TEXT AS hire_date, e.exit_date::TEXT AS exit_date, e.org_unit, e.org_unit_id, e.job, \
+                e.hire_date::TEXT AS hire_date, e.exit_date::TEXT AS exit_date, \
+                COALESCE((SELECT NULLIF(u.attributes->>'name', '') FROM org_unit_revisions u \
+                          WHERE u.org_id = e.org_id AND u.org_unit_id = e.org_unit_id \
+                          ORDER BY u.version DESC LIMIT 1), e.org_unit) AS org_unit, e.org_unit_id, e.job, \
                 e.position, e.worksite_name, e.worksite_address, e.id_type, e.updated_at, \
                 ARRAY(SELECT l.effective_date::TEXT FROM employee_lifecycle_events l \
                       WHERE l.org_id = e.org_id AND l.employee_id = e.id \

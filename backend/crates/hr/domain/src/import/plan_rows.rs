@@ -304,7 +304,7 @@ fn new_person(
                 field,
                 from: None,
                 to: Some(end.clone()?),
-                route: "correction",
+                route: "employment_type",
             })
         }));
     }

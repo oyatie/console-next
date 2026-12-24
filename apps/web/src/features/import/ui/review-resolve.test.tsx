@@ -71,11 +71,27 @@ test("a phone the import does not store says the record's phone stays, not that 
   expect(html).not.toContain(t("importReview.info.other"));
 });
 
-test.each(["fact_invalid", "phone_invalid", "number_invalid", "example_people_skipped"])("%s says the value is left out, never that it applies as written", (reason) => {
+test.each(["fact_invalid", "phone_invalid", "number_invalid"])("%s says the value is left out, never that it applies as written", (reason) => {
   const item: ReviewItem = { id: `r2#${reason}`, reason, blocking: false, sheet: "Roster", row: 2, field: "nationality", rows: 1 };
   const dry = { rows: [{ source_key: "r2", sheet: "Roster", row: 2, name: "Uma Left", outcome: "insert" }] } as ImportDryRun;
   const html = renderToStaticMarkup(<ReviewResolve item={item} dry={dry} picks={initialPicks()} busy={false} onResolve={() => undefined} onSheets={() => undefined} />);
   expect(html).toContain(t(`importReview.reason.${reason}` as "importReview.reason.fact_invalid"));
-  expect(html).toContain(t(`importReview.info.${reason === "example_people_skipped" ? reason : "leftOut"}` as "importReview.info.other"));
+  expect(html).toContain(t("importReview.info.leftOut"));
   expect(html).not.toContain(t("importReview.info.other"));
+  expect(html).not.toContain(t("importReview.toSheets"));
+});
+
+test("rows the form did not write say how many and from which row, one press from the step that reads them", () => {
+  const item: ReviewItem = { id: "guide", reason: "form_rows_unread", blocking: false, sheet: "Guide", row: 41, rows: 12 };
+  const html = renderToStaticMarkup(<ReviewResolve item={item} dry={{ rows: [] } as unknown as ImportDryRun} picks={initialPicks()} busy={false} onResolve={() => undefined} onSheets={() => undefined} />);
+  expect(html).toContain(t("importReview.info.form_rows_unread", { row: 41, count: 12 }));
+  expect(html).not.toContain(t("importReview.rows", { count: 12 }));
+  expect(html).toContain(t("importReview.toSheets"));
+});
+
+test("a held difference leads to the person's record", () => {
+  const item: ReviewItem = { id: "h#deferred_change", reason: "deferred_change", blocking: false, sheet: "Roster", row: 2, field: "workplace", rows: 1 };
+  const row = { source_key: "h", sheet: "Roster", row: 2, name: "Uma Held", employee_id: "e-1", outcome: "unchanged", deferred: [{ field: "workplace", from: "A", to: "B", route: "lifecycle_transfer" }] };
+  const html = renderToStaticMarkup(<ReviewResolve item={item} dry={{ rows: [row] } as unknown as ImportDryRun} picks={initialPicks()} busy={false} onResolve={() => undefined} onSheets={() => undefined} />);
+  expect(html).toContain('data-to="/people/$id">Uma Held');
 });

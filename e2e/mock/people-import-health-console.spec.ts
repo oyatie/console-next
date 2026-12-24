@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
+import { commitLabel } from "../../apps/web/src/ui/composer/actions";
 import { expectAxe, fits } from "../a11y";
 import { rrn } from "../helpers/import-layouts";
 import { test } from "../locale-fixture";
@@ -16,6 +17,17 @@ const capture = async (page: Page, width: 1440 | 390, name: string, theme: "ligh
   const dir = process.env.STRUCT_SHOTS;
   if (!dir) return;
   await withFullPage(page, () => shot(page, `${name}--${width}-${theme}`));
+};
+
+const none = { rows: 0, people: 0 };
+
+/** Opens the people with no address on record and answers their pane's save button, once all the pane reads is drawn. */
+const addressPane = async (page: Page) => {
+  const people = t("dataHealth.people", { count: 353 });
+  await page.getByRole("grid", { name: t("dataHealth.list.title") }).getByRole("button", { name: `${t("dataHealth.field.address")} ${t("dataHealth.list.view", { people })}` }).click();
+  const pane = page.getByRole("complementary", { name: t("dataHealth.pane.label") });
+  await expect(pane.getByRole("heading", { name: t("dataHealth.pane.same", { people }) })).toBeVisible();
+  return pane.getByRole("button", { name: commitLabel({ kind: "profile", mode: "save" }) });
 };
 
 for (const width of [1440, 390] as const) {
@@ -116,22 +128,26 @@ for (const width of [1440, 390] as const) {
         await expectAxe(page, `Console /people/unplaced ${width} ${theme}`);
         await capture(page, width, "people-unplaced", theme);
 
-        // 3. /people/data-health (single backend endpoint, zero raw PII)
+        // 3. /people/data-health (one read: the work by due date, names as the roster lists them)
         await page.goto("/people/data-health");
         await expect(page.locator('[data-pattern="list-record"]')).toHaveCount(1);
         await expect(main.getByRole("heading", { level: 1, name: t("dataHealth.title") })).toBeVisible();
-        await expect(main.getByRole("heading", { level: 2, name: t("dataHealth.idSummary.title") })).toBeVisible();
-        await expect(main.getByRole("heading", { level: 2, name: t("dataHealth.summary.title") })).toBeVisible();
-        await expect(main.getByRole("heading", { level: 2, name: t("dataHealth.worklist.title") })).toBeVisible();
-        await expect(main.getByText(t("dataHealth.latestImportOpen"))).toBeVisible();
-
-        const worklistGrid = main.getByRole("grid", { name: t("dataHealth.worklist.title") });
-        await expect(worklistGrid).toContainText(`#${saeonUniverse.statusSamples.preHire.employeeNumber}`);
-        await expect(worklistGrid).not.toContainText(saeonUniverse.statusSamples.preHire.name);
+        await expect(main.getByRole("link", { name: t("dataHealth.import.open") })).toBeVisible();
+        const list = main.getByRole("grid", { name: t("dataHealth.list.title") });
+        await expect(list).toContainText(saeonUniverse.statusSamples.preHire.name);
+        await expect(list).toContainText(t("dataHealth.list.register"));
 
         await fits(page, `Console /people/data-health ${width} ${theme}`);
         await expectAxe(page, `Console /people/data-health ${width} ${theme}`);
         await capture(page, width, "people-data-health", theme);
+
+        // The first dated detail, opened to be filled: the person, the step and its day, and the editor in the pane.
+        await list.getByRole("button", { name: new RegExp(t("dataHealth.list.fill")) }).first().click();
+        const pane = page.getByRole("complementary", { name: t("dataHealth.pane.label") });
+        await expect(pane.getByRole("combobox", { name: t("dataHealth.field.residence_missing") })).toBeFocused();
+        await fits(page, `Console /people/data-health pane ${width} ${theme}`);
+        await expectAxe(page, `Console /people/data-health pane ${width} ${theme}`);
+        await capture(page, width, "people-data-health-pane", theme);
 
         expect(fixture.unexpected).toEqual([]);
       } finally {
@@ -193,7 +209,7 @@ test("Console import inline repair & step-up PII_RECORD, data-health drilldown, 
     importAdmin.release();
   }
 
-  // 2. Roster consoleTools link to /people/data-health + KPI/side-pane + /people?ids= drilldown
+  // 2. Roster consoleTools link to /people/data-health, a row's people in the pane, and the register's own roster filter
   await page.goto("about:blank");
   await page.unrouteAll({ behavior: "ignoreErrors" });
   const admin = await setupConsoleSaeonPeople(page, { experience: "console", canManage: true, unplacedPopulated: true });
@@ -204,18 +220,20 @@ test("Console import inline repair & step-up PII_RECORD, data-health drilldown, 
     await dhLink.click();
     await expect(page).toHaveURL(/\/people\/data-health$/);
 
-    await page.getByRole("button", { name: new RegExp(t("dataHealth.stat.register")) }).click();
-    const worklist = page.getByRole("grid", { name: t("dataHealth.worklist.title") });
-    await expect(worklist).toBeVisible();
-    await worklist.getByRole("row").nth(1).click();
-    await expect(page.getByRole("complementary", { name: t("dataHealth.pane.label") })).toBeVisible();
+    // Seven people lack an account before the November payday: the second of them is one press away.
+    const list = page.getByRole("grid", { name: t("dataHealth.list.title") });
+    await list.getByRole("row").filter({ hasText: t("dataHealth.list.view", { people: t("dataHealth.people", { count: 7 }) }) }).click();
+    const pane = page.getByRole("complementary", { name: t("dataHealth.pane.label") });
+    await expect(pane.getByRole("heading", { name: t("dataHealth.pane.same", { people: t("dataHealth.people", { count: 7 }) }) })).toBeVisible();
+    const first = await pane.getByRole("heading", { level: 3 }).first().textContent();
+    await pane.getByRole("button", { name: t("dataHealth.pane.next"), exact: true }).click();
+    await expect(pane.getByRole("heading", { level: 3 }).first()).not.toHaveText(first!);
+    // The same opening leaves a manager with a save button, so the viewer's missing one below is a refusal, not a wait.
+    await expect(await addressPane(page)).toHaveCount(1);
 
-    // Drill down from rrn_missing summary row into /people?ids=...
-    await page.getByRole("button", { name: new RegExp(t("dataHealth.stat.all")) }).click();
-    const summaryGrid = page.getByRole("table", { name: t("dataHealth.summary.title") });
-    const rrnRow = summaryGrid.getByRole("row").filter({ hasText: t("dataHealth.field.rrn_missing") });
-    await rrnRow.getByRole("link", { name: t("dataHealth.summary.openRoster") }).click();
-    await expect(page).toHaveURL(/\/people\?ids=/);
+    // Everyone the register is short of details for is a filter of the roster.
+    await list.getByRole("link", { name: t("dataHealth.list.view", { people: t("dataHealth.people", { count: 546 }) }) }).click();
+    await expect(page).toHaveURL(/\/people\?review=register/);
     expect(admin.unexpected).toEqual([]);
   } finally {
     admin.release();
@@ -238,8 +256,9 @@ test("Console import inline repair & step-up PII_RECORD, data-health drilldown, 
   const viewer = await setupConsoleSaeonPeople(page, { experience: "console", canManage: false });
   try {
     await page.goto("/people/data-health");
-    await expect(page.getByText(t("dataHealth.limitedNotice"))).toBeVisible();
-    await expect(page.getByText(t("dataHealth.latestImportOpen"))).toHaveCount(0);
+    await expect(await addressPane(page)).toHaveCount(0);
+    await expect(page.getByRole("grid", { name: t("dataHealth.list.title") })).not.toContainText(t("dataHealth.field.residence_missing"));
+    await expect(page.getByRole("link", { name: t("dataHealth.import.open") })).toHaveCount(0);
     expect(gatedCalls).toEqual([]);
     expect(viewer.unexpected).toEqual([]);
   } finally {
@@ -256,11 +275,12 @@ test("Console import inline repair & step-up PII_RECORD, data-health drilldown, 
       ...saeonPeopleDataHealth({ canManage: true }),
       cohort: { total: 0, active: 0, on_leave: 0, pre_hire: 0 },
       drilldown_items: [],
+      work: { overdue: none, week: none, dated: none, undated: none, rows: [], steps: [], places: [], complete: [] },
     },
   });
   try {
     await page.goto("/people/data-health");
-    await expect(page.getByText(t("dataHealth.worklist.emptyTitle"))).toBeVisible();
+    await expect(page.getByText(t("dataHealth.list.empty"))).toBeVisible();
   } finally {
     emptyFix.release();
   }

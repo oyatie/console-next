@@ -17,6 +17,7 @@ mod openapi;
 mod org_units;
 mod requests;
 mod step_decision;
+mod submission;
 
 use access::*;
 pub use access::{confined, scoped_approver};
@@ -28,6 +29,7 @@ pub use openapi::OPENAPI_FRAGMENT;
 use org_units::*;
 use requests::*;
 pub use step_decision::decide_step_as;
+use submission::{preflight, submit};
 
 use axum::{
     Json, Router,
@@ -38,7 +40,7 @@ use axum::{
 };
 use console_kernel_core::{BranchId, ErrorKind, KernelError, UserId};
 use console_orgchange_adapter_postgres::{
-    CreateOrgChange, DraftPatch, ListFilter, PgOrgChangeError, PgOrgChangeStore,
+    CreateOrgChange, DraftPatch, ListFilter, PgOrgChangeError, PgOrgChangeStore, SubmitCheck,
 };
 use console_orgchange_domain::{
     ORG_CHANGE_CODES, ORG_STRUCTURE_CODES, OrgChangeKind, OrgChangeStatus, OrgChangeTarget,

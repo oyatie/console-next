@@ -103,6 +103,7 @@ test("pasteSkippedText names only non-zero skipped counts and matches the paste 
     expect(pasteSkippedText({ readOnly: 0, outside: 1 })).toBe("Not pasted · 1 outside the grid");
     expect(pasteSkippedText({ readOnly: 1, outside: 1 })).toBe("Not pasted · 1 read-only · 1 outside the grid");
     expect(pasteSkippedText({ readOnly: 0, outside: 0, kept: 1 })).toBe("Not pasted · 1 masked record (type in a cell to change it)");
+    expect(pasteSkippedText({ readOnly: 0, outside: 0 }, ["Site", ""], ["Staff 2026"])).toBe("Not pasted · Site (column left out) · 1 column without a title · 1 row above the data: Staff 2026");
   } finally {
     i18n.set("ko");
   }

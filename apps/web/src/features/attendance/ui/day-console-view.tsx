@@ -22,13 +22,13 @@ import type { AssignTarget } from "./assign-sheet";
 import { AttendanceTabNav } from "./attendance-head";
 import { DayConsoleBody } from "./day-console-body";
 import { PeriodStepper } from "./period-stepper";
-import { PersonScheduleSheet } from "./person-schedule-sheet";
 import { ScopePicker, type ScopeSelection } from "./scope-picker";
 import { useAttendancePhaseLine } from "./use-attendance-phase-line";
 import { useDrafts } from "./use-drafts";
 import { usePlanKinds } from "./use-plan-kinds";
 import s from "./attendance-console.module.css";
 
+const PersonScheduleSheet = lazy(() => chunk(import("./person-schedule-sheet")).then((m) => ({ default: m.PersonScheduleSheet })));
 const SubstitutionsSheet = lazy(() => chunk(import("./substitutions-sheet")).then((m) => ({ default: m.SubstitutionsSheet })));
 const PunchImportSheet = lazy(() => chunk(import("./punch-import-sheet")).then((m) => ({ default: m.PunchImportSheet })));
 
@@ -189,11 +189,13 @@ export function DayConsoleView() {
       }}
       overlays={
         assign ? (
-          <PersonScheduleSheet
-            target={assign}
-            onClose={() => setAssign(null)}
-            onAssigned={message => (setAssign(null), setNote(message))}
-          />
+          <Suspense fallback={null}>
+            <PersonScheduleSheet
+              target={assign}
+              onClose={() => setAssign(null)}
+              onAssigned={message => (setAssign(null), setNote(message))}
+            />
+          </Suspense>
         ) : subsOpen ? (
           <Suspense fallback={null}>
             <SubstitutionsSheet date={date} branchId={branch} onClose={() => setSubsOpen(false)} />

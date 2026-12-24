@@ -80,7 +80,8 @@ pub(super) fn end_changes(
                 to: Some(to),
                 route: match (at.rehire, at.profile) {
                     (true, _) => "rehire",
-                    (_, false) => "correction",
+                    // Only an employment type makes the profile that holds the two dates.
+                    (_, false) => "employment_type",
                     _ => route,
                 },
             });

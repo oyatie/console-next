@@ -13,3 +13,6 @@ properties:
   count:
     type: integer
     format: int64
+  acknowledge:
+    type: boolean
+    description: True when a submission that sends the check's receipt must name this code in acknowledged. Absent otherwise.

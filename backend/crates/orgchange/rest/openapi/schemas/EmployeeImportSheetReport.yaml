@@ -17,7 +17,7 @@ properties:
     type: string
     enum: [remembered, form]
     description: 'W12 (r3:hire-18): remembered — skipped because an earlier import skipped a sheet of this name. form —
-      the import form''s own guide or example sheet, skipped, with people on it who are not the example''s (`rows` counts
+      the import form''s own guide or example sheet, skipped, with rows on it that the form did not write (`rows` counts
       them; one with none is not listed). Send `skip: false` for the sheet to read it this time.'
   place:
     type: object

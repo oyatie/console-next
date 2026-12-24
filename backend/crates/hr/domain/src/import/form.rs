@@ -74,8 +74,29 @@ pub struct SpecColumn {
     /// How the cell is written, when its kind alone does not say; the guide and the cell's help say it.
     #[serde(default)]
     pub prompt: Option<Text>,
+    /// What a later upload does to the value of someone already recorded; the guide says it.
+    pub again: Again,
     #[serde(default)]
     pub options: Option<SpecOptions>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Again {
+    /// The file's value replaces the recorded one.
+    Changes,
+    /// As [`Self::Changes`] before go-live, as [`Self::Once`] after it.
+    ChangesThenOnce,
+    /// As [`Self::Changes`] before go-live, as [`Self::Stays`] after it.
+    ChangesThenStays,
+    /// Saved while the record has none.
+    Once,
+    /// Saved while the person has no workplace.
+    WhileUnplaced,
+    /// Never written: the dry run lists a value that differs.
+    Stays,
+    /// A row that differs is not imported.
+    Matches,
 }
 
 #[derive(Debug, Deserialize)]
@@ -104,7 +125,8 @@ pub struct SpecFormats {
 }
 
 /// The guide sheet: its title, the rules of the whole file (`{people}` and `{rows}` are the limits
-/// the writer fills in), and the head of the table that says one thing per column.
+/// the writer fills in), the head of the table that says one thing per column, and below it what
+/// only matters once people are recorded.
 #[derive(Debug, Deserialize)]
 pub struct SpecGuide {
     pub title: Text,
@@ -112,6 +134,36 @@ pub struct SpecGuide {
     pub head: SpecGuideHead,
     /// The values of a column whose list holds the tenant's own names.
     pub listed: Text,
+    pub again: SpecAgain,
+}
+
+/// A later upload: its rules, and the table's words for [`Again`].
+#[derive(Debug, Deserialize)]
+pub struct SpecAgain {
+    pub title: Text,
+    pub rules: Vec<Text>,
+    pub changes: Text,
+    pub changes_then_once: Text,
+    pub changes_then_stays: Text,
+    pub once: Text,
+    pub while_unplaced: Text,
+    pub stays: Text,
+    pub matches: Text,
+}
+
+impl SpecAgain {
+    #[must_use]
+    pub const fn says(&self, again: Again) -> &Text {
+        match again {
+            Again::Changes => &self.changes,
+            Again::ChangesThenOnce => &self.changes_then_once,
+            Again::ChangesThenStays => &self.changes_then_stays,
+            Again::Once => &self.once,
+            Again::WhileUnplaced => &self.while_unplaced,
+            Again::Stays => &self.stays,
+            Again::Matches => &self.matches,
+        }
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -121,6 +173,7 @@ pub struct SpecGuideHead {
     pub format: Text,
     pub example: Text,
     pub values: Text,
+    pub again: Text,
 }
 
 /// The example sheet: its title and made-up people, whose registration numbers no import takes.
@@ -310,11 +363,15 @@ pub fn form_target_for_header(header: &str) -> Option<&'static str> {
         .and_then(|c| known_target(&c.key))
 }
 
+#[path = "form_guide.rs"]
+mod guide;
+pub use guide::{GuideKind, GuideLine, cell_help, guide_lines, tier_line};
+
 #[path = "form_marker.rs"]
 mod marker;
 pub use marker::{
-    FormMarker, marker_rows, marker_rows_with_reason, own_sheet, read_marker,
-    without_example_people,
+    FormMarker, Unread, marker_rows, marker_rows_with_reason, own_sheet, read_marker,
+    without_own_lines,
 };
 
 #[cfg(test)]

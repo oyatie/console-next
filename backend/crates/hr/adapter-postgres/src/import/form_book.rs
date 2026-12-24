@@ -7,8 +7,8 @@
 use std::sync::OnceLock;
 
 use console_hr_domain::import::form::{
-    FormColumn, LISTS_SHEET, MARKER_SHEET, example_rows, form_columns, form_spec, marker_rows,
-    marker_rows_with_reason,
+    FormColumn, LISTS_SHEET, MARKER_SHEET, cell_help, example_rows, form_columns, form_spec,
+    marker_rows, marker_rows_with_reason,
 };
 use console_hr_domain::import::grid::column_letter;
 use console_platform_authz::{Feature, Principal};
@@ -249,7 +249,7 @@ fn roster_sheet(
         // then the cells' help with the column's list.
         let mut head_help = validation(format!("{letter}1"));
         let mut pick = validation(format!("{letter}2:{letter}{}", FORM_ROWS + 1));
-        let own = guide::cell_help(column, ko);
+        let own = cell_help(column, ko);
         let of_the_header = guide::header_help(column, ko);
         for (help, text) in [(&mut head_help, &of_the_header), (&mut pick, &own)] {
             help.set_show_input_message(!text.is_empty());

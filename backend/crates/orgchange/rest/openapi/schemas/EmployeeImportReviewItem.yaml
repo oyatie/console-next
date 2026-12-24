@@ -16,8 +16,9 @@ properties:
       and work_period_missing (the run has no pay period, so days and hours worked are left out) are non-blocking.
       phone_unstored (non-blocking) names the uploader's own row whose phone differs; an import never changes it.
       fact_invalid (non-blocking) names the cell of a home address, personal email or note that does not read, or the
-      field of another roster fact (facts_unread); it is left out. example_people_skipped (non-blocking) names the form's
-      own example or guide sheet with people typed on it, which are not read. staged_fact_kept (non-blocking) names a home address, personal email or emergency contact the person's
+      field of another roster fact (facts_unread); it is left out. form_rows_unread (non-blocking) names the
+      form's own guide or example sheet with rows the form did not write, which are not read (rows counts them and row
+      is the first). staged_fact_kept (non-blocking) names a home address, personal email or emergency contact the person's
       record already holds, kept as it is.
       A sheet that labels its legal entity and workplace once above its header holds the whole file (no row) with
       file_company_missing or file_workplace_missing (the label has nothing beside it), file_company_unknown (no

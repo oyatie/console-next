@@ -5,6 +5,7 @@ import { Card } from "../../../ui/card/card";
 import type { ImportDryRun } from "../domain/contract";
 import { changedCells, type ChangedCell } from "../domain/changes";
 import { fieldLabel, heldSides, routeLabel } from "../present";
+import { PersonName } from "./person-name";
 import s from "./import.module.css";
 
 /** The first place of someone nobody had placed: an assignment, not a correction. */
@@ -51,11 +52,11 @@ export function ChangedCells({ dry, consoleMode = false }: { dry: ImportDryRun; 
             cell: (c) =>
               consoleMode ? (
                 <>
-                  {c.name}
+                  <PersonName id={c.person} name={c.name} />
                   {c.number ? <bdi className={s.phoneOnly}>{" · "}<code className="code">{c.number}</code></bdi> : null}
                 </>
               ) : (
-                c.name
+                <PersonName id={c.person} name={c.name} />
               ),
             fit: true,
           },

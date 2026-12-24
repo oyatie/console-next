@@ -171,7 +171,7 @@ pub fn notes_json(notes: &[Note]) -> Value {
             .iter()
             .map(|n| json!({
                 "reason": n.reason, "blocking": n.blocking, "sheet": n.sheet,
-                "row": n.row, "cell": n.cell,
+                "row": n.row, "cell": n.cell, "rows": n.rows,
             }))
             .collect::<Vec<_>>()
     )
@@ -191,8 +191,8 @@ pub fn notes_from(profile: &Value) -> Vec<Note> {
         "phone_invalid",
         // A home address, personal email or note that does not read.
         "fact_invalid",
-        // People typed on the form's own example or guide sheet.
-        "example_people_skipped",
+        // Rows of the form's own guide or example sheet that the form did not write.
+        "form_rows_unread",
         // A number cell that is not one; days and hours without a pay period.
         "number_invalid",
         "work_period_missing",
@@ -211,6 +211,7 @@ pub fn notes_from(profile: &Value) -> Vec<Note> {
                 sheet: n["sheet"].as_str()?.to_owned(),
                 row: n["row"].as_i64().and_then(|r| i32::try_from(r).ok()),
                 cell: n["cell"].as_str().map(ToOwned::to_owned),
+                rows: (n["rows"].as_u64()).map_or(1, |n| usize::try_from(n).unwrap_or(1)),
             })
         })
         .collect()

@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use console_hr_domain::import::detect::{
     MappingSource, SheetDetection, WorkbookMappingRequest, detect, memory_key,
 };
-use console_hr_domain::import::form::{own_sheet, read_marker, without_example_people};
+use console_hr_domain::import::form::{Unread, own_sheet, read_marker, without_own_lines};
 use console_hr_domain::import::grid::{GridSheet, column_letter};
 use console_hr_domain::import::review::Note;
 use console_hr_domain::import::roster_cells::{SHEET_CONFIRMED, sheet_memory_key};
@@ -77,30 +77,31 @@ pub fn parse_workbook(
             &sheet.name,
             "workbook sheet names must not contain a resident registration number",
         )?;
-        // The sheets our form adds around its roster are never rosters. People typed on one are
+        // The sheets our form adds around its roster are never rosters. What else stands on one is
         // named, and read once the operator asks for the sheet.
         let own = own_sheet(form.as_ref(), sheet);
         let asked = (mapping.sheets.get(&sheet.name))
             .is_some_and(|m| m.skip == Some(false) || m.header_row.is_some());
         let without_ours;
         let sheet = match own {
-            Some(0) => continue,
-            Some(people) if !asked => {
+            Some(Unread { rows: 0, .. }) => continue,
+            Some(Unread { rows, first }) if !asked => {
                 parsed.notes.push(Note {
-                    reason: "example_people_skipped",
+                    reason: "form_rows_unread",
                     blocking: false,
                     sheet: sheet.name.clone(),
-                    row: None,
+                    row: first.and_then(|row| i32::try_from(row).ok()),
                     cell: None,
+                    rows,
                 });
-                let mut report = sheet_report(sheet, &SheetDetection::Skipped, people, false, None);
+                let mut report = sheet_report(sheet, &SheetDetection::Skipped, rows, false, None);
                 report["source"] = "form".into();
                 parsed.sheets.push(report.clone());
                 parsed.shown.push(report);
                 continue;
             }
             Some(_) => {
-                without_ours = without_example_people(sheet);
+                without_ours = without_own_lines(sheet);
                 &without_ours
             }
             None => sheet,
@@ -176,6 +177,7 @@ pub fn parse_workbook(
                         sheet: sheet.name.clone(),
                         row: None,
                         cell: None,
+                        rows: 1,
                     });
                 } else {
                     let source = if plans.iter().any(|c| c.source == MappingSource::Operator) {
@@ -221,6 +223,7 @@ pub fn parse_workbook(
                 sheet: sheet.name.clone(),
                 row: None,
                 cell: None,
+                rows: 1,
             }),
             SheetDetection::Empty | SheetDetection::Skipped => {}
         }

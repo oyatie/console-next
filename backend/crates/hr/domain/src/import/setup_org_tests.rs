@@ -357,3 +357,30 @@ fn people_on_file_nobody_placed_land_in_the_organisation_a_later_sheet_names() {
     let opened = setup.legal_entities[0].opened.as_deref();
     assert_eq!(opened, Some("2024-03-01"));
 }
+
+/// A workplace is planned only for the new people a text places. Then the text means that
+/// workplace for the person on file too, whom it was answered to mean another one for.
+#[test]
+fn a_text_this_run_registers_no_longer_means_what_it_was_answered_with() {
+    let (mut console, office, _) = Console::default().with("Acme", "Head office", "Sales");
+    let mut known = row(0, "Acme", Some("The tower"), None);
+    known.chosen_workplace = Some(office);
+    console.people = vec![OnFile {
+        id: Uuid::new_v4(),
+        name: known.name.clone(),
+        name_key: known.name_key.clone(),
+        employee_number: known.employee_number.clone(),
+        status: "ACTIVE".into(),
+        workplace_id: Some(office),
+        ..OnFile::default()
+    }];
+    let new = row(1, "Acme", Some("The tower"), None);
+    let run = Uuid::new_v4();
+    let named = |rows: &[ImportRow]| {
+        let (plan, setup, _) = console.plan(rows, run);
+        let fields: Vec<_> = plan[0].deferred.iter().map(|d| d.field).collect();
+        (fields.contains(&"workplace"), setup.workplaces.len())
+    };
+    assert_eq!(named(std::slice::from_ref(&known)), (false, 0));
+    assert_eq!(named(&[known, new]), (true, 1));
+}

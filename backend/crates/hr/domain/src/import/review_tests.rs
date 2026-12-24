@@ -114,6 +114,7 @@ fn every_item_names_its_reason_cell_and_resolution_and_values_are_grouped() {
         sheet: "업무일지".into(),
         row: None,
         cell: None,
+        rows: 1,
     }];
     let cell = |key: &str, field: &str| Some(format!("{key}:{field}"));
     let queue = review_queue(&rows, &plans, &notes, &cell);
@@ -264,6 +265,7 @@ fn a_note_that_repeats_its_rows_refusal_is_one_item() {
         sheet: refused.sheet.clone(),
         row: Some(row),
         cell: Some(format!("B{row}")),
+        rows: 1,
     };
     // The same row's note goes; another row's (a known person, matched by number) stays.
     let notes = [note(refused.row), note(refused.row + 1)];

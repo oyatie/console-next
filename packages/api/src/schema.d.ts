@@ -5017,7 +5017,7 @@ export interface paths {
         put?: never;
         /**
          * Commit a previewed bulk correction as one job (MR-27)
-         * @description The preview body plus preview_digest (and step_up when the preview said step_up_required). One transaction: the employees are locked in id order and planned again; if the plan differs from the preview, 409 rows_changed_since_preview carries the fresh preview in error.refusals and nothing is written. Otherwise CHANGE and PENDING rows are written through the correction ledger (employee_corrections.batch_id = the job), a high-risk field filed as one PROFILE_CORRECTION request per employee (payload.bulk_correction_id) or applied by the step-up-verified sole holder with review_required. A commit without step_up writes every other field and names the ones it held (rows[].held); with nothing else to write it is 401 step_up_required. REFUSED and UNCHANGED rows are reported, not written. One employee.correct audit per written employee and one employee.correct.bulk for the job.
+         * @description The preview body plus preview_digest (and step_up when the preview said step_up_required). One transaction: the employees are locked in id order and planned again; if the plan differs from the preview, 409 rows_changed_since_preview carries the fresh preview in error.refusals and nothing is written. Otherwise CHANGE and PENDING rows are written through the correction ledger (employee_corrections.batch_id = the job), a high-risk field filed as one PROFILE_CORRECTION request per employee (payload.bulk_correction_id) or applied by the step-up-verified sole holder with review_required; REFUSED and UNCHANGED rows are reported, not written. One employee.correct audit per written employee and one employee.correct.bulk for the job.
          */
         post: operations["commitBulkEmployeeCorrection"];
         delete?: never;
@@ -5199,7 +5199,7 @@ export interface paths {
          * Preview an employee workbook through the governed import ledger
          * @description Creates an immutable tenant-scoped raw import run and preserves every non-empty source row except restricted columns (resident registration number, pay, bank account, phone and similar) and any resident-registration-number-shaped value, which are dropped before anything is stored or returned; such columns are listed in `columns` as `restricted` only. Location values are masked in the response. Returns a column-to-employee schema mapping preview. No employee rows are written until dry-run and apply are completed.
          *     IMPORT-2 (decisions #25): any layout. The upload is read under the registry caps (import.upload.max_mib: 413 import_file_too_large; import.zip.max_entries, import.zip.max_expanded_mib counted while inflating, import.zip.max_ratio, import.sheet.max_grid_cells, import.workbook.max_cells: 422 workbook_too_many_entries, workbook_expands_too_far, workbook_compression_ratio, sheet_grid_too_large, workbook_too_many_cells, workbook_corrupt, workbook_protected, workbook_not_xlsx). Every sheet is detected on its own — the operator's mapping, then the tenant's remembered header labels, then the catalog aliases; a sheet with no name header is `needs_mapping` (sheets[].header_candidates), stores no cell and is a blocking needs-checking item until it is mapped or skipped. A resident registration number column is sealed apart (never in a raw row) when the server has its vault keys, dropped otherwise (rrn_unavailable). Labels the operator maps are remembered for the tenant.
-         *     BE-MIG (walkthrough W12): a totals / footer row (a 합계/총계/소계/계/total cell, a name cell that is empty, a totals word or a count, and no hire date) is kept PRESERVED, never a person (non-blocking summary_row_skipped). The phone column (휴대폰, 휴대전화, 핸드폰, 연락처, 전화번호, phone, mobile → target phone) is read as E.164 and staged apart, never in a raw row or a preview; apply stores it on the employment profile (a cell that is not a phone number, or a 010 number without its eight digits: non-blocking phone_invalid). A sheet skipped once is skipped again by name (sheets[].status skipped, source remembered) until mapping.sheets[name].skip is false.
+         *     BE-MIG (walkthrough W12): a totals / footer row (a 합계/총계/소계/계/total cell, a name cell that is empty, a totals word or a count, and no hire date) is kept PRESERVED, never a person (non-blocking summary_row_skipped). The phone column (휴대폰, 휴대전화, 핸드폰, 연락처, 전화번호, phone, mobile → target phone) is read as E.164 and staged apart, never in a raw row or a preview; apply stores it on the employment profile (a cell that is not a phone number: non-blocking phone_invalid). A sheet skipped once is skipped again by name (sheets[].status skipped, source remembered) until mapping.sheets[name].skip is false.
          */
         post: operations["previewEmployeeImport"];
         delete?: never;
@@ -5310,7 +5310,7 @@ export interface paths {
         /**
          * Plan every candidate row against the live roster without writing employees
          * @description BW-10 6: one planned row per candidate row — insert, update (field diff), unchanged, excluded (BW-07 import_exclude reason), refused (refusal_code, refusal_field) or unresolved_identity (candidates). Identity is the employee number only; a row without one that resembles people on file waits for an identity pick. MR-7: a unit name that binds no unit is never a question that blocks apply: the person comes in as unplaced (unit_name keeps the name); a new current person is placed at the workplace of their unit, else of the workplace text (workplace_name when it names none; a unit and a text that disagree are refused workplace_conflict); the employment type creates the employment profile (a code as is, a label through employment_type_map; unmapped is deferred value_map) and fills an empty one of a person on file (a different one is deferred correction). Apply records every change to a person on file in the BW-18 correction ledger (reason_code IMPORT_APPLY, import_run_id), and a replayed apply completes what an interrupted one left, never twice. Call again with decisions until unsettled_rows is 0; each call replaces the stored plan and its dry_run_digest.
-         *     Identity is the employee number (or an alias of an earlier employee number), then the resident or alien registration number keyed hash: one person on file with that number is that person (matched_by rrn, so a re-import updates rather than asks; a different name is identity_mismatch, field name, with that person as the candidate). Namesakes are candidates only when their stored number does not differ, and so is a person of the same name and birth date when the row's employee number is nobody's; an employee number and an RRN naming two people is identity_conflict, an RRN differing from the stored one identity_mismatch (field rrn). A new person needs a name and a registration number (identity_number_required, field rrn; recorded in place through rows/{source_key}/identifier); a declared NOT_ISSUED pending hire is the exception. One registration number on two rows of the file is duplicate_in_file (field rrn). The hire date is optional: a new person without one comes in flagged (new_person.data_health_flags missing_hire_date, a non-blocking review item), bound and placed as usual; for a person on file without one, a file's hire date is deferred to a correction. A stated employment status is a setup fact of a new person (leave of absence with leave_start_date, leave_type and, for parental or maternity leave, an expected return date); unknown texts map through status_map / leave_type_map. New people without an employee number get the tenant rule's next number here (employee_number_source rule) unless import.employee_number.unnumbered is queue (no employee number assigned, employee_numbers answers). Unanswered value maps are filled from the tenant's memory (remembered); review is the counted needs-checking queue, and apply refuses while review.blocking > 0. A run older than import.staged_identity.ttl_days is 409 import_run_expired (dry run and apply): its sealed resident registration number rows are purged, so upload the file again.
+         *     Identity is the employee number (or an alias of an earlier employee number), then the resident or alien registration number keyed hash: one person on file with that number is that person (matched_by rrn, so a re-import updates rather than asks; a different name is identity_mismatch, field name, with that person as the candidate). Namesakes are candidates only when their stored number does not differ; an employee number and an RRN naming two people is identity_conflict, an RRN differing from the stored one identity_mismatch (field rrn). A new person needs a name and a registration number (identity_number_required, field rrn; recorded in place through rows/{source_key}/identifier); a declared NOT_ISSUED pending hire is the exception. One registration number on two rows of the file is duplicate_in_file (field rrn). The hire date is optional: a new person without one comes in flagged (new_person.data_health_flags missing_hire_date, a non-blocking review item), bound and placed as usual; for a person on file without one, a file's hire date is deferred to a correction. A stated employment status is a setup fact of a new person (leave of absence with leave_start_date, leave_type and, for parental or maternity leave, an expected return date); unknown texts map through status_map / leave_type_map. New people without an employee number get the tenant rule's next number here (employee_number_source rule) unless import.employee_number.unnumbered is queue (no employee number assigned, employee_numbers answers). Unanswered value maps are filled from the tenant's memory (remembered); review is the counted needs-checking queue, and apply refuses while review.blocking > 0. A run older than import.staged_identity.ttl_days is 409 import_run_expired (dry run and apply): its sealed resident registration number rows are purged, so upload the file again.
          *     BE-MIG (walkthrough W02, W03, W05) — employment type labels with one meaning map without asking (정규/정규직/상용 → REGULAR, 계약/계약직/기간제 → CONTRACT, 일용 → DAILY …; listed in auto_mapped, overridable); any other label is a blocking employment_type_unmapped item (choices — the likely code first, then every code; null leaves it empty, counted in employment_type_empty_rows). A unit or workplace text that binds nothing exactly gets candidates (whitespace, width, separators, 공장/지점 (factory/branch)-style suffixes, the last segment of a path) — offered, never bound; the people come in as unplaced, counted in unplaced. Dates also read 2011년 4월 10일. A group_exclusions answer leaves out every row with that refusal (review.groups lists them). 409 apply_in_progress while the run's apply job runs; 422 import_row_limit over import.apply.max_rows.
          */
         post: operations["dryRunEmployeeImport"];
@@ -6640,7 +6640,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * What undoing a bulk legal entity and workplace batch would do to people
+         * @description Runs the undo and rolls it back, so it is refused as the undo is and records nothing.
+         */
+        get: operations["rehearseEntitySetupUndo"];
         put?: never;
         /** Undo a bulk legal entity and workplace batch during SETUP (voids what it created, restores what it revised) (MR-29) */
         post: operations["undoEntitySetupBatch"];
@@ -9034,7 +9038,7 @@ export interface paths {
         };
         /**
          * Tenant- and branch-scoped people data-health overview
-         * @description Returns batched statutory register completeness, identity document coverage, workplace and department placement counts, boolean-only bank account readiness, identity review counts, failed lifecycle action counts, bounded zero-PII drilldown items, and EmployeeDirectoryManage-gated latest import status.
+         * @description Returns the missing details by the step they block and the day that step is due, batched statutory register completeness, identity document coverage, workplace and department placement counts, boolean-only bank account readiness, identity review counts, failed lifecycle action counts, bounded drilldown items, and EmployeeDirectoryManage-gated latest import status. A person is named as the directory list names them to the same reader; no other personal value is returned.
          */
         get: operations["getPeopleDataHealth"];
         put?: never;
@@ -12229,7 +12233,7 @@ export interface paths {
         put?: never;
         /**
          * Cancel a draft, withdraw a submitted change, or cancel a scheduled change
-         * @description DRAFT or PRECHECKED, or APPROVED before its effective date (scheduled-change cancel). Under approval.policy.org_structure = route an approved change is cancelled only by a caller holding org_change_apply (403 org_change_scheduled_locked); IN_APPROVAL can be withdrawn by its drafter, including after their grant ends, and by any caller holding org_change_apply over it, whose withdrawal tells the drafter the reason (an org_change.withdrawn notice). A caller who holds org_change_draft over the change but neither drafted it nor holds org_change_apply over it is refused 403 org_change.refuse.withdraw_not_allowed. Withdrawal never answers 403 org_change.refuse.not_drafter; that refusal is for editing or resubmitting a RETURNED change, which only its drafter may do. A missing or blank reason refuses 422 org_change.refuse.reason_required. Create, edit, preflight, submit and draft cancellation share the same scoped Cedar draft decision, retaining legacy-role compatibility. Missing draft authority returns 404 org_change.refuse.missing_grant before any scheduled-lock refusal, with the same body as an unknown id. A drafter who lacks live authority to cancel their own draft receives 403 org_change.refuse.missing_grant, including after the target dissolves. Withdrawal preserves the stored chain and prior decisions; later decisions refuse with lifecycle.refuse.withdrawn.
+         * @description DRAFT or PRECHECKED, or APPROVED before its effective date (scheduled-change cancel). Under approval.policy.org_structure = route an approved change is cancelled only by a caller holding org_change_apply (403 org_change_scheduled_locked); IN_APPROVAL can be withdrawn by its drafter, including after their grant ends, and by any caller holding org_change_apply over it, whose withdrawal tells the drafter the reason (an org_change.withdrawn notice). A caller who holds org_change_draft over the change but neither drafted it nor holds org_change_apply over it is refused 403 org_change.refuse.withdraw_not_allowed. Withdrawal never answers 403 org_change.refuse.not_drafter; that refusal is for editing or resubmitting a RETURNED change, which only its drafter may do. That withdrawal of another drafter's change needs a reason (422 org_change.refuse.reason_required); nothing else does. Create, edit, preflight, submit and draft cancellation share the same scoped Cedar draft decision, retaining legacy-role compatibility. Missing draft authority returns 404 org_change.refuse.missing_grant before any scheduled-lock refusal, with the same body as an unknown id. A drafter who lacks live authority to cancel their own draft receives 403 org_change.refuse.missing_grant, including after the target dissolves. Withdrawal preserves the stored chain and prior decisions; later decisions refuse with lifecycle.refuse.withdrawn.
          */
         post: operations["cancelOrgChange"];
         delete?: never;
@@ -12269,7 +12273,7 @@ export interface paths {
         put?: never;
         /**
          * Run the impact preflight (read-only; persists nothing)
-         * @description DRAFT or PRECHECKED only. Computes the blocker/warning receipt in-transaction and RETURNS it, and persists NOTHING — no status change, no stored receipt, no event, no audit row. A clean run does NOT promote the request, so a client must never wait for PRECHECKED before calling submit; submit is reachable straight from DRAFT and recomputes the same receipt inside its own transaction, which is the only writer.
+         * @description DRAFT or PRECHECKED only. Computes the blocker/warning receipt in-transaction and RETURNS it, and persists NOTHING — no status change, no stored receipt, no event, no audit row. A clean run does NOT promote the request, so a client must never wait for PRECHECKED before calling submit; submit is reachable straight from DRAFT and recomputes the same receipt inside its own transaction, which is the only writer. A blocker that names people records that the caller read their names.
          */
         post: operations["preflightOrgChange"];
         delete?: never;
@@ -12309,7 +12313,7 @@ export interface paths {
         put?: never;
         /**
          * Submit for SoD approval
-         * @description DRAFT or PRECHECKED only — running preflight first is optional and is never a prerequisite, because submit recomputes the receipt inside its own transaction (blockers found there are a 409 with error code `preflight_blocked` and every blocker code in `error.reasons`; other state conflicts keep code `conflict`) and is what stores it, before seeding the ordered hr → finance → legal → executive approval chain. PRECHECKED is still accepted only so requests written before preflight became read-only keep working; their stored receipt is replaced, never trusted.
+         * @description DRAFT or PRECHECKED only — running preflight first is optional and is never a prerequisite, because submit recomputes the receipt inside its own transaction (blockers found there are a 409 with error code `preflight_blocked` and every blocker code in `error.reasons`; other state conflicts keep code `conflict`) and is what stores it, before seeding the ordered hr → finance → legal → executive approval chain. PRECHECKED is still accepted only so requests written before preflight became read-only keep working; their stored receipt is replaced, never trusted. With a receipt from preflight in the body the submission goes through only on what that check showed - 409 org_change.refuse.check_changed when the change, its warnings, its effects or its approval line differ now, and 409 org_change.refuse.warning_unacknowledged when a warning marked acknowledge is not named. Nothing is written by either refusal. Without a body the current state alone decides.
          */
         post: operations["submitOrgChange"];
         delete?: never;
@@ -12409,7 +12413,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * What undoing a setup department batch would do to people
+         * @description Runs the undo and rolls it back, so it is refused as the undo is and records nothing.
+         */
+        get: operations["rehearseOrgSetupUndo"];
         put?: never;
         /**
          * Undo a setup department batch
@@ -20451,7 +20459,7 @@ export interface components {
             /** @description SHA-256 hex; the commit's preview_digest and the step-up payload_hash. */
             preview_digest: string;
             counts: components["schemas"]["BulkEmployeeCorrectionCounts"];
-            /** @description A sole holder writes a high-risk field; the commit writes it with step_up (EXCEPTION_DECIDE bound to preview_id) and holds it without. */
+            /** @description A sole holder writes a high-risk field; the commit needs step_up (EXCEPTION_DECIDE bound to preview_id). */
             step_up_required: boolean;
             /** @description Selection only. Each requested field has one normalized value and the number of employees who will write it. */
             shared_fields?: {
@@ -20481,7 +20489,7 @@ export interface components {
                 /** @description REFUSED - the first refusal's code (see refusals). */
                 code?: string;
                 message?: string;
-                /** @description BE-EMP-UI (EMP-UI 13). REFUSED - every refusal, each naming its field; field null is the whole row's (stale_record, an unknown employee, dates that disagree across two fields). On a CHANGE row, a field the organization lets nobody correct alone; the row's other fields are written. */
+                /** @description BE-EMP-UI (EMP-UI 13). REFUSED - every refusal, each naming its field; field null is the whole row's (stale_record, an unknown employee, dates that disagree across two fields). */
                 refusals?: components["schemas"]["BulkCorrectionRefusal"][];
             }[];
         };
@@ -20536,8 +20544,6 @@ export interface components {
                 /** @enum {string} */
                 outcome: "CHANGE" | "PENDING" | "UNCHANGED" | "REFUSED";
                 applied: string[];
-                /** @description The fields not written because the commit carried no step_up. A row with nothing else to write is REFUSED step_up_required. */
-                held?: string[];
                 pending_request_id?: components["schemas"]["Uuid"];
                 code?: string;
             }[];
@@ -20812,7 +20818,7 @@ export interface components {
             reason: string;
         };
         CancelOrgChangeRequest: {
-            /** @description Required to cancel or withdraw; missing or blank refuses 422 org_change.refuse.reason_required. */
+            /** @description Required when withdrawing another drafter's change from approval, who is told it (missing or blank refuses 422 org_change.refuse.reason_required). Optional otherwise. */
             reason?: string;
         };
         Certificate: {
@@ -23920,7 +23926,7 @@ export interface components {
             /** @description W02: new people who come in with no employment type (the apply button names it). */
             employment_type_empty_rows: number;
             unplaced: components["schemas"]["EmployeeImportUnplaced"];
-            /** @description W12: rows whose mobile phone is not stored: the uploader's own, which an import never changes. A new person's phone is kept, and a person on file takes one that differs (facts phone), on the employment profile or, with no employment type, as their phone fact. */
+            /** @description W12: rows whose mobile phone is not stored: a person on file (their phone is changed on the personnel card). A new person's phone is kept, on the employment profile or, with no employment type, as their phone fact. */
             phone_unstored_rows: number;
             /** @description During setup, how many legal entities (drafts), workplaces and departments the file names that the apply creates before its people. Their people count as placed. Absent when nothing is created. */
             setup_creates?: {
@@ -23992,56 +23998,37 @@ export interface components {
              * @description update/unchanged — the person's updated_at the plan saw.
              */
             observed?: string;
-            /** @description update — the fields this row changes. company, workplace and org_unit are the first place of a person on file nobody had placed (first_place). */
+            /** @description update — the fields this row changes. */
             diff?: {
                 /** @enum {string} */
-                field: "job" | "position" | "worksite_name" | "worksite_address" | "birth_date" | "employment_type" | "company" | "workplace" | "org_unit";
+                field: "job" | "position" | "worksite_name" | "worksite_address" | "birth_date" | "employment_type";
                 from?: string | null;
                 to: string;
             }[];
-            /** @description insert or update — the roster facts this row records (a new person's first values, or an existing person's changed ones), and a contract or probation end written for a person on file, each written with a correction ledger row and undone by the import's rollback. */
+            /** @description insert or update — the roster facts this row records (a new person's first values, or an existing person's changed ones), each written with a correction ledger row and undone by the import's rollback. */
             facts?: {
-                /** @description register_note - the note a row changes, its current and new text, in the dry-run answer alone and only to a caller who reads the note on the record; never stored with the run. phone - the recorded and the new number as their masks, in the dry-run answer alone. */
+                /** @description register_note - the note a row changes, its current and new text, in the dry-run answer alone and only to a caller who reads the note on the record; never stored with the run. */
                 field: string;
                 /** @description The recorded value. */
                 from?: string | null;
                 /** @description The stored form; qualifications is a JSON list of names. */
                 to: string;
             }[];
-            /** @description insert or update — the home address, personal email and note this row records, and the mobile phone of a person on file, by name alone, each written with a correction ledger row and undone by the import's rollback. A person on file takes the note and the phone only when they differ from the record; an address or email only while the record has none. rrn names the first registration number recorded for a person on file. */
+            /** @description insert or update — the home address, personal email and note this row records, by name alone, each written with a correction ledger row and undone by the import's rollback. A person on file takes them at the uploader's read level - the note only when it differs from the record; an address or email only while the record has none. rrn names the first registration number recorded for a person on file. */
             staged_facts?: string[];
-            /** @description The home address or personal email the person's record already holds, which the uploader cannot read - kept as it is and never compared with the file (review reason staged_fact_kept). phone - the uploader's own differs, and an import never changes their own record (review reason phone_unstored). */
+            /** @description The home address or personal email the person's record already holds, which the uploader cannot read - kept as it is and never compared with the file (review reason staged_fact_kept). */
             staged_kept?: string[];
             /** @description Roster fact targets whose cell could not be read, or that the person's record contradicts (a residence status without a foreign nationality, a first hire date after the hire date); nothing is recorded for them and the row still imports. */
             facts_unread?: string[];
-            /** @description Values the import does not write, with the flow that does them. For a person on file every difference it leaves as it is - a position and a recorded worksite wait for an order, and a recorded contract or probation end for its own flow, once the company is live; before that they are written (diff, facts). Leave dates always go through a leave order. For a new person the cells that need another one (leave dates and type without the status on leave, contract and probation ends without an employment type). */
+            /** @description Values the import does not write, with the flow that does them. For a person on file every difference it leaves as it is; for a new person the cells that need another one (leave dates and type without the status on leave, contract and probation ends without an employment type). */
             deferred?: {
                 /** @description company (r3:worst-case-22): the file names a legal entity other than the person's; routed entity_transfer. */
                 field: string;
                 from?: string | null;
                 to?: string | null;
-                /** @description entity_transfer (r3:worst-case-22): a legal entity change is a group transfer (or a mistake in the file), never a personnel order; the department change of the same row takes this route too. Import never moves anyone between legal entities. placement — the person has no workplace or no department yet, and what the file names does not read to one; done in the queue of unplaced people. former — the record of someone who left stays as it is. own_record — a roster fact or first place of the uploader, which someone else corrects; an address, email or note is named without its value. */
+                /** @description entity_transfer (r3:worst-case-22): a legal entity change is a group transfer (or a mistake in the file), never a personnel order; the department change of the same row takes this route too. Import never moves anyone between legal entities. placement — the person has no workplace yet and is placed in the queue of unplaced people. former — the record of someone who left stays as it is. own_record — a roster fact of the uploader, which someone else corrects; an address, email or note is named without its value. employment_type — the person has no employment type yet, which a contract or probation end needs first. started — the file has a pending hire who has already started: no order undoes a start. pre_hire — a pending hire becomes active on the hire date. */
                 route: string;
             }[];
-            /** @description update — where a person on file whom nobody had placed is placed, as a new person is; undone by the import's rollback. A legal entity, workplace or department already recorded is never replaced. */
-            first_place?: {
-                workplace_id: components["schemas"]["Uuid"];
-                /**
-                 * Format: date
-                 * @description The day the place starts; null: the day of the apply.
-                 */
-                hire_date?: string | null;
-                /** @description The department they join; null: the file names none that is known, or they are in one already. */
-                org_unit_id?: components["schemas"]["Uuid"] | null;
-                org_unit?: string | null;
-                org_unit_path?: string[];
-                /** @description The file's department that bound none, kept on the person for the unplaced list. */
-                unresolved_org_unit?: string;
-                /** @enum {string} */
-                unplaced_reason?: "unit_unknown" | "unit_ambiguous" | "unit_left_unplaced";
-                /** @description Nobody had decided their legal entity; it becomes the workplace's. */
-                first_entity: boolean;
-            };
             new_person?: {
                 /** @description IMPORT-2: the employee number apply records, shown here (never invented at apply); null — no employee number assigned. */
                 employee_number?: string | null;
@@ -24241,24 +24228,13 @@ export interface components {
                 /** @description The field whose cell the refusal is about. */
                 refusal_field?: string | null;
             }[];
-            /** @description What the file says of the applied rows' people that the import did not write, each with the flow that does (the dry run's rows[].deferred). Absent when nothing was held and on runs applied before it existed. */
-            held_changes?: {
-                source_key: string;
-                name: string;
-                employee_id?: components["schemas"]["Uuid"];
-                employee_number?: string | null;
-                field: string;
-                from: string | null;
-                to: string | null;
-                route: string;
-            }[];
         };
         EmployeeImportReviewItem: {
             /** @description Original header of the imported company cell. */
             source_column?: string;
             /** @description Stable across dry runs of one run. */
             id: string;
-            /** @description A refusal_code, or sheet_needs_mapping, rrn_unavailable, rrn_invalid, unresolved_identity, status_unmapped, leave_type_unmapped, unit_unmapped, workplace_unmapped, employment_type_unmapped (blocking, W02), employee_number_missing (no employee number assigned), deferred_change, summary_row_skipped and phone_invalid (W12, non-blocking). number_invalid (a number column's cell that is not a number, left out) and work_period_missing (the run has no pay period, so days and hours worked are left out) are non-blocking. phone_unstored (non-blocking) names the uploader's own row whose phone differs; an import never changes it. fact_invalid (non-blocking) names the cell of a home address, personal email or note that does not read, or the field of another roster fact (facts_unread); it is left out. example_people_skipped (non-blocking) names the form's own example or guide sheet with people typed on it, which are not read. staged_fact_kept (non-blocking) names a home address, personal email or emergency contact the person's record already holds, kept as it is. A sheet that labels its legal entity and workplace once above its header holds the whole file (no row) with file_company_missing or file_workplace_missing (the label has nothing beside it), file_company_unknown (no certified legal entity of that name is set up; resolution company_map picks the one the label means), company_unconfirmed (one answer for the file) or file_workplace_unknown (the confirmed entity has no workplace of that name); the same run continues once they are set up. unit_to_create (non-blocking) is a department the file's workplace does not have, with workplace_id. company_unconfirmed is one item per legal entity text, rows counting the people who name it. Before go-live (setup) no item with a row blocks while some row would apply; a row nobody settled is held and the rest apply (a file whose every row would be held is asked first, as after go-live), and a person whose employment type nobody mapped comes in without one (data_health_flags employment_type_unmapped). leave_start_missing and leave_type_missing (setup, non-blocking) flag a leave of absence the file gave no start or type for, recorded from the day of the dry run, as other, until filled in. */
+            /** @description A refusal_code, or sheet_needs_mapping, rrn_unavailable, rrn_invalid, unresolved_identity, status_unmapped, leave_type_unmapped, unit_unmapped, workplace_unmapped, employment_type_unmapped (blocking, W02), employee_number_missing (no employee number assigned), deferred_change, summary_row_skipped and phone_invalid (W12, non-blocking). number_invalid (a number column's cell that is not a number, left out) and work_period_missing (the run has no pay period, so days and hours worked are left out) are non-blocking. phone_unstored (non-blocking) names a person on file whose phone the import does not change. fact_invalid (non-blocking) names the cell of a home address, personal email or note that does not read, or the field of another roster fact (facts_unread); it is left out. form_rows_unread (non-blocking) names the form's own guide or example sheet with rows the form did not write, which are not read (rows counts them and row is the first). staged_fact_kept (non-blocking) names a home address, personal email or emergency contact the person's record already holds, kept as it is. A sheet that labels its legal entity and workplace once above its header holds the whole file (no row) with file_company_missing or file_workplace_missing (the label has nothing beside it), file_company_unknown (no certified legal entity of that name is set up; resolution company_map picks the one the label means), company_unconfirmed (one answer for the file) or file_workplace_unknown (the confirmed entity has no workplace of that name); the same run continues once they are set up. unit_to_create (non-blocking) is a department the file's workplace does not have, with workplace_id. company_unconfirmed is one item per legal entity text, rows counting the people who name it. Before go-live (setup) no item with a row blocks while some row would apply; a row nobody settled is held and the rest apply (a file whose every row would be held is asked first, as after go-live), and a person whose employment type nobody mapped comes in without one (data_health_flags employment_type_unmapped). leave_start_missing and leave_type_missing (setup, non-blocking) flag a leave of absence the file gave no start or type for, recorded from the day of the dry run, as other, until filled in. */
             reason: string;
             blocking: boolean;
             sheet: string;
@@ -24395,8 +24371,6 @@ export interface components {
                 inserted: number;
                 updated: number;
                 skipped: number;
-                /** @description How many changes the finished apply job's report names as not written (report.held_changes); absent for none. */
-                held_changes?: number;
                 companies: components["schemas"]["EmployeeImportCompanySummary"][];
             } & {
                 [key: string]: unknown;
@@ -24449,7 +24423,7 @@ export interface components {
             needs_confirmation?: boolean;
             rows: number;
             /**
-             * @description W12 (r3:hire-18): remembered — skipped because an earlier import skipped a sheet of this name. form — the import form's own guide or example sheet, skipped, with people on it who are not the example's (`rows` counts them; one with none is not listed). Send `skip: false` for the sheet to read it this time.
+             * @description W12 (r3:hire-18): remembered — skipped because an earlier import skipped a sheet of this name. form — the import form's own guide or example sheet, skipped, with rows on it that the form did not write (`rows` counts them; one with none is not listed). Send `skip: false` for the sheet to read it this time.
              * @enum {string}
              */
             source?: "remembered" | "form";
@@ -29531,6 +29505,15 @@ export interface components {
             proposal: components["schemas"]["OrgProposalOp"][];
             preflight?: components["schemas"]["OrgChangePreflightReport"];
             approvalSteps: components["schemas"]["OrgChangeApprovalStep"][];
+            /** @description Preflight only. The approval line a submission would create now, in order. Absent when the change is not routed or its line cannot be planned (a blocker says why). */
+            plannedSteps?: {
+                /** Format: int32 */
+                stepOrder: number;
+                roleKey: components["schemas"]["OrgChangeApprovalRoleKey"];
+                /** @description The person the route names; absent when any holder of the role may decide, or when the caller may not see who. */
+                assignedUserName?: string;
+                dueAt: components["schemas"]["Timestamp"];
+            }[];
             settlementItems: components["schemas"]["OrgChangeSettlementItem"][];
             events: components["schemas"]["OrgChangeEvent"][];
             /** @description Viewer-specific offer for the first pending stored step; null when Cedar refuses case B. review_due_at projects the configured review period from the read time; the receipt stores the deadline from the decision time. */
@@ -29575,6 +29558,12 @@ export interface components {
             dependentKind: string;
             /** Format: int64 */
             count: number;
+            /** @description Up to ten of the counted people, only those whose record the caller may open. Absent when none; count is always the full number. */
+            people?: {
+                employeeId: components["schemas"]["Uuid"];
+                name: string;
+                employeeNumber?: string;
+            }[];
         };
         OrgChangePreflightReport: {
             computedAt: components["schemas"]["Timestamp"];
@@ -29589,6 +29578,22 @@ export interface components {
             headcount: number;
             /** Format: int64 */
             dependentsTotal: number;
+            /** @description Codes of the checks that ran and found nothing. Open-ended. */
+            passed?: string[];
+            /** @description What applying the change alters besides what it proposes, from a rehearsal that is rolled back. Open-ended codes; an effect the records cannot settle is left out. */
+            effects?: {
+                /** @description ACCESS_SCOPE counts grants whose reach changes or ends; WORK_SCHEDULE and INSURANCE_WORKPLACE count people. */
+                code: string;
+                /**
+                 * Format: int64
+                 * @description 0 when it was compared and stays the same.
+                 */
+                count: number;
+            }[];
+            /** @description Warning codes the drafter confirmed with the submission. */
+            acknowledged?: string[];
+            /** @description Identifies what this check showed. Send it with the submission, which then goes through on nothing else. Not stored. */
+            receipt?: string;
         };
         OrgChangePreflightWarning: {
             code: string;
@@ -29596,6 +29601,8 @@ export interface components {
             dependentKind?: string;
             /** Format: int64 */
             count?: number;
+            /** @description True when a submission that sends the check's receipt must name this code in acknowledged. Absent otherwise. */
+            acknowledge?: boolean;
         };
         OrgChangeSettlementItem: {
             id: components["schemas"]["Uuid"];
@@ -31652,7 +31659,8 @@ export interface components {
                     career: number;
                 };
             };
-            id_summary: {
+            /** @description Kinds of registration number on record; only for a manager of every record. */
+            id_summary?: {
                 /** Format: int64 */
                 rrn_recorded: number;
                 /** Format: int64 */
@@ -31713,6 +31721,80 @@ export interface components {
                 employment_status: "PRE_HIRE" | "ACTIVE" | "ON_LEAVE";
                 missing_categories: string[];
             }[];
+            /** @description Missing details by the step they block, for the steps asked for. Each figure counts every row of its window and the people in them, each once. */
+            work?: {
+                overdue: {
+                    /** Format: int64 */
+                    people: number;
+                    /** Format: int64 */
+                    rows: number;
+                };
+                week: {
+                    /** Format: int64 */
+                    people: number;
+                    /** Format: int64 */
+                    rows: number;
+                };
+                dated: {
+                    /** Format: int64 */
+                    people: number;
+                    /** Format: int64 */
+                    rows: number;
+                };
+                undated: {
+                    /** Format: int64 */
+                    people: number;
+                    /** Format: int64 */
+                    rows: number;
+                };
+                /** @description Dated rows, soonest first and at most 100 of each window, then the undated ones. */
+                rows: {
+                    step: string;
+                    /** @description A drilldown category, or `employment_type_missing`, `contract_wage_missing` or `contract_ending`. */
+                    field: string;
+                    /**
+                     * Format: date
+                     * @description Absent when no step with a day of its own waits for the detail.
+                     */
+                    due_on?: string;
+                    /** Format: int64 */
+                    due_in_days?: number;
+                    /** @description How close the day is. WEEK is today and the seven days after it. */
+                    window: string;
+                    statutory: boolean;
+                    /** @description The insurer whose acquisition report is due first. */
+                    insurer?: string;
+                    pay_group?: string;
+                    /** @description The month the payroll is for, YYYY-MM. */
+                    pay_month?: string;
+                    /** Format: int64 */
+                    people_count: number;
+                    first: {
+                        employee_id: components["schemas"]["Uuid"];
+                        employee_number?: string;
+                        name: string;
+                    };
+                    /** @description The first 50 of the people counted. */
+                    employee_ids: components["schemas"]["Uuid"][];
+                    /** @description Those of `employee_ids` whose detail the caller may record. */
+                    recordable_ids: components["schemas"]["Uuid"][];
+                }[];
+                /** @description People by step, whichever steps are asked for. */
+                steps: {
+                    step: string;
+                    /** Format: int64 */
+                    people: number;
+                }[];
+                /** @description People with work by place, whichever place is chosen. */
+                places: {
+                    legal_entity_id?: components["schemas"]["Uuid"];
+                    workplace_id?: components["schemas"]["Uuid"];
+                    /** Format: int64 */
+                    people: number;
+                }[];
+                /** @description Details nobody is missing. */
+                complete: string[];
+            };
             latest_import?: {
                 run_id: components["schemas"]["Uuid"];
                 status: string;
@@ -51396,6 +51478,71 @@ export interface operations {
             };
         };
     };
+    rehearseEntitySetupUndo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batchId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the undo would do now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: int64
+                         * @description People whose department, workplace or legal entity would be another one.
+                         */
+                        people: number;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Not permitted. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this tenant. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The undo would be refused, with the same code and remedy. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Org-unit writes are not wired. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     undoEntitySetupBatch: {
         parameters: {
             query?: never;
@@ -56358,6 +56505,14 @@ export interface operations {
                 category?: "birth" | "job" | "hire" | "contractEnd" | "sex" | "address" | "career" | "rrn_missing" | "unplaced" | "department_missing" | "bank_account_missing" | "identity_review" | "failed_action" | "register_incomplete" | "nationality_missing" | "residence_missing" | "emergency_contact_pending";
                 /** @description Maximum number of drilldown items returned (1..=50). */
                 limit?: number;
+                /** @description One employment status or a comma-separated list (PRE_HIRE, ACTIVE, ON_LEAVE). */
+                status?: string;
+                legal_entity_id?: components["schemas"]["Uuid"];
+                workplace_id?: components["schemas"]["Uuid"];
+                /** @description The steps whose work is wanted, comma-separated (ENROLMENT, ATTENDANCE_CUTOFF, PAYDAY, CONTRACT_END, REGISTER, RECORD); every step without it. */
+                steps?: string;
+                /** @description One person of the cohort alone. */
+                employee_id?: components["schemas"]["Uuid"];
             };
             header?: never;
             path?: never;
@@ -56365,7 +56520,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description People data-health metrics and bounded zero-PII drilldown items. */
+            /** @description People data-health metrics, dated work and bounded drilldown items. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -63706,7 +63861,16 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description preflight.receipt of the check the drafter read. */
+                    receipt?: string;
+                    /** @description Codes of the warnings the drafter confirmed. Kept with the submission. */
+                    acknowledged?: string[];
+                };
+            };
+        };
         responses: {
             /** @description Now IN_APPROVAL with the pending approval chain. */
             200: {
@@ -63941,6 +64105,71 @@ export interface operations {
             };
             /** @description Field issues: errors[{field, code}]. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Org-unit writes are not wired. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    rehearseOrgSetupUndo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batchId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the undo would do now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: int64
+                         * @description People whose department, workplace or legal entity would be another one.
+                         */
+                        people: number;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Not permitted. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this tenant. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The undo would be refused, with the same code and remedy. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

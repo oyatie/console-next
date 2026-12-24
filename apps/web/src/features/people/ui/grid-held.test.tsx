@@ -53,7 +53,7 @@ test("the cells not saved stay in the grid: held ones by name, every cell of a r
 test("the done page counts only what was saved and names the held cells", () => {
   const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory({ initialEntries: ["/"] }) });
   const out = renderToStaticMarkup(
-    <RouterContextProvider router={router}><GridDone result={result} cells={3} now={3} reason="TYPO" left={0} onFix={() => undefined} /></RouterContextProvider>,
+    <RouterContextProvider router={router}><GridDone result={result} cells={3} now={3} reason="TYPO" left={0} held={0} onFix={() => undefined} /></RouterContextProvider>,
   );
   expect(out).toContain(t("bulkGrid.done.line", { n: 1, cells: 1, now: 1, reason: "TYPO" }));
   expect(out).toContain(t("bulkGrid.done.nextHeld", { n: 2 }));

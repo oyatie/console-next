@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Link } from "@tanstack/react-router";
 import { LEAVE_TYPE } from "../../../lib/labels";
 import { EnumCode } from "../../../ui/enum-value";
 import { t } from "@console/i18n";
@@ -45,6 +46,7 @@ export function RowDetail({ r, extra, toCreate = false }: { r: ImportRow; extra?
             const [before, after] = heldSides(h);
             return <li key={h.field} className={s.held}>{t("import.rows.held", { field: fieldLabel(h.field), before, after, route: routeLabel(h.route) })}</li>;
           })}
+          {r.employee_id && <li><Link to="/people/$id" params={{ id: r.employee_id }} target="_blank" rel="noopener noreferrer" className="link">{t("importChanges.openPerson")}</Link></li>}
         </ul>
       )}
       {leave && (

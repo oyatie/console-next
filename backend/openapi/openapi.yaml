@@ -15670,6 +15670,63 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
   /api/v1/entity-setup/batches/{batchId}/undo:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+      - entity
+      operationId: rehearseEntitySetupUndo
+      summary: What undoing a bulk legal entity and workplace batch would do to people
+      description: Runs the undo and rolls it back, so it is refused as the undo is and records nothing.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: batchId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: What the undo would do now.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - people
+                properties:
+                  people:
+                    type: integer
+                    format: int64
+                    minimum: 0
+                    description: People whose department, workplace or legal entity would be another one.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Not permitted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: Not found in this tenant.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          description: The undo would be refused, with the same code and remedy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '503':
+          description: Org-unit writes are not wired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
     post:
       tags:
       - entity
@@ -20172,7 +20229,7 @@ paths:
       - employees
       operationId: getPeopleDataHealth
       summary: Tenant- and branch-scoped people data-health overview
-      description: Returns batched statutory register completeness, identity document coverage, workplace and department placement counts, boolean-only bank account readiness, identity review counts, failed lifecycle action counts, bounded zero-PII drilldown items, and EmployeeDirectoryManage-gated latest import status.
+      description: Returns the missing details by the step they block and the day that step is due, batched statutory register completeness, identity document coverage, workplace and department placement counts, boolean-only bank account readiness, identity review counts, failed lifecycle action counts, bounded drilldown items, and EmployeeDirectoryManage-gated latest import status. A person is named as the directory list names them to the same reader; no other personal value is returned.
       security:
       - bearerAuth: []
       parameters:
@@ -20209,9 +20266,37 @@ paths:
           maximum: 50
           default: 20
         description: Maximum number of drilldown items returned (1..=50).
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+        description: One employment status or a comma-separated list (PRE_HIRE, ACTIVE, ON_LEAVE).
+      - name: legal_entity_id
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      - name: workplace_id
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      - name: steps
+        in: query
+        required: false
+        schema:
+          type: string
+        description: The steps whose work is wanted, comma-separated (ENROLMENT, ATTENDANCE_CUTOFF, PAYDAY, CONTRACT_END, REGISTER, RECORD); every step without it.
+      - name: employee_id
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/Uuid'
+        description: One person of the cohort alone.
       responses:
         '200':
-          description: People data-health metrics and bounded zero-PII drilldown items.
+          description: People data-health metrics, dated work and bounded drilldown items.
           content:
             application/json:
               schema:
@@ -27620,8 +27705,8 @@ paths:
         org_change_apply over it, whose withdrawal tells the drafter the reason (an org_change.withdrawn notice).
         A caller who holds org_change_draft over the change but neither drafted it nor holds org_change_apply over it
         is refused 403 org_change.refuse.withdraw_not_allowed. Withdrawal never answers 403 org_change.refuse.not_drafter; that
-        refusal is for editing or resubmitting a RETURNED change, which only its drafter may do. A missing or blank
-        reason refuses 422 org_change.refuse.reason_required.
+        refusal is for editing or resubmitting a RETURNED change, which only its drafter may do. That withdrawal
+        of another drafter's change needs a reason (422 org_change.refuse.reason_required); nothing else does.
         Create, edit, preflight, submit and draft cancellation share the same scoped Cedar draft decision,
         retaining legacy-role compatibility. Missing draft authority returns 404 org_change.refuse.missing_grant
         before any scheduled-lock refusal, with the same body as an unknown id. A drafter who lacks live authority
@@ -27708,7 +27793,8 @@ paths:
       description: DRAFT or PRECHECKED only. Computes the blocker/warning receipt in-transaction and RETURNS it, and
         persists NOTHING — no status change, no stored receipt, no event, no audit row. A clean run does NOT promote
         the request, so a client must never wait for PRECHECKED before calling submit; submit is reachable straight
-        from DRAFT and recomputes the same receipt inside its own transaction, which is the only writer.
+        from DRAFT and recomputes the same receipt inside its own transaction, which is the only writer. A blocker that
+        names people records that the caller read their names.
       security:
       - bearerAuth: []
       parameters:
@@ -27794,7 +27880,10 @@ paths:
         `preflight_blocked` and every blocker code in `error.reasons`; other state conflicts keep code `conflict`) and is what stores
         it, before seeding the ordered hr → finance → legal → executive approval chain. PRECHECKED is still accepted
         only so requests written before preflight became read-only keep working; their stored receipt is replaced,
-        never trusted.
+        never trusted. With a receipt from preflight in the body the submission goes through only on what that check
+        showed - 409 org_change.refuse.check_changed when the change, its warnings, its effects or its approval line
+        differ now, and 409 org_change.refuse.warning_unacknowledged when a warning marked acknowledge is not named.
+        Nothing is written by either refusal. Without a body the current state alone decides.
       security:
       - bearerAuth: []
       parameters:
@@ -27803,6 +27892,22 @@ paths:
         required: true
         schema:
           $ref: '#/components/schemas/Uuid'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                receipt:
+                  type: string
+                  description: preflight.receipt of the check the drafter read.
+                acknowledged:
+                  type: array
+                  description: Codes of the warnings the drafter confirmed. Kept with the submission.
+                  items:
+                    type: string
       responses:
         '200':
           description: Now IN_APPROVAL with the pending approval chain.
@@ -28046,6 +28151,64 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
   /api/v1/org-structure/batches/{batchId}/undo:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      x-console-authz: {"permission": "OrgChangeApply", "scope": "capability"}
+      tags:
+      - entity
+      operationId: rehearseOrgSetupUndo
+      summary: What undoing a setup department batch would do to people
+      description: Runs the undo and rolls it back, so it is refused as the undo is and records nothing.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: batchId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: What the undo would do now.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - people
+                properties:
+                  people:
+                    type: integer
+                    format: int64
+                    minimum: 0
+                    description: People whose department, workplace or legal entity would be another one.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Not permitted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: Not found in this tenant.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          description: The undo would be refused, with the same code and remedy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '503':
+          description: Org-unit writes are not wired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
     post:
       tags:
       - entity
@@ -46465,9 +46628,8 @@ components:
       additionalProperties: false
       properties:
         reason:
-          description: Required to cancel or withdraw; missing or blank refuses 422 org_change.refuse.reason_required.
+          description: Required when withdrawing another drafter's change from approval, who is told it (missing or blank refuses 422 org_change.refuse.reason_required). Optional otherwise.
           type: string
-          minLength: 1
           maxLength: 4000
     Certificate:
       # SPDX-License-Identifier: LicenseRef-Proprietary
@@ -52723,12 +52885,15 @@ components:
               route:
                 type: string
                 x-extensible-enum: [lifecycle_transfer, exit_case, rehire, correction, value_map, leave, lifecycle,
-                  employee_number_change, entity_transfer, placement, former, own_record]
+                  employee_number_change, entity_transfer, placement, former, own_record, employment_type,
+                  started, pre_hire]
                 description: 'entity_transfer (r3:worst-case-22): a legal entity change is a group transfer (or a mistake in the file), never a
                   personnel order; the department change of the same row takes this route too. Import never moves anyone between legal entities.
                   placement — the person has no workplace or no department yet, and what the file names does not read to one; done in the queue of unplaced people. former — the record of someone who
                   left stays as it is. own_record — a roster fact or first place of the uploader, which someone else corrects; an address, email or note
-                  is named without its value.'
+                  is named without its value. employment_type — the person has no employment type yet, which a contract or probation
+                  end needs first. started — the file has a pending hire who has already started: no order undoes a start.
+                  pre_hire — a pending hire becomes active on the hire date.'
         first_place:
           type: object
           description: update — where a person on file whom nobody had placed is placed, as a new person is; undone by the
@@ -53224,8 +53389,9 @@ components:
             and work_period_missing (the run has no pay period, so days and hours worked are left out) are non-blocking.
             phone_unstored (non-blocking) names the uploader's own row whose phone differs; an import never changes it.
             fact_invalid (non-blocking) names the cell of a home address, personal email or note that does not read, or the
-            field of another roster fact (facts_unread); it is left out. example_people_skipped (non-blocking) names the form's
-            own example or guide sheet with people typed on it, which are not read. staged_fact_kept (non-blocking) names a home address, personal email or emergency contact the person's
+            field of another roster fact (facts_unread); it is left out. form_rows_unread (non-blocking) names the
+            form's own guide or example sheet with rows the form did not write, which are not read (rows counts them and row
+            is the first). staged_fact_kept (non-blocking) names a home address, personal email or emergency contact the person's
             record already holds, kept as it is.
             A sheet that labels its legal entity and workplace once above its header holds the whole file (no row) with
             file_company_missing or file_workplace_missing (the label has nothing beside it), file_company_unknown (no
@@ -53682,7 +53848,7 @@ components:
           type: string
           enum: [remembered, form]
           description: 'W12 (r3:hire-18): remembered — skipped because an earlier import skipped a sheet of this name. form —
-            the import form''s own guide or example sheet, skipped, with people on it who are not the example''s (`rows` counts
+            the import form''s own guide or example sheet, skipped, with rows on it that the form did not write (`rows` counts
             them; one with none is not listed). Send `skip: false` for the sheet to read it this time.'
         place:
           type: object
@@ -63772,6 +63938,23 @@ components:
             type: array
             items:
               $ref: '#/components/schemas/OrgChangeApprovalStep'
+          plannedSteps:
+            type: array
+            description: Preflight only. The approval line a submission would create now, in order. Absent when the change is not routed or its line cannot be planned (a blocker says why).
+            items:
+              type: object
+              required: [stepOrder, roleKey, dueAt]
+              properties:
+                stepOrder:
+                  type: integer
+                  format: int32
+                roleKey:
+                  $ref: '#/components/schemas/OrgChangeApprovalRoleKey'
+                assignedUserName:
+                  type: string
+                  description: The person the route names; absent when any holder of the role may decide, or when the caller may not see who.
+                dueAt:
+                  $ref: '#/components/schemas/Timestamp'
           settlementItems:
             type: array
             items:
@@ -63874,6 +64057,20 @@ components:
         count:
           type: integer
           format: int64
+        people:
+          type: array
+          maxItems: 10
+          description: Up to ten of the counted people, only those whose record the caller may open. Absent when none; count is always the full number.
+          items:
+            type: object
+            required: [employeeId, name]
+            properties:
+              employeeId:
+                $ref: '#/components/schemas/Uuid'
+              name:
+                type: string
+              employeeNumber:
+                type: string
     OrgChangePreflightReport:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -63906,6 +64103,33 @@ components:
         dependentsTotal:
           type: integer
           format: int64
+        passed:
+          type: array
+          description: Codes of the checks that ran and found nothing. Open-ended.
+          items:
+            type: string
+        effects:
+          type: array
+          description: What applying the change alters besides what it proposes, from a rehearsal that is rolled back. Open-ended codes; an effect the records cannot settle is left out.
+          items:
+            type: object
+            required: [code, count]
+            properties:
+              code:
+                type: string
+                description: ACCESS_SCOPE counts grants whose reach changes or ends; WORK_SCHEDULE and INSURANCE_WORKPLACE count people.
+              count:
+                type: integer
+                format: int64
+                description: 0 when it was compared and stays the same.
+        acknowledged:
+          type: array
+          description: Warning codes the drafter confirmed with the submission.
+          items:
+            type: string
+        receipt:
+          type: string
+          description: Identifies what this check showed. Send it with the submission, which then goes through on nothing else. Not stored.
     OrgChangePreflightWarning:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -63922,6 +64146,9 @@ components:
         count:
           type: integer
           format: int64
+        acknowledge:
+          type: boolean
+          description: True when a submission that sends the check's receipt must name this code in acknowledged. Absent otherwise.
     OrgChangeSettlementItem:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -67730,7 +67957,6 @@ components:
       required:
       - cohort
       - statutory_register
-      - id_summary
       - placement_summary
       - bank_account
       - identity_review
@@ -67789,6 +68015,7 @@ components:
                   type: integer
                   format: int64
         id_summary:
+          description: Kinds of registration number on record; only for a manager of every record.
           type: object
           required: [rrn_recorded, not_issued, missing, by_type]
           properties:
@@ -67891,6 +68118,142 @@ components:
                 type: array
                 items:
                   type: string
+        work:
+          type: object
+          description: Missing details by the step they block, for the steps asked for. Each figure counts every row of its window and the people in them, each once.
+          required: [overdue, week, dated, undated, rows, steps, places, complete]
+          properties:
+            overdue:
+              type: object
+              required: [people, rows]
+              properties:
+                people:
+                  type: integer
+                  format: int64
+                rows:
+                  type: integer
+                  format: int64
+            week:
+              type: object
+              required: [people, rows]
+              properties:
+                people:
+                  type: integer
+                  format: int64
+                rows:
+                  type: integer
+                  format: int64
+            dated:
+              type: object
+              required: [people, rows]
+              properties:
+                people:
+                  type: integer
+                  format: int64
+                rows:
+                  type: integer
+                  format: int64
+            undated:
+              type: object
+              required: [people, rows]
+              properties:
+                people:
+                  type: integer
+                  format: int64
+                rows:
+                  type: integer
+                  format: int64
+            rows:
+              type: array
+              description: Dated rows, soonest first and at most 100 of each window, then the undated ones.
+              items:
+                type: object
+                required: [step, field, window, statutory, people_count, first, employee_ids, recordable_ids]
+                properties:
+                  step:
+                    type: string
+                    x-extensible-enum: [ENROLMENT, ATTENDANCE_CUTOFF, PAYDAY, CONTRACT_END, REGISTER, RECORD]
+                  field:
+                    type: string
+                    description: A drilldown category, or `employment_type_missing`, `contract_wage_missing` or `contract_ending`.
+                  due_on:
+                    type: string
+                    format: date
+                    description: Absent when no step with a day of its own waits for the detail.
+                  due_in_days:
+                    type: integer
+                    format: int64
+                  window:
+                    type: string
+                    description: How close the day is. WEEK is today and the seven days after it.
+                    x-extensible-enum: [OVERDUE, WEEK, LATER, UNDATED]
+                  statutory:
+                    type: boolean
+                  insurer:
+                    type: string
+                    description: The insurer whose acquisition report is due first.
+                  pay_group:
+                    type: string
+                  pay_month:
+                    type: string
+                    description: The month the payroll is for, YYYY-MM.
+                  people_count:
+                    type: integer
+                    format: int64
+                  first:
+                    type: object
+                    required: [employee_id, name]
+                    properties:
+                      employee_id:
+                        $ref: '#/components/schemas/Uuid'
+                      employee_number:
+                        type: string
+                      name:
+                        type: string
+                  employee_ids:
+                    type: array
+                    description: The first 50 of the people counted.
+                    maxItems: 50
+                    items:
+                      $ref: '#/components/schemas/Uuid'
+                  recordable_ids:
+                    type: array
+                    description: Those of `employee_ids` whose detail the caller may record.
+                    maxItems: 50
+                    items:
+                      $ref: '#/components/schemas/Uuid'
+            steps:
+              type: array
+              description: People by step, whichever steps are asked for.
+              items:
+                type: object
+                required: [step, people]
+                properties:
+                  step:
+                    type: string
+                    x-extensible-enum: [ENROLMENT, ATTENDANCE_CUTOFF, PAYDAY, CONTRACT_END, REGISTER, RECORD]
+                  people:
+                    type: integer
+                    format: int64
+            places:
+              type: array
+              description: People with work by place, whichever place is chosen.
+              items:
+                type: object
+                required: [people]
+                properties:
+                  legal_entity_id:
+                    $ref: '#/components/schemas/Uuid'
+                  workplace_id:
+                    $ref: '#/components/schemas/Uuid'
+                  people:
+                    type: integer
+                    format: int64
+            complete:
+              type: array
+              description: Details nobody is missing.
+              items:
+                type: string
         latest_import:
           type: object
           required: [run_id, status, candidate_rows, created_at]
