@@ -22,9 +22,10 @@ pub(crate) async fn load(
     // One count rule for chart, list, compare and export: employed on D iff hire date <= D <
     // exit date, where exit date = stored last working day + 1 = the date coverage under the
     // four social insurances is lost. A workplace's opening costs a read of its placements, so it is
-    // worked out once per workplace, never once per person. The placements are MATERIALIZED for the
-    // same reason: before their first statistics, as right after a first import, the planner expects
-    // one person and would put all placements in order again for each.
+    // worked out once per workplace, never once per person. Placements, employment records and their
+    // bindings are read once each and MATERIALIZED for the same reason: without statistics for this
+    // company, as right after an import, the planner expects one person and would read them all again
+    // for each.
     let rows = sqlx::query(
         "WITH known_events AS MATERIALIZED ( \
            SELECT * FROM employee_lifecycle_events WHERE $2::timestamptz IS NULL UNION ALL \
@@ -44,10 +45,12 @@ pub(crate) async fn load(
          latest_type AS (SELECT DISTINCT ON (employee_id) * FROM events WHERE entity_try_iso_date(effective_date) <= $1 \
              AND to_employment_type IS NOT NULL ORDER BY employee_id,effective_date DESC,created_at DESC,id DESC), \
          first_types AS (SELECT DISTINCT ON (employee_id) * FROM events WHERE to_employment_type IS NOT NULL ORDER BY employee_id,effective_date,created_at,id), \
-         revisions AS (SELECT DISTINCT ON (b.employee_id) b.employee_id,x.attributes,x.valid_from,x.created_at, (x.valid_from AT TIME ZONE 'Asia/Seoul')::date AS business_date FROM employment_source_bindings b \
-             JOIN employment_revisions x ON x.employment_id=b.employment_id \
+         last_revisions AS MATERIALIZED (SELECT DISTINCT ON (x.employment_id) x.employment_id,x.attributes,x.valid_from,x.created_at, \
+             (x.valid_from AT TIME ZONE 'Asia/Seoul')::date AS business_date FROM employment_revisions x \
              WHERE x.valid_from < (($1::date+1)::timestamp AT TIME ZONE 'Asia/Seoul') AND x.created_at <= COALESCE($2::timestamptz,'infinity') \
-             ORDER BY b.employee_id,x.valid_from DESC,x.version DESC), \
+             ORDER BY x.employment_id,x.valid_from DESC,x.version DESC), \
+         bindings AS MATERIALIZED (SELECT employee_id,employment_id FROM employment_source_bindings), \
+         revisions AS MATERIALIZED (SELECT b.employee_id,x.* FROM bindings b JOIN last_revisions x ON x.employment_id=b.employment_id), \
          first_assignments AS MATERIALIZED (SELECT DISTINCT ON (employee_id) employee_id,workplace_id FROM employment_assignments \
              WHERE created_at <= COALESCE($2::timestamptz,'infinity') AND (superseded_at IS NULL OR superseded_at > $2) \
              ORDER BY employee_id,valid_from,created_at), \
