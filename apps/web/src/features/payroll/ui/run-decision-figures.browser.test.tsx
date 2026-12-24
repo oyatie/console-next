@@ -163,3 +163,53 @@ test.each(["CONFIRM", "HOLD"] as const)("%s of hours that a recalculation change
   await button.click();
   await expect.poll(() => sent).toEqual(["hours-4", "hours-40"]);
 }, 60_000);
+
+// An answered question goes to the end of the list the server reads, so the next person's came up under the pointer.
+test("a second click at the same spot answers nobody else's question, and the answered one stays where it was", async () => {
+  const { page } = h;
+  const open = { run_id: RUN, line_id: id(9), kind: "OVERTIME_ALLOWANCE", severity: "warn", amount_delta_won: null, summary_ko: "", linked_refs: [],
+    detail: { overtime_hours: 4 }, status: "OPEN", resolved_by: null, resolved_at: null, resolved_reason: null, carried_from_run_id: null, created_at: at };
+  const rows = ["First", "Second", "Third", "Fourth"].map((name, n) => ({ ...open, id: id(20 + n), employee_id: id(30 + n), employee_display_name: name }));
+  const answered: string[] = [];
+  await serve(() => ({ ...runDetail("CALCULATED", 840_000), exceptions_open: 4 - answered.length, exceptions_total: 4 }));
+  // A page of three: the answered question also leaves the page it was on.
+  await page.route("**/api/v1/payroll/runs/*/exceptions?*", route => route.fulfill({ json: { decision_version: "v", total: 4, open: 4 - answered.length,
+    limit: 3, offset: 0, items: rows.toSorted((a, b) => Number(a.status !== "OPEN") - Number(b.status !== "OPEN")).slice(0, 3) } }));
+  await page.route("**/api/v1/payroll/runs/*/exceptions/*/resolve", route => {
+    const n = rows.findIndex(row => route.request().url().includes(row.id));
+    answered.push(rows[n]!.employee_display_name);
+    rows[n] = { ...rows[n]!, status: "CONFIRMED" };
+    return route.fulfill({ json: rows[n] });
+  });
+  const names = () => page.getByRole("heading", { name: /^(First|Second|Third|Fourth)$/ }).allTextContents();
+  await page.goto(h.url + "?at=" + encodeURIComponent(`/payroll/runs/${RUN}`));
+  const tab = page.getByRole("button", { name: t("payrollRun.tool.exceptions") }).first();
+  await tab.click({ timeout: 15_000 });
+  const confirm = page.getByRole("button", { name: t("payrollRun.exceptions.confirm"), exact: true });
+  await expect(confirm).toHaveCount(3);
+  const spot = (await confirm.first().boundingBox())!;
+  const click = () => page.mouse.click(spot.x + spot.width / 2, spot.y + spot.height / 2);
+  await click();
+  await page.waitForTimeout(400);
+  await click();
+  await expect(page.getByText(t("payrollRun.exceptions.status.CONFIRMED"), { exact: true })).toBeVisible();
+  await expect(confirm.first()).toBeEnabled();
+  expect(answered).toEqual(["First"]);
+  expect(await names()).toEqual(["First", "Second", "Third", "Fourth"]);
+  // Somebody else answers the second and it leaves the page: a press in the frame that moves the third up decides nothing.
+  rows[1] = { ...rows[1]!, status: "CONFIRMED" };
+  const pressed = page.evaluate(label => new Promise<void>(done => {
+    const observer = new MutationObserver(() => {
+      if (document.body.textContent.includes("Second")) return;
+      observer.disconnect();
+      for (const button of document.querySelectorAll("button")) if (button.textContent === label) button.click();
+      done();
+    });
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+  }), t("payrollRun.exceptions.confirm"));
+  await page.evaluate("readAgain()");
+  await pressed;
+  expect(await names()).toEqual(["First", "Third", "Fourth"]);
+  await expect(confirm.first()).toBeEnabled();
+  expect(answered).toEqual(["First"]);
+}, 60_000);

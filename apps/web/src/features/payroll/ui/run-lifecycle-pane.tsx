@@ -8,6 +8,7 @@ import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { QueryState } from "../../../lib/react/query-state";
 import { useSettled } from "../../../lib/react/settled";
+import { useSteadyRows } from "../../../lib/react/steady-rows";
 import { Banner } from "../../../ui/banner/banner";
 import { Button } from "../../../ui/button/button-base";
 import { buttonClass } from "../../../ui/button/button-class";
@@ -63,13 +64,18 @@ export function RunLifecyclePane({
   const [holdReason, setHoldReason] = useState("");
   const deciding = holdTarget?.opened ?? shown;
   const settled = useSettled(deciding);
+  const questions = useSteadyRows(tab === "exceptions" && exceptions.data ? `${offset}:${shown}` : null, exceptions.data?.items ?? []);
+  const still = useSettled(String(questions.gone));
 
   const resolveCmd = useCommand({
-    run: ({ exceptionId, ...answer }: { exceptionId: string } & Parameters<typeof resolvePayrollException>[2]) =>
-      resolvePayrollException(detail.run.id, exceptionId, answer).catch((error) => {
+    run: async ({ exceptionId, ...answer }: { exceptionId: string } & Parameters<typeof resolvePayrollException>[2]) => {
+      try {
+        questions.settle(await resolvePayrollException(detail.run.id, exceptionId, answer));
+      } catch (error) {
         if (isStaleVersion(error)) setHoldTarget(target => target && { exception: target.exception });
         throw error;
-      }),
+      }
+    },
     invalidates: ["/api/v1/payroll"],
     awaitFirstRead: true,
     announce: () => t("payrollRun.exceptions.resolvedDone"),
@@ -191,7 +197,7 @@ export function RunLifecyclePane({
           return (
             <div className={s.sectionStack}>
               {!page.items.length && <Banner tone="info">{t("payrollRun.exceptions.empty")}</Banner>}
-              {page.items.map((exc) => (
+              {questions.rows.map((exc) => (
                 <Card
                   key={exc.id}
                   title={exc.employee_display_name}
@@ -237,7 +243,7 @@ export function RunLifecyclePane({
                             size="sm"
                             variant="primary"
                             className={s.nowrap}
-                            disabled={resolveCmd.isPending || !settled || Boolean((exc.detail.attendance_holds?.length || exc.detail.declared_holds?.length) && !exc.carried_from_run_id)}
+                            disabled={resolveCmd.isPending || !settled || !still || Boolean((exc.detail.attendance_holds?.length || exc.detail.declared_holds?.length) && !exc.carried_from_run_id)}
                             onClick={() => confirmException(exc)}
                           >
                             {t("payrollRun.exceptions.confirm")}
