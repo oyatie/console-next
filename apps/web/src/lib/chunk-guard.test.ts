@@ -64,6 +64,11 @@ test("the reload keeps what the page's history entry holds: a form's step and th
   expect(page(tab, "/assets/index-B.js", search).history.state).toEqual(held);
   // Taken once: a later entry never gets it.
   expect(page(tab, "/assets/index-B.js", "?_r=5").history.state).toBeNull();
+  // A reload the person called off leaves nothing for the next page's.
+  const other = new Map<string, string>();
+  page(other, undefined, "", held).guard.recover();
+  page(other, "/assets/index-C.js").guard.recover();
+  expect(page(other, "/assets/index-D.js", "?_r=6").history.state).toBeNull();
 });
 
 test("the busting parameter keeps the rest of the query as it was written", () => {

@@ -24,7 +24,7 @@ export function NameBox({ box, parent, renaming, setup = true, asOf, pending, on
   setup?: boolean;
   asOf?: string;
   pending: boolean;
-  /** Told what the box and the hint under it need, now and whenever that changes. */
+  /** Told what the box and the hint under it need, now and whenever that changes; nothing once it is closed. */
   onHeight?: (height: number) => void;
   onSubmit: (name: string, values: InlineUnitValues, done: () => void) => void;
   onCancel: () => void;
@@ -42,7 +42,10 @@ export function NameBox({ box, parent, renaming, setup = true, asOf, pending, on
     told();
     const ro = new ResizeObserver(told);
     ro.observe(el);
-    return () => ro.disconnect();
+    return () => {
+      ro.disconnect();
+      onHeight(0);
+    };
   }, [onHeight]);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {

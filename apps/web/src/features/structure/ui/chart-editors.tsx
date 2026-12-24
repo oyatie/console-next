@@ -28,20 +28,20 @@ export function ChartEditors({ s, c, zoom, visible, pending, onHeight, onAdd, on
   const renamed = c.renaming ? c.shown.get(c.renaming) : undefined;
   const parent = renamed?.node.parentId ? s.byId.get(renamed.node.parentId) : undefined;
   // The keyboard goes back to the box the editor was opened from.
-  const leave = (close: () => void) => {
-    document.getElementById(`node-${c.cursor}`)?.focus({ preventScroll: true });
+  const leave = (id: string, close: () => void) => {
+    document.getElementById(`node-${id}`)?.focus({ preventScroll: true });
     close();
   };
   return (
     <>
       {c.L.boxes.map((b) =>
         b.slot ? <SiteSlot key={`slot:${b.node.id}`} box={b} />
-        : b.ghost ? <NameBox key={`add:${b.node.id}`} box={b} parent={b.node} setup={setup} asOf={s.asOf} pending={pending} onHeight={onHeight} onSubmit={(name, date, done) => onAdd(b.node.id, name, date, done)} onCancel={() => leave(() => c.setAdding(null))} />
+        : b.ghost ? <NameBox key={`add:${b.node.id}`} box={b} parent={b.node} setup={setup} asOf={s.asOf} pending={pending} onHeight={onHeight} onSubmit={(name, date, done) => onAdd(b.node.id, name, date, done)} onCancel={() => leave(b.node.id, () => c.setAdding(null))} />
         : null,
       )}
       {!s.readOnly && c.focus.kind === "tenant" && c.shown.get(s.root.id) && <RootActions box={c.shown.get(s.root.id)!} zoom={zoom} visible={visible} setup={s.phase === "SETUP"} />}
       {renamed && parent && (
-        <NameBox key={`ren:${renamed.node.id}`} box={renamed} parent={parent} renaming={renamed.node} setup={setup} asOf={s.asOf} pending={pending} onHeight={onHeight} onSubmit={(name, date) => onRename(renamed.node.id, name, date)} onCancel={() => leave(() => c.setRenaming(null))} />
+        <NameBox key={`ren:${renamed.node.id}`} box={renamed} parent={parent} renaming={renamed.node} setup={setup} asOf={s.asOf} pending={pending} onHeight={onHeight} onSubmit={(name, date) => onRename(renamed.node.id, name, date)} onCancel={() => leave(renamed.node.id, () => c.setRenaming(null))} />
       )}
     </>
   );

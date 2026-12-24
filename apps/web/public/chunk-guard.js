@@ -110,7 +110,8 @@
   function reload() {
     reloading = true;
     try {
-      if (history.state) sessionStorage.setItem(STATE, JSON.stringify(history.state));
+      // Nothing is written too: what an earlier reload left, one the person called off, is not this page's.
+      sessionStorage.setItem(STATE, JSON.stringify(history.state));
     } catch {}
     var q = location.search.replace(BUST, "");
     location.replace(location.pathname + q + (q ? "&" : "?") + "_r=" + Date.now() + location.hash);
