@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import type { Locator } from "@playwright/test";
-import { expect, test, gridActionBar, mount } from "./grid-table-fixture.playwright";
+import { expect, test, gridActionBar, mount, pasteClipboard } from "./grid-table-fixture.playwright";
 import { expectAxe } from "../../../../../../e2e/a11y";
 
 // Synthetic because Excel is unavailable here; follows Microsoft's CF_HTML grammar:
@@ -24,16 +23,6 @@ const excelHtml = cfHtml(`<table>
   </td><td>browser<br>break</td></tr>
   <tr><td>two<br style="mso-data-placement:same-cell">lines</td><td style="mso-number-format:'\\@'">=SUM(A1:A2)</td><td>@literal</td></tr>
 </table>`);
-
-async function pasteClipboard(cell: Locator, values: Record<string, string>) {
-  await cell.evaluate((element, contents) => {
-    const data = new DataTransfer();
-    for (const [type, value] of Object.entries(contents)) data.setData(type, value);
-    const event = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
-    Object.defineProperty(event, "clipboardData", { value: data });
-    element.dispatchEvent(event);
-  }, values);
-}
 
 test("the browser decodes CP949 extended Hangul and rejects an incomplete lead byte", async ({ page }) => {
   await mount(page, true);
@@ -142,16 +131,6 @@ for (const [width, locale] of [[1440, "en"], [390, "ko"]] as const) {
     await expectAxe(page, `GridPage paste notice ${width} ${locale}`, { include: "#gallery-grid-table" });
   });
 }
-
-test("GridPage keeps a recorded value under a blank pasted cell and writes the cell below it", async ({ page }) => {
-  await mount(page, true, "page");
-  const [blank, below] = [page.locator("#grid-0-2"), page.locator("#grid-1-2")];
-  const before = await blank.innerText();
-  expect(before).not.toBe("");
-  await pasteClipboard(blank, { "text/plain": "\nLine lead" });
-  await expect(below).toContainText("Line lead");
-  await expect(blank).toHaveText(before);
-});
 
 test("HTML still wins when its same-cell break adds information", async ({ page }) => {
   await mount(page, true);

@@ -8,7 +8,7 @@ import type { GridRow } from "../api";
 import { cellShape } from "../domain/day";
 import { toneCounts, useDeclaredHours } from "../present";
 import { closed } from "../domain/month-state";
-import { baseOf, cellFacts, cellKey, draftState, fill, fillSchedule, readPaste, shortOfSchedule, splitKey, type CellFacts, type Drafts, type PasteResult } from "../domain/grid";
+import { baseOf, cellFacts, cellKey, cellOn, draftState, fill, fillSchedule, readPaste, shortOfSchedule, splitKey, type CellFacts, type Drafts, type PasteResult } from "../domain/grid";
 import { duration } from "../domain/minutes";
 import { weekdayText } from "../present";
 import { MarkGlyph } from "./mark-chip";
@@ -64,7 +64,7 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
   const rect = rectIn(range, axes);
   const f = range && indexOf(range.focus, axes);
   const keyAt = (r: number, c: number) => cellKey(rows[r]!.employee_id, days[c]!);
-  const facts = (r: number, c: number): CellFacts => cellFacts(keyAt(r, c), rows[r]!, c, closed(rows[r]!.month_state));
+  const facts = (r: number, c: number): CellFacts => cellFacts(keyAt(r, c), rows[r]!, closed(rows[r]!.month_state));
   const selected = () => {
     const out: CellFacts[] = [];
     if (rect) for (let r = rect.top; r <= rect.bottom; r += 1) for (let c = rect.left; c <= rect.right; c += 1) out.push(facts(r, c));
@@ -75,12 +75,13 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
     if (!f) return null;
     if (held) return (heldNote(), null);
     const x = facts(f.r, f.c);
+    if (!cellOn(rows[f.r]!, days[f.c]!)) return (act({ kind: "note", message: t("attendanceSchedule.notOnSheet", { date: days[f.c]! }) }), null);
     // Opened without a typed character (Enter, F2, a double-click), the editor holds the cell's draft.
     const was = drafts[x.key]?.value ?? "";
     return { value: value || was, was, key: x.key, base: baseOf(drafts, x.key, x.entryId), own: x.own, closed: x.closed, name: rows[f.r]!.name, scope: store.scope };
   };
-  const columns: DayColumn[] = useMemo(() => days.map((d, c) => {
-    const kind = rows[0]?.cells[c]?.plan_kind ?? "";
+  const columns: DayColumn[] = useMemo(() => days.map((d) => {
+    const row = rows.find((r) => cellOn(r, d)), kind = (row && cellOn(row, d)?.plan_kind) ?? "";
     return { key: d, label: Number(d.slice(8)), sub: HOLIDAY.has(kind) ? t("attendanceRecords.grid.holidayShort") : weekdayText(d), tone: HOLIDAY.has(kind) ? "holiday" : REST.has(kind) ? "rest" : undefined };
   }), [days, rows]);
 
@@ -155,13 +156,13 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
     for (const [i, cell] of pasting.plan.cells.entries()) {
       const person = pasting.people[cell.r]!;
       const row = currentRows.get(person.employee_id)!;
-      const c = days.indexOf(cell.date);
-      if (row.own || closed(row.month_state)) {
+      const now = cellOn(row, cell.date);
+      if (row.own || closed(row.month_state) || !now) {
         locked += 1;
         continue;
       }
       const key = cellKey(person.employee_id, cell.date);
-      next[key] = { value: cell.value, base: baseOf(store.drafts, key, pasting.bases[i] === undefined ? row.cells[c]?.entry_id ?? null : pasting.bases[i]!) };
+      next[key] = { value: cell.value, base: baseOf(store.drafts, key, pasting.bases[i] === undefined ? now.entry_id ?? null : pasting.bases[i]!) };
     }
     store.set(next);
     setPasting(null);
@@ -222,11 +223,11 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
       if (!focus) return;
       if (shownOnly) return refuse();
       const plan = readPaste(text, rs.map((r) => r.employee_number ?? null), days, focus);
-      const people = rs.map((row) => ({ employee_id: row.employee_id, employee_number: row.employee_number ?? null, name: row.name, own: row.own, closed: closed(row.month_state) }));
+      const people = rs.map((row) => ({ employee_id: row.employee_id, employee_number: row.employee_number ?? null, name: row.name, own: row.own, closed: closed(row.month_state), on: (date: string) => Boolean(cellOn(row, date)) }));
       const bases = plan.cells.map((cell) => {
         const row = rs[cell.r]!;
         const key = cellKey(row.employee_id, cell.date);
-        return baseOf(store.drafts, key, row.cells[days.indexOf(cell.date)]?.entry_id ?? null);
+        return baseOf(store.drafts, key, cellOn(row, cell.date)?.entry_id ?? null);
       });
       setPasting({ scope: store.scope, month: days[0]!.slice(0, 7), people, plan, bases });
     };
@@ -280,7 +281,7 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
       cell={(r, c) => {
         const d = drafts[cellKey(r.employee_id, days[c]!)];
         if (d) return d.value;
-        const cell = r.cells[c];
+        const cell = cellOn(r, days[c]!);
         if (!cell) return null;
         if (consoleOrder) {
           return consoleCellContent(cell);
@@ -296,11 +297,12 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
       }}
       look={(r, c) => {
         const d = drafts[cellKey(r.employee_id, days[c]!)];
-        return d ? (draftState(d, r.cells[c]?.plan_kind, declaredHours).ok ? "draft" : "refused") : r.own || closed(r.month_state) ? "locked" : undefined;
+        const cell = cellOn(r, days[c]!);
+        return d ? (draftState(d, cell?.plan_kind, declaredHours).ok ? "draft" : "refused") : r.own || !cell || closed(r.month_state) ? "locked" : undefined;
       }}
       describe={(r, c) => {
         const d = drafts[cellKey(r.employee_id, days[c]!)];
-        const cell = r.cells[c];
+        const cell = cellOn(r, days[c]!);
         const marks = (cell?.marks ?? []).map((m) => t(`attendanceRecords.mark.${m}`)).join(", ");
         const counts = toneCounts(cell?.marks ?? [], cell?.entry_kind === "DECLARED");
         return t("attendanceRecords.grid.cellLabel", { name: r.name, date: days[c]!, value: d ? t("attendanceRecords.grid.draftOf", { value: d.value }) : cell?.recognised ? duration(cell.recognised) : cell?.off_work ? codeText(`attendanceRecords.offWork.${cell.off_work}`, cell.off_work) : "", marks, blocking: counts.blocking });

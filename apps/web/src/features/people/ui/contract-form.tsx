@@ -15,6 +15,7 @@ import { wholeOf } from "../../../ui/number-field/whole-amount";
 import { WholeInput } from "../../../ui/number-field/whole-input";
 import { CONTRACT_KINDS, LABOUR, PAY_UNITS, contractIssues, dailyMinutes, draftOf, hasEnd, paidMinutes, weeklyMinutes, workDays, type Contract, type ContractDraft, type ContractKind, type PayUnit } from "../domain/facts";
 import { recordContract } from "../api";
+import { DETAIL_READS } from "../api/data-health";
 
 const EMPTY: ContractDraft = { kind: null, start: "", end: "", wage: "", unit: null, hours: "", daily: "", days: "", paid: "" };
 
@@ -49,7 +50,7 @@ export function ContractForm({ employeeId, name, of, onClose, onCorrect }: { emp
         },
         key,
       ),
-    invalidates: ["/api/v1/employees"],
+    invalidates: DETAIL_READS,
     onSuccess: onClose,
     announce: () => t(of ? "facts.contract.corrected" : "facts.contract.recorded", { name }),
   });
@@ -66,7 +67,6 @@ export function ContractForm({ employeeId, name, of, onClose, onCorrect }: { emp
     <div ref={ref}>
       <Form className="form" aria-label={title} noValidate onSubmit={press}>
         <h3 className="panel__title">{title}</h3>
-        {of && <p className="muted">{t("facts.contracts.correct.note")}</p>}
         <ChoiceField
           label={t("facts.contract.kind")}
           required
@@ -105,11 +105,10 @@ export function ContractForm({ employeeId, name, of, onClose, onCorrect }: { emp
           {(p) => <TextInput {...p} inputMode="decimal" className="num" value={d.paid} onChange={(e) => set("paid")(e.target.value)} />}
         </Field>
         {armed && <p className="muted" role="status">{t("facts.escConfirm")}</p>}
-        <p id="contract-consequence" className="muted">{t("facts.contract.consequence")}</p>
         <ContractRefusal error={record.error} onCorrect={onCorrect} />
         <div className="row">
           <Button disabled={record.isPending} onClick={onClose}>{t("common.back")}</Button>
-          <Button type="submit" variant="primary" disabled={record.isPending} aria-describedby="contract-consequence">{t(of ? "facts.contract.saveCorrection" : "facts.contract.save")}</Button>
+          <Button type="submit" variant="primary" disabled={record.isPending}>{t(of ? "facts.contract.saveCorrection" : "facts.contract.save")}</Button>
         </div>
       </Form>
     </div>

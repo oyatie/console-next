@@ -4,6 +4,7 @@ import type { components } from "@console/api/schema";
 import { readDelimited } from "../../../lib/pure/sheet-text";
 import { manualAddress } from "../../../lib/pure/address";
 import { isMasked } from "./card";
+import { normalizeDate } from "./fix";
 import { qualificationNames } from "./roster-facts";
 
 type Preview = components["schemas"]["BulkEmployeeCorrectionPreview"];
@@ -64,9 +65,8 @@ export function readCell(f: GridField, raw: string, words: Readonly<Record<strin
   if (f.kind === "code") return { send: v.toUpperCase() };
   if (f.kind === "list") return { send: qualificationNames(v) };
   if (f.kind === "date") {
-    const m = /^(\d{4})[-./]?(\d{1,2})[-./]?(\d{1,2})\.?$/.exec(v.replace(/\s/g, ""));
-    const iso = m ? `${m[1]}-${m[2]!.padStart(2, "0")}-${m[3]!.padStart(2, "0")}` : "";
-    return m && !Number.isNaN(Date.parse(`${iso}T00:00:00Z`)) && new Date(`${iso}T00:00:00Z`).toISOString().startsWith(iso) ? { send: iso } : { bad: "date" };
+    const date = normalizeDate(v);
+    return date ? { send: date } : { bad: "date" };
   }
   if (f.kind === "sex" || f.kind === "type") {
     const hit = Object.entries(words).find(([code, w]) => w === v || code === v.toUpperCase());

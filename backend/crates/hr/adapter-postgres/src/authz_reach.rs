@@ -320,6 +320,24 @@ pub async fn person_in_reach(
     Ok(q.build_query_scalar().fetch_one(tx.as_mut()).await?)
 }
 
+/// Of `ids`, the employees inside `reach`.
+pub async fn people_in_reach(
+    tx: &mut Transaction<'_, Postgres>,
+    reach: &HrReach,
+    ids: &[Uuid],
+) -> Result<Vec<Uuid>, HrError> {
+    if *reach == HrReach::All {
+        return Ok(ids.to_vec());
+    }
+    let mut q = QueryBuilder::<Postgres>::new("SELECT e.id FROM person_employees_current e");
+    q.push(crate::assignment_lateral!());
+    q.push(" WHERE e.id = ANY(");
+    q.push_bind(ids.to_vec());
+    q.push(") AND ");
+    push_reach(&mut q, reach);
+    Ok(q.build_query_scalar().fetch_all(tx.as_mut()).await?)
+}
+
 /// Whether a place someone would be registered or moved into (any of its legal
 /// entity, workplace, department) is inside `reach`.
 pub async fn place_in_reach(

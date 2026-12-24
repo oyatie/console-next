@@ -10,7 +10,7 @@ test("2,000 rows render only the visible window with absolute ARIA coordinates",
     columns={[{ key: "value", header: "Value", cell: (row, r) => ({ label: `Row ${r + 1}`, value: row.value }) }]}
     leading={[{ key: "number", header: "Number", cell: (row) => row.id }, { key: "name", header: "Name", cell: () => "" }]}
     tail={{ header: "Status", cell: () => ({ tone: "same", content: "" }) }} rowHeader="#" label="People grid"
-    visibleRows={visible} overscan={overscan} onCell={() => undefined} parsePaste={() => []} />);
+    visibleRows={visible} overscan={overscan} onCell={() => undefined} parsePaste={() => []} onPaste={() => undefined} />);
   const rendered = (markup.match(/role="row"/g) ?? []).length - 1;
   expect(rendered).toBe(visible + overscan);
   expect(markup).toContain('aria-rowcount="2001"');
