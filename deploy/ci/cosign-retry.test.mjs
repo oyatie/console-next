@@ -99,6 +99,7 @@ test('the command line runs any registry tool under the rule, with its notes apa
     for (const [tool, args, throttled, gateway] of [
       ['flux', ['push', 'artifact', 'oci://ghcr.io/example/deploy:shadow-sha'], '✗ GET https://ghcr.io/v2/: TOOMANYREQUESTS: retry-after: 2.205µs, allowed: 44000/minute', '✗ PUT https://ghcr.io/v2/example/deploy/manifests/shadow-sha: unexpected status code 502 Bad Gateway'],
       ['buildx', ['imagetools', 'inspect', ref], `ERROR: unexpected status from HEAD request to https://ghcr.io/v2/example/manifests/sha256:${'d'.repeat(64)}: 429 Too Many Requests`, 'ERROR: unexpected status from HEAD request to https://ghcr.io/v2/example/manifests/sha: 503 Service Unavailable'],
+      ['gh', ['api', 'orgs/example/packages'], 'gh: API rate limit exceeded (HTTP 429)', 'gh: Bad Gateway (HTTP 502)'],
       ['syft', [`registry:${ref}`, '-o', 'json'], 'could not determine source: errors occurred attempting to resolve:\n  - oci-registry: GET https://ghcr.io/v2/: TOOMANYREQUESTS: retry-after: 2.205µs, allowed: 44000/minute', 'oci-registry: read tcp: connection reset by peer'],
     ]) {
       writeFileSync(calls, '');

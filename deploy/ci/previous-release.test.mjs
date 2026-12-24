@@ -37,7 +37,7 @@ const fs = require('node:fs'), a = process.argv.slice(2), command = ${JSON.strin
 const history = JSON.parse(fs.readFileSync('history.json'));
 fs.appendFileSync('calls', JSON.stringify([command, ...a])+'\\n');
 const tries = fs.readFileSync('calls', 'utf8').split('\\n').filter(line => line === JSON.stringify([command, ...a])).length;
-if (process.env.THROTTLED && command !== 'gh' && tries === 1) { console.error('GET https://ghcr.io/v2/: TOOMANYREQUESTS: retry-after: 2.205µs, allowed: 44000/minute'); process.exit(1); }
+if (process.env.THROTTLED && tries === 1) { console.error(command === 'gh' ? 'gh: Bad Gateway (HTTP 502)' : 'GET https://ghcr.io/v2/: TOOMANYREQUESTS: retry-after: 2.205µs, allowed: 44000/minute'); process.exit(1); }
 if (process.env.FAILURE === command) { console.error('fixture '+command+' unavailable'); process.exit(17); }
 if (command === 'gh') {
   if (!a.includes('--paginate') || !a.includes('--slurp')) process.exit(18);
@@ -96,7 +96,7 @@ test('a registry that throttles every call once gets the same artifact, tag and 
   const result = publish({image:image('a'), previousImage:image('a')}, history, '', '1');
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.revision.previousImage, image('b'));
-  const calls = result.calls.filter(([command]) => command !== 'gh').map(call => JSON.stringify(call));
+  const calls = result.calls.map(call => JSON.stringify(call));
   for (const call of new Set(calls)) assert.ok(calls.filter(line => line === call).length > 1, `${call} was not tried again unchanged`);
   // Flux stamps a push with its own clock, so a second push would move the tag to another digest without a fixed time.
   const push = result.calls.find(call => call[0] === 'flux' && call[1] === 'push');

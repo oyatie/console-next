@@ -228,7 +228,12 @@ test('the scan handles repeated verified SBOMs and fails closed on verification 
   try {
     for (const [name, source] of Object.entries({
       docker:'#!/usr/bin/env bash\ncat > /dev/null\n',
-      cosign:'#!/usr/bin/env bash\ncat "$ATTESTATIONS"\nexit "${VERIFY_STATUS:-0}"\n',
+      cosign:`#!/usr/bin/env bash
+echo verify >> "$CALLS.verify"
+if [[ -n "$THROTTLED" ]] && (( $(wc -l < "$CALLS.verify") == 1 )); then echo 'GET https://ghcr.io/v2/: TOOMANYREQUESTS: retry-after: 2.205µs, allowed: 44000/minute' >&2; exit 1; fi
+cat "$ATTESTATIONS"
+exit "\${VERIFY_STATUS:-0}"
+`,
       grype:`#!/usr/bin/env node
 const fs = require('node:fs');
 const args = process.argv.slice(2);
@@ -241,16 +246,21 @@ process.exit(Number(process.env.GRYPE_STATUS ?? 0));
     const run = (statements, extra = {}) => {
       writeFileSync(attestations, statements.map(value => JSON.stringify(value)).join('\n'));
       writeFileSync(calls, '');
+      writeFileSync(`${calls}.verify`, '');
       const result = spawnSync('bash', ['-e', '-o', 'pipefail', '-c', scan.run], {encoding:'utf8',env:{
         ...process.env, PATH:`${dir}:${process.env.PATH}`, RUNNER_TEMP:dir, ATTESTATIONS:attestations, CALLS:calls,
-        IMAGE:`example.invalid/console@sha256:${digest}`, REGISTRY_TOKEN:'fixture',
+        IMAGE:`example.invalid/console@sha256:${digest}`, REGISTRY_TOKEN:'fixture', NODE_OPTIONS:'--import=data:text/javascript,Atomics.wait=()=>0',
         GITHUB_SERVER_URL:'https://github.com', GITHUB_REPOSITORY:'example/console', GITHUB_ACTOR:'fixture', ...extra,
       }});
-      return {...result, calls:readFileSync(calls, 'utf8').trim().split('\n').filter(Boolean).map(line => JSON.parse(line))};
+      return {...result, verifies:readFileSync(`${calls}.verify`, 'utf8').trim().split('\n').length, calls:readFileSync(calls, 'utf8').trim().split('\n').filter(Boolean).map(line => JSON.parse(line))};
     };
     const single = run([envelope('first')]);
     assert.equal(single.status, 0, single.stderr);
     assert.equal(single.calls.length, 1);
+    const throttled = run([envelope('first')], {THROTTLED:'1'});
+    assert.equal(throttled.status, 0, throttled.stderr);
+    assert.equal(throttled.verifies, 2);
+    assert.deepEqual(throttled.calls, single.calls);
     const repeated = run([[envelope('first')], envelope('second'), envelope('unrelated', 'b'.repeat(64))]);
     assert.equal(repeated.status, 0, repeated.stderr);
     assert.deepEqual(repeated.calls.map(call => call.sbom.name), ['first','second']);
@@ -263,6 +273,7 @@ process.exit(Number(process.env.GRYPE_STATUS ?? 0));
     const unverified = run([envelope('unverified')], {VERIFY_STATUS:'1'});
     assert.notEqual(unverified.status, 0);
     assert.equal(unverified.calls.length, 0);
+    assert.equal(unverified.verifies, 1, 'a refused attestation is not asked for again');
     const vulnerable = run([envelope('vulnerable'), envelope('second')], {GRYPE_STATUS:'2'});
     assert.equal(vulnerable.status, 2);
     assert.equal(vulnerable.calls.length, 1, 'a vulnerability failure must stop the scan');

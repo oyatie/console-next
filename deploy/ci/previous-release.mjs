@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { registryAPI } from '../../scripts/ghcr-retention.mjs';
 import { retryOutages } from './cosign-retry.mjs';
 
-const read = retryOutages(execFileSync, undefined, ['buildx', 'flux', 'cosign']);
+const read = retryOutages(execFileSync, undefined, ['gh', 'buildx', 'flux', 'cosign']);
 const [file, previousFile] = process.argv.slice(2);
 const revision = JSON.parse(readFileSync(file));
 const previous = JSON.parse(readFileSync(previousFile));
@@ -25,7 +25,7 @@ let previousImage = recorded.find(image => image !== revision.image) ?? null;
 if (!previousImage && previous.image) {
   const deploy = process.env.DEPLOY;
   assert.ok(deploy?.startsWith('ghcr.io/'), 'PLAT_PREVIOUS_RELEASE: deploy repository required');
-  const versions = await registryAPI({repository:process.env.GITHUB_REPOSITORY})
+  const versions = await registryAPI({repository:process.env.GITHUB_REPOSITORY}, {gh:read})
     .versions(deploy.split('/').slice(2).join('/'));
   for (const version of versions) {
     assert.ok(/^sha256:[a-f0-9]{64}$/.test(version.name) && Number.isFinite(Date.parse(version.created_at)),

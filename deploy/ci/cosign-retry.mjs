@@ -7,7 +7,7 @@ export const signatureRefusal = /no (matching )?signatures?|none of the expected
 // outage that outlasts them (a server error, throttling, a refused or reset connection, a timeout) is tried again for
 // about two minutes. A refusal, or any other client error, is the answer and fails at once. The other registry tools
 // word a failed request in their own ways, and GitHub's registry names throttling by its error code alone.
-export const outage = /\b(status( code)?|returned) (5\d\d|429)\b|unexpected (http )?status\b.*: (5\d\d|429)\b|toomanyrequests|429 too many requests|connection (refused|reset)|timeout|timed out|deadline exceeded/i;
+export const outage = /\b(status( code)?|returned) (5\d\d|429)\b|unexpected (http )?status\b.*: (5\d\d|429)\b|\bHTTP (5\d\d|429)\b|toomanyrequests|429 too many requests|connection (refused|reset)|timeout|timed out|deadline exceeded/i;
 const answer = /\b(status( code)?|returned) 4(?!29)\d\d\b/i;
 const backoff = [5, 15, 30, 60];
 const pause = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
