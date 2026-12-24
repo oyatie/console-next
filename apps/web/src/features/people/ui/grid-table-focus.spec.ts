@@ -72,7 +72,8 @@ test("Ctrl+D fills and Delete clears every column in the selection", async ({ pa
   });
   await page.locator("#grid-0-0").click();
   await page.locator("#grid-2-1").click({ modifiers: ["Shift"] });
-  await page.keyboard.press("Control+d");
+  // As a Korean input mode sends Ctrl+D: the key is another letter.
+  await page.locator("#grid-2-1 input").evaluate((el) => el.dispatchEvent(new KeyboardEvent("keydown", { key: "\u3147", code: "KeyD", ctrlKey: true, bubbles: true, cancelable: true })));
   for (const row of [0, 1, 2]) {
     await expect(page.locator(`#grid-${row}-0`)).toHaveText("F");
     await expect(page.locator(`#grid-${row}-1`)).toHaveText("HQ");

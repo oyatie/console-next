@@ -7,8 +7,11 @@ const SEX = { MALE: "남", FEMALE: "여" };
 test("a typed cell reads as a value, a keep, or why it is not one", () => {
   expect(readCell(f("sex"), "여", SEX)).toEqual({ send: "FEMALE" });
   expect(readCell(f("sex"), "M?", SEX)).toEqual({ bad: "choice", suggest: undefined });
-  expect(readCell(f("job"), "  ", SEX)).toEqual({ keep: true });
-  expect(readCell(f("job"), "∅", SEX)).toEqual({ send: null });
+  // Emptied, a cell clears what is recorded; what everyone must have stays.
+  for (const blank of ["  ", "∅"]) {
+    for (const key of ["job", "sex", "address", "leave_base_date", "qualifications"]) expect(readCell(f(key), blank, SEX), key).toEqual({ send: null });
+    for (const key of ["name", "hire_date", "birth_date", "employee_number", "employment_type"]) expect(readCell(f(key), blank, SEX), key).toEqual({ keep: true });
+  }
   expect(readCell(f("hire_date"), "2026.10.12", SEX)).toEqual({ send: "2026-10-12" });
   expect(readCell(f("hire_date"), "2026-13-01", SEX)).toEqual({ bad: "date" });
   for (const day of ["2024. 3. 4.", "20240304"]) expect(readCell(f("hire_date"), day, SEX), day).toEqual({ send: "2024-03-04" });

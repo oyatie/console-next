@@ -6,6 +6,8 @@ import { t } from "@console/i18n";
 import { CommandError } from "../../../lib/react/command-error";
 import type { ReadState } from "../../../lib/react/query-view";
 import { modHint } from "../../../lib/mod-hint";
+import { editable } from "../../../lib/editable";
+import { matches } from "../../../lib/pure/keys";
 import { Button, IconButton } from "../../../ui/button/button";
 import { Kbd } from "../../../ui/kbd/kbd";
 import { Crumbs } from "../../../ui/page-head/crumbs";
@@ -31,6 +33,8 @@ export function GridConsole({
   hasRowsToCheck,
   error,
   onFirstError,
+  onUndo,
+  onRedo,
   onCheck,
   onBack,
   onCommit,
@@ -53,6 +57,9 @@ export function GridConsole({
   hasRowsToCheck: boolean;
   error: unknown;
   onFirstError: () => void;
+  /** Undo and redo while editing, when there is anything to. */
+  onUndo?: () => void;
+  onRedo?: () => void;
   onCheck: () => void;
   onBack: () => void;
   onCommit: () => void;
@@ -62,6 +69,10 @@ export function GridConsole({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const undo = matches(e, "Mod+z"), redo = matches(e, "Mod+Shift+z") || matches(e, "Mod+y");
+      // Text being typed undoes its own letters; the input a grid keeps ready in its active cell holds none.
+      const typing = editable(e.target) && !(e.target as Element).closest("[role=gridcell]:not([data-editing])");
+      if ((undo || redo) && step === "edit" && !typing) return (e.preventDefault(), (undo ? onUndo : onRedo)?.());
       if (e.key !== "Enter" || e.shiftKey || !(e.metaKey || e.ctrlKey) || e.isComposing || e.keyCode === 229) return;
       if (step === "done") return;
       e.preventDefault();
@@ -71,7 +82,7 @@ export function GridConsole({
     const node = bodyRef.current;
     node?.addEventListener("keydown", onKey);
     return () => node?.removeEventListener("keydown", onKey);
-  }, [step, hasRowsToCheck, onCheck, onCommit]);
+  }, [step, hasRowsToCheck, onCheck, onCommit, onUndo, onRedo]);
 
   return (
     <WizardPattern

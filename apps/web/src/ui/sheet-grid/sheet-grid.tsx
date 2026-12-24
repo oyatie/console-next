@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useImperativeHandle, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { AlertTriangle } from "lucide-react";
+import { matches } from "../../lib/pure/keys";
 import { TextInput } from "../field/field";
 import { ChoiceList } from "./choice-list";
 import { heldOption, highlighted, narrow } from "./choices";
@@ -196,7 +197,7 @@ export function SheetGrid<R>({
       return move(focus.r, focus.c);
     }
     if (e.key === "F8") return (e.preventDefault(), nextError(r, c));
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") return (e.preventDefault(), fillDown());
+    if (matches(e, "Mod+d")) return (e.preventDefault(), fillDown());
     const cell = columns[c]!.cell(rows[r]!, r);
     if (!cell.readOnly && e.key === "Enter" && cell.suggestion) return (e.preventDefault(), onCell(rows[r]!, c, cell.suggestion.value));
     // A choice or a masked cell opens empty, and left empty keeps what it holds.

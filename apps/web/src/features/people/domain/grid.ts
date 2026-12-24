@@ -53,14 +53,19 @@ export type Cell = { send: unknown } | { keep: true } | { bad: "date" | "choice"
 export const refusedCells = (p: Preview): Record<string, Record<string, string>> =>
   Object.fromEntries(p.rows.filter((r) => r.outcome === "REFUSED").map((r) => [r.employee_id, Object.fromEntries((r.refusals ?? []).flatMap((x) => (x.field ? [[x.field, x.code]] : [])))]));
 
+/** What the server keeps for everyone: these are changed, never cleared. */
+const NEEDED: readonly GridKey[] = ["name", "hire_date", "birth_date", "employee_number", "employment_type"];
+export const clears = (key: GridKey) => !NEEDED.includes(key);
+/** Left empty, or the empty-set sign. */
+export const isBlank = (text: string) => ["", "∅"].includes(text.trim());
+
 /**
- * Reads a typed or pasted cell. Blank keeps the current value (spec E6: a blank paste keeps); the empty-set sign clears a
- * text field. A choice is matched on its words (`words` maps each server value to how it reads).
+ * Reads a typed cell or a pasted value (a pasted blank never gets here: it keeps what is recorded). Left blank, it clears
+ * what may be cleared. A choice is matched on its words (`words` maps each server value to how it reads).
  */
 export function readCell(f: GridField, raw: string, words: Readonly<Record<string, string>>): Cell {
   const v = raw.trim();
-  if (!v) return { keep: true };
-  if (v === "∅") return f.kind === "text" || f.kind === "address" || f.kind === "code" || f.kind === "list" ? { send: null } : { bad: "choice" };
+  if (isBlank(v)) return clears(f.key) ? { send: null } : { keep: true };
   // A code (a country, a visa status) is checked by the server against its catalog.
   if (f.kind === "code") return { send: v.toUpperCase() };
   if (f.kind === "list") return { send: qualificationNames(v) };
