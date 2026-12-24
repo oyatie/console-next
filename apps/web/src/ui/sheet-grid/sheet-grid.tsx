@@ -119,10 +119,9 @@ export function SheetGrid<R>({
     const box = rectIn(selection, axes) ?? { top: r, bottom: r, left: c, right: c };
     for (let ri = box.top; ri <= box.bottom; ri++) for (let ci = box.left; ci <= box.right; ci++) if (!columns[ci]!.cell(rows[ri]!, ri).readOnly) onCell(rows[ri]!, ci, "");
   };
-  // A masked cell opened to be retyped keeps its value when left empty: Backspace or Delete is what clears it.
-  const retyping = useRef(false);
-  // Something was typed, picked or cleared since the cell was opened. A cell only looked at says nothing when it is left.
-  const touched = useRef(false);
+  // retyping: a masked cell opened to be retyped keeps its value when left empty; Backspace or Delete is what clears it.
+  // touched: something was typed, picked or cleared since the cell was opened. A cell only looked at says nothing when left.
+  const retyping = useRef(false), touched = useRef(false);
   const begin = (r: number, c: number, text: string, retype?: boolean) => {
     retyping.current = Boolean(retype);
     const el = input.current;
