@@ -163,6 +163,8 @@ test("a long name and department leave the dates of a request on one line and ev
   await expect(page.getByText(t("approvals.leave.begun"), { exact: true })).toBeVisible();
   // The shell's text size, as the list has it in the app.
   await page.locator("html").evaluate(html => { html.dataset.experience = "console"; document.querySelector("main")!.style.fontSize = "var(--text-body)"; });
+  // As wide as the text gets in another system's fonts, so a machine with narrow ones proves it too.
+  const wide = await page.addStyleTag({ content: "main * { letter-spacing: .03em }" });
   const row = page.locator("tbody tr[data-id]");
   await expect(row).toContainText("NGUYEN THI PHUONG THAO");
   const place = page.getByTitle("Synthetic Plant Number Two › Outbound Logistics Quality Section", { exact: true });
@@ -182,4 +184,5 @@ test("a long name and department leave the dates of a request on one line and ev
     // The workplace gives way, and is whole in its title.
     expect(await place.evaluate(node => node.scrollWidth > node.clientWidth), `${width}px`).toBe(true);
   }
+  await wide.evaluate(node => (node as HTMLElement).remove());
 });

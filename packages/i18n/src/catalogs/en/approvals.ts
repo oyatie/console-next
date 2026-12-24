@@ -118,7 +118,7 @@ export const enApprovals = {
   "approvals.leave.begun": "Started",
   "approvals.leave.applicant": "Applicant",
   "approvals.leave.appliedAt": "Requested",
-  "approvals.leave.place": "Workplace",
+  "approvals.leave.place": "Unit",
   "approvals.leave.after": "Balance after",
   "approvals.leave.sameDays": "Also away",
   "approvals.leave.ofPeople": "{count, number} of {total, number}",
