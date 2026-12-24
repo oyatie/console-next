@@ -45,10 +45,10 @@ beforeAll(async () => {
       await loadCatalog('ko');
       configure({ baseUrl: location.origin, refresh: { kind: 'cookie' }, passkeys: { get: async () => ({ id: 'test', type: 'public-key' }), create: async () => null } });
       let root;
-      window.openGoLive = () => {
+      window.openGoLive = retry => {
         root?.unmount(); asked.length = spoken.length = 0; for (const k in waiting) delete waiting[k];
         const router = window.router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory({ initialEntries: ['/setup/go-live'] }) });
-        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const client = new QueryClient({ defaultOptions: { queries: { retry, retryDelay: 0 } } });
         root = createRoot(document.getElementById('root'));
         root.render(h(QueryClientProvider, { client }, h(RouterContextProvider, { router }, h(Menu), h(GoLive))));
       };
@@ -58,15 +58,15 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(async () => { await mounted?.close(); });
 
-type Handles = { asked: string[]; spoken: string[]; waiting: (path: string) => number; answer: (path: string, body: unknown, status?: number) => void; openGoLive: () => void; router: { history: { location: { pathname: string } }; navigate: (to: { href: string }) => Promise<void> } };
+type Handles = { asked: string[]; spoken: string[]; waiting: (path: string) => number; answer: (path: string, body: unknown, status?: number) => void; openGoLive: (retry: number) => void; router: { history: { location: { pathname: string } }; navigate: (to: { href: string }) => Promise<void> } };
 const PREVIEW = "onboarding/go-live/preview", RECEIPT = "onboarding/go-live/receipt", MENU = "onboarding/modules";
 const answer = async (path: string, body: unknown, status = 200) => {
   await expect.poll(() => mounted.page.evaluate(p => (window as unknown as Handles).waiting(p as string), path)).toBeGreaterThan(0);
   await mounted.page.evaluate(([p, b, s]) => (window as unknown as Handles).answer(p as string, b, s as number), [path, body, status] as const);
 };
 const times = (path: string) => mounted.page.evaluate(p => (window as unknown as Handles).asked.filter(a => a === p).length, path);
-const open = async () => {
-  await mounted.page.evaluate(() => (window as unknown as Handles).openGoLive());
+const open = async (retry = 0) => {
+  await mounted.page.evaluate(n => (window as unknown as Handles).openGoLive(n), retry);
   await answer(MENU, []);
 };
 const path = () => mounted.page.evaluate(() => (window as unknown as Handles).router.history.location.pathname);
@@ -102,6 +102,18 @@ test("from the start until Home the page stays as it was confirmed, and says tha
   expect(await picture()).toEqual(before);
   expect(await times(PREVIEW)).toBe(1);
   expect(await times(RECEIPT)).toBe(0);
+}, 30_000);
+
+test("once it started, the only administrator's confirmation can no longer be taken back", async () => {
+  await open();
+  await answer(PREVIEW, { ...preview("SETUP"), warnings: [{ code: "sole_holder", count: 1, remedy: null, records: [], total: 0 }] });
+  const box = mounted.page.getByRole("checkbox", { name: t("setup.golive.soleHolder"), exact: true });
+  await box.check();
+  await press();
+  await answer("onboarding/go-live", { phase: "OPERATING", go_live_at: receipt.go_live_at, notified: 1 });
+  await element(mounted.page.getByText(t("setup.golive.done", { at: fmtDateTime(receipt.go_live_at) }))).toBeVisible();
+  await element(box).toBeDisabled();
+  await element(box).toBeChecked();
 }, 30_000);
 
 test("menu reads that fail after the start do not keep the person from Home", async () => {
@@ -149,4 +161,20 @@ test("the receipt page opens with its receipt, so nothing under it moves", async
   await answer(RECEIPT, receipt);
   await element(mounted.page.getByRole("heading", { name: t("setup.receipt.recorded"), exact: true })).toBeVisible();
   await element(now).toBeVisible();
+}, 30_000);
+
+test("a first receipt read that fails is asked again before the page opens; one that keeps failing says so there", async () => {
+  const now = mounted.page.getByRole("heading", { name: t("setup.receipt.liveDetails"), exact: true });
+  const down = { error: { code: "service_unavailable", message: "down" } };
+  for (const last of [receipt, undefined]) {
+    await open(1);
+    await answer(PREVIEW, preview("OPERATING"));
+    await answer(RECEIPT, down, 503);
+    await expect.poll(() => times(RECEIPT)).toBe(2);
+    await element(now).toHaveCount(0);
+    await (last ? answer(RECEIPT, last) : answer(RECEIPT, down, 503));
+    await element(now).toBeVisible();
+    await element(mounted.page.getByRole("heading", { name: t("setup.receipt.recorded"), exact: true })).toHaveCount(last ? 1 : 0);
+    await element(mounted.page.getByRole("button", { name: t("common.retry"), exact: true })).toHaveCount(last ? 0 : 1);
+  }
 }, 30_000);

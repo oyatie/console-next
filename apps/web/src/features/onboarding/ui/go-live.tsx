@@ -86,8 +86,8 @@ export function GoLive() {
     ? (Array.isArray(run.error.details.changed_codes) ? run.error.details.changed_codes.filter((c): c is string => typeof c === "string") : []) : [];
   const refreshing = q.isError || q.isFetching || (run.error instanceof ApiError && run.error.code === "preview_stale" && q.dataUpdatedAt <= run.submittedAt);
   const operating = q.data?.phase === "OPERATING";
-  // The receipt stands above everything else, so the page opens with its first answer.
-  const opening = operating && receipt.isPending && receipt.failureCount === 0;
+  // The receipt stands above everything else, so the page opens with it, or with the notice that it cannot be read.
+  const opening = operating && queryView(receipt) === "loading";
   const effectiveQ = opening ? { ...q, isPending: true, data: undefined } : refreshFailed ? { ...q, error: null } : q;
 
   const buildParts = (p: NonNullable<typeof q.data>) => {
@@ -173,7 +173,7 @@ export function GoLive() {
         <CommandError error={run.error} own={onboardingError}>{changed.length > 0 && <ul>{changed.map((code) => <li key={code}>{codeText(`setup.golive.changed.${code}`, codeText(`setup.golive.item.${code}`, t("setup.golive.changed")))}</li>)}</ul>}</CommandError>
       </>
     );
-    const consequence = <>{sole && <Check checked={ack} onChange={(checked) => setAcknowledgedDigest(checked ? p.digest : null)}>{t("setup.golive.soleHolder")}</Check>}{startedAt
+    const consequence = <>{sole && <Check checked={ack} disabled={leaving} onChange={(checked) => setAcknowledgedDigest(checked ? p.digest : null)}>{t("setup.golive.soleHolder")}</Check>}{startedAt
       ? t("setup.golive.done", { at: fmtDateTime(startedAt) }) : <>{t("setup.golive.becomes.setup_undo_becomes_correction")} · {t("setup.golive.oneWay")}</>}</>;
     const setupActions = (
       <>
