@@ -9,8 +9,8 @@ use sqlx::PgPool;
 use time::Duration;
 use uuid::Uuid;
 
-use super::access_moves::{Manager, closing, held, holds, places, submit};
-use super::fixture::{Tenant, day, tenant, today};
+use super::access_moves::{Manager, closing, held, holds, places, state, submit};
+use super::fixture::{Tenant, day, seed, tenant, today};
 
 /// A closing sent by somebody without access rights who proposed to move the first person's
 /// access and to end the second's: `(drafter, change, accounts, grants)`.
@@ -84,4 +84,19 @@ async fn a_proposal_nobody_took_over_is_still_open_after_the_closing(pool: PgPoo
         );
     }
     assert_eq!(here.waiting().await, [id]);
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn access_can_be_ended_where_the_workplace_is_gone(pool: PgPool) {
+    let t = tenant(pool).await;
+    let mut drafter = Manager::drafter(&t).await;
+    let (team, _, grant) = held(&t, t.sites[0]).await;
+    let id = closing(&t, team, &day(3)).await;
+    let gone = format!(
+        "UPDATE workplaces SET voided_at = now(), void_reason_code = 'DUPLICATE' WHERE id = '{}'",
+        t.workplaces[0]
+    );
+    seed(&t.owner, t.org, gone).await;
+    let (status, kept) = drafter.choose(&t, &id, grant, None).await;
+    assert_eq!((status, state(&kept)), (StatusCode::OK, "ENDS"), "{kept}");
 }

@@ -150,7 +150,13 @@ impl Chooser {
             return Err(AccessError::access_denied());
         }
         if !closed {
-            let from = node_path(tx, self.actor.org(), row.kind, row.node_id).await?;
+            let from = match node_path(tx, self.actor.org(), row.kind, row.node_id).await {
+                // As when it is ended by hand: where the place is gone, the whole company's access counts.
+                Err(gone) if to.is_none() && gone.code == "scope_node_not_found" => {
+                    self.actor.tenant()
+                }
+                from => from?,
+            };
             require_scope_edit(&self.actor, &from)?;
         }
         let Some(to) = to else { return Ok(None) };

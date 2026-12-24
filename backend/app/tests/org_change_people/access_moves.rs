@@ -98,7 +98,7 @@ impl Manager {
 }
 
 /// Puts every company-wide grant of `account` on one place.
-async fn scope(t: &Tenant, account: Uuid, (kind, column, node): (&str, &str, Uuid)) {
+pub async fn scope(t: &Tenant, account: Uuid, (kind, column, node): (&str, &str, Uuid)) {
     let sql = format!(
         "UPDATE access_grants SET scope_kind = '{kind}', {column} = '{node}' \
           WHERE account_id = '{account}' AND scope_kind = 'TENANT'"

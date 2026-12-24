@@ -15,6 +15,8 @@ mod access_moves_held_back;
 mod access_moves_many;
 #[path = "org_change_people/access_moves_proposed.rs"]
 mod access_moves_proposed;
+#[path = "org_change_people/access_moves_who.rs"]
+mod access_moves_who;
 #[path = "org_change_people/dated.rs"]
 mod dated;
 #[path = "org_change_people/depth.rs"]
