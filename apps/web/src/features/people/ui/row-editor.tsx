@@ -54,7 +54,7 @@ export function RowEditor({ section, spec, reads, onSave, onClose, initial, path
     // The fields are held until the answer, so what is typed meanwhile never lands in the next row; the row itself takes
     // those keys, or a "k" among them would be the page's and open the next person.
     sending();
-    box.current?.focus();
+    box.current?.focus({ preventScroll: true });
     run.mutate(d);
   };
   // Enter saves the row and opens the next; Esc closes (IME composition keeps its own Enter).

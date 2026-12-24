@@ -18,6 +18,7 @@ export const focusFirstInput = (body: RefObject<HTMLElement | null>) => {
 
 /** How long typing rests before the form takes the focus. */
 const PAUSE = 500;
+
 /**
  * Runs `focus` at once or, while keys are being pressed with nothing focused (a send holds the fields, or the shell the
  * whole page around `form` as it opens), once they pause: those keys are lost, and a field that took the focus among them
@@ -49,8 +50,9 @@ function useWhenQuiet(form: RefObject<HTMLElement | null>) {
 
 /**
  * Where the keyboard goes on a form that takes one person, or one row of a record, after another and whose fields are held
- * while one is sent. Each starts at the first field (the name), once the fields are free again. After a refusal the focus goes back where the send came from (`sending` marks
- * it), or to the name where that is gone; after a lost answer the fields stay held, so it goes to the check `within` the form.
+ * while one is sent. Each starts at the first field (the name), once the fields are free again. After a refusal the focus
+ * goes back where the send came from (`sending` marks it), or to the first field where that is gone; after a lost answer
+ * the fields stay held, so it goes to the check `within` the form.
  */
 export function useRegisterFocus({ reg, turn, body }: Pick<RegisterForm, "turn" | "body"> & { reg: Pick<RegisterForm["reg"], "isSending" | "isChecking"> }, within?: RefObject<HTMLElement | null>) {
   const sentFrom = useRef<Element | null>(null);
