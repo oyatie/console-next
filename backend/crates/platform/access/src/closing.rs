@@ -20,7 +20,7 @@ use crate::pending::sole_admin_deadline;
 use crate::roles_store::line_of;
 
 mod settle;
-pub use settle::{Outcome, Stale, last_manager, make, settle, stale};
+pub use settle::{Outcome, Stale, last_manager, make, one_at_a_time, settle, stale};
 
 type Tx<'a, 'b> = &'a mut Transaction<'b, Postgres>;
 /// The day the department closes and the moment this is asked.

@@ -24,6 +24,8 @@ pub(crate) async fn closing(
     if units.is_empty() {
         return Ok(None);
     }
+    let alone = access::one_at_a_time(tx, org).await;
+    alone.map_err(access_error)?;
     let last = access::last_manager(tx, org, &units, when.1).await;
     if last.map_err(access_error)? {
         return Err(last_manager_refusal().into());
