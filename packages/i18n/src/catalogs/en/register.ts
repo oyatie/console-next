@@ -60,7 +60,7 @@ export const enRegister = {
   "register.err.unit": "Choose the placement",
   "register.err.hire": "Choose the hire date",
   "register.err.type": "Choose the employment type",
-  "register.err.phone": "Enter the mobile phone number",
+  "register.err.phone": "Enter the full mobile phone number",
   "register.err.position": "Enter the title",
   "register.err.pay": "Enter the base pay",
   "register.err.contractEnd": "Choose the contract end",

@@ -148,7 +148,7 @@ export function RehireSheet({ d, onClose, onDone }: { d: Detail; onClose: () => 
         {!d.employment && <fieldset className={s.extra}>
           <legend className={s.flabel}>{t("register.rehire.profile")}</legend>
           <div className={s.extraRow}>
-            <MaskedField label={t("register.phone")} required format={FORMATS.phone} value={f.phone} onChange={(v) => set("phone", v)} />
+            <MaskedField label={t("register.phone")} required format={FORMATS.phone} value={f.phone} onChange={(v) => set("phone", v)} error={tried && gaps.includes("phone") ? t("register.err.phone") : undefined} />
             <Field label={t("register.field.pay")} required error={tried && gaps.includes("pay") ? wholeProblem(f.pay) ?? t("register.err.pay") : undefined}>
               {(p) => <WholeInput {...p} value={f.pay} onValue={(pay) => set("pay", pay)} />}
             </Field>

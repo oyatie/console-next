@@ -3,7 +3,7 @@ import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
 import { fmtDate, fmtKrw } from "@console/i18n/format";
 import { EMPLOYMENT_TYPE, label } from "../../../lib/labels";
-import { FORMATS } from "../../../lib/pure/formats";
+import { FORMATS, phoneE164 } from "../../../lib/pure/formats";
 import { todayKst } from "../../../lib/pure/today";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
@@ -51,7 +51,8 @@ export function ProfileSheet({ d, mode, onClose, onDone }: { d: Detail; mode: "c
   const second = secondPersonFields(diff, current);
   const other = mode === "request" && kind === "OTHER";
   const pay = wholeProblem(shown.base_pay);
-  const missing = { kind: !kind, pay: pay !== undefined, fields: kind === "PROFILE_CORRECTION" && Object.keys(diff).length === 0 && !pay, reason: !reason.trim(), note: other && !note.trim() };
+  const phone = Boolean(kind === "PROFILE_CORRECTION" && diff.phone && !phoneE164(diff.phone));
+  const missing = { kind: !kind, pay: pay !== undefined, phone, fields: kind === "PROFILE_CORRECTION" && Object.keys(diff).length === 0 && !pay, reason: !reason.trim(), note: other && !note.trim() };
   const count = Object.values(missing).filter(Boolean).length;
   const run = useCommand({
     run: async (): Promise<ProfileDone> =>
@@ -117,7 +118,7 @@ export function ProfileSheet({ d, mode, onClose, onDone }: { d: Detail; mode: "c
           <DateField label={t("profile.field.hire_date")} required={false} value={v.hire_date} onChange={(hire_date) => set({ hire_date })} today={todayKst()} max={todayKst()} basis={hint("hire_date")} />
           {/* A field the requester may not read is not offered (no pay change proposed unseen). HR
               corrects a phone kept on the person too, when there is no employment profile. */}
-          {(m || mode === "correct") && !hidden("phone") && <MaskedField label={t("profile.field.phone")} required={false} format={FORMATS.phone} value={v.phone} onChange={(phone) => set({ phone })} hint={hint("phone")} />}
+          {(m || mode === "correct") && !hidden("phone") && <MaskedField label={t("profile.field.phone")} required={false} format={FORMATS.phone} value={v.phone} onChange={(phone) => set({ phone })} hint={hint("phone")} error={tried && phone ? t("register.err.phone") : undefined} />}
           <ChoiceField
             label={t("profile.field.employment_type")}
             required={false}
