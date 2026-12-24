@@ -81,19 +81,17 @@ pub(crate) async fn setup_delete_in_tx(
     let org_uuid = *principal.org_id.as_uuid();
     let locked = lock(tx, org_uuid, employee_id).await?;
     super::apply::refuse_linked_account(tx, org_uuid, employee_id).await?;
-    // Another record was merged into this one: voiding it would leave that one pointing at a
-    // tombstone. Start over removes the whole pair, the merged record first (`whole_pair`): once
-    // that one is voided (hidden from this read), nothing live points here.
-    let merged_into: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM employee_identity_resolutions r \
-          WHERE r.org_id = $1 AND r.merged_into_employee_id = $2 AND (NOT $3 OR EXISTS \
-            (SELECT 1 FROM employees e WHERE e.org_id = r.org_id AND e.id = r.employee_id)))",
-    )
-    .bind(org_uuid)
-    .bind(employee_id)
-    .bind(whole_pair)
-    .fetch_one(tx.as_mut())
-    .await?;
+    // Another record was merged into this one: voiding it alone would leave that one pointing at a
+    // tombstone. Start over removes everyone in one transaction (`whole_pair`), so in any order.
+    let merged_into: bool = !whole_pair
+        && sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM employee_identity_resolutions r \
+              WHERE r.org_id = $1 AND r.merged_into_employee_id = $2)",
+        )
+        .bind(org_uuid)
+        .bind(employee_id)
+        .fetch_one(tx.as_mut())
+        .await?;
     if merged_into {
         return Err(crate::rrn::govern::refused(
             http::StatusCode::CONFLICT,

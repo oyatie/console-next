@@ -11,13 +11,13 @@ use crate::harness::{Importer, importer};
 use crate::setup_removal::staffed;
 use crate::setup_removal_holds::{avery, cancel, standing, workplace};
 
-/// Merges `from` into `into`, as a confirmed identity resolution does.
+/// Merges `from` into `into`, as a confirmed identity resolution does: its row, and nothing on
+/// the person.
 pub(crate) async fn merge(i: &Importer, from: Uuid, into: Uuid) {
     sqlx::query(
-        "WITH merge AS (INSERT INTO employee_identity_resolutions (org_id, employee_id, verdict, \
+        "INSERT INTO employee_identity_resolutions (org_id, employee_id, verdict, \
            merged_into_employee_id, reason_code, resolved_by, step_up_assertion_id) \
-           VALUES ($1, $2, 'SAME', $3, 'DUPLICATE', $4, gen_random_uuid())) \
-         UPDATE employees SET merged_into_employee_id = $3 WHERE org_id = $1 AND id = $2",
+         VALUES ($1, $2, 'SAME', $3, 'DUPLICATE', $4, gen_random_uuid())",
     )
     .bind(i.org())
     .bind(from)

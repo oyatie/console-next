@@ -75,10 +75,9 @@ async fn a_bulk_setup_delete_cancels_everyone_it_can_and_names_each_refusal(pool
     let kept = register(&f, "bk-5", "2026-09-01", "B-005").await;
     let duplicate = register(&f, "bk-6", "2026-09-01", "B-006").await;
     sqlx::query(
-        "WITH merge AS (INSERT INTO employee_identity_resolutions (org_id, employee_id, verdict, \
+        "INSERT INTO employee_identity_resolutions (org_id, employee_id, verdict, \
            merged_into_employee_id, reason_code, resolved_by, step_up_assertion_id) \
-           VALUES ($1, $2, 'SAME', $3, 'DUPLICATE', $4, gen_random_uuid())) \
-         UPDATE employees SET merged_into_employee_id = $3 WHERE org_id = $1 AND id = $2",
+         VALUES ($1, $2, 'SAME', $3, 'DUPLICATE', $4, gen_random_uuid())",
     )
     .bind(org)
     .bind(duplicate)
