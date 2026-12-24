@@ -95,8 +95,8 @@ pub(super) async fn load(
     let plan: Value = row.try_get("dry_run_summary")?;
     // The same ordered locks as correction/void serialize the re-check with later personnel writes.
     let head_sql = "/* import_rollback:heads */ SELECT e.id, e.employee_number, to_jsonb(e) AS head, \
-        e.name,e.hire_date,e.exit_date,e.job,e.position,e.worksite_name,e.worksite_address, \
-        to_char(e.birth_date,'YYYY-MM-DD') AS birth_date,e.work_email,e.id_type, \
+        n.name,e.hire_date,e.exit_date,e.job,e.position,e.worksite_name,e.worksite_address, \
+        to_char(n.birth_date,'YYYY-MM-DD') AS birth_date,e.work_email,e.id_type, \
         e.grade_id::text,e.job_title_id::text,e.position_kind_id::text,e.job_id::text,e.job_family_id::text, \
         e.employment_status,e.updated_at,e.identity_review_required, \
         p.employee_id IS NOT NULL AS has_profile, \
@@ -109,7 +109,8 @@ pub(super) async fn load(
           WHERE f.org_id=e.org_id AND f.run_id=$2 AND f.employee_id=e.id AND f.effect='home_branch_set') AS imported_branch, \
         COALESCE((SELECT jsonb_agg(f.effect ORDER BY f.effect) FROM import_run_effects f \
             WHERE f.org_id=e.org_id AND f.run_id=$2 AND f.employee_id=e.id AND f.effect<>'head_settled'),'[]') AS effects \
-        FROM employees e LEFT JOIN employee_employment_profiles p ON p.org_id=e.org_id AND p.employee_id=e.id \
+        FROM employees e JOIN person_employees_current n ON n.org_id=e.org_id AND n.id=e.id \
+        LEFT JOIN employee_employment_profiles p ON p.org_id=e.org_id AND p.employee_id=e.id \
         LEFT JOIN import_run_row_snapshots s ON s.org_id=e.org_id AND s.run_id=$2 AND s.employee_id=e.id \
         WHERE e.org_id=$1 AND (s.employee_id IS NOT NULL OR EXISTS(SELECT 1 FROM import_run_effects f \
             WHERE f.org_id=e.org_id AND f.run_id=$2 AND f.employee_id=e.id)) ORDER BY e.id";

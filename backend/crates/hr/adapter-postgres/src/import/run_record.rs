@@ -94,8 +94,8 @@ macro_rules! record_select {
          r.rollback_reason_code, r.rollback_note, r.rollback_ledger_complete, r.rollback_job, \
          pending.id AS pending_id, pending.requested_by AS pending_requested_by, pending.created_at AS pending_created_at \
          FROM data_import_runs r \
-         LEFT JOIN users a ON a.org_id = r.org_id AND a.id = r.applied_by \
-         LEFT JOIN users b ON b.org_id = r.org_id AND b.id = r.rolled_back_by \
+         LEFT JOIN person_accounts_current a ON a.org_id = r.org_id AND a.id = r.applied_by \
+         LEFT JOIN person_accounts_current b ON b.org_id = r.org_id AND b.id = r.rolled_back_by \
          LEFT JOIN LATERAL (SELECT c.id, c.requested_by, c.created_at FROM change_requests c \
            WHERE c.org_id = r.org_id AND c.subject_type = 'DATA_IMPORT_RUN' AND c.subject_id = r.id \
              AND c.kind = 'IMPORT_ROLLBACK' AND c.status = 'OPEN' \
