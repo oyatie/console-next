@@ -2,6 +2,8 @@
 //! The form's own guide and example beside a roster: skipped, but never people who were typed on
 //! one of them without a word.
 #![allow(clippy::unwrap_used)]
+use serde_json::json;
+
 use super::*;
 use console_hr_domain::import::form::{
     MARKER_SHEET, example_rows, form_columns, form_spec, marker_rows,

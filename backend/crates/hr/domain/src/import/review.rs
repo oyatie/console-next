@@ -12,11 +12,10 @@ use serde::Serialize;
 use super::detect::known_target;
 use super::facts::STAGED_FACTS;
 use super::names::{NameCandidate, answer_key};
-use super::normalize::employment_type_choices;
 use super::plan::{ImportRow, PlannedRow};
 use super::plan_group::{ReviewGroup, review_groups};
 pub use super::review_note::Note;
-use super::review_values::{EMPLOYMENT_TYPE, LEAVE, STATUS, UNIT, ValueMap, WORKPLACE};
+use super::review_values::{EMPLOYMENT_TYPE, LEAVE, STATUS, UNIT, WORKPLACE};
 
 /// What resolves an item: set `decisions[decision][key]` to one of
 /// `choices` (an empty list: a value the operator types or picks).
@@ -69,96 +68,6 @@ pub struct ReviewQueue {
     /// W05: one answer (`group_exclusions`) for each row-level reason that
     /// covers two or more rows.
     pub groups: Vec<ReviewGroup>,
-}
-
-fn resolution(decision: &'static str, key: &str, choices: Vec<String>) -> Option<Resolution> {
-    Some(Resolution {
-        decision,
-        key: key.to_owned(),
-        choices,
-    })
-}
-
-struct Builder<'a> {
-    items: Vec<ReviewItem>,
-    grouped: BTreeMap<(&'static str, String), usize>,
-    cell: &'a dyn Fn(&str, &str) -> Option<String>,
-}
-
-impl Builder<'_> {
-    fn row(
-        &mut self,
-        plan: &PlannedRow,
-        reason: &'static str,
-        blocking: bool,
-        field: Option<&'static str>,
-        res: Option<Resolution>,
-    ) {
-        self.items.push(ReviewItem {
-            source_column: None,
-            id: match field {
-                Some(field) => format!("{}#{reason}:{field}", plan.source_key),
-                None => format!("{}#{reason}", plan.source_key),
-            },
-            reason,
-            blocking,
-            sheet: plan.sheet.clone(),
-            row: Some(plan.row),
-            cell: field.and_then(|f| (self.cell)(&plan.source_key, f)),
-            field,
-            value: None,
-            rows: 1,
-            resolution: res,
-            candidates: Vec::new(),
-            expected_format: None,
-            workplace_id: None,
-        });
-    }
-
-    /// One item per answer `key` (the text, or the text within its legal entity and
-    /// workplace), covering every row with it.
-    fn value(&mut self, plan: &PlannedRow, map: &ValueMap, text: &str, key: &str) {
-        let ValueMap {
-            reason,
-            blocking,
-            decision,
-            field,
-            choices,
-        } = *map;
-        let group = (decision, key.to_owned());
-        if let Some(at) = self.grouped.get(&group) {
-            self.items[*at].rows += 1;
-            return;
-        }
-        self.grouped.insert(group, self.items.len());
-        self.items.push(ReviewItem {
-            source_column: None,
-            id: format!("{decision}#{key}"),
-            reason,
-            blocking,
-            sheet: plan.sheet.clone(),
-            row: Some(plan.row),
-            cell: (self.cell)(&plan.source_key, field),
-            field: Some(field),
-            value: Some(text.to_owned()),
-            rows: 1,
-            resolution: resolution(
-                decision,
-                key,
-                if decision == EMPLOYMENT_TYPE.decision {
-                    employment_type_choices(text)
-                } else {
-                    choices.to_vec()
-                }
-                .into_iter()
-                .map(ToOwned::to_owned)
-                .collect(),
-            ),
-            candidates: Vec::new(),
-            expected_format: None,
-            workplace_id: None,
-        });
-    }
 }
 
 /// The queue of a planned run. `cell(source_key, field)` names a row's cell.
@@ -356,3 +265,7 @@ pub fn review_queue(
 #[cfg(test)]
 #[path = "review_tests.rs"]
 mod tests;
+
+#[path = "review_builder.rs"]
+mod builder;
+use builder::{Builder, resolution};

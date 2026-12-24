@@ -15,8 +15,7 @@ use console_platform_authz::{Feature, Principal};
 use console_platform_db::with_org_conn;
 use console_platform_excel::umya_spreadsheet::{
     self, Border, Coordinate, DataValidation, DataValidationValues, DataValidations, Pane,
-    PaneStateValues, PaneValues, SheetStateValues, SheetView, VerticalAlignmentValues, Workbook,
-    Worksheet,
+    PaneStateValues, PaneValues, SheetView, VerticalAlignmentValues, Worksheet,
 };
 use console_settings_domain::{SettingKey, SettingValue};
 use serde::Serialize;
@@ -297,23 +296,6 @@ fn example_sheet(sheet: &mut Worksheet, form: &EmployeeImportForm, ko: bool) {
     }
 }
 
-fn hidden(book: &mut Workbook, name: &str, columns: &[Vec<String>]) -> Result<(), HrError> {
-    let sheet = book
-        .new_sheet(name)
-        .map_err(|_| HrError::internal("form sheet could not be added"))?;
-    for (x, values) in columns.iter().enumerate() {
-        let x = u32::try_from(x).map_err(|_| HrError::internal("form list too wide"))?;
-        for (y, value) in values.iter().enumerate() {
-            let y = u32::try_from(y).map_err(|_| HrError::internal("form list too long"))?;
-            if !value.is_empty() {
-                typed(sheet, x, y + 1, value);
-            }
-        }
-    }
-    sheet.set_state(SheetStateValues::VeryHidden);
-    Ok(())
-}
-
 /// The form as an .xlsx workbook.
 ///
 /// # Errors
@@ -379,3 +361,7 @@ mod guide;
 #[cfg(test)]
 #[path = "form_book_tests.rs"]
 mod tests;
+
+#[path = "form_hidden_sheet.rs"]
+mod hidden_sheet;
+use hidden_sheet::hidden;
