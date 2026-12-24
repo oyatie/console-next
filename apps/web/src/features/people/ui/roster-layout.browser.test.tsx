@@ -32,6 +32,7 @@ beforeAll(async () => {
         import { OPTIONAL_COLUMNS as DEFAULT_COLUMNS } from '/apps/web/src/features/people/domain/columns';
         import { Button, ToggleButton } from '/apps/web/src/ui/button/button';
         import { bulkReceipt } from '/apps/web/src/features/people/api/bulk-receipt';
+        import { ConsoleStatusBar } from '/apps/web/src/shell/console/console-status-bar';
         import '/apps/web/src/app.css';
         await loadCatalog('ko');
         // ?receipt: a bulk appointment recorded on the appointments tab, handed to the roster before it mounts.
@@ -39,6 +40,8 @@ beforeAll(async () => {
         if (new URLSearchParams(location.search).has('receipt')) bulkReceipt.hand(${JSON.stringify(RECEIPT)}, [{ id: 'batch', count: 3 }]);
         configure({ baseUrl:location.origin, refresh:{kind:'cookie'}, passkeys:{get:async()=>null,create:async()=>null} });
         const client = new QueryClient({ defaultOptions:{queries:{retry:false}} });
+        // Every shown read is read again, as after a live change.
+        window.rereadRoster = () => void client.invalidateQueries();
         function Fixture() {
           const [slot,setSlot] = useState(null), [table,setTable] = useState(false);
           const noop = () => {};
@@ -48,6 +51,7 @@ beforeAll(async () => {
             h(RosterTable,{consoleMode:true,density:'compact',today:'2026-01-01',shown:DEFAULT_COLUMNS,label:t('people.table'),hasMore:false,onLoadMore:noop,empty:null,onSort:noop,selection:{kind:'ids',ids:new Set()},onSelectionChange:noop,
               rowIndex:row=>12344+Number(row.id),activeRowId:list==='record'?'2':undefined,
               rows:['1','2','3'].map(id=>({id,name:'Kim Seoyeon',employee_number:'E-000102'+id,status:'ACTIVE',hire_date:'2025-09-28',company:'Northwind',org_unit:'Assembly',employment_type:'REGULAR'}))}));
+          if (new URLSearchParams(location.search).has('counts')) return h('div',null,h('main',null,h(RosterPage,{manage:true})),h(ConsoleStatusBar,{currentTitle:'',inboxExact:true}));
           if (new URLSearchParams(location.search).has('unit')) return h('main',{style:{width:new URLSearchParams(location.search).get('width')}},
             h(RosterPage,{manage:true,switcher:h('div',{className:'row'},h(ToggleButton,{pressed:true},t('people.tab.employees')),h(ToggleButton,{pressed:false},t('people.tab.accounts')))}));
           return h('div',null,
@@ -217,5 +221,63 @@ test("a bulk receipt handed to the roster shows there and is taken once the rost
     await expect.poll(() => page.evaluate(() => (window as unknown as ReceiptStore).bulkReceipt.peek())).toBeNull();
   } finally {
     await page.evaluate(() => (window as unknown as ReceiptStore).bulkReceipt?.clear());
+  }
+});
+
+// A bulk cancel takes people off the roster batch by batch: a count that lost a digit moved its own first character and
+// everything after it, and the refresh offer made the foot 6 px higher while it showed.
+test("the roster's counts and its foot stay where they are while its people leave", async () => {
+  let listed = 1029, counted = 1029;
+  const respond = async (route: Route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/api/v1/employees") return route.fulfill({ json: { total: listed, next_cursor: null, items: Array.from({ length: Math.min(listed, 3) }, (_, i) => ({ id: String(i), name: `Person ${i}`, employee_number: `E-${i}`, status: "ACTIVE" })) } });
+    // Counts that disagree with the list are the newer ones.
+    if (path === "/api/v1/employees/facets" && counted !== listed) await new Promise(done => setTimeout(done, 200));
+    if (path === "/api/v1/employees/facets") return route.fulfill({ json: { total: counted, status: [{ value: "ACTIVE", count: counted }], employment_type: ["REGULAR", "CONTRACT", "PART_TIME"].map(value => ({ value, count: counted })), review: {
+      contract_ended: 0, contract_ending_before: 0, identity_review_required: 0, home_branch_review_required: counted,
+      register_review_required: counted, lifecycle_apply_failed: 0, department_missing: 0,
+    } } });
+    return route.fallback();
+  };
+  await page.route("**/api/v1/**", respond);
+  try {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${server.resolvedUrls!.local[0]}roster-layout-test?counts`);
+    const foot = page.locator("main footer"), strip = page.getByRole("contentinfo", { name: t("shell.status.label"), exact: true });
+    const index = page.getByRole("region", { name: t("people.index.label"), exact: true });
+    // Where every line of words beside or in a count starts, with its digits left out.
+    const starts = () => page.evaluate(() => [...document.querySelectorAll("main footer, footer[data-surface=chrome], [role=region] > :last-child")].flatMap(el => {
+      const words = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), at: string[] = [];
+      while (words.nextNode()) {
+        const range = document.createRange();
+        range.selectNodeContents(words.currentNode);
+        const { x, y } = range.getBoundingClientRect();
+        if (words.currentNode.parentElement!.checkVisibility({ visibilityProperty: true })) at.push(`${words.currentNode.textContent!.replace(/[\d,]+/, "#")} ${x.toFixed(1)},${y.toFixed(1)}`);
+      }
+      return at;
+    }));
+    const settled = async (count: number) => {
+      await dom(index.getByText(t("people.index.total", { total: count }), { exact: true })).toBeVisible();
+      await dom(foot.getByRole("link", { name: t("people.foot.missingCount", { count: counted }), exact: true })).toBeVisible();
+      await dom(strip).toContainText(t("people.status.barCount", { status: t("roster.status.ACTIVE"), count }));
+    };
+    await settled(1029);
+    await settleFonts(page);
+    const before = await starts(), box = await foot.boundingBox();
+    expect(before).toHaveLength(8);
+    for (const left of [969, 69, 9]) {
+      listed = counted = left;
+      await page.evaluate(() => (window as unknown as { rereadRoster: () => void }).rereadRoster());
+      await settled(left);
+      expect(await starts(), `${left} left`).toEqual(before);
+      expect(await foot.boundingBox(), `foot, ${left} left`).toEqual(box);
+    }
+    // Someone else left since the list was read: the foot offers to read it again.
+    counted = 8;
+    await page.evaluate(() => (window as unknown as { rereadRoster: () => void }).rereadRoster());
+    await dom(foot.getByRole("button", { name: t("roster.changed"), exact: true })).toBeVisible();
+    expect(await foot.boundingBox(), "foot with the refresh offer").toEqual(box);
+  } finally {
+    await page.unroute("**/api/v1/**", respond);
   }
 });

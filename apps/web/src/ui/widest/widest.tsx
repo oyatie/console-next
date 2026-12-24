@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import s from "./widest.module.css";
 
 /**
@@ -10,4 +10,15 @@ import s from "./widest.module.css";
  */
 export function Widest({ children, widest, align = "start", reserve }: { children: ReactNode; widest: string; align?: "start" | "end"; reserve?: string }) {
   return <bdi className={s.widest} data-align={align}><bdi>{children}</bdi><bdi aria-hidden className={reserve}>{widest.split(/(\d)/).map((part, i) => i % 2 ? <i key={i} /> : part)}</bdi></bdi>;
+}
+
+/**
+ * A count in words that keeps the room of the largest it has had: as it falls (99 after 100) neither its own first
+ * character nor what is drawn beside it moves. Its type needs tabular digits. `children` draws the words when they are
+ * more than text, such as a link.
+ */
+export function HeldCount({ n, text, children = text }: { n: number; text: string; children?: ReactNode }) {
+  const [most, setMost] = useState({ n, text });
+  if (n > most.n) setMost({ n, text });
+  return <Widest widest={most.text}>{children}</Widest>;
 }

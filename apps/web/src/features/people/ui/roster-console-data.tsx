@@ -5,6 +5,7 @@ import { fmtNumber } from "@console/i18n/format";
 import { AlertTriangle, Check as CheckIcon } from "lucide-react";
 import { type StatRowItem } from "../../../ui/key-value/key-value";
 import { selectionCount, type Selection } from "../../../ui/long-table/selection";
+import { HeldCount } from "../../../ui/widest/widest";
 import type { Review, StatusView } from "../domain/roster";
 import type { RosterOrder } from "../domain/roster-order";
 import type { EmploymentType } from "../domain/register";
@@ -145,22 +146,18 @@ export function buildConsoleStatusSegments({
   const order = toOrderField(sort);
   const activeSortLabel = order.field === "employee_number" ? t("people.col.number") : order.field === "hire_date" ? t("people.col.hired") : t("people.col.name");
 
+  const statusLabel = t(
+    status === "ON_LEAVE"
+      ? "roster.status.ON_LEAVE"
+      : status === "PRE_HIRE"
+        ? "people.stat.preHire"
+        : status === "EXITED"
+          ? "people.stat.exited"
+          : "roster.status.ACTIVE",
+  );
+
   return [
-    {
-      id: "statusCount",
-      content: t("people.status.barCount", {
-        status: t(
-          status === "ON_LEAVE"
-            ? "roster.status.ON_LEAVE"
-            : status === "PRE_HIRE"
-              ? "people.stat.preHire"
-              : status === "EXITED"
-                ? "people.stat.exited"
-                : "roster.status.ACTIVE",
-        ),
-        count: rangeTotal,
-      }),
-    },
+    { id: "statusCount", content: <HeldCount n={rangeTotal} text={t("people.status.barCount", { status: statusLabel, count: rangeTotal })} /> },
     ...(selectedStatusText ? [{ id: "selected", tone: "strong" as const, content: selectedStatusText }] : []),
     { id: "sort", content: `${t("people.status.barSort", { label: activeSortLabel })} ${order.direction === "desc" ? "↓" : "↑"}` },
   ];
