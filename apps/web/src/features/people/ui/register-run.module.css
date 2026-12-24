@@ -13,18 +13,23 @@
      at the table's least width, and none moves with what is typed: #, name, dates, number, type, place, phone, position, pay, undo. */
   .wrap :global(.table) { --cell-px: var(--space-1); table-layout: fixed; min-width: 62rem; font-size: var(--text-sm); }
   .wrap :global(.table) th:nth-child(1) { width: 2.6%; }
-  .wrap :global(.table) th:nth-child(2) { width: 10.1%; }
-  .wrap :global(.table) th:is(:nth-child(3), :nth-child(6), :nth-child(7)) { width: 12.1%; }
-  .wrap :global(.table) th:nth-child(4) { width: 8.3%; }
-  .wrap :global(.table) th:is(:nth-child(5), :nth-child(10)) { width: 8.7%; }
-  .wrap :global(.table) th:nth-child(8) { width: 10.9%; }
-  .wrap :global(.table) th:nth-child(9) { width: 7.3%; }
-  .wrap :global(.table) th:nth-child(11) { width: 7.1%; }
+  .wrap :global(.table) th:nth-child(2) { width: 11%; }
+  .wrap :global(.table) th:is(:nth-child(3), :nth-child(7)) { width: 12.4%; }
+  .wrap :global(.table) th:nth-child(4) { width: 8.9%; }
+  .wrap :global(.table) th:nth-child(5) { width: 8.8%; }
+  .wrap :global(.table) th:nth-child(6) { width: 9.4%; }
+  .wrap :global(.table) th:nth-child(8) { width: 12%; }
+  .wrap :global(.table) th:nth-child(9) { width: 7%; }
+  .wrap :global(.table) th:nth-child(10) { width: 9%; }
+  .wrap :global(.table) th:nth-child(11) { width: 6.5%; }
   .wrap td { vertical-align: middle; }
   /* The entry row's fields share one top line, whatever stands under them. */
   .wrap tbody tr:last-child td { padding-block: var(--space-half); vertical-align: top; }
   .wrap tbody tr:last-child .n { line-height: var(--field-h); }
   .wrap td input + button { padding: 0; }
+  /* The place's box and the undo keep to the cell's own spacing, or its padding would take the place's name. */
+  .wrap td div:has(> [role="combobox"]) { gap: 0; min-height: 0; padding: 0 0 0 var(--cell-px); }
+  .wrap td :global(.btn) { padding-inline: var(--cell-px); }
 }
 @media (--phone) {
   .carry { min-width: 0; }

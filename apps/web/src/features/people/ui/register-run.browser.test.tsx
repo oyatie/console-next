@@ -63,8 +63,9 @@ test.each([1440, 1024])("at %i px an employee number typed by hand stands beside
   await page.setViewportSize({ width: 1280, height: 720 });
 });
 
-// Whoever registers twenty people checks these values, so the columns are as wide as the values and stay so.
-const WIDTHS = [1440, 1280, 1024].flatMap(width => ["ko", "en"].map(lang => ({ width, lang })));
+// Whoever registers twenty people checks these values, so the columns are as wide as the values and stay so. At 1000 px the
+// table has its least width. A value needs all of its room: how much of one too wide is hidden differs by system.
+const WIDTHS = [1440, 1280, 1000].flatMap(width => ["ko", "en"].map(lang => ({ width, lang })));
 test.each(WIDTHS)("at $width px the row shows a name and its dates in full, in columns that stay put ($lang)", async ({ width, lang }) => {
   await loadCatalog(lang as "ko");
   i18n.set(lang as "ko");
@@ -88,7 +89,13 @@ test.each(WIDTHS)("at $width px the row shows a name and its dates in full, in c
     const shown = await field.evaluate((input: HTMLInputElement) => {
       const frame = input.closest('[role="region"]')!.getBoundingClientRect(), box = input.getBoundingClientRect();
       const over = [box.left + 4, box.right - 4].map(x => document.elementFromPoint(x, box.top + box.height / 2));
-      return { value: input.value, cut: input.scrollWidth - input.clientWidth, inFrame: box.right <= frame.right, covered: over.some(top => top !== input) };
+      const css = getComputedStyle(input), text = document.createElement("span");
+      text.textContent = input.value;
+      Object.assign(text.style, { position: "absolute", whiteSpace: "pre", font: css.font, fontVariantNumeric: css.fontVariantNumeric });
+      document.body.append(text);
+      const lacks = text.getBoundingClientRect().width - (input.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight));
+      text.remove();
+      return { value: input.value, cut: Math.max(0, lacks, input.scrollWidth - input.clientWidth), inFrame: box.right <= frame.right, covered: over.some(top => top !== input) };
     });
     expect(shown).toEqual({ value: shown.value, cut: 0, inFrame: true, covered: false });
   }
@@ -119,6 +126,27 @@ test("the list of places names each one on a line of its own, wider than the nar
   const options = page.getByRole("listbox").getByRole("option");
   await element(options).toHaveCount(2);
   expect(await options.evaluateAll(all => all.map(one => one.scrollHeight - one.clientHeight))).toEqual([0, 0]);
+});
+
+// The press focuses the field, and the browser then brings all of it into view: the list used to close at that scroll.
+test("the list of places stays open where the press brings a field half out of sight into view", async () => {
+  await page.goto(`${url}register-run-test?case=table&look=console&platform=Win32`);
+  const opener = page.getByRole("button", { name: t("register.place.open") });
+  /** Where the field starts in the table's frame, once that is narrow and scrolled to hide `hidden` pixels of the field. */
+  const inside = (hidden = 0) => opener.evaluate(async (button, hidden) => {
+    const frame = button.closest("table")!.parentElement!, start = () => button.parentElement!.querySelector("input")!.getBoundingClientRect().left - frame.getBoundingClientRect().left;
+    frame.style.width = "400px";
+    if (hidden) frame.scrollLeft += start() + hidden;
+    for (let frames = 0; frames < 2; frames += 1) await new Promise(requestAnimationFrame);
+    return start();
+  }, hidden);
+  expect(await inside(20)).toBeLessThan(0);
+  await opener.click();
+  expect(await inside()).toBeGreaterThanOrEqual(0);
+  await element(page.getByRole("listbox").getByRole("option")).toHaveCount(2);
+  // A scroll of the reader's own still closes it.
+  await inside(20);
+  await element(page.getByRole("listbox")).toHaveCount(0);
 });
 
 // Each registration makes the page read its places again.
