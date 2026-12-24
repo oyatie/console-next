@@ -663,8 +663,16 @@
         "ko": "다시 올릴 때 빈 셀은 기록된 값을 지우지 않습니다."
       },
       {
-        "en": "When you upload again, a recorded person (same employee or registration number) takes the file's job, title and Nationality to Note columns, except values you may not view. Other columns change nothing.",
-        "ko": "다시 올릴 때 이미 등록된 사람은 사번이나 등록번호로 찾아 직무, 직위, 국적부터 비고까지의 열만 파일의 값으로 변경합니다(열람 권한이 없는 값은 제외)."
+        "en": "When you upload again, a recorded person (same employee or registration number) takes the file's Job, Mobile phone and Nationality to Note columns, except values you may not view.",
+        "ko": "다시 올릴 때 이미 등록된 사람은 사번이나 등록번호로 찾아 직무, 휴대전화, 국적부터 비고까지의 열을 파일의 값으로 변경합니다(열람 권한이 없는 값은 제외)."
+      },
+      {
+        "en": "Before go-live the Title, Contract end date and Probation end date are changed too. After go-live a Title, and either date once recorded, is not changed; the result lists the difference.",
+        "ko": "직위, 계약종료일, 수습종료일은 운영 시작 전에는 파일의 값으로 변경합니다. 운영 시작 후에는 직위와 이미 기록된 두 날짜를 변경하지 않고 다른 점을 결과 화면에 표시합니다."
+      },
+      {
+        "en": "A different Legal entity, Workplace, Department, Employment type, Leave start or Exit date is never changed by an upload; the result lists it for an appointment, a leave, an exit or a correction.",
+        "ko": "법인, 사업장, 부서, 고용형태, 휴직 시작일, 퇴직일이 기록과 다르면 변경하지 않고 결과 화면에 표시합니다. 발령, 휴직, 퇴직 처리나 정정으로 반영합니다."
       },
       {
         "en": "When you upload again, a person missing from the file stays as recorded and is not marked as left.",
