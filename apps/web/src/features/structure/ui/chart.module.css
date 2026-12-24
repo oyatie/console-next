@@ -61,7 +61,8 @@
 .dragSource { border-style: dashed; opacity: 0.6; --shadow-x: none; box-shadow: var(--shadow-x); }
 .dragGhost { position: fixed; left: 0; top: 0; z-index: 40; padding: var(--space-2) var(--space-3); font-weight: var(--fw-medium); box-shadow: var(--shadow-pop); pointer-events: none; }
 
-.nameBox { min-height: max-content; justify-content: flex-start; z-index: 6; gap: var(--space-1); transform-origin: 0 0; scale: var(--unzoom, 1); }
+/* Twice, so it outweighs .node (org-node.module.css) in whichever order the build loads the two. */
+.nameBox.nameBox { min-height: max-content; justify-content: flex-start; z-index: 6; gap: var(--space-1); transform-origin: 0 0; scale: var(--unzoom, 1); }
 .nameKicker { flex-shrink: 0; font-size: var(--text-xs); color: var(--steel); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nameInput { flex: 0 0 var(--target); height: var(--target); padding: 0; border: 0; border-bottom: 1px solid var(--primary); border-radius: 0; font-weight: var(--fw-medium); }
 .nameHint, .nameError { position: absolute; left: 0; top: calc(100% + var(--space-2)); white-space: nowrap; padding: calc(2 * 1px) var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); font-size: var(--text-xs); color: var(--steel); }
