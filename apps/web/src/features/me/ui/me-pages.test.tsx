@@ -321,11 +321,9 @@ test("the desk draws every panel whose read has landed while a slow profile and 
 
 // A payslip page read five at a time with more behind its cursor has no total: the preview says more exist, no count.
 test("the desk's payslip preview says more exist when its page has a next cursor, without inventing a total", () => {
-  state.payslips = { items: Array.from({ length: 5 }, (_, i) => ({ id: `doc-${i}`, title: `Payslip ${i}`, created_at: "2026-11-25T00:00:00Z" })), next_cursor: "doc-4" };
+  state.payslips = { items: Array.from({ length: 5 }, (_, i) => ({ id: `doc-${i}`, title: `Payslip ${i}`, created_at: "2026-11-25T00:00:00Z", payslip_meta: { attribution_month: "2027-01", period_end: "2026-12-31" } })), next_cursor: "doc-4" };
   const html = render(<MeDeskPage />);
-  expect(html).toContain(t("me.desk.previewMore", { shown: 4 }));
-  expect(html).not.toContain(t("me.desk.previewCount", { shown: 4, total: 5 }));
   // December's work paid in January is December's payslip.
-  state.payslips = { items: [{ id: "doc", title: "Payslip", created_at: "2027-01-08T00:00:00Z", payslip_meta: { attribution_month: "2027-01", period_end: "2026-12-31" } }], next_cursor: null };
-  expect(render(<MeDeskPage />)).toContain(fmtMonth("2026-12"));
+  for (const shown of [t("me.desk.previewMore", { shown: 4 }), fmtMonth("2026-12")]) expect(html).toContain(shown);
+  expect(html).not.toContain(t("me.desk.previewCount", { shown: 4, total: 5 }));
 });
