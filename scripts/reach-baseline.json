@@ -410,11 +410,6 @@
    "reason": "Leave engine is outside the MVP attendance pilot; reviewed leave promotion required.",
    "when": "post-mvp"
   },
-  "GET /api/v1/hr/minimum-wage": {
-   "lane": "W1-A",
-   "reason": "W1-A owns delivery of this hidden operation; units/maturity/plan.md §2–3.",
-   "when": "mvp"
-  },
   "GET /api/v1/hr/org-chart": {
    "lane": "O4b",
    "reason": "O4b owns delivery of this hidden operation; units/maturity/plan.md §2–3.",

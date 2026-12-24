@@ -57,9 +57,6 @@ export function rebaseFacts(form: Fields<FactKey>, f: Facts): { fields: Fields<F
   return { fields: { ...fields, birth_date: resolve(fields.birth_date, "theirs") }, typed: fields.birth_date.yours as FactValues[FactKey] };
 }
 
-/** A plain address check (one @, a dot after it); the server validates again. */
-export const emailOk = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
-
 /** Labour contracts: a wage above 0 and contracted weekly hours are required terms (Labor Standards Act art. 17(1)). */
 export const LABOUR: readonly ContractKind[] = ["OPEN_ENDED", "FIXED_TERM", "PART_TIME", "DAILY"];
 export const CONTRACT_KINDS: readonly ContractKind[] = [...LABOUR, "DISPATCH_OUTSOURCING", "EXECUTIVE_MANDATE", "FREELANCE_SERVICE"];

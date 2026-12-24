@@ -3,11 +3,16 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import { useQuery } from "@tanstack/react-query";
+import { orgChangeCountsQuery } from "../api/counts";
 import { OrgChanges } from "./org-changes";
-vi.mock("@tanstack/react-router", () => ({ getRouteApi: () => ({ useSearch: () => ({ effective_from: "2026-11-01", effective_to: "2026-11-30" }), useNavigate: () => vi.fn() }), Link: ({ children }: { children: import("react").ReactNode }) => <span>{children}</span> }));
+const search = vi.hoisted(() => ({ now: {} as Record<string, unknown> }));
+vi.mock("@tanstack/react-router", () => ({
+  getRouteApi: () => ({ useSearch: () => ({ effective_from: "2026-11-01", effective_to: "2026-11-30", ...search.now }), useNavigate: () => vi.fn() }),
+  Link: ({ children, search: to, "aria-current": current }: { children: import("react").ReactNode; search?: { filter?: string; effective_from?: string }; "aria-current"?: "page" }) => <span role="link" data-to={to?.filter ?? "open"} data-range={to?.effective_from ?? ""} aria-current={current}>{children}</span>,
+}));
 const state = vi.hoisted(() => ({
   counts: { data: undefined as Record<string, number> | undefined, isError: false, isPending: true, error: null as unknown },
-  list: { data: { items: [], total: 0 }, isError: false, isPending: false, isPlaceholderData: false, error: null as unknown },
+  list: { data: { items: [] as object[], total: 0 }, isError: false, isPending: false, isPlaceholderData: false, error: null as unknown },
   mine: { data: { items: [], total: 0 } as { items: []; total: number } | undefined, isError: false },
 }));
 vi.mock("@tanstack/react-query", () => ({
@@ -25,16 +30,56 @@ beforeAll(() => loadCatalog("ko"));
 beforeEach(() => {
   vi.mocked(useQuery).mockReset().mockImplementationOnce(() => state.counts as never).mockImplementationOnce(() => state.list as never).mockImplementation(() => state.mine as never);
   Object.assign(state.counts, { data: undefined, isError: false, isPending: true, error: null });
-  Object.assign(state.list, { isError: false, isPending: false, isPlaceholderData: false, error: null });
+  search.now = {};
+  Object.assign(state.list, { data: { items: [], total: 0 }, isError: false, isPending: false, isPlaceholderData: false, error: null });
   Object.assign(state.mine, { data: { items: [], total: 0 }, isError: false });
 });
 test("the removable period filter shows both dates", () => {
   const html = renderToStaticMarkup(<OrgChanges />);
   expect(html).toContain("2026. 11. 01.");
   expect(html).toContain("2026. 11. 30.");
-  expect(html).toContain("기간 조건 초기화");
+  expect(html).toContain(t("asof.clearRange"));
 });
-const tabs = () => renderToStaticMarkup(<OrgChanges />).match(/<div role="group"[^>]*>(.*?)<\/div>/s)![1]!;
+test("without a period the filter stays in place and says so", () => {
+  search.now = { effective_from: undefined, effective_to: undefined };
+  const html = renderToStaticMarkup(<OrgChanges />);
+  expect(html).toContain(`aria-label="${t("orgChange.date")} ${t("common.dateRange.all")}"`);
+  expect(html).not.toContain(t("asof.clearRange"));
+});
+test("each lane and the history is a link, and the open one is marked", () => {
+  search.now = { filter: "ready" };
+  const html = tabs();
+  expect([...html.matchAll(/data-to="(\w+)"/g)].map(m => m[1])).toEqual(["open", "mine", "ready", "done", "closed", "all", "history"]);
+  expect([...html.matchAll(/data-to="(\w+)" data-range="[^"]*" aria-current="page"/g)].map(m => m[1])).toEqual(["ready"]);
+});
+test("a change in approval says whose decision it waits on", () => {
+  const change = (id: string, waitingOn?: object) => ({ id, code: id, kind: "NEW", status: waitingOn ? "IN_APPROVAL" : "DRAFT", target: { kind: "ORG_UNIT", ref: "u", label: "Assembly 3" }, effectiveDate: "2026-12-01",
+    reason: "", headcount: 0, siteCount: 0, teamCount: 0, draftedBy: "me", draftedByName: "Mun Seoyeon", createdAt: "2026-11-09T00:00:00Z", updatedAt: "2026-11-09T00:00:00Z", waitingOn });
+  state.list.data = { items: [change("OC-1", { roleKey: "hr", assignedUserName: "Han Jungwoo" }), change("OC-2", { roleKey: "finance" }), change("OC-3"),
+    change("OC-4", { roleKey: "hr", assignedUserName: "Han Jungwoo", assignedDelegateName: "Kim Dongsu" })], total: 4 };
+  const rows = renderToStaticMarkup(<OrgChanges />).match(/<tr data-id.*?<\/tr>/gs)!;
+  expect(rows[0]).toContain("Han Jungwoo");
+  expect(rows[1]).toContain(t("enum.approvalRole.finance"));
+  expect(rows[2]).not.toContain(t("enum.approvalRole.hr"));
+  // The absent approver's delegate decides, so the row waits on them.
+  expect(rows[3]).toContain(t("orgChange.delegate", { name: "Kim Dongsu", for: "Han Jungwoo" }));
+  expect(rows[0]).toContain("09:00</time>");
+  expect(rows.join()).not.toContain("KST");
+});
+test("the history draws its own page under the same lanes, with no filter by a date its batches do not have", () => {
+  search.now = { filter: "history" };
+  const html = renderToStaticMarkup(<OrgChanges history={({ views, tools }) => <section>{views}{tools}</section>} />);
+  expect(html).toMatch(/^<section>/);
+  expect(html).toContain('data-to="history" data-range="" aria-current="page"');
+  expect(html).not.toContain(t("orgChange.date"));
+  expect(JSON.stringify(vi.mocked(useQuery).mock.calls[0]![0])).toBe(JSON.stringify(orgChangeCountsQuery()));
+});
+test("a lane keeps the date range and the history drops it", () => {
+  const html = tabs();
+  expect(html).toContain('data-to="ready" data-range="2026-11-01"');
+  expect(html).toContain('data-to="history" data-range=""');
+});
+const tabs = () => renderToStaticMarkup(<OrgChanges />).match(/<nav [^>]*>(.*?)<\/nav>/s)![1]!;
 test("loading counts never render a digit in the tabs", () => {
   expect(tabs().replace(/<[^>]+>/g, "")).not.toMatch(/\d/);
 });
@@ -44,20 +89,10 @@ test("failed counts show the shared failed marker instead of zero", () => {
   expect(html.replace(/<[^>]+>/g, "")).not.toMatch(/\d/);
   expect(html).toContain("—</span>");
   expect(html).toContain("title=");
-  expect(html).not.toContain('aria-disabled="true"');
 });
-test.each(["loading", "failed"])("a %s list keeps every tab inert with a reason", (status) => {
+test.each(["loading", "failed"])("a %s list keeps every lane in reach", (status) => {
   Object.assign(state.list, { isPending: status === "loading", isError: status === "failed" });
-  const html = tabs();
-  expect(html.match(/aria-disabled="true"/g)).toHaveLength(6);
-  expect(html.match(/aria-describedby=/g)).toHaveLength(6);
-  const reason = t(status === "failed" ? "orgChange.list.viewsUnavailable" : "common.loading");
-  expect(html.split(reason)).toHaveLength(2);
-  expect(html).not.toContain(t("common.loadFailed.title"));
-});
-test("a background view change keeps tabs usable while the previous page is visible", () => {
-  state.list.isPlaceholderData = true;
-  expect(tabs()).not.toContain('aria-disabled="true"');
+  expect(tabs().match(/data-to=/g)).toHaveLength(7);
 });
 test.each([false, true])("a failed mine read marks only the open count failed with cached data %s", cached => {
   state.counts.data = { open: 2, mine: 3, approval: 0, ready: 1, done: 1, closed: 0, all: 3 };
@@ -65,8 +100,6 @@ test.each([false, true])("a failed mine read marks only the open count failed wi
   const html = tabs();
   expect(html.match(/—<\/span>/g)).toHaveLength(1);
   expect(html).toContain(`title="${t("orgChange.list.countFailed")}"`);
-  expect(html).not.toContain('aria-hidden="true"');
-  expect(html).not.toContain('aria-disabled="true"');
 });
 test.each([false, true])("failed counts show one error region when the list failure is %s", failedList => {
   Object.assign(state.counts, { isError: true, isPending: false, error: new Error("count read failed") });
