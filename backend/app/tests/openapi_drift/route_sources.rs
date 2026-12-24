@@ -1,3 +1,5 @@
+#[path = "attendance_router_source.rs"]
+mod attendance_router_source;
 #[path = "equipment_sources.rs"]
 mod equipment_sources;
 #[path = "platform_ops.rs"]
@@ -24,15 +26,7 @@ pub(super) const CONFIGURED_ROUTE_SOURCES: &[RouteSource] = &[
         source: include_str!("../../src/http/support_reference.rs"),
         ignored_route_refs: &[],
     },
-    RouteSource {
-        name: "attendance REST router",
-        surface: "attendance",
-        source: concat!(
-            include_str!("../../../crates/attendance/rest/src/lib.rs"),
-            include_str!("../../../crates/attendance/rest/src/route_paths.rs"),
-        ),
-        ignored_route_refs: &[],
-    },
+    attendance_router_source::ATTENDANCE_ROUTER,
     RouteSource {
         name: "leave REST router",
         surface: "leave",
