@@ -6,6 +6,9 @@ required:
 properties:
   code:
     type: string
+    description: >-
+      CHECKED_IN_PART: something that is gone by the effective date ended the rehearsal early, so headcount counts
+      everyone the change may reach and the rest is checked on that date.
   label:
     type: string
   dependentKind:

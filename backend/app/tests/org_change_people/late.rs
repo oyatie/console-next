@@ -17,7 +17,7 @@ use super::person_fixtures::bind_user_to_distinct_person;
 use super::redate::redate;
 
 /// A person who decides one step of any change.
-async fn approver(t: &Tenant) -> Caller {
+pub async fn approver(t: &Tenant) -> Caller {
     let id = user(&t.owner, t.org, "EXECUTIVE").await;
     bind_user_to_distinct_person(&t.owner, id).await;
     grant_levels(&t.owner, id, "org", &["view", "approve"]).await;
@@ -36,17 +36,23 @@ pub async fn routed(pool: PgPool) -> Tenant {
     t
 }
 
-/// Submits `id`, whose date is then `was`, and has every step approved today.
-pub async fn approved(t: &Tenant, id: &str, was: &str) -> Value {
+/// Submits `id`, whose date is then `was`.
+pub async fn submitted(t: &Tenant, id: &str, was: &str) -> Value {
     let path = format!("{CHANGES}/{id}/submit");
     let (status, sent) = t.ops.send("POST", &path, Some(json!({})), false).await;
     assert_eq!(status, StatusCode::OK, "{sent}");
     let sql = format!("UPDATE org_change_requests SET effective_date = '{was}' WHERE id = '{id}'");
     seed(&t.owner, t.org, sql).await;
+    sent
+}
+
+/// Has every step of the change that was `sent` approved today: what the last approval answers.
+async fn decided(t: &Tenant, sent: &Value) -> Value {
     let mut last = Value::Null;
     for step in sent["approvalSteps"].as_array().unwrap() {
         let path = format!(
-            "{CHANGES}/{id}/approval-steps/{}/decision",
+            "{CHANGES}/{}/approval-steps/{}/decision",
+            sent["id"].as_str().unwrap(),
             step["id"].as_str().unwrap()
         );
         let body = json!({"decision": "APPROVED"});
@@ -60,8 +66,14 @@ pub async fn approved(t: &Tenant, id: &str, was: &str) -> Value {
     last
 }
 
+/// Submits `id`, whose date is then `was`, and has every step approved today.
+pub async fn approved(t: &Tenant, id: &str, was: &str) -> Value {
+    let sent = submitted(t, id, was).await;
+    decided(t, &sent).await
+}
+
 /// Closes payroll from `from` to `to`.
-async fn close(t: &Tenant, from: &str, to: &str) {
+pub async fn close(t: &Tenant, from: &str, to: &str) {
     let sql = format!(
         "INSERT INTO period_locks (org_id, domain, period_start, period_end, reason) \
          VALUES ('{}', 'payroll', '{from}', '{to}', 'Closed')",
@@ -84,6 +96,19 @@ fn dates(change: &Value) -> Vec<&str> {
         .iter()
         .filter(|e| e["action"] == "date.passed")
         .map(|e| e["reason"].as_str().unwrap())
+        .collect()
+}
+
+/// The organisation changes that wait for `who` now: what each asks, and which one.
+async fn asked(who: &Caller) -> Vec<(String, String)> {
+    let inbox = "/api/v1/me/action-inbox?filter=turn";
+    let (status, page) = who.call("GET", inbox, None).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    let text = |v: &Value| v.as_str().unwrap().to_owned();
+    let items = page["items"].as_array().unwrap().iter();
+    let changes = items.map(|i| (text(&i["kind"]), text(&i["id"])));
+    let own = changes.filter(|(kind, _)| kind.starts_with("org_change"));
+    own.map(|(kind, id)| (kind, id["org_change:".len()..].to_owned()))
         .collect()
 }
 
@@ -139,6 +164,64 @@ async fn an_approval_in_time_keeps_the_date(pool: PgPool) {
     }
 }
 
+/// What happened to a change while it was being approved is told to whoever approves it last, with
+/// the date it now has: approved, it could still not take effect.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn the_last_approval_says_what_keeps_the_change_from_its_date(pool: PgPool) {
+    let t = routed(pool).await;
+    let mut sent = Vec::new();
+    for name in ["Fits", "Hired", "Dissolved", "Closed", "Unread"] {
+        let team = t.dept(name, t.sites[1]).await;
+        t.person(name, team, t.workplaces[1], "ACTIVE").await;
+        let ops = json!([{"op": "MOVE_ORG_UNIT", "orgUnitId": team, "parentId": t.sites[0]}]);
+        let id = t.draft("REORG", team, ops, &day(0)).await;
+        sent.push((team, submitted(&t, &id, &day(-1)).await));
+    }
+    let found = |last: &Value| {
+        assert_eq!(last["effectiveDate"], json!(day(0)), "{last}");
+        let blockers = last["preflight"]["blockers"].as_array().unwrap().iter();
+        blockers.map(|b| b["code"].clone()).collect::<Vec<_>>()
+    };
+
+    let last = decided(&t, &sent[0].1).await;
+    assert!(found(&last).is_empty(), "{last}");
+    assert_eq!(last["preflight"]["headcount"], 1, "{last}");
+
+    hired_on(&t, sent[1].0, t.workplaces[1], &day(0)).await;
+    let last = decided(&t, &sent[1].1).await;
+    assert_eq!(found(&last), ["assignment_starts_on_move_date"], "{last}");
+
+    let gone = format!(
+        "INSERT INTO org_unit_revisions (org_id, org_unit_id, version, command_id, actor_id, \
+         payload_digest, attributes, receipt) SELECT org_id, org_unit_id, version + 1, \
+         gen_random_uuid(), actor_id, payload_digest, attributes || '{{\"status\": \"dissolved\"}}', \
+         receipt FROM org_unit_revisions WHERE org_unit_id = '{}'",
+        sent[2].0
+    );
+    seed(&t.owner, t.org, gone).await;
+    let last = decided(&t, &sent[2].1).await;
+    assert_eq!(found(&last), ["ORG_UNIT_UNAVAILABLE"], "{last}");
+
+    close(&t, &day(0), &day(0)).await;
+    let last = decided(&t, &sent[3].1).await;
+    assert_eq!(found(&last), ["period_locked"], "{last}");
+
+    // It informs only: where it cannot run, the approval stands and says so.
+    let id = &sent[4].1["id"];
+    let gone = format!(
+        "UPDATE org_change_requests SET target_kind = 'BRANCH', target_ref = 'gone' \
+         WHERE id::text = '{}'",
+        id.as_str().unwrap()
+    );
+    seed(&t.owner, t.org, gone).await;
+    let last = decided(&t, &sent[4].1).await;
+    assert_eq!(last["status"], "APPROVED", "{last}");
+    assert_eq!(
+        last["preflight"]["warnings"][0]["code"], "CHECKED_IN_PART",
+        "{last}"
+    );
+}
+
 /// Both take effect on the day of their last approval, the one written first first. Whoever the
 /// first one moved cannot move again that day: the second waits, says so, and applies on the next.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -165,9 +248,15 @@ async fn two_late_changes_to_one_department_apply_on_one_day_unless_they_move_th
     let waits = t.request(&came).await;
     assert_eq!(waits["status"], "APPROVED", "{waits}");
     assert_eq!(refusals(&waits), ["ASSIGNMENT_STARTS_ON_MOVE_DATE"]);
+    // It waits for whoever may move it, its writer or not, until somebody has.
+    let other = t.caller("SUPER_ADMIN").await;
+    let waiting = [("org_change_apply".to_owned(), came.clone())];
+    assert_eq!(asked(&t.ops).await, waiting);
+    assert_eq!(asked(&other).await, waiting);
 
     let (status, moved) = redate(&t, &came, &day(1)).await;
     assert_eq!(status, StatusCode::OK, "{moved}");
+    assert!(asked(&other).await.is_empty());
     let tomorrow = today() + Duration::days(1);
     assert_eq!(apply_due_org_changes(&t.owner, tomorrow).await, Ok(1));
     let placed: Vec<_> = t.live(one).await.into_iter().map(|p| (p.0, p.2)).collect();

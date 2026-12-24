@@ -10,7 +10,7 @@ use time::Duration;
 use uuid::Uuid;
 
 use super::fixture::{CHANGES, Tenant, day, tenant, today};
-use super::late::refusals;
+use super::late::{approver, close, refusals, routed, submitted};
 use super::redate::redate;
 
 async fn check(t: &Tenant, id: &str) -> Value {
@@ -69,6 +69,34 @@ async fn the_check_names_another_open_change_on_the_same_department(pool: PgPool
     let (status, sent) = t.ops.send("POST", &path, Some(body), false).await;
     assert_eq!(status, StatusCode::OK, "{sent}");
     assert!(others(&sent["preflight"]).is_some(), "{sent}");
+}
+
+/// Whoever decides reads what is open and closed on that day, not on the day it was submitted.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_change_in_approval_names_what_was_submitted_after_it(pool: PgPool) {
+    let t = routed(pool).await;
+    let team = t.dept("Team", t.sites[0]).await;
+    let id = t.draft("REORG", team, rename(team, "A"), &day(4)).await;
+    let sent = submitted(&t, &id, &day(4)).await;
+    assert_eq!(others(&sent["preflight"]), None, "{sent}");
+
+    let later = t.draft("REORG", team, rename(team, "B"), &day(5)).await;
+    submitted(&t, &later, &day(5)).await;
+    close(&t, &day(4), &day(4)).await;
+    let path = format!("{CHANGES}/{id}");
+    let (status, read) = approver(&t).await.call("GET", &path, None).await;
+    assert_eq!(status, StatusCode::OK, "{read}");
+    let report = &read["preflight"];
+    let warned = others(report).unwrap();
+    assert_eq!(warned["count"], 1, "{report}");
+    assert_eq!(warned["changes"][0]["id"], json!(later), "{report}");
+    let all = report["warnings"].as_array().unwrap();
+    assert!(
+        all.iter().any(|w| w["code"] == "FREEZE_WINDOW_REVIEW"),
+        "{report}"
+    );
+    let passed = report["passed"].as_array().unwrap();
+    assert!(!passed.contains(&json!("OTHER_OPEN_CHANGE")), "{report}");
 }
 
 /// They apply in the order they were written: the later name stays, and whatever comes after the

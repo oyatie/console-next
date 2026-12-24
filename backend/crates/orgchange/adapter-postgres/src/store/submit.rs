@@ -1,4 +1,4 @@
-use super::open_changes::warn_of_open_changes;
+use super::open_changes::{Told, warn_of_open_changes};
 use super::submission::{
     confirmed, line_blocker, line_in_tx, planned_views, receipt, routed_in_tx,
 };
@@ -65,8 +65,12 @@ impl PgOrgChangeStore {
                 let run = (org, actor, now);
                 let seen = (routed, Some(&openable));
                 dry_run_apply(tx, run, id, &request, ports, seen, &mut report).await?;
-                let told = Some((&access, concealed));
-                warn_of_open_changes(tx, org, id, &request, told, &mut report).await?;
+                let told = if concealed {
+                    Told::Within(&access)
+                } else {
+                    Told::Everything
+                };
+                warn_of_open_changes(tx, org, id, &request.proposal, told, &mut report).await?;
                 let mut steps = None;
                 if routed {
                     let nodes = request.nodes(&access, org)?;
@@ -182,7 +186,8 @@ impl PgOrgChangeStore {
                 );
                 let seen = (routed, None);
                 dry_run_apply(tx, run, id, &request, ports, seen, &mut report).await?;
-                warn_of_open_changes(tx, org, id, &request, None, &mut report).await?;
+                let told = Told::Count;
+                warn_of_open_changes(tx, org, id, &request.proposal, told, &mut report).await?;
                 if !report.blockers.is_empty() {
                     tracing::warn!(request = %id, codes = ?report.blockers.iter().map(|b| &b.code).collect::<Vec<_>>(), "org change submit refused by preflight");
                     return Err(PgOrgChangeError::PreflightBlocked(

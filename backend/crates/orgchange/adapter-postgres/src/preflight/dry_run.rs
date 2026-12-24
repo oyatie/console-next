@@ -53,13 +53,13 @@ pub(crate) async fn dry_run_apply(
             report.effects = effects(tx, request, (&before, &after)).await?;
             Ok(())
         }
-        Err(PgOrgChangeError::Frozen(_)) => Ok(()),
+        Err(PgOrgChangeError::Frozen(_)) => end_early(tx, request, report).await,
         Err(PgOrgChangeError::Domain(refusal)) if refusal.kind != ErrorKind::Internal => {
             let about = refusal.field.and_then(|id| Uuid::parse_str(&id).ok());
             let code = refusal.code.unwrap_or("org_change_apply_refused");
             let (person, clears) = by_its_date(tx, request, code, about).await?;
             if !immediate && clears {
-                return Ok(());
+                return end_early(tx, request, report).await;
             }
             let people = match (person, reader) {
                 (Some(person), Some(reader)) => person_named(tx, person, reader).await?,
@@ -75,6 +75,29 @@ pub(crate) async fn dry_run_apply(
             Ok(())
         }
         Err(other) => Err(other),
+    }
+}
+
+/// The rehearsal ended early at something that is gone by the change's date: the check says so
+/// and counts whom the change may reach, not nobody.
+async fn end_early(
+    tx: Tx<'_, '_>,
+    request: &RequestRow,
+    report: &mut PreflightReport,
+) -> Result<(), PgOrgChangeError> {
+    report.headcount = people_in_reach(tx, request).await?;
+    report.warnings.push(checked_in_part());
+    Ok(())
+}
+
+pub(crate) fn checked_in_part() -> PreflightWarning {
+    PreflightWarning {
+        code: "CHECKED_IN_PART".to_owned(),
+        label: "Checked only in part; the rest is checked on the effective date".to_owned(),
+        dependent_kind: None,
+        count: None,
+        acknowledge: false,
+        changes: Vec::new(),
     }
 }
 

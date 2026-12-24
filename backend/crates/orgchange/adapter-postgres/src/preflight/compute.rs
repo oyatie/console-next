@@ -1,6 +1,8 @@
 use crate::*;
 use console_platform_authz::cedar_pbac::visible::EmployeeVisibility;
 
+pub(crate) const FREEZE_WINDOW_REVIEW: &str = "FREEZE_WINDOW_REVIEW";
+
 #[allow(clippy::too_many_arguments)] // + the tenant, for the Company-root parent id
 pub(crate) async fn compute_preflight(
     tx: Tx<'_, '_>,
@@ -209,36 +211,8 @@ pub(crate) async fn compute_preflight(
 
     // No uncomputed reminder chips (UX-R2 org-05): announcements, positions, cost
     // centres and assets do not exist here, and approval is off by default (#26).
-    // §3.9.1 freeze window — computed, not a reminder: literally the read
-    // `assert_change_window_open` enforces at apply time, so the chip and the
-    // refusal can never disagree. Surfaced early so the approval chain is not
-    // spent on a change effectuate would refuse. It stays a warning rather than
-    // a blocker because a lock can be lifted before the effective date arrives;
-    // the hard stop lives at effectuate.
-    ran.insert("FREEZE_WINDOW_REVIEW");
-    let mut frozen = Vec::new();
-    for domain in FREEZE_DOMAINS {
-        match assert_period_open(tx, domain, effective_date).await {
-            Ok(()) => {}
-            Err(refusal) if refusal.kind == ErrorKind::Conflict => {
-                frozen.push(freeze_domain_label(domain));
-            }
-            Err(other) => return Err(other.into()),
-        }
-    }
-    // One chip however many domains block: the console keys this list by `code`
-    // (`web/src/console/org/OrgChangeModal.tsx`), so a second row under the same
-    // code is a duplicate React key, not a second signal.
-    if !frozen.is_empty() {
-        warnings.push(PreflightWarning {
-            code: "FREEZE_WINDOW_REVIEW".to_owned(),
-            label: format!("{} 동결 — 발효일 조정 필요", frozen.join("·")),
-            dependent_kind: None,
-            count: None,
-            acknowledge: false,
-            changes: Vec::new(),
-        });
-    }
+    ran.insert(FREEZE_WINDOW_REVIEW);
+    warnings.extend(freeze_review(tx, effective_date).await?);
 
     // Governance verdict: Restrict dependents ⇒ deny (arch §15).
     let impact = assess_impact(restrict_dependents);
@@ -266,4 +240,35 @@ pub(crate) async fn compute_preflight(
         acknowledged: Vec::new(),
         receipt: None,
     })
+}
+
+/// §3.9.1 freeze window — computed, not a reminder: literally the read
+/// `assert_change_window_open` enforces at apply time, so the chip and the
+/// refusal can never disagree. Surfaced early so the approval chain is not
+/// spent on a change effectuate would refuse. It stays a warning rather than
+/// a blocker because a lock can be lifted before the effective date arrives;
+/// the hard stop lives at effectuate. One chip however many domains block: the
+/// console keys the list by `code`.
+pub(crate) async fn freeze_review(
+    tx: Tx<'_, '_>,
+    effective_date: Date,
+) -> Result<Option<PreflightWarning>, PgOrgChangeError> {
+    let mut frozen = Vec::new();
+    for domain in FREEZE_DOMAINS {
+        match assert_period_open(tx, domain, effective_date).await {
+            Ok(()) => {}
+            Err(refusal) if refusal.kind == ErrorKind::Conflict => {
+                frozen.push(freeze_domain_label(domain));
+            }
+            Err(other) => return Err(other.into()),
+        }
+    }
+    Ok((!frozen.is_empty()).then(|| PreflightWarning {
+        code: FREEZE_WINDOW_REVIEW.to_owned(),
+        label: format!("{} 동결 — 발효일 조정 필요", frozen.join("·")),
+        dependent_kind: None,
+        count: None,
+        acknowledge: false,
+        changes: Vec::new(),
+    }))
 }

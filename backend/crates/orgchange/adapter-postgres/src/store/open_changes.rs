@@ -83,17 +83,52 @@ type OpenRow = (
     Option<String>,
 );
 
-/// Warns of the changes in approval or scheduled that meet `request` on a department. `reader`:
-/// who is told which ones, and whether without their writers; a submission keeps the count.
+/// Who is told of the changes a check meets.
+#[derive(Clone, Copy)]
+pub(super) enum Told<'a> {
+    /// A submission keeps how many there are.
+    Count,
+    /// Whoever reads every org change.
+    Everything,
+    /// Whose access covers part of the tenant: only those within it, and not who wrote them.
+    Within(&'a DecisionFacts),
+}
+
+/// Brings what `detail`'s check says of other changes to now, for this reader; while it waits
+/// for approval, also whether the day it would take effect on is closed.
+pub(super) async fn as_of_now(
+    tx: Tx<'_, '_>,
+    org: OrgId,
+    told: Told<'_>,
+    detail: &mut OrgChangeDetail,
+) -> Result<(), PgOrgChangeError> {
+    let Some(report) = &mut detail.preflight else {
+        return Ok(());
+    };
+    let decided = detail.summary.status == OrgChangeStatus::InApproval;
+    let old = |code: &str| code == OTHER_OPEN_CHANGE || decided && code == FREEZE_WINDOW_REVIEW;
+    report.warnings.retain(|w| !old(&w.code));
+    report.passed.retain(|code| !old(code));
+    if decided {
+        let on = detail.summary.effective_date.max(today_kst());
+        match freeze_review(tx, on).await? {
+            Some(frozen) => report.warnings.push(frozen),
+            None => report.passed.push(FREEZE_WINDOW_REVIEW.to_owned()),
+        }
+    }
+    warn_of_open_changes(tx, org, detail.summary.id, &detail.proposal, told, report).await
+}
+
+/// Warns of the changes in approval or scheduled that meet `proposal` on a department.
 pub(super) async fn warn_of_open_changes(
     tx: Tx<'_, '_>,
     org: OrgId,
     id: Uuid,
-    request: &RequestRow,
-    reader: Option<(&DecisionFacts, bool)>,
+    proposal: &[OrgProposalOp],
+    told: Told<'_>,
     report: &mut PreflightReport,
 ) -> Result<(), PgOrgChangeError> {
-    let mine = touched(&request.proposal);
+    let mine = touched(proposal);
     if mine.is_empty() {
         return Ok(());
     }
@@ -118,17 +153,17 @@ pub(super) async fn warn_of_open_changes(
             continue;
         }
         count += 1;
-        let Some((access, confined)) = reader else {
-            continue;
+        let drafted_by_name = match told {
+            Told::Everything => name,
+            Told::Within(access) if row.readable(access, org)? => None,
+            Told::Count | Told::Within(_) => continue,
         };
-        if !confined || row.readable(access, org)? {
-            changes.push(PreflightOtherChange {
-                id,
-                code,
-                drafted_by_name: name.filter(|_| !confined),
-                effective_date,
-            });
-        }
+        changes.push(PreflightOtherChange {
+            id,
+            code,
+            drafted_by_name,
+            effective_date,
+        });
     }
     if count == 0 {
         report.passed.push(OTHER_OPEN_CHANGE.to_owned());

@@ -2,7 +2,10 @@ tags:
 - org
 operationId: getOrgChange
 summary: Read one org change
-description: Out-of-scope rows are concealed as 404 (deny by omission).
+description: >-
+  Out-of-scope rows are concealed as 404 (deny by omission).
+  The preflight is the one the submission was checked on, except that OTHER_OPEN_CHANGE, and FREEZE_WINDOW_REVIEW
+  while the request is IN_APPROVAL, say what is true when it is read.
 security:
 - bearerAuth: []
 parameters:
