@@ -145,22 +145,22 @@ const UNITS_SQL: &str = "SELECT h.org_unit_id, h.attributes->>'name' AS name, h.
      LEFT JOIN org_unit_placements p ON p.org_unit_id = h.org_unit_id AND p.represents_workplace AND p.valid_to IS NULL \
      LEFT JOIN org_unit_positions o ON o.org_unit_id = h.org_unit_id \
      WHERE h.attributes->>'kind' IN ('site', 'department', 'team')";
-/// `$3` is today. The department period that covers it reads the employee's own record, which setup
-/// and corrections change without a dated event; so does a day no period covers.
-const ROSTER_SQL: &str = "SELECT e.id, e.employee_number, e.name, a.legal_entity_id, a.workplace_id, \
-     CASE WHEN d.employee_id IS NULL THEN e.org_unit_id ELSE d.unit_id END, m.crew_id \
+const ROSTER_SQL: &str = "SELECT e.id, e.employee_number, e.name, a.legal_entity_id, a.workplace_id, e.org_unit_id, m.crew_id \
      FROM employees e \
      JOIN employment_assignments a ON a.org_id = e.org_id AND a.employee_id = e.id AND a.superseded_at IS NULL \
       AND a.valid_from <= $1 AND (a.valid_to IS NULL OR a.valid_to > $1) \
      LEFT JOIN attendance_crew_members m ON m.org_id = e.org_id AND m.employee_id = e.id \
       AND m.valid_from <= $1 AND (m.valid_to IS NULL OR m.valid_to > $1) \
-     LEFT JOIN employee_department_spans d ON $1 <> $3 AND d.org_id = e.org_id AND d.employee_id = e.id \
-      AND ($2::uuid IS NULL OR d.employee_id = $2) AND d.valid_from <= $1 AND (d.valid_to IS NULL OR d.valid_to > $1) \
-      AND NOT (d.valid_from <= $3 AND (d.valid_to IS NULL OR d.valid_to > $3)) \
      WHERE e.merged_into_employee_id IS NULL AND e.employment_status <> 'VOIDED' \
        AND (e.hire_on IS NULL OR e.hire_on <= $1) AND (e.exit_on IS NULL OR e.exit_on >= $1) \
        AND ($2::uuid IS NULL OR e.id = $2) \
      ORDER BY e.employee_number NULLS LAST, e.name, e.id";
+/// Who held another department on `$1` than the period that covers today, `$2`, says. That period
+/// reads the employee's own record, which setup and corrections change without a dated event; so
+/// does a day no period covers. Joined to the roster instead, it takes seconds for 2,000 people.
+const DEPARTMENTS_HELD_SQL: &str = "SELECT employee_id, unit_id FROM employee_department_spans \
+     WHERE valid_from <= $1 AND (valid_to IS NULL OR valid_to > $1) \
+       AND NOT (valid_from <= $2 AND (valid_to IS NULL OR valid_to > $2)) AND ($3::uuid IS NULL OR employee_id = $3)";
 
 pub(crate) async fn load_org(
     tx: &mut Transaction<'_, Postgres>,
@@ -228,18 +228,34 @@ pub(crate) async fn load_roster(
     let rows = sqlx::query(ROSTER_SQL)
         .bind(date)
         .bind(only)
-        .bind(today_kst())
         .fetch_all(tx.as_mut())
         .await?;
+    let today = today_kst();
+    let held: HashMap<Uuid, Option<Uuid>> = if date == today {
+        HashMap::new()
+    } else {
+        sqlx::query_as(DEPARTMENTS_HELD_SQL)
+            .bind(date)
+            .bind(today)
+            .bind(only)
+            .fetch_all(tx.as_mut())
+            .await?
+            .into_iter()
+            .collect()
+    };
     rows.into_iter()
         .map(|row| {
+            let id = row.try_get(0)?;
             Ok(Person {
-                id: row.try_get(0)?,
+                id,
                 number: row.try_get(1)?,
                 name: row.try_get(2)?,
                 legal_entity_id: row.try_get(3)?,
                 workplace_id: row.try_get(4)?,
-                unit: row.try_get(5)?,
+                unit: match held.get(&id) {
+                    Some(unit) => *unit,
+                    None => row.try_get(5)?,
+                },
                 crew: row.try_get(6)?,
             })
         })
