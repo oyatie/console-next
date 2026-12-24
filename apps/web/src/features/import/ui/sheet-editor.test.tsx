@@ -3,7 +3,7 @@ import { beforeAll, expect, test } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { loadCatalog, t } from "@console/i18n";
 import type { ImportSheet } from "../domain/contract";
-import { fmtDateInput } from "@console/i18n/format";
+import { fmtDate, fmtDateInput } from "@console/i18n/format";
 import { todayKst } from "../../../lib/pure/today";
 import { SheetEditor } from "./sheet-editor";
 
@@ -75,4 +75,18 @@ test("the two-digit-year day shows today until changed, and Save needs no touch"
   expect(html).toContain(t("importSheet.map.twoDigitYearBase"));
   expect(html).toContain(`value="${fmtDateInput(todayKst())}"`);
   expect(html).not.toContain(t("importSheet.map.problem.yearBase"));
+});
+
+test("an exit column that does not say its day is asked about by one person's date, nothing chosen yet", () => {
+  const asked: ImportSheet = {
+    ...sheet, columns: [...sheet.columns!, { column: "E", label: "Synthetic left", target: "exit_date", source: "operator", filled: 1 }],
+    exit_day: { label: "Synthetic left", column: "E", name: "Synthetic One", date: "2026-03-01", day_before: "2026-02-28", answer: null },
+  };
+  const html = renderToStaticMarkup(<SheetEditor sheet={asked} targets={["name", "rrn", "exit_date"]} busy={false} onSave={() => undefined} />);
+  expect(html).toContain(t("importSheet.map.exitDay", { name: "Synthetic", label: "Synthetic left" }));
+  expect(html).toContain(t("importSheet.map.exitDay.last_day", { name: "Synthetic One", date: fmtDate("2026-03-01") }));
+  expect(html).toContain(t("importSheet.map.exitDay.day_after", { name: "Synthetic One", date: fmtDate("2026-02-28") }));
+  expect(html).toContain(t("importSheet.map.problem.exitDay"));
+  const known = { ...asked, exit_day: { ...asked.exit_day!, answer: "day_after" as const } };
+  expect(renderToStaticMarkup(<SheetEditor sheet={known} targets={["name", "rrn", "exit_date"]} busy={false} onSave={() => undefined} />)).not.toContain(t("importSheet.map.problem.exitDay"));
 });

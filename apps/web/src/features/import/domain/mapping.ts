@@ -3,7 +3,9 @@
 import type { ImportSheet } from "./contract";
 import { isAllowedTargetForHeader } from "./restricted";
 
-export type SheetMapping = { header_row?: number; columns?: Record<string, string | null>; skip?: boolean; two_digit_year_base?: string };
+/** The question which day the sheet's exit column holds, asked where its heading does not say, with the answer so far. */
+export type ExitDay = NonNullable<ImportSheet["exit_day"]>;
+export type SheetMapping = { header_row?: number; columns?: Record<string, string | null>; skip?: boolean; two_digit_year_base?: string; exit_day?: NonNullable<ExitDay["answer"]> };
 export type Mapping = Record<string, SheetMapping>;
 /** A column of the header row the operator maps: its letter, the label in the cell, and the target chosen (null: not imported). */
 /**
@@ -13,7 +15,7 @@ export type Mapping = Record<string, SheetMapping>;
  */
 export type DraftColumn = { column: string; label: string; target: string | null; hidden?: boolean; filled?: number; source?: string; samples?: (string | null)[] };
 /** `two_digit_year_base`: the base date the operator approved for reading the sheet's two-digit-year dates, or null. */
-export type Draft = { header_row: number | null; columns: DraftColumn[]; skip: boolean; two_digit_year_base?: string | null };
+export type Draft = { header_row: number | null; columns: DraftColumn[]; skip: boolean; two_digit_year_base?: string | null; exit_day?: ExitDay };
 
 /** The `mapping` form part, or nothing when every sheet is as the server read it. */
 export const mappingJson = (m: Mapping) => (Object.keys(m).length ? JSON.stringify({ sheets: m }) : undefined);
@@ -38,7 +40,7 @@ export function columnsAt(s: ImportSheet, row: number | null): DraftColumn[] {
  */
 export function draftOf(s: ImportSheet, held?: SheetMapping): Draft {
   const row = s.header_row ?? s.header_candidates?.[0]?.row ?? null;
-  return { header_row: row, columns: columnsAt(s, row), skip: s.status === "skipped", two_digit_year_base: held?.two_digit_year_base ?? null };
+  return { header_row: row, columns: columnsAt(s, row), skip: s.status === "skipped", two_digit_year_base: held?.two_digit_year_base ?? null, exit_day: s.exit_day };
 }
 
 /** Moving the header row starts its columns over (another row's labels). */
@@ -48,7 +50,10 @@ export const withTarget = (d: Draft, column: string, target: string | null): Dra
   columns: d.columns.map((c) => (c.column === column ? { ...c, target, source: "operator" } : c)),
 });
 
-export type DraftProblem = "header" | "name" | "duplicate" | "restricted" | "yearBase";
+/** The question of the exit column, while that column is still read as the exit date. */
+export const exitAsked = (d: Draft) => (d.columns.some((c) => c.target === "exit_date" && c.column === d.exit_day?.column) ? d.exit_day : undefined);
+
+export type DraftProblem = "header" | "name" | "duplicate" | "restricted" | "yearBase" | "exitDay";
 /** Why a draft cannot be sent yet (the server refuses the same: mapping_header_row_required, _name_required, _duplicate_target, mapping_restricted_column). */
 export function draftProblem(d: Draft): DraftProblem | null {
   if (d.skip) return null;
@@ -61,6 +66,7 @@ export function draftProblem(d: Draft): DraftProblem | null {
   if (new Set(single).size !== single.length) return "duplicate";
   // A ticked approval whose day the date field cleared or refused (it hands over "") would be dropped from the mapping.
   if (d.two_digit_year_base === "" && targets.some((x) => DATED.has(x))) return "yearBase";
+  if (exitAsked(d)?.answer === null) return "exitDay";
   return null;
 }
 
@@ -68,14 +74,17 @@ export function draftProblem(d: Draft): DraftProblem | null {
  * The sheet's part of `mapping`: skipped, its header row and every column's target, or (a sheet skipped before, with no
  * header read yet: r3:hire-18) read again this time, the server finding its header.
  */
-export const sheetMapping = (d: Draft): SheetMapping =>
-  d.skip ? { skip: true }
-  : d.header_row == null ? { skip: false }
-  : {
+export function sheetMapping(d: Draft): SheetMapping {
+  if (d.skip) return { skip: true };
+  if (d.header_row == null) return { skip: false };
+  const exit_day = exitAsked(d)?.answer;
+  return {
     header_row: d.header_row,
     columns: Object.fromEntries(d.columns.map((c) => [c.column, c.target])),
     ...(d.two_digit_year_base && d.columns.some((c) => DATED.has(c.target ?? "")) ? { two_digit_year_base: d.two_digit_year_base } : {}),
+    ...(exit_day ? { exit_day } : {}),
   };
+}
 
 /** Targets several columns may take together, each cell adding to the person's list. */
 const LISTED = new Set(["qualifications"]);

@@ -2,6 +2,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import type { components } from "@console/api";
+import { expectAccessible } from "../a11y";
 import { tenantBeforeSetup } from "../setup-flows";
 import { setTheme } from "../shell";
 import { chooseWorkbook } from "../helpers/import";
@@ -14,15 +15,17 @@ test.beforeAll(() => loadCatalog("ko"));
 const regionName = () => t("importSheet.sheet", { name: sheetName });
 const saveName = () => t("importSheet.map.save", { name: sheetName });
 
-async function upload(page: Page): Promise<Preview> {
+const read = (page: Page) => page.waitForResponse(r => r.request().method() === "POST" && r.url().endsWith("/employees/import/preview"));
+
+async function upload(page: Page, left?: string): Promise<Preview> {
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet(sheetName);
-  sheet.addRow(["name", "rrn", "phone", "position"]);
+  sheet.addRow(["name", "rrn", "phone", left ? "exit date" : "position"]);
   const catalogue = JSON.parse(readFileSync(new URL("../../backend/crates/hr/domain/data/employee.json", import.meta.url), "utf8")) as { fields: { target: string; example: string }[] };
-  sheet.addRow(["Synthetic person", catalogue.fields.find(f => f.target === "rrn")!.example, "01012345678", "Synthetic title"]);
+  sheet.addRow(["Synthetic person", catalogue.fields.find(f => f.target === "rrn")!.example, "01012345678", left ?? "Synthetic title"]);
   if (new URL(page.url()).pathname !== "/people/import") await page.goto("/people/import");
   await chooseWorkbook(page, "synthetic.xlsx", Buffer.from(await workbook.xlsx.writeBuffer()));
-  const response = page.waitForResponse(r => r.request().method() === "POST" && r.url().endsWith("/employees/import/preview"));
+  const response = read(page);
   await page.getByRole("button", { name: t("import.preview"), exact: true }).click();
   const result = await response;
   expect(result.ok()).toBe(true);
@@ -97,5 +100,33 @@ test("remembered exclusions remain unbound for exact restricted keys @hr @regres
   const editor = admin.getByRole("region", { name: regionName(), exact: true });
   await expect(editor.getByRole("combobox").nth(1)).toHaveValue("");
   await expect(editor.getByRole("combobox").nth(2)).toHaveValue("");
+  await admin.context().close();
+});
+
+test("the day an exit column holds is asked once, by one person's date @hr @regression", async ({ browser }) => {
+  const { admin } = await tenantBeforeSetup(browser, "exitcolumn", "Exit column", false, "none");
+  await admin.setViewportSize({ width: 390, height: 900 });
+  const asked = await upload(admin, "2026-03-01");
+  expect(asked.sheets[0]!.exit_day).toEqual({ label: "exit date", column: "D", name: "Synthetic person", date: "2026-03-01", day_before: "2026-02-28", answer: null });
+  const sheet = admin.getByRole("region", { name: regionName(), exact: true });
+  const question = sheet.getByRole("radiogroup", { name: t("importSheet.map.exitDay", { name: sheetName, label: "exit date" }) });
+  const dayAfter = t("importSheet.map.exitDay.day_after", { name: "Synthetic person", date: "2026-02-28" });
+  await expect(question.getByRole("radio", { checked: true })).toHaveCount(0);
+  const save = sheet.getByRole("button", { name: saveName(), exact: true });
+  await expect(save).toHaveAttribute("aria-disabled", "true");
+  expect(await admin.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await expectAccessible(admin, "import: the day an exit column holds");
+  await question.getByText(dayAfter, { exact: true }).click();
+  await expect(question.getByRole("radio", { name: dayAfter })).toBeChecked();
+  const response = read(admin);
+  await save.click();
+  const confirmed = (await (await response).json()) as Preview;
+  expect(confirmed.sheets[0]).toMatchObject({ status: "mapped", exit_day: { answer: "day_after" } });
+  // The next file with the heading comes with the answer, for one click to confirm with its columns.
+  const next = await upload(admin, "2026-04-01");
+  expect(next.sheets[0]!.exit_day).toMatchObject({ day_before: "2026-03-31", answer: "day_after" });
+  const again = read(admin);
+  await admin.getByRole("button", { name: t("importSheet.confirmSaved", { count: 1 }), exact: true }).click();
+  expect(((await (await again).json()) as Preview).sheets[0]).toMatchObject({ status: "mapped", exit_day: { answer: "day_after" } });
   await admin.context().close();
 });

@@ -24026,7 +24026,7 @@ export interface components {
                 field: string;
                 from?: string | null;
                 to?: string | null;
-                /** @description entity_transfer (r3:worst-case-22): a legal entity change is a group transfer (or a mistake in the file), never a personnel order; the department change of the same row takes this route too. Import never moves anyone between legal entities. placement — the person has no workplace yet and is placed in the queue of unplaced people. former — the record of someone who left stays as it is. own_record — a roster fact of the uploader, which someone else corrects; an address, email or note is named without its value. employment_type — the person has no employment type yet, which a contract or probation end needs first. started — the file has a pending hire who has already started: no order undoes a start. pre_hire — a pending hire becomes active on the hire date. */
+                /** @description entity_transfer (r3:worst-case-22): a legal entity change is a group transfer (or a mistake in the file), never a personnel order; the department change of the same row takes this route too. Import never moves anyone between legal entities. On a row that names no other entity, a workplace or department of one takes it too, `from` and `to` each reading `legal entity > place`. placement — the person has no workplace yet and is placed in the queue of unplaced people. former — the record of someone who left stays as it is. own_record — a roster fact of the uploader, which someone else corrects; an address, email or note is named without its value. employment_type — the person has no employment type yet, which a contract or probation end needs first. started — the file has a pending hire who has already started: no order undoes a start. pre_hire — a pending hire becomes active on the hire date. */
                 route: string;
             }[];
             new_person?: {
@@ -24431,6 +24431,27 @@ export interface components {
             place?: {
                 company?: string | null;
                 workplace?: string | null;
+            };
+            /** @description The sheet's exit column has a heading that does not say which day it holds, and somebody has a date in it. Send the answer as the mapping's `exit_day`; until then the sheet is needs_mapping and no values are staged. The person is in the response only (never stored). */
+            exit_day?: {
+                /** @description The column's heading. */
+                label: string;
+                /** @description Column letter. */
+                column?: string;
+                /** @description The first person with a date in the column, shown as the column's samples are. */
+                name?: string;
+                /**
+                 * Format: date
+                 * @description The date in that person's row.
+                 */
+                date?: string;
+                /** Format: date */
+                day_before?: string;
+                /**
+                 * @description last_day — the column holds the last working day; day_after — the day after it, so each date is read as the day before. Given with this file, or remembered under the heading.
+                 * @enum {string|null}
+                 */
+                answer: "last_day" | "day_after" | null;
             };
             header_row?: number;
             /** @description In the response only (never stored) — the rows (1-based) of the first data rows under the header, at most three, that each column's samples are read from. */
@@ -47815,7 +47836,7 @@ export interface operations {
                      * @description Last day (YYYY-MM-DD) of the pay period, not before pay_period_start. With pay_period_start, or not at all.
                      */
                     pay_period_end?: string;
-                    /** @description IMPORT-2, optional JSON: {"sheets": {"<sheet name>": {"header_row": 1-based, "columns": {"<column letter>": "<target>" | null}, "skip": bool | null, "two_digit_year_base": "YYYY-MM-DD" | null}}}. skip true is remembered for the sheet name; false, or mapping the sheet (header_row or columns), imports a remembered skip. two_digit_year_base (no later than today, else mapping_invalid) is the base date the operator approves for the sheet's YY.MM.DD, YY-MM-DD and YY/MM/DD hire and exit dates: each reads as the one day in the hundred years up to it, unless the same two digits could also be a day in the ten years after it; without it, or for such a value, the dry run asks for four digits (two_digit_year). Columns need header_row; the sheet needs a name column. 422 mapping_invalid, mapping_unknown_sheet, mapping_unknown_target, mapping_bad_column, mapping_header_row_required, mapping_header_row_out_of_range, mapping_name_required, mapping_duplicate_target, mapping_restricted_column. */
+                    /** @description IMPORT-2, optional JSON: {"sheets": {"<sheet name>": {"header_row": 1-based, "columns": {"<column letter>": "<target>" | null}, "skip": bool | null, "two_digit_year_base": "YYYY-MM-DD" | null, "exit_day": "last_day" | "day_after" | null}}}. skip true is remembered for the sheet name; false, or mapping the sheet (header_row or columns), imports a remembered skip. two_digit_year_base (no later than today, else mapping_invalid) is the base date the operator approves for the sheet's YY.MM.DD, YY-MM-DD and YY/MM/DD hire and exit dates: each reads as the one day in the hundred years up to it, unless the same two digits could also be a day in the ten years after it; without it, or for such a value, the dry run asks for four digits (two_digit_year). exit_day says which day the sheet's exit column holds where its heading leaves that open (the report's exit_day): the last working day, or the day after it. One answer does for every sheet of the file that gives none, and is remembered under the heading; without one the sheet stays needs_mapping. Columns need header_row; the sheet needs a name column. 422 mapping_invalid, mapping_unknown_sheet, mapping_unknown_target, mapping_bad_column, mapping_header_row_required, mapping_header_row_out_of_range, mapping_name_required, mapping_duplicate_target, mapping_restricted_column. */
                     mapping?: string;
                 };
             };
