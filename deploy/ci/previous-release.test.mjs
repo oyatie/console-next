@@ -21,7 +21,7 @@ const history = [
   {id:2, name:digest('b'), created_at:'2026-10-25T00:00:00Z', image:image('b')},
 ];
 
-function publish(previous, versions = history, failure = '') {
+function publish(previous, versions = history, failure = '', throttled = '') {
   const dir = mkdtempSync(join(tmpdir(), 'previous-release-'));
   try {
     mkdirSync(join(dir, '.tmp'), {recursive:true});
@@ -36,6 +36,8 @@ function publish(previous, versions = history, failure = '') {
 const fs = require('node:fs'), a = process.argv.slice(2), command = ${JSON.stringify(command)};
 const history = JSON.parse(fs.readFileSync('history.json'));
 fs.appendFileSync('calls', JSON.stringify([command, ...a])+'\\n');
+const tries = fs.readFileSync('calls', 'utf8').split('\\n').filter(line => line === JSON.stringify([command, ...a])).length;
+if (process.env.THROTTLED && command !== 'gh' && tries === 1) { console.error('GET https://ghcr.io/v2/: TOOMANYREQUESTS: retry-after: 2.205µs, allowed: 44000/minute'); process.exit(1); }
 if (process.env.FAILURE === command) { console.error('fixture '+command+' unavailable'); process.exit(17); }
 if (command === 'gh') {
   if (!a.includes('--paginate') || !a.includes('--slurp')) process.exit(18);
@@ -66,7 +68,8 @@ node() {
 bash() { [[ "$1" == deploy/ci/validate.sh ]]; }
 ${workflow.jobs.publish.steps.find(step => step.id === 'artifact').run}`);
     const result = spawnSync('bash', ['--noprofile', '--norc', '-e', '-o', 'pipefail', 'publish.sh'], {
-      cwd:dir, encoding:'utf8', env:{...process.env, PATH:`${dir}:${process.env.PATH}`, FAILURE:failure,
+      cwd:dir, encoding:'utf8', env:{...process.env, PATH:`${dir}:${process.env.PATH}`, FAILURE:failure, THROTTLED:throttled,
+        NODE_OPTIONS:'--import=data:text/javascript,Atomics.wait=()=>0',
         REVISION:JSON.stringify({image:image('a'), revision:'e'.repeat(40), environment:'exit-test'}),
         IMAGE:repository, IMAGE_DIGEST:digest('a'), DEPLOY:deploy, GITHUB_REPOSITORY:'example/console',
         PLATFORM_WORKFLOW_IDENTITY:'https://github.com/example/console/.github/workflows/platform.yml@refs/heads/dev',
@@ -87,6 +90,18 @@ test('deploy-only push recovers the newest distinct image from paginated publish
   assert.ok(verification.includes(image('b')));
   assert.ok(verification.includes('--certificate-identity=https://github.com/example/console/.github/workflows/platform.yml@refs/heads/dev'));
   assert.ok(verification.includes('--certificate-oidc-issuer=https://token.actions.githubusercontent.com'));
+});
+
+test('a registry that throttles every call once gets the same artifact, tag and previous image', () => {
+  const result = publish({image:image('a'), previousImage:image('a')}, history, '', '1');
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.revision.previousImage, image('b'));
+  const calls = result.calls.filter(([command]) => command !== 'gh').map(call => JSON.stringify(call));
+  for (const call of new Set(calls)) assert.ok(calls.filter(line => line === call).length > 1, `${call} was not tried again unchanged`);
+  // Flux stamps a push with its own clock, so a second push would move the tag to another digest without a fixed time.
+  const push = result.calls.find(call => call[0] === 'flux' && call[1] === 'push');
+  assert.ok(push.some(arg => /^--annotations=org\.opencontainers\.image\.created=\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(arg)), JSON.stringify(push));
+  assert.deepEqual(result.calls.at(-1), ['flux', 'tag', 'artifact', `oci://${deploy}@${digest('f')}`, '--tag=shadow']);
 });
 
 test('repeated deploy-only pushes carry the last distinct N-1 without rescanning history', () => {

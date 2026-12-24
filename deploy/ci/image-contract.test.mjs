@@ -294,6 +294,7 @@ if (image.includes('wrong-identity') && !process.env.ADMIT_WRONG) { console.erro
 `, {mode:0o755});
     writeFileSync(join(dir, 'cosign'), `#!/usr/bin/env node
 require('node:fs').appendFileSync(process.env.CALLS, JSON.stringify(process.argv.slice(2))+'\\n');
+if (process.env.THROTTLED && require('node:fs').readFileSync(process.env.CALLS, 'utf8').split('certificate-oidc-issuer').length === 2) { console.error('error during command execution: GET https://ghcr.io/v2/: TOOMANYREQUESTS: retry-after: 2.205µs, allowed: 44000/minute'); process.exit(1); }
 if (process.env.BAD_SIGNATURE) process.exit(1);
 ` , {mode:0o755});
     execFileSync('mkdir', ['-p', join(dir,'.tmp/exit-bundle'), join(dir,'.tmp/evidence')]);
@@ -302,7 +303,8 @@ if (process.env.BAD_SIGNATURE) process.exit(1);
     const env = {...process.env, PATH:`${dir}:${process.env.PATH}`, CALLS:join(dir,'calls'), PLATFORM_WORKFLOW_IDENTITY:identity, PLATFORM_PULL_SECRET:'fixture-registry'};
     // Only the probe's wall clock runs 60 times faster, so its fixed 120 s bound lasts 2 s; its 500 ms pause stays real.
     writeFileSync(join(dir, 'clock.mjs'), 'const now = Date.now, start = now(); Date.now = () => start + (now() - start) * 60;\n');
-    const result = spawnSync(process.execPath,[...(fastClock ? ['--import','./clock.mjs'] : []), join(root,'deploy/ci/image-admission.mjs')],{cwd:dir,env:{...env,...extra},encoding:'utf8',timeout:60_000});
+    writeFileSync(join(dir, 'no-wait.mjs'), 'Atomics.wait = () => 0;\n');
+    const result = spawnSync(process.execPath,['--import','./no-wait.mjs', ...(fastClock ? ['--import','./clock.mjs'] : []), join(root,'deploy/ci/image-admission.mjs')],{cwd:dir,env:{...env,...extra},encoding:'utf8',timeout:60_000});
     const calls = readFileSync(env.CALLS, 'utf8');
     const count = name => calls.split('\n').filter(line => line === name).length;
     return {...result, calls, wrongIdentityImage, identity, attempts:{signed:count(image), unsigned:count(unsignedImage), wrong:count(wrongIdentityImage)}};
@@ -349,6 +351,8 @@ test('a denial that reports registry throttling is neither an admission nor a re
   const result = imageAdmission({THROTTLED:'1'});
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(result.attempts, {signed:2, unsigned:2, wrong:2});
+  assert.equal(result.calls.split('certificate-oidc-issuer').length - 1, 2, 'cosign asks a throttled registry again');
+  assert.ok(result.calls.lastIndexOf('certificate-oidc-issuer') < result.calls.indexOf('\nexample.invalid'), 'its wait is not taken from the bound of the images');
 });
 
 // Six of one run's thirteen throttled denials of signed images named only the bundles that the webhook could not download.
