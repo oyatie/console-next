@@ -117,9 +117,9 @@ export function WorklistSubject({ title, children }: { title?: string; children:
 }
 
 /** Bounded single-line reason wrapper on desktop that unwraps inside phone cards. */
-export function WorklistReason({ title, children }: { title?: string; children: ReactNode }) {
+export function WorklistReason({ title, whole, children }: { title?: string; whole?: boolean; children: ReactNode }) {
   return (
-    <bdi className={`${s.clampReason} muted t-sm`} title={title}>
+    <bdi className={`${s.clampReason} muted t-sm`} data-whole={whole || undefined} title={title}>
       {children}
     </bdi>
   );

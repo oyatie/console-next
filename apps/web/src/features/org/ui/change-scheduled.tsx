@@ -3,7 +3,7 @@ import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
 import { fmtDate, fmtDayClock } from "@console/i18n/format";
 import { Button } from "../../../ui/button/button";
-import { refusalNow, type NextStep } from "../present";
+import { lasting, refusalNow, type NextStep } from "../present";
 import { CancelDialog } from "./cancel-dialog";
 import { ChangeRefused } from "./change-refused";
 import { DraftEditor } from "./draft-editor";
@@ -30,6 +30,7 @@ export function ChangeScheduled({ d, s, title, refetch, onNote, effectuate }: {
   const [cancelling, setCancelling] = useState(false);
   const date = d.applies_at ? fmtDayClock(d.applies_at) : fmtDate(d.effectiveDate);
   const refused = refusalNow(d);
+  const stuck = refused && lasting(refused);
   return (
     <>
       {refused ? <ChangeRefused d={d} refused={refused} canMove={s.canTouch} refetch={refetch} onMoved={onNote} /> : (
@@ -40,9 +41,9 @@ export function ChangeScheduled({ d, s, title, refetch, onNote, effectuate }: {
       )}
       {s.canTouch && !editing && (
         <div className={css.bar}>
-          <Button id="change-reschedule" onClick={() => setEditing(true)}>{t("orgChange.scheduled.edit")}</Button>
-          <span className={css.spacer} />
-          <Button variant="ghost-danger" id="change-unschedule" onClick={() => setCancelling(true)}>{t("orgChange.scheduled.cancel")}</Button>
+          {/* Another date or reason does not help a change whose own content cannot apply: cancelling is the way on. */}
+          {!stuck && <><Button id="change-reschedule" onClick={() => setEditing(true)}>{t("orgChange.scheduled.edit")}</Button><span className={css.spacer} /></>}
+          <Button variant={stuck ? "primary" : "ghost-danger"} id="change-unschedule" onClick={() => setCancelling(true)}>{t("orgChange.scheduled.cancel")}</Button>
         </div>
       )}
       {editing && <DraftEditor d={d} scheduled refetch={refetch} onSaved={() => undefined} onNote={onNote} onClose={() => setEditing(false)} />}

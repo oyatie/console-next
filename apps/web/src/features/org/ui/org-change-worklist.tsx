@@ -88,14 +88,12 @@ function proposalDiffRows(
         return {
           id: `op-${idx}`,
           subject: op.name,
-          before: "—",
-          after: fallback(op.parentId),
+          after: [t("orgPropose.diff.chip.created"), op.parentId && fallback(op.parentId)].filter(Boolean).join(" · "),
         };
       default:
         return {
           id: `op-${idx}`,
           subject: label(ORG_CHANGE_KIND, detail.kind),
-          before: "—",
           after: describeOp(op, names),
         };
     }

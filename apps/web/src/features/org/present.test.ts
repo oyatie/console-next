@@ -206,7 +206,7 @@ test("the last approval says which day applies and what keeps the change from it
   expect(approvedNote(seen, "Approved", now("APPROVED"))).toEqual({ message: `Approved · ${applies}`, tone: undefined });
   const stopped = now("APPROVED", [{ code: "ORG_UNIT_UNAVAILABLE", label: "" }]);
   // What stands in the way has a line of its own, and says that the drafter is the one who can repair it.
-  expect(approvedNote(seen, "Approved", stopped)).toEqual({ message: `Approved · ${applies}\n${t("orgChange.decided.drafter", { what: t("orgChange.preflight.code.ORG_UNIT_UNAVAILABLE") })}`, tone: "warn" });
+  expect(approvedNote(seen, "Approved", stopped)).toEqual({ message: `Approved · ${applies}\n${t("orgChange.preflight.code.ORG_UNIT_UNAVAILABLE")}`, tone: "warn" });
 });
 
 test("a check that ran only in part is said again with the approval, also when the submission's did", () => {

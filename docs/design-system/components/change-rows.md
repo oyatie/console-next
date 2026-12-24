@@ -55,7 +55,7 @@ Default list name reads `uiWorklist.changes` from `packages/i18n`; row values co
 
 | Prop | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
-| `items` | yes | `readonly { id: string; subject: ReactNode; before: ReactNode; after: ReactNode; }[]` |  | Diff entries showing each subject's `before` and `after` states. |
+| `items` | yes | `readonly { id: string; subject: ReactNode; before?: ReactNode; after: ReactNode; }[]` |  | Diff entries showing each subject's `before` and `after` states; something new has no `before`. |
 | `label` | no | `string` |  | Accessible name of the change list; defaults to `uiWorklist.changes`. |
 
 <!-- /ds:props -->

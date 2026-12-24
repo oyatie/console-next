@@ -60,6 +60,7 @@ export function OrgChangeInlineRowActions({
   const approve = useCommand({
     run: () => changeCommands(id).decide(step!.id, "APPROVED"),
     invalidates: ["/api/v1/me/action-inbox", ...ORG_READS],
+    awaitFirstRead: true,
     onSuccess: (now) => {
       noteApproved(detail.data!, now);
       if (onDecided) onDecided();
@@ -107,6 +108,7 @@ export function OrgChangeWorklistDecisionFooter({
     run: (decision: "APPROVED" | "REJECTED") =>
       changeCommands(id).decide(step!.id, decision, opinion.trim() || undefined),
     invalidates: ["/api/v1/me/action-inbox", ...ORG_READS],
+    awaitFirstRead: true,
     onSuccess: (now) => {
       noteApproved(detail.data!, now);
       setOpinion("");

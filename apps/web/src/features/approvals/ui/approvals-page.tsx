@@ -106,6 +106,7 @@ export function ApprovalsPage() {
   const bulkApproveCmd = useCommand({
     run: (batch: { items: BulkApprovalDecisionItem[]; names: Record<string, string>; view: string }, key: string) => bulkDecideApprovals(batch.items, key),
     invalidates: ["/api/v1/approvals"],
+    settle: true,
     onSuccess: (response, batch) => {
       setBulkReceipt({ view: batch.view, results: response.results, names: batch.names });
       const decided = response.results.filter(r => r.status === "DECIDED").length;

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import type { AttentionInboxItem } from "../domain/inbox-filter";
 
 type RowTarget = { id: string; index: number };
-type PendingDecision = { id: string; fallbackIndex: number; dataUpdatedAt: number };
+type PendingDecision = { id: string; fallbackIndex: number };
 
 /** Restores keyboard focus to the decided row or the row occupying its slot when an inbox item leaves the queue. */
 export function useWorklistDecisionFocus({
@@ -55,16 +55,16 @@ export function useWorklistDecisionFocus({
     const surface = surfaceRef.current;
     if (!surface) return;
     const rows = [...surface.querySelectorAll<HTMLElement>("tbody tr[data-id]")];
-    const nextMap = new Map<string, number>();
+    // A row that has left keeps its last slot: a decision may be told of only after the read that drops its row.
+    const slots = domIndexByIdRef.current;
     rows.forEach((row, idx) => {
-      if (row.dataset.id) nextMap.set(row.dataset.id, idx);
+      if (row.dataset.id) slots.set(row.dataset.id, idx);
     });
-    if (nextMap.size > 0) domIndexByIdRef.current = nextMap;
     if (selectedItem) {
       const fallbackIdx = visibleRows.findIndex(row => row.id === selectedItem.id);
       lastSelectedRef.current = {
         id: selectedItem.id,
-        index: nextMap.get(selectedItem.id) ?? Math.max(0, fallbackIdx),
+        index: slots.get(selectedItem.id) ?? Math.max(0, fallbackIdx),
       };
     }
   });
@@ -94,17 +94,16 @@ export function useWorklistDecisionFocus({
   useEffect(() => {
     if (!pendingDecision || sel) return;
     const index = domIndexByIdRef.current.get(pendingDecision.id) ?? Math.max(0, pendingDecision.fallbackIndex);
-    const settled = dataUpdatedAt !== pendingDecision.dataUpdatedAt && !isFetching;
     const frame = requestAnimationFrame(() => {
       focusWorklistRow({ id: pendingDecision.id, index });
-      if (settled) setPendingDecision(null);
+      if (!isFetching) setPendingDecision(null);
     });
     return () => cancelAnimationFrame(frame);
   }, [dataUpdatedAt, focusWorklistRow, isFetching, pendingDecision, sel]);
 
   const onItemDecided = (decidedId: string) => {
     const fallbackIndex = visibleRows.findIndex(row => row.id === decidedId);
-    setPendingDecision({ id: decidedId, fallbackIndex, dataUpdatedAt });
+    setPendingDecision({ id: decidedId, fallbackIndex });
     if (sel === decidedId) select(undefined);
   };
 

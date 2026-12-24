@@ -219,7 +219,10 @@ export function describeOp(op: Op, n: Names): string {
       return op.employeeIds
         ? t("orgChange.op.reassignSome", { from: unit(op.fromOrgUnit), to: unit(op.toOrgUnit), count: op.employeeIds.length })
         : t("org.change.op.REASSIGN_ORG_UNIT", { from: unit(op.fromOrgUnit), to: unit(op.toOrgUnit) });
-    case "CREATE_ORG_UNIT": return t("org.change.op.CREATE_ORG_UNIT", { kind: label(UNIT_KIND, op.kind), parent: unit(op.parentId), name: op.name });
+    case "CREATE_ORG_UNIT": {
+      const v = { kind: label(UNIT_KIND, op.kind), name: op.name };
+      return op.parentId ? t("org.change.op.CREATE_ORG_UNIT", { ...v, parent: unit(op.parentId) }) : t("org.change.op.CREATE_ORG_UNIT.top", v);
+    }
     case "RENAME_ORG_UNIT": return t("org.change.op.RENAME_ORG_UNIT", { unit: unit(op.orgUnitId), name: op.name });
     case "MOVE_ORG_UNIT": return t("org.change.op.MOVE_ORG_UNIT", { unit: unit(op.orgUnitId), parent: unit(op.parentId) });
     case "DISSOLVE_ORG_UNIT":

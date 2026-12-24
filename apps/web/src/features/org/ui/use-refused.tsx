@@ -8,10 +8,11 @@ import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { landed, LANDED } from "../../../lib/react/landed";
 import { ORG_READS } from "../../../reference/org/api";
+import { refusedText } from "../../../reference/org/domain/found";
 import { Button } from "../../../ui/button/button";
 import { commitLabel } from "../../../ui/composer/actions";
 import { blockerCodes, changeCommands } from "../api";
-import { dateStops, dayAfterRefusal, refusedNext, refusedText, rescheduledNote } from "../present";
+import { dateStops, dayAfterRefusal, refusedNext, rescheduledNote } from "../present";
 import type { Note } from "./use-note";
 
 type Detail = components["schemas"]["OrgChangeDetail"];

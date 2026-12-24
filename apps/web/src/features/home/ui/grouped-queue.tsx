@@ -6,6 +6,7 @@ import { isMessageId, t, type MessageId } from "@console/i18n";
 import { fmtDate, fmtDateTime } from "@console/i18n/format";
 import { APPROVAL_ROLE, INSURER, LIFECYCLE_EVENT, codeText, label } from "../../../lib/labels";
 import { reasonLabel } from "../../../lib/reason-codes";
+import { refusedText } from "../../../reference/org/domain/found";
 import { domainText, periodText } from "../../../reference/periods/present";
 import { OutcomeLink } from "../../../lib/react/outcome-link";
 import { buttonClass } from "../../../ui/button/button-class";
@@ -210,7 +211,11 @@ export function recordAction(item: InboxItem, action?: RowAction, textId?: Messa
       return <Link to="/org/entities/$id" params={{ id }} search={{ nts: registrationId }} className={className}>{text}</Link>;
     }
     case "identifier_correction": return <Link to="/org/entities" search={{ correction: link.id }} hash="identifier-corrections" className={className}>{text}</Link>;
-    case "org_change": return <>{inline}<Link to="/org/changes/$id" params={{ id: link.id }} className={buttonClass(inline ? "ghost" : "secondary", { size: "sm" })}>{inline && item.kind === "org_change_apply" ? t("home.decide.review") : text}</Link></>;
+    case "org_change": {
+      // Where a due change failed, its page is the way on, not a look before the press.
+      const failed = Boolean(item.context?.refused);
+      return <>{inline}<Link to="/org/changes/$id" params={{ id: link.id }} className={buttonClass(inline && !failed ? "ghost" : "secondary", { size: "sm" })}>{failed ? t("home.inbox.open") : inline && item.kind === "org_change_apply" ? t("home.decide.review") : text}</Link></>;
+    }
     case "people_review": return review && <Link to="/people" search={review} className={className}>{text}</Link>;
     case "employee": return <Link to="/people/$id" params={{ id: link.id }} search={item.kind === "contract_renewal" ? { act: "CONTRACT_RENEWAL" } : item.kind === "unplaced" ? { act: "TRANSFER" } : {}} hash={item.kind === "register_review" ? fields[0]?.block ?? "register" : undefined} className={className}>{text}</Link>;
     case "support_session": return <Link to="/audit/support-access" search={{ review: link.id }} className={className}>{text}</Link>;
@@ -228,6 +233,8 @@ export function recordAction(item: InboxItem, action?: RowAction, textId?: Messa
 
 // oxlint-disable-next-line react/only-export-components -- Queue rows and their record share one presentation.
 export function reasonLines(item: InboxItem) {
+  const refused = item.context?.refused;
+  if (refused) return [t("orgChange.status.refused"), refusedText({ reasonCode: refused.reason_code ?? undefined })].filter(Boolean);
   const isAttendanceClose = item.kind === "period_unlock" && !item.context?.unlock;
   const contextReason = item.kind.startsWith("org_change") ? undefined : item.context?.reason?.trim();
   const reason =

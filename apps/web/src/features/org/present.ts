@@ -8,7 +8,7 @@ import { labelTitle, opsTitle, subjectOf, type Names } from "./domain/change-tit
 import { todayKst } from "../../lib/pure/today";
 import { addDays, daysBetween, nextWeekday } from "../../ui/date/days";
 import { ownRefusal } from "../../reference/crud/present";
-import { changeCodeText, checkedNote } from "../../reference/org/domain/found";
+import { changeCodeText, checkedNote, dayOnly, refusedText } from "../../reference/org/domain/found";
 import { ApiError } from "../../reference/authz/api";
 
 type Detail = components["schemas"]["OrgChangeDetail"];
@@ -116,9 +116,6 @@ export function refusalNow(d: Pick<Detail, "events" | "status">) {
   return last?.action === "effectuate.refused" ? last : undefined;
 }
 
-/** Whether only the day stood in the way: whoever moves must not have started somewhere on that same day. */
-const dayOnly = (e: Refused) => e.reasonCode === "ASSIGNMENT_STARTS_ON_MOVE_DATE";
-
 /** The day a refused change is moved to: the one after today, so that the move never applies it at once. */
 export const dayAfterRefusal = (e: Refused, today: string) => dayOnly(e) ? addDays(today, 1) : undefined;
 
@@ -128,17 +125,15 @@ export function refusalMet(error: unknown): Refused | undefined {
   return met && dayOnly(met) ? met : undefined;
 }
 
-/** Why a due change could not apply. */
-export const refusedText = (e: Refused) =>
-  dayOnly(e) ? t("orgChange.scheduled.refused.assignment") : changeCodeText(e.reasonCode) ?? e.reason ?? "";
-
 /** What only another change repairs: a scheduled one keeps its content, and its schedule tries it as it is. */
 const LASTING = new Set(["ORG_UNIT_UNAVAILABLE", "ORG_UNIT_PARENT_UNAVAILABLE", "REGION_TARGET_UNAVAILABLE", "BRANCH_TARGET_UNAVAILABLE", "TRANSFER_CROSS_ENTITY", "ENTITY_CHANGE_NEEDS_GROUP_TRANSFER"]);
+
+export const lasting = (e: Refused) => LASTING.has(e.reasonCode ?? "");
 
 /** Whether a refused change that no other day helps can still apply by itself, and what else to do for who `may`. */
 export function refusedNext(e: Refused, may: boolean) {
   if (dayOnly(e)) return;
-  if (!LASTING.has(e.reasonCode ?? "")) return t("orgChange.scheduled.refused.waits");
+  if (!lasting(e)) return t("orgChange.scheduled.refused.waits");
   return t(may ? "orgChange.scheduled.refused.redo" : "orgChange.scheduled.refused.stays");
 }
 
