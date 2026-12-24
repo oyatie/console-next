@@ -7,13 +7,10 @@ import { Banner } from "../../../ui/banner/banner";
 import { Button } from "../../../ui/button/button-base";
 import { Checks } from "../../../ui/choice/checks";
 import { Composer } from "../../../ui/composer/composer";
-import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
 import { Field } from "../../../ui/field/field";
 import { TextInput } from "../../../ui/field/text-input";
 import { FileDrop, type Accept } from "../../../ui/file-drop/file-drop";
-import { StatRow } from "../../../ui/key-value/key-value";
 import { RecordPaneSection } from "../../../ui/patterns/list-record-parts";
-import { Receipt } from "../../../ui/receipt/receipt";
 import { Table } from "../../../ui/table";
 import {
   importPunchBatch,
@@ -22,7 +19,8 @@ import {
   type AttendancePunchImportRowError,
   type AttendancePunchLongSpanKey,
 } from "../api";
-import { refusalText } from "../present";
+import { duration } from "../domain/minutes";
+import { heldRowText, refusalText } from "../present";
 import s from "./attendance-console.module.css";
 import { PunchImportKept } from "./punch-import-kept";
 
@@ -32,7 +30,14 @@ const ACCEPT: readonly Accept[] = [
 ];
 const MAX_BYTES = 8 * 1024 * 1024;
 
-type ErrorTableRow = AttendancePunchImportRowError & { rowKey: string };
+type HeldRow = AttendancePunchImportRowError & { rowKey: string };
+
+const sourceRows = (row: AttendancePunchImportRowError) => (row.source_rows.length > 0 ? row.source_rows : [row.row_number]);
+/** The rows to correct in the file. An unusually long shift is confirmed here instead. */
+const heldRows = (receipt: AttendancePunchBatchImportReceipt | null): HeldRow[] =>
+  (receipt?.errors ?? []).filter((row) => row.code !== "span_too_long").map((row, i) => ({ ...row, rowKey: `${row.row_number}-${row.code}-${i}` }));
+const refusedText = (receipt: AttendancePunchBatchImportReceipt) =>
+  t(receipt.error_count > 0 ? "attendance.punchImport.refusedReceipt" : "attendance.punchImport.noChangesApplied");
 
 const longSpanKey = (item: Pick<AttendancePunchImportLongSpan, "employee_id" | "work_date">) =>
   `${item.employee_id}:${item.work_date}`;
@@ -69,9 +74,8 @@ export function PunchImportSheet({
   const [refusedCommit, setRefusedCommit] = useState<AttendancePunchBatchImportReceipt | null>(null);
   const [confirmedLongSpans, setConfirmedLongSpans] = useState<Set<string>>(() => new Set());
 
-  const runImport = async (dry_run: boolean, key: string) => {
-    if (!file) throw new Error("missing_file");
-    const confirmed = toLongSpanPayload(confirmedLongSpans);
+  const runImport = async (file: File, dry_run: boolean, key: string) => {
+    const confirmed = dry_run ? [] : toLongSpanPayload(confirmedLongSpans);
     return importPunchBatch(
       {
         filename: file.name,
@@ -85,25 +89,16 @@ export function PunchImportSheet({
   };
 
   const previewCmd = useCommand({
-    run: async (_input: void, key) => {
-      const res = await runImport(true, key);
+    run: async (chosen: File, key) => {
+      const res = await runImport(chosen, true, key);
       setPreview(res);
-      setCommitted(null);
-      setRefusedCommit(null);
-      const returned = new Set((res.long_spans ?? []).map(longSpanKey));
-      setConfirmedLongSpans((prev) => {
-        const next = new Set<string>();
-        for (const k of prev) if (returned.has(k)) next.add(k);
-        for (const item of res.long_spans ?? []) if (item.confirmed) next.add(longSpanKey(item));
-        return next;
-      });
       return res;
     },
   });
 
   const commitCmd = useCommand({
-    run: async (_input: void, key) => {
-      const res = await runImport(false, key);
+    run: async (chosen: File, key) => {
+      const res = await runImport(chosen, false, key);
       if (isCommittedReceipt(res)) {
         setCommitted(res);
         setRefusedCommit(null);
@@ -118,62 +113,25 @@ export function PunchImportSheet({
     invalidates: ["/api/v1/attendance"],
     awaitFirstRead: true,
     announce: (res) =>
-      isCommittedReceipt(res)
-        ? t("attendance.punchImport.appliedReceipt", { saved: res.imported_cells, skipped: res.error_count })
-        : res.error_count > 0
-          ? t("attendance.punchImport.refusedReceipt", { errors: res.error_count })
-          : t("attendance.punchImport.noChangesApplied"),
+      isCommittedReceipt(res) ? t("attendance.punchImport.appliedReceipt", { saved: res.imported_cells }) : refusedText(res),
   });
 
   const active = committed ?? refusedCommit ?? preview;
   const pending = previewCmd.isPending || commitCmd.isPending;
   const error = commitCmd.error ?? previewCmd.error;
-  const previewLongSpans = preview?.long_spans ?? [];
-  const unconfirmedLongSpans = previewLongSpans.filter((item) => !confirmedLongSpans.has(longSpanKey(item)));
-  const onlyLongSpanErrors =
-    Boolean(preview && preview.error_count > 0) &&
-    (preview?.errors ?? []).every((row) => row.code === "span_too_long");
-
-  const canCommit = Boolean(
-    file && preview && preview.error_count === 0 && preview.imported_cells > 0 && unconfirmedLongSpans.length === 0 && !committed,
-  );
-  const commitBlockReason = !file
-    ? t("attendance.punchImport.missingFile")
-    : !preview
-      ? t("attendance.punchImport.previewAction")
-      : unconfirmedLongSpans.length > 0
-        ? t("attendance.punchImport.confirmLongSpansFirst", { count: unconfirmedLongSpans.length })
-        : preview.error_count > 0 && onlyLongSpanErrors
-          ? t("attendance.punchImport.repreviewLongSpans")
-          : preview.error_count > 0
-            ? t("attendance.punchImport.resolveErrorsFirst", { count: preview.error_count })
-            : preview.imported_cells === 0
-              ? t("attendance.punchImport.noMatched")
-              : null;
-
-  const errorRows: ErrorTableRow[] = (active?.errors ?? []).map((row, idx) => ({
-    ...row,
-    rowKey: `${row.row_number}-${row.code}-${idx}`,
-  }));
-
-  const handlePreview = () => {
-    previewCmd.mutate(undefined);
-  };
-
-  const previewControl = file ? (
-    <Button size="sm" variant="secondary" className={s.nowrap} disabled={pending} onClick={handlePreview}>
-      {t("attendance.punchImport.previewAction")}
-    </Button>
-  ) : (
-    <DisabledReason
-      layout="inline"
-      reason={t("attendance.punchImport.missingFile")}
-      control={(props) => (
-        <Button {...props} size="sm" variant="secondary" className={s.nowrap}>
-          {t("attendance.punchImport.previewAction")}
-        </Button>
-      )}
-    />
+  const longSpans = preview?.long_spans ?? [];
+  const unconfirmed = longSpans.some((item) => !confirmedLongSpans.has(longSpanKey(item)));
+  const held = heldRows(active);
+  const heldCount = new Set(held.flatMap(sourceRows)).size;
+  // The preview leaves out a long shift nobody has confirmed yet; saving it judges it again.
+  const changes = Boolean(preview && (preview.imported_cells > 0 || longSpans.some((item) => !item.confirmed)));
+  const canCommit = changes && held.length === 0 && !unconfirmed;
+  const blockReason = t(
+    previewCmd.isPending ? "attendance.punchImport.reading"
+      : !preview ? "attendance.punchImport.missingFile"
+        : held.length > 0 ? "attendance.punchImport.correctFile"
+          : unconfirmed ? "attendance.punchImport.confirmLongSpansFirst"
+            : "attendance.punchImport.noMatched",
   );
 
   return (
@@ -182,38 +140,30 @@ export function PunchImportSheet({
       size="lg"
       title={t("attendance.punchImport.title")}
       action={{ kind: "attendancePunchImport", mode: "apply" }}
-      consequence={t("attendance.punchImport.consequence")}
       pending={pending}
       error={error}
       dirty={Boolean(file && !committed)}
       notice={error ? <CommandError error={error} own={refusalText} /> : undefined}
       onClose={onClose}
-      secondary={previewControl}
-      blocked={
-        canCommit
-          ? undefined
-          : {
-              reason:
-                commitBlockReason ??
-                t("attendance.punchImport.appliedReceipt", {
-                  saved: committed?.imported_cells ?? 0,
-                  skipped: committed?.error_count ?? 0,
-                }),
-            }
-      }
-      onSubmit={() => commitCmd.mutate(undefined)}
+      recovery={committed ? <Button onClick={onClose}>{t("composer.dismiss")}</Button> : undefined}
+      blocked={canCommit ? undefined : { reason: blockReason }}
+      onSubmit={() => { if (file) commitCmd.mutate(file); }}
     >
       <div className={s.paneBody}>
         <FileDrop
           label={t("attendance.punchImport.fileLabel")}
           accept={ACCEPT}
           maxBytes={MAX_BYTES}
-          onFiles={(files) => {
-            setFile(files[0] ?? null);
+          busy={previewCmd.isPending ? t("attendance.punchImport.reading") : undefined}
+          onFiles={([chosen]) => {
+            if (!chosen) return;
+            setFile(chosen);
             setPreview(null);
             setCommitted(null);
             setRefusedCommit(null);
             setConfirmedLongSpans(new Set());
+            commitCmd.reset();
+            previewCmd.mutate(chosen);
           }}
         >
           {file ? <span className="muted">{file.name}</span> : undefined}
@@ -229,45 +179,29 @@ export function PunchImportSheet({
             />
           )}
         </Field>
-        {committed && (
-          <Receipt
-            state="recorded"
-            message={t("attendance.punchImport.appliedReceipt", {
-              saved: committed.imported_cells,
-              skipped: committed.error_count,
-            })}
-          />
-        )}
-        {!committed && refusedCommit && (
-          <Banner tone="danger" live="assertive">
-            {refusedCommit.error_count > 0
-              ? t("attendance.punchImport.refusedReceipt", { errors: refusedCommit.error_count })
-              : t("attendance.punchImport.noChangesApplied")}
-          </Banner>
-        )}
-        {!committed && !refusedCommit && preview && (
-          <Banner tone={preview.error_count > 0 ? "warn" : "info"} live="polite">
-            {t("attendance.punchImport.previewReceipt", {
-              parsed: preview.parsed_rows,
-              matched: preview.imported_cells + preview.unchanged_cells,
-              skipped: preview.error_count,
-            })}
+        {committed ? (
+          <Banner tone="ok" live="polite">{t("attendance.punchImport.appliedReceipt", { saved: committed.imported_cells })}</Banner>
+        ) : refusedCommit ? (
+          <Banner tone="danger" live="assertive">{refusedText(refusedCommit)}</Banner>
+        ) : preview && (heldCount > 0 || canCommit) && (
+          <Banner tone={heldCount > 0 ? "warn" : "info"} live="polite">
+            {t(heldCount > 0 ? "attendance.punchImport.foundHeld" : "attendance.punchImport.foundReady", { rows: preview.parsed_rows, held: heldCount })}
           </Banner>
         )}
         {active?.unread_columns && (
           <p className="muted">{t("attendance.punchImport.unreadColumns", { columns: active.unread_columns.join(", ") })}</p>
         )}
-        {!committed && previewLongSpans.length > 0 && (
+        {!committed && longSpans.length > 0 && (
           <Checks
             label={t("attendance.punchImport.longSpansTitle")}
-            items={previewLongSpans.map((item) => ({
+            items={longSpans.map((item) => ({
               id: longSpanKey(item),
               label: t("attendance.punchImport.longSpanItem", {
                 employee: item.employee_number ?? item.employee_id.slice(0, 8),
                 date: item.work_date,
                 value: item.value,
-                span: item.span_minutes,
-                threshold: item.threshold_minutes,
+                span: duration(item.span_minutes),
+                threshold: duration(item.threshold_minutes),
                 rows: item.source_rows.join(", "),
               }),
             }))}
@@ -276,32 +210,18 @@ export function PunchImportSheet({
             isDisabled={pending}
           />
         )}
-        {active && (
-          <StatRow
-            label={t("attendance.punchImport.title")}
-            items={[
-              { key: "parsed", label: t("attendance.punchImport.parsedRows"), value: active.parsed_rows },
-              { key: "matched", label: t("attendance.punchImport.matchedCells"), value: active.imported_cells + active.unchanged_cells },
-              { key: "saved", label: t("attendance.punchImport.savedCells"), value: active.imported_cells, tone: active.imported_cells > 0 ? "ok" : undefined },
-              { key: "skipped", label: t("attendance.punchImport.skippedRows"), value: active.error_count, tone: active.error_count > 0 ? "warn" : undefined },
-            ]}
-          />
-        )}
         <PunchImportKept rows={active?.declared_kept ?? []} />
-        {errorRows.length > 0 && (
+        {held.length > 0 && (
           <RecordPaneSection title={t("attendance.punchImport.errorsTitle")}>
-            <Table<ErrorTableRow>
+            <Table<HeldRow>
               label={t("attendance.punchImport.errorsTitle")}
-              rows={errorRows}
+              rows={held}
               rowId={(row) => row.rowKey}
               columns={[
-                {
-                  header: t("attendance.punchImport.errorRow"),
-                  card: "title",
-                  rowHeader: true,
-                  cell: (row) => (row.source_rows && row.source_rows.length > 1 ? row.source_rows.join(", ") : row.row_number),
-                },
-                { header: t("attendance.punchImport.errorMessage"), card: "fact", cell: (row) => refusalText(row.code) ?? row.message },
+                { header: t("attendance.punchImport.errorRow"), card: "title", rowHeader: true, cell: (row) => sourceRows(row).join(", ") },
+                { header: t("attendanceRecords.grid.number"), card: "fact", cell: (row) => row.employee_number },
+                { header: t("attendanceRecords.grid.name"), card: "fact", cell: (row) => row.employee_name },
+                { header: t("attendance.punchImport.errorMessage"), card: "fact", cell: heldRowText },
               ]}
             />
           </RecordPaneSection>

@@ -19362,6 +19362,15 @@ export interface components {
             source_key: string;
             code: string;
             message: string;
+            /** @description The employee number as the file writes it. Absent when the row has none and in stored run summaries. */
+            employee_number?: string;
+            /** @description The name as the file writes it. Absent when the row has none and in stored run summaries. */
+            employee_name?: string;
+            /** @description The employee the number belongs to, given with `employee_name_mismatch`. Absent in stored run summaries. */
+            person?: {
+                name: string;
+                employee_number?: string | null;
+            };
         };
         AttendanceImportSummaryItem: {
             run_id: components["schemas"]["Uuid"];
@@ -19716,6 +19725,7 @@ export interface components {
             filename: string;
             source: string;
             evidence_kind: string;
+            /** @description The file's rows below its headings, those that could not be read among them. */
             parsed_rows: number;
             imported_cells: number;
             unchanged_cells: number;
@@ -19764,6 +19774,15 @@ export interface components {
             source_rows: number[];
             code: string;
             message: string;
+            /** @description The employee number as the file writes it. Absent when the row has none. */
+            employee_number?: string;
+            /** @description The name as the file writes it. Absent when the row has none. */
+            employee_name?: string;
+            /** @description The employee found for the row, given with `employee_number_mismatch` and `employee_name_mismatch` when the number or the name in the row is somebody else's. */
+            person?: {
+                name: string;
+                employee_number?: string;
+            };
         };
         AttendanceReasonInput: {
             reason: string;
