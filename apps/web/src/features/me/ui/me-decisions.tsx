@@ -11,7 +11,7 @@ import { RecordEvent, RecordEvents } from "../../../ui/patterns/record-days-part
 import { WorklistPadded } from "../../../ui/patterns/worklist-parts";
 import { Table } from "../../../ui/table";
 import type { OwnAttendanceRecord, OwnException } from "../api";
-import { monthFigures, type OwnMonth, type OwnOvertime } from "../domain/own-month";
+import type { OwnMonth, OwnOvertime } from "../domain/own-month";
 import { openClockIns, type OpenShift } from "../domain/week";
 import { entryText, planText, spanText } from "../present";
 import { ClockKind } from "./clock-kind";
@@ -49,7 +49,7 @@ function Decision({ date, what, amount, tone, chip, facts, reason }: {
 }
 
 /** The month's overtime with its decisions, then corrected records and other findings about my days. */
-export function MeDecisions({ data, exceptions, today }: { data: OwnMonth; exceptions: readonly OwnException[]; today: string }) {
+export function MeDecisions({ data, exceptions }: { data: OwnMonth; exceptions: readonly OwnException[] }) {
   const byDate = new Map(data.days.map(d => [d.date, d]));
   // Overtime a manager settled from the exceptions list may have no overtime row of its own.
   const others = exceptions.filter(e => e.kind !== "UNAPPROVED_OVERTIME" || !data.overtime.some(o => o.date === e.work_date));
@@ -79,12 +79,9 @@ export function MeDecisions({ data, exceptions, today }: { data: OwnMonth; excep
       />
     );
   });
-  const { refused } = monthFigures(data, today);
   const meta = [
     fmtMonth(data.month, "name"),
     waiting.length && t("me.attendance.desk.waitingCount", { count: waiting.length }),
-    refused && t("me.attendance.desk.refusedCount", { count: refused }),
-    data.corrections.length && t("me.attendance.desk.correctedCount", { count: data.corrections.length }),
   ].filter(Boolean).join(" · ");
   const none = data.overtime.length + data.corrections.length + others.length === 0;
   return (

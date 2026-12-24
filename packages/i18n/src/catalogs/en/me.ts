@@ -75,7 +75,6 @@ export const enMe = {
   "me.attendance.desk.waiting": "Overtime waiting",
   "me.attendance.desk.waitingCount": "{count, number} waiting",
   "me.attendance.desk.refusedCount": "{count, number} refused",
-  "me.attendance.desk.correctedCount": "{count, number} corrected",
   "me.attendance.desk.limit.title": "{hours, number}-hour week",
   "me.attendance.desk.limit.cell": "1 cell = 1 hour",
   "me.attendance.desk.limit.standard": "Weekly standard {time}",

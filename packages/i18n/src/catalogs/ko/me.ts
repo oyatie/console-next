@@ -77,7 +77,6 @@ export const koMe: Record<keyof typeof enMe, string> = {
   "me.attendance.desk.waiting": "승인 대기 연장근로",
   "me.attendance.desk.waitingCount": "승인 대기 {count, number}건",
   "me.attendance.desk.refusedCount": "반려 {count, number}건",
-  "me.attendance.desk.correctedCount": "기록 정정 {count, number}건",
   "me.attendance.desk.limit.title": "주 {hours, number}시간",
   "me.attendance.desk.limit.cell": "1칸 1시간",
   "me.attendance.desk.limit.standard": "주 기준 {time}",
