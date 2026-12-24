@@ -18405,6 +18405,13 @@ export interface components {
                 status: string;
                 decision?: string;
                 document_status?: string;
+                /**
+                 * Format: date
+                 * @description The day an organization change applies; with its last approval.
+                 */
+                effective_date?: string;
+                /** @description What a check against that day found; with an organization change's last approval. */
+                preflight?: components["schemas"]["OrgChangePreflightReport"];
                 error_code?: string;
                 message?: string;
             }[];
@@ -18413,6 +18420,13 @@ export interface components {
             decision: string;
             /** @description The source document's status key after the decision. */
             status: string;
+            /**
+             * Format: date
+             * @description The day an organization change applies; with its last approval.
+             */
+            effective_date?: string;
+            /** @description What a check against that day found; with an organization change's last approval. */
+            preflight?: components["schemas"]["OrgChangePreflightReport"];
         };
         ApprovalDecisionRequest: {
             /** @enum {string} */

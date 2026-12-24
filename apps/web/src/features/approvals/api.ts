@@ -65,6 +65,8 @@ export type BulkApprovalDecisionResult = {
   status: "DECIDED" | "REFUSED";
   decision?: "APPROVED" | "REJECTED" | "RETURNED";
   document_status?: string;
+  effective_date?: string;
+  preflight?: components["schemas"]["OrgChangePreflightReport"];
   error_code?: string;
   message?: string;
 };

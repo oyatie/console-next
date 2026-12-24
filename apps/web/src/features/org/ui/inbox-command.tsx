@@ -18,6 +18,7 @@ import { changeCommands, changeQuery } from "../api";
 import { refusalMet, refusalNow } from "../present";
 import { ChangeRefused } from "./change-refused";
 import { EffectuateConsequence } from "./effectuate-consequence";
+import { noteApproved } from "./inbox-note";
 
 /** The inbox keeps its inline verbs; the record supplies the current step and application consequence. */
 export function InboxCommand({
@@ -38,8 +39,9 @@ export function InboxCommand({
   const action = useCommand({
     run: () => command === "approve" ? changeCommands(id).decide(step!.id, "APPROVED") : changeCommands(id).effectuate(),
     invalidates: ["/api/v1/me/action-inbox", ...ORG_READS, ...(command === "effectuate" ? ["/api/v1/employees", "/api/v1/employment-assignments"] as const : [])],
-    onSuccess: () => {
+    onSuccess: (now) => {
       setOpen(false);
+      if (command === "approve") noteApproved(detail.data!, now);
       focusSoon(focusAfter);
     },
     announce: command === "approve" ? () => t("org.change.decided.APPROVED", { role }) : undefined,

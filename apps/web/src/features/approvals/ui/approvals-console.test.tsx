@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { i18n, loadCatalog, t } from "@console/i18n";
+import { fmtDate } from "@console/i18n/format";
 import type { ApprovalDocument, ApprovalItem } from "../api";
 import { ApprovalDecisionPanel } from "./approval-decision-panel";
 import { ApiError } from "../../../reference/authz/api";
@@ -246,13 +247,17 @@ test("a bulk approval names refused items as the list showed them and shows its 
       { id: "org_change:oc-1", status: "DECIDED" as const },
       { id: "org_change:oc-2", status: "REFUSED" as const, error_code: "approval_head_unresolved" },
       { id: "org_change:oc-3", status: "REFUSED" as const, error_code: "approval_head_unresolved" },
+      { id: "org_change:oc-4", status: "DECIDED" as const, effective_date: "2026-12-24", preflight: { computedAt: "2026-12-24T03:00:00Z", stale: false, headcount: 3, dependentsTotal: 0, warnings: [], blockers: [{ code: "workplace_not_open", label: "raw", dependentKind: "employee", count: 1 }] } },
     ],
-    names: { "org_change:oc-1": "OC-1", "org_change:oc-2": "OC-2026-09" },
+    names: { "org_change:oc-1": "OC-1", "org_change:oc-2": "OC-2026-09", "org_change:oc-4": "OC-4" },
   };
   const html = await renderInRouter(<BulkOutcome error={null} receipt={receipt} />);
-  expect(html).toContain(t("approvals.bulk.receipt", { decided: 1, refused: 2 }));
+  expect(html).toContain(t("approvals.bulk.receipt", { decided: 2, refused: 2 }));
   expect(html).toContain(t("approvals.bulk.refusedItem", { name: "OC-2026-09", reason: t("approvals.viewer.headUnresolved") }));
   expect(html).toContain(t("approvals.bulk.refusedItem", { name: t("approvals.document.title"), reason: t("approvals.viewer.headUnresolved") }));
+  // Approved, and something stands in the way of its day.
+  expect(html).toContain(t("approvals.bulk.refusedItem", { name: "OC-4", reason: `${t("orgChange.decided.applies", { date: fmtDate("2026-12-24") })} · ${t("orgChange.refused.code.workplace_not_open")}` }));
+  expect(html).not.toContain("OC-1:");
   expect(html).not.toContain("org_change:oc-");
 
   const failed = await renderInRouter(<BulkOutcome error={new ApiError(403, "forbidden", "")} receipt={null} />);

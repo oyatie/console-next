@@ -32,7 +32,7 @@ import { ApprovalBoxTabs } from "./approval-box-tabs";
 import { ApprovalDecisionPanel } from "./approval-viewer";
 import { ConsoleApprovalSideView, ConsoleApprovalsTable } from "./approvals-console";
 import { BulkOutcome } from "./bulk-outcome";
-import { useDecisionOffered } from "./use-approval-decision";
+import { useDecisionOffered, type DecisionReceipt } from "./use-approval-decision";
 import { useApprovalsDesktop } from "./use-approvals-desktop";
 import s from "./approvals-page.module.css";
 
@@ -85,7 +85,7 @@ export function ApprovalsPage() {
   const allowReturnBulkPrint = useReleaseToggle("approvals-return-bulk-print");
   const [dismissedKey, setDismissedKey] = useState<string | null>(null);
   const [blockedKey, setBlockedKey] = useState<string | null>(null);
-  const [receiptState, setReceiptState] = useState<{ id: string; text: string }>();
+  const [receiptState, setReceiptState] = useState<{ id: string; receipt: DecisionReceipt }>();
   const [checkedIds, setCheckedIds] = useState<string[]>([]);
   const [bulkReceipt, setBulkReceipt] = useState<{ view: string; results: BulkApprovalDecisionResult[]; names: Record<string, string> } | null>(null);
   const rows = useRef<HTMLDivElement>(null);
@@ -203,8 +203,8 @@ export function ApprovalsPage() {
           <ApprovalDecisionPanel
             key={openedDoc.id}
             document={openedDoc}
-            receipt={receiptState?.id === openedDoc.id ? receiptState.text : undefined}
-            onReceipt={text => setReceiptState({ id: openedDoc.id, text })}
+            receipt={receiptState?.id === openedDoc.id ? receiptState.receipt : undefined}
+            onReceipt={receipt => setReceiptState({ id: openedDoc.id, receipt })}
             onDecisionStart={() => { if (!sel) select(openedDoc.id); }}
             docked
             compact

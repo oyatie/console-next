@@ -10,6 +10,7 @@ import { get, readIdentity } from "../../../lib/query";
 import type { Button } from "../../../ui/button/button";
 import { ApiError } from "../../../reference/authz/api";
 import { InboxCommand } from "./inbox-command";
+import { OrgChangeInlineRowActions, OrgChangeWorklistDecisionFooter } from "./org-change-worklist-actions";
 
 type Detail = components["schemas"]["OrgChangeDetail"];
 type Command = { run: () => Promise<unknown>; invalidates: readonly string[]; onSuccess: (out?: unknown) => void };
@@ -81,15 +82,33 @@ test("inline approval sends the current pending step and refreshes the inbox wit
   expect(state.effectuate).not.toHaveBeenCalled();
   expect(state.command!.invalidates).toContain("/api/v1/me/action-inbox");
   expect(state.command!.invalidates).toContain("/api/v1/org-changes");
-  state.command!.onSuccess();
+  state.command!.onSuccess(state.detail);
   expect(state.focus).toHaveBeenCalledWith("inbox-title");
 });
 
 test("inline approval omits button when canDecide=false and honors custom focusAfter", () => {
   expect(render("approve", { canDecide: false })).toBe("");
   render("approve", { focusAfter: "home-title" });
-  state.command!.onSuccess();
+  state.command!.onSuccess(state.detail);
   expect(state.focus).toHaveBeenCalledWith("home-title");
+});
+
+test.each([
+  ["the row of the inbox", <InboxCommand key="row" id="change" command="approve" />],
+  ["the row of the worklist", <OrgChangeInlineRowActions key="inline" id="change" onSelectForReject={() => {}} />],
+  ["the worklist's side pane", <OrgChangeWorklistDecisionFooter key="pane" id="change" />],
+])("the last approval in %s leaves what its check found, an earlier one or a rejection nothing", (_, place) => {
+  renderToStaticMarkup(place);
+  const now = (status: Detail["status"]) => ({ ...state.detail!, status, preflight: { computedAt: "2026-10-23T03:00:00Z", stale: false, headcount: 3, dependentsTotal: 0, warnings: [], blockers: [{ code: "workplace_not_open", label: "raw", dependentKind: "employee", count: 1 }] } });
+  state.command!.onSuccess(now("IN_APPROVAL"));
+  state.command!.onSuccess(now("REJECTED"));
+  expect(state.note).not.toHaveBeenCalled();
+  state.command!.onSuccess(now("APPROVED"));
+  expect(state.note).toHaveBeenCalledWith({ id: "change", code: "OC-2026-0012", on: "inbox", tone: "warn", message: [
+    t("orgChange.decided.APPROVED", { role: label(APPROVAL_ROLE, "finance"), code: "OC-2026-0012" }),
+    t("orgChange.decided.applies", { date: fmtDate("2026-10-23") }),
+    t("orgChange.refused.code.workplace_not_open"),
+  ].join(" · ") });
 });
 
 test.each(["missing", "fetching", "cached", "failed", "pending"] as const)("approval stays disarmed while its step is %s", (reason) => {
@@ -118,7 +137,7 @@ test("effectuation loads its consequence with the row and sends only after inlin
   expect(state.effectuate).toHaveBeenCalledWith("change");
   expect(state.decide).not.toHaveBeenCalled();
   expect(state.command!.invalidates).toEqual(expect.arrayContaining(["/api/v1/me/action-inbox", "/api/v1/org-changes", "/api/v1/employees", "/api/v1/employment-assignments"]));
-  state.command!.onSuccess();
+  state.command!.onSuccess(state.detail);
   expect(state.open).toBe(false);
   expect(state.focus).toHaveBeenCalledWith("inbox-title");
 });
@@ -143,7 +162,7 @@ test("a change its day stopped is moved to the next day from the inbox instead o
   expect(state.focus).toHaveBeenCalledWith("inbox-title");
   // The row leaves with the move, so its receipt stands on the inbox.
   expect(state.note).toHaveBeenCalledWith({ id: "change", code: "OC-2026-0012", on: "inbox", tone: "warn",
-    message: [t("orgChange.receipt.rescheduled", { code: "OC-2026-0012", date: fmtDate("2026-10-24") }), t("orgChange.preflight.item", { label: t("orgChange.refused.code.workplace_not_open"), count: 1 })].join(" · ") });
+    message: [t("orgChange.receipt.rescheduled", { code: "OC-2026-0012", date: fmtDate("2026-10-24") }), t("orgChange.refused.code.workplace_not_open")].join(" · ") });
   // Applied by hand before the schedule tried, it is stopped by the same day and moved the same way.
   state.detail = { ...state.detail, events: [] };
   state.error = new ApiError(409, "assignment_starts_on_move_date", "raw");

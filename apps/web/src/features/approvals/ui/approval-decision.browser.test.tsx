@@ -3,6 +3,7 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { expect as element } from "@playwright/test";
 import { AxeBuilder } from "@axe-core/playwright";
 import { loadCatalog, t } from "@console/i18n";
+import { fmtDate } from "@console/i18n/format";
 import { startFixtureServer, type Page, dropRoutes } from "../../../lib/browser-test";
 import { commitLabel } from "../../../ui/composer/actions";
 
@@ -46,9 +47,9 @@ type Host = "page" | "all" | "pending" | "last" | "console" | "console-auto" | "
  * called. With `refuse` the first decision is refused because the document changed, and the document is then served
  * under a new fingerprint. `sent` counts the decisions sent. The pending box lists a document while it offers a
  * decision, and `others` adds a second document that does. With `browse` the list keeps both documents whatever
- * they offer, as a box of every document does, and the second offers no decision.
+ * they offer, as a box of every document does, and the second offers no decision. `met`: what an approval answers besides.
  */
-async function open({ stillOffered = false, hold = false, refuse = false, host = "page" as Host, others = false, browse = false } = {}) {
+async function open({ stillOffered = false, hold = false, refuse = false, host = "page" as Host, others = false, browse = false, met = {} } = {}) {
   let decided = false;
   let posts = 0;
   let revision = 1;
@@ -78,7 +79,7 @@ async function open({ stillOffered = false, hold = false, refuse = false, host =
       return route.fulfill({ status: 409, json: { error: { code: "approval_document_changed", message: "Document changed" } } });
     }
     decided = true;
-    await route.fulfill({ json: RECORDED[(route.request().postDataJSON() as { decision: Decision }).decision].answer });
+    await route.fulfill({ json: { ...RECORDED[(route.request().postDataJSON() as { decision: Decision }).decision].answer, ...met } });
   });
   await page.goto(`${harness.url}approval-decision-test?host=${host}`);
   await approve().waitFor();
@@ -136,6 +137,17 @@ test.each(["APPROVE", "REJECT", "RETURN"] as const)("after %s by keyboard, focus
   expect(await page.title(), "a recorded decision never shows the line for a withdrawn one").toBe("Approval decision");
   const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
   expect(violations.map(v => `${v.id}: ${v.nodes.map(n => n.target).join(" ")}`)).toEqual([]);
+});
+
+test("an approved change says the day it applies and what stands in its way, where it was approved", async () => {
+  await open({ met: { effective_date: "2026-12-24", preflight: { computedAt: "2026-12-24T03:00:00Z", stale: false, headcount: 3, dependentsTotal: 0, warnings: [], blockers: [{ code: "workplace_not_open", label: "raw", dependentKind: "employee", count: 1 }] } } });
+  await decideByKeyboard("APPROVE");
+  const found = t("orgChange.refused.code.workplace_not_open");
+  const receipt = page.getByRole("status").filter({ hasText: found });
+  const recorded = t(RECORDED.APPROVE.receipt).replace(/\.$/, "");
+  await element(receipt).toContainText([recorded, t("orgChange.decided.applies", { date: fmtDate("2026-12-24") }), found].join(" · "));
+  await element(receipt).toHaveAttribute("data-tone", "warn");
+  expect(await announced()).toContain(found);
 });
 
 test("a receipt that arrives while the person types in another control leaves focus there", async () => {

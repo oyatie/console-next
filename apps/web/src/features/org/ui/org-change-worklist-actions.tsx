@@ -12,6 +12,7 @@ import { Button } from "../../../ui/button/button";
 import { commitLabel } from "../../../ui/composer/actions";
 import { DecisionPane } from "../../../ui/decision-pane/decision-pane";
 import { changeCommands, changeQuery } from "../api";
+import { noteApproved } from "./inbox-note";
 import s from "./org-change-worklist.module.css";
 
 /** Shared compact reject/approve button pair for inline worklist rows. */
@@ -59,7 +60,8 @@ export function OrgChangeInlineRowActions({
   const approve = useCommand({
     run: () => changeCommands(id).decide(step!.id, "APPROVED"),
     invalidates: ["/api/v1/me/action-inbox", ...ORG_READS],
-    onSuccess: () => {
+    onSuccess: (now) => {
+      noteApproved(detail.data!, now);
       if (onDecided) onDecided();
       else focusSoon(focusAfter);
     },
@@ -105,7 +107,8 @@ export function OrgChangeWorklistDecisionFooter({
     run: (decision: "APPROVED" | "REJECTED") =>
       changeCommands(id).decide(step!.id, decision, opinion.trim() || undefined),
     invalidates: ["/api/v1/me/action-inbox", ...ORG_READS],
-    onSuccess: () => {
+    onSuccess: (now) => {
+      noteApproved(detail.data!, now);
       setOpinion("");
       if (onDecided) onDecided();
       else focusSoon(focusAfter);

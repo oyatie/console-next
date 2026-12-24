@@ -11,7 +11,8 @@ import { KeyValue } from "../../../ui/key-value/key-value";
 import { Button, Check } from "../../../ui/button/button";
 import { Banner } from "../../../ui/banner/banner";
 import { ExceptionMark, OverrideSheet } from "../../../ui/override-sheet/override-sheet";
-import { approvedNote, describeOp, reasonText, type Names } from "../present";
+import { approvedNote } from "../../../reference/org/found";
+import { describeOp, reasonText, type Names } from "../present";
 import { decideSoleHolder } from "../api/sole-holder";
 import type { Note } from "./use-note";
 

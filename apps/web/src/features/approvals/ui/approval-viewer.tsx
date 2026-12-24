@@ -32,7 +32,7 @@ import { approvalDocumentQuery, type ApprovalDocument } from "../api";
 import { approvalQueueContextFromPages, approvalRouteSteps, decisionRefusalText, proposalDiffs } from "../present";
 import { ApprovalDecisionPanel } from "./approval-decision-panel";
 export { ApprovalDecisionPanel };
-import { useApprovalDecisionCommand, useDecisionOffered } from "./use-approval-decision";
+import { useApprovalDecisionCommand, useDecisionOffered, type DecisionReceipt } from "./use-approval-decision";
 import { SourceViewerLink } from "./source-viewer-link";
 
 const route = getRouteApi("/app/approvals/$approvalId");
@@ -81,11 +81,11 @@ export function ApprovalViewerPage() {
   const { approvalId } = route.useParams();
   const allowReturnBulkPrint = useReleaseToggle("approvals-return-bulk-print");
   const q = useQuery({ ...approvalDocumentQuery(approvalId), refetchOnMount: "always" });
-  const [receiptState, setReceiptState] = useState<{ id: string; text: string }>();
-  const decision = useApprovalDecisionCommand(approvalId, text => setReceiptState({ id: approvalId, text }));
+  const [receiptState, setReceiptState] = useState<{ id: string; receipt: DecisionReceipt }>();
+  const decision = useApprovalDecisionCommand(approvalId, receipt => setReceiptState({ id: approvalId, receipt }));
   const queueCtx = useApprovalQueueContext(approvalId);
   const d = q.data;
-  const receipt = d && receiptState?.id === d.id ? receiptState.text : undefined;
+  const receipt = d && receiptState?.id === d.id ? receiptState.receipt : undefined;
   // The panel stays through the command and its receipt, and to say so when a later read withdraws the decision.
   const showDecision = useDecisionOffered(d);
   const diffs = d ? proposalDiffs(d) : [];
@@ -198,7 +198,7 @@ export function ApprovalViewerPage() {
             key={d.id}
             document={d}
             receipt={receipt}
-            onReceipt={text => setReceiptState({ id: d.id, text })}
+            onReceipt={receipt => setReceiptState({ id: d.id, receipt })}
             showNext
             docked
             showRelated

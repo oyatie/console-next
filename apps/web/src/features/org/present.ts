@@ -8,6 +8,7 @@ import { labelTitle, opsTitle, subjectOf, type Names } from "./domain/change-tit
 import { todayKst } from "../../lib/pure/today";
 import { addDays, daysBetween, nextWeekday } from "../../ui/date/days";
 import { ownRefusal } from "../../reference/crud/present";
+import { changeCodeText, checkedNote } from "../../reference/org/found";
 import { ApiError } from "../../reference/authz/api";
 
 type Detail = components["schemas"]["OrgChangeDetail"];
@@ -107,20 +108,6 @@ export function stepWho(s: { roleKey: string }, name?: string | null) {
   return name ? t("orgChange.chain.decidedBy", { role, name }) : role;
 }
 
-/** The catalog's words for a code; a recorded refusal keeps it in capitals. */
-function codeText(code = "") {
-  const own = [code, code.toLowerCase()].flatMap((c) => [`orgChange.preflight.code.${c}`, `orgChange.refused.code.${c}`, `common.failed.code.${c}`]).find(isMessageId);
-  return own && t(own, { count: 0 });
-}
-
-/** A check's finding: the catalog's words for its code, else the server's. */
-export function findingText(x: { code: string; label: string; count?: number }) {
-  const own = [`orgChange.preflight.code.${x.code}`, `common.failed.code.${x.code}`].find(isMessageId);
-  if (own) return t(own, { count: x.count ?? 0 });
-  const label = codeText(x.code) ?? x.label;
-  return x.count ? t("orgChange.preflight.item", { label, count: x.count }) : label;
-}
-
 type Refused = Pick<Event, "reason" | "reasonCode">;
 
 /** What kept a due change from applying on the date it has now; what refused one it was moved from is over. */
@@ -143,7 +130,7 @@ export function refusalMet(error: unknown): Refused | undefined {
 
 /** Why a due change could not apply. */
 export const refusedText = (e: Refused) =>
-  dayOnly(e) ? t("orgChange.scheduled.refused.assignment") : codeText(e.reasonCode) ?? e.reason ?? "";
+  dayOnly(e) ? t("orgChange.scheduled.refused.assignment") : changeCodeText(e.reasonCode) ?? e.reason ?? "";
 
 /** What only another change repairs: a scheduled one keeps its content, and its schedule tries it as it is. */
 const LASTING = new Set(["ORG_UNIT_UNAVAILABLE", "ORG_UNIT_PARENT_UNAVAILABLE", "REGION_TARGET_UNAVAILABLE", "BRANCH_TARGET_UNAVAILABLE", "TRANSFER_CROSS_ENTITY", "ENTITY_CHANGE_NEEDS_GROUP_TRANSFER"]);
@@ -158,22 +145,11 @@ export const changeStatus = (d: Pick<Detail, "events" | "status">) =>
 
 /** What stops a new date: the reasons the catalog knows, else only that the date does. */
 export const dateStops = (codes: readonly string[]) =>
-  t("orgChange.scheduled.blocked", { what: codes.map(codeText).filter(Boolean).join(" · ") || t("orgChange.scheduled.blocked.other") });
-
-/** A receipt with what a new check found that the change did not show yet. A check cut short is said each time: it is another check. */
-function checkedNote(d: Pick<Detail, "preflight">, done: string[], report?: Detail["preflight"]) {
-  const known = d.preflight?.warnings.map((x) => x.code) ?? [];
-  const found = [...(report?.blockers ?? []), ...(report?.warnings ?? [])].filter((x) => x.code === "CHECKED_IN_PART" || !known.includes(x.code));
-  return { message: [...done, ...found.map(findingText)].join(" · "), tone: report?.blockers.length ? ("warn" as const) : undefined };
-}
+  t("orgChange.scheduled.blocked", { what: codes.map((code) => changeCodeText(code)).filter(Boolean).join(" · ") || t("orgChange.scheduled.blocked.other") });
 
 /** The receipt of a new date. It was checked before it was kept, so what the check found is said with it. */
 export const rescheduledNote = (d: Pick<Detail, "code" | "preflight">, date: string, report?: Detail["preflight"]) =>
   checkedNote(d, [t("orgChange.receipt.rescheduled", { code: d.code, date: fmtDate(date) })], report);
-
-/** The receipt of an approval. The last one says which day now applies and what keeps the change from it. */
-export const approvedNote = (d: Pick<Detail, "preflight">, done: string, now?: Detail) =>
-  now?.status === "APPROVED" ? checkedNote(d, [done, t("orgChange.decided.applies", { date: fmtDate(now.effectiveDate) })], now.preflight) : { message: done };
 
 /** Who wrote the change and when: an approval document's drafter and drafting date only for a routed change, never on the default path. */
 export const authorLabels = (d: Pick<Detail, "approvalSteps" | "status">) =>
