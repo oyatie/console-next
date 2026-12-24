@@ -28,6 +28,22 @@ async fn bulk(f: &Fixture, ids: &[Uuid]) -> Result<BulkSetupDeleteResponse, HrEr
         .await
 }
 
+/// Resolves `duplicate` as the person `kept` is, as the product writes it.
+async fn merge(pool: &PgPool, f: &Fixture, duplicate: Uuid, kept: Uuid) {
+    sqlx::query(
+        "INSERT INTO employee_identity_resolutions (org_id, employee_id, verdict, \
+           merged_into_employee_id, reason_code, resolved_by, step_up_assertion_id) \
+         VALUES ($1, $2, 'SAME', $3, 'DUPLICATE', $4, gen_random_uuid())",
+    )
+    .bind(f.principal.org_id.as_uuid())
+    .bind(duplicate)
+    .bind(kept)
+    .bind(*f.principal.user_id.as_uuid())
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
 /// Each person's answer: `None` when cancelled, else the refusal's code.
 fn answers(done: &BulkSetupDeleteResponse) -> BTreeMap<Uuid, Option<&'static str>> {
     done.results
@@ -74,18 +90,7 @@ async fn a_bulk_setup_delete_cancels_everyone_it_can_and_names_each_refusal(pool
     .unwrap();
     let kept = register(&f, "bk-5", "2026-09-01", "B-005").await;
     let duplicate = register(&f, "bk-6", "2026-09-01", "B-006").await;
-    sqlx::query(
-        "INSERT INTO employee_identity_resolutions (org_id, employee_id, verdict, \
-           merged_into_employee_id, reason_code, resolved_by, step_up_assertion_id) \
-         VALUES ($1, $2, 'SAME', $3, 'DUPLICATE', $4, gen_random_uuid())",
-    )
-    .bind(org)
-    .bind(duplicate)
-    .bind(kept)
-    .bind(*f.principal.user_id.as_uuid())
-    .execute(&pool)
-    .await
-    .unwrap();
+    merge(&pool, &f, duplicate, kept).await;
     let gone = register(&f, "bk-7", "2026-09-01", "B-007").await;
     f.hr.setup_delete_employee(
         f.principal.clone(),
@@ -319,4 +324,37 @@ async fn a_bulk_setup_delete_is_refused_whole_while_an_import_records_people(poo
         done.results[0].ok,
         "the same request goes through once the lock is free"
     );
+}
+
+/// Two records of one person, both selected: both go, whichever id is first, at once and as a job.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_selection_takes_both_records_of_one_person(pool: PgPool) {
+    let f = crate::bulk_job::fixture(pool.clone()).await;
+    for as_job in [false, true] {
+        let mut kept_first = [Uuid::nil(); 2];
+        let mut kept_last = [Uuid::nil(); 2];
+        for (n, pair) in [&mut kept_first, &mut kept_last].into_iter().enumerate() {
+            for (m, id) in pair.iter_mut().enumerate() {
+                let key = format!("pair-{as_job}-{n}{m}");
+                *id = register(&f, &key, "2026-09-01", &key).await;
+            }
+            pair.sort();
+        }
+        merge(&pool, &f, kept_first[1], kept_first[0]).await;
+        merge(&pool, &f, kept_last[0], kept_last[1]).await;
+        let ids = [kept_first, kept_last].concat();
+        if as_job {
+            let (job, _) =
+                crate::bulk_job::submit(&f, "bulk-job-both-records", crate::bulk_job::by_ids(&ids))
+                    .await
+                    .unwrap();
+            f.hr.drive_bulk_jobs(f.principal.org_id, crate::bulk_job::ACT)
+                .await;
+            assert_eq!(crate::bulk_job::consistent(&pool, &f, job.id).await, 4);
+        } else {
+            let done = bulk(&f, &ids).await.unwrap();
+            assert_eq!(answers(&done), ids.iter().map(|&id| (id, None)).collect());
+            assert!(done.results.is_sorted_by_key(|r| r.employee_id));
+        }
+    }
 }

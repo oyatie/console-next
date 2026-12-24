@@ -106,9 +106,9 @@ impl HrService {
                 .bind(org_uuid)
                 .fetch_all(tx.as_mut())
                 .await?;
-                for person in pairs {
+                for &person in &pairs {
                     let (_, event) =
-                        setup_delete_in_tx(tx, &principal, person, SETUP_DELETE, (None, true))
+                        setup_delete_in_tx(tx, &principal, person, SETUP_DELETE, (None, &pairs))
                             .await?;
                     events.push(event);
                 }
@@ -142,7 +142,7 @@ impl HrService {
                 progress(&pool, org, id, done).await;
                 for person in people {
                     let (_, event) =
-                        setup_delete_in_tx(tx, &principal, person, SETUP_DELETE, (None, true)).await?;
+                        setup_delete_in_tx(tx, &principal, person, SETUP_DELETE, (None, &[])).await?;
                     events.push(event);
                     done.people += 1;
                     if done.people % 50 == 0 {
