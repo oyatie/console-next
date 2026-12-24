@@ -47643,7 +47643,10 @@ export interface operations {
     };
     downloadEmployeeImportForm: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description true: the roster opens with a column for why a row was left out, before the form's own columns, for the rows an apply left out. An upload maps every other column as usual and ignores that one. */
+                reason?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -47659,6 +47662,7 @@ export interface operations {
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
                 };
             };
+            400: components["responses"]["ValidationError"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
         };
