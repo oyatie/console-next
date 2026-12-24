@@ -15,7 +15,9 @@ apalis) and sqlx 0.9.1.
 
 | Advisory | Affected dependency path | Rationale and remaining risk | Exit / review action |
 | --- | --- | --- | --- |
-| [RUSTSEC-2026-0441](https://rustsec.org/advisories/RUSTSEC-2026-0441.html) | pin-utils 0.1.0 via async-imap 0.11.2 (console-comms-adapter-imap) | Unmaintained, not a vulnerability: upstream archived 2026-10-01. async-imap 0.12.0 still depends on it, so no upgrade removes it. The IMAP adapter is part of comms, which is not in the MVP. | Review by 2027-02-05: drop the ignore once async-imap moves to core::pin::pin! / pin-project, or replace the dependency. |
+| [RUSTSEC-2026-0441](https://rustsec.org/advisories/RUSTSEC-2026-0441.html) | pin-utils 0.1.0 via async-imap 0.12.0 (console-comms-adapter-imap) | Unmaintained, with no known hole and no version to move to: all versions are affected, and the newest async-imap still depends on it. The IMAP adapter is part of comms, which is not in the MVP. | Changes when a hole is reported or async-imap moves to core::pin::pin! / pin-project. Review by 2027-05-07. |
+| [RUSTSEC-2026-0543](https://rustsec.org/advisories/RUSTSEC-2026-0543.html) | chrono 0.4.46 via sqlx 0.8 (job queue), cedar-policy-core, calamine, async-imap and croner | Unmaintained, with no known hole and no version to move to: all versions are affected. The product's own dates use `time`. | Changes when a hole is reported or those libraries replace it. Review by 2027-04-16. |
+| [RUSTSEC-2026-0555](https://rustsec.org/advisories/RUSTSEC-2026-0555.html) | chrono-tz 0.10.4 in the workflow schedules (console-app) and the on-call shifts (console-ops-domain) | Unmaintained, with no known hole and no version to move to: all versions are affected. No library pulls it in. | Changes when a hole is reported or those two uses move to jiff, which croner 5.1 already supports. Review by 2027-04-23. |
 
 RUSTSEC-2026-0387 was removed from this ledger on 2026-11-03 after the curve
 stack moved to crypto-bigint 0.7.10 through p256 0.14.0.

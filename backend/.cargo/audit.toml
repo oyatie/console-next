@@ -10,8 +10,8 @@
 [advisories]
 ignore = [
   "RUSTSEC-2023-0071", # lock file only: rsa comes with the optional MySQL driver of sqlx 0.8, which nothing enables; goes when the job queue moves to sqlx 0.9
-  "RUSTSEC-2026-0441", # expires 2027-02-05: pin-utils is unmaintained, not vulnerable; via async-imap (comms IMAP adapter, not in MVP), 0.12 still depends on it
+  "RUSTSEC-2026-0441", # expires 2027-05-07: pin-utils is unmaintained, with no known hole and no version to move to; only async-imap (reading mailboxes, not in the MVP) pulls it in, its newest release too. Changes when a hole is reported or async-imap drops it
   "RUSTSEC-2026-0459", # lock file only: libsqlite3-sys comes with the optional SQLite driver of sqlx, which nothing enables; goes with sqlx 0.9.1
-  "RUSTSEC-2026-0543", # expires 2027-01-16: chrono is unmaintained, not vulnerable; it is the backend's date and time library, and moving off it is a separate change
-  "RUSTSEC-2026-0555", # expires 2027-01-16: chrono-tz is unmaintained, not vulnerable; confined to non-MVP workflow_schedules cron boundary alongside chrono (RUSTSEC-2026-0543), no fixed release
+  "RUSTSEC-2026-0543", # expires 2027-04-16: chrono is unmaintained, with no known hole and no version to move to; the job queue, cedar, calamine and async-imap pull it in. Changes when a hole is reported or those libraries replace it
+  "RUSTSEC-2026-0555", # expires 2027-04-23: chrono-tz is unmaintained, with no known hole and no version to move to; only our cron and on-call time zones use it. Changes when a hole is reported or those two move to jiff
 ]
