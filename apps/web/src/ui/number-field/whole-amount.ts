@@ -16,7 +16,9 @@ export function normalizeNumericInput(raw: string): string {
     .replace(/，/g, ",")
     .trim()
     .replace(/^(-?)\s*(?:[₩￦\\]|KRW)\s*/i, "$1")
-    .replace(/\s*KRW$/i, "");
+    // Two steps: whitespace before a word that is not there makes one expression slow on a long gap.
+    .replace(/KRW$/i, "")
+    .trimEnd();
   return /^-?\d{4,},\d{1,2}$/.test(ascii) ? ascii : ascii.replace(/,/g, "");
 }
 
