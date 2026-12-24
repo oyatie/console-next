@@ -4,7 +4,7 @@ import { isMessageId, t, type MessageId } from "@console/i18n";
 import { fmtDate, fmtDateTime, fmtKrw, fmtMinutes, fmtMonth, fmtNumber } from "@console/i18n/format";
 import type { IneligibleSeverance } from "./domain/severance";
 import type { Contract } from "./domain/facts";
-import { CHANGE_REQUEST_STATUS, EMPLOYMENT_TYPE, ID_TYPE, INSURER, LEAVE_TYPE, LIFECYCLE_EVENT, LIFECYCLE_STATE, actor, codeText, label, labeled, type Labeled } from "../../lib/labels";
+import { CHANGE_REQUEST_STATUS, EMPLOYMENT_TYPE, INSURER, LEAVE_TYPE, LIFECYCLE_EVENT, LIFECYCLE_STATE, actor, codeText, label, labeled, type Labeled } from "../../lib/labels";
 import { phoneDisplay } from "../../lib/pure/formats";
 import type { ChangeRequest, LifecycleEvent } from "./api";
 import { FIELDS, type Field } from "./domain/corrections";
