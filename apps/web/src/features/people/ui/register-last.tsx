@@ -40,7 +40,7 @@ export function RegisterLast({ onInvite }: { onInvite?: (id: string) => void }) 
           </>}
         />
       )}
-      <CommandError error={last.undoError} />
+      <CommandError error={last.undoError} own={last.undoRefusal} />
     </>
   );
 }

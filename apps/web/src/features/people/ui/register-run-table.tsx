@@ -22,7 +22,13 @@ const TYPE = { type: "employmentType", values: EMPLOYMENT_TYPES };
 const SHOWN_DONE = 5;
 
 /** One person registered in this run, as its row reads. */
-export type RunRow = { id: string; n: number; name: string; birth: string; number: string; type: string; place: string; hire: string; phone: string; position: string; pay: string; updatedAt: string; undone: boolean; /** Why the last undo of all left them. */ refused?: unknown };
+export type RunRow = {
+  id: string; n: number; name: string; birth: string; number: string; type: string; place: string; hire: string; phone: string; position: string; pay: string; updatedAt: string;
+  /** Where their undo stands; "changed": by someone since they were registered, so only their record cancels it. */
+  undo?: "sent" | "done" | "refused" | "changed";
+  /** Why it left them registered. */
+  why?: { code?: string; message?: string };
+};
 type Entry = { kind: "entry" };
 type Line = (RunRow & { kind: "done" }) | Entry;
 
@@ -67,7 +73,7 @@ export function RunTable(p: Props) {
   const col = (header: string, read: (r: RunRow) => ReactNode, entry: () => ReactNode, fit = false): Column<Line> => ({
     header,
     fit,
-    cell: (l) => (l.kind === "done" ? <span className={l.undone ? s.undone : undefined}>{read(l)}</span> : entry()),
+    cell: (l) => (l.kind === "done" ? <span className={l.undo === "done" ? s.undone : undefined}>{read(l)}</span> : entry()),
   });
   const columns: Column<Line>[] = [
     { header: t("register.run.col.n"), fit: true, cell: (l) => <span className={s.n}>{l.kind === "done" ? l.n : n}</span> },
@@ -75,7 +81,7 @@ export function RunTable(p: Props) {
       header: t("register.run.col.name"),
       cell: (l) =>
         l.kind === "done" ? (
-          <span className={`${s.done} ${l.undone ? s.undone : ""}`}>{!l.undone && <Check size={14} aria-hidden />}{l.name}</span>
+          <span className={`${s.done} ${l.undo === "done" ? s.undone : ""}`}>{l.undo !== "done" && <Check size={14} aria-hidden />}{l.name}</span>
         ) : (
           <TextInput {...p.nameField} name="name" data-run="name" aria-label={aria(t("register.run.col.name"))} aria-invalid={bad("name")} value={p.d.name} onChange={(e) => p.set("name", e.target.value)} />
         ),
@@ -132,7 +138,7 @@ export function RunTable(p: Props) {
       fit: true,
       cell: (l) =>
         l.kind === "done" ? (
-          l.undone ? <span className={s.n}>{t("register.run.undone")}</span> : p.undoable ? <Button variant="ghost" aria-label={t("register.run.undoOf", { name: l.name })} onClick={() => p.onUndo(l)}>{t("register.run.undo")}</Button> : null
+          l.undo === "done" ? <span className={s.n}>{t("register.run.undone")}</span> : p.undoable && l.undo !== "changed" ? <Button variant="ghost" aria-disabled={l.undo === "sent" || undefined} aria-label={t("register.run.undoOf", { name: l.name })} onClick={() => l.undo !== "sent" && p.onUndo(l)}>{t("register.run.undo")}</Button> : null
         ) : p.onSave ? (
           <Button variant="primary" aria-label={t("register.run.save")} onClick={p.onSave}>{t("register.run.submit")} <Kbd keys={modHint("↵")} /></Button>
         ) : null,

@@ -4,6 +4,7 @@
 import { useSyncExternalStore } from "react";
 import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
+import { codeOf } from "../../../reference/crud/present";
 import { onAccountChange } from "../api";
 import { employeeWarningText } from "./register-text";
 import { useUndoRegister } from "./use-register";
@@ -41,14 +42,19 @@ export function useLastRegistration(onUndone?: (id: string) => void) {
   const [r, ...earlier] = useReceipts();
   if (!r) return null;
   const drop = () => receipts.drop(r.id);
+  // What was said of the person before is not said of this one; an undo still unanswered holds the next and stays in view.
+  const undoError = undo.variables?.id === r.id || undo.isChecking ? undo.error : null;
+  // Changed by someone since: undoing again meets the same refusal, so their record is the way left.
+  const changed = codeOf(undoError) === "conflict";
   return {
     r,
     title: t("register.saved", { name: r.name, number: r.number }),
     notes: [...(r.warnings ?? []).map(employeeWarningText), ...(r.missedNumber ? [r.missedNumber] : [])],
     missed: earlier.filter((x) => x.missedNumber).length,
     drop,
-    undo: r.undoable ? () => undo.mutate({ id: r.id, updatedAt: r.updatedAt }, { onSuccess: () => (drop(), onUndone?.(r.id)) }) : undefined,
+    undo: r.undoable && !changed ? () => undo.mutate({ id: r.id, updatedAt: r.updatedAt }, { onSuccess: () => (drop(), onUndone?.(r.id)) }) : undefined,
     undoing: undo.isPending,
-    undoError: undo.error,
+    undoError,
+    undoRefusal: (code: string) => (code === "conflict" ? t("crud.bulkCancel.refusal.conflict") : undefined),
   };
 }

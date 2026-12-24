@@ -38,8 +38,10 @@ function Desk() {
 // The run's entry row before anyone is registered, the whole run page, the registration sheet as the roster opens it, and the page a desktop gives it.
 export function Fixture() {
   // Where rows pasted into a form lead.
-  if (useLocation().pathname === "/people/import") return <pre>{handedRows()}</pre>;
-  if (which === "run") return <RegisterRun />;
+  const { pathname } = useLocation();
+  if (pathname === "/people/import") return <pre>{handedRows()}</pre>;
+  // The run left for the roster, and the way back to it.
+  if (which === "run") return pathname === "/people" ? <button type="button" onClick={() => router.history.back()}>{pathname}</button> : <RegisterRun />;
   if (which === "desk") return <Desk />;
   return which === "table"
     ? <RunTable rows={[]} showAll={false} onShowAll={noop} d={EMPTY} set={noop} hireText="" onHire={noop} today="2026-11-19" places={["Assembly team 1", "Assembly team 2"].map(text => ({ id: text, text: `${text} · Example Precision Company › Seoul head office` }))} carried={() => false} invalid={new Set()} undoable={false} onUndo={noop} onSave={noop} />

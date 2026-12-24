@@ -27,7 +27,8 @@ export const api = {
   reply: created,
   /** Everyone sent to be registered, in order. */
   sent: [] as Sent[],
-  undo: (_id: string): Reply => ({ status: 200, json: {} }),
+  /** `null`: the server never answers. */
+  undo: (_id: string): Reply | null | Promise<Reply | null> => ({ status: 200, json: {} }),
   access: WHOLE as object, phase: "OPERATING", places: async () => 200,
 };
 beforeEach(async () => {
@@ -49,7 +50,10 @@ beforeAll(async () => {
   await page.route("**/api/v1/onboarding/checklist", route => route.fulfill({ json: { phase: api.phase, steps: [] } }));
   for (const [read, json] of Object.entries(COMPANY)) await page.route(`**/api/v1/${read}`, async route => route.fulfill({ status: await api.places(), json }));
   await page.route("**/api/v1/employee-number-rules", route => route.fulfill({ json: [] }));
-  await page.route("**/api/v1/employees/*", route => route.fulfill(route.request().method() === "DELETE" ? api.undo(route.request().url().split("/").at(-1)!) : { json: {} }));
+  await page.route("**/api/v1/employees/*", async route => {
+    const reply = route.request().method() === "DELETE" ? await api.undo(route.request().url().split("/").at(-1)!) : { json: {} };
+    return reply ? route.fulfill(reply) : route.abort();
+  });
   await page.route("**/api/v1/employees", async route => {
     if (route.request().method() !== "POST") return route.fallback();
     const body = route.request().postDataJSON() as Sent;
@@ -71,3 +75,17 @@ export const send = () => page.keyboard.press("Control+Enter");
 export const place = (n: number) => page.getByRole("combobox", { name: t("register.run.cell", { n, field: t("register.run.col.place") }), exact: true });
 /** The page where the router went. */
 export const at = () => page.evaluate(() => document.documentElement.dataset.at);
+/** `count` people registered in a row, during setup. */
+export const several = async (count: number, more?: () => Promise<void>) => {
+  api.phase = "SETUP";
+  await open("run", "ko", "&signed");
+  for (let n = 1; n <= count; n += 1) {
+    await cell(n, "name").fill(`Person ${n}`);
+    await cell(n, "hire").fill("2027-01-04");
+    await more?.();
+    await send();
+    await element(cell(n + 1, "name")).toBeFocused();
+  }
+};
+export const total = (n: number) => element(page.locator("header, h1").locator("..").getByRole("status").filter({ hasText: t("register.run.sum", { n }) }).first()).toBeVisible();
+export const undoOf = (n: number) => page.getByRole("button", { name: t("register.run.undoOf", { name: `Person ${n}` }), exact: true });

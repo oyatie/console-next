@@ -2,7 +2,7 @@
 import { expect, test } from "vitest";
 import { expect as element, type Request } from "@playwright/test";
 import { i18n, loadCatalog, t } from "@console/i18n";
-import { api, at, cell, created, mayBe, open, page, PART, place, refused, send, url } from "./register-run.browser-harness";
+import { api, at, cell, created, mayBe, open, page, PART, place, refused, send, several, total, undoOf, url } from "./register-run.browser-harness";
 
 /** The chip that keeps a value for the next person. */
 const keep = (field: "hire" | "place") => page.getByRole("button", { name: new RegExp(`^${t(`register.run.col.${field}`)} `) }).click();
@@ -171,21 +171,6 @@ test("a typed place that could be several is kept and holds the person until one
   await element(cell(2, "name")).toBeFocused();
   expect(api.sent).toMatchObject([{ org_unit_id: "u2" }]);
 });
-
-/** `count` people registered in a row, during setup. */
-const several = async (count: number, more?: () => Promise<void>) => {
-  api.phase = "SETUP";
-  await open();
-  for (let n = 1; n <= count; n += 1) {
-    await cell(n, "name").fill(`Person ${n}`);
-    await cell(n, "hire").fill("2027-01-04");
-    await more?.();
-    await send();
-    await element(cell(n + 1, "name")).toBeFocused();
-  }
-};
-const total = (n: number) => element(page.locator("header, h1").locator("..").getByRole("status").filter({ hasText: t("register.run.sum", { n }) }).first()).toBeVisible();
-const undoOf = (n: number) => page.getByRole("button", { name: t("register.run.undoOf", { name: `Person ${n}` }), exact: true });
 
 test("a person undone on the receipt is undone in the row too, and undo all goes on with the others", async () => {
   await several(3);

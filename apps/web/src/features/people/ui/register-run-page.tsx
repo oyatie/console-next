@@ -14,11 +14,11 @@ import { ReadSkeleton } from "../../../ui/skeleton/skeleton";
 import { birthDate, isCarried, type CarryKey, type Draft } from "../domain/register";
 import { resolvePlace } from "../domain/register-place";
 import { placeText } from "./register-text";
-import { receipts } from "./use-register-receipts";
 import { type RunRow } from "./register-run-table";
-import { useUndoAll, useUndoRegister } from "./use-register";
+import { useUndoAll } from "./use-register";
 import { focusFirstInput, useRegisterFocus } from "./use-register-focus";
 import { useRegisterForm } from "./use-register-form";
+import { run, useRunRows } from "./use-register-rows";
 
 const RegisterRunConsole = lazy(() => chunk(import("./register-run-console")).then((m) => ({ default: m.RegisterRunConsole })));
 
@@ -44,13 +44,13 @@ export function RegisterRun() {
   const [from, setFrom] = useState<Draft | null>(null);
   const [hireText, setHireText] = useState("");
   const [carry, setCarry] = useState<ReadonlySet<CarryKey>>(new Set());
-  const [rows, setRows] = useState<RunRow[]>([]);
+  const rows = useRunRows();
   const [showAll, setShowAll] = useState(false);
   const leave = () => void nav({ to: "/people", search: {} });
   const f = useRegisterForm({
     carry,
     onSaved: (e, d, unit) => {
-      setRows((rs) => [...rs, { id: e.id, n: rs.length + 1, name: e.name, birth: birthDate(d) ?? "", number: e.employee_number ?? "", type: d.type ?? "", place: unit, hire: d.hire, phone: d.phone, position: d.position, pay: d.pay, updatedAt: e.updated_at, undone: false }]);
+      run.add({ id: e.id, name: e.name, birth: birthDate(d) ?? "", number: e.employee_number ?? "", type: d.type ?? "", place: unit, hire: d.hire, phone: d.phone, position: d.position, pay: d.pay, updatedAt: e.updated_at });
       setFrom(d);
       if (!carry.has("hire")) setHireText("");
     },
@@ -76,26 +76,13 @@ export function RegisterRun() {
   };
   useKeys({ "registerRun.next": () => save(false), "registerRun.finish": () => save(true) });
 
-  const undo = useUndoRegister();
-  const undone = (id: string, refused?: unknown) => {
-    if (!refused) receipts.drop(id);
-    setRows((rs) => rs.map((x) => (x.id === id ? { ...x, undone: !refused, refused } : x)));
-  };
-  const undoAll = useUndoAll(undone);
-  const undoRow = (r: RunRow) => {
-    const pressed = document.activeElement;
-    undo.mutate({ id: r.id, updatedAt: r.updatedAt }, { onSuccess: () => {
-      undone(r.id);
-      // The button goes with the undo; whoever moved on meanwhile keeps their field.
-      if (document.activeElement === pressed) focusFirstInput(f.body);
-    } });
-  };
-  const live = rows.filter((r) => !r.undone);
-  const onUndoAll = () => {
-    undo.reset();
-    // The button goes with the last of them; whoever moved on meanwhile keeps their field.
-    undoAll.mutate(live, { onSuccess: () => { if (document.activeElement === document.body) focusFirstInput(f.body); } });
-  };
+  const undo = useUndoAll(run.tell);
+  const onUndo = (people: readonly RunRow[]) => undo.mutate(people, { onSuccess: () => {
+    // The button goes with the undo; whoever moved on meanwhile keeps their field.
+    if (document.activeElement === document.body) focusFirstInput(f.body);
+  } });
+  const live = rows.filter((r) => r.undo !== "done");
+  const undoable = live.filter((r) => r.undo !== "changed");
   const title = f.place ? t("register.run.titleAt", { place: placeText(f.units, f.place) }) : t("register.run.title");
   const places = options.map((o) => ({ id: o.unit.id, text: unitFirst(f.entities.length > 1 ? placeText(f.units, o) : unitPath(f.units, o.unit)), name: o.unit.name }));
 
@@ -117,11 +104,11 @@ export function RegisterRun() {
         onShowAll={() => setShowAll(true)}
         places={places}
         carried={(k) => isCarried(f.d, from, k, carry)}
-        undoError={undo.error}
-        undoing={undo.isPending || undoAll.isPending}
-        onUndoRow={undoRow}
-        onUndone={undone}
-        onUndoAll={onUndoAll}
+        undoCount={undoable.length}
+        undoing={rows.some((r) => r.undo === "sent")}
+        onUndoRow={(r) => onUndo([r])}
+        onUndone={(id) => run.tell(id, "done")}
+        onUndoAll={() => onUndo(undoable)}
         onSave={save}
       />
     </Suspense>

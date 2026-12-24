@@ -3,11 +3,8 @@ import { useEffect, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { modHint } from "../../../lib/mod-hint";
-import { CommandError } from "../../../lib/react/command-error";
-import { failureText } from "../../../lib/refusal";
 import type { ReadState } from "../../../lib/react/query-view";
 import { BulkJobRefused } from "../../../reference/bulk-job/ui/bulk-job-refused";
-import { codeOf } from "../../../reference/crud/present";
 import { Button } from "../../../ui/button/button";
 import { Kbd } from "../../../ui/kbd/kbd";
 import { Crumbs } from "../../../ui/page-head/crumbs";
@@ -42,7 +39,7 @@ export function RegisterRunConsole({
   onShowAll,
   places,
   carried,
-  undoError,
+  undoCount,
   undoing,
   onUndoRow,
   onUndone,
@@ -64,7 +61,8 @@ export function RegisterRunConsole({
   onShowAll: () => void;
   places: readonly PathOption[];
   carried: (k: CarryKey) => boolean;
-  undoError: unknown;
+  /** How many an undo of all would send. */
+  undoCount: number;
   undoing: boolean;
   onUndoRow: (r: RunRow) => void;
   /** Someone undone on their receipt. */
@@ -76,7 +74,10 @@ export function RegisterRunConsole({
   const unit = f.place?.unit;
   // The server deletes a registration made in setup for whoever edits the whole tenant.
   const undoable = setup && f.tenantWide;
-  const left = rows.flatMap((r) => (r.refused ? [{ id: r.id, name: r.name, code: codeOf(r.refused), message: failureText(r.refused) }] : []));
+  const left = rows.flatMap((r) => (r.why ? [{
+    id: r.id, name: r.name, ...r.why,
+    action: r.undo === "changed" && <Link to="/people/$id" params={{ id: r.id }} search={{}} className="link">{t("register.openRecord")}</Link>,
+  }] : []));
   // Held while a person is sent, and while what became of them is unknown.
   const held = reg.isPending || undefined;
   const drawn = q.data !== undefined;
@@ -112,7 +113,7 @@ export function RegisterRunConsole({
               {t("register.run.sum", { n: liveCount })}
               {unit ? <> · {t("register.run.unitNow", { unit: unit.name, count: unit.headcount })}</> : null}
             </bdi>
-            {undoable && liveCount > 1 && <Button size="sm" variant="ghost" aria-disabled={undoing || undefined} onClick={() => !undoing && onUndoAll()}>{t("register.run.undoAll", { n: liveCount })}</Button>}
+            {undoable && undoCount > 1 && <Button size="sm" variant="ghost" aria-disabled={undoing || undefined} onClick={() => !undoing && onUndoAll()}>{t("register.run.undoAll", { n: undoCount })}</Button>}
           </>
         ),
       }}
@@ -151,7 +152,6 @@ export function RegisterRunConsole({
             </div>
           )}
           {reg.error && !f.openingRefused && (cands.length === 0 || reg.isChecking) ? <RegisterError form={f} /> : null}
-          <CommandError error={undoError} />
           {left.length > 0 && <div role="alert"><BulkJobRefused refused={left} total={left.length} copy="crud.bulkCancel" /></div>}
         </>
       }

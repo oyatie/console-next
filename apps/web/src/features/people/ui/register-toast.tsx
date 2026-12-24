@@ -27,7 +27,7 @@ export function RegisterToast({ inline = false, onUndone }: { inline?: boolean; 
         onDismiss={last.drop}
         actions={<Link to="/people/$id" params={{ id: last.r.id }} search={{}} className={receiptAction}>{t("register.openRecord")}</Link>}
       />
-      <CommandError error={last.undoError} />
+      <CommandError error={last.undoError} own={last.undoRefusal} />
     </div>
     {missed > 0 && (
       <Receipt

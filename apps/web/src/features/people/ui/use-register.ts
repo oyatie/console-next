@@ -2,10 +2,12 @@ import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
 import { localChunk } from "../../../lib/chunk-guard";
 import { useCommand } from "../../../lib/react/command";
+import { failureText } from "../../../lib/refusal";
 import { phoneE164, FORMATS } from "../../../lib/pure/formats";
 import { birthDate, contractEnd, numberKind, type Draft } from "../domain/register";
 import { createEmployee, problemOf, setupDeleteEmployee } from "../api";
 import type { resolvePlace } from "../domain/register-place";
+import type { RunRow } from "./register-run-table";
 import { wholeOf } from "../../../ui/number-field/whole-amount";
 
 type Detail = components["schemas"]["EmployeeDetail"];
@@ -118,10 +120,23 @@ const undoOne = async ({ id, updatedAt }: Undo) => {
 export const useUndoRegister = () => useCommand({ run: undoOne, invalidates: REGISTER_READS });
 
 /**
- * Undo of several, one after another, `tell` called with each one's outcome; the lists are read again once, after the last.
+ * Undo of one or several, one after another, `tell` called as each goes and with what became of it; the lists are read
+ * again once, after the last. The first person left without any answer ends it: the next would wait as long.
  * Not the bulk setup delete: that one checks no version, so it would delete what someone else changed since.
  */
-export const useUndoAll = (tell: (id: string, refused?: unknown) => void) => useCommand({
-  run: async (people: readonly Undo[]) => { for (const p of people) await undoOne(p).then(() => tell(p.id), (error) => tell(p.id, error)); },
+export const useUndoAll = (tell: (id: string, undo: RunRow["undo"], why?: RunRow["why"]) => void) => useCommand({
+  run: async (people: readonly Undo[]) => {
+    for (const p of people) tell(p.id, "sent");
+    let silent = false;
+    for (const p of people) {
+      if (silent) tell(p.id, "refused", { code: "not_tried" });
+      else await undoOne(p).then(() => tell(p.id, "done"), (error) => {
+        const answer = problemOf(error);
+        silent = !answer?.status;
+        // The setup delete says a bare conflict only of a record changed since it was read.
+        tell(p.id, answer?.code === "conflict" ? "changed" : "refused", silent ? { code: "no_answer" } : { code: answer?.code, message: failureText(error) });
+      });
+    }
+  },
   invalidates: REGISTER_READS,
 });
