@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { Check, CheckCircle2, Loader2, SearchCheck, Undo2, X } from "lucide-react";
 import { t } from "@console/i18n";
 import { StatusDock } from "../status-dock/status-dock";
@@ -39,6 +39,7 @@ export function Receipt(props: ReceiptProps) {
 }
 
 function Body(props: ReceiptProps) {
+  const whyId = useId();
   switch (props.state) {
     case "draft":
       return (
@@ -74,9 +75,9 @@ function Body(props: ReceiptProps) {
       return (
         <div className={s.toast}>
           <Check size={16} aria-hidden />
-          <span className={s.grow}>{[props.message, props.undoWhy].filter(Boolean).join(" · ")}</span>
+          <span className={s.grow}>{props.message}{props.undoWhy && <> · <span id={whyId}>{props.undoWhy}</span></>}</span>
           {props.onUndo && (
-            <button type="button" className={s.undo} onClick={props.undoWhy ? undefined : props.onUndo} disabled={props.undoing} aria-disabled={props.undoWhy ? true : undefined} aria-description={props.undoWhy}>
+            <button type="button" className={s.undo} onClick={props.undoWhy ? undefined : props.onUndo} disabled={props.undoing} aria-disabled={props.undoWhy ? true : undefined} aria-describedby={props.undoWhy && whyId}>
               <Undo2 size={14} aria-hidden />
               {t("uiReceipt.undoApplied")}
             </button>

@@ -47,8 +47,9 @@ test.each(["run", "roster", "sheet", "desk"])("without a connection the receipt 
   const said = page.getByRole("status").filter({ hasText: "Person 1" }).filter({ hasText: t("register.run.undoOffline") });
   await page.context().setOffline(true);
   try {
-    await receiptUndo().press("Enter");
+    // Pressed before the page has heard of the lost connection, the undo is sent and waits for it.
     await element(said).toBeVisible();
+    await receiptUndo().press("Enter");
     await element(receiptUndo()).toHaveAccessibleDescription(t("register.run.undoOffline"));
     await element(receiptUndo()).toBeFocused();
   } finally {
