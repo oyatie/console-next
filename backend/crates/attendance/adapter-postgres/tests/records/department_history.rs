@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! The days of a month follow the department history as it reads now: a move recorded late, a move
-//! and back, a while in no department, a move rescinded. A later move leaves a closed month alone.
+//! and back, a while in no department, a move rescinded, a change made without a date. A later
+//! move leaves a closed month alone.
 use std::collections::BTreeMap;
 
-use console_attendance_adapter_postgres::GridQuery;
+use console_attendance_adapter_postgres::{BoardQuery, GridQuery};
 use console_attendance_application::CloseMonth;
 use console_attendance_application::schedule::PatternInput;
 use console_attendance_domain::schedule::{DayKind, Level};
@@ -28,6 +29,13 @@ const AFTERNOONS: u32 = 300;
 
 /// The first person works at the site in no department with a schedule of its own.
 async fn hired(owner: PgPool) -> World {
+    let w = with_afternoons(owner).await;
+    moved(&w, None, Some(w.dept), date!(2020 - 01 - 02)).await;
+    w
+}
+
+/// The site, and a department that works afternoons only.
+async fn with_afternoons(owner: PgPool) -> World {
     let w = scheduled(owner).await;
     let work = json!({"kind": "WORK", "shift": {"start": 780, "end": 1110, "breaks": [{"start": 900, "end": 930}]}});
     let afternoons = PatternInput {
@@ -51,8 +59,19 @@ async fn hired(owner: PgPool) -> World {
         .assign_schedule(&w.hr(), &key(), input)
         .await
         .unwrap();
-    moved(&w, None, Some(w.dept), date!(2020 - 01 - 02)).await;
     w
+}
+
+/// Changes the employee's own record alone, as setup, an import and a correction do.
+async fn placed(w: &World, unit: Uuid) {
+    seed(
+        &w.owner,
+        format!(
+            "UPDATE employees SET org_unit_id = '{unit}' WHERE id = '{}'",
+            w.people[0]
+        ),
+    )
+    .await;
 }
 
 /// Records a move as HR does: the dated event, and the employee's own record.
@@ -81,6 +100,19 @@ async fn moved(w: &World, from: Option<Uuid>, to: Option<Uuid>, on: Date) -> Uui
     id
 }
 
+/// What the board of `date` calls the group the first person is in.
+async fn board_group(w: &World, date: Date) -> String {
+    let query = BoardQuery {
+        date: Some(date),
+        all_rows: true,
+        ..Default::default()
+    };
+    let board = w.store.day_board(&w.hr(), query).await.unwrap();
+    let mut groups = board.groups.into_iter();
+    let mine = groups.find(|g| g.rows.iter().any(|r| r.employee_id == w.people[0]));
+    mine.unwrap().name
+}
+
 async fn planned(w: &World) -> [u32; 4] {
     let person = w
         .store
@@ -106,7 +138,7 @@ async fn days_follow_the_department_history_as_it_reads_now(owner: PgPool) {
     let (old, new) = (Some(w.dept), Some(w.team));
     assert_eq!(planned(&w).await, [SITE; 4]);
 
-    let late = moved(&w, old, new, date!(2026 - 10 - 08)).await;
+    moved(&w, old, new, date!(2026 - 10 - 08)).await;
     let recorded_late = [SITE, AFTERNOONS, AFTERNOONS, AFTERNOONS];
     assert_eq!(planned(&w).await, recorded_late, "a move recorded late");
 
@@ -115,16 +147,63 @@ async fn days_follow_the_department_history_as_it_reads_now(owner: PgPool) {
     let a_while_in_none = [SITE, AFTERNOONS, SITE, AFTERNOONS];
     assert_eq!(planned(&w).await, a_while_in_none, "a while in none");
 
-    moved(&w, new, old, date!(2026 - 10 - 26)).await;
+    let last = moved(&w, new, old, date!(2026 - 10 - 26)).await;
     let back = [SITE, AFTERNOONS, SITE, SITE];
     assert_eq!(planned(&w).await, back, "back where they came from");
 
+    // HR may rescind the latest change alone, which gives the record back what it held before.
     seed(&w.owner, format!(
         "INSERT INTO employee_lifecycle_events (org_id, employee_id, event_type, to_status, effective_date, comment, created_by, voids_event_id) \
-         VALUES ('{org}', '{who}', 'RESCIND', 'ACTIVE', '2026-10-08', 'not moved', '{admin}', '{late}')",
+         VALUES ('{org}', '{who}', 'RESCIND', 'ACTIVE', '2026-10-26', 'not moved', '{admin}', '{last}')",
         org = w.org, who = w.people[0], admin = w.admin,
     )).await;
-    assert_eq!(planned(&w).await, [SITE; 4], "the first move rescinded");
+    placed(&w, w.team).await;
+    assert_eq!(
+        planned(&w).await,
+        a_while_in_none,
+        "the last move rescinded"
+    );
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn days_before_a_move_keep_the_department_it_left(owner: PgPool) {
+    let w = with_afternoons(owner).await;
+    // Placed at setup, so nothing dated says where they were before their first move.
+    placed(&w, w.dept).await;
+    moved(&w, Some(w.dept), Some(w.team), date!(2026 - 10 - 08)).await;
+    let from_the_move = [SITE, AFTERNOONS, AFTERNOONS, AFTERNOONS];
+    assert_eq!(planned(&w).await, from_the_move, "a first move");
+
+    // The schedule reads tell the same days, and the order of levels of the month's first day.
+    let read = w
+        .store
+        .schedule_calendar(&w.hr(), Level::Person, w.people[0], "2026-10".into())
+        .await
+        .unwrap();
+    let minutes = TUESDAYS.map(|day| {
+        let day = read.days.iter().find(|d| d.date == day).unwrap();
+        u32::from(day.shift.as_ref().unwrap().minutes)
+    });
+    assert_eq!(minutes, from_the_move);
+    let level = |level| read.stack.iter().find(|e| e.level == level).unwrap();
+    assert_eq!(level(Level::Department).scope_id, Some(w.dept));
+    assert!(level(Level::Workplace).wins, "{:?}", read.stack);
+
+    // A change without a date after the move is what the next move says it left.
+    placed(&w, w.dept).await;
+    moved(&w, Some(w.dept), Some(w.team), date!(2026 - 10 - 26)).await;
+    let changed_since = [SITE, SITE, SITE, AFTERNOONS];
+    assert_eq!(planned(&w).await, changed_since, "changed without a date");
+
+    // The board names the department they left even once that is dissolved.
+    let named = board_group(&w, TUESDAYS[0]).await;
+    assert_ne!(named, board_group(&w, TUESDAYS[3]).await);
+    seed(&w.owner, format!(
+        "INSERT INTO org_unit_revisions (org_id, org_unit_id, version, command_id, actor_id, payload_digest, attributes, receipt) \
+         SELECT org_id, org_unit_id, version + 1, gen_random_uuid(), actor_id, payload_digest, attributes || '{{\"status\": \"dissolved\"}}', receipt \
+         FROM org_unit_revisions WHERE org_unit_id = '{}' ORDER BY version DESC LIMIT 1", w.dept,
+    )).await;
+    assert_eq!(board_group(&w, TUESDAYS[0]).await, named);
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

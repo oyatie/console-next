@@ -8,6 +8,7 @@ use uuid::Uuid;
 
 use super::{BoardReadAccess, BoardReadTarget};
 use crate::schedule::ScheduleStoreError;
+use crate::schedule::moves::{Move, left_after, load_moves};
 use crate::schedule::org::Person;
 
 #[derive(Debug, Clone)]
@@ -39,13 +40,18 @@ pub(crate) struct Member {
     places: Vec<Span<(Option<Uuid>, Option<Uuid>)>>,
     crews: Vec<Span<Uuid>>,
     departments: Vec<Span<Option<Uuid>>>,
+    moves: Vec<Move>,
     today: Date,
 }
 
 impl Member {
-    /// The department held on `date`. The period that covers today reads the employee's own record,
-    /// which setup and corrections change without a dated event; so does a day no period covers.
+    /// The department held on `date`: the one the next move left, else the dated one. The period
+    /// that covers today reads the employee's own record, which setup and corrections change
+    /// without a dated event; so does a day no period covers.
     fn unit_on(&self, date: Date) -> Option<Uuid> {
+        if let Some(left) = left_after(&self.moves, date) {
+            return left;
+        }
         match self.departments.iter().find(|s| s.covers(date)) {
             Some(period) if !period.covers(self.today) => period.value,
             _ => self.unit,
@@ -173,6 +179,7 @@ pub(crate) async fn load_members(
         .bind(today)
         .fetch_all(tx.as_mut())
         .await?;
+    let mut moves = load_moves(tx, today, only.as_deref()).await?;
     let mut order: Vec<Uuid> = Vec::new();
     let mut by_id: BTreeMap<Uuid, Member> = BTreeMap::new();
     for r in rows {
@@ -200,6 +207,7 @@ pub(crate) async fn load_members(
                 places: vec![place],
                 crews: Vec::new(),
                 departments: Vec::new(),
+                moves: moves.remove(&id).unwrap_or_default(),
                 today,
             },
         );
@@ -285,6 +293,7 @@ mod tests {
                 },
             ],
             departments: Vec::new(),
+            moves: Vec::new(),
             today: date!(2026 - 10 - 20),
             crews: vec![Span {
                 from: date!(2026 - 10 - 12),
@@ -329,6 +338,7 @@ mod tests {
                 ),
                 span(date!(2026 - 12 - 01), None, Some(second)),
             ],
+            moves: Vec::new(),
             today: date!(2026 - 10 - 20),
         };
         let on = |date| m.on(date).unwrap().unit;

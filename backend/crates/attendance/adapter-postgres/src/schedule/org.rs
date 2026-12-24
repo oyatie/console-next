@@ -14,6 +14,7 @@ use time::Date;
 use uuid::Uuid;
 
 use super::ScheduleStoreError;
+use super::moves::{Move, left_after, load_moves};
 use super::universe::today_kst;
 
 #[derive(Debug, Clone)]
@@ -225,6 +226,22 @@ pub(crate) async fn load_roster(
     date: Date,
     only: Option<Uuid>,
 ) -> Result<Vec<Person>, ScheduleStoreError> {
+    let today = today_kst();
+    let moves = if date < today {
+        load_moves(tx, today, only.as_ref().map(std::slice::from_ref)).await?
+    } else {
+        HashMap::new()
+    };
+    roster_on(tx, date, only, &moves).await
+}
+
+/// [`load_roster`] for a caller that reads many days, and their moves once.
+pub(crate) async fn roster_on(
+    tx: &mut Transaction<'_, Postgres>,
+    date: Date,
+    only: Option<Uuid>,
+    moves: &HashMap<Uuid, Vec<Move>>,
+) -> Result<Vec<Person>, ScheduleStoreError> {
     let rows = sqlx::query(ROSTER_SQL)
         .bind(date)
         .bind(only)
@@ -246,14 +263,15 @@ pub(crate) async fn load_roster(
     rows.into_iter()
         .map(|row| {
             let id = row.try_get(0)?;
+            let left = moves.get(&id).and_then(|m| left_after(m, date));
             Ok(Person {
                 id,
                 number: row.try_get(1)?,
                 name: row.try_get(2)?,
                 legal_entity_id: row.try_get(3)?,
                 workplace_id: row.try_get(4)?,
-                unit: match held.get(&id) {
-                    Some(unit) => *unit,
+                unit: match left.or_else(|| held.get(&id).copied()) {
+                    Some(unit) => unit,
                     None => row.try_get(5)?,
                 },
                 crew: row.try_get(6)?,

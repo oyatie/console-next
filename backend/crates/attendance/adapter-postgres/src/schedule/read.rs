@@ -12,7 +12,8 @@ use time::{Date, Duration, Month};
 use uuid::Uuid;
 
 use super::layers::scope_name;
-use super::org::{Person, load_org, load_roster};
+use super::moves::load_moves;
+use super::org::{Person, load_org, load_roster, roster_on};
 use super::preview::authorize_scope;
 use super::universe::{StoredLayer, Universe, today_kst};
 use super::{ScheduleStoreError, codes};
@@ -124,12 +125,13 @@ async fn calendar_for(
     let mut days = Vec::new();
     // Whoever the person was on the day the order of levels is told for.
     let mut then = base.clone();
+    let moves = load_moves(tx, today, Some(&[id])).await?;
     let mut d = first;
     while d <= last {
         // one roster read per day for a person (31 small reads), so a
         // mid-month relocation shows on its day; batch by assignment range if it shows.
         let p = match &person {
-            Some(_) => load_roster(tx, d, Some(id))
+            Some(_) => roster_on(tx, d, Some(id), &moves)
                 .await?
                 .pop()
                 .unwrap_or_else(|| base.clone()),
@@ -211,9 +213,11 @@ impl PgAttendanceStore {
                 }
                 let mut days = Vec::new();
                 let mut any_placed = false;
+                let moves = load_moves(tx, today_kst(), Some(&[employee_id])).await?;
                 let mut d = start_date;
                 while d <= end_date {
-                    let Some(person) = load_roster(tx, d, Some(employee_id)).await?.pop() else {
+                    let Some(person) = roster_on(tx, d, Some(employee_id), &moves).await?.pop()
+                    else {
                         return Ok(None);
                     };
                     any_placed = true;

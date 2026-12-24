@@ -9,6 +9,7 @@ mod holiday_writes;
 mod holidays;
 pub mod import_crews;
 mod layers;
+pub(crate) mod moves;
 pub(crate) mod org;
 mod patterns;
 pub(crate) mod preview;
