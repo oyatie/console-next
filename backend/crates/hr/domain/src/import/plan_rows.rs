@@ -37,7 +37,7 @@ use super::plan_cells_id::{
     apply_cell_overrides, is_pre_hire_not_issued_candidate, new_identity_refusal,
     not_issued_key_counts, parse_plan_date, resolve_new_person_id_type, validate_row_id_precheck,
 };
-use super::plan_dates::ends;
+use super::plan_dates::{ends, leave_without_status};
 use super::plan_group;
 use super::plan_identity::{Identity, candidate, identify};
 use super::plan_numbers;
@@ -289,7 +289,7 @@ fn new_person(
     // Read within the employer once it is confirmed: not unknown yet, so not asked about.
     let waiting = plan_place::awaits_employer(row, decisions);
     // The employment profile holds the end dates and only an employment type makes one: without
-    // it they are held, never lost without a word.
+    // it they are held, and so is a leave the status does not say the person is on.
     let mut deferred = Vec::from_iter(unmapped.clone());
     if kind.is_none() {
         let ends = [
@@ -305,6 +305,7 @@ fn new_person(
             })
         }));
     }
+    deferred.extend(leave_without_status(row, status, decisions));
     let (first, held) = super::facts::first_records(row, hire);
     PlannedRow {
         new_person: Some(NewPerson {

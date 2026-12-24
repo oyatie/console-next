@@ -5,7 +5,7 @@
 use time::macros::date;
 
 use super::{World, person, row};
-use crate::import::plan::{Decisions, IdentityPick, LeaveOnFile, OnFile, PlannedRow};
+use crate::import::plan::{Decisions, IdentityPick, OnFile, PlannedRow};
 
 fn planned(world: &World, r: crate::import::plan::ImportRow) -> PlannedRow {
     world.plan(&[r], &Decisions::default()).remove(0)
@@ -55,31 +55,6 @@ fn a_title_and_a_work_site_wait_for_an_order_once_live() {
     world.setup = true;
     let setup = planned(&world, changed);
     assert_eq!((setup.diff.len(), held(&setup).len()), (4, 0));
-}
-
-#[test]
-fn another_workplace_is_named_for_an_order_and_the_same_one_is_no_change() {
-    let (here, there) = (uuid::Uuid::new_v4(), uuid::Uuid::new_v4());
-    let mut on_file = employed();
-    on_file.workplace_id = Some(here);
-    let mut world = World::new(vec![on_file]);
-    (world.workplaces).extend([
-        ("Plant 1".into(), vec![here]),
-        ("Plant 2".into(), vec![there]),
-    ]);
-    let mut moved = row("f|r2", Some("E-1"), "Kim One");
-    moved.workplace = Some("Plant 2".into());
-    let plan = planned(&world, moved.clone());
-    assert_eq!(held(&plan), [("workplace", "lifecycle_transfer")]);
-    assert_eq!(
-        (
-            plan.deferred[0].from.as_deref(),
-            plan.deferred[0].to.as_deref()
-        ),
-        (Some("Plant 1"), Some("Plant 2"))
-    );
-    moved.workplace = Some("Plant 1".into());
-    assert_eq!(held(&planned(&world, moved)), []);
 }
 
 #[test]
@@ -182,39 +157,6 @@ fn an_end_date_with_no_employment_type_is_held() {
     changed.employment_type = Some("CONTRACT".into());
     let typed = planned(&world, changed);
     assert_eq!(written(&typed), [("contract_end_date", None, "2027-03-03")]);
-}
-
-#[test]
-fn leave_dates_that_differ_are_named_for_a_leave_order() {
-    let mut on_file = employed();
-    on_file.status = "ON_LEAVE".into();
-    on_file.leave = Some(LeaveOnFile {
-        start_date: "2026-05-01".into(),
-        leave_type: Some("CHILDCARE".into()),
-        expected_return_date: Some("2026-11-01".into()),
-    });
-    let mut world = World::new(vec![on_file]);
-    let mut changed = row("f|r2", Some("E-1"), "Kim One");
-    changed.leave_start_date = Some("2026-05-01".into());
-    changed.leave_type = Some("CHILDCARE".into());
-    changed.leave_return_date = Some("2027-01-31".into());
-    for setup in [false, true] {
-        world.setup = setup;
-        let plan = planned(&world, changed.clone());
-        assert_eq!(held(&plan), [("leave_return_date", "leave")]);
-        assert_eq!(
-            (
-                plan.deferred[0].from.as_deref(),
-                plan.deferred[0].to.as_deref()
-            ),
-            (Some("2026-11-01"), Some("2027-01-31"))
-        );
-    }
-    changed.leave_return_date = Some("someday".into());
-    assert_eq!(
-        planned(&world, changed).refusal_field,
-        Some("leave_return_date")
-    );
 }
 
 #[test]

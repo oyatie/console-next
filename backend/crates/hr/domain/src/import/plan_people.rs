@@ -4,9 +4,10 @@
 
 use super::normalize::employment_type_code;
 use super::plan::{
-    Candidate, Decisions, Deferred, FactChange, FieldChange, ImportRow, OnFile, PlanFacts,
-    PlannedRow,
+    Candidate, Decisions, Deferred, ENTITY_UNDECIDED, FactChange, FieldChange, ImportRow, OnFile,
+    PlanFacts, PlannedRow,
 };
+use super::plan_cells_id::parse_plan_date;
 use super::plan_dates::{Standing, end_changes, leave_changes};
 use super::plan_identity::candidate;
 use super::plan_status::status_of;
@@ -151,12 +152,19 @@ pub(super) fn existing(
                 .get(&super::company_review::company_key(row)),
         )
         .is_some_and(|(from, places)| !places.contains(&from));
-    if entity_moves {
+    // Nobody placed them yet: that is done in the queue of people with no workplace.
+    let unplaced = person.workplace_id.is_none();
+    let move_route = match (entity_moves, unplaced) {
+        (true, _) => "entity_transfer",
+        (_, true) => "placement",
+        _ => "lifecycle_transfer",
+    };
+    if entity_moves || unplaced && !row.company.is_empty() && row.company != person.company {
         deferred.push(Deferred {
             field: "company",
-            from: Some(person.company.clone()),
+            from: Some(person.company.clone()).filter(|company| company != ENTITY_UNDECIDED),
             to: Some(row.company.clone()),
-            route: "entity_transfer",
+            route: move_route,
         });
     }
     if let Some(unit) = &row.org_unit
@@ -171,15 +179,10 @@ pub(super) fn existing(
             field: "org_unit",
             from: person.org_unit.clone(),
             to: Some(unit.clone()),
-            route: if entity_moves {
-                "entity_transfer"
-            } else {
-                "lifecycle_transfer"
-            },
+            route: move_route,
         });
     }
-    // A workplace follows the department an order moves the person to; the import only names it.
-    if let Some(text) = row.workplace.as_ref().filter(|_| person.status != "EXITED") {
+    if let Some(text) = &row.workplace {
         let named = super::plan_place::named_workplace(row, facts, decisions);
         let here = (facts.workplaces.iter())
             .find(|(_, ids)| person.workplace_id.is_some_and(|at| ids.contains(&at)))
@@ -193,11 +196,7 @@ pub(super) fn existing(
                 field: "workplace",
                 from: here.cloned(),
                 to: Some(text.clone()),
-                route: if entity_moves {
-                    "entity_transfer"
-                } else {
-                    "lifecycle_transfer"
-                },
+                route: move_route,
             });
         }
     }
@@ -212,6 +211,12 @@ pub(super) fn existing(
             route: "correction",
         });
     }
+    let left = person.exit_date.map(|day| day.to_string());
+    let read = |text: &String| {
+        parse_plan_date(text, "exit_date")
+            .ok()
+            .map(|day| day.to_string())
+    };
     match (person.status.as_str(), &row.exit_date) {
         ("EXITED", None) => deferred.push(Deferred {
             field: "employment_status",
@@ -219,10 +224,16 @@ pub(super) fn existing(
             to: rehire.map(|hire| hire.to_string()),
             route: "rehire",
         }),
-        ("EXITED", Some(_)) => {}
+        ("EXITED", Some(exit)) if read(exit) == left => {}
+        ("EXITED", Some(exit)) => deferred.push(Deferred {
+            field: "exit_date",
+            from: left,
+            to: read(exit).or_else(|| Some(exit.clone())),
+            route: "correction",
+        }),
         (_, Some(exit)) => deferred.push(Deferred {
             field: "exit_date",
-            from: person.exit_date.map(|d| d.to_string()),
+            from: left,
             to: Some(exit.clone()),
             route: "exit_case",
         }),
@@ -257,9 +268,33 @@ pub(super) fn existing(
         }
         Err((code, field)) => return refused(base, code, field),
     }
+    // No order moves someone who left: their rehire takes the values, or nothing does.
+    if person.status == "EXITED" {
+        let orders = ["lifecycle_transfer", "placement", "lifecycle", "leave"];
+        for held in deferred.iter_mut().filter(|d| orders.contains(&d.route)) {
+            held.route = ["former", "rehire"][usize::from(rehire.is_some())];
+        }
+    }
     // The staged facts and the mobile phone, by name: their values stay in the stage.
     let mut staged_facts = row.staged_facts.clone();
     staged_facts.extend(row.has_phone.then(|| "phone".to_owned()));
+    // The first registration number on record is written from the stage, as for a new person,
+    // and brings its type; a type alone is a correction.
+    let typed = (row.id_type.as_deref()).and_then(crate::profile::identity::parse_id_type_import);
+    if row.has_rrn
+        && row.identity_hash().is_some()
+        && person.rrn_hmac.is_none()
+        && person.rrn_hmac_v2.is_none()
+    {
+        staged_facts.push("rrn".into());
+    } else if let Some(typed) = typed.filter(|t| person.id_type.as_deref() != Some(t.as_str())) {
+        deferred.push(Deferred {
+            field: "id_type",
+            from: person.id_type.clone(),
+            to: Some(typed.as_str().to_owned()),
+            route: "correction",
+        });
+    }
     PlannedRow {
         // The run's plan weighs a staged fact against the record at the uploader's read level.
         outcome: if diff.is_empty() && fact_changes.is_empty() && staged_facts.is_empty() {

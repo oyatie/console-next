@@ -17,7 +17,7 @@ export const outcomeLabel = (o: ImportOutcome) => label(IMPORT_OUTCOME, o);
 export const sourceLabel = (s: string) => known(`importSheet.source.${s}`, s);
 export const candidateBasisLabel = (basis: string) => known(`importValues.basis.${basis}`, basis);
 
-export const routeLabel = (r: ImportDeferred["route"]) => known(`import.route.${r}`, r);
+export const routeLabel = (r: ImportDeferred["route"]) => known(`import.route.${r}`, known(`importChanges.route.${r}`, r));
 export const refusalLabel = (code: string) =>
   known(`import.refusal.${code}`, known(`importReview.refusal.${code}`, code));
 export const employmentTypeLabel = (code: string) => known(`enum.employmentType.${code}`, code);
@@ -70,7 +70,9 @@ export function factText(field: string, v: unknown): string {
   // A date the server could not read stays as the file has it.
   if (field.endsWith("_date") && /^\d{4}-\d{2}-\d{2}$/.test(raw)) return fmtDate(raw);
   if (field === "employment_type") return employmentTypeLabel(raw);
+  if (field === "employment_status") return employeeStatusLabel(raw);
   if (field === "leave_type") return leaveTypeLabel(raw);
+  if (field === "id_type") return idTypeLabel(raw);
   if (field === "leave_settlement_basis") return known(`rosterFacts.leaveBasis.${raw}`, raw);
   if (field === "work_arrangement") return known(`attendancePatterns.kind.${raw}`, raw);
   return raw;

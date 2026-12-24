@@ -70,3 +70,12 @@ test("a phone the import does not store says the record's phone stays, not that 
   expect(html).toContain(t("importReview.info.phone_unstored"));
   expect(html).not.toContain(t("importReview.info.other"));
 });
+
+test.each(["fact_invalid", "phone_invalid", "number_invalid", "example_people_skipped"])("%s says the value is left out, never that it applies as written", (reason) => {
+  const item: ReviewItem = { id: `r2#${reason}`, reason, blocking: false, sheet: "Roster", row: 2, field: "nationality", rows: 1 };
+  const dry = { rows: [{ source_key: "r2", sheet: "Roster", row: 2, name: "Uma Left", outcome: "insert" }] } as ImportDryRun;
+  const html = renderToStaticMarkup(<ReviewResolve item={item} dry={dry} picks={initialPicks()} busy={false} onResolve={() => undefined} onSheets={() => undefined} />);
+  expect(html).toContain(t(`importReview.reason.${reason}` as "importReview.reason.fact_invalid"));
+  expect(html).toContain(t(`importReview.info.${reason === "example_people_skipped" ? reason : "leftOut"}` as "importReview.info.other"));
+  expect(html).not.toContain(t("importReview.info.other"));
+});

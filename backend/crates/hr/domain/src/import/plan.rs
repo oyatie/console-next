@@ -125,9 +125,10 @@ pub struct FactChange {
 }
 
 /// A difference import never writes for an existing person, with where it
-/// is done instead: `lifecycle_transfer` (personnel order), `lifecycle` (contract
-/// renewal), `leave` (leave of absence), `correction`, `exit_case` (exit
-/// processing), `rehire` (rehire).
+/// is done instead: `lifecycle_transfer` (personnel order), `placement` (the queue of
+/// people with no workplace), `lifecycle` (contract renewal), `leave` (leave of absence),
+/// `correction`, `exit_case` (exit processing), `rehire` (rehire); `former`: nowhere, the
+/// record of someone who left stays as it is.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Deferred {
     pub field: &'static str,
@@ -269,7 +270,8 @@ pub struct PlannedRow {
     pub facts_unread: Vec<String>,
     /// `insert` / `update`: the staged facts this row records (home address, personal
     /// email, note, and the mobile phone of a person on file), by name alone; the settle
-    /// takes the values from the stage.
+    /// takes the values from the stage. `rrn`: the first registration number recorded for
+    /// a person on file.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub staged_facts: Vec<String>,
     /// Staged facts the person's record already holds and the uploader cannot read, and the

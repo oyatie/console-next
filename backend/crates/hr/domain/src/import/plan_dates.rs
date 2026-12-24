@@ -66,7 +66,8 @@ pub(super) fn end_changes(
         let Some(to) = to.filter(|to| from.as_ref() != Some(to)) else {
             continue;
         };
-        if at.profile && !at.rehire && !closed && (at.setup || from.is_none()) {
+        let open = at.profile && !closed && person.status != "EXITED";
+        if open && (at.setup || from.is_none()) {
             written.push(FactChange {
                 field: field.into(),
                 from: from.clone(),
@@ -101,12 +102,8 @@ pub(super) fn leave_changes(
     };
     let start = date("leave_start_date", &row.leave_start_date)?;
     let back = date("leave_return_date", &row.leave_return_date)?;
-    let kind = row.leave_type.as_deref().map(|text| {
-        leave_type_code(text)
-            .or_else(|| known_code("leave_type", decisions.leave_type_map.get(text)?))
-            .unwrap_or(text)
-            .to_owned()
-    });
+    let kind = (row.leave_type.as_deref())
+        .map(|text| leave_type(text, decisions).unwrap_or(text).to_owned());
     // A leave that ended is compared only with the same leave: another start is a new one.
     let on_file = person
         .leave
@@ -139,4 +136,42 @@ pub(super) fn leave_changes(
         route: "leave",
     })
     .collect())
+}
+
+/// The leave cells of a new person who is not on leave: none is recorded without that status.
+pub(super) fn leave_without_status(
+    row: &ImportRow,
+    status: &str,
+    decisions: &Decisions,
+) -> Vec<Deferred> {
+    let day = |raw: &str, field| parse_plan_date(raw, field).ok().map(|day| day.to_string());
+    let route = if status == "EXITED" {
+        "former"
+    } else {
+        "leave"
+    };
+    [
+        ("leave_start_date", &row.leave_start_date),
+        ("leave_type", &row.leave_type),
+        ("leave_return_date", &row.leave_return_date),
+    ]
+    .into_iter()
+    .filter_map(|(field, cell)| {
+        let text = cell.as_deref().filter(|_| status != "ON_LEAVE")?;
+        let read = match field {
+            "leave_type" => leave_type(text, decisions).map(ToOwned::to_owned),
+            _ => day(text, field),
+        };
+        Some(Deferred {
+            field,
+            from: None,
+            to: Some(read.unwrap_or_else(|| text.to_owned())),
+            route,
+        })
+    })
+    .collect()
+}
+
+fn leave_type(text: &str, decisions: &Decisions) -> Option<&'static str> {
+    leave_type_code(text).or_else(|| known_code("leave_type", decisions.leave_type_map.get(text)?))
 }

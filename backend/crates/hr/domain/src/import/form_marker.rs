@@ -2,9 +2,11 @@
 //! The form's marker sheet: what it records about the form a workbook was written from, and the roster
 //! sheet it maps by field key while the header row still reads exactly as the marker recorded it.
 
-use super::{FORM_ID, LISTS_SHEET, MARKER_SHEET, SPEC, form_columns, form_target_for_header};
+use super::{
+    FORM_ID, LISTS_SHEET, MARKER_SHEET, SPEC, SpecValue, Text, form_columns, form_target_for_header,
+};
 use crate::import::detect::{ColumnPlan, MappingSource, SheetDetection, known_target};
-use crate::import::grid::GridSheet;
+use crate::import::grid::{GridRow, GridSheet};
 use crate::import::pii::import_header_match_key;
 
 /// What a workbook's marker sheet says about it.
@@ -59,20 +61,86 @@ fn is_reserved_sheet(name: &str) -> bool {
     name == MARKER_SHEET || name == LISTS_SHEET
 }
 
-/// A sheet the form adds around its roster, skipped whether or not the marker still reads: by its
-/// reserved name, or by the title the guide and the example open with. That title stays in the
-/// cells when a person renames the sheet or another program saves the file without the marker.
-#[must_use]
-pub fn is_our_own_sheet(sheet: &GridSheet) -> bool {
-    let first = (sheet.rows.iter().flat_map(|row| &row.cells))
+/// The row's first word, compared as a header is.
+fn first_text(row: &GridRow) -> Option<String> {
+    (row.cells.iter())
         .map(|(_, cell)| import_header_match_key(&cell.text()))
-        .find(|text| !text.is_empty());
-    let titles = [&SPEC.guide.title, &SPEC.example.title];
-    is_reserved_sheet(&sheet.name)
-        || first.is_some_and(|first| {
-            (titles.iter().flat_map(|t| [&t.en, &t.ko]))
-                .any(|title| import_header_match_key(title) == first)
-        })
+        .find(|text| !text.is_empty())
+}
+
+fn says(text: &Text, key: &str) -> bool {
+    [&text.en, &text.ko]
+        .iter()
+        .any(|t| import_header_match_key(t) == key)
+}
+
+/// Whether the row is one of the example's made-up people, by name.
+fn is_example_person(row: &GridRow) -> bool {
+    let names = (SPEC.example.people.iter()).filter_map(|person| match person.get("name") {
+        Some(SpecValue::Worded(name)) => Some(name),
+        _ => None,
+    });
+    let cells: Vec<_> = (row.cells.iter())
+        .map(|(_, cell)| import_header_match_key(&cell.text()))
+        .collect();
+    names
+        .into_iter()
+        .any(|name| cells.iter().any(|cell| says(name, cell)))
+}
+
+/// A sheet the form adds around its roster, skipped whether or not the marker still reads: by its
+/// name, or by the title the guide and the example open with, which stays in the cells when a
+/// person renames the sheet or another program saves the file without the marker. `Some` counts
+/// the rows of people on it who are not the example's, for the preview to say they stay out;
+/// `None` is a sheet to read. The roster's own sheet is read whatever was pasted into it.
+#[must_use]
+pub fn own_sheet(marker: Option<&FormMarker>, sheet: &GridSheet) -> Option<usize> {
+    if is_reserved_sheet(&sheet.name) {
+        return Some(0);
+    }
+    let names = &SPEC.sheets;
+    if marker.is_some_and(|m| m.roster == sheet.name)
+        || [&names.roster.en, &names.roster.ko].contains(&&sheet.name)
+    {
+        return None;
+    }
+    let title = sheet.rows.iter().find_map(first_text);
+    let opens_with = |text: &Text| title.as_ref().is_some_and(|title| says(text, title));
+    let named = |text: &Text| {
+        marker.is_some_and(|m| m.is_form_sheet(&sheet.name))
+            && [&text.en, &text.ko].contains(&&sheet.name)
+    };
+    let example = opens_with(&SPEC.example.title) || named(&names.example);
+    if !example && !opens_with(&SPEC.guide.title) && !named(&names.instructions) {
+        return None;
+    }
+    let is_header = |row: &GridRow| {
+        let labels = row
+            .cells
+            .iter()
+            .filter_map(|(_, c)| form_target_for_header(&c.text()));
+        labels.count() >= 3
+    };
+    let from = match sheet.rows.iter().position(is_header) {
+        Some(at) => at + 1,
+        // Only the title is left above the people.
+        None if example => usize::from(opens_with(&SPEC.example.title)),
+        None => return Some(0),
+    };
+    let people = sheet.rows.iter().skip(from);
+    Some(
+        people
+            .filter(|row| !row.is_blank() && !is_example_person(row))
+            .count(),
+    )
+}
+
+/// The sheet without the example's made-up people, for one read because real people are on it.
+#[must_use]
+pub fn without_example_people(sheet: &GridSheet) -> GridSheet {
+    let mut sheet = sheet.clone();
+    sheet.rows.retain(|row| !is_example_person(row));
+    sheet
 }
 
 /// The workbook's marker, if it has one that reads.

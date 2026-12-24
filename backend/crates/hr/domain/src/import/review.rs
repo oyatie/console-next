@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
+use super::detect::known_target;
 use super::facts::STAGED_FACTS;
 use super::names::{NameCandidate, answer_key};
 use super::normalize::employment_type_choices;
@@ -300,6 +301,12 @@ pub fn review_queue(
             .filter(|f| plan.staged_kept.iter().any(|k| k == f))
         {
             b.row(plan, "staged_fact_kept", false, Some(field), None);
+        }
+        // A roster fact whose cell did not read stays empty on the person.
+        if matches!(plan.outcome, "insert" | "update" | "unchanged") {
+            for field in plan.facts_unread.iter().filter_map(|f| known_target(f)) {
+                b.row(plan, "fact_invalid", false, Some(field), None);
+            }
         }
         // Never blocking: the person comes in, and the date can be filled in here or later.
         if plan

@@ -312,7 +312,10 @@ pub fn form_target_for_header(header: &str) -> Option<&'static str> {
 
 #[path = "form_marker.rs"]
 mod marker;
-pub use marker::{FormMarker, is_our_own_sheet, marker_rows, marker_rows_with_reason, read_marker};
+pub use marker::{
+    FormMarker, marker_rows, marker_rows_with_reason, own_sheet, read_marker,
+    without_example_people,
+};
 
 #[cfg(test)]
 #[path = "form_tests.rs"]

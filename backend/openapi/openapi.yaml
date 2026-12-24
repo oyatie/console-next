@@ -52678,10 +52678,10 @@ components:
           description: insert or update — the home address, personal email and note this row records, and the mobile phone of
             a person on file, by name alone, each written with a correction ledger row and undone by the import's rollback. A
             person on file takes the note and the phone only when they differ from the record; an address or email only
-            while the record has none.
+            while the record has none. rrn names the first registration number recorded for a person on file.
           items:
             type: string
-            x-extensible-enum: [address, personal_email, register_note, emergency_contacts, phone]
+            x-extensible-enum: [address, personal_email, register_note, emergency_contacts, phone, rrn]
         staged_kept:
           type: array
           description: The home address or personal email the person's record already holds, which the uploader cannot read
@@ -52699,10 +52699,11 @@ components:
             type: string
         deferred:
           type: array
-          description: Differences this import does not write for an existing person, with the flow that does them. A position
-            and a recorded worksite wait for an order, and a recorded contract or probation end for its own flow, once the
-            company is live; before that they are written (diff, facts). Leave dates always go through a leave order. A new
-            person with no employment type has no profile, so their contract and probation end are named here (correction).
+          description: Values the import does not write, with the flow that does them. For a person on file every difference
+            it leaves as it is - a position and a recorded worksite wait for an order, and a recorded contract or probation
+            end for its own flow, once the company is live; before that they are written (diff, facts). Leave dates always go
+            through a leave order. For a new person the cells that need another one (leave dates and type without the status
+            on leave, contract and probation ends without an employment type).
           items:
             type: object
             required: [field, route]
@@ -52710,8 +52711,8 @@ components:
               field:
                 type: string
                 x-extensible-enum: [org_unit, workplace, exit_date, employment_status, employment_type, employee_number, company, hire_date,
-                  position, worksite_name, worksite_address, contract_end_date, probation_end_date, leave_start_date, leave_type,
-                  leave_return_date]
+                  id_type, position, worksite_name, worksite_address, contract_end_date, probation_end_date, leave_start_date,
+                  leave_type, leave_return_date]
                 description: 'company (r3:worst-case-22): the file names a legal entity other than the person''s; routed entity_transfer.'
               from:
                 type: [string, 'null']
@@ -52720,9 +52721,11 @@ components:
               route:
                 type: string
                 x-extensible-enum: [lifecycle_transfer, exit_case, rehire, correction, value_map, leave, lifecycle,
-                  employee_number_change, entity_transfer]
+                  employee_number_change, entity_transfer, placement, former]
                 description: 'entity_transfer (r3:worst-case-22): a legal entity change is a group transfer (or a mistake in the file), never a
-                  personnel order; the department change of the same row takes this route too. Import never moves anyone between legal entities.'
+                  personnel order; the department change of the same row takes this route too. Import never moves anyone between legal entities.
+                  placement — the person has no workplace yet and is placed in the queue of unplaced people. former — the record of someone who
+                  left stays as it is.'
         new_person:
           type: object
           required: [status, hire_date, migrated_former]
@@ -53138,6 +53141,9 @@ components:
                 type: string
               reason_code:
                 type: [string, 'null']
+              refusal_field:
+                type: [string, 'null']
+                description: The field whose cell the refusal is about.
         held_changes:
           type: array
           description: What the file says of the applied rows' people that the import did not write, each with the flow that
@@ -53163,7 +53169,7 @@ components:
               route:
                 type: string
                 x-extensible-enum: [lifecycle_transfer, exit_case, rehire, correction, value_map, leave, lifecycle,
-                  employee_number_change, entity_transfer]
+                  employee_number_change, entity_transfer, placement, former]
     EmployeeImportReviewItem:
       type: object
       required: [id, reason, blocking, sheet, rows]
@@ -53182,8 +53188,9 @@ components:
             phone_invalid (W12, non-blocking). number_invalid (a number column's cell that is not a number, left out)
             and work_period_missing (the run has no pay period, so days and hours worked are left out) are non-blocking.
             phone_unstored (non-blocking) names the uploader's own row whose phone differs; an import never changes it.
-            fact_invalid (non-blocking) names the cell of a home address, personal email or note that does not read; it is
-            left out. staged_fact_kept (non-blocking) names a home address, personal email or emergency contact the person's
+            fact_invalid (non-blocking) names the cell of a home address, personal email or note that does not read, or the
+            field of another roster fact (facts_unread); it is left out. example_people_skipped (non-blocking) names the form's
+            own example or guide sheet with people typed on it, which are not read. staged_fact_kept (non-blocking) names a home address, personal email or emergency contact the person's
             record already holds, kept as it is.
             A sheet that labels its legal entity and workplace once above its header holds the whole file (no row) with
             file_company_missing or file_workplace_missing (the label has nothing beside it), file_company_unknown (no
@@ -53638,9 +53645,19 @@ components:
           minimum: 0
         source:
           type: string
-          enum: [remembered]
-          description: 'W12 (r3:hire-18): remembered — skipped because an earlier import skipped a sheet of this name; send
-            `skip: false` for it to read it this time.'
+          enum: [remembered, form]
+          description: 'W12 (r3:hire-18): remembered — skipped because an earlier import skipped a sheet of this name. form —
+            the import form''s own guide or example sheet, skipped, with people on it who are not the example''s (`rows` counts
+            them; one with none is not listed). Send `skip: false` for the sheet to read it this time.'
+        place:
+          type: object
+          description: In the response only (never stored) — the legal entity and workplace the sheet names once above its
+            header, which every row without its own takes.
+          properties:
+            company:
+              type: [string, 'null']
+            workplace:
+              type: [string, 'null']
         header_row:
           type: integer
           minimum: 1

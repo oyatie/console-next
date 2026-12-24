@@ -17,4 +17,6 @@ export const koImportChanges: Record<keyof typeof enImportChanges, string> = {
   "importChanges.phoneMiddle": "{phone} (가운데 번호 변경)",
   "importChanges.order.TRANSFER": "{n, number}명 전보 발령 작성",
   "importChanges.order.PROMOTE": "{n, number}명 직위 변경 발령 작성",
+  "importChanges.route.placement": "미배치 처리에서 배치합니다",
+  "importChanges.route.former": "퇴직자의 기록은 그대로 둡니다",
 };

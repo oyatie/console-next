@@ -175,7 +175,7 @@ fn a_form_upload_maps_every_column_by_key_and_skips_its_own_sheets() {
         assert!(marker.is_form_sheet(MARKER_SHEET) && marker.is_form_sheet(LISTS_SHEET));
         assert!(marker.is_form_sheet(form_spec().sheets.example.get(ko)));
         assert!(!marker.is_form_sheet(&marker.roster));
-        assert!(!is_our_own_sheet(&sheets[0]));
+        assert_eq!(own_sheet(Some(&marker), &sheets[0]), None);
         let keys: Vec<_> = form_columns(ko).iter().map(|c| Some(c.key)).collect();
         let got = mapped(marker.detect(&sheets[0]));
         assert_eq!(got.iter().map(|c| c.0).collect::<Vec<_>>(), keys);
@@ -263,59 +263,136 @@ fn a_form_downloaded_before_a_label_was_renamed_still_maps_by_key() {
 }
 
 #[test]
-fn the_example_and_the_guide_are_never_a_roster_whatever_their_sheet_is_called() {
+fn the_example_and_the_guide_are_skipped_whatever_their_sheet_is_called() {
     for ko in [false, true] {
-        // Renamed, even to the roster's own name, in a workbook whose marker is gone.
-        for name in ["Sheet3", form_spec().sheets.roster.get(ko)] {
-            assert!(is_our_own_sheet(&example(ko, name)), "{name}");
-        }
+        assert_eq!(own_sheet(None, &example(ko, "Sheet3")), Some(0));
         let title = vec![form_spec().guide.title.get(ko).to_owned()];
-        assert!(is_our_own_sheet(&sheet("Sheet2", &[title, headers(ko)])));
+        assert_eq!(own_sheet(None, &sheet("Sheet2", &[title])), Some(0));
         // Empty rows and cells left above the title change nothing.
         let mut moved = example(ko, "Sheet3");
         moved.rows.insert(0, row(0, &[" ".into()]));
-        assert!(is_our_own_sheet(&moved));
+        assert_eq!(own_sheet(None, &moved), Some(0));
         // The same people without the title are a sheet like any other: it is asked about.
         let mut untitled = example(ko, "Sheet3");
         untitled.rows.remove(0);
-        assert!(!is_our_own_sheet(&untitled));
+        assert_eq!(own_sheet(None, &untitled), None);
     }
-    assert!(!is_our_own_sheet(&sheet("Sheet1", &[])));
+    assert_eq!(own_sheet(None, &sheet("Sheet1", &[])), None);
+    assert_eq!(own_sheet(None, &sheet(LISTS_SHEET, &[])), Some(0));
+}
+
+/// A person typed over or below the example people: everything after the name is empty.
+fn typed(name: &str) -> Vec<String> {
+    vec![name.to_owned(), "x".into()]
 }
 
 #[test]
-fn the_rules_on_people_already_recorded_name_columns_by_the_labels_they_have() {
-    let rules = &form_spec().guide.rules;
+fn the_roster_sheet_is_read_whatever_title_was_pasted_into_it() {
     for ko in [false, true] {
-        let columns = form_columns(ko);
-        // What is written, what is written until go-live, and what is only listed.
+        let roster = form_spec().sheets.roster.get(ko);
+        assert_eq!(own_sheet(None, &example(ko, roster)), None);
+        let guide = vec![form_spec().guide.title.get(ko).to_owned()];
+        assert_eq!(own_sheet(None, &sheet(roster, &[guide])), None);
+        let marker = [sheet(MARKER_SHEET, &marker_rows(ko))];
+        let marker = read_marker(&marker).unwrap();
+        assert_eq!(own_sheet(Some(&marker), &example(ko, roster)), None);
+    }
+}
+
+#[test]
+fn people_typed_on_the_example_sheet_are_counted_and_the_example_people_are_not() {
+    for ko in [false, true] {
+        let marker = [sheet(MARKER_SHEET, &marker_rows(ko))];
+        let marker = read_marker(&marker).unwrap();
+        let name = form_spec().sheets.example.get(ko);
+        let mut used = example(ko, name);
+        let last = used.rows.last().unwrap().index;
+        used.rows.push(row(last + 1, &typed("Kim One")));
+        used.rows.push(row(last + 2, &["".into()]));
+        used.rows.push(row(last + 3, &typed("Lee Two")));
+        assert_eq!(own_sheet(Some(&marker), &used), Some(2));
+        // The title deleted: the marker still knows the sheet by its name.
+        used.rows.remove(0);
+        assert_eq!(own_sheet(Some(&marker), &used), Some(2));
+        // Read after all, the example people stay out of it.
+        let left = without_example_people(&used);
+        let names: Vec<_> = left.rows.iter().map(|r| r.text(0)).collect();
+        assert_eq!(
+            names[1..],
+            ["Kim One".to_owned(), String::new(), "Lee Two".into()]
+        );
+    }
+}
+
+/// The label of the form's column for `key`.
+fn label(key: &str, ko: bool) -> String {
+    let column = form_columns(ko).into_iter().find(|c| c.key == key);
+    column.unwrap().label
+}
+
+/// What the planner does to a person on file, column by column, as the guide says it.
+#[test]
+fn the_rules_on_people_already_recorded_name_columns_by_the_labels_they_have() {
+    for ko in [false, true] {
         for keys in [
-            &["job", "phone", "nationality", "register_note"][..],
+            // A row that differs in one of these is another person, or a mistake.
+            &["name", "rrn", "hire_date"][..],
+            // Changed to the file's value.
+            &["job", "phone", "nationality", "register_note"],
+            // Changed until go-live.
             &["position", "contract_end_date", "probation_end_date"],
-            &[
-                "company",
-                "workplace",
-                "org_unit",
-                "employment_type",
-                "leave_start_date",
-                "exit_date",
-            ],
+            // Recorded only while the person has none.
+            &["employment_type", "rrn", "address", "personal_email"],
         ] {
-            let labels: Vec<_> = (keys.iter())
-                .map(|key| {
-                    columns
-                        .iter()
-                        .find(|c| c.key == *key)
-                        .unwrap()
-                        .label
-                        .to_lowercase()
-                })
+            let named: Vec<_> = keys
+                .iter()
+                .map(|key| label(key, ko).to_lowercase())
                 .collect();
             let says = |rule: &&Text| {
                 let rule = rule.get(ko).to_lowercase();
-                labels.iter().all(|label| rule.contains(label.as_str()))
+                named.iter().all(|label| rule.contains(label.as_str()))
             };
-            assert_eq!(rules.iter().filter(says).count(), 1, "{labels:?}");
+            let rules = form_spec().guide.rules.iter();
+            assert_eq!(rules.filter(says).count(), 1, "{named:?}");
+        }
+    }
+}
+
+/// A column that is saved only beside another one names that one in its own help.
+#[test]
+fn a_column_that_needs_another_says_which() {
+    let on_leave = form_spec()
+        .columns
+        .iter()
+        .find(|c| c.key == "employment_status");
+    let on_leave = on_leave.unwrap().options.as_ref().unwrap().values.iter();
+    let on_leave = &on_leave
+        .clone()
+        .find(|v| v.code == "ON_LEAVE")
+        .unwrap()
+        .label;
+    for (key, needs, value) in [
+        ("contract_end_date", "employment_type", None),
+        ("probation_end_date", "employment_type", None),
+        ("leave_start_date", "employment_status", Some(on_leave)),
+        ("leave_type", "employment_status", Some(on_leave)),
+        ("leave_return_date", "employment_status", Some(on_leave)),
+        ("residence_status", "nationality", None),
+    ] {
+        let column = form_spec().columns.iter().find(|c| c.key == key).unwrap();
+        for ko in [false, true] {
+            let help = column.prompt.as_ref().map(|p| p.get(ko).to_lowercase());
+            let help = help.unwrap_or_default();
+            assert!(
+                help.contains(&label(needs, ko).to_lowercase()),
+                "{key}: {help}"
+            );
+            if let Some(value) = value {
+                assert!(
+                    help.contains(&value.get(ko).to_lowercase()),
+                    "{key}: {help}"
+                );
+            }
         }
     }
 }

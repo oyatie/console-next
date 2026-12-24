@@ -68,6 +68,9 @@ properties:
           type: string
         reason_code:
           type: [string, 'null']
+        refusal_field:
+          type: [string, 'null']
+          description: The field whose cell the refusal is about.
   held_changes:
     type: array
     description: What the file says of the applied rows' people that the import did not write, each with the flow that
@@ -93,4 +96,4 @@ properties:
         route:
           type: string
           x-extensible-enum: [lifecycle_transfer, exit_case, rehire, correction, value_map, leave, lifecycle,
-            employee_number_change, entity_transfer]
+            employee_number_change, entity_transfer, placement, former]
