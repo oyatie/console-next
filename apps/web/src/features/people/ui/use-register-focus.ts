@@ -2,21 +2,26 @@
 import { useCallback, useEffect, useRef, type RefObject } from "react";
 import type { RegisterForm } from "./use-register-form";
 
-/** The name field, once the fields under `body` are drawn and free: a page that is opening holds them, unless the focus went elsewhere meanwhile. */
+/** The name field, once the fields under `body` are drawn and free: a page that is opening holds them. A field pressed meanwhile keeps the focus. */
 export const focusFirstInput = (body: RefObject<HTMLElement | null>) => {
   const from = document.activeElement;
   const focus = () => {
-    const input = body.current?.querySelector<HTMLElement>("input");
-    if (!input?.closest("[inert]")) return input?.focus();
-    if (document.activeElement === from || document.activeElement === document.body) requestAnimationFrame(focus);
+    const input = body.current?.querySelector<HTMLElement>("input"), now = document.activeElement;
+    const held = input?.closest("[inert]");
+    if (now !== from && now !== document.body && (held || body.current?.contains(now))) return;
+    if (held) requestAnimationFrame(focus);
+    else input?.focus();
   };
   requestAnimationFrame(focus);
 };
 
 /** How long typing rests before the form takes the focus. */
 const PAUSE = 500;
-/** Whether nothing holds the focus; a browser lets go of a field that became inert only a frame later. */
-const unfocused = () => document.activeElement === document.body || document.activeElement?.closest("[inert]") != null;
+/**
+ * Whether nothing that takes keys holds the focus: a browser lets go of a field that became inert only a frame later, and
+ * a group, or the page itself, is what a press on held fields focuses, or held fields being scrolled.
+ */
+const unfocused = () => document.activeElement?.matches('body, main, [role="group"], [inert], [inert] *') ?? true;
 
 /**
  * Runs `focus` at once or, while keys are being pressed with nothing focused (a send holds the fields, or the shell the
@@ -61,14 +66,16 @@ export function useRegisterFocus({ reg, turn, body }: RegisterForm, within?: Ref
     if (reg.isSending) return;
     return whenQuiet(() => {
       if (begun.current !== turn) {
+        // A save that ends moves the focus only from where the press left it.
+        const wentOn = begun.current >= 0 && !unfocused() && document.activeElement !== sentFrom.current;
         begun.current = turn;
-        return focusFirstInput(body);
+        return wentOn ? undefined : focusFirstInput(body);
       }
       if (!unfocused()) return;
       if (reg.isChecking) (within?.current ?? document).querySelector<HTMLElement>('[role="alert"] .btn--primary')?.focus();
-      else if (sentFrom.current instanceof HTMLElement && sentFrom.current.isConnected && sentFrom.current !== document.body) sentFrom.current.focus();
+      else if (sentFrom.current instanceof HTMLElement && sentFrom.current.isConnected) sentFrom.current.focus();
       else focusFirstInput(body);
     });
   }, [reg.isSending, reg.isChecking, turn, body, within, whenQuiet]);
-  return { sending: () => void (sentFrom.current = document.activeElement), taken: () => void (begun.current = turn), whenQuiet };
+  return { sending: () => void (sentFrom.current = unfocused() ? null : document.activeElement), taken: () => void (begun.current = turn), whenQuiet };
 }

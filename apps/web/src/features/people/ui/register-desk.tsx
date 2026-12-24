@@ -73,7 +73,9 @@ export function RegisterDesk({ form: f, onInvite }: { form: RegisterForm; onInvi
           <Suspense fallback={<Pane edge="end" className={s.upcoming}>{null}</Pane>}><RegisterUpcoming today={f.today} /></Suspense>
           <section ref={ref} aria-labelledby={titleId} className={s.work} onInputCapture={onInput} onChangeCapture={onInput} onFocusCapture={taken}>
             <div ref={body} className={s.panes}>
-              <div className={s.form}>
+              {/* Held rows take no focus, so the pane does: a long form is still scrolled from the keyboard. */}
+              {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Scroll region needs keyboard access while its fields are inert. */}
+              <div className={s.form} role="group" aria-label={t("register.one")} tabIndex={reg.isPending ? 0 : undefined}>
                 <PaneHead title={t("register.one")} />
                 <RegisterLast onInvite={f.canInvite ? onInvite : undefined} />
                 <div inert={reg.isPending || undefined}><RegisterDeskForm form={f} /></div>

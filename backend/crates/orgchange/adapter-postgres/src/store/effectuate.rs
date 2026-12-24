@@ -88,6 +88,7 @@ pub(crate) async fn effectuate_in_tx(
         org_unit_write,
     )
     .await?;
+    let headcount = applied.headcount();
     let mut audits = applied.audits;
     let next = OrgChangeStatus::Applied;
     request.status.can_transition_to(next)?;
@@ -97,7 +98,7 @@ pub(crate) async fn effectuate_in_tx(
     .bind(id)
     .bind(next.as_db())
     .bind(now)
-    .bind(applied.people)
+    .bind(headcount)
     .execute(tx.as_mut())
     .await?;
     insert_event(
@@ -111,7 +112,7 @@ pub(crate) async fn effectuate_in_tx(
         Some(&format!(
             "ops={} people={}",
             request.proposal.len(),
-            applied.people
+            headcount
         )),
         now,
     )

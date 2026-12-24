@@ -5,7 +5,7 @@ use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::HeaderMap;
 use axum::response::{IntoResponse, Response};
-use console_entity_application::{EntitySetupBatch, Target};
+use console_entity_application::{Actor, EntitySetupBatch, Target};
 use serde_json::json;
 use uuid::Uuid;
 
@@ -54,12 +54,9 @@ pub(crate) async fn list(State(s): State<EntityRestState>, h: HeaderMap) -> Resu
     Ok(Json(json!({ "items": s.store.list_entity_setup_batches(&a).await? })).into_response())
 }
 
-pub(crate) async fn undo(
-    State(s): State<EntityRestState>,
-    h: HeaderMap,
-    Path(id): Path<Uuid>,
-) -> Result<Response> {
-    let (reader, _) = actor(&s, &h, Need::Read, Target::Tenant).await?;
+/// The caller, when it may manage every record batch `id` wrote. `write`: with its command key.
+async fn batch_manager(s: &EntityRestState, h: &HeaderMap, id: Uuid, write: bool) -> Result<Actor> {
+    let (reader, _) = actor(s, h, Need::Read, Target::Tenant).await?;
     let targets: Vec<Target> = s
         .store
         .entity_setup_batch_targets(&reader, id)
@@ -70,6 +67,28 @@ pub(crate) async fn undo(
             _ => Target::Entity(id),
         })
         .collect();
-    let a = manager_of(&s, &h, &targets, true).await?;
+    manager_of(s, h, &targets, write).await
+}
+
+pub(crate) async fn undo(
+    State(s): State<EntityRestState>,
+    h: HeaderMap,
+    Path(id): Path<Uuid>,
+) -> Result<Response> {
+    let a = batch_manager(&s, &h, id, true).await?;
     Ok(Json(s.store.undo_entity_setup_batch(&a, id, port(&s)?).await?).into_response())
+}
+
+pub(crate) async fn rehearse_undo(
+    State(s): State<EntityRestState>,
+    h: HeaderMap,
+    Path(id): Path<Uuid>,
+) -> Result<Response> {
+    let a = batch_manager(&s, &h, id, false).await?;
+    Ok(Json(
+        s.store
+            .rehearse_entity_setup_undo(&a, id, port(&s)?)
+            .await?,
+    )
+    .into_response())
 }

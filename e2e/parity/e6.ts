@@ -14,10 +14,11 @@ async function pickFrom(page: Page, unit: string, n: number) {
   for (let i = 0; i < n; i++) await rows.nth(i).locator("label", { has: page.getByRole("checkbox") }).click();
 }
 
-/** Pastes a tab-separated block into the focused grid cell, as a spreadsheet copy does. */
+/** Pastes a tab-separated block into as many selected rows from the first one, as a spreadsheet copy does. */
 async function pasteInto(page: Page, cell: string, tsv: string) {
   const target = page.getByRole("gridcell", { name: cell });
-  await target.focus();
+  await page.getByRole("gridcell", { name: cell.replace("1", String(tsv.split("\n").length)) }).click();
+  await target.click({ modifiers: ["Shift"] });
   await target.evaluate((el, text) => {
     const dt = new DataTransfer();
     dt.setData("text/plain", text);

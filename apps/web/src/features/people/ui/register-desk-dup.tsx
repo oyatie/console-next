@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useEffect, useRef } from "react";
+import { t } from "@console/i18n";
 import { RegisterDup } from "./register-dup";
 import type { RegisterForm } from "./use-register-form";
 
@@ -8,8 +9,11 @@ export function RegisterDeskDup({ form: f, whenQuiet }: { form: RegisterForm; wh
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => whenQuiet(() => root.current?.querySelector<HTMLElement>('[role="radio"], input[type="radio"]')?.focus()), [whenQuiet]);
   return (
-    <div ref={root} inert={f.reg.isPending || undefined}>
-      <RegisterDup pane mine={f.mine} candidates={f.cands} places={f.options} pick={f.pick} onPick={f.setPick} tried={f.tried} />
+    // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- The pane scrolls, and nothing in it takes the focus while it is inert.
+    <div role="group" aria-label={t("register.dup.title")} tabIndex={f.reg.isPending ? 0 : undefined}>
+      <div ref={root} inert={f.reg.isPending || undefined}>
+        <RegisterDup pane mine={f.mine} candidates={f.cands} places={f.options} pick={f.pick} onPick={f.setPick} tried={f.tried} />
+      </div>
     </div>
   );
 }

@@ -95,6 +95,12 @@ pub struct OrgSetupReceipt {
     pub units: Vec<OrgSetupUnit>,
 }
 
+/// What undoing a batch would do to people: how many it places elsewhere.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct UndoRehearsal {
+    pub people: i64,
+}
+
 /// A row of "Setup phase records" for departments: one batch or undo.
 #[derive(Debug, Clone, Serialize)]
 pub struct OrgSetupBatchView {

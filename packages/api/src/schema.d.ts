@@ -6620,7 +6620,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * What undoing a bulk legal entity and workplace batch would do to people
+         * @description Runs the undo and rolls it back, so it is refused as the undo is and records nothing.
+         */
+        get: operations["rehearseEntitySetupUndo"];
         put?: never;
         /** Undo a bulk legal entity and workplace batch during SETUP (voids what it created, restores what it revised) (MR-29) */
         post: operations["undoEntitySetupBatch"];
@@ -9014,7 +9018,7 @@ export interface paths {
         };
         /**
          * Tenant- and branch-scoped people data-health overview
-         * @description Returns batched statutory register completeness, identity document coverage, workplace and department placement counts, boolean-only bank account readiness, identity review counts, failed lifecycle action counts, bounded zero-PII drilldown items, and EmployeeDirectoryManage-gated latest import status.
+         * @description Returns the missing details by the step they block and the day that step is due, batched statutory register completeness, identity document coverage, workplace and department placement counts, boolean-only bank account readiness, identity review counts, failed lifecycle action counts, bounded drilldown items, and EmployeeDirectoryManage-gated latest import status. A person is named as the directory list names them to the same reader; no other personal value is returned.
          */
         get: operations["getPeopleDataHealth"];
         put?: never;
@@ -12209,7 +12213,7 @@ export interface paths {
         put?: never;
         /**
          * Cancel a draft, withdraw a submitted change, or cancel a scheduled change
-         * @description DRAFT or PRECHECKED, or APPROVED before its effective date (scheduled-change cancel). Under approval.policy.org_structure = route an approved change is cancelled only by a caller holding org_change_apply (403 org_change_scheduled_locked); IN_APPROVAL can be withdrawn by its drafter, including after their grant ends, and by any caller holding org_change_apply over it, whose withdrawal tells the drafter the reason (an org_change.withdrawn notice). A caller who holds org_change_draft over the change but neither drafted it nor holds org_change_apply over it is refused 403 org_change.refuse.withdraw_not_allowed. Withdrawal never answers 403 org_change.refuse.not_drafter; that refusal is for editing or resubmitting a RETURNED change, which only its drafter may do. A missing or blank reason refuses 422 org_change.refuse.reason_required. Create, edit, preflight, submit and draft cancellation share the same scoped Cedar draft decision, retaining legacy-role compatibility. Missing draft authority returns 404 org_change.refuse.missing_grant before any scheduled-lock refusal, with the same body as an unknown id. A drafter who lacks live authority to cancel their own draft receives 403 org_change.refuse.missing_grant, including after the target dissolves. Withdrawal preserves the stored chain and prior decisions; later decisions refuse with lifecycle.refuse.withdrawn.
+         * @description DRAFT or PRECHECKED, or APPROVED before its effective date (scheduled-change cancel). Under approval.policy.org_structure = route an approved change is cancelled only by a caller holding org_change_apply (403 org_change_scheduled_locked); IN_APPROVAL can be withdrawn by its drafter, including after their grant ends, and by any caller holding org_change_apply over it, whose withdrawal tells the drafter the reason (an org_change.withdrawn notice). A caller who holds org_change_draft over the change but neither drafted it nor holds org_change_apply over it is refused 403 org_change.refuse.withdraw_not_allowed. Withdrawal never answers 403 org_change.refuse.not_drafter; that refusal is for editing or resubmitting a RETURNED change, which only its drafter may do. That withdrawal of another drafter's change needs a reason (422 org_change.refuse.reason_required); nothing else does. Create, edit, preflight, submit and draft cancellation share the same scoped Cedar draft decision, retaining legacy-role compatibility. Missing draft authority returns 404 org_change.refuse.missing_grant before any scheduled-lock refusal, with the same body as an unknown id. A drafter who lacks live authority to cancel their own draft receives 403 org_change.refuse.missing_grant, including after the target dissolves. Withdrawal preserves the stored chain and prior decisions; later decisions refuse with lifecycle.refuse.withdrawn.
          */
         post: operations["cancelOrgChange"];
         delete?: never;
@@ -12249,7 +12253,7 @@ export interface paths {
         put?: never;
         /**
          * Run the impact preflight (read-only; persists nothing)
-         * @description DRAFT or PRECHECKED only. Computes the blocker/warning receipt in-transaction and RETURNS it, and persists NOTHING — no status change, no stored receipt, no event, no audit row. A clean run does NOT promote the request, so a client must never wait for PRECHECKED before calling submit; submit is reachable straight from DRAFT and recomputes the same receipt inside its own transaction, which is the only writer.
+         * @description DRAFT or PRECHECKED only. Computes the blocker/warning receipt in-transaction and RETURNS it, and persists NOTHING — no status change, no stored receipt, no event, no audit row. A clean run does NOT promote the request, so a client must never wait for PRECHECKED before calling submit; submit is reachable straight from DRAFT and recomputes the same receipt inside its own transaction, which is the only writer. A blocker that names people records that the caller read their names.
          */
         post: operations["preflightOrgChange"];
         delete?: never;
@@ -12289,7 +12293,7 @@ export interface paths {
         put?: never;
         /**
          * Submit for SoD approval
-         * @description DRAFT or PRECHECKED only — running preflight first is optional and is never a prerequisite, because submit recomputes the receipt inside its own transaction (blockers found there are a 409 with error code `preflight_blocked` and every blocker code in `error.reasons`; other state conflicts keep code `conflict`) and is what stores it, before seeding the ordered hr → finance → legal → executive approval chain. PRECHECKED is still accepted only so requests written before preflight became read-only keep working; their stored receipt is replaced, never trusted.
+         * @description DRAFT or PRECHECKED only — running preflight first is optional and is never a prerequisite, because submit recomputes the receipt inside its own transaction (blockers found there are a 409 with error code `preflight_blocked` and every blocker code in `error.reasons`; other state conflicts keep code `conflict`) and is what stores it, before seeding the ordered hr → finance → legal → executive approval chain. PRECHECKED is still accepted only so requests written before preflight became read-only keep working; their stored receipt is replaced, never trusted. With a receipt from preflight in the body the submission goes through only on what that check showed - 409 org_change.refuse.check_changed when the change, its warnings, its effects or its approval line differ now, and 409 org_change.refuse.warning_unacknowledged when a warning marked acknowledge is not named. Nothing is written by either refusal. Without a body the current state alone decides.
          */
         post: operations["submitOrgChange"];
         delete?: never;
@@ -12389,7 +12393,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * What undoing a setup department batch would do to people
+         * @description Runs the undo and rolls it back, so it is refused as the undo is and records nothing.
+         */
+        get: operations["rehearseOrgSetupUndo"];
         put?: never;
         /**
          * Undo a setup department batch
@@ -20790,7 +20798,7 @@ export interface components {
             reason: string;
         };
         CancelOrgChangeRequest: {
-            /** @description Required to cancel or withdraw; missing or blank refuses 422 org_change.refuse.reason_required. */
+            /** @description Required when withdrawing another drafter's change from approval, who is told it (missing or blank refuses 422 org_change.refuse.reason_required). Optional otherwise. */
             reason?: string;
         };
         Certificate: {
@@ -29470,6 +29478,15 @@ export interface components {
             proposal: components["schemas"]["OrgProposalOp"][];
             preflight?: components["schemas"]["OrgChangePreflightReport"];
             approvalSteps: components["schemas"]["OrgChangeApprovalStep"][];
+            /** @description Preflight only. The approval line a submission would create now, in order. Absent when the change is not routed or its line cannot be planned (a blocker says why). */
+            plannedSteps?: {
+                /** Format: int32 */
+                stepOrder: number;
+                roleKey: components["schemas"]["OrgChangeApprovalRoleKey"];
+                /** @description The person the route names; absent when any holder of the role may decide, or when the caller may not see who. */
+                assignedUserName?: string;
+                dueAt: components["schemas"]["Timestamp"];
+            }[];
             settlementItems: components["schemas"]["OrgChangeSettlementItem"][];
             events: components["schemas"]["OrgChangeEvent"][];
             /** @description Viewer-specific offer for the first pending stored step; null when Cedar refuses case B. review_due_at projects the configured review period from the read time; the receipt stores the deadline from the decision time. */
@@ -29514,6 +29531,12 @@ export interface components {
             dependentKind: string;
             /** Format: int64 */
             count: number;
+            /** @description Up to ten of the counted people, only those whose record the caller may open. Absent when none; count is always the full number. */
+            people?: {
+                employeeId: components["schemas"]["Uuid"];
+                name: string;
+                employeeNumber?: string;
+            }[];
         };
         OrgChangePreflightReport: {
             computedAt: components["schemas"]["Timestamp"];
@@ -29528,6 +29551,22 @@ export interface components {
             headcount: number;
             /** Format: int64 */
             dependentsTotal: number;
+            /** @description Codes of the checks that ran and found nothing. Open-ended. */
+            passed?: string[];
+            /** @description What applying the change alters besides what it proposes, from a rehearsal that is rolled back. Open-ended codes; an effect the records cannot settle is left out. */
+            effects?: {
+                /** @description ACCESS_SCOPE counts grants whose reach changes or ends; WORK_SCHEDULE and INSURANCE_WORKPLACE count people. */
+                code: string;
+                /**
+                 * Format: int64
+                 * @description 0 when it was compared and stays the same.
+                 */
+                count: number;
+            }[];
+            /** @description Warning codes the drafter confirmed with the submission. */
+            acknowledged?: string[];
+            /** @description Identifies what this check showed. Send it with the submission, which then goes through on nothing else. Not stored. */
+            receipt?: string;
         };
         OrgChangePreflightWarning: {
             code: string;
@@ -29535,6 +29574,8 @@ export interface components {
             dependentKind?: string;
             /** Format: int64 */
             count?: number;
+            /** @description True when a submission that sends the check's receipt must name this code in acknowledged. Absent otherwise. */
+            acknowledge?: boolean;
         };
         OrgChangeSettlementItem: {
             id: components["schemas"]["Uuid"];
@@ -31591,7 +31632,8 @@ export interface components {
                     career: number;
                 };
             };
-            id_summary: {
+            /** @description Kinds of registration number on record; only for a manager of every record. */
+            id_summary?: {
                 /** Format: int64 */
                 rrn_recorded: number;
                 /** Format: int64 */
@@ -31652,6 +31694,80 @@ export interface components {
                 employment_status: "PRE_HIRE" | "ACTIVE" | "ON_LEAVE";
                 missing_categories: string[];
             }[];
+            /** @description Missing details by the step they block, for the steps asked for. Each figure counts every row of its window and the people in them, each once. */
+            work?: {
+                overdue: {
+                    /** Format: int64 */
+                    people: number;
+                    /** Format: int64 */
+                    rows: number;
+                };
+                week: {
+                    /** Format: int64 */
+                    people: number;
+                    /** Format: int64 */
+                    rows: number;
+                };
+                dated: {
+                    /** Format: int64 */
+                    people: number;
+                    /** Format: int64 */
+                    rows: number;
+                };
+                undated: {
+                    /** Format: int64 */
+                    people: number;
+                    /** Format: int64 */
+                    rows: number;
+                };
+                /** @description Dated rows, soonest first and at most 100 of each window, then the undated ones. */
+                rows: {
+                    step: string;
+                    /** @description A drilldown category, or `employment_type_missing`, `contract_wage_missing` or `contract_ending`. */
+                    field: string;
+                    /**
+                     * Format: date
+                     * @description Absent when no step with a day of its own waits for the detail.
+                     */
+                    due_on?: string;
+                    /** Format: int64 */
+                    due_in_days?: number;
+                    /** @description How close the day is. WEEK is today and the seven days after it. */
+                    window: string;
+                    statutory: boolean;
+                    /** @description The insurer whose acquisition report is due first. */
+                    insurer?: string;
+                    pay_group?: string;
+                    /** @description The month the payroll is for, YYYY-MM. */
+                    pay_month?: string;
+                    /** Format: int64 */
+                    people_count: number;
+                    first: {
+                        employee_id: components["schemas"]["Uuid"];
+                        employee_number?: string;
+                        name: string;
+                    };
+                    /** @description The first 50 of the people counted. */
+                    employee_ids: components["schemas"]["Uuid"][];
+                    /** @description Those of `employee_ids` whose detail the caller may record. */
+                    recordable_ids: components["schemas"]["Uuid"][];
+                }[];
+                /** @description People by step, whichever steps are asked for. */
+                steps: {
+                    step: string;
+                    /** Format: int64 */
+                    people: number;
+                }[];
+                /** @description People with work by place, whichever place is chosen. */
+                places: {
+                    legal_entity_id?: components["schemas"]["Uuid"];
+                    workplace_id?: components["schemas"]["Uuid"];
+                    /** Format: int64 */
+                    people: number;
+                }[];
+                /** @description Details nobody is missing. */
+                complete: string[];
+            };
             latest_import?: {
                 run_id: components["schemas"]["Uuid"];
                 status: string;
@@ -51311,6 +51427,71 @@ export interface operations {
             };
         };
     };
+    rehearseEntitySetupUndo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batchId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the undo would do now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: int64
+                         * @description People whose department, workplace or legal entity would be another one.
+                         */
+                        people: number;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Not permitted. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this tenant. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The undo would be refused, with the same code and remedy. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Org-unit writes are not wired. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     undoEntitySetupBatch: {
         parameters: {
             query?: never;
@@ -56273,6 +56454,14 @@ export interface operations {
                 category?: "birth" | "job" | "hire" | "contractEnd" | "sex" | "address" | "career" | "rrn_missing" | "unplaced" | "department_missing" | "bank_account_missing" | "identity_review" | "failed_action" | "register_incomplete" | "nationality_missing" | "residence_missing" | "emergency_contact_pending";
                 /** @description Maximum number of drilldown items returned (1..=50). */
                 limit?: number;
+                /** @description One employment status or a comma-separated list (PRE_HIRE, ACTIVE, ON_LEAVE). */
+                status?: string;
+                legal_entity_id?: components["schemas"]["Uuid"];
+                workplace_id?: components["schemas"]["Uuid"];
+                /** @description The steps whose work is wanted, comma-separated (ENROLMENT, ATTENDANCE_CUTOFF, PAYDAY, CONTRACT_END, REGISTER, RECORD); every step without it. */
+                steps?: string;
+                /** @description One person of the cohort alone. */
+                employee_id?: components["schemas"]["Uuid"];
             };
             header?: never;
             path?: never;
@@ -56280,7 +56469,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description People data-health metrics and bounded zero-PII drilldown items. */
+            /** @description People data-health metrics, dated work and bounded drilldown items. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -63621,7 +63810,16 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description preflight.receipt of the check the drafter read. */
+                    receipt?: string;
+                    /** @description Codes of the warnings the drafter confirmed. Kept with the submission. */
+                    acknowledged?: string[];
+                };
+            };
+        };
         responses: {
             /** @description Now IN_APPROVAL with the pending approval chain. */
             200: {
@@ -63856,6 +64054,71 @@ export interface operations {
             };
             /** @description Field issues: errors[{field, code}]. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Org-unit writes are not wired. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    rehearseOrgSetupUndo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batchId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the undo would do now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: int64
+                         * @description People whose department, workplace or legal entity would be another one.
+                         */
+                        people: number;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Not permitted. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this tenant. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The undo would be refused, with the same code and remedy. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -118,6 +118,24 @@ pub(crate) async fn own_record_guard_many(
     Ok(())
 }
 
+/// Of `employees`, the actor's own records on which `feature` would be refused.
+pub(crate) async fn own_records_refused(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+    actor: UserId,
+    employees: &[Uuid],
+    feature: Feature,
+) -> Result<Vec<Uuid>, HrError> {
+    let mut refused = Vec::new();
+    for (employee, ops, own) in own_record_facts(tx, org, actor, employees).await? {
+        let decision = decide_own_record(tx, org, actor, employee, feature, (ops, own)).await?;
+        if decision == OwnRecord::Refused {
+            refused.push(employee);
+        }
+    }
+    Ok(refused)
+}
+
 /// Cedar's answer for `actor` on `employee`, without writing anything (the
 /// per-record offers of a read use it too).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
