@@ -1180,7 +1180,7 @@ for (const failure of ['signFailure', 'attestFailure']) test(`publisher resumes 
 
 // The outage rule itself is tested with deploy/ci/cosign-retry.mjs; here, the publisher runs every cosign call under it.
 test('publisher tries the attest again after a transparency-log outage, and publishes', async t => {
-  t.mock.method(console, 'log', () => {});
+  t.mock.method(console, 'error', () => {});
   const detail = 'Post "https://rekor.sigstore.dev/api/v1/log/entries": giving up after 2 attempt(s): status 500';
   const fixture = await publishingFixture({faults:{attest:[new Error(`Command failed: cosign attest\nerror during command execution: ${detail}\n`)]}});
   try {

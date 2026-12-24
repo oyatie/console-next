@@ -15,7 +15,7 @@ async fn seed(w: &support::World, n: i32) {
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn access_log_pages_two_thousand_tied_rows_with_totals_and_tenant_isolation(pool: PgPool) {
+async fn access_log_pages_two_thousand_tied_rows_of_one_tenant_within_budget(pool: PgPool) {
     let w = world(pool.clone()).await;
     seed(&w, 2000).await;
     let other = world(pool).await;

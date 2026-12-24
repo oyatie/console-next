@@ -29,10 +29,10 @@ repository="ghcr.io/${GITHUB_REPOSITORY,,}/console-deploy"
 artifact="${ARTIFACT:-oci://${repository}:shadow}"
 wrong="${WRONG_ARTIFACT:-oci://${repository}:shadow-wrong-identity}"
 issuer=https://token.actions.githubusercontent.com
-cosign verify --certificate-oidc-issuer="${issuer}" --certificate-identity="${PLATFORM_WORKFLOW_IDENTITY:?}" "${artifact#oci://}" > .tmp/evidence/artifact-signature.json
+node deploy/ci/cosign-retry.mjs cosign verify --certificate-oidc-issuer="${issuer}" --certificate-identity="${PLATFORM_WORKFLOW_IDENTITY:?}" "${artifact#oci://}" > .tmp/evidence/artifact-signature.json
 digest="$(jq -er '.[0].critical.image["docker-manifest-digest"]' .tmp/evidence/artifact-signature.json)"
 artifact="oci://${repository}@${digest}"
-flux pull artifact "${artifact}" --output=.tmp/exit-bundle
+node deploy/ci/cosign-retry.mjs flux pull artifact "${artifact}" --output=.tmp/exit-bundle
 cp .tmp/exit-bundle/revision.json .tmp/evidence/revision.json
 kind create cluster --name "${cluster}" --image "$(jq -r .images.kind deploy/versions.json)" --wait 120s
 # Bootstrap only Flux; all other controllers and the stack are pulled through its verified source.
@@ -69,7 +69,7 @@ kubectl wait --for=jsonpath='{.status.phase}'=Healthy rollout/console-api -n con
 node deploy/ci/image-admission.mjs
 # Source gate: first prove a REAL signature from the other workflow, then require Flux's identity refusal.
 wrong_identity="${PLATFORM_WORKFLOW_IDENTITY/platform.yml/platform-negative-signer.yml}"
-cosign verify --certificate-oidc-issuer="${issuer}" --certificate-identity="${wrong_identity}" "${wrong#oci://}" > .tmp/evidence/wrong-workflow-signature.json
+node deploy/ci/cosign-retry.mjs cosign verify --certificate-oidc-issuer="${issuer}" --certificate-identity="${wrong_identity}" "${wrong#oci://}" > .tmp/evidence/wrong-workflow-signature.json
 wrong_digest="$(jq -er '.[0].critical.image["docker-manifest-digest"]' .tmp/evidence/wrong-workflow-signature.json)"
 WRONG_ARTIFACT="oci://${repository}@${wrong_digest}" node --input-type=module - <<'JS'
 import {execFileSync} from 'node:child_process';
