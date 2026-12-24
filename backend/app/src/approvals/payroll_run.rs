@@ -80,7 +80,7 @@ LEFT JOIN LATERAL ( \
   FROM payroll_current_line_calculations c JOIN payroll_line_calculations plc ON plc.id = c.id \
   WHERE c.run_id = r.id \
 ) calc ON true \
-CROSS JOIN LATERAL (SELECT COALESCE(MAX(m.round), 1) AS round FROM payroll_run_approval_steps m WHERE m.org_id = r.org_id AND m.run_id = r.id) lr \
+CROSS JOIN LATERAL (SELECT COALESCE(MAX(m.round), 0) AS round FROM payroll_run_approval_steps m WHERE m.org_id = r.org_id AND m.run_id = r.id) lr \
 LEFT JOIN LATERAL ( \
   SELECT \
     (SELECT s.due_at FROM payroll_run_approval_steps s WHERE s.org_id = r.org_id AND s.run_id = r.id \
@@ -89,7 +89,7 @@ LEFT JOIN LATERAL ( \
        AND s.round = lr.round AND s.decision = 'PENDING' AND s.step_kind IN ('APPROVE','AGREE') ORDER BY s.step_order ASC LIMIT 1) AS current_assigned_id, \
     (SELECT s.eligible_user_ids FROM payroll_run_approval_steps s WHERE s.org_id = r.org_id AND s.run_id = r.id \
        AND s.round = lr.round AND s.decision = 'PENDING' AND s.step_kind IN ('APPROVE','AGREE') ORDER BY s.step_order ASC LIMIT 1) AS current_eligible_ids, \
-    (SELECT count(*) FROM payroll_run_approval_steps s WHERE s.org_id = r.org_id AND s.run_id = r.id AND s.decision <> 'PENDING') + lr.round AS revision, \
+    (SELECT count(*) FROM payroll_run_approval_steps s WHERE s.org_id = r.org_id AND s.run_id = r.id AND s.decision <> 'PENDING') + lr.round + 1 AS revision, \
     (SELECT s.decision FROM payroll_run_approval_steps s WHERE s.org_id = r.org_id AND s.run_id = r.id \
        AND s.round = lr.round AND s.decision <> 'PENDING' ORDER BY s.decided_at DESC NULLS LAST, s.step_order DESC LIMIT 1) AS last_decision, \
     jsonb_agg(jsonb_strip_nulls(jsonb_build_object( \
