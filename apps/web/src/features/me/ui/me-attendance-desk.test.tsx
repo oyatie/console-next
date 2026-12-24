@@ -169,7 +169,7 @@ test("a forgotten clock-out is missing once its shift should have ended, and tod
   state.clocks = [{ ...clockIn, work_date: "2026-11-09" }];
   state.shift = { work_date: "2026-11-09", missing_out: true, next: "CLOCK_IN" };
   const next = text();
-  expect(next).toContain(t("me.attendance.clock.missed", { date: fmtDateShortWeekday("2026-11-09") }));
+  expect(next).toContain(t("me.attendance.clock.missedLate", { date: fmtDateShortWeekday("2026-11-09") }));
   expect(next).toContain(`${t("me.attendance.desk.today", { date: fmtDateShortWeekday("2026-11-10") })} ${t("me.attendance.desk.noClock")} 08:00–17:00`);
   expect(next).toContain(t("me.attendance.records.clockIn"));
 });

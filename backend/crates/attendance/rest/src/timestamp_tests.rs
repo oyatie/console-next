@@ -120,6 +120,7 @@ fn attendance_timestamps_normalize_offsets_to_utc() {
                     in_minutes: Some(480),
                     out_minutes: Some(1260),
                     clocked_minutes: 780,
+                    again_minutes: None,
                 },
             }],
             tone: Week52Tone::Ok,

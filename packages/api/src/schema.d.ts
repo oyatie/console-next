@@ -21912,6 +21912,8 @@ export interface components {
         CreateEmployeeAttendanceRecordRequest: {
             kind: components["schemas"]["AttendanceRecordKind"];
             idempotency_key: string;
+            /** @description Optional (false when omitted). The person says that they clock out only now, although open_shift.next is CLOCK_IN. Without it such a clock-out is refused with 409 attendance.refuse.long_shift, as it may come from a page left open since. */
+            long_span_confirmed?: boolean;
             note?: string | null;
         };
         /** @description The first contract (G1), recorded in the same transaction. The kind must fit employment_type (REGULAR OPEN_ENDED; CONTRACT FIXED_TERM; PART_TIME PART_TIME; INTERN FIXED_TERM or OPEN_ENDED; DAILY DAILY; EXECUTIVE EXECUTIVE_MANDATE; DISPATCHED_IN and OUTSOURCED_ON_SITE DISPATCH_OUTSOURCING; FREELANCE FREELANCE_SERVICE). Omitted terms default from the registration. */
@@ -23281,7 +23283,7 @@ export interface components {
                 /** @description It is more than four hours past the planned end of the shift. A clock-in no plan covers is held to the stretch the company asks about before recording it. */
                 missing_out: boolean;
                 /**
-                 * @description The record that comes next. CLOCK_IN when the day has its record already or the clock-in is too long ago to clock out of.
+                 * @description The record that comes next. CLOCK_IN when the clock-in is so long ago that a clock-out needs long_span_confirmed.
                  * @enum {string}
                  */
                 next: "CLOCK_OUT" | "CLOCK_IN";

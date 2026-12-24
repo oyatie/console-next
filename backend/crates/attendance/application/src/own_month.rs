@@ -37,6 +37,9 @@ pub struct OwnClock {
     /// clocked, never what was recognised.
     #[serde(skip_serializing_if = "is_zero")]
     pub clocked_minutes: u32,
+    /// The clock-in still open, when it is not the first of the date: a shift of its own.
+    #[serde(skip)]
+    pub again_minutes: Option<u16>,
 }
 
 #[allow(clippy::trivially_copy_pass_by_ref)]
@@ -51,7 +54,7 @@ pub struct OpenShift {
     pub work_date: Date,
     /// It is more than four hours past the planned end of the shift.
     pub missing_out: bool,
-    /// Nothing is left to clock out of: the day has its record, or the clock-in is too long ago.
+    /// The clock-in is so long ago that a clock-out needs the person's word that they leave only now.
     pub over: bool,
 }
 

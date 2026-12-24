@@ -10,7 +10,7 @@ use console_kernel_core::OrgId;
 use console_platform_db::with_org_conn;
 use console_platform_test_support::runtime_role_pool;
 use sqlx::PgPool;
-use time::{Date, Duration, macros::date};
+use time::{Date, Duration, OffsetDateTime, macros::date};
 
 use super::own_limits::own_week;
 use super::own_month::{linked, on, read, record};
@@ -95,13 +95,40 @@ async fn yesterdays_forgotten_clock_out_is_missing_today_for_both(owner: PgPool)
     };
     assert_eq!(open(&w).await, Some(left));
 
-    // Recorded for them since: nothing is missing, and nothing is left to clock out of.
+    // Recorded for them since: nothing is missing, and the next record is a clock-in.
     record(&w, vec![cell(&w, 0, yesterday, "8-17")]).await;
     let settled = OpenShift {
         missing_out: false,
         ..left
     };
     assert_eq!(open(&w).await, Some(settled));
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_second_clock_in_is_a_shift_of_its_own_whatever_the_day_has_recorded(owner: PgPool) {
+    let (w, me) = linked(owner).await;
+    let kst = OffsetDateTime::now_utc() + Duration::hours(9);
+    let now = i64::from(kst.hour()) * 60 + i64::from(kst.minute());
+    // Called in again a minute ago, or before midnight: long after the first clock-in of that date.
+    let (day, again) = if now >= 900 {
+        (today(), now - 1)
+    } else {
+        (today() - Duration::days(1), 1439)
+    };
+    let events = [("CLOCK_IN", 0), ("CLOCK_OUT", 1), ("CLOCK_IN", again)];
+    clocks(&w, 0, day, &events).await;
+    let at_work = OpenShift {
+        work_date: day,
+        missing_out: false,
+        over: false,
+    };
+    assert_eq!(open(&w).await, Some(at_work));
+    let own = read(&w, me, &day.to_string()[..7]).await;
+    assert!(!on(&own, day).missing_out);
+
+    // Their day was entered while they are still there.
+    record(&w, vec![cell(&w, 0, day, "0:00-8")]).await;
+    assert_eq!(open(&w).await, Some(at_work));
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

@@ -167,11 +167,18 @@ pub(super) async fn create_my_attendance_record(
             .bind(linked.employee_id)
             .fetch_optional(tx.as_mut())
             .await?;
-            // A shift nobody can close any more takes no further record, and does not keep the next one from starting.
-            let ended = open_shift(tx, org, linked.employee_id)
+            let long_ago = open_shift(tx, org, linked.employee_id)
                 .await?
                 .is_some_and(|open| open.next == "CLOCK_IN");
-            let previous_state = previous_state.filter(|_| !ended);
+            // It may come from a page left open since: only the person knows that they leave only now.
+            if long_ago && kind == "CLOCK_OUT" && !body.long_span_confirmed {
+                return Err(HrError::from_kernel(
+                    KernelError::invalid_transition("the open clock-in is long ago")
+                        .with_code("attendance.refuse.long_shift"),
+                ));
+            }
+            // A clock-in nobody closed must not keep the next shift from being clocked in.
+            let previous_state = previous_state.filter(|_| !(long_ago && kind == "CLOCK_IN"));
             let state_after = next_employee_attendance_state(previous_state.as_deref(), kind)?;
 
             let record_row = sqlx::query(

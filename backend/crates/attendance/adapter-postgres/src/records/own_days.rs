@@ -51,8 +51,6 @@ pub(crate) struct OwnDays {
     pub shown: Vec<OwnMonthDay>,
     /// The days whose time is in no sum: a record that cannot be counted, or clock events alone.
     pub uncounted: BTreeMap<Date, UncountedDay>,
-    /// The latest clock-in with no clock-out.
-    pub open: Option<(Date, OpenClockIn)>,
     /// Overtime on the recorded days; none without a record, or with one that cannot be counted.
     pub overtime_minutes: Option<u32>,
 }
@@ -124,9 +122,7 @@ impl DaySource {
                 Mark::NoSchedule
             } else {
                 let clock_in = entry.segments.first().map_or(0, |s| s.start);
-                let stands = self.stands(id, *date, Some((person, day)), clock_in)?;
-                own.open = Some((*date, stands));
-                match stands {
+                match self.stands(id, *date, Some((person, day)), clock_in)? {
                     // Today's is still being worked, and projected as planned.
                     OpenClockIn::AtWork if *date == today => continue,
                     OpenClockIn::AtWork => Mark::NoRecord,
@@ -152,16 +148,14 @@ impl DaySource {
         let latest = clocks.keys().next_back().copied();
         for (date, clock) in &clocks {
             let mut mark = Mark::NoRecord;
-            if let (Some(clock_in), None) = (clock.in_minutes, clock.out_minutes) {
+            let open = clock.again_minutes.or(clock.in_minutes);
+            if let (Some(clock_in), None) = (open, clock.out_minutes) {
                 let placed = own.evaluated.iter().find(|(d, ..)| d == date);
                 let placed = placed.map(|(_, person, day, _)| (person, day));
                 let mut stands = self.stands(id, *date, placed, clock_in)?;
                 // Clocked in again since: this one was never closed.
                 if Some(*date) != latest {
                     stands = OpenClockIn::Over;
-                }
-                if own.open.is_none_or(|(open, _)| open < *date) {
-                    own.open = Some((*date, stands));
                 }
                 if stands != OpenClockIn::AtWork {
                     mark = Mark::MissingOut;
@@ -184,7 +178,7 @@ impl DaySource {
     }
 
     /// Where a clock-in of `date` with no clock-out stands now, by the plan of the day.
-    fn stands(
+    pub(super) fn stands(
         &self,
         id: Uuid,
         date: Date,
@@ -221,6 +215,7 @@ fn recorded_clock(entry: &EntryRead) -> OwnClock {
             .filter(|_| closed) // a clock-in alone is stored one minute long
             .map(|s| u32::from(s.end - s.start))
             .sum(),
+        again_minutes: None,
     }
 }
 

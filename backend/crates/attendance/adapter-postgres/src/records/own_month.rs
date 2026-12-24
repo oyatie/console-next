@@ -8,13 +8,14 @@ use console_attendance_application::own_month::{OpenShift, OwnAttendanceMonth, O
 use console_attendance_application::{
     SelfAttendanceScope, Week52Input, Week52Limits, Week52Tone, week52_tone,
 };
-use console_attendance_domain::records::OpenClockIn;
+use console_attendance_domain::records::{Mark, OpenClockIn};
 use console_kernel_core::OrgId;
 use console_platform_db::with_org_snapshot;
 use sqlx::{Postgres, Transaction};
-use time::{Date, Duration};
+use time::{Date, Duration, OffsetDateTime};
 use uuid::Uuid;
 
+use super::clocks::kst;
 use super::decisions::DayDecisions;
 use super::entries::history;
 use super::own_days::{DaySource, OwnDays};
@@ -110,36 +111,39 @@ async fn load(
     Ok((source, days))
 }
 
-/// Where the person's latest clock record leaves them; none once they have clocked out.
+/// Where the clock-in nothing closed yet stands, whatever is recorded for its day since; none once
+/// they have clocked out.
 pub async fn open_shift(
     tx: &mut Transaction<'_, Postgres>,
     org: Uuid,
     employee: Uuid,
 ) -> Result<Option<OpenShift>, AttendanceStoreError> {
-    let latest: Option<(String, Date)> = sqlx::query_as(
-        "SELECT state_after, work_date FROM employee_attendance_records WHERE employee_id = $1 \
-         ORDER BY occurred_at DESC, created_at DESC, id DESC LIMIT 1",
+    let open: Option<(OffsetDateTime, Date)> = sqlx::query_as(
+        "SELECT i.occurred_at, i.work_date FROM ( \
+           SELECT state_after FROM employee_attendance_records WHERE employee_id = $1 \
+           ORDER BY occurred_at DESC, created_at DESC, id DESC LIMIT 1) latest \
+         CROSS JOIN LATERAL ( \
+           SELECT occurred_at, work_date FROM employee_attendance_records \
+           WHERE employee_id = $1 AND kind = 'CLOCK_IN' \
+           ORDER BY occurred_at DESC, created_at DESC, id DESC LIMIT 1) i \
+         WHERE latest.state_after <> 'OFF_DUTY'",
     )
     .bind(employee)
     .fetch_optional(tx.as_mut())
     .await?;
-    let Some((_, date)) = latest.filter(|(state, _)| state != "OFF_DUTY") else {
+    let Some((at, work_date)) = open else {
         return Ok(None);
     };
-    // What follows a clock-in after midnight belongs to the day before.
-    let (_, days) = load(tx, org, employee, (date - Duration::days(1), date)).await?;
-    Ok(Some(match days.open {
-        Some((work_date, stands)) => OpenShift {
-            work_date,
-            missing_out: stands != OpenClockIn::AtWork,
-            over: stands == OpenClockIn::Over,
-        },
-        // The day has its record since.
-        None => OpenShift {
-            work_date: date,
-            missing_out: false,
-            over: true,
-        },
+    let (source, days) = load(tx, org, employee, (work_date, work_date)).await?;
+    let placed = days.evaluated.iter().find(|(date, ..)| *date == work_date);
+    let placed = placed.map(|(_, person, day, _)| (person, day));
+    let clock_in = u16::try_from(kst(at).1).unwrap_or_default();
+    let stands = source.stands(employee, work_date, placed, clock_in)?;
+    let mark = days.uncounted.get(&work_date).map(|day| day.mark);
+    Ok(Some(OpenShift {
+        work_date,
+        missing_out: stands != OpenClockIn::AtWork && mark == Some(Mark::MissingOut),
+        over: stands == OpenClockIn::Over,
     }))
 }
 

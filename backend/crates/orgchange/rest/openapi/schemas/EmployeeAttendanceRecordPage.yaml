@@ -23,7 +23,7 @@ properties:
       next:
         type: string
         enum: [CLOCK_OUT, CLOCK_IN]
-        description: The record that comes next. CLOCK_IN when the day has its record already or the clock-in is too long ago to clock out of.
+        description: The record that comes next. CLOCK_IN when the clock-in is so long ago that a clock-out needs long_span_confirmed.
   items:
     type: array
     items:

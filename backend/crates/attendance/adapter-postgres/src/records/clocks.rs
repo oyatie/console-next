@@ -54,15 +54,18 @@ pub(super) async fn clocks(
             "CLOCK_IN" => {
                 // In twice: the stretch began with the first.
                 let first = open.filter(|(who, on, _)| *who == person && *on == date);
+                let began = first.map_or(minutes, |(.., first)| first);
                 clock.in_minutes = clock.in_minutes.or(minutes);
+                clock.again_minutes = began.filter(|at| Some(*at) != clock.in_minutes);
                 clock.out_minutes = None;
-                open = Some((person, date, first.map_or(minutes, |(.., first)| first)));
+                open = Some((person, date, began));
             }
             "CLOCK_OUT" => {
                 if let (Some((.., Some(first))), Some(last)) = (since, minutes) {
                     clock.clocked_minutes += u32::from(last.saturating_sub(first));
                 }
                 clock.out_minutes = minutes;
+                clock.again_minutes = None;
                 open = None;
             }
             _ => {}

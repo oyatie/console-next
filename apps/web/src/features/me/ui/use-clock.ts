@@ -2,7 +2,7 @@
 import { useRef, useState } from "react";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { t } from "@console/i18n";
-import { fmtTimeKst } from "@console/i18n/format";
+import { fmtDateShortWeekday, fmtTimeKst } from "@console/i18n/format";
 import { useCommand } from "../../../lib/react/command";
 import { useReleaseToggle, useReleaseTogglesReady } from "../../../lib/release-toggles";
 import { myAccessQuery } from "../../../reference/authz/api";
@@ -43,9 +43,11 @@ export function useClock(records: OwnClockRecords) {
   const nextKind = shift?.next ?? nextPunchKind(read?.items);
   const clocksOut = nextKind === "CLOCK_OUT";
   const barred = clocksOut && read?.console_clock_out !== true;
-  const punch = useCommand<AttendanceRecordKind, OwnAttendanceRecord>({
-    run: async (kind, idempotency_key) => {
-      const created = await createMyAttendanceRecord({ kind, idempotency_key });
+  // So long after the clock-in the next one is offered, but whoever is still at work clocks out first.
+  const long = shift?.next === "CLOCK_IN" && canClock && read?.console_clock_out === true ? shift : undefined;
+  const punch = useCommand<{ kind: AttendanceRecordKind; long_span_confirmed?: true }, OwnAttendanceRecord>({
+    run: async (body, idempotency_key) => {
+      const created = await createMyAttendanceRecord({ ...body, idempotency_key });
       try { sessionStorage.setItem(AHEAD, String(Date.parse(created.occurred_at) - Date.now())); } catch { /* Storage is off: this computer's clock has to do. */ }
       return created;
     },
@@ -64,6 +66,13 @@ export function useClock(records: OwnClockRecords) {
     error: punch.error,
     /** The day whose missing clock-out cannot be recorded from here any more. */
     missed: shift?.missing_out && (barred || !canClock || nextKind === "CLOCK_IN") ? shift.work_date : undefined,
+    /** Leaving only now, long after the clock-in: always asked first. */
+    late: long && {
+      label: t("me.attendance.records.clockOut"),
+      pending: punch.isPending,
+      question: () => t("me.attendance.clock.late", { date: fmtDateShortWeekday(long.work_date) }),
+      record: () => punch.mutate({ kind: "CLOCK_OUT", long_span_confirmed: true }),
+    },
     /** Null while this person may not record from here; `undecided` until that is known. */
     next: !records.error && (canClock || !togglesReady || (selfClock && access.isPending))
       ? {
@@ -76,7 +85,7 @@ export function useClock(records: OwnClockRecords) {
             (performance.now() - made.current < SOON_MS || serverNow() - Date.parse(latest.occurred_at) < SOON_MS)
             ? t(clocksOut ? "me.attendance.clock.soon.CLOCK_IN" : "me.attendance.clock.soon.CLOCK_OUT", { time: fmtTimeKst(latest.occurred_at) })
             : undefined),
-          record: () => punch.mutate(nextKind),
+          record: () => punch.mutate({ kind: nextKind }),
         }
       : null,
   };

@@ -61,6 +61,8 @@ export const enMe = {
   "me.attendance.clock.soon.CLOCK_IN": "Clocked in at {time}. Clock out now?",
   "me.attendance.clock.soon.CLOCK_OUT": "Clocked out at {time}. Clock in again now?",
   "me.attendance.clock.missed": "No clock-out on {date} · ask your attendance manager to correct it",
+  "me.attendance.clock.missedLate": "No clock-out on {date} · if you have already left, ask your attendance manager to correct it",
+  "me.attendance.clock.late": "Clocked in on {date}. Clock out now?",
   "me.attendance.clock.barred": "No clock-out from here",
   "me.attendance.desk.noClock": "Not clocked in",
   "me.attendance.desk.weekWorked": "{week} worked",

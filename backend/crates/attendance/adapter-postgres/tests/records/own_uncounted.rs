@@ -35,6 +35,7 @@ pub(super) fn times(in_minutes: u16, out_minutes: u16, clocked: u32) -> Option<O
         in_minutes: Some(in_minutes),
         out_minutes: Some(out_minutes),
         clocked_minutes: clocked,
+        again_minutes: None,
     })
 }
 

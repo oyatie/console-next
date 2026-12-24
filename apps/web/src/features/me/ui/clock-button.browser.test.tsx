@@ -55,7 +55,7 @@ type Kind = "CLOCK_IN" | "CLOCK_OUT";
 const label = (kind: Kind) => t(kind === "CLOCK_IN" ? "me.attendance.records.clockIn" : "me.attendance.records.clockOut");
 /**
  * The clock button over a server that keeps what it is sent, on a computer whose clock runs `fast` minutes ahead; `held` answers wait to be let go.
- * With `ended`, the shift has ended since the page was read: the server takes no clock-out and names it from then on.
+ * With `ended`, it is long past the shift since the page was read: the server takes no clock-out nobody confirmed and names it from then on.
  */
 async function desk({ records = [], shift, ended, clockOut = true, hold = [], fast = 0 }: { fast?: number; ended?: object; records?: { kind: Kind; minutesAgo: number }[]; shift?: object; clockOut?: boolean; hold?: ("access" | "records" | "post")[] }) {
   await dropRoutes(page);
@@ -76,13 +76,14 @@ async function desk({ records = [], shift, ended, clockOut = true, hold = [], fa
     if (!path.endsWith("/attendance-records/me")) return route.fulfill({ status: 404, json: {} });
     if (route.request().method() === "GET") await held("records");
     if (route.request().method() === "GET") return route.fulfill({ json: { items, total: items.length, console_clock_out: clockOut, open_shift: shift } });
-    const { kind } = route.request().postDataJSON() as { kind: Kind };
+    const { kind, long_span_confirmed } = route.request().postDataJSON() as { kind: Kind; long_span_confirmed?: boolean };
     sent.push(kind);
     await held("post");
-    if (kind === "CLOCK_OUT" && ended) {
+    if (kind === "CLOCK_OUT" && ended && !long_span_confirmed) {
       shift = ended;
-      return route.fulfill({ status: 409, json: { error: { code: "attendance.refuse.no_open_shift", message: "no shift is open" } } });
+      return route.fulfill({ status: 409, json: { error: { code: "attendance.refuse.long_shift", message: "the clock-in is long ago" } } });
     }
+    shift = undefined;
     items = [record(kind), ...items];
     return route.fulfill({ json: items[0] });
   });
@@ -149,7 +150,7 @@ test.each([["CLOCK_IN", "CLOCK_OUT"], ["CLOCK_OUT", "CLOCK_IN"]] as const)("late
 test.each([
   [15, 0, "asks before it clocks out"],
   [-15, 11, "clocks out in one press"],
-] as const)("on a clock %i minutes off, a page reloaded %i minutes after clocking in %s", async (fast, minutes) => {
+] as const)("on a clock %i minutes off, a page reloaded %i minutes after clocking in %s", async (...[fast, minutes]) => {
   const { sent, button, reload } = await desk({ fast });
   await button("CLOCK_IN").click();
   await expectElement(button("CLOCK_OUT")).toBeVisible();
@@ -162,17 +163,34 @@ test.each([
   expect(sent).toHaveLength(minutes < 10 ? 1 : 2);
 });
 
+const ended = { work_date: "2026-11-09", missing_out: true, next: "CLOCK_IN" };
+const longAgo = { records: [{ kind: "CLOCK_IN" as const, minutesAgo: 1435 }], shift: { ...ended, missing_out: false, next: "CLOCK_OUT" }, ended };
+const missedLate = () => page.getByText(t("me.attendance.clock.missedLate", { date: fmtDateShortWeekday(ended.work_date) }));
+
 test("a clock-out pressed a day late says why it was not recorded, and the page turns to the next clock-in", async () => {
-  const ended = { work_date: "2026-11-09", missing_out: true, next: "CLOCK_IN" };
-  const { sent, button } = await desk({ records: [{ kind: "CLOCK_IN", minutesAgo: 1435 }], shift: { ...ended, missing_out: false, next: "CLOCK_OUT" }, ended });
+  const { sent, button } = await desk(longAgo);
   await button("CLOCK_OUT").click();
-  const refusal = page.getByText(t("attendance.refuse.no_open_shift"));
+  const refusal = page.getByText(t("attendance.refuse.long_shift"));
   await expectElement(refusal).toBeVisible();
-  await expectElement(page.getByText(t("me.attendance.clock.missed", { date: fmtDateShortWeekday(ended.work_date) }))).toBeVisible();
+  await expectElement(missedLate()).toBeVisible();
   await button("CLOCK_IN").click();
   await expect.poll(() => sent).toEqual(["CLOCK_OUT", "CLOCK_IN"]);
   await expectElement(page.getByText(t("me.attendance.records.recorded", { kind: t("me.attendance.recordKind.CLOCK_IN") }))).toBeVisible();
   await expectElement(refusal).toHaveCount(0);
+});
+
+test("whoever is at work that long clocks out all the same, once they say that they leave only now", async () => {
+  const { sent, button } = await desk({ ...longAgo, shift: ended });
+  await expectElement(missedLate()).toBeVisible();
+  await button("CLOCK_OUT").click();
+  const asked = page.getByRole("dialog");
+  await expectElement(asked).toContainText(fmtDateShortWeekday(ended.work_date));
+  expect(sent).toEqual([]);
+  await asked.getByRole("button", { name: label("CLOCK_OUT") }).click();
+  await expectElement(page.getByText(t("me.attendance.records.recorded", { kind: t("me.attendance.recordKind.CLOCK_OUT") }))).toBeVisible();
+  expect(sent).toEqual(["CLOCK_OUT"]);
+  await expectElement(missedLate()).toHaveCount(0);
+  await expectElement(button("CLOCK_OUT")).toHaveCount(0);
 });
 
 test("the button's place is held until the grant and the records are read, so nothing lands where its neighbour was", async () => {
@@ -195,4 +213,8 @@ test("without clock-out from here the button stays with its reason, and a missed
   await expectElement(button("CLOCK_OUT")).toHaveAccessibleDescription(missed);
   await button("CLOCK_OUT").click({ force: true });
   expect(sent).toEqual([]);
+  // Too long ago for the next record: still nothing but the clock-in is offered.
+  await desk({ ...longAgo, shift: ended, clockOut: false });
+  await expectElement(button("CLOCK_IN")).toBeVisible();
+  await expectElement(button("CLOCK_OUT")).toHaveCount(0);
 });

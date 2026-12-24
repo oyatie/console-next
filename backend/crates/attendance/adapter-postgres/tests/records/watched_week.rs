@@ -110,6 +110,7 @@ async fn an_odd_day_is_named_on_its_own_row_and_the_others_stand(owner: PgPool) 
         in_minutes,
         out_minutes,
         clocked_minutes,
+        ..OwnClock::default()
     };
     let nine_to_six = clocked(Some(540), Some(1080), 540);
     let named = |days: &[(i64, Mark, OwnClock)]| -> Vec<UncountedDay> {
