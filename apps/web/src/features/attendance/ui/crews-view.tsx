@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { t } from "@console/i18n";
+import { chunk } from "../../../lib/chunk-guard";
 import { todayKst } from "../../../lib/pure/today";
 import { QueryState } from "../../../lib/react/query-state";
 import { Button } from "../../../ui/button/button";
@@ -13,10 +14,10 @@ import { ScheduleSection } from "./schedule-section";
 import { crewsQuery, type Crew, type ScheduleTree } from "../api";
 import { dateText, peopleText } from "../present";
 import type { AssignTarget } from "./assign-sheet";
-import { CrewMembersSheet } from "./crew-members-sheet";
 import { CrewSheet } from "./crew-sheet";
 import s from "./attendance.module.css";
 
+const CrewMembersSheet = lazy(() => chunk(import("./crew-members-sheet")).then((m) => ({ default: m.CrewMembersSheet })));
 const today = () => todayKst();
 
 /**
@@ -100,7 +101,7 @@ export function CrewsView({ tree, onAssign, onDone, consoleMode = false }: { tre
         </Card>
       ))}
       <CrewSheet open={open === "crew"} workplaces={workplaces} onClose={() => setOpen(null)} onAdded={(c) => (setOpen(null), setSelected(c.id), onDone(t("attendanceCrews.crews.added", { name: c.name })))} />
-      <CrewMembersSheet crew={open && open !== "crew" ? open : null} onClose={() => setOpen(null)} onPlaced={(message) => (setOpen(null), onDone(message))} />
+      {open && open !== "crew" && <Suspense fallback={null}><CrewMembersSheet crew={open} onClose={() => setOpen(null)} onPlaced={(message) => (setOpen(null), onDone(message))} /></Suspense>}
     </>
   );
 }
