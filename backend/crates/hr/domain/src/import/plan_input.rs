@@ -68,6 +68,10 @@ pub struct ImportRow {
     /// The staged facts the row gives (home address, personal email, note), by name: their
     /// values stay in the stage and never reach the planner.
     pub staged_facts: Vec<String>,
+    /// What the operator chose for the row's department and workplace texts in an earlier import:
+    /// it tells a recorded person's own place from another one, and places nobody.
+    pub chosen_unit: Option<Uuid>,
+    pub chosen_workplace: Option<Uuid>,
 }
 
 impl std::fmt::Debug for ImportRow {

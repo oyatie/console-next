@@ -6,9 +6,14 @@
 
 use console_hr_domain::import::detect::WorkbookMappingRequest;
 use console_hr_domain::import::form::{MARKER_SHEET, form_columns, marker_rows};
+use console_hr_domain::import::names::answer_key;
+use console_hr_domain::import::plan::ImportRow;
 use serde_json::Value;
 use sqlx::PgPool;
+use uuid::Uuid;
 
+use crate::entity_fixture;
+use crate::file_place::{ENTITY, actor, entity};
 use crate::harness::synthetic_identity::synthetic_rrn;
 use crate::harness::{Importer, decisions, importer, table};
 use crate::shared;
@@ -364,4 +369,61 @@ async fn the_uploaders_own_facts_are_held_for_someone_else(pool: PgPool) {
         ["2 deferred_change:address", "2 deferred_change:nationality",]
     );
     i.apply(run, &plan.dry_run_digest).await.unwrap();
+}
+
+/// A department and a workplace the operator chose once are what the texts mean on that legal
+/// entity's rows: the same file again lists no change, and still places nobody new by itself.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_place_chosen_by_hand_is_no_change_on_the_next_upload(pool: PgPool) {
+    let i = importer(pool).await;
+    let registered = (ENTITY, "000211-0006241", "000-81-00009");
+    let (headquarters, store) = entity(&i, registered, "Head Office").await;
+    let sales = vec![entity_fixture::under_workplace(
+        "department",
+        "Sales",
+        headquarters,
+    )];
+    let actor = entity_fixture::cmd(&actor(&i));
+    let made = (store.apply_org_setup_batch(&actor, sales, entity_fixture::port())).await;
+    let sales = made.unwrap().units[0].org_unit_id;
+    let person: &[(&str, &str)] = &[
+        ("name", "Synthetic One"),
+        ("employee_number", "S-1"),
+        ("hire_date", "2024-03-04"),
+        ("company", ENTITY),
+        ("workplace", "The tower"),
+        ("org_unit", "Field force"),
+    ];
+    let row = ImportRow {
+        company: ENTITY.into(),
+        workplace: Some("The tower".into()),
+        ..ImportRow::default()
+    };
+    let mut answers = decisions();
+    (answers.workplace_map).insert(answer_key(&row, "The tower", false), Some(headquarters));
+    (answers.unit_map).insert(answer_key(&row, "Field force", true), Some(sales));
+    i.load("first.xlsx", &[roster(&[person])], answers).await;
+    let placed: (Option<Uuid>, Uuid) = sqlx::query_as(
+        "SELECT e.org_unit_id, a.workplace_id FROM employees e \
+         JOIN employment_assignments a ON a.employee_id = e.id WHERE e.org_id = $1",
+    )
+    .bind(i.org())
+    .fetch_one(&i.owner)
+    .await
+    .unwrap();
+    assert_eq!(placed, (Some(sales), headquarters));
+    let mut other = person.to_vec();
+    other[0].1 = "Synthetic Two";
+    other[1].1 = "S-2";
+    let sheet = roster(&[person, &other]);
+    let run = (i.preview("again.xlsx", &[sheet], &WorkbookMappingRequest::default()))
+        .await
+        .unwrap()
+        .run_id;
+    let plan = i.dry_run(run, decisions()).await;
+    let (known, new) = (&plan.rows[0], &plan.rows[1]);
+    let listed: Vec<_> = known.deferred.iter().map(|d| d.field).collect();
+    assert_eq!((known.outcome, listed), ("unchanged", vec![]));
+    let new = new.new_person.as_ref().unwrap();
+    assert_ne!(new.workplace_id, Some(headquarters));
 }

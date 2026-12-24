@@ -93,6 +93,8 @@ pub fn import_row(
         facts: BTreeMap::new(),
         facts_unread: Vec::new(),
         staged_facts: Vec::new(),
+        chosen_unit: None,
+        chosen_workplace: None,
     }
 }
 

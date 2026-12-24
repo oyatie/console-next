@@ -94,6 +94,28 @@ fn a_workplace_that_reads_as_the_one_on_file_is_no_change() {
     assert_eq!(held(&planned(&world, again)), []);
 }
 
+/// What the operator chose in an earlier import tells the person's own place from another one.
+#[test]
+fn a_place_chosen_in_an_earlier_import_is_no_change() {
+    let mut world = placed();
+    let (here, unit) = (world.people[0].workplace_id, Some(Uuid::new_v4()));
+    world.people[0].org_unit_id = unit;
+    let mut again = same();
+    again.workplace = Some("Seaside".into());
+    again.org_unit = Some("Field force".into());
+    let listed = |workplace, unit| {
+        let mut row = again.clone();
+        (row.chosen_workplace, row.chosen_unit) = (workplace, unit);
+        let plan = planned(&world, row);
+        plan.deferred.iter().map(|d| d.field).collect::<Vec<_>>()
+    };
+    assert_eq!(listed(None, None), ["org_unit", "workplace"]);
+    assert_eq!(listed(here, None), ["org_unit"]);
+    assert_eq!(listed(None, unit), ["workplace"]);
+    let other = Some(Uuid::new_v4());
+    assert_eq!(listed(other, other), ["org_unit", "workplace"]);
+}
+
 #[test]
 fn a_status_the_import_does_not_write_is_held() {
     let mut world = placed();

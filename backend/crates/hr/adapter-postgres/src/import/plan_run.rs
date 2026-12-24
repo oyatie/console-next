@@ -2,8 +2,11 @@
 //! A run's candidate rows planned against the live roster, as the dry run and the apply
 //! both read them.
 
+use std::collections::BTreeMap;
+
 use console_hr_domain::import::detect::known_target;
 use console_hr_domain::import::facts::read_facts;
+use console_hr_domain::import::names::answer_key;
 use console_hr_domain::import::plan::{Decisions, Deferred, ImportRow, PlanFacts, PlannedRow};
 use console_hr_domain::import::plan_rows::plan_rows;
 use console_hr_domain::import::rrn_value::RrnVault;
@@ -19,6 +22,7 @@ use crate::employee_number::facts::numbering;
 use crate::import::apply::active_org_units_by_name;
 use crate::import::fact_catalogs::fact_catalogs;
 use crate::import::identities;
+use crate::import::memory::remembered_values;
 use crate::import::plan_facts::{
     former_load_open, import_row, in_setup, people_for_rows, placement_facts, units_named,
 };
@@ -65,6 +69,16 @@ pub async fn plan_run(
     let setup = in_setup(tx, org_uuid).await?;
     if setup {
         super::setup_create::formal_names(&stored, &mut rows);
+    }
+    let before = remembered_values(tx, org_uuid).await?;
+    for row in &mut rows {
+        let chosen = |text: &Option<String>, answers: &BTreeMap<String, Option<Uuid>>, unit| {
+            let key = answer_key(row, text.as_ref()?, unit);
+            answers.get(&key).copied().flatten()
+        };
+        let unit = chosen(&row.org_unit, &before.unit_map, true);
+        let workplace = chosen(&row.workplace, &before.workplace_map, false);
+        (row.chosen_unit, row.chosen_workplace) = (unit, workplace);
     }
     let people = people_for_rows(tx, org_uuid, &mut rows).await?;
     let units = units_named(active_org_units_by_name(tx).await?, &rows);

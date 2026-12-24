@@ -154,6 +154,7 @@ pub(super) fn existing(
         && !(person.org_unit_id).is_some_and(|on_file| {
             super::plan_place::namesakes(row, unit, (None, false), facts, decisions).contains(&on_file)
         })
+        && (row.chosen_unit.is_none() || row.chosen_unit != person.org_unit_id)
         // A cell that names their workplace put them directly under it.
         && !(person.org_unit.is_none()
             && !unplaced
@@ -170,10 +171,11 @@ pub(super) fn existing(
         let here = (facts.workplaces.iter())
             .find(|(_, ids)| person.workplace_id.is_some_and(|at| ids.contains(&at)))
             .map(|(name, _)| name);
-        // Its own name in another spelling, or what the text places a new person at: no change.
+        // Its own name in another spelling, what the text places a new person at, or what it was
+        // answered with before: no change.
+        let read = super::plan_place::read_workplace(row, facts, decisions);
         let same = here.is_some_and(|here| org_name_key(here) == org_name_key(text))
-            || !unplaced
-                && super::plan_place::read_workplace(row, facts, decisions) == person.workplace_id;
+            || !unplaced && [read, row.chosen_workplace].contains(&person.workplace_id);
         if !same {
             deferred.push(Deferred {
                 field: "workplace",
