@@ -33,7 +33,7 @@ pub struct Manager {
 }
 
 impl Manager {
-    async fn new(t: &Tenant, id: UserId, role: &str) -> Self {
+    pub async fn new(t: &Tenant, id: UserId, role: &str) -> Self {
         Self {
             caller: Caller {
                 service: t.ops.service.clone(),

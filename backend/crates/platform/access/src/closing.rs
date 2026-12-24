@@ -146,7 +146,6 @@ impl Chooser {
         closed: bool,
         when: When,
     ) -> AccessResult<Option<OffsetDateTime>> {
-        let Some(to) = to else { return Ok(None) };
         if !self.active {
             return Err(AccessError::access_denied());
         }
@@ -154,6 +153,7 @@ impl Chooser {
             let from = node_path(tx, self.actor.org(), row.kind, row.node_id).await?;
             require_scope_edit(&self.actor, &from)?;
         }
+        let Some(to) = to else { return Ok(None) };
         let made = remake(tx, &self.actor, row, to, Uuid::nil(), when, None).await?;
         Ok(made.and_then(|c| c.activates_at))
     }

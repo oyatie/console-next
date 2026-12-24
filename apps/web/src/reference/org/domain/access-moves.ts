@@ -19,6 +19,7 @@ export function accessStateText({ state, code, to }: Shown) {
   const why = [`orgChangeAccess.code.${code}`, "orgChangeAccess.code.other"].find(isMessageId)!;
   // Nobody chose: saying that it was not moved either would say it twice.
   if (state === "NOT_MOVED" && code === "undecided") return t("orgChangeAccess.code.undecided");
+  if (state === "ASKED" && !to) return t("orgChangeAccess.state.ASKED_END");
   const id = `orgChangeAccess.state.${state}`;
   return isMessageId(id) ? t(id, { to: to ?? "", why: t(why) }) : t("orgChangeAccess.state.UNDECIDED");
 }

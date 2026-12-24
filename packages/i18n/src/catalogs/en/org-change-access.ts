@@ -10,6 +10,7 @@ export const enOrgChangeAccess = {
   "orgChangeAccess.unkept": "the access could not be decided",
   "orgChangeAccess.state.UNDECIDED": "undecided",
   "orgChangeAccess.state.ASKED": "asked to move to {to}",
+  "orgChangeAccess.state.ASKED_END": "asked to end",
   "orgChangeAccess.state.ENDS": "ends on the effective date",
   "orgChangeAccess.state.MOVES": "moves to {to} on the effective date",
   "orgChangeAccess.state.ENDED": "ended",

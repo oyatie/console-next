@@ -1,4 +1,3 @@
-
 export const enOrgChange = {
   "orgChange.sole.open": "Sole-holder exception",
   "orgChange.sole.next": "Open the next approval step",

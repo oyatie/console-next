@@ -15,7 +15,7 @@ import { useAccessMoves } from "./use-access-moves";
 export function AccessMoveTask({ id }: { id: string }) {
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
-  const { q, rows, picked, pick, ready, keep } = useAccessMoves(id, close, open);
+  const { q, rows, picked, pick, ready, keep } = useAccessMoves(id, { onKept: close, enabled: open });
   const commit = commitLabel({ kind: "orgAccess", mode: "assign" });
   return <>
     <Button size="sm" onClick={() => setOpen(true)}>{commit}</Button>

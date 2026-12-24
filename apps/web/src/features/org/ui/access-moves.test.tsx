@@ -12,10 +12,11 @@ const place = { kind: "DEPARTMENT" as const, nodeId: "ops", name: "Operations" }
 const move = (extra: Partial<Move>): Move => ({ grantId: "g1", state: "UNDECIDED", accountId: "a1", accountName: "Park Jun", roleName: "Approver", unitId: "u1", unitName: "Packing", suggested: place, mayChoose: true, ...extra });
 const read = vi.hoisted(() => ({ moves: [] as unknown[] }));
 vi.mock("@tanstack/react-query", async (original) => ({ ...await original<typeof import("@tanstack/react-query")>(), useQuery: () => ({ data: { moves: read.moves }, error: null }) }));
-const render = (moves: Move[]) => {
+const render = (moves: Move[], draft = false) => {
   read.moves = moves;
-  return renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}><AccessMoves id="c1" /></QueryClientProvider>);
+  return renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}><AccessMoves id="c1" draft={draft} /></QueryClientProvider>);
 };
+const held = () => new RegExp(`<button[^>]*disabled[^>]*>[^<]*${commitLabel({ kind: "orgAccess", mode: "assign" })}`);
 
 beforeAll(() => loadCatalog("en"));
 
@@ -25,7 +26,7 @@ test("whoever may decide gets both ways out, none of them pressed, and cannot co
   expect(html).toContain(t("orgUnit.dissolve.grantRescope", { to: "Operations" }));
   expect(html).toContain(t("orgUnit.dissolve.grantEnd"));
   expect(html).not.toContain('aria-pressed="true"');
-  expect(html).toMatch(new RegExp(`<button[^>]*disabled[^>]*>[^<]*${commitLabel({ kind: "orgAccess", mode: "assign" })}`));
+  expect(html).toMatch(held());
 });
 
 test("somebody who only reads the change sees what was decided and no buttons", () => {
@@ -50,4 +51,17 @@ test("a choice kept earlier stays pressed instead of being said twice", () => {
   const html = render([move({ state: "ENDS" })]);
   expect(html).toMatch(new RegExp(`aria-pressed="true"[^>]*>${t("orgUnit.dissolve.grantEnd")}`));
   expect(html.split(t("orgUnit.dissolve.grantEnd"))).toHaveLength(2);
+});
+
+test("a proposal says that it is one, and whoever manages the access takes it over with one press", () => {
+  for (const [to, asked, pressed] of [[place, "asked to move to Operations", t("orgUnit.dissolve.grantRescope", { to: "Operations" })], [undefined, "asked to end", t("orgUnit.dissolve.grantEnd")]] as const) {
+    const row = move({ state: "ASKED", to });
+    for (const draft of [false, true]) {
+      const html = render([row], draft);
+      expect(html).toContain(asked);
+      expect(html).toMatch(new RegExp(`aria-pressed="true"[^>]*>${pressed}`));
+      // The drafter has nothing to add to their own proposal.
+      expect(held().test(html)).toBe(draft);
+    }
+  }
 });

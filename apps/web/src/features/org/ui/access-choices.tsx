@@ -9,7 +9,7 @@ import type { GrantChoice } from "../domain/dissolve-plan";
 /** One person's access on a closing department; `open` while its reader may decide on it, `to` where it can move, `ended` once the department is closed. */
 export type AccessRow = { id: string; name?: string | null; role: string; unit?: string; state?: string; open: boolean; ended?: boolean; to?: string };
 
-/** Access on a closing department: moved to where its people go, or ended. Nothing is pressed beforehand: access is never moved silently. */
+/** Access on a closing department: moved to where its people go, or ended. Only what somebody proposed is pressed beforehand: access is never moved silently. */
 export function AccessChoices({ rows, choices, onChoose }: { rows: readonly AccessRow[]; choices: ReadonlyMap<string, GrantChoice>; onChoose: (id: string, c: GrantChoice) => void }) {
   return (
     <ul className={`${css.list} ${css.roomy}`}>

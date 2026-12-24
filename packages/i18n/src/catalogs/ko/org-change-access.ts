@@ -11,6 +11,7 @@ export const koOrgChangeAccess = {
   "orgChangeAccess.unkept": "권한은 지정하지 못했습니다",
   "orgChangeAccess.state.UNDECIDED": "미정",
   "orgChangeAccess.state.ASKED": "{to|으로로} 재지정 요청",
+  "orgChangeAccess.state.ASKED_END": "종료 요청",
   "orgChangeAccess.state.ENDS": "적용일에 종료",
   "orgChangeAccess.state.MOVES": "적용일에 {to|으로로} 재지정",
   "orgChangeAccess.state.ENDED": "종료됨",
