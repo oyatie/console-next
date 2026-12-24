@@ -22,6 +22,7 @@ import {
   type AttendancePunchImportRowError,
   type AttendancePunchLongSpanKey,
 } from "../api";
+import { refusalText } from "../present";
 import s from "./attendance-console.module.css";
 import { PunchImportKept } from "./punch-import-kept";
 
@@ -180,13 +181,12 @@ export function PunchImportSheet({
       open
       size="lg"
       title={t("attendance.punchImport.title")}
-      subtitle={t("attendance.punchImport.subtitle")}
       action={{ kind: "attendancePunchImport", mode: "apply" }}
       consequence={t("attendance.punchImport.consequence")}
       pending={pending}
       error={error}
       dirty={Boolean(file && !committed)}
-      notice={error ? <CommandError error={error} /> : undefined}
+      notice={error ? <CommandError error={error} own={refusalText} /> : undefined}
       onClose={onClose}
       secondary={previewControl}
       blocked={
@@ -254,6 +254,9 @@ export function PunchImportSheet({
             })}
           </Banner>
         )}
+        {active?.unread_columns && (
+          <p className="muted">{t("attendance.punchImport.unreadColumns", { columns: active.unread_columns.join(", ") })}</p>
+        )}
         {!committed && previewLongSpans.length > 0 && (
           <Checks
             label={t("attendance.punchImport.longSpansTitle")}
@@ -298,8 +301,7 @@ export function PunchImportSheet({
                   rowHeader: true,
                   cell: (row) => (row.source_rows && row.source_rows.length > 1 ? row.source_rows.join(", ") : row.row_number),
                 },
-                { header: t("attendance.punchImport.errorCode"), card: "status", cell: (row) => row.code },
-                { header: t("attendance.punchImport.errorMessage"), card: "fact", cell: (row) => row.message },
+                { header: t("attendance.punchImport.errorMessage"), card: "fact", cell: (row) => refusalText(row.code) ?? row.message },
               ]}
             />
           </RecordPaneSection>

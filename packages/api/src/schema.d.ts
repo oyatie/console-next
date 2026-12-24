@@ -19741,6 +19741,8 @@ export interface components {
                 value: string;
                 source_rows: number[];
             }[];
+            /** @description The file's column headings the import does not read. Absent when there are none. */
+            unread_columns?: string[];
             closes: components["schemas"]["AttendanceMarkCounts"];
             opens: components["schemas"]["AttendanceMarkCounts"];
         };

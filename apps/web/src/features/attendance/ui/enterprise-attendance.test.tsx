@@ -11,7 +11,7 @@ import {
   type AttendancePunchBatchImportReceipt,
   type GridRow,
 } from "../api";
-import { plannedVsActualSummaryText } from "../present";
+import { plannedVsActualSummaryText, refusalText } from "../present";
 import { PlannedVsActualCell } from "./planned-vs-actual-badge";
 import { PunchImportSheet } from "./punch-import-sheet";
 import { resolveStateSlot } from "../domain/state-slot-harness";
@@ -218,4 +218,28 @@ test("PunchImportSheet blocks mixed-validity batches, gates long spans via Check
   const okHtml = renderSheet();
   expect(okHtml).toContain(t("uiReceipt.recorded"));
   expect(okHtml).toContain(t("attendance.punchImport.appliedReceipt", { saved: 1, skipped: 0 }));
+});
+
+test("a held punch row names its row and the reason, and the columns not read are named", async () => {
+  h.active = true;
+  const renderSheet = () => { h.cursor = 0; h.commands = []; return wrap(<PunchImportSheet onClose={() => {}} />); };
+  renderSheet();
+  h.onFiles!([new File(["x"], "punches.csv", { type: "text/csv" })]);
+  renderSheet();
+  const codes = ["employee_number_mismatch", "employee_name_mismatch", "spans_overlap"];
+  postMock.mockResolvedValueOnce({
+    data: makeReceipt({
+      error_count: 3, unread_columns: ["Terminal", "note"],
+      errors: codes.map((code, i) => ({ row_number: 41 + i, source_rows: [41 + i], code, message: "server text" })),
+    }),
+    response: new Response(),
+  });
+  await h.commands[0]!.run(undefined, "preview-key-held");
+  const html = renderSheet();
+  for (const [i, code] of codes.entries()) {
+    expect(html).toContain(`>${41 + i}</td>`);
+    expect(html).toContain(`>${refusalText(code)}</td>`);
+  }
+  expect(html).not.toContain("server text");
+  expect(html).toContain(t("attendance.punchImport.unreadColumns", { columns: "Terminal, note" }));
 });
