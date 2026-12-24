@@ -8,13 +8,13 @@ import { EmptyState } from "../../../ui/empty-state";
 import { KeyValue } from "../../../ui/key-value/key-value";
 import { PaneHead } from "../../../ui/pane-grid/pane-grid";
 import { RecordEvent, RecordEvents } from "../../../ui/patterns/record-days-parts";
+import { WorklistPadded } from "../../../ui/patterns/worklist-parts";
 import { Table } from "../../../ui/table";
 import type { OwnAttendanceRecord, OwnException } from "../api";
 import { monthFigures, type OwnMonth, type OwnOvertime } from "../domain/own-month";
 import { openClockIns, type OpenShift } from "../domain/week";
 import { entryText, planText, spanText } from "../present";
 import { ClockKind } from "./clock-kind";
-import s from "./me.module.css";
 
 const DECISIONS = "me-attendance-decisions";
 const CLOCKS = "me-attendance-clocks";
@@ -24,7 +24,7 @@ const LATEST = 6;
 const NEWEST = 3;
 const TONE = { WAITING: "warn", APPROVED: "ok", REJECTED: "danger", NOT_WORK: "danger" } as const;
 
-const None = ({ title }: { title: string }) => <div className={s.none}><EmptyState compact title={title} reason={null} /></div>;
+const None = ({ title }: { title: string }) => <WorklistPadded><EmptyState compact title={title} reason={null} /></WorklistPadded>;
 
 function Decision({ date, what, amount, tone, chip, facts, reason }: {
   date: string;

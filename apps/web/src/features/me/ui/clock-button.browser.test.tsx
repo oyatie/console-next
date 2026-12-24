@@ -2,14 +2,15 @@
 import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { expect as expectElement, type Route } from "@playwright/test";
+import { expect as expectElement, type Page, type Route } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { fmtDateShortWeekday } from "@console/i18n/format";
 import { createServer, type ViteDevServer } from "vite";
-import { browserTestOptimizeDeps, chromium, pressEscapeIn, type Browser } from "../../../lib/browser-test";
+import { browserTestOptimizeDeps, chromium, dropRoutes, pressEscapeIn, type Browser } from "../../../lib/browser-test";
 
 let server: ViteDevServer;
 let browser: Browser;
+let page: Page;
 beforeAll(async () => {
   await loadCatalog("ko");
   server = await createServer({
@@ -38,24 +39,23 @@ beforeAll(async () => {
         createRoot(document.getElementById('root')).render(h(QueryClientProvider,{client:new QueryClient()},h(Desk)));
       ` : undefined,
       configureServer: vite => { vite.middlewares.use((req, res, next) => {
-        if (req.url !== "/clock-test") return next();
+        if (req.url?.split("?")[0] !== "/clock-test") return next();
         res.setHeader("Content-Type", "text/html");
-        res.end('<html lang="ko"><title>Clock</title><div id="root"></div><script type="module" src="/clock-test.js"></script></html>');
+        res.end('<html lang="ko"><title>Clock</title><div id="root"></div><script>{ const now = Date.now, ahead = Number(location.search.slice(1)) * 60000; Date.now = () => now() + ahead; }</script><script type="module" src="/clock-test.js"></script></html>');
       }); },
     }],
   });
   await server.listen();
   browser = await chromium.launch();
+  page = await browser.newPage({ viewport: { width: 1024, height: 600 } });
 }, 60_000);
 afterAll(async () => { await browser?.close(); await server?.close(); });
 
 type Kind = "CLOCK_IN" | "CLOCK_OUT";
 const label = (kind: Kind) => t(kind === "CLOCK_IN" ? "me.attendance.records.clockIn" : "me.attendance.records.clockOut");
-/** The clock button over a server that keeps what it is sent; `held` answers wait to be let go. */
+/** The clock button over a server that keeps what it is sent, on a computer whose clock runs `fast` minutes ahead; `held` answers wait to be let go. */
 async function desk({ records = [], shift, clockOut = true, hold = [], fast = 0 }: { fast?: number; records?: { kind: Kind; minutesAgo: number }[]; shift?: object; clockOut?: boolean; hold?: ("access" | "records" | "post")[] }) {
-  const page = await browser.newPage({ viewport: { width: 1024, height: 600 } });
-  // A computer whose clock runs `fast` minutes ahead of the server's.
-  await page.addInitScript(ms => { const now = Date.now; Date.now = () => now() + ms; }, fast * 60_000);
+  await dropRoutes(page);
   const waiting: (() => void)[] = [];
   const held = (what: "access" | "records" | "post") => hold.includes(what) ? new Promise<void>(go => waiting.push(go)) : undefined;
   const sent: Kind[] = [];
@@ -79,36 +79,34 @@ async function desk({ records = [], shift, clockOut = true, hold = [], fast = 0 
     items = [record(kind), ...items];
     return route.fulfill({ json: items[0] });
   });
-  await page.goto(`${server.resolvedUrls!.local[0]}clock-test`);
+  await page.goto(`${server.resolvedUrls!.local[0]}clock-test?${fast}`);
   const button = (kind: Kind) => page.getByRole("button", { name: label(kind), exact: true });
-  return { page, sent, button, months: () => months, release: () => waiting.splice(0).forEach(go => go()) };
+  return { sent, button, months: () => months, release: () => waiting.splice(0).forEach(go => go()) };
 }
 test("one press is one event, and a second one just after clocking in asks before it clocks out", async () => {
-  const { page, sent, button, months, release } = await desk({ hold: ["post"] });
-  try {
-    const box = (await button("CLOCK_IN").boundingBox())!;
-    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
-    await page.mouse.click(x, y);
-    await expect.poll(() => sent).toEqual(["CLOCK_IN"]);
-    await page.mouse.click(x, y);
-    const before = months();
-    release();
-    await expectElement(button("CLOCK_OUT")).toBeVisible();
-    expect(sent).toEqual(["CLOCK_IN"]);
-    // What the page says of the day was read again with it.
-    expect(months()).toBeGreaterThan(before);
-    await page.mouse.click(x, y);
-    const asked = page.getByRole("dialog");
-    await expectElement(asked).toBeVisible();
-    expect(sent).toEqual(["CLOCK_IN"]);
-    await pressEscapeIn(page, asked);
-    await expectElement(asked).toHaveCount(0);
-    await button("CLOCK_OUT").click();
-    await asked.getByRole("button", { name: t("me.attendance.records.clockOut") }).click();
-    await expect.poll(() => sent).toEqual(["CLOCK_IN", "CLOCK_OUT"]);
-    release();
-    await expectElement(button("CLOCK_IN")).toBeVisible();
-  } finally { await page.close(); }
+  const { sent, button, months, release } = await desk({ hold: ["post"] });
+  const box = (await button("CLOCK_IN").boundingBox())!;
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.mouse.click(x, y);
+  await expect.poll(() => sent).toEqual(["CLOCK_IN"]);
+  await page.mouse.click(x, y);
+  const before = months();
+  release();
+  await expectElement(button("CLOCK_OUT")).toBeVisible();
+  expect(sent).toEqual(["CLOCK_IN"]);
+  // What the page says of the day was read again with it.
+  expect(months()).toBeGreaterThan(before);
+  await page.mouse.click(x, y);
+  const asked = page.getByRole("dialog");
+  await expectElement(asked).toBeVisible();
+  expect(sent).toEqual(["CLOCK_IN"]);
+  await pressEscapeIn(page, asked);
+  await expectElement(asked).toHaveCount(0);
+  await button("CLOCK_OUT").click();
+  await asked.getByRole("button", { name: t("me.attendance.records.clockOut") }).click();
+  await expect.poll(() => sent).toEqual(["CLOCK_IN", "CLOCK_OUT"]);
+  release();
+  await expectElement(button("CLOCK_IN")).toBeVisible();
 });
 
 test.each([
@@ -118,49 +116,41 @@ test.each([
   ["CLOCK_IN", "CLOCK_OUT", 15],
   ["CLOCK_OUT", "CLOCK_IN", 15],
 ] as const)("a press just after a %s asks before it records a %s, on a clock %i minutes fast too", async (first, second, fast) => {
-  const { page, sent, button } = await desk({ records: first === "CLOCK_OUT" ? [{ kind: "CLOCK_IN", minutesAgo: 540 }] : [], fast });
-  try {
-    await button(first).click();
-    await button(second).click();
-    const asked = page.getByRole("dialog");
-    await expectElement(asked).toContainText(t(`me.attendance.clock.soon.${first}`, { time: "" }).trim());
-    expect(sent).toEqual([first]);
-    await asked.getByRole("button", { name: label(second) }).click();
-    await expect.poll(() => sent).toEqual([first, second]);
-  } finally { await page.close(); }
+  const { sent, button } = await desk({ records: first === "CLOCK_OUT" ? [{ kind: "CLOCK_IN", minutesAgo: 540 }] : [], fast });
+  await button(first).click();
+  await button(second).click();
+  const asked = page.getByRole("dialog");
+  await expectElement(asked).toContainText(t(`me.attendance.clock.soon.${first}`, { time: "" }).trim());
+  expect(sent).toEqual([first]);
+  await asked.getByRole("button", { name: label(second) }).click();
+  await expect.poll(() => sent).toEqual([first, second]);
 });
 
 test.each([["CLOCK_IN", "CLOCK_OUT"], ["CLOCK_OUT", "CLOCK_IN"]] as const)("later than ten minutes after a %s, a %s stays one press", async (last, next) => {
-  const { page, sent, button } = await desk({ records: [{ kind: last, minutesAgo: 11 }] });
-  try {
-    await button(next).click();
-    await expect.poll(() => sent).toEqual([next]);
-    await expectElement(page.getByRole("dialog")).toHaveCount(0);
-  } finally { await page.close(); }
+  const { sent, button } = await desk({ records: [{ kind: last, minutesAgo: 11 }] });
+  await button(next).click();
+  await expect.poll(() => sent).toEqual([next]);
+  await expectElement(page.getByRole("dialog")).toHaveCount(0);
 });
 
 test("the button's place is held until the grant and the records are read, so nothing lands where its neighbour was", async () => {
-  const { page, button, release } = await desk({ hold: ["access", "records"] });
-  try {
-    const neighbour = page.getByRole("link");
-    const before = (await neighbour.boundingBox())!;
-    await expectElement(button("CLOCK_IN")).toHaveCount(0);
-    release();
-    await expectElement(button("CLOCK_IN")).toBeVisible();
-    // Within a few pixels: the font may arrive with the label.
-    expect((await neighbour.boundingBox())!.x).toBeCloseTo(before.x, -1);
-  } finally { await page.close(); }
+  const { button, release } = await desk({ hold: ["access", "records"] });
+  const neighbour = page.getByRole("link");
+  const before = (await neighbour.boundingBox())!;
+  await expectElement(button("CLOCK_IN")).toHaveCount(0);
+  release();
+  await expectElement(button("CLOCK_IN")).toBeVisible();
+  // Within a few pixels: the font may arrive with the label.
+  expect((await neighbour.boundingBox())!.x).toBeCloseTo(before.x, -1);
 });
 
 test("without clock-out from here the button stays with its reason, and a missed one names the day and who corrects it", async () => {
   const shift = { work_date: "2026-11-09", missing_out: true, next: "CLOCK_OUT" };
-  const { page, sent, button } = await desk({ records: [{ kind: "CLOCK_IN", minutesAgo: 700 }], shift, clockOut: false });
-  try {
-    const missed = t("me.attendance.clock.missed", { date: fmtDateShortWeekday(shift.work_date) });
-    await expectElement(page.getByText(missed)).toBeVisible();
-    await expectElement(button("CLOCK_OUT")).toHaveAttribute("aria-disabled", "true");
-    await expectElement(button("CLOCK_OUT")).toHaveAccessibleDescription(missed);
-    await button("CLOCK_OUT").click({ force: true });
-    expect(sent).toEqual([]);
-  } finally { await page.close(); }
+  const { sent, button } = await desk({ records: [{ kind: "CLOCK_IN", minutesAgo: 700 }], shift, clockOut: false });
+  const missed = t("me.attendance.clock.missed", { date: fmtDateShortWeekday(shift.work_date) });
+  await expectElement(page.getByText(missed)).toBeVisible();
+  await expectElement(button("CLOCK_OUT")).toHaveAttribute("aria-disabled", "true");
+  await expectElement(button("CLOCK_OUT")).toHaveAccessibleDescription(missed);
+  await button("CLOCK_OUT").click({ force: true });
+  expect(sent).toEqual([]);
 });
