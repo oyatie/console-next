@@ -20,7 +20,7 @@ type RunStageAction =
 
 /** `approvalsReleased`: the approvals document serves the decision only where that feature is released (the server
  *  answers 404 otherwise), so a submitted run is decided in its own sheet until then. `canWithdraw`: the server lets a
- *  submitted run go back to calculation, because nobody can approve it on the closed attendance it read. */
+ *  submitted run go back to calculation, because nobody can approve it as it was calculated. */
 export function resolveRunStageAction(
   status: PayrollRun["status"],
   { approvalsReleased = false, canWithdraw = false }: { approvalsReleased?: boolean; canWithdraw?: boolean } = {},
