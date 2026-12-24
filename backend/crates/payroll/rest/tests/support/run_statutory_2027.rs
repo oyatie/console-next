@@ -227,9 +227,20 @@ async fn a_december_draft_paid_in_january_is_judged_by_decembers_floor_and_contr
         !blockers.contains(&json!("MINIMUM_WAGE_BELOW_FLOOR")),
         "{december}"
     );
-    let floor = december["statutory_citations"]
-        .as_array()
-        .unwrap()
+    let citations = december["statutory_citations"].as_array().unwrap();
+    // Only the tax table is the one in force on the pay date; every premium's is December's.
+    let of_2027: Vec<&str> = citations
+        .iter()
+        .filter(|c| c["effective_from"].as_str().unwrap() >= "2027")
+        .map(|c| c["code"].as_str().unwrap())
+        .collect();
+    assert_eq!(of_2027, ["SIMPLIFIED_WITHHOLDING_TABLE"]);
+    assert!(
+        citations
+            .iter()
+            .any(|c| c["code"] == "EMPLOYMENT_INSURANCE_EMPLOYEE")
+    );
+    let floor = citations
         .iter()
         .find(|c| c["code"] == "MINIMUM_WAGE")
         .unwrap();
