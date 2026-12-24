@@ -218,3 +218,50 @@ async fn an_opening_is_worked_out_per_workplace_however_many_people_are_there(ow
     assert!(worked_out[0] > 0, "nothing was counted");
     assert_eq!(worked_out[0], worked_out[1], "for one person and for ten");
 }
+
+/// The most times one step over the placements ran, in an executed plan.
+fn placement_passes(node: &serde_json::Value) -> Option<i64> {
+    let below = node["Plans"].as_array().into_iter().flatten();
+    let passes = below.filter_map(placement_passes).max();
+    if passes.is_none() && node["Relation Name"] != "employment_assignments" {
+        return None;
+    }
+    passes.max(node["Actual Loops"].as_i64())
+}
+
+/// Right after a first import the tables have no statistics: the planner then expects one person,
+/// and would put every placement in order again for each of 2,000.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn placements_are_put_in_order_once_before_any_statistics(owner: PgPool) {
+    let w = world(&owner, "2020-03-02", "2020-05-01").await;
+    let one = counting_connection(&owner).await;
+    for _ in 0..10 {
+        old_assignment(&owner, &w).await;
+    }
+    let store = PgEntityStore::new(one.clone());
+    store
+        .list_entities_at(&w.actor, false, ReadOptions::default())
+        .await
+        .unwrap();
+    // The statement the store just sent, still prepared on its connection.
+    let sent: String = sqlx::query_scalar(
+        "SELECT name FROM pg_prepared_statements WHERE statement LIKE '%first_assignments%'",
+    )
+    .fetch_one(&one)
+    .await
+    .unwrap();
+    let mut tx = one.begin().await.unwrap();
+    sqlx::query("SELECT set_config('app.current_org', $1, true)")
+        .bind(w.actor.org.as_uuid().to_string())
+        .execute(tx.as_mut())
+        .await
+        .unwrap();
+    let plan: serde_json::Value = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) EXECUTE {sent}(entity_today(), NULL)"
+    )))
+    .fetch_one(tx.as_mut())
+    .await
+    .unwrap();
+    assert_eq!(plan[0]["Plan"]["Actual Rows"].as_f64(), Some(10.0));
+    assert_eq!(placement_passes(&plan[0]["Plan"]), Some(1));
+}

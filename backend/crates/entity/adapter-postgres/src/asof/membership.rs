@@ -22,7 +22,9 @@ pub(crate) async fn load(
     // One count rule for chart, list, compare and export: employed on D iff hire date <= D <
     // exit date, where exit date = stored last working day + 1 = the date coverage under the
     // four social insurances is lost. A workplace's opening costs a read of its placements, so it is
-    // worked out once per workplace, never once per person.
+    // worked out once per workplace, never once per person. The placements are MATERIALIZED for the
+    // same reason: before their first statistics, as right after a first import, the planner expects
+    // one person and would put all placements in order again for each.
     let rows = sqlx::query(
         "WITH known_events AS MATERIALIZED ( \
            SELECT * FROM employee_lifecycle_events WHERE $2::timestamptz IS NULL UNION ALL \
@@ -46,10 +48,10 @@ pub(crate) async fn load(
              JOIN employment_revisions x ON x.employment_id=b.employment_id \
              WHERE x.valid_from < (($1::date+1)::timestamp AT TIME ZONE 'Asia/Seoul') AND x.created_at <= COALESCE($2::timestamptz,'infinity') \
              ORDER BY b.employee_id,x.valid_from DESC,x.version DESC), \
-         first_assignments AS (SELECT DISTINCT ON (employee_id) employee_id,workplace_id FROM employment_assignments \
+         first_assignments AS MATERIALIZED (SELECT DISTINCT ON (employee_id) employee_id,workplace_id FROM employment_assignments \
              WHERE created_at <= COALESCE($2::timestamptz,'infinity') AND (superseded_at IS NULL OR superseded_at > $2) \
              ORDER BY employee_id,valid_from,created_at), \
-         assignments AS (SELECT DISTINCT ON (employee_id) employee_id,legal_entity_id,workplace_id,valid_from,created_at FROM employment_assignments \
+         assignments AS MATERIALIZED (SELECT DISTINCT ON (employee_id) employee_id,legal_entity_id,workplace_id,valid_from,created_at FROM employment_assignments \
              WHERE valid_from <= $1 AND created_at <= COALESCE($2::timestamptz,'infinity') \
              AND (superseded_at IS NULL OR superseded_at > $2) \
              AND (valid_to IS NULL OR valid_to > $1 OR valid_to_recorded_at > $2) ORDER BY employee_id,valid_from DESC,created_at DESC), \
