@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useMemo, useRef, useState, type Dispatch, type KeyboardEvent, type MouseEvent, type SetStateAction } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type Dispatch, type MouseEvent, type SetStateAction } from "react";
 import { flushSync } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Trash2, Undo2 } from "lucide-react";
 import { t } from "@console/i18n";
+import { holdsLetters } from "../../../lib/editable";
 import { modHint } from "../../../lib/mod-hint";
+import { matches } from "../../../lib/pure/keys";
 import { readDelimited } from "../../../lib/pure/sheet-text";
 import { announce } from "../../../lib/react/announce";
 import { useCommand } from "../../../lib/react/command";
@@ -84,7 +86,9 @@ function Entry({ form, sheet: kept, onSheet, onPreview, land }: Props & { form: 
       update((current) => change(form, current, edits));
     });
   };
-  const onPaste = (block: readonly (readonly string[])[], { top: r, left: c }: Box) => {
+  const onPaste = (block: readonly (readonly string[])[], box: Box | null) => {
+    if (!box) return false;
+    const { top: r, left: c } = box;
     // Filtered, a paste writes onto the rows in view and adds none.
     update((current) => pasteRows(form, current, only ? current.rows.filter((row) => only.has(row.id)) : current.rows, block, r, c, !only));
     const outside = outsideCells(form, block, c, only ? shown.length - r : Infinity);
@@ -92,11 +96,13 @@ function Entry({ form, sheet: kept, onSheet, onPreview, land }: Props & { form: 
     setNotice(text);
     if (text) announce(text);
   };
-  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== "z" || (e.target as HTMLElement).closest("[data-editing]")) return;
-    e.preventDefault();
-    update(undo);
-  };
+  const onKeyDown = useEffectEvent((e: KeyboardEvent) => matches(e, "Mod+z") && !holdsLetters(e.target) && (e.preventDefault(), update(undo)));
+  // On the whole page: after Remove row the keys are on that button.
+  useEffect(() => {
+    const listen = (e: KeyboardEvent) => void onKeyDown(e);
+    document.addEventListener("keydown", listen);
+    return () => document.removeEventListener("keydown", listen);
+  }, []);
   const activeRow = shown.find((row) => row.id === active?.row);
   const add = () => {
     const at = activeRow ? sheet.rows.indexOf(activeRow) : sheet.rows.length - 1;
@@ -105,7 +111,8 @@ function Entry({ form, sheet: kept, onSheet, onPreview, land }: Props & { form: 
     setOnly(null);
     setActive(first(next.rows[at + 1]!.id));
   };
-  /** The row below is next, and the focus stays on the button, so pressing it again removes that one. */
+  const addButton = useRef<HTMLButtonElement>(null);
+  /** The row below is next, and the focus stays on the button, so pressing it again removes that one. After the last row there is none to remove. */
   const remove = ({ currentTarget }: MouseEvent<HTMLButtonElement>) => {
     if (!activeRow) return;
     const at = shown.indexOf(activeRow), next = shown[at + 1] ?? shown[at - 1];
@@ -113,7 +120,7 @@ function Entry({ form, sheet: kept, onSheet, onPreview, land }: Props & { form: 
       update((current) => removeRows(current, [activeRow.id]));
       setActive(next ? { ...active!, row: next.id } : null);
     });
-    currentTarget.focus({ preventScroll: true });
+    (next ? currentTarget : addButton.current)?.focus({ preventScroll: true });
   };
 
   const columns = useMemo<SheetGridColumn<SheetRow>[]>(() => form.columns.map((col) => ({
@@ -152,7 +159,7 @@ function Entry({ form, sheet: kept, onSheet, onPreview, land }: Props & { form: 
 
   return (
     <Card title={t("importEntry.title")} tools={<>
-      <Button onClick={add}><Plus size={16} aria-hidden />{t("importEntry.add")}</Button>
+      <Button ref={addButton} onClick={add}><Plus size={16} aria-hidden />{t("importEntry.add")}</Button>
       <Button disabled={!activeRow} onClick={remove}><Trash2 size={16} aria-hidden />{t("importEntry.remove")}</Button>
       <Button disabled={!sheet.past.length} onClick={() => update(undo)}><Undo2 size={16} aria-hidden />{t("importEntry.undo")}<Kbd keys={modHint("Z")} /></Button>
     </>}>
@@ -163,8 +170,7 @@ function Entry({ form, sheet: kept, onSheet, onPreview, land }: Props & { form: 
         </div>
         <p className="muted">{t(stored ? "importEntry.draft" : "draft.unavailable")}</p>
         {notice && <Banner tone="warn" title={notice} />}
-        {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- Hears Ctrl/Cmd+Z from the grid inside it; the grid is the tab stop. */}
-        <div className={s.wrap} onKeyDown={onKeyDown}>
+        <div className={s.wrap}>
           <SheetGrid rows={shown} rowKey={(row) => row.id} columns={columns} leading={[]}
             tail={{ header: t("importEntry.status"), cell: (row) => {
               const count = Object.keys(problems(row)).length;

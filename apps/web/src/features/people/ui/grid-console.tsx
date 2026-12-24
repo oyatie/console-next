@@ -6,7 +6,7 @@ import { t } from "@console/i18n";
 import { CommandError } from "../../../lib/react/command-error";
 import type { ReadState } from "../../../lib/react/query-view";
 import { modHint } from "../../../lib/mod-hint";
-import { editable } from "../../../lib/editable";
+import { holdsLetters } from "../../../lib/editable";
 import { matches } from "../../../lib/pure/keys";
 import { Button, IconButton } from "../../../ui/button/button";
 import { Kbd } from "../../../ui/kbd/kbd";
@@ -73,9 +73,7 @@ export function GridConsole({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const undo = matches(e, "Mod+z"), redo = matches(e, "Mod+Shift+z") || matches(e, "Mod+y");
-      // Text being typed undoes its own letters; the input a grid keeps ready in its active cell holds none.
-      const typing = editable(e.target) && !(e.target as Element).closest("[role=gridcell]:not([data-editing])");
-      if ((undo || redo) && step === "edit" && !typing) return (e.preventDefault(), (undo ? onUndo : onRedo)?.());
+      if ((undo || redo) && step === "edit" && !holdsLetters(e.target)) return (e.preventDefault(), (undo ? onUndo : onRedo)?.());
       if (e.key !== "Enter" || e.shiftKey || !(e.metaKey || e.ctrlKey) || e.isComposing || e.keyCode === 229) return;
       if (step === "done") return;
       e.preventDefault();

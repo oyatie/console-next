@@ -126,6 +126,11 @@ function GridWorkspace() {
   const shown = rows.filter((_, i) => filter === "all" || (filter === "error" ? states[i]!.errors > 0 : filter === "changed" ? states[i]!.changed > 0 && !states[i]!.errors : !states[i]!.changed && !states[i]!.errors));
   const firstCell = shown[0] ? { row: shown[0].id, col: cols[0]! } : null;
   const unmark = (ids: readonly string[]) => setMarks((all) => (ids.some((id) => all[id]) ? { ...all, ...Object.fromEntries(ids.map((id) => [id, {}])) } : all));
+  /** Gives the keys to the grid: to the chosen cell, or to the first one. */
+  const toGrid = () => {
+    if (!shown.some(({ id }) => id === activeCell?.row) || !cols.some((key) => key === activeCell?.col)) setActiveCell(firstCell);
+    gridHandleRef.current?.focus();
+  };
   const history = useGridUndo(useMemo(() => ({ typed, waiting, cols, notice }), [typed, waiting, cols, notice]), (was) => {
     setTyped(was.typed);
     setWaiting(was.waiting);
@@ -136,9 +141,11 @@ function GridWorkspace() {
     unmark(back.map(({ row }) => row.id));
     if (first) announce([first.row.name, fieldLabel(first.key), (was.typed[first.row.id]?.[first.key] ?? first.row.current[cols.indexOf(first.key)]) || t("bulkGrid.blank"), back.length > 1 && `+${back.length - 1}`].filter(Boolean).join(" · "));
     // As a spreadsheet does, go to what changed: it may be far from the rows on screen.
-    if (filter === "all" && first) setActiveCell({ row: first.row.id, col: first.key });
-    // The sheet of waiting rows closes with its last row: the keys stay in the grid.
-    else if (waiting.length && !was.waiting.length) setActiveCell((at) => (shown.some(({ id }) => id === at?.row) ? { ...at! } : firstCell));
+    if (filter === "all" && first) {
+      setActiveCell({ row: first.row.id, col: first.key });
+      gridHandleRef.current?.focus();
+    }
+    else if (waiting.length && !was.waiting.length) toGrid();
   });
   /** Pressed from the keyboard, the button keeps the focus: pressing it again undoes again, and opens no cell. */
   const fromButton = (run: () => void) => ({ detail, currentTarget }: MouseEvent<HTMLButtonElement>) => {
@@ -167,8 +174,14 @@ function GridWorkspace() {
     });
   };
   const titled = fields.map(({ key }) => ({ key, title: fieldLabel(key) }));
+  const keepWaiting = (lines: readonly WaitingLine[]) => {
+    history.remember();
+    setWaiting(lines);
+    // The sheet under the grid closes with its last row, and the keys it had go to the grid.
+    if (waiting.length && !lines.length) toGrid();
+  };
   const paste = useGridPaste({
-    rows, shown, columns: titled, waiting, setWaiting: (lines) => (history.remember(), setWaiting(lines)), setNotice, write, person: ({ id: key, number, name, where }) => ({ key, number, name, where }),
+    rows, shown, columns: titled, waiting, setWaiting: keepWaiting, setNotice, write, person: ({ id: key, number, name, where }) => ({ key, number, name, where }),
     cellAt: (row, i) => sheetColumns[i]!.cell(row, 0),
   });
   // Changes of someone the list no longer has are applied to nobody. They stay typed, for the person may come back.
@@ -188,6 +201,7 @@ function GridWorkspace() {
     if (!row) return;
     if (!shown.includes(row)) setFilter("all");
     setActiveCell({ row: row.id, col: cols[row.cells.findIndex((cell) => "bad" in cell)]! });
+    gridHandleRef.current?.focus();
   };
 
   const body = () => ({
@@ -260,7 +274,7 @@ function GridWorkspace() {
             <IconButton variant="secondary" label={`${t("bulkGrid.undo")} (${modHint("Z")})`} aria-disabled={!history.undo || undefined} onClick={history.undo && fromButton(history.undo)}><Undo2 size={16} aria-hidden /></IconButton>
             <IconButton variant="secondary" label={`${t("bulkGrid.redo")} (${modHint("Y")})`} aria-disabled={!history.redo || undefined} onClick={history.redo && fromButton(history.redo)}><Redo2 size={16} aria-hidden /></IconButton>
             <Button aria-expanded={pick} onClick={() => setPick((x) => !x)}><Columns3 size={16} aria-hidden />{t("bulkGrid.columns", { n: cols.length })}</Button>
-            <Button onClick={() => setActiveCell(firstCell)}><ClipboardPaste size={16} aria-hidden />{t("bulkGrid.paste")}<Kbd keys={modHint("V")} /></Button>
+            <Button onClick={toGrid}><ClipboardPaste size={16} aria-hidden />{t("bulkGrid.paste")}<Kbd keys={modHint("V")} /></Button>
             <Button onClick={() => gridHandleRef.current?.fillDown()}>{t("bulkGrid.fill")}<Kbd keys="Ctrl+D" /></Button>
           </div>
           {said && <Banner tone="warn" placement="page" title={said} />}

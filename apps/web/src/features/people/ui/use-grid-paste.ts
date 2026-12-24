@@ -54,13 +54,14 @@ export function useGridPaste<R extends { id: string }>({ rows, shown, person, co
     if (said) announce(said);
   };
 
-  const paste = (block: readonly (readonly string[])[], box: Box) => {
+  const paste = (block: readonly (readonly string[])[], box: Box | null) => {
     const at = (key: GridKey) => t(`bulkGrid.field.${key}`);
     const placed = placePaste(block, {
       shown: shown.map(person), people, box,
       titles: { number: [t("bulkGrid.col.number"), at("employee_number")], name: [t("bulkGrid.col.name"), at("name")], other: columns.map((c) => c.title) },
       columns: columns.map(({ key, title }) => ({ title, byPerson: BY_PERSON.includes(key), isName: key === "name" })),
     });
+    if (!placed) return false;
     const lines = placed.lines.map((line): WaitingLine => ({ ...line, id: `line-${next.current++}`, cells: Object.fromEntries(line.cells.flatMap((text, c) => (text ? [[columns[c]!.key, text]] : []))) }));
     const kept = lines.filter((line) => placed.ask || !line.person);
     // Lines already waiting stay; one that the same sheet brings again is not listed twice.

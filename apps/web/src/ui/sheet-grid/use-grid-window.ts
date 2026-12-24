@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from "react";
 
 export const gridViewport = (grid: HTMLDivElement) => {
   let scroller: HTMLElement | null = grid.parentElement;
@@ -70,19 +70,44 @@ export function useGridWindow(
   return { first, last, rowHeight, setScrollTop };
 }
 
-/** The row under the focus may leave the list (an undo, a filter): the keys stay in the grid, on the row now in its place. Its handlers go on the grid: the browser says nothing when a focused row is taken away. */
+/**
+ * Keeps the keys with the grid when the row under them goes and comes back (an undo, a filter): with the active cell where one
+ * is drawn, and otherwise on the grid itself, in no cell. Its handlers go on the grid: the browser says nothing when a focused
+ * row is taken away. Another window takes the keys and gives them back to the same element, which is no leaving.
+ */
 export function useKeptFocus(gridRef: RefObject<HTMLElement | null>, input: RefObject<HTMLElement | null>) {
-  const focused = useRef(false), parking = useRef(false);
-  /** The keys stay with the grid and in no cell: letters go to nobody until a cell is chosen. */
+  const held = useRef(false), drawn = useRef(false);
   const park = () => {
-    parking.current = true;
+    // Left first, so that the grid takes the keys as its own and chooses no cell for them.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    held.current = true;
     gridRef.current?.focus({ preventScroll: true });
-    parking.current = false;
   };
   useLayoutEffect(() => {
-    if (!focused.current || document.activeElement !== document.body) return;
+    const back = input.current !== null && !drawn.current, at = document.activeElement;
+    drawn.current = input.current !== null;
+    if (!held.current || (at !== document.body && !(back && at === gridRef.current))) return;
     if (input.current) input.current.focus({ preventScroll: true });
     else park();
   });
-  return { onFocus: () => void (focused.current = true), onBlur: () => void (focused.current = false), park, parking };
+  return {
+    park,
+    /** Says whether the grid had the keys already. */
+    onFocus: () => {
+      const had = held.current;
+      held.current = true;
+      return had;
+    },
+    onBlur: (e: { target: EventTarget }) => void (held.current &&= document.activeElement === e.target),
+  };
+}
+
+/** A paste while the grid itself has the keys. With no field under them it goes to the text selection, wherever that is, so only the focus says whose it is. */
+export function usePasteOn(gridRef: RefObject<HTMLElement | null>, onPaste: (e: ClipboardEvent) => void) {
+  const run = useEffectEvent((e: ClipboardEvent) => document.activeElement === gridRef.current && onPaste(e));
+  useEffect(() => {
+    const listen = (e: ClipboardEvent) => void run(e);
+    window.addEventListener("paste", listen);
+    return () => window.removeEventListener("paste", listen);
+  }, []);
 }

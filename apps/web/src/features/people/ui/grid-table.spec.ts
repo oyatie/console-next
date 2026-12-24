@@ -178,16 +178,15 @@ test("density changes keep virtual spacers aligned with rows", async ({ page }) 
   }
 });
 
-test("GridPage Paste focuses row one after it unmounts", async ({ page }) => {
+test("GridPage Paste goes back to the chosen cell after it unmounts", async ({ page }) => {
   await mount(page, true, "page");
   await page.getByRole("grid").waitFor();
-  await page.locator("#grid-0-0").click();
-  await page.keyboard.press("Control+End");
-  await expect(page.locator("#grid-1999-2 input")).toBeFocused();
-  expect(await page.locator("#grid-0-0").count()).toBe(0);
+  await page.locator("#grid-3-1").click();
+  await page.mouse.wheel(0, 9000);
+  await expect(page.locator("#grid-3-1")).toHaveCount(0);
   for (let i = 0; i < 2; i++) {
     await page.getByRole("button", { name: /^Paste/ }).click();
-    await expect.poll(() => page.evaluate(() => document.activeElement?.closest('[role="gridcell"]')?.id)).toBe("grid-0-0");
+    await expect.poll(() => page.evaluate(() => document.activeElement?.closest('[role="gridcell"]')?.id)).toBe("grid-3-1");
   }
   await expectBoundedRows(page);
 });

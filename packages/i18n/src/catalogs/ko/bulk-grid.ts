@@ -20,6 +20,7 @@ export const koBulkGrid: Record<keyof typeof enBulkGrid, string> = {
   "bulkGrid.redo": "다시 실행",
   "bulkGrid.kept": "{columns} · 비울 수 없어 기존 값 유지",
   "bulkGrid.left": "{n, plural, =1 {{name}의 줄이} other {{name} 등 #명의 줄이}} 목록에서 빠졌습니다 · 입력한 변경은 반영되지 않습니다",
+  "bulkGrid.unchosen": "먼저 칸을 선택하십시오",
   "bulkGrid.paste": "붙여넣기",
   "bulkGrid.paste.skipped": "붙여넣지 못한 칸{readOnly, plural, =0 {} other { · 읽기 전용 #칸}}{outside, plural, =0 {} other { · 범위 밖 #칸}}{kept, plural, =0 {} other { · 가려진 기록 #칸(변경하려면 한 칸씩 입력)}}",
   "bulkGrid.paste.unknown": "{columns}(제외한 열)",

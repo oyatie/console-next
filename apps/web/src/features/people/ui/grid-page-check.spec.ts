@@ -90,8 +90,13 @@ test("GridPage keeps the keys in the grid when undo takes the row out of the fil
   await expect.poll(at).toBe("grid");
   await page.keyboard.press("ControlOrMeta+y");
   await expect(job(page, 0)).toContainText("Welder");
+  // Back again, the cell takes the keys as it did before.
   await page.keyboard.press("ControlOrMeta+y");
   await expect(job(page, 1)).toContainText("Cook");
+  await expect.poll(at).toBe("grid-1-2");
+  await page.keyboard.type("Driver");
+  await page.keyboard.press("Enter");
+  await expect(job(page, 1)).toContainText("Driver");
 });
 
 test("GridPage undoes again when its button is pressed again, and opens no cell", async ({ page }) => {

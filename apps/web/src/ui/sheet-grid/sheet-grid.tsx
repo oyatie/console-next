@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { useEffectEvent, useImperativeHandle, useLayoutEffect, useReducer, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { flushSync } from "react-dom";
 import { AlertTriangle } from "lucide-react";
+import { t } from "@console/i18n";
 import { matches } from "../../lib/pure/keys";
 import { TextInput } from "../field/field";
 import { ChoiceList } from "./choice-list";
 import { heldOption, highlighted, narrow } from "./choices";
 import { readClipboard, writeClipboard } from "./clipboard";
 import type { Box } from "./place";
-import { at as rangeAt, indexOf, inRect, moveRange, rectIn, type Cell, type Range } from "./range";
+import { at as rangeAt, indexOf, inRect, moveRange, rectIn, type Cell } from "./range";
 import { useActiveCell, type At } from "./use-active-cell";
-import { gridPageStep, gridViewport, useGridWindow, useKeptFocus } from "./use-grid-window";
+import { gridPageStep, gridViewport, useGridWindow, useKeptFocus, usePasteOn } from "./use-grid-window";
 import s from "./sheet-grid.module.css";
 import k from "./input.module.css";
 import m from "./window.module.css";
@@ -44,7 +46,8 @@ type SheetGridTailColumn<R> = { header: ReactNode; cell: (row: R) => { tone: "ch
 const same = (a: At | null, r: number, c: number) => a?.r === r && a.c === c;
 const choiceWords = <R,>(f: SheetGridColumn<R>, row: R) => (typeof f.options === "function" ? f.options(row) : f.options) ?? [];
 const pickable = <R,>(f: SheetGridColumn<R>, row: R, text: string) => narrow(choiceWords(f, row), text);
-export type SheetGridHandle = { fillDown: () => void };
+/** `focus` gives the keys to the active cell, and to the grid itself where none is chosen. */
+export type SheetGridHandle = { fillDown: () => void; focus: () => void };
 
 /**
  * An editable, windowed data grid. It owns keyboard focus, rectangular selection and IME-safe editing; callers own
@@ -65,9 +68,9 @@ export function SheetGrid<R>({
   /** `column`: its key. A row is given as it was when its cell was opened. */
   onCell: (row: R, column: string, text: string) => void;
   parsePaste: (text: string) => readonly (readonly string[])[];
-  /** Takes a pasted block and the selected cells. The caller says whose rows it is about: the grid never writes a block by row order itself. */
-  onPaste: (block: readonly (readonly string[])[], box: Box) => void;
-  /** The cell the caller asks for, by its row's and its column's key; a new one takes the focus. */
+  /** Takes a pasted block and the selected cells, if any. The caller says whose rows it is about: the grid never writes a block by row order itself. `false`: it takes a cell to say, and none is chosen. */
+  onPaste: (block: readonly (readonly string[])[], box: Box | null) => false | void;
+  /** The cell the caller asks for, by its row's and its column's key; another one than before takes the focus. */
   activeCell?: Cell | null;
   onActiveChange?: (cell: Cell) => void;
   visibleRows?: number;
@@ -77,11 +80,15 @@ export function SheetGrid<R>({
   idPrefix?: string;
 }) {
   const id = (r: number, c: number) => `${idPrefix}-${r}-${c}`;
-  const { rows, columns, axes, cell: activeKey, active, place, setActive, editing, setEditing } = useActiveCell({ listed, offered, rowKey, activeCell, onActiveChange });
+  const { rows, columns, axes, cell: activeKey, asked, waits, active, place, setActive, selection, select, editing, setEditing } = useActiveCell({ listed, offered, rowKey, activeCell, onActiveChange });
   const [typed, setTyped] = useState("");
   // The option picked with the arrows or held by the cell opened; none until then.
   const [opt, setOpt] = useState<number | null>(null);
-  const [range, setRange] = useState<Range | null>(null);
+  // Letters or a paste came while no cell was chosen: said until one is.
+  const [unchosen, setUnchosen] = useState(false);
+  if (unchosen && active) setUnchosen(false);
+  // Counts the times the person or the caller asked for the active cell to be in view with the keys in it.
+  const [wanted, want] = useReducer((n: number) => n + 1, 0);
   const input = useRef<HTMLInputElement>(null), gridRef = useRef<HTMLDivElement>(null), keepFocus = useKeptFocus(gridRef, input);
   const focusPending = useRef(false);
   // A blur during a move runs before re-render; handlers must read the edited cell synchronously.
@@ -89,12 +96,11 @@ export function SheetGrid<R>({
   const enterAfterIme = useRef(false);
   const startEditing = (r: number, c: number) => setEditing((editingNow.current = { row: rows[r]!, col: columns[c]!.key, rows, columns }));
   const shown = (row: R, r: number, c: number) => columns[c]!.cell(row, r).value;
-  const storedFocus = range && indexOf(range.focus, axes);
-  const selection = !active || !activeKey ? null : storedFocus?.r === active.r && storedFocus.c === active.c ? range : { anchor: activeKey, focus: activeKey };
   const rect = rectIn(selection, axes);
   const move = (r: number, c: number) => {
     if (!rows.length || !columns.length) return;
     setActive({ r: Math.max(0, Math.min(rows.length - 1, r)), c: Math.max(0, Math.min(columns.length - 1, c)) });
+    want();
   };
   const nextError = (r: number, c: number) => {
     const flat = rows.flatMap((row, ri) => columns.map((column, ci) => ({ ri, ci, bad: column.cell(row, ri).invalid })));
@@ -107,7 +113,7 @@ export function SheetGrid<R>({
     for (let c = box.left; c <= box.right; c++) for (let r = box.top + 1; r <= box.bottom; r++)
       if (!columns[c]!.cell(rows[r]!, r).readOnly) onCell(rows[r]!, columns[c]!.key, shown(rows[box.top]!, box.top, c));
   };
-  useImperativeHandle(handleRef, () => ({ fillDown }));
+  useImperativeHandle(handleRef, () => ({ fillDown, focus: () => (active ? undefined : keepFocus.park(), want()) }));
   const clear = (r: number, c: number) => {
     const box = rectIn(selection, axes) ?? { top: r, bottom: r, left: c, right: c };
     for (let ri = box.top; ri <= box.bottom; ri++) for (let ci = box.left; ci <= box.right; ci++) if (!columns[ci]!.cell(rows[ri]!, ri).readOnly) onCell(rows[ri]!, columns[ci]!.key, "");
@@ -168,7 +174,9 @@ export function SheetGrid<R>({
     }
   });
   // When a person or the caller asks for a cell. A list that changes asks for none: the focus and the view stay where the person works.
-  useLayoutEffect(() => show(), [activeKey, rowHeight]);
+  useLayoutEffect(() => show(), [activeKey?.row, activeKey?.col, wanted, rowHeight]);
+  const save = useEffectEvent(() => waits && flushSync(() => leave(true)));
+  useLayoutEffect(() => queueMicrotask(save), [asked?.row, asked?.col]);
   // Scrolling may need a second render to mount the requested cell's input.
   useLayoutEffect(() => {
     if (focusPending.current && input.current) {
@@ -186,7 +194,7 @@ export function SheetGrid<R>({
     const moved = moveRange(current, e.key, e.shiftKey, axes, page, e.ctrlKey || e.metaKey);
     if (moved) {
       e.preventDefault();
-      setRange(moved);
+      select(moved);
       const focus = indexOf(moved.focus, axes)!;
       return move(focus.r, focus.c);
     }
@@ -213,14 +221,14 @@ export function SheetGrid<R>({
     if (e.key === "Enter" || e.key === "Tab") return (e.preventDefault(), leave(true, { r: e.key === "Enter" ? r + 1 : r, c: e.key === "Tab" ? c + 1 : c }));
     if (e.key === "Escape") return (e.preventDefault(), leave(false));
   };
-  const paste = (e: ClipboardEvent, r: number, c: number) => {
-    if (editing) return;
-    const block = readClipboard(e.clipboardData, parsePaste);
+  const paste = (e: ClipboardEvent, box: Box | null) => {
+    const block = editing || !e.clipboardData ? [] : readClipboard(e.clipboardData, parsePaste);
     if (!block.length) return;
     e.preventDefault();
-    onPaste(block, rect && inRect(rect, r, c) ? rect : { top: r, bottom: r, left: c, right: c });
+    if (onPaste(block, box) === false) setUnchosen(true);
   };
-  const copy = (e: ClipboardEvent) => {
+  usePasteOn(gridRef, (e) => paste(e, rect));
+  const copy = (e: ReactClipboardEvent) => {
     if (editing) return;
     const box = rectIn(selection, axes) ?? (active ? { top: active.r, bottom: active.r, left: active.c, right: active.c } : null);
     if (!box) return;
@@ -230,11 +238,13 @@ export function SheetGrid<R>({
   };
   const onGridKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement | null)?.tagName === "INPUT") return;
-    if (active || e.key === "F8") return nav(e, place.r, place.c);
-    // In no cell, a key that moves chooses the one now in that place.
-    if (!moveRange(null, e.key, false, axes)) return;
-    e.preventDefault();
-    move(place.r, place.c);
+    if (active) return nav(e, active.r, active.c);
+    // In no cell, a key that moves chooses the one now in that place, and F8 the first error from there on.
+    const moves = moveRange(null, e.key, false, axes);
+    if (e.key === "F8" || moves) e.preventDefault();
+    if (e.key === "F8") nextError(place.r, place.c - 1);
+    else if (moves) move(place.r, place.c);
+    else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) setUnchosen(true);
   };
 
   const activeView = active && columns[active.c]!.cell(rows[active.r]!, active.r);
@@ -247,7 +257,7 @@ export function SheetGrid<R>({
       if (leading.length) element?.style.setProperty("--sheet-lead", `repeat(${leading.length}, calc(var(--space-6) * 2.5))`);
       else element?.style.removeProperty("--sheet-lead");
     }} className={`${s.grid} ${m.grid}`} role="grid" tabIndex={mounted ? -1 : 0} onKeyDown={onGridKeyDown} onCopy={copy}
-      onFocus={(e) => (keepFocus.onFocus(), e.target === e.currentTarget && !keepFocus.parking.current && !mounted && move(place.r, place.c))}
+      onFocus={(e) => !keepFocus.onFocus() && e.target === e.currentTarget && !mounted && move(place.r, place.c)}
       onBlur={keepFocus.onBlur}
       aria-label={label} aria-rowcount={rows.length + 1} aria-colcount={colCount} aria-multiselectable>
       <div role="row" aria-rowindex={1} className={s.head}>
@@ -279,14 +289,14 @@ export function SheetGrid<R>({
                   // oxlint-disable-next-line jsx-a11y/role-supports-aria-props -- WAI-ARIA 1.2 supports aria-readonly on gridcell; the bundled role metadata omits it.
                   aria-label={cellName} aria-readonly={cell.readOnly || undefined} aria-invalid={bad || undefined} className={`${s.cell} ${k.cell}`}
                   data-changed={changed || undefined} data-bad={bad || undefined} data-editing={isEditing || undefined} data-readonly={cell.readOnly || undefined}
-                  onPaste={(e) => paste(e, r, c)}
+                  onPaste={(e) => document.activeElement !== gridRef.current && paste(e.nativeEvent, rect && inRect(rect, r, c) ? rect : { top: r, bottom: r, left: c, right: c })}
                   onFocus={(e) => e.target === e.currentTarget && (same(active, r, c) ? input.current?.focus() : setActive({ r, c }))}
                   onDoubleClick={() => (same(active, r, c) && !cell.readOnly ? begin(r, c, f.blankEdit ? "" : cell.value, f.blankEdit) : undefined)}
                   onPointerDown={(e) => {
                     // Before the press moves the input: the blur that follows would read the new cell's.
                     if (!isEditing && editingNow.current) leave(true);
                     const next = rangeAt(rowKey(row), f.key);
-                    setRange(e.shiftKey && selection && rect ? { anchor: selection.anchor, focus: next.focus } : next);
+                    select(e.shiftKey && selection && rect ? { anchor: selection.anchor, focus: next.focus } : next);
                     if (!same(active, r, c)) setActive({ r, c });
                   }}
                 >
@@ -301,7 +311,8 @@ export function SheetGrid<R>({
                       onCompositionStart={() => !cell.readOnly && (editingNow.current || startEditing(r, c))}
                       onCompositionEnd={() => enterAfterIme.current && leave(true, { r: r + 1, c })}
                       onKeyDown={(e) => (editingNow.current ? edit(e, r, c) : nav(e, r, c))}
-                      onBlur={() => editingNow.current && leave(true)}
+                      // Another window takes the keys and leaves the cell open, as a spreadsheet does.
+                      onBlur={(e) => editingNow.current && document.activeElement !== e.target && leave(true)}
                     />
                   )}
                   {options.length > 0 && <ChoiceList id={listId} label={cellName} options={options} on={on} onPick={(o) => leave(true, undefined, o)} />}
@@ -313,6 +324,7 @@ export function SheetGrid<R>({
         );
       })}
       {last < rows.length && <svg height={(rows.length - last) * rowHeight} className={m.spacer} aria-hidden />}
+      {unchosen && <div className={s.tip} role="status">{t("bulkGrid.unchosen")}</div>}
       {activeView?.invalid && activeView.error && (
         <div className={s.tip} role="status">
           <AlertTriangle size={14} aria-hidden />

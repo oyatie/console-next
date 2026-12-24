@@ -68,13 +68,13 @@ afterAll(async () => {
   await mounted?.close();
 });
 
-const paste = (selector: string, text: string) => mounted.page.locator(selector).evaluate((cell, value) => {
+const paste = (selector: string, text: string) => mounted.page.locator(selector).click().then(() => mounted.page.locator(selector).evaluate((cell, value) => {
   const data = new DataTransfer();
   data.setData("text/plain", value);
   const event = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
   Object.defineProperty(event, "clipboardData", { value: data });
   cell.dispatchEvent(event);
-}, text);
+}, text));
 
 test("a click on another cell keeps what was typed, the registration number included", async () => {
   const { page } = mounted;
@@ -236,6 +236,29 @@ test("pressing Remove row again removes the row below, and the focus stays on th
     await expect(first).toHaveText(left);
     await expect(remove).toBeFocused();
   }
+  await page.evaluate((was) => (window as unknown as { setSheet: (was: unknown) => void }).setSheet(was), before);
+});
+
+test("removing the last row with a problem hands the keys to Add row, and undo works from Remove row", async () => {
+  const { page } = mounted, button = (key: "add" | "remove") => page.getByRole("button", { name: t(`importEntry.${key}`) }), first = page.locator("#grid-0-0");
+  const before = await page.evaluate(() => (window as unknown as { sheet: unknown }).sheet);
+  await paste("#grid-0-0", "Avery Synthetic\nBriar Synthetic");
+  await first.click();
+  await button("remove").focus();
+  await page.keyboard.press("Enter");
+  await expect(first).toHaveText("Briar Synthetic");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(first).toHaveText("Avery Synthetic");
+  await expect(button("remove")).toBeFocused();
+  await page.getByRole("button", { name: t("importEntry.problems", { count: 2 }) }).click();
+  await first.click();
+  await button("remove").focus();
+  await page.keyboard.press("Enter");
+  await expect(first).toHaveText("Briar Synthetic");
+  await page.keyboard.press("Enter");
+  await expect(first).toHaveCount(0);
+  await expect(button("add")).toBeFocused();
+  await page.getByRole("button", { name: t("importEntry.all", { count: 0 }) }).click();
   await page.evaluate((was) => (window as unknown as { setSheet: (was: unknown) => void }).setSheet(was), before);
 });
 

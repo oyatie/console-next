@@ -81,6 +81,8 @@ test("GridPage shows whose each line is before it writes lines that name nobody,
   await expect(job(1)).toContainText("Driver");
   await expect(job(0)).not.toContainText("Welder");
   await expect(waiting).toHaveCount(0);
+  // The sheet closed under the keys: they are the grid's.
+  await expect(page.locator('[id^="grid-"] input')).toBeFocused();
 });
 
 test("GridPage keeps a line nobody on screen fits under the grid until its number is put right", async ({ page }) => {
@@ -97,6 +99,7 @@ test("GridPage keeps a line nobody on screen fits under the grid until its numbe
   await expectAxe(page, "lines waiting under the grid", { include: "#gallery-grid-table" });
   await page.getByRole("button", { name: "Leave out 1 row" }).click();
   await expect(page.locator("#waiting-0-0")).toHaveCount(0);
+  await expect(page.locator('[id^="grid-"] input')).toBeFocused();
 });
 
 test("GridPage says that a new employee number was not written when its line is given to a person by hand", async ({ page }) => {
@@ -106,6 +109,7 @@ test("GridPage says that a new employee number was not written when its line is 
   await page.locator("#waiting-0-2").click();
   for (const key of ["Enter", "ArrowDown", "Enter"]) await page.keyboard.press(key);
   await expect(page.locator("#grid-6-2")).toContainText("Cook");
+  await expect(page.locator('[id^="grid-"] input')).toBeFocused();
   // The notice outlives the next edit, and goes when the paste it is about is undone.
   const said = page.getByRole("strong").filter({ hasText: "Not pasted · Employee no. (column left out)" });
   await expect(said).toBeVisible();

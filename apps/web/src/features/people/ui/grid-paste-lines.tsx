@@ -50,7 +50,7 @@ export function GridPasteLines({ paste, columns }: { paste: ReturnType<typeof us
         <SheetGrid idPrefix="waiting" rows={lines} columns={sheet} rowKey={(line) => line.id} leading={[]} rowHeader={t("bulkGrid.col.row")} label={title}
           tail={{ header: t("bulkGrid.col.status"), cell: (line) => (line.why ? { tone: "error", content: t(`bulkGrid.paste.why.${line.why}`, { n: line.options?.length ?? 0 }) } : { tone: "same", content: "" }) }}
           onCell={onCell} parsePaste={parseTsv}
-          onPaste={(block, { top, left }) => block.forEach((cells, r) => cells.forEach((text, c) => lines[top + r] && sheet[left + c] && onCell(lines[top + r]!, sheet[left + c]!.key, text)))} />
+          onPaste={(block, box) => (box ? block.forEach((cells, r) => cells.forEach((text, c) => lines[box.top + r] && sheet[box.left + c] && onCell(lines[box.top + r]!, sheet[box.left + c]!.key, text))) : false)} />
       </div>
     </section>
   );

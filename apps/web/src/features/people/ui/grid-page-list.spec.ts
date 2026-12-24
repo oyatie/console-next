@@ -96,3 +96,46 @@ for (const typing of [true, false]) test(`GridPage keeps the cell with its perso
   await expect(page.getByRole("row", { name: /0008/ })).toContainText("Cook");
   await expect(page.getByRole("button", { name: "Changed 1", exact: true })).toBeVisible();
 });
+
+test("GridPage takes a sheet that names its people while no cell is chosen, and asks for a cell for a value that names nobody", async ({ page }) => {
+  await mount(page, true, "page");
+  const says = page.getByText("Choose a cell first"), changed = (n: number) => expect(page.getByRole("button", { name: `Changed ${n}`, exact: true })).toBeVisible();
+  // From the keyboard, as a person does: the browser says where a paste goes, which is seldom the grid that has the keys.
+  const copyThenLose = async (text: string, r: number, id: string) => {
+    await page.evaluate((value) => {
+      const from = document.body.appendChild(document.createElement("textarea"));
+      from.value = value;
+      from.select();
+    }, text);
+    await page.keyboard.press("ControlOrMeta+c");
+    await page.evaluate(() => document.querySelector("body > textarea")!.remove());
+    await page.locator(`#grid-${r}-2`).click();
+    await readAgain(page, { id, gone: true });
+    await expect(page.getByRole("grid")).toBeFocused();
+  };
+  await copyThenLose("Cook", 6, "emp-7");
+  await page.keyboard.press("ControlOrMeta+v");
+  await expect(says).toBeVisible();
+  await changed(0);
+  await page.keyboard.press("ArrowDown");
+  await expect(says).toHaveCount(0);
+  await page.keyboard.press("ControlOrMeta+v");
+  await changed(1);
+  await expect(page.getByRole("row", { name: /0008/ })).toContainText("Cook");
+
+  await copyThenLose("Employee number\tJob\n0005\tDriver", 7, "emp-9");
+  await page.keyboard.press("ControlOrMeta+v");
+  await changed(2);
+  await expect(page.getByRole("row", { name: /0005/ })).toContainText("Driver");
+  await expect(says).toHaveCount(0);
+});
+
+test("the Paste button keeps the chosen cell, and chooses the first where there is none", async ({ page }) => {
+  await mount(page, true, "page");
+  const button = page.getByRole("button", { name: /^Paste/ });
+  await button.click();
+  await expect(page.locator("#grid-0-0 input")).toBeFocused();
+  await page.locator("#grid-4-2").click();
+  await button.click();
+  await expect(page.locator("#grid-4-2 input")).toBeFocused();
+});

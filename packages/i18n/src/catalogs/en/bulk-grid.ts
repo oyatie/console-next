@@ -18,6 +18,7 @@ export const enBulkGrid = {
   "bulkGrid.redo": "Redo edit",
   "bulkGrid.kept": "{columns} · can’t be empty, recorded value kept",
   "bulkGrid.left": "{n, plural, one {{name}} other {{name} and others (# people)}} left this list · what you typed for them is not applied",
+  "bulkGrid.unchosen": "Choose a cell first",
   "bulkGrid.paste": "Paste",
   "bulkGrid.paste.skipped": "Not pasted{readOnly, plural, =0 {} other { · # read-only}}{outside, plural, =0 {} other { · # outside the grid}}{kept, plural, =0 {} one { · # masked record (type in a cell to change it)} other { · # masked records (type in a cell to change one)}}",
   "bulkGrid.paste.unknown": "{columns} (column left out)",

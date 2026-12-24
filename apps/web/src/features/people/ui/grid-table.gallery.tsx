@@ -100,8 +100,9 @@ function TableFixture({ readOnly }: { readOnly: boolean }) {
         leading={[{ key: "number", header: t("bulkGrid.col.number"), cell: (row) => row.number, className: "num" }, { key: "name", header: t("bulkGrid.col.name"), cell: (row) => row.name }]}
         tail={{ header: t("bulkGrid.col.status"), cell: (row) => row.cells.some((cell) => "bad" in cell) ? { tone: "error", content: t("bulkGrid.status.error") } : { tone: "same", content: t("bulkGrid.status.same") } }}
         rowHeader={t("bulkGrid.col.row")} label={t("bulkGrid.title", { scope: t("bulkGrid.scopeAll") })} parsePaste={parseTsv}
-        onPaste={(block, { top, left }) => {
-          const notice = pasteSkippedText(pasteBlock(block, top, left, rows, (row, r, c) => columns[c]?.cell(row, r), (row, c, text) => onCell(row, columns[c]!.key, text)));
+        onPaste={(block, box) => {
+          if (!box) return false;
+          const notice = pasteSkippedText(pasteBlock(block, box.top, box.left, rows, (row, r, c) => columns[c]?.cell(row, r), (row, c, text) => onCell(row, columns[c]!.key, text)));
           setPasteNotice(notice);
           if (notice) announce(notice);
         }}
