@@ -1,7 +1,5 @@
-import { enOrgChangeAccess } from "./org-change-access";
 
 export const enOrgChange = {
-  ...enOrgChangeAccess,
   "orgChange.sole.open": "Sole-holder exception",
   "orgChange.sole.next": "Open the next approval step",
   "orgChange.sole.rule": "Approve as a sole-holder exception because no other approver is eligible",

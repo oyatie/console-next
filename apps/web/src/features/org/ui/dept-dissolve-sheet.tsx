@@ -68,7 +68,7 @@ export function DeptDissolveSheet({ place: initialPlace, places: initialPlaces, 
         ) : (
           <>
             <span>{t("orgUnit.dissolve.consequence", { name: d.name, date: fmtDate(gov.g.date), n: members.length, sub: sub.length })}</span>
-            <Muted>{[plan.sitesMoved ? t("orgUnit.dissolve.siteChange", { n: plan.sitesMoved }) : t("orgUnit.dissolve.noSiteChange"), plan.moves.length > 0 && t("orgChange.access.line", { list: accessSummary(plan.moves.map((m) => ({ state: m.to ? "MOVES" : "ENDS" }))) })].filter(Boolean).join(" · ")}</Muted>
+            <Muted>{[plan.sitesMoved ? t("orgUnit.dissolve.siteChange", { n: plan.sitesMoved }) : t("orgUnit.dissolve.noSiteChange"), plan.moves.length > 0 && t("orgChangeAccess.line", { list: accessSummary(plan.moves.map((m) => ({ state: m.to ? "MOVES" : "ENDS" }))) })].filter(Boolean).join(" · ")}</Muted>
           </>
         )
       }

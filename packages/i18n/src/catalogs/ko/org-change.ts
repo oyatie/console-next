@@ -1,8 +1,6 @@
 // Korean copy for `orgChange.` ids: the org change record and list. Rules: the header of ../ko.ts and packages/i18n/GUIDE.md.
 import type { enOrgChange } from "../en/org-change";
-import { koOrgChangeAccess } from "./org-change-access";
 export const koOrgChange: Record<keyof typeof enOrgChange, string> = {
-  ...koOrgChangeAccess,
   "orgChange.sole.open": "단독 예외 처리",
   "orgChange.sole.next": "다음 결재 단계 열기",
   "orgChange.sole.rule": "다른 결재 권한자가 없어 단독 예외로 승인합니다",

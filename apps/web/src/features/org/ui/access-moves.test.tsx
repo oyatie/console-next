@@ -39,3 +39,15 @@ test("the department is named only when the change closes more than one, and not
   expect(render([move({}), move({ grantId: "g2", unitId: "u2", unitName: "Support" })])).toContain("Park Jun · Approver · Packing");
   expect(render([])).toBe("");
 });
+
+test("once the department is closed the access has ended, so ending it on a date is not offered", () => {
+  const html = render([move({ state: "NOT_MOVED", code: "undecided" })]);
+  expect(html).toContain(t("orgChangeAccess.leave"));
+  expect(html).not.toContain(t("orgUnit.dissolve.grantEnd"));
+});
+
+test("a choice kept earlier stays pressed instead of being said twice", () => {
+  const html = render([move({ state: "ENDS" })]);
+  expect(html).toMatch(new RegExp(`aria-pressed="true"[^>]*>${t("orgUnit.dissolve.grantEnd")}`));
+  expect(html.split(t("orgUnit.dissolve.grantEnd"))).toHaveLength(2);
+});

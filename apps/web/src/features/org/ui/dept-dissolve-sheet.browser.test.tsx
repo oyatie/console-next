@@ -183,7 +183,7 @@ test("the inbox task saves only what was chosen, and closes when it is kept", as
   await page.goto(`${server.resolvedUrls!.local[0]}dept-dissolve-test#task`);
   const verb = commitLabel({ kind: "orgAccess", mode: "assign" });
   await page.getByRole("button", { name: verb }).click();
-  const dialog = page.getByRole("dialog", { name: t("orgChange.access") });
+  const dialog = page.getByRole("dialog", { name: t("orgChangeAccess.title") });
   await element(dialog.getByRole("button", { name: verb })).toBeDisabled();
   await dialog.getByRole("group", { name: "Kim Mina · Approver" }).getByRole("button", { name: t("orgUnit.dissolve.grantRescope", { to: "Operations" }) }).click();
   await dialog.getByRole("button", { name: verb }).click();

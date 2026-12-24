@@ -11,12 +11,12 @@ export const accessSummary = (rows: readonly Row[]) =>
   (["move", "end", "open"] as const)
     .map((kind) => ({ kind, count: rows.filter((r) => (KIND[r.state] ?? "open") === kind).length }))
     .filter((x) => x.count > 0)
-    .map((x) => t(`orgChange.access.${x.kind}`, { count: x.count }))
+    .map((x) => t(`orgChangeAccess.${x.kind}`, { count: x.count }))
     .join(" · ");
 
 /** What happens to one person's access, or why it did not. */
 export function accessStateText({ state, code, to }: Shown) {
-  const why = [`orgChange.access.code.${code}`, "orgChange.access.code.other"].find(isMessageId)!;
-  const id = `orgChange.access.state.${state}`;
-  return isMessageId(id) ? t(id, { to: to ?? "", why: t(why) }) : t("orgChange.access.state.UNDECIDED");
+  const why = [`orgChangeAccess.code.${code}`, "orgChangeAccess.code.other"].find(isMessageId)!;
+  const id = `orgChangeAccess.state.${state}`;
+  return isMessageId(id) ? t(id, { to: to ?? "", why: t(why) }) : t("orgChangeAccess.state.UNDECIDED");
 }

@@ -18,7 +18,7 @@ export function AccessMoveTask({ id }: { id: string }) {
   const commit = commitLabel({ kind: "orgAccess", mode: "assign" });
   return <>
     <Button size="sm" onClick={() => setOpen(true)}>{commit}</Button>
-    <Dialog open={open} read title={t("orgChange.access")} onClose={close}>
+    <Dialog open={open} read title={t("orgChangeAccess.title")} onClose={close}>
       <QueryState q={q}>{() => <AccessChoices rows={rows} choices={picked} onChoose={pick} />}</QueryState>
       <CommandError error={keep.error} own={grantRefusal} />
       <div className="form__actions">

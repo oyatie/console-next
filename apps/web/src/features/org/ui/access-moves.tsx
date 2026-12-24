@@ -14,8 +14,8 @@ export function AccessMoves({ id, onKept }: { id: string; onKept?: () => void })
   const { q, rows, picked, pick, ready, open, keep, summary } = useAccessMoves(id, onKept);
   if (!rows.length) return q.error ? <DocRailBody><CommandError error={q.error} /></DocRailBody> : null;
   return (
-    <DocRailSection label={t("orgChange.access")}>
-      <PaneHead title={t("orgChange.access")} meta={summary} level={3} />
+    <DocRailSection label={t("orgChangeAccess.title")}>
+      <PaneHead title={t("orgChangeAccess.title")} meta={summary} level={3} />
       <DocRailBody>
         <AccessChoices rows={rows} choices={picked} onChoose={pick} />
         <CommandError error={keep.error} own={grantRefusal} />
