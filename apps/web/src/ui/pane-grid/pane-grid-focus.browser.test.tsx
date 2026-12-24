@@ -123,6 +123,8 @@ test.each(["nothing", "a press beside it"])("the control to return to is waited 
   await page.evaluate(() => { Object.assign(window, { late: true }); });
   await page.keyboard.press("Escape");
   await page.locator('[data-row-id="a"]').waitFor({ state: "detached" });
+  // The first try comes a frame after the pane has closed, whatever is pressed before it.
+  await page.evaluate(async () => { for (let frames = 0; frames < 2; frames += 1) await new Promise(requestAnimationFrame); });
   if (meanwhile !== "nothing") await page.mouse.click(700, 700);
   const focused = await page.evaluate(async () => {
     (window as unknown as { read(): void }).read();
