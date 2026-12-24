@@ -61,6 +61,7 @@ export const koComposer: Record<keyof typeof enComposer, string> = {
   "composer.verb.record": "기록",
   "composer.verb.enter": "입력",
   "composer.action.employeeNumber": "사번",
+  "composer.commit.to": "{to|으로로} {verb}",
   "composer.commit.next": "{label} · 다음 직원",
   "composer.action.profile": "인사 정보",
   "composer.action.payGroup": "급여 그룹",

@@ -43,7 +43,7 @@ export function DeptDissolveSheet({ place: initialPlace, places: initialPlaces, 
   const title = t("orgChange.title.dissolve", { name: d.name });
   const toName = to.kind === "WORKPLACE" ? t("orgUnit.dissolve.siteDirect", { site: to.name }) : to.name;
   const submit = useGovernSubmit(
-    () => ({ kind: "DISSOLVE", target: { kind: "ORG_UNIT", ref: d.id, label: title }, proposal: plan.ops, select: place.parent?.id }),
+    () => ({ kind: "DISSOLVE", target: { kind: "ORG_UNIT", ref: d.id, label: title }, proposal: plan.ops, select: place.parent?.id, acknowledged: plan.grantOps.length > 0 ? ["ACCESS_ENDS"] : undefined }),
     gov,
     async () => {
       if (plan.grantOps.length === 0) return undefined;

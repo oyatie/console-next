@@ -79,9 +79,25 @@ test("whoever decides after the effective date reads that the change takes effec
   expect(card(deciding, late)).toContain(said);
   expect(card(deciding, late)).toContain(t("orgChange.decide.approve.last", { date: fmtDate("2026-12-11") }));
   expect(card(deciding, { ...late, sole_holder_decision: { step_id: "s1" } } as unknown as OrgChangeDetail)).toContain(said);
-  expect(card({ kind: "submit" }, { ...late, status: "DRAFT" } as unknown as OrgChangeDetail)).toContain(said);
+  // A draft says it in the one sentence about what submitting does.
+  const draft = card({ kind: "submit" }, { ...late, status: "DRAFT" } as unknown as OrgChangeDetail);
+  expect(draft).toContain(t("orgChange.next.draft.consequence.lapsed", { date: fmtDate("2026-12-01") }));
+  expect(draft).not.toContain(said);
+  expect(draft).not.toContain(t("orgChange.next.draft.consequence"));
   expect(card(deciding)).not.toContain(t("orgChange.lapsed", { date: fmtDate("2099-01-01") }));
   expect(card(deciding)).toContain(t("orgChange.decide.approve.last", { date: fmtDate("2099-01-01") }));
+});
+
+test("whoever decides sees what the check found and what else is open to the department above the decision", () => {
+  const warnings = [{ code: "OTHER_OPEN_CHANGE", label: "", count: 2, changes: [{ id: "c2", code: "OC-2", effectiveDate: "2099-02-01" }] }, { code: "CHECKED_IN_PART", label: "" }];
+  const met = { ...d, preflight: { warnings } } as unknown as OrgChangeDetail;
+  const deciding = { kind: "decide", step, n: 1, total: 1, drafter: false, withdraw: false } as unknown as NextStep;
+  const html = card(deciding, met);
+  const said = [t("orgChange.preflight.code.OTHER_OPEN_CHANGE", { count: 2 }), "OC-2", t("orgChange.preflight.other.hidden", { count: 1 }), t("orgChange.preflight.code.CHECKED_IN_PART"), t("orgChange.decide.step", { role: t("enum.approvalRole.hr"), n: 1, total: 1 })];
+  expect(said.map((x) => html.indexOf(x))).toEqual(said.map((x) => html.indexOf(x)).toSorted((a, b) => a - b));
+  expect(html.indexOf(said[0]!)).toBeGreaterThan(-1);
+  expect(card(deciding, { ...met, sole_holder_decision: { step_id: "s1" } } as unknown as OrgChangeDetail)).toContain(said[0]);
+  expect(card({ kind: "awaitDecision", step, drafter: true, withdraw: false }, met)).not.toContain(said[0]);
 });
 
 test("a withdrawn change says who withdrew it and why; a cancelled draft says who cancelled it", () => {

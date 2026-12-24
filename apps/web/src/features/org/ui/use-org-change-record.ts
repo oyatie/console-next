@@ -7,6 +7,7 @@ import { focusSoon } from "../../../lib/react/announce";
 import { useCommand } from "../../../lib/react/command";
 import { todayKst } from "../../../lib/pure/today";
 import type { useCan } from "../../../reference/authz/ui/use-can";
+import { informs } from "../../../reference/org/api";
 import { changeCommands, changeUnitId, me } from "../api";
 import { changeRail, changeTitle, editableChange, nextStep, submittedText, type Names } from "../present";
 import { useNote, type Note } from "./use-note";
@@ -17,8 +18,8 @@ const route = getRouteApi("/app/org/changes/$id");
 
 /** What the form that opened this record did, as its receipt. */
 export function arrivedNote(done: NonNullable<ReturnType<typeof route.useSearch>["done"]>, d: Detail, { title, routed, today }: { title: string; routed: boolean; today: string }): Note {
-  if (done === "submitted") return { message: submittedText(d, title, routed, today, d.approvalSteps.find((x) => x.decision === "PENDING")) };
-  if (done === "redrafted") return { message: t("orgChange.receipt.redrafted", { code: d.code }) };
+  if (done === "submitted") return { message: submittedText(d, title, routed, today, d.approvalSteps.find((x) => x.decision === "PENDING")), found: informs(d) };
+  if (done === "redrafted") return { message: t("orgChange.receipt.redrafted", { code: d.code }), found: informs(d) };
   const saved = t("orgChange.receipt.drafted", { code: d.code });
   return done === "unread" ? { tone: "danger", message: `${saved} · ${t("org_change.refuse.warning_unacknowledged")}` } : { message: saved };
 }

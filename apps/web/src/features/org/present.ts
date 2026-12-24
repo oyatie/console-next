@@ -8,12 +8,14 @@ import { labelTitle, opsTitle, subjectOf, type Names } from "./domain/change-tit
 import { todayKst } from "../../lib/pure/today";
 import { addDays, daysBetween, nextWeekday } from "../../ui/date/days";
 import { ownRefusal } from "../../reference/crud/present";
+import { ApiError } from "../../reference/authz/api";
 
 type Detail = components["schemas"]["OrgChangeDetail"];
 type Summary = components["schemas"]["OrgChangeSummary"];
 type Op = components["schemas"]["OrgProposalOp"];
 type Step = components["schemas"]["OrgChangeApprovalStep"];
 type Item = components["schemas"]["OrgChangeSettlementItem"];
+type Event = components["schemas"]["OrgChangeEvent"];
 export type PlannedStep = NonNullable<Detail["plannedSteps"]>[number];
 
 export { dissolvedName, type Names } from "./domain/change-title";
@@ -65,7 +67,7 @@ const EVENT = {
  * Timeline wording: who did what. `step.decide` carries `<roleKey>:<DECISION>` in its reason. Only a
  * cancellation keeps its reason as detail: the server's create and update reasons are system text (D2).
  */
-export function eventTitle(e: components["schemas"]["OrgChangeEvent"]): { title: string; detail?: string } {
+export function eventTitle(e: Event): { title: string; detail?: string } {
   const who = actor(e.actorName);
   if (e.action === "step.decide" && e.reason) {
     const [role = "", decision = ""] = e.reason.split(":");
@@ -105,20 +107,63 @@ export function stepWho(s: { roleKey: string }, name?: string | null) {
   return name ? t("orgChange.chain.decidedBy", { role, name }) : role;
 }
 
-/** A check's finding: the catalog's words for its code, else the server's. */
+/** A check's finding: the catalog's words for its code, else the server's, which may name the day. */
 export function findingText(x: { code: string; label: string; count?: number }) {
-  // A recorded refusal keeps its code in capitals.
-  const own = [x.code, x.code.toLowerCase()].flatMap((code) => [`orgChange.preflight.code.${code}`, `common.failed.code.${code}`]).find(isMessageId);
+  const own = [`orgChange.preflight.code.${x.code}`, `common.failed.code.${x.code}`].find(isMessageId);
   if (own) return t(own, { count: x.count ?? 0 });
   return x.count ? t("orgChange.preflight.item", { label: x.label, count: x.count }) : x.label;
 }
 
-/** Why a scheduled change could not apply. */
-export const refusedText = (e: components["schemas"]["OrgChangeEvent"]) => findingText({ code: e.reasonCode ?? "", label: e.reason ?? "" });
+/** A refusal that came as its code alone; a recorded one keeps it in capitals. */
+function codeText(code = "") {
+  const own = [code, code.toLowerCase()].flatMap((c) => [`orgChange.preflight.code.${c}`, `orgChange.refused.code.${c}`, `common.failed.code.${c}`]).find(isMessageId);
+  return own && t(own, { count: 0 });
+}
+
+type Refused = Pick<Event, "reason" | "reasonCode">;
+
+/** What kept a due change from applying on the date it has now; what refused one it was moved from is over. */
+export function refusalNow(d: Pick<Detail, "events">) {
+  const last = d.events.findLast((e) => e.action === "effectuate.refused" || e.action === "reschedule");
+  return last?.action === "effectuate.refused" ? last : undefined;
+}
+
+/** Whether only the day stood in the way: whoever moves must not have started somewhere on that same day. */
+const dayOnly = (e: Refused) => e.reasonCode === "ASSIGNMENT_STARTS_ON_MOVE_DATE";
+
+/** The day a refused change is moved to: the one after today, so that the move never applies it at once. */
+export const dayAfterRefusal = (e: Refused, today: string) => dayOnly(e) ? addDays(today, 1) : undefined;
+
+/** The same refusal met by hand, before the schedule has tried and recorded it. */
+export function refusalMet(error: unknown): Refused | undefined {
+  const met = error instanceof ApiError ? { reasonCode: error.code.toUpperCase() } : undefined;
+  return met && dayOnly(met) ? met : undefined;
+}
+
+/** Why a due change could not apply. */
+export const refusedText = (e: Refused) =>
+  dayOnly(e) ? t("orgChange.scheduled.refused.assignment") : codeText(e.reasonCode) ?? e.reason ?? "";
 
 /** What stops a new date: the reasons the catalog knows, else only that the date does. */
 export const dateStops = (codes: readonly string[]) =>
-  t("orgChange.scheduled.blocked", { what: codes.map((code) => findingText({ code, label: "" })).filter(Boolean).join(" · ") || t("orgChange.scheduled.blocked.other") });
+  t("orgChange.scheduled.blocked", { what: codes.map(codeText).filter(Boolean).join(" · ") || t("orgChange.scheduled.blocked.other") });
+
+/** What a new check of the change found that its page did not show yet. */
+export function foundSince(d: Pick<Detail, "preflight">, report?: Detail["preflight"]) {
+  const known = d.preflight?.warnings.map((x) => x.code) ?? [];
+  return [...(report?.blockers ?? []), ...(report?.warnings ?? [])].filter((x) => !known.includes(x.code)).map(findingText);
+}
+
+/** The receipt of a new date. It was checked before it was kept, so what the check found is said with it. */
+export const rescheduledText = (d: Pick<Detail, "code" | "preflight">, date: string, report?: Detail["preflight"]) =>
+  [t("orgChange.receipt.rescheduled", { code: d.code, date: fmtDate(date) }), ...foundSince(d, report)].join(" · ");
+
+/** The receipt of an approval. The last one says which day now applies and what keeps the change from it. */
+export function approvedNote(d: Pick<Detail, "preflight">, done: string, now?: Detail) {
+  if (now?.status !== "APPROVED") return { message: done };
+  const message = [done, t("orgChange.decided.applies", { date: fmtDate(now.effectiveDate) }), ...foundSince(d, now.preflight)].join(" · ");
+  return { message, tone: now.preflight?.blockers.length ? ("warn" as const) : undefined };
+}
 
 /** Who wrote the change and when: an approval document's drafter and drafting date only for a routed change, never on the default path. */
 export const authorLabels = (d: Pick<Detail, "approvalSteps" | "status">) =>
@@ -245,7 +290,7 @@ export function submittedText(d: Pick<Detail, "code" | "kind" | "effectiveDate">
 
 /** The draft's submit button and what pressing it does: submit into approval, or (decisions #26) apply now / on its effective date. */
 export function submitWords(d: Pick<Detail, "effectiveDate">, routed: boolean, today: string) {
-  if (routed) return { consequence: t("orgChange.next.draft.consequence") };
+  if (routed) return { consequence: d.effectiveDate < today ? t("orgChange.next.draft.consequence.lapsed", { date: fmtDate(d.effectiveDate) }) : t("orgChange.next.draft.consequence") };
   return {
     consequence: d.effectiveDate && d.effectiveDate > today
       ? t("orgPropose.consequence.directDated", { date: fmtDate(d.effectiveDate) })

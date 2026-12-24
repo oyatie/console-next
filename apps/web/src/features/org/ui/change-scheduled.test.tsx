@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { renderToStaticMarkup as markup } from "react-dom/server";
-import { beforeAll, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import type { components } from "@console/api/schema";
 import { loadCatalog, t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { ApiError } from "../../../reference/authz/api";
+import type { Names } from "../present";
+import { ChangeApply } from "./change-apply";
 import { ChangePreflight } from "./change-preflight";
 import { ChangeScheduled } from "./change-scheduled";
 import { DraftEditor } from "./draft-editor";
@@ -12,18 +14,21 @@ import type { Note } from "./use-note";
 
 type Detail = components["schemas"]["OrgChangeDetail"];
 type Report = components["schemas"]["OrgChangePreflightReport"];
-type Command = { onSuccess: (out: unknown) => void };
-const seen = vi.hoisted(() => ({ command: undefined as unknown, error: undefined as unknown }));
+type Command = { run: () => Promise<unknown>; onSuccess: (out: unknown) => void };
+const seen = vi.hoisted(() => ({ command: undefined as unknown, first: undefined as unknown, error: undefined as unknown, edit: vi.fn() }));
+vi.mock("../api", async (original) => ({ ...(await original<typeof import("../api")>()), changeCommands: () => ({ edit: seen.edit }) }));
 vi.mock("../../../lib/react/command", async (original) => ({
   ...(await original<typeof import("../../../lib/react/command")>()),
-  useCommand: (command: unknown) => { seen.command = command; return { mutate: vi.fn(), isPending: false, error: seen.error }; },
+  useCommand: (command: unknown) => { seen.command = command; seen.first ??= command; return { mutate: vi.fn(), isPending: false, error: seen.error }; },
 }));
 vi.mock("@tanstack/react-router", async (original) => ({
   ...(await original<typeof import("@tanstack/react-router")>()),
   Link: (p: { params?: { id: string }; children?: React.ReactNode }) => <span data-to={p.params?.id}>{p.children}</span>,
 }));
+vi.mock("./effectuate-consequence", () => ({ EffectuateConsequence: () => null }));
 vi.mock("../../../ui/composer/composer", () => ({ Composer: (p: { notice?: React.ReactNode; children?: React.ReactNode }) => <>{p.notice}{p.children}</> }));
 beforeAll(() => loadCatalog("en"));
+afterEach(() => { vi.useRealTimers(); seen.error = undefined; });
 
 const renderToStaticMarkup = (node: React.ReactNode) => markup(node).replaceAll("&#x27;", "'");
 const event = (action: string, more: object = {}) => ({ at: "2026-12-11T00:00:00Z", actor: "u", actorName: "Kim", action, ...more });
@@ -31,21 +36,81 @@ const d = { id: "c1", code: "OC-1", kind: "REORG", status: "APPROVED", effective
   approvalSteps: [], settlementItems: [], proposal: [], events: [] } as unknown as Detail;
 const report = (more: object): Report => ({ computedAt: "2026-12-11T00:00:00Z", stale: false, blockers: [], warnings: [], headcount: 0, dependentsTotal: 0, ...more });
 
-test("a scheduled change that was refused says why in words, until it is moved to another date", () => {
-  const refused = event("effectuate.refused", { reason: "raw", reasonCode: "ASSIGNMENT_STARTS_ON_MOVE_DATE" });
-  const shown = (events: object[]) => renderToStaticMarkup(
-    <ChangeScheduled d={{ ...d, events } as Detail} s={{ kind: "scheduled", days: 0, canTouch: true }} title="Merge" refetch={async () => ({})} onNote={() => {}} effectuate={null} />);
-  const why = t("orgChange.scheduled.refused", { reason: t("orgChange.preflight.code.assignment_starts_on_move_date") });
-  expect(shown([refused])).toContain(why);
-  expect(shown([event("effectuate.refused", { reason: "raw" })])).toContain(t("orgChange.scheduled.refused", { reason: "raw" }));
-  expect(shown([refused, event("reschedule", { reason: "effectiveDate=2099-01-01" })])).not.toContain(why);
+const refused = event("effectuate.refused", { reason: "raw", reasonCode: "ASSIGNMENT_STARTS_ON_MOVE_DATE" });
+const today = "2026-12-11";
+/** What the page of a change due today says after `events`; the act that applies it now is the word NOW. */
+const due = (events: object[], onNote: (n: Note) => void = () => {}) => {
+  vi.setSystemTime(`${today}T03:00:00Z`);
+  seen.first = undefined;
+  return renderToStaticMarkup(
+    <ChangeScheduled d={{ ...d, effectiveDate: today, version: "v7", events } as Detail} s={{ kind: "scheduled", days: 0, canTouch: true }} title="Merge" refetch={async () => ({})} onNote={onNote} effectuate="NOW" />);
+};
+const count = (html: string, text: string) => html.split(text).length - 1;
+
+test("a change that only its day stopped says so once and moves to the next day in one press", async () => {
+  let note: Note | undefined;
+  const html = due([refused], (n) => { note = n; });
+  expect(html).toContain(t("orgChange.scheduled.refused", { date: fmtDate(today) }));
+  expect(html).toContain(t("orgChange.scheduled.refused.assignment"));
+  expect(html).toMatch(new RegExp(`<button[^>]*btn--primary[^>]*>${t("composer.commit.to", { to: "12-12", verb: t("composer.verb.change") })}<`));
+  // Applying it today can only fail again, and what applying does belongs beside a press that does it.
+  expect(html).not.toContain("NOW");
+  expect(html).not.toContain(t("orgChange.scheduled.due", { date: fmtDate(today) }));
+  expect(count(html, "data-tone=")).toBe(1);
+
+  const { run, onSuccess } = seen.first as Command;
+  await run();
+  expect(seen.edit).toHaveBeenCalledWith({ effectiveDate: "2026-12-12", expected_version: "v7" });
+  onSuccess({ ...d, preflight: report({ warnings: [{ code: "FREEZE_WINDOW_REVIEW", label: "Payroll is closed" }] }) });
+  expect(note?.message).toBe(`${t("orgChange.receipt.rescheduled", { code: d.code, date: fmtDate("2026-12-12") })} · Payroll is closed`);
+
+  seen.error = new ApiError(409, "preflight_blocked", "raw", ["workplace_not_open"]);
+  expect(due([refused])).toContain(t("orgChange.scheduled.blocked", { what: t("orgChange.refused.code.workplace_not_open") }));
+});
+
+test("a due change that is applied by hand and refused for its day offers the next one", () => {
+  vi.setSystemTime(`${today}T03:00:00Z`);
+  const apply = (error?: unknown) => {
+    seen.error = error;
+    return renderToStaticMarkup(<ChangeApply d={{ ...d, effectiveDate: today } as Detail} s={{ kind: "scheduled", days: 0, canTouch: true }} title="Merge" n={{} as Names} refetch={async () => ({})} onNote={() => {}} />);
+  };
+  const now = t("orgChange.effectuate", { title: "Merge" });
+  const next = t("composer.commit.to", { to: "12-12", verb: t("composer.verb.change") });
+  expect(apply()).toContain(now);
+  expect(apply()).not.toContain(next);
+  const html = apply(new ApiError(409, "assignment_starts_on_move_date", "raw"));
+  expect(html).toContain(next);
+  expect(html).not.toContain(now);
+  // Whoever may not move it reads what happened, and is offered nothing.
+  seen.error = undefined;
+  const reader = renderToStaticMarkup(<ChangeApply d={{ ...d, effectiveDate: today, events: [refused] } as Detail} s={{ kind: "awaitApply" }} title="Merge" n={{} as Names} refetch={async () => ({})} onNote={() => {}} />);
+  expect(reader).toContain(t("orgChange.scheduled.refused", { date: fmtDate(today) }));
+  expect(reader).not.toContain("<button");
+});
+
+test("a change that something else stopped says what, and that it applies once that is resolved", () => {
+  const html = due([event("effectuate.refused", { reason: "raw", reasonCode: "ORG_UNIT_UNAVAILABLE" })]);
+  expect(html).toContain(t("orgChange.preflight.code.ORG_UNIT_UNAVAILABLE"));
+  expect(html).toContain(t("orgChange.scheduled.refused.waits"));
+  expect(html).not.toContain("NOW");
+  expect(html).not.toContain("12-12");
+  expect(due([event("effectuate.refused", { reason: "raw" })])).toContain("raw");
+});
+
+test("a change due today that nothing has refused is applied now, and so is one moved since", () => {
+  for (const events of [[], [refused, event("reschedule", { reason: `effectiveDate=${today}` })]]) {
+    const html = due(events);
+    expect(html).toContain("NOW");
+    expect(html).toContain(t("orgChange.scheduled.due", { date: fmtDate(today) }));
+    expect(html).not.toContain(t("orgChange.scheduled.refused", { date: fmtDate(today) }));
+  }
 });
 
 test("a date the change could not apply on is refused with what stops it, and a new one says what to check", () => {
   let note: Note | undefined;
   const edit = () => renderToStaticMarkup(<DraftEditor d={d} scheduled refetch={async () => ({})} onSaved={() => {}} onNote={(n) => { note = n; }} onClose={() => {}} />);
   seen.error = new ApiError(409, "preflight_blocked", "raw", ["assignment_starts_on_move_date"]);
-  expect(edit()).toContain(t("orgChange.scheduled.blocked", { what: t("orgChange.preflight.code.assignment_starts_on_move_date") }));
+  expect(edit()).toContain(t("orgChange.scheduled.blocked", { what: t("orgChange.refused.code.assignment_starts_on_move_date") }));
   seen.error = new ApiError(409, "preflight_blocked", "raw", ["SOMETHING_NEW"]);
   expect(edit()).toContain(t("orgChange.scheduled.blocked", { what: t("orgChange.scheduled.blocked.other") }));
   seen.error = undefined;
@@ -56,13 +121,20 @@ test("a date the change could not apply on is refused with what stops it, and a 
 });
 
 test("the check names each other open change to the same department that this reader may open", () => {
-  const html = renderToStaticMarkup(<ChangePreflight d={{ ...d, status: "DRAFT" }} submits checking={false} onRerun={() => {}} report={report({
-    warnings: [{ code: "OTHER_OPEN_CHANGE", label: "raw", count: 3, changes: [
-      { id: "c2", code: "OC-2", draftedByName: "Lee", effectiveDate: "2099-02-01" },
-      { id: "c3", code: "OC-3", effectiveDate: "2099-03-01" },
-    ] }],
-  })} />);
+  const check = (more: object) => renderToStaticMarkup(<ChangePreflight d={{ ...d, status: "DRAFT" }} submits checking={false} onRerun={() => {}} report={report({ passed: ["CHANGE_REHEARSED", "ORG_UNIT_CYCLE"], ...more })} />);
+  const changes = [
+    { id: "c2", code: "OC-2", draftedByName: "Lee", effectiveDate: "2099-02-01" },
+    { id: "c3", code: "OC-3", effectiveDate: "2099-03-01" },
+  ];
+  const html = check({ warnings: [{ code: "OTHER_OPEN_CHANGE", label: "raw", count: 3, changes }] });
   expect(html).toContain(t("orgChange.preflight.code.OTHER_OPEN_CHANGE", { count: 3 }));
   expect(html).toContain(`<span data-to="c2">${t("orgChange.preflight.other", { code: "OC-2", date: fmtDate("2099-02-01") })} · Lee</span>`);
   expect(html).toContain(`<span data-to="c3">${t("orgChange.preflight.other", { code: "OC-3", date: fmtDate("2099-03-01") })}</span>`);
+  // The rows add up to the count, and nothing beside them says that there is no conflict.
+  expect(html).toContain(t("orgChange.preflight.other.hidden", { count: 1 }));
+  expect(html).not.toContain(t("orgChange.preflight.passed.CHANGE_REHEARSED"));
+  expect(html).toContain(t("orgChange.preflight.passed", { count: 1 }));
+  const all = check({ warnings: [{ code: "OTHER_OPEN_CHANGE", label: "raw", count: 2, changes }] });
+  expect(all).not.toContain("no permission to view");
+  expect(check({})).toContain(t("orgChange.preflight.passed.CHANGE_REHEARSED"));
 });

@@ -4,6 +4,8 @@ import { FileText } from "lucide-react";
 import { t } from "@console/i18n";
 import { Receipt } from "../../../ui/receipt/receipt";
 import { receiptAction } from "../../../ui/receipt/receipt-action";
+import { foundText } from "../found";
+import { OtherChanges } from "./other-changes";
 import { noteChange, useChangeNote } from "./use-change-note";
 
 /**
@@ -16,7 +18,7 @@ export function ChangeReceipt() {
   return (
     <Receipt
       state="applied"
-      message={n.message}
+      message={foundText(n.message, n.found)}
       onDismiss={() => noteChange()}
       actions={<>
         <ReceiptReference value={n.code} />
@@ -24,6 +26,7 @@ export function ChangeReceipt() {
           <FileText size={14} aria-hidden />
           {t("orgChange.receipt.open", { code: n.code })}
         </Link>
+        <OtherChanges found={n.found} />
       </>}
     />
   );

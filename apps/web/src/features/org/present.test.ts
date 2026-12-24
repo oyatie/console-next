@@ -3,7 +3,7 @@ import type { components } from "@console/api/schema";
 import { loadCatalog, t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { OPEN_CHANGE_STATUSES } from "./api";
-import { awaitingRedraft, changeRail, changeTitle, datePresets, editableChange, eventTitle, headRefusal, nextStep, reasonNote, reasonText, type Names } from "./present";
+import { approvedNote, awaitingRedraft, changeRail, changeTitle, datePresets, dateStops, editableChange, eventTitle, findingText, headRefusal, nextStep, reasonNote, reasonText, type Names } from "./present";
 
 type Detail = components["schemas"]["OrgChangeDetail"];
 type Step = components["schemas"]["OrgChangeApprovalStep"];
@@ -177,6 +177,23 @@ test.each(["조직 운영 계획", "REORG"])("a written reason stays verbatim: %
   const d = change({ kind: "NEW", reason });
   expect(reasonText(d)).toBe(reason);
   expect(reasonNote(d)).toBe(reason);
+});
+
+test("the server's words stay where it has them, for they name the day; a bare code is said in ours", () => {
+  const label = "Set the effective date to 2026-12-25";
+  expect(findingText({ code: "assignment_starts_on_move_date", label })).toBe(label);
+  expect(dateStops(["assignment_starts_on_move_date"])).toContain(t("orgChange.refused.code.assignment_starts_on_move_date"));
+});
+
+test("the last approval says which day applies and what keeps the change from it, the others only that they are recorded", () => {
+  const seen = { preflight: { warnings: [{ code: "FREEZE_WINDOW_REVIEW", label: "" }] } } as never;
+  const now = (status: string, blockers: object[] = []) => ({ status, effectiveDate: "2026-12-24", preflight: { blockers, warnings: [{ code: "FREEZE_WINDOW_REVIEW", label: "Closed" }] } }) as never;
+  expect(approvedNote(seen, "Approved", now("IN_APPROVAL"))).toEqual({ message: "Approved" });
+  expect(approvedNote(seen, "Approved")).toEqual({ message: "Approved" });
+  const applies = t("orgChange.decided.applies", { date: fmtDate("2026-12-24") });
+  expect(approvedNote(seen, "Approved", now("APPROVED"))).toEqual({ message: `Approved · ${applies}`, tone: undefined });
+  const stopped = now("APPROVED", [{ code: "ORG_UNIT_UNAVAILABLE", label: "" }]);
+  expect(approvedNote(seen, "Approved", stopped)).toEqual({ message: `Approved · ${applies} · ${t("orgChange.preflight.code.ORG_UNIT_UNAVAILABLE")}`, tone: "warn" });
 });
 
 test.each(["head_appointment_ended", "valid_to_after_current_end"] as const)("an end the server refuses as %s is explained in the panel's words", code => {

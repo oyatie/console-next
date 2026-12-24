@@ -11,7 +11,7 @@ import { KeyValue } from "../../../ui/key-value/key-value";
 import { Button, Check } from "../../../ui/button/button";
 import { Banner } from "../../../ui/banner/banner";
 import { ExceptionMark, OverrideSheet } from "../../../ui/override-sheet/override-sheet";
-import { describeOp, reasonText, type Names } from "../present";
+import { approvedNote, describeOp, reasonText, type Names } from "../present";
 import { decideSoleHolder } from "../api/sole-holder";
 import type { Note } from "./use-note";
 
@@ -37,7 +37,7 @@ export function SoleHolderDecisionCard({ d, offer, n, onNote, onReopen }: {
     invalidates: ORG_READS,
     onSuccess: result => {
       setOpen(false);
-      onNote({ message: t("orgChange.sole.recorded"), hold: true,
+      onNote({ ...approvedNote(d, t("orgChange.sole.recorded"), result), hold: true,
         actions: result.sole_holder_decision && <Button onClick={onReopen}>{t("orgChange.sole.next")}</Button> });
     },
   });

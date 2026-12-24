@@ -21,6 +21,7 @@ import { findingText, stepName, stepWho, submittedText, submitWords, type Names,
 import { CancelDialog } from "./cancel-dialog";
 import { ChangeApply } from "./change-apply";
 import { ChangeDecision } from "./change-decision";
+import { ChangeWarnings } from "./change-preflight";
 import { ChangeRedraft } from "./change-redraft";
 import { SoleHolderDecisionCard, SoleHolderReview } from "./sole-holder-decision";
 import { elsewhereNote, type Note } from "./use-note";
@@ -53,16 +54,16 @@ export function ChangeNextStep(p: {
   flat?: boolean;
 }) {
   const { d, s, title } = p;
-  const routed = useOrgRouted();
-  const lapsed = (d.status === "IN_APPROVAL" || (s.kind === "submit" && routed)) && d.effectiveDate < p.today && <Banner tone="warn">{t("orgChange.lapsed", { date: fmtDate(d.effectiveDate) })}</Banner>;
+  const lapsed = d.status === "IN_APPROVAL" && d.effectiveDate < p.today && <Banner tone="warn">{t("orgChange.lapsed", { date: fmtDate(d.effectiveDate) })}</Banner>;
   const memo = "step" in s ? s.step?.memo : undefined;
   // The decision is its own card (the shared approval card), not a card inside this one.
   const withdraw = (s.kind === "awaitDecision" || s.kind === "decide") && s.withdraw
     ? <Withdraw d={d} title={title} refetch={p.refetch} onNote={p.onNote} /> : null;
   const openApproval = s.kind === "awaitDecision" && <Link to="/approvals/$approvalId" params={{ approvalId: `org_change:${d.id}` }} className={buttonClass("primary")}>{t("orgChange.openApproval")}</Link>;
+  const warned = <ChangeWarnings found={d.preflight?.warnings} />;
   if (d.status === "IN_APPROVAL" && d.sole_holder_decision && !p.hold)
-    return <div className={css.next}>{lapsed}<SoleHolderDecisionCard key={d.sole_holder_decision.step_id} d={d} offer={d.sole_holder_decision} n={p.n} onNote={p.onNote} onReopen={p.onReopen} />{withdraw && <div className={css.bar}>{withdraw}</div>}</div>;
-  if (s.kind === "decide" && !p.hold) return <div className={css.next}>{lapsed}<ChangeDecision key={s.step.id} d={d} s={s} today={p.today} refetch={p.refetch} onNote={p.onNote} onReopen={p.onReopen} />{withdraw && <div className={css.bar}>{withdraw}</div>}</div>;
+    return <div className={css.next}>{lapsed}{warned}<SoleHolderDecisionCard key={d.sole_holder_decision.step_id} d={d} offer={d.sole_holder_decision} n={p.n} onNote={p.onNote} onReopen={p.onReopen} />{withdraw && <div className={css.bar}>{withdraw}</div>}</div>;
+  if (s.kind === "decide" && !p.hold) return <div className={css.next}>{lapsed}{warned}<ChangeDecision key={s.step.id} d={d} s={s} today={p.today} refetch={p.refetch} onNote={p.onNote} onReopen={p.onReopen} />{withdraw && <div className={css.bar}>{withdraw}</div>}</div>;
   const content = (
     <div className={css.next}>
       {d.sole_holder_exception && <SoleHolderReview exception={d.sole_holder_exception} />}

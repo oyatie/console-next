@@ -33,11 +33,25 @@ test.each([
 test.each([
   ["unsent", { blockers: [{ code: "ORG_UNIT_ACTIVE_MEMBERS" }] }],
   ["unread", { warnings: [{ code: "ACCESS_ENDS", acknowledge: true }] }],
-  ["unread", { warnings: [{ code: "OTHER_OPEN_CHANGE" }] }],
+  ["unread", { warnings: [{ code: "FREEZE_WINDOW_REVIEW" }] }],
 ] as const)("%s: what the check finds is read before anything is submitted", async (sent, found) => {
   post.mockResolvedValueOnce(answer(draft)).mockResolvedValueOnce(checked(found));
   expect(await governed("key", body, true)).toMatchObject({ id: draft.id, status: "DRAFT", sent });
   expect(post).toHaveBeenCalledTimes(2);
+});
+
+test("what only informs stops nothing, and is told with what was recorded", async () => {
+  const warnings = [{ code: "OTHER_OPEN_CHANGE", count: 1, changes: [{ id: "other", code: "OC-2", effectiveDate: "2026-12-02" }] }, { code: "CHECKED_IN_PART" }];
+  post.mockResolvedValueOnce(answer(draft)).mockResolvedValueOnce(checked({ warnings })).mockResolvedValueOnce(answer({}));
+  get.mockResolvedValue(answer({ ...draft, status: "APPROVED", preflight: { warnings: [...warnings, { code: "ACCESS_ENDS" }] } }));
+  expect(await governed("key", body, true)).toMatchObject({ sent: "sent", found: warnings });
+});
+
+test("a decision already given is not asked for again, and is sent as given", async () => {
+  post.mockResolvedValueOnce(answer(draft)).mockResolvedValueOnce(checked({ warnings: [{ code: "ACCESS_ENDS", acknowledge: true }] })).mockResolvedValueOnce(answer({}));
+  get.mockResolvedValue(answer({ ...draft, status: "APPLIED" }));
+  expect(await governed("key", body, true, ["ACCESS_ENDS"])).toMatchObject({ sent: "sent" });
+  expect(post.mock.calls[2]?.[1].body).toEqual({ receipt: "r1", acknowledged: ["ACCESS_ENDS"] });
 });
 
 test("an ordinary refusal is rethrown with no successful receipt", async () => {

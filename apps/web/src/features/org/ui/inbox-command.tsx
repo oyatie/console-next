@@ -14,6 +14,8 @@ import { TurnChip } from "../../../ui/chip";
 import { Dialog } from "../../../ui/dialog";
 import { commitLabel } from "../../../ui/composer/actions";
 import { changeCommands, changeQuery } from "../api";
+import { refusalMet, refusalNow } from "../present";
+import { ChangeRefused } from "./change-refused";
 import { EffectuateConsequence } from "./effectuate-consequence";
 
 /** The inbox keeps its inline verbs; the record supplies the current step and application consequence. */
@@ -48,6 +50,8 @@ export function InboxCommand({
     <Button size="sm" disabled={disabled || !step} onClick={() => action.mutate(undefined)}>{commitLabel({ kind: "orgChange", mode: "approve" })}</Button>
     <CommandError error={action.error} />
   </div>;
+  const refused = detail.data && (refusalMet(action.error) ?? refusalNow(detail.data));
+  if (refused) return <ChangeRefused row d={detail.data!} refused={refused} canMove busy={disabled} refetch={detail.refetch} onMoved={() => focusSoon(focusAfter)} />;
   return <div className="form">
     <QueryState q={detail}>{(d) => <EffectuateConsequence d={d} />}</QueryState>
     <Button size="sm" disabled={disabled} onClick={() => setOpen(true)}>{t("org.change.effectuate")}</Button>

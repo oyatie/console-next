@@ -21,7 +21,7 @@ import { Field } from "../../../ui/field/field";
 import { TextArea } from "../../../ui/field/text-area";
 import { ApiError } from "../../../reference/authz/api";
 import { changeCommands, changeQuery, changesByStatusQuery, me, refusalOf } from "../api";
-import type { NextStep } from "../present";
+import { approvedNote, type NextStep } from "../present";
 import type { Note } from "./use-note";
 import css from "./org-change.module.css";
 
@@ -76,7 +76,7 @@ export function ChangeDecision({ d, s, today, refetch, onNote, onReopen }: {
       if (detail) qc.setQueryData(changeQuery(d.id).queryKey, detail);
       const next = decision === "APPROVED" ? s.next : undefined;
       onNote({
-        message: t(`orgChange.decided.${decision}`, { role, code: d.code }),
+        ...approvedNote(d, t(`orgChange.decided.${decision}`, { role, code: d.code }), detail),
         hold: true,
         actions: next ? (
           <Button onClick={onReopen}>{t("orgChange.decided.openNextStep", { role: label(APPROVAL_ROLE, next.roleKey) })}</Button>

@@ -6,6 +6,8 @@ import { fmtDateTime } from "@console/i18n/format";
 import { Banner } from "../../../ui/banner/banner";
 import { IconButton } from "../../../ui/button/button";
 import { TimelineLanes } from "../../../ui/timeline-lanes/timeline-lanes";
+import { foundText } from "../../../reference/org/found";
+import { OtherChanges } from "../../../reference/org/ui/other-changes";
 import { eventTitle, type Names } from "../present";
 import { ChangeNextStep } from "./change-next-step";
 import { DraftEditor } from "./draft-editor";
@@ -18,7 +20,7 @@ type Detail = components["schemas"]["OrgChangeDetail"];
 export function OrgChangeReceipt({ receipt, onClose }: { receipt: NonNullable<ReturnType<typeof useOrgChangeRecord>["note"]>; onClose: () => void }) {
   return (
     <Banner id="change-receipt" tabIndex={-1} tone={receipt.tone ?? "ok"} live="polite" placement="page" actions={<IconButton label={t("orgChange.receipt.close")} onClick={onClose}><X size={16} aria-hidden /></IconButton>}>
-      <div className={css.bar}><strong>{receipt.message}</strong>{receipt.actions}</div>
+      <div className={css.bar}><strong>{foundText(receipt.message, receipt.found)}</strong><OtherChanges found={receipt.found} />{receipt.actions}</div>
     </Banner>
   );
 }

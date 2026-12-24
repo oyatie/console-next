@@ -60,6 +60,7 @@ export const enComposer = {
   "composer.verb.record": "Record",
   "composer.verb.enter": "Enter",
   "composer.action.employeeNumber": "Employee number",
+  "composer.commit.to": "{verb} to {to}",
   "composer.commit.next": "{label} · next employee",
   "composer.action.profile": "personnel data",
   "composer.action.payGroup": "pay group",

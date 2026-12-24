@@ -1,12 +1,15 @@
+import type { components } from "@console/api/schema";
 import { loadCatalog, t } from "@console/i18n";
 import { expect, test } from "@playwright/test";
+import { commitLabel } from "../apps/web/src/ui/composer/actions";
 import { atPhoneWidth, expectAccessible, fits } from "./a11y";
 import { clickCounter } from "./clicks";
 import { go, registerEmployee } from "./flows";
-import { staffedTenant } from "./setup-flows";
-import { box, revealUnit } from "./structure-flows";
+import { EXEC_NAME, staffedTenant, startOperations, tenantInSetup } from "./setup-flows";
+import { addDepartments, box, revealUnit } from "./structure-flows";
 import { reasonBox, sheet, signOff, todayPreset } from "./sheet";
 import { hrAct } from "./record";
+import { apiOf, bearerOf, stepUpAssertion } from "./helpers/api";
 import { rosterStat } from "./helpers/roster";
 
 // J7 조직 폐지 after go-live (UX-R2 org-04, org-05, org-06, org-31; regression): ONE sheet, blockers first — where each
@@ -92,4 +95,42 @@ test("J7 dissolve: one sheet sends each member somewhere, closes the unit on its
   await rosterStat(admin, t("roster.status.ON_LEAVE")).button.click();
   await expect(admin.getByRole("row", { name: /이동이/ })).toContainText("인사부");
   await expect(admin.getByRole("row", { name: /이동일/ })).toHaveCount(0);
+});
+
+// What the sheet asks about the access to the unit is done with the dissolution: it goes with the people, and nothing of it
+// stays on a department that is closed.
+test("J7 dissolve: access to the unit goes where the sheet was told, in the same press", { tag: ["@org", "@regression"] }, async ({ browser }) => {
+  test.setTimeout(240_000);
+  await loadCatalog("ko");
+  const { admin } = await tenantInSetup(browser, "j7grant", "Hanbit Access Co", false, "Head office");
+  const api = apiOf(admin, bearerOf(admin));
+  await go(admin, "/org");
+  await addDepartments(admin, "Head office", ["People"]);
+  await addDepartments(admin, "People", ["Hiring"]);
+  const units = (await (await api("/org-units")).json()).items as { id: string; name: string }[];
+  const unit = (name: string) => units.find((x) => x.name === name)!.id;
+  const grants = async () => (await (await api("/access/grants")).json()) as components["schemas"]["AccessGrant"][];
+  const executive = (await grants()).find((g) => g.account_display_name === EXEC_NAME)!;
+  const operations = [{ op: "grant", account_id: executive.account_id, role_id: executive.role_id, scope: { kind: "DEPARTMENT", node_id: unit("Hiring") }, effective_in_setup: true }];
+  const preview = await api("/access/grants/preview", "POST", { operations, reason_code: "PROMOTION_OR_REASSIGNMENT" });
+  expect(preview.status(), await preview.text()).toBe(200);
+  const applied = await api("/access/grants/apply", "POST", { receipt_id: (await preview.json()).receipt_id, step_up: await stepUpAssertion(admin, api) }, { "Idempotency-Key": crypto.randomUUID() });
+  expect(applied.status(), await applied.text()).toBe(200);
+  await startOperations(admin);
+
+  const title = t("orgChange.title.dissolve", { name: "Hiring" });
+  await go(admin, "/org");
+  await revealUnit(admin, "Hiring");
+  await admin.getByRole("complementary", { name: "Hiring" }).getByRole("button", { name: t("orgUnit.act.dissolve"), exact: true }).click();
+  const dissolve = sheet(admin, title);
+  await dissolve.getByText(t("orgUnit.dissolve.grantRescope", { to: "People" }), { exact: true }).click();
+  await todayPreset(dissolve).click();
+  await dissolve.getByLabel(t("orgUnit.gov.reason")).fill("Hiring joins People");
+  await dissolve.getByRole("button", { name: commitLabel({ kind: "orgDissolve", mode: "apply", count: 1 }) }).click();
+
+  await expect(admin.getByRole("status").filter({ hasText: title })).toContainText(t("orgUnit.dissolve.grantsDone", { count: 1 }));
+  await expect(admin).toHaveURL(/\/org(\?|$)/);
+  const nodes = (await grants()).filter((g) => g.account_id === executive.account_id).map((g) => g.scope.node_id);
+  expect(nodes).toContain(unit("People"));
+  expect(nodes).not.toContain(unit("Hiring"));
 });

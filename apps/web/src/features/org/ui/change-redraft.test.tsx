@@ -48,3 +48,9 @@ test("a redraft a warning stopped is told as a stop: saved, not sent, and what t
   expect(note("unread")).toEqual({ tone: "danger", message: `${saved} · ${t("org_change.refuse.warning_unacknowledged")}` });
   expect(note("drafted")).toEqual({ message: saved });
 });
+
+test("a form that sent its change says what else is open to the department", () => {
+  const warnings = [{ code: "OTHER_OPEN_CHANGE", label: "", count: 1, changes: [] }];
+  const sent = { ...d, status: "IN_APPROVAL" as const, preflight: { warnings: [...warnings, { code: "ACCESS_ENDS", label: "" }] } as never };
+  for (const done of ["submitted", "redrafted"] as const) expect(arrivedNote(done, sent, { title: "Team", routed: true, today: "2026-11-24" }).found).toEqual(warnings);
+});

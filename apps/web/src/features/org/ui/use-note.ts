@@ -3,13 +3,15 @@ import { t } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
 import { focusSoon } from "../../../lib/react/announce";
 import { actor } from "../../../lib/labels";
+import type { Found } from "../../../reference/org/found";
 import type { Elsewhere } from "../api";
 
 /**
  * The record's one receipt: what the last command recorded, its follow-up links, and `hold` while the
- * viewer should read it before the next decision re-arms (a decision bar never re-appears under a click).
+ * viewer should read it before the next decision re-arms (a decision bar never re-appears under a click). `found`: what
+ * the check of a change just submitted informs of.
  */
-export type Note = { message: string; tone?: "ok" | "danger"; actions?: ReactNode; hold?: boolean };
+export type Note = { message: string; tone?: "ok" | "warn" | "danger"; actions?: ReactNode; hold?: boolean; found?: Found };
 
 export function useNote() {
   const [note, setNote] = useState<Note>();

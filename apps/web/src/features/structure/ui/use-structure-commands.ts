@@ -77,7 +77,7 @@ export function useStructureCommands(readOnly = false, receipt = false) {
     onSuccess: (r, c) => {
       if (r.sent !== "sent") return void nav({ to: "/org/changes/$id", params: { id: r.id }, search: STAYED[r.sent] });
       const title = c.kind === "create" ? t("orgChange.title.create", { name: c.name }) : t("orgChange.title.rename", { from: c.fromName, to: c.name });
-      noteChange({ id: r.id, code: r.code, message: changeReceipt(r.status, title, r.code, c.effectiveDate) });
+      noteChange({ id: r.id, code: r.code, found: r.found, message: changeReceipt(r.status, title, r.code, c.effectiveDate) });
       return c.kind === "create" ? c.onDone?.(r.select ? [r.select] : []) : c.onDone?.();
     },
   });

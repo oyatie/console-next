@@ -31,9 +31,10 @@ export type GovernState = ReturnType<typeof useGovern>;
 
 /**
  * One change: its kind, its target (`label` is the change's title, org-25; a creation keeps the new name there, which the
- * list composes, and says its phrase in `title`), its ops, and the unit the chart selects after.
+ * list composes, and says its phrase in `title`), its ops, the unit the chart selects after, and the check's warnings whose
+ * decision the form took itself.
  */
-type Body = { kind: "NEW" | "REORG" | "DISSOLVE"; target: Target; proposal: GovOp[]; select?: string; title?: string };
+type Body = { acknowledged?: string[]; kind: "NEW" | "REORG" | "DISSOLVE"; target: Target; proposal: GovOp[]; select?: string; title?: string };
 
 /**
  * Drafts the change (and submits it unless only saved). A submitted change leaves the user on the chart with a receipt
@@ -46,7 +47,7 @@ export function useGovernSubmit(build: () => Body, s: GovernState, after?: (out:
   return useCommand({
     run: async (submit: boolean, key: string) => {
       const body = build();
-      const out = await governed(key, { kind: body.kind, target: body.target, proposal: body.proposal, effectiveDate: s.g.date, reason: s.g.reason.trim() }, submit);
+      const out = await governed(key, { kind: body.kind, target: body.target, proposal: body.proposal, effectiveDate: s.g.date, reason: s.g.reason.trim() }, submit, body.acknowledged);
       // What follows a recorded change in another module (a dissolution's grants) runs once it is recorded; its outcome joins the receipt.
       const more = out.sent === "sent" && after ? await after(out) : undefined;
       return { ...out, title: body.title ?? body.target.label, select: out.select ?? body.select ?? body.target.ref, more };
@@ -59,7 +60,7 @@ export function useGovernSubmit(build: () => Body, s: GovernState, after?: (out:
         s.mode === "route" ? t("orgChange.receipt.routedChart", { title: out.title, code: out.code })
         : s.mode === "schedule" ? t("orgChange.receipt.scheduled", { title: out.title, code: out.code, date: fmtDate(s.g.date) })
         : t("orgChange.receipt.applied", { title: out.title, code: out.code });
-      noteChange({ id: out.id, code: out.code, message: [message, out.more].filter(Boolean).join(" · ") });
+      noteChange({ id: out.id, code: out.code, found: out.found, message: [message, out.more].filter(Boolean).join(" · ") });
       void nav({ to: "/org", search: { sel: out.select } });
     },
   });

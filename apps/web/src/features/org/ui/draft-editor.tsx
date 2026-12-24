@@ -14,7 +14,7 @@ import { DateField } from "../../../ui/date/date-field";
 import { Field } from "../../../ui/field/field";
 import { TextArea } from "../../../ui/field/text-area";
 import { blockerCodes, changeCommands, refusalOf } from "../api";
-import { datePresets, dateStops, findingText, reasonNote } from "../present";
+import { datePresets, dateStops, reasonNote, rescheduledText } from "../present";
 import type { Note } from "./use-note";
 import css from "./org-change.module.css";
 
@@ -62,12 +62,7 @@ export function DraftEditor({ d, scheduled, refetch, onSaved, onNote, onClose }:
     invalidates: ORG_READS,
     onSuccess: (saved) => {
       onSaved();
-      // The new date was checked before it was kept: what the submission's check did not say is said with the receipt.
-      const known = d.preflight?.warnings.map((x) => x.code) ?? [];
-      const report = scheduled && saved !== LANDED ? saved.preflight : undefined;
-      const found = report ? [...report.blockers, ...report.warnings].filter((x) => !known.includes(x.code)).map(findingText) : [];
-      const done = scheduled ? t("orgChange.receipt.rescheduled", { code: d.code, date: fmtDate(body.effectiveDate ?? d.effectiveDate) }) : t("orgChange.receipt.edited", { code: d.code });
-      onNote({ message: [done, ...found].join(" · ") });
+      onNote({ message: scheduled ? rescheduledText(d, body.effectiveDate ?? d.effectiveDate, saved === LANDED ? undefined : saved.preflight) : t("orgChange.receipt.edited", { code: d.code }) });
       onClose();
     },
   });
