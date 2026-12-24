@@ -32,6 +32,7 @@ const ACTION_KINDS = {
   payGroup: ["composer.action.payGroup", "units"],
   orgHead: ["composer.action.orgHead", "units"],
   orgDetails: ["composer.action.orgDetails", "units"],
+  orgAccess: ["composer.action.orgAccess", "units"],
   orgSettlement: ["composer.action.orgSettlement", "units"],
   orgCreate: ["composer.action.orgCreate", "units"],
   orgRename: ["composer.action.orgRename", "units"],

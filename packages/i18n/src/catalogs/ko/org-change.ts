@@ -1,6 +1,8 @@
 // Korean copy for `orgChange.` ids: the org change record and list. Rules: the header of ../ko.ts and packages/i18n/GUIDE.md.
 import type { enOrgChange } from "../en/org-change";
+import { koOrgChangeAccess } from "./org-change-access";
 export const koOrgChange: Record<keyof typeof enOrgChange, string> = {
+  ...koOrgChangeAccess,
   "orgChange.sole.open": "단독 예외 처리",
   "orgChange.sole.next": "다음 결재 단계 열기",
   "orgChange.sole.rule": "다른 결재 권한자가 없어 단독 예외로 승인합니다",
@@ -156,6 +158,7 @@ export const koOrgChange: Record<keyof typeof enOrgChange, string> = {
   "orgChange.refused.code.employee_unassigned": "법인·사업장이 기록되지 않은 대상자가 있습니다 · 먼저 인사카드에 기록하십시오",
   "orgChange.refused.code.lifecycle_schedule_conflict": "대상자에게 적용일 뒤로 예약된 발령이 있습니다 · 그 예약을 먼저 정리하십시오",
   "orgChange.refused.code.assignment_after_move": "대상자에게 적용일 뒤의 사업장 배치가 있습니다 · 그 배치를 먼저 정리하십시오",
+  "orgChange.refused.code.last_access_manager": "이 부서를 폐지하면 권한을 관리할 사람이 남지 않습니다 · 다른 사람에게 권한 관리 권한을 먼저 부여하십시오",
   "orgChange.refused.code.workplace_not_open": "닫혔거나 아직 열지 않은 사업장으로는 이동할 수 없습니다 · 열린 사업장을 선택하십시오",
   "orgChange.refused.code.transfer_cross_entity": "다른 법인으로의 이동은 전적입니다 · 전적으로 처리하십시오",
   "orgChange.refused.code.entity_change_needs_group_transfer": "다른 법인으로의 이동은 전적입니다 · 전적으로 처리하십시오",

@@ -68,6 +68,7 @@ export const koComposer: Record<keyof typeof enComposer, string> = {
   "composer.verb.approve": "승인",
   "composer.verb.complete": "완료",
   "composer.action.orgDetails": "부서 정보",
+  "composer.action.orgAccess": "권한",
   "composer.action.orgSettlement": "폐지 후속 처리",
   "composer.verb.calculate": "계산",
   "composer.action.identityMerge": "동일인 병합",

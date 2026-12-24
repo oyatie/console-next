@@ -21,7 +21,8 @@ export function arrivedNote(done: NonNullable<ReturnType<typeof route.useSearch>
   if (done === "submitted") return { message: submittedText(d, title, routed, today, d.approvalSteps.find((x) => x.decision === "PENDING")), found: informs(d) };
   if (done === "redrafted") return { message: t("orgChange.receipt.redrafted", { code: d.code }), found: informs(d) };
   const saved = t("orgChange.receipt.drafted", { code: d.code });
-  return done === "unread" ? { tone: "danger", message: `${saved} · ${t("org_change.refuse.warning_unacknowledged")}` } : { message: saved };
+  const left = done === "unread" ? t("org_change.refuse.warning_unacknowledged") : done === "access" && t("orgChange.access.unkept");
+  return left ? { tone: "danger", message: `${saved} · ${left}` } : { message: saved };
 }
 
 export function useOrgChangeRecord(d: Detail | undefined, n: Names, can: ReturnType<typeof useCan>) {

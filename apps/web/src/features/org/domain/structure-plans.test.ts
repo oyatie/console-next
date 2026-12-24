@@ -54,7 +54,7 @@ describe("delete", () => {
 
 describe("폐지 after 운영 시작 (org-06)", () => {
   const people = [{ employeeId: "p1", name: "정영업" }, { employeeId: "p2", name: "김영업" }];
-  const base = { place: at("qa"), members: people, to: at("pm").node, overrides: new Map(), grants: [], choices: new Map(), company: "새온그룹", date: "2026-10-07", today: "2026-10-07", workplaceOf: (n: StructureNode) => places.get(n.id)?.workplace?.id };
+  const base = { place: at("qa"), members: people, to: at("pm").node, overrides: new Map(), grants: [], choices: new Map(), company: "새온그룹", workplaceOf: (n: StructureNode) => places.get(n.id)?.workplace?.id };
   test("one change: sub-부서 up, everyone to one place, then it closes (regression: two changes, one destination)", () => {
     const p = dissolvePlan(base);
     expect(p.ops.map((o) => o.op)).toEqual(["MOVE_ORG_UNIT", "MOVE_ORG_UNIT", "REASSIGN_ORG_UNIT", "DISSOLVE_ORG_UNIT"]);
@@ -67,16 +67,12 @@ describe("폐지 after 운영 시작 (org-06)", () => {
     expect(moves.map((o) => o.op === "REASSIGN_ORG_UNIT" && [o.toOrgUnit, o.employeeIds])).toEqual([["pm", ["p1"]], ["qt", ["p2"]]]);
     expect(p.sitesMoved).toBe(1);
   });
-  test("a grant scoped here waits for a choice; re-pointed on a later date it ends and begins on that day", () => {
+  test("a grant scoped here waits for a choice: where its people go, or ended", () => {
     const g = { id: "g1", account_id: "a1", role_id: "r1", role_name_ko: "인사 실무", scope: { kind: "DEPARTMENT", node_id: "qa", include_descendants: true } } as never;
     expect(scopedGrants([g], "qa")).toHaveLength(1);
     expect(dissolvePlan({ ...base, grants: [g] }).grantsOpen).toBe(1);
-    const later = dissolvePlan({ ...base, grants: [g], choices: new Map([["g1", "rescope"]]), date: "2026-11-02" });
-    expect(later.grantOps).toEqual([
-      { op: "set_end", grant_id: "g1", valid_to: "2026-11-02T00:00:00+09:00" },
-      { op: "grant", account_id: "a1", role_id: "r1", scope: { kind: "DEPARTMENT", node_id: "pm", include_descendants: true }, valid_from: "2026-11-02T00:00:00+09:00", valid_to: null, effective_in_setup: false },
-    ]);
-    expect(dissolvePlan({ ...base, grants: [g], choices: new Map([["g1", "end"]]) }).grantOps).toEqual([{ op: "revoke", grant_id: "g1" }]);
+    expect(dissolvePlan({ ...base, grants: [g], choices: new Map([["g1", "rescope"]]) }).moves).toEqual([{ grantId: "g1", to: { kind: "DEPARTMENT", nodeId: "pm" } }]);
+    expect(dissolvePlan({ ...base, grants: [g], choices: new Map([["g1", "end"]]) }).moves).toEqual([{ grantId: "g1", to: null }]);
   });
 });
 

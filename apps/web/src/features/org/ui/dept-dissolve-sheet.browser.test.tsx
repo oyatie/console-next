@@ -32,8 +32,9 @@ const group = (to: string, count: number) => page.getByRole("region", { name: t(
 const row = (name: string) => page.getByRole("row", { name: new RegExp(`^${name} `) });
 const unsaved = () => page.getByRole("status").filter({ hasText: t("composer.unsaved") });
 const open = () => page.locator("#open");
-const load = async () => {
-  await page.goto(`${server.resolvedUrls!.local[0]}dept-dissolve-test`);
+const load = async (hash = "") => {
+  await page.goto("about:blank");
+  await page.goto(`${server.resolvedUrls!.local[0]}dept-dissolve-test${hash}`);
   await element(group("Seoul office › Operations", 2)).toBeVisible();
 };
 const button = (name: string) => page.getByRole("button", { name, exact: true });
@@ -130,29 +131,41 @@ test("a person put back with everyone by Enter leaves focus on sending them else
   await element(page.getByRole("treegrid")).toHaveCount(0);
 });
 
-test("a department closes with what was chosen for its access, and is not asked about it again", async () => {
+/** The sheet with one access on the department, its choice made and the reason given; `sent` fills with what is written. */
+async function chosen(proves: boolean) {
   const sent: { path: string; body: unknown }[] = [];
   const grant = { id: "g1", account_display_name: "Park Jun", role_name_ko: "Approver", scope: { kind: "DEPARTMENT", node_id: "packing" } };
   const change = { id: "c1", code: "OC-1", status: "APPLIED" };
   const answers: Record<string, unknown> = {
     "/api/v1/org-changes": { ...change, status: "DRAFT" },
     "/api/v1/org-changes/c1": change,
-    "/api/v1/org-changes/c1/preflight": { ...change, status: "DRAFT", preflight: { blockers: [], receipt: "r1", warnings: [{ code: "ACCESS_ENDS", label: "", count: 1, acknowledge: true }] } },
+    "/api/v1/org-changes/c1/access-moves": { moves: [] },
+    "/api/v1/org-changes/c1/preflight": { ...change, status: "DRAFT", preflight: { blockers: [], receipt: "r1", warnings: [] } },
     "/api/v1/org-changes/c1/submit": change,
-    "/api/v1/access/grants/preview": { refused: true },
   };
-  await page.route(/\/api\/v1\/(org-changes|access\/grants\/preview)/, (route) => {
+  await page.route("**/api/v1/auth/passkey/login/start", (route) => route.fulfill({ json: { ceremony_id: "ceremony", expires_at: "2099-01-01T00:00:00Z", challenge: { publicKey: { challenge: "dGVzdA", rpId: "localhost" } } } }));
+  await page.route(/\/api\/v1\/org-changes/, (route) => {
     const path = new URL(route.request().url()).pathname;
-    if (route.request().method() === "POST") sent.push({ path, body: route.request().postDataJSON() });
+    if (route.request().method() !== "GET") sent.push({ path, body: route.request().postDataJSON() });
     return route.fulfill({ json: answers[path] });
   });
   await page.route("**/api/v1/access/grants", (route) => route.fulfill({ json: [grant] }));
-  await load();
+  await load(proves ? "" : "#cancelled");
   await page.getByText(t("orgUnit.dissolve.grantRescope", { to: "Operations" }), { exact: true }).click();
   await page.getByRole("textbox", { name: new RegExp(`^${t("orgUnit.gov.reason")}`) }).fill("Merge");
   await page.getByRole("button", { name: commitLabel({ kind: "orgDissolve", mode: "apply", count: 1 }) }).click();
-  await element.poll(() => sent.map((x) => x.path)).toEqual(["/api/v1/org-changes", "/api/v1/org-changes/c1/preflight", "/api/v1/org-changes/c1/submit", "/api/v1/access/grants/preview"]);
-  expect(sent[2]!.body).toEqual({ receipt: "r1", acknowledged: ["ACCESS_ENDS"] });
-  await page.unroute(/\/api\/v1\/(org-changes|access\/grants\/preview)/);
-  await page.route("**/api/v1/access/grants", (route) => route.fulfill({ json: [] }));
+  return sent;
+}
+
+test("what was chosen for the access is kept with the change before it is submitted", async () => {
+  const sent = await chosen(true);
+  await element.poll(() => sent.map((x) => x.path)).toEqual(["/api/v1/org-changes", "/api/v1/org-changes/c1/access-moves", "/api/v1/org-changes/c1/preflight", "/api/v1/org-changes/c1/submit"]);
+  expect(sent[1]!.body).toMatchObject({ moves: [{ grantId: "g1", to: { kind: "DEPARTMENT", nodeId: "operations" } }], step_up: { ceremony_id: "ceremony" } });
+});
+
+test("a passkey put aside leaves the sheet as it was and writes nothing", async () => {
+  const sent = await chosen(false);
+  await element(page.getByRole("button", { name: commitLabel({ kind: "orgDissolve", mode: "apply", count: 1 }) })).toBeEnabled();
+  await element(page.getByRole("alert")).toBeVisible();
+  expect(sent).toEqual([]);
 });

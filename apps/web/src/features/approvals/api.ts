@@ -2,6 +2,7 @@
 import { api, ApiError, assertBoundPasskeyHash, assertPasskey, unwrap } from "@console/api";
 import { t, type MessageId } from "@console/i18n";
 import { fmtDate, fmtKrw, fmtNumber } from "@console/i18n/format";
+import { accessStateText, accessSummary } from "../../reference/org/domain/access-moves";
 import { describeOp } from "../../reference/org/present";
 import { codeText } from "../../lib/code-text";
 import { read } from "../../lib/query";
@@ -185,6 +186,19 @@ export const approvalPages = (query: Omit<ApprovalQuery, "cursor">) => ({
   getNextPageParam: (last: ApprovalPage) => last.next_cursor ?? undefined,
 });
 
+/** What happens to the access on the departments an organization change closes: how many in one line, then each. */
+const accessFacts = (rows: NonNullable<components["schemas"]["ApprovalDocumentDetail"]["access_moves"]>) =>
+  rows.length
+    ? [
+        { key: "access", label: t("orgChange.access"), value: accessSummary(rows) },
+        ...rows.map((r, index) => ({
+          key: `access-${index}`,
+          label: [r.account_name, r.role_name].filter(Boolean).join(" · "),
+          value: accessStateText({ state: r.state, to: r.to_name }),
+        })),
+      ]
+    : [];
+
 const fetchApprovalDocument = async (id: string, signal?: AbortSignal): Promise<ApprovalDocument> => {
   const document = await unwrap(api.GET("/api/v1/approvals/{id}", { params: { path: { id } }, signal }));
   const name = (unitId?: string | null) => (unitId ? document.proposal_names?.[unitId] : undefined);
@@ -196,6 +210,7 @@ const fetchApprovalDocument = async (id: string, signal?: AbortSignal): Promise<
     viewer: presented.viewer,
     body: [
       ...(isPayroll ? document.body.map(presentFact) : document.body),
+      ...accessFacts(document.access_moves ?? []),
       ...(document.proposal ?? []).map((op, index) => ({
         key: `proposal-${index}`,
         label: t("approvals.field.proposal"),

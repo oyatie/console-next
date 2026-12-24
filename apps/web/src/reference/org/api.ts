@@ -69,6 +69,9 @@ const at = (id: string) => ({ path: { id } });
 export const draftChange = (key: string, body: S["CreateOrgChangeRequest"]) => unwrap(api.POST("/api/v1/org-changes", { params: { header: once(key) }, body }));
 /** Sets a draft's date and reason (the region and branch drafting URLs take neither). */
 export const dateDraft = (id: string, body: { effectiveDate: string; reason: string }) => unwrap(api.PATCH("/api/v1/org-changes/{id}", { params: at(id), body }));
+type AccessChoices = S["ChooseOrgChangeAccessMovesRequest"];
+/** What becomes of the access on the departments a change closes. */
+export const chooseAccess = (id: string, body: AccessChoices) => unwrap(api.PUT("/api/v1/org-changes/{id}/access-moves", { params: at(id), body }));
 export const readChange = (id: string) => api.GET("/api/v1/org-changes/{id}", { params: at(id) });
 /** Refusals of a submission whose drafter has yet to read what the check found. */
 export const UNREAD = ["org_change.refuse.check_changed", "org_change.refuse.warning_unacknowledged"];
@@ -77,16 +80,16 @@ const INFORMS = ["OTHER_OPEN_CHANGE", "CHECKED_IN_PART"];
 export const informs = (d: Pick<S["OrgChangeDetail"], "preflight">) => d.preflight?.warnings.filter((x) => INFORMS.includes(x.code)) ?? [];
 /**
  * Submits a draft whose check nobody has seen. What needs a decision is read on the draft's page first: "unsent" with
- * something that blocks it, "unread" with a warning whose decision the form did not take (`acknowledged` names those it
- * did). Submit takes no Idempotency-Key, so after a lost response or a 409 the change itself says whether it already went.
+ * something that blocks it, "unread" with a warning. Submit takes no Idempotency-Key, so after a lost response or a 409
+ * the change itself says whether it already went.
  */
-export async function submitDraft(id: string, acknowledged: string[] = []): Promise<"sent" | "unsent" | "unread"> {
+export async function submitDraft(id: string): Promise<"sent" | "unsent" | "unread"> {
   const { preflight: check } = await unwrap(api.POST("/api/v1/org-changes/{id}/preflight", { params: at(id) }));
   if (check?.blockers.length) return "unsent";
-  if (!check || check.warnings.some((x) => !INFORMS.includes(x.code) && !acknowledged.includes(x.code))) return "unread";
+  if (!check || check.warnings.some((x) => !INFORMS.includes(x.code))) return "unread";
   try {
     await landed(
-      () => unwrap(api.POST("/api/v1/org-changes/{id}/submit", { params: at(id), body: { receipt: check.receipt ?? "", acknowledged } })),
+      () => unwrap(api.POST("/api/v1/org-changes/{id}/submit", { params: at(id), body: { receipt: check.receipt ?? "", acknowledged: [] } })),
       () => readChange(id),
       (d) => d.status !== "DRAFT" && d.status !== "PRECHECKED" && d.status !== "RETURNED",
     );
@@ -98,15 +101,17 @@ export async function submitDraft(id: string, acknowledged: string[] = []): Prom
   }
 }
 /** What the page of a draft that stayed a draft is told on arrival. */
-export const STAYED = { saved: { done: "drafted" }, unsent: { done: "drafted", unsent: true }, unread: { done: "unread" } } as const;
+export const STAYED = { saved: { done: "drafted" }, unsent: { done: "drafted", unsent: true }, unread: { done: "unread" }, access: { done: "access" } } as const;
 
 /**
  * One proposal for a structure change after go-live: drafted with its ops, date and reason, then submitted unless
  * only saved. Stopped by its check, the draft stays and its record says why.
  */
-export async function governed(key: string, body: S["CreateOrgChangeRequest"], submit: boolean, acknowledged?: string[]) {
+export async function governed(key: string, body: S["CreateOrgChangeRequest"], submit: boolean, access?: AccessChoices) {
   const draft = await draftChange(key, body);
-  const sent = submit ? await submitDraft(draft.id, acknowledged) : ("saved" as const);
+  // Refused, the draft stays with that access undecided: it is chosen, and the refusal read, on its page.
+  const kept = !access || (await chooseAccess(draft.id, access).then(() => true, () => false));
+  const sent = !kept ? ("access" as const) : submit ? await submitDraft(draft.id) : ("saved" as const);
   const result = sent === "sent" ? await unwrap(readChange(draft.id)) : draft;
   return { id: draft.id, code: draft.code, sent, select: result.created_unit_ids?.[0], status: result.status, found: informs(result) };
 }

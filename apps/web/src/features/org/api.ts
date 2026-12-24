@@ -1,4 +1,4 @@
-import { api, ApiError, assertPasskey, session, unwrap } from "@console/api";
+import { api, ApiError, session, unwrap } from "@console/api";
 import type { components } from "@console/api/schema";
 import { get, read } from "../../lib/query";
 import { readChange, UNREAD } from "../../reference/org/api";
@@ -21,7 +21,8 @@ export const OPEN_CHANGE_STATUSES = ["DRAFT", "PRECHECKED", "RETURNED", "IN_APPR
 type S = components["schemas"];
 const at = (id: string) => ({ path: { id } });
 
-export { draftChange, dateDraft, submitDraft, governed, STAYED } from "../../reference/org/api";
+export { assertPasskey } from "@console/api";
+export { chooseAccess, draftChange, dateDraft, submitDraft, governed, STAYED } from "../../reference/org/api";
 /**
  * Adds one op to the end of a draft's proposal, so several edits go to approval as one change. Sends the
  * version token read before the PATCH so concurrent edits return 409 instead of silently overwriting, while
@@ -151,16 +152,8 @@ export const orgPolicyQuery = { ...get("/api/v1/settings"), staleTime: 5 * 60_00
  * entry never holds two shapes (the bare array crashed the dissolution sheet once the access screens had read it).
  */
 export const grantsQuery = { ...read("/api/v1/access/grants", async () => ({ items: await unwrap(api.GET("/api/v1/access/grants")) })), refetchOnMount: "always" as const };
-/**
- * Re-points or ends grants as one batch: the server checks each operation (preview), then the receipt is applied with
- * the actor's passkey. "refused" when the server refused any operation; nothing is written then.
- */
-export async function settleGrants(body: S["AccessGrantBatchRequest"]) {
-  const p = await unwrap(api.POST("/api/v1/access/grants/preview", { body }));
-  if (p.refused) return "refused" as const;
-  await unwrap(api.POST("/api/v1/access/grants/apply", { body: { receipt_id: p.receipt_id, step_up: await assertPasskey() } }));
-  return "done" as const;
-}
+/** What becomes of the access on the departments a change closes, as far as the reader may see it. */
+export const accessMovesQuery = (id: string) => get("/api/v1/org-changes/{id}/access-moves", { params: { path: { id } } });
 
 // --- lane: CRUD ---
 /**

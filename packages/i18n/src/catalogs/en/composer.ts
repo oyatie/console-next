@@ -67,6 +67,7 @@ export const enComposer = {
   "composer.verb.approve": "Approve",
   "composer.verb.complete": "Complete",
   "composer.action.orgDetails": "department details",
+  "composer.action.orgAccess": "access",
   "composer.action.orgSettlement": "dissolution follow-up",
   "composer.verb.calculate": "Calculate",
   "composer.action.identityMerge": "identity merge",

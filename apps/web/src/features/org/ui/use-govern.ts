@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
+import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { todayKst } from "../../../lib/pure/today";
 import { useCommand } from "../../../lib/react/command";
 import { defaultEffectiveDate, STRUCTURE_READS } from "../../../reference/org/api";
-import { governed, STAYED } from "../api";
+import { assertPasskey, governed, STAYED } from "../api";
 import type { GovOp } from "../domain/structure-plans";
 import { noteChange } from "../../../reference/org/ui/use-change-note";
 import { useOrgRouted } from "./use-org-routed";
@@ -31,10 +32,10 @@ export type GovernState = ReturnType<typeof useGovern>;
 
 /**
  * One change: its kind, its target (`label` is the change's title, org-25; a creation keeps the new name there, which the
- * list composes, and says its phrase in `title`), its ops, the unit the chart selects after, and the check's warnings whose
- * decision the form took itself.
+ * list composes, and says its phrase in `title`), its ops, the unit the chart selects after, and what becomes of the access
+ * on a department it closes.
  */
-type Body = { acknowledged?: string[]; kind: "NEW" | "REORG" | "DISSOLVE"; target: Target; proposal: GovOp[]; select?: string; title?: string };
+type Body = { moves?: components["schemas"]["ChooseOrgChangeAccessMovesRequest"]["moves"]; kind: "NEW" | "REORG" | "DISSOLVE"; target: Target; proposal: GovOp[]; select?: string; title?: string };
 
 /**
  * Drafts the change (and submits it unless only saved). A submitted change leaves the user on the chart with a receipt
@@ -42,15 +43,15 @@ type Body = { acknowledged?: string[]; kind: "NEW" | "REORG" | "DISSOLVE"; targe
  * One change carries a whole dissolution or merge: the server applies its ops in order (members and sub-units out, then the
  * close), so nothing is split across two changes.
  */
-export function useGovernSubmit(build: () => Body, s: GovernState, after?: (out: { id: string; code: string }) => Promise<string | undefined>) {
+export function useGovernSubmit(build: () => Body, s: GovernState) {
   const nav = useNavigate();
   return useCommand({
     run: async (submit: boolean, key: string) => {
       const body = build();
-      const out = await governed(key, { kind: body.kind, target: body.target, proposal: body.proposal, effectiveDate: s.g.date, reason: s.g.reason.trim() }, submit, body.acknowledged);
-      // What follows a recorded change in another module (a dissolution's grants) runs once it is recorded; its outcome joins the receipt.
-      const more = out.sent === "sent" && after ? await after(out) : undefined;
-      return { ...out, title: body.title ?? body.target.label, select: out.select ?? body.select ?? body.target.ref, more };
+      // Before anything is written: a cancelled passkey leaves the form as it was.
+      const access = body.moves?.length ? { moves: body.moves, step_up: await assertPasskey() } : undefined;
+      const out = await governed(key, { kind: body.kind, target: body.target, proposal: body.proposal, effectiveDate: s.g.date, reason: s.g.reason.trim() }, submit, access);
+      return { ...out, title: body.title ?? body.target.label, select: out.select ?? body.select ?? body.target.ref };
     },
     invalidates: [...STRUCTURE_READS, "/api/v1/org-changes", "/api/v1/employees", "/api/v1/employment-assignments"],
     awaitFirstRead: true,
@@ -60,7 +61,7 @@ export function useGovernSubmit(build: () => Body, s: GovernState, after?: (out:
         s.mode === "route" ? t("orgChange.receipt.routedChart", { title: out.title, code: out.code, date: fmtDate(s.g.date) })
         : s.mode === "schedule" ? t("orgChange.receipt.scheduled", { title: out.title, code: out.code, date: fmtDate(s.g.date) })
         : t("orgChange.receipt.applied", { title: out.title, code: out.code });
-      noteChange({ id: out.id, code: out.code, found: out.found, message: [message, out.more].filter(Boolean).join(" · ") });
+      noteChange({ id: out.id, code: out.code, found: out.found, message });
       void nav({ to: "/org", search: { sel: out.select } });
     },
   });

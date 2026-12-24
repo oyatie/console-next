@@ -32,7 +32,7 @@ export const KIND_TEXT: Record<string, MessageId> = {
   privacy_request: "home.inbox.privacyRequest",
   registration_check: "nts.title",
   identifier_correction_waiting: "entityRecord.corrections.title", identifier_correction_decide: "entityRecord.corrections.title", identifier_correction_apply: "entityRecord.corrections.title", identifier_correction_review: "entityRecord.corrections.title",
-  support_access: "home.part.support", approval: "home.attention.approvals", org_change: "home.part.changes", org_change_waiting: "home.part.changes", org_change_scheduled: "home.part.changes", org_change_approve: "home.part.decide",
+  access_move: "orgChange.access", support_access: "home.part.support", approval: "home.attention.approvals", org_change: "home.part.changes", org_change_waiting: "home.part.changes", org_change_scheduled: "home.part.changes", org_change_approve: "home.part.decide",
   org_change_apply: "home.part.changes", org_change_draft: "home.part.changes", org_change_rejected: "home.part.changes", org_change_settle: "home.part.changes",
   hr_exit: "home.part.exits", hr_exit_confirm: "home.part.exits", hr_exit_confirm_hq: "home.part.exits", hr_exit_settle: "home.part.exits",
   hr_lifecycle: "home.part.failedActions", lifecycle_apply_failed: "home.part.failedActions", hr_request: "home.part.requests",
@@ -46,7 +46,7 @@ const VERB_TEXT: Record<string, MessageId> = {
   dispatch: "home.inbox.open", support: "home.inbox.open", work: "home.inbox.open", payroll: "home.inbox.open", governance: "home.inbox.open",
   registration_check: "nts.inbox.review",
   identifier_correction_waiting: "entityRecord.corrections.track", identifier_correction_decide: "home.inbox.correction.decide", identifier_correction_apply: "entityRecord.corrections.apply", identifier_correction_review: "entityRecord.corrections.review",
-  org_change_approve: "home.decide.review", org_change_apply: "org.change.effectuate", org_change_draft: "home.mine.edit",
+  access_move: "composer.verb.assign", org_change_approve: "home.decide.review", org_change_apply: "org.change.effectuate", org_change_draft: "home.mine.edit",
   org_change_rejected: "home.mine.rejection", org_change_settle: "home.mine.settle",
   hr_exit_confirm: "exit.action.confirm_exit", hr_exit_confirm_hq: "exit.action.confirm_exit_hq", hr_exit_settle: "exit.action.prepare_settlement",
   lifecycle_apply_failed: "home.failed.review", hr_lifecycle: "home.failed.review", contract_renewal: "home.inbox.action.contract",
@@ -63,7 +63,7 @@ const REGISTER_FIELDS: Record<string, { label: MessageId; block: string }> = {
 const RECORD_SOURCE: Record<string, MessageId> = {
   privacy_request: "account.privacy.title",
   employee: "people.title", exit_case: "people.title", change_request: "home.part.requests",
-  org_change: "home.part.changes", statutory: "statutory.title", account: "shell.account",
+  access_move: "orgChange.access", org_change: "home.part.changes", statutory: "statutory.title", account: "shell.account",
   access: "access.grant.title", period_lock: "home.part.unlocks", support_session: "home.part.support",
   identifier_correction: "entityRecord.corrections.title", registration_check: "nts.title",
 };
@@ -219,6 +219,7 @@ export function recordAction(item: InboxItem, action?: RowAction, textId?: Messa
     case "period_lock": return unlock?.exceptionId ? inline : <Link to="/people/period-locks" search={{ review: link.id }} className={className}>{text}</Link>;
     case "pay_run": return <Link to="/payroll/runs/$id" params={{ id: link.id }} className={className}>{text}</Link>;
     case "account": return <>{inline}<Link to="/account" className={buttonClass("ghost")}>{t(textId ?? "shell.account")}</Link></>;
+    case "access_move": return inline;
     case "access": return <GrantNotice id={link.id} role={item.title} entries={item.context?.grants ?? []} />;
     case "statutory": return <Link to="/statutory" search={{ event: link.id }} className={className}>{text}</Link>;
     default: return null;

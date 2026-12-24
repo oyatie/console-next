@@ -21,6 +21,7 @@ import { DocLinkContent, DocLinkList, DocRailBody, DocRailSection } from "../../
 import { changeQuery, changeUnitId } from "../api";
 import { unitPath } from "../domain/preview";
 import { authorLabels, changeStatus, type Names } from "../present";
+import { AccessMoves } from "./access-moves";
 import { ChangeChain, PlannedChain } from "./change-chain";
 import { ChangeDocument } from "./change-document";
 import { ChangePreflight } from "./change-preflight";
@@ -149,6 +150,7 @@ export function OrgChangeConsole({
                 <OrgChangeNextStep d={d} st={st} n={n} refetch={refetch} flat />
               </DocRailBody>
             )}
+            {d.proposal.some((op) => op.op === "DISSOLVE_ORG_UNIT") && <AccessMoves id={d.id} onKept={() => { if (st.editable) st.preflight.mutate(undefined); }} />}
             {/* The check's answer changes the height above these links: drawn before it, they would move under the pointer. */}
             {!st.settling && <Related d={d} />}
           </>

@@ -1,4 +1,7 @@
+import { enOrgChangeAccess } from "./org-change-access";
+
 export const enOrgChange = {
+  ...enOrgChangeAccess,
   "orgChange.sole.open": "Sole-holder exception",
   "orgChange.sole.next": "Open the next approval step",
   "orgChange.sole.rule": "Approve as a sole-holder exception because no other approver is eligible",
@@ -145,6 +148,7 @@ export const enOrgChange = {
   "orgChange.refused.code.employee_unassigned": "Someone has no legal entity or workplace on record · add it to their employee record first",
   "orgChange.refused.code.lifecycle_schedule_conflict": "Someone who would move has an appointment scheduled after the effective date · resolve it first",
   "orgChange.refused.code.assignment_after_move": "Someone who would move has a workplace placement after the effective date · resolve it first",
+  "orgChange.refused.code.last_access_manager": "Nobody could manage access after this department closes · give somebody else access management first",
   "orgChange.refused.code.workplace_not_open": "People cannot move to a workplace that is closed or not open yet · choose an open one",
   "orgChange.refused.code.transfer_cross_entity": "Moving to another legal entity is a group transfer · record it as one",
   "orgChange.refused.code.entity_change_needs_group_transfer": "Moving to another legal entity is a group transfer · record it as one",

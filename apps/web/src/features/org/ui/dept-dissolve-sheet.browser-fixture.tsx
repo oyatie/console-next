@@ -5,9 +5,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { i18n, loadCatalog } from "@console/i18n";
 import { placesOf, type Node } from "../../../reference/org/domain/structure";
+import { stubPasskey } from "../../../lib/stub-passkey.browser-fixture";
 import { DeptDissolveSheet } from "./dept-dissolve-sheet";
 import "../../../app.css";
 
+if (location.hash === "#cancelled") stubPasskey(null);
+else stubPasskey();
 await loadCatalog("en");
 i18n.set("en");
 const node = (id: string, kind: Node["kind"], name: string, children: Node[] = []): Node =>

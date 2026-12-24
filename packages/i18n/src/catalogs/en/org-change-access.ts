@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+// What becomes of the access on the departments a change closes (apps/web/src/features/org).
+export const enOrgChangeAccess = {
+  "orgChange.access": "Access on the closing department",
+  "orgChange.access.line": "Access: {list}",
+  "orgChange.access.move": "{count, number} moved",
+  "orgChange.access.end": "{count, number} ended",
+  "orgChange.access.open": "{count, number} undecided",
+  "orgChange.access.unkept": "the access could not be decided",
+  "orgChange.access.state.UNDECIDED": "undecided",
+  "orgChange.access.state.ASKED": "asked to move to {to}",
+  "orgChange.access.state.ENDS": "ends on the effective date",
+  "orgChange.access.state.MOVES": "moves to {to} on the effective date",
+  "orgChange.access.state.ENDED": "ended",
+  "orgChange.access.state.MOVED": "moved to {to}",
+  "orgChange.access.state.NOT_MOVED": "not moved · {why}",
+  "orgChange.access.code.undecided": "nobody chose by the effective date",
+  "orgChange.access.code.access_denied": "whoever chose may not give this access",
+  "orgChange.access.code.grant_exceeds_grantor": "whoever chose may not give this access",
+  "orgChange.access.code.self_grant_forbidden": "whoever chose may not give this access",
+  "orgChange.access.code.access_changed": "the access changed after the choice",
+  "orgChange.access.code.place_moved": "the place changed after the choice",
+  "orgChange.access.code.scope_node_closed": "the place closed",
+  "orgChange.access.code.scope_node_not_found": "the place is not there any more",
+  "orgChange.access.code.scope_node_not_open": "the place is not open yet",
+  "orgChange.access.code.other": "it could not be given there",
+} as const;

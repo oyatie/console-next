@@ -5,8 +5,8 @@ import { loadCatalog, t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { governed, inlineUnitBody, changeReceipt } from "./api";
 
-const { post, get } = vi.hoisted(() => ({ post: vi.fn(), get: vi.fn() }));
-vi.mock("@console/api", async (original) => ({ ...await original<typeof import("@console/api")>(), api: { POST: post, GET: get } }));
+const { post, get, put } = vi.hoisted(() => ({ post: vi.fn(), get: vi.fn(), put: vi.fn() }));
+vi.mock("@console/api", async (original) => ({ ...await original<typeof import("@console/api")>(), api: { POST: post, GET: get, PUT: put } }));
 beforeAll(() => loadCatalog("ko"));
 beforeEach(() => vi.resetAllMocks());
 const body = { kind: "NEW" as const, target: { kind: "ORG_UNIT" as const, ref: "parent", label: "unit" }, effectiveDate: "2026-12-01", reason: "Growth", proposal: [] };
@@ -47,11 +47,22 @@ test("what only informs stops nothing, and is told with what was recorded", asyn
   expect(await governed("key", body, true)).toMatchObject({ sent: "sent", found: warnings });
 });
 
-test("a decision already given is not asked for again, and is sent as given", async () => {
-  post.mockResolvedValueOnce(answer(draft)).mockResolvedValueOnce(checked({ warnings: [{ code: "ACCESS_ENDS", acknowledge: true }] })).mockResolvedValueOnce(answer({}));
+const access = { moves: [{ grantId: "g1", to: null }], step_up: { ceremony_id: "ceremony", credential: {} } };
+
+test("what becomes of the access is kept with the draft before it is checked", async () => {
+  post.mockResolvedValueOnce(answer(draft)).mockResolvedValueOnce(checked()).mockResolvedValueOnce(answer({}));
+  put.mockResolvedValue(answer({ moves: [] }));
   get.mockResolvedValue(answer({ ...draft, status: "APPLIED" }));
-  expect(await governed("key", body, true, ["ACCESS_ENDS"])).toMatchObject({ sent: "sent" });
-  expect(post.mock.calls[2]?.[1].body).toEqual({ receipt: "r1", acknowledged: ["ACCESS_ENDS"] });
+  expect(await governed("key", body, true, access)).toMatchObject({ sent: "sent" });
+  expect(put).toHaveBeenCalledWith("/api/v1/org-changes/{id}/access-moves", { params: { path: { id: draft.id } }, body: access });
+  expect(put.mock.invocationCallOrder[0]).toBeLessThan(post.mock.invocationCallOrder[1]!);
+});
+
+test("a refused choice leaves the draft and submits nothing", async () => {
+  post.mockResolvedValueOnce(answer(draft));
+  put.mockRejectedValue(new ApiError(403, "grant_exceeds_grantor", ""));
+  expect(await governed("key", body, true, access)).toMatchObject({ id: draft.id, sent: "access" });
+  expect(post).toHaveBeenCalledTimes(1);
 });
 
 test("an ordinary refusal is rethrown with no successful receipt", async () => {
