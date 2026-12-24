@@ -1,59 +1,17 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
-import { expect as element, type Locator } from "@playwright/test";
-import { loadCatalog, t } from "@console/i18n";
-import { type Page, platformFromAddress, startFixtureServer } from "../../../lib/browser-test";
+import { expect as element } from "@playwright/test";
+import { t } from "@console/i18n";
+import { type Answer, created, held, mayBe, named, openRegisterDesk, question, REASONS, refused, type Sent } from "./register-desk.browser-harness";
 
-const [fixture] = Object.values(import.meta.glob<string>("./register-keys.browser-fixture.tsx", { query: "?url", import: "default", eager: true }));
-const REASONS = { domain: "exception", items: [{ domain: "exception", code: "OTHER", label_ko: "Other", label_en: "Other", requires_note: true, active: true, system: true, sort: 1 }] };
-type Sent = { name: string; duplicate_override?: unknown };
-type Reply = { status: number; json: unknown };
-const created = (sent: Sent): Reply => ({ status: 201, json: { employee: { id: "e1", name: sent.name, employee_number: "1", updated_at: "2026-11-19T00:00:00Z" }, warnings: [] } });
-const refused = (status: number, code: string, rest: object = {}): Reply => ({ status, json: { error: { code, message: "", ...rest } } });
-/** One person on file the server takes for the one being registered. */
-const held = (name: string, employee_id = "held", rest: object = {}) => ({ employee_id, status: "ACTIVE", employee_number: "7", name, basis: "name_birth_date", ...rest });
-const mayBe = (...refusals: object[]) => refused(409, "duplicate_candidate", { refusals });
-
-/** What the server says to a registration; taken as sent unless a test says otherwise. */
-let reply: (sent: Sent) => Reply | Promise<Reply> = created;
+let reply: Answer = created;
 beforeEach(() => { reply = created; });
-let url: string, page: Page, close: (() => Promise<void>) | undefined;
+type Desk = Awaited<ReturnType<typeof openRegisterDesk>>;
+let page: Desk["page"], url: Desk["url"], said: Desk["said"], open: Desk["open"], typed: Desk["typed"], close: Desk["close"] | undefined;
 beforeAll(async () => {
-  await loadCatalog("ko");
-  ({ url, page, close } = await startFixtureServer("register-desk"));
-  await platformFromAddress(page);
-  await page.route("**/register-desk-test*", route => route.fulfill({ contentType: "text/html", body: `<html lang="ko"><title>Register</title><div id="root"></div><script type="module" src="${fixture}"></script></html>` }));
-  await page.route("**/api/v1/**", route => route.fulfill({ json: { items: [], entities: [], total: 0, limit: 100, offset: 0, next_cursor: null } }));
-  await page.route("**/api/v1/access/me", route => route.fulfill({ json: { is_ops: true, entries: [] } }));
-  await page.route("**/api/v1/reason-codes*", route => route.fulfill({ json: REASONS }));
-  await page.route("**/api/v1/employee-number-rules", route => route.fulfill({ json: [] }));
-  await page.route("**/api/v1/employees", async route => route.request().method() === "POST" ? route.fulfill(await reply(route.request().postDataJSON() as Sent)) : route.fallback());
+  ({ page, url, said, open, typed, close } = await openRegisterDesk("register-desk", sent => reply(sent)));
 }, 60_000);
 afterAll(() => close?.());
-
-/** A field by the start of its name, whose end is the required or optional mark. */
-const named = (...keys: Parameters<typeof t>[0][]) => new RegExp(`^(${keys.map(key => t(key).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`);
-const said = (what: string) => page.evaluate(w => document.documentElement.dataset[w], what);
-const question = (form: Locator) => form.getByRole("radiogroup", { name: named("register.dup.choice") });
-const NEXT = "Kim Taejun Second";
-
-/** The form on the page a desktop gives it, or in the sheet over the roster. */
-const open = async (which: "desk" | "sheet" = "desk") => {
-  await page.goto(`${url}register-desk-test?case=${which}&look=console&platform=Win32`);
-  const form = page.getByRole(which === "desk" ? "region" : "dialog", { name: t("register.title"), exact: true });
-  const name = form.locator('input[name="name"]');
-  await element(name).toBeFocused();
-  return { form, name, hire: form.getByRole("textbox", { name: named("register.hire") }) };
-};
-/** One person typed and sent. */
-const typed = async (which: "desk" | "sheet", who: string) => {
-  const { form, name: field, hire } = await open(which);
-  await field.fill(who);
-  await hire.fill("2027-01-04");
-  const send = () => form.getByRole("button", { name: t("register.run.submit"), exact: true }).click();
-  await (which === "desk" ? page.keyboard.press("Control+Enter") : send());
-  return { form, field, send, answers: question(form) };
-};
 
 test("on the page, a person is registered without leaving the keyboard and the next one starts at the name", async () => {
   const { form, name, hire } = await open();
@@ -122,25 +80,6 @@ test("on the page, refused fields are named in a summary that keeps the focus, a
   await summary.getByRole("link").first().click();
   await element(field).toBeFocused();
   await element(field).toHaveValue("Hong Gildong");
-});
-
-// The fields are held while a registration is sent, so keys pressed then go nowhere. A field that took the focus in the
-// middle of them would keep the end of a name.
-test("on the page, a name typed on while the last one is being saved is never cut into the next form", async () => {
-  const { promise: saved, resolve: release } = Promise.withResolvers<void>();
-  reply = async sent => { await saved; return created(sent); };
-  const { form, name, hire } = await open();
-  await page.keyboard.type("Hong Gildong");
-  await hire.fill("2027-01-04");
-  await page.keyboard.press("Control+Enter");
-  // Whoever presses the held field first types into the pane that scrolls it.
-  await name.click({ force: true });
-  await page.keyboard.type(NEXT.slice(0, 4), { delay: 60 });
-  release();
-  await page.keyboard.type(NEXT.slice(4), { delay: 60 });
-  await element(form.getByRole("status").filter({ hasText: "Hong Gildong" })).toBeVisible();
-  await element(name).toBeFocused();
-  await element(name).toHaveValue("");
 });
 
 test("on the page, a link asks once while something typed is not registered, and never when nothing is", async () => {
@@ -248,55 +187,6 @@ test("on the page, sending with the question unanswered leads to it from any fie
   await element(answers).toContainText(t("register.dup.choice"));
 });
 
-test("on the page, after a lost answer the focus is on the check, and the chord finishes the same registration", async () => {
-  await page.route("**/api/v1/requests/*", route => route.fulfill(refused(404, "request_not_found")));
-  let sent = 0;
-  reply = body => (sent += 1) === 1 ? refused(500, "internal", { support_ref: "019a0000-0000-7000-8000-000000000001" }) : created(body);
-  const { form, field } = await typed("desk", "Hong Gildong");
-  await element(form.getByRole("button", { name: t("requestOutcome.check"), exact: true })).toBeFocused();
-  await page.keyboard.press("Control+Enter");
-  await element(form.getByRole("status").filter({ hasText: "Hong Gildong" })).toBeVisible();
-  await element(field).toBeFocused();
-  expect(sent).toBe(2);
-});
-
-test("on the page, the held rows scroll from the keyboard while an answer is unknown, and a refusal then gives the focus back", async () => {
-  await page.route("**/api/v1/requests/*", route => route.fulfill(refused(404, "request_not_found")));
-  let sent = 0;
-  reply = () => (sent += 1) === 1 ? refused(500, "internal", { support_ref: "019a0000-0000-7000-8000-000000000001" }) : refused(409, "employee_number_taken");
-  await page.setViewportSize({ width: 1280, height: 480 });
-  try {
-    const { form, field } = await typed("desk", "Hong Gildong");
-    const check = form.getByRole("button", { name: t("requestOutcome.check"), exact: true });
-    await element(check).toBeFocused();
-    // Back past what the notice offers.
-    const rows = form.getByRole("group", { name: t("register.one"), exact: true });
-    await element.poll(async () => (await page.keyboard.press("Shift+Tab"), rows.evaluate(el => el === document.activeElement))).toBe(true);
-    await page.keyboard.press("End");
-    await element.poll(() => rows.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
-    await page.keyboard.press("Control+Enter");
-    await element(check).toHaveCount(0);
-    await element(field).toBeFocused();
-    await page.keyboard.press("Shift+Tab");
-    await element(rows).not.toBeFocused();
-  } finally {
-    await page.setViewportSize({ width: 1280, height: 720 });
-  }
-});
-
-test("on the page, an answered duplicate refused for something else keeps the keyboard in the form", async () => {
-  let sent = 0;
-  reply = body => (sent += 1, body.duplicate_override ? refused(409, "employee_number_taken") : mayBe(held(body.name)));
-  const { form, field, answers } = await typed("desk", "Hong Gildong");
-  await answers.getByRole("radio").nth(1).press("Space");
-  await page.keyboard.press("Control+Enter");
-  await element(answers).toHaveCount(0);
-  await element(form.getByRole("alert")).toBeVisible();
-  await element(field).toBeFocused();
-  await page.keyboard.press("Control+Enter");
-  await element.poll(() => sent).toBe(3);
-});
-
 const LEFT = { status: "EXITED", employee_number: "8", remedy: "rehire" };
 test("with several people on file, the one who left is compared first, the others are a press away, and each answer is about the one shown", async () => {
   reply = sent => mayBe(held(sent.name, "still"), held(sent.name, "left", LEFT));
@@ -332,22 +222,6 @@ test("on the page, a namesake's emptied reason is asked for instead of sent", as
   await element(form.getByText(t("people.duplicate.noteMissing"))).toBeVisible();
   await element(note).toBeFocused();
   expect(bodies).toHaveLength(1);
-});
-
-test("on the page, nothing moves while an answered duplicate is sent", async () => {
-  const { promise: saved, resolve: release } = Promise.withResolvers<void>();
-  reply = async sent => { if (!sent.duplicate_override) return mayBe(held(sent.name)); await saved; return created(sent); };
-  const { form, field, answers } = await typed("desk", "Hong Gildong");
-  await answers.getByRole("radio").nth(1).press("Space");
-  const before = await field.boundingBox();
-  await page.keyboard.press("Control+Enter");
-  await element(form.getByRole("button", { name: t("register.run.submit"), exact: true })).toBeDisabled();
-  await element(answers).toBeVisible();
-  for (const pane of ["register.one", "register.dup.title"] as const) await element(form.getByRole("group", { name: t(pane), exact: true })).toHaveAttribute("tabindex", "0");
-  expect(await field.boundingBox()).toEqual(before);
-  release();
-  await element(answers).toHaveCount(0);
-  await element(field).toBeFocused();
 });
 
 // The place may be cut, whoever is coming may not; the longest words are the English headings'.
