@@ -86,7 +86,7 @@ test.each(DECISIONS)("the %s run's decision states the whole run while its regis
 }, 60_000);
 
 // Somebody else rejects, recalculates and submits the run again while this sheet is open.
-test("an approval of figures that changed under the open sheet is refused once, then decides the ones on screen", async () => {
+test("an approval of figures that changed under the open sheet is refused, and only a later press decides the ones on screen", async () => {
   const { page } = h;
   let net = 840_000;
   const sent: string[] = [];
@@ -104,9 +104,16 @@ test("an approval of figures that changed under the open sheet is refused once, 
   net = 900_000;
   await page.evaluate("readAgain()");
   await expect(sheet).toContainText("900,000");
-  await sheet.locator('button[type="submit"]').click();
+  const commit = sheet.locator('button[type="submit"]');
+  const at = (await commit.boundingBox())!;
+  const press = () => page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+  await press();
   await expect(sheet.getByRole("alert")).toContainText(t("payrollRun.error.stale_version"));
-  await sheet.locator('button[type="submit"]').click();
+  // The second press of a double click.
+  await press();
+  await expect(commit).toBeEnabled();
+  expect(sent).toEqual(["run-at-840000"]);
+  await press();
   await expect(sheet).toBeHidden();
   expect(sent).toEqual(["run-at-840000", "run-at-900000"]);
 }, 60_000);

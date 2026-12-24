@@ -7,6 +7,7 @@ import { fmtNumber } from "@console/i18n/format";
 import { todayKst } from "../../../lib/pure/today";
 import { readsAreStale, useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
+import { useSettled } from "../../../lib/react/settled";
 import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
 import { Chip } from "../../../ui/chip";
@@ -57,8 +58,10 @@ export function RunLifecycleSheet({
   const [decision, setDecision] = useState<"APPROVE" | "REJECT">("APPROVE");
   const [decisionReason, setDecisionReason] = useState("");
   // The run as it stood when the sheet opened, so figures read again under the pointer are never decided unseen. A
-  // refusal says they changed; from then on the ones on screen are decided.
+  // refusal says they changed; from then on the ones on screen are decided, once they have been there for a moment.
   const [opened, setOpened] = useState(detail.decision_version);
+  const deciding = opened ?? detail.decision_version;
+  const settled = useSettled(deciding);
   const [scheduledDate, setScheduledDate] = useState(detail.run.pay_date ?? "");
   const [scheduledTime, setScheduledTime] = useState("");
   const [invalidDate, setInvalidDate] = useState(false);
@@ -86,7 +89,7 @@ export function RunLifecycleSheet({
         case "decide":
           return decidePayrollRun(detail.run.id, {
             decision,
-            expected_version: opened ?? detail.decision_version ?? undefined,
+            expected_version: deciding ?? undefined,
             ...(decisionReason.trim() ? { reason: decisionReason.trim() } : {}),
           }).catch((error) => {
             if (readsAreStale(error)) setOpened(undefined);
@@ -173,6 +176,7 @@ export function RunLifecycleSheet({
     }
     if (kind === "submit" && heldLines > 0) return t("payroll.run.attentionNote");
     if (kind === "decide" && detail.run.status !== "SUBMITTED" && !cmd.isPending) return t("approvals.viewer.unavailable");
+    if (kind === "decide" && !settled) return t("payrollRun.error.stale_version");
     if (kind === "decide" && decision === "REJECT" && !decisionReason.trim()) {
       return t("payrollRun.decision.rejectRequiresReason");
     }

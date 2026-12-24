@@ -175,6 +175,19 @@ test.each([
   await expect.poll(focused).toBe(recordedTitle(host));
 });
 
+test("the second press of a double click does not decide the document that a refusal has just brought", async () => {
+  const { sent } = await open({ refuse: true });
+  await approve().click();
+  await page.getByText(t("approvals.viewer.revision", { revision: 2 })).first().waitFor();
+  const now = (await approve().boundingBox())!;
+  await page.mouse.click(now.x + now.width / 2, now.y + now.height / 2);
+  await element(approve()).toBeEnabled();
+  expect(sent()).toBe(1);
+  await approve().click();
+  await element(receiptOf("APPROVE")).toBeVisible();
+  expect(sent()).toBe(2);
+});
+
 test("a refusal that arrives while the person types in another control leaves focus there", async () => {
   const { release } = await open({ hold: true, refuse: true });
   await decideByKeyboard("APPROVE");

@@ -9,6 +9,7 @@ import { useReleaseToggle } from "../../../lib/release-toggles";
 import { announce } from "../../../lib/react/announce";
 import { readsAreStale } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
+import { useSettled } from "../../../lib/react/settled";
 import { ApprovalCard } from "../../../ui/approval-card/approval-card";
 import { buttonClass } from "../../../ui/button/button-class";
 import { Card } from "../../../ui/card/card";
@@ -81,6 +82,7 @@ export function ApprovalDecisionPanel({
   const [opinion, setOpinion] = useState("");
   const [reasons, setReasons] = useState<Record<DecisionForm, Reason>>({ reject: emptyReason(), return: emptyReason() });
   const offered = useDecisionOffered(d);
+  const settled = useSettled(d.fingerprint);
   const internal = useApprovalDecisionCommand(d.id, onReceipt);
   const { command, localReceipt } = controller ?? internal;
   // A solo approval's receipt stays where its card was once the next read offers nothing.
@@ -137,7 +139,7 @@ export function ApprovalDecisionPanel({
     if (!content) return null;
     return docked ? <DocDecisionPad>{content}</DocDecisionPad> : <Card title={t("approvals.viewer.decision")}>{content}</Card>;
   }
-  const stale = readsAreStale(visibleError) && command.variables?.seen_fingerprint === d.fingerprint;
+  const stale = !settled || (readsAreStale(visibleError) && command.variables?.seen_fingerprint === d.fingerprint);
   const currentStepIdx = d.route.findIndex(step => step.state === "current");
   const currentStep = currentStepIdx >= 0 ? d.route[currentStepIdx] : undefined;
   const stepMeta = currentStep
