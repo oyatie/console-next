@@ -1,4 +1,6 @@
 mod attendance_import_apply;
+mod employee_detail;
+use employee_detail::get_employee_detail;
 mod exit_payments;
 use exit_payments::{get_employee_exit_case, list_employee_exit_cases};
 #[cfg(feature = "payroll")]
@@ -77,7 +79,6 @@ use console_kernel_core::{
     AuditAction, AuditEvent, BranchScope, KernelError, OrgId, TraceContext, UserId,
 };
 use console_leave_adapter_postgres::PgLeaveStore;
-use console_orgchange_adapter_postgres::PgOrgChangeStore;
 // `ObjectKey::Employment`'s owner. Every `employees` statement this module used
 // to hold lives there now; console-app is no longer a second writer of it.
 #[cfg(test)]
@@ -591,24 +592,6 @@ pub(crate) fn require_home_branch_command_store(state: &HrState) -> Result<PgLea
                 "leave command database is not configured; employee creation requires the home-branch command capability",
             )
         })
-}
-
-async fn get_employee_detail(
-    State(state): State<HrState>,
-    Extension(principal): Extension<Principal>,
-    Path(employee_id): Path<Uuid>,
-) -> Result<Json<EmployeeDetailResponse>, HrApiError> {
-    let mut detail = state
-        .hr
-        .employee_detail(principal.clone(), employee_id)
-        .await?;
-    if let Some(unit) = detail.employee.org_unit_id {
-        let units = PgOrgChangeStore::new(state.pool.clone());
-        detail.org_unit_path = console_orgchange_rest::unit_path(&units, &principal, unit)
-            .await
-            .map_err(|e| HrError::from_kernel(KernelError::new(e.kind(), e.message())))?;
-    }
-    Ok(Json(detail))
 }
 
 /// Assign the employee's authoritative approval-routing branch. No inference is
