@@ -119,7 +119,6 @@ crates/financial/rest/src/lib.rs	1503
 crates/governance/adapter-postgres/src/lib.rs	762
 crates/governance/adapter-postgres/tests/approvals_create_as_runtime_role.rs	535
 crates/governance/adapter-postgres/tests/governance_rls_as_runtime_role.rs	781
-crates/hr/adapter-postgres/tests/emp_create/void_bulk.rs	319
 crates/identity/adapter-postgres/tests/subject_authz_versions_freshness_rls.rs	430
 crates/identity/application/src/org.rs	371
 crates/identity/rest/tests/authentication_locking.rs	862
