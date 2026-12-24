@@ -6,41 +6,23 @@ import { modHint } from "../../../lib/mod-hint";
 import { CommandError } from "../../../lib/react/command-error";
 import type { ReadState } from "../../../lib/react/query-view";
 import { Button } from "../../../ui/button/button";
-import { buttonClass } from "../../../ui/button/button-class";
 import { Kbd } from "../../../ui/kbd/kbd";
 import { Crumbs } from "../../../ui/page-head/crumbs";
 import { PhaseLine } from "../../../ui/page-head/phase-line";
 import { WizardPattern } from "../../../ui/patterns/wizard";
 import { useMountFocus } from "../../../ui/page/use-mount-focus";
 import type { PathOption } from "../../../ui/path-picker/path-picker";
-import { peopleRefusal } from "../present";
+import { peopleRefusal } from "./register-text";
 import type { DuplicateCandidate } from "../api";
 import type { CarryKey, Draft, DupPick, Gap } from "../domain/register";
 import type { PlaceOption } from "../domain/register-place";
 import { RegisterDup } from "./register-dup";
+import { RegisterModes } from "./register-modes";
 import { RegisterToast } from "./register-toast";
 import { RunCarry } from "./register-run-carry";
 import { RunSide } from "./register-run-side";
 import { RunTable, type RunRow } from "./register-run-table";
 import s from "./register-run.module.css";
-
-/** The board's way between the four ways to register: this page is "in a row"; the others open their own screens. */
-function RegisterModes() {
-  const link = (id: "one" | "run" | "paste" | "file") => ({
-    key: id,
-    "aria-current": id === "run" ? ("page" as const) : undefined,
-    className: buttonClass(id === "run" ? "primary" : "secondary", { size: "sm" }),
-    children: t(`register.mode.${id}`),
-  });
-  return (
-    <nav aria-label={t("register.mode.label")} className={s.modes}>
-      <Link to="/people/new" search={{}} {...link("one")} />
-      <Link to="/people/run" {...link("run")} />
-      <Link to="/people/import" search={{ mode: "paste" }} {...link("paste")} />
-      <Link to="/people/import" search={{}} {...link("file")} />
-    </nav>
-  );
-}
 
 export function RegisterRunConsole({
   q,
@@ -136,7 +118,7 @@ export function RegisterRunConsole({
       head={{
         title: t("register.run.title"), recordTitle: title,
         crumbs: <Crumbs items={[<Link key="people" to="/people" search={{}}>{t("people.title")}</Link>]} current={t("register.run.crumb")} />,
-        filters: <RegisterModes />,
+        filters: <RegisterModes current="run" />,
         meta: <PhaseLine phase={setup ? "setup" : "operating"}>{t(setup ? "register.run.phaseSetup" : "register.run.phaseOp")}</PhaseLine>,
         tools: (
           <bdi className={s.sum} role="status">

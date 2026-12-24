@@ -15,6 +15,7 @@ export const enUiField = {
   "uiField.override": "Edit",
   "uiField.override.label": "Edit {label}",
   "uiField.revert": "Recalculate automatically",
+  "uiField.showNumber": "Show number",
   "uiField.copyUrlFailed": "Couldn’t copy the address. Select it and copy it yourself.",
   "uiField.copyUrl": "Copy address",
   "uiField.copiedUrl": "Address copied",

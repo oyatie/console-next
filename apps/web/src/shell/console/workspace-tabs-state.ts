@@ -222,6 +222,8 @@ export function useWorkspaceTabs({
     });
     return { key: storageKey, ...reconciled };
   });
+  /** The current page's tab once closed: the page may hold the move (unsaved input), so the tab goes when the page does. */
+  const [leaving, setLeaving] = useState<{ id: string; from: string } | null>(null);
 
   if (state.key !== storageKey) {
     const stored = readStoredWorkspaceTabs(storageKey) ?? [];
@@ -235,7 +237,10 @@ export function useWorkspaceTabs({
     });
     setState({ key: storageKey, ...reconciled });
   } else {
-    const activeTab = state.tabs.find(tab => tab.id === state.activeId);
+    const left = leaving !== null && leaving.from !== activeUrl;
+    if (left) setLeaving(null);
+    const open = left ? state.tabs.filter(tab => tab.id !== leaving.id) : state.tabs;
+    const activeTab = open.find(tab => tab.id === state.activeId);
     const shouldKeepExplicitLabel =
       Boolean(activeTab) && isFallbackLabel && activeTab!.label.trim() !== "" && activeTab!.label !== defaultLabel;
     if (
@@ -244,7 +249,7 @@ export function useWorkspaceTabs({
       (!shouldKeepExplicitLabel && activeTab.label !== pathLabel) ||
       state.tabs[0]?.label !== defaultLabel
     ) {
-      const reconciled = reconcileWorkspaceTabs(state.tabs, state.activeId, {
+      const reconciled = reconcileWorkspaceTabs(open, state.activeId, {
         defaultHref,
         defaultLabel,
         pathname,
@@ -273,6 +278,7 @@ export function useWorkspaceTabs({
         hrefPath(activeUrl) || (typeof window !== "undefined" ? window.location.pathname : "/"),
       );
       if (!resolved) return;
+      setLeaving(null);
       setState(prev => ({
         key: prev.key,
         ...appendExplicitWorkspaceTab(prev.tabs, { ...detail, href: resolved }),
@@ -291,16 +297,17 @@ export function useWorkspaceTabs({
   }));
 
   const selectTab = (tab: WorkspaceTab) => {
+    setLeaving(null);
     setState(prev => ({ ...prev, activeId: tab.id }));
     if (!sameCanonicalHref(tab.href, activeUrl)) onNavigate(tab.href);
   };
 
   const closeTab = (tabId: string) => {
     const outcome = closeWorkspaceTab(state.tabs, tabId, state.activeId);
-    setState({ key: storageKey, tabs: outcome.tabs, activeId: outcome.activeId });
     if (outcome.navigateTo && !sameCanonicalHref(outcome.navigateTo, activeUrl)) {
+      setLeaving({ id: tabId, from: activeUrl });
       onNavigate(outcome.navigateTo);
-    }
+    } else setState({ key: storageKey, tabs: outcome.tabs, activeId: outcome.activeId });
   };
 
   return {

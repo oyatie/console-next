@@ -1,6 +1,7 @@
 // The registration draft (spec E3) and what it still lacks, in page order. Pure.
 import { parseTyped } from "../../../ui/date/days";
 import { parseRrn, rrnProblem } from "../../../lib/pure/rrn";
+import { emailOk } from "../../../lib/pure/formats";
 
 /** Every employment type the server takes, in the order the chips show them. */
 export const EMPLOYMENT_TYPES = ["REGULAR", "CONTRACT", "PART_TIME", "DAILY", "INTERN", "EXECUTIVE", "DISPATCHED_IN", "OUTSOURCED_ON_SITE", "FREELANCE"] as const;
@@ -26,11 +27,12 @@ export type Draft = {
   position: string;
   pay: string;
   contractEnd: string;
+  workEmail: string;
 };
 
-export const EMPTY: Draft = { name: "", birth: "", numberMode: "auto", number: "", where: null, unitId: "", workplaceId: "", hire: "", hireTyped: false, type: null, phone: "", position: "", pay: "", contractEnd: "" };
+export const EMPTY: Draft = { name: "", birth: "", numberMode: "auto", number: "", where: null, unitId: "", workplaceId: "", hire: "", hireTyped: false, type: null, phone: "", position: "", pay: "", contractEnd: "", workEmail: "" };
 
-export type Gap = "name" | "rrn" | "birth" | "number" | "where" | "unit" | "workplace" | "hire" | "type" | "contractEnd" | "phone" | "position" | "pay";
+export type Gap = "name" | "rrn" | "birth" | "number" | "where" | "unit" | "workplace" | "hire" | "type" | "contractEnd" | "phone" | "position" | "pay" | "workEmail";
 
 /** The ISO birth date, "" when empty, null when the text is not a date. */
 export const birthDate = (d: Draft): string | null => {
@@ -46,6 +48,9 @@ export function numberBirth(digits: string): string | null {
   const d = digits.length === 13 ? parseRrn(digits) : null;
   return d && `${"3478".includes(d[6]!) ? "20" : "19"}${d.slice(0, 2)}-${d.slice(2, 4)}-${d.slice(4, 6)}`;
 }
+
+/** The sex a whole registration number carries (an odd 7th digit a man's), else null. */
+export const numberSex = (digits: string) => (numberBirth(digits) ? (Number(digits[6]) % 2 ? "MALE" : "FEMALE") : null);
 
 /**
  * The birth date a changed number puts in the field, else null: a whole number's date fills an empty field or one it
@@ -77,6 +82,7 @@ export function gaps(d: Draft, phoneOk: boolean, placeHasBranch = true, number =
   if (!d.hire) out.push("hire");
   if (d.contractEnd && (!("date" in parseTyped(d.contractEnd)) || d.contractEnd < d.hire)) out.push("contractEnd");
   if (d.phone.trim() && !phoneOk) out.push("phone");
+  if (d.workEmail.trim() && !emailOk(d.workEmail.trim())) out.push("workEmail");
   return out;
 }
 
@@ -98,6 +104,13 @@ export const nextPerson = (d: Draft, carry: ReadonlySet<CarryKey>): Draft => ({
 export const isCarried = (d: Draft, from: Draft | null, k: CarryKey, carry: ReadonlySet<CarryKey>) =>
   from !== null && carry.has(k) && ({ place: d.unitId === from.unitId, hire: d.hire === from.hire, type: d.type === from.type, position: d.position === from.position, pay: d.pay === from.pay })[k];
 
-/** The answer to "may be the same person": none until picked; a namesake needs its exception reason (and a note for "other"). */
-export type DupPick = { verdict: "same" | "other" | "rehire" | null; code: string | null; note: string };
-export const NO_PICK: DupPick = { verdict: null, code: null, note: "" };
+/**
+ * The answer to "may be the same person": none until picked; a namesake needs its exception reason (and a note for "other").
+ * `of`: which of several people on file is compared, once chosen.
+ */
+export type DupPick = { verdict: "same" | "other" | "rehire" | null; code: string | null; note: string; of: string | null };
+export const NO_PICK: DupPick = { verdict: null, code: null, note: "", of: null };
+
+/** Who the question compares with, and so whom "same person" and "rehire" mean: the one chosen, else whoever left, else the first. */
+export const comparedWith = <C extends { employee_id: string; remedy?: string | null }>(people: readonly C[], pick: DupPick): C | undefined =>
+  people.find((c) => c.employee_id === pick.of) ?? people.find((c) => c.remedy === "rehire") ?? people[0];
