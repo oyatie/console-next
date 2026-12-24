@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use super::*;
+use sqlx::postgres::PgPoolOptions;
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_bound_initial_placement_and_a_scheduled_move_keep_their_as_of_dates(owner: PgPool) {
@@ -158,4 +159,62 @@ async fn an_import_clamped_to_opening_does_not_become_unplaced_before_opening(ow
             "the original seniority date must not create a placement before {opening}: {on}",
         );
     }
+}
+
+/// One runtime connection that counts the database functions it runs.
+async fn counting_connection(owner: &PgPool) -> PgPool {
+    PgPoolOptions::new()
+        .max_connections(1)
+        .after_connect(|conn, _| {
+            Box::pin(async move {
+                sqlx::raw_sql("SET track_functions = 'all'; SET ROLE console_rt")
+                    .execute(conn)
+                    .await
+                    .map(drop)
+            })
+        })
+        .connect_with(owner.connect_options().as_ref().clone())
+        .await
+        .unwrap()
+}
+
+/// How often a workplace's opening has been worked out on `counted` so far.
+async fn openings_worked_out(owner: &PgPool, counted: &PgPool) -> i64 {
+    // Only the test's session user may publish the counts at once.
+    sqlx::raw_sql("RESET ROLE; SELECT pg_stat_force_next_flush(); SET ROLE console_rt")
+        .execute(counted)
+        .await
+        .unwrap();
+    sqlx::query_scalar(
+        "SELECT COALESCE(sum(calls), 0)::bigint FROM pg_stat_user_functions \
+         WHERE funcname = 'entity_workplace_opens_on'",
+    )
+    .fetch_one(owner)
+    .await
+    .unwrap()
+}
+
+/// Each time costs a read of the workplace's placements: once per person, the pages of a company
+/// with 2,000 people took seconds.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn an_opening_is_worked_out_per_workplace_however_many_people_are_there(owner: PgPool) {
+    let w = world(&owner, "2020-03-02", "2020-05-01").await;
+    let counted = counting_connection(&owner).await;
+    let store = PgEntityStore::new(counted.clone());
+    let mut worked_out = Vec::new();
+    for (joining, people) in [(1, 1), (9, 10)] {
+        for _ in 0..joining {
+            old_assignment(&owner, &w).await;
+        }
+        let before = openings_worked_out(&owner, &counted).await;
+        let q = ReadOptions::default();
+        let records = store.list_entities_at(&w.actor, false, q).await.unwrap();
+        let chart = store.org_structure_at(&w.actor, q).await.unwrap();
+        let listed = records.iter().flat_map(|e| &e.workplaces);
+        assert_eq!(listed.map(|p| p.headcount).sum::<i64>(), people);
+        assert_eq!(chart.entities[0].headcount, people);
+        worked_out.push(openings_worked_out(&owner, &counted).await - before);
+    }
+    assert!(worked_out[0] > 0, "nothing was counted");
+    assert_eq!(worked_out[0], worked_out[1], "for one person and for ten");
 }
