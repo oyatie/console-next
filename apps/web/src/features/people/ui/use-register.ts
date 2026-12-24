@@ -5,6 +5,7 @@ import { phoneE164, FORMATS } from "../../../lib/pure/formats";
 import { birthDate, numberKind, type Draft } from "../domain/register";
 import { createEmployee, problemOf, setupDeleteEmployee } from "../api";
 import type { resolvePlace } from "../domain/register-place";
+import { wholeOf } from "../../../ui/number-field/whole-amount";
 
 type Detail = components["schemas"]["EmployeeDetail"];
 export type RegisterInput = { next: boolean; override?: components["schemas"]["DuplicateOverride"] };
@@ -72,7 +73,7 @@ export function useRegister(d: Draft, place: ReturnType<typeof resolvePlace>, nu
             // The server keeps E.164; an incomplete number goes as typed and comes back as a field error.
             phone: d.phone.trim() ? (phoneE164(d.phone) ?? FORMATS.phone.display(d.phone)) : undefined,
             position: d.position.trim() || undefined,
-            base_pay_won: d.pay ? Number(d.pay) : undefined,
+            base_pay_won: wholeOf(d.pay) ?? undefined,
             pay_unit: d.pay ? "MONTHLY" : undefined,
             hire_date: d.hire,
             contract_end_date: d.type === "CONTRACT" ? (d.contractEnd || undefined) : undefined,

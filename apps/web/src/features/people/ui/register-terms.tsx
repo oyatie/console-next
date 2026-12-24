@@ -1,11 +1,12 @@
 import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
-import { fmtNumber } from "@console/i18n/format";
 import { ChoiceField } from "../../../ui/choice/choice-field";
 import { DateField } from "../../../ui/date/date-field";
 import { datePresets } from "../../../ui/date/date-text";
 import { Field, TextInput } from "../../../ui/field/field";
 import { MaskedField } from "../../../ui/masked-field/masked-field";
+import { wholeProblem } from "../../../ui/number-field/whole-amount";
+import { WholeInput } from "../../../ui/number-field/whole-input";
 import { FORMATS } from "../../../lib/pure/formats";
 import { label } from "../../../lib/labels";
 import { EMPLOYMENT_TYPES, type Draft, type EmploymentType, type Gap } from "../domain/register";
@@ -59,8 +60,8 @@ export const PositionField = ({ d, set, shown }: FieldProps) => (
 );
 
 export const PayField = ({ d, set, shown, hint, hintHeld, warning }: FieldProps & { hint?: string; hintHeld?: boolean; warning?: string }) => (
-  <Field label={t("register.pay")} required={false} hint={hint} hintHeld={hintHeld} warning={warning} error={shown.has("pay") ? t("register.err.pay") : undefined}>
-    {(p) => <TextInput {...p} className="num" inputMode="numeric" value={d.pay ? fmtNumber(Number(d.pay)) : ""} onChange={(e) => set("pay", e.target.value.replace(/[^\d]/g, ""))} />}
+  <Field label={t("register.pay")} required={false} hint={hint} hintHeld={hintHeld} warning={warning} error={shown.has("pay") ? wholeProblem(d.pay) ?? t("register.err.pay") : undefined}>
+    {(p) => <WholeInput {...p} value={d.pay} onValue={(pay) => set("pay", pay)} />}
   </Field>
 );
 

@@ -204,8 +204,15 @@ test("a not-eligible settlement whose person became eligible asks for the wage f
     await page.getByRole("textbox", { name: labels.fields[key] }).press("Tab");
   }
   await page.getByRole("textbox", { name: labels.fields.calendarDays }).fill("92");
-  await total.fill("9200000");
   await page.getByRole("textbox", { name: labels.fields.ordinaryWage }).fill("3000000");
+  // Two cells in one box are neither joined nor dropped: the box says so and nothing is sent.
+  await total.fill("9,200,000 9,100,000");
+  await page.getByRole("button", { name: labels.calculate, exact: true }).click();
+  await page.locator('[aria-invalid="true"]').waitFor();
+  expect(await total.getAttribute("aria-invalid")).toBe("true");
+  expect(sent).toHaveLength(1);
+  await total.fill("");
+  await total.pressSequentially("9200000.00");
   await page.getByRole("button", { name: labels.calculate, exact: true }).click();
   await expect.poll(() => sent.length).toBe(2);
   expect(sent).toEqual([{ submit: false }, { submit: false, settlement_input: wages }]);

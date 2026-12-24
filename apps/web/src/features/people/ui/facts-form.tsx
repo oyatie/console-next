@@ -15,7 +15,8 @@ import { ChoiceField } from "../../../ui/choice/choice-field";
 import { ConflictPanel } from "../../../ui/conflict/field-conflict";
 import { DateField } from "../../../ui/date/date-field";
 import { Field, TextInput } from "../../../ui/field/field";
-import { typedWhole } from "../../../ui/number-field/number-format";
+import { wholeOf, wholeProblem } from "../../../ui/number-field/whole-amount";
+import { WholeInput } from "../../../ui/number-field/whole-input";
 import { FACT_PATHS, PAY_UNITS, factValues, factsPatch, rebaseFacts, type FactKey, type FactValues, type Facts } from "../domain/facts";
 import { isFieldConflict, patchFacts } from "../api";
 
@@ -44,6 +45,7 @@ export function FactsForm({ f, name, employeeStatus, refetch, onClose }: { f: Fa
   const [form, setForm] = useState(() => fields(factValues(f)));
   const [seen, setSeen] = useState(f.updated_at);
   const [tried, setTried] = useState(false);
+  const [typedPay, setTypedPay] = useState("");
   const [typedBirth, setTypedBirth] = useState<FactValues[FactKey]>(null);
   if (f.updated_at !== seen) {
     // The record moved while the form was open: merge it, never reset what was typed.
@@ -54,11 +56,14 @@ export function FactsForm({ f, name, employeeStatus, refetch, onClose }: { f: Fa
   }
   const v = yours(form);
   const set = (k: FactKey) => (value: string | number | null) => setForm((x) => ({ ...x, [k]: edit(x[k], value === "" ? null : value) }));
+  // The form compares and sends the amount; the box shows it as typed for as long as the two agree.
+  const payOf = (text: string) => wholeOf(text) ?? (text || null);
+  const payText = payOf(typedPay) === v.base_pay_won ? typedPay : String(v.base_pay_won ?? "");
   const conflicts = KEYS.filter((k) => isConflict(form[k]));
   const patch = factsPatch(bases(form), v);
   const errors = {
     email: v.work_email != null && !emailOk(String(v.work_email)) ? t("facts.workEmail.invalid") : undefined,
-    pay: (v.base_pay_won == null) !== (v.pay_unit == null) ? t("facts.edit.payPair") : undefined,
+    pay: wholeProblem(payText) ?? ((v.base_pay_won == null) !== (v.pay_unit == null) ? t("facts.edit.payPair") : undefined),
     form: typedBirth != null ? t("facts.birthDate.recordedMeanwhile", { date: fmtDate(typedBirth) }) : tried && patch.length === 0 ? t("facts.edit.nothing") : undefined,
   };
   const save = useCommand({
@@ -106,16 +111,7 @@ export function FactsForm({ f, name, employeeStatus, refetch, onClose }: { f: Fa
           <>
             <Field label={t("facts.basePay")} required={false} unit={t("facts.won")} error={tried ? errors.pay : undefined}>
               {(p) => (
-                <TextInput
-                  {...p}
-                  inputMode="numeric"
-                  className="num"
-                  value={v.base_pay_won == null ? "" : fmtNumber(Number(v.base_pay_won))}
-                  onChange={(e) => {
-                    const d = typedWhole(e.target.value, String(v.base_pay_won ?? ""));
-                    set("base_pay_won")(d === "" ? null : Number(d));
-                  }}
-                />
+                <WholeInput {...p} value={payText} onValue={(text) => { setTypedPay(text); set("base_pay_won")(payOf(text)); }} />
               )}
             </Field>
             <ChoiceField label={t("facts.payUnit")} required={false} options={PAY_UNITS.map((x) => ({ value: x, label: label(PAY_UNIT, x) }))} value={(v.pay_unit as string | null) ?? null} onChange={set("pay_unit")} />

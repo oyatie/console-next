@@ -62,6 +62,7 @@ export const enFacts = {
   "facts.contract.error.required": "Needed to record",
   "facts.contract.error.endBeforeStart": "The end date is before the start date",
   "facts.contract.error.wagePositive": "A labour contract's wage must be above 0",
+  "facts.contract.error.wageWhole": "Enter the wage in whole won",
   "facts.contract.error.hoursRange": "Enter hours within a week (above 0, up to 168) as 37.5 or 36:40",
   "facts.contract.daily": "Contracted daily hours",
   "facts.contract.days": "Working days a week",

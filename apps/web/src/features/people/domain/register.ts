@@ -2,6 +2,7 @@
 import { parseTyped } from "../../../ui/date/days";
 import { parseRrn, rrnProblem } from "../../../lib/pure/rrn";
 import { emailOk } from "../../../lib/pure/formats";
+import { wholeOf } from "../../../ui/number-field/whole-amount";
 
 /** Every employment type the server takes, in the order the chips show them. */
 export const EMPLOYMENT_TYPES = ["REGULAR", "CONTRACT", "PART_TIME", "DAILY", "INTERN", "EXECUTIVE", "DISPATCHED_IN", "OUTSOURCED_ON_SITE", "FREELANCE"] as const;
@@ -82,6 +83,7 @@ export function gaps(d: Draft, phoneOk: boolean, placeHasBranch = true, number =
   if (!d.hire) out.push("hire");
   if (d.contractEnd && (!("date" in parseTyped(d.contractEnd)) || d.contractEnd < d.hire)) out.push("contractEnd");
   if (d.phone.trim() && !phoneOk) out.push("phone");
+  if (d.pay && wholeOf(d.pay) === null) out.push("pay");
   if (d.workEmail.trim() && !emailOk(d.workEmail.trim())) out.push("workEmail");
   return out;
 }

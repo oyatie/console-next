@@ -4,11 +4,12 @@ import { useId, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
-import { fmtDate, fmtNumber } from "@console/i18n/format";
+import { fmtDate } from "@console/i18n/format";
 import { buttonClass } from "../../../ui/button/button-class";
 import { DateField } from "../../../ui/date/date-field";
-import { Field, TextInput } from "../../../ui/field/field";
-import { typedWhole } from "../../../ui/number-field/number-format";
+import { Field } from "../../../ui/field/field";
+import { wholeOf, wholeProblem } from "../../../ui/number-field/whole-amount";
+import { WholeInput } from "../../../ui/number-field/whole-input";
 import { CommandError } from "../../../lib/react/command-error";
 import { useCommand } from "../../../lib/react/command";
 import { todayKst } from "../../../lib/pure/today";
@@ -66,9 +67,9 @@ export function SettlementForm({ c, aside, sheet, stale, follow, onSaved, onDone
   const input: Input = {
     average_wage_period_start: f.start,
     average_wage_period_end: f.end,
-    average_wage_calendar_days: Number(f.days),
-    average_wage_total_won: Number(f.total),
-    monthly_ordinary_wage_won: Number(f.ordinary),
+    average_wage_calendar_days: wholeOf(f.days)!,
+    average_wage_total_won: wholeOf(f.total)!,
+    monthly_ordinary_wage_won: wholeOf(f.ordinary)!,
   };
   // A saved draft keeps the form open: the refreshed package brings its figures here for review. It also answers
   // a submit refused because the figures' inputs changed, or were not kept, after they were computed. A
@@ -109,19 +110,20 @@ export function SettlementForm({ c, aside, sheet, stale, follow, onSaved, onDone
     monthly_ordinary_wage_won: t("exit.settlement.ordinaryWage"),
     pre_exit_three_month_wage_sources: t("exit.settlement.sources.threeMonths"),
   };
-  const empty = ineligible ? [] : KEYS.filter((k) => !f[k]);
+  const unread = (k: keyof Fields) => (k === "start" || k === "end" ? undefined : wholeProblem(f[k]));
+  const empty = ineligible ? [] : KEYS.filter((k) => !f[k] || unread(k));
   // The server's missing-source list marks a field only once a draft was saved with figures: on a fresh form
   // every field is empty and nothing has been tried, so nothing is shown as wrong yet.
   const saved = KEYS.some((k) => stored[k]);
   const error = (k: keyof Fields) =>
-    tried && !f[k] ? t("exit.error.text") : saved && same && p?.missing_source_fields.includes(SOURCE[k]) ? t("exit.settlement.missing") : undefined;
+    tried && !f[k] ? t("exit.error.text") : tried && unread(k) ? unread(k) : saved && same && p?.missing_source_fields.includes(SOURCE[k]) ? t("exit.settlement.missing") : undefined;
   const locked = save.isPending || submit.locked || Boolean(stale);
   const date = (k: "start" | "end", label: string) => (
     <DateField label={label} required value={f[k]} onChange={set(k)} today={todayKst()} error={tried && !f[k] ? t("exit.error.text") : undefined} />
   );
   const amount = (k: "total" | "ordinary", label: string) => (
     <Field label={label} required unit={t("exit.settlement.unit.won")} error={error(k)}>
-      {(ctl) => <TextInput {...ctl} inputMode="numeric" className="num" value={f[k] ? fmtNumber(Number(f[k])) : ""} onChange={(e) => set(k)(typedWhole(e.target.value, f[k]))} />}
+      {(ctl) => <WholeInput {...ctl} value={f[k]} onValue={set(k)} />}
     </Field>
   );
   return (
@@ -167,7 +169,7 @@ export function SettlementForm({ c, aside, sheet, stale, follow, onSaved, onDone
           {date("end", t("exit.settlement.periodEnd"))}
         </div>
         <Field label={t("exit.settlement.calendarDays")} required unit={t("exit.settlement.unit.days")}  error={error("days")}>
-          {(ctl) => <TextInput {...ctl} inputMode="numeric" className="num" value={f.days} onChange={(e) => set("days")(typedWhole(e.target.value, f.days))} />}
+          {(ctl) => <WholeInput {...ctl} value={f.days} onValue={set("days")} />}
         </Field>
         <div className={s.pair}>
           {amount("total", t("exit.settlement.totalWage"))}
