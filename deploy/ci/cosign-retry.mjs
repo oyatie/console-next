@@ -11,14 +11,16 @@ export const outage = /\b(status( code)?|returned) (5\d\d|429)\b|unexpected (htt
 const answer = /\b(status( code)?|returned) 4(?!29)\d\d\b/i;
 const backoff = [5, 15, 30, 60];
 // cosign ends with its whole error, which may span lines; the command line and progress notes before it are not read.
-const reasonOf = error => String(error.message).replace(/^Command failed: .*\n/, '').split('error during command execution: ').at(-1).trim();
-// For assert.throws where a verification has to fail: true when cosign refused the signature, else its error. An outage
-// while it checks one is worded "no matching signatures" too.
-export const refusedSignature = error => {
+const reasonOf = error => String(error.message).replace(/^Command failed: .*(\n|$)/, '').split('error during command execution: ').at(-1).trim();
+// For assert.throws where a verification has to fail: true for the one refusal it expects, else cosign's error. An outage
+// can stand in the text of a refusal.
+const refused = expected => error => {
   const reason = reasonOf(error);
-  if (signatureRefusal.test(reason) && !outage.test(reason)) return true;
+  if (expected.test(reason) && !outage.test(reason)) return true;
   throw error;
 };
+export const refusedUnsigned = refused(/^no signatures found$/);
+export const refusedSigner = refused(/no matching CertificateIdentity found|none of the expected identities matched/);
 const pause = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
 // Only a call that leaves the same state when it runs twice may name its tool here.

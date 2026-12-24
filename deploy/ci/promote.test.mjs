@@ -582,7 +582,7 @@ async function publishingFixture(options = {}) {
       }
       if (args[0] === 'verify' && ref.endsWith(digests.artifact) &&
         (args.some(a => a.includes('platform.yml')) || !signed)) {
-        throw new Error('no matching signature');
+        throw new Error(signed ? 'no matching attestations: no matching CertificateIdentity found' : 'no signatures found');
       }
       if (args[0] === 'verify-attestation') {
         if (options.missingAttestation || !attested) throw new Error('no attestations found');
@@ -1195,7 +1195,10 @@ test('publisher tries the attest again after a transparency-log outage, and publ
 // The publisher shows twice that verification can fail: for the unsigned artifact, and for the signed one under the build's
 // identity. As execFileSync reports it, the failure starts with the command line, which names a certificate identity.
 const verifyFailure = detail => new Error('Command failed: cosign verify --certificate-identity=' +
-  `https://github.com/example/console/.github/workflows/platform.yml@refs/heads/dev ref\nError: ${detail}\nerror during command execution: ${detail}\n`);
+  'https://github.com/example/console/.github/workflows/platform.yml@refs/heads/dev ref' +
+  (detail && `\nError: ${detail}\nerror during command execution: ${detail}\n`));
+const wrongSigner = 'no matching signatures: none of the expected identities matched what was in the certificate, got subjects ' +
+  '[https://github.com/example/console/.github/workflows/promote.yml@refs/heads/dev] with issuer https://token.actions.githubusercontent.com';
 const controls = {'unsigned artifact':1, 'build identity':3}; // The verify calls of a first publish before each control.
 const unreachable = 'Get "https://ghcr.io/v2/": dial tcp: connect: connection refused';
 
@@ -1203,6 +1206,9 @@ for (const [control, earlier] of Object.entries(controls)) for (const [reason, d
   ['an outage', unreachable, 5],
   ['an outage while checking the signature', `no matching signatures: ${unreachable}`, 1],
   ['an error that is neither', 'loading the trusted root: unexpected end of JSON input', 1],
+  ['a cosign that died without a word', '', 1],
+  // cosign drops an error of its first lookup and goes on to report that it found no signature.
+  control === 'build identity' ? ['a signature it did not find', 'no signatures found', 1] : ['a wrong signer', wrongSigner, 1],
 ]) test(`the ${control} control does not take ${reason} for the refusal it expects`, async t => {
   t.mock.method(console, 'error', () => {});
   const failure = verifyFailure(detail);
@@ -1213,14 +1219,18 @@ for (const [control, earlier] of Object.entries(controls)) for (const [reason, d
   } finally { rmSync(fixture.directory, {recursive:true, force:true}); }
 });
 
-test('both controls accept a refusal as cosign words it', async () => {
-  const fixture = await publishingFixture({faults:{verify:[undefined, verifyFailure('no signatures found'), undefined,
-    verifyFailure('no matching signatures: none of the expected identities matched what was in the certificate, got subjects ' +
-      '[https://github.com/example/console/.github/workflows/promote.yml@refs/heads/dev] with issuer https://token.actions.githubusercontent.com')]}});
-  try {
-    assert.equal((await fixture.publish()).published, true);
-  } finally { rmSync(fixture.directory, {recursive:true, force:true}); }
-});
+// The pinned cosign checks bundles first, and words a wrong signer there in its own way.
+for (const signer of [wrongSigner, 'no matching attestations: failed to verify certificate identity: no matching CertificateIdentity found, ' +
+  'last error: expected SAN value "https://github.com/example/console/.github/workflows/platform.yml@refs/heads/dev", got ' +
+  '"https://github.com/example/console/.github/workflows/promote.yml@refs/heads/dev"']) {
+  test(`both controls accept a refusal as cosign words it: ${signer.split(':')[0]}`, async () => {
+    const fixture = await publishingFixture({faults:{verify:[undefined, verifyFailure('no signatures found'), undefined, verifyFailure(signer)]}});
+    try {
+      assert.equal((await fixture.publish()).published, true);
+      assert.deepEqual(fixture.slept, [], 'a refusal is not asked twice');
+    } finally { rmSync(fixture.directory, {recursive:true, force:true}); }
+  });
+}
 
 test('publisher resolves only the proven SHA shadow even after the mutable tag moves', async () => {
   const fixture = await publishingFixture({shadowMoved:true});

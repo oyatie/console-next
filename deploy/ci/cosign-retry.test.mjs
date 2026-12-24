@@ -76,6 +76,8 @@ test('a refusal, a client error other than throttling, or another tool fails at 
     ['cosign', 'attest', 'Post "https://rekor.sigstore.dev/api/v1/log/entries": status 400: {"code":400,"message":"invalid entry"}'],
     ['cosign', 'attest', 'Post "https://rekor.sigstore.dev/api/v1/log/entries": status 408: request timeout'],
     ['cosign', 'sign', 'getting signer: Fulcio returned 401: invalid identity token'],
+    ['cosign', 'verify', 'no matching attestations: failed to verify certificate identity: no matching CertificateIdentity found, last error: ' +
+      'expected SAN value "a", got "b"'],
     // A throttled registry can read like this too, but so does an unsigned image.
     ['cosign', 'verify', 'no valid bundles exist in registry'],
     ['buildx', 'imagetools', rekorOutage(500)],
