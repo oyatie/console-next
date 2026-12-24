@@ -3,6 +3,7 @@ import { expect, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { fmtMinutes, fmtMonth, fmtNumber } from "@console/i18n/format";
 import { EXPERIENCE_KEY } from "../../apps/web/src/lib/prefs";
+import { MAX_RETRY_AFTER_MS } from "../../apps/web/src/lib/react/query-defaults";
 import { expectAxe, fits } from "../a11y";
 import { test } from "../locale-fixture";
 import { shot, withFullPage } from "../shots";
@@ -743,7 +744,8 @@ test("Console /payslips on a desktop says why a PDF was not saved, and saves it 
   await mockRoute(page, "get", "/api/v1/me/inbox-docs/{id}", request => {
     const id = new URL(request.url()).pathname.split("/").at(-1);
     const detail = saeonHeroPayslipDetail(id)!;
-    if (id === august && down) return { status: 503, json: failure("service_unavailable") };
+    // A wait too long to be sat out: the reason shows at once instead of after two more tries of random length.
+    if (id === august && down) return { status: 503, json: failure("service_unavailable"), headers: { "retry-after": String(Math.ceil(MAX_RETRY_AFTER_MS / 1000) + 1) } };
     // Items that do not add up to the stated gross.
     if (id === september) return { status: 200, json: { ...detail, payload: { ...(detail.payload as object), earning_items: [{ code: "BASE", amount_won: 1 }] } } };
     return { status: 200, json: detail };
