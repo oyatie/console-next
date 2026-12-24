@@ -77,6 +77,14 @@ const rs = hash => {
   if (state.scenario === 'rs-probe' || state.scenario === 'reused-hash') container.readinessProbe.httpGet.path = '/readyz';
   return {metadata:{name:'api-'+hash, labels:{'rollouts-pod-template-hash':hash}, ownerReferences:[{uid:'rollout-uid'}]}, spec:{replicas:2, template}, status:{readyReplicas:hash === 'stable' ? (state.scenario === 'stable-unavailable' ? 0 : 2) : 0}};
 };
+// The API server's reply when the webhook gave no answer, then a denial that only reports throttling: both change nothing.
+if (['set', 'patch'].includes(a[0]) && state.scenario.endsWith('-verdict')) {
+  const tries = state.calls.filter(call => JSON.stringify(call) === JSON.stringify(a)).length;
+  const reply = state.scenario === 'refused-verdict' ? 'admission webhook "policy.sigstore.dev" denied the request: validation failed: no matching signatures'
+    : state.scenario === 'no-verdict' || tries === 1 ? 'Internal error occurred: failed calling webhook "policy.sigstore.dev": failed to call webhook: Post "https://webhook.sigstore-system.svc:443/validations?timeout=10s": context deadline exceeded'
+    : tries === 2 ? 'admission webhook "policy.sigstore.dev" denied the request: validation failed: GET https://ghcr.io/v2/example/console/manifests/sha256:0: TOOMANYREQUESTS: retry-after: 120.878µs, allowed: 44000/minute' : '';
+  if (reply) { console.error('error: failed to patch: '+reply); fs.writeFileSync('state.json', JSON.stringify(state)); process.exit(1); }
+}
 if (a[0] === 'config') out('kind-platform-fixture');
 else if (a[0] === 'set') {
   assert.equal(a[2], 'deployment/'+state.deployment.metadata.name);
@@ -131,7 +139,9 @@ state.calls.push(['flux', ...process.argv.slice(2)]);
 if (process.argv[2] === 'resume') state.diagnosticsBeforeResume = fs.existsSync('.tmp/evidence/canary-diagnostics.txt');
 fs.writeFileSync('state.json', JSON.stringify(state));
 `, {mode:0o755});
-    const result = spawnSync(process.execPath, [join(root, 'deploy/ci/canary.mjs')], {cwd:dir, encoding:'utf8', timeout:15000, env:{...process.env, PATH:`${dir}:${process.env.PATH}`}});
+    // Only the wait for a verdict that never comes runs on a clock 60 times faster, so its 120 s bound lasts 2 s.
+    const clock = scenario === 'no-verdict' ? ['--import', 'data:text/javascript,const now = Date.now, start = now(); Date.now = () => start + (now() - start) * 60;'] : [];
+    const result = spawnSync(process.execPath, [...clock, join(root, 'deploy/ci/canary.mjs')], {cwd:dir, encoding:'utf8', timeout:15000, env:{...process.env, PATH:`${dir}:${process.env.PATH}`}});
     const evidence = join(dir, '.tmp/evidence/canary-promotion.json');
     return {...result, state:JSON.parse(readFileSync(join(dir, 'state.json'))),
       promotion:existsSync(evidence) ? JSON.parse(readFileSync(evidence)) : null};
@@ -150,6 +160,23 @@ test('fault reaches the referenced Deployment and named container; shipped deadl
   const patch = JSON.parse(patches[0][patches[0].indexOf('-p') + 1]);
   assert.deepEqual(patch[0], {op:'test',path:'/spec/template/spec/containers/0/image',value:result.state.image});
   assert.ok(result.state.calls.some(call => call.includes('--for=jsonpath={.status.abort}=true') && call.includes('--timeout=215s')));
+});
+
+// A recovery run lost its release commit when the first write of the previous image passed the webhook's 10-second deadline.
+test('each canary write waits for the policy webhook to give a verdict on its image', () => {
+  const result = canary('late-verdict');
+  assert.equal(result.status, 0, result.stderr);
+  const writes = result.state.calls.filter(call => ['set', 'patch'].includes(call[0]));
+  assert.equal(new Set(writes.map(call => JSON.stringify(call))).size, 3);
+  assert.equal(writes.length, 9, 'each write is unanswered once, throttled once and then admitted');
+  assert.equal(result.stdout.match(/was asked 3 times/g)?.length, 3, 'a slow webhook stays visible in a passing run');
+});
+
+test('a refused canary image fails at once', () => {
+  const result = canary('refused-verdict');
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /no matching signatures/);
+  assert.equal(result.state.calls.filter(call => call[0] === 'set').length, 1);
 });
 
 for (const [scenario, waitSeconds] of [['larger-deadline', 385], ['longer-analysis', 275]]) {
@@ -196,6 +223,7 @@ test('an empty previous image is invalid publisher evidence, never a promotion s
 
 for (const [scenario, message] of [
   ['no-promotion', /N-1 to N must run successful canary analysis/],
+  ['no-verdict', /failed calling webhook/],
   ['no-abort', /rollout abort timed out/],
   ['image-drift', /verified image changed before fault injection/],
   ['reused-hash', /fault must produce a new candidate hash/],

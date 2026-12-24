@@ -2,14 +2,12 @@
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { setTimeout } from 'node:timers/promises';
 import { pod } from './fixtures.mjs';
+import { askForVerdict, noVerdict } from './policy-webhook.mjs';
 assert.match(execFileSync('kubectl',['config','current-context'],{encoding:'utf8'}),/^kind-platform-/);
 const revision=JSON.parse(readFileSync('.tmp/exit-bundle/revision.json'));
 const pullSecret=process.env.PLATFORM_PULL_SECRET;
 assert.ok(pullSecret, 'PLAT_REGISTRY: a run-scoped image pull secret is required');
-// The apiserver's error when the webhook gave no answer (no endpoint, TLS, or past its call deadline): never a verdict.
-const unanswered=/failed calling webhook "policy\.sigstore\.dev"/;
 const create = image => {
   const fixture=pod();fixture.metadata={name:'console-signature-test',namespace:'console'};
   fixture.spec.containers[0].image=image;
@@ -17,21 +15,15 @@ const create = image => {
   return spawnSync('kubectl',['create','--dry-run=server','-f','-'],{input:JSON.stringify(fixture),encoding:'utf8'});
 };
 const check = (image, result=create(image)) => {
-  assert.doesNotMatch(result.stderr,unanswered,'PLAT_IMAGE_WEBHOOK: the policy webhook gave no answer; signature refusal was not proven');
+  assert.doesNotMatch(result.stderr,noVerdict,'PLAT_IMAGE_WEBHOOK: the policy webhook gave no verdict; signature refusal was not proven');
   assert.doesNotMatch(result.stderr,/UNAUTHORIZED|authentication required|DENIED:|FORBIDDEN|MANIFEST_UNKNOWN|NAME_UNKNOWN|no such host|connection refused|context deadline exceeded|i\/o timeout|TLS handshake timeout|(?:unexpected status|status code).*\b(?:401|403|404|429|5\d\d)\b/i,
     'PLAT_IMAGE_REGISTRY: registry access failed; signature refusal was not proven');
   return result;
 };
-// The webhook fetches an image's bundles and attestations on its first verification, which can pass its call deadline.
-// So each image is asked again while the webhook gives no answer, within one 120-second bound for the whole probe, and
-// its answer is then checked exactly once.
+// Each image is asked again while the webhook gives no verdict, within one 120-second bound for the whole probe, and its
+// verdict is then checked exactly once.
 const deadline=Date.now()+120_000;
-const answer = async (image, name) => {
-  let asks=1, result=create(image);
-  while (unanswered.test(result.stderr) && Date.now()<deadline) { await setTimeout(500); result=create(image); asks++; }
-  if (asks>1) console.log(`Image admission: the ${name} image was asked ${asks} times because the policy webhook gave no answer`);
-  return result;
-};
+const answer = (image, name) => askForVerdict(()=>create(image),deadline,`Image admission: the ${name} image`);
 const positive=check(revision.image,await answer(revision.image,'signed'));assert.equal(positive.status,0,positive.stderr);
 assert.match(revision.unsignedImage??'',/@sha256:[a-f0-9]{64}$/,'publisher must supply an actually unsigned image');
 const negative=check(revision.unsignedImage,await answer(revision.unsignedImage,'unsigned'));assert.notEqual(negative.status,0,'PLAT_UNSIGNED_IMAGE: unsigned image was admitted');
