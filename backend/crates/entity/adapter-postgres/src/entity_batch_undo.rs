@@ -1,15 +1,13 @@
 //! Undo of a bulk legal entity · workplace batch during SETUP (MR-29;
 //! onboarding-and-migration §5.4, C4).
 //!
-//! Never a blind revert: every record must still be at the version the batch
-//! left it, and every legal entity's representative / head-office roles as
-//! the batch left them;
-//! otherwise 409 `undo_conflict` and nothing is applied. A record the batch
-//! created is voided by the setup void (people placed there refuse it:
-//! `record_in_use`). A revised record gets a new revision that copies the
-//! revision in force at the batch's date before it (the exact prior row, so a
-//! migrated draft that today's rules would refuse comes back as it was), its
-//! identifiers and `needs_confirmation`, and its SITE unit's name.
+//! Never a blind revert: what `undo_order` finds in its way refuses it and
+//! nothing is applied. A record the batch created is voided by the setup void.
+//! A revised record gets a new revision that copies the revision in force at
+//! the batch's date before it (the exact prior row, so a migrated draft that
+//! today's rules would refuse comes back as it was), on every later day an
+//! undone batch wrote too, its identifiers and `needs_confirmation`, and its
+//! SITE unit's name.
 
 use console_entity_application::{Actor, EntitySetupBatchView};
 use console_entity_domain::Refusal;
@@ -21,11 +19,11 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 use crate::command::{Outcome, claim, finish};
-use crate::entity_batch_check::roles;
 use crate::entity_batch_list::{uuid, view};
 use crate::entity_batch_lookup::head;
 use crate::legal_entity_tx::void_entity_in_tx;
 use crate::org_units::OrgUnitSetupWritePort;
+use crate::undo_order::ensure_last;
 use crate::workplace_void::void_workplace_in_tx;
 use crate::{Admitted, PgEntityError, PgEntityStore, Tx, admit, audit, today_kst};
 
@@ -46,7 +44,8 @@ impl PgEntityStore {
     ///
     /// # Errors
     /// `phase_not_setup`, `entity_setup_batch_not_found`, `batch_not_undoable`,
-    /// `batch_already_undone`, `undo_conflict`, `record_in_use`, or database faults.
+    /// `batch_already_undone`, `undo_conflict`, `record_in_use`,
+    /// `undo_blocked`, or database faults.
     pub async fn undo_entity_setup_batch(
         &self,
         actor: &Actor,
@@ -75,7 +74,7 @@ impl PgEntityStore {
                 let steps: Vec<Value> = serde_json::from_value(row.try_get("steps")?)?;
                 let pins: Vec<Value> = serde_json::from_value(row.try_get("roles")?)?;
                 let mut events = Vec::new();
-                ensure_unchanged(tx, &steps, &pins).await?;
+                ensure_last(tx, &actor, batch, "record_in_use").await?;
                 for step in steps.iter().rev() {
                     let op_actor = Actor { command_id: Some(Uuid::new_v4()), ..actor.clone() };
                     events.push(revert(tx, &op_actor, admitted, step, port.as_ref()).await?);
@@ -119,36 +118,6 @@ fn conflict(id: Option<Uuid>) -> PgEntityError {
     .into()
 }
 
-/// Every record still at the batch's after-version, every role as it left it.
-async fn ensure_unchanged(
-    tx: &mut Tx<'_>,
-    steps: &[Value],
-    pins: &[Value],
-) -> Result<(), PgEntityError> {
-    for step in steps {
-        let (kind, id) = (
-            step["target_type"].as_str().unwrap_or_default(),
-            uuid(&step["target_id"]),
-        );
-        let id = id.ok_or_else(|| conflict(None))?;
-        let (version, _) = head(tx, kind, id).await?;
-        if i64::from(version) != step["after_version"].as_i64().unwrap_or(-1) {
-            return Err(conflict(Some(id)));
-        }
-    }
-    let entities: Vec<Uuid> = pins
-        .iter()
-        .filter_map(|p| uuid(&p["legal_entity_id"]))
-        .collect();
-    let now = roles(tx, &entities).await?;
-    for pin in pins {
-        if !now.iter().any(|r| r == &pin["after"]) {
-            return Err(conflict(uuid(&pin["legal_entity_id"])));
-        }
-    }
-    Ok(())
-}
-
 async fn restore_roles(tx: &mut Tx<'_>, pins: &[Value]) -> Result<(), PgEntityError> {
     for pin in pins {
         let b = &pin["before"];
@@ -184,33 +153,98 @@ async fn revert(
         };
     }
     let after = uuid(&step["after_revision_id"]).ok_or_else(|| conflict(Some(id)))?;
-    let (table, key, copy) = if entity {
-        ("legal_entity_revisions", "legal_entity_id", COPY_ENTITY)
+    let (table, key, _) = tables(entity);
+    // The undo of a later batch put this one's content back on that batch's own day.
+    let days: Vec<time::Date> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT DISTINCT r.effective_from FROM {table} r JOIN {table} a ON a.id = $1 AND r.{key} = a.{key} \
+         WHERE r.id = a.id OR r.version > a.version AND r.effective_from > a.effective_from ORDER BY 1"
+    )))
+    .bind(after)
+    .fetch_all(tx.as_mut())
+    .await?;
+    let mut restored = Vec::with_capacity(days.len());
+    for day in days {
+        let actor = Actor {
+            command_id: Some(Uuid::new_v4()),
+            ..actor.clone()
+        };
+        restored.push(restore(tx, &actor, admitted, (entity, id, after), day).await?);
+    }
+    let first = restored.first().ok_or_else(|| conflict(Some(id)))?;
+    let confirm = step["before_needs_confirmation"] == true;
+    if entity {
+        sqlx::query("UPDATE legal_entities SET biz_kind = $2, crn = $3, needs_confirmation = $4 WHERE id = $1")
+            .bind(id)
+            .bind(step["before_biz_kind"].as_str())
+            .bind(step["before_crn"].as_str())
+            .bind(confirm)
+            .execute(tx.as_mut())
+            .await?;
+        // The restored legal entity name reaches the registrations' N-1 `trade_name` too.
+        let at = crate::revision_copy::RevisionAt {
+            admitted,
+            actor: actor.user,
+            command: crate::command::command_id(actor)?,
+        };
+        crate::revision_copy::append_renamed_registrations(tx, id, &first.name, first.day, at)
+            .await?;
     } else {
-        ("workplace_revisions", "workplace_id", COPY_WORKPLACE)
-    };
-    // The row in force at the batch's date before it; else the earliest prior row.
+        sqlx::query("UPDATE workplaces SET needs_confirmation = $2 WHERE id = $1")
+            .bind(id)
+            .bind(confirm)
+            .execute(tx.as_mut())
+            .await?;
+        let today = today_kst(tx).await?;
+        if let Some(now) = restored.iter().rfind(|r| r.day <= today) {
+            crate::site_unit::rename_site(tx, actor, id, &now.name, today, port).await?;
+        }
+    }
+    let target = if entity { "legal_entity" } else { "workplace" };
+    audit(
+        actor,
+        &format!("{target}.setup_undo"),
+        target,
+        id,
+        admitted,
+        json!({ "version": first.version, "restored_from": first.prior }),
+    )
+}
+
+/// A revision copied back into force from `day`.
+struct Restored {
+    day: time::Date,
+    version: i32,
+    prior: Uuid,
+    name: String,
+}
+
+/// Copy, from `day`, the row in force on that day before the batch's own revision `after` of the
+/// legal entity or workplace `id`; else the earliest prior row.
+async fn restore(
+    tx: &mut Tx<'_>,
+    actor: &Actor,
+    admitted: Admitted,
+    (entity, id, after): (bool, Uuid, Uuid),
+    day: time::Date,
+) -> Result<Restored, PgEntityError> {
+    let (table, key, copy) = tables(entity);
     let prior: Uuid = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT p.id FROM {table} p, {table} a WHERE a.id = $1 AND p.{key} = a.{key} AND p.version < a.version \
-         ORDER BY (p.effective_from <= a.effective_from) DESC, \
-                  CASE WHEN p.effective_from <= a.effective_from THEN p.effective_from END DESC NULLS LAST, \
+         ORDER BY (p.effective_from <= $2) DESC, \
+                  CASE WHEN p.effective_from <= $2 THEN p.effective_from END DESC NULLS LAST, \
                   p.effective_from, p.version DESC LIMIT 1"
     )))
     .bind(after)
+    .bind(day)
     .fetch_optional(tx.as_mut())
     .await?
     .ok_or_else(|| conflict(Some(id)))?;
-    let (version, _) = head(tx, if entity { "legal_entity" } else { "workplace" }, id).await?;
-    let effective: time::Date = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        "SELECT effective_from FROM {table} WHERE id = $1"
-    )))
-    .bind(after)
-    .fetch_one(tx.as_mut())
-    .await?;
+    let kind = if entity { "legal_entity" } else { "workplace" };
+    let version = head(tx, kind, id).await?.0 + 1;
     let new_id = Uuid::new_v4();
     let overrides = json!({
-        "id": new_id, "version": version + 1, "command_id": crate::command::command_id(actor)?,
-        "effective_from": effective.to_string(), "change_mode": admitted.mode.as_str(), "reason_code": REASON,
+        "id": new_id, "version": version, "command_id": crate::command::command_id(actor)?,
+        "effective_from": day.to_string(), "change_mode": admitted.mode.as_str(), "reason_code": REASON,
         "actor_id": actor.user.as_uuid(), "settings_snapshot": admitted.snapshot(),
     });
     sqlx::query(copy)
@@ -218,7 +252,6 @@ async fn revert(
         .bind(overrides)
         .execute(tx.as_mut())
         .await?;
-    let confirm = step["before_needs_confirmation"] == true;
     if entity {
         for sql in [
             "INSERT INTO legal_entity_representatives (org_id, revision_id, seq, name) \
@@ -232,48 +265,26 @@ async fn revert(
                 .execute(tx.as_mut())
                 .await?;
         }
-        sqlx::query("UPDATE legal_entities SET biz_kind = $2, crn = $3, needs_confirmation = $4 WHERE id = $1")
-            .bind(id)
-            .bind(step["before_biz_kind"].as_str())
-            .bind(step["before_crn"].as_str())
-            .bind(confirm)
-            .execute(tx.as_mut())
-            .await?;
-        // The restored legal entity name reaches the registrations' N-1 `trade_name` too.
-        let name: String =
-            sqlx::query_scalar("SELECT name FROM legal_entity_revisions WHERE id = $1")
-                .bind(new_id)
-                .fetch_one(tx.as_mut())
-                .await?;
-        let at = crate::revision_copy::RevisionAt {
-            admitted,
-            actor: actor.user,
-            command: crate::command::command_id(actor)?,
-        };
-        crate::revision_copy::append_renamed_registrations(tx, id, &name, effective, at).await?;
-    } else {
-        sqlx::query("UPDATE workplaces SET needs_confirmation = $2 WHERE id = $1")
-            .bind(id)
-            .bind(confirm)
-            .execute(tx.as_mut())
-            .await?;
-        let today = today_kst(tx).await?;
-        if effective <= today {
-            let name: String =
-                sqlx::query_scalar("SELECT name FROM workplace_revisions WHERE id = $1")
-                    .bind(new_id)
-                    .fetch_one(tx.as_mut())
-                    .await?;
-            crate::site_unit::rename_site(tx, actor, id, &name, today, port).await?;
-        }
     }
-    let target = if entity { "legal_entity" } else { "workplace" };
-    audit(
-        actor,
-        &format!("{target}.setup_undo"),
-        target,
-        id,
-        admitted,
-        json!({ "version": version + 1, "restored_from": prior }),
-    )
+    let name = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT name FROM {table} WHERE id = $1"
+    )))
+    .bind(new_id)
+    .fetch_one(tx.as_mut())
+    .await?;
+    Ok(Restored {
+        day,
+        version,
+        prior,
+        name,
+    })
+}
+
+/// A record's revision table, its key there, and the copy of one row.
+fn tables(entity: bool) -> (&'static str, &'static str, &'static str) {
+    if entity {
+        ("legal_entity_revisions", "legal_entity_id", COPY_ENTITY)
+    } else {
+        ("workplace_revisions", "workplace_id", COPY_WORKPLACE)
+    }
 }

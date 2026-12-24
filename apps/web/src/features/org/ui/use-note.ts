@@ -9,7 +9,7 @@ import type { Elsewhere } from "../api";
  * The record's one receipt: what the last command recorded, its follow-up links, and `hold` while the
  * viewer should read it before the next decision re-arms (a decision bar never re-appears under a click).
  */
-export type Note = { message: string; actions?: ReactNode; hold?: boolean };
+export type Note = { message: string; tone?: "ok" | "danger"; actions?: ReactNode; hold?: boolean };
 
 export function useNote() {
   const [note, setNote] = useState<Note>();
