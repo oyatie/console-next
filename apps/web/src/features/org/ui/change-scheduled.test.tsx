@@ -114,6 +114,12 @@ test("a change that something else stopped says what, and whether it can still a
   const gone = stopped("ORG_UNIT_UNAVAILABLE");
   expect(gone).toContain(t("orgChange.preflight.code.ORG_UNIT_UNAVAILABLE"));
   expect(gone).toContain(t("orgChange.scheduled.refused.stays"));
+  expect(gone).toContain(t("orgChange.scheduled.refused.redo"));
+  // Whoever may not cancel it is not told to.
+  const events = [event("effectuate.refused", { reasonCode: "ORG_UNIT_UNAVAILABLE" })];
+  const reader = renderToStaticMarkup(<ChangeApply d={{ ...d, effectiveDate: today, events } as Detail} s={{ kind: "awaitApply" }} title="Merge" n={{} as Names} refetch={async () => ({})} onNote={() => {}} />);
+  expect(reader).toContain(t("orgChange.scheduled.refused.stays"));
+  expect(reader).not.toContain(t("orgChange.scheduled.refused.redo"));
   expect(gone).not.toContain(t("orgChange.scheduled.refused.waits"));
   const html = stopped("WORKPLACE_NOT_OPEN");
   expect(html).toContain(t("orgChange.refused.code.workplace_not_open"));

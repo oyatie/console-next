@@ -105,7 +105,7 @@ test.each([
   expect(state.note).not.toHaveBeenCalled();
   state.command!.onSuccess(now("APPROVED"));
   expect(state.note).toHaveBeenCalledWith({ id: "change", code: "OC-2026-0012", on: "inbox", tone: "warn", message: [
-    t("orgChange.decided.APPROVED", { role: label(APPROVAL_ROLE, "finance"), code: "OC-2026-0012" }),
+    t("org.change.decided.APPROVED", { role: label(APPROVAL_ROLE, "finance") }),
     t("orgChange.decided.applies", { date: fmtDate("2026-10-23") }),
     t("orgChange.refused.code.workplace_not_open"),
   ].join(" · ") });

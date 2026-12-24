@@ -135,9 +135,12 @@ export const refusedText = (e: Refused) =>
 /** What only another change repairs: a scheduled one keeps its content, and its schedule tries it as it is. */
 const LASTING = new Set(["ORG_UNIT_UNAVAILABLE", "ORG_UNIT_PARENT_UNAVAILABLE", "REGION_TARGET_UNAVAILABLE", "BRANCH_TARGET_UNAVAILABLE", "TRANSFER_CROSS_ENTITY", "ENTITY_CHANGE_NEEDS_GROUP_TRANSFER"]);
 
-/** Whether a refused change that no other day helps can still apply by itself. */
-export const refusedNext = (e: Refused) =>
-  dayOnly(e) ? undefined : t(LASTING.has(e.reasonCode ?? "") ? "orgChange.scheduled.refused.stays" : "orgChange.scheduled.refused.waits");
+/** Whether a refused change that no other day helps can still apply by itself, and what else to do for who `may`. */
+export function refusedNext(e: Refused, may: boolean) {
+  if (dayOnly(e)) return;
+  if (!LASTING.has(e.reasonCode ?? "")) return t("orgChange.scheduled.refused.waits");
+  return [t("orgChange.scheduled.refused.stays"), may && t("orgChange.scheduled.refused.redo")].filter(Boolean).join(" · ");
+}
 
 /** Where the change stands; one its schedule could not apply says so, and not that it is scheduled. */
 export const changeStatus = (d: Pick<Detail, "events" | "status">) =>

@@ -47,7 +47,7 @@ export function ChangeRefused({ d, refused, canMove, row, busy, refetch, onMoved
     "lifecycle.refuse.stale_version": t("common.failed.code.stale_revision"),
   })[code]} />;
   const title = t("orgChange.scheduled.refused", { date: fmtDate(d.effectiveDate) });
-  const next = refusedNext(refused);
+  const next = refusedNext(refused, canMove);
   if (row) return <div className="form"><strong>{title}</strong><span className="muted">{[refusedText(refused), next].filter(Boolean).join(" · ")}</span>{press && <div className="row">{press}</div>}{failed}</div>;
   return (
     <>
