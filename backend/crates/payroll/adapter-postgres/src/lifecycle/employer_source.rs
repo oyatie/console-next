@@ -63,6 +63,19 @@ pub(super) async fn claim_month(
     employees: &[Uuid],
     month: &str,
 ) -> Result<(), LifecycleError> {
+    if employees.is_empty() {
+        return Ok(());
+    }
+    // Two runs that claim the same people wait here and not for each other's lines, which each
+    // reaches in its own order: the second is refused, and never part of a deadlock.
+    sqlx::query(
+        "SELECT pg_advisory_xact_lock(hashtextextended('payroll-assessment:' || org_id::text || ':' || $2, 0)) \
+         FROM payroll_draft_runs WHERE id = $1",
+    )
+    .bind(run)
+    .bind(month)
+    .execute(tx.as_mut())
+    .await?;
     sqlx::query("UPDATE payroll_draft_lines SET employer_assessment_month=($3 || '-01')::date,
         employer_assessment_entity_id=legal_entity_id, employer_assessment_workplace_id=workplace_id
         WHERE run_id=$1 AND employee_id=ANY($2) AND calculation_status <> 'VOID'")

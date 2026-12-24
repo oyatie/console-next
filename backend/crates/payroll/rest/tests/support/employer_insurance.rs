@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use super::*;
+use console_platform_test_support::overlap::overlap;
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn employer_premiums_bind_the_establishment_month_and_preserve_employee_net(pool: PgPool) {
@@ -156,4 +157,72 @@ async fn employer_premiums_bind_the_establishment_month_and_preserve_employee_ne
         .unwrap()
         .remove("employer_insurance");
     assert_eq!(post(row).await.0, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+/// Two runs that claim the same people's month at the same moment, their lines stored in opposite
+/// order and read as stored: the first is kept, and the second is told that it is.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn two_uploads_of_one_assessment_month_wait_for_each_other(pool: PgPool) {
+    sqlx::raw_sql("DO $$ BEGIN EXECUTE format('ALTER DATABASE %I SET enable_indexscan = off', current_database());
+        EXECUTE format('ALTER DATABASE %I SET enable_bitmapscan = off', current_database()); END $$")
+        .execute(&pool).await.unwrap();
+    let (keys, rt) = (Keys::generate(), runtime_role_pool(&pool).await);
+    let org = OrgId::one();
+    seed_org(&pool, org).await;
+    let actor = seed_user(&pool, org, "EXECUTIVE", None).await;
+    pay_view::grant_manage(&pool, org, actor, None).await;
+    let token = keys.token(&pool, actor, org, "EXECUTIVE").await;
+    let people = [
+        seed_employee(&pool, org, "Alice").await,
+        seed_employee(&pool, org, "Bob").await,
+    ];
+    let place = Uuid::new_v4();
+    sqlx::query("WITH entity AS (INSERT INTO legal_entities (org_id,id,biz_kind,created_change_mode) VALUES ($1,$2,'CORPORATION','MIGRATION'))
+        INSERT INTO workplaces (org_id,id,legal_entity_id,needs_confirmation,created_change_mode) VALUES ($1,$2,$2,true,'MIGRATION')")
+        .bind(org.as_uuid()).bind(place).execute(&pool).await.unwrap();
+    seed_period_lock(&pool, org).await;
+    let mut runs = Vec::new();
+    for order in [[0, 1], [1, 0]] {
+        let run = seed_run(&pool, org, actor).await;
+        for person in order {
+            sqlx::query("INSERT INTO payroll_draft_lines (org_id,run_id,employee_id,employee_source_key,employee_display_name,employee_company,attendance_event_count,legal_entity_id,workplace_id)
+                VALUES ($1,$2,$3,$3::text,'Person','SAE',1,$4,$4)")
+                .bind(org.as_uuid()).bind(run).bind(people[person]).bind(place).execute(&pool).await.unwrap();
+        }
+        sqlx::query("UPDATE payroll_draft_runs SET status='ATTENDANCE_CLOSED' WHERE id=$1")
+            .bind(run)
+            .execute(&pool)
+            .await
+            .unwrap();
+        runs.push(run);
+    }
+    let month: String = sqlx::query_scalar(
+        "SELECT to_char(period_end,'YYYY-MM') FROM payroll_draft_runs WHERE id=$1",
+    )
+    .bind(runs[0])
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let rows = people.map(|person| json!({"employee_id":person,"expected_revision":0,"source_ref":"JUNE-PAY",
+        "payroll":{"monthly_gross_pay_won":3000000,
+            "nts_tax_row":{"table_version":"reviewed","monthly_income_tax_won":74350,"local_income_tax_won":7430},
+            "employer_insurance":{"legal_entity_id":place,"workplace_id":place,"assessment_month":month,"evidence_ref":"AGENCY",
+                "employment_stabilization":{"method":"PUBLISHED","assessment_base_won":2000000,"employer_class":"BELOW150"}}}}));
+    let paths = [0, 1].map(|n| format!("/api/v1/payroll/runs/{}/wage-sources", runs[n]));
+    let [first, second] = [0, 1].map(|n| {
+        let body = Some(json!({ "wage_sources": rows }));
+        send(&rt, &keys, "POST", &paths[n], &token, body)
+    });
+    // The first upload stops between its two people until the second waits for it.
+    let mut held = pool.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM payroll_draft_lines WHERE run_id=$1 AND employee_id=$2 FOR UPDATE")
+        .bind(runs[0])
+        .bind(people[1])
+        .execute(held.as_mut())
+        .await
+        .unwrap();
+    let beside = overlap(&pool, held, first, second).await;
+    assert!(beside.overlapped, "the first upload did not wait");
+    assert_eq!(beside.first.0, StatusCode::OK, "{}", beside.first.1);
+    assert_eq!(beside.second.0, StatusCode::CONFLICT, "{}", beside.second.1);
 }
