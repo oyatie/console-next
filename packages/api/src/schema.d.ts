@@ -24010,7 +24010,7 @@ export interface components {
             staged_facts?: string[];
             /** @description The home address or personal email the person's record already holds, which the uploader cannot read - kept as it is and never compared with the file (review reason staged_fact_kept). */
             staged_kept?: string[];
-            /** @description Roster fact targets whose cell could not be read, that the person's record contradicts (a residence status without a foreign nationality, a first hire date after the hire date), or that would change the uploader's own record; nothing is recorded for them and the row still imports. */
+            /** @description Roster fact targets whose cell could not be read, or that the person's record contradicts (a residence status without a foreign nationality, a first hire date after the hire date); nothing is recorded for them and the row still imports. */
             facts_unread?: string[];
             /** @description Values the import does not write, with the flow that does them. For a person on file every difference it leaves as it is; for a new person the cells that need another one (leave dates and type without the status on leave, contract and probation ends without an employment type). */
             deferred?: {
