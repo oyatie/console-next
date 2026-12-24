@@ -23992,10 +23992,10 @@ export interface components {
              * @description update/unchanged — the person's updated_at the plan saw.
              */
             observed?: string;
-            /** @description update — the fields this row changes. */
+            /** @description update — the fields this row changes. company, workplace and org_unit are the first place of a person on file nobody had placed (first_place). */
             diff?: {
                 /** @enum {string} */
-                field: "job" | "position" | "worksite_name" | "worksite_address" | "birth_date" | "employment_type";
+                field: "job" | "position" | "worksite_name" | "worksite_address" | "birth_date" | "employment_type" | "company" | "workplace" | "org_unit";
                 from?: string | null;
                 to: string;
             }[];
@@ -24020,9 +24020,28 @@ export interface components {
                 field: string;
                 from?: string | null;
                 to?: string | null;
-                /** @description entity_transfer (r3:worst-case-22): a legal entity change is a group transfer (or a mistake in the file), never a personnel order; the department change of the same row takes this route too. Import never moves anyone between legal entities. placement — the person has no workplace yet and is placed in the queue of unplaced people. former — the record of someone who left stays as it is. own_record — a roster fact of the uploader, which someone else corrects; an address, email or note is named without its value. */
+                /** @description entity_transfer (r3:worst-case-22): a legal entity change is a group transfer (or a mistake in the file), never a personnel order; the department change of the same row takes this route too. Import never moves anyone between legal entities. placement — the person has no workplace or no department yet, and what the file names does not read to one; done in the queue of unplaced people. former — the record of someone who left stays as it is. own_record — a roster fact or first place of the uploader, which someone else corrects; an address, email or note is named without its value. */
                 route: string;
             }[];
+            /** @description update — where a person on file whom nobody had placed is placed, as a new person is; undone by the import's rollback. A legal entity, workplace or department already recorded is never replaced. */
+            first_place?: {
+                workplace_id: components["schemas"]["Uuid"];
+                /**
+                 * Format: date
+                 * @description The day the place starts; null: the day of the apply.
+                 */
+                hire_date?: string | null;
+                /** @description The department they join; null: the file names none that is known, or they are in one already. */
+                org_unit_id?: components["schemas"]["Uuid"] | null;
+                org_unit?: string | null;
+                org_unit_path?: string[];
+                /** @description The file's department that bound none, kept on the person for the unplaced list. */
+                unresolved_org_unit?: string;
+                /** @enum {string} */
+                unplaced_reason?: "unit_unknown" | "unit_ambiguous" | "unit_left_unplaced";
+                /** @description Nobody had decided their legal entity; it becomes the workplace's. */
+                first_entity: boolean;
+            };
             new_person?: {
                 /** @description IMPORT-2: the employee number apply records, shown here (never invented at apply); null — no employee number assigned. */
                 employee_number?: string | null;
