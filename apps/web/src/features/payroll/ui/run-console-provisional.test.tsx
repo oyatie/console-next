@@ -163,21 +163,35 @@ test("the line preview states overtime in hours and minutes, never a rounded hou
   expect(html).not.toContain("1.33");
 });
 
-test("the pension rate shown for December's work paid in January is December's", () => {
-  const pension = {
-    code: "NATIONAL_PENSION_EMPLOYEE", name: "NPS", basis: "PENSION_STANDARD_INCOME", bearer: "EMPLOYEE_WHOLE", floor_won: null, cap_won: null,
-    instrument_ko: "Statute", article_ko: "Art 1", promulgation_ko: "No 1", source_url: "https://example.com", provenance_ko: "Verified", retrieved_on: "2026-10-01",
+test("December's work paid in January shows December's premium rates and January's tax table", () => {
+  const rate = {
+    name: "Rate", basis: "MONTHLY_REMUNERATION", bearer: "EMPLOYEE_WHOLE", floor_won: null, cap_won: null, instrument_ko: "Statute", article_ko: "Art 1",
+    promulgation_ko: "No 1", source_url: "https://example.com", provenance_ko: "Verified", retrieved_on: "2026-10-01",
   } as const;
-  const rates: PayrollRates = { country_code: "KR", adopted: true, items: [
-    { ...pension, value: "475/10000", rate_num: 475, rate_den: 10_000, status: "ACTIVE", enforced_on: "2026-01-01", effective_from: "2026-01-01", effective_to_exclusive: "2027-01-01" },
-    { ...pension, value: "500/10000", rate_num: 500, rate_den: 10_000, status: "SCHEDULED", enforced_on: "2027-01-01", effective_from: "2027-01-01", effective_to_exclusive: null },
-  ] };
-  const december = { ...detail, run: { ...detail.run, attribution_month: "2027-01", pay_date: "2027-01-10", period_start: "2026-12-01", period_end: "2026-12-31" } };
-  const paid = { ...line("l8", "Han Hotel", false), deductions: [{ code: "NATIONAL_PENSION", amount_won: 142_500 }] } as unknown as PayrollLineSummary;
-  const html = renderToStaticMarkup(
+  const of2026 = { ...rate, status: "ACTIVE", enforced_on: "2026-01-01", effective_from: "2026-01-01", effective_to_exclusive: "2027-01-01" } as const;
+  const of2027 = { ...rate, status: "ACTIVE", enforced_on: "2027-01-01", effective_from: "2027-01-01", effective_to_exclusive: null } as const;
+  const table = { code: "SIMPLIFIED_WITHHOLDING_TABLE", value: null, rate_num: null, rate_den: null, basis: "NOT_APPLICABLE", bearer: "NOT_APPLICABLE" } as const;
+  const rates = (tables: PayrollRates["items"]): PayrollRates => ({ country_code: "KR", adopted: true, items: [
+    { ...of2026, code: "NATIONAL_PENSION_EMPLOYEE", value: "475/10000", rate_num: 475, rate_den: 10_000 },
+    { ...of2027, code: "NATIONAL_PENSION_EMPLOYEE", value: "500/10000", rate_num: 500, rate_den: 10_000 },
+    { ...of2026, code: "EMPLOYMENT_INSURANCE_EMPLOYEE", value: "9/1000", rate_num: 9, rate_den: 1_000 },
+    { ...of2027, code: "EMPLOYMENT_INSURANCE_EMPLOYEE", value: "10/1000", rate_num: 10, rate_den: 1_000 },
+    ...tables,
+  ] });
+  const december = { ...detail, run: { ...detail.run, attribution_month: "2027-01", pay_date: "2027-01-10", period_start: "2026-12-01", period_end: "2026-12-31", variable_period_start: "2026-12-01", variable_period_end: "2026-12-31" } };
+  const deductions = [{ code: "NATIONAL_PENSION", amount_won: 142_500 }, { code: "EMPLOYMENT_INSURANCE", amount_won: 27_000 }, { code: "INCOME_TAX", amount_won: 74_350 }];
+  const paid = { ...line("l8", "Han Hotel", false), deductions, overtime_minutes: 90, overtime_pay_won: 20_000 } as unknown as PayrollLineSummary;
+  const shown = (tables: PayrollRates["items"]) => renderToStaticMarkup(
     <QueryClientProvider client={new QueryClient()}>
-      <RunPayslipPreview detail={december} line={paid} rates={rates} />
+      <RunPayslipPreview detail={december} line={paid} rates={rates(tables)} />
     </QueryClientProvider>,
   );
+  const html = shown([{ ...of2026, ...table, status: "HELD" }, { ...of2027, ...table }]);
   expect(html).toContain(t("payroll.run.rateNote.taxable", { rate: "4.75" }));
+  expect(html).toContain(t("payroll.run.rateNote.taxable", { rate: "0.9" }));
+  expect(html).toContain(t("payroll.run.rateNote.simplifiedTax"));
+  const worked = t("attendanceHolidays.monthN", { n: 12 });
+  expect(html).toContain(t("payroll.run.overtimeTimeDetail", { time: fmtMinutes(90), month: worked }));
+  // A table held back on the pay date explains no tax, whatever December's was.
+  expect(shown([{ ...of2026, ...table }, { ...of2027, ...table, status: "HELD" }])).not.toContain(t("payroll.run.rateNote.simplifiedTax"));
 });

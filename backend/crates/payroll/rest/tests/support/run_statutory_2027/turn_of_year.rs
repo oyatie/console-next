@@ -103,10 +103,10 @@ async fn wages_paid_the_month_after_are_charged_and_counted_in_the_month_worked(
         shop.issue(&january).await;
         let once = |month: &str| (3_000_000, vec![month.to_owned()]);
         for person in [&stays, &hired] {
-            assert_eq!(shop.year(person, 2026).await, once("2027-01"));
-            assert_eq!(shop.year(person, 2027).await, once("2027-02"));
+            assert_eq!(shop.year(person, 2026).await, once("2026-12"));
+            assert_eq!(shop.year(person, 2027).await, once("2027-01"));
         }
-        assert_eq!(shop.year(&leaver, 2026).await, once("2027-01"));
+        assert_eq!(shop.year(&leaver, 2026).await, once("2026-12"));
         assert_eq!(shop.year(&leaver, 2027).await, (0, Vec::new()));
     }
 }

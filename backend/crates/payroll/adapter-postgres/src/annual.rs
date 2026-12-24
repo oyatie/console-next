@@ -106,7 +106,7 @@ pub async fn annual_withholding_in_tx(
     let rows = sqlx::query(
         r#"SELECT i.id, l.legal_entity_id,
                   NULLIF(NULLIF(btrim(i.payload->>'employee_company'),''),'UNKNOWN_COMPANY') AS company,
-                  to_char(r.attribution_month, 'YYYY-MM') AS month,
+                  to_char(r.period_end, 'YYYY-MM') AS month,
                   c.version, c.gross_won, c.net_won, c.total_deductions_won, c.deductions,
                   c.earning_items, c.base_pay_won, c.overtime_pay_won, c.meal_allowance_won,
                   c.retro_adjustment_won,
@@ -136,7 +136,7 @@ pub async fn annual_withholding_in_tx(
            WHERE d.org_id=$1 AND d.employee_id=$2 AND i.recipient_user_id=$3
              AND i.kind='payslip' AND r.status='ISSUED'
              AND r.period_end>=$4 AND r.period_end<$5
-           ORDER BY r.attribution_month,d.issued_at,d.inbox_doc_id"#,
+           ORDER BY r.period_end,d.issued_at,d.inbox_doc_id"#,
     )
     .bind(org.as_uuid())
     .bind(employee)

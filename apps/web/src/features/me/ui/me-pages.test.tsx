@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
-import { fmtMinutes } from "@console/i18n/format";
+import { fmtMinutes, fmtMonth } from "@console/i18n/format";
 import { ApiError } from "../../../reference/authz/api";
 import { MeAttendancePage } from "./me-attendance-page";
 import { MeDeskPage } from "./me-desk-page";
@@ -23,7 +23,7 @@ const state = vi.hoisted(() => ({
   enabled: {} as Record<string, unknown>,
   pending: [] as string[],
   leaveDays: "9.500000",
-  payslips: { items: [] as { id: string; title: string; created_at: string }[], next_cursor: null as string | null },
+  payslips: { items: [] as { id: string; title: string; created_at: string; payslip_meta?: { attribution_month: string; period_end: string } }[], next_cursor: null as string | null },
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -325,4 +325,9 @@ test("the desk's payslip preview says more exist when its page has a next cursor
   const html = render(<MeDeskPage />);
   expect(html).toContain(t("me.desk.previewMore", { shown: 4 }));
   expect(html).not.toContain(t("me.desk.previewCount", { shown: 4, total: 5 }));
+
+  // December's work paid in January is December's payslip.
+  const december = { attribution_month: "2027-01", period_end: "2026-12-31" };
+  state.payslips = { items: [{ id: "doc", title: "Payslip", created_at: "2027-01-08T00:00:00Z", payslip_meta: december }], next_cursor: null };
+  expect(render(<MeDeskPage />)).toContain(fmtMonth("2026-12"));
 });
