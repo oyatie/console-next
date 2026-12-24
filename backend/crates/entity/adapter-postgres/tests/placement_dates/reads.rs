@@ -60,7 +60,7 @@ async fn a_bound_initial_placement_and_a_scheduled_move_keep_their_as_of_dates(o
     }
 }
 
-async fn old_assignment(owner: &PgPool, w: &World) {
+async fn old_assignment(owner: &PgPool, w: &World) -> Uuid {
     let p = employee(owner, &w.actor).await;
     let mut tx = owner.begin().await.unwrap();
     sqlx::query("SET LOCAL session_replication_role = replica")
@@ -81,6 +81,7 @@ async fn old_assignment(owner: &PgPool, w: &World) {
     .await
     .unwrap();
     tx.commit().await.unwrap();
+    p
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -217,4 +218,106 @@ async fn an_opening_is_worked_out_per_workplace_however_many_people_are_there(ow
     }
     assert!(worked_out[0] > 0, "nothing was counted");
     assert_eq!(worked_out[0], worked_out[1], "for one person and for ten");
+}
+
+/// The most times one step over `table` ran, in an executed plan.
+fn passes(node: &serde_json::Value, table: &str) -> Option<i64> {
+    let below = node["Plans"].as_array().into_iter().flatten();
+    let most = below.filter_map(|child| passes(child, table)).max();
+    if most.is_none() && node["Relation Name"] != table {
+        return None;
+    }
+    most.max(node["Actual Loops"].as_i64())
+}
+
+/// The executed plan of the headcount statement that the legal entity list sends, today.
+async fn headcount_plan(owner: &PgPool, w: &World) -> serde_json::Value {
+    let one = counting_connection(owner).await;
+    let store = PgEntityStore::new(one.clone());
+    store
+        .list_entities_at(&w.actor, false, ReadOptions::default())
+        .await
+        .unwrap();
+    // The statement the store just sent, still prepared on its connection.
+    let sent: String = sqlx::query_scalar(
+        "SELECT name FROM pg_prepared_statements WHERE statement LIKE '%first_assignments%'",
+    )
+    .fetch_one(&one)
+    .await
+    .unwrap();
+    let mut tx = one.begin().await.unwrap();
+    sqlx::query("SELECT set_config('app.current_org', $1, true)")
+        .bind(w.actor.org.as_uuid().to_string())
+        .execute(tx.as_mut())
+        .await
+        .unwrap();
+    let mut plan: serde_json::Value = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) EXECUTE {sent}(entity_today(), NULL)"
+    )))
+    .fetch_one(tx.as_mut())
+    .await
+    .unwrap();
+    plan[0]["Plan"].take()
+}
+
+/// Right after a first import the tables have no statistics: the planner then expects one person,
+/// and would put every placement in order again for each of 2,000.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn placements_are_put_in_order_once_before_any_statistics(owner: PgPool) {
+    let w = world(&owner, "2020-03-02", "2020-05-01").await;
+    for _ in 0..10 {
+        old_assignment(&owner, &w).await;
+    }
+    let plan = headcount_plan(&owner, &w).await;
+    assert_eq!(plan["Actual Rows"].as_f64(), Some(10.0));
+    assert_eq!(passes(&plan, "employment_assignments"), Some(1));
+}
+
+/// Someone placed as in [`old_assignment`], with an employment record in three versions.
+async fn recorded_employee(owner: &PgPool, w: &World) {
+    let p = old_assignment(owner, w).await;
+    let mut tx = owner.begin().await.unwrap();
+    sqlx::query("SET LOCAL session_replication_role = replica")
+        .execute(tx.as_mut())
+        .await
+        .unwrap();
+    sqlx::query(
+        "WITH b AS (INSERT INTO employment_source_bindings \
+           (org_id, employee_id, employment_id, actor_id, payload_digest) \
+           VALUES ($1, $2, gen_random_uuid(), $3, decode(repeat('ab', 32), 'hex')) RETURNING *) \
+         INSERT INTO employment_revisions (org_id, employment_id, version, command_id, actor_id, \
+           payload_digest, valid_from, attributes, receipt) \
+         SELECT org_id, employment_id, v, gen_random_uuid(), actor_id, payload_digest, \
+           TIMESTAMPTZ '2020-03-02' + v * INTERVAL '1 year', '{}', '{}' \
+         FROM b, generate_series(1, 3) v",
+    )
+    .bind(*w.actor.org.as_uuid())
+    .bind(p)
+    .bind(*w.actor.user.as_uuid())
+    .execute(tx.as_mut())
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+}
+
+/// The statistics know a small company only; a bigger one was added since. The planner still
+/// expects one person there, and would read every employment record again for each of them.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn employment_records_are_read_once_on_a_smaller_companys_statistics(owner: PgPool) {
+    let small = world(&owner, "2020-03-02", "2020-05-01").await;
+    recorded_employee(&owner, &small).await;
+    sqlx::query("ANALYZE").execute(&owner).await.unwrap();
+    let w = world(&owner, "2020-03-02", "2020-05-01").await;
+    for _ in 0..10 {
+        recorded_employee(&owner, &w).await;
+    }
+    let plan = headcount_plan(&owner, &w).await;
+    assert_eq!(plan["Actual Rows"].as_f64(), Some(10.0));
+    for table in [
+        "employment_source_bindings",
+        "employment_revisions",
+        "employment_assignments",
+    ] {
+        assert_eq!(passes(&plan, table), Some(1), "{table}");
+    }
 }
