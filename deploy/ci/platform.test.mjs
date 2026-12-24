@@ -162,6 +162,26 @@ if (tool === 'syft') fs.writeFileSync(a.at(-1).split('=')[1], JSON.stringify({sp
   assert.equal(first.published[2], '{}\n');
 });
 
+test('every step that runs a script of this repository on Node follows the setup of the pinned version', () => {
+  // A runner image brings whatever Node it was built with, and the retry wrapper does nothing on one before 24.2.
+  const runsScript = /\bnode (?:-\S+ )*[\w./-]+\.(?:[cm]?js|ts)\b/;
+  const missing = [];
+  let scripts = 0;
+  for (const file of readdirSync(join(root, '.github/workflows')).filter(file => /\.ya?ml$/.test(file))) {
+    for (const [name, job] of Object.entries(yaml.load(read(`.github/workflows/${file}`)).jobs)) {
+      (job.steps ?? []).forEach((step, index) => {
+        if (!runsScript.test(step.run ?? '')) return;
+        scripts += 1;
+        if (!job.steps.slice(0, index).some(setup => setup.uses?.startsWith('actions/setup-node@') &&
+          setup.with['node-version-file'] === '.node-version' && (setup.if === undefined || setup.if === step.if)))
+          missing.push(`${file} ${name}: ${step.name ?? step.run}`);
+      });
+    }
+  }
+  assert.ok(scripts > 0);
+  assert.deepEqual(missing, []);
+});
+
 test('every GitHub attestation retries through a transparency-log outage and its last try fails the job', () => {
   // `conclusion` reads success under continue-on-error, so only `outcome` can guard a retry.
   const failed = id => `steps.${id}.outcome == 'failure'`;
