@@ -19,6 +19,10 @@ properties:
     description: True when the caller sees only authorized lines and their subtotals. Whole-run actions are unavailable.
   run:
     $ref: '#/components/schemas/PayrollRunSummary'
+  decision_version:
+    type: [string, 'null']
+    description: Opaque version of the run these figures state, sent back as expected_version with a decision.
+      null when scope_limited.
   legal_basis:
     type: object
   source_summary:

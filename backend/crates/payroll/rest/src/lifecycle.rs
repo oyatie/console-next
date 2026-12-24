@@ -309,7 +309,8 @@ pub(crate) async fn decide_run(
                 reason_code: None,
                 comment: body.reason.as_deref(),
                 expected_step_id: body.expected_step_id,
-                expected_version: body.expected_version.as_deref(),
+                // A screen that names no version is an old one: refused as a changed run is.
+                expected_version: Some(body.expected_version.as_deref().unwrap_or_default()),
                 verify: Some(crate::OVERTIME_CHECKS),
                 step_up_verified,
             };

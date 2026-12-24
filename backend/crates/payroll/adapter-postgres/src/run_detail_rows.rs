@@ -220,7 +220,7 @@ pub(crate) async fn fetch_run_row(
 ) -> Result<Option<sqlx::postgres::PgRow>, PgPayrollError> {
     Ok(sqlx::query(
         r#"
-        SELECT r.id, g.legal_entity_id, r.pay_group_id, r.kind,
+        SELECT r.id, r.org_id, g.legal_entity_id, r.pay_group_id, r.kind,
                to_char(r.attribution_month, 'YYYY-MM') AS attribution_month,
                r.pay_date, r.period_start, r.period_end,
                r.variable_period_start, r.variable_period_end, r.attendance_cutoff_date,

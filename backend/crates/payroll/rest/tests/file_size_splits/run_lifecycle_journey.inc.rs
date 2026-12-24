@@ -203,7 +203,7 @@ async fn full_lifecycle(pool: PgPool, itemized: bool) {
         "POST",
         &format!("/api/v1/payroll/runs/{run}/decision"),
         &submitter_token,
-        Some(json!({"decision": "APPROVE"})),
+        Some(json!({"decision": "APPROVE", "expected_version": &submitted["decision_version"]})),
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "{sod}");
@@ -216,7 +216,7 @@ async fn full_lifecycle(pool: PgPool, itemized: bool) {
         "POST",
         &format!("/api/v1/payroll/runs/{run}/decision"),
         &decider_token,
-        Some(json!({"decision": "REJECT"})),
+        Some(json!({"decision": "REJECT", "expected_version": &submitted["decision_version"]})),
     )
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{no_reason}");
@@ -226,7 +226,8 @@ async fn full_lifecycle(pool: PgPool, itemized: bool) {
         "POST",
         &format!("/api/v1/payroll/runs/{run}/decision"),
         &decider_token,
-        Some(json!({"decision": "REJECT", "reason": "지급 계좌 재확인"})),
+        Some(json!({"decision": "REJECT", "reason": "지급 계좌 재확인",
+            "expected_version": &submitted["decision_version"]})),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{rejected}");
@@ -244,7 +245,7 @@ async fn full_lifecycle(pool: PgPool, itemized: bool) {
     assert_eq!(status, StatusCode::OK, "{withdrawn}");
     assert_eq!(withdrawn["run"]["status"], "CALCULATED");
 
-    let (status, _) = send(
+    let (status, resubmitted) = send(
         &rt,
         &keys,
         "POST",
@@ -254,13 +255,27 @@ async fn full_lifecycle(pool: PgPool, itemized: bool) {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
+    // An approver whose screen still shows the first submission, and a screen that names none.
+    for seen in [&submitted["decision_version"], &Value::Null] {
+        let (status, stale) = send(
+            &rt,
+            &keys,
+            "POST",
+            &format!("/api/v1/payroll/runs/{run}/decision"),
+            &decider_token,
+            Some(json!({"decision": "APPROVE", "expected_version": seen})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT, "{stale}");
+        assert_eq!(stale["error"]["code"], "stale_version");
+    }
     let (status, approved) = send(
         &rt,
         &keys,
         "POST",
         &format!("/api/v1/payroll/runs/{run}/decision"),
         &decider_token,
-        Some(json!({"decision": "APPROVE"})),
+        Some(json!({"decision": "APPROVE", "expected_version": &resubmitted["decision_version"]})),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{approved}");

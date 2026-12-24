@@ -238,8 +238,7 @@ async fn a_leaver_the_month_closed_again_no_longer_holds_leaves_the_run(pool: Pg
         .execute(&pool)
         .await
         .unwrap();
-    let decision = Some(json!({"decision": "APPROVE"}));
-    let (status, waiting) = w.post(&w.decider_token, "decision", decision).await;
+    let (status, waiting) = w.decide(&submitted).await;
     assert_eq!(status, StatusCode::CONFLICT, "{waiting}");
     assert_eq!(waiting["error"]["code"], "attendance_changed");
     let (status, withdrawn) = w.post(&w.token, "withdraw", None).await;

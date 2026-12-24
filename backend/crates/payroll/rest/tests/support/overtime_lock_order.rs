@@ -138,12 +138,10 @@ impl Run {
     }
 
     async fn approve(&self) -> Reply {
-        self.post(
-            &self.reviewer,
-            "decision",
-            Some(json!({"decision":"APPROVE"})),
-        )
-        .await
+        let run = format!("/api/v1/payroll/runs/{}", self.id);
+        let (_, shown) = send(&self.rt, &self.keys, "GET", &run, &self.reviewer, None).await;
+        let body = json!({"decision":"APPROVE", "expected_version": shown["decision_version"]});
+        self.post(&self.reviewer, "decision", Some(body)).await
     }
 
     async fn close(&self, month: &str) -> Result<(), String> {

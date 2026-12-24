@@ -91,10 +91,7 @@ pub(super) fn build_projected_item(
     let net_sum: Option<i64> = row.try_get("net_sum").map_err(db)?;
     let provisional_lines: Option<i64> = row.try_get("provisional_lines").map_err(db)?;
     let due_at: Option<OffsetDateTime> = row.try_get("due_at").map_err(db)?;
-    let decided_count: i64 = row
-        .try_get::<Option<i64>, _>("decided_count")
-        .map_err(db)?
-        .unwrap_or(0);
+    let revision: i64 = row.try_get("revision").map_err(db)?;
     let last_decision: Option<String> = row.try_get("last_decision").map_err(db)?;
     let raw_route: Option<Value> = row.try_get("route").map_err(db)?;
     let has_real_steps = raw_route.is_some();
@@ -166,7 +163,7 @@ pub(super) fn build_projected_item(
         "requester": { "id": submitted_by, "name": submitter_name },
         "requested_at": req_iso,
         "due_at": due_iso,
-        "revision": decided_count + 1,
+        "revision": revision,
         "step_up_required": step_up_required,
         "delegated_from": (box_name == "pending").then_some(delegated_from).flatten(),
         "facts": facts,

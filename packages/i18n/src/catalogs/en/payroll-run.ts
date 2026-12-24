@@ -108,7 +108,7 @@ export const enPayrollRun = {
   "payrollRun.error.exceptions_open": "Resolve all open payroll exceptions before submitting.",
   "payrollRun.error.nothing_calculated": "This run has no calculated pay, so there is nothing to submit.",
   "payrollRun.error.no_deliverable_payslips": "No payslip can be issued yet: no one in this run has a linked account to receive it.",
-  "payrollRun.error.stale_version": "This run changed while you were deciding. Reopen it and decide on the current version.",
+  "payrollRun.error.stale_version": "This run has changed. Check the current figures, then decide.",
   "payrollRun.error.preflight_blocked": "Resolve all hard preflight blockers before closing attendance.",
   "payrollRun.error.payroll_register_deductions_mismatch": "The deductions differ from the register. Check each insurance, tax, settlement and other deduction column, including refund signs. Then calculate again.",
   "payrollRun.error.payroll_register_mismatch": "The final gross, deductions or net pay differ from the register. No changes were saved. Check adjustments and deductions before calculating again.",

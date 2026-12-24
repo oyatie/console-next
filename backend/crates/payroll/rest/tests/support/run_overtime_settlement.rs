@@ -215,14 +215,16 @@ async fn imported_and_approved_overtime_settle_once_and_arrears_link_to_paid_lin
         .0,
         StatusCode::CONFLICT
     );
-    assert_eq!(post(first, "submit".into(), None).await.0, StatusCode::OK);
+    let (status, submitted) = post(first, "submit".into(), None).await;
+    assert_eq!(status, StatusCode::OK, "{submitted}");
+    let version = &submitted["decision_version"];
     let (status, detail) = send(
         &rt,
         &keys,
         "POST",
         &format!("/api/v1/payroll/runs/{first}/decision"),
         &reviewer_token,
-        Some(json!({"decision":"APPROVE"})),
+        Some(json!({"decision":"APPROVE", "expected_version": version})),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{detail}");

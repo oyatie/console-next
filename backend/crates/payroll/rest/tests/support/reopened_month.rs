@@ -232,13 +232,20 @@ impl ReopenedMonth {
         }
     }
 
+    /// Approves the run as `shown`.
+    async fn decide(&self, shown: &Value) -> (StatusCode, Value) {
+        let version = &shown["decision_version"];
+        let decision = json!({"decision": "APPROVE", "expected_version": version});
+        self.post(&self.decider_token, "decision", Some(decision))
+            .await
+    }
+
     /// Confirms every exception, submits and approves the run.
     async fn approve(&self) {
         self.confirm().await;
         let (status, submitted) = self.post(&self.token, "submit", None).await;
         assert_eq!(status, StatusCode::OK, "{submitted}");
-        let decision = Some(json!({"decision": "APPROVE"}));
-        let (status, approved) = self.post(&self.decider_token, "decision", decision).await;
+        let (status, approved) = self.decide(&submitted).await;
         assert_eq!(status, StatusCode::OK, "{approved}");
         assert_eq!(approved["run"]["status"], "APPROVED");
     }

@@ -5,7 +5,7 @@ import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { fmtNumber } from "@console/i18n/format";
 import { todayKst } from "../../../lib/pure/today";
-import { useCommand } from "../../../lib/react/command";
+import { readsAreStale, useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
@@ -56,6 +56,9 @@ export function RunLifecycleSheet({
   const [attest, setAttest] = useState<string[]>([]);
   const [decision, setDecision] = useState<"APPROVE" | "REJECT">("APPROVE");
   const [decisionReason, setDecisionReason] = useState("");
+  // The run as it stood when the sheet opened, so figures read again under the pointer are never decided unseen. A
+  // refusal says they changed; from then on the ones on screen are decided.
+  const [opened, setOpened] = useState(detail.decision_version);
   const [scheduledDate, setScheduledDate] = useState(detail.run.pay_date ?? "");
   const [scheduledTime, setScheduledTime] = useState("");
   const [invalidDate, setInvalidDate] = useState(false);
@@ -83,7 +86,11 @@ export function RunLifecycleSheet({
         case "decide":
           return decidePayrollRun(detail.run.id, {
             decision,
+            expected_version: opened ?? detail.decision_version ?? undefined,
             ...(decisionReason.trim() ? { reason: decisionReason.trim() } : {}),
+          }).catch((error) => {
+            if (readsAreStale(error)) setOpened(undefined);
+            throw error;
           });
         case "withdraw":
           return withdrawPayrollRun(detail.run.id);
@@ -165,6 +172,7 @@ export function RunLifecycleSheet({
       return t("payrollRun.blocked.exceptionsOpen", { count: detail.exceptions_open });
     }
     if (kind === "submit" && heldLines > 0) return t("payroll.run.attentionNote");
+    if (kind === "decide" && detail.run.status !== "SUBMITTED" && !cmd.isPending) return t("approvals.viewer.unavailable");
     if (kind === "decide" && decision === "REJECT" && !decisionReason.trim()) {
       return t("payrollRun.decision.rejectRequiresReason");
     }

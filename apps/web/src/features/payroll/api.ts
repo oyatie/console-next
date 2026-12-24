@@ -194,7 +194,8 @@ async function withPayrollStepUp<T>(send: (step_up?: PayrollStepUp) => Promise<T
   }
 }
 
-export const decidePayrollRun = (id: string, body: components["schemas"]["DecidePayrollRunRequest"]) =>
+/** `expected_version`: the version of the run on screen; the server refuses a decision on any other. */
+export const decidePayrollRun = (id: string, body: components["schemas"]["DecidePayrollRunRequest"] & { expected_version: string | undefined }) =>
   withPayrollStepUp(step_up =>
     unwrap(api.POST("/api/v1/payroll/runs/{id}/decision", { params: { path: { id } }, body: step_up ? { ...body, step_up } : body })),
   );
