@@ -3,12 +3,16 @@
 #   "ID", # expires YYYY-MM-DD: reason
 # and scripts/check-audit-ignores.mjs fails on drift, a missing reason, or an
 # expired entry. Fuller rationale for each ID sits beside it in deny.toml.
+# Only this file lists a package that is in Cargo.lock but never compiled:
+#   "ID", # lock file only: reason
+# cargo-audit reads the lock file; cargo-deny reads what is built, with every
+# feature, and refuses the package on the day something compiles it.
 [advisories]
 ignore = [
-  "RUSTSEC-2023-0071", # expires 2027-01-07: rsa is lockfile-only via sqlx 0.8 optional MySQL metadata and absent from the all-target build graph; fixed 0.10 is outside sqlx 0.8's range
+  "RUSTSEC-2023-0071", # lock file only: rsa comes with the optional MySQL driver of sqlx 0.8, which nothing enables; goes when the job queue moves to sqlx 0.9
   "RUSTSEC-2024-0436", # expires 2027-01-07: paste is unmaintained, not vulnerable; build-time proc-macro via umya-spreadsheet, no runtime surface
   "RUSTSEC-2026-0441", # expires 2027-02-05: pin-utils is unmaintained, not vulnerable; via async-imap (comms IMAP adapter, not in MVP), 0.12 still depends on it
-  "RUSTSEC-2026-0459", # expires 2027-01-09: libsqlite3-sys is lockfile-only via sqlx's optional SQLite driver and absent from the all-target build graph; fixed 0.39 is outside sqlx's range
+  "RUSTSEC-2026-0459", # lock file only: libsqlite3-sys comes with the optional SQLite driver of sqlx, which nothing enables; goes with sqlx 0.9.1
   "RUSTSEC-2026-0543", # expires 2027-01-16: chrono is unmaintained, not vulnerable; it is the backend's date and time library, and moving off it is a separate change
   "RUSTSEC-2026-0555", # expires 2027-01-16: chrono-tz is unmaintained, not vulnerable; confined to non-MVP workflow_schedules cron boundary alongside chrono (RUSTSEC-2026-0543), no fixed release
 ]
