@@ -100,17 +100,7 @@ async fn check(
     request: &RequestRow,
     ports: RehearsalPorts<'_>,
 ) -> Result<PreflightReport, PgOrgChangeError> {
-    let mut report = compute_preflight(
-        tx,
-        run.0,
-        request.kind,
-        &request.target,
-        &request.proposal,
-        request.effective_date,
-        run.2,
-        None,
-    )
-    .await?;
+    let mut report = compute_preflight(tx, run.0, (id, request), run.2, None).await?;
     dry_run_apply(tx, run, id, request, ports, (false, None), &mut report).await?;
     Ok(report)
 }

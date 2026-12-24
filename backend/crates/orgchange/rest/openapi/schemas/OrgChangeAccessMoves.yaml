@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+required: [moves]
+properties:
+  moves:
+    type: array
+    items: {$ref: '#/components/schemas/OrgChangeAccessMove'}

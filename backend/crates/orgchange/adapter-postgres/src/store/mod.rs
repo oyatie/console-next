@@ -1,3 +1,4 @@
+mod access_moves;
 mod apply_reach;
 mod approval_policy;
 mod archive_cancel;
@@ -17,6 +18,7 @@ mod draft_admission;
 mod effectuate;
 mod inbox_scope;
 mod open_changes;
+pub use access_moves::{OpenAccessMoves, access_move_facts_in_tx, open_access_moves_in_tx};
 pub use inbox_scope::{InboxScope, inbox_scope_in_tx};
 mod org_unit_reads;
 mod queries;
@@ -30,6 +32,7 @@ mod submission;
 mod submit;
 pub use sole_holder::sole_holder_eligibility_in_tx;
 
+pub(crate) use access_moves::access_error;
 pub(crate) use approval_policy::{delegate_name, delegations};
 pub(crate) use detail::*;
 pub(crate) use effectuate::effectuate_in_tx;

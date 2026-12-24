@@ -46,17 +46,8 @@ impl PgOrgChangeStore {
                 let openable = access
                     .visible_employees(Feature::EmployeeDirectoryRead.as_str())
                     .map_err(|e| KernelError::internal(format!("people scope unavailable: {e}")))?;
-                let mut report = compute_preflight(
-                    tx,
-                    org,
-                    request.kind,
-                    &request.target,
-                    &request.proposal,
-                    request.effective_date,
-                    now,
-                    Some(&openable),
-                )
-                .await?;
+                let mut report =
+                    compute_preflight(tx, org, (id, &request), now, Some(&openable)).await?;
                 let ports = (
                     employment_transfer.as_deref(),
                     org_unit_write.as_deref(),
@@ -171,11 +162,7 @@ impl PgOrgChangeStore {
                 let mut report = compute_preflight(
                     tx,
                     org,
-                    request.kind,
-                    &request.target,
-                    &request.proposal,
-                    request.effective_date,
-                    now,
+                    (id, &request), now,
                     None,
                 )
                 .await?;

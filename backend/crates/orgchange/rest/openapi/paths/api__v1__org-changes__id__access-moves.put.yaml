@@ -1,0 +1,45 @@
+tags:
+- org
+operationId: chooseOrgChangeAccessMoves
+summary: Choose what becomes of the access on closing departments
+description: >-
+  Each choice is kept with the change and carried out when the department closes; a change that never applies takes
+  nothing. The drafter chooses with the draft; what they may not manage themselves is kept as asked. After that whoever
+  manages access there decides what is still open, and gives access anew that the closing ended without moving it. The
+  choice needs a fresh passkey. 409 lifecycle.refuse.stale_version when the access is no longer open to a choice, and
+  scope_node_closed when the place closes with the change.
+security:
+- bearerAuth: []
+parameters:
+- name: id
+  in: path
+  required: true
+  schema:
+    $ref: '#/components/schemas/Uuid'
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        $ref: '#/components/schemas/ChooseOrgChangeAccessMovesRequest'
+responses:
+  '200':
+    description: The access after the choice.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/OrgChangeAccessMoves'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'
+  '404':
+    $ref: '#/components/responses/NotFound'
+  '409':
+    $ref: '#/components/responses/Conflict'
+  '422':
+    $ref: '#/components/responses/ValidationError'
+  '428':
+    $ref: '#/components/responses/PreconditionRequired'
+  '503':
+    $ref: '#/components/responses/ServiceUnavailable'

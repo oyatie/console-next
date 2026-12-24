@@ -5,6 +5,10 @@
 //! and a scheduled change can be cancelled, rescheduled, or applies on its
 //! effective date by itself (regression: org-01, org-04, org-05, org-07, org-02).
 
+#[path = "org_change_people/access_moves.rs"]
+mod access_moves;
+#[path = "org_change_people/access_moves_held_back.rs"]
+mod access_moves_held_back;
 #[path = "org_change_people/dated.rs"]
 mod dated;
 #[path = "org_change_people/depth.rs"]

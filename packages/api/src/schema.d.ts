@@ -12162,6 +12162,30 @@ export interface paths {
         patch: operations["updateOrgChangeDraft"];
         trace?: never;
     };
+    "/api/v1/org-changes/{id}/access-moves": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What becomes of the access on closing departments
+         * @description Every grant given on a department the change closes, with what was chosen for it, and after the closing what became of it. Whoever may read the change reads all of it; somebody who only manages access reads what they may decide, and gets 404 when that is nothing. A change that ended without closing anything has none.
+         */
+        get: operations["getOrgChangeAccessMoves"];
+        /**
+         * Choose what becomes of the access on closing departments
+         * @description Each choice is kept with the change and carried out when the department closes; a change that never applies takes nothing. The drafter chooses with the draft; what they may not manage themselves is kept as asked. After that whoever manages access there decides what is still open, and gives access anew that the closing ended without moving it. The choice needs a fresh passkey. 409 lifecycle.refuse.stale_version when the access is no longer open to a choice, and scope_node_closed when the place closes with the change.
+         */
+        put: operations["chooseOrgChangeAccessMoves"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/org-changes/{id}/approval-steps/{stepId}/decision": {
         parameters: {
             query?: never;
@@ -18114,6 +18138,11 @@ export interface components {
                 command_id?: string | null;
                 grants?: components["schemas"]["AccessEffectiveEntry"][];
                 is_ops?: boolean;
+                /** @description Access on a closing department, for whoever manages access there; closed once the department is. */
+                access_moves?: {
+                    count: number;
+                    closed: boolean;
+                };
                 /** @description Present on a to-do request the caller made; the note is present only when it was sent back. */
                 todo?: {
                     /** @enum {string} */
@@ -18543,6 +18572,16 @@ export interface components {
             proposal_names?: {
                 [key: string]: string;
             };
+            /** @description What happens to the access given on the departments the change closes, covered by the fingerprint. */
+            access_moves?: {
+                state: components["schemas"]["OrgChangeAccessMoveState"];
+                /** @description Null for an approver who reads part of the organization. */
+                account_name?: string | null;
+                role_name: string;
+                unit_name: string;
+                /** @description Where it moves; null when it does not. */
+                to_name?: string | null;
+            }[];
             /** @description Source event sequence length plus one; the fingerprint also covers edits without new events. */
             revision: number;
             /** @description Opaque snapshot token covering the source request, proposal, route and displayed facts. */
@@ -21018,6 +21057,14 @@ export interface components {
             /** @description A `sign_in_id_change` reason code (NAME_CHANGE, INPUT_ERROR, HOLDER_REQUEST, SECURITY_INCIDENT, a tenant code, or OTHER with a note). */
             reason_code: string;
             note?: string | null;
+        };
+        ChooseOrgChangeAccessMovesRequest: {
+            moves: {
+                grantId: components["schemas"]["Uuid"];
+                /** @description Where the access moves; absent or null ends it with the department. */
+                to?: components["schemas"]["OrgChangeAccessPlace"] | null;
+            }[];
+            step_up: components["schemas"]["PasskeyStepUpAssertion"];
         };
         ClaimWorkflowTaskRequest: {
             idempotency_key: string;
@@ -29449,6 +29496,35 @@ export interface components {
             /** @description Request path without the query string. */
             path: string;
             session_family_id?: components["schemas"]["Uuid"] | null;
+        };
+        OrgChangeAccessMove: {
+            grantId: components["schemas"]["Uuid"];
+            state: components["schemas"]["OrgChangeAccessMoveState"];
+            /** @description Why it was not moved, or ended by itself. */
+            code?: string;
+            accountId: components["schemas"]["Uuid"];
+            /** @description Absent for a reader of part of the organization, unless they decide on this access. */
+            accountName?: string;
+            roleName: string;
+            unitId: components["schemas"]["Uuid"];
+            unitName: string;
+            to?: components["schemas"]["OrgChangeAccessNamedPlace"];
+            suggested?: components["schemas"]["OrgChangeAccessNamedPlace"];
+            /** @description Whether the caller may decide now what becomes of it. */
+            mayChoose: boolean;
+        };
+        /** @description UNDECIDED and ASKED (chosen by somebody who may not manage it) wait for somebody who manages access. ENDS and MOVES happen when the department closes; ENDED and MOVED did. NOT_MOVED ended with the department and waits to be given anew. */
+        OrgChangeAccessMoveState: string;
+        OrgChangeAccessMoves: {
+            moves: components["schemas"]["OrgChangeAccessMove"][];
+        };
+        OrgChangeAccessNamedPlace: components["schemas"]["OrgChangeAccessPlace"] & {
+            name: string;
+        };
+        OrgChangeAccessPlace: {
+            /** @enum {string} */
+            kind: "LEGAL_ENTITY" | "WORKPLACE" | "DEPARTMENT";
+            nodeId: components["schemas"]["Uuid"];
         };
         /** @description Approval role or head-resolver key; clients must tolerate tenant-configured keys beyond the built-in defaults. */
         OrgChangeApprovalRoleKey: string;
@@ -63547,6 +63623,65 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getOrgChangeAccessMoves: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The access and what becomes of it. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgChangeAccessMoves"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    chooseOrgChangeAccessMoves: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChooseOrgChangeAccessMovesRequest"];
+            };
+        };
+        responses: {
+            /** @description The access after the choice. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgChangeAccessMoves"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+            428: components["responses"]["PreconditionRequired"];
             503: components["responses"]["ServiceUnavailable"];
         };
     };

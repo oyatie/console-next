@@ -3,18 +3,16 @@ use console_platform_authz::cedar_pbac::visible::EmployeeVisibility;
 
 pub(crate) const FREEZE_WINDOW_REVIEW: &str = "FREEZE_WINDOW_REVIEW";
 
-#[allow(clippy::too_many_arguments)] // + the tenant, for the Company-root parent id
 pub(crate) async fn compute_preflight(
     tx: Tx<'_, '_>,
     org: OrgId,
-    kind: OrgChangeKind,
-    target: &OrgChangeTarget,
-    proposal: &[OrgProposalOp],
-    effective_date: Date,
+    (id, request): (Uuid, &RequestRow),
     now: OffsetDateTime,
     // Whom the reader may open, for a check that is shown; a submission names nobody.
     reader: Option<&EmployeeVisibility>,
 ) -> Result<PreflightReport, PgOrgChangeError> {
+    let (kind, target, effective_date) = (request.kind, &request.target, request.effective_date);
+    let proposal = request.proposal.as_slice();
     // A draft stored before decisions #18 may still hold a retired op.
     refuse_retired(proposal)?;
     let mut blockers = Vec::new();
@@ -194,8 +192,16 @@ pub(crate) async fn compute_preflight(
             dependents_total += scoped_people;
         }
     }
-    if let Some(ending) = access_ending(tx, proposal, effective_date).await? {
+    if let Some(ending) = access_ending(tx, id, proposal, effective_date).await? {
         ran.insert(ACCESS_ENDS);
+        if let Some(blocker) = last_manager(tx, org, proposal, effective_date).await? {
+            restrict_dependents.push(Dependent {
+                kind: blocker.dependent_kind.clone(),
+                id: org.to_string(),
+                on_delete: OnDelete::Restrict,
+            });
+            blockers.push(blocker);
+        }
         if ending > 0 {
             warnings.push(PreflightWarning {
                 code: ACCESS_ENDS.to_owned(),

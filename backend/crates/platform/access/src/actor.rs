@@ -6,7 +6,7 @@ use console_kernel_core::OrgId;
 use console_kernel_core::{AuditAction, AuditEvent, KernelError, TraceContext};
 use console_platform_authz::Principal;
 use console_platform_authz::access::{
-    AccessSlice, AccessSubject, Domain, Level, NodeKind, NodePath, action_group, dept_path,
+    AccessSnapshot, AccessSubject, Domain, Level, NodeKind, NodePath, action_group, dept_path,
     load_access_subject, scope_path,
 };
 use console_settings_domain::code_lists::{
@@ -14,6 +14,7 @@ use console_settings_domain::code_lists::{
 };
 use sqlx::Row;
 use sqlx::{Postgres, Transaction};
+use std::sync::Arc;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -23,31 +24,31 @@ use crate::error::{AccessError, AccessResult, Refusal};
 
 pub(crate) struct Actor {
     pub principal: Principal,
-    pub subject: AccessSubject,
-    slice: Option<AccessSlice>,
+    access: Arc<AccessSnapshot>,
 }
 
 impl Actor {
-    /// Load the caller inside `tx` (the same transaction as the write it guards).
+    /// Load the caller inside `tx` (the same transaction as the write it guards). A read reuses what its
+    /// request loaded already.
     pub(crate) async fn load(
         tx: &mut Transaction<'_, Postgres>,
         principal: &Principal,
     ) -> AccessResult<Self> {
-        let subject = load_access_subject(
-            tx,
-            principal.org_id,
-            *principal.user_id.as_uuid(),
-            OffsetDateTime::now_utc(),
-        )
-        .await?;
-        let slice = AccessSlice::compile(&subject)
-            .map_err(|e| tracing::warn!(error = %e, "authz_eval_error: caller slice refused"))
-            .ok();
+        let (org, account) = (principal.org_id, *principal.user_id.as_uuid());
+        let access = match console_platform_request_context::current_access_snapshot(org, account) {
+            Some(access) => access,
+            None => Arc::new(AccessSnapshot::new(
+                load_access_subject(tx, org, account, OffsetDateTime::now_utc()).await?,
+            )),
+        };
         Ok(Self {
             principal: principal.clone(),
-            subject,
-            slice,
+            access,
         })
+    }
+
+    pub(crate) fn subject(&self) -> &AccessSubject {
+        self.access.subject()
     }
 
     pub(crate) fn org(&self) -> OrgId {
@@ -64,11 +65,11 @@ impl Actor {
 
     /// Does the caller hold `domain` × `level` over `at`? Any engine error is no.
     pub(crate) fn may(&self, domain: Domain, level: Level, at: &NodePath) -> bool {
-        self.slice.as_ref().is_some_and(|s| {
-            s.allows(&action_group(domain, level), at)
-                .map_err(|e| tracing::warn!(error = %e, "authz_eval_error: decision denied"))
-                .unwrap_or(false)
-        })
+        self.access
+            .slice()
+            .and_then(|s| s.allows(&action_group(domain, level), at))
+            .map_err(|e| tracing::warn!(error = %e, "authz_eval_error: decision denied"))
+            .unwrap_or(false)
     }
 
     /// Grantor ceiling (GR-7): the caller already holds every (domain, level)
@@ -96,8 +97,8 @@ impl Actor {
 
     /// Access management `level` over some node (or ops), or 403 `access_denied`.
     pub(crate) fn require_some_access(&self, level: Level) -> AccessResult<()> {
-        let holds = self.subject.is_ops
-            || self.subject.grants.iter().any(|g| {
+        let holds = self.subject().is_ops
+            || self.subject().grants.iter().any(|g| {
                 g.lines
                     .iter()
                     .any(|l| l.domain == Domain::Access && l.levels.contains(&level))

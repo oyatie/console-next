@@ -105,7 +105,7 @@ async fn role_lines(
     lines_of(tx, actor.org(), role, version).await
 }
 
-fn require_scope_edit(actor: &Actor, at: &NodePath) -> AccessResult<()> {
+pub(crate) fn require_scope_edit(actor: &Actor, at: &NodePath) -> AccessResult<()> {
     if actor.may(
         console_platform_authz::access::Domain::Access,
         Level::Edit,
@@ -117,7 +117,7 @@ fn require_scope_edit(actor: &Actor, at: &NodePath) -> AccessResult<()> {
     }
 }
 
-async fn check_inner(
+pub(crate) async fn check_inner(
     tx: &mut Transaction<'_, Postgres>,
     actor: &Actor,
     phase: TenantPhase,

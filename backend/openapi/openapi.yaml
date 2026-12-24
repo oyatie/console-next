@@ -27531,6 +27531,85 @@ paths:
           $ref: '#/components/responses/ValidationError'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/org-changes/{id}/access-moves:
+    get:
+      tags:
+      - org
+      operationId: getOrgChangeAccessMoves
+      summary: What becomes of the access on closing departments
+      description: >-
+        Every grant given on a department the change closes, with what was chosen for it, and after the closing what became of
+        it. Whoever may read the change reads all of it; somebody who only manages access reads what they may decide, and gets
+        404 when that is nothing. A change that ended without closing anything has none.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      responses:
+        '200':
+          description: The access and what becomes of it.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgChangeAccessMoves'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+    put:
+      tags:
+      - org
+      operationId: chooseOrgChangeAccessMoves
+      summary: Choose what becomes of the access on closing departments
+      description: >-
+        Each choice is kept with the change and carried out when the department closes; a change that never applies takes
+        nothing. The drafter chooses with the draft; what they may not manage themselves is kept as asked. After that whoever
+        manages access there decides what is still open, and gives access anew that the closing ended without moving it. The
+        choice needs a fresh passkey. 409 lifecycle.refuse.stale_version when the access is no longer open to a choice, and
+        scope_node_closed when the place closes with the change.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChooseOrgChangeAccessMovesRequest'
+      responses:
+        '200':
+          description: The access after the choice.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgChangeAccessMoves'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/v1/org-changes/{id}/approval-steps/{stepId}/decision:
     post:
       tags:
@@ -42290,6 +42369,7 @@ components:
           - org_change_scheduled
           - org_change_rejected
           - org_change_settle
+          - access_move
           - hr_exit
           - hr_exit_confirm
           - hr_exit_confirm_hq
@@ -42495,6 +42575,13 @@ components:
                 $ref: '#/components/schemas/AccessEffectiveEntry'
             is_ops:
               type: boolean
+            access_moves:
+              type: object
+              description: Access on a closing department, for whoever manages access there; closed once the department is.
+              required: [count, closed]
+              properties:
+                count: {type: integer, minimum: 1}
+                closed: {type: boolean}
             todo:
               type: object
               description: Present on a to-do request the caller made; the note is present only when it was sent back.
@@ -43381,6 +43468,18 @@ components:
             type: object
             description: Current names of same-tenant organization units referenced by the proposal, covered by the fingerprint.
             additionalProperties: {type: string}
+          access_moves:
+            type: array
+            description: What happens to the access given on the departments the change closes, covered by the fingerprint.
+            items:
+              type: object
+              required: [state, role_name, unit_name]
+              properties:
+                state: {$ref: '#/components/schemas/OrgChangeAccessMoveState'}
+                account_name: {type: [string, 'null'], description: Null for an approver who reads part of the organization.}
+                role_name: {type: string}
+                unit_name: {type: string}
+                to_name: {type: [string, 'null'], description: Where it moves; null when it does not.}
           revision:
             type: integer
             description: Source event sequence length plus one; the fingerprint also covers edits without new events.
@@ -47056,6 +47155,30 @@ components:
           type:
           - string
           - 'null'
+    ChooseOrgChangeAccessMovesRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required: [moves, step_up]
+      properties:
+        moves:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            type: object
+            additionalProperties: false
+            required: [grantId]
+            properties:
+              grantId:
+                $ref: '#/components/schemas/Uuid'
+              to:
+                description: Where the access moves; absent or null ends it with the department.
+                oneOf:
+                - {$ref: '#/components/schemas/OrgChangeAccessPlace'}
+                - {type: 'null'}
+        step_up:
+          $ref: '#/components/schemas/PasskeyStepUpAssertion'
     ClaimWorkflowTaskRequest:
       type: object
       required:
@@ -63688,6 +63811,67 @@ components:
           oneOf:
           - $ref: '#/components/schemas/Uuid'
           - type: 'null'
+    OrgChangeAccessMove:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [grantId, state, accountId, roleName, unitId, unitName, mayChoose]
+      properties:
+        grantId:
+          $ref: '#/components/schemas/Uuid'
+        state:
+          $ref: '#/components/schemas/OrgChangeAccessMoveState'
+        code:
+          type: string
+          description: Why it was not moved, or ended by itself.
+        accountId:
+          $ref: '#/components/schemas/Uuid'
+        accountName:
+          type: string
+          description: Absent for a reader of part of the organization, unless they decide on this access.
+        roleName: {type: string}
+        unitId:
+          $ref: '#/components/schemas/Uuid'
+        unitName: {type: string}
+        to:
+          $ref: '#/components/schemas/OrgChangeAccessNamedPlace'
+        suggested:
+          $ref: '#/components/schemas/OrgChangeAccessNamedPlace'
+        mayChoose:
+          type: boolean
+          description: Whether the caller may decide now what becomes of it.
+    OrgChangeAccessMoveState:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: string
+      description: >-
+        UNDECIDED and ASKED (chosen by somebody who may not manage it) wait for somebody who manages access. ENDS and MOVES
+        happen when the department closes; ENDED and MOVED did. NOT_MOVED ended with the department and waits to be given anew.
+      x-extensible-enum: [UNDECIDED, ASKED, ENDS, MOVES, ENDED, MOVED, NOT_MOVED]
+    OrgChangeAccessMoves:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [moves]
+      properties:
+        moves:
+          type: array
+          items: {$ref: '#/components/schemas/OrgChangeAccessMove'}
+    OrgChangeAccessNamedPlace:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      allOf:
+      - {$ref: '#/components/schemas/OrgChangeAccessPlace'}
+      - type: object
+        required: [name]
+        properties:
+          name: {type: string}
+    OrgChangeAccessPlace:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [kind, nodeId]
+      properties:
+        kind:
+          type: string
+          enum: [LEGAL_ENTITY, WORKPLACE, DEPARTMENT]
+        nodeId:
+          $ref: '#/components/schemas/Uuid'
     OrgChangeApprovalRoleKey:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: string

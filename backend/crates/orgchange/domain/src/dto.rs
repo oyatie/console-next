@@ -264,3 +264,7 @@ pub use dto_org_unit::*;
 #[path = "dto_preflight.rs"]
 mod dto_preflight;
 pub use dto_preflight::*;
+
+#[path = "dto_access_moves.rs"]
+mod dto_access_moves;
+pub use dto_access_moves::*;
