@@ -156,6 +156,10 @@ test("a whole amount is read at its own size or not at all, typed or pasted", ()
   expect(parseNumberText("40.00", "decimal").canonical).toBe("40.00");
 });
 
+test("a very long gap in a pasted text is refused without holding up the page", () => {
+  expect(wholeOf(`1${" ".repeat(200_000)}2`)).toBeNull();
+});
+
 test("a whole amount typed key by key never grows by its decimals or shrinks while it is edited", () => {
   const type = (keys: string, from = "") => [...keys].reduce((held, key) => typedWhole(wholeText(held) + key), from);
   expect(wholeOf(type("3200000.00"))).toBe(3200000);
