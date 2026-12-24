@@ -33,6 +33,9 @@ pub struct OrgChangeSummary {
     pub code: String,
     pub kind: OrgChangeKind,
     pub status: OrgChangeStatus,
+    /// An approved change its schedule could not apply on the date it has now.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub refused: bool,
     pub target: OrgChangeTarget,
     #[serde(with = "iso_date")]
     pub effective_date: Date,

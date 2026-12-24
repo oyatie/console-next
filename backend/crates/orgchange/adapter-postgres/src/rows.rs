@@ -13,7 +13,10 @@ macro_rules! select_request {
      (SELECT e.command_id FROM ordinary_audit_events e WHERE e.org_id=r.org_id \
        AND e.target_type='org_change_request' AND e.target_id=r.id::text \
        AND e.outcome='ALLOWED' AND e.command_id IS NOT NULL \
-       ORDER BY e.created_at DESC,e.id DESC LIMIT 1) AS command_id \
+       ORDER BY e.created_at DESC,e.id DESC LIMIT 1) AS command_id, \
+     (r.status = 'APPROVED' AND (SELECT e.action FROM org_change_events e WHERE e.org_id = r.org_id \
+       AND e.request_id = r.id AND e.action IN ('effectuate.refused', 'reschedule') \
+       ORDER BY e.created_at DESC, e.id DESC LIMIT 1) IS NOT DISTINCT FROM 'effectuate.refused') AS refused \
      FROM org_change_requests r LEFT JOIN person_accounts_current du ON du.id = r.drafted_by \
      LEFT JOIN LATERAL (SELECT s.role_key, au.display_name, s.due_at, ",
             crate::store::delegate_name!(),
@@ -130,6 +133,7 @@ pub(crate) async fn summary_from_row(
         code: row.try_get("code")?,
         kind: OrgChangeKind::from_db(row.try_get::<String, _>("kind")?.as_str())?,
         status,
+        refused: row.try_get("refused")?,
         target: OrgChangeTarget {
             kind: TargetKind::from_db(row.try_get::<String, _>("target_kind")?.as_str())?,
             target_ref: row.try_get("target_ref")?,

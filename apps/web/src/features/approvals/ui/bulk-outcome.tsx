@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { t } from "@console/i18n";
-import { fmtDate } from "@console/i18n/format";
 import { CommandError } from "../../../lib/react/command-error";
-import { checkedNote } from "../../../reference/org/found";
+import { approvedNote } from "../../../reference/org/found";
 import type { BulkApprovalDecisionResult } from "../api";
 import { decisionRefusalText } from "../present";
 import s from "./approvals-page.module.css";
@@ -25,7 +24,7 @@ export function BulkOutcome({ error, receipt }: { error: unknown; receipt: { res
             <bdi key={r.id}>{t("approvals.bulk.refusedItem", { name: name(r.id), reason: r.error_code ? decisionRefusalText(r.error_code) : r.message ?? t("approvals.viewer.unavailable") })}</bdi>
           ))}
           {receipt.results.map(r => r.effective_date && r.preflight?.blockers.length ? (
-            <bdi key={r.id}>{t("approvals.bulk.refusedItem", { name: name(r.id), reason: checkedNote({}, [t("orgChange.decided.applies", { date: fmtDate(r.effective_date) })], r.preflight).message })}</bdi>
+            <bdi key={r.id}>{t("approvals.bulk.refusedItem", { name: name(r.id), reason: approvedNote({}, "", { status: "APPROVED", effectiveDate: r.effective_date, preflight: r.preflight }).message })}</bdi>
           ) : null)}
         </div>
       ) : null}

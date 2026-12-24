@@ -64131,6 +64131,9 @@ components:
           $ref: '#/components/schemas/Timestamp'
         supersedesId:
           $ref: '#/components/schemas/Uuid'
+        refused:
+          type: boolean
+          description: True for an approved change that could not be applied on the date it has now; omitted otherwise.
         waitingOn:
           type: object
           description: The approval step a request in approval waits on now; omitted in every other status.

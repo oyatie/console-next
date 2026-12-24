@@ -250,6 +250,11 @@ async fn two_late_changes_to_one_department_apply_on_one_day_unless_they_move_th
     let waits = t.request(&came).await;
     assert_eq!(waits["status"], "APPROVED", "{waits}");
     assert_eq!(refusals(&waits), ["ASSIGNMENT_STARTS_ON_MOVE_DATE"]);
+    // The list says so too, and only of the change that failed.
+    let (_, list) = t.ops.send("GET", CHANGES, None, false).await;
+    let failed = list["items"].as_array().unwrap().iter();
+    let failed: Vec<_> = failed.filter(|c| c["refused"] == true).collect();
+    assert_eq!((failed.len(), &failed[0]["id"]), (1, &json!(came)));
     // It waits for whoever may move it, its writer or not, until somebody has.
     let other = t.caller("SUPER_ADMIN").await;
     let waiting = [("org_change_apply".to_owned(), came.clone())];
@@ -258,6 +263,7 @@ async fn two_late_changes_to_one_department_apply_on_one_day_unless_they_move_th
 
     let (status, moved) = redate(&t, &came, &day(1)).await;
     assert_eq!(status, StatusCode::OK, "{moved}");
+    assert_eq!(moved.get("refused"), None);
     assert!(asked(&other).await.is_empty());
     let tomorrow = today() + Duration::days(1);
     assert_eq!(apply_due_org_changes(&t.owner, tomorrow).await, Ok(1));

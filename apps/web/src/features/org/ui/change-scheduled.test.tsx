@@ -64,7 +64,7 @@ test("a change that only its day stopped says so once and moves to the next day 
   await run();
   expect(seen.edit).toHaveBeenCalledWith({ effectiveDate: "2026-12-12", expected_version: "v7" });
   onSuccess({ ...d, preflight: report({ warnings: [{ code: "FREEZE_WINDOW_REVIEW", label: "Payroll is closed" }] }) });
-  expect(note).toEqual({ message: `${t("orgChange.receipt.rescheduled", { code: d.code, date: fmtDate("2026-12-12") })} · Payroll is closed` });
+  expect(note).toEqual({ message: `${t("orgChange.receipt.rescheduled", { date: fmtDate("2026-12-12") })}\nPayroll is closed` });
   // The next day can fail as well: the receipt warns of it.
   onSuccess({ ...d, preflight: report({ blockers: [{ code: "workplace_not_open", label: "raw", dependentKind: "employee", count: 1 }] }) });
   expect(note).toMatchObject({ tone: "warn", message: expect.stringContaining(t("orgChange.refused.code.workplace_not_open")) as string });
@@ -150,7 +150,7 @@ test("a date the change could not apply on is refused with what stops it, and a 
   edit();
   const { onSuccess } = seen.command as Command;
   onSuccess({ ...d, preflight: report({ blockers: [{ code: "ORG_UNIT_UNAVAILABLE", label: "raw", dependentKind: "org_unit", count: 1 }], warnings: [{ code: "FREEZE_WINDOW_REVIEW", label: "Payroll is closed" }] }) });
-  expect(note?.message).toBe(`${t("orgChange.receipt.rescheduled", { code: d.code, date: fmtDate(d.effectiveDate) })} · ${t("orgChange.preflight.code.ORG_UNIT_UNAVAILABLE")} · Payroll is closed`);
+  expect(note?.message).toBe(`${t("orgChange.receipt.rescheduled", { date: fmtDate(d.effectiveDate) })}\n${t("orgChange.preflight.code.ORG_UNIT_UNAVAILABLE")} · Payroll is closed`);
 });
 
 test("the check names each other open change to the same department that this reader may open", () => {

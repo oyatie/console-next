@@ -87,7 +87,7 @@ test("without approval (decisions #26) the rail never says 결재 or 승인, and
   const late = change({ status: "APPROVED", events: [event("effectuate.refused")] });
   expect(changeRail(late)).toMatchObject({ current: "applied", failed: true });
   expect(changeRail(late).steps.at(-1)!.label).toBe(t("orgChange.rail.refused", { date: fmtDate("2026-11-02") }));
-  expect(changeStatus(late)).toEqual({ label: t("orgChange.status.refused"), tone: "danger" });
+  expect(changeStatus({ ...late, refused: true })).toEqual({ label: t("orgChange.status.refused"), tone: "danger" });
   const moved = change({ status: "APPROVED", events: [event("effectuate.refused"), event("reschedule")] });
   expect(changeRail(moved)).toMatchObject({ current: "approved", failed: false });
   expect(changeStatus({ ...late, status: "APPLIED" })).toEqual(labeled(ORG_CHANGE_STATUS, "APPLIED"));
@@ -205,7 +205,8 @@ test("the last approval says which day applies and what keeps the change from it
   const applies = t("orgChange.decided.applies", { date: fmtDate("2026-12-24") });
   expect(approvedNote(seen, "Approved", now("APPROVED"))).toEqual({ message: `Approved · ${applies}`, tone: undefined });
   const stopped = now("APPROVED", [{ code: "ORG_UNIT_UNAVAILABLE", label: "" }]);
-  expect(approvedNote(seen, "Approved", stopped)).toEqual({ message: `Approved · ${applies} · ${t("orgChange.preflight.code.ORG_UNIT_UNAVAILABLE")}`, tone: "warn" });
+  // What stands in the way has a line of its own, and says that the drafter is the one who can repair it.
+  expect(approvedNote(seen, "Approved", stopped)).toEqual({ message: `Approved · ${applies}\n${t("orgChange.decided.drafter", { what: t("orgChange.preflight.code.ORG_UNIT_UNAVAILABLE") })}`, tone: "warn" });
 });
 
 test("a check that ran only in part is said again with the approval, also when the submission's did", () => {

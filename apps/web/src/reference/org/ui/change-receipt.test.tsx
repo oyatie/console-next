@@ -18,7 +18,7 @@ test("a receipt says what the check met, links each change the reader may open a
   };
   shown.note = note;
   const html = renderToStaticMarkup(<ChangeReceipt />);
-  expect(html).toContain(`Hiring was closed · ${t("orgChange.preflight.code.OTHER_OPEN_CHANGE", { count: 2 })}`);
+  expect(html).toContain(`Hiring was closed\n${t("orgChange.preflight.code.OTHER_OPEN_CHANGE", { count: 2 })}`);
   expect(html).toContain(`<span data-to="c2">${t("orgChange.preflight.other", { code: "OC-2", date: fmtDate("2026-11-20") })} · Synthetic Drafter</span>`);
   expect(html).toContain(t("orgChange.preflight.other.hidden", { count: 1 }));
   expect(html).not.toContain("raw");

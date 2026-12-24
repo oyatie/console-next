@@ -50,7 +50,7 @@ export const awaitingRedraft = <C extends Summary>(mine: readonly C[], seen: rea
   return mine.filter((c) => c.status === "REJECTED" && !redrafted.has(c.id));
 };
 
-export { describeOp } from "../../reference/org/present";
+export { changeStatus, describeOp } from "../../reference/org/present";
 
 // The change's own event actions (orgchange insert_event), not its audit actions (org_change.*).
 const EVENT = {
@@ -142,17 +142,13 @@ export function refusedNext(e: Refused, may: boolean) {
   return [t("orgChange.scheduled.refused.stays"), may && t("orgChange.scheduled.refused.redo")].filter(Boolean).join(" · ");
 }
 
-/** Where the change stands; one its schedule could not apply says so, and not that it is scheduled. */
-export const changeStatus = (d: Pick<Detail, "events" | "status">) =>
-  refusalNow(d) ? { label: t("orgChange.status.refused"), tone: "danger" as const } : labeled(ORG_CHANGE_STATUS, d.status);
-
 /** What stops a new date: the reasons the catalog knows, else only that the date does. */
 export const dateStops = (codes: readonly string[]) =>
   t("orgChange.scheduled.blocked", { what: codes.map((code) => changeCodeText(code)).filter(Boolean).join(" · ") || t("orgChange.scheduled.blocked.other") });
 
 /** The receipt of a new date. It was checked before it was kept, so what the check found is said with it. */
-export const rescheduledNote = (d: Pick<Detail, "code" | "preflight">, date: string, report?: Detail["preflight"]) =>
-  checkedNote(d, [t("orgChange.receipt.rescheduled", { code: d.code, date: fmtDate(date) })], report);
+export const rescheduledNote = (d: Pick<Detail, "preflight">, date: string, report?: Detail["preflight"]) =>
+  checkedNote(d, t("orgChange.receipt.rescheduled", { date: fmtDate(date) }), report);
 
 /** Who wrote the change and when: an approval document's drafter and drafting date only for a routed change, never on the default path. */
 export const authorLabels = (d: Pick<Detail, "approvalSteps" | "status">) =>

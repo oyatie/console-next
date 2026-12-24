@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { t } from "@console/i18n";
 import type { components } from "@console/api/schema";
-import { label, ORG_CHANGE_KIND, UNIT_KIND } from "../../lib/labels";
+import { label, labeled, ORG_CHANGE_KIND, ORG_CHANGE_STATUS, UNIT_KIND } from "../../lib/labels";
 
 type Unit = components["schemas"]["OrgUnitHead"];
 type Summary = components["schemas"]["OrgChangeSummary"];
@@ -226,3 +226,7 @@ export function describeOp(op: Op, n: Names): string {
       return op.mergedInto ? t("orgChange.op.merge", { unit: unit(op.orgUnitId), into: unit(op.mergedInto) }) : t("org.change.op.DISSOLVE_ORG_UNIT", { unit: unit(op.orgUnitId) });
   }
 }
+
+/** Where a change stands; one its schedule could not apply says so, and not that it is scheduled. */
+export const changeStatus = (c: Pick<Summary, "refused" | "status">) =>
+  c.refused ? { label: t("orgChange.status.refused"), tone: "danger" as const } : labeled(ORG_CHANGE_STATUS, c.status);

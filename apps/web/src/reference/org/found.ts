@@ -8,9 +8,12 @@ type Report = components["schemas"]["OrgChangePreflightReport"];
 /** What a change's check informs of. */
 export type Found = components["schemas"]["OrgChangePreflightWarning"][];
 
+/** A receipt in two lines: what was done, then what stands in its way. */
+const twoLines = (done: string, found: string[]) => [done, found.join(" · ")].filter(Boolean).join("\n");
+
 /** A receipt: what was done, then what the check informs of. */
 export const foundText = (message: string, found: Found = []) =>
-  [message, ...found.map((x) => [`orgChange.preflight.code.${x.code}`].filter(isMessageId).map((id) => t(id, { count: x.count ?? 0 }))).flat()].join(" · ");
+  twoLines(message, found.flatMap((x) => [`orgChange.preflight.code.${x.code}`].filter(isMessageId).map((id) => t(id, { count: x.count ?? 0 }))));
 
 /** The catalog's words for a code; a recorded refusal keeps it in capitals. */
 export function changeCodeText(code = "", count = 0) {
@@ -23,12 +26,14 @@ export const findingText = (x: { code: string; label: string; count?: number }) 
   changeCodeText(x.code, x.count) ?? (x.count ? t("orgChange.preflight.item", { label: x.label, count: x.count }) : x.label);
 
 /** A receipt with what a new check found that the change did not show yet. A check cut short is said each time: it is another check. */
-export function checkedNote(d: { preflight?: Report | null }, done: string[], report?: Report | null) {
+export function checkedNote(d: { preflight?: Report | null }, done: string, report?: Report | null, stops = findingText) {
   const known = d.preflight?.warnings.map((x) => x.code) ?? [];
-  const found = [...(report?.blockers ?? []), ...(report?.warnings ?? [])].filter((x) => x.code === "CHECKED_IN_PART" || !known.includes(x.code));
-  return { message: [...done, ...found.map(findingText)].join(" · "), tone: report?.blockers.length ? ("warn" as const) : undefined };
+  const found = report?.warnings.filter((x) => x.code === "CHECKED_IN_PART" || !known.includes(x.code)) ?? [];
+  return { message: twoLines(done, [...(report?.blockers.map(stops) ?? []), ...found.map(findingText)]), tone: report?.blockers.length ? ("warn" as const) : undefined };
 }
 
-/** The receipt of an approval. The last one says which day now applies and what keeps the change from it. */
+/** The receipt of an approval. The last one says which day now applies and what keeps the change from it: that is for its drafter to repair. */
 export const approvedNote = (d: { preflight?: Report | null }, done: string, now?: { status: string; effectiveDate?: string; preflight?: Report | null }): { message: string; tone?: "warn" } =>
-  now?.status === "APPROVED" && now.effectiveDate ? checkedNote(d, [done, t("orgChange.decided.applies", { date: fmtDate(now.effectiveDate) })], now.preflight) : { message: done };
+  now?.status === "APPROVED" && now.effectiveDate
+    ? checkedNote(d, [done, t("orgChange.decided.applies", { date: fmtDate(now.effectiveDate) })].filter(Boolean).join(" · "), now.preflight, (x) => t("orgChange.decided.drafter", { what: findingText(x) }))
+    : { message: done };

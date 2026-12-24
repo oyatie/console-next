@@ -29648,6 +29648,8 @@ export interface components {
             createdAt: components["schemas"]["Timestamp"];
             updatedAt: components["schemas"]["Timestamp"];
             supersedesId?: components["schemas"]["Uuid"];
+            /** @description True for an approved change that could not be applied on the date it has now; omitted otherwise. */
+            refused?: boolean;
             /** @description The approval step a request in approval waits on now; omitted in every other status. */
             waitingOn?: {
                 roleKey: components["schemas"]["OrgChangeApprovalRoleKey"];

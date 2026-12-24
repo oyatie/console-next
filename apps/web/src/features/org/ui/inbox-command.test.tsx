@@ -105,10 +105,9 @@ test.each([
   expect(state.note).not.toHaveBeenCalled();
   state.command!.onSuccess(now("APPROVED"));
   expect(state.note).toHaveBeenCalledWith({ id: "change", code: "OC-2026-0012", on: "inbox", tone: "warn", message: [
-    t("org.change.decided.APPROVED", { role: label(APPROVAL_ROLE, "finance") }),
-    t("orgChange.decided.applies", { date: fmtDate("2026-10-23") }),
-    t("orgChange.refused.code.workplace_not_open"),
-  ].join(" · ") });
+    `${t("org.change.decided.APPROVED", { role: label(APPROVAL_ROLE, "finance") })} · ${t("orgChange.decided.applies", { date: fmtDate("2026-10-23") })}`,
+    t("orgChange.decided.drafter", { what: t("orgChange.refused.code.workplace_not_open") }),
+  ].join("\n") });
 });
 
 test.each(["missing", "fetching", "cached", "failed", "pending"] as const)("approval stays disarmed while its step is %s", (reason) => {
@@ -162,7 +161,7 @@ test("a change its day stopped is moved to the next day from the inbox instead o
   expect(state.focus).toHaveBeenCalledWith("inbox-title");
   // The row leaves with the move, so its receipt stands on the inbox.
   expect(state.note).toHaveBeenCalledWith({ id: "change", code: "OC-2026-0012", on: "inbox", tone: "warn",
-    message: [t("orgChange.receipt.rescheduled", { code: "OC-2026-0012", date: fmtDate("2026-10-24") }), t("orgChange.refused.code.workplace_not_open")].join(" · ") });
+    message: [t("orgChange.receipt.rescheduled", { date: fmtDate("2026-10-24") }), t("orgChange.refused.code.workplace_not_open")].join("\n") });
   // Applied by hand before the schedule tried, it is stopped by the same day and moved the same way.
   state.detail = { ...state.detail, events: [] };
   state.error = new ApiError(409, "assignment_starts_on_move_date", "raw");
