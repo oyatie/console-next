@@ -93,8 +93,16 @@ async fn record_refusals(
     Ok(refusals)
 }
 
+/// What a row writes, and its fields the organization lets nobody correct alone.
+type RowPlan<'a> = (
+    LockedEmployee,
+    Vec<(&'a FieldValue, FieldPath)>,
+    Vec<BulkCorrectionRefusal>,
+);
+
 /// The values of `input` that differ from the record, each with its path;
-/// `Err` lists every refusal of the row (a field's, or the row's).
+/// `Err` lists every refusal of the row (a field's, or the row's). A field nobody
+/// may correct alone leaves the row's other fields to be written.
 async fn plan_row<'a>(
     tx: &mut Transaction<'_, Postgres>,
     org: Uuid,
@@ -102,10 +110,7 @@ async fn plan_row<'a>(
     holders: SecondPersonContext,
     setup: bool,
     numbers: &mut BTreeSet<String>,
-) -> Result<
-    Result<(LockedEmployee, Vec<(&'a FieldValue, FieldPath)>), Vec<BulkCorrectionRefusal>>,
-    HrError,
-> {
+) -> Result<Result<RowPlan<'a>, Vec<BulkCorrectionRefusal>>, HrError> {
     let head = match read_employee(tx, org, input.employee_id).await {
         Ok(head) => head,
         Err(error) => return Ok(Err(vec![row_refusal(None, error)?])),
@@ -149,6 +154,7 @@ async fn plan_row<'a>(
     refusals.extend(record_refusals(tx, org, input.employee_id, &head, &values).await?);
     let high = holders.path();
     let mut writes = Vec::with_capacity(checked.len());
+    let mut alone = Vec::new();
     for change in checked {
         let pair = &change.value;
         // In SETUP a high-risk field applies now, as a single correction does.
@@ -164,16 +170,17 @@ async fn plan_row<'a>(
                     "employee_correction_sole_holder_refused",
                     "no second person can approve this correction and the organization refuses sole-holder corrections",
                 );
-                refusals.push(row_refusal(Some(&pair.0), sole)?);
+                alone.push(row_refusal(Some(&pair.0), sole)?);
             }
         }
     }
-    if !refusals.is_empty() {
+    if !refusals.is_empty() || (writes.is_empty() && !alone.is_empty()) {
+        refusals.extend(alone);
         return Ok(Err(refusals));
     }
     // Reserved only by a row that passed: a refused row takes no number.
     numbers.extend(number.cloned());
-    Ok(Ok((head, writes)))
+    Ok(Ok((head, writes, alone)))
 }
 
 /// Plans every input in order. A client error is the row's refusal; a server
@@ -216,7 +223,8 @@ pub(super) async fn plan<'a>(
             refusals: Vec::new(),
         };
         match plan_row(tx, org, input, holders, setup, &mut numbers).await? {
-            Ok((head, writes)) => {
+            Ok((head, writes, alone)) => {
+                row.refusals = alone;
                 row.name = Some(head.name.clone());
                 row.employee_number = head.employee_number.clone();
                 row.updated_at = Some(head.updated_at);
@@ -272,6 +280,48 @@ pub(super) struct CorrectionPlan<'a> {
     pub records: Vec<PlannedWrites<'a>>,
 }
 
+fn count(rows: &[BulkCorrectionPreviewRow]) -> BulkCorrectionCounts {
+    let mut counts = BulkCorrectionCounts {
+        selected: rows.len(),
+        ..BulkCorrectionCounts::default()
+    };
+    for row in rows {
+        match row.outcome {
+            "CHANGE" => counts.change += 1,
+            "PENDING" => counts.pending += 1,
+            "UNCHANGED" => counts.unchanged += 1,
+            _ => counts.refused += 1,
+        }
+    }
+    counts
+}
+
+impl CorrectionPlan<'_> {
+    /// Takes out every field that needs the sole holder's step-up, for a commit that carries
+    /// none, and answers their names per row. A row with nothing else to write is refused.
+    pub fn hold_for_step_up(&mut self) -> Vec<Vec<String>> {
+        let held = (self.preview.rows.iter_mut().zip(&mut self.records))
+            .map(|(row, record)| {
+                let mut held = Vec::new();
+                record.writes.retain(|((field, _), path)| {
+                    let hold = *path == FieldPath::SoleHolderReview;
+                    if hold {
+                        held.push(field.clone());
+                    }
+                    !hold
+                });
+                if !held.is_empty() && record.writes.is_empty() {
+                    row.outcome = RowOutcome::Refused.as_str();
+                    row.code = Some("step_up_required");
+                }
+                held
+            })
+            .collect();
+        self.preview.counts = count(&self.preview.rows);
+        held
+    }
+}
+
 /// Move the planned rows into the preview and retain the writes for commit.
 fn preview<'a>(
     planned: Vec<PlannedRow<'a>>,
@@ -280,18 +330,7 @@ fn preview<'a>(
     note: Option<&str>,
 ) -> Result<CorrectionPlan<'a>, HrError> {
     let (rows, records): (Vec<_>, Vec<_>) = planned.into_iter().map(|p| (p.row, p.record)).unzip();
-    let mut counts = BulkCorrectionCounts {
-        selected: rows.len(),
-        ..BulkCorrectionCounts::default()
-    };
-    for row in &rows {
-        match row.outcome {
-            "CHANGE" => counts.change += 1,
-            "PENDING" => counts.pending += 1,
-            "UNCHANGED" => counts.unchanged += 1,
-            _ => counts.refused += 1,
-        }
-    }
+    let counts = count(&rows);
     // Grid previews keep their existing digest when there are no shared fields.
     #[derive(Serialize)]
     struct CanonicalPreview<'a> {

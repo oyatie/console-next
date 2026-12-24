@@ -9,7 +9,9 @@ description: >-
   written. Otherwise CHANGE and PENDING rows are written through the correction ledger
   (employee_corrections.batch_id = the job), a high-risk field filed as one PROFILE_CORRECTION request per
   employee (payload.bulk_correction_id) or applied by the step-up-verified sole holder with
-  review_required; REFUSED and UNCHANGED rows are reported, not written. One employee.correct audit per
+  review_required. A commit without step_up writes every other field and names the ones it held
+  (rows[].held); with nothing else to write it is 401 step_up_required.
+  REFUSED and UNCHANGED rows are reported, not written. One employee.correct audit per
   written employee and one employee.correct.bulk for the job.
 security:
 - bearerAuth: []
