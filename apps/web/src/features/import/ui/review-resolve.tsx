@@ -18,6 +18,8 @@ import s from "./import.module.css";
 
 // The identity fields a person's card corrects (a registration number has its own screen).
 const CORRECTABLE = new Set(["name", "birth_date", "hire_date"]);
+// A cell that does not read: nothing of it is saved.
+const LEFT_OUT = new Set(["fact_invalid", "phone_invalid", "number_invalid"]);
 const Identity = lazy(() => chunk(import("./resolve-controls")).then(m => ({ default: m.Identity })));
 const ExcludeRow = lazy(() => chunk(import("./resolve-controls")).then(m => ({ default: m.ExcludeRow })));
 const NumberAnswer = lazy(() => chunk(import("./resolve-controls")).then(m => ({ default: m.NumberAnswer })));
@@ -129,6 +131,7 @@ function info(item: ReviewItem, row?: ImportRow) {
   if (undatedOpening(item, row)) return t("importReview.info.workplace_not_open_on_date_undated", { date: item.value ?? "" });
   if (item.reason === "workplace_not_open_on_date") return t("importReview.info.workplace_not_open_on_date", { date: item.value ?? "" });
   if (item.reason === "deferred_change" && route) return t("importReview.info.deferred", { route: routeLabel(route) });
-  const own = (["rrn_unavailable", "rrn_invalid", "file_company_missing", "file_workplace_missing", "phone_unstored", "staged_fact_kept"] as const).find((r) => r === item.reason);
+  const own = (["rrn_unavailable", "rrn_invalid", "file_company_missing", "file_workplace_missing", "phone_unstored", "staged_fact_kept", "example_people_skipped"] as const).find((r) => r === item.reason);
+  if (LEFT_OUT.has(item.reason)) return t("importReview.info.leftOut");
   return t(own ? `importReview.info.${own}` : "importReview.info.other");
 }

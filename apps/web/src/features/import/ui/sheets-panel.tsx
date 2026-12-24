@@ -64,6 +64,8 @@ function SheetRow({ s: sh, held, open, busy, targets, onOpen, onSave, onUnskip }
   onUnskip: () => void;
 }) {
   const remembered = sh.status === "skipped" && sh.source === "remembered";
+  // The form's own example sheet, with people typed on it.
+  const readable = remembered || (sh.status === "skipped" && sh.source === "form");
   const mapped = (sh.columns ?? []).filter((c) => c.target);
   const title = t("importSheet.sheet", { name: sh.name });
   return (
@@ -73,7 +75,7 @@ function SheetRow({ s: sh, held, open, busy, targets, onOpen, onSave, onUnskip }
         {remembered ? <Chip tone={labeled(IMPORT_SHEET_STATUS, sh.status).tone}>{t("importSheet.status.remembered")}</Chip> : <EnumValue e={IMPORT_SHEET_STATUS} value={sh.needs_confirmation ? "needs_confirmation" : sh.status} />}
         <span className="muted num">{t("importSheet.rows", { count: sh.rows })}</span>
         {sh.header_row != null && <span className="muted num">{t("importSheet.headerRow", { row: sh.header_row })}</span>}
-        {remembered && <Button variant="primary" disabled={busy} onClick={onUnskip}>{t("importSheet.unskip", { name: sh.name })}</Button>}
+        {readable && <Button variant="primary" disabled={busy} onClick={onUnskip}>{t("importSheet.unskip", { name: sh.name })}</Button>}
         <Button aria-expanded={open} onClick={onOpen}>{t(sheetsToMap([sh]).length > 0 ? "importSheet.map" : "importSheet.remap", { name: sh.name })}</Button>
       </div>
       {!open && mapped.length > 0 && (
