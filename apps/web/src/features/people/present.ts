@@ -1,10 +1,10 @@
 // How people's lifecycle events and exit steps read: codes to message ids and words.
 import type { components } from "@console/api/schema";
 import { isMessageId, t, type MessageId } from "@console/i18n";
-import { fmtDate, fmtDateTime, fmtKrw, fmtMinutes, fmtNumber } from "@console/i18n/format";
+import { fmtDate, fmtDateTime, fmtKrw, fmtMinutes, fmtMonth, fmtNumber } from "@console/i18n/format";
 import type { IneligibleSeverance } from "./domain/severance";
 import type { Contract } from "./domain/facts";
-import { CHANGE_REQUEST_STATUS, EMPLOYMENT_TYPE, LEAVE_TYPE, LIFECYCLE_EVENT, LIFECYCLE_STATE, actor, codeText, label, labeled, type Labeled } from "../../lib/labels";
+import { CHANGE_REQUEST_STATUS, EMPLOYMENT_TYPE, INSURER, LEAVE_TYPE, LIFECYCLE_EVENT, LIFECYCLE_STATE, actor, codeText, label, labeled, type Labeled } from "../../lib/labels";
 import { phoneDisplay } from "../../lib/pure/formats";
 import type { ChangeRequest, LifecycleEvent } from "./api";
 import { FIELDS, type Field } from "./domain/corrections";
@@ -14,6 +14,7 @@ import { reasonLabel } from "../../lib/reason-codes";
 import { continuityShape } from "./domain/group-transfer";
 import { daysBetween, type VerbWhy } from "./domain/lifecycle";
 import { tenure, type NextItem } from "./domain/roster";
+import type { WorkRow } from "./domain/data-health";
 import { retirementDate } from "./domain/employment";
 
 type NextEvent = NonNullable<components["schemas"]["Employee"]["next_event"]>;
@@ -207,6 +208,8 @@ export const bulkProblemText = (r: Row, kind: Kind | null): string | undefined =
 
 /** A bulk-correction refusal code in catalog words (the server's message is English and not shown). */
 export const refusedText = (code: string) => (isMessageId(`common.failed.code.${code}`) ? t(`common.failed.code.${code}` as never) : t("bulkGrid.rowRefused"));
+/** Why someone cannot be placed, with what to do: the placement's own words, else the shared ones. */
+export const placeRefusalText = (code: string, setup: boolean) => (setup && code === "effective_date_before_hire" ? t("unplaced.why.setup.effective_date_before_hire") : isMessageId(`unplaced.why.${code}`) ? t(`unplaced.why.${code}` as never) : refusedText(code));
 
 /**
  * A catalog id built from server codes and field keys (`empRec.education.level.BACHELOR`): the code sets are the
@@ -303,3 +306,15 @@ export function titleSlots(e: TitleLabels) {
 
 /** The same slots on one line, for a head or a summary. */
 export const titleLine = (e: TitleLabels) => titleSlots(e).map(slot => slot.value).join(" · ");
+
+/** A missing detail as the data check names it; a newer server's detail shows its code rather than nothing. */
+export const healthField = (field: string) => t(`dataHealth.field.${field}` as "dataHealth.field.birth");
+
+export const healthStep = (row: Pick<WorkRow, "step" | "pay_month">) =>
+  row.pay_month && (row.step === "PAYDAY" || row.step === "ATTENDANCE_CUTOFF")
+    ? t(`dataHealth.stepIn.${row.step}`, { month: fmtMonth(row.pay_month, "name") })
+    : t(`dataHealth.step.${row.step}` as "dataHealth.step.RECORD");
+
+/** What sets the day: the insurer's report, the pay group's calendar or the contract. */
+export const healthBasis = (row: WorkRow) =>
+  row.insurer ? label(INSURER, row.insurer as (typeof INSURER.values)[number]) : row.pay_group ?? (row.step === "CONTRACT_END" ? t("empCard.f.contractEnd") : null);

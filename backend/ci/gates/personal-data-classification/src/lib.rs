@@ -682,7 +682,7 @@ fn apply_statement(statement: &[Tok], file: &Path, schema: &mut Schema) {
         | ["drop", "function", ..]
         | ["drop", "trigger", ..]
         | ["lock", "table", ..]
-        | ["set", "local", "lock_timeout", ..]
+        | ["set", "local", "lock_timeout" | "statement_timeout", ..]
         | ["grant", ..]
         | ["revoke", ..] => {}
 

@@ -31,8 +31,14 @@ export type SidePaneSpec = {
   onClose: () => void;
   returnFocus?: () => HTMLElement | null | undefined;
   footer?: ReactNode;
+  /**
+   * Set by the grid while the pane is open: runs a change that would put another record here, or none. With typed input
+   * in the pane the first press only says so, as Escape does, and the next one goes on.
+   */
+  leaveRef?: RefObject<LeavePane | null>;
   children: ReactNode;
 };
+export type LeavePane = (go: () => void) => void;
 
 function setSideWidth(el: HTMLElement, kind: SideKind, width?: number) {
   const prop = kind === "related" ? "--pane-related-w" : "--pane-record-w";
@@ -122,7 +128,7 @@ export function SidePane({
   full?: boolean;
   onFull?: (on: boolean) => void;
   onCloseRequest: (pane: SidePaneSpec) => void;
-  /** Escape found unsaved input here: the pane says so, and the next Escape closes it. */
+  /** Escape, or a press that leaves the record, found unsaved input here: the pane says so, and the next one goes on. */
   armed?: boolean;
 }) {
   const backRef = useRef<HTMLButtonElement>(null);

@@ -313,7 +313,7 @@ export async function setupConsoleSaeonPeople(page: Page, options: SetupSaeonPeo
     const params = new URL(req.url()).searchParams;
     const category = params.get("category");
     const limit = Number(params.get("limit") ?? "20") || 20;
-    return { status: 200, json: saeonPeopleDataHealth({ category, limit, canManage }) };
+    return { status: 200, json: saeonPeopleDataHealth({ category, limit, canManage, steps: params.get("steps"), employeeId: params.get("employee_id") }) };
   });
   await mockRoute(page, "get", "/api/v1/employees/voided", { status: 200, json: [] });
   await mockRoute(page, "get", "/api/v1/employees/{id}/personal-facts", req => ({
