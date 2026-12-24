@@ -1023,7 +1023,7 @@ test("CI gives state and web checks their full run budget after measured setup",
   assert.equal(gridTests["timeout-minutes"], 10);
   assert.equal(
     gridTests.run.trim(),
-    "CONSOLE_WEB_PORT=58743 npx playwright test --config apps/web/src/features/people/ui/grid-table.playwright.ts grid-table.spec.ts grid-table-focus.spec.ts grid-table-paste.spec.ts",
+    "CONSOLE_WEB_PORT=58743 npx playwright test --config apps/web/src/features/people/ui/grid-table.playwright.ts grid-table.spec.ts grid-table-focus.spec.ts grid-table-paste.spec.ts grid-page-paste.spec.ts",
   );
   const opsTests = web.steps.find(s => s.name === "Ops cockpit browser tests");
   assert.ok(opsTests && opsTests.if === "matrix.shard == 2");

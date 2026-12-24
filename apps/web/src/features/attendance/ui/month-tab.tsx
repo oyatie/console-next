@@ -81,7 +81,7 @@ export function MonthTab() {
   const go = (patch: Record<string, unknown>) => void navigate({ search: (x) => ({ ...x, ...patch }) });
 
   const drafts = Object.entries(store.drafts);
-  const kindOf = usePlanKinds(rows, days);
+  const kindOf = usePlanKinds(rows);
   const bad = drafts.filter(([k, d]) => !draftState(d, kindOf(k), declaredHours).ok);
   const size = rectSize(rectIn(range, { rows: rows.map((r) => r.employee_id), cols: days }));
   const focusKey = range ? cellKey(range.focus.row, range.focus.col) : null;

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
+import { chunk } from "../../../lib/chunk-guard";
 import { Button } from "../../../ui/button/button";
 import { SettingsPattern } from "../../../ui/patterns/settings";
 import { RecordBannerBand } from "../../../ui/patterns/record-banner-band";
@@ -13,7 +14,6 @@ import { AttendanceTabNav } from "./attendance-head";
 import { useAttendancePhaseLine } from "./use-attendance-phase-line";
 import type { AttendanceSearch, View } from "./attendance-page";
 import { CalendarView } from "./calendar-view";
-import { CancelLayerSheet } from "./cancel-layer-sheet";
 import { CrewsView } from "./crews-view";
 import { FirstRun } from "./first-run";
 import { HolidaysView } from "./holidays-view";
@@ -22,6 +22,7 @@ import { PatternsView } from "./patterns-view";
 import { PublicHolidaysView } from "./public-holidays-view";
 import s from "./attendance-console.module.css";
 
+const CancelLayerSheet = lazy(() => chunk(import("./cancel-layer-sheet")).then((m) => ({ default: m.CancelLayerSheet })));
 const route = getRouteApi("/app/attendance");
 type Open = { assign: AssignTarget[] } | { pattern: true } | { cancel: Layer } | null;
 const VIEWS: readonly View[] = ["calendar", "types", "crews", "holidays", "public"];
@@ -158,11 +159,15 @@ export function ScheduleConsoleView() {
             onClose={() => setOpen(null)}
             onAdded={name => (setOpen(null), setReceipt({ message: t("attendancePatterns.pattern.added", { name }) }))}
           />
-          <CancelLayerSheet
-            layer={open && "cancel" in open ? open.cancel : null}
-            onClose={() => setOpen(null)}
-            onCancelled={message => (setOpen(null), setReceipt({ message }))}
-          />
+          {open && "cancel" in open && (
+            <Suspense fallback={null}>
+              <CancelLayerSheet
+                layer={open.cancel}
+                onClose={() => setOpen(null)}
+                onCancelled={message => (setOpen(null), setReceipt({ message }))}
+              />
+            </Suspense>
+          )}
         </>
       }
       statusSegments={

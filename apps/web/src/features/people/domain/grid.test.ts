@@ -11,6 +11,9 @@ test("a typed cell reads as a value, a keep, or why it is not one", () => {
   expect(readCell(f("job"), "∅", SEX)).toEqual({ send: null });
   expect(readCell(f("hire_date"), "2026.10.12", SEX)).toEqual({ send: "2026-10-12" });
   expect(readCell(f("hire_date"), "2026-13-01", SEX)).toEqual({ bad: "date" });
+  for (const day of ["2024. 3. 4.", "20240304"]) expect(readCell(f("hire_date"), day, SEX), day).toEqual({ send: "2024-03-04" });
+  // Six digits name no century, so they are asked about, never read as a day of the year 2512.
+  for (const digits of ["251224", "202512"]) expect(readCell(f("birth_date"), digits, SEX), digits).toEqual({ bad: "date" });
   expect(readCell(f("employment_type"), "계약", { REGULAR: "정규직", CONTRACT: "계약직" })).toEqual({ bad: "choice", suggest: "계약직" });
   expect(readCell(f("address"), "경기 평택시 고덕동 31", SEX)).toEqual({ send: { source: "MANUAL_UNVERIFIED", road_addr_part1: "경기 평택시 고덕동 31", si_nm: "경기", sgg_nm: "평택시" } });
   expect(readCell(f("address"), "고덕동 31", SEX)).toEqual({ bad: "address" });
