@@ -17,6 +17,7 @@ export function useSteadyRows<Row extends { id: string }>(opening: string | null
   return {
     rows: order.map(id => rows.get(id)!),
     gone,
-    settle: (row: Row) => setKept(now => ({ ...now, own: { ...now.own, [row.id]: row } })),
+    // An answer that arrives after another version was read says nothing about the rows now shown.
+    settle: (row: Row) => setKept(now => (now.opening === opening ? { ...now, own: { ...now.own, [row.id]: row } } : now)),
   };
 }

@@ -164,6 +164,38 @@ test.each(["CONFIRM", "HOLD"] as const)("%s of hours that a recalculation change
   await expect.poll(() => sent).toEqual(["hours-4", "hours-40"]);
 }, 60_000);
 
+// Somebody else calculates the run again while an answer is on its way: the question it answered is open again.
+test("an answer that arrives after a recalculation does not show the question as answered", async () => {
+  const { page } = h;
+  let hours = 4;
+  const question = (value: number, status: string) => ({ id: id(20), run_id: RUN, line_id: id(9), employee_id: id(10), employee_display_name: "Someone",
+    kind: "OVERTIME_ALLOWANCE", severity: "warn", amount_delta_won: null, summary_ko: "", linked_refs: [], detail: { overtime_hours: value },
+    status, resolved_by: null, resolved_at: null, resolved_reason: null, carried_from_run_id: null, created_at: at });
+  await serve(() => ({ ...runDetail("CALCULATED", 840_000), exceptions_open: 1, exceptions_total: 1 }));
+  await page.route("**/api/v1/payroll/runs/*/exceptions?*", route => route.fulfill({ json: { decision_version: `hours-${hours}`,
+    total: 1, open: 1, limit: 50, offset: 0, items: [question(hours, "OPEN")] } }));
+  let arrive = () => {};
+  const arrived = new Promise<void>(done => { arrive = done; });
+  await page.route("**/api/v1/payroll/runs/*/exceptions/*/resolve", async route => {
+    await arrived;
+    await route.fulfill({ json: question(4, "CONFIRMED") });
+  });
+  const summary = (value: number) => page.getByText(t("payrollRun.exceptions.overtimeSummary",
+    { summary: t("payrollRun.exceptions.kind.OVERTIME_ALLOWANCE"), hours: value }), { exact: true });
+  await page.goto(h.url + "?at=" + encodeURIComponent(`/payroll/runs/${RUN}`));
+  await page.getByRole("button", { name: t("payrollRun.tool.exceptions") }).first().click({ timeout: 15_000 });
+  const confirm = page.getByRole("button", { name: t("payrollRun.exceptions.confirm"), exact: true });
+  await confirm.click();
+  hours = 40;
+  await page.evaluate("readAgain()");
+  await expect(summary(40)).toBeVisible();
+  const answer = page.waitForResponse("**/resolve");
+  arrive();
+  await answer;
+  await expect(confirm).toBeEnabled();
+  await expect(summary(40)).toBeVisible();
+}, 60_000);
+
 // An answered question goes to the end of the list the server reads, so the next person's came up under the pointer.
 test("a second click at the same spot answers nobody else's question, and the answered one stays where it was", async () => {
   const { page } = h;
