@@ -78,3 +78,10 @@ test("a typed place of business or head office that names no district holds the 
   // The same head office is not sent for an individual, so nothing hidden holds the save.
   expect(createProblems({ ...corp, bizKind: "INDIVIDUAL", businessAddress: { ...typed, road: "Busan Gangseo-gu Noksan-ro 100" } }, { today: "2026-12-21", taken: null })).toEqual({});
 });
+
+test("a capital that is not whole won is refused, and one pasted with decimals keeps its size", () => {
+  const facts = { today, taken: null };
+  expect(createProblems(corp({ capitalWon: "50000000.00" }), facts)).toEqual({});
+  expect(createProblems(corp({ capitalWon: "50000000,50" }), facts)).toEqual({ capitalWon: "wonWhole" });
+  expect(entityBody(corp({ capitalWon: "50,000,000.00" }))).toMatchObject({ capital_won: 50_000_000 });
+});

@@ -64,6 +64,7 @@ export const koFacts: Record<keyof typeof enFacts, string> = {
   "facts.contract.error.required": "이 값이 있어야 기록합니다",
   "facts.contract.error.endBeforeStart": "종료일이 시작일보다 앞섭니다",
   "facts.contract.error.wagePositive": "근로계약의 임금은 0원보다 커야 합니다",
+  "facts.contract.error.wageWhole": "임금을 원 단위 숫자로 입력하십시오",
   "facts.contract.error.hoursRange": "한 주의 시간 안에서 37.5 또는 36:40처럼 입력하십시오 (0시간 초과 168시간 이하)",
   "facts.contract.daily": "1일 소정근로시간",
   "facts.contract.days": "주 소정근로일수",

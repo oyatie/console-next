@@ -62,7 +62,7 @@ export const enRegister = {
   "register.err.type": "Choose the employment type",
   "register.err.phone": "Enter the mobile phone number",
   "register.err.position": "Enter the title",
-  "register.err.pay": "Enter the base pay in whole won",
+  "register.err.pay": "Enter the base pay",
   "register.err.contractEnd": "Choose the contract end",
   "register.err.number": "Enter the employee number",
   "register.foot.todo": "{n, number} to fill · {list}",

@@ -20,16 +20,17 @@ import { DateField } from "../../../ui/date/date-field";
 import { datePresets } from "../../../ui/date/date-text";
 import { Field, TextInput } from "../../../ui/field/field";
 import { MaskedField } from "../../../ui/masked-field/masked-field";
+import { wholeOf, wholeProblem } from "../../../ui/number-field/whole-amount";
+import { WholeInput } from "../../../ui/number-field/whole-input";
 import { PathPicker } from "../../../ui/path-picker/path-picker";
 import { Composer } from "../../../ui/composer/composer";
 import { rehireEmployee } from "../api";
 import { retirementDate } from "../domain/employment";
-import { EMPLOYMENT_TYPES, payWon, type EmploymentType, type Where } from "../domain/register";
+import { EMPLOYMENT_TYPES, type EmploymentType, type Where } from "../domain/register";
 import { PAY_UNITS, type PayUnit } from "../domain/facts";
 import { placeOptions } from "../domain/register-place";
 import { placeText } from "./register-text";
 import { useTrailPreview } from "./lifecycle-trail-preview";
-import { PayInput } from "./pay-input";
 import s from "./register.module.css";
 
 type Detail = components["schemas"]["EmployeeDetail"];
@@ -59,7 +60,7 @@ export function RehireSheet({ d, onClose, onDone }: { d: Detail; onClose: () => 
   const gaps: (typeof NEEDED[number] | "phone" | "pay" | "payUnit")[] = NEEDED.filter((k) => (k === "end" ? f.type === "CONTRACT" && !f.end : k === "type" ? !f.type : k === "hire" ? !f.hire || Boolean(minHire && f.hire < minHire) : !f[k]));
   if (!d.employment) {
     if (!phoneE164(f.phone)) gaps.push("phone");
-    if (payWon(f.pay) === null) gaps.push("pay");
+    if (wholeOf(f.pay) === null) gaps.push("pay");
     if (!f.payUnit) gaps.push("payUnit");
   }
   const place = options.find((o) => o.unit.id === f.unit);
@@ -73,7 +74,7 @@ export function RehireSheet({ d, onClose, onDone }: { d: Detail; onClose: () => 
         company: place?.entityRecord ? entityNames(place.entityRecord).name : undefined,
         contract_end_date: f.type === "CONTRACT" ? f.end : undefined,
         phone: f.phone ? (phoneE164(f.phone) ?? FORMATS.phone.display(f.phone)) : undefined,
-        base_pay_won: payWon(f.pay) ?? undefined,
+        base_pay_won: wholeOf(f.pay) ?? undefined,
         pay_unit: f.payUnit ?? undefined,
         acknowledge_open_exit_case: acknowledged,
         idempotency_key: key,
@@ -148,8 +149,8 @@ export function RehireSheet({ d, onClose, onDone }: { d: Detail; onClose: () => 
           <legend className={s.flabel}>{t("register.rehire.profile")}</legend>
           <div className={s.extraRow}>
             <MaskedField label={t("register.phone")} required format={FORMATS.phone} value={f.phone} onChange={(v) => set("phone", v)} />
-            <Field label={t("register.field.pay")} required error={tried && gaps.includes("pay") ? t("register.err.pay") : undefined}>
-              {(p) => <PayInput {...p} value={f.pay} onChange={(pay) => set("pay", pay)} />}
+            <Field label={t("register.field.pay")} required error={tried && gaps.includes("pay") ? wholeProblem(f.pay) ?? t("register.err.pay") : undefined}>
+              {(p) => <WholeInput {...p} value={f.pay} onValue={(pay) => set("pay", pay)} />}
             </Field>
           </div>
           <ChoiceField label={t("facts.payUnit")} required options={PAY_UNITS.map((u) => ({ value: u, label: label(PAY_UNIT, u) }))} value={f.payUnit} onChange={(u) => set("payUnit", u as PayUnit)} />

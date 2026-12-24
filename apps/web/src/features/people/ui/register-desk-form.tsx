@@ -8,9 +8,10 @@ import { rulesQuery } from "../../../reference/identifiers/api";
 import { Button } from "../../../ui/button/button";
 import { Field, TextInput } from "../../../ui/field/field";
 import { FieldRow } from "../../../ui/field-row/field-row";
+import { wholeOf } from "../../../ui/number-field/whole-amount";
 import { minimumWageQuery } from "../api";
 import { RRN_CONCEAL } from "../domain/card";
-import { numberBirth, numberSex, payWon, type Draft, type Gap } from "../domain/register";
+import { numberBirth, numberSex, type Draft, type Gap } from "../domain/register";
 import { nextNumber } from "../domain/register-place";
 import { BirthField, EmployeeNumberField, NameField, NumberField } from "./register-person";
 import { RegisterPlace } from "./register-place";
@@ -35,7 +36,7 @@ function usePayFloor({ d, today, tenantWide }: Pick<RegisterForm, "today" | "ten
   // The line is kept from the start, so the figure landing moves nothing under it.
   if (now == null) return { hint: "\u00a0", hintHeld: true };
   const next = later != null && later !== now ? later : null;
-  const pay = payWon(d.pay);
+  const pay = wholeOf(d.pay);
   return {
     hint: next ? t("register.pay.floorNext", { won: now, date: fmtDate(from), next }) : t("register.pay.floor", { won: now }),
     warning: pay === null ? undefined : pay < now ? t("register.pay.below") : next && pay < next ? t("register.pay.belowFrom", { date: fmtDate(from) }) : undefined,

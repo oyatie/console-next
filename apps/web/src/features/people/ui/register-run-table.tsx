@@ -10,10 +10,10 @@ import { DateInput } from "../../../ui/date/date-input";
 import { Field, TextInput } from "../../../ui/field/field";
 import { SelectInput } from "../../../ui/field/select-input";
 import { Kbd } from "../../../ui/kbd/kbd";
+import { WholeInput } from "../../../ui/number-field/whole-input";
 import { PathPicker, type PathOption } from "../../../ui/path-picker/path-picker";
 import { Table, type Column } from "../../../ui/table";
 import { EMPLOYMENT_TYPES, type CarryKey, type Draft, type EmploymentType, type Gap } from "../domain/register";
-import { PayInput } from "./pay-input";
 import s from "./register-run.module.css";
 
 const TYPE = { type: "employmentType", values: EMPLOYMENT_TYPES };
@@ -122,7 +122,7 @@ export function RunTable(p: Props) {
     )),
     col(t("register.run.col.pay"), (r) => <span className="num">{r.pay === null ? "—" : fmtNumber(r.pay)}</span>, () => (
       <span className={s.cell}>
-        <PayInput aria-label={aria(t("register.run.col.pay"))} aria-invalid={bad("pay")} value={p.d.pay} onChange={(pay) => p.set("pay", pay)} />
+        <WholeInput aria-label={aria(t("register.run.col.pay"))} aria-invalid={bad("pay")} value={p.d.pay} onValue={(pay) => p.set("pay", pay)} />
         {tag("pay")}
       </span>
     )),

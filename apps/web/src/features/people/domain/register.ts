@@ -2,7 +2,7 @@
 import { parseTyped } from "../../../ui/date/days";
 import { parseRrn, rrnProblem } from "../../../lib/pure/rrn";
 import { emailOk } from "../../../lib/pure/formats";
-import { typedWhole } from "../../../ui/number-field/number-format";
+import { wholeOf } from "../../../ui/number-field/whole-amount";
 
 /** Every employment type the server takes, in the order the chips show them. */
 export const EMPLOYMENT_TYPES = ["REGULAR", "CONTRACT", "PART_TIME", "DAILY", "INTERN", "EXECUTIVE", "DISPATCHED_IN", "OUTSOURCED_ON_SITE", "FREELANCE"] as const;
@@ -47,11 +47,6 @@ const typedDate = (text: string): string | null => {
 export const birthDate = (d: Draft) => typedDate(d.birth);
 /** Only a contract ends: a date left behind by a changed employment type is on no page and in no request. */
 export const contractEnd = (d: Draft) => (d.type === "CONTRACT" ? typedDate(d.contractEnd) : "");
-/** The won of a typed pay, null when it is empty or no whole amount. */
-export const payWon = (pay: string): number | null => {
-  const digits = typedWhole(pay, "");
-  return digits ? Number(digits) : null;
-};
 
 /** The kind a registration number's 7th digit names, as the server reads it: 5-8 a foreigner's, any other a citizen's. */
 export const numberKind = (digits: string): "RRN" | "ARC" | null => (digits.length < 7 ? null : "5678".includes(digits[6]!) ? "ARC" : "RRN");
@@ -96,7 +91,7 @@ export function gaps(d: Draft, phoneOk: boolean, placeHasBranch = true, number =
   const end = contractEnd(d);
   if (end === null || (end && end < d.hire)) out.push("contractEnd");
   if (d.phone.trim() && !phoneOk) out.push("phone");
-  if (d.pay && payWon(d.pay) === null) out.push("pay");
+  if (d.pay && wholeOf(d.pay) === null) out.push("pay");
   if (d.workEmail.trim() && !emailOk(d.workEmail.trim())) out.push("workEmail");
   return out;
 }

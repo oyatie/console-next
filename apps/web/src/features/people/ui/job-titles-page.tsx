@@ -15,7 +15,7 @@ import { EmptyState } from "../../../ui/empty-state";
 import { EnumValue } from "../../../ui/enum-value";
 import { Field, TextInput } from "../../../ui/field/field";
 import { StatRow } from "../../../ui/key-value/key-value";
-import { typedWhole } from "../../../ui/number-field/number-format";
+import { wholeOf } from "../../../ui/number-field/whole-amount";
 import { PaneHead } from "../../../ui/pane-grid/pane-grid";
 import { FormSection } from "../../../ui/patterns/form-section";
 import { SettingsPattern } from "../../../ui/patterns/settings";
@@ -166,7 +166,7 @@ function AddTitle({ manage }: { manage: boolean }) {
   const [rank, setRank] = useState("");
   const [tried, setTried] = useState(false);
   const ranked = kind !== null && RANKED_KINDS.includes(kind);
-  const n = rank === "" || !ranked ? null : Number(rank);
+  const n = rank.trim() === "" || !ranked ? null : wholeOf(rank) ?? Number.NaN;
   const bad = n !== null && (!Number.isInteger(n) || n < rules.grade_rank.minimum || n > rules.grade_rank.maximum);
   const run = useCommand({
     run: () => addJobTitle({ kind: kind!, label: label.trim(), grade_rank: n }),
@@ -198,7 +198,7 @@ function AddTitle({ manage }: { manage: boolean }) {
           {(p) => <TextInput {...p} value={label} maxLength={rules.label.maxLength} onChange={(e) => (run.reset(), setLabel(e.target.value))} />}
         </Field>
         {ranked && <Field label={t("titles.col.rank")} required={false} hint={t("titles.rank.hint", { min: rules.grade_rank.minimum, max: rules.grade_rank.maximum })} error={bad ? t("titles.rank.bad", { min: rules.grade_rank.minimum, max: rules.grade_rank.maximum }) : undefined}>
-          {(p) => <TextInput {...p} className="num" inputMode="numeric" value={rank} onChange={(e) => setRank(typedWhole(e.target.value, rank))} />}
+          {(p) => <TextInput {...p} className="num" inputMode="numeric" value={rank} onChange={(e) => setRank(e.target.value)} />}
         </Field>}
       </div>
       <CommandError error={run.error} />

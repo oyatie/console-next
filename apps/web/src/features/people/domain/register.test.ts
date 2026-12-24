@@ -20,6 +20,8 @@ test("typed values that are not one block too: a birth date the calendar has not
   // Left behind by a changed type, it is on no page and in no request.
   expect(gaps({ ...full, contractEnd: "2026-10-11" }, true)).toEqual([]);
   expect(gaps({ ...full, phone: "010-12" }, false)).toEqual(["phone"]);
+  expect(gaps({ ...full, pay: "3000000.00" }, true)).toEqual([]);
+  expect(gaps({ ...full, pay: "3000000.5" }, true)).toEqual(["pay"]);
 });
 
 test("only name and hire date are needed; absent placement and explicit unplaced are valid", () => {

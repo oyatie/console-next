@@ -65,7 +65,7 @@ export const koRegister: Record<keyof typeof enRegister, string> = {
   "register.err.type": "고용형태를 선택하십시오",
   "register.err.phone": "휴대전화를 입력하십시오",
   "register.err.position": "직위를 입력하십시오",
-  "register.err.pay": "기본급을 원 단위 숫자로 입력하십시오",
+  "register.err.pay": "기본급을 입력하십시오",
   "register.err.contractEnd": "계약 종료일을 선택하십시오",
   "register.err.number": "직접 지정할 사번을 입력하십시오",
   "register.foot.todo": "채울 것 {n, number}개 · {list}",

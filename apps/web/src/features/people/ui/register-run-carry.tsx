@@ -3,7 +3,8 @@ import { t } from "@console/i18n";
 import { fmtNumber } from "@console/i18n/format";
 import { label } from "../../../lib/labels";
 import { Button, ToggleButton } from "../../../ui/button/button";
-import { CARRY, EMPLOYMENT_TYPES, payWon, type CarryKey, type Draft } from "../domain/register";
+import { wholeOf } from "../../../ui/number-field/whole-amount";
+import { CARRY, EMPLOYMENT_TYPES, type CarryKey, type Draft } from "../domain/register";
 import s from "./register-run.module.css";
 
 const TYPE = { type: "employmentType", values: EMPLOYMENT_TYPES };
@@ -14,7 +15,7 @@ const FIELD = { place: "register.run.col.place", hire: "register.run.col.hire", 
  * and switches that value on for the next people of this run; a field still empty says to fill it first.
  */
 export function RunCarry({ d, carry, onCarry, placeName, consoleMode = false }: { d: Draft; carry: ReadonlySet<CarryKey>; onCarry: (c: ReadonlySet<CarryKey>) => void; placeName: string; consoleMode?: boolean }) {
-  const pay = payWon(d.pay);
+  const pay = wholeOf(d.pay);
   const value: Record<CarryKey, string> = {
     place: placeName,
     hire: d.hire,

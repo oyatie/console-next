@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { t } from "@console/i18n";
 import { fmtNumber } from "@console/i18n/format";
+import { normalizeNumericInput } from "./whole-amount";
 
 export type NumberVariant = "integer" | "decimal" | "money";
 
@@ -9,17 +9,6 @@ type ParsedNumber = {
   numeric: number | null;
   valid: boolean;
 };
-
-const FULLWIDTH_DIGITS = /[０-９]/g;
-
-/** Converts full-width numerals and strips grouping commas, outer whitespace, and currency marks. A gap between digits stays: those are two cells. */
-export function normalizeNumericInput(raw: string): string {
-  const ascii = raw
-    .replace(FULLWIDTH_DIGITS, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
-    .replace(/[－−]/g, "-")
-    .replace(/．/g, ".");
-  return ascii.replace(/[,₩]|(?<!\d)\s+|\s+(?!\d)/g, "");
-}
 
 /** Parses user or canonical text according to the numeric variant without introducing floats for integers or money. */
 export function parseNumberText(raw: string, variant: NumberVariant): ParsedNumber {
@@ -37,14 +26,6 @@ export function parseNumberText(raw: string, variant: NumberVariant): ParsedNumb
   const numeric = Number(canonical);
   if (!Number.isFinite(numeric)) return { canonical, numeric: null, valid: false };
   return { canonical, numeric, valid: true };
-}
-
-/** What a field for whole numbers keeps of typed or pasted text: its plain digits, or `was` when the text is no whole number. */
-export function typedWhole(raw: string, was: string): string {
-  const { suffix = "" } = krwAffix(t("format.krw", { amount: 0 }));
-  const text = raw.trimEnd();
-  const { canonical, valid } = parseNumberText(suffix && text.endsWith(suffix) ? text.slice(0, -suffix.length) : text, "money");
-  return valid && !canonical.startsWith("-") ? canonical : was;
 }
 
 /** Converts a controlled or default value prop into a canonical numeric string. */
