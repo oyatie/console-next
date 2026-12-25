@@ -17,6 +17,7 @@ export const outcomeLabel = (o: ImportOutcome) => label(IMPORT_OUTCOME, o);
 export const sourceLabel = (s: string) => known(`importSheet.source.${s}`, s);
 export const candidateBasisLabel = (basis: string) => known(`importValues.basis.${basis}`, basis);
 
+// Nothing plans the route `employment_type` any more, but a file checked by the release before still shows it: its words may go one release after this.
 export const routeLabel = (r: ImportDeferred["route"]) => known(`import.route.${r}`, known(`importChanges.route.${r}`, r));
 export const refusalLabel = (code: string) =>
   known(`import.refusal.${code}`, known(`importReview.refusal.${code}`, code));

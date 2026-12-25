@@ -136,7 +136,7 @@ async fn a_department_given_by_hand_holds_the_undo_of_the_place(pool: PgPool) {
     let held = blocked(&i, run).await;
     let names = |blocker: Value| held.as_array().unwrap().contains(&blocker);
     assert!(names(json!(["work_record", "order"])), "{held}");
-    assert!(names(json!(["changed_since", "org_unit"])), "{held}");
+    assert!(names(json!(["changed_since", "workplace"])), "{held}");
 }
 
 /// The department text of the first file waits on the unplaced list again.

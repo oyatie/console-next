@@ -20,7 +20,8 @@ use uuid::Uuid;
 /// a merged identity, a later run and a linked account still hold it.
 /// A profile the run created is compared as it was then: the history the database keeps of its type
 /// is cut back to the first entry, as an undone later run leaves its own there. An order that changed
-/// a type the run wrote is counted itself: a change away and back leaves the same type.
+/// a type the run wrote is counted itself: a change away and back leaves the same type, and one still
+/// to come could not be applied to an empty type.
 pub(super) async fn blockers(
     tx: &mut Transaction<'_, Postgres>,
     (org, run, applied): (Uuid, Uuid, OffsetDateTime),
@@ -62,8 +63,8 @@ pub(super) async fn blockers(
           WHERE f.org_id=$1 AND f.run_id=$2 AND f.employee_id=p.id AND f.effect='profile_created' AND f.target_digest IS DISTINCT FROM encode(sha256(convert_to(jsonb_set(to_jsonb(ep),'{asof_history}',jsonb_build_array(ep.asof_history->0))::text,'UTF8')),'hex')) OR \
         EXISTS(SELECT 1 FROM import_run_effects f JOIN employee_register_facts rf ON rf.org_id=f.org_id AND rf.employee_id=f.target_id \
           WHERE f.org_id=$1 AND f.run_id=$2 AND f.employee_id=p.id AND f.effect='register_fact' AND rf.updated_at>p.settled) OR \
-        EXISTS(SELECT 1 FROM employee_lifecycle_events l WHERE l.org_id=$1 AND l.employee_id=p.id AND l.state='APPLIED' \
-          AND l.event_type IN ('EMPLOYMENT_TYPE_CHANGE','CONTRACT_RENEWAL','REHIRE') AND COALESCE(l.applied_at,l.created_at)>p.settled \
+        EXISTS(SELECT 1 FROM employee_lifecycle_events l WHERE l.org_id=$1 AND l.employee_id=p.id \
+          AND (l.state='APPLIED' OR l.state='SCHEDULED' AND NOT p.inserted) AND l.event_type IN ('EMPLOYMENT_TYPE_CHANGE','CONTRACT_RENEWAL','REHIRE') AND COALESCE(l.applied_at,l.created_at)>p.settled \
           AND NOT EXISTS(SELECT 1 FROM employee_lifecycle_events v WHERE v.org_id=l.org_id AND v.voids_event_id=l.id) \
           AND (EXISTS(SELECT 1 FROM import_run_effects f WHERE f.org_id=$1 AND f.run_id=$2 AND f.employee_id=p.id AND f.effect='profile_created') \
             OR EXISTS(SELECT 1 FROM employee_corrections c WHERE c.org_id=$1 AND c.import_run_id=$2 AND c.employee_id=p.id AND c.field='employment_type'))) AS changed_since, \

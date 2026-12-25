@@ -16,9 +16,14 @@ fn end_dates_beside_no_employment_type_are_recorded_all_the_same() {
     let plan = planned(&world, dated.clone());
     assert_eq!((plan.facts.len(), plan.deferred.len()), (2, 0));
     world.people[0].contract_end_date = Some("2026-03-03".into());
-    let plan = planned(&world, dated);
+    let plan = planned(&world, dated.clone());
     let held: Vec<_> = plan.deferred.iter().map(|d| (d.field, d.route)).collect();
     assert_eq!(held, [("contract_end_date", "lifecycle")]);
+    // Before go-live another one is written too.
+    world.setup = true;
+    let plan = planned(&world, dated);
+    assert_eq!((plan.facts.len(), plan.deferred.len()), (2, 0));
+    assert_eq!(plan.facts[0].from.as_deref(), Some("2026-03-03"));
 }
 
 #[test]
