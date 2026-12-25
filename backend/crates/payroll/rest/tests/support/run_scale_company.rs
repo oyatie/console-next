@@ -57,6 +57,8 @@ pub async fn company(pool: PgPool, people: [usize; 2]) -> (Harness, [String; 3],
          UPDATE access_grants SET scope_kind='WORKPLACE', workplace_id=legal_entity_id, legal_entity_id=NULL WHERE account_id='{}'; COMMIT;",
         clerk.as_uuid()
     )).await;
+    // The migrations filled it: every database knows its size, or each audit entry seems to cost more later.
+    sql(&h, "ANALYZE realtime_topic_map".into()).await;
     closed_months(&h, "2026-09-01", "2026-10-01").await;
     sql(
         &h,
@@ -118,7 +120,7 @@ pub async fn close_again(h: &Harness) {
 pub const MONTHS_BEHIND: usize = 25;
 
 /// Puts two years behind the group: everyone's closed attendance, and its people paid each month as
-/// the one run there is paid the other group's.
+/// the one run there is paid the other group's, each from the closes of its own two months.
 pub async fn two_years_behind(h: &Harness, group: Uuid) {
     closed_months(h, "2024-09-01", "2026-08-01").await;
     sql(h, format!(
@@ -131,7 +133,9 @@ pub async fn two_years_behind(h: &Harness, group: Uuid) {
            FROM past p JOIN payroll_draft_runs r ON r.id = p.paid; \
          INSERT INTO payroll_draft_lines SELECT (jsonb_populate_record(l, jsonb_build_object('id',gen_random_uuid(),'run_id',p.id,'employee_id',e.id, \
              'legal_entity_id','{group}','workplace_id','{group}','employer_assessment_month',p.month, \
-             'employer_assessment_entity_id','{group}','employer_assessment_workplace_id','{group}'))).* \
+             'employer_assessment_entity_id','{group}','employer_assessment_workplace_id','{group}','attendance_snapshot_ids', \
+             ARRAY(SELECT s.id FROM attendance_close_snapshots s WHERE s.superseded_at IS NULL \
+               AND s.month IN (p.month, (p.month - interval '1 month')::date) ORDER BY s.month)))).* \
            FROM past p JOIN payroll_draft_lines l ON l.run_id = p.paid JOIN employees o ON o.id = l.employee_id \
            JOIN employees e ON e.employee_number = '{group}' || substr(o.employee_number, 37); \
          COMMIT;"

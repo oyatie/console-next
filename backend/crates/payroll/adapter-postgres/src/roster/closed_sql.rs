@@ -317,14 +317,15 @@ pub(in crate::roster) const RETRACT_LEAVERS_SQL: &str = concat!(
 );
 
 /// The lines taken out whose person belongs on the run again, and whether another
-/// run pays them.
+/// run pays them. The lines are found first (`ARRAY`): joined to them, they were looked for again for every line of a run
+/// the statistics do not know.
 pub(in crate::roster) const RETURNED_LINES_SQL: &str = concat!(
     "SELECT x.id, ",
     paid_elsewhere!(),
     " FROM payroll_draft_lines x \
-      JOIN payroll_draft_runs r ON r.org_id = x.org_id AND r.id = x.run_id WHERE x.id IN (",
+      JOIN payroll_draft_runs r ON r.org_id = x.org_id AND r.id = x.run_id WHERE x.id = ANY(ARRAY(",
     returned_lines!(),
-    ") ORDER BY x.id"
+    ")) ORDER BY x.id"
 );
 
 /// A changed line of someone on the roster who is not employed on any day of the attendance
