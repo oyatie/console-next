@@ -33,15 +33,10 @@ const PROJECTED_SQL: &str = concat!(
            COALESCE(x.employee_company, 'UNKNOWN_COMPANY') AS employee_company,
            em.employee_display_name, em.attendance_source_row_count <> 0 AS material
     FROM employee_metrics em
-    LEFT JOIN LATERAL (
-        -- In the key's order it can only be read by the key ("=" would leave no order to ask for): where the
-        -- statistics expect one line, the whole run was read again for each employee.
-        SELECT * FROM payroll_draft_lines o
-        WHERE o.org_id = $1 AND o.run_id = $2
-          AND o.employee_source_key BETWEEN em.employee_source_key AND em.employee_source_key
-        ORDER BY o.employee_source_key LIMIT 1
-    ) x ON TRUE
-    WHERE em.employee_id IN (SELECT employee_id FROM members)
+    LEFT JOIN payroll_draft_lines x
+      ON x.org_id = $1 AND x.run_id = $2 AND x.employee_source_key = em.employee_source_key
+    -- "IS TRUE" keeps the list a lookup: joined, it is read again for each employee where one is expected.
+    WHERE (em.employee_id IN (SELECT employee_id FROM members)) IS TRUE
     UNION ALL
     SELECT x.id, x.org_id, x.run_id, x.employee_id, x.legal_entity_id, x.employee_company,
            x.employee_display_name, NOT (x.attendance_source_row_count = 0 AND x.attendance_event_count = 0)
@@ -50,9 +45,9 @@ const PROJECTED_SQL: &str = concat!(
 )
 SELECT l.id, l.employee_id, l.material, COALESCE(p.company, l.employee_company) AS company,
        l.employee_display_name AS name
-FROM live l LEFT JOIN LATERAL ("#,
-    placement_rows!("(SELECT l.*)"),
-    r#") p ON l.id IS NOT NULL"#
+FROM live l LEFT JOIN ("#,
+    placement_rows!("live"),
+    r#") p ON p.id = l.id"#
 );
 
 /// The run's live lines as the register holds them.

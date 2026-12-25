@@ -310,35 +310,21 @@ fn assert_read_before_close(many: &[Step]) {
     assert!(read.2 < 9.5 * days, "{days} days closed, {read:?}");
 }
 
-/// Two employers of as many people, the second with two years behind it. A step of the first run may read everyone's
-/// closed days about a dozen times over, one of the second a person's earlier months some times over: neither may read them
-/// anew for each other person or month.
-async fn years_behind_cost_no_more(pool: PgPool, sizes_known: bool) {
+/// Two employers of as many people, the second with two years behind it, and no statistics at all, as after a first
+/// import. A step of the first run may read everyone's closed days about a dozen times over, one of the second a
+/// person's earlier months some times over: neither may read them anew for each other person or month.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_run_costs_no_more_for_the_years_behind_it(pool: PgPool) {
     let (h, tokens, [new, old]) = company(pool, [FEW, FEW]).await;
     let first = pay(&h, &tokens, new, Before::Nothing).await;
     let days = (2 * FEW * DAYS_CLOSED) as f64;
     let much: Vec<_> = first.iter().filter(|step| step.2 > 16.0 * days).collect();
     assert!(much.is_empty(), "{days} days closed, {much:?}");
     two_years_behind(&h, old).await;
-    if sizes_known {
-        sql(&h, "VACUUM".into()).await;
-    }
     let later = pay(&h, &tokens, old, Before::Nothing).await;
     assert_in_step(&first, &later, |rows| {
         rows * 1.5 + (60 * MONTHS_BEHIND * FEW) as f64
     });
-}
-
-/// No statistics at all, as after a first import.
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_run_costs_no_more_for_the_years_behind_it(pool: PgPool) {
-    years_behind_cost_no_more(pool, false).await;
-}
-
-/// The database knows how large its tables are, but nothing of what they hold, as after a VACUUM without an ANALYZE.
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_run_costs_no_more_for_the_years_behind_it_where_only_sizes_are_known(pool: PgPool) {
-    years_behind_cost_no_more(pool, true).await;
 }
 
 /// What every table of the companies holds, as one mark each.

@@ -139,37 +139,20 @@ macro_rules! on_roster {
     };
 }
 
-/// The payroll lines of `$employee`, looked up in the order of the index that holds them by employee ("=" would leave
-/// no order to ask for): where the statistics do not know a run yet, another index looked as good, and everybody's
-/// lines were read for each employee.
-macro_rules! own_lines {
-    ($org:literal, $employee:literal) => {
-        concat!(
-            "SELECT * FROM payroll_draft_lines o WHERE o.org_id = ",
-            $org,
-            " AND o.employee_id BETWEEN ",
-            $employee,
-            " AND ",
-            $employee,
-            " ORDER BY o.employee_id OFFSET 0"
-        )
-    };
-}
-
 /// Whether `$employee`, whose last day was in `$start`..`$end`, has a settlement `f` of the
 /// remaining wages of their current employment, by the same legal entity, that satisfies
 /// `$state`; `t` is its statement and `c` its exit case. Severance is no wage.
 macro_rules! final_pay {
     ($org:literal, $employee:literal, $entity:literal, $start:literal, $end:literal, $state:literal) => {
         concat!(
-            "EXISTS (SELECT 1 FROM (", own_lines!($org, $employee), ") fl \
-               JOIN payroll_draft_runs f ON f.org_id = fl.org_id AND f.id = fl.run_id \
+            "EXISTS (SELECT 1 FROM payroll_draft_runs f \
+               JOIN payroll_draft_lines fl ON fl.org_id = f.org_id AND fl.run_id = f.id \
                JOIN employees fe ON fe.org_id = fl.org_id AND fe.id = fl.employee_id \
                JOIN pay_groups fg ON fg.org_id = f.org_id AND fg.id = f.pay_group_id \
                LEFT JOIN payroll_exit_payment_statements t ON t.org_id = f.org_id AND t.run_id = f.id \
                LEFT JOIN employee_exit_cases c ON c.org_id = t.org_id AND c.id = t.case_id \
                WHERE f.org_id = ", $org, " AND f.kind = 'EXIT_SETTLEMENT' \
-                 AND fl.calculation_status <> 'VOID' \
+                 AND fl.employee_id = ", $employee, " AND fl.calculation_status <> 'VOID' \
                  AND f.period_end BETWEEN ", $start, " AND ", $end, " \
                  AND (fe.hire_on IS NULL OR fe.hire_on <= f.period_end) \
                  AND (fg.legal_entity_id = ", $entity, ") IS NOT FALSE \
@@ -317,15 +300,14 @@ pub(in crate::roster) const RETRACT_LEAVERS_SQL: &str = concat!(
 );
 
 /// The lines taken out whose person belongs on the run again, and whether another
-/// run pays them. The lines are found first (`ARRAY`): joined to them, they were looked for again for every line of a run
-/// the statistics do not know.
+/// run pays them.
 pub(in crate::roster) const RETURNED_LINES_SQL: &str = concat!(
     "SELECT x.id, ",
     paid_elsewhere!(),
     " FROM payroll_draft_lines x \
-      JOIN payroll_draft_runs r ON r.org_id = x.org_id AND r.id = x.run_id WHERE x.id = ANY(ARRAY(",
+      JOIN payroll_draft_runs r ON r.org_id = x.org_id AND r.id = x.run_id WHERE x.id IN (",
     returned_lines!(),
-    ")) ORDER BY x.id"
+    ") ORDER BY x.id"
 );
 
 /// A changed line of someone on the roster who is not employed on any day of the attendance
