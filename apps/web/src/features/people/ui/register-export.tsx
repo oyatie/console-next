@@ -54,7 +54,7 @@ export function RegisterExport({ onClose }: { onClose: () => void }) {
   });
   const missing = !chosen ? "reg-site" : !purpose ? "reg-purpose" : !privacy ? "reg-privacy" : null;
   const press = () => (chosen && purpose && privacy
-    ? run.mutate({ site: chosen, people: counted ? workers + exited : undefined, purpose, date: today })
+    ? run.mutate({ site: chosen, people: counted ? workers + exited : undefined, purpose, date: todayKst() })
     : document.getElementById(missing!)?.querySelector<HTMLElement>("input")?.focus());
   return (
     <div className={s.printPage}>

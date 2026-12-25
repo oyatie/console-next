@@ -153,7 +153,7 @@ export function StatutoryConsole() {
   });
 
   // The former register stays on screen while the next one is read; only the one asked for here can be exported.
-  const register = registerRead.data?.workplace_id === search.site && registerRead.data?.as_of === date ? registerRead.data : undefined;
+  const register = registerRead.isPlaceholderData ? undefined : registerRead.data;
   // A file is named after what was asked for: another workplace may be open by the time it arrives.
   const exportCmd = useCommand({
     run: (asked: { register: RegisterPage; format: "xlsx" | "pdf"; purpose: string }) =>

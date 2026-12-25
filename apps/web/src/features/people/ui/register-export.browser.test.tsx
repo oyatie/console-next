@@ -24,7 +24,7 @@ beforeAll(async () => {
 afterAll(() => harness?.close());
 
 // A register is a legal document: the staff of one workplace under the name of another must never leave the page.
-test("a register that arrives after another workplace was chosen keeps the name and the count it was asked for", async () => {
+test("a register that arrives after another workplace was chosen keeps the name, the day and the count it was asked for", async () => {
   const { page, url } = harness;
   let asked: Route | undefined;
   await page.route("**/api/v1/**", (route) => {
@@ -37,6 +37,7 @@ test("a register that arrives after another workplace was chosen keeps the name 
     }
     return route.fulfill({ json: { items: [] } });
   });
+  await page.clock.setFixedTime("2026-12-24T12:00:00+09:00");
   await page.goto(url);
   const pick = (name: RegExp | string) => page.getByRole("radio", { name }).check({ force: true });
   await page.getByRole("radio", { name: /Plant A · .*2.*1/ }).waitFor();
@@ -44,17 +45,18 @@ test("a register that arrives after another workplace was chosen keeps the name 
   await pick(t("roster.export.purpose.INTERNAL_REVIEW"));
   await pick(new RegExp(`^${t("empDoc.reg.privacy.all")}`));
   const save = page.getByRole("button", { name: t("empDoc.reg.commit") });
+  // Filled in the day before: the register is of the day it is asked for.
+  await page.clock.setFixedTime("2026-12-25T09:00:00+09:00");
   await save.click();
   await expect.poll(() => asked).toBeDefined();
-  // It is being made, and the page says so; the next workplace can be chosen meanwhile.
-  await expect.poll(() => save.getAttribute("data-pending")).toBe("true");
   await pick(/Plant B/);
+  const busy = await save.getAttribute("data-pending");
   expect(new URL(asked!.request().url()).searchParams.get("workplace_id")).toBe("a");
 
   const download = page.waitForEvent("download");
   await asked!.fulfill({ body: "synthetic", contentType: "text/csv" });
-  const name = (await download).suggestedFilename();
-  expect(name).toBe(t("empDoc.reg.file", { site: "Plant A", date: name.slice(-14, -4) }));
+  expect((await download).suggestedFilename()).toBe(t("empDoc.reg.file", { site: "Plant A", date: "2026-12-25" }));
   await expect.poll(() => page.evaluate(() => (window as unknown as { said: string[] }).said)).toEqual([t("empDoc.reg.done", { count: 3 })]);
+  expect(busy).toBe("true");
   await expect.poll(() => save.getAttribute("data-pending")).toBeNull();
 });

@@ -54,7 +54,7 @@ test("a register that arrives after another workplace was opened keeps the name 
   let held: Route | undefined;
   const answerRegister = (route: Route, workplace_name: string, total: number) => {
     const { workplace_id, as_of } = Object.fromEntries(new URL(route.request().url()).searchParams);
-    return route.fulfill({ json: { workplace_id, workplace_name, as_of, total, next: null, headers: [], items: [] } });
+    return route.fulfill({ json: { workplace_id: workplace_id!.toLowerCase(), workplace_name, as_of, total, next: null, headers: [], items: [] } });
   };
   await page.route("**/api/v1/statutory/worker-register/export?**", route => void (asked = route));
   await page.route("**/api/v1/statutory/worker-register?**", route => {
@@ -80,7 +80,8 @@ test("a register that arrives after another workplace was opened keeps the name 
   await element(page.getByText(t("statutory.exported", { count: 3 }), { exact: true })).toBeVisible();
 
   // The register before stays on screen until the next one is read: it cannot be taken for the next one's.
-  await open("c");
+  // The server answers in small letters whatever the address holds.
+  await open("C");
   await purpose();
   await element(save).toBeDisabled();
   await answerRegister(held!, "Plant C", 300);
