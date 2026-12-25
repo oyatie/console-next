@@ -90,13 +90,10 @@ impl Shop {
     }
 }
 
-/// Read as stored, each upload first claims the person the other needs last: the database ends one
-/// of them, which says that somebody else is uploading and leaves its run as it was.
+/// Both take the month's lock, so the second upload waits for the first and claims nobody: it is
+/// refused, and leaves its run as it was.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn two_uploads_that_hold_each_others_people_end_in_one_refusal(pool: PgPool) {
-    sqlx::raw_sql("DO $$ BEGIN EXECUTE format('ALTER DATABASE %I SET enable_indexscan = off', current_database());
-        EXECUTE format('ALTER DATABASE %I SET enable_bitmapscan = off', current_database()); END $$")
-        .execute(&pool).await.unwrap();
+async fn of_two_uploads_at_once_the_second_is_refused_and_leaves_nothing(pool: PgPool) {
     let shop = Shop::open(pool.clone()).await;
     let before = [shop.kept(0).await, shop.kept(1).await];
     // The first upload stops between its two people until the second waits for it.
@@ -108,36 +105,21 @@ async fn two_uploads_that_hold_each_others_people_end_in_one_refusal(pool: PgPoo
         .await
         .unwrap();
     let beside = overlap(&pool, held, shop.upload(0), shop.upload(1)).await;
-    assert!(beside.overlapped, "the first upload did not wait");
-    let answers = [beside.first, beside.second];
-    let refused = usize::from(answers[0].0 == StatusCode::OK);
-    let (status, answer) = &answers[refused];
-    assert_eq!(*status, StatusCode::CONFLICT, "{answer}");
-    assert_eq!(answer["error"]["code"], "payroll_upload_in_progress");
-    assert_eq!(shop.kept(refused).await, before[refused]);
-    let stored = 1 - refused;
-    assert_eq!(answers[stored].0, StatusCode::OK, "{}", answers[stored].1);
-    let entries = before[stored].1[2] + 1;
-    assert_eq!(shop.kept(stored).await.1, [2, 2, entries]);
-    // Had both claimed in one order, the second would only have waited, and a deadlock been met by nobody.
-    let mut met = 0_i64;
-    for _ in 0..60 {
-        met = sqlx::query_scalar(
-            "SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()",
-        )
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-        if met > 0 {
-            break;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
-    }
-    assert_eq!(met, 1, "the uploads claimed their people in one order");
+    assert!(
+        beside.overlapped && !beside.meanwhile,
+        "they ran one by one"
+    );
+    assert_eq!(beside.first.0, StatusCode::OK, "{}", beside.first.1);
+    assert_eq!(shop.kept(0).await.1, [2, 2, before[0].1[2] + 1]);
+    let (status, answer) = beside.second;
+    assert_eq!(status, StatusCode::CONFLICT, "{answer}");
+    assert_eq!(answer["error"]["code"], "payroll_assessment_claimed");
+    assert_eq!(shop.kept(1).await, before[1]);
 }
 
-/// Of what can end a claim, only a deadlock and the end of the wait say that somebody else is
-/// uploading: a statement cut short or a rule broken stays the server's own, logged failure.
+/// Runs whose attendance is of different months wait for each other at the claim alone. Of what can
+/// end it, only a deadlock and the end of the wait say that somebody else is uploading: a statement
+/// cut short or a rule broken stays the server's own, logged failure.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn only_a_claim_that_another_upload_holds_up_is_refused_for_it(pool: PgPool) {
     let shop = Shop::open(pool.clone()).await;
@@ -168,10 +150,7 @@ async fn only_a_claim_that_another_upload_holds_up_is_refused_for_it(pool: PgPoo
         .execute(&pool)
         .await
         .unwrap();
-    // The one that had to try again learns what the other has stored since.
+    // Nothing of the refused ones is in the way of the next.
     let (status, answer) = shop.upload(0).await;
     assert_eq!(status, StatusCode::OK, "{answer}");
-    let (status, answer) = shop.upload(1).await;
-    assert_eq!(status, StatusCode::CONFLICT, "{answer}");
-    assert_eq!(answer["error"]["code"], "payroll_assessment_claimed");
 }
