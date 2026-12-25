@@ -59,6 +59,7 @@ type Props = {
   store: ReturnType<typeof useDrafts>;
   held: boolean;
   range: Range | null;
+  onArrived?: () => void;
   onRange: (r: Range) => void;
   act: (a: GridAct) => void;
   notes: ReactNode;
@@ -97,6 +98,7 @@ export function MonthConsoleView({
   store,
   held,
   range,
+  onArrived,
   onRange,
   act,
   notes,
@@ -281,6 +283,7 @@ export function MonthConsoleView({
               store={store}
               held={held}
               range={range}
+              onArrived={onArrived}
               onRange={onRange}
               act={act}
               consoleOrder

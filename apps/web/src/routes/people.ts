@@ -8,7 +8,7 @@ import type { PeopleSearch } from "../features/people/People";
 import type { ExitFilter } from "../features/people/api";
 import { accountsSearch, type AccountsSearch } from "../features/people/domain/accounts";
 import { parsePeopleTab, parseExitFilter } from "../features/people/domain/people-tabs";
-import { app, screen, str } from "./app";
+import { app, gridDays, screen, str } from "./app";
 
 const unplaced = createRoute({ getParentRoute: () => app, path: "/people/unplaced", staticData: { access: readRequirement("/people/unplaced"), floorplan: "P-03" }, component: lazyRouteComponent(screen(() => import("../features/people/ui/unplaced-page")), "UnplacedPage") });
 const bulk = createRoute({ getParentRoute: () => app, path: "/people/bulk", staticData: { access: readRequirement("/people/bulk"), floorplan: "P-04", pattern: "wizard" }, component: lazyRouteComponent(screen(() => import("../features/people/ui/bulk-page")), "BulkPage") });
@@ -30,8 +30,8 @@ const CARD_TABS = ["events", "docs", "ledger", "access"] as const;
 type CardTab = (typeof CARD_TABS)[number];
 
 // BW-15: the unlock request under review lives in the URL (Home's unlock queue opens it); `unlock` opens one lock's
-// unlock (a closed attendance month links to the lock behind its close).
-const periodLocks = createRoute({ getParentRoute: () => app, path: "/people/period-locks", staticData: { access: readRequirement("/people/period-locks"), floorplan: "P-05", pattern: "settings" }, validateSearch: (s: Record<string, unknown>): { review?: string; unlock?: string } => ({ review: str(s.review), unlock: str(s.unlock) }), component: lazyRouteComponent(screen(() => import("../features/periods/ui/period-lock-page")), "PeriodLockPage") });
+// unlock (a closed attendance month links to the lock behind its close); a person's days with it are where it leads on to.
+const periodLocks = createRoute({ getParentRoute: () => app, path: "/people/period-locks", staticData: { access: readRequirement("/people/period-locks"), floorplan: "P-05", pattern: "settings" }, validateSearch: (s: Record<string, unknown>): { review?: string; unlock?: string; row?: string; from?: string; to?: string } => ({ review: str(s.review), unlock: str(s.unlock), ...gridDays(s) }), component: lazyRouteComponent(screen(() => import("../features/periods/ui/period-lock-page")), "PeriodLockPage") });
 const peopleImport = createRoute({ getParentRoute: () => app, path: "/people/import", staticData: { access: readRequirement("/people/import"), floorplan: "P-04", pattern: "wizard" }, errorComponent: lazyRouteComponent(() => chunk(import("../lib/react/route-error")), "RouteError"), validateSearch: (s: Record<string, unknown>): { mode?: "paste" | "sheet"; run?: string } => ({ mode: s.mode === "paste" || s.mode === "sheet" ? s.mode : undefined, run: str(s.run) }), component: lazyRouteComponent(screen(() => import("../features/import/ui/import-page")), "ImportPage") });
 const peopleRecordsImport = createRoute({ getParentRoute: () => app, path: "/people/records/import", staticData: { access: readRequirement("/people/records/import"), floorplan: "P-04", pattern: "wizard" }, component: lazyRouteComponent(screen(() => import("../features/people/ui/records-import-page")), "RecordsImportPage") });
 const dataHealth = createRoute({ getParentRoute: () => app, path: "/people/data-health", staticData: { access: readRequirement("/people/data-health"), floorplan: "P-01", pattern: "list-record" }, component: lazyRouteComponent(screen(() => import("../features/people/ui/data-health-page")), "DataHealthPage") });

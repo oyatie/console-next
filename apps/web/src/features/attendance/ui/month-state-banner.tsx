@@ -17,9 +17,11 @@ import s from "./records.module.css";
  * clocked after a close for which pay may change, until a record holds them or HR keeps the one there is (`keep`), and
  * then those clocked as scheduled. A count is a press that shows its days (`onFilter`).
  */
-export function MonthStateBanner({ state, month, summary, onFilter, keep }: {
+export function MonthStateBanner({ state, month, days, summary, onFilter, keep }: {
   state: PageState;
   month: string;
+  /** A person's days the unlock is for: its page leads back to them. */
+  days?: { row: string; from: string; to: string };
   summary?: components["schemas"]["AttendanceMonthGridSummary"];
   onFilter?: (filter: AfterCloseFilter) => void;
   keep?: ReactNode;
@@ -37,7 +39,7 @@ export function MonthStateBanner({ state, month, summary, onFilter, keep }: {
     scheduled > 0 && show("as_scheduled", t(owed > 0 ? "attendanceClose.after.countScheduled" : "attendanceClose.after.countAllScheduled", { days: scheduled })),
   ].filter(Boolean);
   return (
-    <Banner tone={owed > 0 || (!open && ATTENDANCE_MONTH_STATE.tone?.[state.state] === "warn") ? "warn" : "info"} actions={<>{keep}<Link to="/people/period-locks" search={unlock ? { unlock } : {}}>{link}</Link></>}>
+    <Banner tone={owed > 0 || (!open && ATTENDANCE_MONTH_STATE.tone?.[state.state] === "warn") ? "warn" : "info"} actions={<>{keep}<Link to="/people/period-locks" search={unlock ? { unlock, ...days } : {}}>{link}</Link></>}>
       <div>{parts.flatMap((part, i) => (i ? [" · ", part] : [part]))}</div>
     </Banner>
   );

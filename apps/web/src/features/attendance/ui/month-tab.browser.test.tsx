@@ -3,7 +3,7 @@ import { beforeAll, expect, test } from "vitest";
 import { expect as browserExpect, type Locator, type Page, type Route } from "@playwright/test";
 import { t } from "@console/i18n";
 import { fmtMonth } from "@console/i18n/format";
-import { days, serveMonthTab, weekday, type Month } from "./month-tab.browser-harness";
+import { days, person, serveMonthTab, weekday, type Month } from "./month-tab.browser-harness";
 
 type Cell = Month["rows"][number]["cells"][number];
 const tab = serveMonthTab(".cache/vite-month-tab-test");
@@ -169,6 +169,20 @@ test("a save and its batch undo answer only once the month re-read is drawn, and
   await browserExpect(issues().getByRole("row")).toHaveCount(5);
   expect(await drawn()).toEqual(atNote);
   expect(readsOf("2026-12")).toBe(3);
+});
+
+// A payroll question leads here by a link: the person may be on a later page, and the next key acts on their days.
+// Whoever has gone on to a control before the row arrives keeps it.
+test.each([false, true])("a link to a person's days opens on them, from a later page too, with the grid ready for a key (person at a control: %s)", async (busy) => {
+  const choi = { ...person("2026-12", 9, "Choi", "ZZ-0009", true) };
+  const control = page.getByRole("button", { name: t("attendanceRecords.toolbar.prevMonth"), exact: true });
+  const { release } = await open(`arrival=clean&row=${choi.employee_id}&from=2026-12-28&to=2026-12-31`, 1280, busy ? "person" : undefined, unrecorded, { ...unrecorded("2026-12"), people_total: 3, rows: [choi] });
+  if (busy) await control.focus();
+  await browserExpect(async () => (release(), browserExpect(day("Choi", "2026-12-31")).toBeVisible({ timeout: 500 }))).toPass();
+  await browserExpect(grid().getByRole("gridcell", { selected: true })).toHaveCount(4);
+  await browserExpect(busy ? control : grid()).toBeFocused();
+  await (busy ? page.getByRole("button", { name: t("attendanceRecords.rail.asScheduled"), exact: true }).click() : page.keyboard.press("="));
+  await browserExpect(page.getByRole("status").filter({ hasText: t("attendanceRecords.fill.done", { filled: 4, unscheduled: 0, rest: 0, leave: 0, recorded: 0, locked: 0 }) })).toBeVisible();
 });
 
 // Last in the file: the clock these cases set stays on the page. Opened by the clock (KST), the tab shows its month; a step
