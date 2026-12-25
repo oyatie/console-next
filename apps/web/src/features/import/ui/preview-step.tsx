@@ -62,8 +62,9 @@ export function PreviewStep({ preview, picks, mapping, rereading, remapError, si
 }) {
   const dry = useCommand({ run: (runId: string) => dryRun(runId, picks, signal), onSuccess: onDryRun });
   // The rows come from the answers on screen: one changed since the file was read has it read again first. A reading that
-  // fails is said, and sent again, with the sheets.
+  // fails is said, and sent again, with the sheets; what an earlier check was refused for goes.
   const check = async () => {
+    dry.reset();
     const read = exitsChanged(preview.sheets, mapping) ? await onReread().catch(() => null) : preview;
     if (read) dry.mutate(read.run_id);
   };
