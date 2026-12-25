@@ -99,11 +99,15 @@ async fn without_its_release_a_press_under_a_payroll_lock_is_refused(pool: PgPoo
     assert_eq!(stored, 1);
 }
 
-/// Somebody with access to attendance alone reads which pay group's lock left a day out, but not
-/// the name of a group whose pay has its own access.
+/// Somebody with access to attendance and the employee list, not to payroll, reads which pay
+/// group's lock left a day out, but not the name of a group whose pay has its own access.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_pay_group_with_its_own_access_is_not_named_to_a_reader_of_attendance(pool: PgPool) {
     let (employee, lock, app, token) = locked_month(&pool, "attendance-self-clock").await;
+    sqlx::query("INSERT INTO access_role_lines (org_id,role_id,version,domain,levels) SELECT org_id,role_id,version,'hr_basic',ARRAY['view'] FROM access_role_lines WHERE domain='attendance'")
+        .execute(&pool)
+        .await
+        .unwrap();
     let placed = "WITH entity AS (INSERT INTO legal_entities (org_id, id, needs_confirmation, created_change_mode) \
            VALUES ($1, gen_random_uuid(), true, 'MIGRATION') RETURNING org_id, id), \
          placed AS (INSERT INTO employment_assignments (org_id, employee_id, legal_entity_id, valid_from, cause, command_id) \
@@ -120,7 +124,11 @@ async fn a_pay_group_with_its_own_access_is_not_named_to_a_reader_of_attendance(
         .fetch_one(&pool)
         .await
         .unwrap();
-    sqlx::query("UPDATE period_locks SET pay_group_id = $2 WHERE id = $1")
+    let of_the_group = "WITH released AS (UPDATE period_locks SET unlocked_at = now(), unlock_reason = 'one group only' \
+           WHERE id = $1 RETURNING *) \
+         INSERT INTO period_locks (org_id, domain, period_start, period_end, reason, locked_by, pay_group_id) \
+         SELECT org_id, domain, period_start, period_end, reason, locked_by, $2 FROM released";
+    sqlx::query(of_the_group)
         .bind(lock)
         .bind(group)
         .execute(&pool)
