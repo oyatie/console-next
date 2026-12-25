@@ -8,7 +8,7 @@ import { expectAccessible } from "../a11y";
 import { go } from "../flows";
 import { staffedTenant } from "../setup-flows";
 import { openTenant } from "../helpers/tenant";
-import { todayPreset } from "../sheet";
+import { fillDate, todayPreset } from "../sheet";
 import { commitLabel } from "../../apps/web/src/ui/composer/actions";
 import { apiOf, bearerOf } from "../helpers/api";
 import { chooseWorkbook, confirmImportColumns } from "../helpers/import";
@@ -111,4 +111,29 @@ test("a legal entity, workplace and department filled in by a later upload place
   for (const name of place) await expect(main.getByText(name, { exact: true }).first()).toBeVisible();
   const left = (await (await api("/employees/import/unplaced")).json()) as { count: number };
   expect(left.count).toBe(0);
+});
+
+test("the last day of somebody who had left is corrected on their record when a later sheet has another one", { tag: ["@hr"] }, async ({ browser }) => {
+  test.setTimeout(240_000);
+  const admin = await openTenant(browser, "laterexit", "Later Exit Co");
+  const api = apiOf(admin, bearerOf(admin));
+  const columns = ["employee_number", "name", "hire_date", "rrn", "job", "exit_date"];
+  const line = (exit: string, job: string) => [["LE-0001", "Dana Former", "2024-03-04", rowRrn({ number: "LE-0001", name: "Dana Former" }), job, exit]];
+  await (await upload(admin, "roster.xlsx", line("2026-06-30", "Welder"), { insert: 1, update: 0 }, columns)).apply();
+  // The import leaves the day as it is and says so.
+  await (await upload(admin, "roster-later.xlsx", line("2026-06-29", "Fitter"), { insert: 0, update: 1 }, columns)).apply();
+  const held = admin.getByRole("region", { name: t("import.done.held", { count: 1 }) });
+  const opened = admin.waitForEvent("popup");
+  await held.getByRole("link", { name: /Dana Former/ }).click();
+  const record = await opened;
+
+  await record.getByRole("group", { name: t("empCard.verbs"), exact: true }).getByRole("button", { name: t("empCard.verb.correct"), exact: true }).click();
+  const sheet = record.getByRole("dialog");
+  await fillDate(sheet, "2026-06-29", t("empFix.field.exit_date"));
+  await expect(sheet).toContainText(t("empFix.multi.change", { from: "2026-06-30", to: "2026-06-29" }));
+  await expectAccessible(record, "people: the last day of a former employee corrected");
+  await sheet.getByRole("button", { name: commitLabel({ kind: "profile", mode: "correct", count: 1 }), exact: true }).click();
+  await expect(record.getByRole("status").filter({ hasText: t("empFix.done", { count: 1 }) })).toBeVisible();
+  const { items } = (await (await api("/employees?employee_number=LE-0001")).json()) as { items: { exit_date: string; status: string }[] };
+  expect(items[0]).toMatchObject({ exit_date: "2026-06-29", status: "EXITED" });
 });

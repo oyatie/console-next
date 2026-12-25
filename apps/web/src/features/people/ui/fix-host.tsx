@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { t } from "@console/i18n";
+import { focusSoon } from "../../../lib/react/announce";
 import { Button } from "../../../ui/button/button";
 import { Toast } from "../../../ui/toast/toast";
 import type { Correction } from "../api";
@@ -40,7 +41,7 @@ export function FixHost({ c, act, onClose, onAct }: { c: Card; act?: string; onC
       {field && FIELDS.has(field) && (FIELD_CLASS[field] === "rev"
         ? <FixRevise key={field} c={c} field={field} onClose={onClose} onCorrected={corrected} onChanged={changed} />
         : <FixCorrect key={field} c={c} field={field} onClose={onClose} onDone={corrected} />)}
-      {act === "multi" && <FixMulti c={c} onClose={onClose} onDone={corrected} onAct={onAct} />}
+      {act === "multi" && <FixMulti c={c} onClose={onClose} onDone={corrected} onAct={onAct} onExitCase={() => (onClose(), focusSoon("exit"))} />}
       {act === "cert" && <CardCert c={c} onClose={onClose} />}
     </>
   );

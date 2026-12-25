@@ -52,7 +52,7 @@ fn leave_cells_that_differ_are_held() {
     assert_eq!(held(&planned(&world, changed)), [change]);
 }
 
-/// Nothing is done to the record of someone who left: no screen corrects the day they left.
+/// Of what a row changes for someone who left, only the last day is corrected on their record.
 #[test]
 fn what_a_former_employees_row_changes_is_named() {
     let mut world = placed();
@@ -67,7 +67,7 @@ fn what_a_former_employees_row_changes_is_named() {
         held(&planned(&world, changed.clone())),
         [
             ("workplace", Some("Plant 1"), "Plant 2", "former"),
-            ("exit_date", Some("2025-12-31"), "2025-11-30", "former"),
+            ("exit_date", Some("2025-12-31"), "2025-11-30", "correction"),
             (
                 "contract_end_date",
                 Some("2026-03-03"),

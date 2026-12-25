@@ -6,7 +6,7 @@
 export type FieldClass = "rev" | "corL" | "corH";
 export type FixField =
   | "name" | "sex" | "birth_date" | "address" | "hire_date" | "group_service_start_date" | "probation_end_date" | "employee_number"
-  | "grade" | "position" | "title" | "job" | "family" | "employment_type";
+  | "grade" | "position" | "title" | "job" | "family" | "employment_type" | "exit_date" | "exit_reason";
 
 export const FIELD_CLASS: Record<FixField, FieldClass> = {
   name: "rev",
@@ -23,6 +23,8 @@ export const FIELD_CLASS: Record<FixField, FieldClass> = {
   hire_date: "corH",
   group_service_start_date: "corH",
   employee_number: "corH",
+  exit_date: "corH",
+  exit_reason: "corH",
 };
 
 /** The change a REV field takes (the act that records it with a date); null when no dated act serves it yet. */
@@ -68,9 +70,10 @@ export function periods(current: { from: string | null; value: string }, next: {
 
 /**
  * The fields whose correction a second person confirms when one exists (PATCH /employees/{id}: hire_date, birth_date,
- * employee_number, employment_type, probation_end_date; group start date once recorded). The rest apply at once.
+ * employee_number, employment_type, probation_end_date, exit_date; group start date and exit reason once recorded). The rest
+ * apply at once.
  */
-export const HIGH_RISK: ReadonlySet<FixField> = new Set(["hire_date", "birth_date", "employee_number", "employment_type", "probation_end_date", "group_service_start_date"]);
+export const HIGH_RISK: ReadonlySet<FixField> = new Set(["hire_date", "birth_date", "employee_number", "employment_type", "probation_end_date", "group_service_start_date", "exit_date", "exit_reason"]);
 
 /** How a field in a multi-field correction is recorded: at once, waiting for a second person, or handed to a personnel action. */
 export type Route = "now" | "second" | "act";

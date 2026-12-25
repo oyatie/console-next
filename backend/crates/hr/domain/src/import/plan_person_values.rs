@@ -103,7 +103,7 @@ pub(super) fn exit_change(
             field: "exit_date",
             from: left,
             to: read(exit).or_else(|| Some(exit.clone())),
-            route: "former",
+            route: "correction",
         }),
         (_, Some(exit)) => Some(Deferred {
             field: "exit_date",
