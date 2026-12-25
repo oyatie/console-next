@@ -168,13 +168,13 @@ export function ImportConsoleView() {
         ) : (
           <div className={s.paneBody}>
             <RecordPaneSection title={t("attendance.import.step.upload")}>
-              {/* An import that is being sent keeps its file and dates on screen until its answer is in. */}
-              <fieldset className={`form__group ${s.paneBody}`} disabled={applyCmd.isSending}>
+              {/* An import that was sent keeps its file and dates on screen until its outcome is known. */}
+              <fieldset className={`form__group ${s.paneBody}`} disabled={applyCmd.isPending}>
                 <FileDrop
                   label={t("attendance.import.fileLabel")}
                   accept={ACCEPT}
                   maxBytes={MAX_BYTES}
-                  onFiles={(files) => applyCmd.isSending || setFile(files[0] ?? null)}
+                  onFiles={(files) => applyCmd.isPending || setFile(files[0] ?? null)}
                 >
                   {file ? <span className="muted">{file.name}</span> : undefined}
                 </FileDrop>

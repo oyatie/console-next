@@ -61,7 +61,8 @@ beforeEach(async () => {
     answer("dry-run", route, { run_id: runOf(route), input_rows: 1, ready_rows: 1, error_rows: 0, duplicate_rows: 0, missing_employee_rows: 0, ambiguous_employee_rows: 0, row_errors: [] }));
   await h.page.route("**/api/v1/hr/attendance-import/*/apply", (route) => {
     applied.push(runOf(route));
-    return answer("apply", route, { run_id: runOf(route), inserted: 1, skipped: 0, error_rows: 0 });
+    if (hold === "apply") return void held.push(() => route.fulfill({ status: 500, json: { error: { code: "internal", message: "internal" } } }));
+    return route.fulfill({ json: { run_id: runOf(route), inserted: 1, skipped: 0, error_rows: 0 } });
   });
   // The same address again would only move the hash: each case starts from a new page.
   await h.page.goto("about:blank");
@@ -121,17 +122,28 @@ test.each(["preview", "dry-run"] as const)("a %s that ends after another file wa
   if (step === "dry-run") await expect(tick()).toHaveCount(0);
 }, 60_000);
 
-test("the file and the dates wait while their import is sent, and its receipt is theirs", async () => {
+test("the file and the dates wait until the outcome of their import is known, and its receipt is theirs", async () => {
   await readFile(1);
   await checkFile();
   await tick().press("Space");
+  const fixed = async () => {
+    await expect(h.page.getByRole("button", { name: t("uiFileDrop.pick"), exact: true })).toBeDisabled();
+    await expect(end()).toBeDisabled();
+    await expect(button("uploadAction")).toBeDisabled();
+  };
+  // Sent, then an answer that does not say whether it is recorded: under another file, sending it again would go unseen.
   hold = "apply";
+  await h.page.route("**/api/v1/requests/*", (route) => route.fulfill({ status: 404, json: { error: { code: "request_not_found", message: "not found" } } }));
   await button("applyAction").click();
   await expect.poll(() => held.length).toBe(1);
-  await expect(h.page.getByRole("button", { name: t("uiFileDrop.pick"), exact: true })).toBeDisabled();
-  await expect(end()).toBeDisabled();
-  await expect(button("uploadAction")).toBeDisabled();
+  await fixed();
+  hold = null;
   await held[0]!();
+  const recover = h.page.getByRole("button", { name: t("requestOutcome.check"), exact: true });
+  await expect(recover).toBeVisible();
+  await fixed();
+  await recover.click();
+  await expect.poll(() => applied).toEqual(["run-1", "run-1"]);
   const receipt = h.page.getByText(t("attendance.import.appliedReceipt", { inserted: 1, skipped: 0 })).first();
   await expect(receipt).toBeVisible();
   await choose("second.csv");
