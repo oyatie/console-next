@@ -171,7 +171,8 @@ test("typing stays with its row when rows above it leave or come, however many",
 
 test("a row that leaves the list while it is typed in stays until its cell is left, and no other row gets the text", async () => {
   const { page } = mounted;
-  const rows = page.getByRole("row"), before = await rows.count();
+  // Asked of the list, not counted on the page, which may still be drawing the rows the test before took away.
+  const before = await page.evaluate(() => new Promise<number>((done) => (window as unknown as Harness).setRows((all) => (done(all.length), all))));
   for (const leave of [() => page.keyboard.press("Enter"), () => cell(0, 1).click()]) {
     const id = await page.evaluate(() => new Promise<string>((done) => (window as unknown as Harness).setRows((all) => (done(all[3]!.id), all))));
     await cell(3, 0).click();
@@ -183,7 +184,7 @@ test("a row that leaves the list while it is typed in stays until its cell is le
     expect(await written()).toEqual([[id, "Welder"]]);
     await expect(page.locator("[data-editing]")).toHaveCount(0);
   }
-  await expect(rows).toHaveCount(before - 2);
+  await expect(page.getByRole("rowheader")).toHaveCount(before - 2);
 });
 
 test("a column taken away while its cell is typed in stays until the cell is left, and no other column gets the text", async () => {
