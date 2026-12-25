@@ -3,8 +3,8 @@ import { i18n, t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { Button } from "../../../ui/button/button";
 import { DateInput } from "../../../ui/date/date-input";
-import { ServerPicker } from "../../../ui/server-picker/server-picker";
 import { Muted } from "../../../ui/muted/muted";
+import { FactPicker } from "./fact-picker";
 import { InlineField } from "./inline-field";
 import type { Card } from "./use-card";
 import type { Quick } from "./use-quick";
@@ -30,7 +30,7 @@ export function RosterFacts({ facts, manage, quick }: { facts?: Facts; manage: b
       <InlineField key={key} label={label} raw={raw} manage={manage} sending={sending(key)} conflict={quick.conflictFor(label)} onSave={(v) => save(key, label, v || null)}
         display={(code) => (code ? name(code) : t("empCard.none"))}
         editor={(query, setQuery, commit, close) => <>
-          <ServerPicker label={label} group={label} query={query} onQueryChange={setQuery} value={raw || null} onChange={(code) => { if (code) commit(code); }} empty={t("uiServerPicker.none")}
+          <FactPicker label={label} group={label} query={query} onQueryChange={setQuery} value={raw || null} onChange={(code) => { if (code) commit(code); }} empty={t("uiServerPicker.none")}
             options={options.filter((o) => `${o.id} ${o.name}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))} />
           {raw && <Button variant="ghost" onClick={() => commit("")}>{t("rosterFacts.clear", { field: label })}</Button>}
           <Button variant="ghost" onClick={close}>{t("common.cancel")}</Button>

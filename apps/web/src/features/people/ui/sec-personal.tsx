@@ -17,6 +17,7 @@ import { BankAccountField } from "./bank-account-field";
 import { EmergencyContacts } from "./emergency-contacts";
 import { PhotoRow } from "./photo-row";
 import { Muted } from "../../../ui/muted/muted";
+import { useFactPicker } from "./fact-picker";
 import { NationalityField } from "./nationality-field";
 import { RosterFacts } from "./roster-facts";
 import { useReleaseToggle } from "../../../lib/release-toggles";
@@ -35,6 +36,8 @@ export function SecPersonal({ c, quick, onFix }: { c: Card; quick: Quick; onFix:
   const { e, d } = c;
   const p = c.personal.data;
   const r = c.register.data;
+  const facts = c.editable && !!p;
+  useFactPicker(facts);
   const f = c.facts.data;
   const who = `${e.name} ${e.employee_number ?? ""}`.trim();
   const sending = (k: string) => (quick.pending?.changes && k in quick.pending.changes ? String(quick.pending.changes[k as keyof typeof quick.pending.changes] ?? "") : undefined);
@@ -90,11 +93,11 @@ export function SecPersonal({ c, quick, onFix }: { c: Card; quick: Quick; onFix:
       <InlineField manage={c.editable} conflict={quick.conflictFor(t("empCard.f.registerNote"))} label={t("empCard.f.registerNote")} raw={r?.register_note ?? ""} sending={sending("register_note")} placeholder={t("empCard.f.registerNote.hint")} onSave={(v) => quick.save(t("empCard.f.registerNote"), { register_note: v || null }, { register_note: r?.register_note ?? null })}>
         {r?.register_note ?? none}
       </InlineField>
-      <NationalityField facts={p} manage={c.editable && !!p} conflict={quick.conflictFor(t("empCard.f.nationality"))} sending={sending("nationality")}
+      <NationalityField facts={p} manage={facts} conflict={quick.conflictFor(t("empCard.f.nationality"))} sending={sending("nationality")}
         onSave={(v) => quick.save(t("empCard.f.nationality"), { nationality: v || null }, { nationality: p?.nationality ?? null })}>
         {f?.id_type && ` · ${label(ID_TYPE, f.id_type)}`}
       </NationalityField>
-      <RosterFacts facts={p} manage={c.editable && !!p} quick={quick} />
+      <RosterFacts facts={p} manage={facts} quick={quick} />
       <FieldRow label={t("empCard.f.notCollected")} >
         <Muted>{t("empCard.notCollected")}</Muted>
       </FieldRow>
