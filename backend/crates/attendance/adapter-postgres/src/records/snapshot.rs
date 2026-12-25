@@ -3,14 +3,15 @@
 //! evaluated as the grid evaluates them. Payroll reads these rows, never a live recompute,
 //! so a decision made after the close cannot change what was paid.
 
-use console_attendance_domain::records::{EntryKind, RECOGNITION_RULE_V2};
+use console_attendance_domain::records::{EntryKind, Mark, RECOGNITION_RULE_V2};
 use console_platform_db::{PeriodLockDomain, await_period_lock_key};
 use serde_json::{Value, json};
 use sqlx::{Postgres, Transaction};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use time::{Date, Duration};
 use uuid::Uuid;
 
+use super::close_marks::count_blocking;
 use super::decisions::DayRecords;
 use super::roster::load_members;
 use super::thresholds::RecordSettings;
@@ -38,7 +39,7 @@ fn code(value: Value) -> Result<String, ScheduleStoreError> {
 
 /// The day rows, column by column, for one `UNNEST` insert.
 #[derive(Default)]
-struct Columns {
+pub(crate) struct Columns {
     employee: Vec<Uuid>,
     date: Vec<Date>,
     day_kind: Vec<String>,
@@ -46,6 +47,8 @@ struct Columns {
     off_work: Vec<Option<String>>,
     /// The eight buckets, then scheduled, late, early, away and open minutes.
     minutes: [Vec<i32>; 13],
+    /// The days' blocking marks, by mark: what the close checks, from the same judgement it stores.
+    pub blocking: BTreeMap<Mark, i64>,
 }
 
 fn int(value: u32) -> i32 {
@@ -53,7 +56,7 @@ fn int(value: u32) -> i32 {
 }
 
 /// Every person's days of the close's month under `rule`, as a snapshot of it holds them.
-async fn evaluate(
+pub(crate) async fn evaluate(
     tx: &mut Transaction<'_, Postgres>,
     org: Uuid,
     close: CloseRef,
@@ -89,6 +92,7 @@ async fn evaluate(
             if d < first || close.branch.is_some_and(|b| branch_of(&u, &p) != Some(b)) {
                 continue;
             }
+            count_blocking(&mut out.blocking, &e);
             let (pva, r) = (e.planned_vs_actual, e.recognition);
             out.employee.push(m.id);
             out.date.push(d);
@@ -116,18 +120,14 @@ async fn evaluate(
     Ok(out)
 }
 
-/// Takes each close's next snapshot generation under its rule.
-pub(crate) async fn take(
+/// Stores the days evaluated for each close under its rule as its next snapshot generation.
+pub(crate) async fn store(
     tx: &mut Transaction<'_, Postgres>,
     org: Uuid,
-    closes: Vec<(CloseRef, &'static str)>,
+    taken: Vec<(CloseRef, &'static str, Columns)>,
     actor: Uuid,
     backfill: bool,
 ) -> Result<(), ScheduleStoreError> {
-    let mut taken = Vec::with_capacity(closes.len());
-    for (close, rule) in closes {
-        taken.push((close, rule, evaluate(tx, org, close, rule).await?));
-    }
     // The snapshots refer to these people. Lock them once for all closes, in the order a change
     // of many people locks them, and only now: voiding or removing one waits until the commit.
     let people: BTreeSet<Uuid> = taken
@@ -285,7 +285,11 @@ async fn take_stale(
     // A schedule or HR change takes only the key. One that found a month open just before its
     // window ended may still be in progress; one that gets the key from here on is refused.
     await_period_lock_key(tx, PeriodLockDomain::Payroll, org).await?;
-    take(tx, org, closed, actor, true).await
+    let mut taken = Vec::with_capacity(closed.len());
+    for (close, rule) in closed {
+        taken.push((close, rule, evaluate(tx, org, close, rule).await?));
+    }
+    store(tx, org, taken, actor, true).await
 }
 
 /// Each close of `first..=last`'s months whose snapshot is not current: with the rule to take

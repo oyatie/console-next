@@ -7,16 +7,25 @@ use console_attendance_application::CloseChecks;
 use console_attendance_domain::records::Mark;
 use serde_json::Value;
 use sqlx::{Postgres, Transaction};
-use time::{Date, Duration};
+use time::Date;
 use uuid::Uuid;
 
-use crate::{AttendanceStoreError, ScheduleStoreError, month_after, records};
+use crate::{AttendanceStoreError, ScheduleStoreError, month_after};
+
+/// The grid reads the same sources the counts of [`close_checks`] do; one it cannot read makes the check unavailable.
+pub(crate) fn unavailable(error: ScheduleStoreError) -> AttendanceStoreError {
+    match error {
+        ScheduleStoreError::Sql(source) => AttendanceStoreError::CloseSourceUnavailable(source),
+        other => other.into(),
+    }
+}
 
 pub(crate) async fn close_checks(
     tx: &mut Transaction<'_, Postgres>,
     org: Uuid,
     month: Date,
     branch: Option<Uuid>,
+    blocking_marks: BTreeMap<Mark, i64>,
 ) -> Result<CloseChecks, AttendanceStoreError> {
     // An unknown branch would otherwise have zero blocking marks and appear safe to close.
     if let Some(id) = branch {
@@ -32,16 +41,6 @@ pub(crate) async fn close_checks(
         }
     }
     let next = month_after(month)?;
-    // The grid reads the same sources the counts below do; one it cannot read makes the check unavailable.
-    let blocking_marks =
-        records::close_marks::blocking_marks(tx, org, month, next - Duration::days(1), branch)
-            .await
-            .map_err(|error| match error {
-                ScheduleStoreError::Sql(source) => {
-                    AttendanceStoreError::CloseSourceUnavailable(source)
-                }
-                other => other.into(),
-            })?;
     let open:i64=sqlx::query_scalar("SELECT count(*) FROM attendance_exceptions WHERE status='OPEN' AND work_date >= $1 AND work_date < $2 AND ($3::uuid IS NULL OR branch_id=$3)").bind(month).bind(next).bind(branch).fetch_one(tx.as_mut()).await.map_err(AttendanceStoreError::CloseSourceUnavailable)?;
     let pending:i64=sqlx::query_scalar("SELECT count(*) FROM leave_requests WHERE status IN ('pending','PENDING') AND start_date < $2 AND end_date >= $1 AND ($3::uuid IS NULL OR branch_id=$3)").bind(month).bind(next).bind(branch).fetch_one(tx.as_mut()).await.map_err(AttendanceStoreError::CloseSourceUnavailable)?;
     let closed: bool = sqlx::query_scalar(
