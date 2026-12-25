@@ -3,6 +3,7 @@ import { Plus } from "lucide-react";
 import { t } from "@console/i18n";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
+import { focusOnce } from "../../../lib/react/focus-once";
 import { Button } from "../../../ui/button/button";
 import { TextInput } from "../../../ui/field/field";
 import { addJobTitle, jobTitleSchemas, updateJobTitle, type JobTitleKind } from "../api";
@@ -41,7 +42,7 @@ export function TitleAdd({ kind, what, onAdded }: { kind: JobTitleKind; what: st
         maxLength={LABEL_MAX}
         value={text}
         // The field it opened takes focus (the press asked for it), as a ref rather than autoFocus.
-        ref={(el) => el?.focus()}
+        ref={focusOnce}
         onChange={(e) => (setInactive(null), setText(e.target.value))}
         onKeyDown={(e) => {
           if (e.key === "Escape") {

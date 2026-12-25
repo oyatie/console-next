@@ -269,7 +269,7 @@ test.each(["work_record", "changed_since", "later_run", "account_linked"] as con
 });
 
 test("a rollback held by later work names which work it is", async () => {
-  const blockers = (["order", "exit", "attendance", "payroll", "leave"] as const).map((field) => ({ employee_id: "blocked-person", employee_number: "E-0042", kind: "work_record", field, record: "/people/blocked-person", since: "2026-10-01T03:00:00Z" }));
+  const blockers = (["order", "exit", "attendance", "payroll", "leave"] as const).map((field) => ({ employee_id: "blocked-person", employee_number: "E-0042", kind: "work_record" as const, field, record: "/people/blocked-person", since: "2026-10-01T03:00:00Z" }));
   const out = await rollbackScreen(recordedRun, { ...rollbackPlan, allowed: [], blockers });
   for (const { field } of blockers) expect(out).toContain(`${t("importRollback.blocker.work_record")} · ${t(`importRollback.work.${field}`)}`);
 });

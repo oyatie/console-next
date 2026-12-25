@@ -23,7 +23,7 @@ use uuid::Uuid;
 use super::board_ledger::{Counted, classify};
 use super::day::{count, day_read};
 use super::decisions::DayRecords;
-use super::roster::{load_record_members, own_employee};
+use super::roster::{load_members, own_employee};
 use super::thresholds::RecordSettings;
 use super::weekly_limit::{FirstRuleMonths, PartTime, lead, person_days};
 use crate::PgAttendanceStore;
@@ -93,7 +93,7 @@ pub(crate) fn group_name(org: &OrgModel, p: &Person) -> String {
             org.chain(u)
                 .iter()
                 .rev()
-                .filter_map(|(id, _)| org.units.get(id).map(|x| x.name.clone()))
+                .filter_map(|(id, _)| org.held_unit(*id).map(|x| x.name.clone()))
                 .collect()
         })
         .unwrap_or_default();
@@ -148,7 +148,7 @@ impl PgAttendanceStore {
                     let mut members = Vec::new();
                     // The week counts every day the person worked, whatever the reader may see.
                     let mut whole = HashMap::new();
-                    for mut member in load_record_members(tx, from, date, None).await? {
+                    for mut member in load_members(tx, from, date, None).await? {
                         whole.insert(member.id, member.clone());
                         if member.restrict_to_grants(&access, first, date, false)? {
                             members.push(member);

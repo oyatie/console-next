@@ -752,6 +752,15 @@ const ATTENDANCE_FRAGMENT_PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/attendance/me/month",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!(
+                "../../attendance/rest/openapi/paths/api__v1__attendance__me__month.get.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/attendance/me/schedule",
         operations: &[Operation {
             method: "get",
@@ -1393,6 +1402,10 @@ const ATTENDANCE_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
         ),
     },
     NamedYaml {
+        name: "OwnAttendanceEntry",
+        body: include_str!("../../attendance/rest/openapi/schemas/OwnAttendanceEntry.yaml"),
+    },
+    NamedYaml {
         name: "OwnAttendanceException",
         body: include_str!("../../attendance/rest/openapi/schemas/OwnAttendanceException.yaml"),
     },
@@ -1405,6 +1418,10 @@ const ATTENDANCE_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
         body: include_str!(
             "../../attendance/rest/openapi/schemas/OwnAttendanceExceptionResolution.yaml"
         ),
+    },
+    NamedYaml {
+        name: "OwnAttendanceMonth",
+        body: include_str!("../../attendance/rest/openapi/schemas/OwnAttendanceMonth.yaml"),
     },
     NamedYaml {
         name: "OwnAttendanceWeek52",
@@ -12589,6 +12606,23 @@ const ORGCHANGE_FRAGMENT_PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/org-changes/{id}/access-moves",
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!(
+                    "../../orgchange/rest/openapi/paths/api__v1__org-changes__id__access-moves.get.yaml"
+                ),
+            },
+            Operation {
+                method: "put",
+                body: include_str!(
+                    "../../orgchange/rest/openapi/paths/api__v1__org-changes__id__access-moves.put.yaml"
+                ),
+            },
+        ],
+    },
+    PathItem {
         path: "/api/v1/org-changes/{id}/archive",
         operations: &[Operation {
             method: "post",
@@ -13012,6 +13046,12 @@ const ORGCHANGE_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "ChangeSetSummary",
         body: include_str!("../../orgchange/rest/openapi/schemas/ChangeSetSummary.yaml"),
+    },
+    NamedYaml {
+        name: "ChooseOrgChangeAccessMovesRequest",
+        body: include_str!(
+            "../../orgchange/rest/openapi/schemas/ChooseOrgChangeAccessMovesRequest.yaml"
+        ),
     },
     NamedYaml {
         name: "CloseEmployeeExitCaseRequest",
@@ -13560,6 +13600,26 @@ const ORGCHANGE_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../../orgchange/rest/openapi/schemas/NoticePay.yaml"),
     },
     NamedYaml {
+        name: "OrgChangeAccessMove",
+        body: include_str!("../../orgchange/rest/openapi/schemas/OrgChangeAccessMove.yaml"),
+    },
+    NamedYaml {
+        name: "OrgChangeAccessMoveState",
+        body: include_str!("../../orgchange/rest/openapi/schemas/OrgChangeAccessMoveState.yaml"),
+    },
+    NamedYaml {
+        name: "OrgChangeAccessMoves",
+        body: include_str!("../../orgchange/rest/openapi/schemas/OrgChangeAccessMoves.yaml"),
+    },
+    NamedYaml {
+        name: "OrgChangeAccessNamedPlace",
+        body: include_str!("../../orgchange/rest/openapi/schemas/OrgChangeAccessNamedPlace.yaml"),
+    },
+    NamedYaml {
+        name: "OrgChangeAccessPlace",
+        body: include_str!("../../orgchange/rest/openapi/schemas/OrgChangeAccessPlace.yaml"),
+    },
+    NamedYaml {
         name: "OrgChangeDecisionRequest",
         body: include_str!("../../orgchange/rest/openapi/schemas/OrgChangeDecisionRequest.yaml"),
     },
@@ -13990,6 +14050,15 @@ const PAYROLL_FRAGMENT_PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/payroll/runs/{id}/exceptions/resolve",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../../payroll/rest/openapi/paths/api__v1__payroll__runs__id__exceptions__resolve.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/payroll/runs/{id}/exceptions/{exceptionId}/resolve",
         operations: &[Operation {
             method: "post",
@@ -14361,6 +14430,12 @@ const PAYROLL_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
         name: "ResolvePayrollExceptionRequest",
         body: include_str!(
             "../../payroll/rest/openapi/schemas/ResolvePayrollExceptionRequest.yaml"
+        ),
+    },
+    NamedYaml {
+        name: "ResolvePayrollExceptionsRequest",
+        body: include_str!(
+            "../../payroll/rest/openapi/schemas/ResolvePayrollExceptionsRequest.yaml"
         ),
     },
     NamedYaml {

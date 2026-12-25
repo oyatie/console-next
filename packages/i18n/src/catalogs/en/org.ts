@@ -25,6 +25,7 @@ export const enOrg = {
   "org.change.op.UPDATE_SITE": "Change workplace — {name}",
   "org.change.op.REASSIGN_ORG_UNIT": "Reassign unit — {from} → {to}",
   "org.change.op.CREATE_ORG_UNIT": "Create {kind} — {parent} / {name}",
+  "org.change.op.CREATE_ORG_UNIT.top": "Create {kind} — {name}",
   "org.change.op.RENAME_ORG_UNIT": "Rename unit — {unit} → {name}",
   "org.change.op.MOVE_ORG_UNIT": "Move unit — {unit} → under {parent}",
   "org.change.op.DISSOLVE_ORG_UNIT": "Dissolve unit — {unit}",

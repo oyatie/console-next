@@ -12,6 +12,7 @@
 | `tabs` | No | Route/record sub-tabs placed above `PageReadGate` so navigation stays reachable on refusal. |
 | `secNav` | No | Sticky `SecNav` jump bar beneath the head. |
 | `notes` | No | Status, warning, or receipt banners above the sections. |
+| `summary` | No | Flush summary strip (`StatRow`) across the record and its spine, directly beneath the head. |
 | `strip` | No | Compact top fact strip inside the main record column. |
 | `sections` | Yes | Ordered `RecordSection` blocks inside the primary column. |
 | `spine` | No | Optional sticky right-hand `Spine` timeline (`<aside>`). |
@@ -22,5 +23,5 @@
 ## Accessibility & WCAG 2.2 contract
 
 - **Landmarks & headings:** One `<main>` (when standalone) and one `<h1>` (`head.title`), followed by `<h2>` section and spine headings.
-- **Focus order:** `tabs` → `head` → `secNav` → `notes` → `strip` → `sections` (`tabIndex={-1}` jump targets) → `spine` → `foot`.
+- **Focus order:** `tabs` → `head` → `secNav` → `summary` → `notes` → `strip` → `sections` (`tabIndex={-1}` jump targets) → `spine` → `foot`.
 - **Responsive reflow (WCAG 1.4.10):** At `--below-wide` and `--phone` (`390px`), `spine` unsticks and stacks beneath `sections`, and `secNav` scrolls cleanly with `44px` touch targets.

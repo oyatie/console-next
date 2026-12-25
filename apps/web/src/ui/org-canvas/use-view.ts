@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 
-export type Rect = { x: number; y: number; w: number; h: number };
+/** `unzoomed`: what is drawn there keeps its size when the stage zooms out (an open editor). */
+export type Rect = { x: number; y: number; w: number; h: number; unzoomed?: boolean };
 export type View = { zoom: number; x: number; y: number };
 /** How much of the viewport the floating bars along the top (crumbs, find) and bottom (zoom, hint) take. */
 export type Insets = { top: number; bottom: number; corner?: Rect };
@@ -35,6 +36,8 @@ const onScreen = (r: Rect, v: View, vp: { w: number; h: number }) =>
  * centred there (a box brought from under a bar lands well clear of it, its neighbours with it).
  */
 export function revealView(v: View, r: Rect, vp: { w: number; h: number }, i: Insets, also?: Rect): View {
+  const grown = r.unzoomed ? unzoomOf(v.zoom) : 1;
+  r = { x: r.x, y: r.y, w: r.w * grown, h: r.h * grown };
   // `also` (the box kept beside an editor) joins `r` when both fit between the bars; `r` alone is kept otherwise.
   if (also) {
     const x = Math.min(r.x, also.x), y = Math.min(r.y, also.y);
@@ -89,25 +92,25 @@ export function useView(viewport: RefObject<HTMLElement | null>, size: { w: numb
     const i = insets();
     return firstView(vw, size, i.top, dims().h - i.top - i.bottom);
   };
-  const fit = () => {
-    auto.current = false;
-    setView(fitView(dims(), size, insets()));
-  };
-
-  /**
-   * Brings a stage rect into view (centred) when any part of it is outside the area between the floating bars.
-   * `unzoomed`: what is drawn there keeps its size when the stage zooms out (an open editor).
-   */
-  const reveal = (r: Rect, also?: Rect, unzoomed = false) => {
+  /** Brings a stage rect into view (centred) when any part of it is outside the area between the floating bars. */
+  const reveal = (r: Rect, also?: Rect) => {
     const { w, h } = dims();
     if (!w) return;
     const i = insets();
     setView((v) => {
-      const grown = unzoomed ? unzoomOf(v.zoom) : 1;
-      const next = revealView(v, { ...r, w: r.w * grown, h: r.h * grown }, { w, h }, i, also);
+      const next = revealView(v, r, { w, h }, i, also);
       if (next !== v) auto.current = false;
       return next;
     });
+  };
+  /** After a zoom: what kept its size takes another part of the chart, and stays whole. */
+  const keepWhole = () => {
+    if (keep?.unzoomed) reveal(keep, keepAlso);
+  };
+  const fit = () => {
+    auto.current = false;
+    setView(fitView(dims(), size, insets()));
+    keepWhole();
   };
 
   useLayoutEffect(() => {
@@ -163,6 +166,7 @@ export function useView(viewport: RefObject<HTMLElement | null>, size: { w: numb
       const zoom = clamp(v.zoom + d);
       return { zoom, x: w / 2 - ((w / 2 - v.x) * zoom) / v.zoom, y: h / 2 - ((h / 2 - v.y) * zoom) / v.zoom };
     });
+    keepWhole();
   };
   const panBy = (dx: number, dy: number) => {
     auto.current = false;

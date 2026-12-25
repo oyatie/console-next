@@ -136,6 +136,7 @@ import { koTitles } from "./ko/titles";
 import { koRosterFields } from "./ko/roster-fields";
 import { koOrgBulk } from "./ko/org-bulk";
 import { koOrgHistory } from "./ko/org-history";
+import { koOrgChangeAccess } from "./ko/org-change-access";
 import { koOrgConflict } from "./ko/org-conflict";
 import { koStructure } from "./ko/structure";
 import { koStructureChart } from "./ko/structure-chart";
@@ -245,7 +246,7 @@ export const ko: Record<ScreenMessageId, string> = {
   ...koBulk,
   ...koOrgTree,
   ...koOrgPropose,
-  ...koOrgChange,
+  ...koOrgChange, ...koOrgChangeAccess, ...koOrgConflict,
   ...koUiTimelineLanes,
   ...koEntity,
   ...koWorkplace,
@@ -271,7 +272,6 @@ export const ko: Record<ScreenMessageId, string> = {
   ...koRosterFields,
   ...koOrgBulk,
   ...koOrgHistory,
-  ...koOrgConflict,
   ...koStructure,
   ...koStructureChart,
   ...koUiOrgCanvas,

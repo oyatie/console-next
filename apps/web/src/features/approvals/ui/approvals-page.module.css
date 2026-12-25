@@ -43,7 +43,7 @@
 .consoleListWrap { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
 .statusCell { display: inline-flex; align-items: center; gap: var(--space-1); flex-wrap: wrap; }
 .inlineActions { display: inline-flex; align-items: center; gap: var(--space-1); flex-wrap: nowrap; }
-.bulkReceipt { display: flex; flex-direction: column; gap: var(--space-1); }
+.bulkReceipt { display: flex; flex-direction: column; gap: var(--space-1); white-space: pre-line; }
 @container list-table (max-width: 480px) {
   .consolePhoneMeta { display: inline; }
   .consoleDesktopSource { display: none; }

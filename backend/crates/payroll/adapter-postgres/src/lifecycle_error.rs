@@ -50,20 +50,6 @@ pub enum LifecycleError {
         employee_display_name: String,
         refusal: KernelError,
     },
-    /// The base period ends in another year than the attribution month: employee premiums
-    /// (period end) and employer premiums (attribution month) would read two years' rates.
-    #[error(
-        "ASSESSMENT_YEAR_SPLIT: the base period ends {period_end} but the attribution month is \
-         {attribution_month}. Employee premiums are assessed on the period end and employer \
-         premiums on the attribution month, so this run would mix two years' rates. Set the pay \
-         group's base_period to end in the attribution month: start_day FIRST with month_offset 0, \
-         or a start_day from 2 to 28 with month_offset -1. The setting applies to runs created \
-         after the change; this run keeps its period."
-    )]
-    AssessmentYearSplit {
-        period_end: time::Date,
-        attribution_month: String,
-    },
     #[error(transparent)]
     Db(#[from] DbError),
 }
@@ -114,9 +100,6 @@ impl LifecycleError {
             Self::Validation(_) => KernelError::validation(message),
             Self::Refused(err) => err,
             Self::SourceRefused { refusal, .. } => KernelError { message, ..refusal },
-            Self::AssessmentYearSplit { .. } => {
-                KernelError::validation(message).with_code("assessment_year_split")
-            }
             Self::InvalidTransition(_) => KernelError::invalid_transition(message),
             Self::InvalidState(_)
             | Self::PreflightBlocked(_)

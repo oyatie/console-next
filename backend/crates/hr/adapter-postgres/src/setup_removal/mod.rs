@@ -253,9 +253,11 @@ impl HrService {
                             });
                         }
                         done_inside = people::inside_register(tx, org, &touched).await?;
-                        for person in touched.iter().filter(|p| p.placed) {
+                        let going: Vec<Uuid> =
+                            touched.iter().filter(|p| p.placed).map(|p| p.id).collect();
+                        for &person in &going {
                             let (_, event) =
-                                setup_delete_in_tx(tx, &principal, person.id, SETUP_DELETE, (None, false))
+                                setup_delete_in_tx(tx, &principal, person, SETUP_DELETE, (None, &going))
                                     .await?;
                             events.push(event);
                             done.cancelled += 1;

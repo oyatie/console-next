@@ -61,7 +61,7 @@ async fn rejected_work_requires_a_hold_while_undisputed_salary_proceeds(pool: Pg
             "POST",
             &resolve,
             &token,
-            Some(json!({"action":"CONFIRM"}))
+            Some(json!({"action":"CONFIRM", "expected_version": exceptions["decision_version"]}))
         )
         .await
         .0,
@@ -79,7 +79,10 @@ async fn rejected_work_requires_a_hold_while_undisputed_salary_proceeds(pool: Pg
         "POST",
         &resolve,
         &token,
-        Some(json!({"action":"HOLD","reason":"Pay base salary while actual overtime is reviewed"})),
+        Some(
+            json!({"action":"HOLD","reason":"Pay base salary while actual overtime is reviewed",
+            "expected_version": exceptions["decision_version"]}),
+        ),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{detail}");

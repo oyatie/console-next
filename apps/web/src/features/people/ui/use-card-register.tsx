@@ -9,7 +9,8 @@ export function useCardRegister(c: Card) {
   const r = c.register.data;
   const end = (d.employment ?? d.pending_employment)?.contract_end_date;
   const careers = r?.careers ?? null;
-  const edu = (c.records.data?.items ?? []).filter((x) => x.section === "EDUCATION" && !x.voided).length;
+  // Empty until the entries have answered: an unknown number is not a zero.
+  const edu = c.records.data?.items.filter((x) => x.section === "EDUCATION" && !x.voided).length ?? "";
   const items = registerItems({
     name: e.name,
     sex: r?.sex,

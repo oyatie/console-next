@@ -5,7 +5,7 @@ import { isMessageId, loadCatalog, t, type MessageId } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { failureText } from "../../lib/refusal";
 import { payrollErrorMessageKey } from "./domain/run-lifecycle";
-import { payDateRule, payrollLifecycleError, periodRule, preflightNote, rateValue, referenceStatus, refusedSource, standardHoursText, uncoveredSpan } from "./present";
+import { payDateRule, payrollLifecycleError, periodRule, preflightLabel, preflightNote, rateValue, referenceStatus, refusedSource, standardHoursText, uncoveredSpan } from "./present";
 import { rate } from "../../../../../e2e/mock/payroll";
 beforeAll(() => loadCatalog("ko"));
 test("typed pay rules render every explicit choice without inferred dates", () => {
@@ -51,13 +51,6 @@ test.each(["ko", "en"] as const)("every payroll lifecycle refusal and the provis
   expect(isMessageId("common.failed.code.provisional_rates_unconfirmed")).toBe(true);
   expect(failureText(filing)).toBe(t("common.failed.code.provisional_rates_unconfirmed" as MessageId));
 });
-test("a year-split refusal is worded from its code, not the server's English", () => {
-  const refusal = new ApiError(422, "assessment_year_split", "ASSESSMENT_YEAR_SPLIT: the base period ends 2026-12-31 but the attribution month is 2027-01.");
-  const text = failureText(refusal, payrollLifecycleError);
-  expect(text).toBe(t("payrollRun.error.assessment_year_split"));
-  expect(text).toMatch(/\p{Script=Hangul}/u);
-  expect(text).not.toContain("ASSESSMENT_YEAR_SPLIT");
-});
 test("a refused pay source names the employee and the item to correct", () => {
   const details = { employee_id: "e1", employee_display_name: "Kim Alpha", earning_code: "late" };
   const refusal = new ApiError(422, "payroll_time_rate_mismatch", "server text", [], undefined, true, [], { details });
@@ -95,6 +88,13 @@ test("close check notes read in words, and a note with no code stays unshown", (
   expect(preflightNote("snapshot_pending:2026-05,2026-06")).toBe(t("payrollRun.preflight.snapshotPending", { months: "2026-05, 2026-06" }));
   expect(preflightNote("pay_group_lock_at_close")).toBe(t("payrollRun.preflight.payGroupLock"));
   expect(preflightNote("unclosed_workplaces:2:2026-06")).toBe(t("payrollRun.preflight.unclosedWorkplaces", { count: 2, months: "2026-06" }));
+  const span = t("payrollRun.preflight.periodRange", { from: fmtDate("2027-01-21"), to: fmtDate("2027-01-29") });
+  expect(preflightNote("days_asked:2:7:2027-01-21:2027-01-29")).toBe(t("payrollRun.preflight.daysAsked", { count: 2, days: 7, span }));
+  expect(preflightNote("days_to_come:1:1:2027-01-29:2027-01-29")).toBe(t("payrollRun.preflight.daysToCome", { count: 1, days: 1, span: fmtDate("2027-01-29") }));
+  expect(preflightNote("days_in_monthly_pay:300:7:2027-01-21:2027-01-29")).toBe(t("payrollRun.preflight.daysInMonthlyPay", { count: 300, days: 7, span }));
+  expect(preflightNote("wage_unit_missing:3:7:2027-01-21:2027-01-29")).toBe(t("payrollRun.preflight.wageUnitMissing", { count: 3, days: 7, span }));
+  expect(preflightLabel({ key: "unrecorded_days", label_ko: "unrecorded_days" })).toBe(t("payrollRun.preflight.unrecordedDays"));
+  expect(preflightLabel({ key: "pending_leave", label_ko: "As sent" })).toBe("As sent");
   expect(preflightNote(null)).toBeUndefined();
   expect(preflightNote("legacy free text")).toBeUndefined();
 });

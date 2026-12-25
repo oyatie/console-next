@@ -226,10 +226,19 @@ impl ReopenedMonth {
         let items = exceptions["items"].as_array().unwrap();
         for item in items.iter().filter(|item| item["status"] == "OPEN") {
             let path = format!("exceptions/{}/resolve", item["id"].as_str().unwrap());
-            let confirm = Some(json!({"action": "CONFIRM"}));
+            let version = &exceptions["decision_version"];
+            let confirm = Some(json!({"action": "CONFIRM", "expected_version": version}));
             let (status, body) = self.post(&self.token, &path, confirm).await;
             assert_eq!(status, StatusCode::OK, "{body}");
         }
+    }
+
+    /// Approves the run as `shown`.
+    async fn decide(&self, shown: &Value) -> (StatusCode, Value) {
+        let version = &shown["decision_version"];
+        let decision = json!({"decision": "APPROVE", "expected_version": version});
+        self.post(&self.decider_token, "decision", Some(decision))
+            .await
     }
 
     /// Confirms every exception, submits and approves the run.
@@ -237,8 +246,7 @@ impl ReopenedMonth {
         self.confirm().await;
         let (status, submitted) = self.post(&self.token, "submit", None).await;
         assert_eq!(status, StatusCode::OK, "{submitted}");
-        let decision = Some(json!({"decision": "APPROVE"}));
-        let (status, approved) = self.post(&self.decider_token, "decision", decision).await;
+        let (status, approved) = self.decide(&submitted).await;
         assert_eq!(status, StatusCode::OK, "{approved}");
         assert_eq!(approved["run"]["status"], "APPROVED");
     }

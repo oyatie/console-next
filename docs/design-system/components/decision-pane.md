@@ -66,6 +66,7 @@ Default labels read `uiWorklist.opinionOptional`, `uiWorklist.opinionRequired`, 
 | `opinion` | yes | `string` |  | Controlled comment string preserved across attempts and server errors. |
 | `approveLabel` | no | `string` |  | Custom approve button label; defaults to `uiWorklist.approve`. |
 | `consequence` | no | `ReactNode` |  | Optional consequence note rendered below the action buttons. |
+| `held` | no | `boolean` | `false` | What is decided was drawn only now: the buttons keep the focus, and no press counts yet. |
 | `multiline` | no | `boolean` | `false` | Render a multi-line `TextArea` instead of a single-line `TextInput` for full-document decision panes. |
 | `onReturn` | no | `(opinion: string) => void` |  | Optional request-changes callback; rendered only when the record kind supports returning. |
 | `pending` | no | `"approve" \| "reject" \| "return"` |  | In-flight action (`"approve"`, `"reject"`, or `"return"`). |

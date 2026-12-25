@@ -3,7 +3,6 @@ import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useRouteContext, useSearch } from "@tanstack/react-router";
 import { t } from "@console/i18n";
-import { focusSoon } from "../../../lib/react/announce";
 import type { ReadState } from "../../../lib/react/query-view";
 import { myAccessQuery } from "../../../reference/authz/api";
 import { accessRefusal, type AccessRequirement } from "../../../reference/authz/domain/access";
@@ -99,8 +98,6 @@ export function AppointmentsContent({
                       search: (previous: Record<string, unknown>) => ({ ...previous, tab: undefined, bulk: undefined, view: undefined, sel: undefined, sel2: undefined }),
                       replace: true,
                     } as never);
-                    // The link that opened the sheet is gone with the tab: the roster's heading takes focus.
-                    focusSoon("people-title");
                   }}
                 />
               </Suspense>

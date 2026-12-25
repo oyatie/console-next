@@ -174,7 +174,7 @@ jobs:
       - name: Test native image
         env: {ARCH: '${{ matrix.arch }}'}
         run: *native-image-smoke
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload
         with:
           name: console-${{ matrix.arch }}
           path: ${{ runner.temp }}/console-${{ matrix.arch }}.tar
@@ -459,7 +459,7 @@ jobs:
           ARTIFACT: ${{ needs.publish.outputs.artifact }}
           WRONG_ARTIFACT: ${{ needs.negative-signer.outputs.artifact }}
         run: bash deploy/ci/exit-test.sh
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload
         if: always()
         with:
           name: class-b-${{ runner.arch }}-${{ matrix.repetition }}

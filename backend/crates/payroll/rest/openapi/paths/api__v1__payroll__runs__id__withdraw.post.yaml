@@ -2,7 +2,7 @@ x-console-authz: {"permission": "pay:edit", "scope": "tenant"}
 tags:
 - payroll
 operationId: withdrawPayrollRun
-summary: Withdraw a REJECTED run, or a SUBMITTED run whose closed attendance changed since, back to CALCULATED, clearing the submit/decide columns so a fresh maker-checker pair is admissible
+summary: Withdraw a REJECTED run, or a SUBMITTED run whose closed attendance changed since or that leaves out days no run lists, back to CALCULATED, clearing the submit/decide columns so a fresh maker-checker pair is admissible
 security:
 - bearerAuth: []
 parameters:
