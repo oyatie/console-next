@@ -216,7 +216,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     use console_hr_domain::import::detect::{SheetDetection, detect};
-    use console_hr_domain::import::exit_day::{EXIT_DATE, open_column};
+    use console_hr_domain::import::exit_day::{ExitColumns, ExitDay};
     use console_hr_domain::import::grid::{Cell, GridRow, GridSheet};
 
     use super::*;
@@ -259,9 +259,12 @@ mod tests {
             let SheetDetection::Mapped { columns, .. } = found else {
                 panic!("{header} was not read");
             };
-            let read = columns.iter().filter(|c| c.target == Some(EXIT_DATE));
-            assert_eq!(read.map(|c| c.column).collect::<Vec<_>>(), [last_day]);
-            assert_eq!(open_column(&columns), None);
+            let exits = ExitColumns::of(&columns, &BTreeMap::new(), |_| None);
+            let (first, _) = exits.taken(|_| Some("2026-02-28".into())).unwrap();
+            assert_eq!(
+                (first.column, first.day),
+                (last_day, Some(ExitDay::LastDay))
+            );
         }
     }
 }

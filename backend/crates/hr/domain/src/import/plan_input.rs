@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use uuid::Uuid;
 
 use super::OnFile;
+use crate::import::exit_day::ExitDay;
 
 /// One candidate row as the workbook gave it (cells trimmed, empty = None).
 #[derive(Clone, Default)]
@@ -19,6 +20,8 @@ pub struct ImportRow {
     pub employee_number: Option<String>,
     pub hire_date: Option<String>,
     pub exit_date: Option<String>,
+    /// Which day the column of the exit date holds, for a date typed over the cell.
+    pub exit_day: ExitDay,
     pub birth_date: Option<String>,
     pub org_unit: Option<String>,
     pub job: Option<String>,

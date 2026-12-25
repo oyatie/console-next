@@ -42,6 +42,7 @@ pub fn import_row(
         employee_number: text(&fields.employee_number),
         hire_date: text(&fields.hire_date),
         exit_date: text(&fields.exit_date),
+        exit_day: crate::import::cells_repair::exit_day(stored),
         birth_date: text(&fields.birth_date),
         org_unit: text(&fields.org_unit),
         job: text(&fields.job),

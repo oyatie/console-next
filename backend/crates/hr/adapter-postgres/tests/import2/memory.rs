@@ -32,7 +32,7 @@ async fn mapped_labels_and_values_are_remembered_per_tenant(pool: PgPool) {
             "인원",
             SheetMappingRequest {
                 two_digit_year_base: None,
-                exit_day: None,
+                exit_day: Default::default(),
                 header_row: Some(1),
                 columns: map(&[("A", Some("name".to_owned()))]),
                 skip: Some(false),
@@ -118,7 +118,7 @@ fn sheet_mapping(
             sheet,
             SheetMappingRequest {
                 two_digit_year_base: None,
-                exit_day: None,
+                exit_day: Default::default(),
                 header_row: Some(1),
                 columns,
                 skip: Some(false),
@@ -236,7 +236,7 @@ async fn the_day_an_exit_column_holds_is_remembered_until_the_run_is_rolled_back
     let person = ["Synthetic Left", "2024-01-02", "2026-03-01", &rrn];
     let file = [table("People", 0, &[&header, &person])];
     let mut mapping = sheet_mapping("People", map(&[("C", Some("exit_date".to_owned()))]));
-    mapping.sheets.get_mut("People").unwrap().exit_day = Some(ExitDay::DayAfter);
+    mapping.sheets.get_mut("People").unwrap().exit_day = map(&[("C", ExitDay::DayAfter)]);
     let run = i.preview("a.xlsx", &file, &mapping).await.unwrap().run_id;
     let plan = i.dry_run(run, decisions()).await;
     i.apply(run, &plan.dry_run_digest).await.unwrap();

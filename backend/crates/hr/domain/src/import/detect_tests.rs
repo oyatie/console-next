@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::import::detect_candidates::{CANDIDATES, label_like};
+use crate::import::exit_day::exit_day_memory_key;
 use crate::import::grid::Cell;
 use crate::import::grid::column_letter;
 
@@ -59,7 +60,11 @@ fn exact_column_key_wins_over_remembered_mapping() {
 #[test]
 fn remembered_exclusion_wins_over_every_suggestion_until_changed() {
     for field in EMPLOYEE_IMPORT_FIELD_DEFINITIONS.iter() {
-        let memory = BTreeMap::from([(memory_key(field.target), None)]);
+        // An exit heading's exclusion is kept beside its answer too, as saving one does.
+        let memory = BTreeMap::from([
+            (memory_key(field.target), None),
+            (exit_day_memory_key(field.target), None),
+        ]);
         assert_eq!(
             target_of(field.target, &memory),
             (None, MappingSource::Remembered)
@@ -177,7 +182,7 @@ fn the_operators_mapping_is_checked_and_wins() {
     let s = sheet("s", &[&["제목"], &["가", "1", ""], &["나", "2", "x"]]);
     let request = |row: Option<u32>, cols: &[(&str, Option<&str>)]| SheetMappingRequest {
         two_digit_year_base: None,
-        exit_day: None,
+        exit_day: Default::default(),
         header_row: row,
         columns: cols
             .iter()

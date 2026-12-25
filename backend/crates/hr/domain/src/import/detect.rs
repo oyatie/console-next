@@ -14,7 +14,7 @@ use super::classification::{
 };
 use super::detect_candidates::candidates;
 pub use super::detect_candidates::{CandidateCell, HeaderCandidate};
-use super::exit_day::{EXIT_DATE, ExitDay, says_last_day};
+use super::exit_day::{EXIT_DATE, ExitDay, left_out_for_another};
 use super::fields::EMPLOYEE_IMPORT_FIELD_DEFINITIONS;
 use super::grid::{GridRow, GridSheet, column_letter, parse_column_letter};
 use super::rrn::is_rrn_value;
@@ -24,6 +24,11 @@ pub const HEADER_SCAN_ROWS: usize = 25;
 
 /// Targets several columns may map to: a roster's numbered qualification columns.
 pub const LIST_TARGETS: [&str; 1] = ["qualifications"];
+
+/// Whether several columns may fill one target: a list's, and the exit date's, read in one order.
+fn repeats(target: &str) -> bool {
+    LIST_TARGETS.contains(&target) || target == EXIT_DATE
+}
 
 /// A list target's own label with a running number after it (the second qualification column).
 fn numbered_list_target(label: &str) -> Option<&'static str> {
@@ -53,9 +58,9 @@ pub struct SheetMappingRequest {
     /// in the hundred years up to it); `None`: they stay a question.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub two_digit_year_base: Option<String>,
-    /// Which day the sheet's exit column holds, where its heading does not say.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub exit_day: Option<ExitDay>,
+    /// Column letter → which day that exit column holds, where its heading does not say.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub exit_day: BTreeMap<String, ExitDay>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -152,13 +157,15 @@ fn target_of(
     if label.is_empty() {
         return (None, MappingSource::Catalog);
     }
-    if memory.get(&memory_key(label)) == Some(&None) {
+    let remembered = (memory.get(&memory_key(label)))
+        .filter(|kept| kept.is_some() || !left_out_for_another(label, memory));
+    if remembered == Some(&None) {
         return (None, MappingSource::Remembered);
     }
     if let Some(target) = known_target(label) {
         return (Some(target), MappingSource::Catalog);
     }
-    if let Some(remembered) = memory.get(&memory_key(label)) {
+    if let Some(remembered) = remembered {
         let target = remembered.as_deref().and_then(known_target);
         let (guarded, own) = super::classification::restricted_header_target(label);
         if !guarded || target == own {
@@ -191,8 +198,6 @@ fn plan_row(
     columns.sort_unstable();
     columns.dedup();
     let mut taken: Vec<&'static str> = Vec::new();
-    // Beside a column of last working days, another exit column holds the day after.
-    let last_days = (columns.iter().copied()).find(|column| says_last_day(&label(row, *column)));
     columns
         .into_iter()
         .filter_map(|column| {
@@ -206,9 +211,7 @@ fn plan_row(
                 return None;
             }
             // A second column of one target keeps its cells, mapped to nothing.
-            let target = target.filter(|t| LIST_TARGETS.contains(t) || !taken.contains(t));
-            let aside = source != MappingSource::Operator && last_days.is_some_and(|c| c != column);
-            let target = target.filter(|t| *t != EXIT_DATE || !aside);
+            let target = target.filter(|t| repeats(t) || !taken.contains(t));
             taken.extend(target);
             Some(ColumnPlan {
                 column,
@@ -234,7 +237,7 @@ fn operator_columns(
             None => None,
         };
         if let Some(t) = target
-            && !LIST_TARGETS.contains(&t)
+            && !repeats(t)
             && out.values().any(|v| *v == Some(t))
         {
             return Err(MappingError::DuplicateTarget(t));
