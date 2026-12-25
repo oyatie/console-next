@@ -294,16 +294,18 @@ fn a_person_on_file_keeps_their_record_and_each_date_is_named() {
     }
 }
 
-/// Whoever is held, or has a date that is no exit, is served with every filled cell and its
-/// heading, and the queue shows the dates that disagree.
+/// Everybody is served with every filled exit cell and its heading, taken over or not; the queue
+/// shows the dates that disagree, and leaves a date that is no exit to that list.
 #[test]
-fn a_held_person_is_shown_with_every_exit_cell() {
+fn a_person_is_shown_with_every_exit_cell() {
     let own = (OWN, MAR_01, None);
     let left = (LEFT, MAR_01, Some(DayAfter));
     let insured = (INSURED, "2027-01-01", Some(NotExit));
     let served = |file: &[Cell]| {
         let plans = World::new(Vec::new()).plan(&[file_row(file)], &Decisions::default());
         let queue = review_queue(&[file_row(file)], &plans, &[], &|_, _| None);
+        let mut reasons = queue.items.iter().map(|item| item.reason);
+        assert!(reasons.all(|reason| reason != "deferred_change"));
         let asked = queue.items.into_iter().find(|item| item.reason == DIFFER);
         let shown = plans[0].exit_cells.iter().map(|cell| cell.label.clone());
         (shown.collect::<Vec<_>>(), asked.and_then(|item| item.value))
@@ -315,5 +317,5 @@ fn a_held_person_is_shown_with_every_exit_cell() {
     assert_eq!(served(&[own, text, insured]), (all, None));
     let two = [OWN, INSURED].map(str::to_owned).to_vec();
     assert_eq!(served(&[own, insured]), (two, None));
-    assert_eq!(served(&[own]), (Vec::new(), None));
+    assert_eq!(served(&[own]), (vec![OWN.to_owned()], None));
 }

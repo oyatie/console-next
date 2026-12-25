@@ -196,6 +196,8 @@ pub fn review_queue(
                 ("value_map", Some(text)) => {
                     b.value(plan, &EMPLOYMENT_TYPE, text, text);
                 }
+                // Listed by its column with everybody's, from the row's exit cells.
+                ("not_exit", _) => {}
                 _ => b.row(plan, "deferred_change", false, Some(deferred.field), None),
             }
         }

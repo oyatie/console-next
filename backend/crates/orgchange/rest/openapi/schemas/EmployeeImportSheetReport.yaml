@@ -71,7 +71,7 @@ properties:
             alone:
               type: integer
               minimum: 0
-              description: How many people have nothing in the sheet's other exit columns, so that no other date
+              description: How many people have a date here and nothing in the sheet's other exit columns, so that no other date
                 contradicts a wrong answer; 0 with no other column.
   header_row:
     type: integer

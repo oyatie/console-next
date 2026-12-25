@@ -39,6 +39,13 @@ pub const NOT_EXIT: &str = "not_exit";
 /// A day further ahead than this stands for "no end" (9999-12-31), so it is no date.
 const LATEST_YEARS: i32 = 50;
 
+/// The date an exit cell's text says, if it is one.
+#[must_use]
+pub fn said_date(text: &str, today: Date) -> Option<Date> {
+    let date = parse_import_date_checked(text).ok();
+    date.filter(|date| *date <= years_from(today, LATEST_YEARS))
+}
+
 /// Whether the heading is the one our form gives its exit column.
 #[must_use]
 pub fn says_last_day(label: &str) -> bool {
@@ -101,8 +108,7 @@ impl ExitCell {
 
     /// Reads `text`, the cell's own as its day is known by now.
     fn dated(mut self, text: &str, today: Date) -> Self {
-        let date = parse_import_date_checked(text).ok();
-        let date = date.filter(|date| self.is_exit() && *date <= years_from(today, LATEST_YEARS));
+        let date = said_date(text, today).filter(|_| self.is_exit());
         let last = match self.day {
             ExitDay::DayAfter => date.and_then(Date::previous_day),
             _ => date,
@@ -249,26 +255,27 @@ pub(super) fn settle(row: &mut ImportRow, answers: Option<&BTreeMap<String, Stri
     }
 }
 
-/// Names each exit cell of the row that does not mean the day recorded among what the import did
-/// not take over, as no field of ours holds it; a row that waits or names one keeps its cells.
+/// Hands the row's exit cells on, for a person to answer each, and names one that does not mean the
+/// day recorded among what the import did not take over, as no field of ours holds it.
 pub(super) fn name_unused(row: &ImportRow, planned: &mut PlannedRow) {
+    if planned.outcome == "excluded" {
+        return;
+    }
+    planned.exit_cells.clone_from(&row.exit_cells);
+    if matches!(planned.outcome, "refused" | "unresolved_identity") {
+        return;
+    }
     let exit = (row.exit_date.as_deref())
         .and_then(|text| Some(parse_import_date_checked(text).ok()?.to_string()));
-    let unused: Vec<_> = (row.exit_cells.iter())
+    let unused = (row.exit_cells.iter())
         .filter(|cell| cell.last.is_none() || cell.last != exit)
         .map(|cell| Deferred {
             field: EXIT_DATE,
             from: Some(cell.label.clone()),
             to: Some(cell.text.clone()),
             route: "not_exit",
-        })
-        .collect();
-    if matches!(planned.outcome, "refused" | "unresolved_identity") {
-        planned.exit_cells.clone_from(&row.exit_cells);
-    } else if planned.outcome != "excluded" && !unused.is_empty() {
-        planned.exit_cells.clone_from(&row.exit_cells);
-        planned.deferred.extend(unused);
-    }
+        });
+    planned.deferred.extend(unused);
 }
 
 #[cfg(test)]

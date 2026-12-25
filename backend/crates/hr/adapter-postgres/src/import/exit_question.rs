@@ -2,9 +2,8 @@
 //! What a file is asked about each exit column that is not our form's own: whether it holds the
 //! last working day, the day after it, or no exit, by the date of one of its people.
 
-use console_hr_domain::import::cells::parse_import_date_checked;
 use console_hr_domain::import::detect::ColumnPlan;
-use console_hr_domain::import::exit_day::{ExitColumn, ExitColumns, says_last_day};
+use console_hr_domain::import::exit_day::{ExitColumn, ExitColumns, said_date, says_last_day};
 use console_hr_domain::import::grid::{GridSheet, column_letter};
 use console_hr_domain::import::samples::SampleColumn;
 use serde_json::{Value, json};
@@ -19,8 +18,8 @@ pub(super) struct ExitQuestions(pub(super) Vec<(ExitColumn, Option<Asked>)>);
 /// Asked about, by the first person with a date in the column; by nobody if its cells hold none.
 pub(super) struct Asked {
     person: Option<(String, Date, Date)>,
-    /// The rows with nothing in the sheet's other exit columns: whom a wrong answer changes
-    /// without a contradiction. 0 with no other column.
+    /// The rows with a date here and nothing in the sheet's other exit columns: whom a wrong answer
+    /// changes without a contradiction. 0 with no other column.
     alone: usize,
 }
 
@@ -33,6 +32,7 @@ impl ExitQuestions {
         exits: &ExitColumns,
         two_digit_year_base: Option<Date>,
     ) -> Self {
+        let today = crate::clock::today_kst();
         let named = plans.iter().find(|c| c.target == Some("name"));
         let question = |exit: &ExitColumn| {
             let read = |row, column| Targets(plans).exit(row, column, two_digit_year_base);
@@ -45,14 +45,14 @@ impl ExitQuestions {
             }
             let others = || exits.0.iter().filter(|other| other.column != exit.column);
             let alone = |row| others().all(|other| read(row, other.column).is_none());
-            let mut people = filled.iter();
+            let mut dated =
+                (filled.iter()).filter_map(|(row, text)| Some((*row, said_date(text, today)?)));
             Some(Asked {
                 alone: match others().count() {
                     0 => 0,
-                    _ => filled.iter().filter(|(row, _)| alone(row)).count(),
+                    _ => dated.clone().filter(|(row, _)| alone(row)).count(),
                 },
-                person: people.find_map(|(row, text)| {
-                    let date = parse_import_date_checked(text).ok()?;
+                person: dated.find_map(|(row, date)| {
                     let name = SampleColumn::new(&named?.label, named?.target)
                         .sample(&row.text(named?.column))?;
                     Some((name, date, date.previous_day()?))

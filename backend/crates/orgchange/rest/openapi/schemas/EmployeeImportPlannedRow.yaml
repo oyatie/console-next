@@ -114,8 +114,8 @@ properties:
             heading it stands under in the file, with its column letter if another has the same, and `to` its text.'
   exit_cells:
     type: array
-    description: The filled exit cells of a row that is refused, or of which one is not taken over (`deferred`,
-      not_exit), for a person to answer each through the run's cell repairs.
+    description: The filled exit cells of a row that is not excluded, for a person to answer each through the run's cell
+      repairs.
     items:
       type: object
       required: [column, label, text, day, last]

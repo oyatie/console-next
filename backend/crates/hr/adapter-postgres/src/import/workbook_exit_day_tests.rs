@@ -124,6 +124,7 @@ fn a_column_is_asked_about_unless_it_is_ours_or_empty() {
         ("exit_date", ["2026-03-01"; 3], Some(&person)),
         ("", ["2026-03-01"; 3], Some(&person)),
         ("Left on", ["still here"; 3], Some(&nobody)),
+        ("Left on", ["9999-12-31"; 3], Some(&nobody)),
     ] {
         let file = [staff("Staff", heading, dates)];
         let mapping = json!({ "sheets": { "Staff": mapped(None) } });
@@ -169,9 +170,15 @@ fn each_exit_cell_is_kept_with_its_heading_and_text() {
         json!({ "A": "name", "B": "hire_date", "C": exit, "D": exit, "E": exit, "F": exit });
     let mut staff = json!({ "header_row": 1, "columns": columns });
     let mapping = |staff: &Value| json!({ "sheets": { "Staff": staff } });
-    let asked = read(&file(people), &Memory::new(), mapping(&staff));
-    let alone = |at: usize| asked.shown[0]["exit_columns"][at]["asked"]["alone"].clone();
-    assert_eq!([alone(1), alone(2)], [json!(1), json!(0)]);
+    let alone = |people| {
+        let asked = read(&file(people), &Memory::new(), mapping(&staff));
+        [1, 2].map(|at| asked.shown[0]["exit_columns"][at]["asked"]["alone"].clone())
+    };
+    assert_eq!(alone(people), [json!(1), json!(0)]);
+    // A text that is no date is nobody's date.
+    let [kim, mut lee] = people;
+    lee[3] = "#N/A";
+    assert_eq!(alone([kim, lee]), [json!(0), json!(0)]);
     // A two-digit year is read as its day, and shown as it is written.
     staff["exit_day"] = json!({ "D": "day_after", "E": "not_exit" });
     let parsed = read(&file(people), &Memory::new(), mapping(&staff));

@@ -52885,8 +52885,8 @@ components:
                   heading it stands under in the file, with its column letter if another has the same, and `to` its text.'
         exit_cells:
           type: array
-          description: The filled exit cells of a row that is refused, or of which one is not taken over (`deferred`,
-            not_exit), for a person to answer each through the run's cell repairs.
+          description: The filled exit cells of a row that is not excluded, for a person to answer each through the run's cell
+            repairs.
           items:
             type: object
             required: [column, label, text, day, last]
@@ -53858,7 +53858,7 @@ components:
                   alone:
                     type: integer
                     minimum: 0
-                    description: How many people have nothing in the sheet's other exit columns, so that no other date
+                    description: How many people have a date here and nothing in the sheet's other exit columns, so that no other date
                       contradicts a wrong answer; 0 with no other column.
         header_row:
           type: integer
