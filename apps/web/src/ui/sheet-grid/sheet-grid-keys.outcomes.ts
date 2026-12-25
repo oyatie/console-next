@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 // What comes of every event in every state a sheet can be in: the table its keys test runs through.
+import { e2eBrowser } from "../../../../../e2e/browser";
 
 /** Where the focus is after it and whether the grid asks for a cell, then what was written once "xy" and Enter are typed; or why it cannot happen. */
 type Outcome = readonly [focus: string, ...said: string[]] | string;
@@ -7,11 +8,11 @@ export type Outcomes = readonly [chosen: Outcome, open: Outcome, kept: Outcome, 
 export const ASKS = "Choose a cell first";
 const R4 = ["r4.unit", "r4.unit=xy"] as const, OPEN = ["r4.unit", "r4.unit=Abxy"] as const, NOBODY = ["grid", ASKS] as const, OUTSIDE = ["outside", "outside=xy"] as const;
 /** What comes of a state in which nothing happens. */
-export const REST: readonly Outcome[] = [R4, OPEN, OPEN, NOBODY, OUTSIDE, OUTSIDE];
+export const REST: Outcomes = [R4, OPEN, OPEN, NOBODY, OUTSIDE, OUTSIDE];
 const next = (label: string, ...before: string[]) => [label, ...before, `${label}=xy`] as const, SAVED = "r4.unit=Ab";
 const THERE = "it is there already", GONE = "it has left already", LINES = "each browser joins the lines in its own way", NOT_MINE = "the key is not the grid's", INSIDE = "the keys are inside";
 // Firefox under the test runner takes no letters in any input, a bare one too, once Shift and an arrow were pressed in it.
-const SHIFT: Outcome = process.env.E2E_BROWSER === "firefox" ? "the test runner's Firefox loses the letters after it" : OPEN;
+const SHIFT: Outcome = e2eBrowser() === "firefox" ? "the test runner's Firefox loses the letters after it" : OPEN;
 /** The syllable is what was typed so far, in a cell that is open. */
 export const COLUMN = {
   "a cell chosen": 0, "a cell open": 1, "a syllable being composed": 1, "a cell open whose row left": 2, "no cell, its row left": 3, "the keys outside": 4, "the keys outside, no cell": 5,
@@ -30,9 +31,12 @@ export const TABLE = (at: number, windows: boolean) => ({
   "a row above enters": [R4, OPEN, OPEN, NOBODY, OUTSIDE, OUTSIDE],
   "several rows leave within a frame": [R4, OPEN, OPEN, NOBODY, OUTSIDE, OUTSIDE],
   "the list is empty for a moment": [R4, OPEN, OPEN, NOBODY, OUTSIDE, OUTSIDE],
+  "the list grows to two thousand": REST,
+  "the list grows and is filtered": REST,
   "the rows change their order": [R4, OPEN, OPEN, NOBODY, OUTSIDE, OUTSIDE],
   "the rows grow taller": [R4, OPEN, OPEN, NOBODY, OUTSIDE, OUTSIDE],
   "the view gets lower": [R4, OPEN, OPEN, NOBODY, OUTSIDE, OUTSIDE],
+  "the view gets narrower": REST,
   "the columns change places": [R4, OPEN, OPEN, NOBODY, OUTSIDE, OUTSIDE],
   "its column is taken away": [NOBODY, OPEN, OPEN, NOBODY, OUTSIDE, OUTSIDE],
   "its column comes back": [R4, OPEN, OPEN, NOBODY, OUTSIDE, OUTSIDE],
@@ -73,6 +77,9 @@ export const TABLE = (at: number, windows: boolean) => ({
   "Escape": [R4, R4, NOBODY, NOBODY, NOT_MINE, NOT_MINE],
   "Space": [["r4.unit", "r4.unit= xy"], ["r4.unit", "r4.unit=Ab xy"], ["r4.unit", "r4.unit=Ab xy"], ["grid, and it asks", ASKS], NOT_MINE, NOT_MINE],
   "Delete": [["r4.unit", "r4.unit=", "r4.unit=xy"], OPEN, OPEN, NOBODY, NOT_MINE, NOT_MINE],
+  "Page Down past row 100": [next("r124.unit"), OPEN, OPEN, next("r101.unit"), NOT_MINE, NOT_MINE],
+  "the wheel": REST,
+  "a drag of the scroll bar": REST,
 } satisfies Record<string, Outcomes>);
 
 /** Where Enter leads from a cell once the event is over: to the next person below, whoever came or left meanwhile. */

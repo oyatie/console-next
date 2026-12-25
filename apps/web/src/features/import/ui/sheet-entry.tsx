@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useEffect, useEffectEvent, useMemo, useRef, useState, type Dispatch, type MouseEvent, type SetStateAction } from "react";
+import { useMemo, useRef, useState, type Dispatch, type KeyboardEvent, type MouseEvent, type SetStateAction } from "react";
 import { flushSync } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Trash2, Undo2 } from "lucide-react";
@@ -96,13 +96,7 @@ function Entry({ form, sheet: kept, onSheet, onPreview, land }: Props & { form: 
     setNotice(text);
     if (text) announce(text);
   };
-  const onKeyDown = useEffectEvent((e: KeyboardEvent) => matches(e, "Mod+z") && !holdsLetters(e.target) && (e.preventDefault(), update(undo)));
-  // On the whole page: after Remove row the keys are on that button.
-  useEffect(() => {
-    const listen = (e: KeyboardEvent) => void onKeyDown(e);
-    document.addEventListener("keydown", listen);
-    return () => document.removeEventListener("keydown", listen);
-  }, []);
+  const onKeyDown = (e: KeyboardEvent) => void (matches(e, "Mod+z") && !holdsLetters(e.target) && (e.preventDefault(), update(undo)));
   const activeRow = shown.find((row) => row.id === active?.row);
   const add = () => {
     const at = activeRow ? sheet.rows.indexOf(activeRow) : sheet.rows.length - 1;
@@ -158,7 +152,8 @@ function Entry({ form, sheet: kept, onSheet, onPreview, land }: Props & { form: 
   const filter = (next: boolean) => (setOnly(next ? new Set(bad.map((r) => r.id)) : null), setActive(null));
 
   return (
-    <Card title={t("importEntry.title")} tools={<>
+    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- Hears Ctrl/Cmd+Z from the grid and the buttons inside it, which are the tab stops.
+    <div className={s.keys} onKeyDown={onKeyDown}><Card title={t("importEntry.title")} tools={<>
       <Button ref={addButton} onClick={add}><Plus size={16} aria-hidden />{t("importEntry.add")}</Button>
       <Button disabled={!activeRow} onClick={remove}><Trash2 size={16} aria-hidden />{t("importEntry.remove")}</Button>
       <Button disabled={!sheet.past.length} onClick={() => update(undo)}><Undo2 size={16} aria-hidden />{t("importEntry.undo")}<Kbd keys={modHint("Z")} /></Button>
@@ -188,6 +183,6 @@ function Entry({ form, sheet: kept, onSheet, onPreview, land }: Props & { form: 
           )}
         </div>
       </div>
-    </Card>
+    </Card></div>
   );
 }
