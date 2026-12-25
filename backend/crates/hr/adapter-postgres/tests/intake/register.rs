@@ -25,7 +25,7 @@ async fn same_name_and_phone_is_refused_until_the_override_names_the_holder(pool
     let mut bare = f.body("dup-3", "REGULAR");
     bare.duplicate_override = Some(DuplicateOverride {
         candidate_ids: vec![first.employee.id],
-        reason_code: "OTHER".into(),
+        reason_code: Some("OTHER".into()),
         note: None,
     });
     assert_eq!(
@@ -36,23 +36,34 @@ async fn same_name_and_phone_is_refused_until_the_override_names_the_holder(pool
     let mut confirmed = f.body("dup-4", "REGULAR");
     confirmed.duplicate_override = Some(DuplicateOverride {
         candidate_ids: vec![first.employee.id],
-        reason_code: "OTHER".into(),
+        reason_code: Some("OTHER".into()),
         note: Some("동명이인, 다른 사람".into()),
     });
     let (second, _) = register(&f, confirmed).await.unwrap();
     assert_ne!(second.employee.id, first.employee.id);
-    let (rule, status, consumed): (String, String, bool) = sqlx::query_as(
-        "SELECT rule_code, status, consumed_at IS NOT NULL FROM governed_exceptions \
-         WHERE subject_type = 'EMPLOYEE' AND subject_id = $1",
-    )
-    .bind(second.employee.id)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    assert_eq!(
-        (rule.as_str(), status.as_str(), consumed),
-        ("DUPLICATE_NAME_CONFIRMED", "RECORDED", true)
-    );
+
+    // Saying it is a different person is enough: the server records its own reason.
+    let mut plain = f.body("dup-5", "REGULAR");
+    plain.duplicate_override = Some(DuplicateOverride {
+        candidate_ids: vec![first.employee.id, second.employee.id],
+        reason_code: None,
+        note: None,
+    });
+    let (third, _) = register(&f, plain).await.unwrap();
+    for (person, reason) in [(&second, "OTHER"), (&third, "DIFFERENT_PERSON")] {
+        let (rule, status, consumed, recorded): (String, String, bool, String) = sqlx::query_as(
+            "SELECT rule_code, status, consumed_at IS NOT NULL, reason_code FROM governed_exceptions \
+             WHERE subject_type = 'EMPLOYEE' AND subject_id = $1",
+        )
+        .bind(person.employee.id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            (rule.as_str(), status.as_str(), consumed, recorded.as_str()),
+            ("DUPLICATE_NAME_CONFIRMED", "RECORDED", true, reason)
+        );
+    }
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

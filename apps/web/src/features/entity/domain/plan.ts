@@ -4,6 +4,7 @@
 import type { CreateRegistrationRequest, LegalEntityInput } from "@console/api/pending";
 import { krAddress } from "../../../reference/entity/domain/address";
 import { phoneE164 } from "../../../lib/pure/formats";
+import { wholeOf } from "../../../ui/number-field/whole-amount";
 import { missing, problems, representativeCount, type Draft, type FieldKey, type Problem, type Section } from "./draft";
 
 // One address reader for every slice: a typed address names its district the same way everywhere.
@@ -55,7 +56,7 @@ export function planEntityCreate(d: Draft, f: Facts): Plan {
       crn: corp ? d.crn : null,
       incorporated_on: d.incorporatedOn || null,
       fiscal_year_end_month: d.fiscalYearEndMonth,
-      capital_won: d.capitalWon ? Number(d.capitalWon) : null,
+      capital_won: wholeOf(d.capitalWon),
       directors: [],
       main_phone: d.mainPhone ? phoneE164(d.mainPhone) : null,
       main_ksic: d.mainKsic,

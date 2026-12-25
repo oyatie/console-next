@@ -7,6 +7,7 @@
 .grow { flex: 1 1 auto; min-inline-size: 0; overflow-wrap: anywhere; }
 .undo { display: inline-flex; align-items: center; gap: var(--space-1); min-height: var(--target); padding: 0 var(--space-3); border: 1px solid var(--surface); border-radius: var(--radius); background: transparent; color: var(--surface); font-weight: var(--fw-medium); cursor: pointer; }
 .undo:focus-visible { box-shadow: var(--focus); }
+.undo[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
 .card { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) var(--space-4); border: 1px solid var(--border); border-left: 3px solid var(--ok-solid); border-radius: var(--radius); background: var(--surface); font-size: var(--text-sm); }
 .pending { border-left-color: var(--control-border); }
 .unknown { border-left-color: var(--warn-solid); }

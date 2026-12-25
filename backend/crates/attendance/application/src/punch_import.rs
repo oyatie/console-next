@@ -20,6 +20,9 @@ pub struct ParsedPunchRow {
     pub row_number: usize,
     pub employee_id: Option<Uuid>,
     pub employee_number: Option<String>,
+    /// Never finds the person: it only checks the one the id or number found.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub employee_name: Option<String>,
     #[serde(with = "iso_date")]
     pub work_date: Date,
     pub clock_in_minutes: u16,
@@ -50,6 +53,7 @@ pub struct PunchImportLongSpan {
     pub employee_id: Uuid,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub employee_number: Option<String>,
+    pub employee_name: String,
     #[serde(with = "iso_date")]
     pub work_date: Date,
     pub value: String,
@@ -66,6 +70,7 @@ pub struct PunchImportDeclaredKept {
     pub employee_id: Uuid,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub employee_number: Option<String>,
+    pub employee_name: String,
     #[serde(with = "iso_date")]
     pub work_date: Date,
     /// The punches as the cell would have read them.
@@ -74,13 +79,28 @@ pub struct PunchImportDeclaredKept {
 }
 
 /// Row-level parse or resolution error reported cleanly without partial writes.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PunchImportRowError {
     pub row_number: usize,
     #[serde(default)]
     pub source_rows: Vec<usize>,
     pub code: String,
     pub message: String,
+    /// The number and the name as the file writes them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub employee_number: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub employee_name: Option<String>,
+    /// Who was found, when the row's number or name is somebody else's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<PunchImportPerson>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PunchImportPerson {
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub employee_number: Option<String>,
 }
 
 /// Result of previewing (`dry_run: true`) or persisting a punch device import batch.
@@ -93,6 +113,7 @@ pub struct PunchBatchImportReceipt {
     pub filename: String,
     pub source: &'static str,
     pub evidence_kind: &'static str,
+    /// The file's rows below its headings, those that could not be read among them.
     pub parsed_rows: usize,
     pub imported_cells: i64,
     pub unchanged_cells: i64,
@@ -101,6 +122,14 @@ pub struct PunchBatchImportReceipt {
     pub long_spans: Vec<PunchImportLongSpan>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub declared_kept: Vec<PunchImportDeclaredKept>,
+    /// The file's headings the import does not read.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unread_columns: Vec<String>,
+    /// Rows found by a number alone: without a name nothing can check it.
+    pub unnamed_rows: usize,
+    /// Everybody the answer may say something about, for the access log.
+    #[serde(skip)]
+    pub subjects: Vec<Uuid>,
     pub closes: MarkCounts,
     pub opens: MarkCounts,
 }
@@ -111,6 +140,7 @@ fn err_rows(r: usize, rows: Vec<usize>, code: &str, msg: String) -> PunchImportR
         source_rows: rows,
         code: code.to_owned(),
         message: msg,
+        ..PunchImportRowError::default()
     }
 }
 

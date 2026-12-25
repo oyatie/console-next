@@ -66,6 +66,17 @@ test("fit pads only the measured bars, ignoring the overview's corner height", (
   expect(barInsets({ top: 100, bottom: 700 }, { bottom: 0, height: 0 })).toEqual({ top: 0, bottom: 0 });
 });
 
+test("an editor that keeps its size on a zoomed-out stage is revealed as large as it is drawn", () => {
+  const v = { zoom: 0.4, x: 0, y: 0 }, vp = { w: 390, h: 600 }, i = { top: 60, bottom: 70 };
+  const box = { x: 500, y: 700, w: 280, h: 160 };
+  expect(revealView(v, box, vp, i)).toBe(v);
+  const next = revealView(v, { ...box, unzoomed: true }, vp, i);
+  const left = box.x * next.zoom + next.x, top = box.y * next.zoom + next.y;
+  expect(left).toBeGreaterThanOrEqual(8);
+  expect(left + box.w).toBeLessThanOrEqual(vp.w - 8);
+  expect(top + box.h).toBeLessThanOrEqual(vp.h - i.bottom - 8);
+});
+
 test("the space alongside the overview is usable; only an intersecting box is revealed", () => {
   const v = { zoom: 1, x: 0, y: 0 }, vp = { w: 1000, h: 600 };
   const i = { top: 60, bottom: 70, corner: { x: 700, y: 300, w: 280, h: 284 } };

@@ -7,19 +7,23 @@ import { loadCatalog, t } from "@console/i18n";
 import { signedDuration } from "../domain/minutes";
 import { summarizeMonth } from "../domain/month-console-summary";
 import {
+  attendanceImportSummaryQuery,
   importPunchBatch,
   type AttendancePunchBatchImportReceipt,
   type GridRow,
 } from "../api";
-import { plannedVsActualSummaryText } from "../present";
+import { plannedVsActualSummaryText, refusalText } from "../present";
 import { PlannedVsActualCell } from "./planned-vs-actual-badge";
+import { ImportApplySection } from "./import-console-sections";
+import { ImportConsoleView } from "./import-console-view";
 import { PunchImportSheet } from "./punch-import-sheet";
 import { resolveStateSlot } from "../domain/state-slot-harness";
 
 const postMock = vi.hoisted(() => vi.fn());
+const getMock = vi.hoisted(() => vi.fn());
 const h = vi.hoisted(() => ({
   active: false, cursor: 0, slots: [] as unknown[],
-  commands: [] as Array<{ run: (input: void, key: string) => Promise<unknown>; announce?: (res: unknown) => string }>,
+  commands: [] as Array<{ run: (input: File, key: string) => Promise<unknown>; announce?: (res: unknown) => string; sent: File[] }>,
   onFiles: null as null | ((files: File[]) => void),
   onChecks: null as null | ((next: string[]) => void),
   blocked: undefined as undefined | { reason: unknown },
@@ -35,8 +39,9 @@ vi.mock("../../../lib/react/command", async (original) => {
     ...actual,
     useCommand: <I, O>(opts: Parameters<typeof actual.useCommand<I, O>>[0]) => {
       if (!h.active) return actual.useCommand(opts);
-      h.commands.push(opts as unknown as { run: (input: void, key: string) => Promise<unknown>; announce?: (res: unknown) => string });
-      return { mutate: vi.fn(), mutateAsync: vi.fn(), reset: vi.fn(), check: vi.fn(), isPending: false, isSending: false, isChecking: false, isSuccess: false, isError: false, error: null, requestKey: undefined } as unknown as ReturnType<typeof actual.useCommand<I, O>>;
+      const sent: File[] = [];
+      h.commands.push({ ...(opts as unknown as (typeof h.commands)[number]), sent });
+      return { mutate: (input: File) => sent.push(input), mutateAsync: vi.fn(), reset: vi.fn(), check: vi.fn(), isPending: false, isSending: false, isChecking: false, isSuccess: false, isError: false, error: null, requestKey: undefined } as unknown as ReturnType<typeof actual.useCommand<I, O>>;
     },
   };
 });
@@ -54,7 +59,7 @@ vi.mock("../../../ui/composer/composer", async (orig) => {
 });
 vi.mock("@console/api", async (original) => ({
   ...(await original<typeof import("@console/api")>()),
-  api: { POST: postMock, GET: vi.fn() },
+  api: { POST: postMock, GET: getMock },
 }));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, to }: { children: unknown; to: string }) => <span data-href={to}>{children as never}</span>,
@@ -76,7 +81,7 @@ const wrap = (node: ReactElement) => renderToStaticMarkup(<QueryClientProvider c
 const EMPTY_COUNTS = { blocking: 0, decision: 0, info: 0 };
 const makeReceipt = (overrides: Partial<AttendancePunchBatchImportReceipt>): AttendancePunchBatchImportReceipt => ({
   dry_run: true, committed: false, batch_id: undefined, filename: "punches.csv", source: "IMPORT", evidence_kind: "DEVICE_FILE",
-  parsed_rows: 2, imported_cells: 0, unchanged_cells: 0, error_count: 0, errors: [], long_spans: [], closes: EMPTY_COUNTS, opens: EMPTY_COUNTS,
+  parsed_rows: 2, imported_cells: 0, unchanged_cells: 0, error_count: 0, errors: [], long_spans: [], unnamed_rows: 0, closes: EMPTY_COUNTS, opens: EMPTY_COUNTS,
   ...overrides,
 });
 
@@ -114,7 +119,6 @@ test("importPunchBatch forwards hardened payload and PunchImportSheet renders ti
 
   const punchHtml = wrap(<PunchImportSheet onClose={() => {}} />);
   expect(punchHtml).toContain(t("attendance.punchImport.title"));
-  expect(punchHtml).toContain(t("attendance.punchImport.previewAction"));
 });
 
 test("PunchImportSheet blocks mixed-validity batches, gates long spans via Checks, and handles refused vs recorded commits honestly", async () => {
@@ -126,8 +130,8 @@ test("PunchImportSheet blocks mixed-validity batches, gates long spans via Check
   renderSheet();
   expect(h.blocked?.reason).toBe(t("attendance.punchImport.missingFile"));
   h.onFiles!([sampleFile]);
+  expect(h.commands[0]!.sent).toEqual([sampleFile]);
   renderSheet();
-  expect(h.blocked?.reason).toBe(t("attendance.punchImport.previewAction"));
 
   postMock.mockResolvedValueOnce({
     data: makeReceipt({
@@ -139,71 +143,71 @@ test("PunchImportSheet blocks mixed-validity batches, gates long spans via Check
     }),
     response: new Response(),
   });
-  await h.commands[0]!.run(undefined, "preview-key-1");
+  await h.commands[0]!.run(sampleFile, "preview-key-1");
   const mixedHtml = renderSheet();
   expect(mixedHtml).toContain('data-tone="warn"');
   expect(mixedHtml).not.toContain(t("uiReceipt.recorded"));
   expect(mixedHtml).toContain("4, 7");
-  expect(h.blocked?.reason).toBe(t("attendance.punchImport.resolveErrorsFirst", { count: 2 }));
+  expect(mixedHtml).toContain(t("attendance.punchImport.foundHeld", { rows: 3, held: 2 }));
+  expect(h.blocked?.reason).toBe(t("attendance.punchImport.correctFile"));
 
   const empId = "00000000-0000-0000-0000-000000000099";
-  const longItem = { employee_id: empId, employee_number: "E-101", work_date: "2026-10-15", value: "05:00-23:00", span_minutes: 1080, threshold_minutes: 960, source_rows: [5, 8], confirmed: false };
+  const longItem = { employee_id: empId, employee_number: "E-101", employee_name: "Kim Hana", work_date: "2026-10-15", value: "05:00-23:00", span_minutes: 1080, threshold_minutes: 960, source_rows: [5, 8], confirmed: false };
   postMock.mockResolvedValueOnce({
     data: makeReceipt({ error_count: 1, errors: [{ row_number: 5, source_rows: [5, 8], code: "span_too_long", message: "span_too_long" }], long_spans: [longItem] }),
     response: new Response(),
   });
-  await h.commands[0]!.run(undefined, "preview-key-2");
+  await h.commands[0]!.run(sampleFile, "preview-key-2");
   const longHtml = renderSheet();
   expect(longHtml).toContain(t("attendance.punchImport.longSpansTitle"));
-  expect(h.blocked?.reason).toBe(t("attendance.punchImport.confirmLongSpansFirst", { count: 1 }));
+  expect(longHtml).toContain("E-101 Kim Hana · 2026-10-15");
+  expect(longHtml).not.toContain(t("attendance.punchImport.errorsTitle"));
+  expect(h.blocked?.reason).toBe(t("attendance.punchImport.confirmLongSpansFirst"));
 
   h.onChecks!([`${empId}:2026-10-15`]);
-  renderSheet();
-  expect(h.blocked?.reason).toBe(t("attendance.punchImport.repreviewLongSpans"));
-
-  postMock.mockResolvedValueOnce({
-    data: makeReceipt({ imported_cells: 1, error_count: 0, long_spans: [{ ...longItem, confirmed: true }] }),
-    response: new Response(),
-  });
-  await h.commands[0]!.run(undefined, "preview-key-3");
-  expect(postMock).toHaveBeenLastCalledWith("/api/v1/attendance/batches/import", {
-    params: { header: { "Idempotency-Key": "preview-key-3" } },
-    body: expect.objectContaining({ dry_run: true, confirmed_long_spans: [{ employee_id: empId, work_date: "2026-10-15" }] }),
-  });
   const readyHtml = renderSheet();
+  expect(h.blocked).toBeUndefined();
   expect(readyHtml).toContain('data-tone="info"');
+  expect(readyHtml).toContain(t("attendance.punchImport.foundReady", { rows: 2, held: 0 }));
   expect(readyHtml).not.toContain(t("attendance.punchImport.declaredKept"));
 
   postMock.mockResolvedValueOnce({
-    data: makeReceipt({ imported_cells: 1, declared_kept: [{ employee_id: empId, employee_number: "E-101", work_date: "2026-10-16", value: "09:00-18:00", source_rows: [9] }] }),
+    data: makeReceipt({ parsed_rows: 5, imported_cells: 1, declared_kept: [{ employee_id: empId, employee_number: "E-101", employee_name: "Kim Hana", work_date: "2026-10-16", value: "09:00-18:00", source_rows: [9] }] }),
     response: new Response(),
   });
-  await h.commands[0]!.run(undefined, "preview-key-kept");
+  await h.commands[0]!.run(sampleFile, "preview-key-kept");
   const keptHtml = renderSheet();
   expect(keptHtml).toContain(t("attendance.punchImport.declaredKept"));
   expect(keptHtml).toContain(t("attendance.punchImport.keptPunches"));
   expect(keptHtml).toContain("09:00-18:00");
+  // A row listed as not applied is not among those that can be.
+  expect(keptHtml).toContain(t("attendance.punchImport.foundSome", { rows: 5, ready: 4 }));
+  expect(keptHtml).not.toContain(t("attendance.punchImport.foundReady", { rows: 5 }));
   postMock.mockResolvedValueOnce({
     data: makeReceipt({ imported_cells: 1, error_count: 0, long_spans: [{ ...longItem, confirmed: true }] }),
     response: new Response(),
   });
-  await h.commands[0]!.run(undefined, "preview-key-4");
+  await h.commands[0]!.run(sampleFile, "preview-key-4");
   renderSheet();
   expect(readyHtml).not.toContain(t("uiReceipt.recorded"));
   expect(h.blocked).toBeUndefined();
 
   const refusedReceipt = makeReceipt({ dry_run: false, committed: false, error_count: 1, errors: [{ row_number: 5, source_rows: [5, 8], code: "entry_month_closed", message: "closed" }] });
   postMock.mockResolvedValueOnce({ data: refusedReceipt, response: new Response() });
-  await h.commands[1]!.run(undefined, "commit-key-refused");
+  await h.commands[1]!.run(sampleFile, "commit-key-refused");
+  expect(postMock).toHaveBeenLastCalledWith("/api/v1/attendance/batches/import", {
+    params: { header: { "Idempotency-Key": "commit-key-refused" } },
+    body: expect.objectContaining({ dry_run: false, confirmed_long_spans: [{ employee_id: empId, work_date: "2026-10-15" }] }),
+  });
   expect(onImported).not.toHaveBeenCalled();
-  expect(h.commands[1]!.announce?.(refusedReceipt)).toBe(t("attendance.punchImport.refusedReceipt", { errors: 1 }));
+  expect(h.commands[1]!.announce?.(refusedReceipt)).toBe(t("attendance.punchImport.refusedReceipt"));
   const refusedHtml = renderSheet();
   expect(refusedHtml).toContain('role="alert"');
   expect(refusedHtml).not.toContain(t("uiReceipt.recorded"));
 
   const noopReceipt = makeReceipt({ dry_run: false, committed: false, unchanged_cells: 1, error_count: 0 });
   postMock.mockResolvedValueOnce({ data: noopReceipt, response: new Response() });
-  await h.commands[1]!.run(undefined, "commit-key-noop");
+  await h.commands[1]!.run(sampleFile, "commit-key-noop");
   expect(onImported).not.toHaveBeenCalled();
   expect(h.commands[1]!.announce?.(noopReceipt)).toBe(t("attendance.punchImport.noChangesApplied"));
   const noopHtml = renderSheet();
@@ -212,10 +216,86 @@ test("PunchImportSheet blocks mixed-validity batches, gates long spans via Check
 
   const appliedReceipt = makeReceipt({ dry_run: false, committed: true, batch_id: "00000000-0000-0000-0000-000000000777", imported_cells: 1, error_count: 0 });
   postMock.mockResolvedValueOnce({ data: appliedReceipt, response: new Response() });
-  await h.commands[1]!.run(undefined, "commit-key-ok");
+  await h.commands[1]!.run(sampleFile, "commit-key-ok");
   expect(onImported).toHaveBeenCalledTimes(1);
   expect(onImported).toHaveBeenCalledWith(appliedReceipt);
   const okHtml = renderSheet();
-  expect(okHtml).toContain(t("uiReceipt.recorded"));
-  expect(okHtml).toContain(t("attendance.punchImport.appliedReceipt", { saved: 1, skipped: 0 }));
+  expect(okHtml).toContain('data-tone="ok"');
+  expect(okHtml).toContain(t("attendance.punchImport.appliedReceipt", { saved: 1 }));
+});
+
+test("a held punch row names its row and the reason, and the columns not read are named", async () => {
+  h.active = true;
+  const renderSheet = () => { h.cursor = 0; h.commands = []; return wrap(<PunchImportSheet onClose={() => {}} />); };
+  renderSheet();
+  h.onFiles!([new File(["x"], "punches.csv", { type: "text/csv" })]);
+  renderSheet();
+  const person = { name: "Kim Hana", employee_number: "1024" };
+  const errors = [
+    { row_number: 41, source_rows: [41], code: "employee_name_mismatch", message: "server text", employee_number: "1024", employee_name: "Park Doyun", person },
+    { row_number: 42, source_rows: [42], code: "employee_number_mismatch", message: "server text", employee_number: "2048", person },
+    { row_number: 43, source_rows: [43], code: "spans_overlap", message: "server text", employee_number: "2048" },
+  ];
+  postMock.mockResolvedValueOnce({ data: makeReceipt({ error_count: 3, errors, unread_columns: ["Terminal", "note"], unnamed_rows: 2 }), response: new Response() });
+  await h.commands[0]!.run(new File(["x"], "punches.csv"), "preview-key-held");
+  const html = renderSheet();
+  const reasons = [t("attendance.import.numberOf", { name: "Kim Hana" }), t("attendance.import.idOf", { name: "Kim Hana 1024" }), refusalText("spans_overlap")];
+  for (const [i, reason] of reasons.entries()) {
+    expect(html).toContain(`>${41 + i}</td>`);
+    expect(html).toContain(`>${reason}</td>`);
+  }
+  expect(html).toContain(">Park Doyun</td>");
+  expect(html).not.toContain("server text");
+  expect(html).toContain(t("attendance.punchImport.unreadColumns", { columns: "Terminal, note" }));
+  expect(html).toContain(t("attendance.import.unnamedRows", { rows: 2 }));
+});
+
+test("applying the attendance import shows what it held, the days already there and one receipt for both", async () => {
+  h.active = true;
+  const client = new QueryClient();
+  getMock.mockResolvedValueOnce({ data: { items: [], total: 0, limit: 20, offset: 0 }, response: new Response() });
+  await client.prefetchQuery(attendanceImportSummaryQuery());
+  const renderPage = () => {
+    h.cursor = 0;
+    h.commands = [];
+    return renderToStaticMarkup(<QueryClientProvider client={client}><ImportConsoleView /></QueryClientProvider>);
+  };
+  const answer = async (step: number, data: unknown) => {
+    postMock.mockResolvedValueOnce({ data, response: new Response() });
+    const result = await h.commands[step]!.run(new File(["x"], "days.csv"), "key");
+    return { html: renderPage(), result };
+  };
+  const row = (source_row: number, name: string) => ({ source_sheet: "csv", source_row, source_key: `k${source_row}`, code: "employee_name_mismatch", message: "server text", employee_number: `E-${source_row}`, employee_name: name });
+  renderPage();
+  h.onFiles!([new File(["x"], "days.csv", { type: "text/csv" })]);
+  renderPage();
+
+  const preview = await answer(0, { run_id: "run-1", columns: [], unnamed_rows: 2 });
+  expect(preview.html).toContain(t("attendance.import.unnamedRows", { rows: 2 }));
+  const counts = { duplicate_rows: 0, missing_employee_rows: 0, ambiguous_employee_rows: 0 };
+  const dry = await answer(1, { ...counts, input_rows: 6, ready_rows: 3, error_rows: 1, already_applied_rows: 2, row_errors: [row(2, "Park Doyun")] });
+  expect(dry.html).toContain(t("attendance.import.kpi.applied"));
+  expect(dry.html).toContain("E-2 Park Doyun");
+
+  // Somebody was renamed in between, so applying holds one more row than the check did.
+  const applied = await answer(2, { run_id: "run-1", inserted: 1, skipped: 1, error_rows: 2, already_applied_rows: 2, skipped_rows: [row(2, "Park Doyun"), row(3, "Lee Seo")] });
+  const receipt = t("attendance.import.appliedReceipt", { inserted: 1, held: 2, there: 3 });
+  expect(receipt).toMatch(/^Applied 1 rows? · 2 rows left out for errors · 3 rows already applied$/);
+  expect(applied.html).toContain(receipt);
+  expect(h.commands[2]!.announce?.(applied.result)).toBe(receipt);
+  expect(applied.html).toContain("E-3 Lee Seo");
+  expect(t("attendance.import.appliedReceipt", { inserted: 4, held: 0, there: 0 })).toBe("Applied 4 rows");
+});
+
+test("the attendance import names a held row's person from the file and whose number it is", () => {
+  const row = {
+    source_sheet: "csv", source_row: 2, source_key: "k", code: "employee_name_mismatch", message: "server text",
+    employee_number: "1024", employee_name: "Park Doyun", person: { name: "Kim Hana", employee_number: "1024" },
+  };
+  const html = renderToStaticMarkup(
+    <ImportApplySection readyRows={1} errorRows={1} allErrors={[row]} filteredErrors={[row]} ack={[]} onAckChange={vi.fn()} canApply={false} applyBlockReason={null} pending={false} onApply={vi.fn()} />,
+  );
+  expect(html).toContain("1024 Park Doyun");
+  expect(html).toContain(t("attendance.import.numberOf", { name: "Kim Hana" }));
+  expect(html).not.toContain("server text");
 });

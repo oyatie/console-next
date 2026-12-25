@@ -11,6 +11,7 @@ import { chunk } from "../../../lib/chunk-guard";
 import { codeText } from "../../../lib/labels";
 import { freshOnOpen } from "../../../lib/query";
 import { myAccessQuery } from "../../../reference/authz/api";
+import { announce } from "../../../lib/react/announce";
 import { MAX_RETRY_AFTER_MS } from "../../../lib/react/query-defaults";
 import { meQuery } from "../../account/api";
 import { useCommand } from "../../../lib/react/command";
@@ -37,7 +38,10 @@ const GoLiveConsole = lazy(() => chunk(import("./go-live-console")).then((m) => 
  * what becomes governed afterwards; once operating, the receipt separates recorded counts from current configuration.
  */
 export function GoLive() {
-  const q = freshOnOpen(useQuery(goLivePreviewQuery));
+  // From the press until Home the page stays as confirmed: read again, it would turn into the receipt under the pointer.
+  const [leaving, setLeaving] = useState(false);
+  const [startedAt, setStartedAt] = useState<string>();
+  const q = freshOnOpen(useQuery({ ...goLivePreviewQuery, enabled: !leaving }));
   const receipt = useQuery({ ...goLiveReceiptQuery, enabled: q.data?.phase === "OPERATING" });
   const qc = useQueryClient();
   const nav = useNavigate();
@@ -49,7 +53,11 @@ export function GoLive() {
   const run = useCommand({
     run: async (_: undefined, key: string) => {
       location.current = router.state.location;
-      const result = await goLive(q.data!.digest, ack, q.data!.line_digests, key);
+      setLeaving(true);
+      const result = await goLive(q.data!.digest, ack, q.data!.line_digests, key).catch((error: unknown) => { setLeaving(false); throw error; });
+      // Said at once: the reads that Home waits for can take as long as a request may.
+      setStartedAt(result.go_live_at);
+      announce(t("setup.golive.done", { at: fmtDateTime(result.go_live_at) }));
       // The command's answer updates the rail before a slower profile refetch can move its entries.
       qc.setQueriesData(meQuery, (meData: Awaited<ReturnType<typeof meQuery.queryFn>> | undefined) => meData?.tenant ? {
         ...meData, tenant: { ...meData.tenant, phase: result.phase, go_live_at: result.go_live_at },
@@ -69,16 +77,18 @@ export function GoLive() {
       return result;
     },
     invalidates: SETUP_READS,
-    announce: (r) => t("setup.golive.done", { at: fmtDateTime(r.go_live_at) }),
     onSuccess: () => {
       if (router.state.location === location.current) void nav({ to: "/" });
+      else setLeaving(false);
     },
   });
   const changed = run.error instanceof ApiError && run.error.code === "preview_stale"
     ? (Array.isArray(run.error.details.changed_codes) ? run.error.details.changed_codes.filter((c): c is string => typeof c === "string") : []) : [];
   const refreshing = q.isError || q.isFetching || (run.error instanceof ApiError && run.error.code === "preview_stale" && q.dataUpdatedAt <= run.submittedAt);
   const operating = q.data?.phase === "OPERATING";
-  const effectiveQ = refreshFailed ? { ...q, error: null } : q;
+  // The receipt stands above everything else, so the page opens with it, or with the notice that it cannot be read.
+  const opening = operating && queryView(receipt) === "loading";
+  const effectiveQ = opening ? { ...q, isPending: true, data: undefined } : refreshFailed ? { ...q, error: null } : q;
 
   const buildParts = (p: NonNullable<typeof q.data>) => {
     const stats = (f: GoLiveFactsSnapshot) => [
@@ -156,14 +166,15 @@ export function GoLive() {
     }
 
     const sole = p.warnings.some((w) => w.code === "sole_holder");
-    const start = <Button variant="primary" disabled={run.isPending || refreshing} onClick={() => run.mutate(undefined)}>{t("setup.golive.start")}</Button>;
+    const start = <Button variant="primary" disabled={leaving || run.isPending || refreshing} onClick={() => run.mutate(undefined)}>{t("setup.golive.start")}</Button>;
     const notice = (
       <>
         {refreshFailed && <QueryState q={q} inline own={() => t("setup.golive.refreshFailed")}>{() => null}</QueryState>}
         <CommandError error={run.error} own={onboardingError}>{changed.length > 0 && <ul>{changed.map((code) => <li key={code}>{codeText(`setup.golive.changed.${code}`, codeText(`setup.golive.item.${code}`, t("setup.golive.changed")))}</li>)}</ul>}</CommandError>
       </>
     );
-    const consequence = <>{sole && <Check checked={ack} onChange={(checked) => setAcknowledgedDigest(checked ? p.digest : null)}>{t("setup.golive.soleHolder")}</Check>}{t("setup.golive.becomes.setup_undo_becomes_correction")} · {t("setup.golive.oneWay")}</>;
+    const consequence = <>{sole && <Check checked={ack} disabled={leaving} onChange={(checked) => setAcknowledgedDigest(checked ? p.digest : null)}>{t("setup.golive.soleHolder")}</Check>}{startedAt
+      ? t("setup.golive.done", { at: fmtDateTime(startedAt) }) : <>{t("setup.golive.becomes.setup_undo_becomes_correction")} · {t("setup.golive.oneWay")}</>}</>;
     const setupActions = (
       <>
         <Link to="/" className={buttonClass()}>{t("common.back")}</Link>

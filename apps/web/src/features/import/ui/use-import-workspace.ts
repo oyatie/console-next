@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import { t } from "@console/i18n";
-import { focusSoon } from "../../../lib/react/announce";
+import { focusIfLost } from "../../../lib/react/announce";
 import { useCommand } from "../../../lib/react/command";
 import { readGroup } from "../../../lib/react/query-view";
 import { entitiesRef } from "../../../reference/entity/api";
@@ -55,7 +55,7 @@ export function useImportWorkspace() {
   const first = useRef(true);
   useEffect(() => {
     if (first.current) first.current = false;
-    else focusSoon(HEADING[step]);
+    else focusIfLost(HEADING[step]);
   }, [step]);
 
   const reread = useCommand({

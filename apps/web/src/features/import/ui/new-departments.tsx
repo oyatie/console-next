@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
 import { fmtNumber } from "@console/i18n/format";
 import { Link } from "@tanstack/react-router";
+import { focusSoon, unfocused } from "../../../lib/react/announce";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { applySetup, STRUCTURE_READS } from "../../../reference/org/api";
@@ -33,7 +34,7 @@ export function NewDepartments({ dry, picks, busy, onResolve }: { dry: ImportDry
     invalidates: STRUCTURE_READS,
     announce: () => t("importReview.newUnits.created", { count: ops.length }),
     // The card leaves once the check places its people: focus moves to the check's heading first.
-    onSuccess: () => { document.getElementById("import-dry")?.focus(); onResolve(picks); },
+    onSuccess: () => { focusSoon("import-dry"); onResolve(picks); },
   });
   const entities = useQuery({ ...entitiesRef, enabled: items.length > 0 });
   const place = (id: string) => {
@@ -44,7 +45,7 @@ export function NewDepartments({ dry, picks, busy, onResolve }: { dry: ImportDry
   const afterGoLive = create.error instanceof ApiError && create.error.code === "phase_not_setup";
   const org = useRef<HTMLAnchorElement>(null);
   // After go-live the pressed Create gives way to the org chart link, which takes the focus.
-  useEffect(() => { if (afterGoLive) org.current?.focus(); }, [afterGoLive]);
+  useEffect(() => { if (afterGoLive && unfocused()) org.current?.focus(); }, [afterGoLive]);
   if (items.length === 0) return null;
   const withoutDepartment = () => onResolve(items.reduce((c, i) => withValue(c, "unit_map", i.resolution?.key ?? i.value!, null), picks));
   return (

@@ -26,6 +26,8 @@ pub(crate) async fn load(
     // bindings are read once each and MATERIALIZED for the same reason: without statistics for this
     // company, as right after an import, the planner expects one person and would read them all again
     // for each.
+    // One row per person relies on the primary key (org_id, employee_id) of
+    // employment_source_bindings; if that changes, pick one binding here or people are counted twice.
     let rows = sqlx::query(
         "WITH known_events AS MATERIALIZED ( \
            SELECT * FROM employee_lifecycle_events WHERE $2::timestamptz IS NULL UNION ALL \

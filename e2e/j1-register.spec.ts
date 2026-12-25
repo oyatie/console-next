@@ -77,9 +77,6 @@ test("J1 register: the sheet asks for nothing in advance, names every gap on com
   await expect(await registerCommit(admin)).toHaveAttribute("aria-disabled", "true");
   await expectAccessible(admin, "J1: possible duplicate asked before registering");
   await c.click(dup.getByText("다른 사람입니다 · 동명이인으로 등록"));
-  await c.click(dup.getByRole("radiogroup", { name: /동명이인으로 등록하는 사유/ }).getByRole("radio").first().locator("xpath=ancestor::label[1]"));
-  const note = dup.getByRole("textbox", { name: /사유 설명/ });
-  if (await note.isVisible()) await note.fill("이름만 같은 다른 사람 (휴대전화는 회사 공용)");
   await pressRegister(admin, false, c);
   await expect(registerSheet(admin)).toBeHidden();
   await expect(admin.getByRole("status").filter({ hasText: /정입사.* 등록했습니다 · 사번 E-000002/ })).toBeVisible();
