@@ -15,22 +15,47 @@ pub(super) async fn load(
     p: &Principal,
     id: Uuid,
 ) -> Result<LifecycleCase, HrError> {
+    refresh(tx, p, &[id]).await?;
+    read(tx, p, id).await
+}
+
+/// Judge the steps of `cases` as of now, all of them at once: this can open a case again, so it comes before [`read`].
+async fn refresh(
+    tx: &mut Transaction<'_, Postgres>,
+    p: &Principal,
+    cases: &[Uuid],
+) -> Result<(), HrError> {
+    let org = *p.org_id.as_uuid();
+    sqlx::query(
+        "SELECT id FROM lifecycle_cases WHERE org_id=$1 AND id=ANY($2) ORDER BY id FOR UPDATE",
+    )
+    .bind(org)
+    .bind(cases)
+    .execute(tx.as_mut())
+    .await?;
+    let register = console_platform_db::statutory_read::load_statutory_register(tx.as_mut())
+        .await
+        .map_err(|e| HrError::internal(e.to_string()))?;
+    super::dates::refresh_many(tx, org, cases, &register).await
+}
+
+async fn read(
+    tx: &mut Transaction<'_, Postgres>,
+    p: &Principal,
+    id: Uuid,
+) -> Result<LifecycleCase, HrError> {
     let row = sqlx::query(concat!("SELECT c.id,c.employee_id,c.kind,c.state,COALESCE(x.exit_lifecycle_event_id,c.trigger_id) AS trigger_id,c.effective_date::text,c.linked_case_id,c.cancellation_reason,c.version, \
       CASE WHEN c.kind='HIRE' THEN (SELECT l.effective_date FROM employee_lifecycle_events l WHERE l.org_id=c.org_id AND l.id=c.trigger_id AND c.effective_date::text<>l.effective_date AND",
       crate::hire_date_corrected!("l"),
       ") END AS corrected_from FROM lifecycle_cases c \
       LEFT JOIN employee_exit_cases x ON x.org_id=c.org_id AND x.id=c.exit_case_id \
-      WHERE c.org_id=$1 AND c.id=$2 FOR UPDATE OF c"))
+      WHERE c.org_id=$1 AND c.id=$2"))
         .bind(p.org_id.as_uuid()).bind(id).fetch_optional(tx.as_mut()).await?
         .ok_or_else(||HrError::from_kernel(console_kernel_core::KernelError::not_found("lifecycle case")))?;
     let employee = row.try_get("employee_id")?;
     if !super::access::may(tx, p, Feature::EmployeeDirectoryRead, id).await? {
         return Err(out_of_scope(p, Feature::EmployeeDirectoryRead));
     }
-    let register = console_platform_db::statutory_read::load_statutory_register(tx.as_mut())
-        .await
-        .map_err(|e| HrError::internal(e.to_string()))?;
-    super::dates::refresh(tx, *p.org_id.as_uuid(), id, &register).await?;
     Ok(LifecycleCase {
         id,
         employee_id: employee,
@@ -111,8 +136,11 @@ impl HrService {
             hr_reach_in(&p,Feature::EmployeeDirectoryRead,Tier::Branch)?;
             let ids:Vec<Uuid> = sqlx::query_scalar("SELECT id FROM lifecycle_cases WHERE org_id=$1 AND employee_id=$2 ORDER BY effective_date DESC,opened_at DESC,id")
                 .bind(p.org_id.as_uuid()).bind(employee).fetch_all(tx.as_mut()).await?;
+            let mut seen=Vec::new();
+            for id in ids {if super::access::may(tx,&p,Feature::EmployeeDirectoryRead,id).await? {seen.push(id);}}
+            refresh(tx,&p,&seen).await?;
             let mut cases=Vec::new();
-            for id in ids {if super::access::may(tx,&p,Feature::EmployeeDirectoryRead,id).await? {cases.push(load(tx,&p,id).await?);}}
+            for id in seen {cases.push(read(tx,&p,id).await?);}
             Ok((cases,Vec::new()))
         })).await
     }
@@ -140,10 +168,12 @@ impl HrService {
             // Advance past evaluated rows even if refreshing their basis excludes one.
             let next=selected.last().filter(|_|more).map(|(item,_)|*item);
             let wanted:std::collections::BTreeSet<_>=selected.iter().map(|(item,_)|*item).collect();
-            let cases:std::collections::BTreeSet<_>=selected.into_iter().map(|(_,case)|case).collect();
+            let mut cases:Vec<_>=selected.into_iter().map(|(_,case)|case).collect();
+            cases.sort_unstable();cases.dedup();
+            refresh(tx,&p,&cases).await?;
             let mut page=Vec::new();
             for case in cases {
-                for item in load(tx,&p,case).await?.items {
+                for item in read(tx,&p,case).await?.items {
                     if wanted.contains(&item.id) && matches!(item.status.as_str(),"OPEN"|"PENDING_TRIGGER"|"BLOCKED") {page.push(item);}
                 }
             }

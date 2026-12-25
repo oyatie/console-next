@@ -3,17 +3,22 @@ mod page;
 use page::{push_employee_join, push_page_order};
 
 use super::FilingQuery;
-use super::filing_hire::{ACQUIRED_ON, ACQUISITION_FILED, CORRECTED_HIRE, SOURCES, WHERE};
+use super::filing_hire::{
+    ACQUIRED_ON, ACQUISITION_FILED, CORRECTED_HIRE, REPORTED_EXITS, SOURCES, WHERE,
+};
 use crate::HrError;
-use crate::authz::{Tier, hr_reach_in, push_reach};
+use crate::authz::{HrReach, Tier, hr_reach_in, push_reach};
+use console_compliance_domain::statutory::{StatutoryRegister, filing::Applicability};
 use console_hr_domain::profile::enums::{EmploymentType, WorkerClassification};
 use console_platform_authz::{Feature, Principal};
-use sqlx::{Postgres, QueryBuilder, Transaction, postgres::PgRow};
+use sqlx::{Postgres, QueryBuilder, Row, Transaction, postgres::PgRow};
+use std::collections::HashMap;
+use uuid::Uuid;
 
 // ponytail: current `profile.employment_type` is used; dated classification
 // (a dispatched→REGULAR employment type change via EMPLOYMENT_TYPE_CHANGE) is
 // a known ceiling → WPO-WORKER-FACETS / WPO-ENGAGEMENTS.
-pub(super) fn non_employee_types() -> Vec<&'static str> {
+pub(crate) fn non_employee_types() -> Vec<&'static str> {
     EmploymentType::ALL
         .iter()
         .copied()
@@ -76,7 +81,7 @@ pub(super) async fn rows(
     tx: &mut Transaction<'_, Postgres>,
     principal: &Principal,
     query: &FilingQuery,
-    register: &console_compliance_domain::statutory::StatutoryRegister,
+    register: &StatutoryRegister,
 ) -> Result<Vec<PgRow>, HrError> {
     query_rows(tx, principal, query, register, false, None, None).await
 }
@@ -85,19 +90,76 @@ pub(super) async fn query_rows(
     tx: &mut Transaction<'_, Postgres>,
     principal: &Principal,
     query: &FilingQuery,
-    register: &console_compliance_domain::statutory::StatutoryRegister,
+    register: &StatutoryRegister,
+    lightweight: bool,
+    selected: Option<Vec<String>>,
+    bounds: Option<serde_json::Value>,
+) -> Result<Vec<PgRow>, HrError> {
+    let reader = Reader {
+        org: *principal.org_id.as_uuid(),
+        reach: hr_reach_in(principal, Feature::EmployeeDirectoryManage, Tier::Branch)?,
+        reported_exits: false,
+    };
+    rows_for(tx, &reader, query, register, lightweight, selected, bounds).await
+}
+
+/// What the list says of every filing of the sources in `asked` ([`inbox_id`]), whether it applies and its state, for
+/// any number of people and no matter who asks. The case of an exit without its event yet is a source too. A filing
+/// that the list leaves out has no answer.
+pub(crate) async fn answers(
+    tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
+    asked: Vec<String>,
+    register: &StatutoryRegister,
+) -> Result<HashMap<String, (Applicability, &'static str)>, HrError> {
+    sqlx::query("SET LOCAL jit = off")
+        .execute(tx.as_mut())
+        .await?;
+    let reader = Reader {
+        org,
+        reach: HrReach::All,
+        reported_exits: true,
+    };
+    let query = FilingQuery::default();
+    let rows = rows_for(tx, &reader, &query, register, true, Some(asked), None).await?;
+    let mut answers = HashMap::new();
+    for row in rows {
+        if let Some(filing) = super::filing_read::assessment(&row, register)? {
+            for id in row.try_get::<Vec<String>, _>("inbox_ids")? {
+                answers.insert(id, (filing.applicability.clone(), filing.state));
+            }
+        }
+    }
+    Ok(answers)
+}
+
+pub(crate) fn inbox_id(kind: &str, insurer: &str, source: Uuid) -> String {
+    format!("insurance_filing_{kind}_{insurer}:{source}")
+}
+
+struct Reader {
+    org: Uuid,
+    reach: HrReach,
+    reported_exits: bool,
+}
+
+async fn rows_for(
+    tx: &mut Transaction<'_, Postgres>,
+    reader: &Reader,
+    query: &FilingQuery,
+    register: &StatutoryRegister,
     lightweight: bool,
     selected: Option<Vec<String>>,
     bounds: Option<serde_json::Value>,
 ) -> Result<Vec<PgRow>, HrError> {
     let bounds = match bounds {
         Some(bounds) => bounds,
-        None => super::filing_boundary::load(tx, *principal.org_id.as_uuid()).await?,
+        None => super::filing_boundary::load(tx, reader.org).await?,
     };
-    let reach = hr_reach_in(principal, Feature::EmployeeDirectoryManage, Tier::Branch)?;
+    let reach = &reader.reach;
     let placement_filter = query.workplace_id.is_some()
         || query.legal_entity_id.is_some()
-        || matches!(&reach, crate::authz::HrReach::Within { scope, .. } if !scope.is_empty());
+        || matches!(reach, HrReach::Within { scope, .. } if !scope.is_empty());
     // A constant lower bound across tenant zones avoids recalculating placement
     // for every excluded candidate. The exact check still uses the owning zone.
     let mut q = QueryBuilder::<Postgres>::new(
@@ -105,7 +167,7 @@ pub(super) async fn query_rows(
          CASE WHEN count(zones.time_zone)=1 THEN (SELECT time_zone FROM lifecycle_country_packs WHERE is_default) END AS shared_time_zone \
          FROM (SELECT ",
     );
-    q.push_bind(*principal.org_id.as_uuid()).push(
+    q.push_bind(reader.org).push(
         "::uuid AS id) tenant LEFT JOIN tenant_phase phase ON phase.org_id=tenant.id \
          CROSS JOIN LATERAL (SELECT time_zone FROM lifecycle_country_packs WHERE is_default \
            UNION SELECT time_zone FROM workplaces WHERE org_id=tenant.id \
@@ -117,9 +179,11 @@ pub(super) async fn query_rows(
            EXISTS(SELECT 1 FROM insurance_filing_records WHERE org_id=(SELECT org_id FROM boundary)) AS receipts, \
            EXISTS(SELECT 1 FROM insurance_filing_requests WHERE org_id=(SELECT org_id FROM boundary)) AS requests, \
            EXISTS(SELECT 1 FROM employee_lifecycle_events WHERE org_id=(SELECT org_id FROM boundary) AND event_type IN ('TERMINATE','OFFBOARD','GROUP_TRANSFER') AND state IN ('APPLIED','SCHEDULED')) AS exits), ",
-    ).push(SOURCES).push(
-        " rules AS MATERIALIZED (SELECT DISTINCT * FROM jsonb_to_recordset(",
-    );
+    ).push(SOURCES);
+    if reader.reported_exits {
+        q.push(REPORTED_EXITS);
+    }
+    q.push("), rules AS MATERIALIZED (SELECT DISTINCT * FROM jsonb_to_recordset(");
     q.push_bind(bounds).push(
         ") AS r(event_from date,event_until date,recording_held boolean,requires_workplace_change boolean,\
          trigger_event_kinds text[],filing_kind text,insurer text,is_age boolean,earliest_event_on date)",
@@ -155,10 +219,16 @@ pub(super) async fn query_rows(
     q.push(WHERE)
         .push(" AND (profile.employment_type IS NULL OR profile.employment_type <> ALL(")
         .push(non_employee_types_sql())
-        .push("))")
+        // Whoever was reported while employed keeps those records, and the loss of that insurance is still to report.
+        .push(
+            ") OR EXISTS (SELECT 1 FROM insurance_filing_records r WHERE r.org_id=l.org_id AND (r.event_id=l.id OR r.request_id=l.id) \
+              AND r.filing_kind=kind.k AND r.insurer=agency.insurer) OR (kind.k<>'ACQUIRE' AND (SELECT ",
+        )
+        .push(ACQUISITION_FILED)
+        .push(" FROM (SELECT l.org_id,l.employee_id,l.placement_date,l.source_type,'LOSE' AS kind,agency.insurer) l)))")
         .push(" AND ");
     q.push(" (kind.k='AGE60' OR ");
-    push_reach(&mut q, &reach);
+    push_reach(&mut q, reach);
     q.push(")");
     // These candidates are absent under the shared assessment, including its stored-facts fallback.
     q.push(" AND (kind.k <> 'AGE60' OR (agency.insurer = 'NPS' \

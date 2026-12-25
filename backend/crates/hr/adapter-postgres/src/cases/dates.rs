@@ -5,15 +5,6 @@ use console_compliance_domain::statutory::StatutoryRegister;
 use sqlx::{Postgres, Row, Transaction};
 use uuid::Uuid;
 
-pub(crate) async fn refresh(
-    tx: &mut Transaction<'_, Postgres>,
-    org: Uuid,
-    case: Uuid,
-    register: &StatutoryRegister,
-) -> Result<(), HrError> {
-    refresh_many(tx, org, std::slice::from_ref(&case), register).await
-}
-
 pub(crate) async fn refresh_many(
     tx: &mut Transaction<'_, Postgres>,
     org: Uuid,
@@ -41,7 +32,8 @@ pub(crate) async fn refresh_many(
       FROM lifecycle_case_items i CROSS JOIN LATERAL (SELECT c.id,c.org_id,c.employee_id,c.workplace_id,c.effective_date, \
         c.trigger_id,c.exit_case_id,c.template_key,c.template_version,c.kind,c.state FROM lifecycle_cases c \
         WHERE c.org_id=i.org_id AND c.id=i.case_id OFFSET 0) c \
-      JOIN case_template_items t ON t.template_key=c.template_key AND t.version=c.template_version AND t.item_key=i.item_key \
+      JOIN case_template_items t ON t.template_key=c.template_key AND t.version=c.template_version AND (t.item_key=i.item_key \
+        OR (i.source='AD_HOC' AND i.kind='FIL' AND t.due_register_code=i.due_rule_ref)) \
       JOIN case_templates ct ON ct.template_key=c.template_key AND ct.version=c.template_version \
       LEFT JOIN lifecycle_filing_rules s ON s.code=t.due_register_code AND s.effective_from<=c.effective_date \
         AND (s.effective_to_exclusive IS NULL OR c.effective_date<s.effective_to_exclusive) \

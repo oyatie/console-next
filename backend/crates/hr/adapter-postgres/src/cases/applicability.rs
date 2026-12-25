@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Missing applicability facts keep work visible until their basis is verified.
+//! Whether a filing is asked for is the filing list's own answer, so a case and the list say the same of it.
 use crate::HrError;
-use crate::statutory::ACQUISITION_FILED;
+use crate::statutory::{answers, inbox_id, non_employee_types};
 use console_compliance_domain::statutory::{
     StatutoryRegister, StatutoryUnit, codes,
     filing::{Applicability, FilingFacts},
@@ -9,10 +10,11 @@ use console_compliance_domain::statutory::{
 use console_hr_application::statutory::{FilingInput, assess};
 use serde_json::json;
 use sqlx::{Postgres, Row, Transaction};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use time::Date;
 use uuid::Uuid;
 type Facts = BTreeMap<String, Option<bool>>;
+const INSURER_APPLIES: &str = "INSURER_APPLIES_";
 fn evaluate(predicates: &[String], facts: &Facts) -> Option<bool> {
     let mut known = true;
     for predicate in predicates {
@@ -33,13 +35,16 @@ fn evaluate(predicates: &[String], facts: &Facts) -> Option<bool> {
     known.then_some(true)
 }
 /// Severance owed is known as soon as figures show it; none owed, only once the settlement is filed: figures
-/// can still change until then, and an item found not applicable never reopens.
+/// can still change until then, and an item found not applicable never reopens (a filing's comes back as a new item).
 fn severance_owed(won: Option<i64>, filed: bool) -> Option<bool> {
     match won {
         Some(won) if won > 0 => Some(true),
         Some(_) if filed => Some(false),
         _ => None,
     }
+}
+fn open(status: &str) -> bool {
+    matches!(status, "OPEN" | "PENDING_TRIGGER" | "BLOCKED")
 }
 fn carried(group: bool, item: &str, severance: Option<&str>, annual: Option<&str>) -> Option<bool> {
     if !group {
@@ -58,17 +63,14 @@ pub(crate) async fn apply(
     register: &StatutoryRegister,
 ) -> Result<(), HrError> {
     // Fresh batches need key lookups before table statistics are available.
-    let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
-        "WITH presence AS MATERIALIZED (SELECT EXISTS(SELECT 1 FROM insurance_filing_records WHERE org_id=$1) AS receipts), \
-         hire_corrected AS MATERIALIZED (SELECT employee_id FROM employee_corrections WHERE org_id=$1 AND field='hire_date') \
-         SELECT i.id,i.item_key,i.status,i.status_code,i.mode,i.kind AS item_kind,l.event_type,i.due_rule_ref,t.applicability,c.variant,c.kind, \
+    let rows = sqlx::query(
+        "SELECT i.id,i.item_key,i.status,i.status_code,i.mode,i.kind AS item_kind,l.event_type,i.due_rule_ref,t.applicability,c.variant,c.kind, \
            c.effective_date,e.hire_on,e.birth_date::text AS birth_date,p.employment_type,f.nationality, \
            s.severance_pay_won,COALESCE(s.status='SUBMITTED',false) AS filed,g.continuity,COALESCE(g.annual_leave_continuity,g.continuity) AS annual_continuity, \
            (now() AT TIME ZONE lifecycle_time_zone(c.org_id,c.employee_id,c.effective_date,c.workplace_id))::date AS today, \
            COALESCE(l.state='SCHEDULED',false) AS scheduled, \
-           CASE WHEN c.kind='EXIT' AND i.kind='FIL' THEN ARRAY(SELECT l.insurer FROM (SELECT c.org_id,c.employee_id, \
-             c.effective_date AS placement_date,c.kind AS source_type,'LOSE' AS kind,agency.insurer \
-             FROM unnest(ARRAY['EI','IACI']) agency(insurer)) l WHERE {ACQUISITION_FILED}) ELSE '{{}}' END AS acquired, \
+           trigger_event.event_id,i.kind='FIL' AND EXISTS(SELECT 1 FROM insurance_filing_records r \
+             WHERE r.org_id=c.org_id AND r.event_id=trigger_event.event_id) AS recorded, \
            CASE WHEN COALESCE(c.legal_entity_id,anchor.legal_entity_id) IS NULL THEN NULL ELSE EXISTS( \
              SELECT 1 FROM employment_assignments a WHERE a.org_id=c.org_id AND a.employee_id=c.employee_id \
                AND a.superseded_at IS NULL AND a.legal_entity_id<>COALESCE(c.legal_entity_id,anchor.legal_entity_id) \
@@ -77,7 +79,8 @@ pub(crate) async fn apply(
            c.effective_date,c.trigger_id,c.exit_case_id,c.template_key,c.template_version,c.variant,c.kind,c.state \
            FROM lifecycle_cases c \
            WHERE c.org_id=i.org_id AND c.id=i.case_id OFFSET 0) c \
-         JOIN case_template_items t ON t.template_key=c.template_key AND t.version=c.template_version AND t.item_key=i.item_key \
+         JOIN case_template_items t ON t.template_key=c.template_key AND t.version=c.template_version AND (t.item_key=i.item_key \
+           OR (i.source='AD_HOC' AND i.kind='FIL' AND t.due_register_code=i.due_rule_ref)) \
          JOIN person_employees_current e ON e.org_id=c.org_id AND e.id=c.employee_id \
          LEFT JOIN employee_employment_profiles p ON p.org_id=e.org_id AND p.employee_id=e.id \
          LEFT JOIN employee_personal_facts f ON f.org_id=e.org_id AND f.employee_id=e.id \
@@ -90,11 +93,48 @@ pub(crate) async fn apply(
          LEFT JOIN LATERAL (SELECT a.legal_entity_id FROM employment_assignments a \
            WHERE a.org_id=c.org_id AND a.employee_id=c.employee_id AND a.superseded_at IS NULL \
              AND a.valid_from<=c.effective_date ORDER BY a.valid_from DESC LIMIT 1) anchor ON true \
-         WHERE i.org_id=$1 AND i.case_id=ANY($2) AND c.state='OPEN' AND i.status IN ('OPEN','PENDING_TRIGGER','BLOCKED') \
+         WHERE i.org_id=$1 AND i.case_id=ANY($2) AND ((c.state='OPEN' AND i.status IN ('OPEN','PENDING_TRIGGER','BLOCKED')) \
+           OR (c.state<>'CANCELLED' AND i.kind='FIL' AND i.status IN ('NOT_APPLICABLE','DONE_OBSERVED') \
+             AND i.status_code IN ('APPLICABILITY_EXCLUDED','COVERED'))) \
          FOR UPDATE OF i",
-    ))).bind(org).bind(cases).fetch_all(tx.as_mut()).await?;
+    ).bind(org).bind(cases).fetch_all(tx.as_mut()).await?;
+    let mut filings = Vec::with_capacity(rows.len());
+    let mut asked = Vec::new();
+    for row in &rows {
+        let on: Date = row.try_get("effective_date")?;
+        let rule = row
+            .try_get::<Option<String>, _>("due_rule_ref")?
+            .map(|code| register.filing_rule_by_code(&code, on))
+            .transpose()?
+            .flatten();
+        let id = rule
+            .zip(row.try_get::<Option<Uuid>, _>("event_id")?)
+            .map(|(rule, event)| inbox_id(&rule.filing_kind, &rule.insurer, event));
+        let predicates: Vec<String> = row.try_get("applicability")?;
+        // A step that is always asked for can only be covered, and only once something of its event is recorded.
+        let may_be_covered =
+            row.try_get("recorded")? && rule.is_some_and(|r| r.covered_by.is_some());
+        if may_be_covered || predicates.iter().any(|p| p.starts_with(INSURER_APPLIES)) {
+            asked.extend(id.clone());
+        }
+        filings.push((rule, id, predicates));
+    }
+    let answers = if asked.is_empty() {
+        HashMap::new()
+    } else {
+        answers(tx, org, asked, register).await?
+    };
     let mut updates = Vec::with_capacity(rows.len());
-    for row in rows {
+    let mut asked_again = Vec::new();
+    for (row, (rule, id, mut predicates)) in rows.into_iter().zip(filings) {
+        let answer = id.and_then(|id| answers.get(&id));
+        let old_status: String = row.try_get("status")?;
+        if !open(&old_status) {
+            if answer.is_some_and(|(_, state)| *state == "PENDING") {
+                asked_again.push(row.try_get("id")?);
+            }
+            continue;
+        }
         let on: Date = row.try_get("effective_date")?;
         let hire: Option<Date> = row.try_get("hire_on")?;
         let minimum_service = register
@@ -133,14 +173,7 @@ pub(crate) async fn apply(
                     .map(|(hire, days)| (on - hire).whole_days() >= days),
             ),
         ]);
-        let mut predicates: Vec<String> = row.try_get("applicability")?;
-        if let Some(rule) = row
-            .try_get::<Option<String>, _>("due_rule_ref")?
-            .as_deref()
-            .map(|code| register.filing_rule_by_code(code, on))
-            .transpose()?
-            .flatten()
-        {
+        if let Some(rule) = rule {
             if row.try_get::<String, _>("item_kind")? == "FIL" {
                 let applies = row
                     .try_get::<Option<String>, _>("event_type")?
@@ -148,43 +181,51 @@ pub(crate) async fn apply(
                 facts.insert("REGISTER_TRIGGER_APPLIES".into(), Some(applies));
                 predicates.push("REGISTER_TRIGGER_APPLIES".into());
             }
-            let assessment = assess(
-                FilingInput {
-                    kind: &rule.filing_kind,
-                    insurer: &rule.insurer,
-                    on,
-                    acquired_on: hire,
-                    ended_on: (row.try_get::<String, _>("kind")? == "EXIT").then_some(on),
-                    requested_acquisition_on: None,
-                    today: row.try_get("today")?,
-                    facts: FilingFacts::default(),
-                    birth_date: row.try_get("birth_date")?,
-                    employment_type: row.try_get("employment_type")?,
-                    nationality: row.try_get("nationality")?,
-                    action: None,
-                    employment_filed: false,
-                    acquisition_filed: row
-                        .try_get::<Vec<String>, _>("acquired")?
-                        .contains(&rule.insurer),
-                    request: false,
-                },
-                register,
-            )?;
-            facts.insert(
-                format!("INSURER_APPLIES_{}", rule.insurer),
-                assessment.and_then(|assessment| match assessment.applicability {
-                    Applicability::Applies => Some(true),
-                    Applicability::NotApplicable { .. } => Some(false),
-                    Applicability::Unknown { .. } => None,
-                }),
-            );
+            let employment_type: Option<String> = row.try_get("employment_type")?;
+            let applies = |applicability: &Applicability| match applicability {
+                Applicability::Applies => Some(true),
+                Applicability::NotApplicable { .. } => Some(false),
+                Applicability::Unknown { .. } => None,
+            };
+            let applies = match answer {
+                Some((applicability, _)) => applies(applicability),
+                None if employment_type
+                    .as_deref()
+                    .is_some_and(|t| non_employee_types().contains(&t)) =>
+                {
+                    Some(false)
+                }
+                None => assess(
+                    FilingInput {
+                        kind: &rule.filing_kind,
+                        insurer: &rule.insurer,
+                        on,
+                        acquired_on: hire,
+                        ended_on: (row.try_get::<String, _>("kind")? == "EXIT").then_some(on),
+                        requested_acquisition_on: None,
+                        today: row.try_get("today")?,
+                        facts: FilingFacts::default(),
+                        birth_date: row.try_get("birth_date")?,
+                        employment_type,
+                        nationality: row.try_get("nationality")?,
+                        action: None,
+                        employment_filed: false,
+                        acquisition_filed: false,
+                        request: false,
+                    },
+                    register,
+                )?
+                .and_then(|assessment| applies(&assessment.applicability)),
+            };
+            facts.insert(format!("{INSURER_APPLIES}{}", rule.insurer), applies);
         }
         let verdict = evaluate(&predicates, &facts);
-        let old_status: String = row.try_get("status")?;
         let old_code: Option<String> = row.try_get("status_code")?;
         let scheduled: bool = row.try_get("scheduled")?;
         let pending = scheduled || row.try_get::<String, _>("mode")? == "REQUESTED";
+        let covered = answer.is_some_and(|(_, state)| *state == "COVERED");
         let (status, code) = match verdict {
+            _ if covered => ("DONE_OBSERVED", Some("COVERED")),
             Some(false) => ("NOT_APPLICABLE", Some("APPLICABILITY_EXCLUDED")),
             None if scheduled => ("PENDING_TRIGGER", None),
             None => ("BLOCKED", Some("APPLICABILITY_UNVERIFIED")),
@@ -195,16 +236,19 @@ pub(crate) async fn apply(
         };
         let basis = json!({"applicability":{"status":match verdict {Some(true)=>"APPLIES",Some(false)=>"EXCLUDED",None=>"UNVERIFIED"},"predicates":predicates}});
         updates.push(
-            json!({"id":row.try_get::<Uuid,_>("id")?,"status":status,"code":code,"basis":basis}),
+            json!({"id":row.try_get::<Uuid,_>("id")?,"status":status,"code":code,"basis":basis,
+                "event":row.try_get::<Option<Uuid>,_>("event_id")?,"kind":rule.map(|rule| &rule.filing_kind)}),
         );
     }
     sqlx::query("UPDATE lifecycle_case_items i SET status=r.status,status_code=r.code, \
-      done_at=CASE WHEN r.status='NOT_APPLICABLE' THEN now() ELSE NULL END,due_basis=i.due_basis||r.basis,version=i.version+1 \
-      FROM jsonb_to_recordset($2) r(id uuid,status text,code text,basis jsonb) \
+      done_at=CASE WHEN r.status IN ('NOT_APPLICABLE','DONE_OBSERVED') THEN now() ELSE NULL END,due_basis=i.due_basis||r.basis,version=i.version+1, \
+      observed_ref=CASE WHEN r.code='COVERED' THEN jsonb_build_object('table','insurance_filing_records','id',(SELECT f.id FROM insurance_filing_records f \
+        WHERE f.org_id=$1 AND f.event_id=r.event AND f.filing_kind=r.kind AND f.insurer='EI' ORDER BY f.version DESC LIMIT 1)) ELSE i.observed_ref END \
+      FROM jsonb_to_recordset($2) r(id uuid,status text,code text,basis jsonb,event uuid,kind text) \
       WHERE i.org_id=$1 AND i.id=r.id AND (i.status,i.status_code,i.due_basis->'applicability') \
         IS DISTINCT FROM (r.status,r.code,r.basis->'applicability')")
         .bind(org).bind(serde_json::Value::Array(updates)).execute(tx.as_mut()).await?;
-    Ok(())
+    super::observe::ask_again(tx, org, &asked_again).await
 }
 
 #[cfg(test)]

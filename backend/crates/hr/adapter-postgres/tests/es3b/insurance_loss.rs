@@ -3,7 +3,7 @@
 //! employment, and the exit case says the same as the list of filings.
 use super::settlement::{group, settled};
 use super::*;
-use console_hr_adapter_postgres::cases::LifecycleCase;
+use console_hr_adapter_postgres::cases::{CaseItem, LifecycleCase};
 use console_hr_adapter_postgres::statutory::{FilingQuery, FilingTask, RecordFiling};
 
 /// The insurer, whether the list says the loss is due, and what the exit case says.
@@ -68,6 +68,16 @@ impl Fixture {
             .items
     }
 
+    async fn listed(&self, event: Uuid) -> Vec<String> {
+        let tasks = self.filings(event).await;
+        let mut listed: Vec<_> = tasks
+            .iter()
+            .map(|task| format!("{} {}", task.kind, task.insurer))
+            .collect();
+        listed.sort();
+        listed
+    }
+
     async fn files(&self, (event, kind, insurer): (Uuid, &str, &str)) {
         let version = self
             .filings(event)
@@ -86,7 +96,11 @@ impl Fixture {
                 body["loss_code"] = json!("11");
             }
         }
-        let body: RecordFiling = serde_json::from_value(body).unwrap();
+        let body = serde_json::from_value(body).unwrap();
+        self.records((event, kind, insurer), body).await;
+    }
+
+    async fn records(&self, (event, kind, insurer): (Uuid, &str, &str), body: RecordFiling) {
         self.hr
             .record_insurance_filing(
                 self.principal.clone(),
@@ -99,6 +113,16 @@ impl Fixture {
             .unwrap();
     }
 
+    async fn works_as(&self, employment_type: &str) {
+        let sql = format!(
+            "INSERT INTO employee_employment_profiles (employee_id,org_id,employment_type,phone_e164,base_pay,idempotency_key,request_hash,created_by) \
+             VALUES ('{}','{}','{employment_type}','+821012345678',0,'profile',repeat('a',64),'{}') \
+             ON CONFLICT (employee_id) DO UPDATE SET employment_type=EXCLUDED.employment_type",
+            self.employee, self.org, self.user
+        );
+        seed(&self.owner, self.org, sql).await;
+    }
+
     async fn exit_case(&self, event: Uuid) -> LifecycleCase {
         self.hr
             .employee_lifecycle_cases(self.principal.clone(), self.employee)
@@ -106,6 +130,60 @@ impl Fixture {
             .unwrap()
             .into_iter()
             .find(|case| case.kind == "EXIT" && case.trigger_id == Some(event))
+            .unwrap()
+    }
+
+    /// What became of the case's steps for the loss of `insurer`, the first one first.
+    async fn steps(&self, event: Uuid, insurer: &str) -> Vec<String> {
+        let case = self.exit_case(event).await;
+        let steps = [
+            ("NPS", "X9"),
+            ("NHIS", "X10"),
+            ("EI", "X11"),
+            ("IACI", "X20"),
+        ];
+        let first = steps.iter().find(|(name, _)| *name == insurer).unwrap().1;
+        let again =
+            |i: &CaseItem| i.item_key.starts_with("AH") && i.insurer.as_deref() == Some(insurer);
+        let mut steps: Vec<_> = case
+            .items
+            .iter()
+            .filter(|i| i.item_key == first || again(i))
+            .map(|i| (i.item_key.starts_with("AH"), &i.item_key, i.status.clone()))
+            .collect();
+        steps.sort();
+        steps.into_iter().map(|(_, _, status)| status).collect()
+    }
+
+    /// Everything in the exit case but the two losses is settled: only they can hold it open.
+    async fn settles_the_rest(&self) {
+        sqlx::query(
+            "UPDATE lifecycle_case_items i SET blocks_close=false FROM lifecycle_cases c \
+             WHERE c.id=i.case_id AND c.kind='EXIT' AND i.item_key NOT IN ('X11','X20') \
+             AND i.status IN ('OPEN','PENDING_TRIGGER','BLOCKED')",
+        )
+        .execute(&self.owner)
+        .await
+        .unwrap();
+    }
+
+    async fn closes(&self, case: Uuid) -> Result<String, &'static str> {
+        let closed = self.hr.close_lifecycle_case(self.principal.clone(), case);
+        closed.await.map(|case| case.state).map_err(|e| e.code)
+    }
+
+    async fn undoes(&self, target: (Uuid, &str, &str), version: i64) {
+        let undo = json!({"expected_version":version,"action":"UNDO"});
+        self.records(target, serde_json::from_value(undo).unwrap())
+            .await;
+    }
+
+    /// The state as it is stored, before anybody opens the case again.
+    async fn state(&self, case: Uuid) -> String {
+        sqlx::query_scalar("SELECT state FROM lifecycle_cases WHERE id=$1")
+            .bind(case)
+            .fetch_one(&self.owner)
+            .await
             .unwrap()
     }
 
@@ -192,30 +270,94 @@ async fn a_daily_worker_who_was_reported_as_insured_leaves_a_case_that_waits_for
     let (f, entity, workplace) = operating(pool).await;
     let hired = f.starts("ONBOARD", &day(-60), entity, workplace).await;
     f.files((hired, "ACQUIRE", "EI")).await;
-    let daily = format!(
-        "INSERT INTO employee_employment_profiles (employee_id,org_id,employment_type,phone_e164,base_pay,idempotency_key,request_hash,created_by) \
-         VALUES ('{}','{}','DAILY','+821012345678',0,'daily',repeat('a',64),'{}')",
-        f.employee, f.org, f.user
-    );
-    seed(&f.owner, f.org, daily).await;
+    f.works_as("DAILY").await;
     let left = f.leaves(&day(-3)).await;
     assert_eq!(f.losses(left).await, losses_are(true, "OPEN"));
 
-    // Everything else in the case is settled: only the two losses can hold it open.
-    sqlx::query(
-        "UPDATE lifecycle_case_items i SET blocks_close=false FROM lifecycle_cases c \
-         WHERE c.id=i.case_id AND c.kind='EXIT' AND i.item_key NOT IN ('X11','X20') \
-         AND i.status IN ('OPEN','PENDING_TRIGGER','BLOCKED')",
-    )
-    .execute(&f.owner)
-    .await
-    .unwrap();
+    f.settles_the_rest().await;
     let case = f.exit_case(left).await.id;
+    assert_eq!(f.closes(case).await, Err("lifecycle.refuse.close_blocked"));
+    // One report to employment insurance serves both, in the list and in the case.
+    f.files((left, "LOSE", "EI")).await;
+    let covered = f.filings(left).await;
+    let covered = covered.iter().find(|t| t.insurer == "IACI").unwrap();
+    assert_eq!(
+        (covered.kind.as_str(), covered.state.as_str()),
+        ("LOSE", "COVERED")
+    );
+    assert_eq!(f.steps(left, "IACI").await, ["DONE_OBSERVED"]);
+    assert_eq!(f.closes(case).await, Ok("CLOSED".into()));
+
+    // Withdrawn, it is missing for both again.
+    f.undoes((left, "LOSE", "EI"), 1).await;
+    assert_eq!(f.state(case).await, "OPEN");
     for insurer in ["EI", "IACI"] {
-        let refused = f.hr.close_lifecycle_case(f.principal.clone(), case).await;
-        assert_eq!(refused.unwrap_err().code, "lifecycle.refuse.close_blocked");
-        f.files((left, "LOSE", insurer)).await;
+        assert_eq!(f.steps(left, insurer).await, ["CORRECTION_NEEDED", "OPEN"]);
     }
-    let closed = f.hr.close_lifecycle_case(f.principal.clone(), case).await;
-    assert_eq!(closed.unwrap().state, "CLOSED");
+}
+
+/// The acquisition may be reported after the person has left, and even after the case is closed.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_loss_that_is_due_later_comes_back_into_the_exit_case(pool: PgPool) {
+    let (f, entity, workplace) = operating(pool).await;
+    f.works_as("DAILY").await;
+    let hired = f.starts("ONBOARD", &day(-60), entity, workplace).await;
+    let left = f.leaves(&day(-3)).await;
+    assert_eq!(f.losses(left).await, losses_are(false, "NOT_APPLICABLE"));
+    f.settles_the_rest().await;
+    let case = f.exit_case(left).await.id;
+    assert_eq!(f.closes(case).await, Ok("CLOSED".into()));
+
+    f.files((hired, "ACQUIRE", "EI")).await;
+    assert_eq!(f.state(case).await, "OPEN");
+    let reopened = f.exit_case(left).await;
+    let back = |i: &&CaseItem| i.item_key.starts_with("AH");
+    let back: Vec<_> = reopened.items.iter().filter(back).collect();
+    assert_eq!(back.len(), 2);
+    for step in back {
+        assert!(step.due_date.is_some() && step.filing_obligation_id.is_some());
+    }
+    assert_eq!(f.closes(case).await, Err("lifecycle.refuse.close_blocked"));
+
+    f.undoes((hired, "ACQUIRE", "EI"), 1).await;
+    for insurer in ["EI", "IACI"] {
+        let steps = f.steps(left, insurer).await;
+        assert_eq!(steps, ["NOT_APPLICABLE", "NOT_APPLICABLE"]);
+    }
+    f.files((hired, "ACQUIRE", "EI")).await;
+    for insurer in ["EI", "IACI"] {
+        let steps = f.steps(left, insurer).await;
+        assert_eq!(steps, ["NOT_APPLICABLE", "NOT_APPLICABLE", "OPEN"]);
+    }
+    f.files((left, "LOSE", "EI")).await;
+    assert_eq!(f.closes(case).await, Ok("CLOSED".into()));
+}
+
+/// Whoever works as a freelancer or is dispatched in is not insured through this company. What was reported while they
+/// were employed stays in sight all the same, and its loss is due when they leave.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_freelancer_who_was_reported_as_insured_has_the_losses_of_that_report(pool: PgPool) {
+    let (f, entity, workplace) = operating(pool).await;
+    f.works_as("FREELANCE").await;
+    let hired = f.starts("ONBOARD", &day(-60), entity, workplace).await;
+    assert!(f.listed(hired).await.is_empty());
+
+    f.works_as("REGULAR").await;
+    f.files((hired, "ACQUIRE", "EI")).await;
+    f.files((hired, "ACQUIRE", "NHIS")).await;
+    f.works_as("FREELANCE").await;
+    let left = f.leaves(&day(-3)).await;
+    assert_eq!(f.listed(hired).await, ["ACQUIRE EI", "ACQUIRE NHIS"]);
+    // The report to employment insurance covers accident insurance; the pension was never reported.
+    assert_eq!(f.listed(left).await, ["LOSE EI", "LOSE IACI", "LOSE NHIS"]);
+    assert_eq!(f.losses(left).await, losses_are(true, "OPEN"));
+    assert_eq!(f.steps(left, "NPS").await, ["NOT_APPLICABLE"]);
+
+    // A report withdrawn by mistake can be made again.
+    f.undoes((hired, "ACQUIRE", "EI"), 1).await;
+    assert_eq!(f.listed(left).await, ["LOSE NHIS"]);
+    assert_eq!(f.steps(left, "EI").await, ["NOT_APPLICABLE"]);
+    f.files((hired, "ACQUIRE", "EI")).await;
+    assert_eq!(f.listed(left).await, ["LOSE EI", "LOSE IACI", "LOSE NHIS"]);
+    assert_eq!(f.steps(left, "EI").await, ["NOT_APPLICABLE", "OPEN"]);
 }

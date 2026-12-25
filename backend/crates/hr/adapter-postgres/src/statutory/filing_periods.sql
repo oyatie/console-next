@@ -7,6 +7,9 @@ WITH source_bounds AS (
                effective_date::date AS last_on
         FROM employee_lifecycle_events WHERE org_id = $1
         UNION ALL
+        SELECT effective_exit_date, effective_exit_date FROM employee_exit_cases
+        WHERE org_id = $1 AND exit_lifecycle_event_id IS NULL
+        UNION ALL
         SELECT anchor_on, anchor_on FROM insurance_filing_requests
         WHERE org_id = $1 AND filing_kind <> 'ACQUIRE_REQUESTED'
         UNION ALL
