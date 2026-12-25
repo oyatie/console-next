@@ -8,6 +8,7 @@ use console_hr_domain::import::classification::{
     employee_import_field_for_header, is_dropped_employee_import_header,
 };
 use console_hr_domain::import::detect::known_target;
+use console_hr_domain::import::exit_day::ExitDay;
 use console_hr_domain::import::normalize::employee_number;
 use console_hr_domain::import::plan_cells_id::FORBIDDEN_CELL_REPAIR_TARGETS;
 use console_hr_domain::import::sex::sex_of_text;
@@ -133,6 +134,15 @@ pub fn validate_cell_repairs(
     Ok(())
 }
 
+/// Which day the column of a row's exit date holds: a date typed over the cell is read as it is.
+pub(crate) fn exit_day(row: &StoredEmployeeImportRow) -> ExitDay {
+    if row.source_metadata["exit_day_after"].is_string() {
+        ExitDay::DayAfter
+    } else {
+        ExitDay::LastDay
+    }
+}
+
 /// Apply validated inline repairs in-memory onto stored rows for deterministic planning and batch
 /// row emission (without mutating immutable raw staged rows in Postgres).
 pub fn apply_cell_repairs_to_stored(
@@ -146,6 +156,7 @@ pub fn apply_cell_repairs_to_stored(
         let Some(repairs) = cells.get(&row.source_key) else {
             continue;
         };
+        let exit_day = exit_day(row);
         for (field, raw) in repairs {
             let trimmed = raw.trim();
             let opt = (!trimmed.is_empty()).then(|| trimmed.to_owned());
@@ -154,7 +165,7 @@ pub fn apply_cell_repairs_to_stored(
                     row.canonical.employee_number = opt.as_deref().and_then(employee_number);
                 }
                 "hire_date" => row.canonical.hire_date = opt,
-                "exit_date" => row.canonical.exit_date = opt,
+                "exit_date" => row.canonical.exit_date = opt.map(|text| exit_day.last_day(text)),
                 "birth_date" => row.canonical.birth_date = opt,
                 "org_unit" => row.canonical.org_unit = opt,
                 "job" => row.canonical.job = opt,

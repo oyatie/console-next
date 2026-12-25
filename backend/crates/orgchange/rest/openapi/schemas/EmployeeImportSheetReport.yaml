@@ -30,10 +30,10 @@ properties:
         type: [string, 'null']
   exit_day:
     type: object
-    description: The sheet's exit column has a heading that does not say which day it holds, and somebody has a date in
-      it. Send the answer as the mapping's `exit_day`; until then the sheet is needs_mapping and no values are staged.
-      The person is in the response only (never stored).
-    required: [label, answer]
+    description: In the response only (never stored) — an exit column's heading does not say which day it holds, and
+      somebody's date comes from it. Send the answer in the mapping's `exit_day` under the column's letter; until then
+      the sheet is needs_mapping and no values are staged.
+    required: [label, column, name, date, day_before, answer]
     properties:
       label:
         type: string
@@ -43,7 +43,7 @@ properties:
         description: Column letter.
       name:
         type: string
-        description: The first person with a date in the column, shown as the column's samples are.
+        description: The first person whose date comes from the column, shown as the column's samples are.
       date:
         type: string
         format: date
@@ -56,6 +56,24 @@ properties:
         enum: [last_day, day_after, null]
         description: last_day — the column holds the last working day; day_after — the day after it, so each date is
           read as the day before. Given with this file, or remembered under the heading.
+  exit_columns:
+    type: array
+    description: The columns read as the exit date, in the order a person's row is read — the heading that says the
+      last working day first, then the others as they stand. A person's date comes from the first of theirs that is
+      filled. Absent when the sheet has none.
+    items:
+      type: object
+      required: [column, label, day]
+      properties:
+        column:
+          type: string
+          description: Column letter.
+        label:
+          type: string
+        day:
+          type: [string, 'null']
+          enum: [last_day, day_after, null]
+          description: Which day the column holds, as in `exit_day`. null — nobody said yet.
   header_row:
     type: integer
     minimum: 1

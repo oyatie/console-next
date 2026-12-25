@@ -11,6 +11,7 @@ use crate::profile::identity::{
 };
 
 use super::cells::{DateParseError, parse_import_date_checked};
+use super::exit_day::{EXIT_DATE, dates_differ};
 use super::normalize::employee_number;
 use super::plan::{Decisions, ImportRow, PlanFacts};
 use super::sex::sex_of_text;
@@ -23,6 +24,9 @@ pub(super) fn parse_plan_date(
     match parse_import_date_checked(raw) {
         Ok(date) => Ok(date),
         Err(DateParseError::TwoDigitYear) => Err(("two_digit_year", field)),
+        Err(DateParseError::InvalidFormat) if field == EXIT_DATE && dates_differ(raw) => {
+            Err(("exit_dates_differ", field))
+        }
         Err(DateParseError::InvalidFormat) => Err(("invalid_date", field)),
     }
 }
@@ -49,7 +53,7 @@ pub(super) fn apply_cell_overrides(rows: &[ImportRow], decisions: &Decisions) ->
                         next.employee_number = opt.as_deref().and_then(employee_number);
                     }
                     "hire_date" => next.hire_date = opt,
-                    "exit_date" => next.exit_date = opt,
+                    "exit_date" => next.exit_date = opt.map(|text| row.exit_day.last_day(text)),
                     "birth_date" => next.birth_date = opt,
                     "org_unit" => next.org_unit = opt,
                     "job" => next.job = opt,

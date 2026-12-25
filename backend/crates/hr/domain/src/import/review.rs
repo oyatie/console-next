@@ -177,6 +177,11 @@ pub fn review_queue(
                     plan.refusal_field,
                     resolution("exclusions", &plan.source_key, Vec::new()),
                 );
+                if code == "exit_dates_differ"
+                    && let Some(last) = b.items.last_mut()
+                {
+                    last.value.clone_from(&row.exit_date);
+                }
             }
             _ => {}
         }

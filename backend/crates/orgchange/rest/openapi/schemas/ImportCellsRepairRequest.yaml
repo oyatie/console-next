@@ -7,6 +7,8 @@ properties:
   cells:
     type: object
     description: Per-row map of canonical target field names (excluding restricted columns) to repaired string values.
+      An exit_date is read as the cell it corrects is — a day earlier where the row's exit column holds the day after
+      the last working day (the review item's source_column names it).
     maxProperties: 5000
     additionalProperties:
       type: object

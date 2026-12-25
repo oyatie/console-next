@@ -178,11 +178,14 @@ pub async fn forget_run(
         for column in used {
             if let Some(label) = column["label"].as_str() {
                 labels.push((memory_key(label), column["target"].as_str().map(Into::into)));
+                // An exit heading a person left out is kept beside its answer too.
+                labels.push((exit_day_memory_key(label), None));
             }
         }
-        let exit = &sheet["exit_day"];
-        if let (Some(label), Some(day)) = (exit["label"].as_str(), exit["answer"].as_str()) {
-            labels.push((exit_day_memory_key(label), Some(day.into())));
+        for exit in sheet["exit_columns"].as_array().into_iter().flatten() {
+            if let (Some(label), Some(day)) = (exit["label"].as_str(), exit["day"].as_str()) {
+                labels.push((exit_day_memory_key(label), Some(day.into())));
+            }
         }
     }
     let (keys, targets): (Vec<_>, Vec<_>) = labels.into_iter().unzip();

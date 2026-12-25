@@ -97,10 +97,25 @@ test("a file's day after the last working day is written as the last working day
   const rows = written.map((_, i) => ({ sheet: "Ours", row: i + 1, source_key: `k${i}`, outcome: "skipped" }));
   const days = async (answer: string | null) => {
     const preview = mapped(["name", "exit_date"]);
-    Object.assign(preview.sheets[0]!, { exit_day: { label: "Left on", answer } });
+    Object.assign(preview.sheets[0]!, { exit_columns: [{ column: "B", label: "Left on", day: answer }] });
     const sheet = await open(await skippedWorkbook({ file, preview }, rows));
     return written.map((_, i) => sheet.getRow(i + 2).getCell(3).value);
   };
   expect(await days("day_after")).toEqual([new Date(Date.UTC(2026, 1, 28)), "2026-02-28", "2026-02-28", "26.02.28", "26.02.28", "2026-02-28", "99.12.31", "soon", "26.13.01"]);
   expect(await days("last_day")).toEqual(written);
+});
+
+test("of two exit columns the one the import read is written, and two dates that disagree together", async () => {
+  blank.read = () => book({ Roster: [["Why", "Name", "Last day"]], console_form: ["import_reason", "name", "exit_date"].map((key) => ["column", key]) });
+  const day = (text: string) => new Date(`${text}T00:00:00Z`);
+  const file = await book({ Ours: [
+    ["Synthetic One", day("2026-03-01"), "2026-02-28"],
+    ["Synthetic Two", day("2026-03-01"), null],
+    ["Synthetic Three", day("2026-03-31"), "2026-02-28"],
+  ] });
+  const preview = mapped(["name", "exit_date", "exit_date"]);
+  Object.assign(preview.sheets[0]!, { exit_columns: [{ column: "C", label: "Last day", day: "last_day" }, { column: "B", label: "Left on", day: "day_after" }] });
+  const rows = [1, 2, 3].map((row) => ({ sheet: "Ours", row, source_key: `k${row}`, outcome: "skipped", ...(row === 3 ? { reason_code: "exit_dates_differ" } : {}) }));
+  const sheet = await open(await skippedWorkbook({ file, preview }, rows));
+  expect([2, 3, 4].map((row) => sheet.getRow(row).getCell(3).value)).toEqual(["2026-02-28", day("2026-02-28"), "2026-02-28, 2026-03-31"]);
 });

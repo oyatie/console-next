@@ -3,7 +3,8 @@ required: [id, reason, blocking, sheet, rows]
 properties:
   source_column:
     type: string
-    description: Original header of the imported company cell.
+    description: Original header of the imported company cell. On an exit date to correct, the heading of the column it
+      comes from when that holds the day after the last working day, as a repair of the cell is read.
   id:
     type: string
     description: Stable across dry runs of one run.

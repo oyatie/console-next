@@ -55,16 +55,18 @@ requestBody:
             type: string
             description: 'IMPORT-2, optional JSON: {"sheets": {"<sheet name>": {"header_row": 1-based, "columns":
               {"<column letter>": "<target>" | null}, "skip": bool | null, "two_digit_year_base": "YYYY-MM-DD" | null,
-              "exit_day": "last_day" | "day_after" | null}}}.
+              "exit_day": {"<column letter>": "last_day" | "day_after"}}}}.
               skip true is remembered for the sheet name; false, or mapping the sheet (header_row or columns),
               imports a remembered skip. two_digit_year_base (no later than today, else mapping_invalid) is the
               base date the operator approves for the sheet''s YY.MM.DD, YY-MM-DD and YY/MM/DD hire and exit dates:
               each reads as the one day in the hundred years up to it, unless the same two digits could also be a
               day in the ten years after it; without it, or for such a value, the dry run asks for four digits
               (two_digit_year).
-              exit_day says which day the sheet''s exit column holds where its heading leaves that open (the
-              report''s exit_day): the last working day, or the day after it. One answer does for every sheet of the
-              file that gives none, and is remembered under the heading; without one the sheet stays needs_mapping.
+              Several columns may be exit_date (the report''s exit_columns): a person''s date comes from the first
+              of theirs that is filled, and dates that disagree are asked about in the dry run (exit_dates_differ).
+              exit_day says which day such a column holds where its heading leaves that open (the report''s exit_day):
+              the last working day, or the day after it. An answer is remembered under the column''s heading, for the
+              sheets after it too; without one the sheet stays needs_mapping.
               Columns need header_row; the sheet needs
               a name column. 422 mapping_invalid, mapping_unknown_sheet, mapping_unknown_target,
               mapping_bad_column, mapping_header_row_required, mapping_header_row_out_of_range,

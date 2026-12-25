@@ -10993,16 +10993,18 @@ paths:
                   type: string
                   description: 'IMPORT-2, optional JSON: {"sheets": {"<sheet name>": {"header_row": 1-based, "columns":
                     {"<column letter>": "<target>" | null}, "skip": bool | null, "two_digit_year_base": "YYYY-MM-DD" | null,
-                    "exit_day": "last_day" | "day_after" | null}}}.
+                    "exit_day": {"<column letter>": "last_day" | "day_after"}}}}.
                     skip true is remembered for the sheet name; false, or mapping the sheet (header_row or columns),
                     imports a remembered skip. two_digit_year_base (no later than today, else mapping_invalid) is the
                     base date the operator approves for the sheet''s YY.MM.DD, YY-MM-DD and YY/MM/DD hire and exit dates:
                     each reads as the one day in the hundred years up to it, unless the same two digits could also be a
                     day in the ten years after it; without it, or for such a value, the dry run asks for four digits
                     (two_digit_year).
-                    exit_day says which day the sheet''s exit column holds where its heading leaves that open (the
-                    report''s exit_day): the last working day, or the day after it. One answer does for every sheet of the
-                    file that gives none, and is remembered under the heading; without one the sheet stays needs_mapping.
+                    Several columns may be exit_date (the report''s exit_columns): a person''s date comes from the first
+                    of theirs that is filled, and dates that disagree are asked about in the dry run (exit_dates_differ).
+                    exit_day says which day such a column holds where its heading leaves that open (the report''s exit_day):
+                    the last working day, or the day after it. An answer is remembered under the column''s heading, for the
+                    sheets after it too; without one the sheet stays needs_mapping.
                     Columns need header_row; the sheet needs
                     a name column. 422 mapping_invalid, mapping_unknown_sheet, mapping_unknown_target,
                     mapping_bad_column, mapping_header_row_required, mapping_header_row_out_of_range,
@@ -53038,7 +53040,7 @@ components:
           type: string
           x-extensible-enum: [duplicate_in_file, invalid_date, two_digit_year, identity_mismatch, hire_date_required, former_load_closed,
             workplace_conflict, identity_conflict, employee_number_taken, status_unmapped, status_conflict,
-            exit_date_required, leave_start_required, leave_type_unmapped, leave_return_required,
+            exit_date_required, exit_dates_differ, leave_start_required, leave_type_unmapped, leave_return_required,
             not_issued_requires_pre_hire, not_issued_with_rrn, not_issued_secondary_key_required,
             id_type_invalid, id_type_rrn_mismatch, rrn_mod11_invalid, identity_number_required]
         refusal_field:
@@ -53391,7 +53393,8 @@ components:
       properties:
         source_column:
           type: string
-          description: Original header of the imported company cell.
+          description: Original header of the imported company cell. On an exit date to correct, the heading of the column it
+            comes from when that holds the day after the last working day, as a repair of the cell is read.
         id:
           type: string
           description: Stable across dry runs of one run.
@@ -53876,10 +53879,10 @@ components:
               type: [string, 'null']
         exit_day:
           type: object
-          description: The sheet's exit column has a heading that does not say which day it holds, and somebody has a date in
-            it. Send the answer as the mapping's `exit_day`; until then the sheet is needs_mapping and no values are staged.
-            The person is in the response only (never stored).
-          required: [label, answer]
+          description: In the response only (never stored) — an exit column's heading does not say which day it holds, and
+            somebody's date comes from it. Send the answer in the mapping's `exit_day` under the column's letter; until then
+            the sheet is needs_mapping and no values are staged.
+          required: [label, column, name, date, day_before, answer]
           properties:
             label:
               type: string
@@ -53889,7 +53892,7 @@ components:
               description: Column letter.
             name:
               type: string
-              description: The first person with a date in the column, shown as the column's samples are.
+              description: The first person whose date comes from the column, shown as the column's samples are.
             date:
               type: string
               format: date
@@ -53902,6 +53905,24 @@ components:
               enum: [last_day, day_after, null]
               description: last_day — the column holds the last working day; day_after — the day after it, so each date is
                 read as the day before. Given with this file, or remembered under the heading.
+        exit_columns:
+          type: array
+          description: The columns read as the exit date, in the order a person's row is read — the heading that says the
+            last working day first, then the others as they stand. A person's date comes from the first of theirs that is
+            filled. Absent when the sheet has none.
+          items:
+            type: object
+            required: [column, label, day]
+            properties:
+              column:
+                type: string
+                description: Column letter.
+              label:
+                type: string
+              day:
+                type: [string, 'null']
+                enum: [last_day, day_after, null]
+                description: Which day the column holds, as in `exit_day`. null — nobody said yet.
         header_row:
           type: integer
           minimum: 1
@@ -58477,6 +58498,8 @@ components:
         cells:
           type: object
           description: Per-row map of canonical target field names (excluding restricted columns) to repaired string values.
+            An exit_date is read as the cell it corrects is — a day earlier where the row's exit column holds the day after
+            the last working day (the review item's source_column names it).
           maxProperties: 5000
           additionalProperties:
             type: object

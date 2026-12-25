@@ -247,7 +247,7 @@ properties:
     type: string
     x-extensible-enum: [duplicate_in_file, invalid_date, two_digit_year, identity_mismatch, hire_date_required, former_load_closed,
       workplace_conflict, identity_conflict, employee_number_taken, status_unmapped, status_conflict,
-      exit_date_required, leave_start_required, leave_type_unmapped, leave_return_required,
+      exit_date_required, exit_dates_differ, leave_start_required, leave_type_unmapped, leave_return_required,
       not_issued_requires_pre_hire, not_issued_with_rrn, not_issued_secondary_key_required,
       id_type_invalid, id_type_rrn_mismatch, rrn_mod11_invalid, identity_number_required]
   refusal_field:

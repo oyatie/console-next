@@ -210,7 +210,7 @@ fn the_reference_workbooks_are_not_rosters_and_ask_for_a_mapping() {
             "근무기록".to_owned(),
             SheetMappingRequest {
                 two_digit_year_base: None,
-                exit_day: None,
+                exit_day: Default::default(),
                 header_row: Some(1),
                 columns: [("A".to_owned(), Some("name".to_owned()))].into(),
                 skip: None,

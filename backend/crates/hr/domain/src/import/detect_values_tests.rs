@@ -153,7 +153,7 @@ fn a_column_with_values_and_no_header_is_listed_under_its_letter_and_stays_once_
     );
     let request = crate::import::detect::SheetMappingRequest {
         two_digit_year_base: None,
-        exit_day: None,
+        exit_day: Default::default(),
         header_row: Some(header_row + 1),
         columns: [("A", Some("name")), ("B", None), ("C", None)]
             .into_iter()
