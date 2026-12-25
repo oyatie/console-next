@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+# actions/upload-artifact repeats a request that GitHub refuses, but gives up on the first one the network loses, also in
+# its newest version (https://github.com/actions/toolkit/issues/2579). Each upload is offered once more after half a
+# minute. A second failure fails the step. `overwrite` replaces a finished upload; a half-made one still holds the name,
+# and the step fails.
+name: Upload an artifact
+description: actions/upload-artifact with a second attempt. The inputs mean what they mean there, and have the same defaults.
+inputs:
+  name: {description: Name of the artifact, required: true}
+  path: {description: "File, directory or pattern to upload", required: true}
+  if-no-files-found: {description: "warn, error or ignore", default: warn}
+  retention-days: {description: Days until the artifact expires; empty for the repository's setting}
+  compression-level: {description: From 0 for none to 9, default: "6"}
+  include-hidden-files: {description: Whether to include hidden files, default: "false"}
+runs:
+  using: composite
+  steps:
+    - id: first
+      continue-on-error: true
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.name }}
+        path: ${{ inputs.path }}
+        if-no-files-found: ${{ inputs.if-no-files-found }}
+        retention-days: ${{ inputs.retention-days }}
+        compression-level: ${{ inputs.compression-level }}
+        include-hidden-files: ${{ inputs.include-hidden-files }}
+    - if: steps.first.outcome == 'failure'
+      shell: bash
+      run: sleep 30
+    - if: steps.first.outcome == 'failure'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.name }}
+        path: ${{ inputs.path }}
+        if-no-files-found: ${{ inputs.if-no-files-found }}
+        retention-days: ${{ inputs.retention-days }}
+        compression-level: ${{ inputs.compression-level }}
+        include-hidden-files: ${{ inputs.include-hidden-files }}
+        overwrite: true

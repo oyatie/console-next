@@ -28,7 +28,8 @@ test('native builds cannot publish or sign a PR; only dev pushes publish', () =>
     assert.equal(build({event_name:event}), ['merge_group', 'push'].includes(event), event);
   for (const [name, job] of Object.entries(wf.jobs)) {
     for (const step of job.steps ?? []) {
-      if (step.uses) assert.match(step.uses, /^(actions\/[^@]+|step-security\/harden-runner)@[a-f0-9]{40}$/);
+      // The one local action has its own test below.
+      if (step.uses && step.uses !== './.github/actions/upload') assert.match(step.uses, /^(actions\/[^@]+|step-security\/harden-runner)@[a-f0-9]{40}$/);
       assert.doesNotMatch(step.run ?? '', /qemu|curl[^\n]+\|\s*(sh|bash)/i);
     }
     if (job.permissions?.['id-token'] === 'write' || job.permissions?.packages === 'write') {
@@ -180,6 +181,47 @@ test('every step that runs a script of this repository on Node follows the setup
   }
   assert.ok(scripts > 0);
   assert.deepEqual(missing, []);
+});
+
+test('every upload goes through the shared action, which offers it once more and fails when the second try fails too', () => {
+  const direct = step => step.uses?.startsWith('actions/upload-artifact@') ?? false;
+  const retried = (steps, where) => {
+    assert.deepEqual(steps.map(direct), [true, false, true], where);
+    const [first, wait, second] = steps;
+    const failed = `steps.${first.id}.outcome == 'failure'`;
+    assert.match(first.uses, /@[0-9a-f]{40}$/, where);
+    assert.equal(first['continue-on-error'], true, `${where}: a first failure must reach the second try`);
+    assert.deepEqual([wait.if, wait.run, second.if, second.uses], [failed, 'sleep 30', failed, first.uses], where);
+    assert.equal(second['continue-on-error'], undefined, `${where}: a second failure must fail the job`);
+    assert.deepEqual(second.with, {...first.with, overwrite:true}, where);
+    return first;
+  };
+  const shared = yaml.load(read('.github/actions/upload/action.yml'));
+  const {if:condition, with:passed} = retried(shared.runs.steps, 'shared action');
+  assert.equal(condition, undefined, 'the condition of the calling step decides alone');
+  assert.deepEqual(passed, Object.fromEntries(Object.keys(shared.inputs).map(input => [input, `\${{ inputs.${input} }}`])));
+
+  let calls = 0;
+  for (const file of readdirSync(join(root, '.github/workflows')).filter(file => /\.ya?ml$/.test(file))) {
+    for (const [name, {steps = []}] of Object.entries(yaml.load(read(`.github/workflows/${file}`)).jobs)) {
+      const where = `${file} ${name}`;
+      const checkout = steps.findIndex(step => step.uses?.startsWith('actions/checkout@'));
+      steps.forEach((step, index) => {
+        if (step.uses !== './.github/actions/upload') return;
+        calls += 1;
+        assert.ok(checkout >= 0 && checkout < index, `${where}: a local action needs the checkout first`);
+        for (const key of ['path', 'sparse-checkout', 'repository']) assert.equal(steps[checkout].with?.[key], undefined, `${where}: checkout ${key}`);
+        for (const input of Object.keys(step.with)) assert.ok(input in shared.inputs, `${where}: ${input}`);
+      });
+      // Only a job without a checkout may call the action itself, with the same two tries.
+      const own = steps.findIndex(direct);
+      if (own < 0) continue;
+      assert.equal(checkout, -1, `${where}: use ./.github/actions/upload`);
+      assert.equal(steps.filter(direct).length, 2, where);
+      retried(steps.slice(own, own + 3), where);
+    }
+  }
+  assert.ok(calls > 0, 'no upload found');
 });
 
 test('every GitHub attestation retries through a transparency-log outage and its last try fails the job', () => {

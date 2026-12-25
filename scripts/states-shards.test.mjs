@@ -21,7 +21,7 @@ const load = () => import("./states-shards.mjs");
 const workflow = yaml.load(readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8"));
 
 test("failed state shards upload traces and failure files separately from JSON reports with bounded retention", () => {
-  const uploads = workflow.jobs.states.steps.filter(step => step.uses?.startsWith("actions/upload-artifact@"));
+  const uploads = workflow.jobs.states.steps.filter(step => step.uses === "./.github/actions/upload");
   const report = uploads.find(step => step.with.name === "states-report-${{ matrix.shard }}");
   assert.equal(report.if, "${{ !cancelled() }}");
   assert.equal(report.with.path, ".cache/states-report-${{ matrix.shard }}.json");
