@@ -154,8 +154,9 @@ async fn zz_bulk_lifecycle_time_per_person(pool: PgPool) {
     );
 }
 
-/// The same measurement for reporting many people's exits at once: 1,000 in two full requests, of which the web sends
-/// 200 at a time. Everybody was reported as insured, so each case asks the filing list which losses are due.
+/// The same measurement for reporting 1,000 people's exits as the web sends them, 200 at a time. Everybody was reported as
+/// insured, so each case asks the filing list which losses are due. The first request meets tables that the database has
+/// no statistics for, as on the day of a large import.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 #[ignore = "owner=hr; reason=isolated exit timing measurement; kind=measurement"]
 async fn zz_bulk_exit_report_time_per_person(pool: PgPool) {
@@ -172,24 +173,22 @@ async fn zz_bulk_exit_report_time_per_person(pool: PgPool) {
     .execute(&pool)
     .await
     .unwrap();
-    let started = Instant::now();
-    for people in ids[..1_000].chunks(500) {
+    let mut took = Vec::new();
+    for people in ids[..1_000].chunks(200) {
         let body = crate::bulk_job_exit::exits(people);
         let key = Uuid::new_v4().to_string();
+        let started = Instant::now();
         let reported = f.hr.bulk_report_exit_cases(f.principal.clone(), key, body);
         let results = reported.await.unwrap().1["results"].clone();
+        took.push(started.elapsed());
         assert!(
             results.as_array().unwrap().iter().all(|r| r["ok"] == true),
             "every exit is recorded: {}",
             results[0]
         );
+        sqlx::query("ANALYZE").execute(&pool).await.unwrap();
     }
-    let took = started.elapsed();
-    eprintln!(
-        "EXIT_BULK_TIMING people=1000 took_ms={} per_person_ms={:.2}",
-        took.as_millis(),
-        took.as_secs_f64()
-    );
+    eprintln!("EXIT_BULK_TIMING people=200 took={took:.2?}");
     let steps: Vec<(String, String, i64)> = sqlx::query_as(
         "SELECT i.item_key,i.status,count(*) FROM lifecycle_case_items i JOIN lifecycle_cases c ON c.org_id=i.org_id AND c.id=i.case_id \
          WHERE c.org_id=$1 AND c.kind='EXIT' AND i.item_key IN ('X11','X20') GROUP BY 1,2 ORDER BY 1,2",
@@ -200,9 +199,9 @@ async fn zz_bulk_exit_report_time_per_person(pool: PgPool) {
     .unwrap();
     let due = ["X11", "X20"].map(|step| (step.to_owned(), "OPEN".to_owned(), 1_000));
     assert_eq!(steps, due, "the list says that both losses are due");
-    let largest_request = took.mul_f64(200.0 / 1_000.0);
+    let largest_request = took.into_iter().max().unwrap();
     assert!(
         largest_request <= Duration::from_secs(10),
-        "a full request would take {largest_request:?}"
+        "a full request takes {largest_request:?}"
     );
 }
