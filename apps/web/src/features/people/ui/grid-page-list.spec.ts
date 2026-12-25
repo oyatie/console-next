@@ -83,8 +83,13 @@ test("GridPage leaves the focus and the view where the person works when someone
   await page.locator("#grid-5-2").click();
   // As many turns as a person makes: Firefox takes a single long one for a page.
   for (let turn = 0; turn < 20; turn++) await page.mouse.wheel(0, 400);
-  await expect.poll(top).toBeGreaterThan(200);
-  const before = await top();
+  let before = 0;
+  const stands = async () => {
+    const was = before;
+    before = await top();
+    return before > 100 && before === was;
+  };
+  await expect.poll(stands, { intervals: [300] }).toBe(true);
   await gone(4);
   await expect(rows).toHaveText(/1,996/);
   expect(Math.abs((await top()) - before)).toBeLessThan(3);
