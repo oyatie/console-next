@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+import { Link } from "@tanstack/react-router";
+import { t } from "@console/i18n";
+import { buttonClass } from "../../../ui/button/button-class";
+import { Chip } from "../../../ui/chip";
+import type { PayrollPreflight } from "../api";
+import { preflightNote } from "../present";
+import s from "./payroll-console.module.css";
+
+/** What one check of the close found. A line that only informs has no state, and a wage unit nobody gave has its place to enter it. */
+export function PreflightFinding({ check: c }: { check: PayrollPreflight["checks"][number] }) {
+  const note = preflightNote(c.note);
+  return (
+    <>
+      {(c.key !== "unrecorded_days" || c.warn) && (
+        <Chip tone={c.ok && !c.warn ? "ok" : c.warn ? "warn" : "danger"}>
+          {c.ok && !c.warn ? t("enum.checklistState.DONE") : c.warn ? t("attendance.close.warningChip") : t("attendance.close.blockerChip")}
+        </Chip>
+      )}
+      {note && <span>{note}</span>}
+      {c.key === "unrecorded_days" && c.blocking_refs[0] && (
+        <Link to="/payroll/employees/$employeeId" params={{ employeeId: c.blocking_refs[0] }} search={{ period: undefined, pay_date: undefined }}
+          className={buttonClass("ghost", { size: "sm", className: s.nowrap })}>
+          {t("payrollRun.preflight.enterWageUnit")}
+        </Link>
+      )}
+    </>
+  );
+}

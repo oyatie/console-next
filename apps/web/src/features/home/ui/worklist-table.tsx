@@ -247,7 +247,7 @@ export function ConsoleWorklistTable({
       wide: true,
       cell: item => {
         const text = consoleReasonText(item, t(taskTitleKey(item)));
-        return text ? <WorklistReason title={text}>{text}</WorklistReason> : null;
+        return text ? <WorklistReason title={text} whole={Boolean(item.context?.refused)}>{text}</WorklistReason> : null;
       },
     });
   }

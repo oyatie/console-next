@@ -12,7 +12,8 @@ use time::{Date, Duration, Month};
 use uuid::Uuid;
 
 use super::layers::scope_name;
-use super::org::{Person, load_org, load_roster};
+use super::moves::load_moves;
+use super::org::{Person, load_org, load_roster, roster_on};
 use super::preview::authorize_scope;
 use super::universe::{StoredLayer, Universe, today_kst};
 use super::{ScheduleStoreError, codes};
@@ -53,9 +54,10 @@ pub(crate) fn month_range(month: &str) -> Result<(Date, Date), ScheduleStoreErro
         .and_then(|m| Month::try_from(m).ok())
         .ok_or_else(bad)?;
     let first = Date::from_calendar_date(y, m, 1).map_err(|_| bad())?;
-    let next = (first.replace_day(28).map_err(|_| bad())? + Duration::days(4))
-        .replace_day(1)
-        .map_err(|_| bad())?;
+    let next = first
+        .checked_add(Duration::days(31))
+        .and_then(|d| d.replace_day(1).ok())
+        .ok_or_else(bad)?;
     Ok((first, next - Duration::days(1)))
 }
 
@@ -122,12 +124,15 @@ async fn calendar_for(
             .ok_or(ScheduleStoreError::NotFound(codes::SCOPE_NOT_FOUND))?,
     };
     let mut days = Vec::new();
+    // Whoever the person was on the day the order of levels is told for.
+    let mut then = base.clone();
+    let moves = load_moves(tx, today, Some(&[id])).await?;
     let mut d = first;
     while d <= last {
         // one roster read per day for a person (31 small reads), so a
         // mid-month relocation shows on its day; batch by assignment range if it shows.
         let p = match &person {
-            Some(_) => load_roster(tx, d, Some(id))
+            Some(_) => roster_on(tx, d, Some(id), &moves)
                 .await?
                 .pop()
                 .unwrap_or_else(|| base.clone()),
@@ -145,9 +150,12 @@ async fn calendar_for(
             decided_by: w.as_ref().map(|w| w.level),
             layer_id: w.map(|w| w.id),
         });
+        if d == at {
+            then = p;
+        }
         d += Duration::days(1);
     }
-    let refs = u.layers_for(&base);
+    let refs = u.layers_for(&then);
     let upcoming = u
         .layers
         .iter()
@@ -159,7 +167,7 @@ async fn calendar_for(
         scope_id: id,
         scope_name: scope_name(u, level, id, Some(base.name.clone())),
         month: month.to_owned(),
-        stack: stack(u, &base, &refs, at),
+        stack: stack(u, &then, &refs, at),
         upcoming,
         days,
         holidays_loaded: u.holidays_loaded(first.year()),
@@ -206,9 +214,11 @@ impl PgAttendanceStore {
                 }
                 let mut days = Vec::new();
                 let mut any_placed = false;
+                let moves = load_moves(tx, today_kst(), Some(&[employee_id])).await?;
                 let mut d = start_date;
                 while d <= end_date {
-                    let Some(person) = load_roster(tx, d, Some(employee_id)).await?.pop() else {
+                    let Some(person) = roster_on(tx, d, Some(employee_id), &moves).await?.pop()
+                    else {
                         return Ok(None);
                     };
                     any_placed = true;
@@ -320,5 +330,7 @@ mod tests {
         );
         assert!(month_range("2026-13").is_err());
         assert!(month_range("x").is_err());
+        // The last month the calendar can hold has no day after it to work back from.
+        assert!(month_range("9999-12").is_err());
     }
 }

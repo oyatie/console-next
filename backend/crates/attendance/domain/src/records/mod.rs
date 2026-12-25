@@ -3,7 +3,9 @@
 
 mod declared;
 mod grammar;
+mod half_leave;
 mod marks;
+mod open_clock;
 mod planned_vs_actual;
 mod recognise;
 mod recognition_interval;
@@ -16,7 +18,9 @@ pub use declared::{
     holiday_kind, sum_flag,
 };
 pub use grammar::{Entry, Hours, ParseRefusal, parse};
+pub use half_leave::HalfLeave;
 pub use marks::{Mark, Recorded, Thresholds, Tone, marks};
+pub use open_clock::{OpenClockIn, open_clock_in};
 pub use planned_vs_actual::{PlannedVsActual, compute_planned_vs_actual, night_work_mask};
 pub use recognise::{
     IntervalCategory, IntervalReason, Minutes, RECOGNITION_RULE_VERSION, Recognition,

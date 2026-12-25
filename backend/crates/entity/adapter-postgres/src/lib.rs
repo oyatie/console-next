@@ -14,6 +14,7 @@ mod address;
 mod asof;
 mod assign_entity;
 mod assignment;
+mod assignment_list;
 mod closure;
 pub mod closure_filings;
 mod command;

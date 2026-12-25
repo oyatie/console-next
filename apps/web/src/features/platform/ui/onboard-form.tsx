@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { isMessageId, t } from "@console/i18n";
 import { announce } from "../../../lib/react/announce";
-import { useCommand } from "../../../lib/react/command";
+import { focusStays, useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { Button, Form } from "../../../ui/button/button";
 import { Dialog } from "../../../ui/dialog";
@@ -76,7 +76,7 @@ function OnboardForm({ existing, onDirty, onCancel, onIssued, onLost }: {
   const refused = create.variables?.s === slug.trim() ? slugRefused(create.error) : undefined;
   // Focus goes to the refused field once it renders as invalid (the mutation's own callbacks run before that render).
   useEffect(() => {
-    if (refused) focusInvalid();
+    if (refused && !focusStays.has(refused)) focusInvalid();
   }, [refused]);
   const errors = {
     name: name.trim() ? undefined : t("tenants.form.nameRequired"),

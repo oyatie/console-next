@@ -220,7 +220,7 @@ jobs:
       - name: Grid table browser tests
         if: matrix.shard == 2
         timeout-minutes: 10
-        run: CONSOLE_WEB_PORT=58743 npx playwright test --config apps/web/src/features/people/ui/grid-table.playwright.ts grid-table.spec.ts grid-table-focus.spec.ts grid-table-paste.spec.ts grid-page-paste.spec.ts
+        run: CONSOLE_WEB_PORT=58743 npx playwright test --config apps/web/src/features/people/ui/grid-table.playwright.ts grid-table.spec.ts grid-table-focus.spec.ts grid-table-paste.spec.ts grid-page-paste.spec.ts grid-page-list.spec.ts grid-page-check.spec.ts
       - name: Ops cockpit browser tests
         if: matrix.shard == 2
         timeout-minutes: 5

@@ -139,6 +139,8 @@ export const dsKo = {
   "meter.leaveValueText": "Used 5.5d, requesting 1d, remaining 8.5 of 15d",
   "meter.leaveWarnLabel": "Low annual leave balance",
   "meter.leaveWarnText": "Used 12.25d, requesting 1.5 of 15d",
+  "meter.weekLabel": "Hours of the week",
+  "meter.weekText": "Worked 11 h, planned 37 h, 8 h past 40 h",
 } as const;
 
 export const dsEn: Record<keyof typeof dsKo, string> = {
@@ -280,4 +282,6 @@ export const dsEn: Record<keyof typeof dsKo, string> = {
   "meter.leaveValueText": "Used 5.5d, requesting 1d, remaining 8.5 of 15d",
   "meter.leaveWarnLabel": "Low annual leave balance",
   "meter.leaveWarnText": "Used 12.25d, requesting 1.5 of 15d",
+  "meter.weekLabel": "Hours of the week",
+  "meter.weekText": "Worked 11 h, planned 37 h, 8 h past 40 h",
 };

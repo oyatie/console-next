@@ -23,6 +23,7 @@ impl PgOrgChangeStore {
         let org = current_org().map_err(KernelError::from)?;
         let now = OffsetDateTime::now_utc();
         let (people, units) = (self.employment_transfer(), self.org_unit_write.clone());
+        let placed_facts = self.placed_facts.clone();
 
         with_audits(&self.pool, org, |tx| {
             Box::pin(async move {
@@ -36,15 +37,7 @@ impl PgOrgChangeStore {
                     patch.proposal.as_deref().unwrap_or(&request.proposal),
                 )?;
                 if let Some(expected) = patch.expected_version.as_deref() {
-                    let timestamp: OffsetDateTime = sqlx::query_scalar(
-                        "SELECT greatest(r.updated_at, max(s.decided_at)) FROM org_change_requests r \
-                         LEFT JOIN org_change_approval_steps s ON s.request_id = r.id \
-                         WHERE r.id = $1 GROUP BY r.updated_at",
-                    )
-                    .bind(id)
-                    .fetch_one(tx.as_mut())
-                    .await?;
-                    let version = console_orgchange_domain::decision_version(timestamp, None);
+                    let version = super::decision_admission::version_in_tx(tx, id).await?;
                     if expected != version {
                         return Err(PgOrgChangeError::StaleVersion(version));
                     }
@@ -59,9 +52,14 @@ impl PgOrgChangeStore {
                         &request.target,
                     )?;
                     may_touch_scheduled(tx, org, &request, holds_apply).await?;
-                    let ports = (people.as_deref(), units.as_deref());
-                    let audits = reschedule_in_tx(tx, (org, actor, now), id, &patch, ports).await?;
-                    return Ok((require_detail(tx, id).await?, audits));
+                    let ports = (people.as_deref(), units.as_deref(), placed_facts.as_deref());
+                    let run = (org, actor, now);
+                    let (checked, audits) =
+                        reschedule_in_tx(tx, run, id, &request, &patch, ports).await?;
+                    let mut detail = require_detail(tx, id).await?;
+                    // Answered, not stored: the record keeps what its submission was checked on.
+                    detail.preflight = checked.or(detail.preflight);
+                    return Ok((detail, audits));
                 }
                 if !request.status.is_draft_editable() {
                     return Err(KernelError::conflict(

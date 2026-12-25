@@ -1,4 +1,6 @@
 mod attendance_import_apply;
+mod employee_detail;
+use employee_detail::get_employee_detail;
 mod exit_payments;
 use exit_payments::{get_employee_exit_case, list_employee_exit_cases};
 #[cfg(feature = "payroll")]
@@ -6,10 +8,13 @@ use exit_payments::{plan_exit_payment_date, submit_exit_payment_run};
 mod self_attendance;
 use self_attendance::{create_my_attendance_record, list_my_attendance_records};
 mod attendance_import_batch;
+mod attendance_import_people;
 mod attendance_import_resolve;
 mod attendance_import_response;
 use attendance_import_apply::apply_attendance_import;
-use attendance_import_response::AttendanceImportSummaryItem;
+use attendance_import_response::{
+    AttendanceImportRowError, AttendanceImportSummaryItem, attendance_row_error, kept_on_run,
+};
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -26,7 +31,7 @@ use console_hr_adapter_postgres::authz::{
 pub(crate) use console_hr_adapter_postgres::clock::today_kst;
 pub(crate) use console_hr_adapter_postgres::digest::sha256_hex;
 use console_hr_adapter_postgres::directory::access_log::{
-    DirectoryAccess, access_event, actor_employee_id, import_rows_event,
+    DirectoryAccess, access_event, actor_employee_id, import_people_event, import_rows_event,
 };
 use console_hr_adapter_postgres::directory::read_list::EmployeeListQuery;
 use console_hr_adapter_postgres::directory::read_org_chart::HrOrgChartResponse;
@@ -398,8 +403,8 @@ struct AttendanceSelfRecordsQuery {
 
 #[derive(Debug, Serialize)]
 struct EmployeeAttendanceRecordPage {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    console_clock_out: Option<bool>,
+    #[serde(flatten)]
+    own: Option<self_attendance::OwnClocking>,
     items: Vec<EmployeeAttendanceRecordResponse>,
     total: i64,
     limit: i64,
@@ -590,16 +595,6 @@ pub(crate) fn require_home_branch_command_store(state: &HrState) -> Result<PgLea
                 "leave command database is not configured; employee creation requires the home-branch command capability",
             )
         })
-}
-
-async fn get_employee_detail(
-    State(state): State<HrState>,
-    Extension(principal): Extension<Principal>,
-    Path(employee_id): Path<Uuid>,
-) -> Result<Json<EmployeeDetailResponse>, HrApiError> {
-    Ok(Json(
-        state.hr.employee_detail(principal, employee_id).await?,
-    ))
 }
 
 /// Assign the employee's authoritative approval-routing branch. No inference is
@@ -1200,14 +1195,7 @@ async fn preview_attendance_import(
             .count(),
     )
     .map_err(|_| HrError::validation("attendance candidate row count exceeds i32"))?;
-    let preserved_rows = i32::try_from(
-        parsed
-            .rows
-            .iter()
-            .filter(|row| row.row_status != ImportRowStatus::Candidate)
-            .count(),
-    )
-    .map_err(|_| HrError::validation("attendance error row count exceeds i32"))?;
+    let preserved_rows = input_rows - candidate_rows;
     let filename = upload.filename.clone();
     let source_format = attendance_source_format(&filename)?;
     let columns = attendance_import_columns_from_rows(&parsed.rows);
@@ -1268,11 +1256,13 @@ async fn preview_attendance_import(
             )
             .await?;
 
+            let mut rows = parsed.rows;
+            attendance_import_people::hold_in_preview(tx, org_uuid, &mut rows).await?;
             Ok(AttendanceImportPreviewResponse::from_rows(
                 run_id,
                 filename,
                 source_sha256,
-                parsed.rows,
+                rows,
             ))
         })
     })
@@ -1291,16 +1281,14 @@ async fn dry_run_attendance_import(
     let actor = principal.user_id;
     let org_uuid = *org.as_uuid();
 
-    let after = json!({ "run_id": run_id, "entity_type": "attendance_direct" });
-    let event = import_rows_event(&principal, "attendance_import.dry_run", run_id, after)?;
-
-    let summary = with_audit::<_, _, HrError>(&state.pool, event, |tx| {
+    let summary = with_audits::<_, _, HrError>(&state.pool, org, move |tx| {
         Box::pin(async move {
             attendance_access::require(tx, org, actor, None).await?;
             let run = import_run_for_update(tx, org_uuid, run_id).await?;
             ensure_attendance_import_run(&run, &["PREVIEWED", "DRY_RUN"])?;
             let rows = load_attendance_import_rows(tx, org_uuid, run_id).await?;
-            let summary = resolve_attendance_import_rows(tx, org_uuid, run_id, &run, &rows).await?;
+            let mut summary =
+                resolve_attendance_import_rows(tx, org_uuid, run_id, &run, &rows).await?;
             sqlx::query(
                 r#"
                 UPDATE data_import_runs
@@ -1310,10 +1298,17 @@ async fn dry_run_attendance_import(
             )
             .bind(org_uuid)
             .bind(run_id)
-            .bind(json!(&summary))
+            .bind(kept_on_run(&summary, "row_errors"))
             .execute(tx.as_mut())
             .await?;
-            Ok(summary)
+            let event = import_people_event(
+                &principal,
+                "attendance_import.dry_run",
+                run_id,
+                std::mem::take(&mut summary.matched_people),
+                json!({ "run_id": run_id, "entity_type": "attendance_direct" }),
+            )?;
+            Ok((summary, vec![event]))
         })
     })
     .await?;
@@ -1504,6 +1499,7 @@ struct AttendanceImportPreviewResponse {
     input_rows: usize,
     candidate_rows: usize,
     preserved_rows: usize,
+    unnamed_rows: usize,
     columns: Vec<AttendanceImportColumn>,
     sample_rows: Vec<AttendanceImportPreviewRow>,
     mapping_profile: Value,
@@ -1533,9 +1529,9 @@ impl AttendanceImportPreviewResponse {
             .iter()
             .filter(|row| row.row_status == ImportRowStatus::Candidate)
             .count();
-        let preserved_rows = rows
+        let unnamed_rows = rows
             .iter()
-            .filter(|row| row.row_status != ImportRowStatus::Candidate)
+            .filter(|row| row.employee_number.is_some() && row.employee_name.is_none())
             .count();
 
         Self {
@@ -1545,7 +1541,8 @@ impl AttendanceImportPreviewResponse {
             source_sha256,
             input_rows,
             candidate_rows,
-            preserved_rows,
+            preserved_rows: input_rows - candidate_rows,
+            unnamed_rows,
             columns: columns.clone(),
             sample_rows,
             mapping_profile: attendance_import_mapping_profile(&columns),
@@ -1561,31 +1558,17 @@ struct AttendanceImportDryRunSummary {
     preserved_rows: usize,
     ready_rows: usize,
     error_rows: usize,
+    /// Rows whose day is booked already, with the same times.
+    already_applied_rows: usize,
     duplicate_rows: usize,
     missing_employee_rows: usize,
     ambiguous_employee_rows: usize,
     row_errors: Vec<AttendanceImportRowError>,
     #[serde(skip_serializing)]
     ready_rows_for_apply: Vec<ResolvedAttendanceImportRow>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-struct AttendanceImportRowError {
-    source_sheet: String,
-    source_row: i32,
-    source_key: String,
-    code: String,
-    message: String,
-}
-
-#[derive(Debug, Serialize)]
-struct AttendanceImportApplyReport {
-    run_id: Uuid,
-    inserted: usize,
-    skipped: usize,
-    error_rows: usize,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    skipped_rows: Vec<AttendanceImportRowError>,
+    /// Everybody on file a row matched, for the access log.
+    #[serde(skip_serializing)]
+    matched_people: Vec<Uuid>,
 }
 
 #[derive(Debug, Serialize)]
@@ -2649,20 +2632,6 @@ fn attendance_fact_key(
     )
 }
 
-fn attendance_row_error(
-    row: &StoredAttendanceImportRow,
-    code: impl Into<String>,
-    message: impl Into<String>,
-) -> AttendanceImportRowError {
-    AttendanceImportRowError {
-        source_sheet: row.source_sheet.clone(),
-        source_row: row.source_row,
-        source_key: row.source_key.clone(),
-        code: code.into(),
-        message: message.into(),
-    }
-}
-
 /// Materialize absence alerts from imported attendance facts, returning the ids
 /// of the rows this pass actually INSERTed or UPDATEd. On unchanged imports the
 /// `IS DISTINCT FROM` guard on the ON CONFLICT UPDATE (plus DO NOTHING on true
@@ -2979,7 +2948,7 @@ async fn list_attendance_records_for_employee(
         .collect::<Result<Vec<_>, _>>()?;
 
     Ok(EmployeeAttendanceRecordPage {
-        console_clock_out: None,
+        own: None,
         items,
         total,
         limit,
@@ -3043,7 +3012,7 @@ async fn list_attendance_records_for_org(
         .collect::<Result<Vec<_>, _>>()?;
 
     Ok(EmployeeAttendanceRecordPage {
-        console_clock_out: None,
+        own: None,
         items,
         total,
         limit,
@@ -4235,17 +4204,10 @@ E-001,홍길동,본사,2026-07-01,25:99
             .map_err(|err| format!("rollback dry-run transaction failed: {err}"))?;
 
         assert_eq!(summary.ready_rows, 1);
-        assert_eq!(summary.duplicate_rows, 1);
-        assert_eq!(summary.error_rows, 1);
+        assert_eq!(summary.already_applied_rows, 1);
+        assert_eq!(summary.error_rows, 0);
         assert_eq!(summary.ready_rows_for_apply[0].employee_id, employee_id);
         assert_eq!(summary.ready_rows_for_apply[0].employee_number, None);
-        assert!(
-            summary
-                .row_errors
-                .iter()
-                .any(|error| error.code == "duplicate_attendance_fact")
-        );
-
         let update_result = sqlx::query(
             "UPDATE attendance_direct_import_events SET employee_name = '위조' WHERE org_id = $1 AND run_id = $2",
         )
@@ -4983,14 +4945,14 @@ E-001,홍길동,본사,2026-07-01,abc
             Err(err) => err,
         };
         assert_eq!(err.status, StatusCode::CONFLICT);
-        assert_eq!(err.code, "invalid_transition");
+        assert_eq!(err.code, "attendance.refuse.no_open_shift");
 
         let err = match next_employee_attendance_state(Some("CLOCKED_IN"), "CLOCK_IN") {
             Ok(state) => return Err(format!("duplicate clock-in returned {state}")),
             Err(err) => err,
         };
         assert_eq!(err.status, StatusCode::CONFLICT);
-        assert_eq!(err.code, "invalid_transition");
+        assert_eq!(err.code, "attendance.refuse.already_clocked_in");
         Ok(())
     }
 

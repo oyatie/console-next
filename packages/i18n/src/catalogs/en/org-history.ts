@@ -48,6 +48,7 @@ export const enOrgHistory = {
   "orgHistory.block.later": "Undo later changes first",
   "orgHistory.block.parent": "Its former parent was dissolved",
   "orgHistory.block.records": "Placement records remain",
+  "orgHistory.block.scope": "Needs whole-company access",
   "orgHistory.block.other": "Cannot be undone",
   "orgHistory.pane.recorded": "Recorded",
   "orgHistory.pane.mode": "Applied in",

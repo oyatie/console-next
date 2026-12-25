@@ -12,6 +12,7 @@
 pub mod access_review;
 mod actor;
 pub mod caveats;
+pub mod closing;
 mod dto;
 pub mod effective;
 mod error;
@@ -51,6 +52,15 @@ pub struct AccessService {
 }
 
 impl AccessService {
+    /// Verifies the fresh passkey a choice about access needs.
+    pub async fn require_step_up(
+        &self,
+        principal: &console_platform_authz::Principal,
+        step_up: Option<StepUp>,
+    ) -> AccessResult<()> {
+        actor::verify_step_up(self, principal, step_up).await
+    }
+
     #[must_use]
     pub fn new(pool: PgPool, step_up: Option<PasskeyService>) -> Self {
         #[cfg(debug_assertions)]

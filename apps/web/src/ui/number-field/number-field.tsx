@@ -13,13 +13,13 @@ import { TextInput } from "../field/text-input";
 import {
   formatNumberDisplay,
   krwAffix,
-  normalizeNumericInput,
   parseNumberText,
   stepNumericValue,
   validationProblem,
   valueToCanonical,
   type NumberVariant,
 } from "./number-format";
+import { normalizeNumericInput } from "./whole-amount";
 import s from "./number-field.module.css";
 
 export type { NumberVariant };

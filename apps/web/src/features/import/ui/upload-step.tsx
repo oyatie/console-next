@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { t } from "@console/i18n";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
@@ -13,6 +13,7 @@ import type { ImportPreview } from "../domain/contract";
 import type { WorkbookKind } from "../domain/workbook";
 import { importError } from "../present";
 import { FormDownload } from "./form-download";
+import { handedRows, handRows } from "../../../lib/handed-rows";
 import { LocalRefusal } from "../../../lib/refusal";
 
 /** What was uploaded: kept in memory so a remapped sheet or an expired run is read again without choosing the file twice. */
@@ -34,7 +35,9 @@ function FileProblem({ kind }: { kind: Exclude<WorkbookKind, "xlsx"> }) {
 export function UploadStep({ paste = false, onPreview }: { paste?: boolean; onPreview: (p: ImportPreview, s: Source) => void }) {
   // The page asks file or pasted list once, above this step.
   const mode = paste ? "paste" : "file";
-  const [text, setText] = useState("");
+  // Rows pasted into a form for one person arrive here, once.
+  const [text, setText] = useState(() => paste ? handedRows() : "");
+  useEffect(() => { if (paste) handRows(""); }, [paste]);
   const [file, setFile] = useState<File | null>(null);
   const [pickedName, setPickedName] = useState("");
   const chosen = useRef<File | null>(null);

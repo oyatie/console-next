@@ -5,12 +5,14 @@ import { t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { Button } from "../../../ui/button/button";
 import { Sheet } from "../../../ui/sheet/sheet";
+import { Skeleton } from "../../../ui/skeleton/skeleton";
 import { QueryState } from "../../../lib/react/query-state";
 import { lifecycleCasesQuery, lifecycleCaseQuery, lifecycleTemplateQuery, type LifecycleCase } from "../api/lifecycle-trail";
 
 import { lifecycleTrailError, trailText, trailItemLabel, trailGroup } from "../present";
 
 import { TrailItem, TrailCaseEnd } from "./lifecycle-trail-item";
+import s from "./card.module.css";
 export { ItemWindow } from "./lifecycle-item-window";
 
 export function TrailItems({ value, onRecord }: { value: LifecycleCase; onRecord?: (target: string) => void }) {
@@ -45,7 +47,10 @@ export function LifecycleTrail({ employeeId, eventId, caseKind, exitCaseId, onRe
   const cases = useQuery({ ...lifecycleCasesQuery(employeeId), enabled: !exitCaseId && (!eventId || open) });
   const exit = useQuery({ ...lifecycleCaseQuery(exitCaseId ?? ""), enabled: !!exitCaseId, select: (value) => [value] });
   const q = exitCaseId ? exit : cases;
-  const body = <QueryState q={q} own={lifecycleTrailError} empty={(rows) => !rows.length ? <><p>{t("lifecycle.trail.empty")}</p>{caseKind && <TemplatePreview template={caseKind} />}</> : null}>{(rows) => <>
+  const none = <><p>{t("lifecycle.trail.empty")}</p>{caseKind && <TemplatePreview template={caseKind} />}</>;
+  // On the record the read holds the height of "none yet", so an answer without filings moves nothing. A list is taller.
+  const loading = caseKind && !eventId ? <div className={s.over}><Skeleton bones={["line"]} label={t("common.loading")} /><div className={s.hidden}>{none}</div></div> : undefined;
+  const body = <QueryState q={q} own={lifecycleTrailError} loading={loading} empty={(rows) => !rows.length ? none : null}>{(rows) => <>
     {rows.filter((c) => (!eventId || c.trigger_id === eventId) && (!caseKind || c.kind === caseKind) && (!exitCaseId || c.id === exitCaseId) && (!eventId || !rows.some((peer) => peer.kind === "HIRE" && peer.linked_case_id === c.id))).map((c) => <TrailItems key={c.id} value={c} onRecord={onRecord} />)}
   </>}</QueryState>;
   if (!eventId) return <section aria-label={t("lifecycle.trail.title")}><h3>{t("lifecycle.trail.title")}</h3>{body}</section>;

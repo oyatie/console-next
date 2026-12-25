@@ -186,3 +186,32 @@ test("Console: every desk control stays reachable when the desk is shorter than 
     await dropRoutes(page);
   }
 });
+
+test("a refused placement is shown at once, however long the lists take to be read again", async () => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  let asked = false;
+  await page.route("**/api/v1/**", async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/bulk/preview")) {
+      asked = true;
+      return route.fulfill({ json: { refusals: [{ employee_id: "person", code: "stale_record", message: "" }] } });
+    }
+    // Every list asked for again after the refusal never answers.
+    if (asked) return;
+    const data = path.endsWith("/unplaced") ? { count: 1, items: [{ employee_id: "person", name: "Kim", company: "Hanbit", legal_entity_id: "entity", workplace_id: "workplace", reason: "unit_unknown", source_org_unit: "HR" }] }
+      : path.endsWith("/org-units") ? { items: [{ id: "site", name: "HQ", kind: "SITE", status: "ACTIVE", headcount: 1, parentId: null }, { id: "team", name: "HR team", kind: "DEPARTMENT", status: "ACTIVE", headcount: 1, parentId: "site" }] }
+      : path.endsWith("/legal-entities") ? { items: [{ id: "entity", current: { name: "Hanbit" }, workplaces: [{ id: "workplace", default_branch_id: "branch", current: { name: "HQ" }, is_primary: true }] }] }
+      : path.endsWith("/org-structure") ? { entities: [{ id: "entity", kind: "LEGAL_ENTITY", children: [{ id: "workplace", kind: "WORKPLACE", org_unit_id: "site", children: [{ id: "team", kind: "DEPARTMENT", org_unit_id: "team", children: [] }] }] }] }
+      : path.endsWith("/checklist") ? { phase: "SETUP", steps: [] }
+      : { items: [] };
+    await route.fulfill({ json: data });
+  });
+  try {
+    await page.goto(`${server.resolvedUrls!.local[0]}unplaced-console-test`);
+    await page.getByRole("checkbox").first().press("Space");
+    await page.getByRole("button", { name: /HR team/ }).click();
+    await expect.poll(() => page.getByRole("list", { name: t("unplaced.refused.list", { n: 1 }), exact: true }).getByText(t("unplaced.why.stale_record")).count(), { timeout: 5000 }).toBe(1);
+  } finally {
+    await dropRoutes(page);
+  }
+});

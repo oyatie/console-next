@@ -32,7 +32,7 @@ import { approvalDocumentQuery, type ApprovalDocument } from "../api";
 import { approvalQueueContextFromPages, approvalRouteSteps, decisionRefusalText, proposalDiffs } from "../present";
 import { ApprovalDecisionPanel } from "./approval-decision-panel";
 export { ApprovalDecisionPanel };
-import { useApprovalDecisionCommand, useDecisionOffered } from "./use-approval-decision";
+import { useApprovalDecisionCommand, useDecisionOffered, type DecisionReceipt } from "./use-approval-decision";
 import { SourceViewerLink } from "./source-viewer-link";
 
 const route = getRouteApi("/app/approvals/$approvalId");
@@ -44,7 +44,7 @@ export function ApprovalFactsContent({ document: d, dense = false, includeDocNo 
   includeSource?: boolean;
   columns?: 1 | 2;
 }) {
-  const formatFactDate = (iso: string) => (dense ? fmtDate(iso.slice(0, 10)) : fmtDateTime(iso));
+  const formatFactDate = (iso: string) => (dense ? fmtDate(iso) : fmtDateTime(iso));
   const extraFacts = dense ? d.facts.filter(fact => fact.key !== "source") : d.facts;
   const hasDueFact = extraFacts.some(fact => fact.key === "due");
   return <>
@@ -81,11 +81,11 @@ export function ApprovalViewerPage() {
   const { approvalId } = route.useParams();
   const allowReturnBulkPrint = useReleaseToggle("approvals-return-bulk-print");
   const q = useQuery({ ...approvalDocumentQuery(approvalId), refetchOnMount: "always" });
-  const [receiptState, setReceiptState] = useState<{ id: string; text: string }>();
-  const decision = useApprovalDecisionCommand(approvalId, text => setReceiptState({ id: approvalId, text }));
+  const [receiptState, setReceiptState] = useState<{ id: string; receipt: DecisionReceipt }>();
+  const decision = useApprovalDecisionCommand(approvalId, receipt => setReceiptState({ id: approvalId, receipt }));
   const queueCtx = useApprovalQueueContext(approvalId);
   const d = q.data;
-  const receipt = d && receiptState?.id === d.id ? receiptState.text : undefined;
+  const receipt = d && receiptState?.id === d.id ? receiptState.receipt : undefined;
   // The panel stays through the command and its receipt, and to say so when a later read withdraws the decision.
   const showDecision = useDecisionOffered(d);
   const diffs = d ? proposalDiffs(d) : [];
@@ -94,7 +94,7 @@ export function ApprovalViewerPage() {
   const hasBody = Boolean(d && (nonProposalBody.length > 0 || (diffs.length === 0 && d.body.length > 0)));
   const summaryNum = diffs.length > 0 ? 2 : 1;
   const bodyNum = (diffs.length > 0 ? 1 : 0) + (hasSummary ? 1 : 0) + 1;
-  const dueText = d?.due_at ? fmtDate(d.due_at.slice(0, 10)) : d?.facts.find(fact => fact.key === "due")?.value;
+  const dueText = d?.due_at ? fmtDate(d.due_at) : d?.facts.find(fact => fact.key === "due")?.value;
 
   return (
     <DocumentDecision
@@ -175,7 +175,7 @@ export function ApprovalViewerPage() {
           title={d.title}
           meta={[
             d.requester?.name ? `${t("approvals.field.requester")} ${[d.requester.name, d.requester.role].filter(Boolean).join(" ")}` : null,
-            `${t("approvals.field.requestedAt")} ${fmtDate(d.requested_at.slice(0, 10))}`,
+            `${t("approvals.field.requestedAt")} ${fmtDate(d.requested_at)}`,
             d.effective_date ? `${t("approvals.field.effectiveDate")} ${fmtDate(d.effective_date)}` : null,
           ].filter(Boolean).join(" · ")}
         />
@@ -198,7 +198,7 @@ export function ApprovalViewerPage() {
             key={d.id}
             document={d}
             receipt={receipt}
-            onReceipt={text => setReceiptState({ id: d.id, text })}
+            onReceipt={receipt => setReceiptState({ id: d.id, receipt })}
             showNext
             docked
             showRelated

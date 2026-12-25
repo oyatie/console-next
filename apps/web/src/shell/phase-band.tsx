@@ -5,7 +5,7 @@ import { cancelledRecoveryNotice, dismissCancelledRecoveryNotice, subscribeCance
 import { useQuery } from "@tanstack/react-query";
 import { useMatches } from "@tanstack/react-router";
 import { t } from "@console/i18n";
-import { codeText } from "../lib/labels";
+import { codeText } from "../lib/code-text";
 import { isAnswer } from "../lib/react/query-defaults";
 import { myAccessQuery } from "../reference/authz/api";
 import { useSetupChecklist } from "../features/onboarding/ui/use-setup";

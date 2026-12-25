@@ -291,7 +291,7 @@ async fn measure(pool: PgPool, spacing: Duration) {
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-#[ignore = "owner=inbox; reason=isolated serving login and 1000 concurrent sessions; expires=2027-01-26"]
+#[ignore = "owner=inbox; reason=isolated serving login and 1000 concurrent sessions; kind=measurement"]
 async fn enterprise_payslip_serving_capacity(pool: PgPool) {
     // 250 opens a second. Every reader opens one document every four seconds.
     measure(pool, Duration::from_millis(4)).await;
@@ -304,7 +304,7 @@ async fn enterprise_payslip_serving_burst(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-#[ignore = "owner=inbox; reason=isolated five minute delivery window; expires=2027-02-01"]
+#[ignore = "owner=inbox; reason=isolated five minute delivery window; kind=measurement"]
 async fn enterprise_payslip_five_minute_window(pool: PgPool) {
     // Spread 50,000 opens across 295 seconds. The remaining five seconds
     // allow the final readers to finish before the original 300 s deadline.

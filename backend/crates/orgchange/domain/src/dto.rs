@@ -33,6 +33,9 @@ pub struct OrgChangeSummary {
     pub code: String,
     pub kind: OrgChangeKind,
     pub status: OrgChangeStatus,
+    /// An approved change its schedule could not apply on the date it has now.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub refused: bool,
     pub target: OrgChangeTarget,
     #[serde(with = "iso_date")]
     pub effective_date: Date,
@@ -165,6 +168,8 @@ pub struct OrgChangeEventView {
     pub to_status: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason_code: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -259,3 +264,7 @@ pub use dto_org_unit::*;
 #[path = "dto_preflight.rs"]
 mod dto_preflight;
 pub use dto_preflight::*;
+
+#[path = "dto_access_moves.rs"]
+mod dto_access_moves;
+pub use dto_access_moves::*;

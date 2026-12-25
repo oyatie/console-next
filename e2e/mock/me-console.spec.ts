@@ -15,6 +15,7 @@ import {
   saeonOwnExceptions,
   saeonOwnWeek52,
 } from "./saeon-mod5-6";
+import { mockOwnMonth, OWN_WEEK, OWN_WEEK_PROJECTED, stat } from "./saeon-own-month";
 import { mockScreen } from "./screen";
 import { screens } from "../states/registry";
 
@@ -65,6 +66,7 @@ async function setupSelfService(
     "/api/v1/attendance/me/schedule",
     opts?.unplacedSchedule ? { status: 403, json: failure("employee_not_placed") } : { status: 200, json: richCal },
   );
+  await mockOwnMonth(page);
   await mockRoute(page, "get", "/api/v1/attendance/me/week52", {
     status: 200,
     json: saeonOwnWeek52(opts?.week52Available ?? true),
@@ -86,9 +88,11 @@ for (const width of [1440, 390] as const) {
       await page.setViewportSize({ width, height: 900 });
       const { fixture } = await setupSelfService(page, { theme, week52Available: true });
       try {
-        await page.goto("/me/attendance");
+        // A desktop reads the whole month (me-attendance-desk.spec.ts); a phone keeps the week read and its lists.
+        await page.goto(width === 1440 ? `/me/attendance${OWN_WEEK}` : "/me/attendance");
         await expect(page.getByRole("heading", { level: 1, name: t("me.attendance.title"), exact: true })).toBeVisible();
-        await expect(page.getByText(fmtMinutes(2070), { exact: false })).toBeVisible();
+        if (width === 1440) await expect(stat(page, "me.attendance.week52.projected")).toContainText(fmtMinutes(OWN_WEEK_PROJECTED));
+        else await expect(page.getByText(fmtMinutes(2070), { exact: false })).toBeVisible();
         await fits(page, `me-attendance ${width} ${theme}`);
         await expectAxe(page, `me-attendance ${width} ${theme}`);
         await captureBuiltConsoleShot(page, width, "me-attendance", theme);
@@ -110,7 +114,7 @@ for (const width of [1440, 390] as const) {
 test("Console /me/attendance handles week52 not_available and unplaced schedule 403 without collapsing records", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.setViewportSize({ width: 1000, height: 900 });
   const { fixture } = await setupSelfService(page, { week52Available: false, unplacedSchedule: true });
   try {
     await page.goto("/me/attendance");

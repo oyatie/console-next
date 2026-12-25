@@ -15,7 +15,7 @@ vendor copy.
 The local patches are:
 
 - `calamine-0.35.0-quickxml41`: published `calamine 0.35.0` with its `quick-xml` dependency raised to `0.41.0`.
-- `umya-spreadsheet-3.0.0-quickxml41`: published `umya-spreadsheet 3.0.0` with its `quick-xml` dependency raised to `0.41.0`.
+- `umya-spreadsheet-3.0.0-quickxml41`: published `umya-spreadsheet 3.0.0` with its `quick-xml` dependency raised to `0.41.0`, and without the unmaintained `paste` macro: `borders.rs` names its accessors itself.
 - `quick-xml-0.41.0-compat`: published `quick-xml 0.41.0` plus a small `BytesText::unescape` compatibility shim for `umya-spreadsheet`'s pre-0.41 API usage.
 
 Remove these patches once upstream crates.io releases allow the workspace to resolve `quick-xml >=0.41.0` without local shims and preserve the security fixes below.

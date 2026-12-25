@@ -151,13 +151,12 @@ pub async fn record_wage_sources_in_tx(
             .payroll
             .resolve()
             .map_err(|error| refused_for(employee, name.clone(), error))?;
-        let month = run.attribution_month.clone().unwrap_or_else(|| {
-            format!(
-                "{:04}-{:02}",
-                run.period_end.year(),
-                u8::from(run.period_end.month())
-            )
-        });
+        // The month the wages were earned in, whatever month the run is named after.
+        let month = format!(
+            "{:04}-{:02}",
+            run.period_end.year(),
+            u8::from(run.period_end.month())
+        );
         if let Some(source) = &input.payroll.employer_insurance {
             figures["employer_contributions"] = source.receipt(&(*entity, *workplace), &month)?;
         }

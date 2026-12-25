@@ -49,6 +49,11 @@ export function consoleCellContent(cell: GridRow["cells"][number]) {
     return <GridCellBadge tone="annual">{t("attendanceRecords.cell.ANNUAL_LEAVE")}</GridCellBadge>;
   }
 
+  // Four hours after a half of leave are a whole day's work, so the badge says why there are no more.
+  if (cell.half_leave && cell.recognised < 480 && (!cell.entry_kind || cell.entry_kind === "TIMES")) {
+    return <GridCellBadge tone="half">{t("leave.type.halfMark")}</GridCellBadge>;
+  }
+
   switch (cell.entry_kind) {
     case "TIMES": {
       if (cell.recognised > 480) {

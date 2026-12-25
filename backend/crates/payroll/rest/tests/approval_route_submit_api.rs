@@ -174,7 +174,8 @@ async fn a_step_open_to_a_grant_is_decided_only_by_its_holders(pool: PgPool) {
     assert_eq!(status, StatusCode::OK, "{body}");
 
     let decide = format!("/api/v1/payroll/runs/{run}/decision");
-    let approve = Some(serde_json::json!({ "decision": "APPROVE" }));
+    let version = &body["decision_version"];
+    let approve = Some(serde_json::json!({ "decision": "APPROVE", "expected_version": version }));
     let (status, body) = call(
         &app,
         &h.token(clerk).await,
@@ -304,7 +305,8 @@ async fn a_scoped_approver_cannot_approve_a_run_with_a_line_out_of_reach(pool: P
     assert_eq!(status, StatusCode::OK, "{body}");
     // The run's only line has no workplace placement: nothing scoped reaches it.
     let decide = format!("/api/v1/payroll/runs/{run}/decision");
-    let approve = Some(serde_json::json!({ "decision": "APPROVE" }));
+    let version = &body["decision_version"];
+    let approve = Some(serde_json::json!({ "decision": "APPROVE", "expected_version": version }));
     let (status, body) = call(&app, &h.token(approver).await, "POST", &decide, approve).await;
     assert_ne!(status, StatusCode::OK, "{body}");
     assert_eq!(run_state(&h, run).await.0, "SUBMITTED");

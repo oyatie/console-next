@@ -107,11 +107,13 @@ async fn decider_own_payroll_line_raises_finding_and_finding_failure_never_block
     assert_eq!(snapshot(&pool, run).await.0["status"], "APPROVED");
     assert_eq!(finding_count(run).await, 0);
 
-    // Forced detection-read failure (revoked SELECT on payroll_run_exceptions) must
-    // roll back only the savepoint and let the payroll approval commit cleanly.
+    // Forced detection-read failure (no SELECT on who resolved an exception, which the approval
+    // itself does not read) must roll back only the savepoint and let the approval commit cleanly.
     sqlx::raw_sql(
         "DROP TRIGGER trg_fail_payroll_finding ON governance_findings; \
-         REVOKE SELECT ON payroll_run_exceptions FROM console_rt;",
+         REVOKE SELECT ON payroll_run_exceptions FROM console_rt; \
+         GRANT SELECT (id, org_id, run_id, line_id, employee_id, status, detail, carried_from_run_id) \
+            ON payroll_run_exceptions TO console_rt;",
     )
     .execute(&pool)
     .await

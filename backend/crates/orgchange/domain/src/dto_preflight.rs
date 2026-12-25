@@ -25,6 +25,21 @@ pub struct PreflightWarning {
     /// The drafter confirms having read it before submission.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub acknowledge: bool,
+    /// Those of the `count` changes which the reader may open.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub changes: Vec<PreflightOtherChange>,
+}
+
+/// Another open change a warning names.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PreflightOtherChange {
+    pub id: Uuid,
+    pub code: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drafted_by_name: Option<String>,
+    #[serde(with = "iso_date")]
+    pub effective_date: Date,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
