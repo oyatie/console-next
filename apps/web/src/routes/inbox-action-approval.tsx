@@ -16,6 +16,7 @@ import { focusSoon } from "../lib/react/announce";
 import { useCommand } from "../lib/react/command";
 import { CommandError } from "../lib/react/command-error";
 import { QueryState } from "../lib/react/query-state";
+import { useSettled } from "../lib/react/settled";
 import { TurnChip } from "../ui/chip";
 import { DecisionPane } from "../ui/decision-pane/decision-pane";
 import { KeyValue } from "../ui/key-value/key-value";
@@ -41,6 +42,7 @@ export function ApprovalRunInlineRowActions({
 }) {
   const detail = freshOnOpen(useQuery({ ...approvalDocumentQuery(id), refetchOnMount: "always" }));
   const doc = detail.data;
+  const settled = useSettled(doc?.fingerprint);
   const canApprove = Boolean(doc && doc.my_actions.kind === "approve" && !doc.decision_refusal);
   const approve = useCommand({
     run: (_input: undefined, key: string) =>
@@ -59,7 +61,7 @@ export function ApprovalRunInlineRowActions({
           : "approvals.receipt.recorded",
       ),
   });
-  const disabled = !detail.isSuccess || detail.isPending || detail.isFetching || approve.isPending || !canApprove;
+  const disabled = !detail.isSuccess || detail.isPending || detail.isFetching || !settled || approve.isPending || !canApprove;
   return (
     <InlineApprovalButtons
       disabled={disabled}
@@ -163,13 +165,9 @@ export function ApprovalRunWorklistDecisionFooter({
   onDecided?: () => void;
 }) {
   const [opinion, setOpinion] = useState("");
-  const [prevId, setPrevId] = useState(id);
-  if (prevId !== id) {
-    setPrevId(id);
-    if (opinion) setOpinion("");
-  }
   const detail = freshOnOpen(useQuery({ ...approvalDocumentQuery(id), refetchOnMount: "always" }));
   const doc = detail.data;
+  const settled = useSettled(doc?.fingerprint);
 
   const decide = useCommand({
     run: (body: ApprovalDecision, key: string) => decideApproval(id, body, key),
@@ -217,6 +215,7 @@ export function ApprovalRunWorklistDecisionFooter({
       <CommandError error={decide.error} />
       <DecisionPane
         resetKey={id}
+        held={!settled}
         opinion={opinion}
         onOpinionChange={setOpinion}
         pending={

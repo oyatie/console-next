@@ -20,6 +20,7 @@ import { refusalMet, refusalNow } from "../present";
 import { EffectuateConsequence } from "./effectuate-consequence";
 import { noteApproved } from "./use-note";
 import { InboxRefused } from "./inbox-refused";
+import { mustOpen, useShownChange } from "./use-shown-change";
 
 /** The inbox keeps its inline verbs; the record supplies the current step and application consequence. */
 export function InboxCommand({
@@ -36,9 +37,10 @@ export function InboxCommand({
   const detail = freshOnOpen(useQuery({ ...changeQuery(id), refetchOnMount: "always" }));
   const step = detail.data?.approvalSteps.find((s) => s.decision === "PENDING");
   const role = step ? label(APPROVAL_ROLE, step.roleKey) : "";
+  const shown = useShownChange(command === "approve" ? detail.data : undefined);
   const [open, setOpen] = useState(false);
   const action = useCommand({
-    run: () => command === "approve" ? changeCommands(id).decide(step!.id, "APPROVED", detail.data!.version) : changeCommands(id).effectuate(),
+    run: () => command === "approve" ? changeCommands(id).decide(step!.id, "APPROVED", shown.version) : changeCommands(id).effectuate(),
     // The receipt lands with the row's next state, never beside the old one.
     awaitFirstRead: true,
     invalidates: ["/api/v1/me/action-inbox", ...ORG_READS, ...(command === "effectuate" ? ["/api/v1/employees", "/api/v1/employment-assignments"] as const : [])],
@@ -53,8 +55,8 @@ export function InboxCommand({
   const disabled = !detail.isSuccess || detail.isPending || detail.isFetching || action.isPending;
   if (command === "approve") return <div className="row">
     {step && <TurnChip>{t("orgChange.turn", { role })}</TurnChip>}
-    <Button size="sm" disabled={disabled || !step} onClick={() => action.mutate(undefined)}>{commitLabel({ kind: "orgChange", mode: "approve" })}</Button>
-    <CommandError error={action.error} />
+    <Button size="sm" disabled={disabled || !step || mustOpen(shown, action.error)} onClick={() => action.mutate(undefined)}>{commitLabel({ kind: "orgChange", mode: "approve" })}</Button>
+    <CommandError error={action.error ?? shown.unread} read={!action.error} />
   </div>;
   const met = refusalMet(action.error);
   const refused = detail.data && (met ?? refusalNow(detail.data));

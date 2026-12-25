@@ -30,16 +30,16 @@ async fn a_choice_made_since_the_approver_read_is_not_approved_unseen(pool: PgPo
     };
     let change = format!("{CHANGES}/{id}");
     let document = format!("/api/v1/approvals/org_change:{id}");
-    let step = sent["approvalSteps"][0]["id"].as_str().unwrap();
     let read = async || {
         let detail = approver.send("GET", &change, None, false).await.1;
         let document = approver.send("GET", &document, None, false).await.1;
         (detail, document)
     };
-    let on_change = async |detail: &Value| {
-        let body = json!({"decision": "APPROVED", "expected_version": detail["version"]});
+    let on_change = async |by: &Caller, step: usize, read: &Value| {
+        let step = sent["approvalSteps"][step]["id"].as_str().unwrap();
+        let body = json!({"decision": "APPROVED", "expected_version": read["version"]});
         let path = format!("{change}/approval-steps/{step}/decision");
-        approver.send("POST", &path, Some(body), false).await
+        by.send("POST", &path, Some(body), false).await
     };
     let together = async |document: &Value| {
         let item =
@@ -57,7 +57,7 @@ async fn a_choice_made_since_the_approver_read_is_not_approved_unseen(pool: PgPo
     let (status, kept) = manager.choose(&t, &id, grant, there).await;
     assert_eq!((status, state(&kept)), (StatusCode::OK, "MOVES"), "{kept}");
 
-    let (status, refused) = on_change(&detail).await;
+    let (status, refused) = on_change(&approver, 0, &detail).await;
     let stale = (StatusCode::CONFLICT, "lifecycle.refuse.stale_version");
     assert_eq!((status, code(&refused)), stale, "{refused}");
     let body =
@@ -74,12 +74,16 @@ async fn a_choice_made_since_the_approver_read_is_not_approved_unseen(pool: PgPo
     );
     let first = async || t.request(&id).await["approvalSteps"][0]["decision"].clone();
     assert_eq!(first().await, "PENDING");
+    let waiting = "/api/v1/approvals?box=pending";
+    let (_, waiting) = approver.send("GET", waiting, None, false).await;
+    assert_eq!(waiting["items"][0]["id"], seen["id"], "{waiting}");
 
-    // What it is now goes through; keeping the same choice again made nothing new of it.
+    // What it is now goes through; a choice that is refused makes nothing new of it.
     let (detail, seen) = read().await;
     assert_eq!(seen["access_moves"][0]["state"], "MOVES", "{seen}");
     assert_eq!(detail["events"][2]["action"], "access.choose", "{detail}");
-    manager.choose(&t, &id, grant, there).await;
+    let (status, body) = manager.choose(&t, &id, grant, there).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
     let (again, same) = read().await;
     assert_eq!(
         (&again["version"], &same["revision"]),
@@ -88,4 +92,11 @@ async fn a_choice_made_since_the_approver_read_is_not_approved_unseen(pool: PgPo
     let decided = together(&seen).await;
     assert_eq!(decided["status"], "DECIDED", "{decided}");
     assert_eq!(first().await, "APPROVED");
+    // The page reads the choices apart from the change, and decides with the version they name.
+    let next = super::late::approver(&t).await;
+    let path = format!("{change}/access-moves");
+    let (_, choices) = next.send("GET", &path, None, false).await;
+    assert_eq!(state(&choices), "MOVES", "{choices}");
+    let (status, body) = on_change(&next, 1, &choices).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
 }

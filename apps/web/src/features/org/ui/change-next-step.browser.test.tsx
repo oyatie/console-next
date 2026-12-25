@@ -74,8 +74,18 @@ test("a warning to confirm waits for its tick, and one that appeared since stops
   ]);
 });
 
-/** The closing waits for an approval. `choose`: somebody else decides where the access goes, which makes it version 2. */
-async function openDecision() {
+const PLACES = {
+  page: { search: "?decide", label: () => commitLabel({ kind: "orgChange", mode: "approve" }) },
+  sole: { search: "?decide&sole", label: () => t("orgChange.sole.open") },
+  pane: { search: "?inbox=pane", label: () => t("uiWorklist.approve") },
+  row: { search: "?inbox=row", label: () => commitLabel({ kind: "entityRecord", mode: "approve" }) },
+};
+
+/**
+ * The closing waits for an approval, on its page or in the inbox. `choose`: somebody else decides where the access
+ * goes, which makes it version 2. `lose`: the choices cannot be read from the start.
+ */
+async function openDecision(place: keyof typeof PLACES, lose = false) {
   let version = 1;
   let held = Promise.resolve();
   const sent: unknown[] = [];
@@ -88,8 +98,13 @@ async function openDecision() {
     grantId: "grant", accountId: "account", accountName: "Synthetic Manager", roleName: "HR", unitId: "unit", unitName: "Platform team", mayChoose: false,
     ...(version === 1 ? { state: "UNDECIDED" } : { state: "MOVES", to: { kind: "WORKPLACE", nodeId: "place", name: "Head office" } }),
   }] });
+  await page.route("**/api/v1/org-units*", route => route.fulfill({ json: { items: [] } }));
   await page.route("**/api/v1/org-changes/closing-change", route => route.fulfill({ json: change() }));
-  await page.route("**/api/v1/org-changes/closing-change/access-moves", async route => { const read = access(); await held; await route.fulfill({ json: read }); });
+  await page.route("**/api/v1/org-changes/closing-change/access-moves", async route => {
+    const read = access();
+    await held;
+    await route.fulfill(lose ? { status: 500, json: { error: { code: "internal", message: "internal" } } } : { json: read });
+  });
   await page.route("**/api/v1/org-changes/closing-change/approval-steps/step-1/decision", route => {
     const body = route.request().postDataJSON() as { expected_version?: string };
     sent.push(body.expected_version);
@@ -97,15 +112,19 @@ async function openDecision() {
       ? route.fulfill({ json: { ...change(), status: "APPROVED" } })
       : route.fulfill({ status: 409, json: { error: { code: "lifecycle.refuse.stale_version", message: "stale" } } });
   });
-  const approve = page.locator('button[type="submit"]');
-  await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}change-next-step-test?decide`, approve);
-  await element(page.getByText(t("orgChangeAccess.state.UNDECIDED"), { exact: true })).toBeVisible();
-  return { approve, sent, choose: () => { version = 2; }, hold: () => { let release = () => {}; held = new Promise(resolve => { release = resolve; }); return release; } };
+  const { search, label } = PLACES[place];
+  const approve = page.getByRole("button", { name: label() }).first();
+  await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}change-next-step-test${search}`, lose ? page.getByRole("alert") : approve);
+  if (place === "row" && !lose) await element(approve).toBeEnabled();
+  else if (!lose) await element(undecided()).toBeVisible();
+  return { approve, label: label(), sent, choose: () => { version = 2; }, hold: () => { let release = () => {}; held = new Promise(resolve => { release = resolve; }); return release; } };
 }
-const moves = () => t("orgChangeAccess.state.MOVES", { to: "Head office" });
+const undecided = () => page.getByText(t("orgChangeAccess.open", { count: 1 }), { exact: true });
+const moved = () => page.getByText(t("orgChangeAccess.move", { count: 1 }), { exact: true });
+const toChange = () => page.getByRole("link", { name: t("home.decide.review"), exact: true });
 
-test("a choice about the access made since is drawn before it can be approved, and a second press in that moment approves nothing", async () => {
-  const { approve, sent, choose } = await openDecision();
+test.each(["page", "pane"] as const)("a choice about the access made since is on the %s before it can be approved, and a second press in that moment approves nothing", async (place) => {
+  const { approve, label, sent, choose } = await openDecision(place);
   choose();
   // Whichever button stands there when the choice is first drawn: the one pressed first may have been replaced.
   const second = page.evaluate(([label, drawn]) => new Promise<void>(done => {
@@ -115,25 +134,64 @@ test("a choice about the access made since is drawn before it can be approved, a
       [...document.querySelectorAll("button")].find(b => b.textContent.startsWith(label!))!.click();
       done();
     }).observe(document.body, { childList: true, subtree: true, characterData: true });
-  }), [commitLabel({ kind: "orgChange", mode: "approve" }), moves()]);
+  }), [label, t("orgChangeAccess.move", { count: 1 })]);
   await approve.click();
   await second;
   await element(page.getByRole("alert")).toContainText(t("lifecycle.refuse.stale_version"));
+  await element(moved()).toBeVisible();
   await element(approve).toBeEnabled();
   element(sent).toEqual(["1"]);
   await approve.click();
   await element.poll(() => sent).toEqual(["1", "2"]);
 });
 
+test("an inbox row, which does not say what becomes of the access, leads to the change once that was chosen anew", async () => {
+  const { approve, sent, choose } = await openDecision("row");
+  choose();
+  await approve.click();
+  await element(page.getByRole("alert")).toContainText(t("lifecycle.refuse.stale_version"));
+  await element(toChange()).toHaveAttribute("href", "/org/changes/closing-change");
+  await element(approve).toHaveCount(0);
+  element(sent).toEqual(["1"]);
+});
+
+test.each(["page", "pane", "row"] as const)("a closing is not approved on the %s while what becomes of the access cannot be read", async (place) => {
+  const { approve, sent } = await openDecision(place, true);
+  if (place === "page") {
+    await element(approve).toBeDisabled();
+    await approve.dispatchEvent("click");
+  } else {
+    await element(toChange()).toHaveAttribute("href", "/org/changes/closing-change");
+    await element(approve).toHaveCount(0);
+  }
+  element(sent).toEqual([]);
+});
+
 test("while only the change has been read again, an approval still names the choices that are drawn", async () => {
-  const { approve, sent, choose, hold } = await openDecision();
+  const { approve, sent, choose, hold } = await openDecision("page");
   const release = hold();
   choose();
   await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
   await element(page.locator("output")).toHaveText("2");
-  await element(page.getByText(moves(), { exact: true })).toHaveCount(0);
+  await element(moved()).toHaveCount(0);
   await approve.click();
   await element.poll(() => sent).toEqual(["1"]);
   release();
-  await element(page.getByText(moves(), { exact: true })).toBeVisible();
+  await element(moved()).toBeVisible();
+});
+
+test("a sole holder confirms nothing while the change was read again and what becomes of the access was not", async () => {
+  const { approve, choose, hold } = await openDecision("sole");
+  await approve.click();
+  const sheet = page.getByRole("dialog");
+  const release = hold();
+  choose();
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await element(page.locator("output")).toHaveText("2");
+  await sheet.getByText(t("orgChange.sole.acknowledge", { count: 1 }), { exact: true }).click();
+  const confirm = sheet.getByRole("button", { name: t("orgChange.sole.approve") });
+  await element(confirm).toBeDisabled();
+  release();
+  await element(sheet.getByText(t("orgChangeAccess.move", { count: 1 }), { exact: true })).toBeVisible();
+  await element(confirm).toBeEnabled();
 });

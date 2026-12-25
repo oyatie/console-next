@@ -8,6 +8,7 @@ import { i18n, loadCatalog } from "@console/i18n";
 import { changeQuery } from "../api";
 import { AccessMoves } from "./access-moves";
 import { ChangeNextStep } from "./change-next-step";
+import { OrgChangeInlineRowActions, OrgChangeWorklistBody, OrgChangeWorklistDecisionFooter } from "./org-change-worklist";
 import "../../../app.css";
 
 await loadCatalog("en");
@@ -60,13 +61,17 @@ function DecideFixture() {
   if (!d) return null;
   return (
     <main>
-      <ChangeNextStep d={d} s={{ kind: "decide", step: d.approvalSteps[0]!, n: 1, total: 1, drafter: false, withdraw: false }} title="Platform team" n={{ region: none, branch: none, unit: none }} today="2026-12-01"
+      <ChangeNextStep d={search.has("sole") ? { ...d, sole_holder_decision: { step_id: "step-1", expected_version: d.version!, payload_hash: `offer-${d.version}`, notice_count: 1, review_due_at: "2026-12-09T00:00:00Z" } } : d} s={{ kind: "decide", step: d.approvalSteps[0]!, n: 1, total: 1, prevByMe: false, withdraw: false }} title="Platform team" n={{ region: none, branch: none, unit: none }} today="2026-12-01"
         hold={false} editor={null} refetch={refetch} onNote={none} onReopen={none} onEdit={none} onPreflight={none} flat />
       <AccessMoves id={d.id} draft={false} />
       <output>{d.version}</output>
     </main>
   );
 }
+const row = search.get("inbox") === "row";
+/** The same change in the inbox: its row, or the pane beside it. */
+const InboxFixture = () => <main>{row ? <OrgChangeInlineRowActions id="closing-change" onSelectForReject={none} />
+  : <><OrgChangeWorklistBody id="closing-change" /><OrgChangeWorklistDecisionFooter id="closing-change" /></>}</main>;
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-const router = createRouter({ routeTree: createRootRoute({ component: search.has("decide") ? DecideFixture : search.has("draft") ? DraftFixture : Fixture }), history: createMemoryHistory({ initialEntries: ["/"] }) });
+const router = createRouter({ routeTree: createRootRoute({ component: search.has("inbox") ? InboxFixture : search.has("decide") ? DecideFixture : search.has("draft") ? DraftFixture : Fixture }), history: createMemoryHistory({ initialEntries: ["/"] }) });
 createRoot(document.getElementById("root")!).render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);

@@ -20,6 +20,7 @@ export function DecisionPane({
   rejectLabel,
   returnLabel,
   pending,
+  held = false,
   resetKey,
   multiline = false,
   rows = 4,
@@ -43,6 +44,8 @@ export function DecisionPane({
   returnLabel?: string;
   /** In-flight action (`"approve"`, `"reject"`, or `"return"`). */
   pending?: "approve" | "reject" | "return";
+  /** What is decided was drawn only now: the buttons keep the focus, and no press counts yet. */
+  held?: boolean;
   /** Optional record key; changing it clears stale missing-reason validation alerts. */
   resetKey?: string | number;
   /** Render a multi-line `TextArea` instead of a single-line `TextInput` for full-document decision panes. */
@@ -68,6 +71,7 @@ export function DecisionPane({
   const errorId = `${id}-error`;
 
   const requireReasonThen = (act: (memo: string) => void) => {
+    if (held) return;
     if (trimmed.length === 0) {
       setMissingReason(true);
       (multiline ? areaRef.current : inputRef.current)?.focus();
@@ -121,6 +125,7 @@ export function DecisionPane({
           className={s.secondaryBtn}
           pending={pending === "reject"}
           disabled={busy && pending !== "reject"}
+          aria-disabled={held || undefined}
           onClick={() => requireReasonThen(onReject)}
         >
           {rejectLabel ?? t("uiWorklist.reject")}
@@ -131,6 +136,7 @@ export function DecisionPane({
             className={s.secondaryBtn}
             pending={pending === "return"}
             disabled={busy && pending !== "return"}
+            aria-disabled={held || undefined}
             onClick={() => requireReasonThen(onReturn)}
           >
             {returnLabel ?? t("uiWorklist.return")}
@@ -142,7 +148,9 @@ export function DecisionPane({
           className={s.approveBtn}
           pending={pending === "approve"}
           disabled={busy && pending !== "approve"}
+          aria-disabled={held || undefined}
           onClick={() => {
+            if (held) return;
             setMissingReason(false);
             onApprove(trimmed);
           }}

@@ -25,7 +25,8 @@ vi.mock("react", async original => {
   const actual = await original<typeof import("react")>();
   return { ...actual, useState: (initial: unknown) => initial === false ? [state.open, (open: boolean) => { state.open = open; }] : actual.useState(initial) };
 });
-vi.mock("@tanstack/react-query", async (original) => ({ ...await original<typeof import("@tanstack/react-query")>(), useQuery: (query: Parameters<typeof readIdentity>[0]) => {
+vi.mock("@tanstack/react-query", async (original) => ({ ...await original<typeof import("@tanstack/react-query")>(), useQuery: (query: Parameters<typeof readIdentity>[0] & { enabled?: boolean }) => {
+  if (query.enabled === false) return { data: undefined, isPending: true };
   const path = String(JSON.parse(readIdentity(query))[0]);
   state.reads.push(path);
   if (path === "/api/v1/org-units") return { data: state.units, isSuccess: !!state.units && !state.unitsFailed, isFetchedAfterMount: state.unitsFresh, isFetching: state.unitsFetching, error: state.unitsFailed ? new Error("headcount unavailable") : null };
@@ -34,6 +35,7 @@ vi.mock("@tanstack/react-query", async (original) => ({ ...await original<typeof
 vi.mock("../api", () => ({
   blockerCodes: () => [],
   changeQuery: (id: string) => get("/api/v1/org-changes/{id}", { params: { path: { id } } }),
+  accessMovesQuery: (id: string) => get("/api/v1/org-changes/{id}/access-moves", { params: { path: { id } } }),
   changeCommands: (id: string) => ({ decide: (...args: unknown[]) => state.decide(id, ...args), effectuate: () => state.effectuate(id), edit: (...args: unknown[]) => state.edit(id, ...args) }),
 }));
 vi.mock("../../../reference/org/ui/use-change-note", () => ({ noteChange: (...args: unknown[]) => state.note(...args) }));
@@ -109,6 +111,12 @@ test.each([
     `${t("org.change.decided.APPROVED", { role: label(APPROVAL_ROLE, "finance") })} · ${t("orgChange.decided.applies", { date: fmtDate("2026-10-23") })}`,
     t("orgChange.refused.code.workplace_not_open"),
   ].join("\n") });
+});
+
+test("a change that is not the one read any more is not approved from the row by pressing again", () => {
+  state.error = new ApiError(409, "lifecycle.refuse.stale_version", "raw");
+  render("approve");
+  expect(state.buttons[0]!.disabled).toBe(true);
 });
 
 test("the worklist's row and side pane name the version of the change they decide", async () => {
