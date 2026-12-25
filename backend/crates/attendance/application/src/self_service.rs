@@ -108,6 +108,8 @@ pub struct OwnWeek52Read {
     pub week_start: Date,
     pub current_minutes: i64,
     pub projected_minutes: i64,
+    /// Days worked or clocked whose minutes are in neither sum yet.
+    pub uncounted_days: u32,
     pub tone: Week52Tone,
     pub acknowledged_at: Option<OffsetDateTime>,
 }
@@ -207,6 +209,9 @@ mod tests {
         let monday = Date::from_calendar_date(2026, Month::July, 20).unwrap();
         assert!(ReadOwnWeek52::new(monday).is_ok());
         assert!(ReadOwnWeek52::new(monday + time::Duration::days(1)).is_err());
+        // The calendar's last Monday has no whole week after it.
+        let last = Date::from_calendar_date(9999, Month::December, 27).unwrap();
+        assert!(ReadOwnWeek52::new(last).is_err());
     }
 
     #[test]

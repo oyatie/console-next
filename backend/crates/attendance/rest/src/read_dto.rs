@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Personal attendance read projections shared by the REST handlers.
+use console_attendance_application::own_month::OwnClock;
 use console_attendance_application::{SubstitutionCandidateRead, Week52Read};
+use console_attendance_domain::records::Mark;
 use serde::Serialize;
 use time::{OffsetDateTime, UtcOffset};
 
@@ -37,11 +39,20 @@ pub(super) struct Week52RowDto {
     projected_hours: f64,
     recognized_hours: Option<f64>,
     overtime_hours: Option<f64>,
+    clocked_minutes: i64,
+    uncounted: Vec<UncountedDayDto>,
     tone: String,
     acked: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(with = "time::serde::rfc3339::option")]
     acked_at: Option<OffsetDateTime>,
+}
+#[derive(Serialize)]
+struct UncountedDayDto {
+    date: String,
+    mark: Mark,
+    #[serde(flatten)]
+    clock: OwnClock,
 }
 /// The previous release's decimal hours, for display by its clients only.
 #[allow(clippy::cast_precision_loss)]
@@ -63,6 +74,16 @@ impl From<Week52Read> for Week52RowDto {
             projected_hours: legacy_hours(v.projected_minutes),
             recognized_hours: v.recognized_minutes.map(legacy_hours),
             overtime_hours: v.overtime_minutes.map(legacy_hours),
+            clocked_minutes: v.clocked_minutes,
+            uncounted: v
+                .uncounted
+                .into_iter()
+                .map(|day| UncountedDayDto {
+                    date: day.date.to_string(),
+                    mark: day.mark,
+                    clock: day.clock,
+                })
+                .collect(),
             tone: match v.tone {
                 console_attendance_application::Week52Tone::Ok => "OK",
                 console_attendance_application::Week52Tone::Warn => "WARN",
