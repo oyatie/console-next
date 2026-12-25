@@ -122,6 +122,20 @@ test("one press is one event, and a second one just after clocking in asks befor
   await expectElement(button("CLOCK_IN")).toBeVisible();
 });
 
+test("a second press before the page has drawn the first one as under way sends nothing", async () => {
+  const { sent, button, release } = await desk({ hold: ["post"] });
+  await button("CLOCK_IN").evaluate(async (el: HTMLElement) => {
+    el.click();
+    // Lets everything the press started run, but no timer and so no drawing.
+    for (let i = 0; i < 50; i++) await null;
+    el.click();
+  });
+  await expect.poll(() => sent).toEqual(["CLOCK_IN"]);
+  release();
+  await expectElement(button("CLOCK_OUT")).toBeVisible();
+  expect(sent).toEqual(["CLOCK_IN"]);
+});
+
 test.each([
   ["CLOCK_IN", "CLOCK_OUT", 0],
   ["CLOCK_OUT", "CLOCK_IN", 0],

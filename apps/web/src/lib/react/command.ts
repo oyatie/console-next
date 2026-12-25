@@ -151,6 +151,8 @@ export function useCommand<I, O>(opts: {
   return {
     ...m,
     isSending: m.isPending,
+    /** Whether a press is under way already, told before the next render shows it. */
+    underWay: () => sending.current,
     isChecking: outcomeUnknown(m.error),
     isPending: m.isPending || outcomeUnknown(m.error),
     requestKey: m.error instanceof ApiError ? m.error.requestKey : undefined,
