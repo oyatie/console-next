@@ -49,6 +49,43 @@ test('native builds cannot publish or sign a PR; only dev pushes publish', () =>
   assert.match(wf.jobs['exit-test'].if, /workflow_dispatch/);
 });
 
+test('platform-ok sums up every platform check that runs before a merge, and passes only the skips each event expects', () => {
+  const {jobs} = yaml.load(read('.github/workflows/platform.yml'));
+  const summary = jobs['platform-ok'];
+  assert.equal(summary.name, 'platform-ok');
+  assert.equal(summary.if, 'always()', 'a skipped summary would pass as a required check and fail every promotion');
+  // What each event really runs, from the jobs' own conditions.
+  const results = event => {
+    const done = {};
+    for (const [id, job] of Object.entries(jobs)) {
+      if (id === 'platform-ok') continue;
+      const needed = [job.needs ?? []].flat();
+      const runs = new Function('github', 'needs', 'always', 'cancelled', `return ${String(job.if ?? true).replace(/needs\.([\w-]+)/g, "needs['$1']")}`)(
+        {event_name:event, ref:'refs/heads/dev', ref_name:'dev', event:{repository:{default_branch:'dev'}}},
+        Object.fromEntries(needed.map(name => [name, {result:done[name]}])), () => true, () => false);
+      done[id] = runs && (job.if?.includes('always()') || needed.every(name => done[name] === 'success')) ? 'success' : 'skipped';
+    }
+    return done;
+  };
+  const before = ['pull_request', 'merge_group'].flatMap(event => Object.entries(results(event)).filter(([, result]) => result === 'success').map(([id]) => id));
+  assert.deepEqual([...summary.needs].sort(), [...new Set(before)].sort());
+  const step = summary.steps.at(-1);
+  assert.equal(step.env.NEEDS, '${{ toJSON(needs) }}');
+  const verdict = (event, needs) => spawnSync('bash', ['-e', '-c', step.run], {encoding:'utf8', env:{...process.env, GITHUB_EVENT_NAME:event,
+    NEEDS:JSON.stringify(Object.fromEntries(Object.entries(needs).map(([id, result]) => [id, {result, outputs:{}}])))}});
+  for (const event of ['pull_request', 'merge_group', 'push', 'schedule', 'workflow_dispatch']) {
+    const all = results(event), needs = Object.fromEntries(summary.needs.map(id => [id, all[id]]));
+    const passed = verdict(event, needs);
+    assert.equal(passed.status, 0, `${event}: ${passed.stderr}`);
+    for (const id of summary.needs) for (const result of ['success', 'failure', 'cancelled', 'skipped']) {
+      if (result === needs[id]) continue;
+      const refused = verdict(event, {...needs, [id]:result});
+      assert.notEqual(refused.status, 0, `${event}: ${id} ${result}`);
+      assert.match(refused.stderr, new RegExp(`${id}: ${result}`), 'the summary names the check');
+    }
+  }
+});
+
 test('an image push the registry fails is tried again, and one that keeps failing stops the publish', () => {
   const {run} = yaml.load(read('.github/workflows/platform.yml')).jobs.publish.steps.find(s => s.id === 'image');
   const publish = failures => {
@@ -123,6 +160,26 @@ if (tool === 'syft') fs.writeFileSync(a.at(-1).split('=')[1], JSON.stringify({sp
   const first = publish(0, 'GET https://ghcr.io/v2/example/deploy/manifests/shadow: MANIFEST_UNKNOWN: manifest unknown');
   assert.equal(first.status, 0, first.stderr);
   assert.equal(first.published[2], '{}\n');
+});
+
+test('every step that runs a script of this repository on Node follows the setup of the pinned version', () => {
+  // A runner image brings whatever Node it was built with, and the retry wrapper does nothing on one before 24.2.
+  const runsScript = /\bnode (?:-\S+ )*[\w./-]+\.(?:[cm]?js|ts)\b/;
+  const missing = [];
+  let scripts = 0;
+  for (const file of readdirSync(join(root, '.github/workflows')).filter(file => /\.ya?ml$/.test(file))) {
+    for (const [name, job] of Object.entries(yaml.load(read(`.github/workflows/${file}`)).jobs)) {
+      (job.steps ?? []).forEach((step, index) => {
+        if (!runsScript.test(step.run ?? '')) return;
+        scripts += 1;
+        if (!job.steps.slice(0, index).some(setup => setup.uses?.startsWith('actions/setup-node@') &&
+          setup.with['node-version-file'] === '.node-version' && (setup.if === undefined || setup.if === step.if)))
+          missing.push(`${file} ${name}: ${step.name ?? step.run}`);
+      });
+    }
+  }
+  assert.ok(scripts > 0);
+  assert.deepEqual(missing, []);
 });
 
 test('every GitHub attestation retries through a transparency-log outage and its last try fails the job', () => {

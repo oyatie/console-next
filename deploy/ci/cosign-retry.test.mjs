@@ -57,6 +57,33 @@ test('a Sigstore or registry outage is tried again after a wait, and the answer 
   }
 });
 
+test('what cosign did not find is looked for again, except where nothing is signed yet', t => {
+  t.mock.method(console, 'error', () => {});
+  for (const [subcommand, detail] of [
+    ['verify', 'no signatures found'],
+    ['verify-attestation', 'no matching attestations: '],
+    ['verify', 'no valid bundles exist in registry'],
+    // One of the two records is lost: only the signature is found.
+    ['verify-attestation', 'none of the attestations matched the predicate type: https://spdx.dev/Document/v2.3, found: https://sigstore.dev/cosign/sign/v1'],
+  ]) {
+    const found = tool(cosignFailure(subcommand, detail));
+    assert.equal(found.run('cosign', [subcommand, ref]), 'answer', detail);
+    assert.deepEqual(found.slept, [5000]);
+    // Never signed: every try says so, and the call fails.
+    const failures = Array.from({length:5}, () => cosignFailure(subcommand, detail));
+    const {run, calls, slept} = tool(...failures);
+    assert.throws(() => run('cosign', [subcommand, ref]), actual => actual === failures.at(-1), detail);
+    assert.equal(calls.length, 5);
+    assert.deepEqual(slept, [5000, 15000, 30000, 60000]);
+    // Before the signing it is the answer.
+    const failure = cosignFailure(subcommand, detail);
+    let asked = 0;
+    const control = retryOutages(() => { asked += 1; throw failure; }, () => assert.fail('no wait'), ['cosign'], false);
+    assert.throws(() => control('cosign', [subcommand, ref]), actual => actual === failure, detail);
+    assert.equal(asked, 1);
+  }
+});
+
 test('an outage that outlasts five tries fails with its last error', t => {
   t.mock.method(console, 'error', () => {});
   const failures = [500, 502, 503, 504, 500].map(status => cosignFailure('sign', rekorOutage(status)));
@@ -76,8 +103,8 @@ test('a refusal, a client error other than throttling, or another tool fails at 
     ['cosign', 'attest', 'Post "https://rekor.sigstore.dev/api/v1/log/entries": status 400: {"code":400,"message":"invalid entry"}'],
     ['cosign', 'attest', 'Post "https://rekor.sigstore.dev/api/v1/log/entries": status 408: request timeout'],
     ['cosign', 'sign', 'getting signer: Fulcio returned 401: invalid identity token'],
-    // A throttled registry can read like this too, but so does an unsigned image.
-    ['cosign', 'verify', 'no valid bundles exist in registry'],
+    ['cosign', 'verify', 'no matching attestations: failed to verify certificate identity: no matching CertificateIdentity found, last error: ' +
+      'expected SAN value "a", got "b"'],
     ['buildx', 'imagetools', rekorOutage(500)],
   ]) {
     log.mock.resetCalls();

@@ -92,7 +92,7 @@ export function PathPicker({ options, value, onChange, onUnknown, placeholder, l
   };
   return (
     <ComboBox onOpenChange={onOpenChange} className={s.picker} aria-label={label} selectedKey={value || null} onSelectionChange={(k) => onChange((k as string) ?? "")} onInputChange={() => { if (unknown) tell(""); }} defaultItems={options} allowsEmptyCollection allowsCustomValue isInvalid={invalid || unknown !== ""} data-dense={dense || undefined} data-chosen={chosen ? true : undefined} data-form-value={value || unknown}>
-      <div className={s.box}>
+      <div className={s.box} title={chosen?.text}>
         {icon != null && <span className={s.icon}>{icon}</span>}
         <PathInput input={input} popover={popover} placeholder={placeholder} onSettle={settle} />
         {chosen?.count != null && <span className={s.count}>{chosen.count}</span>}

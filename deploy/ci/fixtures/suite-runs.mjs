@@ -33,7 +33,7 @@ function staticJobs(file) {
 const suiteJobs = file => file === 'e2e-live.yml' ? liveBrowserJobs() : staticJobs(file);
 
 export const platformJobNames = ['Platform contracts and admission', 'Native image smoke test · amd64',
-  'Native image smoke test · arm64', 'Publish signed platform artifacts', 'Image vulnerability scan',
+  'Native image smoke test · arm64', 'Publish signed platform artifacts', 'Image vulnerability scan', 'platform-ok',
   'Artifact signature rejection / Sign rejection fixture', 'Maintain image build cache',
   'Verify npm registry signatures and provenance', ...['ubuntu-24.04', 'ubuntu-24.04-arm'].flatMap(runner =>
     [1, 2].map(repetition => `Platform recovery · ${runner} · repetition ${repetition}`))];

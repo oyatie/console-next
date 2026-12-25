@@ -127,8 +127,7 @@ export function RegisterRunConsole({
       notes={<RunCarry d={d} carry={carry} onCarry={onCarry} placeName={unit?.name ?? ""} consoleMode />}
       body={
         <div className={s.main} ref={body} onFocusCapture={onFocus}>
-          {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Horizontal scroll region needs keyboard access. */}
-          <div className={s.wrap} tabIndex={0} inert={held} role="region" aria-label={t("register.run.title")}>
+          <div className={s.wrap} inert={held} role="region" aria-label={t("register.run.title")}>
             <RunTable
               rows={rows}
               folded={folded}

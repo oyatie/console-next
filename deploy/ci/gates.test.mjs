@@ -204,7 +204,7 @@ function ciFixture() {
     'ci.yml': [['Backend release code gates', 'Backend code gates (release parity)']],
     'api-compat.yml': [['Released API compatibility']],
     'codeql.yml': [['Code scanning gate', 'Require every language analysis and diff gate']],
-    'platform.yml': [['Publish signed platform artifacts', 'SPDX SBOM'], ['Image vulnerability scan'], ['Native image smoke test · amd64', 'Test native image'], ['Native image smoke test · arm64', 'Test native image']],
+    'platform.yml': [['Publish signed platform artifacts', 'SPDX SBOM'], ['Image vulnerability scan'], ['platform-ok'], ['Native image smoke test · amd64', 'Test native image'], ['Native image smoke test · arm64', 'Test native image']],
   };
   const runs = Object.fromEntries(Object.keys(definitions).map((file, index) => [file, {
     id:index + 1, head_sha:sha, event:'push', head_branch:'dev', path:`.github/workflows/${file}`,

@@ -60,9 +60,9 @@ test("in both catalogs the row save's name starts with the word it shows", async
   }
 });
 
-// The Console page registers from its action bar, so the entry row holds fields only; at the table's least width,
-// which 900 px reaches, each still fits its cell and stays above the least target size.
-const FIT_CASES = [1440, 992, 900].flatMap(width => ["ko", "en"].flatMap(lang => ["case=run&look=console"].map(look => ({ width, at: `${look}&lang=${lang}` }))));
+// The Console page registers from its action bar, so the entry row holds fields only. Each fits its cell and stays above the
+// least target size, also on the narrowest screen with one line for a person (1250 px) and with two (768 px).
+const FIT_CASES = [1440, 1250, 768].flatMap(width => ["ko", "en"].flatMap(lang => ["case=run&look=console"].map(look => ({ width, at: `${look}&lang=${lang}` }))));
 test.each(FIT_CASES)("at $width px the entry row's controls fit their cells ($at)", async ({ width, at }) => {
   await page.setViewportSize({ width, height: 900 });
   await page.goto(`${server.resolvedUrls!.local[0]}register-keys-test?${at}&platform=Win32`);
@@ -87,8 +87,7 @@ test.each(FIT_CASES)("at $width px the entry row's controls fit their cells ($at
   expect(measured.saves).toBe(0);
   expect(measured.outside).toEqual([]);
   expect(measured.narrow).toEqual([]);
-  // At 900 px the frame is narrower than the table, so the columns are at their tightest.
-  if (width === 900) expect(measured.scroll).toBeGreaterThan(0);
+  expect(measured.scroll).toBe(0);
   await page.setViewportSize({ width: 1280, height: 720 });
 }, 30_000);
 

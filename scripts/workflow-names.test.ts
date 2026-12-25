@@ -24,7 +24,7 @@ test.each(Object.entries(workflows))("%s gives every workflow and job a descript
   if (file === "ci.yml") expect(workflow.name).toBe("ci"); // Bound by the production signer.
   else checkName(workflow.name, file.replace(/\.ya?ml$/, ""));
   for (const [id, job] of Object.entries(workflow.jobs)) {
-    if (id === "ci-ok") expect(job.name).toBe("ci-ok");
+    if (["ci-ok", "platform-ok"].includes(id)) expect(job.name).toBe(id);
     else checkName(job.name, id, !!job.strategy?.matrix);
   }
 });
@@ -48,6 +48,7 @@ test("accepts shard names and keeps timeout settings separate", () => {
 
 test("required check contexts stay stable and workflow-name consumers match", () => {
   expect(workflows["ci.yml"].jobs["ci-ok"].name).toBe("ci-ok");
+  expect(workflows["platform.yml"].jobs["platform-ok"].name).toBe("platform-ok");
   expect(workflows["codeql.yml"].jobs["code-scanning"].name).toBe("Code scanning gate");
   const policy = JSON.parse(readFileSync(".github/release-admission-policy.json", "utf8"));
   expect(policy.push_ci.name).toBe(workflows[policy.push_ci.workflow].name);
