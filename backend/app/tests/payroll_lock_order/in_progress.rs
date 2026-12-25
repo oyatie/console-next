@@ -160,4 +160,22 @@ async fn any_other_wait_that_ends_stays_a_server_error(pool: PgPool) {
         assert_eq!(answer["error"]["code"], "internal", "{answer}");
     }
     held.rollback().await.unwrap();
+    // The month this time, but it is the statement's own limit that ends the wait.
+    let hurried = fixtures::ctx(
+        &pool,
+        w.t.org,
+        w.t.maker,
+        &["SUPER_ADMIN"],
+        Some("SET statement_timeout = '1s'"),
+    )
+    .await;
+    let mut held = pool.begin().await.unwrap();
+    lock_attendance_month(&mut held, w.t.org, date!(2026 - 11 - 01))
+        .await
+        .unwrap();
+    let (_, uri, body) = &sent[3];
+    let (status, answer) = hurried.call("POST", uri, Some(body.clone())).await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{answer}");
+    assert_eq!(answer["error"]["code"], "internal", "{answer}");
+    held.rollback().await.unwrap();
 }
