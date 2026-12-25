@@ -24230,7 +24230,7 @@ export interface components {
             }[];
         };
         EmployeeImportReviewItem: {
-            /** @description Original header of the imported company cell. */
+            /** @description Original header of the imported company cell. On an exit date to correct, the heading of the column it comes from when that holds the day after the last working day, as a repair of the cell is read. */
             source_column?: string;
             /** @description Stable across dry runs of one run. */
             id: string;
@@ -24432,27 +24432,38 @@ export interface components {
                 company?: string | null;
                 workplace?: string | null;
             };
-            /** @description The sheet's exit column has a heading that does not say which day it holds, and somebody has a date in it. Send the answer as the mapping's `exit_day`; until then the sheet is needs_mapping and no values are staged. The person is in the response only (never stored). */
+            /** @description In the response only (never stored) — an exit column's heading does not say which day it holds, and somebody's date comes from it. Send the answer in the mapping's `exit_day` under the column's letter; until then the sheet is needs_mapping and no values are staged. */
             exit_day?: {
                 /** @description The column's heading. */
                 label: string;
                 /** @description Column letter. */
-                column?: string;
-                /** @description The first person with a date in the column, shown as the column's samples are. */
-                name?: string;
+                column: string;
+                /** @description The first person whose date comes from the column, shown as the column's samples are. */
+                name: string;
                 /**
                  * Format: date
                  * @description The date in that person's row.
                  */
-                date?: string;
+                date: string;
                 /** Format: date */
-                day_before?: string;
+                day_before: string;
                 /**
                  * @description last_day — the column holds the last working day; day_after — the day after it, so each date is read as the day before. Given with this file, or remembered under the heading.
                  * @enum {string|null}
                  */
                 answer: "last_day" | "day_after" | null;
             };
+            /** @description The columns read as the exit date, in the order a person's row is read — the heading that says the last working day first, then the others as they stand. A person's date comes from the first of theirs that is filled. Absent when the sheet has none. */
+            exit_columns?: {
+                /** @description Column letter. */
+                column: string;
+                label: string;
+                /**
+                 * @description Which day the column holds, as in `exit_day`. null — nobody said yet.
+                 * @enum {string|null}
+                 */
+                day: "last_day" | "day_after" | null;
+            }[];
             header_row?: number;
             /** @description In the response only (never stored) — the rows (1-based) of the first data rows under the header, at most three, that each column's samples are read from. */
             sample_rows?: number[];
@@ -26842,7 +26853,7 @@ export interface components {
         };
         /** @description Map of candidate row source_key to canonical field repairs for a staged employee import run. */
         ImportCellsRepairRequest: {
-            /** @description Per-row map of canonical target field names (excluding restricted columns) to repaired string values. */
+            /** @description Per-row map of canonical target field names (excluding restricted columns) to repaired string values. An exit_date is read as the cell it corrects is — a day earlier where the row's exit column holds the day after the last working day (the review item's source_column names it). */
             cells: {
                 [key: string]: {
                     [key: string]: string;
@@ -47836,7 +47847,7 @@ export interface operations {
                      * @description Last day (YYYY-MM-DD) of the pay period, not before pay_period_start. With pay_period_start, or not at all.
                      */
                     pay_period_end?: string;
-                    /** @description IMPORT-2, optional JSON: {"sheets": {"<sheet name>": {"header_row": 1-based, "columns": {"<column letter>": "<target>" | null}, "skip": bool | null, "two_digit_year_base": "YYYY-MM-DD" | null, "exit_day": "last_day" | "day_after" | null}}}. skip true is remembered for the sheet name; false, or mapping the sheet (header_row or columns), imports a remembered skip. two_digit_year_base (no later than today, else mapping_invalid) is the base date the operator approves for the sheet's YY.MM.DD, YY-MM-DD and YY/MM/DD hire and exit dates: each reads as the one day in the hundred years up to it, unless the same two digits could also be a day in the ten years after it; without it, or for such a value, the dry run asks for four digits (two_digit_year). exit_day says which day the sheet's exit column holds where its heading leaves that open (the report's exit_day): the last working day, or the day after it. One answer does for every sheet of the file that gives none, and is remembered under the heading; without one the sheet stays needs_mapping. Columns need header_row; the sheet needs a name column. 422 mapping_invalid, mapping_unknown_sheet, mapping_unknown_target, mapping_bad_column, mapping_header_row_required, mapping_header_row_out_of_range, mapping_name_required, mapping_duplicate_target, mapping_restricted_column. */
+                    /** @description IMPORT-2, optional JSON: {"sheets": {"<sheet name>": {"header_row": 1-based, "columns": {"<column letter>": "<target>" | null}, "skip": bool | null, "two_digit_year_base": "YYYY-MM-DD" | null, "exit_day": {"<column letter>": "last_day" | "day_after"}}}}. skip true is remembered for the sheet name; false, or mapping the sheet (header_row or columns), imports a remembered skip. two_digit_year_base (no later than today, else mapping_invalid) is the base date the operator approves for the sheet's YY.MM.DD, YY-MM-DD and YY/MM/DD hire and exit dates: each reads as the one day in the hundred years up to it, unless the same two digits could also be a day in the ten years after it; without it, or for such a value, the dry run asks for four digits (two_digit_year). Several columns may be exit_date (the report's exit_columns): a person's date comes from the first of theirs that is filled, and dates that disagree are asked about in the dry run (exit_dates_differ). exit_day says which day such a column holds where its heading leaves that open (the report's exit_day): the last working day, or the day after it. An answer is remembered under the column's heading, for the sheets after it too; without one the sheet stays needs_mapping. Columns need header_row; the sheet needs a name column. 422 mapping_invalid, mapping_unknown_sheet, mapping_unknown_target, mapping_bad_column, mapping_header_row_required, mapping_header_row_out_of_range, mapping_name_required, mapping_duplicate_target, mapping_restricted_column. */
                     mapping?: string;
                 };
             };

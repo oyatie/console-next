@@ -3,9 +3,11 @@
 import type { ImportSheet } from "./contract";
 import { isAllowedTargetForHeader } from "./restricted";
 
-/** The question which day the sheet's exit column holds, asked where its heading does not say, with the answer so far. */
+/** The question which day an exit column holds, asked where its heading does not say, with the answer so far. */
 export type ExitDay = NonNullable<ImportSheet["exit_day"]>;
-export type SheetMapping = { header_row?: number; columns?: Record<string, string | null>; skip?: boolean; two_digit_year_base?: string; exit_day?: NonNullable<ExitDay["answer"]> };
+/** The answers given, by column letter. */
+type ExitAnswers = Record<string, NonNullable<ExitDay["answer"]>>;
+export type SheetMapping = { header_row?: number; columns?: Record<string, string | null>; skip?: boolean; two_digit_year_base?: string; exit_day?: ExitAnswers };
 export type Mapping = Record<string, SheetMapping>;
 /** A column of the header row the operator maps: its letter, the label in the cell, and the target chosen (null: not imported). */
 /**
@@ -15,7 +17,7 @@ export type Mapping = Record<string, SheetMapping>;
  */
 export type DraftColumn = { column: string; label: string; target: string | null; hidden?: boolean; filled?: number; source?: string; samples?: (string | null)[] };
 /** `two_digit_year_base`: the base date the operator approved for reading the sheet's two-digit-year dates, or null. */
-export type Draft = { header_row: number | null; columns: DraftColumn[]; skip: boolean; two_digit_year_base?: string | null; exit_day?: ExitDay };
+export type Draft = { header_row: number | null; columns: DraftColumn[]; skip: boolean; two_digit_year_base?: string | null; exit_day?: ExitDay; exit_answers?: ExitAnswers };
 
 /** The `mapping` form part, or nothing when every sheet is as the server read it. */
 export const mappingJson = (m: Mapping) => (Object.keys(m).length ? JSON.stringify({ sheets: m }) : undefined);
@@ -36,21 +38,21 @@ export function columnsAt(s: ImportSheet, row: number | null): DraftColumn[] {
 
 /**
  * The editor's starting point: the sheet as the server read it (or its likeliest header row when it read none), keeping
- * the base date for two-digit years the operator already approved for it.
+ * the base date for two-digit years and the exit columns' days the operator already gave for it.
  */
 export function draftOf(s: ImportSheet, held?: SheetMapping): Draft {
   const row = s.header_row ?? s.header_candidates?.[0]?.row ?? null;
-  return { header_row: row, columns: columnsAt(s, row), skip: s.status === "skipped", two_digit_year_base: held?.two_digit_year_base ?? null, exit_day: s.exit_day };
+  return { header_row: row, columns: columnsAt(s, row), skip: s.status === "skipped", two_digit_year_base: held?.two_digit_year_base ?? null, exit_day: s.exit_day, exit_answers: held?.exit_day };
 }
 
 /** Moving the header row starts its columns over (another row's labels). */
-export const withHeaderRow = (s: ImportSheet, d: Draft, row: number): Draft => ({ ...d, header_row: row, columns: columnsAt(s, row) });
+export const withHeaderRow = (s: ImportSheet, d: Draft, row: number): Draft => ({ ...d, header_row: row, columns: columnsAt(s, row), exit_day: row === s.header_row ? s.exit_day : undefined, exit_answers: undefined });
 export const withTarget = (d: Draft, column: string, target: string | null): Draft => ({
   ...d,
   columns: d.columns.map((c) => (c.column === column ? { ...c, target, source: "operator" } : c)),
 });
 
-/** The question of the exit column, while that column is still read as the exit date. */
+/** The question of an exit column, while that column is still read as the exit date. */
 export const exitAsked = (d: Draft) => (d.columns.some((c) => c.target === "exit_date" && c.column === d.exit_day?.column) ? d.exit_day : undefined);
 
 export type DraftProblem = "header" | "name" | "duplicate" | "restricted" | "yearBase" | "exitDay";
@@ -61,7 +63,6 @@ export function draftProblem(d: Draft): DraftProblem | null {
   if (d.columns.some((c) => !isAllowedTargetForHeader(c.label, c.target))) return "restricted";
   const targets = d.columns.map((c) => c.target).filter((x): x is string => x != null);
   if (!targets.includes("name")) return "name";
-  // Qualifications come one per column (a roster lists certificate 1, 2, ...): the server joins them into one list.
   const single = targets.filter((x) => !LISTED.has(x));
   if (new Set(single).size !== single.length) return "duplicate";
   // A ticked approval whose day the date field cleared or refused (it hands over "") would be dropped from the mapping.
@@ -77,17 +78,22 @@ export function draftProblem(d: Draft): DraftProblem | null {
 export function sheetMapping(d: Draft): SheetMapping {
   if (d.skip) return { skip: true };
   if (d.header_row == null) return { skip: false };
-  const exit_day = exitAsked(d)?.answer;
+  const asked = exitAsked(d);
+  const answers = Object.entries({ ...d.exit_answers, ...(asked?.answer ? { [asked.column]: asked.answer } : {}) })
+    .filter(([column]) => d.columns.some((c) => c.column === column && c.target === "exit_date"));
   return {
     header_row: d.header_row,
     columns: Object.fromEntries(d.columns.map((c) => [c.column, c.target])),
     ...(d.two_digit_year_base && d.columns.some((c) => DATED.has(c.target ?? "")) ? { two_digit_year_base: d.two_digit_year_base } : {}),
-    ...(exit_day ? { exit_day } : {}),
+    ...(answers.length > 0 ? { exit_day: Object.fromEntries(answers) } : {}),
   };
 }
 
-/** Targets several columns may take together, each cell adding to the person's list. */
-const LISTED = new Set(["qualifications"]);
+/**
+ * Targets several columns may take together: a roster lists qualifications one per column, and its exit dates under more
+ * than one heading, which the server reads in one order.
+ */
+const LISTED = new Set(["qualifications", "exit_date"]);
 
 /** The targets whose two-digit years a base date the operator approves lets the server read. */
 export const DATED = new Set(["hire_date", "exit_date"]);

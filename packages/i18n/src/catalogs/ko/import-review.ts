@@ -162,6 +162,7 @@ export const koImportReview: Record<keyof typeof enImportReview, string> = {
   "importReview.hint.not_issued_secondary_key_required": "미발급 입사 예정 직원은 생년월일 또는 사번이 있어야 합니다.",
   "importReview.hint.duplicate_candidate": "미발급 입사 예정 직원 가운데 성명과 보조 식별 키가 같은 대상이 이미 있습니다.",
   "importReview.refusal.two_digit_year": "연도가 2자리이거나 1900년 이전입니다",
+  "importReview.refusal.exit_dates_differ": "퇴직 날짜가 열마다 다릅니다",
   "importReview.refusal.rrn_mod11_invalid": "번호 검증 숫자가 맞지 않습니다",
   "importReview.refusal.rrn_invalid": "신분증 번호 형식이 맞지 않습니다",
   "importReview.refusal.id_type_invalid": "신분증 유형을 읽지 못했습니다",

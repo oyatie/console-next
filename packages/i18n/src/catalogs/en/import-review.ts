@@ -158,6 +158,7 @@ export const enImportReview = {
   "importReview.hint.not_issued_secondary_key_required": "A starting-soon hire without an ID requires a date of birth or employee number.",
   "importReview.hint.duplicate_candidate": "Another starting-soon hire without an ID already has the same name and secondary key.",
   "importReview.refusal.two_digit_year": "Two-digit or pre-1900 year",
+  "importReview.refusal.exit_dates_differ": "The columns give different exit dates",
   "importReview.refusal.rrn_mod11_invalid": "Invalid registration check digit",
   "importReview.refusal.rrn_invalid": "Invalid registration number format",
   "importReview.refusal.id_type_invalid": "Unrecognized identity type",

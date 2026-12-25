@@ -37,6 +37,16 @@ const dayEarlier = (v: string | number | boolean | Date) => {
   const day = `${y.padStart(4, "20")}-${m.padStart(2, "0")}-${d.padStart(2, "0")}`;
   return !isDate(day) ? v : y.length === 4 ? addDays(day, -1) : addDays(day, -1).slice(2).replaceAll("-", ".");
 };
+/**
+ * The form's column holds the last working day: the first of the file's exit columns with a value is the one the import
+ * read, a day earlier when it holds the day after. Two that disagree go together, for a person to say which is right.
+ */
+function exitDate(columns: { day: "last_day" | "day_after" | null; value: ReturnType<typeof plain> }[], { reason_code }: Skipped) {
+  const filled = columns.flatMap(({ day, value }) => (value === null || value === "" ? [] : [{ day, value }]));
+  if (reason_code === "exit_dates_differ") return filled.map(({ value }) => (value instanceof Date ? value.toISOString().slice(0, 10) : String(value))).join(", ");
+  const first = filled[0];
+  return !first ? null : first.day === "day_after" ? dayEarlier(first.value) : first.value;
+}
 /** The cell a correction is needed in, as spreadsheets mark one. */
 const AT_FAULT: Fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFC7CE" } };
 
@@ -64,13 +74,15 @@ export async function skippedWorkbook({ file, preview }: Uploaded, rows: readonl
     out.getCell(1).value = skippedReason(skipped);
     const sheet = from.getWorksheet(skipped.sheet);
     const read = preview.sheets.find((s) => s.name === skipped.sheet);
+    const typed = (column: string) => {
+      const source = sheet?.getCell(`${column}${skipped.row}`);
+      return source ? plain(source.formula ? source.result : source.value) : null;
+    };
+    const exit = exitDate((read?.exit_columns ?? []).map(({ column, day }) => ({ day, value: typed(column) })), skipped);
+    if (exit !== null) out.getCell(at("exit_date")).value = exit;
     for (const { column, target } of read?.columns ?? []) {
-      if (!sheet || !target) continue;
-      const source = sheet.getCell(`${column}${skipped.row}`);
-      const written = plain(source.formula ? source.result : source.value);
-      // The form's column holds the last working day; the file's was answered to hold the day after it.
-      const after = target === "exit_date" && read?.exit_day?.answer === "day_after";
-      const value = after && written !== null ? dayEarlier(written) : written;
+      if (!target || target === "exit_date") continue;
+      const value = typed(column);
       const cell = out.getCell(at(target));
       // Two columns of one field, such as two qualifications, share its cell.
       if (value !== null) cell.value = cell.value == null ? value : `${cell.text}, ${String(value)}`;
