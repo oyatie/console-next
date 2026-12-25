@@ -50,6 +50,8 @@ test("clock times after the close say whether they need a decision, and the reco
   expect(render()).toContain(waiting);
   day.after_close = { owed: false, clocked_at: "2026-10-06T12:00:00Z" };
   expect(render()).toContain(t("attendanceClose.after.scheduled"));
+  day.after_close = { owed: true, clocked_at: "2026-10-06T12:00:00Z", short_minutes: 300 };
+  expect(render()).toContain(`${t("attendanceClose.after.owed")} · ${t("attendanceClose.after.short", { time: fmtMinutes(300) })}`);
   day.entry = { id: "entry", batch_id: "batch", kind: "TIMES", segments: [{ start: 540, end: 1080 }], source: "MANUAL", evidence_kind: "PAPER_SHEET", undone: false, created_at: "2026-10-06T00:30:00Z", created_by_name: "Clerk" };
   day.after_close = { owed: true, clocked_at: "2026-10-06T12:00:00Z", entry_id: "entry", left_out_minutes: 180 };
   state.closed = true;

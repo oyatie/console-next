@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { readFileSync } from "node:fs";
 import { i18n, loadCatalog, LOCALES, t } from "@console/i18n";
+import { fmtMonth } from "@console/i18n/format";
 import { beforeAll, expect, test } from "vitest";
 import { koAttendanceRecords } from "../../../../../packages/i18n/src/catalogs/ko/attendance-records";
 import { enAttendanceRecords } from "../../../../../packages/i18n/src/catalogs/en/attendance-records";
 import type { DraftCode } from "./domain/grammar";
 import { ApiError } from "./api";
-import { adjustedText, boardGroupMeta, closeCheckDetail, closeCheckLabel, closeRefusal, dateText, dayPaneHead, entryText, refusalText, subjectsLabel, toneCounts } from "./present";
+import { adjustedText, boardGroupMeta, closeCheckDetail, closeCheckLabel, closeRefusal, dateText, dayPaneHead, entryText, payrollLockText, refusalText, subjectsLabel, toneCounts } from "./present";
 
 test("every parser and cell refusal has its own copy in both locales", async () => {
   const parseCodes = {
@@ -173,4 +174,11 @@ test("a save receipt names the person and day the server split, gave a break or 
   expect(note[5]).toBe(t("attendance.hours.adjusted.more", { n: 2 }));
   expect(note[5]).toContain("2");
   expect(adjustedText(many.slice(0, 5), nameOf)).toHaveLength(5);
+});
+
+test("a payroll lock names the month only when it holds all of it, and else the pay groups that may be named", () => {
+  const month = fmtMonth("2026-12");
+  expect(payrollLockText({ whole_month: true, pay_groups: [] }, "2026-12")).toBe(t("attendanceClose.after.payrollLocked", { month }));
+  expect(payrollLockText({ whole_month: false, pay_groups: [] }, "2026-12")).toBe(t("attendanceClose.after.payrollLockedPart", { month }));
+  expect(payrollLockText({ whole_month: false, pay_groups: ["Office", "Drivers"] }, "2026-12")).toBe(t("attendanceClose.after.payrollLockedGroups", { month, groups: "Office, Drivers" }));
 });

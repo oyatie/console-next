@@ -174,7 +174,7 @@ export const koAttendance: Record<keyof typeof enAttendance, string> = {
   "attendance.monthConsole.bottom.checkAction": "확인",
   "attendance.monthConsole.bottom.basisTitle": "집계 기준",
   "attendance.monthConsole.bottom.more": "{count, number}건 더 보기",
-  "attendance.monthConsole.bottom.toggleSummary": "미확인 예외 {count, number}건 · 집계 기준",
+  "attendance.monthConsole.bottom.toggleSummary": "{title} {count, number}건 · 집계 기준",
   "attendance.monthConsole.bottom.expand": "펼치기",
   "attendance.monthConsole.bottom.collapse": "접기",
   "attendance.monthConsole.legend.blocking": "마감 불가 (미기록·퇴근 누락·일정 없음)",

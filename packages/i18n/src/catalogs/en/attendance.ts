@@ -164,7 +164,7 @@ export const enAttendance = {
   "attendance.monthConsole.bottom.checkAction": "Inspect",
   "attendance.monthConsole.bottom.basisTitle": "Recognition basis",
   "attendance.monthConsole.bottom.more": "Show {count, number} more",
-  "attendance.monthConsole.bottom.toggleSummary": "{count, number} open exceptions · recognition basis",
+  "attendance.monthConsole.bottom.toggleSummary": "{title}: {count, number} · recognition basis",
   "attendance.monthConsole.bottom.expand": "Show",
   "attendance.monthConsole.bottom.collapse": "Hide",
   "attendance.monthConsole.legend.blocking": "Blocking (missing record or schedule)",

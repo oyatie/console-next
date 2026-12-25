@@ -28,7 +28,7 @@ test("a day of a leave of absence stays blank, as the board draws no mark for it
   expect(consoleCellContent(cell({ off_work: "LEAVE_OF_ABSENCE" }))).toBeNull();
 });
 
-test("a day clocked after the close keeps what it shows and gets a marked corner only while pay may be due", () => {
+test("a day clocked after the close keeps what it shows and gets a marked corner only while pay may change", () => {
   const recorded = { entry_kind: "TIMES", recognised: 420 } as const;
   const shown = (owed: boolean) => renderToStaticMarkup(<>{consoleCellContent(cell({ ...recorded, after_close: { owed, clocked_at: "2026-10-13T12:00:00Z" } }))}</>);
   expect(shown(true)).toMatch(/^7<span[^>]*data-corner/);

@@ -7,12 +7,13 @@ import { MonthGridBottomSplit, MonthGridEmptyCell } from "../../../ui/patterns/m
 import { Table } from "../../../ui/table";
 import { GLYPH } from "../domain/day";
 import type { OpenIssueRow } from "../domain/month-console-summary";
+import { shortText } from "../present";
 import s from "./records.module.css";
 
 const markText = ({ mark }: OpenIssueRow) => (mark === "AFTER_CLOSE" ? t("attendanceClose.after.kind") : t(`attendanceRecords.mark.${mark}`));
 
 function recognitionSummary(item: OpenIssueRow): string {
-  if (item.mark === "AFTER_CLOSE") return t("attendanceClose.after.uncounted");
+  if (item.mark === "AFTER_CLOSE") return [t("attendanceClose.after.uncounted"), shortText(item)].filter(Boolean).join(" · ");
   if (item.tone === "danger") return t("attendance.monthConsole.bottom.blocksClose");
   if (item.mark === "ABSENT") return t("attendance.monthConsole.bottom.notWorkedDay");
   return t("attendance.monthConsole.bottom.countedInRecognised");
@@ -46,7 +47,7 @@ export function MonthConsoleBottom({
 
   return (
     <MonthGridBottomSplit
-      toggleLabel={t("attendance.monthConsole.bottom.toggleSummary", { count: issues.length })}
+      toggleLabel={t("attendance.monthConsole.bottom.toggleSummary", { title, count: issues.length })}
       expandLabel={t("attendance.monthConsole.bottom.expand")}
       collapseLabel={t("attendance.monthConsole.bottom.collapse")}
       issuesTitle={title}

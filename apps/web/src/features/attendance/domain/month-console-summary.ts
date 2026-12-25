@@ -26,6 +26,7 @@ export type OpenIssueRow = {
   recognised: number;
   unrecognised: number;
   notWorked: number;
+  short_minutes?: number;
 };
 
 const HOLIDAY_KINDS = new Set([
@@ -67,7 +68,7 @@ const waits = (cell: GridRow["cells"][number], filter: AfterCloseFilter) => cell
 const hasIssue = (r: GridRow) =>
   r.totals.blocking + r.totals.decision > 0 || r.cells.some(c => c.after_close?.owed || (c.marks?.length ?? 0) > 0);
 
-/** Pay may be due for the day, and its record can stay as it is. */
+/** Pay may change by the day, and its record can stay as it is. */
 export const toKeep = (late: AfterClose | undefined) =>
   late?.owed && late.entry_id ? [{ ...late, entry_id: late.entry_id }] : [];
 
@@ -177,10 +178,11 @@ export function extractOpenIssues(rows: readonly GridRow[], filter?: AfterCloseF
         recognised: cell.recognised,
         unrecognised: cell.unrecognised,
         notWorked: cell.not_worked,
+        short_minutes: cell.after_close?.short_minutes,
       });
     }
   }
-  // Pay may be due for the days clocked after the close, and nothing else asks about them. A mark from a newer server has a tone of its own.
+  // Pay may change by the days clocked after the close, and nothing else asks about them. A mark from a newer server has a tone of its own.
   const rank = (item: OpenIssueRow) => (item.mark === "AFTER_CLOSE" ? -1 : SEVERITY_RANK[item.tone] ?? SEVERITY_RANK.info);
   items.sort((a, b) => {
     const rankDiff = rank(a) - rank(b);

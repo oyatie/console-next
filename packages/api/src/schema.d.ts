@@ -18906,7 +18906,7 @@ export interface components {
         AttachmentStage: "REQUEST" | "BEFORE" | "DURING" | "AFTER" | "REPORT" | "OUTSOURCE_RESULT";
         /** @description The day was clocked after a close, and no record has taken it in. */
         AttendanceAfterClose: {
-            /** @description Pay may be due: the clock runs past the record, or there is none and the day is not one that fixed monthly pay already covers. That takes monthly or annual pay on file for the day, no leave of any kind on it, and the clock within the schedule: past it by no more than the minutes the company takes notice of, with no night or holiday minutes, a clock-in and a clock-out. False: clocked as scheduled, and nothing is owed. */
+            /** @description Pay may change: the clock runs past the record, or there is none and the day is not one that fixed monthly pay already covers. That takes monthly or annual pay on file for the day, no leave of any kind on it, and the day clocked as scheduled: neither past the schedule nor short of it by more than the minutes the company takes notice of, with no night or holiday minutes, a clock-in and a clock-out. False: clocked as scheduled, and nothing is owed. */
             owed: boolean;
             /**
              * Format: date-time
@@ -18916,6 +18916,8 @@ export interface components {
             entry_id?: components["schemas"]["Uuid"];
             /** @description Clocked outside the record entry_id, so not counted while that stays as it is. Absent while a clock-in or a clock-out is missing, and with entry_id where no record can stay: there is none, or only a clock-in. */
             left_out_minutes?: number;
+            /** @description Planned and not clocked, away in between included, where no record can stay. Absent within the minutes the company takes notice of. */
+            short_minutes?: number;
         };
         AttendanceBoardGroup: {
             workplace_id?: components["schemas"]["Uuid"];
@@ -19628,7 +19630,7 @@ export interface components {
             overtime_people_count: number;
             /**
              * Format: int64
-             * @description Everyone the filters reach, not this page alone, clocked after a close with pay that may be due.
+             * @description Everyone the filters reach, not this page alone, clocked after a close with pay that may change.
              */
             after_close_people?: number;
             /**
@@ -19641,8 +19643,13 @@ export interface components {
              * @description The other days clocked after a close, as scheduled.
              */
             after_close_as_scheduled_days?: number;
-            /** @description Some of these days are left out by a payroll lock that is in force alone, their attendance month having no close. */
-            after_close_payroll_locked?: boolean;
+            /** @description Payroll locks in force alone leave some of these days out, their attendance month having no close. */
+            after_close_payroll_lock?: {
+                /** @description They lock the whole month for the whole company. */
+                whole_month: boolean;
+                /** @description The names of the pay groups they are for. Empty where that is the whole company, or a group that is not named to everybody. */
+                pay_groups: string[];
+            };
         };
         /** @description Whether a person's attendance month takes writes. CLOSED refuses them (lock_id is the payroll period lock to request an unlock of, null when none covers the month); REOPENED takes them while an approved period unlock is open, until relock_at (null only for an unlock without a time box). */
         AttendanceMonthState: {
@@ -30309,7 +30316,7 @@ export interface components {
                 };
                 /** @description Clocked in and not out, and it is more than four hours past the planned end of the shift. Absent otherwise. */
                 missing_out?: boolean;
-                /** @description Clocked after a close that no record has taken in, and pay may be due: HR takes it over. Absent otherwise. */
+                /** @description Clocked after a close that no record has taken in, and pay may change: HR takes it over. Absent otherwise. */
                 after_close?: boolean;
                 /** @description HR kept the record of the day beside these clock times. Absent otherwise. */
                 kept?: {
@@ -43004,7 +43011,7 @@ export interface operations {
                 legal_entity_id?: components["schemas"]["Uuid"];
                 workplace_id?: components["schemas"]["Uuid"];
                 unit_id?: components["schemas"]["Uuid"];
-                /** @description Only people with a day clocked after a close that waits for a decision: owed, pay may be due; as_scheduled, clocked as scheduled. The summary still counts everyone. */
+                /** @description Only people with a day clocked after a close that waits for a decision: owed, pay may change; as_scheduled, clocked as scheduled. The summary still counts everyone. */
                 after_close?: "owed" | "as_scheduled";
                 cursor?: string;
                 limit?: number;

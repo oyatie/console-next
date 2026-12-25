@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import type { components } from "@console/api/schema";
 import { isMessageId, t } from "@console/i18n";
 import { useReleaseToggle } from "../../lib/release-toggles";
 import { fmtDate, fmtDateTime, fmtMinutes, fmtMonth, fmtWeekday } from "@console/i18n/format";
@@ -227,6 +228,16 @@ export const closeRefusal = (error: unknown) => (code: string): string | undefin
 
 /** What an after-close filter asks about. */
 export const afterCloseText = (filter: AfterCloseFilter) => t(filter === "owed" ? "attendanceClose.after.owed" : "attendanceClose.after.scheduled");
+
+/** How far a day clocked after the close falls short of its plan. */
+export const shortText = ({ short_minutes: short }: { short_minutes?: number }) => (short ? t("attendanceClose.after.short", { time: fmtMinutes(short) }) : undefined);
+
+/** Why days of an open month came after a close: the payroll of the company, of some of the days or of some pay groups is locked. */
+export function payrollLockText({ whole_month, pay_groups }: NonNullable<components["schemas"]["AttendanceMonthGridSummary"]["after_close_payroll_lock"]>, month: string) {
+  if (whole_month) return t("attendanceClose.after.payrollLocked", { month: monthText(month) });
+  if (!pay_groups.length) return t("attendanceClose.after.payrollLockedPart", { month: monthText(month) });
+  return t("attendanceClose.after.payrollLockedGroups", { month: monthText(month), groups: pay_groups.join(", ") });
+}
 
 /** What stays out of the hours when these records are kept: said before the press that keeps them. */
 export function leftOutText(days: readonly { left_out_minutes?: number }[]) {
