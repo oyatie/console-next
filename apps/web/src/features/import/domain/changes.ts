@@ -7,11 +7,14 @@ import type { ImportDeferred, ImportRow } from "./contract";
  */
 export type ChangedCell = { key: string; person?: string | null; number?: string; name: string; field: string; from?: string | null; to?: string | null; route?: ImportDeferred["route"] };
 
-/** Every cell an update row changes, then every difference another procedure owns, in row order; exit cells have a list of their own. */
+/** The differences of a row that another procedure makes. An exit cell that is no exit is nobody's task: those have a list of their own. */
+export const heldTasks = (r: ImportRow) => (r.deferred ?? []).filter((d) => d.route !== "not_exit");
+
+/** Every cell an update row changes, then every difference another procedure owns, in row order. */
 export const changedCells = (rows: readonly ImportRow[]): ChangedCell[] =>
   rows.flatMap((r) => [
     ...(r.outcome === "update" ? (r.diff ?? []) : []).map((d) => ({ key: r.source_key, person: r.employee_id, number: r.employee_number, name: r.name, field: d.field, from: d.from, to: d.to })),
-    ...(r.deferred ?? []).filter((d) => d.route !== "not_exit").map((d) => ({ key: r.source_key, person: r.employee_id, number: r.employee_number, name: r.name, field: d.field, from: d.from, to: d.to, route: d.route })),
+    ...heldTasks(r).map((d) => ({ key: r.source_key, person: r.employee_id, number: r.employee_number, name: r.name, field: d.field, from: d.from, to: d.to, route: d.route })),
   ]);
 
 /** The differences of applied rows that the import did not write, so the done step names each and the flow that makes it. */

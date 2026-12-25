@@ -7,13 +7,25 @@ import { heldChanges } from "../domain/changes";
 import { heldName, heldSides, routeLabel } from "../present";
 import { PersonName } from "./person-name";
 
-/** Not applied: an import never moves a person's department, status, entity or number; each change goes to its own flow. */
+/**
+ * Not applied: an import never moves a person's department, status, entity or number; each change goes to its own flow.
+ * The exit cells that were no exit stand apart, as they are nobody's task.
+ */
 export function HeldChanges({ rows }: { rows: readonly ImportRow[] }) {
   const held = heldChanges(rows);
-  if (held.length === 0) return null;
-  const title = t("import.done.held", { count: held.length });
+  const tasks = held.filter((h) => h.change.route !== "not_exit");
   return (
-    <Card titleId="import-held" title={title} level={3}>
+    <>
+      <List id="import-held" title={t("import.done.held", { count: tasks.length })} held={tasks} />
+      <List id="import-held-exits" title={t("importSheet.exit.cells")} held={held.filter((h) => h.change.route === "not_exit")} />
+    </>
+  );
+}
+
+function List({ id, title, held }: { id: string; title: string; held: ReturnType<typeof heldChanges> }) {
+  if (held.length === 0) return null;
+  return (
+    <Card titleId={id} title={title} level={3}>
       <Table
         label={title}
         rows={held}

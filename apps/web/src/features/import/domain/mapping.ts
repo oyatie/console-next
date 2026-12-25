@@ -1,7 +1,7 @@
 // How the operator tells the server where a sheet's header is and what each column is (IMPORT-2 `mapping`), sent with
 // the file again. Only sheets the operator edited are sent; the server detects the rest on its own.
 import type { ImportSheet } from "./contract";
-import { exitsAnswered, type ExitAnswers, type ExitDay } from "./exit-columns";
+import { exitsAnswered, keepingExits, type ExitDay } from "./exit-columns";
 import { isAllowedTargetForHeader } from "./restricted";
 
 export type SheetMapping = { header_row?: number; columns?: Record<string, string | null>; skip?: boolean; two_digit_year_base?: string; exit_day?: Record<string, ExitDay> };
@@ -97,14 +97,14 @@ const SAVED_SOURCES = new Set(["remembered", "form", "operator"]);
  * every exit column is answered, so one action of a person can confirm them together. A column suggested from a header
  * or from its values is not covered.
  */
-export const savedMappingSheets = (sheets: readonly ImportSheet[], exits: ExitAnswers = {}) =>
-  sheets.filter((s) => s.needs_confirmation && exitsAnswered(s, exits) && s.header_row != null && (s.columns?.length ?? 0) > 0
+export const savedMappingSheets = (sheets: readonly ImportSheet[], mapping: Mapping = {}) =>
+  sheets.filter((s) => s.needs_confirmation && exitsAnswered(s, mapping) && s.header_row != null && (s.columns?.length ?? 0) > 0
     // A column that holds values under no header is never remembered: it is listed, mapped to nothing.
     && s.columns!.every((c) => SAVED_SOURCES.has(c.source) || (c.label === "" && c.target == null)) && draftProblem(draftOf(s)) === null);
 
 /** The mapping that confirms those sheets exactly as they were read. */
 export const confirmingSaved = (mapping: Mapping, sheets: readonly ImportSheet[]): Mapping =>
-  ({ ...mapping, ...Object.fromEntries(sheets.map((s) => [s.name, sheetMapping(draftOf(s, mapping[s.name]))])) });
+  ({ ...mapping, ...Object.fromEntries(sheets.map((s) => [s.name, keepingExits(sheetMapping(draftOf(s, mapping[s.name])), s, mapping)])) });
 
 /** Sheets that keep the dry run closed until the operator confirms their bindings. */
 export const sheetsToMap = (sheets: readonly ImportSheet[]) => sheets.filter((s) => s.status === "needs_mapping");

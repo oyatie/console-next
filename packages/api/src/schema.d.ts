@@ -24029,7 +24029,7 @@ export interface components {
                 /** @description entity_transfer (r3:worst-case-22): a legal entity change is a group transfer (or a mistake in the file), never a personnel order; the department change of the same row takes this route too. Import never moves anyone between legal entities. On a row that names no other entity, a workplace or department of one takes it too, `from` and `to` each reading `legal entity > place`. placement — the person has no workplace yet and is placed in the queue of unplaced people. former — the record of someone who left stays as it is. own_record — a roster fact of the uploader, which someone else corrects; an address, email or note is named without its value. employment_type — the person has no employment type yet, which a contract or probation end needs first. started — the file has a pending hire who has already started: no order undoes a start. pre_hire — a pending hire becomes active on the hire date. not_exit — a cell of an exit column that is not the exit date taken: its column, or a person for this one cell, says that it is no exit. It is not kept; `from` is the heading it stands under in the file, with its column letter if another has the same, and `to` its text. */
                 route: string;
             }[];
-            /** @description The filled exit cells of a row that is refused, or of which one is not taken over (`deferred`, not_exit), for a person to answer each through the run's cell repairs. */
+            /** @description The filled exit cells of a row that is not excluded, for a person to answer each through the run's cell repairs. */
             exit_cells?: {
                 /** @description Column letter; empty for a last working day given for the person beside the file. */
                 column: string;
@@ -24472,7 +24472,7 @@ export interface components {
                     date: string | null;
                     /** Format: date */
                     day_before: string | null;
-                    /** @description How many people have nothing in the sheet's other exit columns, so that no other date contradicts a wrong answer; 0 with no other column. */
+                    /** @description How many people have a date here and nothing in the sheet's other exit columns, so that no other date contradicts a wrong answer; 0 with no other column. */
                     alone: number;
                 };
             }[];

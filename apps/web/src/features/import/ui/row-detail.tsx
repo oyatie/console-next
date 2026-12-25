@@ -4,6 +4,7 @@ import { LEAVE_TYPE } from "../../../lib/labels";
 import { EnumCode } from "../../../ui/enum-value";
 import { t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
+import { heldTasks } from "../domain/changes";
 import type { ImportRow } from "../domain/contract";
 import { factText, fieldLabel, heldName, heldSides, leaveTypeLabel, outcomeLabel, refusalLabel, routeLabel } from "../present";
 import s from "./import.module.css";
@@ -14,6 +15,7 @@ import s from "./import.module.css";
  */
 export function RowDetail({ r, extra, toCreate = false }: { r: ImportRow; extra?: ReactNode; toCreate?: boolean }) {
   const leave = r.new_person?.leave;
+  const tasks = heldTasks(r);
   // The roster facts the row records (nationality, visa status, dates, codes, qualifications), and the ones whose cell
   // the import could not read, which stay empty for a later fill.
   const facts = r.facts ?? [];
@@ -39,9 +41,9 @@ export function RowDetail({ r, extra, toCreate = false }: { r: ImportRow; extra?
           {unread.map((field) => <li key={field} className={s.held}>{t("import.rows.factUnread", { field: fieldLabel(field) })}</li>)}
         </ul>
       )}
-      {(r.deferred?.length ?? 0) > 0 && (
+      {tasks.length > 0 && (
         <ul className={s.lines}>
-          {r.deferred!.map((h, at) => {
+          {tasks.map((h, at) => {
             const [before, after] = heldSides(h);
             return <li key={at} className={s.held}>{t("import.rows.held", { field: heldName(h), before, after, route: routeLabel(h.route) })}</li>;
           })}

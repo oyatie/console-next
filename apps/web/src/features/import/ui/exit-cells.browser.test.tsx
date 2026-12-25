@@ -14,19 +14,26 @@ const rows = [
   person(4, "insert", cell("E", "2027-01-01", "not_exit")),
 ];
 const HARNESS_CODE = `
-import { createElement } from 'react';
+import { createElement, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { configure } from '@console/api';
 import { loadCatalog } from '@console/i18n';
-import { ExitCells } from '/apps/web/src/features/import/ui/exit-cells.tsx';
+import { ExitCells, ExitDates } from '/apps/web/src/features/import/ui/exit-cells.tsx';
 import { initialPicks } from '/apps/web/src/features/import/domain/steps.ts';
 import '/apps/web/src/app.css';
 configure({ baseUrl: location.origin, refresh: { kind: 'cookie' }, passkeys: { get: async () => null, create: async () => null } });
 await loadCatalog('ko');
 const noop = () => undefined;
-createRoot(document.getElementById('root')).render(createElement(QueryClientProvider, { client: new QueryClient() },
-  createElement(ExitCells, { dry: { run_id: 'run-1', rows: ${JSON.stringify(rows)} }, picks: initialPicks(), busy: false, onDryRun: noop, onExpired: noop })));
+const rows = ${JSON.stringify(rows)};
+const common = { picks: initialPicks(), busy: false, onDryRun: noop, onExpired: noop };
+function Page() {
+  const [person, onPerson] = useState();
+  const row = rows.find((r) => r.source_key === person);
+  return createElement('main', null, createElement(ExitCells, { ...common, dry: { run_id: 'run-1', rows }, person, onPerson }),
+    row && createElement(ExitDates, { ...common, key: person, row, runId: 'run-1' }));
+}
+createRoot(document.getElementById('root')).render(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(Page)));
 `;
 
 let h: Awaited<ReturnType<typeof startHarness>>;
@@ -44,8 +51,9 @@ test("one press or one typed date says of each cell what the file would", async 
   await openBrowserTestPage(h.page, h.url, groups);
   const saved = async (count: number) => { await expect.poll(() => sent.length).toBe(count); return sent[count - 1]; };
 
+  // Another cell says that one of them left: the press speaks of the text alone.
   await groups.getByRole("row").filter({ hasText: "here" }).click();
-  await h.page.getByRole("button", { name: t("importSheet.exit.allWork", { count: 2 }) }).click();
+  await h.page.getByRole("button", { name: t("importSheet.exit.noneExit", { text: "here", count: 2 }) }).click();
   expect(await saved(1)).toEqual({ k2: { "exit_date:D": "not_exit" }, k3: { "exit_date:D": "not_exit" } });
 
   // One of them did leave: every filled exit cell is shown with what its column holds, and only the changed one is sent.

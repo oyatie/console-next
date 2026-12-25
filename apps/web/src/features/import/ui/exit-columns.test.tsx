@@ -4,7 +4,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { loadCatalog, t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import type { ImportSheet } from "../domain/contract";
-import { answerColumn, answerQuestion, exitQuestions, type ExitAnswers } from "../domain/exit-columns";
+import { answerExits, exitQuestions } from "../domain/exit-columns";
+import type { Mapping } from "../domain/mapping";
 import { ExitColumns } from "./exit-columns";
 
 beforeAll(() => loadCatalog("ko"));
@@ -14,7 +15,7 @@ const sheet = (name: string, label: string, asked: { name: string | null; date: 
 });
 const nobody = { name: null, date: null, day_before: null, alone: 0 };
 const one = { name: "Synthetic One", date: "2026-03-01", day_before: "2026-02-28", alone: 3 };
-const draw = (sheets: ImportSheet[], answers: ExitAnswers = {}) => renderToStaticMarkup(<ExitColumns sheets={sheets} answers={answers} onAnswer={() => undefined} />);
+const draw = (sheets: ImportSheet[], mapping: Mapping = {}) => renderToStaticMarkup(<ExitColumns sheets={sheets} mapping={mapping} busy={false} onAnswer={() => undefined} />);
 const chosen = (html: string) => [...html.matchAll(/<input[^>]*type="radio"[^>]*>/g)].filter(([input]) => input.includes("checked")).length;
 
 test("a heading is asked about once, with every sheet it stands in, a person of each and nothing chosen", () => {
@@ -29,10 +30,14 @@ test("a heading is asked about once, with every sheet it stands in, a person of 
   expect(html).toContain(`>${t("importSheet.exit.column", { sheet: "Jan", column: "C" })}<`);
   expect(html).toContain(`${t("importSheet.exit.column", { sheet: "Feb", column: "C" })} · Synthetic One · ${fmtDate("2026-03-01")}`);
   expect(html).toContain(t("importSheet.exit.alone", { count: 3 }));
-  const q = exitQuestions(file)[0]!;
-  expect(chosen(draw(file, answerQuestion({}, q, "not_exit")))).toBe(1);
-  // One sheet's answer is not the question's.
-  expect(chosen(draw(file, answerColumn({}, q.columns[1]!, "last_day")))).toBe(0);
+  const { columns } = exitQuestions(file)[0]!;
+  const same = answerExits({}, columns, "not_exit");
+  expect(chosen(draw(file, same))).toBe(1);
+  expect(draw(file, same)).toContain(t("importSheet.exit.each"));
+  // One sheet's own answer is not the question's, and the list says so.
+  const own = draw(file, answerExits(same, [columns[1]!], "last_day"));
+  expect(chosen(own)).toBe(0);
+  expect(own).toContain(t("importSheet.exit.differ"));
 });
 
 test("a column without a heading is named by its letter, and one sheet alone has no list to open", () => {

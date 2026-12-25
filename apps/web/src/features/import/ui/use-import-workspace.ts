@@ -99,6 +99,7 @@ export function useImportWorkspace() {
     run,
     source,
     mapping,
+    setMapping,
     preview,
     picks,
     setPicks,

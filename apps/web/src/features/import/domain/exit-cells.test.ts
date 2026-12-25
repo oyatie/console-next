@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test } from "vitest";
 import type { ImportRow } from "./contract";
-import { allWork, exitGroups, stillWorks, typedDates, type ExitCell } from "./exit-cells";
+import { exitGroups, noExit, stillWorks, typedDates, type ExitCell } from "./exit-cells";
 
 const cell = (column: string, text: string, more: Partial<ExitCell> = {}): ExitCell => ({ column, label: `Head ${column}`, text, day: "last_day", last: null, ...more });
 const row = (n: number, outcome: ImportRow["outcome"], ...exit_cells: ExitCell[]) => ({ source_key: `k${n}`, sheet: "Staff", row: n, name: `Synthetic ${n}`, outcome, exit_cells }) as ImportRow;
@@ -26,7 +26,7 @@ test("text that is no date is grouped by column and text, and dates that are no 
     ["Head E", null, [["k1", "2027-01-01"], ["k7", "2027-01-01"]]],
     ["Head D", null, [["k7", "here"]]],
   ]);
-  expect(allWork(exitGroups(rows)[0]!)).toEqual({ k2: { "exit_date:D": "not_exit" }, k3: { "exit_date:D": "not_exit" } });
+  expect(noExit(exitGroups(rows)[0]!)).toEqual({ k2: { "exit_date:D": "not_exit" }, k3: { "exit_date:D": "not_exit" } });
 });
 
 test("one person's answers go to the cells that say an exit, or beside the file", () => {

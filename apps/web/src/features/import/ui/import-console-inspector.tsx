@@ -6,6 +6,7 @@ import { Banner } from "../../../ui/banner/banner";
 import { Card } from "../../../ui/card/card";
 import { Chip } from "../../../ui/chip";
 import type { ImportDryRun, ImportRow, ReviewItem } from "../domain/contract";
+import { asksExit } from "../domain/exit-cells";
 import { canRecordRowIdentifier, rowOf } from "../domain/review";
 import type { Picks } from "../domain/steps";
 import { itemRemediationHintKey, rowRemediationHintKey } from "../domain/triage";
@@ -15,6 +16,7 @@ import { ReviewResolve } from "./review-resolve";
 import { RowDetail } from "./row-detail";
 import s from "./import-console.module.css";
 
+const ExitDates = lazy(() => chunk(import("./exit-cells")).then((m) => ({ default: m.ExitDates })));
 const RowIdentifierControl = lazy(() => chunk(import("./resolve-controls")).then((m) => ({ default: m.RowIdentifierControl })));
 
 export function ImportConsoleInspector({
@@ -95,6 +97,12 @@ export function ImportConsoleInspector({
               {showPreHireSecondaryNote && <Chip tone="info">{t("import.rows.preHireBadge")}</Chip>}
               {sexText && <div className={s.mutedLine}>{t(sexMapped ? "import.rows.sexRecorded" : "import.rows.sexDerived", { sex: sexText })}</div>}
               {showRowHint && <Banner tone="warn">{t(rowHintKey as "importReview.hint.invalid_date", hintField(activeRow))}</Banner>}
+              {/* A person's exit cells are answered here too, taken over or not, unless the open question is about them. */}
+              {onDryRun && (activeRow.exit_cells?.length ?? 0) > 0 && !(sameItemAndRow && asksExit(currentItem!, activeRow)) && (
+                <Suspense fallback={null}>
+                  <ExitDates key={activeRow.source_key} row={activeRow} runId={dry.run_id} picks={picks} busy={busy} onDryRun={onDryRun} onExpired={onExpired ?? (() => undefined)} />
+                </Suspense>
+              )}
               {showRowIdentifier && onDryRun && (
                 <Suspense fallback={null}>
                   <RowIdentifierControl

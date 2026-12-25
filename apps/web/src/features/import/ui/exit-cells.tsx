@@ -10,7 +10,7 @@ import { Field, TextInput } from "../../../ui/field/field";
 import { LongTable } from "../../../ui/long-table/long-table";
 import { Table } from "../../../ui/table";
 import type { ImportDryRun, ImportRow } from "../domain/contract";
-import { allWork, exitGroups, holdsExit, repairKey, stillWorks, typedDates, type ExitGroup } from "../domain/exit-cells";
+import { exitGroups, holdsExit, noExit, repairKey, stillWorks, typedDates, type ExitGroup } from "../domain/exit-cells";
 import type { Picks } from "../domain/steps";
 import { factText, importError, routeLabel } from "../present";
 import { useCellRepairCommand } from "./use-resolve-commands";
@@ -21,17 +21,16 @@ type Common = { picks: Picks; busy: boolean; onDryRun: (d: ImportDryRun) => void
 
 /**
  * The exit cells that made nobody a former employee, by column: a text that is no date, which one press settles for
- * everybody with it, and the dates of a column that holds no exit. Each person can be given a last working day here,
- * before the import.
+ * everybody with it, and the cells that were no exit. A person chosen here opens with their exit cells (ExitDates), as
+ * from the rows.
  */
-export function ExitCells({ dry, ...common }: Common & { dry: ImportDryRun }) {
-  const [sel, setSel] = useState<{ group: string; person?: string } | null>(null);
-  const cmd = useCellRepairCommand((d) => (document.getElementById("import-dry")?.focus(), common.onDryRun(d)));
-  useExpiry(cmd.error, common.onExpired);
+export function ExitCells({ dry, picks, busy, onDryRun, onExpired, person, onPerson }: Common & { dry: ImportDryRun; person?: string; onPerson: (key: string) => void }) {
+  const [sel, setSel] = useState<string | null>(null);
+  const cmd = useCellRepairCommand((d) => (document.getElementById("import-dry")?.focus(), onDryRun(d)));
+  useExpiry(cmd.error, onExpired);
   const groups = exitGroups(dry.rows);
   if (groups.length === 0) return null;
-  const open = groups.find((g) => g.key === sel?.group);
-  const person = open?.people.find(({ row }) => row.source_key === sel?.person)?.row;
+  const open = groups.find((g) => g.key === sel);
   const named = (g: ExitGroup) => `${g.sheet} · ${g.label}`;
   return (
     <Card titleId="import-exit-cells" title={t("importSheet.exit.cells")} flush>
@@ -40,7 +39,7 @@ export function ExitCells({ dry, ...common }: Common & { dry: ImportDryRun }) {
         rows={groups}
         rowId={(g) => g.key}
         selected={open?.key}
-        onSelect={(group) => (cmd.reset(), setSel({ group }))}
+        onSelect={(group) => (cmd.reset(), setSel(group))}
         columns={[
           { header: t("importSheet.exit.cells.column"), cell: named },
           { header: t("importValues.col.text"), cell: (g) => g.text ?? "—" },
@@ -52,8 +51,8 @@ export function ExitCells({ dry, ...common }: Common & { dry: ImportDryRun }) {
         <div className={s.resolve}>
           {open.text !== null && (
             <div className={s.edge}>
-              <Button variant="primary" disabled={common.busy || cmd.isPending} onClick={() => cmd.run({ runId: dry.run_id, cells: allWork(open), picks: common.picks })}>
-                {t("importSheet.exit.allWork", { count: open.people.length })}
+              <Button variant="primary" disabled={busy || cmd.isPending} onClick={() => cmd.run({ runId: dry.run_id, cells: noExit(open), picks })}>
+                {t("importSheet.exit.noneExit", { text: open.text, count: open.people.length })}
               </Button>
               <CommandError error={cmd.error} recover={false} own={importError} />
             </div>
@@ -62,20 +61,19 @@ export function ExitCells({ dry, ...common }: Common & { dry: ImportDryRun }) {
             label={named(open)}
             rows={open.people}
             rowId={({ row }) => row.source_key}
-            activeRowId={person?.source_key}
+            activeRowId={person}
             hasMore={false}
             onLoadMore={() => undefined}
             empty={null}
             density="compact"
             mobileLayout="compact"
-            onRowAction={(id) => setSel({ group: open.key, person: id })}
+            onRowAction={onPerson}
             columns={[
               { id: "name", header: t("import.rows.col.name"), card: "title", cell: ({ row }) => row.name, rowHeader: true, width: "1fr" },
               { id: "row", header: t("importValues.col.rows"), card: "fact", cell: ({ row }) => row.row, width: 64 },
               { id: "text", header: t("importValues.col.text"), card: "fact", cell: ({ text }) => factText("exit_date", text), width: "1fr" },
             ]}
           />
-          {person && <div className={s.inset}><ExitDates key={person.source_key} row={person} runId={dry.run_id} {...common} /></div>}
         </div>
       )}
     </Card>

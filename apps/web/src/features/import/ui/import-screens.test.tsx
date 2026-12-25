@@ -81,7 +81,7 @@ const preview: ImportPreview = {
   sealed_identities: 3,
 };
 const renderPreview = (p: ImportPreview) => (
-  <PreviewStep preview={p} picks={initialPicks()} mapping={{}} rereading={false} onRemap={noop} onDryRun={noop} onExpired={noop} onRestart={noop} />
+  <PreviewStep preview={p} picks={initialPicks()} mapping={{}} rereading={false} onRemap={noop} onAnswer={noop} onReread={async () => p} onDryRun={noop} onExpired={noop} onRestart={noop} />
 );
 
 test("preview keeps restricted columns sealed and undecided sheets block dry run without a global customer-site reading", () => {

@@ -12,6 +12,7 @@ import { Toolbar } from "../../../ui/toolbar/toolbar";
 import { Chip } from "../../../ui/chip";
 import type { ImportDryRun, ImportRow, ReviewItem } from "../domain/contract";
 import { heldAnswer, placeOf, repairableCellField, canRecordRowIdentifier, resolveKind, rowOf, soleCompanyCandidate } from "../domain/review";
+import { asksExit } from "../domain/exit-cells";
 import { withChoice, type Picks } from "../domain/steps";
 import { choiceLabel, fieldLabel, itemValue, reviewReasonLabel, routeLabel, undatedOpening } from "../present";
 import { PersonName } from "./person-name";
@@ -80,7 +81,7 @@ export function ReviewResolve({ item, dry, picks, busy, onResolve, onSheets, onD
       <Suspense fallback={<Skeleton bones={["block"]} label={t("common.loading")} />}>
         {kind === "identity" && res && row && <Identity item={item} row={row} picks={picks} busy={busy} onResolve={onResolve} />}
         {/* A date against the stated employment status: either may be the wrong one. */}
-        {row && onDryRun && (repairField === "exit_date" || (item.reason === "status_conflict" && row.exit_cells)) && (
+        {row && onDryRun && asksExit(item, row) && (
           <ExitDates key={`${item.id}:exit`} row={row} runId={dry.run_id} picks={picks} busy={busy} onDryRun={onDryRun} onExpired={onExpired ?? (() => undefined)} />
         )}
         {kind === "cells" && row && repairField && repairField !== "exit_date" && onDryRun && (

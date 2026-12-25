@@ -12,6 +12,7 @@ import { Table } from "../../../ui/table";
 import { Card } from "../../../ui/card/card";
 import { dryRun, rowLimitOf, runExpired } from "../api";
 import type { ImportColumn, ImportDryRun, ImportPreview } from "../domain/contract";
+import { exitsChanged } from "../domain/exit-columns";
 import { sheetsToMap, type Mapping } from "../domain/mapping";
 import { type Picks } from "../domain/steps";
 import { lastMonth, monthPeriod, periodMissing } from "../domain/period";
@@ -37,13 +38,17 @@ export type PreviewConsoleParts = {
  * How the server read the workbook: each sheet's header row and columns (set them where it could not tell), what
  * each column becomes, and sample rows; then the dry run. A sheet still to map keeps the dry run closed, with why.
  */
-export function PreviewStep({ preview, picks, mapping, rereading, remapError, onRemap, onPeriod, onDryRun, onExpired, onRestart, restartLabel = t("import.otherFile"), consoleShell }: {
+export function PreviewStep({ preview, picks, mapping, rereading, remapError, onRemap, onAnswer, onReread, onPeriod, onDryRun, onExpired, onRestart, restartLabel = t("import.otherFile"), consoleShell }: {
   preview: ImportPreview;
   picks: Picks;
   mapping: Mapping;
   rereading: boolean;
   remapError?: unknown;
   onRemap: (m: Mapping) => void;
+  /** An exit column was answered: kept in the mapping for the next reading. */
+  onAnswer: (m: Mapping) => void;
+  /** Reads the file again with the mapping as it stands. */
+  onReread: () => Promise<ImportPreview>;
   /** Reads the file again with the pay period its days and hours worked belong to. */
   onPeriod?: (period: { start: string; end: string }) => void;
   onDryRun: (d: ImportDryRun) => void;
@@ -53,10 +58,13 @@ export function PreviewStep({ preview, picks, mapping, rereading, remapError, on
   restartLabel?: string;
   consoleShell?: (parts: PreviewConsoleParts) => ReactNode;
 }) {
-  const dry = useCommand({
-    run: () => dryRun(preview.run_id, picks),
-    onSuccess: onDryRun,
-  });
+  const dry = useCommand({ run: (runId: string) => dryRun(runId, picks), onSuccess: onDryRun });
+  // The rows come from the answers on screen: one changed since the file was read has it read again first. A reading that
+  // fails is said, and sent again, with the sheets.
+  const check = async () => {
+    const read = exitsChanged(preview.sheets, mapping) ? await onReread().catch(() => null) : preview;
+    if (read) dry.mutate(read.run_id);
+  };
   const shown = preview.columns.filter((c) => c.preview_allowed);
   const toMap = sheetsToMap(preview.sheets).length;
   const reason =
@@ -91,7 +99,7 @@ export function PreviewStep({ preview, picks, mapping, rereading, remapError, on
   // sheet's controls stay put.
   const mainPane = (
     <div className={s.pane}>
-      <SheetsPanel key={preview.run_id} preview={preview} mapping={mapping} busy={rereading} remapError={remapError} onRemap={onRemap} />
+      <SheetsPanel key={preview.run_id} preview={preview} mapping={mapping} busy={rereading || dry.isPending} remapError={remapError} onRemap={onRemap} onAnswer={onAnswer} />
       {periodCard}
       {summaryStats}
       {preview.sample_rows.length > 0 && (
@@ -146,7 +154,7 @@ export function PreviewStep({ preview, picks, mapping, rereading, remapError, on
       {reason ? (
         <DisabledReason control={(p) => <Button {...p} variant="primary">{t("import.dryRun")}</Button>} reason={reason} />
       ) : (
-        <Button variant="primary" disabled={dry.isPending || rereading} onClick={() => dry.mutate(undefined)}>{t("import.dryRun")}</Button>
+        <Button variant="primary" disabled={dry.isPending || rereading} onClick={() => void check()}>{t("import.dryRun")}</Button>
       )}
     </>
   );

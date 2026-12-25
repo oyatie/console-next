@@ -140,7 +140,9 @@ test("what an exit column holds is asked in every file, by one person's date @hr
   await cells.getByRole("row").filter({ hasText: "still here" }).click();
   expect(await admin.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await expectAccessible(admin, "import: exit cells that are no date");
-  await admin.getByRole("button", { name: t("importSheet.exit.allWork", { count: 1 }) }).click();
-  await expect(cells).toHaveCount(0);
+  await admin.getByRole("button", { name: t("importSheet.exit.noneExit", { text: "still here", count: 1 }) }).click();
+  // The cell stays listed once, as one that is no exit, and nothing of it is still asked.
+  await expect(cells.getByText(t("importChanges.route.not_exit"))).toHaveCount(1);
+  await expect(cells.getByRole("row").filter({ hasText: "still here" })).toHaveCount(0);
   await admin.context().close();
 });

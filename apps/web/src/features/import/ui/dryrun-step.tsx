@@ -148,7 +148,6 @@ export function DryRunStep({ picks, onPicks, dry, preview, onDryRun, onApplied, 
     [t("import.stat.blocking"), dry.review.blocking],
   ];
 
-  const exitCells = <ExitCells dry={dry} picks={picks} busy={rerun.isPending} onDryRun={onDryRun} onExpired={onExpired} />;
   const counts = triageCounts(dry.rows);
   const sexMapped = hasMappedSexColumn(preview);
   // A value question as the value table groups it (its answer covers every row with its key), remembered and catalog-matched
@@ -160,6 +159,7 @@ export function DryRunStep({ picks, onPicks, dry, preview, onDryRun, onApplied, 
     ?? (dry.rows.find((r) => r.source_key === firstActionableRowKey(dry)))
     ?? dry.rows[0];
 
+  const exitCells = <ExitCells dry={dry} picks={picks} busy={rerun.isPending} onDryRun={onDryRun} onExpired={onExpired} person={activeRow?.source_key} onPerson={selectRow} />;
   const noDepartment = withoutDepartment(dry.rows);
   const consequenceBlock = (
     <>
