@@ -2,8 +2,8 @@
 /* Virtual spacers for 2,000-row capacity (spec E6-grid, P-08, #28). Tokens only. */
 /* Virtual spacers own the scroll offset; browser anchoring must not adjust it. */
 .grid { overflow-anchor: none; }
-/* As tall as its rows, also while they are being redrawn: a list that is shorter for a moment loses its place at the end. */
-.grid { min-height: calc(var(--row-h) * var(--sheet-rows)); align-content: start; }
+/* As tall as its rows, its own border not counted, also while they are being redrawn: a list that is shorter for a moment, by the border alone too, loses its place at the end. */
+.grid { box-sizing: content-box; min-height: calc(var(--row-h) * var(--sheet-rows)); align-content: start; }
 
 .spacer {
   grid-column: 1 / -1;
