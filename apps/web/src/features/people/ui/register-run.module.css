@@ -9,7 +9,7 @@
 .main { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 .wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); min-width: 0; max-width: 100%; }
 @media (min-width: 768px) {
-  .wrap :global(.table) { --cell-px: var(--space-1); table-layout: fixed; font-size: var(--text-sm); }
+  .main .wrap table { --cell-px: var(--space-1); table-layout: fixed; font-size: var(--text-sm); }
   .wrap td { vertical-align: middle; }
   /* The entry row's fields share one top line, whatever stands under them. */
   .wrap tbody tr:last-child td { padding-block: var(--space-half); vertical-align: top; }
@@ -18,24 +18,24 @@
   /* One line for a person where each column has room for a long ordinary value, also when a system draws every letter half a
      pixel wider. None moves with what is typed: #, name, dates, number, type, place, phone, position, pay, undo. */
   @container (inline-size >= 78rem) {
-    .wrap :global(.table) th:nth-child(1) { width: 2.5%; }
-    .wrap :global(.table) th:nth-child(2) { width: 15.5%; }
-    .wrap :global(.table) th:is(:nth-child(3), :nth-child(7)) { width: 10.7%; }
-    .wrap :global(.table) th:nth-child(4) { width: 8.5%; }
-    .wrap :global(.table) th:nth-child(5) { width: 9.6%; }
-    .wrap :global(.table) th:nth-child(6) { width: 11.3%; }
-    .wrap :global(.table) th:nth-child(8) { width: 10.2%; }
-    .wrap :global(.table) th:nth-child(9) { width: 7.2%; }
-    .wrap :global(.table) th:nth-child(10) { width: 7.6%; }
-    .wrap :global(.table) th:nth-child(11) { width: 6.2%; }
+    .main .wrap th:nth-child(1) { width: 2.5%; }
+    .main .wrap th:nth-child(2) { width: 15.5%; }
+    .main .wrap th:is(:nth-child(3), :nth-child(7)) { width: 10.7%; }
+    .main .wrap th:nth-child(4) { width: 8.5%; }
+    .main .wrap th:nth-child(5) { width: 9.6%; }
+    .main .wrap th:nth-child(6) { width: 11.3%; }
+    .main .wrap th:nth-child(8) { width: 10.2%; }
+    .main .wrap th:nth-child(9) { width: 7.2%; }
+    .main .wrap th:nth-child(10) { width: 7.6%; }
+    .main .wrap th:nth-child(11) { width: 6.2%; }
   }
   /* With less room, two lines for a person, in the order of the columns: name to place, then start date to undo. */
   @container (inline-size < 78rem) {
-    .wrap :global(.table), .wrap :is(thead, tbody) { display: block; }
+    .main .wrap :is(table, thead, tbody) { display: block; }
     .wrap tr { display: grid; grid-template-columns: var(--space-5) minmax(0, 1.6fr) minmax(0, 1.2fr) minmax(0, 0.9fr) minmax(0, 1fr) minmax(0, 1.3fr); border-bottom: 1px solid var(--border-soft); }
-    .wrap :global(.table) tr > :is(th, td) { position: static; display: grid; align-content: center; width: auto; height: auto; min-height: var(--target); border-bottom: 0; }
+    .main .wrap tr > :is(th, td) { position: static; display: grid; align-content: center; width: auto; height: auto; min-height: var(--target); border-bottom: 0; }
     .wrap tr > :first-child { grid-row: span 2; }
-    .wrap :global(.table) tbody tr:last-child > td { align-content: start; }
+    .main .wrap tbody tr:last-child > td { align-content: start; }
   }
 }
 @media (--phone) {
