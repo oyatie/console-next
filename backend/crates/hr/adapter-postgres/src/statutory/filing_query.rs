@@ -1,6 +1,17 @@
+#[path = "filing_query_answers.rs"]
+mod answer;
 #[path = "filing_query_page.rs"]
 mod page;
+#[path = "filing_query_parts.rs"]
+mod parts;
+pub(crate) use answer::{answers, inbox_id};
 use page::{push_employee_join, push_page_order};
+pub(crate) use parts::non_employee_types;
+pub(super) use parts::non_employee_types_sql;
+use parts::{
+    ASSESSMENT_FIELDS, CASE_ID, EI_ACTION, ENDED_ON, FILING, FILING_FACTS, REQUESTED_ON,
+    RULE_JOINS, WORKPLACE_NAME, push_placement,
+};
 
 use super::FilingQuery;
 use super::filing_hire::{
@@ -8,74 +19,10 @@ use super::filing_hire::{
 };
 use crate::HrError;
 use crate::authz::{HrReach, Tier, hr_reach_in, push_reach};
-use console_compliance_domain::statutory::{StatutoryRegister, filing::Applicability};
-use console_hr_domain::profile::enums::{EmploymentType, WorkerClassification};
+use console_compliance_domain::statutory::StatutoryRegister;
 use console_platform_authz::{Feature, Principal};
-use sqlx::{Postgres, QueryBuilder, Row, Transaction, postgres::PgRow};
-use std::collections::HashMap;
+use sqlx::{Postgres, QueryBuilder, Transaction, postgres::PgRow};
 use uuid::Uuid;
-
-// ponytail: current `profile.employment_type` is used; dated classification
-// (a dispatched→REGULAR employment type change via EMPLOYMENT_TYPE_CHANGE) is
-// a known ceiling → WPO-WORKER-FACETS / WPO-ENGAGEMENTS.
-pub(crate) fn non_employee_types() -> Vec<&'static str> {
-    EmploymentType::ALL
-        .iter()
-        .copied()
-        .filter(|t| {
-            matches!(
-                t.worker_classification(),
-                WorkerClassification::DispatchedIn
-                    | WorkerClassification::OutsourcedOnSite
-                    | WorkerClassification::PlatformOrFreelance
-            )
-        })
-        .map(EmploymentType::as_str)
-        .collect()
-}
-/// The fixed list as a literal: a bound array hides it from a pooled connection's generic plan,
-/// which then estimates that almost no profile passes and re-reads every lifecycle event per person.
-pub(super) fn non_employee_types_sql() -> String {
-    format!("'{{{}}}'::text[]", non_employee_types().join(","))
-}
-const RULE_JOINS: &str = " LEFT JOIN LATERAL (SELECT a.workplace_id FROM employment_assignments a WHERE a.org_id=l.org_id AND a.employee_id=l.employee_id \
-   AND a.superseded_at IS NULL AND a.valid_from<l.effective_date::date AND l.to_workplace_id IS NOT NULL ORDER BY a.valid_from DESC LIMIT 1) previous ON true \
- CROSS JOIN LATERAL (SELECT DISTINCT r.filing_kind AS k,r.insurer,r.recording_held, \
-   r.earliest_event_on,anchor.event_on FROM rules r \
-   CROSS JOIN LATERAL (SELECT l.effective_date::date-(l.event_type='GROUP_TRANSFER' AND r.filing_kind='LOSE')::int AS event_on) anchor \
-   WHERE ((r.event_from<=anchor.event_on \
-     AND (r.event_until IS NULL OR anchor.event_on<r.event_until)) OR r.is_age) \
-     AND (NOT r.requires_workplace_change OR (previous.workplace_id IS DISTINCT FROM l.to_workplace_id AND l.to_workplace_id IS NOT NULL)) \
-     AND (l.event_type=ANY(r.trigger_event_kinds) OR (l.event_type='STATUTORY_REQUEST' AND r.filing_kind=l.request_kind))) rule \
- CROSS JOIN LATERAL (SELECT rule.k) kind CROSS JOIN LATERAL (SELECT rule.insurer) agency \
- CROSS JOIN LATERAL (SELECT x.id, x.org_id, x.name, x.employee_number, x.home_branch_id, \
-   CASE WHEN kind.k IN ('LOSE','SEPARATION_CERTIFICATE') THEN COALESCE(l.from_org_unit_id, x.org_unit_id) \
-        ELSE COALESCE(l.to_org_unit_id, x.org_unit_id) END AS org_unit_id) e \
- LEFT JOIN employee_employment_profiles profile ON profile.org_id=x.org_id AND profile.employee_id=x.id \
- LEFT JOIN age_facts assessment ON assessment.source_id=l.id AND assessment.insurer=agency.insurer AND assessment.filing_kind=kind.k \
-";
-fn push_placement(q: &mut QueryBuilder<Postgres>, only_for_time_zone: bool) {
-    q.push(" LEFT JOIN LATERAL (SELECT a.legal_entity_id, a.workplace_id FROM employment_assignments a \
-   WHERE a.org_id = l.org_id AND a.employee_id = l.employee_id AND a.superseded_at IS NULL \
-     AND a.valid_from <= l.placement_date::date \
-     AND (l.source_type <> 'GROUP_TRANSFER' OR kind.k NOT IN ('LOSE','SEPARATION_CERTIFICATE') OR a.valid_from < l.placement_date::date) \
-   ");
-    if only_for_time_zone {
-        q.push(" AND (SELECT shared_time_zone IS NULL FROM boundary)");
-    }
-    q.push(" ORDER BY a.valid_from DESC LIMIT 1) ea ON TRUE ");
-}
-const FILING: &str = " LEFT JOIN filing_obligations f ON f.org_id=l.org_id AND f.event_id=l.id AND f.filing_kind=kind.k AND f.insurer=agency.insurer \
-";
-
-// Group identical legal inputs before decoding; retain each task's own server identity.
-const ASSESSMENT_FIELDS: &str = "kind,insurer,effective_date,source_event_id,acquired_on,ended_on,requested_acquisition_on,applicability_facts,birth_date,employment_type,nationality,action,ei_action,acquisition_filed,recording_held";
-const ENDED_ON: &str = "CASE WHEN (SELECT exits FROM presence) THEN (SELECT min(CASE WHEN h.event_type='GROUP_TRANSFER' THEN h.effective_date::date-1 ELSE h.effective_date::date END)::text FROM employee_lifecycle_events h WHERE h.org_id=l.org_id AND h.employee_id=l.employee_id AND h.event_type IN ('TERMINATE','OFFBOARD','GROUP_TRANSFER') AND h.state IN ('APPLIED','SCHEDULED') AND h.effective_date::date>l.source_on AND NOT EXISTS(SELECT 1 FROM employee_lifecycle_events v WHERE v.org_id=h.org_id AND v.voids_event_id=h.id AND v.state='APPLIED')) END";
-const CASE_ID: &str = "CASE WHEN f.id IS NOT NULL THEN (SELECT i.case_id FROM lifecycle_case_items i JOIN lifecycle_cases c ON c.org_id=i.org_id AND c.id=i.case_id WHERE i.org_id=l.org_id AND c.employee_id=l.employee_id AND i.filing_obligation_id=f.id AND c.state<>'CANCELLED' ORDER BY c.opened_at DESC LIMIT 1) END";
-const WORKPLACE_NAME: &str = "(SELECT w.name FROM workplace_revisions w WHERE w.org_id=l.org_id AND w.workplace_id=ea.workplace_id AND w.effective_from<=l.placement_date::date ORDER BY w.effective_from DESC,w.version DESC LIMIT 1)";
-const FILING_FACTS: &str = "CASE WHEN (SELECT receipts FROM presence) THEN (SELECT r.applicability_facts FROM insurance_filing_records r WHERE r.org_id=l.org_id AND (r.event_id=l.id OR r.request_id=l.id) AND r.insurer=l.insurer AND r.filing_kind=l.kind AND r.applicability_facts IS NOT NULL ORDER BY r.version DESC LIMIT 1) END";
-const EI_ACTION: &str = "CASE WHEN (SELECT receipts FROM presence) THEN (SELECT r.action FROM insurance_filing_records r WHERE r.org_id=l.org_id AND (r.event_id=l.id OR r.request_id=l.id) AND r.insurer='EI' AND r.filing_kind=l.kind ORDER BY r.version DESC LIMIT 1) END";
-const REQUESTED_ON: &str = "CASE WHEN (SELECT requests FROM presence) THEN (SELECT min(r.anchor_on)::text FROM insurance_filing_requests r WHERE r.org_id=l.org_id AND r.source_event_id=l.id AND r.filing_kind='ACQUIRE_REQUESTED') END";
 
 pub(super) async fn rows(
     tx: &mut Transaction<'_, Postgres>,
@@ -101,52 +48,6 @@ pub(super) async fn query_rows(
         reported_exits: false,
     };
     rows_for(tx, &reader, query, register, lightweight, selected, bounds).await
-}
-
-/// What the list says of one filing. `acquired`: the acquisition a loss belongs to was reported.
-pub(crate) struct Answer {
-    pub(crate) applicability: Applicability,
-    pub(crate) state: &'static str,
-    pub(crate) acquired: bool,
-}
-
-/// What the list says of every filing of the sources in `asked` ([`inbox_id`]), whether it applies and its state, for
-/// any number of people and no matter who asks. The case of an exit without its event yet is a source too. A filing
-/// that the list leaves out has no answer.
-pub(crate) async fn answers(
-    tx: &mut Transaction<'_, Postgres>,
-    org: Uuid,
-    asked: Vec<String>,
-    register: &StatutoryRegister,
-) -> Result<HashMap<String, Answer>, HrError> {
-    sqlx::query("SET LOCAL jit = off")
-        .execute(tx.as_mut())
-        .await?;
-    let reader = Reader {
-        org,
-        reach: HrReach::All,
-        reported_exits: true,
-    };
-    let query = FilingQuery::default();
-    let rows = rows_for(tx, &reader, &query, register, true, Some(asked), None).await?;
-    let mut answers = HashMap::new();
-    for row in rows {
-        if let Some(filing) = super::filing_read::assessment(&row, register)? {
-            for id in row.try_get::<Vec<String>, _>("inbox_ids")? {
-                let answer = Answer {
-                    applicability: filing.applicability.clone(),
-                    state: filing.state,
-                    acquired: row.try_get("acquisition_filed")?,
-                };
-                answers.insert(id, answer);
-            }
-        }
-    }
-    Ok(answers)
-}
-
-pub(crate) fn inbox_id(kind: &str, insurer: &str, source: Uuid) -> String {
-    format!("insurance_filing_{kind}_{insurer}:{source}")
 }
 
 struct Reader {
