@@ -13,7 +13,7 @@
 .button { display: inline-grid; place-items: center; width: var(--target); height: var(--target); border: 0; background: transparent; color: var(--steel); cursor: pointer; }
 .picker[data-dense] .input { height: auto; font-size: inherit; }
 /* Over the box's border, so it stays as tall as a target. */
-.picker[data-dense] .button { height: auto; margin-block: -1px; }
+.picker[data-dense] .button { height: var(--field-h); align-self: center; }
 .empty { margin: 0; padding: var(--space-2) var(--space-3); font-size: var(--text-sm); color: var(--steel); }
 /* As wide as its longest path, each on one line, however narrow the field (a table's cell). */
 :global(.popover).pop { width: max-content; min-width: max(var(--trigger-width), min(calc(var(--panel-w) / 1.2), calc(100vw - var(--space-4)))); max-width: calc(100vw - var(--space-4)); }
