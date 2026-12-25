@@ -12581,7 +12581,7 @@ export interface paths {
         put?: never;
         /**
          * Abolish a used department and its empty sub-departments now (either phase)
-         * @description CRUD. History kept (a dissolved revision). Refused for a unit nobody ever used (org_unit_never_used, erase it instead), while anyone is placed in it or moving into it (org_unit_has_members), while an org change names it, and after go-live while org changes are routed. Audited org_unit.setup_dissolve per unit.
+         * @description CRUD. History kept (a dissolved revision). Refused for a unit nobody ever used (org_unit_never_used, erase it instead), while anyone is placed in it or moving into it (org_unit_has_members), while an org change names it, and after go-live while access is given on it or under it (org_unit_has_access) or org changes are routed; an org change closes it then. Audited org_unit.setup_dissolve per unit.
          */
         post: operations["dissolveOrgUnit"];
         delete?: never;
@@ -65115,7 +65115,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description stale_revision, org_unit_never_used, org_unit_has_members, org_unit_change_open, org_change_routed, site_is_a_workplace; reasons[] names the remedy. */
+            /** @description stale_revision, org_unit_never_used, org_unit_has_members, org_unit_has_access, org_unit_change_open, org_change_routed, site_is_a_workplace; reasons[] names the remedy. */
             409: {
                 headers: {
                     [name: string]: unknown;
