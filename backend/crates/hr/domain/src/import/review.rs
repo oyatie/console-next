@@ -146,6 +146,7 @@ pub fn review_queue(
                 let text = row.leave_type.clone().unwrap_or_default();
                 b.value(plan, &LEAVE, &text, &text);
             }
+            ("refused", Some("exit_unconfirmed")) => b.lone_exits(row, plan, "exit_unconfirmed"),
             // A conflict is settled by picking who the row is. A mismatch is not: picking the
             // person it names plans the same mismatch, so it is excluded (falls to the arm below).
             ("refused", Some("identity_conflict")) => {
@@ -193,6 +194,8 @@ pub fn review_queue(
         }
         for deferred in &plan.deferred {
             match (deferred.route, &deferred.to) {
+                // Its own item says it (`exit_answered`).
+                ("not_exit", _) => {}
                 ("value_map", Some(text)) => {
                     b.value(plan, &EMPLOYMENT_TYPE, text, text);
                 }
@@ -211,6 +214,10 @@ pub fn review_queue(
                 Some("employee_number"),
                 resolution("employee_numbers", &plan.source_key, Vec::new()),
             );
+        }
+        // An answer about an exit date stays open to change, for all its rows or for this one.
+        if !matches!(plan.outcome, "excluded") && plan.refusal_code != Some("exit_unconfirmed") {
+            b.lone_exits(row, plan, "exit_answered");
         }
         // A new person's phone is kept, typed or not; a person on file keeps theirs
         // (changed on their card). Said per person, never blocking.

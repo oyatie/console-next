@@ -10999,7 +10999,8 @@ paths:
                     day in the ten years after it; without it, or for such a value, the dry run asks for four digits
                     (two_digit_year).
                     Several columns may be exit_date (the report''s exit_columns): a person''s date comes from the first
-                    of theirs that is filled, and dates that disagree are asked about in the dry run (exit_dates_differ).
+                    of theirs that is filled. The dry run asks about dates that disagree (exit_dates_differ) and about one
+                    beside a blank exit column (exit_unconfirmed).
                     exit_day says which day such a column holds where its heading leaves that open (the report''s exit_day):
                     the last working day, or the day after it. An answer is remembered under the column''s heading, for the
                     sheets after it too; without one the sheet stays needs_mapping.
@@ -11351,7 +11352,8 @@ paths:
         missing_hire_date, a non-blocking review item), bound and placed as usual; for a person on file without one, a file''s
         hire date is deferred to a correction. A stated employment status is a
         setup fact of a new person (leave of absence with leave_start_date, leave_type and, for parental or maternity leave, an expected return date);
-        unknown texts map through status_map / leave_type_map. New people without an employee number get the tenant rule''s next
+        unknown texts map through status_map / leave_type_map. An exit date beside a blank exit column makes nobody a former
+        employee before exit_map or exit_rows says so (exit_unconfirmed). New people without an employee number get the tenant rule''s next
         number here (employee_number_source rule) unless import.employee_number.unnumbered is queue (no employee number assigned,
         employee_numbers answers). Unanswered value maps are filled from the tenant''s memory (remembered); review is
         the counted needs-checking queue, and apply refuses while review.blocking > 0. A run older than
@@ -52501,6 +52503,20 @@ components:
           additionalProperties:
             type: string
             enum: [CHILDCARE, MATERNITY, ILLNESS, PERSONAL, OTHER]
+        exit_map:
+          type: object
+          description: The heading of an exit date that stands while another exit column of the sheet is blank (exit_unconfirmed)
+            → the day it holds, or null — the person stays, and the date is named under `deferred` as not_exit. One answer
+            covers every row whose date stands under that heading and is remembered for the next file.
+          additionalProperties:
+            type: [string, 'null']
+            enum: [last_day, day_after, null]
+        exit_rows:
+          type: object
+          description: 'source_key → the same for one row, before its heading''s answer; never remembered.'
+          additionalProperties:
+            type: [string, 'null']
+            enum: [last_day, day_after, null]
         employee_numbers:
           type: object
           description: 'IMPORT-2: source_key → the employee number the operator gives a new person without one.'
@@ -52872,7 +52888,7 @@ components:
                 type: string
                 x-extensible-enum: [lifecycle_transfer, exit_case, rehire, correction, value_map, leave, lifecycle,
                   employee_number_change, entity_transfer, placement, former, own_record, employment_type,
-                  started, pre_hire]
+                  started, pre_hire, not_exit]
                 description: 'entity_transfer (r3:worst-case-22): a legal entity change is a group transfer (or a mistake in the file), never a
                   personnel order; the department change of the same row takes this route too. Import never moves anyone between legal entities.
                   On a row that names no other entity, a workplace or department of one takes it too, `from` and `to` each reading
@@ -52881,7 +52897,8 @@ components:
                   left stays as it is. own_record — a roster fact of the uploader, which someone else corrects; an address, email or note
                   is named without its value. employment_type — the person has no employment type yet, which a contract or probation
                   end needs first. started — the file has a pending hire who has already started: no order undoes a start.
-                  pre_hire — a pending hire becomes active on the hire date.'
+                  pre_hire — a pending hire becomes active on the hire date. not_exit — an exit date the operator answered is no exit
+                  (exit_map or exit_rows): it is not kept, and `from` is the heading it stands under in the file.'
         new_person:
           type: object
           required: [status, hire_date, migrated_former]
@@ -52979,7 +52996,7 @@ components:
           type: string
           x-extensible-enum: [duplicate_in_file, invalid_date, two_digit_year, identity_mismatch, hire_date_required, former_load_closed,
             workplace_conflict, identity_conflict, employee_number_taken, status_unmapped, status_conflict,
-            exit_date_required, exit_dates_differ, leave_start_required, leave_type_unmapped, leave_return_required,
+            exit_date_required, exit_dates_differ, exit_unconfirmed, leave_start_required, leave_type_unmapped, leave_return_required,
             not_issued_requires_pre_hire, not_issued_with_rrn, not_issued_secondary_key_required,
             id_type_invalid, id_type_rrn_mismatch, rrn_mod11_invalid, identity_number_required]
         refusal_field:
@@ -53307,7 +53324,8 @@ components:
         source_column:
           type: string
           description: Original header of the imported company cell. On an exit date to correct, the heading of the column it
-            comes from when that holds the day after the last working day, as a repair of the cell is read.
+            comes from when that holds the day after the last working day, as a repair of the cell is read; on one that may mean
+            no exit, the heading it stands under.
         id:
           type: string
           description: Stable across dry runs of one run.
@@ -53324,6 +53342,9 @@ components:
             form's own guide or example sheet with rows the form did not write, which are not read (rows counts them and row
             is the first). staged_fact_kept (non-blocking) names a home address, personal email or emergency contact the person's
             record already holds, kept as it is.
+            exit_unconfirmed — an exit date stands while another exit column of the sheet is blank, so it may mean no exit;
+            one item per such date (value) and heading (source_column), answered by exit_map for every row with that heading or by
+            exit_rows for the one. exit_answered (non-blocking) is the same item once it is answered, to change the answer.
             A sheet that labels its legal entity and workplace once above its header holds the whole file (no row) with
             file_company_missing or file_workplace_missing (the label has nothing beside it), file_company_unknown (no
             certified legal entity of that name is set up; resolution company_map picks the one the label means),
@@ -53363,7 +53384,7 @@ components:
           properties:
             decision:
               type: string
-              x-extensible-enum: [identity, exclusions, company_map, unit_map, workplace_map, employment_type_map, status_map, leave_type_map,
+              x-extensible-enum: [identity, exclusions, company_map, unit_map, workplace_map, employment_type_map, status_map, leave_type_map, exit_map,
                 employee_numbers, mapping, group_exclusions, cells]
             key:
               type: string
@@ -53818,7 +53839,8 @@ components:
           type: array
           description: The columns read as the exit date, in the order a person's row is read — the heading that says the
             last working day first, then the others as they stand. A person's date comes from the first of theirs that is
-            filled. Absent when the sheet has none.
+            filled, unless its heading leaves the day open and another of them is blank (exit_unconfirmed in the dry run).
+            Absent when the sheet has none.
           items:
             type: object
             required: [column, label, day]
@@ -53832,6 +53854,9 @@ components:
                 type: [string, 'null']
                 enum: [last_day, day_after, null]
                 description: Which day the column holds, as in `exit_day`. null — nobody said yet.
+              open:
+                type: boolean
+                description: The heading leaves the day open; one that says the last working day does not.
         header_row:
           type: integer
           minimum: 1

@@ -165,7 +165,10 @@ pub fn apply_cell_repairs_to_stored(
                     row.canonical.employee_number = opt.as_deref().and_then(employee_number);
                 }
                 "hire_date" => row.canonical.hire_date = opt,
-                "exit_date" => row.canonical.exit_date = opt.map(|text| exit_day.last_day(text)),
+                "exit_date" => {
+                    row.canonical.exit_date = opt.map(|text| exit_day.last_day(text));
+                    row.source_metadata["exit_alone"] = Value::Null;
+                }
                 "birth_date" => row.canonical.birth_date = opt,
                 "org_unit" => row.canonical.org_unit = opt,
                 "job" => row.canonical.job = opt,

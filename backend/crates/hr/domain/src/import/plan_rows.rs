@@ -29,6 +29,7 @@
 
 use std::collections::BTreeMap;
 
+use super::exit_alone;
 use super::plan::{Decisions, ImportRow, PlanFacts, PlannedRow};
 use super::plan_cells_id::{
     apply_cell_overrides, is_pre_hire_not_issued_candidate, new_identity_refusal,
@@ -91,7 +92,9 @@ pub fn plan_rows(
                             .unwrap_or(0)
                             > 1
                     });
-            plan_row(row, (twice, rrn_twice, dup_pre_hire), facts, decisions)
+            let mut planned = plan_row(row, (twice, rrn_twice, dup_pre_hire), facts, decisions);
+            exit_alone::name_unused(row, &mut planned);
+            planned
         })
         .collect();
     // Two rows that resolve to one person (an employee number and a pick, or two picks).
@@ -162,6 +165,9 @@ fn plan_row(
     }
     if let Err((code, field)) = validate_row_id_precheck(row, None) {
         return refused(base, code, field);
+    }
+    if exit_alone::held(row) {
+        return refused(base, "exit_unconfirmed", "exit_date");
     }
     let mut dates = [None; 3];
     for (slot, (field, raw)) in dates.iter_mut().zip([

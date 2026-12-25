@@ -319,6 +319,8 @@ pub fn sheet_rows(
                 "cells": cells,
                 // A date typed over this row's exit date is read as its own column's are.
                 "exit_day_after": exit.day_after,
+                // Exit dates another column leaves unconfirmed, for the dry run to ask about.
+                "exit_alone": exit.alone,
             }),
         });
     }

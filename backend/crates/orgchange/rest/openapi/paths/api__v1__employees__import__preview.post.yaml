@@ -63,7 +63,8 @@ requestBody:
               day in the ten years after it; without it, or for such a value, the dry run asks for four digits
               (two_digit_year).
               Several columns may be exit_date (the report''s exit_columns): a person''s date comes from the first
-              of theirs that is filled, and dates that disagree are asked about in the dry run (exit_dates_differ).
+              of theirs that is filled. The dry run asks about dates that disagree (exit_dates_differ) and about one
+              beside a blank exit column (exit_unconfirmed).
               exit_day says which day such a column holds where its heading leaves that open (the report''s exit_day):
               the last working day, or the day after it. An answer is remembered under the column''s heading, for the
               sheets after it too; without one the sheet stays needs_mapping.
