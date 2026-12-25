@@ -154,39 +154,53 @@ async fn zz_bulk_lifecycle_time_per_person(pool: PgPool) {
     );
 }
 
-/// The same measurement for reporting many people's exits at once: 500 in one request, of which the
-/// web sends 200.
+/// The same measurement for reporting many people's exits at once: 1,000 in two full requests, of which the web sends
+/// 200 at a time. Everybody was reported as insured, so each case asks the filing list which losses are due.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 #[ignore = "owner=hr; reason=isolated exit timing measurement; kind=measurement"]
 async fn zz_bulk_exit_report_time_per_person(pool: PgPool) {
     let f = fixture(pool.clone()).await;
-    let ids = hires(&f, 600).await;
-    let items: Vec<_> = ids[..500]
-        .iter()
-        .map(|id| json!({ "employee_id": id }))
-        .collect();
-    let body = serde_json::from_value(json!({
-        "effective_exit_date": today_kst().to_string(), "site_manager_note": "Synthetic exit",
-        "items": items,
-    }))
+    let ids = hires(&f, 1_100).await;
+    sqlx::query(
+        "INSERT INTO insurance_filing_records (org_id,event_id,filing_kind,insurer,version,action,completed_on,actor,idempotency_key,request_hash) \
+         SELECT l.org_id,l.id,'ACQUIRE',agency.insurer,1,'COMPLETE',$2,$3,l.id||agency.insurer,repeat('0',64) \
+         FROM employee_lifecycle_events l CROSS JOIN unnest(ARRAY['NPS','NHIS','EI']) agency(insurer) WHERE l.org_id=$1",
+    )
+    .bind(f.principal.org_id.as_uuid())
+    .bind(today_kst())
+    .bind(f.principal.user_id.as_uuid())
+    .execute(&pool)
+    .await
     .unwrap();
     let started = Instant::now();
-    let (_, out) =
-        f.hr.bulk_report_exit_cases(f.principal.clone(), Uuid::new_v4().to_string(), body)
-            .await
-            .unwrap();
+    for people in ids[..1_000].chunks(500) {
+        let body = crate::bulk_job_exit::exits(people);
+        let key = Uuid::new_v4().to_string();
+        let reported = f.hr.bulk_report_exit_cases(f.principal.clone(), key, body);
+        let results = reported.await.unwrap().1["results"].clone();
+        assert!(
+            results.as_array().unwrap().iter().all(|r| r["ok"] == true),
+            "every exit is recorded: {}",
+            results[0]
+        );
+    }
     let took = started.elapsed();
-    let ok = out["results"]
-        .as_array()
-        .map_or(0, |items| items.iter().filter(|i| i["ok"] == true).count());
-    eprintln!("EXIT_BULK_FIRST {}", out["results"][0]);
     eprintln!(
-        "EXIT_BULK_TIMING people=500 ok={ok} took_ms={} per_person_ms={:.2}",
+        "EXIT_BULK_TIMING people=1000 took_ms={} per_person_ms={:.2}",
         took.as_millis(),
-        took.as_secs_f64() * 1000.0 / 500.0
+        took.as_secs_f64()
     );
-    assert_eq!(ok, 500, "every exit is recorded");
-    let largest_request = took.mul_f64(200.0 / 500.0);
+    let steps: Vec<(String, String, i64)> = sqlx::query_as(
+        "SELECT i.item_key,i.status,count(*) FROM lifecycle_case_items i JOIN lifecycle_cases c ON c.org_id=i.org_id AND c.id=i.case_id \
+         WHERE c.org_id=$1 AND c.kind='EXIT' AND i.item_key IN ('X11','X20') GROUP BY 1,2 ORDER BY 1,2",
+    )
+    .bind(f.principal.org_id.as_uuid())
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let due = ["X11", "X20"].map(|step| (step.to_owned(), "OPEN".to_owned(), 1_000));
+    assert_eq!(steps, due, "the list says that both losses are due");
+    let largest_request = took.mul_f64(200.0 / 1_000.0);
     assert!(
         largest_request <= Duration::from_secs(10),
         "a full request would take {largest_request:?}"
