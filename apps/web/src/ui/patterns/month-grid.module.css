@@ -61,14 +61,20 @@
 
 :global([data-pattern="month-grid"]) .bottom {
   overflow: auto;
-  overscroll-behavior: contain;
 }
 
-/* A flex column, so that a list longer than its share scrolls inside it and is not cut off. */
+/* It gives way to the grid's floor, and a list longer than its share scrolls inside it instead of being cut off. */
 :global([data-pattern="month-grid"]) :global([data-pane-grid]) > div:has(.gridWrap) > div:has(> .bottom) {
+  flex-shrink: 1;
   display: flex;
   flex-direction: column;
-  max-height: 36%;
+  min-height: 0;
+}
+
+@media (min-width: 1024px) {
+  :global([data-pattern="month-grid"]) :global([data-pane-grid]) > div:has(.gridWrap) > div:has(> .bottom) {
+    max-height: 36%;
+  }
 }
 
 @media (--phone) {
@@ -116,7 +122,6 @@
   }
 
   :global([data-pattern="month-grid"]) :global([data-pane-grid]) > div:has(.gridWrap) > div:has(> .bottom) {
-    min-height: 0;
     max-height: 64%;
     overflow: hidden;
   }
