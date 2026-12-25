@@ -7,9 +7,11 @@ import { Field, TextInput } from "../../../ui/field/field";
 import s from "./payroll-console.module.css";
 
 /** One answer for the page's questions about days without a record. The reason stays for the next page. */
-export function AnswerSelected({ open, selected, onSelect, pending, onAnswer }: {
+export function AnswerSelected({ open, selected, changed, onSelect, pending, onAnswer }: {
   open: readonly string[];
   selected: readonly string[];
+  /** The people whose question changed after it was ticked. */
+  changed: readonly string[];
   onSelect: (ids: readonly string[]) => void;
   pending: boolean;
   onAnswer: (action: "CONFIRM" | "HOLD", reason?: string) => void;
@@ -21,6 +23,7 @@ export function AnswerSelected({ open, selected, onSelect, pending, onAnswer }: 
     <Card label={label}>
       <div className={s.sectionStack}>
         <Check checked={count === open.length} onChange={on => onSelect(on ? open : [])}>{label}</Check>
+        {changed.length > 0 && <div role="status">{t("payrollRun.exceptions.changedSelected", { names: changed.join(", ") })}</div>}
         {count > 0 && (
           <>
             <Field label={t("payrollRun.exceptions.reason")} required={null}>

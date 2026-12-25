@@ -91,6 +91,7 @@ export const enPayrollRun = {
   "payrollRun.exceptions.hold": "Hold to next run",
   "payrollRun.exceptions.holdReason": "Hold reason",
   "payrollRun.exceptions.selectUnrecorded": "Select {count, number} about unrecorded days",
+  "payrollRun.exceptions.changedSelected": "Changed since you selected them: {names}",
   "payrollRun.exceptions.reason": "Reason (required to hold)",
   "payrollRun.exceptions.confirmSelected": "Confirm {count, number}",
   "payrollRun.exceptions.holdSelected": "Hold {count, number} to next run",

@@ -92,6 +92,7 @@ export const koPayrollRun: Record<keyof typeof enPayrollRun, string> = {
   "payrollRun.exceptions.hold": "다음 급여로 보류",
   "payrollRun.exceptions.holdReason": "보류 사유",
   "payrollRun.exceptions.selectUnrecorded": "기록 없는 근무 예정일 {count, number}건 선택",
+  "payrollRun.exceptions.changedSelected": "선택 후 변경됨: {names}",
   "payrollRun.exceptions.reason": "사유 (보류 시 필수)",
   "payrollRun.exceptions.confirmSelected": "{count, number}건 확인",
   "payrollRun.exceptions.holdSelected": "{count, number}건 다음 급여로 보류",

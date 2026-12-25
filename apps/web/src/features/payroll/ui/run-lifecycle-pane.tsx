@@ -39,6 +39,7 @@ export type RunSideTab = "preflight" | "exceptions" | "delivery";
 
 /** People answered together are on one page. */
 const QUESTIONS = 200;
+const about = (exc: PayrollException) => JSON.stringify(exc.detail);
 /** An open question that a correction has to come before. */
 const awaitsCorrection = (exc: PayrollException) =>
   Boolean((exc.detail.attendance_holds?.length || exc.detail.declared_holds?.length) && !exc.carried_from_run_id);
@@ -63,14 +64,21 @@ export function RunLifecyclePane({
   // The hold form keeps the version it opened over until a refusal says the run was calculated again.
   const [holdTarget, setHoldTarget] = useState<{ exception: PayrollException; opened?: typeof shown } | null>(null);
   const [holdReason, setHoldReason] = useState("");
-  const [checked, setChecked] = useState<readonly string[]>([]);
+  // What each ticked question was about, and the run the first tick was made on: a press answers those and no later ones.
+  const [ticks, setTicks] = useState<{ at?: typeof shown; about: Readonly<Record<string, string>> }>({ about: {} });
   const deciding = holdTarget?.opened ?? shown;
   const settled = useSettled(deciding);
   const questions = useSteadyRows(tab === "exceptions" && exceptions.data ? `${offset}:${shown}` : null, exceptions.data?.items ?? []);
-  const open = questions.rows.filter(exc => exc.status === "OPEN" && exc.detail.uncounted_days?.length).map(exc => exc.id);
-  const selected = open.filter(id => checked.includes(id));
+  const unrecorded = questions.rows.filter(exc => exc.status === "OPEN" && exc.detail.uncounted_days?.length);
+  const open = unrecorded.map(exc => exc.id);
+  const ticked = unrecorded.filter(exc => ticks.about[exc.id] != null);
+  const selected = ticked.filter(exc => ticks.about[exc.id] === about(exc)).map(exc => exc.id);
+  // A question that changed after it was ticked is not ticked any more, and the form names it.
+  const changed = ticked.filter(exc => ticks.about[exc.id] !== about(exc));
+  const tick = (ids: readonly string[]) => setTicks({ at: selected.length ? ticks.at : shown,
+    about: Object.fromEntries(unrecorded.flatMap(exc => (ids.includes(exc.id) ? [[exc.id, about(exc)]] : changed.includes(exc) ? [[exc.id, ticks.about[exc.id]!]] : []))) });
   // Rows move when one leaves the list, and when the form above them that answers several appears, grows or goes away.
-  const still = useSettled(exceptions.data && `${questions.gone}:${open.length > 1}:${selected.length > 0}`);
+  const still = useSettled(exceptions.data && `${questions.gone}:${open.length > 1}:${selected.length > 0}:${changed.length}:${ticks.at}`);
   const moving = !settled || !still;
 
   const resolveCmd = useCommand({
@@ -92,11 +100,14 @@ export function RunLifecyclePane({
   });
 
   const resolveSelected = useCommand({
-    run: (answer: Parameters<typeof resolvePayrollExceptions>[1]) => resolvePayrollExceptions(detail.run.id, answer),
+    run: (answer: Parameters<typeof resolvePayrollExceptions>[1]) => resolvePayrollExceptions(detail.run.id, answer).catch((error) => {
+      if (isStaleVersion(error)) setTicks(({ about }) => ({ about }));
+      throw error;
+    }),
     invalidates: ["/api/v1/payroll"],
     awaitFirstRead: true,
     announce: () => t("payrollRun.exceptions.resolvedDone"),
-    onSuccess: () => setChecked([]),
+    onSuccess: () => setTicks({ about: {} }),
   });
   const pending = resolveCmd.isPending || resolveSelected.isPending;
 
@@ -143,14 +154,14 @@ export function RunLifecyclePane({
             <div className={s.sectionStack}>
               {!page.items.length && <Banner tone="info">{t("payrollRun.exceptions.empty")}</Banner>}
               {open.length > 1 && (
-                <AnswerSelected open={open} selected={selected} onSelect={setChecked} pending={pending || moving}
-                  onAnswer={(action, reason) => resolveSelected.mutate({ action, reason, exception_ids: selected, expected_version: deciding ?? undefined })} />
+                <AnswerSelected open={open} selected={selected} changed={changed.map(exc => exc.employee_display_name)} onSelect={tick} pending={pending || moving}
+                  onAnswer={(action, reason) => resolveSelected.mutate({ action, reason, exception_ids: selected, expected_version: ticks.at ?? shown ?? undefined })} />
               )}
               {questions.rows.map((exc) => (
                 <Card
                   key={exc.id}
                   title={open.length > 1 && open.includes(exc.id)
-                    ? <Check checked={selected.includes(exc.id)} onChange={on => setChecked(on ? [...selected, exc.id] : selected.filter(id => id !== exc.id))}>{exc.employee_display_name}</Check>
+                    ? <Check checked={selected.includes(exc.id)} onChange={on => tick(on ? [...selected, exc.id] : selected.filter(id => id !== exc.id))}>{exc.employee_display_name}</Check>
                     : exc.employee_display_name}
                   tools={
                     <Chip tone={exc.status === "OPEN" ? (exc.severity === "danger" ? "danger" : "warn") : "ok"}>
