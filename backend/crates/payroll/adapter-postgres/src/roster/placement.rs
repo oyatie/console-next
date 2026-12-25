@@ -21,10 +21,15 @@ macro_rules! placement_rows {
         -- An import run's line shows the person was paid in the period, so when
         -- every assignment starts later (a start date filled in from when the
         -- record was created) the earliest is the best placement known.
-        SELECT x.legal_entity_id, x.workplace_id FROM employment_assignments x
-        WHERE x.org_id = e.org_id AND x.employee_id = e.id AND x.superseded_at IS NULL
-          AND (g.legal_entity_id IS NULL
-               OR x.legal_entity_id = g.legal_entity_id AND x.valid_from <= r.period_end)
+        SELECT x.legal_entity_id, x.workplace_id FROM (
+            -- In the order of the employee's own index: without statistics another one looked as good,
+            -- and the company's assignments were read again for each employee.
+            SELECT * FROM employment_assignments o
+            WHERE o.org_id = e.org_id AND o.employee_id = e.id AND o.superseded_at IS NULL
+            ORDER BY o.valid_from OFFSET 0
+        ) x
+        WHERE g.legal_entity_id IS NULL
+           OR x.legal_entity_id = g.legal_entity_id AND x.valid_from <= r.period_end
         ORDER BY x.valid_from <= r.period_end DESC,
                  CASE WHEN x.valid_from <= r.period_end THEN x.valid_from END DESC,
                  x.valid_from, x.created_at DESC

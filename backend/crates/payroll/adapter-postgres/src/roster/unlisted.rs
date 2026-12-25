@@ -34,7 +34,8 @@ macro_rules! days_not_listed {
         WHERE c.id = $1 AND c.kind = 'REGULAR'
     ), bare AS MATERIALIZED (
         -- Whom the entity employed in each run's period, less whom the run lists: two lists compared once,
-        -- however few lines the database's statistics expect of a run made a moment ago.
+        -- however few lines the database's statistics expect of a run made a moment ago. Where the entity has
+        -- other groups, only people who were ever in this one; `absent` decides for which days.
         SELECT r.id AS run_id, a.employee_id
         FROM runs r
         JOIN employment_assignments a ON a.org_id = r.org_id AND a.legal_entity_id = r.legal_entity_id
