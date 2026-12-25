@@ -17,7 +17,7 @@ test('exit-test receives only the workflow read token for private registry pulls
   assert.equal(step.env.REGISTRY_TOKEN, '${{ secrets.GITHUB_TOKEN }}');
 });
 
-for (const {status, race} of [{status:0}, {status:37}, {status:0, race:true}]) test(`exit-test authenticates the runner and cluster, then removes credentials on exit ${status}${race ? ' during default service account creation' : ''}`, () => {
+for (const {status, race, throttled} of [{status:0}, {status:37}, {status:0, race:true}, {status:0, throttled:true}]) test(`exit-test authenticates the runner and cluster, then removes credentials on exit ${status}${race ? ' during default service account creation' : ''}${throttled ? ' after the registry throttled each call once' : ''}`, () => {
   const dir = mkdtempSync(join(tmpdir(), 'platform-registry-'));
   try {
     for (const folder of ['deploy/ci', 'deploy/source', 'runner', '.tmp/exit-bundle/platform', '.tmp/exit-bundle/namespace']) mkdirSync(join(dir, folder), {recursive:true});
@@ -25,7 +25,10 @@ for (const {status, race} of [{status:0}, {status:37}, {status:0, race:true}]) t
     writeFileSync(join(dir, 'deploy/source/oci.yaml'), read('deploy/source/oci.yaml'));
     writeFileSync(join(dir, 'deploy/versions.json'), read('deploy/versions.json'));
     for (const file of ['diagnostics.mjs', 'admission.mjs', 'synthetic.mjs']) writeFileSync(join(dir, 'deploy/ci', file), '');
+    symlinkSync(join(root, 'deploy/ci/cosign-retry.mjs'), join(dir, 'deploy/ci/cosign-retry.mjs'));
     const script = read('deploy/ci/exit-test.sh');
+    // The later calls need a cluster, so their form is checked instead.
+    for (const line of script.split('\n').filter(line => /cosign verify|flux pull/.test(line))) assert.match(line, /^node deploy\/ci\/cosign-retry\.mjs (cosign verify|flux pull) /);
     writeFileSync(join(dir, 'run.sh'), script.slice(0, script.indexOf('flux create kustomization console-root')) + `\nexit ${status}\n`);
     writeFileSync(join(dir, '.tmp/exit-bundle/revision.json'), '{}');
     writeFileSync(join(dir, 'calls'), '');
@@ -33,6 +36,10 @@ for (const {status, race} of [{status:0}, {status:37}, {status:0, race:true}]) t
 const fs = require('node:fs'), path = require('node:path');
 const command = path.basename(process.argv[1]), args = process.argv.slice(2);
 const record = value => fs.appendFileSync(process.env.CALLS, JSON.stringify({command,args,...value})+'\\n');
+const registry = command === 'cosign' || command === 'flux' && args[0] === 'pull';
+if (registry && process.env.THROTTLED && !fs.readFileSync(process.env.CALLS, 'utf8').includes(JSON.stringify({command,args}))) {
+  record({}); console.error('GET https://ghcr.io/v2/: TOOMANYREQUESTS: retry-after: 2.205µs, allowed: 44000/minute'); process.exit(1);
+}
 if (command === 'docker') {
   const token = fs.readFileSync(0, 'utf8');
   if (token !== process.env.REGISTRY_TOKEN || args.includes(token)) process.exit(23);
@@ -57,10 +64,14 @@ else record({});
     const result = spawnSync('bash', ['run.sh'], {cwd:dir,encoding:'utf8',env:{...process.env,
       PATH:`${dir}:${process.env.PATH}`, CALLS:join(dir, 'calls'), RUNNER_TEMP:join(dir, 'runner'),
       GITHUB_REPOSITORY:'example/console', GITHUB_ACTOR:'fixture-user', REGISTRY_TOKEN:token,
-      PLATFORM_WORKFLOW_IDENTITY:'https://github.com/example/console/.github/workflows/platform.yml@refs/heads/dev', SERVICE_ACCOUNT_RACE:race ? '1' : '',
+      PLATFORM_WORKFLOW_IDENTITY:'https://github.com/example/console/.github/workflows/platform.yml@refs/heads/dev', SERVICE_ACCOUNT_RACE:race ? '1' : '', THROTTLED:throttled ? '1' : '',
+      NODE_OPTIONS:'--import=data:text/javascript,Atomics.wait=()=>0',
     }});
     assert.equal(result.status, status, result.stderr);
     const calls = readFileSync(join(dir, 'calls'), 'utf8').trim().split('\n').map(line => JSON.parse(line));
+    assert.equal(calls.filter(c => c.command === 'cosign').length, throttled ? 2 : 1);
+    assert.equal(calls.filter(c => c.command === 'flux' && c.args[0] === 'pull').length, throttled ? 2 : 1);
+    assert.ok(JSON.parse(readFileSync(join(dir, '.tmp/evidence/artifact-signature.json'), 'utf8'))[0].critical, 'evidence holds only cosign\'s output');
     const login = calls.find(c => c.command === 'docker');
     assert.ok(login, 'authenticate the runner before pulling private signatures and artifacts');
     assert.deepEqual(login.args, ['login', 'ghcr.io', '--username', 'fixture-user', '--password-stdin']);

@@ -21,7 +21,11 @@ pub(crate) async fn load(
     // A newly recorded backdated exit supersedes the canonical snapshot's stale status.
     // One count rule for chart, list, compare and export: employed on D iff hire date <= D <
     // exit date, where exit date = stored last working day + 1 = the date coverage under the
-    // four social insurances is lost.
+    // four social insurances is lost. A workplace's opening costs a read of its placements, so it is
+    // worked out once per workplace, never once per person. Placements, employment records and their
+    // bindings are read once each and MATERIALIZED for the same reason: without statistics for this
+    // company, as right after an import, the planner expects one person and would read them all again
+    // for each.
     let rows = sqlx::query(
         "WITH known_events AS MATERIALIZED ( \
            SELECT * FROM employee_lifecycle_events WHERE $2::timestamptz IS NULL UNION ALL \
@@ -41,17 +45,20 @@ pub(crate) async fn load(
          latest_type AS (SELECT DISTINCT ON (employee_id) * FROM events WHERE entity_try_iso_date(effective_date) <= $1 \
              AND to_employment_type IS NOT NULL ORDER BY employee_id,effective_date DESC,created_at DESC,id DESC), \
          first_types AS (SELECT DISTINCT ON (employee_id) * FROM events WHERE to_employment_type IS NOT NULL ORDER BY employee_id,effective_date,created_at,id), \
-         revisions AS (SELECT DISTINCT ON (b.employee_id) b.employee_id,x.attributes,x.valid_from,x.created_at, (x.valid_from AT TIME ZONE 'Asia/Seoul')::date AS business_date FROM employment_source_bindings b \
-             JOIN employment_revisions x ON x.employment_id=b.employment_id \
+         last_revisions AS MATERIALIZED (SELECT DISTINCT ON (x.employment_id) x.employment_id,x.attributes,x.valid_from,x.created_at, \
+             (x.valid_from AT TIME ZONE 'Asia/Seoul')::date AS business_date FROM employment_revisions x \
              WHERE x.valid_from < (($1::date+1)::timestamp AT TIME ZONE 'Asia/Seoul') AND x.created_at <= COALESCE($2::timestamptz,'infinity') \
-             ORDER BY b.employee_id,x.valid_from DESC,x.version DESC), \
-         first_assignments AS (SELECT DISTINCT ON (employee_id) employee_id,workplace_id FROM employment_assignments \
+             ORDER BY x.employment_id,x.valid_from DESC,x.version DESC), \
+         bindings AS MATERIALIZED (SELECT employee_id,employment_id FROM employment_source_bindings), \
+         revisions AS MATERIALIZED (SELECT b.employee_id,x.* FROM bindings b JOIN last_revisions x ON x.employment_id=b.employment_id), \
+         first_assignments AS MATERIALIZED (SELECT DISTINCT ON (employee_id) employee_id,workplace_id FROM employment_assignments \
              WHERE created_at <= COALESCE($2::timestamptz,'infinity') AND (superseded_at IS NULL OR superseded_at > $2) \
              ORDER BY employee_id,valid_from,created_at), \
-         assignments AS (SELECT DISTINCT ON (employee_id) employee_id,legal_entity_id,workplace_id,valid_from,created_at FROM employment_assignments \
+         assignments AS MATERIALIZED (SELECT DISTINCT ON (employee_id) employee_id,legal_entity_id,workplace_id,valid_from,created_at FROM employment_assignments \
              WHERE valid_from <= $1 AND created_at <= COALESCE($2::timestamptz,'infinity') \
              AND (superseded_at IS NULL OR superseded_at > $2) \
-             AND (valid_to IS NULL OR valid_to > $1 OR valid_to_recorded_at > $2) ORDER BY employee_id,valid_from DESC,created_at DESC) \
+             AND (valid_to IS NULL OR valid_to > $1 OR valid_to_recorded_at > $2) ORDER BY employee_id,valid_from DESC,created_at DESC), \
+         openings AS MATERIALIZED (SELECT id,entity_workplace_opens_on(id,$2) AS opens_on FROM workplaces) \
          SELECT e.id, \
            CASE WHEN u.id IS NOT NULL AND (r.valid_from IS NULL OR (entity_try_iso_date(u.effective_date),u.created_at) >= (r.business_date,r.created_at)) THEN u.to_org_unit_id \
                 WHEN r.attributes ? 'org_unit_id' THEN (r.attributes->>'org_unit_id')::uuid \
@@ -75,6 +82,9 @@ pub(crate) async fn load(
          LEFT JOIN first_types first_type ON first_type.employee_id=e.id \
          LEFT JOIN first_assignments initial ON initial.employee_id=e.id \
          LEFT JOIN assignments a ON a.employee_id=e.id \
+         LEFT JOIN openings o ON o.id=CASE WHEN w.id IS NOT NULL AND (a.employee_id IS NULL \
+             OR (entity_try_iso_date(w.effective_date),w.created_at) > (a.valid_from,a.created_at)) \
+             THEN w.to_workplace_id ELSE COALESCE(a.workplace_id,initial.workplace_id) END \
          WHERE e.created_at <= COALESCE($2::timestamptz,'infinity') \
            AND entity_employed_on($1, \
              CASE WHEN COALESCE(l.to_status,r.attributes->>'employment_status',first_event.from_status,e.employment_status) = 'PRE_HIRE' \
@@ -85,9 +95,7 @@ pub(crate) async fn load(
                WHEN l.id IS NULL AND (r.attributes->>'employment_status' = 'EXITED' OR r.valid_from IS NULL AND first_event.id IS NULL) \
                  THEN entity_try_iso_date(e.exit_date) END, \
              COALESCE(l.to_status,r.attributes->>'employment_status',first_event.from_status,e.employment_status)) \
-           AND COALESCE(entity_workplace_opens_on(CASE WHEN w.id IS NOT NULL AND (a.employee_id IS NULL \
-             OR (entity_try_iso_date(w.effective_date),w.created_at) > (a.valid_from,a.created_at)) \
-             THEN w.to_workplace_id ELSE COALESCE(a.workplace_id,initial.workplace_id) END,$2),$1) <= $1",
+           AND COALESCE(o.opens_on,$1) <= $1",
     ).bind(point.as_of).bind(point.known_at).fetch_all(tx.as_mut()).await?;
     rows.iter()
         .map(|r| {

@@ -25,6 +25,11 @@
   font-weight: var(--fw-semibold);
 }
 
+/* A button takes its height from the foot's own padding, so the foot is as high with it as without. */
+.footStart > button {
+  margin-block: calc(-1 * var(--space-1));
+}
+
 .footEnd {
   display: inline-flex;
   align-items: center;

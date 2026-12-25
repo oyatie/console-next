@@ -35,7 +35,12 @@ export function useImportWorkspace() {
   const [mapping, setMapping] = useState<Mapping>({});
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [picks, setPicks] = useState<Picks | null>(null);
-  const [dry, setDry] = useState<ImportDryRun | null>(null);
+  // A check belongs to the reading it was made for: one that ends after another file was chosen is never shown under it.
+  const [checked, setDry] = useState<ImportDryRun | null>(null);
+  const dry = checked?.run_id === preview?.run_id ? checked : null;
+  // What the server is still asked about the page on screen ends when the user leaves it, for its columns or another file.
+  const [asking, setAsking] = useState(() => new AbortController());
+  const leave = () => (asking.abort(), setAsking(new AbortController()));
   const [report, setReport] = useState<ImportReport | null>(null);
   // A kept job re-attaches here: with no run in the address, or with its own run there after a reload, so its finish
   // is handled as on the screen that started it (a sheet's draft goes with it).
@@ -58,17 +63,26 @@ export function useImportWorkspace() {
     else focusSoon(HEADING[step]);
   }, [step]);
 
+  const onRead = (p: ImportPreview) => (setPreview(p), setDry(null), setExpired(false));
   const reread = useCommand({
-    run: (m: Mapping) => upload(source!.file, source!.start, source!.end, mappingJson(m)),
-    onSuccess: (p: ImportPreview, m) => (setMapping(m), setPreview(p), setDry(null), setExpired(false)),
+    run: (m: Mapping) => upload(source!.file, source!.start, source!.end, mappingJson(m), asking.signal),
+    onSuccess: (p: ImportPreview, m) => {
+      if (asking.signal.aborted) return;
+      setMapping(m);
+      onRead(p);
+    },
   });
   // Days and hours worked belong to one pay period: the file is read again with the period chosen for it.
   const reperiod = useCommand({
-    run: (period: { start: string; end: string }) => upload(source!.file, period.start, period.end, mappingJson(mapping)),
-    onSuccess: (p: ImportPreview, period) => (setSource((s) => s && { ...s, ...period }), setPreview(p), setDry(null), setExpired(false)),
+    run: (period: { start: string; end: string }) => upload(source!.file, period.start, period.end, mappingJson(mapping), asking.signal),
+    onSuccess: (p: ImportPreview, period) => {
+      if (asking.signal.aborted) return;
+      setSource((s) => s && { ...s, ...period });
+      onRead(p);
+    },
   });
-  const restart = (row?: number) => (setLand(row), setSource(null), setMapping({}), setPreview(null), setPicks(null), setDry(null), setExpired(false), reread.reset(), reperiod.reset());
-  const toSheets = () => setDry(null);
+  const restart = (row?: number) => (leave(), setLand(row), setSource(null), setMapping({}), setPreview(null), setPicks(null), setDry(null), setExpired(false), reread.reset(), reperiod.reset());
+  const toSheets = () => (leave(), setDry(null));
   const navigate = useNavigate();
   const onApplied = useCallback((r: ImportReport) => {
     setReport(r);
@@ -105,6 +119,7 @@ export function useImportWorkspace() {
     setPicks,
     dry,
     setDry,
+    signal: asking.signal,
     report,
     jobRun,
     setJobRun,

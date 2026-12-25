@@ -54,11 +54,13 @@ export type DryRunConsoleParts = {
  * server offers the choices, the dry run running again at once), and an apply bound to this dry run's digest (no
  * acknowledgement checkbox: the digest is the acknowledgement, B-14). Apply stays closed while an item blocks.
  */
-export function DryRunStep({ picks, onPicks, dry, preview, onDryRun, onApplied, onJob, onExpired, onSheets, onRestart, restartLabel = t("import.otherFile"), consoleShell }: {
+export function DryRunStep({ picks, onPicks, dry, preview, signal, onDryRun, onApplied, onJob, onExpired, onSheets, onRestart, restartLabel = t("import.otherFile"), consoleShell }: {
   picks: Picks;
   onPicks: (c: Picks) => void;
   dry: ImportDryRun;
   preview?: ImportPreview;
+  /** Ends the check when the user leaves this page. */
+  signal?: AbortSignal;
   onDryRun: (d: ImportDryRun) => void;
   onApplied: (r: ImportReport) => void;
   /** The apply runs as a job (r3:hire-02): the page follows it. */
@@ -103,7 +105,7 @@ export function DryRunStep({ picks, onPicks, dry, preview, onDryRun, onApplied, 
   };
   const block = applyBlockers(dry, picks);
   const skipUnresolved = block.canSkip && skipAck.includes("skip");
-  const rerun = useCommand({ run: (c: Picks) => dryRun(dry.run_id, c), onSuccess: (d: ImportDryRun) => (setSkipAck([]), onDryRun(d)) });
+  const rerun = useCommand({ run: (c: Picks) => dryRun(dry.run_id, c, signal), onSuccess: (d: ImportDryRun) => (setSkipAck([]), onDryRun(d)) });
   /** An answer from the queue: kept on screen and sent with the next dry run straight away. */
   const resolve = (next: Picks) => (onPicks(next), setChanged(0), setSkipAck([]), rerun.mutate(next));
   const commit = useCommand({
@@ -220,7 +222,8 @@ export function DryRunStep({ picks, onPicks, dry, preview, onDryRun, onApplied, 
   );
   const actionButtons = (
     <>
-      <Button onClick={() => onRestart(activeRow?.row)}>{restartLabel}</Button>
+      {/* An import that was asked for is not left behind unseen: its answer decides the next page. */}
+      <Button disabled={commit.isSending} onClick={() => onRestart(activeRow?.row)}>{restartLabel}</Button>
       {missing > 0 ? (
         <DisabledReason control={(p) => <Button {...p}>{t("import.rerun")}</Button>} reason={t("import.block.reasons", { count: missing })} />
       ) : (

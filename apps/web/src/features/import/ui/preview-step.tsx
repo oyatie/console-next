@@ -38,12 +38,14 @@ export type PreviewConsoleParts = {
  * How the server read the workbook: each sheet's header row and columns (set them where it could not tell), what
  * each column becomes, and sample rows; then the dry run. A sheet still to map keeps the dry run closed, with why.
  */
-export function PreviewStep({ preview, picks, mapping, rereading, remapError, onRemap, onAnswer, onReread, onPeriod, onDryRun, onExpired, onRestart, restartLabel = t("import.otherFile"), consoleShell }: {
+export function PreviewStep({ preview, picks, mapping, rereading, remapError, signal, onRemap, onAnswer, onReread, onPeriod, onDryRun, onExpired, onRestart, restartLabel = t("import.otherFile"), consoleShell }: {
   preview: ImportPreview;
   picks: Picks;
   mapping: Mapping;
   rereading: boolean;
   remapError?: unknown;
+  /** Ends the check when the user leaves this page. */
+  signal?: AbortSignal;
   onRemap: (m: Mapping) => void;
   /** An exit column was answered: kept in the mapping for the next reading. */
   onAnswer: (m: Mapping) => void;
@@ -58,7 +60,7 @@ export function PreviewStep({ preview, picks, mapping, rereading, remapError, on
   restartLabel?: string;
   consoleShell?: (parts: PreviewConsoleParts) => ReactNode;
 }) {
-  const dry = useCommand({ run: (runId: string) => dryRun(runId, picks), onSuccess: onDryRun });
+  const dry = useCommand({ run: (runId: string) => dryRun(runId, picks, signal), onSuccess: onDryRun });
   // The rows come from the answers on screen: one changed since the file was read has it read again first. A reading that
   // fails is said, and sent again, with the sheets.
   const check = async () => {
