@@ -78,7 +78,7 @@ impl Fixture {
             .version;
         let mut body = json!({"expected_version":version,"action":"COMPLETE","completed_on":day(0),"receipt_number":"loss-001"});
         if kind == "ACQUIRE" {
-            body["applicability_facts"] = json!({"monthly_hours":160,"weekly_hours":40,"continuous_months":2,
+            body["applicability_facts"] = json!({"monthly_hours":160,"weekly_hours":40,"continuous_months":2,"monthly_income_won":2_500_000,
                 "daily":false,"foreign":false,"director_without_worker_status":false});
         } else {
             body["total_remuneration_won"] = json!(3_000_000);
