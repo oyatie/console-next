@@ -77,3 +77,21 @@ test("notes above the grid and the bottom panel leave the grid rows to click bel
   expect(layout.clipped).toBeLessThanOrEqual(1);
   expect(layout.hit).toBe(true);
 }, 45_000);
+
+test("a panel below the grid that is longer than its share scrolls to its end by keyboard, with nothing to press in it", async () => {
+  const { page } = mounted;
+  await setConsoleViewport(page, 1280, 720);
+  const last = await page.locator("[data-pane-grid]").first().evaluateHandle(grid => {
+    const panel = grid.querySelector<HTMLElement>(':scope > div > div:last-child > div')!;
+    const lines = Array.from({ length: 40 }, (_, i) => Object.assign(document.createElement("div"), { textContent: `line ${i}` }));
+    panel.replaceChildren(...lines);
+    panel.focus();
+    return lines.at(-1)!;
+  });
+  // Chromium alone also gives the keyboard a scrolling box without it.
+  expect(await last.evaluate(line => line.parentElement!.tabIndex)).toBe(0);
+  const reached = () => last.evaluate(line => { const r = line.getBoundingClientRect(); return line === document.elementFromPoint(r.left + 5, r.top + r.height / 2); });
+  expect(await reached()).toBe(false);
+  await page.keyboard.press("End");
+  await expect.poll(reached).toBe(true);
+}, 45_000);
