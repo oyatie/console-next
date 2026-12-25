@@ -203,6 +203,9 @@ pub struct EmployeeDetailResponse {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rehire_exit_case: Option<super::rehire_guard::RehireExitCase>,
     pub employee: EmployeeResponse,
+    /// The department's path below the workplace, set by the profile read for a caller who may read the units.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub org_unit_path: Option<Vec<String>>,
     /// Null when the employee has no employment profile yet (roster import
     /// rows are created without one).
     #[serde(serialize_with = "serialize_classified_employment")]

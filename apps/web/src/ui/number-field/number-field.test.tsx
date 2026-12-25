@@ -2,18 +2,18 @@
 import type { ComponentProps, ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
-import { loadCatalog } from "@console/i18n";
+import { loadCatalog, t } from "@console/i18n";
 import { Field } from "../field/field";
 import { TextInput } from "../field/text-input";
 import {
   formatNumberDisplay,
   krwAffix,
-  normalizeNumericInput,
   parseNumberText,
   stepNumericValue,
   validationProblem,
 } from "./number-format";
 import { MoneyField, NumberField } from "./number-field";
+import { normalizeNumericInput, typedWhole, wholeOf, wholeProblem, wholeText } from "./whole-amount";
 
 const hooks = vi.hoisted(() => ({ values: [] as unknown[], cursor: 0 }));
 vi.mock("react", async (original) => ({
@@ -138,4 +138,34 @@ test("pure parsing, grouping, stepping, and validation handle KRW, full-width di
   expect(validationProblem("1.2.3", { variant: "money", min: 0 })).toBe("badInput");
   expect(validationProblem("99999999999999999999", { variant: "money", min: 0 })).toBe("badInput");
   expect(krwAffix("₩0")).toEqual({ prefix: "₩", suffix: undefined });
+});
+
+// A cell copied from a sheet carries its shown decimals; deleting everything but digits made 3,200,000.00 into 320,000,000.
+test("a whole amount is read at its own size or not at all, typed or pasted", () => {
+  const won = t("format.krw", { amount: 3_200_000 });
+  for (const text of ["3200000", "3,200,000", "3,200,000.00", " 3,200,000.0 ", "\u20a93,200,000", "\u20a9 3,200,000", "\uffe63,200,000", "KRW 3,200,000", won, "\uff13,200,000", "3\uff0c200\uff0c000", "3200,000"]) expect(wholeOf(typedWhole(text)), text).toBe(3200000);
+  for (const text of ["3200000.5", "3200000,50", "3.200.000", "320k", "3.2e6", "3.2E+06", "-5", "-", "(1,000)", "1,000\t2,000", "1,000 2,000", "3,200,000, 2,800,000", "\u20a93,200,000 \u20a92,800,000", "\u20a93,200,000\t\u20a92,800,000", "12 people", "99999999999999999999"]) {
+    expect(wholeOf(typedWhole(text)), text).toBeNull();
+    // Nothing is dropped unseen: the text stands in the box, and the form refuses it.
+    expect(typedWhole(text).replace(/,/g, ""), text).toBe(text.replace(/,/g, ""));
+    expect(wholeProblem(typedWhole(text)), text).toBeTruthy();
+  }
+  expect(typedWhole("  ")).toBe("");
+  expect(parseNumberText("2,800,000.00", "money")).toEqual({ canonical: "2800000", numeric: 2800000, valid: true });
+  expect(parseNumberText("40.00", "integer")).toEqual({ canonical: "40", numeric: 40, valid: true });
+  expect(parseNumberText("40.00", "decimal").canonical).toBe("40.00");
+});
+
+test("a very long gap in a pasted text is refused without holding up the page", () => {
+  expect(wholeOf(`1${" ".repeat(200_000)}2`)).toBeNull();
+});
+
+test("a whole amount typed key by key never grows by its decimals or shrinks while it is edited", () => {
+  const type = (keys: string, from = "") => [...keys].reduce((held, key) => typedWhole(wholeText(held) + key), from);
+  expect(wholeOf(type("3200000.00"))).toBe(3200000);
+  expect(wholeOf(type("3200000.5"))).toBeNull();
+  expect(wholeText(type("3200000"))).toBe("3,200,000");
+  // The last key taken back, one group at a time.
+  let held = "3200000";
+  for (const left of [320000, 32000, 3200, 320, 32, 3]) { held = typedWhole(wholeText(held).slice(0, -1)); expect(wholeOf(held)).toBe(left); }
 });

@@ -56,10 +56,11 @@ export function SecRecords({ c, quick }: { c: Card; quick: Quick }) {
       }}
     />
   );
-  const head = (sec: Segment, count: number) => <SubHead tools={e.add(sec)}>{tx(`empRec.${sec}.head`, { count })}</SubHead>;
+  const head = (sec: Segment, count: number) => <SubHead tools={e.add(sec)}>{tx(`empRec.${sec}.head`, { count: e.count(count) })}</SubHead>;
   return (
     <RecordSection id="s5" no={5} title={t("empCard.sec.records")} meta={t("empRec.meta")}>
       {e.overlays}
+      {e.failed}
       <SubHead tools={c.editable && <ListAdd object={careerLabel} onAdd={() => setCareer({ at: null })} />}>{tx("empRec.career.head", { count: careers?.length ?? 0 })}</SubHead>
       {careers?.length ? (
         <RecordRows
@@ -113,7 +114,7 @@ export function SecRecords({ c, quick }: { c: Card; quick: Quick }) {
       {e.rows("military", [{ card: "title", cell: () => t("empRec.military") }, { card: "fact", cell: (x) => [word("military", "status", v(x).status), word("military", "branch", v(x).branch), v(x).rank, span(v(x).served_from, v(x).served_to)].filter(Boolean).join(" · ") }], () => t("empRec.military"))}
       {e.rows("language", [{ card: "title", cell: () => t("empRec.language") }, { card: "fact", cell: (x) => [v(x).language, v(x).test, v(x).score, d(v(x).taken_on as string)].filter(Boolean).join(" · ") }], (x) => v(x).language as string)}
       {e.rows("training", [{ card: "title", cell: () => t("empRec.training") }, { card: "fact", cell: (x) => [v(x).course, v(x).provider, word("training", "status", v(x).status), span(v(x).started_on, v(x).ended_on)].filter(Boolean).join(" · ") }], (x) => v(x).course as string)}
-      {e.of("military").length + e.of("language").length + e.of("training").length === 0 && <SectionLine>{t("empRec.misc.none")}</SectionLine>}
+      {e.of("military").length + e.of("language").length + e.of("training").length === 0 && e.none(t("empRec.misc.none"))}
       {e.editor("military")}
       {e.editor("language")}
       {e.editor("training")}

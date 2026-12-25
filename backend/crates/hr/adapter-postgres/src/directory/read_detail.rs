@@ -191,6 +191,7 @@ pub(crate) async fn load_employee_detail_unfiltered(
         rehire_exit_case,
         retention,
         employee,
+        org_unit_path: None,
         pending_employment: employment
             .as_ref()
             .filter(|profile| profile.employment_type.is_none())

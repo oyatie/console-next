@@ -1,14 +1,11 @@
 import { AlertTriangle } from "lucide-react";
 import { t } from "@console/i18n";
 import { EMPLOYEE_STATUS, labeled } from "../../../lib/labels";
-import { useNeedsNote } from "../../../lib/reason-codes";
-import { ReasonCodeField } from "../../../reference/reason/ui/reason-code-field";
 import { Banner } from "../../../ui/banner/banner";
 import { ToggleButton } from "../../../ui/button/button";
 import { ChoiceField } from "../../../ui/choice/choice-field";
 import { Chip } from "../../../ui/chip";
-import { Field, FieldSet } from "../../../ui/field/field";
-import { TextArea } from "../../../ui/field/text-area";
+import { FieldSet } from "../../../ui/field/field";
 import { Table } from "../../../ui/table";
 import type { DuplicateCandidate } from "../api";
 import { maskedBirth } from "../domain/card";
@@ -21,8 +18,8 @@ type Row = { k: "name" | "phone" | "birth" | "place" | "hire" | "number"; a: str
 /**
  * May be the same person (spec E3-register-dup, decision #25 §11.3): someone on file side by side with what is being
  * typed (masked where the server matched a private value), whoever left first; where several match, a press compares
- * another. Three answers with no default, about the one shown: open the record on file, register a namesake (a recorded
- * exception with its reason), or rehire one who left.
+ * another. Three answers with no default, about the one shown: open the record on file, register a namesake (the server
+ * records that answer), or rehire one who left.
  */
 export function RegisterDup({ mine, candidates, places, pick, onPick, tried, pane }: {
   mine: { name: string; birth: string; place: string; hire: string; status: string; number: string | null };
@@ -35,7 +32,6 @@ export function RegisterDup({ mine, candidates, places, pick, onPick, tried, pan
   /** Fills a pane of its own beside the form, not a box among its fields. */
   pane?: boolean;
 }) {
-  const needsNote = useNeedsNote("exception", pick.code);
   // The pane has the comparison in view, so its answers say no more than themselves.
   const why = (text: string) => (pane ? undefined : text);
   const first = comparedWith(candidates, pick)!;
@@ -108,16 +104,6 @@ export function RegisterDup({ mine, candidates, places, pick, onPick, tried, pan
         onChange={(v) => onPick({ ...pick, verdict: v as DupPick["verdict"] })}
         error={tried && !pick.verdict ? t("register.dup.choice") : undefined}
       />
-      {pick.verdict === "other" && (
-        <>
-          <ReasonCodeField domain="exception" look="chips" label={t("register.dup.reason")} value={pick.code} onChange={(code) => onPick({ ...pick, code })} error={tried && !pick.code ? t("reason.field.missing") : undefined} />
-          {needsNote && (
-            <Field label={t("people.duplicate.note")} required error={tried && !pick.note.trim() ? t("people.duplicate.noteMissing") : undefined}>
-              {(p) => <TextArea {...p} rows={2} maxLength={1000} value={pick.note} onChange={(e) => onPick({ ...pick, note: e.target.value })} />}
-            </Field>
-          )}
-        </>
-      )}
     </section>
   );
 }

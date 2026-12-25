@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Building2, Lock } from "lucide-react";
 import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
-import { fmtDate, fmtNumber } from "@console/i18n/format";
+import { fmtDate } from "@console/i18n/format";
 import { PAY_UNIT, label } from "../../../lib/labels";
 import { CommandError } from "../../../lib/react/command-error";
 import { useCommand } from "../../../lib/react/command";
@@ -20,6 +20,8 @@ import { DateField } from "../../../ui/date/date-field";
 import { datePresets } from "../../../ui/date/date-text";
 import { Field, TextInput } from "../../../ui/field/field";
 import { MaskedField } from "../../../ui/masked-field/masked-field";
+import { wholeOf, wholeProblem } from "../../../ui/number-field/whole-amount";
+import { WholeInput } from "../../../ui/number-field/whole-input";
 import { PathPicker } from "../../../ui/path-picker/path-picker";
 import { Composer } from "../../../ui/composer/composer";
 import { rehireEmployee } from "../api";
@@ -58,7 +60,7 @@ export function RehireSheet({ d, onClose, onDone }: { d: Detail; onClose: () => 
   const gaps: (typeof NEEDED[number] | "phone" | "pay" | "payUnit")[] = NEEDED.filter((k) => (k === "end" ? f.type === "CONTRACT" && !f.end : k === "type" ? !f.type : k === "hire" ? !f.hire || Boolean(minHire && f.hire < minHire) : !f[k]));
   if (!d.employment) {
     if (!phoneE164(f.phone)) gaps.push("phone");
-    if (!f.pay) gaps.push("pay");
+    if (wholeOf(f.pay) === null) gaps.push("pay");
     if (!f.payUnit) gaps.push("payUnit");
   }
   const place = options.find((o) => o.unit.id === f.unit);
@@ -72,7 +74,7 @@ export function RehireSheet({ d, onClose, onDone }: { d: Detail; onClose: () => 
         company: place?.entityRecord ? entityNames(place.entityRecord).name : undefined,
         contract_end_date: f.type === "CONTRACT" ? f.end : undefined,
         phone: f.phone ? (phoneE164(f.phone) ?? FORMATS.phone.display(f.phone)) : undefined,
-        base_pay_won: f.pay ? Number(f.pay) : undefined,
+        base_pay_won: wholeOf(f.pay) ?? undefined,
         pay_unit: f.payUnit ?? undefined,
         acknowledge_open_exit_case: acknowledged,
         idempotency_key: key,
@@ -128,7 +130,7 @@ export function RehireSheet({ d, onClose, onDone }: { d: Detail; onClose: () => 
             value={where}
             onChange={(v) => (setWhere(v as Where), set("unit", ""))}
           />
-          <PathPicker options={options.map((o) => ({ id: o.unit.id, text: placeText(units, o), content: <PlacePath option={o} units={units} />, count: t("register.place.count", { n: o.unit.headcount }) }))} icon={<Building2 size={16} aria-hidden />} value={f.unit} onChange={(v) => set("unit", v)} placeholder={t(where === "site" ? "register.place.sitePlaceholder" : "register.place.unitPlaceholder")} label={t("register.place.label")} openLabel={t("register.place.open")} invalid={tried && !f.unit} />
+          <PathPicker options={options.map((o) => ({ id: o.unit.id, text: placeText(units, o), name: o.unit.name, content: <PlacePath option={o} units={units} />, count: t("register.place.count", { n: o.unit.headcount }) }))} icon={<Building2 size={16} aria-hidden />} value={f.unit} onChange={(v) => set("unit", v)} placeholder={t(where === "site" ? "register.place.sitePlaceholder" : "register.place.unitPlaceholder")} label={t("register.place.label")} openLabel={t("register.place.open")} invalid={tried && !f.unit} />
           {tried && !f.unit && <span className={s.err}>{t("register.err.unit")}</span>}
         </div>
         <div className={s.termsRow}>
@@ -146,9 +148,9 @@ export function RehireSheet({ d, onClose, onDone }: { d: Detail; onClose: () => 
         {!d.employment && <fieldset className={s.extra}>
           <legend className={s.flabel}>{t("register.rehire.profile")}</legend>
           <div className={s.extraRow}>
-            <MaskedField label={t("register.phone")} required format={FORMATS.phone} value={f.phone} onChange={(v) => set("phone", v)} />
-            <Field label={t("register.field.pay")} required>
-              {(p) => <TextInput {...p} className="num" inputMode="numeric" value={f.pay ? fmtNumber(Number(f.pay)) : ""} onChange={(x) => set("pay", x.target.value.replace(/[^\d]/g, ""))} />}
+            <MaskedField label={t("register.phone")} required format={FORMATS.phone} value={f.phone} onChange={(v) => set("phone", v)} error={tried && gaps.includes("phone") ? t("register.err.phone") : undefined} />
+            <Field label={t("register.field.pay")} required error={tried && gaps.includes("pay") ? wholeProblem(f.pay) ?? t("register.err.pay") : undefined}>
+              {(p) => <WholeInput {...p} value={f.pay} onValue={(pay) => set("pay", pay)} />}
             </Field>
           </div>
           <ChoiceField label={t("facts.payUnit")} required options={PAY_UNITS.map((u) => ({ value: u, label: label(PAY_UNIT, u) }))} value={f.payUnit} onChange={(u) => set("payUnit", u as PayUnit)} />

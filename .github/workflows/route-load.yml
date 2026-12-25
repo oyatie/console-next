@@ -39,7 +39,7 @@ jobs:
         run: cargo build --release --locked -p console-app --features full,e2e-test-support
       - name: Build the served web client once
         run: npm run build
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: ./.github/actions/upload
         with:
           name: route-load-runtime
           path: |
@@ -114,7 +114,7 @@ jobs:
         env:
           PERF_EVIDENCE_DIR: ${{ runner.temp }}/route-load
         run: node e2e/perf/report.ts "$PERF_EVIDENCE_DIR/route-load.json" >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: ./.github/actions/upload
         if: ${{ always() }}
         with:
           name: route-load-evidence
@@ -122,7 +122,7 @@ jobs:
           if-no-files-found: error
       # The page at the failure (error context; traces stay off so they do not weigh on the measurements) and the run's
       # whole output with the backend's log.
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: ./.github/actions/upload
         if: ${{ failure() }}
         with:
           name: route-load-failure

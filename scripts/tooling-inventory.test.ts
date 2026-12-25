@@ -8,6 +8,7 @@ const fixture = {
   "packages/api/package.json": JSON.stringify({ name: "@console/api" }),
   "package-lock.json": JSON.stringify({ packages: { "node_modules/react": { version: "19", license: "MIT" }, "node_modules/child": { version: "2" } } }),
   ".github/workflows/check.yml": "- uses: actions/checkout@sha\n  run: docker run --rm image/tool@sha256:abc\n- uses: docker://alpine:3\n",
+  ".github/actions/send/action.yml": "    - uses: actions/send@sha\n",
   "Dockerfile": "FROM rust:1 AS build\nFROM scratch\nCOPY --from=build /app /app\n",
   "scripts/check-sample.mjs": "// Samples must be valid.\nthrow Error('invalid');",
   "scripts/check-sample.test.mjs": "// Test, not a gate.",
@@ -36,6 +37,7 @@ describe("tooling inventory", () => {
     const rows = scan();
     expect(rows.filter((r) => r.kind === "npm").map((r) => r.name).sort()).toEqual(["child", "oxlint", "react"]);
     expect(rows.find((r) => r.name === "react")?.callsites).toContain("apps/web/src/view.tsx:1");
+    expect(rows.filter((r) => r.kind === "action").map((r) => r.name).sort()).toEqual(["actions/checkout", "actions/send"]);
     expect(rows.filter((r) => r.kind === "container").map((r) => r.name).sort()).toEqual(["alpine", "image/tool", "rust"]);
     expect(rows.filter((r) => r.kind === "gate").map((r) => r.name)).toEqual(["scripts/check-sample.mjs"]);
     expect(rows.some((r) => r.name === "actions/checkout")).toBe(true);
