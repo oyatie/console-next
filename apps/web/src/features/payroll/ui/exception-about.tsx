@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { t } from "@console/i18n";
-import { fmtDate, fmtMinutes, fmtMonth, fmtNumber } from "@console/i18n/format";
+import { fmtDate, fmtNumber } from "@console/i18n/format";
 import type { PayrollException } from "../api";
-import { daySpan } from "../present";
+import { exceptionSummary } from "../present";
 
 /** What an exception of a run is about, and the reason it was answered with. */
 export function ExceptionAbout({ exc }: { exc: PayrollException }) {
@@ -31,26 +31,6 @@ export function ExceptionAbout({ exc }: { exc: PayrollException }) {
       {exc.resolved_reason && <div className="muted">{exc.resolved_reason}</div>}
     </>
   );
-}
-
-export function exceptionSummary(exc: PayrollException): string {
-  const base = t(`payrollRun.exceptions.kind.${exc.kind}`);
-  const { unlisted_days = [], awaited_days = [], uncounted_days = [] } = exc.detail;
-  if (unlisted_days.length || awaited_days.length || uncounted_days.length) {
-    return [
-      ...unlisted_days.map((days) => t("payrollRun.exceptions.unlistedDays", { span: daySpan(days) })),
-      ...awaited_days.map((days) =>
-        t("payrollRun.exceptions.awaitedDays", { span: daySpan(days), group: days.pay_group ?? t("payrollRun.exceptions.anotherGroup") })),
-      ...uncounted_days.map((days) =>
-        t(days.counted_in ? "payrollRun.exceptions.uncountedEarlier" : "payrollRun.exceptions.uncountedDays",
-          { span: daySpan(days), hours: fmtMinutes(days.scheduled_minutes), month: fmtMonth(days.counted_in) })),
-    ].join(" · ");
-  }
-  const hours = typeof exc.detail.overtime_hours === "number" ? exc.detail.overtime_hours : null;
-  if (exc.kind === "OVERTIME_ALLOWANCE" && hours !== null && hours > 0) {
-    return t("payrollRun.exceptions.overtimeSummary", { summary: base, hours: fmtNumber(hours) });
-  }
-  return base || exc.summary_ko;
 }
 
 function shiftTime(minutes: number) {

@@ -26,10 +26,10 @@ import {
   resolvePayrollExceptions,
   type PayrollException,
 } from "../api";
-import { isStaleVersion, payrollLifecycleError, preflightLabel } from "../present";
+import { exceptionSummary, isStaleVersion, payrollLifecycleError, preflightLabel } from "../present";
 import type { PayrollRunDetail } from "../domain/run-register";
 import { AnswerSelected } from "./answer-selected";
-import { ExceptionAbout, exceptionSummary } from "./exception-about";
+import { ExceptionAbout } from "./exception-about";
 import { PreflightFinding } from "./preflight-finding";
 import { RunDeliveryPane } from "./run-delivery-pane";
 import { LockRunPeriod } from "./run-period-lock";
