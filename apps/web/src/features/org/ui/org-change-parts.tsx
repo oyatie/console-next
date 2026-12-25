@@ -29,7 +29,8 @@ export function OrgChangeReceipt({ receipt, onClose }: { receipt: NonNullable<Re
 export function OrgChangeHistoryTimeline({ events }: { events: Detail["events"] }) {
   return (
     <TimelineLanes
-      items={historyLines(events).map((line, i) => ({ key: `${i}`, ...line }))}
+      // Counted from the oldest, so that a page that is open stays where it is when a new entry arrives.
+      items={historyLines(events).map((line, i, all) => ({ key: `${all.length - i}`, ...line }))}
       empty={t("orgChange.history.empty")}
     />
   );
