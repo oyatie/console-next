@@ -9,6 +9,7 @@ import type { Draft } from "./draft";
 import { brnChecksumOff, brnWarnings, brnNeedsLook, type BrnClass } from "./brn";
 import { krAddress, lacksDistrict } from "../../../reference/entity/domain/address";
 import { entityName, latinName, personName } from "../../../reference/entity/domain/names";
+import { wholeOf } from "../../../ui/number-field/whole-amount";
 
 export type WizardStep = "basics" | "certificate" | "registry" | "review";
 /** A corporation also types its registry extract (registry and representatives); the others go straight to the review. */
@@ -18,8 +19,8 @@ export const stepsFor = (k: BizKind | null, founding = false): WizardStep[] =>
 export const isFounding = (d: Pick<Draft, "bizKind" | "founding">) => d.bizKind === "CORPORATION" && d.founding;
 
 /** Refusals shown as typed: each names the certificate item to look at again. */
-export type CreateProblem = "district" | "brnLength" | "brnTaken" | "brnChecksum" | "crnLength" | "future" | "emailInvalid" | "phoneInvalid" | "issuedBeforeOpened";
-export type CreateField = "brn" | "crn" | "openedOn" | "eInvoiceEmail" | "mainPhone" | "certIssuedOn" | "incorporatedOn" | "businessAddress" | "headOfficeAddress";
+export type CreateProblem = "district" | "brnLength" | "brnTaken" | "brnChecksum" | "crnLength" | "future" | "emailInvalid" | "phoneInvalid" | "issuedBeforeOpened" | "wonWhole";
+export type CreateField = "brn" | "crn" | "openedOn" | "eInvoiceEmail" | "mainPhone" | "certIssuedOn" | "incorporatedOn" | "businessAddress" | "headOfficeAddress" | "capitalWon";
 /** Where a number is already recorded: the entity and the workplace that holds that certificate. */
 export type Taken = { entityId: string; entity: string; holder: string | null };
 
@@ -52,6 +53,7 @@ export function createProblems(d: Draft, f: { today: string; taken: Taken | null
   else if (d.certIssuedOn && d.openedOn && d.certIssuedOn < d.openedOn) out.certIssuedOn = "issuedBeforeOpened";
   if (d.eInvoiceEmail && !validEmail(d.eInvoiceEmail)) out.eInvoiceEmail = "emailInvalid";
   if (d.mainPhone && !phoneE164(d.mainPhone)) out.mainPhone = "phoneInvalid";
+  if (d.bizKind === "CORPORATION" && d.capitalWon && wholeOf(d.capitalWon) === null) out.capitalWon = "wonWhole";
   if (lacksDistrict(d.businessAddress)) out.businessAddress = "district";
   if (d.bizKind === "CORPORATION" && d.headOffice !== "SAME" && lacksDistrict(d.headOfficeAddress)) out.headOfficeAddress = "district";
   return out;
@@ -142,7 +144,7 @@ export function entityBody(d: Draft): LegalEntityInput {
     head_office_address: corp && head ? krAddress(head) : null,
     incorporated_on: corp ? d.incorporatedOn || null : null,
     fiscal_year_end_month: corp ? d.fiscalYearEndMonth : null,
-    capital_won: corp && d.capitalWon ? Number(d.capitalWon) : null,
+    capital_won: corp ? wholeOf(d.capitalWon) : null,
     directors: corp ? directors : [],
     main_phone: d.mainPhone ? phoneE164(d.mainPhone) : null,
     main_ksic: d.mainKsic,

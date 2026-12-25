@@ -8,6 +8,8 @@ import { matchLine, shortened, titleKey, whoIs, type Block, type Line, type Pers
 export type Box = { top: number; left: number; bottom: number; right: number };
 /** A pasted line with a cell for each column of the grid: "" where the sheet has none, which keeps what is recorded. */
 type Placed = Line & { cells: string[] };
+/** No cell is chosen: under none of the rows. */
+const NOWHERE: Box = { top: 0, left: 0, bottom: -1, right: -1 };
 type Placement = {
   by: "number" | "name" | null;
   /** Lines with a person are written; the others are kept for someone to say who they are. */
@@ -37,9 +39,10 @@ export function placePaste(block: Block, o: {
   people: readonly Person[];
   titles: Titles;
   columns: readonly { title: string; byPerson?: boolean; isName?: boolean }[];
-  box: Box;
-}): Placement {
-  const who = whoIs(block, o.people, o.titles), filled = who.by || block.length > 1 ? block : spread(block, o.box);
+  /** The chosen cells; none is null, and does for a sheet that says who its lines and what its columns are about. */
+  box: Box | null;
+}): Placement | null {
+  const who = whoIs(block, o.people, o.titles), box = o.box ?? NOWHERE, filled = who.by || block.length > 1 ? block : spread(block, box);
   const lines = filled === block ? who.lines : filled.map((_, r): Line => ({ r, number: "", name: "" }));
   const text = (line: Line, i: number) => (filled[line.r]![i] ?? "").trim();
   const has = (i: number) => lines.some((line) => text(line, i)), all = (i: number, fits: (value: string, n: number) => boolean) => has(i) && lines.every((line, n) => !text(line, i) || fits(text(line, i), n));
@@ -59,13 +62,14 @@ export function placePaste(block: Block, o: {
   // Of two columns under one title the first is written; the other is reported.
   const found = from.map(column).map((c, k, all) => (all.indexOf(c) === k ? c : -1));
   const byTitle = found.some((c) => c >= 0);
-  const to = from.map((i, k) => (byTitle ? found[k]! : who.by ? Math.max(0, o.box.left) + Math.max(0, rest.indexOf(i)) : o.box.left + i));
-  const tall = filled.length - who.start, inPlace = tall === 1 || tall === o.box.bottom - o.box.top + 1;
+  if (!o.box && !(who.by && byTitle)) return null;
+  const to = from.map((i, k) => (byTitle ? found[k]! : who.by ? Math.max(0, box.left) + Math.max(0, rest.indexOf(i)) : box.left + i));
+  const tall = filled.length - who.start, inPlace = tall === 1 || tall === box.bottom - box.top + 1;
   // A date of hire or birth never slides to the next person: down several rows it is shown beside their names first.
   const byPerson = !who.by && filled === block && tall > 1;
   // Numbers that only look like employee numbers may be anything (an extension): naming others than the rows pointed at, or
   // standing behind another column, they are shown first.
-  const pointed = new Set(o.shown.slice(o.box.top, o.box.bottom + 1).map((p) => p.key));
+  const pointed = new Set(o.shown.slice(box.top, box.bottom + 1).map((p) => p.key));
   const looks = !who.told && lines.some((line) => line.person && (inPlace ? !pointed.has(line.person.key) : who.number > 0 || Boolean(who.head?.[who.number])));
   let outside = 0, sliding = false;
   const placed = lines.map((line): Placed => {
@@ -81,7 +85,7 @@ export function placePaste(block: Block, o: {
     });
     if (renames && line.why === "nameDiffers") return { ...matchLine(o.people, { ...line, name: "" }), name: line.name, cells };
     if (who.by) return { ...line, cells };
-    const person = o.shown[o.box.top + line.r - who.start];
+    const person = o.shown[box.top + line.r - who.start];
     return person ? { ...line, person, cells } : { ...line, why: "notFound", cells };
   }).filter((line) => line.number || line.name || line.cells.some(Boolean));
   return {

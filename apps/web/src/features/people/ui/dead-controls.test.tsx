@@ -6,6 +6,7 @@ import { loadCatalog, t } from "@console/i18n";
 import { Button } from "../../../ui/button/button";
 import { EMPTY } from "../domain/register";
 import { RosterFilters } from "./roster-filters";
+import { RunCarry } from "./register-run-carry";
 import { RunTable } from "./register-run-table";
 import { RegisterRun } from "./register-run-page";
 import { NoticeListPage } from "./notice-list-page";
@@ -18,7 +19,7 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 vi.mock("./roster-scope", () => ({ RosterScope: () => null }));
 vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ isSuccess: true, isPending: false, error: null, refetch: () => {}, data: { items: [], entities: [], entries: [], phase: "SETUP", capabilities: [{ feature: "employee_directory_manage", permission: "allow", org_wide: true }] } }) }));
-vi.mock("./use-register", () => ({ useRegister: () => ({ mutate: vi.fn() }), useUndoRegister: () => ({ mutate: vi.fn() }) }));
+vi.mock("./use-register", () => ({ useRegister: () => ({ mutate: vi.fn() }), useUndoRegister: () => ({ mutate: vi.fn() }), useUndoAll: () => ({ mutate: vi.fn() }) }));
 vi.mock("./register-toast", () => ({ RegisterToast: () => null }));
 beforeAll(() => loadCatalog("ko"));
 
@@ -39,10 +40,20 @@ test("review chips omit zero counts and concepts already represented by views", 
 });
 
 test("continuous registration has visible glossary column names and submit verb", () => {
-  const html = renderToStaticMarkup(<RunTable rows={[]} showAll={false} onShowAll={() => {}} d={EMPTY} set={() => {}} hireText="" onHire={() => {}} today="2026-10-25" places={[]} carried={() => false} invalid={new Set()} undoable={false} onUndo={() => {}} onSave={() => {}} />);
+  const html = renderToStaticMarkup(<RunTable rows={[]} folded={0} onShowAll={() => {}} d={EMPTY} set={() => {}} hireText="" onHire={() => {}} today="2026-10-25" places={[]} carried={() => false} invalid={new Set()} undoable={false} onUndo={() => {}} onSave={() => {}} />);
   expect(html).toContain(">소속</th>");
   expect(html).toContain(">작업</th>");
   expect(html).toMatch(/<button[^>]*>등록\s*<kbd/);
+});
+
+test("a monthly pay pasted with zero decimals reads as its amount in the finished row and in the carry button", () => {
+  const row = { id: "p-1", n: 1, name: "Synthetic", birth: "", number: "E-1", type: "", place: "", hire: "2026-10-25", phone: "", position: "", pay: "3,000,000.00", updatedAt: "", undone: false };
+  const table = renderToStaticMarkup(<RunTable rows={[row]} folded={0} onShowAll={() => {}} d={EMPTY} set={() => {}} hireText="" onHire={() => {}} today="2026-10-25" places={[]} carried={() => false} invalid={new Set()} undoable={false} onUndo={() => {}} />);
+  const carry = renderToStaticMarkup(<RunCarry d={{ ...EMPTY, pay: row.pay }} carry={new Set()} onCarry={() => {}} placeName="" />);
+  for (const html of [table, carry]) {
+    expect(html).toMatch(/>[^<]*3,000,000[^.\d]/);
+    expect(html).not.toContain("NaN");
+  }
 });
 
 test("exit peek contains only served actions", () => {
@@ -68,7 +79,7 @@ test("an empty registration run has one heading and no completion command", asyn
   const html = renderToStaticMarkup(<RegisterRun />);
   expect(html.match(/<h1\b/g)).toHaveLength(1);
   expect(html).not.toContain(">완료");
-  expect(html).toContain(">등록 ");
+  expect(html).toMatch(/>등록\s*<kbd/);
 });
 
 test("the notices list offers its own primary composer entry", () => {

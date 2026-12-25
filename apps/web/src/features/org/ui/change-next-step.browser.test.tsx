@@ -208,3 +208,21 @@ test("a sole holder confirms nothing while the change was read again and what be
   await element(sheet.getByText(t("orgChangeAccess.move", { count: 1 }), { exact: true })).toBeVisible();
   await element(confirm).toBeEnabled();
 });
+
+test("while one item of a dissolution is recorded, the note begun on the next keeps the keyboard", async () => {
+  const { promise: held, resolve: release } = Promise.withResolvers<void>();
+  const grant = { feature: "org_change_apply", permission: "allow", branch_scope: { kind: "all" }, org_wide: true, scoped: false };
+  await page.route("**/api/v1/me/authz", route => route.fulfill({ json: { capabilities: [grant] } }));
+  await page.route("**/api/v1/org-changes/rejected-change/settlement-items/keys/complete", async route => { await held; await route.fulfill({ json: {} }); });
+  const memo = (label: string) => page.getByRole("textbox", { name: t("orgChange.settle.memo", { label }) });
+  await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}change-next-step-test?settle`, memo("Keys"));
+  await memo("Keys").fill("Handed over");
+  await page.locator('button[type="submit"]').first().click();
+  await memo("Lease").click();
+  await page.keyboard.type("Ended ");
+  release();
+  await element(page.getByRole("status")).toHaveText(t("orgChange.receipt.settled", { label: "Keys", code: "OC-2026-0001" }));
+  await page.evaluate(async () => { for (let i = 0; i < 6; i++) await new Promise(requestAnimationFrame); });
+  await page.keyboard.type("today");
+  await element(memo("Lease")).toHaveValue("Ended today");
+});

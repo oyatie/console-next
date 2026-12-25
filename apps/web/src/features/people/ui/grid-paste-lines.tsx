@@ -25,11 +25,17 @@ export function GridPasteLines({ paste, columns }: { paste: ReturnType<typeof us
     key, header, cell: (line, r) => ({ label: t("bulkGrid.cell", { row: r + 1, field: header }), value: value(line) }), ...rest,
   });
   const used = columns.filter(({ key }) => lines.some((line) => line.cells[key]));
-  const onCell = ({ id }: WaitingLine, c: number, text: string) => {
-    if (c === 0) return paste.decide(id, { number: text });
-    if (c === 1) return paste.decide(id, { name: text });
-    if (c > 2) return paste.change(id, (line) => ({ ...line, cells: { ...line.cells, [used[c - 3]!.key]: text } }));
-    const person = offered(lines.find((line) => line.id === id)!).find((p) => personText(p) === text);
+  const sheet = [
+    column("waiting-number", t("bulkGrid.col.number"), (line) => line.number),
+    column("waiting-name", t("bulkGrid.col.name"), (line) => line.name),
+    column("waiting-person", t("bulkGrid.paste.person"), (line) => (line.person ? personText(line.person) : ""), { listed: true, options: (line) => offered(line).map(personText) }),
+    ...used.map(({ key, title: header }) => column(key, header, (line) => line.cells[key] ?? "")),
+  ];
+  const onCell = ({ id }: WaitingLine, key: string, text: string) => {
+    if (key === "waiting-number") return paste.decide(id, { number: text });
+    if (key === "waiting-name") return paste.decide(id, { name: text });
+    if (key !== "waiting-person") return paste.change(id, (line) => ({ ...line, cells: { ...line.cells, [key]: text } }));
+    const line = lines.find((x) => x.id === id), person = line && offered(line).find((p) => personText(p) === text);
     if (person) paste.decide(id, { person });
   };
   return (
@@ -41,16 +47,10 @@ export function GridPasteLines({ paste, columns }: { paste: ReturnType<typeof us
         <Button variant="ghost" onClick={paste.drop}>{t("bulkGrid.paste.drop", { n: lines.length })}</Button>
       </div>
       <div className={s.gridWrapFlush}>
-        <SheetGrid idPrefix="waiting" rows={lines} rowKey={(line) => line.id} leading={[]} rowHeader={t("bulkGrid.col.row")} label={title}
-          columns={[
-            column("waiting-number", t("bulkGrid.col.number"), (line) => line.number),
-            column("waiting-name", t("bulkGrid.col.name"), (line) => line.name),
-            column("waiting-person", t("bulkGrid.paste.person"), (line) => (line.person ? personText(line.person) : ""), { listed: true, options: (line) => offered(line).map(personText) }),
-            ...used.map(({ key, title: header }) => column(key, header, (line) => line.cells[key] ?? "")),
-          ]}
+        <SheetGrid idPrefix="waiting" rows={lines} columns={sheet} rowKey={(line) => line.id} leading={[]} rowHeader={t("bulkGrid.col.row")} label={title}
           tail={{ header: t("bulkGrid.col.status"), cell: (line) => (line.why ? { tone: "error", content: t(`bulkGrid.paste.why.${line.why}`, { n: line.options?.length ?? 0 }) } : { tone: "same", content: "" }) }}
           onCell={onCell} parsePaste={parseTsv}
-          onPaste={(block, { top, left }) => block.forEach((cells, r) => cells.forEach((text, c) => lines[top + r] && left + c < used.length + 3 && onCell(lines[top + r]!, left + c, text)))} />
+          onPaste={(block, box) => (box ? block.forEach((cells, r) => cells.forEach((text, c) => lines[box.top + r] && sheet[box.left + c] && onCell(lines[box.top + r]!, sheet[box.left + c]!.key, text))) : false)} />
       </div>
     </section>
   );
