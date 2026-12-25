@@ -29,7 +29,7 @@ impl Fixture {
 
     /// Reports and confirms the exit, and closes its settlement so that a later one may follow.
     async fn leaves(&self, on: &str) -> Uuid {
-        let report = json!({"employee_id":self.employee,"effective_exit_date":on,"site_manager_note":"퇴직","exit_reason_code":"PERSONAL"});
+        let report = json!({"employee_id":self.employee,"effective_exit_date":on,"site_manager_note":"resigned","exit_reason_code":"PERSONAL"});
         let report = serde_json::from_value(report).unwrap();
         let key = Uuid::new_v4().to_string();
         let case = self
