@@ -4,6 +4,7 @@
 // caller's: to the grid they are a row that leaves or returns and a cell that is asked for.
 import { expect } from "@playwright/test";
 import { afterAll, beforeAll, test } from "vitest";
+import { e2eBrowser } from "../../../../../e2e/browser";
 import { mountBrowserModule, type MountedGallery } from "../../lib/gallery-browser-test";
 import type { Sheet } from "./sheet-grid.browser-fixture";
 import { ASKS, COLUMN, REST, TABLE, below, type Outcomes } from "./sheet-grid-keys.outcomes";
@@ -192,7 +193,7 @@ const KEYS = {
   "a paste of a sheet that names its people": paste,
   "a paste of a value": paste,
   "a paste after which its row leaves": paste,
-  "Tab from outside": () => press(process.env.E2E_BROWSER === "webkit" ? "Alt+Shift+Tab" : "Shift+Tab"),
+  "Tab from outside": () => press(e2eBrowser() === "webkit" ? "Alt+Shift+Tab" : "Shift+Tab"),
   "an arrow with Shift": () => press("Shift+ArrowDown"),
   "F8": () => press("F8"),
   "F2": () => press("F2"),
@@ -217,7 +218,7 @@ for (const [at, view, system = "MacIntel"] of [[0, ""], [0, ", on Windows", "Win
   for (const [event, outcomes] of Object.entries(TABLE(at, system === "Win32")) as [keyof typeof COPIED, Outcomes][])
     for (const state of Object.keys(STATES) as (keyof typeof STATES)[]) {
       const name = `${state}${view}: ${event}`, composed = state === "a syllable being composed";
-      const outcome = at && process.env.E2E_BROWSER === "webkit" && event.includes(" change ") ? "WebKit brings an input that React moves into view" : composed && (event in KEYS || event.includes("another window")) ? "the syllable is finished first" : composed && process.env.E2E_BROWSER ? "the test runner composes in Chromium only" : outcomes[COLUMN[state]]!;
+      const outcome = at && e2eBrowser() === "webkit" && event.includes(" change ") ? "WebKit brings an input that React moves into view" : composed && (event in KEYS || event.includes("another window")) ? "the syllable is finished first" : composed && e2eBrowser() !== "chromium" ? "the test runner composes in Chromium only" : outcomes[COLUMN[state]]!;
       if (system === "Win32" && !(event in KEYS || /press|button/.test(event))) continue;
       if (typeof outcome === "string") test.skip(`${name} (${outcome})`);
       else test(name, async () => {
@@ -228,7 +229,7 @@ for (const [at, view, system = "MacIntel"] of [[0, ""], [0, ", on Windows", "Win
         await expect(cell("r0.unit")).toBeVisible();
         if (event in COPIED) await copy(COPIED[event]);
         // In the other order the cell stands far down, and the view goes back to the top.
-        if (at === 20) await inPage((sheet) => sheet.sort()).then(far);
+        if (at === 20) await inPage((sheet) => sheet.sort()).then(() => far());
         await STATES[state]();
         if (at) await far(at === 20 ? 0 : undefined);
         await EVENTS[event]!(at);

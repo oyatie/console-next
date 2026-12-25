@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 // What comes of every event in every state a sheet can be in: the table its keys test runs through.
+import { e2eBrowser } from "../../../../../e2e/browser";
 
 /** Where the focus is after it and whether the grid asks for a cell, then what was written once "xy" and Enter are typed; or why it cannot happen. */
 type Outcome = readonly [focus: string, ...said: string[]] | string;
@@ -11,7 +12,7 @@ export const REST: readonly Outcome[] = [R4, OPEN, OPEN, NOBODY, OUTSIDE, OUTSID
 const next = (label: string, ...before: string[]) => [label, ...before, `${label}=xy`] as const, SAVED = "r4.unit=Ab";
 const THERE = "it is there already", GONE = "it has left already", LINES = "each browser joins the lines in its own way", NOT_MINE = "the key is not the grid's", INSIDE = "the keys are inside";
 // Firefox under the test runner takes no letters in any input, a bare one too, once Shift and an arrow were pressed in it.
-const SHIFT: Outcome = process.env.E2E_BROWSER === "firefox" ? "the test runner's Firefox loses the letters after it" : OPEN;
+const SHIFT: Outcome = e2eBrowser() === "firefox" ? "the test runner's Firefox loses the letters after it" : OPEN;
 /** The syllable is what was typed so far, in a cell that is open. */
 export const COLUMN = {
   "a cell chosen": 0, "a cell open": 1, "a syllable being composed": 1, "a cell open whose row left": 2, "no cell, its row left": 3, "the keys outside": 4, "the keys outside, no cell": 5,
