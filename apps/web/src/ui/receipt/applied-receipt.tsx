@@ -19,16 +19,18 @@ export function ReceiptRegion({ placement, children }: Placement & { children: R
 export function AppliedToast({ message, onUndo, onDismiss, undoing, warns, actions }: AppliedProps) {
   return (
     <div className={s.toast}>
-      {warns ? <TriangleAlert size={16} aria-hidden /> : <Check size={16} aria-hidden />}
-      <span className={s.grow}><WholeDates>{message}</WholeDates></span>
-      {onUndo && (
-        <button type="button" className={s.undo} onClick={onUndo} disabled={undoing}>
-          <Undo2 size={14} aria-hidden />
-          {t("uiReceipt.undoApplied")}
-        </button>
-      )}
-      {actions}
-      <button type="button" className={s.undo} onClick={onDismiss} aria-label={t("uiReceipt.dismiss")}>
+      <div className={s.said}>
+        {warns ? <TriangleAlert size={16} aria-hidden /> : <Check size={16} aria-hidden />}
+        <span className={s.grow}><WholeDates>{message}</WholeDates></span>
+        {onUndo && (
+          <button type="button" className={s.undo} onClick={onUndo} disabled={undoing}>
+            <Undo2 size={14} aria-hidden />
+            {t("uiReceipt.undoApplied")}
+          </button>
+        )}
+        {actions}
+      </div>
+      <button type="button" className={`${s.undo} ${s.close}`} onClick={onDismiss} aria-label={t("uiReceipt.dismiss")}>
         <X size={14} aria-hidden />
       </button>
     </div>
