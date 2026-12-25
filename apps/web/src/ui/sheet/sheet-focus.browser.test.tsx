@@ -9,12 +9,13 @@ beforeAll(async () => {
   mounted = await mountBrowserModule({
     slug: "sheet-focus-test", lang: "en", readySelector: "#sheet",
     moduleCode: `
-      import { createElement as h, useState } from 'react';
+      import { createElement as h, StrictMode, useState } from 'react';
       import { createRoot } from 'react-dom/client';
       import { loadCatalog } from '@console/i18n'; import '/apps/web/src/app.css';
-      import { focusSoon } from '/apps/web/src/lib/react/announce.ts';
+      import { focusIfLost, focusSoon } from '/apps/web/src/lib/react/announce.ts';
       import { Dialog } from '/apps/web/src/ui/dialog.tsx'; import { Sheet } from '/apps/web/src/ui/sheet/sheet.tsx';
       await loadCatalog('en');
+      window.lost = focusIfLost;
       const App = () => {
         const [open, setOpen] = useState('');
         const [pending, setPending] = useState(false);
@@ -32,7 +33,7 @@ beforeAll(async () => {
           h(Dialog, { open: open === 'dialog', title: 'New person', onClose }, h('input', { 'aria-label': 'Memo' }), button),
           h(Dialog, { open: open === 'receipt', title: 'Saved', onClose }, h('button', { onClick: onClose }, 'Done')));
       };
-      createRoot(document.getElementById('root')).render(h(App));
+      createRoot(document.getElementById('root')).render(location.hash === '#strict' ? h(StrictMode, null, h(App)) : h(App));
     `,
   });
   mounted.page.setDefaultTimeout(4_000);
@@ -46,7 +47,11 @@ beforeAll(async () => {
   });
 }, 60_000);
 afterAll(async () => { await mounted?.close(); });
-beforeEach(() => mounted.page.reload());
+const load = async (hash = "") => {
+  await mounted.page.evaluate(to => { location.hash = to; }, hash);
+  await mounted.page.reload();
+};
+beforeEach(() => load());
 
 /** Opens the form from the field named so, sends it, and answers: the form goes, and `next` opens or `title` takes the focus. */
 const save = async (from: "sheet" | "dialog" | "drawn", next = "", title = "") => {
@@ -79,20 +84,47 @@ test("a page that moves the focus itself after the save gets it", async () => {
   await expect(mounted.page.getByRole("heading", { name: "Staff list" })).toBeFocused();
 });
 
-test("a save that opens the next dialog leaves the focus there, and that one gives it back to where the form was opened from", async () => {
+/** Presses the receipt's button once the receipt has the focus. */
+const done = async () => {
+  const receipt = mounted.page.getByRole("dialog", { name: "Saved" });
+  await expect.poll(() => receipt.evaluate(dialog => dialog.contains(document.activeElement))).toBe(true);
+  await receipt.getByRole("button", { name: "Done" }).click();
+  await expect(receipt).toHaveCount(0);
+};
+
+for (const [hash, how] of [["", ""], ["strict", ", also in StrictMode"]] as const)
+  test(`a receipt that takes the place of its form has the focus and gives it back to where the form was opened from${how}`, async () => {
+    await load(hash);
+    await save("sheet", "receipt");
+    await done();
+    await expect(mounted.page.getByLabel("sheet")).toBeFocused();
+  });
+
+test("a receipt that takes the place of two sheets gives the focus back to where the first was opened from", async () => {
+  const { page } = mounted;
+  await page.getByLabel("sheet").press("Enter");
+  await page.getByLabel("Memo").press("Enter");
+  await page.getByLabel("Why").click();
+  await page.evaluate(() => (window as unknown as { answer: (to: string) => void }).answer("receipt"));
+  await done();
+  await expect(page.getByLabel("sheet")).toBeFocused();
+});
+
+test("a page that asks for the focus as a receipt closes gets it", async () => {
   await save("sheet", "receipt");
-  const next = mounted.page.getByRole("dialog", { name: "Saved" });
-  await expect.poll(() => next.evaluate(dialog => dialog.contains(document.activeElement))).toBe(true);
-  await next.getByRole("button", { name: "Done" }).click();
-  await expect(next).toHaveCount(0);
-  await expect(mounted.page.getByLabel("sheet")).toBeFocused();
+  await mounted.page.evaluate(() => {
+    const page = window as unknown as { answer: (to: string) => void; lost: (id: string) => void };
+    page.answer("");
+    page.lost("title");
+  });
+  await expect(mounted.page.getByRole("heading", { name: "Staff list" })).toBeFocused();
 });
 
 test("what has taken the focus before the page is free keeps it", async () => {
   await mounted.page.evaluate(() => document.addEventListener("react-aria-focus-scope-restore", () => requestAnimationFrame(() => {
     for (const held of document.querySelectorAll<HTMLElement>("[inert]")) held.inert = false;
     document.getElementById("title")!.focus();
-  }), true));
+  }), { capture: true, once: true }));
   await save("sheet");
   await mounted.page.waitForTimeout(300);
   await expect(mounted.page.getByRole("heading", { name: "Staff list" })).toBeFocused();
