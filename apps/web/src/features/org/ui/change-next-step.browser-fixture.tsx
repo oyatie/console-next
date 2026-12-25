@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
-import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
+import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import type { components } from "@console/api/schema";
 import { i18n, loadCatalog } from "@console/i18n";
 import { STALE_TIME_MS } from "../../../lib/freshness";
@@ -11,7 +11,9 @@ import { AccessMoves } from "./access-moves";
 import { ChangeNextStep } from "./change-next-step";
 import { ChangeSettlement } from "./change-settlement";
 import { OrgChangeInlineRowActions, OrgChangeWorklistBody, OrgChangeWorklistDecisionFooter } from "./org-change-worklist";
+import { OrgChangeNextStep } from "./org-change-parts";
 import { useNote } from "./use-note";
+import { useOrgChangeRecord } from "./use-org-change-record";
 import "../../../app.css";
 
 await loadCatalog("en");
@@ -96,7 +98,25 @@ function SettleFixture() {
   );
 }
 
+const n = { region: none, branch: none, unit: none };
+/** A draft on its record: read, checked and edited there, and submitted from there. */
+function RecordFixture() {
+  const { data: d, refetch } = useQuery(changeQuery("record-change"));
+  const st = useOrgChangeRecord(d, n, () => true);
+  if (!d) return null;
+  return (
+    <main>
+      {!st.settling && <OrgChangeNextStep d={d} st={st} n={n} refetch={refetch} flat />}
+      <output>{d.reason}</output>
+    </main>
+  );
+}
+
 // In the inbox a read stays fresh as long as in the app; elsewhere coming back to the tab stands for a live change.
 const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: search.has("inbox") ? STALE_TIME_MS : 0 } } });
-const router = createRouter({ routeTree: createRootRoute({ component: search.has("inbox") ? InboxFixture : search.has("decide") ? DecideFixture : search.has("draft") ? DraftFixture : search.has("settle") ? SettleFixture : Fixture }), history: createMemoryHistory({ initialEntries: ["/"] }) });
+const root = createRootRoute();
+const app = createRoute({ getParentRoute: () => root, id: "app" });
+const record = createRoute({ getParentRoute: () => app, path: "/org/changes/$id", component: RecordFixture });
+const shown = createRoute({ getParentRoute: () => root, path: "/", component: search.has("inbox") ? InboxFixture : search.has("decide") ? DecideFixture : search.has("draft") ? DraftFixture : search.has("settle") ? SettleFixture : Fixture });
+const router = createRouter({ routeTree: root.addChildren([shown, app.addChildren([record])]), history: createMemoryHistory({ initialEntries: [search.has("record") ? "/org/changes/record-change" : "/"] }) });
 createRoot(document.getElementById("root")!).render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);
