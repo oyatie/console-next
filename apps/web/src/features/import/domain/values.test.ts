@@ -29,3 +29,14 @@ test("a remembered legal entity answer reads as the company the file named, not 
   const [onlyNumber] = valueGroups(remembered("0::1234567890"));
   expect(onlyNumber!.rows[0]!.item.value).toBe("123-45-67890");
 });
+
+test("an exit date answered before keeps its rows, says memory answered it and is not left to choose", () => {
+  const exit = (row: number): ReviewItem => ({
+    id: `r${row}`, reason: "exit_answered", blocking: false, sheet: "Roster", row, field: "exit_date", value: "2026-03-31", rows: 1,
+    source_column: "Insurance ended", resolution: { decision: "exit_map", key: "Insurance ended", choices: ["last_day"] },
+  });
+  const answered = { ...dry([exit(2), exit(3)]), remembered: [{ decision: "exit_map", key: "Insurance ended" }] } as unknown as ImportDryRun;
+  const [group] = valueGroups(answered);
+  expect(group!.rows.map((r) => [r.remembered, r.item.rows])).toEqual([[true, 2]]);
+  expect(group!.open).toBe(0);
+});

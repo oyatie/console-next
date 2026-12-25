@@ -11,7 +11,7 @@ import { Table } from "../../../ui/table";
 import { Card } from "../../../ui/card/card";
 import type { ImportDryRun } from "../domain/contract";
 import { heldAnswer } from "../domain/review";
-import type { Picks } from "../domain/steps";
+import { NONE, type Picks } from "../domain/steps";
 import { valueGroups, type ValueRow } from "../domain/values";
 import { choiceLabel, decisionLabel } from "../present";
 import { ReviewResolve } from "./review-resolve";
@@ -41,7 +41,8 @@ export function ValueTable({ dry, picks, busy, sel, onSel, onResolve, onSheets, 
   const answer = (r: ValueRow) => {
     const d = r.item.resolution!.decision;
     const v = heldAnswer(picks, r.item) ?? (dry.decisions[d as keyof typeof dry.decisions] as Record<string, unknown> | undefined)?.[r.item.resolution!.key] ?? r.auto;
-    if (v === undefined) return r.item.reason === "unit_to_create" ? t("importValues.toCreate") : null;
+    if (v === undefined) return r.item.reason === "unit_to_create" ? t("importValues.toCreate") : r.item.reason === "exit_answered" ? t("importValues.perRow") : null;
+    if (d === "exit_map") return choiceLabel(d, v === null ? NONE : String(v));
     if (v === null) return t(d === "unit_map" || d === "workplace_map" ? "importValues.unplaced" : "importValues.empty");
     if (typeof v !== "string") return "—";
     if (d === "unit_map") {
@@ -56,7 +57,7 @@ export function ValueTable({ dry, picks, busy, sel, onSel, onResolve, onSheets, 
     return <>{choiceLabel(d, v)} {d === "leave_type_map" && <EnumCode e={LEAVE_TYPE} value={v} />}</>;
   };
   const why = (r: ValueRow) =>
-    heldAnswer(picks, r.item) != null ? <Chip tone="info">{t("importValues.why.chosen")}</Chip>
+    heldAnswer(picks, r.item) != null || (r.item.reason === "exit_answered" && !r.remembered) ? <Chip tone="info">{t("importValues.why.chosen")}</Chip>
     : r.remembered ? <Chip tone="info">{t("importValues.why.remembered")}</Chip>
     : r.auto ? <Chip tone="ok">{t("importValues.why.auto")}</Chip>
     : r.item.reason === "unit_to_create" ? <Chip tone="info">{t("importReview.reason.unit_to_create")}</Chip>
@@ -76,8 +77,8 @@ export function ValueTable({ dry, picks, busy, sel, onSel, onResolve, onSheets, 
               selected={sel ?? undefined}
               onSelect={onSel}
               columns={[
-                { header: t("importValues.col.text"), card: "fact", cell: (r) => <b>{(r.item.value ?? r.item.resolution!.key) || t("import.rows.blank")}</b> },
-                { header: t("importValues.col.rows"), card: "omit", cell: (r) => <span className="num">{r.remembered ? "—" : r.item.rows}</span>, fit: true },
+                { header: t("importValues.col.text"), card: "fact", cell: (r) => <b>{((g.decision === "exit_map" ? null : r.item.value) ?? r.item.resolution!.key) || t("import.rows.blank")}</b> },
+                { header: t("importValues.col.rows"), card: "omit", cell: (r) => <span className="num">{r.item.rows || "—"}</span>, fit: true },
                 { header: t("importValues.col.place"), card: "title", cell: (r) => answer(r) ?? <span className="muted">{t("importValues.none")}</span> },
                 { header: t("importValues.col.why"), card: "status", cell: why, fit: true },
               ]}

@@ -3,7 +3,7 @@
 import { FORMATS } from "../../../lib/pure/formats";
 import { IMPORT_STATUSES, LEAVE_TYPES, type ImportDryRun, type ImportRow, type ReviewItem } from "./contract";
 
-export const VALUE_DECISIONS = ["company_map", "unit_map", "workplace_map", "employment_type_map", "status_map", "leave_type_map"] as const;
+export const VALUE_DECISIONS = ["company_map", "unit_map", "workplace_map", "employment_type_map", "status_map", "leave_type_map", "exit_map"] as const;
 export type ValueDecision = (typeof VALUE_DECISIONS)[number];
 
 /** An item the value-link table answers (a text mapped to a place or a code), not the queue. */
@@ -45,18 +45,20 @@ export function valueGroups(dry: ImportDryRun): ValueGroup[] {
     }
     const asked = [...byKey.values()];
     const keys = new Set(asked.map((i) => i.resolution!.key));
-    const memory = dry.remembered.filter((r) => r.decision === decision && !keys.has(r.key)).map((r) => fromMemory(decision, r.key));
+    const kept = dry.remembered.filter((r) => r.decision === decision);
+    const memory = kept.filter((r) => !keys.has(r.key)).map((r) => fromMemory(decision, r.key));
     // Labels the catalog mapped without asking (BE-MIG W02): listed, never silent, and overridable like any answer.
     const auto = decision === "employment_type_map" ? (dry.auto_mapped ?? []).filter((a) => !keys.has(a.value) && !memory.some((m) => m.value === a.value)) : [];
     return {
       decision,
       rows: [
-        ...asked.map((item) => ({ item, remembered: false })),
+        // An exit date's item stays once answered, by memory too, to change the answer for all its people or for one.
+        ...asked.map((item) => ({ item, remembered: decision === "exit_map" && kept.some((r) => r.key === item.resolution!.key) })),
         ...memory.map((item) => ({ item, remembered: true })),
         ...auto.map((a) => ({ item: { ...fromMemory(decision, a.value), id: `auto:${a.value}`, reason: "auto_mapped", rows: a.rows }, remembered: false, auto: a.code })),
       ],
       // A department offered for creation is answered by the offer, not left to choose.
-      open: asked.filter((i) => i.reason !== "unit_to_create").length,
+      open: asked.filter((i) => i.reason !== "unit_to_create" && i.reason !== "exit_answered").length,
     };
   }).filter((g) => g.rows.length > 0);
 }
