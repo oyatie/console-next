@@ -2,6 +2,7 @@ import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
 import { useCommand } from "../../../lib/react/command";
 import { bulkAppoint, previewBulk, refusalOf } from "../api";
+import { DETAIL_READS } from "../api/data-health";
 
 type Employee = components["schemas"]["Employee"];
 /** Where people go: a department or a workplace's own unit, with the company and workplace it sits at. */
@@ -43,8 +44,8 @@ export function usePlacePeople(onDone: (p: Placed) => void, onHeld: (h: Held) =>
       }
       return { people, target, batchId: batch.batch_id, effectiveDate };
     },
-    invalidates: ["/api/v1/employees", "/api/v1/employment-assignments", "/api/v1/org-units", "/api/v1/legal-entities", "/api/v1/org-structure", "/api/v1/onboarding"],
-    settle: true,
+    invalidates: [...DETAIL_READS, "/api/v1/employment-assignments", "/api/v1/org-units", "/api/v1/legal-entities", "/api/v1/org-structure", "/api/v1/onboarding"],
+    settle: (r) => !("refused" in r),
     onSuccess: (r) => ("refused" in r ? onHeld(r) : onDone(r)),
   });
 }

@@ -83,5 +83,5 @@ export const enAttendancePatterns = {
   "attendancePatterns.checks.week": "Weekly average {week} ({cycle, number}-day cycle) · within 40 hours",
   "attendancePatterns.checks.rest": "A weekly rest day in every 7 days",
   "attendancePatterns.checks.starts": "Two or more start times · every shift ends within the day",
-  "attendancePatterns.checks.night": "Recognised night slots (22:00–06:00) earn the night premium · assigning checks women's night-work consent and authorisation for protected workers (under 18, pregnant, within a year after birth)",
+  "attendancePatterns.checks.night": "Recognised night slots (22:00–06:00) earn the night premium",
 } as const;

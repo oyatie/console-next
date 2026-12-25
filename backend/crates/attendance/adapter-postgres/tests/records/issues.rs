@@ -146,7 +146,7 @@ async fn earliest_issue_uses_the_month_and_historical_roster_in_authorized_scope
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn two_thousand_people_have_stable_uuid_pages_and_unpaged_counts(owner: PgPool) {
+async fn two_thousand_people_page_stably_with_unpaged_counts_within_budget(owner: PgPool) {
     let w = world(owner).await;
     seed(&w.owner, format!(
         "WITH added AS (INSERT INTO employees (id, org_id, company, name, position, source_filename, source_sheet, source_row, source_key, hire_date, hire_on, employee_number, employment_status) \

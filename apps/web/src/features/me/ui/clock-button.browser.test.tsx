@@ -122,6 +122,20 @@ test("one press is one event, and a second one just after clocking in asks befor
   await expectElement(button("CLOCK_IN")).toBeVisible();
 });
 
+test("a second press before the page has drawn the first one as under way sends nothing", async () => {
+  const { sent, button, release } = await desk({ hold: ["post"] });
+  await button("CLOCK_IN").evaluate(async (el: HTMLElement) => {
+    el.click();
+    // Lets everything the press started run, but no timer and so no drawing.
+    for (let i = 0; i < 50; i++) await null;
+    el.click();
+  });
+  await expect.poll(() => sent).toEqual(["CLOCK_IN"]);
+  release();
+  await expectElement(button("CLOCK_OUT")).toBeVisible();
+  expect(sent).toEqual(["CLOCK_IN"]);
+});
+
 test.each([
   ["CLOCK_IN", "CLOCK_OUT", 0],
   ["CLOCK_OUT", "CLOCK_IN", 0],
@@ -204,12 +218,14 @@ test("whoever is at work that long clocks out all the same, once they say that t
 test("the button's place is held until the grant and the records are read, so nothing lands where its neighbour was", async () => {
   const { button, release } = await desk({ hold: ["access", "records"] });
   const neighbour = page.getByRole("link");
+  // Its text and the button's take another width when the font arrives, which they ask for once they are laid out.
+  await neighbour.waitFor();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
   const before = (await neighbour.boundingBox())!;
   await expectElement(button("CLOCK_IN")).toHaveCount(0);
   release();
   await expectElement(button("CLOCK_IN")).toBeVisible();
-  // Within a few pixels: the font may arrive with the label.
-  expect((await neighbour.boundingBox())!.x).toBeCloseTo(before.x, -1);
+  expect((await neighbour.boundingBox())!.x).toBeCloseTo(before.x, 0);
 });
 
 test("without clock-out from here the button stays with its reason, and a missed one names the day and who corrects it", async () => {

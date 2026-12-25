@@ -26,7 +26,7 @@ import { EndActions } from "./end-actions";
 import { ExitPeek } from "./exit-peek";
 import { buildPanelBasicItems, buildPanelSummaryItems } from "./roster-console-panel-data";
 import { RosterPanelTabBody } from "./roster-console-panel-tabs";
-import { StatusChip } from "./roster-table";
+import { StatusChip } from "./status-chip";
 import { useCard } from "./use-card";
 import { useLinkedAccount } from "./use-linked-account";
 import s from "./roster.module.css";

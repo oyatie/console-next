@@ -161,8 +161,14 @@ pub const ORG_CHANGE_SCHEDULED_CONTENT: &str = "org_change_scheduled_content";
 pub const ORG_CHANGE_SCHEDULED_LOCKED: &str = "org_change_scheduled_locked";
 /// Effective date falls inside a closed payroll or accounting period.
 pub const EFFECTIVE_DATE_FROZEN: &str = "effective_date_frozen";
+/// What the drafter's check showed no longer holds, so the submission stops.
+pub const CHECK_CHANGED: &str = "org_change.refuse.check_changed";
+/// A warning that asks for confirmation was not confirmed with the submission.
+pub const WARNING_UNACKNOWLEDGED: &str = "org_change.refuse.warning_unacknowledged";
+/// Closing the department would leave nobody who can manage access.
+pub const LAST_ACCESS_MANAGER: &str = "last_access_manager";
 /// Machine-readable refusal codes returned by org-change mutations.
-pub const ORG_CHANGE_CODES: [&str; 29] = [
+pub const ORG_CHANGE_CODES: [&str; 41] = [
     "approval_delegation_sod_violation",
     "approval_return_not_allowed",
     "feature_not_released",
@@ -180,6 +186,8 @@ pub const ORG_CHANGE_CODES: [&str; 29] = [
     "org_change.refuse.withdraw_not_allowed",
     "org_change.refuse.identity_unbound",
     "org_change.refuse.reason_required",
+    CHECK_CHANGED,
+    WARNING_UNACKNOWLEDGED,
     ORG_CHANGE_SCHEDULED_CONTENT,
     ORG_CHANGE_SCHEDULED_LOCKED,
     EFFECTIVE_DATE_FROZEN,
@@ -192,6 +200,16 @@ pub const ORG_CHANGE_CODES: [&str; 29] = [
     "assignment_after_move",
     "assignment_starts_on_move_date",
     "org_unit_not_assignable",
+    LAST_ACCESS_MANAGER,
+    "access_denied",
+    "grant_exceeds_grantor",
+    "self_grant_forbidden",
+    "scope_node_closed",
+    "scope_node_not_found",
+    "scope_node_not_open",
+    "valid_range_invalid",
+    "role_not_active",
+    "account_inactive",
 ];
 
 /// The first retired op of `ops` (decisions #18), as its refusal.

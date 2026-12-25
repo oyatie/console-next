@@ -103,7 +103,7 @@
   },
   "fieldLabels": {
     "nationality": "국적",
-    "residence_status": "비자분류",
+    "residence_status": "체류자격",
     "first_hire_date": "최초입사일",
     "leave_base_date": "연차적용일",
     "leave_settlement_basis": "연차정산",

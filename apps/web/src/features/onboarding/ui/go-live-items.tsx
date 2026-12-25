@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { GoLiveItem } from "@console/api/pending";
 import { t } from "@console/i18n";
-import { codeText } from "../../../lib/labels";
+import { codeText } from "../../../lib/code-text";
 import { Banner } from "../../../ui/banner/banner";
 import { BlockedPanel } from "../../../ui/blocker/blocked-panel";
 import { buttonClass } from "../../../ui/button/button-class";

@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+x-console-authz: {"permission": "OrgChangeApply", "scope": "tenant"}
+tags:
+- entity
+operationId: rehearseOrgSetupUndo
+summary: What undoing a setup department batch would do to people
+description: Runs the undo and rolls it back, so it is refused as the undo is and records nothing.
+security:
+- bearerAuth: []
+parameters:
+- name: batchId
+  in: path
+  required: true
+  schema:
+    type: string
+    format: uuid
+responses:
+  '200':
+    description: What the undo would do now.
+    content:
+      application/json:
+        schema:
+          type: object
+          required:
+          - people
+          properties:
+            people:
+              type: integer
+              format: int64
+              minimum: 0
+              description: People whose department, workplace or legal entity would be another one.
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    description: Not permitted.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'
+  '404':
+    description: Not found in this tenant.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'
+  '409':
+    description: The undo would be refused, with the same code and remedy.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'
+  '503':
+    description: Org-unit writes are not wired.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'

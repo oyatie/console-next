@@ -9,6 +9,7 @@ fn allow<'a>(_: &'a mut sqlx::Transaction<'_, sqlx::Postgres>) -> attendance::Te
         Ok(Box::new(|_| Ok(true)) as console_attendance_adapter_postgres::BoardReadAccess)
     })
 }
+use console_payroll_adapter_postgres::approval_steps::load_payroll_decision_version_in_tx;
 use console_payroll_adapter_postgres::lifecycle::resolve_exception_in_tx;
 
 pub(super) async fn disposition(w: &attendance::World, date: time::Date, start: i32, end: i32) {
@@ -48,7 +49,12 @@ async fn confirm(rt: &PgPool, org: Uuid, run: Uuid, exception: Uuid, actor: Uuid
         .execute(tx.as_mut())
         .await
         .unwrap();
-    let result = resolve_exception_in_tx(&mut tx, run, exception, actor, "CONFIRM", None).await;
+    let version = load_payroll_decision_version_in_tx(&mut tx, org, run)
+        .await
+        .unwrap()
+        .unwrap();
+    let result =
+        resolve_exception_in_tx(&mut tx, run, exception, actor, "CONFIRM", None, &version).await;
     tx.rollback().await.unwrap();
     match result {
         Ok(resolved) => {
@@ -152,6 +158,10 @@ async fn carried_nonwork_requires_full_coverage_on_the_current_recorded_entry(po
         .execute(review.as_mut())
         .await
         .unwrap();
+    let version = load_payroll_decision_version_in_tx(&mut review, w.org, run)
+        .await
+        .unwrap()
+        .unwrap();
     resolve_exception_in_tx(
         &mut review,
         run,
@@ -159,6 +169,7 @@ async fn carried_nonwork_requires_full_coverage_on_the_current_recorded_entry(po
         *actor.as_uuid(),
         "CONFIRM",
         None,
+        &version,
     )
     .await
     .unwrap();

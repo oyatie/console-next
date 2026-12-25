@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! A move between departments with different schedules in the middle of a month: the board, the
 //! grid, the person's month, saved overtime and the close, which pay reads, judge every day of
-//! the month by the department the person is in today. The dated one decides who may read it.
+//! the month by the department the person was in that day, which also decides who may read it.
 use std::collections::BTreeMap;
 
 use console_attendance_adapter_postgres::{BoardQuery, GridQuery};
@@ -217,13 +217,13 @@ async fn a_mid_month_move_is_judged_alike_on_every_screen_and_in_the_close(owner
         );
     }
 
-    // Afternoons on both sides of the move, and a colleague who stayed keeps the site's hours.
+    // The site's hours until the move and afternoons from it; a colleague who stayed keeps the site's.
     let [mine, theirs] = [
         boards(&w, w.people[0], None).await,
         boards(&w, w.people[1], None).await,
     ];
-    for date in [BEFORE_MOVE, AFTER_MOVE] {
-        assert_eq!(judged(&mine[&date]).0, 300, "{date}");
+    for (date, planned) in [(BEFORE_MOVE, 480), (AFTER_MOVE, 300)] {
+        assert_eq!(judged(&mine[&date]).0, planned, "{date}");
         assert_eq!(judged(&theirs[&date]).0, 480, "{date}");
     }
 

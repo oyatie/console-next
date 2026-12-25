@@ -20,7 +20,7 @@ use super::entries::history;
 use super::grid_query::GridQuery;
 use super::grid_summary::{load_positions, summarize_month_grid, summarize_work_patterns};
 use super::late_clocks::{LateDay, LateDays, late_days, payroll_lock, settle, show_clocks};
-use super::roster::{load_members, load_record_members, own_employee};
+use super::roster::{load_members, own_employee};
 use super::thresholds::RecordSettings;
 use super::weekly_limit::{FirstRuleMonths, PartTime, lead, person_days};
 use super::{BoardAccessFuture, BoardReadTarget, RECORDS_PAGE_LIMIT, once_per_target};
@@ -70,7 +70,7 @@ impl PgAttendanceStore {
                     let mut members = Vec::new();
                     // The week counts every day the person worked, whatever the reader may see.
                     let mut whole = HashMap::new();
-                    for mut member in load_record_members(tx, lead, last, None).await? {
+                    for mut member in load_members(tx, lead, last, None).await? {
                         whole.insert(member.id, member.clone());
                         if !member.restrict_to_grants(&access, first, last, false)? {
                             continue;
@@ -204,7 +204,7 @@ impl PgAttendanceStore {
                     let org = load_org(tx).await?;
                     let u = Universe::load(tx, org, (first.year() - 1, first.year())).await?;
                     let access = once_per_target(load_access(tx).await?);
-                    let mut m = load_record_members(tx, first, last, Some(&[employee]))
+                    let mut m = load_members(tx, first, last, Some(&[employee]))
                         .await?
                         .pop()
                         .ok_or(ScheduleStoreError::NotFound(codes::SCOPE_NOT_FOUND))?;

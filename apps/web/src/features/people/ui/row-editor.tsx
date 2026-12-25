@@ -6,8 +6,10 @@ import { Button } from "../../../ui/button/button";
 import { TextInput } from "../../../ui/field/field";
 import { SelectInput } from "../../../ui/field/select-input";
 import { Kbd } from "../../../ui/record/record-section";
+import { DETAIL_READS } from "../api/data-health";
 import { missing, type RowDraft, type RowField } from "../domain/record-spec";
 import { tx } from "../present";
+import { useRegisterFocus } from "./use-register-focus";
 import { EditRow } from "../../../ui/record/inline";
 import { PathNote, type ChangePath } from "../../../ui/record-actions/record-actions";
 import { FIX_REASONS } from "../domain/fix";
@@ -35,20 +37,24 @@ export function RowEditor({ section, spec, reads, onSave, onClose, initial, path
     run: (x: RowDraft, key: string) => onSave(x, key, why || undefined),
     // Closes (or clears for the next row) once the rows' own read is in: the saved row and the editor land in one frame,
     // never the old value shown after a save nor the editor jumping under the next keystroke; the rest re-reads after.
-    invalidates: [reads, "/api/v1/employees"],
+    invalidates: [reads, ...DETAIL_READS],
     awaitFirstRead: true,
     onSuccess: () => {
       if (editing) return onClose();
       setD({});
       setTried(false);
       setSaved((n) => n + 1);
-      requestAnimationFrame(() => box.current?.querySelector<HTMLElement>("input, select")?.focus());
     },
   });
+  const { sending } = useRegisterFocus({ reg: run, turn: saved, body: box }, box);
   const lacks = [...missing(spec, d), ...(askWhy && !why ? ["why"] : [])];
   const save = () => {
     setTried(true);
     if (lacks.length) return void box.current?.querySelector<HTMLElement>(`[data-k="${lacks[0]}"]`)?.focus();
+    // The fields are held until the answer, so what is typed meanwhile never lands in the next row; the row itself takes
+    // those keys, or a "k" among them would be the page's and open the next person.
+    sending();
+    box.current?.focus({ preventScroll: true });
     run.mutate(d);
   };
   // Enter saves the row and opens the next; Esc closes (IME composition keeps its own Enter).
@@ -66,9 +72,15 @@ export function RowEditor({ section, spec, reads, onSave, onClose, initial, path
     <EditRow
       ref={box}
       role="group"
+      tabIndex={-1}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return;
+        e.stopPropagation();
+        if (e.key === "Escape") onClose();
+      }}
       aria-label={t(editing ? "empRec.editRow" : "empRec.newRow", { section: tx(`empRec.${section}`) })}
     >
-      <div className={s.rowInputs}>
+      <div className={s.rowInputs} inert={run.isPending}>
         {spec.map((f) =>
           f.kind === "choice" ? (
             <SelectInput key={f.key} data-k={f.key} onKeyDown={keys} aria-label={name(f.key)} aria-invalid={tried && lacks.includes(f.key) ? true : undefined} value={d[f.key] ?? ""} onChange={(e) => setD({ ...d, [f.key]: e.target.value })}>

@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
-import { fmtMinutes } from "@console/i18n/format";
+import { fmtMinutes, fmtMonth } from "@console/i18n/format";
 import { ApiError } from "../../../reference/authz/api";
 import { MeAttendancePage } from "./me-attendance-page";
 import { MeDeskPage } from "./me-desk-page";
@@ -24,7 +24,7 @@ const state = vi.hoisted(() => ({
   enabled: {} as Record<string, unknown>,
   pending: [] as string[],
   leaveDays: "9.500000",
-  payslips: { items: [] as { id: string; title: string; created_at: string }[], next_cursor: null as string | null },
+  payslips: { items: [] as { id: string; title: string; created_at: string; payslip_meta?: { attribution_month: string; period_end: string } }[], next_cursor: null as string | null },
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -322,8 +322,9 @@ test("the desk draws every panel whose read has landed while a slow profile and 
 
 // A payslip page read five at a time with more behind its cursor has no total: the preview says more exist, no count.
 test("the desk's payslip preview says more exist when its page has a next cursor, without inventing a total", () => {
-  state.payslips = { items: Array.from({ length: 5 }, (_, i) => ({ id: `doc-${i}`, title: `Payslip ${i}`, created_at: "2026-11-25T00:00:00Z" })), next_cursor: "doc-4" };
+  state.payslips = { items: Array.from({ length: 5 }, (_, i) => ({ id: `doc-${i}`, title: `Payslip ${i}`, created_at: "2026-11-25T00:00:00Z", payslip_meta: { attribution_month: "2027-01", period_end: "2026-12-31" } })), next_cursor: "doc-4" };
   const html = render(<MeDeskPage />);
-  expect(html).toContain(t("me.desk.previewMore", { shown: 4 }));
+  // December's work paid in January is December's payslip.
+  for (const shown of [t("me.desk.previewMore", { shown: 4 }), fmtMonth("2026-12")]) expect(html).toContain(shown);
   expect(html).not.toContain(t("me.desk.previewCount", { shown: 4, total: 5 }));
 });

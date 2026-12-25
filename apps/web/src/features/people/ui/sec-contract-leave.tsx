@@ -10,9 +10,9 @@ import { Button } from "../../../ui/button/button";
 import { addDays } from "../../../ui/date/days";
 import { RecordSection, SectionLine } from "../../../ui/record/record-section";
 import { RecordRows } from "../../../ui/record/rows";
-import { ExitCases } from "../ExitCase";
 import { contractsQuery, type LifecycleEvent } from "../api";
 import { ContractsCard, type ContractEdit } from "./contracts-card";
+import { ExitCases } from "./exit-block";
 import type { Card } from "./use-card";
 import s from "./card.module.css";
 

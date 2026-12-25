@@ -253,4 +253,10 @@ test("a retro request sends every taxable component as entered and its gross del
   );
   expect(editable).toContain(t("payroll.retro.grossPreview"));
   expect(editable).toContain(t("payroll.retro.deltaTaxable"));
+
+  // December's work paid in January: the month offered is one the run takes, December's.
+  const january = { ...sampleDetail.run, attribution_month: "2027-01", period_start: "2026-12-01", period_end: "2026-12-31" };
+  const arrears = wrap(<RunRetroSheet detail={{ ...sampleDetail, run: january, can_record_retro: true }} onClose={() => {}} />);
+  expect(arrears).toContain('value="2026-12"');
+  expect(arrears).not.toContain('value="2027-01"');
 });

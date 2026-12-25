@@ -38,8 +38,9 @@ export function SecFamily({ c }: { c: Card }) {
   return (
     <RecordSection id="s6" no={6} title={t("empCard.sec.family")} meta={t("empCard.family.meta")}>
       {e.overlays}
-      <SubHead tools={e.add("award")}>{t("empCard.family.awards", { count: e.of("award").filter((x) => !x.voided).length })}</SubHead>
-      {e.rows("award", [{ cell: (x) => f(x).title as string }, { cell: (x) => <span className={s.num}>{fmtDate(f(x).decided_on as string)}</span> }, { cell: (x) => (f(x).issuer as string) ?? "—" }], (x) => f(x).title as string) ?? <SectionLine>{t("empCard.none")}</SectionLine>}
+      {e.failed}
+      <SubHead tools={e.add("award")}>{t("empCard.family.awards", { count: e.count(e.of("award").filter((x) => !x.voided).length) })}</SubHead>
+      {e.rows("award", [{ cell: (x) => f(x).title as string }, { cell: (x) => <span className={s.num}>{fmtDate(f(x).decided_on as string)}</span> }, { cell: (x) => (f(x).issuer as string) ?? "—" }], (x) => f(x).title as string) ?? e.none(t("empCard.none"))}
       {e.editor("award")}
       <FieldRow
         label={t("empCard.family.discipline")}
@@ -55,8 +56,8 @@ export function SecFamily({ c }: { c: Card }) {
           <span className={s.lockLine}><Lock size={12} aria-hidden /> {t("empCard.family.disciplineGate")}</span>
         ) : <QueryState q={discipline}>{data => t("empCard.family.disciplineOpen", { count: data.items.length, purpose: tx(`empCard.purpose.${purpose}`) })}</QueryState>}
       </FieldRow>
-      <SubHead tools={e.add("family")}>{t("empCard.family.family", { count: e.of("family").filter((x) => !x.voided).length })}</SubHead>
-      {e.rows("family", [{ cell: (x) => <span className={s.familyItem}>{tx(`empRec.family.relation.${f(x).relation}`)}<Masked>{maskName(String(f(x).name))}</Masked></span> }, { cell: (x) => <span className={s.num}>{f(x).birth_date ? <MaskedValue masked={maskedBirth()} field={t("empCard.f.birth")} who={familyName(x)} /> : "—"}</span> }], familyName) ?? <SectionLine>{t("empCard.none")}</SectionLine>}
+      <SubHead tools={e.add("family")}>{t("empCard.family.family", { count: e.count(e.of("family").filter((x) => !x.voided).length) })}</SubHead>
+      {e.rows("family", [{ cell: (x) => <span className={s.familyItem}>{tx(`empRec.family.relation.${f(x).relation}`)}<Masked>{maskName(String(f(x).name))}</Masked></span> }, { cell: (x) => <span className={s.num}>{f(x).birth_date ? <MaskedValue masked={maskedBirth()} field={t("empCard.f.birth")} who={familyName(x)} /> : "—"}</span> }], familyName) ?? e.none(t("empCard.none"))}
       {e.editor("family")}
     </RecordSection>
   );

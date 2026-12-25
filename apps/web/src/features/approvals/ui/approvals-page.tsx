@@ -23,16 +23,17 @@ import {
   approvalDocumentQuery,
   approvalPages,
   bulkDecideApprovals,
+  type ApprovalItem,
   type BulkApprovalDecisionItem,
   type BulkApprovalDecisionResult,
 } from "../api";
 import type { ApprovalBox } from "../domain/inbox";
-import { bulkEligible, bulkSelectAll, bulkToggle } from "../present";
+import { bulkEligible, bulkSelectAll, bulkToggle, type ApprovalTicks } from "../present";
 import { ApprovalBoxTabs } from "./approval-box-tabs";
 import { ApprovalDecisionPanel } from "./approval-viewer";
 import { ConsoleApprovalSideView, ConsoleApprovalsTable } from "./approvals-console";
 import { BulkOutcome } from "./bulk-outcome";
-import { useDecisionOffered } from "./use-approval-decision";
+import { useDecisionOffered, type DecisionReceipt } from "./use-approval-decision";
 import { useApprovalsDesktop } from "./use-approvals-desktop";
 import s from "./approvals-page.module.css";
 
@@ -41,6 +42,7 @@ export { ApprovalInboxView } from "./approval-inbox-view";
 const route = getRouteApi("/app/approvals");
 const ALL_SOURCES = "all";
 const CLOSED = { sel: undefined, full: undefined };
+const documentName = (item: ApprovalItem) => item.document_no || item.title;
 
 function useApprovalsSearch() {
   const search = route.useSearch();
@@ -85,8 +87,8 @@ export function ApprovalsPage() {
   const allowReturnBulkPrint = useReleaseToggle("approvals-return-bulk-print");
   const [dismissedKey, setDismissedKey] = useState<string | null>(null);
   const [blockedKey, setBlockedKey] = useState<string | null>(null);
-  const [receiptState, setReceiptState] = useState<{ id: string; text: string }>();
-  const [checkedIds, setCheckedIds] = useState<string[]>([]);
+  const [receiptState, setReceiptState] = useState<{ id: string; receipt: DecisionReceipt }>();
+  const [ticks, setTicks] = useState<ApprovalTicks>({});
   const [bulkReceipt, setBulkReceipt] = useState<{ view: string; results: BulkApprovalDecisionResult[]; names: Record<string, string> } | null>(null);
   const rows = useRef<HTMLDivElement>(null);
   const findBox = useRef<HTMLDivElement>(null);
@@ -99,30 +101,34 @@ export function ApprovalsPage() {
   const visibleItems = blockedOnly ? items.filter(item => Boolean(item.decision_refusal)) : items;
   const filterKey = `${baseFilterKey}|${blockedOnly ? "1" : "0"}`;
   const effectiveSel = sel ?? (isDesktop && dismissedKey !== filterKey ? visibleItems[0]?.id : undefined);
-  const activeCheckedIds = allowReturnBulkPrint && box === "pending"
-    ? checkedIds.filter(id => visibleItems.some(item => item.id === id && bulkEligible(item)))
-    : [];
+  const ticked = allowReturnBulkPrint && box === "pending" ? visibleItems.filter(item => ticks[item.id] != null && bulkEligible(item)) : [];
+  // A document that changed after its row was ticked is not ticked any more, and the list names it.
+  const chosen = ticked.filter(item => item.revision === ticks[item.id]);
+  const changed = ticked.filter(item => item.revision !== ticks[item.id]);
 
   const bulkApproveCmd = useCommand({
     run: (batch: { items: BulkApprovalDecisionItem[]; names: Record<string, string>; view: string }, key: string) => bulkDecideApprovals(batch.items, key),
     invalidates: ["/api/v1/approvals"],
+    settle: true,
     onSuccess: (response, batch) => {
       setBulkReceipt({ view: batch.view, results: response.results, names: batch.names });
       const decided = response.results.filter(r => r.status === "DECIDED").length;
       const refused = response.results.length - decided;
       announce(t("approvals.bulk.receipt", { decided, refused }));
-      setCheckedIds([]);
+      setTicks({});
     },
   });
 
-  const handleToggleCheck = (id: string, checked: boolean) => setCheckedIds(bulkToggle(activeCheckedIds, id, checked));
-  const handleToggleAll = (checked: boolean) => setCheckedIds(checked ? bulkSelectAll(visibleItems) : []);
+  const handleToggleCheck = (id: string, checked: boolean) => {
+    const item = visibleItems.find(row => row.id === id);
+    if (item) setTicks(bulkToggle(Object.fromEntries(ticked.map(row => [row.id, ticks[row.id]])), item, checked));
+  };
+  const handleToggleAll = (checked: boolean) => setTicks(checked ? bulkSelectAll(visibleItems) : {});
   const handleBulkApprove = () => {
-    const chosen = visibleItems.filter(item => activeCheckedIds.includes(item.id) && item.revision != null);
     if (chosen.length === 0) return;
     bulkApproveCmd.mutate({
       items: chosen.map(item => ({ id: item.id, revision: item.revision!, decision: "APPROVE" as const })),
-      names: Object.fromEntries(chosen.map(item => [item.id, item.document_no || item.title])),
+      names: Object.fromEntries(chosen.map(item => [item.id, documentName(item)])),
       view: baseFilterKey,
     });
   };
@@ -163,7 +169,7 @@ export function ApprovalsPage() {
       </div>}
       list={() => (
         <div className={s.consoleListWrap}>
-          {allowReturnBulkPrint ? <BulkOutcome error={bulkApproveCmd.error} receipt={bulkReceipt} /> : null}
+          {allowReturnBulkPrint ? <BulkOutcome error={bulkApproveCmd.error} receipt={bulkReceipt} changed={bulkApproveCmd.isPending ? [] : changed.map(documentName)} /> : null}
           <ConsoleApprovalsTable
             ref={rows}
             items={visibleItems}
@@ -174,11 +180,11 @@ export function ApprovalsPage() {
             onMore={() => void inbox.fetchNextPage()}
             emptyTitle={t(`approvals.empty.${box}`)}
             selectable={allowReturnBulkPrint && box === "pending"}
-            checkedIds={activeCheckedIds}
+            checkedIds={chosen.map(item => item.id)}
             onToggleCheck={handleToggleCheck}
             onToggleAll={handleToggleAll}
             onBulkApprove={handleBulkApprove}
-            onClearSelection={() => setCheckedIds([])}
+            onClearSelection={() => setTicks({})}
             bulkPending={bulkApproveCmd.isPending}
             emptiedFocus={findInput}
           />
@@ -203,8 +209,8 @@ export function ApprovalsPage() {
           <ApprovalDecisionPanel
             key={openedDoc.id}
             document={openedDoc}
-            receipt={receiptState?.id === openedDoc.id ? receiptState.text : undefined}
-            onReceipt={text => setReceiptState({ id: openedDoc.id, text })}
+            receipt={receiptState?.id === openedDoc.id ? receiptState.receipt : undefined}
+            onReceipt={receipt => setReceiptState({ id: openedDoc.id, receipt })}
             onDecisionStart={() => { if (!sel) select(openedDoc.id); }}
             docked
             compact

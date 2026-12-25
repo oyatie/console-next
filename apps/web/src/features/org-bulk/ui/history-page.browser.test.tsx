@@ -38,8 +38,10 @@ beforeAll(async () => {
       window.undone = [];
       const network = window.fetch;
       window.fetch = (input, init) => {
-        const path = new URL(new Request(input, init).url).pathname;
+        const { method, url } = new Request(input, init);
+        const path = new URL(url).pathname;
         if (path === '/api/v1/org-structure/batches/b1/undo') {
+          if (method === 'GET') return Promise.resolve(Response.json({ people: 2 }));
           window.undone.push(path);
           if (window.refuse) {
             reads['/api/v1/org-structure/batches'].items[0] = { ...reads['/api/v1/org-structure/batches'].items[0], undo_blocked_by: 'LATER_CHANGE' };

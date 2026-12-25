@@ -61,6 +61,8 @@ export function useClock(records: OwnClockRecords) {
       setReceipt(t(created.after_close ? "me.attendance.records.recordedAfterClose" : "me.attendance.records.recorded", { kind: t(`me.attendance.recordKind.${created.kind}`) }));
     },
   });
+  /** One press is one record, also when the second one comes before the page has drawn the first as under way. */
+  const record = (body: { kind: AttendanceRecordKind; long_span_confirmed?: true }) => { if (!punch.underWay()) punch.mutate(body); };
   return {
     /** Nothing says a record was made beside the refusal of the next one. */
     receipt: punch.error ? null : receipt,
@@ -73,7 +75,7 @@ export function useClock(records: OwnClockRecords) {
       label: t("me.attendance.records.clockOut"),
       pending: punch.isPending,
       question: () => t("me.attendance.clock.late", { date: fmtDateShortWeekday(long.work_date) }),
-      record: () => punch.mutate({ kind: "CLOCK_OUT", long_span_confirmed: true }),
+      record: () => record({ kind: "CLOCK_OUT", long_span_confirmed: true }),
     },
     /** Null while this person may not record from here; `undecided` until that is known. */
     next: !records.error && (canClock || !togglesReady || (selfClock && access.isPending))
@@ -87,7 +89,7 @@ export function useClock(records: OwnClockRecords) {
             (performance.now() - made.current < SOON_MS || serverNow() - Date.parse(latest.occurred_at) < SOON_MS)
             ? t(clocksOut ? "me.attendance.clock.soon.CLOCK_IN" : "me.attendance.clock.soon.CLOCK_OUT", { time: fmtTimeKst(latest.occurred_at) })
             : undefined),
-          record: () => punch.mutate({ kind: nextKind }),
+          record: () => record({ kind: nextKind }),
         }
       : null,
   };

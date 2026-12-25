@@ -205,7 +205,7 @@ export function DayConsoleView() {
           <Suspense fallback={null}>
             <PunchImportSheet
               onClose={() => setPunchOpen(false)}
-              onImported={r => setNote(t("attendance.punchImport.appliedReceipt", { saved: r.imported_cells, skipped: r.error_count }))}
+              onImported={r => setNote(t("attendance.punchImport.appliedReceipt", { saved: r.imported_cells }))}
             />
           </Suspense>
         ) : undefined

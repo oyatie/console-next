@@ -4,6 +4,7 @@
 //! minutes, and an approval of those minutes covers it.
 use super::*;
 use console_attendance_application::overtime::DeclaredOvertimeDecisionInput;
+use console_payroll_adapter_postgres::approval_steps::load_payroll_decision_version_in_tx;
 use console_payroll_adapter_postgres::lifecycle::resolve_exception_in_tx;
 
 fn allow<'a>(_: &'a mut sqlx::Transaction<'_, sqlx::Postgres>) -> attendance::TestAccessFuture<'a> {
@@ -120,7 +121,7 @@ async fn june_run(pool: &PgPool, w: &attendance::World) -> (PgPool, Keys, String
 async fn exceptions(rt: &PgPool, keys: &Keys, token: &str, root: &str) -> Value {
     let (status, page) = send(rt, keys, "GET", &format!("{root}/exceptions"), token, None).await;
     assert_eq!(status, StatusCode::OK, "{page}");
-    page["items"].clone()
+    page
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -153,7 +154,8 @@ async fn typed_days_without_open_overtime_never_hold_or_block_the_run(pool: PgPo
     .await
     .unwrap();
     let (rt, keys, token, root) = june_run(&pool, &w).await;
-    let items = exceptions(&rt, &keys, &token, &root).await;
+    let page = exceptions(&rt, &keys, &token, &root).await;
+    let items = &page["items"];
     assert!(
         items.as_array().unwrap().iter().all(|e| e["detail"]
             .get("attendance_holds")
@@ -173,7 +175,8 @@ async fn open_typed_overtime_is_held_in_minutes_and_the_salary_proceeds(pool: Pg
     w.store = w.store.clone().with_declared_hours(true);
     let entries = typed_june(&w, &[(date!(2026 - 06 - 02), "8h+2")]).await;
     let (rt, keys, token, root) = june_run(&pool, &w).await;
-    let items = exceptions(&rt, &keys, &token, &root).await;
+    let page = exceptions(&rt, &keys, &token, &root).await;
+    let items = &page["items"];
     let exc = &items[0];
     assert!(exc["detail"].get("attendance_holds").is_none(), "{exc}");
     assert_eq!(
@@ -182,13 +185,15 @@ async fn open_typed_overtime_is_held_in_minutes_and_the_salary_proceeds(pool: Pg
                 "minutes":120,"settlement_state":"HELD"}])
     );
     let resolve = format!("{root}/exceptions/{}/resolve", exc["id"].as_str().unwrap());
-    let confirm = Some(json!({"action":"CONFIRM"}));
+    let confirm = Some(json!({"action":"CONFIRM","expected_version":page["decision_version"]}));
     assert_eq!(
         send(&rt, &keys, "POST", &resolve, &token, confirm).await.0,
         StatusCode::CONFLICT
     );
-    let hold =
-        Some(json!({"action":"HOLD","reason":"Pay base salary while typed overtime is reviewed"}));
+    let hold = Some(
+        json!({"action":"HOLD","reason":"Pay base salary while typed overtime is reviewed",
+        "expected_version":page["decision_version"]}),
+    );
     let (status, detail) = send(&rt, &keys, "POST", &resolve, &token, hold).await;
     assert_eq!(status, StatusCode::OK, "{detail}");
     let (status, detail) = send(&rt, &keys, "POST", &format!("{root}/submit"), &token, None).await;
@@ -204,7 +209,12 @@ async fn confirms(rt: &PgPool, org: Uuid, run: Uuid, exception: Uuid, actor: Uui
         .execute(tx.as_mut())
         .await
         .unwrap();
-    let result = resolve_exception_in_tx(&mut tx, run, exception, actor, "CONFIRM", None).await;
+    let version = load_payroll_decision_version_in_tx(&mut tx, org, run)
+        .await
+        .unwrap()
+        .unwrap();
+    let result =
+        resolve_exception_in_tx(&mut tx, run, exception, actor, "CONFIRM", None, &version).await;
     tx.rollback().await.unwrap();
     match result {
         Ok(resolved) => resolved.status == "CONFIRMED",

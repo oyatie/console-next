@@ -4,7 +4,7 @@ import { Link } from "@tanstack/react-router";
 import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
-import { ORG_CHANGE_KIND, ORG_CHANGE_STATUS, actor, label, labeled } from "../../../lib/labels";
+import { ORG_CHANGE_KIND, actor, label } from "../../../lib/labels";
 import { useReleaseToggle } from "../../../lib/release-toggles";
 import type { ReadState } from "../../../lib/react/query-view";
 import type { useCan } from "../../../reference/authz/ui/use-can";
@@ -20,8 +20,9 @@ import { docLinkClass } from "../../../ui/patterns/document-decision-link";
 import { DocLinkContent, DocLinkList, DocRailBody, DocRailSection } from "../../../ui/patterns/document-decision-parts";
 import { changeQuery, changeUnitId } from "../api";
 import { unitPath } from "../domain/preview";
-import { authorLabels, type Names } from "../present";
-import { ChangeChain } from "./change-chain";
+import { authorLabels, changeStatus, type Names } from "../present";
+import { AccessMoves } from "./access-moves";
+import { ChangeChain, PlannedChain } from "./change-chain";
 import { ChangeDocument } from "./change-document";
 import { ChangePreflight } from "./change-preflight";
 import { ChangeSettlement } from "./change-settlement";
@@ -46,7 +47,8 @@ export function OrgChangeConsole({
   const d = q.data;
   const orgChrome = useReleaseToggle("org-chrome");
   const st = useOrgChangeRecord(d, n, can);
-  const statusChip = d ? labeled(ORG_CHANGE_STATUS, d.status) : null;
+  // A date that failed is said by its step.
+  const statusChip = d && !d.refused ? changeStatus(d) : null;
   const days = d && AHEAD.has(d.status) ? daysBetween(st.today, d.effectiveDate) : 0;
   const effective = d && <time dateTime={d.effectiveDate} className="num">{fmtDate(d.effectiveDate)}{days > 0 && <> · {t("orgChange.rel.ahead", { days })}</>}</time>;
   const back = <Link to="/org" search={{ tab: "changes" }}>{t("structure.tab.changes")}</Link>;
@@ -64,11 +66,11 @@ export function OrgChangeConsole({
         title: t("structure.tab.changes"), recordTitle: d ? st.title : undefined,
         titleId: "change-title",
         crumbs: back,
-        meta: d && statusChip ? (
+        meta: d ? (
           <>
             <bdi className="num t-semibold">{d.code}</bdi>
             {orgChrome && <bdi>{t("orgChange.docType", { kind: label(ORG_CHANGE_KIND, d.kind) })}</bdi>}
-            <Chip tone={statusChip.tone}>{statusChip.label}</Chip>
+            {statusChip && <Chip tone={statusChip.tone}>{statusChip.label}</Chip>}
             {st.rail && <GateRail steps={st.rail.steps.map((x, i) => ({ ...x, label: `${i + 1} ${x.label}` }))} current={st.rail.current} failed={st.rail.failed} />}
           </>
         ) : undefined,
@@ -103,12 +105,23 @@ export function OrgChangeConsole({
                 </DocRailBody>
               </DocRailSection>
             )}
-            <aside aria-label={t("orgChange.history")}>
-              <PaneHead title={t("orgChange.history")} />
-              <DocRailBody>
-                <OrgChangeHistoryTimeline events={d.events} />
-              </DocRailBody>
-            </aside>
+            {st.planned && (
+              <DocRailSection label={t("orgChange.chain.planned")}>
+                <PaneHead title={t("orgChange.chain.planned")} />
+                <DocRailBody>
+                  <PlannedChain d={d} steps={st.planned} />
+                </DocRailBody>
+              </DocRailSection>
+            )}
+            {/* Drawn once the planned line above it is known, so nothing moves when that lands. */}
+            {!st.settling && (
+              <aside aria-label={t("orgChange.history")}>
+                <PaneHead title={t("orgChange.history")} />
+                <DocRailBody>
+                  <OrgChangeHistoryTimeline events={d.events} />
+                </DocRailBody>
+              </aside>
+            )}
           </>
         ) : undefined
       }
@@ -126,6 +139,7 @@ export function OrgChangeConsole({
             {st.editable && (
               <ChangePreflight
                 d={d}
+                submits={st.s.kind === "submit"}
                 report={st.report}
                 checking={st.checking}
                 error={st.preflight.error}
@@ -137,16 +151,17 @@ export function OrgChangeConsole({
                 <OrgChangeNextStep d={d} st={st} n={n} refetch={refetch} flat />
               </DocRailBody>
             )}
+            {d.proposal.some((op) => op.op === "DISSOLVE_ORG_UNIT") && <AccessMoves id={d.id} draft={st.editable} onKept={() => { if (st.editable) st.preflight.mutate(undefined); }} />}
             {/* The check's answer changes the height above these links: drawn before it, they would move under the pointer. */}
             {!st.settling && <Related d={d} />}
           </>
         ) : undefined
       }
       statusSegments={
-        d && statusChip
+        d
           ? [
               { id: "code", tone: "strong", content: d.code },
-              { id: "status", content: statusChip.label },
+              ...(statusChip ? [{ id: "status", content: statusChip.label }] : []),
               { id: "effective", content: effective },
               ...(blockers > 0 ? [{ id: "blocked", tone: "attention" as const, content: t("orgChange.preflight.blocked", { count: blockers }) }] : []),
             ]

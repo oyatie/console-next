@@ -10,6 +10,8 @@ mod transport;
 
 #[path = "attendance_access_log/org.rs"]
 mod org;
+#[path = "attendance_records/punch_identity.rs"]
+mod punch_identity;
 
 use http::StatusCode;
 use serde_json::{Value, json};

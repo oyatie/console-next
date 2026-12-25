@@ -1,7 +1,7 @@
-import { api, ApiError, assertPasskey, session, unwrap } from "@console/api";
+import { api, ApiError, session, unwrap } from "@console/api";
 import type { components } from "@console/api/schema";
 import { get, read } from "../../lib/query";
-import { readChange } from "../../reference/org/api";
+import { readChange, UNREAD } from "../../reference/org/api";
 import { landed, LANDED } from "../../lib/react/landed";
 
 type ChangeStatus = components["schemas"]["OrgChangeStatus"];
@@ -21,7 +21,8 @@ export const OPEN_CHANGE_STATUSES = ["DRAFT", "PRECHECKED", "RETURNED", "IN_APPR
 type S = components["schemas"];
 const at = (id: string) => ({ path: { id } });
 
-export { draftChange, dateDraft, submitDraft, governed } from "../../reference/org/api";
+export { assertPasskey } from "@console/api";
+export { chooseAccess, draftChange, dateDraft, submitDraft, governed, STAYED } from "../../reference/org/api";
 /**
  * Adds one op to the end of a draft's proposal, so several edits go to approval as one change. Sends the
  * version token read before the PATCH so concurrent edits return 409 instead of silently overwriting, while
@@ -73,13 +74,15 @@ const onChange = (id: string) => ({ params: { path: { id } } });
 /** Every command on one change. Only create carries an Idempotency-Key today; the others are probed (lib/react/landed). */
 export const changeCommands = (id: string) => ({
   preflight: () => unwrap(api.POST("/api/v1/org-changes/{id}/preflight", onChange(id))),
-  submit: () => unwrap(api.POST("/api/v1/org-changes/{id}/submit", onChange(id))),
-  cancel: (reason: string) => unwrap(api.POST("/api/v1/org-changes/{id}/cancel", { ...onChange(id), body: { reason } })),
+  /** `receipt` names the check the drafter read (empty: none), so anything it did not show stops the submission. */
+  submit: (body: { receipt: string; acknowledged: string[] }) => unwrap(api.POST("/api/v1/org-changes/{id}/submit", { ...onChange(id), body })),
+  cancel: (reason?: string) => unwrap(api.POST("/api/v1/org-changes/{id}/cancel", { ...onChange(id), body: { reason } })),
   effectuate: () => unwrap(api.POST("/api/v1/org-changes/{id}/effectuate", onChange(id))),
   archive: () => unwrap(api.POST("/api/v1/org-changes/{id}/archive", onChange(id))),
   edit: (body: { effectiveDate?: string; reason?: string; expected_version?: string }) => unwrap(api.PATCH("/api/v1/org-changes/{id}", { ...onChange(id), body })),
-  decide: (stepId: string, decision: "APPROVED" | "REJECTED", memo?: string) =>
-    unwrap(api.POST("/api/v1/org-changes/{id}/approval-steps/{stepId}/decision", { params: { path: { id, stepId } }, body: { decision, memo } })),
+  /** `version`: the change as it was on screen; the server refuses a decision on any other. */
+  decide: (stepId: string, decision: "APPROVED" | "REJECTED", version: string | undefined, memo?: string) =>
+    unwrap(api.POST("/api/v1/org-changes/{id}/approval-steps/{stepId}/decision", { params: { path: { id, stepId } }, body: { decision, memo, expected_version: version } })),
   settle: (itemId: string, memo?: string) =>
     unwrap(api.POST("/api/v1/org-changes/{id}/settlement-items/{itemId}/complete", { params: { path: { id, itemId } }, body: { memo } })),
 });
@@ -106,19 +109,20 @@ export function changeUnitId(d: { target: Detail["target"]; proposal?: Op[] }): 
 export const NO_REF = "00000000-0000-0000-0000-000000000000";
 
 /** How a refused command reads on the record. Everything else is shown as the server's message. */
-export type Refusal = "preflight_blocked" | "frozen" | "conflict" | "date" | "denied" | "other";
+export type Refusal = "preflight_blocked" | "unread" | "frozen" | "conflict" | "date" | "denied" | "other";
 export function refusalOf(e: unknown): Refusal {
   if (!(e instanceof ApiError)) return "other";
   if (e.status === 403) return "denied";
   if (e.code === "preflight_blocked") return "preflight_blocked";
+  if (UNREAD.includes(e.code)) return "unread";
   if (e.status === 409 && e.code === "effective_date_frozen") return "frozen";
   if (e.status === 409) return "conflict";
   // 422 carries no field pointer; the only date rule today is "today or later (KST)".
   if (e.status === 422 && /effectiveDate|effective_date/.test(e.message)) return "date";
   return "other";
 }
-/** How many blockers a `preflight_blocked` refusal names (every blocker code is in `reasons`). */
-export const blockerCount = (e: unknown) => (e instanceof ApiError ? e.reasons.length : 0);
+/** The blockers a `preflight_blocked` refusal names (every blocker code is in `reasons`). */
+export const blockerCodes = (e: unknown) => (e instanceof ApiError ? e.reasons : []);
 /** The server's own words for a refusal (shown inside a blocked panel). */
 export const refusalMessage = (e: unknown) => (e instanceof ApiError && e.fromServer ? e.message : undefined);
 
@@ -149,16 +153,8 @@ export const orgPolicyQuery = { ...get("/api/v1/settings"), staleTime: 5 * 60_00
  * entry never holds two shapes (the bare array crashed the dissolution sheet once the access screens had read it).
  */
 export const grantsQuery = { ...read("/api/v1/access/grants", async () => ({ items: await unwrap(api.GET("/api/v1/access/grants")) })), refetchOnMount: "always" as const };
-/**
- * Re-points or ends grants as one batch: the server checks each operation (preview), then the receipt is applied with
- * the actor's passkey. "refused" when the server refused any operation; nothing is written then.
- */
-export async function settleGrants(body: S["AccessGrantBatchRequest"]) {
-  const p = await unwrap(api.POST("/api/v1/access/grants/preview", { body }));
-  if (p.refused) return "refused" as const;
-  await unwrap(api.POST("/api/v1/access/grants/apply", { body: { receipt_id: p.receipt_id, step_up: await assertPasskey() } }));
-  return "done" as const;
-}
+/** What becomes of the access on the departments a change closes, as far as the reader may see it. */
+export const accessMovesQuery = (id: string) => get("/api/v1/org-changes/{id}/access-moves", { params: { path: { id } } });
 
 // --- lane: CRUD ---
 /**

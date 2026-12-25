@@ -2,6 +2,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #[path = "auth_fixtures/attendance_grants.rs"]
 mod attendance_grants;
+#[path = "hr_attendance_import/identity.rs"]
+mod identity;
 #[path = "access_log_reads/support.rs"]
 mod requests;
 mod settings_support;

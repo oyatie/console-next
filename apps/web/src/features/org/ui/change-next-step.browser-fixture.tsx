@@ -1,10 +1,17 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { useState } from "react";
 import { createRoot } from "react-dom/client";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import type { components } from "@console/api/schema";
 import { i18n, loadCatalog } from "@console/i18n";
+import { STALE_TIME_MS } from "../../../lib/freshness";
+import { changeQuery } from "../api";
+import { AccessMoves } from "./access-moves";
 import { ChangeNextStep } from "./change-next-step";
+import { ChangeSettlement } from "./change-settlement";
+import { OrgChangeInlineRowActions, OrgChangeWorklistBody, OrgChangeWorklistDecisionFooter } from "./org-change-worklist";
+import { useNote } from "./use-note";
 import "../../../app.css";
 
 await loadCatalog("en");
@@ -20,7 +27,8 @@ const rejected: Detail = {
 };
 const none = () => undefined;
 // `?flat` is the Console record's pane, which draws the next step without its own card and heading.
-const flat = new URLSearchParams(location.search).has("flat");
+const search = new URLSearchParams(location.search);
+const flat = search.has("flat");
 
 /** A rejected change's next step, offered to its drafter: redraft it. */
 export function Fixture() {
@@ -31,6 +39,64 @@ export function Fixture() {
     </main>
   );
 }
-const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-const router = createRouter({ routeTree: createRootRoute({ component: Fixture }), history: createMemoryHistory({ initialEntries: ["/"] }) });
+type Report = components["schemas"]["OrgChangePreflightReport"];
+const checkedAs = (receipt: string, count: number): Report => ({
+  computedAt: "2026-12-01T00:10:00Z", stale: false, headcount: 1, dependentsTotal: 0, blockers: [], receipt,
+  warnings: [{ code: "ACCESS_ENDS", label: "Access ends", count, acknowledge: true }],
+});
+
+/** A draft whose check warns of something to confirm; checked again, it warns of more. */
+function DraftFixture() {
+  const [report, setReport] = useState(checkedAs("first", 1));
+  const [note, setNote] = useState("");
+  return (
+    <main>
+      <ChangeNextStep d={{ ...rejected, id: "draft-change", status: "DRAFT", approvalSteps: [] }} s={{ kind: "submit" }} title="Platform team" n={{ region: none, branch: none, unit: none }} today="2026-12-01"
+        report={report} hold={false} editor={null} refetch={async () => ({ data: rejected })} onNote={(x) => setNote(x.message)} onReopen={none} onEdit={none} onPreflight={() => setReport(checkedAs("second", 2))} flat />
+      <output>{note}</output>
+    </main>
+  );
+}
+
+/** A change to approve that closes a department, as its page reads it: the change, and apart from it what becomes of the access. */
+function DecideFixture() {
+  const { data: d, refetch } = useQuery(changeQuery("closing-change"));
+  if (!d) return null;
+  return (
+    <main>
+      <ChangeNextStep d={search.has("sole") ? { ...d, sole_holder_decision: { step_id: "step-1", expected_version: d.version!, payload_hash: `offer-${d.version}`, notice_count: 1, review_due_at: "2026-12-09T00:00:00Z" } } : d} s={{ kind: "decide", step: d.approvalSteps[0]!, n: 1, total: 1, prevByMe: false, withdraw: false }} title="Platform team" n={{ region: none, branch: none, unit: none }} today="2026-12-01"
+        hold={false} editor={null} refetch={refetch} onNote={none} onReopen={none} onEdit={none} onPreflight={none} flat />
+      <AccessMoves id={d.id} draft={false} />
+      <output>{d.version}</output>
+    </main>
+  );
+}
+/** The same change in the inbox: its row, whose "Reject" opens the pane, or the pane at once. */
+function InboxFixture() {
+  const row = search.get("inbox") === "row";
+  const [pane, setPane] = useState(!row);
+  return (
+    <main>
+      {row && <OrgChangeInlineRowActions id="closing-change" onSelectForReject={() => setPane(true)} />}
+      {pane && <><OrgChangeWorklistBody id="closing-change" /><OrgChangeWorklistDecisionFooter id="closing-change" /></>}
+    </main>
+  );
+}
+const item = (id: string, label: string, done: boolean) => ({ id, itemKey: id, label, done }) as Detail["settlementItems"][number];
+
+/** A dissolution being settled: two items, each recorded with a note of what was done. */
+function SettleFixture() {
+  const { note, show } = useNote();
+  const d: Detail = { ...rejected, status: "SETTLING", settlementItems: [item("keys", "Keys", !!note), item("lease", "Lease", false)] };
+  return (
+    <main>
+      {note && <p id="change-receipt" role="status" tabIndex={-1}>{note.message}</p>}
+      <ChangeSettlement d={d} refetch={async () => ({ data: d })} onNote={show} />
+    </main>
+  );
+}
+
+// In the inbox a read stays fresh as long as in the app; elsewhere coming back to the tab stands for a live change.
+const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: search.has("inbox") ? STALE_TIME_MS : 0 } } });
+const router = createRouter({ routeTree: createRootRoute({ component: search.has("inbox") ? InboxFixture : search.has("decide") ? DecideFixture : search.has("draft") ? DraftFixture : search.has("settle") ? SettleFixture : Fixture }), history: createMemoryHistory({ initialEntries: ["/"] }) });
 createRoot(document.getElementById("root")!).render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);

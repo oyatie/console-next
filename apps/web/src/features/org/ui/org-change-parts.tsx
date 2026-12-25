@@ -5,8 +5,11 @@ import { t } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
 import { Banner } from "../../../ui/banner/banner";
 import { IconButton } from "../../../ui/button/button";
+import { WholeDates } from "../../../ui/whole-dates";
 import { TimelineLanes } from "../../../ui/timeline-lanes/timeline-lanes";
-import { eventTitle, type Names } from "../present";
+import { foundText } from "../../../reference/org/domain/found";
+import { OtherChanges } from "../../../reference/org/ui/other-changes";
+import { historyLines, type Names } from "../present";
 import { ChangeNextStep } from "./change-next-step";
 import { DraftEditor } from "./draft-editor";
 import type { useOrgChangeRecord } from "./use-org-change-record";
@@ -18,7 +21,7 @@ type Detail = components["schemas"]["OrgChangeDetail"];
 export function OrgChangeReceipt({ receipt, onClose }: { receipt: NonNullable<ReturnType<typeof useOrgChangeRecord>["note"]>; onClose: () => void }) {
   return (
     <Banner id="change-receipt" tabIndex={-1} tone={receipt.tone ?? "ok"} live="polite" placement="page" actions={<IconButton label={t("orgChange.receipt.close")} onClick={onClose}><X size={16} aria-hidden /></IconButton>}>
-      <div className={css.bar}><strong>{receipt.message}</strong>{receipt.actions}</div>
+      <div className={css.bar}><strong><WholeDates>{foundText(receipt.message, receipt.found)}</WholeDates></strong><OtherChanges found={receipt.found} />{receipt.actions}</div>
     </Banner>
   );
 }
@@ -26,7 +29,8 @@ export function OrgChangeReceipt({ receipt, onClose }: { receipt: NonNullable<Re
 export function OrgChangeHistoryTimeline({ events }: { events: Detail["events"] }) {
   return (
     <TimelineLanes
-      items={events.map((e, i) => ({ key: `${i}`, at: e.at, ...eventTitle(e) })).reverse()}
+      // Counted from the oldest, so that a page that is open stays where it is when a new entry arrives.
+      items={historyLines(events).map((line, i, all) => ({ key: `${all.length - i}`, ...line }))}
       empty={t("orgChange.history.empty")}
     />
   );
@@ -68,6 +72,8 @@ export function OrgChangeNextStep({
       n={n}
       today={st.today}
       report={st.report}
+      checking={st.checking}
+      first={st.planned?.[0]}
       hold={Boolean(st.note?.hold)}
       editor={
         st.editing && (

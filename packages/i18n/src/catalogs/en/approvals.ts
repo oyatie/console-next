@@ -117,6 +117,7 @@ export const enApprovals = {
   "approvals.print.returned": "Returned",
   "approvals.print.pending": "Pending",
   "approvals.field.effectiveDate": "Effective date",
+  "approvals.effective.passed": "{date} (passed) · on the day of the last approval",
   "approvals.field.proposal": "Proposed change",
   "approvals.console.title": "Approvals",
   "approvals.console.myDecision": "My decision",

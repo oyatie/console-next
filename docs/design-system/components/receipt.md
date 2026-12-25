@@ -5,7 +5,8 @@ A receipt says what an action did: one polite status region that shows a draft, 
 record, a lost response being checked, or a change that was applied and can be undone.
 
 It lives in `apps/web/src/ui/receipt`: the component in `receipt.tsx`, its styles in `receipt.module.css`, and one
-exported class name, `receiptAction`, in `receipt-action.ts`.
+exported class name, `receiptAction`, in `receipt-action.ts`. A page that only shows `applied` renders
+`ReceiptRegion` and `AppliedToast` from `applied-receipt.tsx`, so that it loads no other state.
 
 ## When to use it, and when not
 
@@ -41,7 +42,7 @@ The outer element is always `<div role="status">`. What is inside depends on `st
 | `sending` | A card, `<div>` | A title `<p>`: a spinner icon and `message`. A detail `<p>`: message `uiReceipt.sending`. |
 | `recorded` | A card, `<div>` | A title `<p>`: a check icon and `message`. A detail `<p>`: a badge `<span>` with message `uiReceipt.recorded`, then `meta`. An actions `<div>` holding `actions`. |
 | `checking` | A card, `<div>` | A title `<p>`: an icon and `message`, or message `uiReceipt.checking.title` when `message` is not given. A detail `<p>`: message `uiReceipt.checking`. |
-| `applied` | A bar, `<div>` | A check icon. The message, a `<span>`. An undo `<button type="button">`: an icon and message `uiReceipt.undoApplied`, only when `onUndo` is given. Then `actions`, with no element around it. A dismiss `<button type="button">` that holds only an icon. |
+| `applied` | A bar, `<div>` | A check icon, or a warning icon when `warns` is given. The message, a `<span>`. An undo `<button type="button">`: an icon and message `uiReceipt.undoApplied`, only when `onUndo` is given. With `undoWhy`, the reason follows the message and the button is `aria-disabled`: it keeps its place and focus, and does nothing. Then `actions`, with no element around it. A dismiss `<button type="button">` that holds only an icon. |
 
 Every icon is marked `aria-hidden`.
 
@@ -259,7 +260,9 @@ state the table is for. Every shape also takes `placement`.
 | `actions` | no | `ReactNode` |  |  |
 | `onUndo` | no | `() => void` |  |  |
 | `placement` | no | `"docked" \| "inline"` |  |  |
+| `undoWhy` | no | `string` |  |  |
 | `undoing` | no | `boolean` |  |  |
+| `warns` | no | `boolean` |  |  |
 
 **Shape 2 of 5**
 
@@ -324,7 +327,7 @@ here either.
 | `--shadow-pop` | `box-shadow` |
 | `--space-1` | `gap` |
 | `--space-2` | `gap`, `padding` |
-| `--space-3` | `gap`, `padding` |
+| `--space-3` | `gap`, `max-inline-size`, `padding` |
 | `--space-4` | `gap`, `padding` |
 | `--steel` | `color` |
 | `--surface` | `background`, `border`, `color` |

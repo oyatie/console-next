@@ -11,10 +11,12 @@ import { receipts, useLastRegistration } from "./use-register-receipts";
  * phase it can be undone (the record is deleted), otherwise it is only dismissed; it opens the record (a person starting later is not
  * on the default roster, so the receipt is the way to them). Earlier registrations whose number was not recorded stay below it as
  * one count, with the way to the people missing a number, until dismissed, so a run of registrations never hides one.
+ * `away`: the reader went on from the roster to a task whose commit bar comes where this stands. What is finished gives way
+ * with the press and is back, undo and all, with the roster; an undo not answered yet, or refused, stays.
  */
-export function RegisterToast({ inline = false }: { inline?: boolean }) {
-  const last = useLastRegistration();
-  if (!last) return null;
+export function RegisterToast({ inline = false, away = false, listed }: { inline?: boolean; away?: boolean; listed?: boolean }) {
+  const last = useLastRegistration(listed);
+  if (!last || (away && !last.undoing && !last.undoError)) return null;
   const { missed } = last;
   const content = <>
     {/* One receipt stays mounted for the newest, so its live region announces each registration as it changes. */}
@@ -23,6 +25,7 @@ export function RegisterToast({ inline = false }: { inline?: boolean }) {
         state="applied"
         message={[last.title, ...last.notes].join(" · ")}
         onUndo={last.undo}
+        undoWhy={last.undoWhy}
         undoing={last.undoing}
         onDismiss={last.drop}
         actions={<Link to="/people/$id" params={{ id: last.r.id }} search={{}} className={receiptAction}>{t("register.openRecord")}</Link>}

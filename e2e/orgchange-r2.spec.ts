@@ -154,7 +154,6 @@ test("a scheduled change can be moved or cancelled, frees its unit when cancelle
   await admin.getByRole("button", { name: "예약 취소", exact: true }).click();
   const cancel = admin.getByRole("dialog", { name: /예약 취소$/ });
   await expect(cancel).toContainText("반영되지 않습니다");
-  await cancel.getByRole("textbox", { name: /^취소 사유/ }).fill("통합 보류");
   await cancel.getByRole("button", { name: "조직 변경 취소" }).click();
   await expect(admin.getByRole("button", { name: "예약 취소", exact: true })).toBeHidden();
   const freed = await openUnit(admin, "영업2팀");
@@ -169,7 +168,7 @@ test("a scheduled change can be moved or cancelled, frees its unit when cancelle
   await admin.getByRole("row", { name: /영업1팀 → 국내영업팀 이름 변경/ }).getByRole("link").first().click();
   const record = new URL(admin.url()).pathname;
   await expect(admin.getByRole("button", { name: "예약 수정", exact: true })).toBeVisible();
-  await expect(admin.getByRole("main")).toContainText(/\d{2}:\d{2}에 반영됩니다/);
+  await expect(admin.getByRole("main")).toContainText(new RegExp(t("orgChange.scheduled.title", { date: `${shownDate(due)} \\d{2}:\\d{2}`, days: 3 })));
   await withLifecycleDate(due, async () => {
     await expect(async () => {
       await admin.goto(record);

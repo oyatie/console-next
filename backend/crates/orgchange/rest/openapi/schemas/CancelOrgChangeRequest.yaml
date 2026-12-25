@@ -2,7 +2,6 @@ type: object
 additionalProperties: false
 properties:
   reason:
-    description: Required to cancel or withdraw; missing or blank refuses 422 org_change.refuse.reason_required.
+    description: Required when withdrawing another drafter's change from approval, who is told it (missing or blank refuses 422 org_change.refuse.reason_required). Optional otherwise.
     type: string
-    minLength: 1
     maxLength: 4000

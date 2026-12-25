@@ -14,7 +14,8 @@ jobs:
     name: Sign rejection fixture
     if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # The eight registry calls can each wait 110 s in retries, and the two attestations 120 s each.
+    timeout-minutes: 25
     permissions:
       contents: read
       packages: write
@@ -27,6 +28,8 @@ jobs:
         with: {egress-policy: audit}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: {persist-credentials: false}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with: {node-version-file: .node-version}
       - name: Locked tools
         run: python3 deploy/ci/tools.py flux cosign buildx
       - name: Sign a distinct negative-control artifact
@@ -40,28 +43,30 @@ jobs:
           trap 'printf "::error::PLAT_NEGATIVE_SIGNER: line %s exited %s: %s\n" "${LINENO}" "$?" "${BASH_COMMAND}" >&2' ERR
           mkdir -p .tmp/negative
           printf '%s' "${REGISTRY_TOKEN}" | docker login ghcr.io --username "${GITHUB_ACTOR}" --password-stdin
-          flux pull artifact "${ARTIFACT}" --output=.tmp/negative
+          node deploy/ci/cosign-retry.mjs flux pull artifact "${ARTIFACT}" --output=.tmp/negative
           unsigned="$(jq -er .unsignedImage .tmp/negative/revision.json)"
           wrong="$(jq -er .wrongIdentityImage .tmp/negative/revision.json)"
           image_repository="${wrong%@*}"
-          buildx imagetools create --prefer-index=false --tag "${image_repository}:${GITHUB_SHA}" "${unsigned}"
-          actual="$(buildx imagetools inspect "${image_repository}:${GITHUB_SHA}" --format '{{json .Manifest}}' | jq -er .digest)"
+          node deploy/ci/cosign-retry.mjs buildx imagetools create --prefer-index=false --tag "${image_repository}:${GITHUB_SHA}" "${unsigned}"
+          actual="$(node deploy/ci/cosign-retry.mjs buildx imagetools inspect "${image_repository}:${GITHUB_SHA}" --format '{{json .Manifest}}' | jq -er .digest)"
           if [[ "${actual}" != "${wrong##*@}" ]]; then
             echo "PLAT_NEGATIVE_SIGNER: PLAT_NEGATIVE_IMAGE_DIGEST: expected ${wrong##*@}, got ${actual}" >&2
             exit 1
           fi
-          cosign sign --yes "${wrong}"
-          cosign verify --certificate-oidc-issuer=https://token.actions.githubusercontent.com \
+          node deploy/ci/cosign-retry.mjs cosign sign --yes "${wrong}"
+          node deploy/ci/cosign-retry.mjs cosign verify --certificate-oidc-issuer=https://token.actions.githubusercontent.com \
             --certificate-identity="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/.github/workflows/platform-negative-signer.yml@refs/heads/dev" "${wrong}"
           echo "image=${image_repository}" >> "${GITHUB_OUTPUT}"
           echo "image-digest=${wrong##*@}" >> "${GITHUB_OUTPUT}"
           printf '%s\n' 'PLAT_ARTIFACT_IDENTITY: rejection fixture' > .tmp/negative/wrong-identity.txt
           repository="ghcr.io/${GITHUB_REPOSITORY,,}/console-deploy"
-          flux push artifact "oci://${repository}:shadow-wrong-identity" --path=.tmp/negative \
-            --source="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" --revision="${GITHUB_SHA}" --output=json > .tmp/negative.json
+          # Flux stamps each push with the time, so one fixed here keeps a repeated push on the same digest.
+          node deploy/ci/cosign-retry.mjs flux push artifact "oci://${repository}:shadow-wrong-identity" --path=.tmp/negative \
+            --source="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" --revision="${GITHUB_SHA}" \
+            --annotations="org.opencontainers.image.created=$(date -u +%Y-%m-%dT%H:%M:%SZ)" --output=json > .tmp/negative.json
           digest="$(jq -er .digest .tmp/negative.json)"
-          cosign sign --yes "${repository}@${digest}"
-          cosign verify --certificate-oidc-issuer=https://token.actions.githubusercontent.com \
+          node deploy/ci/cosign-retry.mjs cosign sign --yes "${repository}@${digest}"
+          node deploy/ci/cosign-retry.mjs cosign verify --certificate-oidc-issuer=https://token.actions.githubusercontent.com \
             --certificate-identity="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/.github/workflows/platform-negative-signer.yml@refs/heads/dev" \
             "${repository}@${digest}"
           echo "artifact=oci://${repository}@${digest}" >> "${GITHUB_OUTPUT}"

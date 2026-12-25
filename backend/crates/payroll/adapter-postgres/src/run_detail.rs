@@ -38,6 +38,8 @@ pub struct RunDetailFilter<'a> {
 pub struct PayrollRunDetail {
     pub scope_limited: bool,
     pub run: PayrollRunSummary,
+    /// The run as these figures state it: a decision names it, and one that changed since is refused.
+    pub decision_version: Option<String>,
     pub legal_basis: Value,
     pub source_summary: Value,
     pub lines: Vec<PayrollLineSummary>,
@@ -229,6 +231,13 @@ pub async fn get_run_with_filter_in_tx(
     if scoped && run_lines_total == 0 {
         return Ok(None);
     }
+    // Read before the figures: a change between the two reads makes the version old, never the figures.
+    let decision_version = if scoped {
+        None
+    } else {
+        let org = run_row.try_get("org_id")?;
+        crate::approval_steps::load_payroll_decision_version_in_tx(tx, org, run_id).await?
+    };
     let (lines_total, lines_calculation) =
         filtered_totals_in_tx(tx, run_id, filter, search_pattern.as_deref()).await?;
     let lines = fetch_filtered_lines_in_tx(
@@ -294,6 +303,7 @@ pub async fn get_run_with_filter_in_tx(
     Ok(Some(PayrollRunDetail {
         scope_limited: scoped,
         run,
+        decision_version,
         legal_basis: if scoped {
             serde_json::json!({})
         } else {
