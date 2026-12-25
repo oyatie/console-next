@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import {
@@ -16,6 +17,9 @@ import { focusSoon } from "../lib/react/announce";
 import { useCommand } from "../lib/react/command";
 import { CommandError } from "../lib/react/command-error";
 import { QueryState } from "../lib/react/query-state";
+import { useSettled } from "../lib/react/settled";
+import { ApiError } from "../reference/authz/api";
+import { buttonClass } from "../ui/button/button-class";
 import { TurnChip } from "../ui/chip";
 import { DecisionPane } from "../ui/decision-pane/decision-pane";
 import { KeyValue } from "../ui/key-value/key-value";
@@ -67,6 +71,10 @@ export function ApprovalRunInlineRowActions({
       error={approve.error}
       onReject={onSelectForReject}
       onApprove={() => approve.mutate(undefined)}
+      // The row does not show what changed: the document does.
+      instead={approve.error instanceof ApiError && approve.error.code === "approval_document_changed"
+        ? <Link to="/approvals/$approvalId" params={{ approvalId: id }} className={buttonClass("secondary", { size: "sm" })}>{t("home.decide.review")}</Link>
+        : undefined}
     />
   );
 }
@@ -163,13 +171,9 @@ export function ApprovalRunWorklistDecisionFooter({
   onDecided?: () => void;
 }) {
   const [opinion, setOpinion] = useState("");
-  const [prevId, setPrevId] = useState(id);
-  if (prevId !== id) {
-    setPrevId(id);
-    if (opinion) setOpinion("");
-  }
   const detail = freshOnOpen(useQuery({ ...approvalDocumentQuery(id), refetchOnMount: "always" }));
   const doc = detail.data;
+  const settled = useSettled(doc?.fingerprint);
 
   const decide = useCommand({
     run: (body: ApprovalDecision, key: string) => decideApproval(id, body, key),
@@ -217,6 +221,7 @@ export function ApprovalRunWorklistDecisionFooter({
       <CommandError error={decide.error} />
       <DecisionPane
         resetKey={id}
+        held={!settled}
         opinion={opinion}
         onOpinionChange={setOpinion}
         pending={

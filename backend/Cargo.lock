@@ -3063,6 +3063,7 @@ dependencies = [
  "console-kernel-core",
  "console-ontology-canonical-domain",
  "console-orgchange-domain",
+ "console-platform-access",
  "console-platform-authz",
  "console-platform-db",
  "console-platform-group",

@@ -1,14 +1,35 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { t } from "@console/i18n";
-import { fmtDate, fmtNumber } from "@console/i18n/format";
+import { fmtDate, fmtMinutes, fmtMonth, fmtNumber } from "@console/i18n/format";
 import type { PayrollException } from "../api";
-import { exceptionSummary } from "../present";
+import { daySpan } from "../present";
+
+/** What an exception of a run asks, in one line. */
+export function ExceptionSummary({ exc }: { exc: PayrollException }) {
+  const base = t(`payrollRun.exceptions.kind.${exc.kind}`);
+  const { unlisted_days = [], awaited_days = [], uncounted_days = [] } = exc.detail;
+  if (unlisted_days.length || awaited_days.length || uncounted_days.length) {
+    return [
+      ...unlisted_days.map((days) => t("payrollRun.exceptions.unlistedDays", { span: daySpan(days) })),
+      ...awaited_days.map((days) =>
+        t("payrollRun.exceptions.awaitedDays", { span: daySpan(days), group: days.pay_group ?? t("payrollRun.exceptions.anotherGroup") })),
+      ...uncounted_days.map((days) =>
+        t(days.counted_in ? "payrollRun.exceptions.uncountedEarlier" : "payrollRun.exceptions.uncountedDays",
+          { span: daySpan(days), hours: fmtMinutes(days.scheduled_minutes), month: fmtMonth(days.counted_in) })),
+    ].join(" · ");
+  }
+  const hours = typeof exc.detail.overtime_hours === "number" ? exc.detail.overtime_hours : null;
+  if (exc.kind === "OVERTIME_ALLOWANCE" && hours !== null && hours > 0) {
+    return t("payrollRun.exceptions.overtimeSummary", { summary: base, hours: fmtNumber(hours) });
+  }
+  return base || exc.summary_ko;
+}
 
 /** What an exception of a run is about, and the reason it was answered with. */
 export function ExceptionAbout({ exc }: { exc: PayrollException }) {
   return (
     <>
-      <div>{exceptionSummary(exc)}</div>
+      <div><ExceptionSummary exc={exc} /></div>
       {exc.detail.attendance_holds?.map(hold => <div key={`${hold.entry_id}-${hold.from_minutes}-${hold.to_minutes}`}>
         <time dateTime={hold.work_date}>{fmtDate(hold.work_date)}</time>{" · "}
         {t("payrollRun.exceptions.interval", { start: shiftTime(hold.from_minutes), end: shiftTime(hold.to_minutes) })}

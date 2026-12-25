@@ -55,16 +55,16 @@ export function useWorklistDecisionFocus({
     const surface = surfaceRef.current;
     if (!surface) return;
     const rows = [...surface.querySelectorAll<HTMLElement>("tbody tr[data-id]")];
-    const nextMap = new Map<string, number>();
+    // A row that has left keeps its last slot: a decision may be told of only after the read that drops its row.
+    const slots = domIndexByIdRef.current;
     rows.forEach((row, idx) => {
-      if (row.dataset.id) nextMap.set(row.dataset.id, idx);
+      if (row.dataset.id) slots.set(row.dataset.id, idx);
     });
-    if (nextMap.size > 0) domIndexByIdRef.current = nextMap;
     if (selectedItem) {
       const fallbackIdx = visibleRows.findIndex(row => row.id === selectedItem.id);
       lastSelectedRef.current = {
         id: selectedItem.id,
-        index: nextMap.get(selectedItem.id) ?? Math.max(0, fallbackIdx),
+        index: slots.get(selectedItem.id) ?? Math.max(0, fallbackIdx),
       };
     }
   });
@@ -91,16 +91,18 @@ export function useWorklistDecisionFocus({
     }
   }, [focusWorklistRow, removed, sel, select]);
 
+  const decidedLeft = !visibleRows.some(row => row.id === pendingDecision?.id);
   useEffect(() => {
     if (!pendingDecision || sel) return;
     const index = domIndexByIdRef.current.get(pendingDecision.id) ?? Math.max(0, pendingDecision.fallbackIndex);
-    const settled = dataUpdatedAt !== pendingDecision.dataUpdatedAt && !isFetching;
+    // The read that the decision caused may land after it is told of, or before: then its row is gone already.
+    const settled = !isFetching && (dataUpdatedAt !== pendingDecision.dataUpdatedAt || decidedLeft);
     const frame = requestAnimationFrame(() => {
       focusWorklistRow({ id: pendingDecision.id, index });
       if (settled) setPendingDecision(null);
     });
     return () => cancelAnimationFrame(frame);
-  }, [dataUpdatedAt, focusWorklistRow, isFetching, pendingDecision, sel]);
+  }, [dataUpdatedAt, focusWorklistRow, isFetching, decidedLeft, pendingDecision, sel]);
 
   const onItemDecided = (decidedId: string) => {
     const fallbackIndex = visibleRows.findIndex(row => row.id === decidedId);

@@ -33,7 +33,7 @@ import { ApprovalBoxTabs } from "./approval-box-tabs";
 import { ApprovalDecisionPanel } from "./approval-viewer";
 import { ConsoleApprovalSideView, ConsoleApprovalsTable } from "./approvals-console";
 import { BulkOutcome } from "./bulk-outcome";
-import { useDecisionOffered } from "./use-approval-decision";
+import { useDecisionOffered, type DecisionReceipt } from "./use-approval-decision";
 import { useApprovalsDesktop } from "./use-approvals-desktop";
 import s from "./approvals-page.module.css";
 
@@ -87,7 +87,7 @@ export function ApprovalsPage() {
   const allowReturnBulkPrint = useReleaseToggle("approvals-return-bulk-print");
   const [dismissedKey, setDismissedKey] = useState<string | null>(null);
   const [blockedKey, setBlockedKey] = useState<string | null>(null);
-  const [receiptState, setReceiptState] = useState<{ id: string; text: string }>();
+  const [receiptState, setReceiptState] = useState<{ id: string; receipt: DecisionReceipt }>();
   const [ticks, setTicks] = useState<ApprovalTicks>({});
   const [bulkReceipt, setBulkReceipt] = useState<{ view: string; results: BulkApprovalDecisionResult[]; names: Record<string, string> } | null>(null);
   const rows = useRef<HTMLDivElement>(null);
@@ -109,6 +109,7 @@ export function ApprovalsPage() {
   const bulkApproveCmd = useCommand({
     run: (batch: { items: BulkApprovalDecisionItem[]; names: Record<string, string>; view: string }, key: string) => bulkDecideApprovals(batch.items, key),
     invalidates: ["/api/v1/approvals"],
+    settle: true,
     onSuccess: (response, batch) => {
       setBulkReceipt({ view: batch.view, results: response.results, names: batch.names });
       const decided = response.results.filter(r => r.status === "DECIDED").length;
@@ -168,7 +169,7 @@ export function ApprovalsPage() {
       </div>}
       list={() => (
         <div className={s.consoleListWrap}>
-          {allowReturnBulkPrint ? <BulkOutcome error={bulkApproveCmd.error} receipt={bulkReceipt} changed={changed.map(documentName)} /> : null}
+          {allowReturnBulkPrint ? <BulkOutcome error={bulkApproveCmd.error} receipt={bulkReceipt} changed={bulkApproveCmd.isPending ? [] : changed.map(documentName)} /> : null}
           <ConsoleApprovalsTable
             ref={rows}
             items={visibleItems}
@@ -208,8 +209,8 @@ export function ApprovalsPage() {
           <ApprovalDecisionPanel
             key={openedDoc.id}
             document={openedDoc}
-            receipt={receiptState?.id === openedDoc.id ? receiptState.text : undefined}
-            onReceipt={text => setReceiptState({ id: openedDoc.id, text })}
+            receipt={receiptState?.id === openedDoc.id ? receiptState.receipt : undefined}
+            onReceipt={receipt => setReceiptState({ id: openedDoc.id, receipt })}
             onDecisionStart={() => { if (!sel) select(openedDoc.id); }}
             docked
             compact

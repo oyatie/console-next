@@ -2,6 +2,7 @@ import type { ReactNode, Ref } from "react";
 import { CircleAlert, CircleCheck, History, Info, TriangleAlert } from "lucide-react";
 import s from "./banner.module.css";
 import { shown } from "../shown";
+import { WholeDates } from "../whole-dates";
 
 /** info: a fact or a next step · warn: a caution that does not block · danger: a block or a failure · ok: done · past: an as-of date in the past (read-only). */
 export type BannerTone = "info" | "warn" | "danger" | "ok" | "past";
@@ -32,9 +33,9 @@ export function Banner({ tone = "info", title, children, actions, placement = "i
     <div ref={ref} tabIndex={tabIndex} id={id} className={s.banner} data-tone={tone} data-placement={placement} role={role}>
       <Icon className={s.icon} size={16} aria-hidden />
       <div className={s.body}>
-        {shown(title) && <strong className={s.title}>{title}</strong>}
+        {shown(title) && <strong className={s.title}><WholeDates>{title}</WholeDates></strong>}
         {/* `prose`: a link in a banner is a link inside running text (design-language §5.4, fe/link-style). */}
-        {shown(children) && <div className={`prose ${s.text}`}>{children}</div>}
+        {shown(children) && <div className={`prose ${s.text}`}><WholeDates>{children}</WholeDates></div>}
       </div>
       {shown(actions) && <div className={s.actions}>{actions}</div>}
     </div>

@@ -82,6 +82,14 @@ async fn a_dated_change_names_whom_it_will_be_refused_for(pool: PgPool) {
     assert_eq!(t.request(&id).await["status"], "DRAFT");
 }
 
+/// A check that could not run to its end says so, and counts whom the change may reach.
+fn assert_in_part(report: &Value, people: i64) {
+    let warned = report["warnings"].as_array().unwrap();
+    let part = warned.iter().find(|w| w["code"] == "CHECKED_IN_PART");
+    assert!(part.is_some_and(|w| w["acknowledge"].is_null()), "{report}");
+    assert_eq!(report["headcount"], people, "{report}");
+}
+
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn an_appointment_blocks_a_dated_change_only_when_it_comes_after_it(pool: PgPool) {
     let t = tenant(pool).await;
@@ -98,7 +106,9 @@ async fn an_appointment_blocks_a_dated_change_only_when_it_comes_after_it(pool: 
                       "scope": {"company": "Co"}}]);
     let id = t.draft("REORG", team, ops, &day(7)).await;
     // By then, or earlier that same day, the appointment has moved them already.
-    assert_eq!(check(&t, &id).await["blockers"], json!([]));
+    let report = check(&t, &id).await;
+    assert_eq!(report["blockers"], json!([]));
+    assert_in_part(&report, 1);
     redate(&t, &id, &day(5)).await;
     assert_eq!(check(&t, &id).await["blockers"], json!([]));
 
@@ -114,7 +124,10 @@ async fn an_appointment_blocks_a_dated_change_only_when_it_comes_after_it(pool: 
 async fn a_closed_month_warns_about_a_dated_move_of_people_and_does_not_block_it(pool: PgPool) {
     let t = tenant(pool).await;
     let team = t.dept("Team", t.sites[1]).await;
-    t.person("One", team, t.workplaces[1], "ACTIVE").await;
+    let sub = t.dept("Sub", team).await;
+    for unit in [team, sub] {
+        t.person("One", unit, t.workplaces[1], "ACTIVE").await;
+    }
     sqlx::query(
         "INSERT INTO period_locks (org_id, domain, period_start, period_end, reason) \
          VALUES ($1, 'payroll', $2::date, $2::date, 'Closed')",
@@ -134,4 +147,5 @@ async fn a_closed_month_warns_about_a_dated_move_of_people_and_does_not_block_it
         warned.iter().any(|w| w["code"] == "FREEZE_WINDOW_REVIEW"),
         "{report}"
     );
+    assert_in_part(&report, 2);
 }

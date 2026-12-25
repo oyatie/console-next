@@ -32,6 +32,7 @@ const ACTION_KINDS = {
   payGroup: ["composer.action.payGroup", "units"],
   orgHead: ["composer.action.orgHead", "units"],
   orgDetails: ["composer.action.orgDetails", "units"],
+  orgAccess: ["composer.action.orgAccess", "units"],
   orgSettlement: ["composer.action.orgSettlement", "units"],
   orgCreate: ["composer.action.orgCreate", "units"],
   orgRename: ["composer.action.orgRename", "units"],
@@ -115,11 +116,12 @@ const ACTION_VERBS = {
   issue: "empDoc.cert.commit",
 } as const;
 
-export type ActionDescription = { kind: keyof typeof ACTION_KINDS; mode: keyof typeof ACTION_VERBS; count?: number; continuation?: "next" };
+export type ActionDescription = { kind: keyof typeof ACTION_KINDS; mode: keyof typeof ACTION_VERBS; count?: number; continuation?: "next"; /** The value it changes to, in place of the noun. */ to?: string };
 
 export const verbLabel = (mode: ActionDescription["mode"]): string => t(ACTION_VERBS[mode]);
 
-export function commitLabel({ kind, mode, count, continuation }: ActionDescription): string {
+export function commitLabel({ kind, mode, count, continuation, to }: ActionDescription): string {
+  if (to) return t("composer.commit.to", { to, verb: verbLabel(mode) });
   const [noun, unit] = ACTION_KINDS[kind];
   const label = noun === null ? verbLabel(mode) : t(count && count > 0 ? "composer.commit.count" : "composer.commit", {
     action: t(noun), verb: verbLabel(mode), count: count ?? 0, unit: t(`composer.unit.${unit}`),

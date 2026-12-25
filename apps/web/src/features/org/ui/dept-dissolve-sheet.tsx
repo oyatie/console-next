@@ -1,15 +1,16 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Check, Lock, Network, UserX } from "lucide-react";
+import { Check, Network, UserX } from "lucide-react";
 import { t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { get } from "../../../lib/query";
 import { CommandError } from "../../../lib/react/command-error";
 import { Composer } from "../../../ui/composer/composer";
 import { depts, type Node, type Place } from "../../../reference/org/domain/structure";
-import { grantsQuery, settleGrants } from "../api";
+import { grantsQuery } from "../api";
 import { defaultDestination, dissolvePlan, scopedGrants, type GrantChoice, type Member } from "../domain/dissolve-plan";
-import { DissolveGrants } from "./dissolve-grants";
+import { AccessChoices } from "./access-choices";
+import { accessSummary } from "../../../reference/org/domain/access-moves";
 import { DissolveMembers } from "./dissolve-members";
 import { GovernFields } from "./govern-fields";
 import { useGovern, useGovernSubmit } from "./use-govern";
@@ -39,28 +40,18 @@ export function DeptDissolveSheet({ place: initialPlace, places: initialPlaces, 
   const grants = scopedGrants(access.data?.items ?? [], d.id);
   const workplaceOf = (n: Node) => places.get(n.id)?.workplace?.id;
   const workplaceName = (n: Node) => places.get(n.id)?.workplace?.name;
-  const plan = dissolvePlan({ place, members, to, overrides, grants, choices, company, date: gov.g.date || gov.today, today: gov.today, workplaceOf });
+  const plan = dissolvePlan({ place, members, to, overrides, grants, choices, company, workplaceOf });
   const title = t("orgChange.title.dissolve", { name: d.name });
   const toName = to.kind === "WORKPLACE" ? t("orgUnit.dissolve.siteDirect", { site: to.name }) : to.name;
   const submit = useGovernSubmit(
-    () => ({ kind: "DISSOLVE", target: { kind: "ORG_UNIT", ref: d.id, label: title }, proposal: plan.ops, select: place.parent?.id }),
+    () => ({ kind: "DISSOLVE", target: { kind: "ORG_UNIT", ref: d.id, label: title }, proposal: plan.ops, select: place.parent?.id, moves: plan.moves }),
     gov,
-    async () => {
-      if (plan.grantOps.length === 0) return undefined;
-      try {
-        const out = await settleGrants({ operations: plan.grantOps, reason_code: "ACCESS_CLEANUP", reason_note: title });
-        return out === "done" ? t("orgUnit.dissolve.grantsDone", { count: grants.length }) : t("orgUnit.dissolve.grantsLeft", { count: grants.length });
-      } catch {
-        return t("orgUnit.dissolve.grantsLeft", { count: grants.length });
-      }
-    },
   );
   const open = [
     detail.isPending && t("orgUnit.dissolve.loading"),
     plan.grantsOpen > 0 && t("orgUnit.dissolve.grantsOpen", { count: plan.grantsOpen }),
     ...gov.missing,
   ].filter((x): x is string => Boolean(x));
-  const reasonId = "dept-dissolve-reason";
   const head = d.head;
   return (
     <Composer
@@ -71,19 +62,17 @@ export function DeptDissolveSheet({ place: initialPlace, places: initialPlaces, 
       pending={submit.isPending}
       error={submit.error} notice={<CommandError error={submit.error} />}
       consequence={
-        open.length ? (
-          <span id={reasonId} className={css.footReason}><Lock size={14} aria-hidden />{t("orgUnit.gov.missing", { list: open.join(", ") })}</span>
-        ) : (
+        open.length ? undefined : (
           <>
             <span>{t("orgUnit.dissolve.consequence", { name: d.name, date: fmtDate(gov.g.date), n: members.length, sub: sub.length })}</span>
-            <Muted>{plan.sitesMoved ? t("orgUnit.dissolve.siteChange", { n: plan.sitesMoved }) : t("orgUnit.dissolve.noSiteChange")}</Muted>
+            <Muted>{[plan.sitesMoved ? t("orgUnit.dissolve.siteChange", { n: plan.sitesMoved }) : t("orgUnit.dissolve.noSiteChange"), plan.moves.length > 0 && t("orgChangeAccess.line", { list: accessSummary(plan.moves.map((m) => ({ state: m.to ? "MOVES" : "ENDS" }))) })].filter(Boolean).join(" · ")}</Muted>
           </>
         )
       }
       action={{ kind: "orgDissolve", mode: gov.routed ? "request" : gov.mode === "schedule" ? "schedule" : "apply", count: 1 }}
       sections={{ approvals: gov.routed ? t("orgPropose.route") : null }}
       onSubmit={() => { if (open.length === 0) submit.mutate(true); }}
-      blocked={open.length ? { reason: open.join(", ") } : undefined}
+      blocked={open.length ? { reason: t("orgUnit.gov.missing", { list: open.join(", ") }) } : undefined}
       onSaveDraft={open.length === 0 ? () => submit.mutate(false) : undefined}
       tone="danger"
     >
@@ -104,7 +93,9 @@ export function DeptDissolveSheet({ place: initialPlace, places: initialPlaces, 
         {sub.length > 0 && <p className="row"><Check size={14} aria-hidden />{t("orgUnit.dissolve.subPlan", { list: sub.map((c) => c.name).join(" · "), parent: place.parent!.name })}</p>}
         <p className="row"><UserX size={14} aria-hidden />{head ? t("orgUnit.dissolve.headVacant", { name: head.name }) : t("orgUnit.dissolve.noHead")}</p>
         <h4 className="field__label">{t("orgUnit.dissolve.grants")}</h4>
-        <DissolveGrants grants={grants} choices={choices} onChoose={(id, c) => setChoices((x) => new Map(x).set(id, c))} toName={toName} unreadable={access.isError} />
+        {access.isError || !grants.length
+          ? <p className={css.note}>{t(access.isError ? "orgUnit.dissolve.grantsUnreadable" : "orgUnit.dissolve.grantsNone")}</p>
+          : <AccessChoices rows={grants.map((g) => ({ id: g.id, name: g.account_display_name, role: g.role_name_ko, open: true, to: toName }))} choices={choices} onChoose={(id, c) => setChoices((x) => new Map(x).set(id, c))} />}
       </section>
       <GovernFields s={gov} />
       <p className={css.note}>{t("orgUnit.dissolve.kept")}</p>
