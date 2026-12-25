@@ -12,7 +12,9 @@ mod cost;
 #[path = "support/toggled_harness.rs"]
 mod harness;
 
-use company::{DAYS_CLOSED, MONTHS_BEHIND, close_again, company, sql, two_years_behind};
+use company::{
+    DAYS_CLOSED, MONTHS_BEHIND, can_be_cut, close_again, company, everything, sql, two_years_behind,
+};
 use cost::{Cost, EXPLAINED};
 use harness::{Harness, SyntheticAccounts, call};
 use serde_json::{Value, json};
@@ -327,27 +329,11 @@ async fn a_run_costs_no_more_for_the_years_behind_it(pool: PgPool) {
     });
 }
 
-/// What every table of the companies holds, as one mark each.
-// rls-arming: ok owner reads the tables themselves, to compare them.
-async fn everything(h: &Harness) -> Vec<(String, Option<String>)> {
-    sqlx::query_as("SELECT * FROM everything() ORDER BY 1")
-        .fetch_all(&h.pool)
-        .await
-        .unwrap()
-}
-
 /// The server's time limit cuts a step at the last thing each writes, its own audit entry: nothing of the step
 /// is left but the note that it was asked for, and the same press afterwards goes through as if it were the first.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_step_cut_at_the_time_limit_leaves_the_run_as_it_was(pool: PgPool) {
     let (h, tokens, [group, _]) = company(pool, [3, 1]).await;
-    sql(&h, "CREATE FUNCTION cut() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN \
-               RAISE query_canceled USING MESSAGE = 'canceling statement due to statement timeout'; END $$; \
-             CREATE FUNCTION everything() RETURNS TABLE (held text, mark text) LANGUAGE plpgsql AS $$ BEGIN \
-               FOR held IN SELECT c.relname FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'org_id' \
-                   WHERE c.relkind = 'r' AND c.relnamespace = 'public'::regnamespace \
-                     AND c.relname NOT IN ('command_outcomes', 'audit_events', 'resource_changes') LOOP \
-                 EXECUTE format('SELECT md5(string_agg(t::text, chr(10) ORDER BY t::text)) FROM %I t', held) INTO mark; \
-                 RETURN NEXT; END LOOP; END $$;".into()).await;
+    can_be_cut(&h).await;
     pay(&h, &tokens, group, Before::Cut).await;
 }

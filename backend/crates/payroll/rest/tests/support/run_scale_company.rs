@@ -6,6 +6,7 @@ mod pay_view;
 #[path = "../../../../../test-support/person_fixtures.rs"]
 mod person_fixtures;
 
+use super::cost::NO_AUTOVACUUM;
 use super::harness::Harness;
 use sqlx::{AssertSqlSafe, PgPool};
 use uuid::Uuid;
@@ -17,6 +18,7 @@ pub const DAYS_CLOSED: usize = 61;
 // rls-arming: ok owner builds the company; every request runs as console_rt.
 pub async fn company(pool: PgPool, people: [usize; 2]) -> (Harness, [String; 3], [Uuid; 2]) {
     let h = Harness::new(pool, "run-scale").await;
+    sql(&h, NO_AUTOVACUUM.into()).await;
     let (maker, decider) = (h.user("maker").await, h.user("decider").await);
     let clerk = h.user("clerk").await;
     for user in [maker, decider] {
@@ -148,4 +150,25 @@ pub async fn sql(h: &Harness, text: String) {
         .execute(&h.pool)
         .await
         .unwrap();
+}
+
+/// Lets a trigger end a step as the time limit does, and [`everything`] be read.
+pub async fn can_be_cut(h: &Harness) {
+    sql(h, "CREATE FUNCTION cut() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN \
+               RAISE query_canceled USING MESSAGE = 'canceling statement due to statement timeout'; END $$; \
+             CREATE FUNCTION everything() RETURNS TABLE (held text, mark text) LANGUAGE plpgsql AS $$ BEGIN \
+               FOR held IN SELECT c.relname FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'org_id' \
+                   WHERE c.relkind = 'r' AND c.relnamespace = 'public'::regnamespace \
+                     AND c.relname NOT IN ('command_outcomes', 'audit_events', 'resource_changes') LOOP \
+                 EXECUTE format('SELECT md5(string_agg(t::text, chr(10) ORDER BY t::text)) FROM %I t', held) INTO mark; \
+                 RETURN NEXT; END LOOP; END $$;".into()).await;
+}
+
+/// What every table of the companies holds, as one mark each.
+// rls-arming: ok owner reads the tables themselves, to compare them.
+pub async fn everything(h: &Harness) -> Vec<(String, Option<String>)> {
+    sqlx::query_as("SELECT * FROM everything() ORDER BY 1")
+        .fetch_all(&h.pool)
+        .await
+        .unwrap()
 }

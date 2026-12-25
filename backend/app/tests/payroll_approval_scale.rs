@@ -18,7 +18,7 @@ mod people;
 
 use ::http::StatusCode;
 use console_kernel_core::OrgId;
-use cost::{Cost, EXPLAINED};
+use cost::{Cost, EXPLAINED, NO_AUTOVACUUM};
 use sqlx::PgPool;
 use tracing::instrument::WithSubscriber as _;
 use uuid::Uuid;
@@ -49,6 +49,7 @@ async fn calculated_lines(pool: &PgPool, org: Uuid, run: Uuid, people: i32) {
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn an_approver_reads_a_run_once_however_many_it_pays(pool: PgPool) {
+    sqlx::raw_sql(NO_AUTOVACUUM).execute(&pool).await.unwrap();
     let (org, maker, approver) = fixtures::setup(&pool).await;
     let levels = ["view", "edit", "approve"];
     pay_view::grant_pay_levels(&pool, OrgId::from_uuid(org), approver, &levels).await;

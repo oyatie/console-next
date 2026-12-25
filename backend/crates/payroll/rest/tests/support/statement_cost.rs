@@ -65,6 +65,12 @@ fn rows_through(node: &Value) -> f64 {
     pass * count("Actual Loops") + below.map(rows_through).sum::<f64>()
 }
 
+/// Leaves the statistics to the test: the server's own analyze would come within a minute, to some tables before others,
+/// and a step would then be planned on another state than the one its test names.
+pub const NO_AUTOVACUUM: &str = "DO $$ DECLARE r record; BEGIN FOR r IN SELECT oid::regclass AS name FROM pg_class \
+    WHERE relkind = 'r' AND relnamespace = 'public'::regnamespace \
+    LOOP EXECUTE format('ALTER TABLE %s SET (autovacuum_enabled = false)', r.name); END LOOP; END $$";
+
 /// Has a connection of the application tell the plan of every statement it ran, for [`Cost`] to count.
 // rls-arming: ok the module is loaded as owner; every request runs as console_rt.
 pub const EXPLAINED: &str = "RESET ROLE; LOAD 'auto_explain'; SET auto_explain.log_min_duration = 0; \
