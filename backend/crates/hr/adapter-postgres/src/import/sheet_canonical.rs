@@ -30,17 +30,17 @@ impl Targets<'_> {
         (!text.is_empty() && !is_rrn_value(&text)).then_some(text)
     }
 
-    /// The text under an exit column, a two-digit year as its day.
+    /// The text under an exit column, and the date it is read as: a two-digit year as its day.
     pub(super) fn exit(
         &self,
         row: &GridRow,
         column: u32,
         base: Option<time::Date>,
-    ) -> Option<String> {
+    ) -> Option<(String, String)> {
         let mut exits = self.0.iter().filter(|c| c.target == Some(EXIT_DATE));
         exits.find(|c| c.column == column)?;
         let text = row.text(column);
-        (!text.is_empty() && !is_rrn_value(&text)).then(|| read_date(text, base))
+        (!text.is_empty() && !is_rrn_value(&text)).then(|| (text.clone(), read_date(text, base)))
     }
 
     /// Every column of `target` (a list target may have several), joined by line breaks; a

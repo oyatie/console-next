@@ -1,6 +1,6 @@
-//! IMPORT-2: the dry run's decisions beyond BW-10 — filling unanswered ones
-//! from the tenant's memory (only for texts this run has, only records still
-//! usable), and the "needs review" queue of the plan.
+//! IMPORT-2: the dry run's decisions beyond BW-10 — checking the new maps,
+//! filling unanswered ones from the tenant's memory (only for texts this run
+//! has, only records still usable), and the "needs review" queue of the plan.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -8,6 +8,7 @@ use console_entity_adapter_postgres::employment_hire::open_workplaces;
 use console_entity_adapter_postgres::employment_moves::open_workplace_entity;
 use console_hr_domain::import::company_review::company_key;
 use console_hr_domain::import::names::{answer_key, org_name_key, with_candidates};
+use console_hr_domain::import::normalize::known_code;
 use console_hr_domain::import::plan::{Decisions, ImportRow, PlannedRow};
 use console_hr_domain::import::review::{ReviewQueue, review_queue};
 use console_hr_domain::import::unit_path::path_key;
@@ -30,6 +31,46 @@ type Tx<'a, 'b> = &'a mut sqlx::Transaction<'b, Postgres>;
 /// The first day a person's first placement at a workplace may start: its opening, except that
 /// during setup an opening nobody entered binds no one.
 const ADMITS_FROM: &str = "SELECT entity_workplace_admits_from($1)";
+
+/// The status, leave-type and employee number answers name known codes and
+/// rows.
+///
+/// # Errors
+/// 400 for an unknown code, an employee number answer for a row not in the
+/// run, or a blank / overlong employee number.
+pub fn check_import2_decisions(
+    stored: &[StoredEmployeeImportRow],
+    decisions: &Decisions,
+) -> Result<(), HrError> {
+    if let Some(code) = decisions
+        .status_map
+        .values()
+        .find(|code| known_code("status", code).is_none())
+    {
+        return Err(HrError::validation(format!("unknown status code: {code}")));
+    }
+    if let Some(code) = decisions
+        .leave_type_map
+        .values()
+        .find(|code| known_code("leave_type", code).is_none())
+    {
+        return Err(HrError::validation(format!("unknown leave type: {code}")));
+    }
+    for (key, number) in &decisions.employee_numbers {
+        if !stored.iter().any(|row| &row.source_key == key) {
+            return Err(HrError::validation(format!(
+                "decision names a row that is not in this run: {key}"
+            )));
+        }
+        let number = number.trim();
+        if number.is_empty() || number.chars().count() > 40 {
+            return Err(HrError::validation(
+                "a 사번 answer is blank or longer than 40",
+            ));
+        }
+    }
+    Ok(())
+}
 
 /// The operator's decisions with the remembered answers for this run's
 /// texts that the operator did not give.
@@ -72,10 +113,6 @@ pub async fn remembered_for_run(
     memory.employment_type_map.retain(|k, _| kinds.contains(k));
     memory.status_map.retain(|k, _| statuses.contains(k));
     memory.leave_type_map.retain(|k, _| leaves.contains(k));
-    let exits: BTreeSet<&str> = (rows.iter())
-        .flat_map(|row| row.exit_alone.iter().map(|lone| lone.label.as_str()))
-        .collect();
-    memory.exit_map.retain(|k, _| exits.contains(k.as_str()));
     // A company answer is keyed by the company as the plan reads it, formal name included.
     let mut named = rows;
     if crate::import::plan_facts::in_setup(tx, org).await? {
@@ -248,24 +285,19 @@ pub async fn review_of(
     let confirmed = console_entity_adapter_postgres::name_evidence::company_candidates(tx, org)
         .await
         .map_err(|e| HrError::internal(e.to_string()))?;
-    for item in &mut queue.items {
-        let company = item.reason == "company_unconfirmed";
-        let heading = match item.field {
-            _ if company => "company_column",
-            // A date typed for the person is read as this column's are, so the box names it.
-            Some("exit_date") if item.resolution.is_some() && item.source_column.is_none() => {
-                "exit_day_after"
-            }
-            _ => continue,
-        };
+    for item in queue
+        .items
+        .iter_mut()
+        .filter(|i| i.reason == "company_unconfirmed")
+    {
         let row = rows
             .iter()
             .find(|r| r.sheet == item.sheet && Some(r.row) == item.row);
         item.source_column = row
             .and_then(|r| stored.iter().find(|s| s.source_key == r.source_key))
-            .and_then(|s| s.source_metadata[heading].as_str())
+            .and_then(|s| s.source_metadata["company_column"].as_str())
             .map(str::to_owned);
-        if let Some(row) = row.filter(|_| company) {
+        if let Some(row) = row {
             item.candidates = super::company::proposals(row, &confirmed);
         }
     }

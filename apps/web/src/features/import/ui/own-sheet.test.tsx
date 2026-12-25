@@ -15,7 +15,7 @@ beforeAll(() => loadCatalog("ko"));
 test("people typed on the form's example sheet can be read in place, as a sheet skipped before can", () => {
   const sheet = { name: "Example", status: "skipped", source: "form", needs_confirmation: false, rows: 2 };
   const preview = { sheets: [sheet], available_targets: ["name"] } as unknown as ImportPreview;
-  const html = renderToStaticMarkup(<SheetsPanel preview={preview} mapping={{}} busy={false} onRemap={() => undefined} />);
+  const html = renderToStaticMarkup(<SheetsPanel preview={preview} mapping={{}} busy={false} onRemap={() => undefined} onAnswer={() => undefined} />);
   expect(html).toContain(t("importSheet.unskip", { name: "Example" }));
   expect(html).not.toContain(t("importSheet.status.remembered"));
 });

@@ -12,6 +12,7 @@ import { Toolbar } from "../../../ui/toolbar/toolbar";
 import { Chip } from "../../../ui/chip";
 import type { ImportDryRun, ImportRow, ReviewItem } from "../domain/contract";
 import { heldAnswer, placeOf, repairableCellField, canRecordRowIdentifier, resolveKind, rowOf, soleCompanyCandidate } from "../domain/review";
+import { asksExit } from "../domain/exit-cells";
 import { withChoice, type Picks } from "../domain/steps";
 import { choiceLabel, fieldLabel, itemValue, reviewReasonLabel, routeLabel, undatedOpening } from "../present";
 import { PersonName } from "./person-name";
@@ -26,7 +27,7 @@ const ExcludeRow = lazy(() => chunk(import("./resolve-controls")).then(m => ({ d
 const NumberAnswer = lazy(() => chunk(import("./resolve-controls")).then(m => ({ default: m.NumberAnswer })));
 const ValuePick = lazy(() => chunk(import("./resolve-controls")).then(m => ({ default: m.ValuePick })));
 const CellRepairControl = lazy(() => chunk(import("./resolve-controls")).then(m => ({ default: m.CellRepairControl })));
-const ExitAnswer = lazy(() => chunk(import("./resolve-controls")).then(m => ({ default: m.ExitAnswer })));
+const ExitDates = lazy(() => chunk(import("./exit-cells")).then(m => ({ default: m.ExitDates })));
 const RowIdentifierControl = lazy(() => chunk(import("./resolve-controls")).then(m => ({ default: m.RowIdentifierControl })));
 
 /**
@@ -79,12 +80,16 @@ export function ReviewResolve({ item, dry, picks, busy, onResolve, onSheets, onD
       )}
       <Suspense fallback={<Skeleton bones={["block"]} label={t("common.loading")} />}>
         {kind === "identity" && res && row && <Identity item={item} row={row} picks={picks} busy={busy} onResolve={onResolve} />}
-        {kind === "cells" && row && repairField && onDryRun && (
+        {/* A date against the stated employment status: either may be the wrong one. */}
+        {row && onDryRun && asksExit(item, row) && (
+          <ExitDates key={`${item.id}:exit`} row={row} runId={dry.run_id} picks={picks} busy={busy} onDryRun={onDryRun} onExpired={onExpired ?? (() => undefined)} />
+        )}
+        {kind === "cells" && row && repairField && repairField !== "exit_date" && onDryRun && (
           <CellRepairControl key={`${item.id}:${row.source_key}:${repairField}`} item={item} row={row} field={repairField} runId={dry.run_id} picks={picks} busy={busy} onDryRun={onDryRun} onExpired={onExpired ?? (() => undefined)} />
         )}
         {kind === "exclude" && res && row && (
           <>
-            {repairField && onDryRun && (
+            {repairField && repairField !== "exit_date" && onDryRun && (
               <CellRepairControl key={`${item.id}:${row.source_key}:${repairField}`} item={item} row={row} field={repairField} runId={dry.run_id} picks={picks} busy={busy} onDryRun={onDryRun} onExpired={onExpired ?? (() => undefined)} />
             )}
             <ExcludeRow item={item} row={row} picks={picks} busy={busy} onResolve={onResolve} />
@@ -96,7 +101,6 @@ export function ReviewResolve({ item, dry, picks, busy, onResolve, onSheets, onD
         {(kind === "company" || kind === "unit" || kind === "workplace" || kind === "type") && res && (
           <ValuePick kind={kind} text={res.key} item={item} picks={picks} busy={busy} onResolve={onResolve} />
         )}
-        {kind === "exit" && res && row && <ExitAnswer item={item} row={row} dry={dry} picks={picks} busy={busy} onResolve={onResolve} />}
         {kind === "number" && res && row && <NumberAnswer sourceKey={res.key} name={row.name} picks={picks} busy={busy} onResolve={onResolve} />}
       </Suspense>
       {/* After go-live a different name or date is the person's correction: open it beside this run. A refused row names

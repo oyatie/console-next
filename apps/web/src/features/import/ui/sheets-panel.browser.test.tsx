@@ -22,7 +22,7 @@ beforeAll(async () => {
       const preview = { sheets: [sheet], available_targets: ['name'] };
       createRoot(document.getElementById('root')).render(
         React.createElement('main', { style: { overflowX: 'auto' } },
-          React.createElement(SheetsPanel, { preview, mapping: {}, busy: false, onRemap: () => {} })));
+          React.createElement(SheetsPanel, { preview, mapping: {}, busy: false, onRemap: () => {}, onAnswer: () => {} })));
     `,
   });
 }, 60_000);

@@ -43,9 +43,8 @@ export const reviewReasonLabel = (i: ReviewItem, row?: ImportRow) => {
 };
 /** A remembered or served choice of a value map (employment status, leave type) in words. */
 export const choiceLabel = (decision: string, choice: string) =>
-  decision === "status_map" ? employeeStatusLabel(choice) : decision === "leave_type_map" ? leaveTypeLabel(choice) : decision === "employment_type_map" ? employmentTypeLabel(choice)
-  : decision === "exit_map" ? known(`importValues.exit.${choice}`, t("importValues.exit.stays")) : choice;
-export const decisionLabel = (d: string) => known(`import.decision.${d}`, known(`importValues.kind.${d}`, d));
+  decision === "status_map" ? employeeStatusLabel(choice) : decision === "leave_type_map" ? leaveTypeLabel(choice) : decision === "employment_type_map" ? employmentTypeLabel(choice) : choice;
+export const decisionLabel = (d: string) => known(`import.decision.${d}`, d);
 
 /** The words of an import error code this screen knows better than the generic copy (CommandError `own`). */
 export const importError = (code: string) => {
@@ -84,8 +83,8 @@ export const changedTo = (c: { field: string; from?: unknown; to?: unknown }) =>
   c.field === "phone" && c.from === c.to ? t("importChanges.phoneMiddle", { phone: factText("phone", c.to) }) : factText(c.field, c.to);
 
 type Held = { field: string; from?: string | null; to?: string | null; route?: string };
-/** What a change is of: the field, or the file's own heading of a date that was answered to be no exit. */
-export const heldName = (c: Held) => (c.route === "not_exit" && c.from) || fieldLabel(c.field);
+/** What a change is of: the field, or the file's own heading of a cell that is not the exit date taken. */
+export const heldName = (c: Held) => ((c.route === "not_exit" && c.from) || fieldLabel(c.field));
 /** The two sides of a change; one named without either (never sent to this page) is a dash, not a blank. */
 export const heldSides = (c: Held): [string, string] =>
   c.from == null && c.to == null ? ["—", "—"] : [factText(c.field, c.route === "not_exit" ? null : c.from), changedTo(c)];

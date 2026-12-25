@@ -66,20 +66,6 @@ properties:
     additionalProperties:
       type: string
       enum: [CHILDCARE, MATERNITY, ILLNESS, PERSONAL, OTHER]
-  exit_map:
-    type: object
-    description: The heading of an exit date that stands while another exit column of the sheet is blank (exit_unconfirmed)
-      → the day it holds, or null — the person stays, and the date is named under `deferred` as not_exit. One answer
-      covers every row whose date stands under that heading and is remembered for the next file.
-    additionalProperties:
-      type: [string, 'null']
-      enum: [last_day, day_after, null]
-  exit_rows:
-    type: object
-    description: 'source_key → the same for one row, before its heading''s answer; never remembered.'
-    additionalProperties:
-      type: [string, 'null']
-      enum: [last_day, day_after, null]
   employee_numbers:
     type: object
     description: 'IMPORT-2: source_key → the employee number the operator gives a new person without one.'

@@ -101,7 +101,7 @@ pub(super) async fn apply(
     let who = (principal.org_id, principal.user_id, run);
     audits.extend(super::super::setup_create::remove_setup_org(tx, who, org_units).await?);
     // A wrong mapping is not offered again as remembered when the same file comes back.
-    crate::import::memory_forget::forget_run(tx, org, run).await?;
+    crate::import::memory::forget_run(tx, org, run).await?;
     // Nothing the run staged outlives its rollback.
     crate::import::staged_facts::drop_staged(tx, org, Some(run), 0).await?;
     let audit = event(

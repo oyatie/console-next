@@ -3,9 +3,7 @@ required: [id, reason, blocking, sheet, rows]
 properties:
   source_column:
     type: string
-    description: Original header of the imported company cell. On an exit date to correct, the heading of the column it
-      comes from when that holds the day after the last working day, as a repair of the cell is read; on one that may mean
-      no exit, the heading it stands under.
+    description: Original header of the imported company cell.
   id:
     type: string
     description: Stable across dry runs of one run.
@@ -22,9 +20,6 @@ properties:
       form's own guide or example sheet with rows the form did not write, which are not read (rows counts them and row
       is the first). staged_fact_kept (non-blocking) names a home address, personal email or emergency contact the person's
       record already holds, kept as it is.
-      exit_unconfirmed — an exit date stands while another exit column of the sheet is blank, so it may mean no exit;
-      one item per such date (value) and heading (source_column), answered by exit_map for every row with that heading or by
-      exit_rows for the one. exit_answered (non-blocking) is the same item once it is answered, to change the answer.
       A sheet that labels its legal entity and workplace once above its header holds the whole file (no row) with
       file_company_missing or file_workplace_missing (the label has nothing beside it), file_company_unknown (no
       certified legal entity of that name is set up; resolution company_map picks the one the label means),
@@ -64,7 +59,7 @@ properties:
     properties:
       decision:
         type: string
-        x-extensible-enum: [identity, exclusions, company_map, unit_map, workplace_map, employment_type_map, status_map, leave_type_map, exit_map,
+        x-extensible-enum: [identity, exclusions, company_map, unit_map, workplace_map, employment_type_map, status_map, leave_type_map,
           employee_numbers, mapping, group_exclusions, cells]
       key:
         type: string

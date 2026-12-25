@@ -4,8 +4,7 @@ use std::collections::BTreeMap;
 use uuid::Uuid;
 
 use super::OnFile;
-use crate::import::exit_alone::LoneExit;
-use crate::import::exit_day::ExitDay;
+use crate::import::exit_day::ExitCell;
 
 /// One candidate row as the workbook gave it (cells trimmed, empty = None).
 #[derive(Clone, Default)]
@@ -21,10 +20,10 @@ pub struct ImportRow {
     pub employee_number: Option<String>,
     pub hire_date: Option<String>,
     pub exit_date: Option<String>,
-    /// Which day the column of the exit date holds, for a date typed over the cell.
-    pub exit_day: ExitDay,
-    /// Exit dates that may mean no exit (`exit_alone`).
-    pub exit_alone: Vec<LoneExit>,
+    /// The row's filled exit cells, which the exit date is read from.
+    pub exit_cells: Vec<ExitCell>,
+    /// Why they do not say one day.
+    pub exit_unread: Option<&'static str>,
     pub birth_date: Option<String>,
     pub org_unit: Option<String>,
     pub job: Option<String>,
@@ -201,13 +200,6 @@ pub struct Decisions {
     /// IMPORT-2: leave type text (`""` when the cell is empty) → leave type.
     #[serde(default)]
     pub leave_type_map: BTreeMap<String, String>,
-    /// The heading of an exit date that stands while another exit column is blank → the day it
-    /// holds, or `null`: the person stays (`exit_alone`).
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub exit_map: BTreeMap<String, Option<ExitDay>>,
-    /// The same for one row by `source_key`, before its heading's answer. Never remembered.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub exit_rows: BTreeMap<String, Option<ExitDay>>,
     /// IMPORT-2: `source_key` → the employee number the operator gives a row
     /// without one.
     #[serde(default)]
@@ -224,6 +216,7 @@ pub struct Decisions {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub group_answers: BTreeMap<String, String>,
     /// `source_key` -> inline cell repairs (`field` -> repaired value) applied on dry run.
+    /// `exit_date:<column>` answers one exit cell of the row: a date, or `not_exit`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub cells: BTreeMap<String, BTreeMap<String, String>>,
 }

@@ -90,7 +90,8 @@ Every workflow and job declares a short English `name` describing its proof. Mat
 meaningful values (shard, language, architecture, environment or repetition); timeout values belong in
 `timeout-minutes`. `scripts/workflow-names.test.ts`, run by `npm test`, enforces explicit names and refuses
 timeout expressions or whole-matrix interpolation. Job IDs remain stable for `needs` and output wiring.
-The required contexts `ci-ok` and `Code scanning gate` keep their exact names.
+The required contexts `ci-ok` and `Code scanning gate` keep their exact names. So does `platform-ok`, the one
+result of the platform checks that run before a merge.
 
 When renaming a check, inspect the active repository rulesets read-only and update its consumers together:
 

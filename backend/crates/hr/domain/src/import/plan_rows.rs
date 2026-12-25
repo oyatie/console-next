@@ -34,7 +34,7 @@
 
 use std::collections::BTreeMap;
 
-use super::exit_alone;
+use super::exit_day;
 use super::plan::{Decisions, ImportRow, PlanFacts, PlannedRow};
 use super::plan_cells_id::{
     apply_cell_overrides, is_pre_hire_not_issued_candidate, new_identity_refusal,
@@ -54,7 +54,7 @@ pub fn plan_rows(
     facts: &PlanFacts<'_>,
     decisions: &Decisions,
 ) -> Vec<PlannedRow> {
-    let rows = apply_cell_overrides(rows, decisions);
+    let rows = apply_cell_overrides(rows, decisions, facts.today);
     let mut numbers: BTreeMap<&str, usize> = BTreeMap::new();
     let mut identity_numbers: BTreeMap<&[u8], usize> = BTreeMap::new();
     for row in &rows {
@@ -98,7 +98,7 @@ pub fn plan_rows(
                             > 1
                     });
             let mut planned = plan_row(row, (twice, rrn_twice, dup_pre_hire), facts, decisions);
-            exit_alone::name_unused(row, &mut planned);
+            exit_day::name_unused(row, &mut planned);
             planned
         })
         .collect();
@@ -152,6 +152,7 @@ fn plan_row(
         facts_unread: row.facts_unread.clone(),
         staged_facts: Vec::new(),
         staged_kept: Vec::new(),
+        exit_cells: Vec::new(),
     };
     if let Some(excluded) = decisions.exclusions.get(&row.source_key) {
         return PlannedRow {
@@ -172,9 +173,6 @@ fn plan_row(
     if let Err((code, field)) = validate_row_id_precheck(row, None) {
         return refused(base, code, field);
     }
-    if exit_alone::held(row) {
-        return refused(base, "exit_unconfirmed", "exit_date");
-    }
     let mut dates = [None; 3];
     for (slot, (field, raw)) in dates.iter_mut().zip([
         ("hire_date", &row.hire_date),
@@ -187,6 +185,9 @@ fn plan_row(
                 Err((code, f)) => return refused(base, code, f),
             }
         }
+    }
+    if let Some(code) = row.exit_unread {
+        return refused(base, code, exit_day::EXIT_DATE);
     }
     let [hire, exit, birth] = dates;
     if birth.is_some_and(|birth| birth > facts.today) {

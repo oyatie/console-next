@@ -59,12 +59,14 @@ test("the result names every held change, links the person and offers the appoin
   expect(await drawn([], true)).toBe("");
 });
 
-test("each date that was answered to be no exit is listed with its person, its own heading and the date", async () => {
+test("each date that was answered to be no exit is listed apart from the tasks, with its person, its own heading and the date", async () => {
   const date = (from: string, to: string) => ({ ...change("a", "exit_date", to, "not_exit"), from });
   const out = await drawn([date("Insurance ended", "2026-03-31"), date("Contract end", "2026-12-31")], false);
   const cells = [...out.matchAll(/<tr[^>]*>(.*?)<\/tr>/g)].slice(1).map((line) => [...line[1]!.matchAll(/<td[^>]*>(.*?)<\/td>/g)].map((cell) => cell[1]!.replace(/<[^>]*>/g, "")));
   const listed = (heading: string, day: string) => ["Synthetic a", heading, `${t("import.rows.blank")} → ${fmtDate(day)}`, routeLabel("not_exit")];
   expect(cells).toEqual([listed("Insurance ended", "2026-03-31"), listed("Contract end", "2026-12-31")]);
+  expect(out).toContain('id="import-held-exits"');
+  expect(out).not.toContain('id="import-held"');
 });
 
 test("a held value that is never sent here is a dash, not a blank", async () => {

@@ -7,7 +7,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use console_entity_adapter_postgres::employment_hire::{open_workplaces, unit_placement};
 use console_hr_domain::import::plan::ImportRow;
-use serde::Deserialize;
 use sqlx::Postgres;
 use uuid::Uuid;
 
@@ -43,9 +42,8 @@ pub fn import_row(
         employee_number: text(&fields.employee_number),
         hire_date: text(&fields.hire_date),
         exit_date: text(&fields.exit_date),
-        exit_day: crate::import::cells_repair::exit_day(stored),
-        exit_alone: Deserialize::deserialize(&stored.source_metadata["exit_alone"])
-            .unwrap_or_default(),
+        exit_cells: crate::import::cells_repair::exit_cells(stored),
+        exit_unread: None,
         birth_date: text(&fields.birth_date),
         org_unit: text(&fields.org_unit),
         job: text(&fields.job),

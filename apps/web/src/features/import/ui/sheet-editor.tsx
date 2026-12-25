@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { t } from "@console/i18n";
-import { fmtDate } from "@console/i18n/format";
 import { Button, Check } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
 import { ChoiceField } from "../../../ui/choice/choice-field";
@@ -8,7 +7,7 @@ import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
 import { SelectInput } from "../../../ui/field/select-input";
 import { Table } from "../../../ui/table";
 import type { Classification, ImportSheet } from "../domain/contract";
-import { DATED, draftOf, draftProblem, exitAsked, rereadsSkipped, withHeaderRow, withTarget, type Draft, type DraftColumn, type ExitDay, type SheetMapping } from "../domain/mapping";
+import { DATED, draftOf, draftProblem, rereadsSkipped, withHeaderRow, withTarget, type Draft, type DraftColumn, type SheetMapping } from "../domain/mapping";
 import { allowedTargetsForHeader, restrictedKind } from "../domain/restricted";
 import { classLabel, fieldLabel, sourceLabel } from "../present";
 import { IMPORT_CLASSIFICATION, labeled } from "../../../lib/labels";
@@ -40,7 +39,6 @@ export function SheetEditor({ sheet, held, targets, busy, onSave }: { sheet: Imp
   const sampleRows = d.header_row === sheet.header_row ? (sheet.sample_rows ?? []) : [];
   const reread = rereadsSkipped(sheet, d);
   const problem = reread ? null : draftProblem(d);
-  const exit = d.skip ? undefined : exitAsked(d);
   const save = t("importSheet.map.save", { name: sheet.name });
   return (
     <div className="form">
@@ -87,19 +85,6 @@ export function SheetEditor({ sheet, held, targets, busy, onSave }: { sheet: Imp
           {(p) => <DateInput {...p} label={t("importSheet.map.twoDigitYearBase")} required today={todayKst()} max={todayKst()}
             value={d.two_digit_year_base ?? todayKst()} onChange={(v) => setD({ ...d, two_digit_year_base: v })} />}
         </Field>
-      )}
-      {exit && (
-        <ChoiceField
-          look="cards"
-          label={t("importSheet.map.exitDay", { name: sheet.name, label: exit.label })}
-          required
-          options={[
-            { value: "last_day", label: t("importSheet.map.exitDay.last_day", { name: exit.name, date: fmtDate(exit.date) }) },
-            { value: "day_after", label: t("importSheet.map.exitDay.day_after", { name: exit.name, date: fmtDate(exit.day_before) }) },
-          ]}
-          value={exit.answer}
-          onChange={(answer) => setD({ ...d, exit_day: { ...exit, answer: answer as ExitDay["answer"] } })}
-        />
       )}
       <div className="form__actions">
         {problem ? (

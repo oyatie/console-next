@@ -1,16 +1,17 @@
 // Import rules the screen follows. The server decides every outcome; these only say what is still open before the
 // next step, so a disabled button always names why.
+import { heldTasks } from "./changes";
 import type { Decision, ImportDecisions, ImportDryRun, ImportOutcome, ImportRow } from "./contract";
 
 /** What the user answered between the preview and apply, sent whole with every dry run so the digest covers it. */
 export type Picks = Required<ImportDecisions>;
 export type Exclusion = Picks["exclusions"][string];
 /** A value-map decision: one answer per distinct text in the file. */
-export type ValueDecision = "company_map" | "unit_map" | "workplace_map" | "employment_type_map" | "status_map" | "leave_type_map" | "exit_map" | "exit_rows";
+export type ValueDecision = "company_map" | "unit_map" | "workplace_map" | "employment_type_map" | "status_map" | "leave_type_map";
 
 export const initialPicks = (): Picks => ({
   company_map: {}, unit_map: {}, workplace_map: {}, employment_type_map: {}, identity: {}, exclusions: {}, status_map: {}, leave_type_map: {}, employee_numbers: {}, group_exclusions: {},
-  group_answers: {}, exit_map: {}, exit_rows: {},
+  group_answers: {},
 });
 
 /** One JSON form for comparing answers: keys sorted at every level, an empty note dropped. */
@@ -138,11 +139,11 @@ export function tally(rows: readonly ImportRow[]) {
 }
 
 /** Differences import never writes for a person on file; each goes to the flow that does it. */
-export const deferredCount = (d: ImportDryRun) => d.rows.reduce((s, r) => s + (r.deferred?.length ?? 0), 0);
+export const deferredCount = (d: ImportDryRun) => d.rows.reduce((s, r) => s + heldTasks(r).length, 0);
 
 /** A row the user should look at: to settle, a deferred difference, a value that placed nobody, or no employee number yet. */
 export const needsLook = (r: ImportRow) =>
-  needsAnswer(r) || (r.deferred?.length ?? 0) > 0 || Boolean(r.unit_name || r.workplace_name) || (r.new_person != null && r.new_person.employee_number == null);
+  needsAnswer(r) || heldTasks(r).length > 0 || Boolean(r.unit_name || r.workplace_name) || (r.new_person != null && r.new_person.employee_number == null);
 
 /** The rows the outcome filter shows. `attention` is everything to look at before apply, the rows that block first. */
 export type RowFilter = "all" | "attention" | "on_leave" | ImportOutcome;

@@ -14,7 +14,7 @@ use super::classification::{
 };
 use super::detect_candidates::candidates;
 pub use super::detect_candidates::{CandidateCell, HeaderCandidate};
-use super::exit_day::{EXIT_DATE, ExitDay, left_out_for_another};
+use super::exit_day::{EXIT_DATE, ExitDay, exit_heading};
 use super::fields::EMPLOYEE_IMPORT_FIELD_DEFINITIONS;
 use super::grid::{GridRow, GridSheet, column_letter, parse_column_letter};
 use super::rrn::is_rrn_value;
@@ -58,7 +58,7 @@ pub struct SheetMappingRequest {
     /// in the hundred years up to it); `None`: they stay a question.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub two_digit_year_base: Option<String>,
-    /// Column letter → which day that exit column holds, where its heading does not say.
+    /// Column letter → what that exit column holds.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub exit_day: BTreeMap<String, ExitDay>,
 }
@@ -157,8 +157,8 @@ fn target_of(
     if label.is_empty() {
         return (None, MappingSource::Catalog);
     }
-    let remembered = (memory.get(&memory_key(label)))
-        .filter(|kept| kept.is_some() || !left_out_for_another(label, memory));
+    let remembered =
+        (memory.get(&memory_key(label))).filter(|kept| kept.is_some() || !exit_heading(label));
     if remembered == Some(&None) {
         return (None, MappingSource::Remembered);
     }

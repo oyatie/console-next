@@ -181,36 +181,3 @@ test("an approval to read two-digit years whose day was cleared or refused holds
   // With no hire or exit date mapped the approval is not offered or sent, so it holds nothing.
   expect(draftProblem(withTarget(d, "M", null))).toBeNull();
 });
-
-test("the exit column's question holds the save until it is answered, and the answer goes with the sheet while that column is mapped", () => {
-  const exit_day = { label: "Left on", column: "C", name: "Synthetic One", date: "2026-03-01", day_before: "2026-02-28", answer: null };
-  const asked: ImportSheet = {
-    name: "Staff", status: "needs_mapping", needs_confirmation: true, rows: 3, header_row: 1, exit_day,
-    columns: [{ column: "A", label: "Name", target: "name", source: "remembered" }, { column: "C", label: "Left on", target: "exit_date", source: "remembered" }],
-  };
-  const d = draftOf(asked);
-  expect(draftProblem(d)).toBe("exitDay");
-  // Not among the sheets one button confirms as they were read, until the answer is known.
-  expect(savedMappingSheets([asked])).toEqual([]);
-  const known: ImportSheet = { ...asked, exit_day: { ...exit_day, answer: "day_after" } };
-  expect(savedMappingSheets([known])).toEqual([known]);
-  expect(draftProblem(draftOf(known))).toBeNull();
-  expect(confirmingSaved({}, [known]).Staff).toEqual({ header_row: 1, columns: { A: "name", C: "exit_date" }, exit_day: { C: "day_after" } });
-  const left = withTarget(d, "C", null);
-  expect(draftProblem(left)).toBeNull();
-  expect(sheetMapping(left)).toEqual({ header_row: 1, columns: { A: "name", C: null } });
-});
-
-test("a sheet may have two exit columns, and an answer stays with the column it was given for", () => {
-  const exit_day = { label: "Retired", column: "D", name: "Synthetic One", date: "2026-03-01", day_before: "2026-02-28", answer: "last_day" as const };
-  const sheet: ImportSheet = {
-    name: "Staff", status: "needs_mapping", rows: 3, header_row: 1, exit_day, header_candidates: [{ row: 2, cells: [{ column: "D", label: "Synthetic" }] }],
-    columns: [["A", "Name", "name"], ["C", "Left on", "exit_date"], ["D", "Retired", "exit_date"]].map(([column, label, target]) => ({ column: column!, label: label!, target: target!, source: "catalog" as const })),
-  };
-  const d = draftOf(sheet, { exit_day: { C: "day_after" } });
-  expect(draftProblem(d)).toBeNull();
-  expect(sheetMapping(d).exit_day).toEqual({ C: "day_after", D: "last_day" });
-  expect(sheetMapping(withTarget(d, "C", null)).exit_day).toEqual({ D: "last_day" });
-  // Another header row has other columns: no answer goes with them.
-  expect(sheetMapping(withTarget(withHeaderRow(sheet, d, 2), "D", "exit_date")).exit_day).toBeUndefined();
-});

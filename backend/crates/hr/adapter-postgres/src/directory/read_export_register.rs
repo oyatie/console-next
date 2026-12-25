@@ -238,16 +238,12 @@ mod tests {
         assert!(ExportLayout::parse(Some("payroll")).is_err());
     }
 
-    /// The register heads the last working day with the form's own words, so it is read without a
-    /// question, beside the exit date. The plain export's `exit_date` could be any system's column:
-    /// it is asked about once, like every other heading.
+    /// The register heads the last working day with the form's own words, so that column is read
+    /// without a question. Every other exit column of our exports is asked about, as any system's.
     #[test]
     fn an_export_imported_again_takes_the_last_working_day() {
-        let exports = [
-            (REGISTER_HEADER, (12, Some(ExitDay::LastDay))),
-            (CSV_HEADER, (8, None)),
-        ];
-        for (header, read) in exports {
+        let register = vec![(12, Some(ExitDay::LastDay)), (13, None)];
+        for (header, exits) in [(REGISTER_HEADER, register), (CSV_HEADER, vec![(8, None)])] {
             let cells = (0..).zip(header.trim_end().split(','));
             let row = GridRow {
                 index: 0,
@@ -264,9 +260,9 @@ mod tests {
             let SheetDetection::Mapped { columns, .. } = found else {
                 panic!("{header} was not read");
             };
-            let exits = ExitColumns::of(&columns, &BTreeMap::new(), |_| None);
-            let (first, _) = exits.taken(|_| Some("2026-02-28".into())).unwrap();
-            assert_eq!((first.column, first.day), read);
+            let read = ExitColumns::of(&columns, &BTreeMap::new()).0;
+            let read: Vec<_> = read.iter().map(|exit| (exit.column, exit.day)).collect();
+            assert_eq!(read, exits);
         }
     }
 }

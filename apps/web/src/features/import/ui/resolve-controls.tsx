@@ -10,7 +10,7 @@ import { PickOne } from "../../../reference/entity/ui/pick-one";
 import { EntityName } from "../../../reference/entity/ui/entity-name";
 import { unitsQuery } from "../../../reference/org/api";
 import { unitPath } from "../../../reference/org/present";
-import { Button, ToggleButton } from "../../../ui/button/button";
+import { Button } from "../../../ui/button/button";
 import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
 import { Field, TextInput } from "../../../ui/field/field";
 import { SelectInput } from "../../../ui/field/select-input";
@@ -18,9 +18,9 @@ import { ReasonField } from "../../../ui/reason/reason-field";
 import { reasonProblem, type Reason } from "../../../ui/reason/reason";
 import { excludeReasonsQuery, EXCLUDE_REASONS, NOTE_MAX, NUMBER_MAX, OTHER, SETUP_ENTRY } from "../api";
 import { EMPLOYMENT_TYPES, IMPORT_STATUSES, type ImportDryRun, type ImportRow, type ReviewItem } from "../domain/contract";
-import { answerOf, NEW_PERSON, NONE, withChoice, withNumber, withRowAnswer, withValue, type Picks } from "../domain/steps";
+import { answerOf, NEW_PERSON, NONE, withChoice, withNumber, withRowAnswer, type Picks } from "../domain/steps";
 import { soleCompanyCandidate } from "../domain/review";
-import { candidateBasisLabel, choiceLabel, employeeStatusLabel, employmentTypeLabel, fieldLabel, idTypeLabel, importError, reasonLabel, refusalLabel } from "../present";
+import { candidateBasisLabel, employeeStatusLabel, employmentTypeLabel, fieldLabel, idTypeLabel, importError, reasonLabel, refusalLabel } from "../present";
 import { useCellRepairCommand } from "./use-resolve-commands";
 import { useExpiry } from "./use-expiry";
 import s from "./import.module.css";
@@ -175,34 +175,6 @@ export function NumberAnswer({ sourceKey, name, picks, busy, onResolve }: Common
   );
 }
 
-/** What an exit date beside a blank exit column means, in one press for everybody under its heading, or for one of them. */
-export function ExitAnswer({ item, row, dry, picks, busy, onResolve }: Common & { item: ReviewItem; row: ImportRow; dry: ImportDryRun }) {
-  const { key: heading, choices } = item.resolution!;
-  const count = dry.review.items.filter((i) => i.resolution?.decision === "exit_map" && i.resolution.key === heading).length;
-  const answers = (decision: "exit_map" | "exit_rows", key: string, title: string) => {
-    const used = dry.decisions[decision]?.[key];
-    const answer = answerOf(picks, decision, key) ?? (used === null ? NONE : used);
-    return (
-      <fieldset className="form__group form" disabled={busy}>
-        <legend>{title}</legend>
-        <div className={s.choices}>
-          {[...choices, NONE].map((c) => (
-            <ToggleButton key={c} pressed={answer === c} onClick={() => onResolve(withValue(picks, decision, key, c === NONE ? null : (c as "last_day")))}>
-              {choiceLabel("exit_map", c)}
-            </ToggleButton>
-          ))}
-        </div>
-      </fieldset>
-    );
-  };
-  return (
-    <>
-      {answers("exit_map", heading, t("importReview.exit.all", { label: heading, count }))}
-      {count > 1 && answers("exit_rows", row.source_key, t("importReview.exit.one"))}
-    </>
-  );
-}
-
 /** Inline cell repair for date cells (`two_digit_year` / `invalid_date`) and non-restricted identity/status cells (`id_type`, `birth_date`, `employment_status`). */
 export function CellRepairControl({
   item,
@@ -228,8 +200,7 @@ export function CellRepairControl({
   const [value, setValue] = useState(() => {
     if (field === "id_type") return row.new_person?.id_type ?? "";
     if (field === "employment_status") return row.new_person?.status ?? "";
-    // Two exit dates that disagree are said above; the right one is typed.
-    return item.reason === "exit_dates_differ" ? "" : (item.value ?? "");
+    return item.value ?? "";
   });
   const cmd = useCellRepairCommand(onDryRun);
   useExpiry(cmd.error, onExpired);
@@ -238,8 +209,7 @@ export function CellRepairControl({
 
   return (
     <div className="form">
-      {/* A date is read as its column is, so the column says which day to type. */}
-      <Field label={item.source_column || fieldLabel(field)} required>
+      <Field label={fieldLabel(field)} required>
         {(p) =>
           field === "id_type" ? (
             <SelectInput {...p} value={value} onChange={(e) => (setValue(e.target.value), cmd.reset())}>
@@ -271,7 +241,7 @@ export function CellRepairControl({
         <Button
           variant="primary"
           disabled={busy || cmd.isPending || !value.trim()}
-          onClick={() => cmd.run({ runId, sourceKey: row.source_key, field, value: value.trim(), picks })}
+          onClick={() => cmd.run({ runId, cells: { [row.source_key]: { [field]: value.trim() } }, picks })}
         >
           {t("importReview.cells.save")}
         </Button>

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { heldTasks } from "./changes";
 import type { ImportDryRun, ImportPreview, ImportRow } from "./contract";
 
 export type TriageBucket = "all" | "valid" | "warn" | "blocker";
@@ -11,7 +12,7 @@ function isWarningRow(row: ImportRow): boolean {
   if (isHardBlockerRow(row)) return false;
   return (
     row.outcome === "excluded" ||
-    (row.deferred?.length ?? 0) > 0 ||
+    heldTasks(row).length > 0 ||
     Boolean(row.unit_name || row.workplace_name) ||
     (row.new_person != null && row.new_person.employee_number == null) ||
     // Coming in unplaced or flagged for backfill: the row has a question, so it is not ready as is.

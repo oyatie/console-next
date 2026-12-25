@@ -51,9 +51,10 @@ export const sniff = async (file: Blob) => workbookKind(new Uint8Array(await fil
  * Uploads a workbook. The pay period is a required part of the server's request and is never defaulted. `mapping`
  * (domain/mapping) carries the header rows and columns the operator set; the server remembers the labels.
  */
-export const preview = (file: File, start: string, end: string, mapping?: string) =>
+export const preview = (file: File, start: string, end: string, mapping?: string, signal?: AbortSignal) =>
   unwrap(
     api.POST("/api/v1/employees/import/preview", {
+      signal,
       // Multipart: the typed body is replaced by the FormData the endpoint expects.
       body: { file: "", pay_period_start: start, pay_period_end: end },
       bodySerializer: () => {
@@ -71,8 +72,8 @@ export const preview = (file: File, start: string, end: string, mapping?: string
   ) as Promise<ImportPreview>;
 
 /** Plans every row against the live roster with the decisions so far; each call replaces the run's digest. */
-export const dryRun = (runId: string, decisions: ImportDecisions) =>
-  unwrap(api.POST("/api/v1/employees/import/{run_id}/dry-run", { params: { path: { run_id: runId } }, body: { decisions } }));
+export const dryRun = (runId: string, decisions: ImportDecisions, signal?: AbortSignal) =>
+  unwrap(api.POST("/api/v1/employees/import/{run_id}/dry-run", { params: { path: { run_id: runId } }, body: { decisions }, signal }));
 
 /**
  * Applies exactly the dry run named by its digest, as a job (`Prefer: respond-async`, BE-MIG W11; r3:hire-02): every

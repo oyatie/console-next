@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! An exit column whose heading leaves the day open is asked about once, by one person's date; the
-//! answer decides the last working day every row records. No exit date is lost for another column's
-//! sake, in this file or the next.
+//! Every exit column of a sheet but our form's own is asked about, by one person's date; the answer
+//! is for that column of that sheet in that file.
 #![allow(clippy::unwrap_used)]
 use serde_json::json;
 
@@ -53,80 +52,166 @@ fn exits(parsed: &ParsedEmployeeImportWorkbook) -> Vec<Option<&str>> {
 const DATES: [&str; 3] = ["", "2026-03-01", "2026-02-01"];
 
 #[test]
-fn an_open_exit_column_is_asked_about_by_the_first_person_with_a_date() {
+fn an_exit_column_is_asked_about_by_the_first_person_with_a_date() {
     let file = [staff("Staff", "Left on", DATES)];
     let asked = read(
         &file,
         &Memory::new(),
         json!({ "sheets": { "Staff": mapped(None) } }),
     );
-    let report = &asked.shown[0];
-    assert_eq!(report["status"], "needs_mapping");
-    assert_eq!(
-        report["exit_day"],
-        json!({
-            "label": "Left on", "column": "C", "name": "Lee Two",
-            "date": "2026-03-01", "day_before": "2026-02-28", "answer": null,
-        })
-    );
+    let mut column = json!({ "column": "C", "label": "Left on", "day": null });
+    assert_eq!(asked.shown[0]["status"], "needs_mapping");
     // Nobody is read before the answer, and the person shown is never stored with the run.
     assert!(asked.rows.is_empty());
-    assert!(asked.sheets[0].get("exit_day").is_none());
-    let columns = json!([{ "column": "C", "label": "Left on", "day": null, "open": true }]);
-    assert_eq!(asked.sheets[0]["exit_columns"], columns);
+    assert_eq!(asked.sheets[0]["exit_columns"], json!([column]));
+    column["asked"] = json!({
+        "name": "Lee Two", "date": "2026-03-01", "day_before": "2026-02-28", "alone": 0,
+    });
+    assert_eq!(asked.shown[0]["exit_columns"], json!([column]));
     for (day, read_as) in [
         ("last_day", [None, Some("2026-03-01"), Some("2026-02-01")]),
         ("day_after", [None, Some("2026-02-28"), Some("2026-01-31")]),
+        ("not_exit", [None, None, None]),
     ] {
         let mapping = json!({ "sheets": { "Staff": mapped(Some(day)) } });
         let parsed = read(&file, &Memory::new(), mapping);
         assert_eq!(parsed.shown[0]["status"], "mapped", "{day}");
+        assert_eq!(parsed.sheets[0]["exit_columns"][0]["day"], day);
         assert_eq!(exits(&parsed), read_as, "{day}");
+        // The row limit counts who works here, so a former employee is never among them.
+        let statuses = (parsed.rows.iter())
+            .map(|row| row.canonical.as_ref().unwrap().employment_status.as_str());
+        let expected = read_as.map(|date| if date.is_some() { "EXITED" } else { "ACTIVE" });
+        assert!(statuses.eq(expected), "{day}");
     }
 }
 
-/// One answer does for the file's later sheets and the next file, where the heading is the same.
+/// The answer is for one column of one sheet: neither another sheet with the heading nor the next
+/// file takes it.
 #[test]
-fn the_answer_is_given_once_and_remembered_with_the_mapping() {
-    let file = ["Staff", "Branch"].map(|name| staff(name, "Left on", ["2026-03-01"; 3]));
-    let mapping =
-        json!({ "sheets": { "Staff": mapped(Some("day_after")), "Branch": mapped(None) } });
-    let parsed = read(&file, &Memory::new(), mapping);
-    assert_eq!(exits(&parsed), [Some("2026-02-28"); 6]);
+fn an_answer_is_given_to_no_other_column() {
+    let dates = ["2026-03-01"; 3];
+    let file = ["Staff", "Branch"].map(|name| staff(name, "Left on", dates));
+    let one = json!({ "sheets": { "Staff": mapped(Some("day_after")), "Branch": mapped(None) } });
+    let parsed = read(&file, &Memory::new(), one);
+    assert_eq!(exits(&parsed), [Some("2026-02-28"); 3]);
+    assert_eq!(parsed.shown[1]["status"], "needs_mapping");
+    let both = json!({ "sheets": {
+        "Staff": mapped(Some("day_after")), "Branch": mapped(Some("last_day")),
+    } });
+    let parsed = read(&file, &Memory::new(), both);
+    let read_as = [[Some("2026-02-28"); 3], [Some("2026-03-01"); 3]].concat();
+    assert_eq!(exits(&parsed), read_as);
     let memory: Memory = parsed.remembered.into_iter().collect();
-    // The next file: its columns are confirmed as before, and the question is already answered.
-    let next = [staff("Staff", "Left  on", ["2026-04-01"; 3])];
-    let seen = read(&next, &memory, json!({}));
-    assert_eq!(seen.shown[0]["exit_day"]["answer"], "day_after");
-    let parsed = read(
-        &next,
-        &memory,
-        json!({ "sheets": { "Staff": mapped(None) } }),
-    );
-    assert_eq!(exits(&parsed), [Some("2026-03-31"); 3]);
-    // Another answer goes before it.
-    let mapping = json!({ "sheets": { "Staff": mapped(Some("last_day")) } });
-    assert_eq!(
-        exits(&read(&next, &memory, mapping)),
-        [Some("2026-04-01"); 3]
-    );
+    assert!(memory.keys().all(|key| !key.starts_with("exit_day")));
+    let next = read(&file, &memory, json!({}));
+    for sheet in &next.shown {
+        assert_eq!(sheet["exit_columns"][0]["day"], Value::Null);
+        assert_eq!(sheet["exit_columns"][0]["asked"]["date"], "2026-03-01");
+    }
+    assert!(next.rows.is_empty());
 }
 
 #[test]
-fn nothing_is_asked_where_the_heading_says_the_day_or_nobody_left() {
-    for (heading, dates) in [
-        ("Last working day", ["2026-03-01"; 3]),
-        ("Left on", [""; 3]),
-        ("Left on", ["still here"; 3]),
+fn a_column_is_asked_about_unless_it_is_ours_or_empty() {
+    let person = json!({
+        "name": "Kim One", "date": "2026-03-01", "day_before": "2026-02-28", "alone": 0,
+    });
+    let nobody = json!({ "name": null, "date": null, "day_before": null, "alone": 0 });
+    for (heading, dates, asked) in [
+        ("Last working day", ["2026-03-01"; 3], None),
+        ("Left on", [""; 3], None),
+        ("exit_date", ["2026-03-01"; 3], Some(&person)),
+        ("", ["2026-03-01"; 3], Some(&person)),
+        ("Left on", ["still here"; 3], Some(&nobody)),
+        ("Left on", ["9999-12-31"; 3], Some(&nobody)),
     ] {
         let file = [staff("Staff", heading, dates)];
         let mapping = json!({ "sheets": { "Staff": mapped(None) } });
         let parsed = read(&file, &Memory::new(), mapping);
-        assert_eq!(parsed.shown[0]["status"], "mapped", "{heading}");
-        assert!(parsed.shown[0].get("exit_day").is_none(), "{heading}");
-        let written = dates.map(|day| (!day.is_empty()).then_some(day));
-        assert_eq!(exits(&parsed), written, "{heading}");
+        let column = &parsed.shown[0]["exit_columns"][0];
+        assert_eq!(column.get("asked"), asked, "{heading}");
+        assert_eq!(parsed.rows.is_empty(), asked.is_some(), "{heading}");
     }
+}
+
+/// Every filled exit cell is kept as the file has it, and the sheet says how many people have a
+/// date in one column alone.
+#[test]
+fn each_exit_cell_is_kept_with_its_heading_and_text() {
+    let words = |row: [&str; 6]| row.map(str::to_owned).to_vec();
+    let file = |rows: [[&str; 6]; 2]| {
+        let head = [
+            "name",
+            "hire_date",
+            "Last working day",
+            "Left on",
+            "Insured",
+            "Insured",
+        ];
+        [sheet(
+            "Staff",
+            &[words(head), words(rows[0]), words(rows[1])],
+        )]
+    };
+    let people = [
+        [
+            "Kim One",
+            "2024-03-04",
+            "2026-02-28",
+            "2026-03-01",
+            "20.12.31",
+            "",
+        ],
+        ["Lee Two", "2024-03-04", "", "2026-03-01", "", ""],
+    ];
+    let exit = "exit_date";
+    let columns =
+        json!({ "A": "name", "B": "hire_date", "C": exit, "D": exit, "E": exit, "F": exit });
+    let mut staff = json!({ "header_row": 1, "columns": columns });
+    let mapping = |staff: &Value| json!({ "sheets": { "Staff": staff } });
+    let alone = |people| {
+        let asked = read(&file(people), &Memory::new(), mapping(&staff));
+        [1, 2].map(|at| asked.shown[0]["exit_columns"][at]["asked"]["alone"].clone())
+    };
+    assert_eq!(alone(people), [json!(1), json!(0)]);
+    // A text that is no date is nobody's date.
+    let [kim, mut lee] = people;
+    lee[3] = "#N/A";
+    assert_eq!(alone([kim, lee]), [json!(0), json!(0)]);
+    // A two-digit year is read as its day, and shown as it is written.
+    staff["exit_day"] = json!({ "D": "day_after", "E": "not_exit" });
+    let parsed = read(&file(people), &Memory::new(), mapping(&staff));
+    assert_eq!(exits(&parsed), [Some("2026-02-28"); 2]);
+    let left = |text| {
+        json!({ "column": "D", "label": "Left on", "text": text, "day": "day_after",
+                "last": "2026-02-28" })
+    };
+    let own = json!({ "column": "C", "label": "Last working day", "text": "2026-02-28",
+                      "day": "last_day", "last": "2026-02-28" });
+    let insured = json!({ "column": "E", "label": "Insured (E)", "text": "20.12.31",
+                          "day": "not_exit", "last": null });
+    let kept = |row: usize| parsed.rows[row].source_metadata["exit_cells"].clone();
+    assert_eq!(kept(0), json!([own, left("2026-03-01"), insured]));
+    assert_eq!(kept(1), json!([left("2026-03-01")]));
+}
+
+/// A number shaped like a resident registration number is neither a date nor ever shown.
+#[test]
+fn a_registration_number_under_an_exit_column_is_named_by_its_place_alone() {
+    let file = [staff(
+        "Staff",
+        "Last working day",
+        ["900101-1234567", "", ""],
+    )];
+    let mapping = json!({ "sheets": { "Staff": mapped(None) } });
+    let parsed = read(&file, &Memory::new(), mapping);
+    assert_eq!(exits(&parsed), [None; 3]);
+    assert_eq!(parsed.rows[0].source_metadata["exit_cells"], json!([]));
+    let named: Vec<_> = (parsed.notes.iter())
+        .map(|note| (note.reason, note.cell.as_deref()))
+        .collect();
+    assert_eq!(named, [("fact_invalid", Some("C2"))]);
 }
 
 /// The form's heading says the day. An earlier copy's did not, so a former employee on one is
@@ -163,152 +248,11 @@ fn only_an_earlier_copy_of_the_form_with_a_former_employee_is_asked() {
     let earlier = copy("Exit date");
     let asked = read(&earlier, &Memory::new(), json!({}));
     assert_eq!(asked.shown[0]["status"], "needs_mapping");
-    assert_eq!(asked.shown[0]["exit_day"]["day_before"], "2026-02-28");
-    let at = asked.shown[0]["exit_day"]["column"].as_str().unwrap();
+    let column = &asked.shown[0]["exit_columns"][0];
+    assert_eq!(column["asked"]["day_before"], "2026-02-28");
+    let at = column["column"].as_str().unwrap();
     let mapping = json!({ "sheets": { "Employees": { "exit_day": { at: "day_after" } } } });
     let parsed = read(&earlier, &Memory::new(), mapping);
     assert_eq!(parsed.shown[0]["columns"][0]["source"], "form");
     assert_eq!(exits(&parsed), [Some("2026-02-28")]);
-}
-
-/// What the sheet editor sends when a person confirms the sheets as they were read: every column
-/// with its target, and the answers given.
-fn confirmed(seen: &ParsedEmployeeImportWorkbook, sheets: &[(&str, Value)]) -> Value {
-    let one = |(name, answers): &(&str, Value)| {
-        let shown = (seen.shown.iter().find(|s| s["name"] == *name)).unwrap();
-        let columns: serde_json::Map<_, _> = (shown["columns"].as_array().unwrap().iter())
-            .map(|c| {
-                (
-                    c["column"].as_str().unwrap().to_owned(),
-                    c["target"].clone(),
-                )
-            })
-            .collect();
-        let mapping = json!({ "header_row": 1, "columns": columns, "exit_day": answers });
-        ((*name).to_owned(), mapping)
-    };
-    json!({ "sheets": sheets.iter().map(one).collect::<serde_json::Map<_, _>>() })
-}
-
-/// Reads, confirms and remembers a file: the exit date of its one person, or `None` when asked.
-fn confirm(sheet: GridSheet, answers: Value, memory: &mut Memory) -> Option<String> {
-    let file = [sheet];
-    let seen = read(&file, memory, json!({}));
-    let parsed = read(&file, memory, confirmed(&seen, &[("Staff", answers)]));
-    let date = (parsed.rows.first()).map(|row| row.canonical.clone().unwrap().exit_date.unwrap());
-    assert_eq!(
-        date.is_none(),
-        parsed.shown[0]["exit_day"]["answer"].is_null() && parsed.rows.is_empty()
-    );
-    memory.extend(parsed.remembered);
-    date
-}
-
-/// Whichever exit columns a file has, and whatever an earlier one left in the memory, the next
-/// file's dates are read or asked about.
-#[test]
-fn saving_one_file_never_loses_the_next_ones_exit_dates() {
-    const SAYS: &str = "Last working day";
-    const OPEN: &str = "termination date";
-    let person = |cells: &[(&str, &str)]| {
-        let row = |lead: &str, at: fn(&(&str, &str)) -> String| {
-            let rest = cells.iter().map(at);
-            std::iter::once(lead.to_owned())
-                .chain(rest)
-                .collect::<Vec<_>>()
-        };
-        let header = row("name", |c| c.0.to_owned());
-        sheet("Staff", &[header, row("Kim One", |c| c.1.to_owned())])
-    };
-    let (says, open) = ((SAYS, "2026-02-28"), (OPEN, "2026-03-01"));
-    let key = |label: &str| memory_key(label);
-    // Saving a file with both headings once left the second out for the first one's sake.
-    let before: [Memory; 3] = [
-        Memory::new(),
-        [(key(SAYS), None), (key(OPEN), Some("exit_date".into()))].into(),
-        [(key(OPEN), None), (key(SAYS), Some("exit_date".into()))].into(),
-    ];
-    for memory in before {
-        for first in [vec![open, says], vec![says, open], vec![says, (OPEN, "")]] {
-            let mut memory = memory.clone();
-            let read = confirm(person(&first), json!({}), &mut memory);
-            assert_eq!(read.as_deref(), Some("2026-02-28"), "{first:?}");
-            // The next file has one of the headings: its own, or the other's.
-            let read = confirm(person(&[says]), json!({}), &mut memory);
-            assert_eq!(read.as_deref(), Some("2026-02-28"), "{first:?}");
-            assert_eq!(confirm(person(&[open]), json!({}), &mut memory), None);
-            let answer = json!({ "B": "day_after" });
-            let read = confirm(person(&[open]), answer, &mut memory);
-            assert_eq!(read.as_deref(), Some("2026-02-28"), "{first:?}");
-        }
-    }
-    // Beside a blank heading that says the day, the date is kept with its heading to be asked about.
-    let beside = [person(&[(SAYS, ""), open])];
-    let seen = read(&beside, &Memory::new(), json!({}));
-    let parsed = read(
-        &beside,
-        &Memory::new(),
-        confirmed(&seen, &[("Staff", json!({}))]),
-    );
-    assert_eq!(
-        (exits(&parsed), &parsed.shown[0]["exit_day"]),
-        (vec![None], &Value::Null)
-    );
-    let lone = json!([{ "label": OPEN, "date": "2026-03-01", "day": null }]);
-    assert_eq!(parsed.rows[0].source_metadata["exit_alone"], lone);
-    // Two dates that disagree are both kept for the dry run to ask about.
-    let differ = person(&[(OPEN, "2026-03-31"), says]);
-    let read = confirm(differ, json!({}), &mut Memory::new());
-    assert_eq!(read.as_deref(), Some("2026-02-28, 2026-03-31"));
-}
-
-/// Another sheet's answer is for its own heading: saving one sheet again never turns the other's.
-#[test]
-fn an_answer_is_never_taken_from_another_heading() {
-    let file = [
-        staff("Staff", "Left on", ["2026-03-01"; 3]),
-        staff("Branch", "termination date", ["2026-03-01"; 3]),
-    ];
-    let first = json!({ "sheets": {
-        "Staff": mapped(Some("last_day")), "Branch": mapped(Some("day_after")),
-    } });
-    let memory: Memory = (read(&file, &Memory::new(), first).remembered)
-        .into_iter()
-        .collect();
-    for answered in ["Staff", "Branch"] {
-        let day = if answered == "Staff" {
-            "last_day"
-        } else {
-            "day_after"
-        };
-        let mut sheets = json!({ "Staff": mapped(None), "Branch": mapped(None) });
-        sheets[answered] = mapped(Some(day));
-        let again = read(&file, &memory, json!({ "sheets": sheets }));
-        let read_as = [[Some("2026-03-01"); 3], [Some("2026-02-28"); 3]].concat();
-        assert_eq!(exits(&again), read_as, "{answered}");
-        let kept: Memory = again.remembered.into_iter().collect();
-        assert!(
-            kept.iter()
-                .all(|(key, answer)| memory.get(key) == Some(answer))
-        );
-    }
-}
-
-/// A person who leaves the only exit column out is not asked about it again.
-#[test]
-fn an_exit_column_a_person_left_out_stays_out() {
-    let file = [staff("Staff", "termination date", ["2026-03-01"; 3])];
-    let mut mapping = mapped(None);
-    mapping["columns"]["C"] = Value::Null;
-    let parsed = read(
-        &file,
-        &Memory::new(),
-        json!({ "sheets": { "Staff": mapping } }),
-    );
-    assert_eq!(exits(&parsed), [None; 3]);
-    let memory: Memory = parsed.remembered.into_iter().collect();
-    let next = read(&file, &memory, json!({}));
-    assert_eq!(next.shown[0]["columns"][2]["source"], "remembered");
-    assert_eq!(next.shown[0]["columns"][2]["target"], Value::Null);
-    assert!(next.shown[0].get("exit_day").is_none());
 }

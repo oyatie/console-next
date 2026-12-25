@@ -15,7 +15,6 @@ mod crews_grant;
 mod crews_rollback;
 #[path = "../../../../entity/adapter-postgres/tests/common/mod.rs"]
 mod entity_fixture;
-mod exit_alone;
 mod exit_repair;
 mod field_reveal;
 mod file_place;

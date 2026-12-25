@@ -13,6 +13,9 @@ export type ChangedCell = { key: string; person?: string | null; number?: string
 /** The fields a row takes from the file whose values the plan does not carry (a home address, a personal email). */
 export const stagedOnly = (r: ImportRow): string[] => (r.staged_facts ?? []).filter((field) => !(r.facts ?? []).some((c) => c.field === field));
 
+/** The differences of a row that another procedure makes. An exit cell that is no exit is nobody's task: those have a list of their own. */
+export const heldTasks = (r: ImportRow) => (r.deferred ?? []).filter((d) => d.route !== "not_exit");
+
 /** Every cell an update row changes, then every difference another procedure owns, in row order. */
 export const changedCells = (rows: readonly ImportRow[]): ChangedCell[] =>
   rows.flatMap((r) => {
@@ -22,7 +25,7 @@ export const changedCells = (rows: readonly ImportRow[]): ChangedCell[] =>
     return [
       ...written.map((d) => ({ ...who, field: d.field, from: d.from, to: d.to })),
       ...staged.map((field) => ({ ...who, field, staged: true as const })),
-      ...(r.deferred ?? []).map((d) => ({ ...who, field: d.field, from: d.from, to: d.to, route: d.route })),
+      ...heldTasks(r).map((d) => ({ ...who, field: d.field, from: d.from, to: d.to, route: d.route })),
     ];
   });
 

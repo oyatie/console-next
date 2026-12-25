@@ -117,8 +117,9 @@ properties:
             left stays as it is. own_record — a roster fact or first place of the uploader, which someone else corrects; an address, email or note
             is named without its value. employment_type — the person has no employment type yet, which a contract or probation
             end needs first. started — the file has a pending hire who has already started: no order undoes a start.
-            pre_hire — a pending hire becomes active on the hire date. not_exit — an exit date the operator answered is no exit
-            (exit_map or exit_rows): it is not kept, and `from` is the heading it stands under in the file.'
+            pre_hire — a pending hire becomes active on the hire date. not_exit — a cell of an exit column that is not the
+            exit date taken: its column, or a person for this one cell, says that it is no exit. It is not kept; `from` is the
+            heading it stands under in the file, with its column letter if another has the same, and `to` its text.'
   first_place:
     type: object
     description: update — where a person on file whom nobody had placed is placed, as a new person is; undone by the
@@ -151,6 +152,35 @@ properties:
       first_entity:
         type: boolean
         description: Nobody had decided their legal entity; it becomes the workplace's.
+  exit_cells:
+    type: array
+    description: The filled exit cells of a row that is not excluded, for a person to answer each through the run's cell
+      repairs.
+    items:
+      type: object
+      required: [column, label, text, day, last]
+      properties:
+        column:
+          type: string
+          description: Column letter; empty for a last working day given for the person beside the file.
+        label:
+          type: string
+          description: The heading, with the letter if another exit column has the same; the letter without one.
+        text:
+          type: string
+          description: The cell's text as the file has it.
+        day:
+          type: string
+          enum: [last_day, day_after, not_exit]
+          description: What its column holds.
+        answer:
+          type: string
+          description: What a person put in the cell's place, a date or `not_exit`; absent while the file's text stands.
+        last:
+          type: [string, 'null']
+          format: date
+          description: The last working day it means. null — no exit, or text that is no date, which a day more than 50
+            years ahead is too (9999-12-31).
   new_person:
     type: object
     required: [status, hire_date, migrated_former]
@@ -248,7 +278,7 @@ properties:
     type: string
     x-extensible-enum: [duplicate_in_file, invalid_date, two_digit_year, identity_mismatch, hire_date_required, former_load_closed,
       workplace_conflict, identity_conflict, employee_number_taken, status_unmapped, status_conflict,
-      exit_date_required, exit_dates_differ, exit_unconfirmed, leave_start_required, leave_type_unmapped, leave_return_required,
+      exit_date_required, exit_dates_differ, leave_start_required, leave_type_unmapped, leave_return_required,
       not_issued_requires_pre_hire, not_issued_with_rrn, not_issued_secondary_key_required,
       id_type_invalid, id_type_rrn_mismatch, rrn_mod11_invalid, identity_number_required]
   refusal_field:

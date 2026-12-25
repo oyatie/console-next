@@ -2,18 +2,19 @@
 import { useCommand } from "../../../lib/react/command";
 import { dryRun, recordImportRowIdentifier, repairImportCells } from "../api";
 import type { ImportDryRun } from "../domain/contract";
+import type { CellRepairs } from "../domain/exit-cells";
 import type { Picks } from "../domain/steps";
 
 export function useCellRepairCommand(onDryRun: (d: ImportDryRun) => void) {
   const cmd = useCommand({
-    run: async (args: { runId: string; sourceKey: string; field: string; value: string; picks: Picks }) => {
-      await repairImportCells(args.runId, { [args.sourceKey]: { [args.field]: args.value } });
+    run: async (args: { runId: string; cells: CellRepairs; picks: Picks }) => {
+      await repairImportCells(args.runId, args.cells);
       return dryRun(args.runId, args.picks);
     },
     onSuccess: onDryRun,
   });
   return {
-    run: (args: { runId: string; sourceKey: string; field: string; value: string; picks: Picks }) => cmd.mutate(args),
+    run: (args: { runId: string; cells: CellRepairs; picks: Picks }) => cmd.mutate(args),
     isPending: cmd.isPending,
     error: cmd.error,
     reset: cmd.reset,
