@@ -76,6 +76,12 @@ const paste = (selector: string, text: string) => mounted.page.locator(selector)
   cell.dispatchEvent(event);
 }, text));
 
+/** Until it is drawn: a press before that would choose a row that goes away with it. */
+const putBack = async (was: unknown) => {
+  await mounted.page.evaluate((to) => (window as unknown as { setSheet: (to: unknown) => void }).setSheet(to), was);
+  await expect.poll(() => mounted.page.evaluate(() => (window as unknown as { sheet: unknown }).sheet)).toEqual(was);
+};
+
 test("a click on another cell keeps what was typed, the registration number included", async () => {
   const { page } = mounted;
   const [name, identity, number] = [0, 1, 3].map((c) => page.locator(`#grid-0-${c}`));
@@ -236,7 +242,7 @@ test("pressing Remove row again removes the row below, and the focus stays on th
     await expect(first).toHaveText(left);
     await expect(remove).toBeFocused();
   }
-  await page.evaluate((was) => (window as unknown as { setSheet: (was: unknown) => void }).setSheet(was), before);
+  await putBack(before);
 });
 
 test("removing the last row with a problem hands the keys to Add row, and undo works from both buttons", async () => {
@@ -261,7 +267,7 @@ test("removing the last row with a problem hands the keys to Add row, and undo w
   await page.keyboard.press("ControlOrMeta+z");
   await expect(first).toHaveText("Briar Synthetic");
   await page.getByRole("button", { name: t("importEntry.all", { count: 1 }) }).click();
-  await page.evaluate((was) => (window as unknown as { setSheet: (was: unknown) => void }).setSheet(was), before);
+  await putBack(before);
 });
 
 test("2,000 pasted people take one step and the grid draws only the rows in view", async () => {
