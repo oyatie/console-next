@@ -324,6 +324,18 @@ async fn a_loss_that_is_due_later_comes_back_into_the_exit_case(pool: PgPool) {
         let steps = f.steps(left, insurer).await;
         assert_eq!(steps, ["NOT_APPLICABLE", "NOT_APPLICABLE"]);
     }
+    let versions = async || {
+        let case = f.exit_case(left).await;
+        case.items
+            .iter()
+            .map(|i| (i.id, i.version))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        versions().await,
+        versions().await,
+        "reading settles it once"
+    );
     f.files((hired, "ACQUIRE", "EI")).await;
     for insurer in ["EI", "IACI"] {
         let steps = f.steps(left, insurer).await;
@@ -331,6 +343,26 @@ async fn a_loss_that_is_due_later_comes_back_into_the_exit_case(pool: PgPool) {
     }
     f.files((left, "LOSE", "EI")).await;
     assert_eq!(f.closes(case).await, Ok("CLOSED".into()));
+}
+
+/// The list judges an earlier exit by what the person is today, so it asks for these losses. Nobody reported them as
+/// insured then: the closed case stays closed.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_later_employment_does_not_open_the_case_of_an_earlier_exit(pool: PgPool) {
+    let (f, entity, workplace) = operating(pool).await;
+    f.works_as("DAILY").await;
+    f.starts("ONBOARD", &day(-60), entity, workplace).await;
+    let left = f.leaves(&day(-40)).await;
+    assert_eq!(f.losses(left).await, losses_are(false, "NOT_APPLICABLE"));
+    f.settles_the_rest().await;
+    let case = f.exit_case(left).await.id;
+    assert_eq!(f.closes(case).await, Ok("CLOSED".into()));
+
+    f.settle().await;
+    f.works_as("REGULAR").await;
+    f.starts("REHIRE", &day(-30), entity, workplace).await;
+    assert_eq!(f.exit_case(left).await.state, "CLOSED");
+    assert_eq!(f.steps(left, "EI").await, ["NOT_APPLICABLE"]);
 }
 
 /// Whoever works as a freelancer or is dispatched in is not insured through this company. What was reported while they
@@ -360,4 +392,17 @@ async fn a_freelancer_who_was_reported_as_insured_has_the_losses_of_that_report(
     f.files((hired, "ACQUIRE", "EI")).await;
     assert_eq!(f.listed(left).await, ["LOSE EI", "LOSE IACI", "LOSE NHIS"]);
     assert_eq!(f.steps(left, "EI").await, ["NOT_APPLICABLE", "OPEN"]);
+}
+
+/// A step that came back finds its row of the template by the rule: one filing, one row.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_filing_has_one_row_in_each_template(pool: PgPool) {
+    let shared: Vec<String> = sqlx::query_scalar(
+        "SELECT template_key||' '||due_register_code FROM case_template_items WHERE kind='FIL' AND due_register_code IS NOT NULL \
+         GROUP BY template_key,version,due_register_code HAVING count(*)>1",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert!(shared.is_empty(), "{shared:?}");
 }

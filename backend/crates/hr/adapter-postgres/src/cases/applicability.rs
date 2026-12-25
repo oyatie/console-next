@@ -80,7 +80,7 @@ pub(crate) async fn apply(
            FROM lifecycle_cases c \
            WHERE c.org_id=i.org_id AND c.id=i.case_id OFFSET 0) c \
          JOIN case_template_items t ON t.template_key=c.template_key AND t.version=c.template_version AND (t.item_key=i.item_key \
-           OR (i.source='AD_HOC' AND i.kind='FIL' AND t.due_register_code=i.due_rule_ref)) \
+           OR (i.source='AD_HOC' AND i.kind='FIL' AND t.kind='FIL' AND t.due_register_code=i.due_rule_ref)) \
          JOIN person_employees_current e ON e.org_id=c.org_id AND e.id=c.employee_id \
          LEFT JOIN employee_employment_profiles p ON p.org_id=e.org_id AND p.employee_id=e.id \
          LEFT JOIN employee_personal_facts f ON f.org_id=e.org_id AND f.employee_id=e.id \
@@ -96,7 +96,7 @@ pub(crate) async fn apply(
          WHERE i.org_id=$1 AND i.case_id=ANY($2) AND ((c.state='OPEN' AND i.status IN ('OPEN','PENDING_TRIGGER','BLOCKED')) \
            OR (c.state<>'CANCELLED' AND i.kind='FIL' AND i.status IN ('NOT_APPLICABLE','DONE_OBSERVED') \
              AND i.status_code IN ('APPLICABILITY_EXCLUDED','COVERED'))) \
-         FOR UPDATE OF i",
+         ORDER BY i.case_id,i.item_key FOR UPDATE OF i",
     ).bind(org).bind(cases).fetch_all(tx.as_mut()).await?;
     let mut filings = Vec::with_capacity(rows.len());
     let mut asked = Vec::new();
@@ -130,7 +130,11 @@ pub(crate) async fn apply(
         let answer = id.and_then(|id| answers.get(&id));
         let old_status: String = row.try_get("status")?;
         if !open(&old_status) {
-            if answer.is_some_and(|(_, state)| *state == "PENDING") {
+            // The list judges by what the person is today: a later employment says nothing of this one, a recorded
+            // acquisition does. The list says pending only of a filing that applies, so the new step stays.
+            let covered =
+                row.try_get::<Option<String>, _>("status_code")?.as_deref() == Some("COVERED");
+            if answer.is_some_and(|a| a.state == "PENDING" && (a.acquired || covered)) {
                 asked_again.push(row.try_get("id")?);
             }
             continue;
@@ -188,7 +192,7 @@ pub(crate) async fn apply(
                 Applicability::Unknown { .. } => None,
             };
             let applies = match answer {
-                Some((applicability, _)) => applies(applicability),
+                Some(answer) => applies(&answer.applicability),
                 None if employment_type
                     .as_deref()
                     .is_some_and(|t| non_employee_types().contains(&t)) =>
@@ -223,7 +227,7 @@ pub(crate) async fn apply(
         let old_code: Option<String> = row.try_get("status_code")?;
         let scheduled: bool = row.try_get("scheduled")?;
         let pending = scheduled || row.try_get::<String, _>("mode")? == "REQUESTED";
-        let covered = answer.is_some_and(|(_, state)| *state == "COVERED");
+        let covered = answer.is_some_and(|a| a.state == "COVERED");
         let (status, code) = match verdict {
             _ if covered => ("DONE_OBSERVED", Some("COVERED")),
             Some(false) => ("NOT_APPLICABLE", Some("APPLICABILITY_EXCLUDED")),

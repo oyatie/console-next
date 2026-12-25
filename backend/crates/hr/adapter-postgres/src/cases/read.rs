@@ -15,7 +15,10 @@ pub(super) async fn load(
     p: &Principal,
     id: Uuid,
 ) -> Result<LifecycleCase, HrError> {
-    refresh(tx, p, &[id]).await?;
+    // Nothing is judged for a reader who may not see the case; `read` refuses them.
+    if super::access::may(tx, p, Feature::EmployeeDirectoryRead, id).await? {
+        refresh(tx, p, &[id]).await?;
+    }
     read(tx, p, id).await
 }
 

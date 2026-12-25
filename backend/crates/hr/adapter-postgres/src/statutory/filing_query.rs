@@ -103,6 +103,13 @@ pub(super) async fn query_rows(
     rows_for(tx, &reader, query, register, lightweight, selected, bounds).await
 }
 
+/// What the list says of one filing. `acquired`: the acquisition a loss belongs to was reported.
+pub(crate) struct Answer {
+    pub(crate) applicability: Applicability,
+    pub(crate) state: &'static str,
+    pub(crate) acquired: bool,
+}
+
 /// What the list says of every filing of the sources in `asked` ([`inbox_id`]), whether it applies and its state, for
 /// any number of people and no matter who asks. The case of an exit without its event yet is a source too. A filing
 /// that the list leaves out has no answer.
@@ -111,7 +118,7 @@ pub(crate) async fn answers(
     org: Uuid,
     asked: Vec<String>,
     register: &StatutoryRegister,
-) -> Result<HashMap<String, (Applicability, &'static str)>, HrError> {
+) -> Result<HashMap<String, Answer>, HrError> {
     sqlx::query("SET LOCAL jit = off")
         .execute(tx.as_mut())
         .await?;
@@ -126,7 +133,12 @@ pub(crate) async fn answers(
     for row in rows {
         if let Some(filing) = super::filing_read::assessment(&row, register)? {
             for id in row.try_get::<Vec<String>, _>("inbox_ids")? {
-                answers.insert(id, (filing.applicability.clone(), filing.state));
+                let answer = Answer {
+                    applicability: filing.applicability.clone(),
+                    state: filing.state,
+                    acquired: row.try_get("acquisition_filed")?,
+                };
+                answers.insert(id, answer);
             }
         }
     }

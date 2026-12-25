@@ -33,11 +33,11 @@ pub(crate) async fn refresh_many(
         c.trigger_id,c.exit_case_id,c.template_key,c.template_version,c.kind,c.state FROM lifecycle_cases c \
         WHERE c.org_id=i.org_id AND c.id=i.case_id OFFSET 0) c \
       JOIN case_template_items t ON t.template_key=c.template_key AND t.version=c.template_version AND (t.item_key=i.item_key \
-        OR (i.source='AD_HOC' AND i.kind='FIL' AND t.due_register_code=i.due_rule_ref)) \
+        OR (i.source='AD_HOC' AND i.kind='FIL' AND t.kind='FIL' AND t.due_register_code=i.due_rule_ref)) \
       JOIN case_templates ct ON ct.template_key=c.template_key AND ct.version=c.template_version \
       LEFT JOIN lifecycle_filing_rules s ON s.code=t.due_register_code AND s.effective_from<=c.effective_date \
         AND (s.effective_to_exclusive IS NULL OR c.effective_date<s.effective_to_exclusive) \
-      WHERE i.org_id=$1 AND i.case_id=ANY($2) AND c.state='OPEN' AND i.status IN ('OPEN','PENDING_TRIGGER','BLOCKED') FOR UPDATE OF i"))
+      WHERE i.org_id=$1 AND i.case_id=ANY($2) AND c.state='OPEN' AND i.status IN ('OPEN','PENDING_TRIGGER','BLOCKED') ORDER BY i.case_id,i.item_key FOR UPDATE OF i"))
         .bind(org).bind(cases).fetch_all(tx.as_mut()).await?;
     let mut holds = Vec::new();
     let mut windows = Vec::with_capacity(rows.len());
