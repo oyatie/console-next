@@ -117,7 +117,7 @@ export const enPayrollRun = {
   "payrollRun.error.payroll_register_mismatch": "The final gross, deductions or net pay differ from the register. No changes were saved. Check adjustments and deductions before calculating again.",
   "payrollRun.error.payroll_earnings_mismatch": "The earnings do not match the supplied totals. Check base pay, premiums, meals, units and rounding before calculating again.",
   "payrollRun.error.payroll_time_rate_mismatch": "The time deducted uses a different rate from the pay it reduces. Enter the same rate, supplement and divisor. No changes were saved.",
-  "payrollRun.error.payroll_upload_in_progress": "Someone else is recording wage sources for some of the same people. Nothing was saved. Try again when they are done.",
+  "payrollRun.error.payroll_upload_in_progress": "Someone else is calculating payroll for some of the same people. Nothing was saved. Try again when they are done.",
   "payrollRun.error.payroll_assessment_claimed": "Another payroll run already carries employer insurance for some of these people. Nothing was saved.",
   "payrollRun.error.employer_insurance_year_unsupported": "The employer premium rates do not cover this payroll month's year yet. Employer premiums can be added once that year's rates are published.",
   "payrollRun.error.payroll.refuse.identity_unbound": "Your sign-in account must be linked to an employee record to run payroll actions.",
