@@ -1,8 +1,9 @@
 # cargo-audit (RUSTSEC) configuration, read from backend/.
-# This ignore list must equal the one in backend/deny.toml. Every line reads
+# Every dated entry must also stand in backend/deny.toml, and the other way
+# round. Each line reads
 #   "ID", # expires YYYY-MM-DD: reason
 # and scripts/check-audit-ignores.mjs fails on drift, a missing reason, or an
-# expired entry. Fuller rationale for each ID sits beside it in deny.toml.
+# expired entry.
 # Only this file lists a package that is in Cargo.lock but never compiled:
 #   "ID", # lock file only: reason
 # cargo-audit reads the lock file; cargo-deny reads what is built, with every

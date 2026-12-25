@@ -44,6 +44,8 @@ test("a package that is only in the lock file needs no date, while cargo-deny ch
   for (const [audit, deny, refusal] of [
     [[lockOnly], toml([]), "must check all-features"],
     [[lockOnly], everyFeature.replace("true", "false"), "must check all-features"],
+    [[lockOnly], everyFeature.replace("\n\n", '\ntargets = ["x86_64-unknown-linux-gnu"]\n\n'), 'without "targets"'],
+    [[lockOnly], everyFeature.replace("\n\n", "\nexclude-dev = true\n\n"), 'without "exclude-dev"'],
     [[lockOnly], `[graph]\nall-features = true\n\n${toml([ok("RUSTSEC-2023-0071")])}`, "must not ignore it"],
     [[lockOnly], `[graph]\nall-features = true\n\n${toml([lockOnly])}`, "needs an expiry"],
     [[lockOnly.replace(": no feature compiles it", "")], everyFeature, "ignore needs"],

@@ -54,6 +54,8 @@ export function auditIgnoreFailures(auditText, denyText, today = new Date().toIS
   for (const e of deny.entries.filter((e) => !e.expires)) failures.push(`deny.toml: ${e.id} needs an expiry; cargo-deny reads what is built, not the lock file`);
   for (const id of lockOnly) if (d.has(id)) failures.push(`${id} is ignored in audit.toml as "lock file only", so deny.toml must not ignore it`);
   if (lockOnly.size && !/^\[graph\]\n(?:[^[]*\n)?all-features = true$/m.test(denyText)) failures.push("deny.toml must check all-features: audit.toml ignores packages that are only in the lock file");
+  const narrowed = denyText.match(/^(targets|exclude|exclude-dev|exclude-unpublished)\s*=/m)?.[1];
+  if (lockOnly.size && narrowed) failures.push(`deny.toml must check the whole graph, without "${narrowed}": audit.toml ignores packages that are only in the lock file`);
   for (const id of a) if (!d.has(id) && !lockOnly.has(id)) failures.push(`${id} is ignored in audit.toml but not in deny.toml`);
   for (const id of d) if (!a.has(id)) failures.push(`${id} is ignored in deny.toml but not in audit.toml`);
   return failures;

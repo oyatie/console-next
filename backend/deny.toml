@@ -13,7 +13,7 @@ version = 2
 # Yanked crates and unmaintained/vulnerable advisories fail the check. cargo
 # audit already gates RUSTSEC in CI; this keeps the policy self-contained.
 yanked = "deny"
-# Must equal backend/.cargo/audit.toml; each line carries
+# The dated entries of backend/.cargo/audit.toml, each with
 # '# expires YYYY-MM-DD: reason' (enforced by scripts/check-audit-ignores.mjs).
 ignore = [
   "RUSTSEC-2026-0441", # expires 2027-05-07: pin-utils is unmaintained, with no known hole and no version to move to; only async-imap (reading mailboxes, not in the MVP) pulls it in, its newest release too. Changes when a hole is reported or async-imap drops it
