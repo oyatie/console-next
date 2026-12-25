@@ -27601,10 +27601,11 @@ paths:
       summary: Choose what becomes of the access on closing departments
       description: >-
         Each choice is kept with the change and carried out when the department closes; a change that never applies takes
-        nothing. The drafter chooses with the draft; what they may not manage themselves is kept as asked. After that whoever
-        manages access there decides what is still open, and gives access anew that the closing ended without moving it. The
-        choice needs a fresh passkey. 409 lifecycle.refuse.stale_version when the access is no longer open to a choice, and
-        scope_node_closed when the place closes with the change.
+        nothing. The drafter chooses with the draft; what they may not manage themselves is kept as asked. After that
+        whoever manages access there decides what is still open, and gives access anew that the closing ended without moving
+        it. A choice while the change waits for approval makes a new version of it: a decision on the one read before is
+        refused as stale. The choice needs a fresh passkey. 409 lifecycle.refuse.stale_version when the access is no longer
+        open to a choice, and scope_node_closed when the place closes with the change.
       security:
       - bearerAuth: []
       parameters:
@@ -43437,7 +43438,8 @@ components:
         effective_date: {type: string, format: date}
         requested_at: {type: string, format: date-time}
         due_at: {type: string, format: date-time, nullable: true, description: "When the current step is due. In the approvals list it is omitted until the returns release is on."}
-        revision: {type: integer}
+        revision: {type: integer, description: Changes with every submission and every decided step; sent back with a bulk decision.}
+        submission: {type: integer, minimum: 1, description: How many times the document has been submitted.}
         step_up_required: {type: boolean}
         delegated_from:
           type: object
@@ -50605,7 +50607,8 @@ components:
           description: Optional optimistic concurrency step identifier.
         expected_version:
           type: string
-          description: Optional optimistic concurrency version token.
+          description: The decision_version of the run detail the decider read. A missing one, or one of a run that
+            changed since, is refused with 409 stale_version.
         step_up:
           $ref: '#/components/schemas/PasskeyStepUpAssertion'
           description: Fresh passkey step-up assertion when approval.step_up.payroll_run is enabled (428 passkey_step_up_required when absent).
@@ -63888,8 +63891,11 @@ components:
     OrgChangeAccessMoves:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
-      required: [moves]
+      required: [version, moves]
       properties:
+        version:
+          type: string
+          description: The change as these were read. Send as expected_version when deciding on them.
         moves:
           type: array
           items: {$ref: '#/components/schemas/OrgChangeAccessMove'}
@@ -66457,6 +66463,9 @@ components:
       - limit
       - offset
       properties:
+        decision_version:
+          type: [string, 'null']
+          description: Opaque version of the run these exceptions belong to, sent back as expected_version with a resolution.
         items:
           type: array
           items:
@@ -67468,6 +67477,10 @@ components:
           description: True when the caller sees only authorized lines and their subtotals. Whole-run actions are unavailable.
         run:
           $ref: '#/components/schemas/PayrollRunSummary'
+        decision_version:
+          type: [string, 'null']
+          description: Opaque version of the run these figures state, sent back as expected_version with a decision.
+            null when scope_limited.
         legal_basis:
           type: object
         source_summary:
@@ -73573,6 +73586,10 @@ components:
         reason:
           type: string
           description: Required for HOLD (a blank reason is rejected with 422).
+        expected_version:
+          type: string
+          description: The decision_version of the exceptions the reader saw. A missing one, or one of a run that was
+            calculated again since, is refused with 409 stale_version.
     ResolvedInstance:
       type: object
       required: [id, type, title]

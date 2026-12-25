@@ -38,7 +38,7 @@ export function InboxCommand({
   const role = step ? label(APPROVAL_ROLE, step.roleKey) : "";
   const [open, setOpen] = useState(false);
   const action = useCommand({
-    run: () => command === "approve" ? changeCommands(id).decide(step!.id, "APPROVED") : changeCommands(id).effectuate(),
+    run: () => command === "approve" ? changeCommands(id).decide(step!.id, "APPROVED", detail.data!.version) : changeCommands(id).effectuate(),
     // The receipt lands with the row's next state, never beside the old one.
     awaitFirstRead: true,
     invalidates: ["/api/v1/me/action-inbox", ...ORG_READS, ...(command === "effectuate" ? ["/api/v1/employees", "/api/v1/employment-assignments"] as const : [])],

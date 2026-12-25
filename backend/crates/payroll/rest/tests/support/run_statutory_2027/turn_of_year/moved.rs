@@ -40,8 +40,9 @@ impl Shop {
     }
 
     /// Decides on the only question of the run.
-    pub(super) async fn decide(&self, run: &Run, decision: Value) {
+    pub(super) async fn decide(&self, run: &Run, mut decision: Value) {
         let read = self.call("GET", run, "/exceptions", None).await;
+        decision["expected_version"] = read["decision_version"].clone();
         let id = read["items"][0]["id"].as_str().unwrap();
         let resolve = format!("/exceptions/{id}/resolve");
         self.call("POST", run, &resolve, Some(decision)).await;

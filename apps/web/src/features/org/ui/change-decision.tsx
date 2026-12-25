@@ -11,6 +11,7 @@ import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { useDirtyEscape } from "../../../lib/react/dirty-escape";
 import { landed, LANDED } from "../../../lib/react/landed";
+import { useSettled } from "../../../lib/react/settled";
 import { APPROVAL_ROLE, actor, label } from "../../../lib/labels";
 import { ORG_READS } from "../../../reference/org/api";
 import { Composer } from "../../../ui/composer/composer";
@@ -20,7 +21,7 @@ import { Button } from "../../../ui/button/button";
 import { Field } from "../../../ui/field/field";
 import { TextArea } from "../../../ui/field/text-area";
 import { ApiError } from "../../../reference/authz/api";
-import { changeCommands, changeQuery, changesByStatusQuery, me, refusalOf } from "../api";
+import { accessMovesQuery, changeCommands, changeQuery, changesByStatusQuery, me, refusalOf } from "../api";
 import { approvedNote } from "../../../reference/org/domain/found";
 import type { NextStep } from "../present";
 import type { Note } from "./use-note";
@@ -51,11 +52,16 @@ export function ChangeDecision({ d, s, today, refetch, onNote, onReopen }: {
   const role = label(APPROVAL_ROLE, s.step.roleKey);
   const self = me();
   const qc = useQueryClient();
+  // What becomes of the access is read apart from the change: the decision names the version of what is drawn.
+  const closes = d.proposal.some((op) => op.op === "DISSOLVE_ORG_UNIT");
+  const access = useQuery({ ...accessMovesQuery(d.id), enabled: closes });
+  const version = access.data?.version ?? d.version;
+  const settled = useSettled(version);
   const decide = useCommand({
     run: async (decision: "APPROVED" | "REJECTED") => {
       const memo = (decision === "REJECTED" ? reason : comment).trim() || undefined;
       try {
-        const detail = await landed(() => changeCommands(d.id).decide(s.step.id, decision, memo), refetch, (x) => {
+        const detail = await landed(() => changeCommands(d.id).decide(s.step.id, decision, version, memo), refetch, (x) => {
           // Landed only as this decision: the same person may have decided the step otherwise in another tab.
           const st = x.approvalSteps.find((y) => y.id === s.step.id);
           return st?.decidedBy === self && st?.decision === decision;
@@ -103,9 +109,10 @@ export function ChangeDecision({ d, s, today, refetch, onNote, onReopen }: {
         action={{ kind: "orgChange", mode: rejecting ? "reject" : "approve" }}
         tone={rejecting ? "danger" : "primary"}
         pending={decide.isPending}
+        loading={closes && access.isPending}
         consequence={rejecting ? t("orgChange.decide.reject.consequence") : s.next ? t("orgChange.decide.approve.next", { role: label(APPROVAL_ROLE, s.next.roleKey) }) : t("orgChange.decide.approve.last", { date: fmtDate(d.effectiveDate < today ? today : d.effectiveDate) })}
-        blocked={rejecting && !reason.trim() ? { reason: t("orgChange.decide.reject.needReason") } : undefined}
-        onSubmit={() => { if (!rejecting || reason.trim()) decide.mutate(rejecting ? "REJECTED" : "APPROVED"); }}
+        blocked={!settled ? { reason: t("approvals.viewer.changed") } : rejecting && !reason.trim() ? { reason: t("orgChange.decide.reject.needReason") } : undefined}
+        onSubmit={() => { if (settled && (!rejecting || reason.trim())) decide.mutate(rejecting ? "REJECTED" : "APPROVED"); }}
         onClose={rejecting ? () => setRejecting(false) : undefined}
         secondary={!rejecting && <Button onClick={() => setRejecting(true)}>{commitLabel({ kind: "orgChange", mode: "reject" })}</Button>}
         error={decide.error} notice={<DecisionRefusal error={decide.error} changeId={d.id} />}

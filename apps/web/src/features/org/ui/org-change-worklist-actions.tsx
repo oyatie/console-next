@@ -58,7 +58,7 @@ export function OrgChangeInlineRowActions({
   const step = detail.data?.approvalSteps.find(st => st.decision === "PENDING");
   const role = step ? label(APPROVAL_ROLE, step.roleKey) : "";
   const approve = useCommand({
-    run: () => changeCommands(id).decide(step!.id, "APPROVED"),
+    run: () => changeCommands(id).decide(step!.id, "APPROVED", detail.data!.version),
     invalidates: ["/api/v1/me/action-inbox", ...ORG_READS],
     awaitFirstRead: true,
     onSuccess: (now) => {
@@ -106,7 +106,7 @@ export function OrgChangeWorklistDecisionFooter({
 
   const decide = useCommand({
     run: (decision: "APPROVED" | "REJECTED") =>
-      changeCommands(id).decide(step!.id, decision, opinion.trim() || undefined),
+      changeCommands(id).decide(step!.id, decision, detail.data!.version, opinion.trim() || undefined),
     invalidates: ["/api/v1/me/action-inbox", ...ORG_READS],
     awaitFirstRead: true,
     onSuccess: (now) => {

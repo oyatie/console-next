@@ -161,6 +161,7 @@ test("history drops the server's system reasons except a cancellation's (D2)", (
   expect(eventTitle({ ...e, action: "create", reason: "Dissolve org unit" })).toEqual({ title: "김인사님이 조직 변경을 작성했습니다", detail: undefined });
   // decisions #26: a submit under approval.policy none records the change; nothing is 상신 (regression: org-03).
   expect(eventTitle({ ...e, action: "submit", fromStatus: "DRAFT", toStatus: "APPROVED", reason: "approval.policy=none" }).title).toBe("김인사님이 조직 변경을 기록했습니다");
+  expect(eventTitle({ ...e, action: "access.choose" }).title).toBe(t("orgChange.event.access", { actor: e.actorName }));
   expect(eventTitle({ ...e, action: "reschedule", reason: "effectiveDate=2026-11-09" }).title).toBe(t("orgChange.event.reschedule", { actor: e.actorName, date: fmtDate("2026-11-09") }));
   expect(eventTitle({ ...e, action: "date.passed", reason: "2026-10-26/2026-11-09" })).toEqual({ title: t("orgChange.event.datePassed", { was: fmtDate("2026-10-26"), date: fmtDate("2026-11-09") }) });
   expect(eventTitle({ ...e, action: "cancel", fromStatus: "APPROVED", reason: "일정 변경" })).toEqual({ title: "김인사님이 예약을 취소했습니다", detail: "일정 변경" });

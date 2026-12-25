@@ -180,11 +180,13 @@ pub(crate) async fn resolve_exception_in_tx(
     run: Uuid,
     exception: Uuid,
     actor: Uuid,
-    action: &str,
-    reason: Option<&str>,
+    answer: &crate::lifecycle::ResolveExceptionBody,
 ) -> Result<lifecycle::PayrollException, lifecycle::LifecycleError> {
     lock_months(tx, run, &[]).await?;
-    lifecycle::resolve_exception_in_tx(tx, run, exception, actor, action, reason).await
+    let reason = answer.reason.as_deref();
+    let version = answer.expected_version.as_deref().unwrap_or_default();
+    lifecycle::resolve_exception_in_tx(tx, run, exception, actor, &answer.action, reason, version)
+        .await
 }
 
 fn refresh_holds<'a, 'c>(

@@ -50,7 +50,7 @@ vi.mock("../../../ui/button/button", async (original) => {
   return { ...actual, Button: (props: Parameters<typeof Button>[0]) => { state.buttons.push(props); return createElement(actual.Button, props); } };
 });
 const detail = (): Detail => ({
-  id: "change", code: "OC-2026-0012", kind: "REORG", status: "IN_APPROVAL", target: { kind: "ORG_UNIT", ref: "unit", label: "인사부" },
+  id: "change", version: "41", code: "OC-2026-0012", kind: "REORG", status: "IN_APPROVAL", target: { kind: "ORG_UNIT", ref: "unit", label: "인사부" },
   effectiveDate: "2026-10-23", reason: "부서 개편", headcount: 3, siteCount: 1, teamCount: 1, draftedBy: "drafter", draftedByName: "기안자", createdAt: "2026-10-20T00:00:00Z", updatedAt: "2026-10-20T00:00:00Z",
   proposal: [], settlementItems: [], events: [], approvalSteps: [
     { id: "previous", stepOrder: 1, roleKey: "hr", decision: "APPROVED", decidedByName: "담당자" },
@@ -79,7 +79,7 @@ test("inline approval sends the current pending step and refreshes the inbox wit
   click(approve);
   expect(state.mutate).toHaveBeenCalledWith(undefined);
   await state.command!.run();
-  expect(state.decide).toHaveBeenCalledWith("change", "next", "APPROVED");
+  expect(state.decide).toHaveBeenCalledWith("change", "next", "APPROVED", "41");
   expect(state.effectuate).not.toHaveBeenCalled();
   expect(state.command!.invalidates).toContain("/api/v1/me/action-inbox");
   expect(state.command!.invalidates).toContain("/api/v1/org-changes");
@@ -109,6 +109,16 @@ test.each([
     `${t("org.change.decided.APPROVED", { role: label(APPROVAL_ROLE, "finance") })} · ${t("orgChange.decided.applies", { date: fmtDate("2026-10-23") })}`,
     t("orgChange.refused.code.workplace_not_open"),
   ].join("\n") });
+});
+
+test("the worklist's row and side pane name the version of the change they decide", async () => {
+  const decide = async (place: ReactNode, input?: "REJECTED") => {
+    renderToStaticMarkup(place);
+    await (state.command!.run as (input?: "REJECTED") => Promise<unknown>)(input);
+    return state.decide.mock.lastCall;
+  };
+  expect(await decide(<OrgChangeInlineRowActions id="change" onSelectForReject={() => {}} />)).toEqual(["change", "next", "APPROVED", "41"]);
+  expect(await decide(<OrgChangeWorklistDecisionFooter id="change" />, "REJECTED")).toEqual(["change", "next", "REJECTED", "41", undefined]);
 });
 
 test.each(["missing", "fetching", "cached", "failed", "pending"] as const)("approval stays disarmed while its step is %s", (reason) => {
@@ -154,7 +164,7 @@ test("a change its day stopped is moved to the next day from the inbox instead o
   click(state.buttons[0]!);
   expect(state.mutate).toHaveBeenCalledWith(undefined);
   await state.command!.run();
-  expect(state.edit).toHaveBeenCalledWith("change", { effectiveDate: "2026-10-24", expected_version: undefined });
+  expect(state.edit).toHaveBeenCalledWith("change", { effectiveDate: "2026-10-24", expected_version: "41" });
   expect(state.effectuate).not.toHaveBeenCalled();
   expect(state.command!.invalidates).toEqual(expect.arrayContaining(["/api/v1/me/action-inbox", "/api/v1/org-changes"]));
   state.command!.onSuccess({ ...state.detail, preflight: { computedAt: "2026-10-23T03:00:00Z", stale: false, headcount: 3, dependentsTotal: 0, warnings: [], blockers: [{ code: "workplace_not_open", label: "raw", dependentKind: "employee", count: 1 }] } });

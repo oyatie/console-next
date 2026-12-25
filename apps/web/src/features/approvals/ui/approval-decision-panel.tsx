@@ -9,6 +9,7 @@ import { useReleaseToggle } from "../../../lib/release-toggles";
 import { announce } from "../../../lib/react/announce";
 import { readsAreStale } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
+import { useSettled } from "../../../lib/react/settled";
 import { ApprovalCard } from "../../../ui/approval-card/approval-card";
 import { buttonClass } from "../../../ui/button/button-class";
 import { Banner } from "../../../ui/banner/banner";
@@ -82,6 +83,7 @@ export function ApprovalDecisionPanel({
   const [opinion, setOpinion] = useState("");
   const [reasons, setReasons] = useState<Record<DecisionForm, Reason>>({ reject: emptyReason(), return: emptyReason() });
   const offered = useDecisionOffered(d);
+  const settled = useSettled(d.fingerprint);
   const internal = useApprovalDecisionCommand(d.id, onReceipt);
   const { command, localReceipt } = controller ?? internal;
   // A solo approval's receipt stays where its card was once the next read offers nothing.
@@ -140,20 +142,21 @@ export function ApprovalDecisionPanel({
     if (!content) return null;
     return docked ? <DocDecisionPad>{content}</DocDecisionPad> : <Card title={t("approvals.viewer.decision")}>{content}</Card>;
   }
-  const stale = readsAreStale(visibleError) && command.variables?.seen_fingerprint === d.fingerprint;
+  const stale = !settled || (readsAreStale(visibleError) && command.variables?.seen_fingerprint === d.fingerprint);
   const currentStepIdx = d.route.findIndex(step => step.state === "current");
   const currentStep = currentStepIdx >= 0 ? d.route[currentStepIdx] : undefined;
+  // A server without this number says nothing rather than something wrong.
+  const submission = d.submission ? t("approvals.viewer.revision", { revision: d.submission }) : undefined;
+  const resubmitted = (d.submission ?? 1) > 1 ? submission : undefined;
   const stepMeta = currentStep
     ? [
         `${currentStepIdx + 1} ${currentStep.label}`,
         currentStep.assignee,
-        d.revision > 1 ? t("approvals.viewer.revision", { revision: d.revision }) : null,
+        resubmitted,
       ]
         .filter(Boolean)
         .join(" · ")
-    : d.revision > 1
-      ? t("approvals.viewer.revision", { revision: d.revision })
-      : undefined;
+    : resubmitted;
   const dueDate = d.due_at ? fmtDate(d.due_at) : d.facts.find(fact => fact.key === "due")?.value;
   const relatedLinks = docked && showRelated ? relatedApprovalLinks(d) : [];
 
@@ -203,7 +206,7 @@ export function ApprovalDecisionPanel({
         }
         approveBlocked={stale ? t("approvals.viewer.changed") : undefined}
         staleBlocked={stale ? t("approvals.viewer.changed") : undefined}
-        meta={docked ? stepMeta : t("approvals.viewer.revision", { revision: d.revision })}
+        meta={docked ? stepMeta : submission}
         receipt={statusLine}
         next={
           receipt && showNext ? (

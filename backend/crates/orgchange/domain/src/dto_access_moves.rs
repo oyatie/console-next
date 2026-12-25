@@ -85,6 +85,8 @@ pub struct AccessMoveView {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct AccessMoves {
+    /// The version of the change these belong to.
+    pub version: String,
     pub moves: Vec<AccessMoveView>,
 }
 

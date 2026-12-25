@@ -7,11 +7,11 @@ import { decisionRefusalText } from "../present";
 import s from "./approvals-page.module.css";
 
 /**
- * A bulk approval's failure (kept apart from the selection, so an uncertain outcome's check survives clearing it) and
- * what the server decided per item, naming refused items as the list showed them, and what the last check found on each
- * approved change.
+ * A bulk approval's failure (kept apart from the selection, so an uncertain outcome's check survives clearing it),
+ * what the server decided per item, naming refused items as the list showed them, what the last check found on each
+ * approved change, and the ticked documents that changed before the press.
  */
-export function BulkOutcome({ error, receipt }: { error: unknown; receipt: { results: readonly BulkApprovalDecisionResult[]; names: Readonly<Record<string, string>> } | null }) {
+export function BulkOutcome({ error, receipt, changed }: { error: unknown; changed: readonly string[]; receipt: { results: readonly BulkApprovalDecisionResult[]; names: Readonly<Record<string, string>> } | null }) {
   const refused = receipt?.results.filter(r => r.status === "REFUSED") ?? [];
   const name = (id: string) => receipt?.names[id] ?? t("approvals.document.title");
   return (
@@ -26,6 +26,11 @@ export function BulkOutcome({ error, receipt }: { error: unknown; receipt: { res
           {receipt.results.map(r => r.effective_date && r.preflight && r.preflight.blockers.length + r.preflight.warnings.length > 0 ? (
             <bdi key={r.id}>{t("approvals.bulk.refusedItem", { name: name(r.id), reason: approvedNote({}, "", { status: "APPROVED", effectiveDate: r.effective_date, preflight: r.preflight }).message })}</bdi>
           ) : null)}
+        </div>
+      ) : null}
+      {changed.length ? (
+        <div role="status" className={s.bulkReceipt}>
+          {changed.map(name => <bdi key={name}>{t("approvals.bulk.refusedItem", { name, reason: t("approvals.viewer.changed") })}</bdi>)}
         </div>
       ) : null}
     </>

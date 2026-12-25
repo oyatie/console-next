@@ -6,6 +6,7 @@ import { expect as element } from "@playwright/test";
 import { createServer, type ViteDevServer } from "vite";
 import { i18n, loadCatalog, t } from "@console/i18n";
 import { browserEngine, browserTestOptimizeDeps, openBrowserTestPage, pressEscapeIn, type Browser, type Page } from "../../../lib/browser-test";
+import { commitLabel } from "../../../ui/composer/actions";
 
 const [fixture] = Object.values(import.meta.glob<string>("./change-next-step.browser-fixture.tsx", { query: "?url", import: "default", eager: true }));
 let server: ViteDevServer;
@@ -71,4 +72,68 @@ test("a warning to confirm waits for its tick, and one that appeared since stops
     { receipt: "first", acknowledged: ["ACCESS_ENDS"] },
     { receipt: "second", acknowledged: ["ACCESS_ENDS"] },
   ]);
+});
+
+/** The closing waits for an approval. `choose`: somebody else decides where the access goes, which makes it version 2. */
+async function openDecision() {
+  let version = 1;
+  let held = Promise.resolve();
+  const sent: unknown[] = [];
+  const change = () => ({
+    id: "closing-change", version: String(version), code: "OC-2026-0002", kind: "DISSOLVE", status: "IN_APPROVAL", target: { kind: "ORG_UNIT", ref: "unit", label: "Platform team" },
+    effectiveDate: "2026-12-20", reason: "Team restructure", headcount: 1, siteCount: 0, teamCount: 1, draftedBy: "drafter", createdAt: "2026-12-01T00:10:00Z", updatedAt: "2026-12-01T00:10:00Z",
+    proposal: [{ op: "DISSOLVE_ORG_UNIT", orgUnitId: "unit" }], approvalSteps: [{ id: "step-1", stepOrder: 1, roleKey: "hr", decision: "PENDING" }], settlementItems: [], events: [],
+  });
+  const access = () => ({ version: String(version), moves: [{
+    grantId: "grant", accountId: "account", accountName: "Synthetic Manager", roleName: "HR", unitId: "unit", unitName: "Platform team", mayChoose: false,
+    ...(version === 1 ? { state: "UNDECIDED" } : { state: "MOVES", to: { kind: "WORKPLACE", nodeId: "place", name: "Head office" } }),
+  }] });
+  await page.route("**/api/v1/org-changes/closing-change", route => route.fulfill({ json: change() }));
+  await page.route("**/api/v1/org-changes/closing-change/access-moves", async route => { const read = access(); await held; await route.fulfill({ json: read }); });
+  await page.route("**/api/v1/org-changes/closing-change/approval-steps/step-1/decision", route => {
+    const body = route.request().postDataJSON() as { expected_version?: string };
+    sent.push(body.expected_version);
+    return body.expected_version === String(version)
+      ? route.fulfill({ json: { ...change(), status: "APPROVED" } })
+      : route.fulfill({ status: 409, json: { error: { code: "lifecycle.refuse.stale_version", message: "stale" } } });
+  });
+  const approve = page.locator('button[type="submit"]');
+  await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}change-next-step-test?decide`, approve);
+  await element(page.getByText(t("orgChangeAccess.state.UNDECIDED"), { exact: true })).toBeVisible();
+  return { approve, sent, choose: () => { version = 2; }, hold: () => { let release = () => {}; held = new Promise(resolve => { release = resolve; }); return release; } };
+}
+const moves = () => t("orgChangeAccess.state.MOVES", { to: "Head office" });
+
+test("a choice about the access made since is drawn before it can be approved, and a second press in that moment approves nothing", async () => {
+  const { approve, sent, choose } = await openDecision();
+  choose();
+  // Whichever button stands there when the choice is first drawn: the one pressed first may have been replaced.
+  const second = page.evaluate(([label, drawn]) => new Promise<void>(done => {
+    new MutationObserver((_, seen) => {
+      if (!document.body.textContent.includes(drawn!)) return;
+      seen.disconnect();
+      [...document.querySelectorAll("button")].find(b => b.textContent.startsWith(label!))!.click();
+      done();
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  }), [commitLabel({ kind: "orgChange", mode: "approve" }), moves()]);
+  await approve.click();
+  await second;
+  await element(page.getByRole("alert")).toContainText(t("lifecycle.refuse.stale_version"));
+  await element(approve).toBeEnabled();
+  element(sent).toEqual(["1"]);
+  await approve.click();
+  await element.poll(() => sent).toEqual(["1", "2"]);
+});
+
+test("while only the change has been read again, an approval still names the choices that are drawn", async () => {
+  const { approve, sent, choose, hold } = await openDecision();
+  const release = hold();
+  choose();
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await element(page.locator("output")).toHaveText("2");
+  await element(page.getByText(moves(), { exact: true })).toHaveCount(0);
+  await approve.click();
+  await element.poll(() => sent).toEqual(["1"]);
+  release();
+  await element(page.getByText(moves(), { exact: true })).toBeVisible();
 });

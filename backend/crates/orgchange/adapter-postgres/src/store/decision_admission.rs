@@ -4,6 +4,15 @@ use console_orgchange_domain::{StepDecisionCommand, decision_version};
 use console_platform_authz::cedar_pbac::actions::org_change_step_decide;
 use console_settings_domain::code_lists::ReasonDomain;
 
+/// The version a decision, an edit or a reader of the change names.
+pub(super) async fn version_in_tx(tx: Tx<'_, '_>, id: Uuid) -> Result<String, PgOrgChangeError> {
+    let changed: OffsetDateTime = sqlx::query_scalar(
+        "SELECT greatest(r.updated_at, max(s.decided_at)) FROM org_change_requests r \
+         LEFT JOIN org_change_approval_steps s ON s.request_id=r.id WHERE r.id=$1 GROUP BY r.updated_at",
+    ).bind(id).fetch_one(tx.as_mut()).await?;
+    Ok(decision_version(changed, None))
+}
+
 pub(super) async fn admit(
     tx: Tx<'_, '_>,
     org: OrgId,
@@ -32,11 +41,7 @@ pub(super) async fn admit(
             .with_code("lifecycle.refuse.withdrawn")
             .into());
     }
-    let timestamp: OffsetDateTime = sqlx::query_scalar(
-        "SELECT greatest(r.updated_at, max(s.decided_at)) FROM org_change_requests r \
-         LEFT JOIN org_change_approval_steps s ON s.request_id=r.id WHERE r.id=$1 GROUP BY r.updated_at",
-    ).bind(id).fetch_one(tx.as_mut()).await?;
-    let version = decision_version(timestamp, None);
+    let version = version_in_tx(tx, id).await?;
     if command
         .expected_version
         .as_ref()

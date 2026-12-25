@@ -202,7 +202,7 @@ async fn a_declined_closing_leaves_the_access_as_it_was(pool: PgPool) {
     assert_eq!(status, StatusCode::OK, "{declined}");
     assert_eq!(declined["status"], "REJECTED", "{declined}");
     assert_eq!(places(&t, account).await, [team]);
-    assert_eq!(drafter.moves(&id).await.1, json!({"moves": []}));
+    assert_eq!(drafter.moves(&id).await.1["moves"], json!([]));
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -274,7 +274,7 @@ async fn of_two_closings_of_one_department_only_the_one_that_happens_moves_its_a
     let later = today() + Duration::days(5);
     assert_eq!(apply_due_org_changes(&t.owner, later).await, Ok(0));
     assert_eq!(places(&t, account).await, [t.workplaces[0]]);
-    assert_eq!(drafter.moves(&second).await.1, json!({"moves": []}));
+    assert_eq!(drafter.moves(&second).await.1["moves"], json!([]));
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -311,7 +311,7 @@ async fn access_nobody_chose_for_ends_with_the_department_and_becomes_a_task(poo
 
     // Access through a department above was not given on the one that closes.
     let id = closing(&t, inner, &day(0)).await;
-    assert_eq!(drafter.moves(&id).await.1, json!({"moves": []}));
+    assert_eq!(drafter.moves(&id).await.1["moves"], json!([]));
     submit(&t, &id).await;
     assert_eq!(places(&t, covering).await, [above]);
     assert_eq!(drafter.waiting().await, [""; 0]);

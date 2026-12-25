@@ -7,6 +7,7 @@ import { fmtNumber } from "@console/i18n/format";
 import { todayKst } from "../../../lib/pure/today";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
+import { useSettled } from "../../../lib/react/settled";
 import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
 import { Chip } from "../../../ui/chip";
@@ -30,7 +31,7 @@ import {
 } from "../api";
 import type { RunLifecycleSheetKind } from "../domain/run-lifecycle";
 import type { PayrollRunDetail } from "../domain/run-register";
-import { issuedReceipt, payrollLifecycleError, preflightNote, refusedSource, runStatus, unpaidByBankFile } from "../present";
+import { issuedReceipt, isStaleVersion, payrollLifecycleError, preflightNote, refusedSource, runStatus, unpaidByBankFile } from "../present";
 
 import { RunWageSources, type SourceSelection } from "./run-wage-sources";
 import { LockRunPeriod } from "./run-period-lock";
@@ -56,6 +57,11 @@ export function RunLifecycleSheet({
   const [attest, setAttest] = useState<string[]>([]);
   const [decision, setDecision] = useState<"APPROVE" | "REJECT">("APPROVE");
   const [decisionReason, setDecisionReason] = useState("");
+  // The run as it stood when the sheet opened, so figures read again under the pointer are never decided unseen. A
+  // refusal says they changed; from then on the ones on screen are decided, once they have been there for a moment.
+  const [opened, setOpened] = useState(detail.decision_version);
+  const deciding = opened ?? detail.decision_version;
+  const settled = useSettled(deciding);
   const [scheduledDate, setScheduledDate] = useState(detail.run.pay_date ?? "");
   const [scheduledTime, setScheduledTime] = useState("");
   const [invalidDate, setInvalidDate] = useState(false);
@@ -83,7 +89,11 @@ export function RunLifecycleSheet({
         case "decide":
           return decidePayrollRun(detail.run.id, {
             decision,
+            expected_version: deciding ?? undefined,
             ...(decisionReason.trim() ? { reason: decisionReason.trim() } : {}),
+          }).catch((error) => {
+            if (isStaleVersion(error)) setOpened(undefined);
+            throw error;
           });
         case "withdraw":
           return withdrawPayrollRun(detail.run.id);
@@ -165,12 +175,10 @@ export function RunLifecycleSheet({
       return t("payrollRun.blocked.exceptionsOpen", { count: detail.exceptions_open });
     }
     if (kind === "submit" && heldLines > 0) return t("payroll.run.attentionNote");
-    if (kind === "decide" && decision === "REJECT" && !decisionReason.trim()) {
-      return t("payrollRun.decision.rejectRequiresReason");
-    }
-    if (kind === "scheduleDisbursement" && (invalidDate || !scheduledDate)) {
-      return t("payrollRun.disbursement.scheduledAt");
-    }
+    if (kind === "decide" && detail.run.status !== "SUBMITTED" && !cmd.isPending) return t("approvals.viewer.unavailable");
+    if (kind === "decide" && !settled) return t("payrollRun.error.stale_version");
+    if (kind === "decide" && decision === "REJECT" && !decisionReason.trim()) return t("payrollRun.decision.rejectRequiresReason");
+    if (kind === "scheduleDisbursement" && (invalidDate || !scheduledDate)) return t("payrollRun.disbursement.scheduledAt");
     if (kind === "scheduleDisbursement" && !(Date.parse(scheduledAt) > checkedAt)) {
       return t("payrollRun.disbursement.futureTime");
     }

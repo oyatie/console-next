@@ -187,8 +187,9 @@ pub(crate) async fn list_exceptions(
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct ResolveExceptionBody {
-    action: String,
-    reason: Option<String>,
+    pub(crate) action: String,
+    pub(crate) reason: Option<String>,
+    pub(crate) expected_version: Option<String>,
 }
 
 pub(crate) async fn resolve_exception(
@@ -208,8 +209,7 @@ pub(crate) async fn resolve_exception(
                 run_id,
                 exception_id,
                 *actor.as_uuid(),
-                &body.action,
-                body.reason.as_deref(),
+                &body,
             )
             .await
             .map_err(RestError::from_lifecycle)?;
@@ -309,7 +309,8 @@ pub(crate) async fn decide_run(
                 reason_code: None,
                 comment: body.reason.as_deref(),
                 expected_step_id: body.expected_step_id,
-                expected_version: body.expected_version.as_deref(),
+                // A screen that names no version is an old one: refused as a changed run is.
+                expected_version: Some(body.expected_version.as_deref().unwrap_or_default()),
                 verify: Some(crate::OVERTIME_CHECKS),
                 step_up_verified,
             };

@@ -7,6 +7,8 @@
 
 #[path = "org_change_people/access_moves.rs"]
 mod access_moves;
+#[path = "org_change_people/access_moves_as_read.rs"]
+mod access_moves_as_read;
 #[path = "org_change_people/access_moves_at_once.rs"]
 mod access_moves_at_once;
 #[path = "org_change_people/access_moves_held_back.rs"]

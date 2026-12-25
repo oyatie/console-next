@@ -3,6 +3,7 @@ import type { enOrgChangeAccess } from "../en/org-change-access";
 
 export const koOrgChangeAccess = {
   "orgChangeAccess.title": "폐지 부서의 권한",
+  "orgChange.event.access": "{actor}님이 폐지 부서의 권한을 지정했습니다",
   "orgChangeAccess.line": "권한 {list}",
   "orgChangeAccess.move": "재지정 {count, number}건",
   "orgChangeAccess.end": "종료 {count, number}건",

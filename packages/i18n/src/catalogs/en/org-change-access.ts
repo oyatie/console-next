@@ -2,6 +2,7 @@
 // What becomes of the access on the departments a change closes (apps/web/src/features/org).
 export const enOrgChangeAccess = {
   "orgChangeAccess.title": "Access on the closing department",
+  "orgChange.event.access": "{actor} decided on the access of the closing department",
   "orgChangeAccess.line": "Access: {list}",
   "orgChangeAccess.move": "{count, number} moved",
   "orgChangeAccess.end": "{count, number} ended",

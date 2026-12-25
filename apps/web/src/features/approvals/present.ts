@@ -28,13 +28,18 @@ export const MAX_BULK_APPROVALS = 50;
 export const bulkEligible = (item: ApprovalItem) =>
   item.box === "pending" && !item.decision_refusal && !item.step_up_required && item.revision != null;
 
+/** The ticked rows, each with the revision it showed when it was ticked: a bulk approval decides that one and no later. */
+export type ApprovalTicks = Readonly<Record<string, number | undefined>>;
+
 /** Select all: the first eligible rows, up to the batch limit, so the count shown is the count sent. */
-export const bulkSelectAll = (items: readonly ApprovalItem[]) =>
-  items.filter(bulkEligible).slice(0, MAX_BULK_APPROVALS).map(item => item.id);
+export const bulkSelectAll = (items: readonly ApprovalItem[]): ApprovalTicks =>
+  Object.fromEntries(items.filter(bulkEligible).slice(0, MAX_BULK_APPROVALS).map(item => [item.id, item.revision]));
 
 /** One row on or off; a row past the batch limit stays off. */
-export const bulkToggle = (checked: readonly string[], id: string, on: boolean): string[] =>
-  !on ? checked.filter(item => item !== id) : checked.includes(id) || checked.length >= MAX_BULK_APPROVALS ? [...checked] : [...checked, id];
+export const bulkToggle = (ticks: ApprovalTicks, { id, revision }: Pick<ApprovalItem, "id" | "revision">, on: boolean): ApprovalTicks => {
+  const { [id]: _, ...others } = ticks;
+  return on && Object.keys(others).length < MAX_BULK_APPROVALS ? { ...others, [id]: revision } : others;
+};
 
 const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;

@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import type { components } from "@console/api/schema";
 import { i18n, loadCatalog } from "@console/i18n";
+import { changeQuery } from "../api";
+import { AccessMoves } from "./access-moves";
 import { ChangeNextStep } from "./change-next-step";
 import "../../../app.css";
 
@@ -51,6 +53,20 @@ function DraftFixture() {
     </main>
   );
 }
+
+/** A change to approve that closes a department, as its page reads it: the change, and apart from it what becomes of the access. */
+function DecideFixture() {
+  const { data: d, refetch } = useQuery(changeQuery("closing-change"));
+  if (!d) return null;
+  return (
+    <main>
+      <ChangeNextStep d={d} s={{ kind: "decide", step: d.approvalSteps[0]!, n: 1, total: 1, drafter: false, withdraw: false }} title="Platform team" n={{ region: none, branch: none, unit: none }} today="2026-12-01"
+        hold={false} editor={null} refetch={refetch} onNote={none} onReopen={none} onEdit={none} onPreflight={none} flat />
+      <AccessMoves id={d.id} draft={false} />
+      <output>{d.version}</output>
+    </main>
+  );
+}
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-const router = createRouter({ routeTree: createRootRoute({ component: search.has("draft") ? DraftFixture : Fixture }), history: createMemoryHistory({ initialEntries: ["/"] }) });
+const router = createRouter({ routeTree: createRootRoute({ component: search.has("decide") ? DecideFixture : search.has("draft") ? DraftFixture : Fixture }), history: createMemoryHistory({ initialEntries: ["/"] }) });
 createRoot(document.getElementById("root")!).render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);

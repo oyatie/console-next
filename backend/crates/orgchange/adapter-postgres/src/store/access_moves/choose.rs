@@ -43,6 +43,7 @@ fn stale_choice() -> PgOrgChangeError {
 /// The change as `actor` meets it here: who chooses, what is open, and at which moment.
 struct Open {
     request: RequestRow,
+    version: String,
     chooser: Chooser,
     closed: bool,
     /// Whether the viewer may still change the draft; `None` once it is submitted.
@@ -69,6 +70,8 @@ async fn open(
         let row = row.ok_or_else(crate::store::draft_admission::concealed)?;
         (request_row(&row)?, facts)
     };
+    // Read before the choices: they are never older than the version they go by.
+    let version = crate::store::decision_admission::version_in_tx(tx, id).await?;
     let now = OffsetDateTime::now_utc();
     let when = (request.effective_date.max(today_kst()), now);
     let closed = has_closed(request.status);
@@ -84,6 +87,7 @@ async fn open(
     let chooser = Chooser::load(tx, org, *actor.as_uuid()).await;
     let editable = request.status.is_draft_editable();
     Ok(Open {
+        version,
         chooser: chooser.map_err(access_error)?,
         closed: closed.unwrap_or_default(),
         drafts: editable.then(|| may_draft(&facts, org, actor, &request).is_ok()),
@@ -117,7 +121,10 @@ async fn views(
         }
         moves.push(row);
     }
-    Ok(AccessMoves { moves })
+    Ok(AccessMoves {
+        version: open.version.clone(),
+        moves,
+    })
 }
 
 /// What the caller meets; a change they may not read and decide nothing on is absent.
@@ -179,9 +186,17 @@ impl PgOrgChangeStore {
                     return Err(crate::store::draft_admission::concealed().into());
                 }
                 let mut told = Vec::with_capacity(choices.len());
+                let mut stored = false;
                 for choice in &choices {
-                    let kept = keep(tx, (org, *actor.as_uuid()), id, &at, *choice).await?;
-                    told.push(json!({"grant": choice.grant_id, "to": choice.to, "decided": kept}));
+                    let (decided, new) =
+                        keep(tx, (org, *actor.as_uuid()), id, &at, *choice).await?;
+                    stored |= new;
+                    told.push(
+                        json!({"grant": choice.grant_id, "to": choice.to, "decided": decided}),
+                    );
+                }
+                if stored && at.request.status == OrgChangeStatus::InApproval {
+                    changed_under_approval(tx, (org, actor), id, at.when.1).await?;
                 }
                 let done = audit(
                     org,
@@ -200,14 +215,29 @@ impl PgOrgChangeStore {
     }
 }
 
-/// Keeps one choice; answers whether it is decided or only asked for.
+/// Whoever read the change before the choice may not decide on it as it is now.
+async fn changed_under_approval(
+    tx: Tx<'_, '_>,
+    (org, actor): (OrgId, UserId),
+    id: Uuid,
+    now: OffsetDateTime,
+) -> Result<(), PgOrgChangeError> {
+    sqlx::query("UPDATE org_change_requests SET updated_at = $2 WHERE id = $1")
+        .bind(id)
+        .bind(now)
+        .execute(tx.as_mut())
+        .await?;
+    insert_event(tx, org, id, actor, "access.choose", None, None, None, now).await
+}
+
+/// Keeps one choice; answers whether it is decided or only asked for, and whether it is new.
 async fn keep(
     tx: Tx<'_, '_>,
     (org, by): (OrgId, Uuid),
     id: Uuid,
     open: &Open,
     choice: AccessMoveChoice,
-) -> Result<bool, PgOrgChangeError> {
+) -> Result<(bool, bool), PgOrgChangeError> {
     let grant = open.grants.iter().find(|g| g.grant == choice.grant_id);
     let grant = grant.ok_or_else(stale_choice)?;
     if open.drafts.is_none() {
@@ -243,7 +273,7 @@ async fn keep(
         .as_ref()
         .is_some_and(|s| s.decided == decided && s.chosen.to == to && s.chosen.seen == judged.seen);
     if same && !open.closed {
-        return Ok(decided);
+        return Ok((decided, false));
     }
     let chosen = store_choice(tx, (org, by), (id, grant.grant), to, (&judged, decided)).await?;
     if open.closed {
@@ -263,7 +293,7 @@ async fn keep(
         let told = access::announce(tx, org, (chosen.new_grant, by), waits).await;
         told.map_err(access_error)?;
     }
-    Ok(decided)
+    Ok((decided, true))
 }
 
 async fn store_choice(

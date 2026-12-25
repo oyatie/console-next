@@ -59,6 +59,7 @@ const EVENT = {
   reschedule: "orgChange.event.reschedule",
   "draft.update": "orgChange.event.update",
   submit: "orgChange.event.submit",
+  "access.choose": "orgChange.event.access",
   effectuate: "orgChange.event.effectuate",
   "settlement.complete": "orgChange.event.settle",
   archive: "orgChange.event.archive",
