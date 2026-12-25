@@ -73,6 +73,12 @@ async fn a_save_decides_the_day_only_where_its_clock_events_were_on_screen(owner
     clocks(&w, 0, later(1), &[("CLOCK_IN", 1290), ("CLOCK_OUT", 1320)]).await;
     correct(&w, tuesday, "9-21", true).await;
     assert_eq!(state(&day(&w, later(1)).await), (true, false, Some(30)));
+    let decisions = sqlx::query_scalar("SELECT count(*) FROM attendance_kept_records");
+    let decisions: i64 = decisions.fetch_one(&w.owner).await.unwrap();
+    assert_eq!(
+        decisions, 1,
+        "only Monday's 9-20 left something out knowingly"
+    );
 
     // The first record of a day is a decision like a correction, and its preview says what it leaves out.
     let wednesday = later(2);
