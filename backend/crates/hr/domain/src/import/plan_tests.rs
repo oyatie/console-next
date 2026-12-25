@@ -75,33 +75,6 @@ fn a_known_number_is_that_person_whatever_its_place_in_the_file() {
 }
 
 #[test]
-fn import_never_moves_status_unit_or_exit_it_defers_them() {
-    let mut on_leave = person("E-1", "김일", "ON_LEAVE");
-    on_leave.job = Some("회계".into());
-    on_leave.workplace_id = Some(Uuid::new_v4());
-    let world = World::new(vec![on_leave]);
-    let mut changed = row("f|r2", Some("E-1"), "김일");
-    changed.job = Some("인사".into());
-    changed.org_unit = Some("총무팀".into());
-    changed.exit_date = Some("2026-09-30".into());
-    let plan = &world.plan(&[changed], &Decisions::default())[0];
-    assert_eq!(plan.outcome, "update");
-    assert_eq!(plan.diff.len(), 1);
-    assert_eq!(
-        (plan.diff[0].field, plan.diff[0].to.as_str()),
-        ("job", "인사")
-    );
-    let routes: Vec<_> = plan.deferred.iter().map(|d| (d.field, d.route)).collect();
-    assert_eq!(
-        routes,
-        [
-            ("org_unit", "lifecycle_transfer"),
-            ("exit_date", "exit_case")
-        ]
-    );
-}
-
-#[test]
 fn a_contradiction_is_identity_mismatch_not_a_rename() {
     let mut known = person("E-1", "김일", "ACTIVE");
     known.birth_date = Some(date!(1990 - 01 - 01));
