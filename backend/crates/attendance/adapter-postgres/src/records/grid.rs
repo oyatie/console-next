@@ -90,12 +90,15 @@ impl PgAttendanceStore {
                     }
                     let shown: Vec<_> = members.iter().collect();
                     let late = late_days(tx, caller.org_id, &u, &shown, (first, last)).await?;
+                    // Whoever the last page ended with may no longer be asked for: the place is found
+                    // among everybody.
+                    let read = q
+                        .cursor
+                        .and_then(|c| members.iter().position(|m| m.id == c));
+                    let read = &members[..read.map_or(0, |last| last + 1)];
+                    let start = read.iter().filter(|m| q.asks(late.get(&m.id))).count();
                     members.retain(|m| q.asks(late.get(&m.id)));
                     let total = i64::try_from(members.len()).unwrap_or(i64::MAX);
-                    let start = q
-                        .cursor
-                        .and_then(|c| members.iter().position(|m| m.id == c).map(|i| i + 1))
-                        .unwrap_or(0);
                     let limit = q.limit.clamp(1, RECORDS_PAGE_LIMIT);
                     let page: Vec<_> = members.into_iter().skip(start).take(limit + 1).collect();
                     let next_cursor = (page.len() > limit).then(|| page[limit - 1].id.to_string());

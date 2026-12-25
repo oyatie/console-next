@@ -208,6 +208,35 @@ async fn the_people_behind_each_count_are_found_beside_everybody(owner: PgPool) 
     }
 }
 
+/// A colleague decides a day of the person that a page ended with: the next page goes on after them.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn the_next_page_goes_on_after_somebody_no_longer_asked_for(owner: PgPool) {
+    let (w, _) = linked(owner).await;
+    locked(&w).await;
+    for who in 0..3 {
+        clocks(&w, who, MONDAY, &[("CLOCK_IN", 540), ("CLOCK_OUT", 1080)]).await;
+    }
+    let page = async |cursor| {
+        let query = GridQuery {
+            month: "2026-09".into(),
+            limit: 2,
+            after_close: Some(AfterCloseFilter::Owed),
+            cursor,
+            ..Default::default()
+        };
+        let grid = w.store.month_grid(&w.hr(), query).await.unwrap();
+        let people = grid.rows.iter().map(|row| row.employee_id);
+        (people.collect::<Vec<_>>(), grid.people_total)
+    };
+    let (first, total) = page(None).await;
+    assert_eq!((first.len(), total), (2, 3));
+    let last = w.people.iter().position(|id| *id == first[1]).unwrap();
+    seed(&w.owner, wage(&w, last, "MONTHLY", MONDAY)).await;
+    let (rest, total) = page(Some(first[1])).await;
+    assert_eq!((rest.len(), total), (1, 2));
+    assert!(!first.contains(&rest[0]), "nobody comes twice");
+}
+
 /// The month's payroll may be locked for a part of the company or of the month only, and a pay
 /// group with its own access is not named to whoever reads attendance.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
