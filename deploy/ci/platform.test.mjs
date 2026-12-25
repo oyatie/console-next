@@ -223,7 +223,7 @@ test('every upload and every download is tried twice by a shared action, and fai
         assert.equal(steps[checkout].if, undefined, `${where}: a checkout without a condition`);
         for (const key of ['path', 'sparse-checkout', 'repository']) assert.equal(steps[checkout].with?.[key], undefined, `${where}: checkout ${key}`);
         for (const input of Object.keys(step.with)) assert.ok(input in shared[step.uses], `${where}: ${input}`);
-        if (step.with['run-id'] === undefined) return;
+        if (step.with['run-id'] === undefined && step.with['github-token'] === undefined) return;
         assert.ok(step.with['run-id'] && step.with['github-token'], `${where}: another run needs its id and a token`);
         assert.ok(['read', 'write'].includes(permissions?.actions), `${where}: another run needs actions: read`);
       });

@@ -4,7 +4,7 @@
 # repeated. The newest version does the same (https://github.com/actions/toolkit/issues/2579). Each download is tried once
 # more after half a minute. A second failure fails the step.
 name: Download artifacts
-description: actions/download-artifact with a second attempt. The inputs mean what they mean there, and have the same defaults.
+description: actions/download-artifact with a second attempt. The inputs mean what they mean there; run-id is empty by default, which is this run.
 inputs:
   name: {description: Name of the artifact}
   pattern: {description: Pattern of the names of several artifacts}

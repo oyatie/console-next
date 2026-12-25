@@ -78,8 +78,7 @@ test('the nightly run tests its own commit: the suites take no commit input and 
         }
         assert.ok([undefined, 'bash'].includes(step.shell), `${suite} ${id}: shell ${step.shell}`);
         assert.doesNotMatch(step.run ?? '', /\b(git|gh)\b/, `${suite} ${id}: a step runs git or gh`);
-        // The action's own steps hand on the run that the call names.
-        if (step.uses === download || step.uses?.startsWith('actions/download-artifact@') && step.with?.['run-id'] !== '${{ inputs.run-id }}') {
+        if (step.uses === download || steps.includes(step) && step.uses?.startsWith('actions/download-artifact@')) {
           assert.equal(Object.hasOwn(step.with ?? {}, 'repository'), false, `${suite} ${id}: artifact from another repository`);
           if (!(suite === 'db-tests.yml' && step.with?.name === 'db-test-timings'))
             assert.equal(Object.hasOwn(step.with ?? {}, 'run-id'), false, `${suite} ${id}: artifact from another run`);
