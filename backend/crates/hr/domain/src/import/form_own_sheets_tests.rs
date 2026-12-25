@@ -169,8 +169,6 @@ fn a_column_that_needs_another_says_which() {
         .unwrap()
         .label;
     for (key, needs, value) in [
-        ("contract_end_date", "employment_type", None),
-        ("probation_end_date", "employment_type", None),
         ("leave_start_date", "employment_status", Some(on_leave)),
         ("leave_type", "employment_status", Some(on_leave)),
         ("leave_return_date", "employment_status", Some(on_leave)),

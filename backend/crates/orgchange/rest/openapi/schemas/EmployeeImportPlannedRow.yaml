@@ -89,7 +89,7 @@ properties:
       it leaves as it is - a position and a recorded worksite wait for an order, and a recorded contract or probation
       end for its own flow, once the company is live; before that they are written (diff, facts). Leave dates always go
       through a leave order. For a new person the cells that need another one (leave dates and type without the status
-      on leave, contract and probation ends without an employment type).
+      on leave).
     items:
       type: object
       required: [field, route]
