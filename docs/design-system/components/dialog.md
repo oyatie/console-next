@@ -109,7 +109,8 @@ sending, or while a field in it has text.
 A press on the backdrop also closes a dismissable dialog.
 
 When the dialog closes, focus returns to the element that had it before the dialog opened.
-`apps/web/src/ui/dialog.browser.test.tsx` checks this.
+`apps/web/src/ui/dialog.browser.test.tsx` checks this, and `apps/web/src/ui/sheet/sheet-focus.browser.test.tsx` for a
+dialog that a save closes while the browser is busy.
 
 The component has no key handler of its own, and no check of `isComposing`, of key code 229 or of a composition
 event. Escape is handled by React Aria's overlay. The installed version (`react-aria-components` 1.22.1) skips a
