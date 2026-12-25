@@ -2,11 +2,14 @@
 //! The inbox of somebody who manages access while many closings are open.
 use console_kernel_core::{OrgId, UserId};
 use console_orgchange_adapter_postgres::{PgOrgChangeError, open_access_moves_in_tx};
+use console_platform_test_support::runtime_role_pool;
+use http::StatusCode;
 use sqlx::PgPool;
 use time::OffsetDateTime;
 use tracing::instrument::WithSubscriber;
 use uuid::Uuid;
 
+use super::access_moves::Manager;
 use super::fixture::{Tenant, seed, tenant};
 use super::harness::user;
 use super::org_change_fixtures::grant_levels;
@@ -45,8 +48,8 @@ async fn many(t: &Tenant, closings: usize, rows: usize) {
     }
 }
 
-/// What waits for `reader`, and how many statements reading it takes.
-async fn waiting(t: &Tenant, reader: UserId) -> (Vec<usize>, usize) {
+/// What waits for `reader`, and how many statements reading it from `rt` takes.
+async fn waiting(rt: &PgPool, org: Uuid, reader: UserId) -> (Vec<usize>, usize) {
     let logs = Logs::default();
     let writer = logs.clone();
     let subscriber = tracing_subscriber::fmt()
@@ -54,9 +57,8 @@ async fn waiting(t: &Tenant, reader: UserId) -> (Vec<usize>, usize) {
         .with_max_level(tracing::Level::DEBUG)
         .with_writer(move || writer.clone())
         .finish();
-    let rt = console_platform_test_support::runtime_role_pool(&t.owner).await;
-    let (org, now) = (OrgId::from_uuid(t.org), OffsetDateTime::now_utc());
-    let read = console_platform_db::with_org_conn::<_, _, PgOrgChangeError>(&rt, org, move |tx| {
+    let (org, now) = (OrgId::from_uuid(org), OffsetDateTime::now_utc());
+    let read = console_platform_db::with_org_conn::<_, _, PgOrgChangeError>(rt, org, move |tx| {
         Box::pin(open_access_moves_in_tx(tx, org, reader, now))
     });
     let open = read.with_subscriber(subscriber).await.unwrap();
@@ -68,21 +70,61 @@ async fn waiting(t: &Tenant, reader: UserId) -> (Vec<usize>, usize) {
     (open.iter().map(|c| c.count).collect(), statements)
 }
 
+/// Somebody who manages access for the whole company.
+async fn manager(t: &Tenant) -> UserId {
+    let id = user(&t.owner, t.org, "MEMBER").await;
+    for domain in ["access", "hr_basic"] {
+        grant_levels(&t.owner, id, domain, &["view", "edit"]).await;
+    }
+    id
+}
+
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn more_closings_and_more_access_take_no_more_reads(pool: PgPool) {
     let t = tenant(pool).await;
-    let reader = user(&t.owner, t.org, "MEMBER").await;
-    for domain in ["access", "hr_basic"] {
-        grant_levels(&t.owner, reader, domain, &["view", "edit"]).await;
-    }
+    let rt = runtime_role_pool(&t.owner).await;
+    let reader = manager(&t).await;
     many(&t, 1, 1).await;
     // The first log of a process can miss statements: another test's thread may register them unlogged.
-    waiting(&t, reader).await;
-    let (one, reads) = waiting(&t, reader).await;
+    waiting(&rt, t.org, reader).await;
+    let (one, reads) = waiting(&rt, t.org, reader).await;
     assert_eq!(one, [1]);
     assert_ne!(reads, 0);
     many(&t, 5, 4).await;
-    let (all, again) = waiting(&t, reader).await;
+    let (all, again) = waiting(&rt, t.org, reader).await;
     assert_eq!(all.iter().sum::<usize>(), 21);
     assert_eq!(again, reads);
+}
+
+/// While a release is replaced, the one before still serves from a table that has the new column already.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_column_added_while_it_serves_does_not_stop_the_read(pool: PgPool) {
+    let t = tenant(pool).await;
+    let rt = runtime_role_pool(&t.owner).await;
+    let reader = manager(&t).await;
+    many(&t, 1, 1).await;
+    let (before, _) = waiting(&rt, t.org, reader).await;
+    assert_eq!(before, [1]);
+    sqlx::query("ALTER TABLE org_change_requests ADD COLUMN later text")
+        .execute(&t.owner)
+        .await
+        .unwrap();
+    assert_eq!(waiting(&rt, t.org, reader).await.0, before);
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_change_that_cannot_be_read_is_said_to_be_missing(pool: PgPool) {
+    let t = tenant(pool).await;
+    let manager = Manager::drafter(&t).await;
+    many(&t, 2, 1).await;
+    assert_eq!(manager.waiting().await.len(), 2);
+    // As a later release may write it, read by the one before.
+    let later = "UPDATE org_change_requests SET proposal = proposal || '[{\"op\": \"LATER_OP\"}]' \
+                  WHERE id = (SELECT id FROM org_change_requests ORDER BY id LIMIT 1)";
+    seed(&t.owner, t.org, later.to_owned()).await;
+    let inbox = "/api/v1/me/action-inbox?filter=turn";
+    let (status, page) = manager.caller.send("GET", inbox, None, false).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert_eq!(page["unavailable"][0]["source"], "access_moves", "{page}");
+    assert_eq!(page["total_is_exact"], false, "{page}");
 }
