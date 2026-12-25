@@ -85,14 +85,14 @@ pub(super) fn existing(
         let Some(to) = file.as_ref().filter(|to| Some(*to) != on_file.as_ref()) else {
             continue;
         };
-        // Once live a title changes by an order with a date, as a department does, and so does
-        // a recorded place of work. The job is a plain correction, as on the record.
+        // Once live a title changes by an order with a date, as a department does. The job is a
+        // plain correction, as on the record.
         let ordered = match field {
             "job" => false,
-            "position" => true,
-            _ => on_file.is_some(),
+            "position" => !facts.setup,
+            _ => worksite_ordered(field, row, person, facts.setup),
         };
-        if ordered && !facts.setup {
+        if ordered {
             deferred.push(Deferred {
                 field,
                 from: on_file.clone(),
@@ -120,7 +120,6 @@ pub(super) fn existing(
     deferred.extend(unmapped);
     let standing = Standing {
         hire: hire.or_else(|| person.period_starts.last().copied()),
-        profile: person.has_profile || kind.is_some(),
         setup: facts.setup,
         rehire: rehire.is_some(),
     };
@@ -261,7 +260,6 @@ pub(super) fn existing(
             "placement",
             "lifecycle",
             "leave",
-            "employment_type",
         ];
         for held in deferred.iter_mut().filter(|d| orders.contains(&d.route)) {
             held.route = ["former", "rehire"][usize::from(rehire.is_some())];
@@ -318,4 +316,4 @@ pub(super) fn refused(mut row: PlannedRow, code: &'static str, field: &'static s
 #[path = "plan_person_values.rs"]
 mod values;
 pub(super) use values::employment_type;
-use values::{exit_change, status_and_number};
+use values::{exit_change, status_and_number, worksite_ordered};

@@ -3,6 +3,7 @@
 
 use console_entity_adapter_postgres::employment_hire::withdraw_in_tx;
 use console_hr_domain::import::plan::PLACE_FIELDS;
+use console_hr_domain::import::rollback::InverseRow;
 use console_kernel_core::AuditEvent;
 use console_ontology_canonical_adapter_postgres::employee_void::VoidMark;
 use console_ontology_canonical_adapter_postgres::employment::write_place_heads_in_tx;
@@ -37,6 +38,19 @@ pub(super) async fn apply(
     let actor = *principal.user_id.as_uuid();
     let p = &loaded.preview;
     let mut audits = Vec::new();
+    if p.mode == "SETUP" {
+        // Before go-live later work goes back with the run: a probation it dated reads open again.
+        let dated = |r: &&InverseRow| r.fields.iter().any(|f| f.field == "probation_end_date");
+        let dated: Vec<Uuid> = (p.rows.iter().filter(dated).map(|r| r.employee_id)).collect();
+        sqlx::query(
+            "UPDATE employee_employment_profiles SET probation_confirmed_at=NULL, probation_confirmed_by=NULL \
+             WHERE org_id=$1 AND employee_id=ANY($2) AND probation_confirmed_at IS NOT NULL",
+        )
+        .bind(org)
+        .bind(&dated)
+        .execute(tx.as_mut())
+        .await?;
+    }
     for row in p.rows.iter().filter(|r| !r.inserted) {
         let fields: Vec<_> = row
             .fields

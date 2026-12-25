@@ -29,6 +29,7 @@ struct PersonRow {
     exit_date: Option<String>,
     org_unit: Option<String>,
     org_unit_id: Option<Uuid>,
+    unresolved_org_unit: Option<String>,
     job: Option<String>,
     position: Option<String>,
     worksite_name: Option<String>,
@@ -36,7 +37,7 @@ struct PersonRow {
     updated_at: OffsetDateTime,
     starts: Vec<String>,
     employment_type: Option<String>,
-    has_profile: bool,
+    contract_start_date: Option<String>,
     contract_end_date: Option<String>,
     probation_end_date: Option<String>,
     probation_confirmed: bool,
@@ -98,13 +99,14 @@ pub async fn people_for_rows(
                 e.hire_date::TEXT AS hire_date, e.exit_date::TEXT AS exit_date, \
                 COALESCE((SELECT NULLIF(u.attributes->>'name', '') FROM org_unit_revisions u \
                           WHERE u.org_id = e.org_id AND u.org_unit_id = e.org_unit_id \
-                          ORDER BY u.version DESC LIMIT 1), e.org_unit) AS org_unit, e.org_unit_id, e.job, \
+                          ORDER BY u.version DESC LIMIT 1), e.org_unit) AS org_unit, e.org_unit_id, \
+                e.source_metadata->>'unresolved_org_unit' AS unresolved_org_unit, e.job, \
                 e.position, e.worksite_name, e.worksite_address, e.id_type, e.updated_at, \
                 ARRAY(SELECT l.effective_date::TEXT FROM employee_lifecycle_events l \
                       WHERE l.org_id = e.org_id AND l.employee_id = e.id \
                         AND l.event_type IN ('ONBOARD', 'REHIRE') \
                         AND l.state IN ('APPLIED', 'SCHEDULED')) AS starts, \
-                p.employment_type, p.employee_id IS NOT NULL AS has_profile, \
+                p.employment_type, p.contract_start_date::TEXT AS contract_start_date, \
                 p.contract_end_date::TEXT AS contract_end_date, p.probation_end_date::TEXT AS probation_end_date, \
                 p.probation_confirmed_at IS NOT NULL AS probation_confirmed, \
                 lv.effective_date::TEXT AS leave_start_date, lv.leave_type, \
@@ -184,12 +186,13 @@ pub async fn people_for_rows(
                 exit_date: p.exit_date.as_deref().and_then(parse_import_date),
                 org_unit: p.org_unit,
                 org_unit_id: p.org_unit_id,
+                unresolved_org_unit: p.unresolved_org_unit,
                 job: p.job,
                 position: p.position,
                 worksite_name: p.worksite_name,
                 worksite_address: p.worksite_address,
                 employment_type: p.employment_type,
-                has_profile: p.has_profile,
+                contract_start_date: p.contract_start_date,
                 contract_end_date: p.contract_end_date,
                 probation_end_date: p.probation_end_date,
                 probation_confirmed: p.probation_confirmed,

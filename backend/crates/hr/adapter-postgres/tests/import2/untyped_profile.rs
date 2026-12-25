@@ -93,7 +93,7 @@ async fn typed(i: &Importer) -> Value {
 }
 
 /// Undoes `run` as its only operator: with a reason and their passkey once live.
-async fn undo(i: &Importer, run: Uuid) {
+pub(super) async fn undo(i: &Importer, run: Uuid) {
     let user = || i.f.principal.clone();
     let preview = i.f.hr.preview_import_rollback(user(), run).await.unwrap();
     assert!(preview.blockers.is_empty(), "{:?}", preview.blockers);

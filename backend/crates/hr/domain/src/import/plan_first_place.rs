@@ -65,6 +65,8 @@ pub(super) fn first_place(
             .collect(),
         unresolved_org_unit: unresolved,
         first_entity,
+        org_unit_id_before: own,
+        unresolved_before: person.unresolved_org_unit.clone(),
     };
     let changes = changes.into_iter().filter_map(|(field, from, to)| {
         Some(FieldChange {

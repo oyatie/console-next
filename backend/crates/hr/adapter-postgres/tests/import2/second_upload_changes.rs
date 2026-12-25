@@ -16,9 +16,9 @@ use crate::phone_untyped::phone;
 use crate::second_upload::{FIRST, SECOND, roster};
 use crate::shared;
 
-type Cells<'a> = &'a [(&'a str, &'a str)];
+pub(super) type Cells<'a> = &'a [(&'a str, &'a str)];
 
-async fn loaded(pool: PgPool) -> Importer {
+pub(super) async fn loaded(pool: PgPool) -> Importer {
     let i = importer(pool).await;
     shared::setup_headquarters(&i, i.f.branch).await;
     i.unit("Sales").await;
@@ -28,7 +28,7 @@ async fn loaded(pool: PgPool) -> Importer {
 }
 
 /// The trial run of `person`'s identifying cells and the `changed` ones.
-async fn trial(
+pub(super) async fn trial(
     i: &Importer,
     person: Cells<'_>,
     changed: Cells<'_>,
@@ -43,7 +43,7 @@ async fn trial(
     (run, i.dry_run(run, decisions()).await)
 }
 
-async fn ends(i: &Importer, id: Uuid) -> (Option<String>, Option<String>) {
+pub(super) async fn ends(i: &Importer, id: Uuid) -> (Option<String>, Option<String>) {
     sqlx::query_as(
         "SELECT contract_end_date::TEXT, probation_end_date::TEXT \
          FROM employee_employment_profiles WHERE employee_id = $1",

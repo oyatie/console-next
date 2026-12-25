@@ -51,6 +51,11 @@ export const enImportRollback = {
   "importRollback.blocker.changed_since": "Changed after import",
   "importRollback.blocker.later_run": "Later import",
   "importRollback.blocker.account_linked": "Linked account",
+  "importRollback.work.order": "personnel order",
+  "importRollback.work.exit": "exit",
+  "importRollback.work.attendance": "attendance",
+  "importRollback.work.payroll": "payroll",
+  "importRollback.work.leave": "leave",
   "importRollback.reviewRun": "Open the import record to review",
   "importRollback.applyConsequence": "Reverse the full import as acknowledged by its requester. Later dependent records refuse the entire operation.",
 } as const;

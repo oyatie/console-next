@@ -76,6 +76,7 @@ const KNOWN_HINT_CODES = new Set([
   "employee_number_taken",
   "duplicate_in_file",
   "exit_date_required",
+  "end_before_contract_start",
   "leave_start_required",
   "leave_type_unmapped",
   "leave_return_required",

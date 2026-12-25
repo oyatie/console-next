@@ -115,8 +115,8 @@ properties:
             `legal entity > place`.
             placement — the person has no workplace or no department yet, and what the file names does not read to one; done in the queue of unplaced people. former — the record of someone who
             left stays as it is. own_record — a roster fact or first place of the uploader, which someone else corrects; an address, email or note
-            is named without its value. employment_type — the person has no employment type yet, which a contract or probation
-            end needs first. started — the file has a pending hire who has already started: no order undoes a start.
+            is named without its value. employment_type — only in a run checked by an earlier release, where a contract or
+            probation end needed the employment type first. started — the file has a pending hire who has already started: no order undoes a start.
             pre_hire — a pending hire becomes active on the hire date. not_exit — a cell of an exit column that is not the
             exit date taken: its column, or a person for this one cell, says that it is no exit. It is not kept; `from` is the
             heading it stands under in the file, with its column letter if another has the same, and `to` its text.'
@@ -152,6 +152,11 @@ properties:
       first_entity:
         type: boolean
         description: Nobody had decided their legal entity; it becomes the workplace's.
+      org_unit_id_before:
+        $ref: '#/components/schemas/Uuid'
+      unresolved_before:
+        type: string
+        description: The department text an earlier file left for the unplaced list, which the rollback puts back.
   exit_cells:
     type: array
     description: The filled exit cells of a row that is not excluded, for a person to answer each through the run's cell
@@ -278,7 +283,7 @@ properties:
     type: string
     x-extensible-enum: [duplicate_in_file, invalid_date, two_digit_year, identity_mismatch, hire_date_required, former_load_closed,
       workplace_conflict, identity_conflict, employee_number_taken, status_unmapped, status_conflict,
-      exit_date_required, exit_dates_differ, leave_start_required, leave_type_unmapped, leave_return_required,
+      exit_date_required, exit_dates_differ, end_before_contract_start, leave_start_required, leave_type_unmapped, leave_return_required,
       not_issued_requires_pre_hire, not_issued_with_rrn, not_issued_secondary_key_required,
       id_type_invalid, id_type_rrn_mismatch, rrn_mod11_invalid, identity_number_required]
   refusal_field:

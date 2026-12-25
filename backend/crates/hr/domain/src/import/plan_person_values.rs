@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! A row's status, employee number and employment type against the person's.
+//! A row's status, employee number, employment type and worksite against the person's.
 
 use super::super::normalize::employment_type_code;
 use super::super::plan::{Decisions, Deferred, ImportRow, OnFile};
@@ -46,6 +46,24 @@ pub(super) fn status_and_number(
         });
     }
     out
+}
+
+/// Whether a worksite cell waits for an order. Its name and its address are one place: once live
+/// neither changes without the other. Before go-live another name without an address waits too:
+/// an empty cell deletes nothing, so it would stand beside the old place's address.
+pub(super) fn worksite_ordered(field: &str, row: &ImportRow, person: &OnFile, setup: bool) -> bool {
+    let differs = |file: &Option<String>, on_file: &Option<String>| {
+        file.is_some() && on_file.is_some() && file != on_file
+    };
+    let renamed = differs(&row.worksite_name, &person.worksite_name);
+    if setup {
+        field == "worksite_name"
+            && renamed
+            && person.worksite_address.is_some()
+            && row.worksite_address.is_none()
+    } else {
+        renamed || differs(&row.worksite_address, &person.worksite_address)
+    }
 }
 
 /// The employment type code of the row: the operator's answer, else the code

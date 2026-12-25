@@ -161,8 +161,9 @@ pub(super) async fn load(
             let place = planned.map(|r| &r["first_place"]);
             if let Some(place) = place.filter(|place| place.is_object()) {
                 let joined = !place["org_unit_id"].is_null();
-                let left = joined && live["org_unit_id"] != place["org_unit_id"];
-                if !setup && (left || moved.contains(&id)) {
+                // The department the run gave, else the one it found: another came by hand.
+                let unit = ["org_unit_id_before", "org_unit_id"][usize::from(joined)];
+                if !setup && (live["org_unit_id"] != place[unit] || moved.contains(&id)) {
                     blockers.push(Blocker {
                         employee_id: id,
                         employee_number: number.clone(),
@@ -178,7 +179,13 @@ pub(super) async fn load(
                     company: (place["first_entity"] == true).then(|| ENTITY_UNDECIDED.to_owned()),
                     department: joined
                         .then(|| (None, before("org_unit").and_then(|f| f.before.clone()))),
-                    unresolved: (!place["unresolved_org_unit"].is_null()).then(String::new),
+                    // The earlier file's text again; without one the queue forgets this run's.
+                    unresolved: (!place["unresolved_org_unit"].is_null()).then(|| {
+                        place["unresolved_before"]
+                            .as_str()
+                            .unwrap_or_default()
+                            .into()
+                    }),
                 });
             }
         }
@@ -207,14 +214,14 @@ pub(super) async fn load(
             .chain((recorded_facts.iter()).filter_map(|f| f["field"].as_str().or(f.as_str())))
             .filter(|field| *field != "rrn" && !PLACE_FIELDS.contains(field))
             .collect();
-        let now = crate::corrections::LockedEmployee::for_import_rollback(head, &names, rows)?;
+        let mut now = crate::corrections::LockedEmployee::for_import_rollback(head, &names, rows)?;
         if !recorded_facts.is_empty() {
             let who = (org, run, id, number.as_deref());
             let since = live["updated_at"].as_str().unwrap_or_default();
             let (inverse_facts, held) = crate::import::rollback_facts::inverse(
                 tx,
                 who,
-                &now,
+                &mut now,
                 &recorded_facts,
                 (setup, since),
             )

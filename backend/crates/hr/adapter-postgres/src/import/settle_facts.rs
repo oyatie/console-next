@@ -8,8 +8,9 @@
 //!   assignment, through the entity owner) unless unplaced; so is a person on
 //!   file nobody had placed whose place the file fills in, and their head takes it;
 //! - every change the run made to a person on file is a row of the BW-18
-//!   correction ledger naming the run, and an employment type the person had
-//!   none of creates their profile or fills the one that has none.
+//!   correction ledger naming the run; an employment type, a contract end or a
+//!   probation end creates the profile of a person who has none, and the type
+//!   fills one that is without it.
 //!
 //! Each write is skipped when already there, so a replayed settle (a second
 //! apply, or one after a failure here) completes the run without doubling.
@@ -220,20 +221,20 @@ pub async fn record_import_facts(
     let (mut placing, mut first_places) = (Vec::new(), Vec::new());
     let mut sexes = Vec::new();
     let mut with_facts = Vec::new();
+    let mut created = Vec::new();
     for (source_key, employee, outcome, row) in &rows {
         let phone = phones.get(source_key).map(String::as_str);
         let who = (org, actor, *employee);
         let key = format!("import:{run}:{source_key}");
         let facts = recordable(row, source_key, &staged);
+        let dated = facts.iter().any(|(field, ..)| field.ends_with("_end_date"));
         if !facts.is_empty() {
             with_facts.push((*employee, facts));
         }
         if outcome == "INSERTED" {
             let person = &row["new_person"];
             if settle_profile::first(tx, who, (phone, person), &key).await? {
-                super::effects::record(tx, org, run, *employee, "profile_created", *employee)
-                    .await?;
-                recorded.profiles += 1;
+                created.push((*employee, *employee));
             }
             if let Some(sex) = person["sex"].as_str() {
                 sexes.push((*employee, sex));
@@ -256,9 +257,7 @@ pub async fn record_import_facts(
                 && let Some(kind) = change["to"].as_str()
             {
                 if settle_profile::create(tx, who, Some(kind), (None, &Value::Null), &key).await? {
-                    super::effects::record(tx, org, run, *employee, "profile_created", *employee)
-                        .await?;
-                    recorded.profiles += 1;
+                    created.push((*employee, *employee));
                 } else if !settle_profile::fill_type(tx, who, kind).await? {
                     continue;
                 }
@@ -267,12 +266,19 @@ pub async fn record_import_facts(
                 recorded.ledgered += 1;
             }
         }
+        // The two dates need a profile too, as a new person's do.
+        if dated && settle_profile::create(tx, who, None, (None, &Value::Null), &key).await? {
+            created.push((*employee, *employee));
+        }
     }
     recorded.ledgered += first_sexes(tx, (org, actor, run), &sexes).await?;
     // After the first register records: a fact write creates the register row the sex insert keys on.
     for (employee, facts) in with_facts {
         recorded.ledgered += record_facts(tx, (org, actor, run), employee, &facts).await?;
     }
+    // With what the facts wrote on them: an undo compares each profile with this.
+    super::effects::record_all(tx, org, run, "profile_created", &created).await?;
+    recorded.profiles = created.len();
     recorded.placed = place(tx, (org, actor, run), &placing, &first_places).await?;
     Ok(recorded)
 }

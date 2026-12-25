@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! What later work stands on a run's people: work records, later runs, linked accounts and changes made
 //! since, read as one set (no check query per person).
+//!
+//! One list of work records counts for everyone: an order, an exit, attendance, a payroll line, an
+//! approved leave. It holds the undo of a registration, and of the place a run gave someone on file
+//! when the record is later than that place. Each kind is a blocker of its own that names it.
 
 use crate::HrError;
-use console_hr_domain::import::rollback::{self, Blocker};
+use std::collections::BTreeMap;
+
+use console_hr_domain::import::rollback::{self, Blocker, BlockerKind};
+use sqlx::types::Json;
 use sqlx::{Postgres, Row, Transaction};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use uuid::Uuid;
@@ -21,16 +28,23 @@ pub(super) async fn blockers(
 ) -> Result<Vec<Blocker>, HrError> {
     let mut blockers = Vec::new();
     let dependencies=sqlx::query("/* import_rollback:blockers */ WITH people AS ( \
-        SELECT e.id, e.employee_number, e.updated_at, s.outcome='INSERTED' AS inserted, \
+        SELECT e.id, e.employee_number, e.updated_at, COALESCE(s.outcome='INSERTED',FALSE) AS inserted, \
+          EXISTS(SELECT 1 FROM import_run_effects f WHERE f.org_id=e.org_id AND f.run_id=$2 AND f.employee_id=e.id AND f.effect='placed') AS placed, \
           (SELECT max(f.created_at) FROM import_run_effects f WHERE f.org_id=e.org_id AND f.run_id=$2 AND f.employee_id=e.id) AS settled \
         FROM employees e LEFT JOIN import_run_row_snapshots s ON s.org_id=e.org_id AND s.run_id=$2 AND s.employee_id=e.id \
         WHERE e.org_id=$1 AND (s.employee_id IS NOT NULL OR EXISTS(SELECT 1 FROM import_run_effects f WHERE f.org_id=$1 AND f.run_id=$2 AND f.employee_id=e.id)) \
-        ) SELECT p.id, p.employee_number, p.updated_at, p.settled, p.inserted, \
-        EXISTS(SELECT 1 FROM employee_exit_cases c WHERE c.org_id=$1 AND c.employee_id=p.id) OR \
-        EXISTS(SELECT 1 FROM employee_lifecycle_events l WHERE l.org_id=$1 AND l.employee_id=p.id AND l.state='APPLIED' \
-          AND NOT EXISTS(SELECT 1 FROM import_run_effects f WHERE f.org_id=$1 AND f.run_id=$2 AND f.target_id=l.id AND f.effect IN ('setup_leave','onboard_scheduled'))) OR \
-        EXISTS(SELECT 1 FROM employee_attendance_records a WHERE a.org_id=$1 AND a.employee_id=p.id) OR \
-        EXISTS(SELECT 1 FROM payroll_draft_lines a WHERE a.org_id=$1 AND a.employee_id=p.id) AS work_record, \
+        ) SELECT p.id, p.employee_number, p.updated_at, p.settled, p.inserted, p.placed, \
+        (SELECT jsonb_object_agg(k.kind,k.at) FROM (SELECT w.kind, max(w.at) AS at FROM ( \
+          SELECT 'exit' AS kind, c.created_at AS at FROM employee_exit_cases c WHERE c.org_id=$1 AND c.employee_id=p.id \
+          UNION ALL SELECT 'order', l.created_at FROM employee_lifecycle_events l WHERE l.org_id=$1 AND l.employee_id=p.id \
+            AND (l.state='APPLIED' OR l.state='SCHEDULED' AND NOT p.inserted) \
+            AND NOT EXISTS(SELECT 1 FROM import_run_effects f WHERE f.org_id=$1 AND f.run_id=$2 AND f.target_id=l.id AND f.effect IN ('setup_leave','onboard_scheduled')) \
+          UNION ALL SELECT 'attendance', a.created_at FROM employee_attendance_records a WHERE a.org_id=$1 AND a.employee_id=p.id \
+          UNION ALL SELECT 'attendance', a.created_at FROM attendance_entries a JOIN attendance_batches b ON b.org_id=a.org_id AND b.id=a.batch_id \
+            WHERE a.org_id=$1 AND a.employee_id=p.id AND a.kind<>'VOID' AND b.undone_at IS NULL \
+          UNION ALL SELECT 'payroll', a.created_at FROM payroll_draft_lines a WHERE a.org_id=$1 AND a.employee_id=p.id \
+          UNION ALL SELECT 'leave', a.decided_at FROM leave_requests a WHERE a.org_id=$1 AND a.subject_employee_id=p.id AND a.status='approved' \
+          ) w WHERE p.inserted OR w.at>p.settled GROUP BY w.kind) k) AS later_work, \
         EXISTS(SELECT 1 FROM users u WHERE u.org_id=$1 AND u.employee_id=p.id) AS account_linked, \
         EXISTS(SELECT 1 FROM import_run_row_snapshots s JOIN data_import_runs r ON r.org_id=s.org_id AND r.id=s.run_id \
           WHERE s.org_id=$1 AND s.employee_id=p.id AND s.run_id<>$2 AND r.status='APPLIED' AND r.applied_at>$3) OR \
@@ -62,15 +76,14 @@ pub(super) async fn blockers(
         .bind(org).bind(run).bind(applied).fetch_all(tx.as_mut()).await?;
     for d in dependencies {
         let id: Uuid = d.try_get("id")?;
-        let inserted = d.try_get::<Option<bool>, _>("inserted")?.unwrap_or(false);
+        let inserted: bool = d.try_get("inserted")?;
         let updated: OffsetDateTime = d.try_get("updated_at")?;
         let settled: Option<OffsetDateTime> = d.try_get("settled")?;
+        let work: Option<Json<BTreeMap<String, String>>> = d.try_get("later_work")?;
+        let work = work.filter(|_| !setup).map(|w| w.0).unwrap_or_default();
         let facts = rollback::Dependencies {
-            work_record_runs: if !setup && d.try_get("work_record")? {
-                vec![None]
-            } else {
-                vec![]
-            },
+            work_record_runs: vec![None; work.len()],
+            placed: d.try_get("placed")?,
             changed_since: d.try_get::<bool, _>("merged")?
                 || (!setup
                     && (d.try_get::<bool, _>("changed_since")?
@@ -80,17 +93,23 @@ pub(super) async fn blockers(
             later_run: d.try_get("later_run")?,
             account_linked: d.try_get("account_linked")?,
         };
+        let number: Option<String> = d.try_get("employee_number")?;
+        let updated = (updated.format(&Rfc3339))
+            .map_err(|_| HrError::internal("rollback dependency time"))?;
+        let named = |kind, field: Option<&String>, since: &String| Blocker {
+            employee_id: id,
+            employee_number: number.clone(),
+            kind,
+            field: field.cloned(),
+            record: format!("/people/{id}"),
+            since: since.clone(),
+        };
         for kind in facts.kinds(run, inserted) {
-            blockers.push(Blocker {
-                employee_id: id,
-                employee_number: d.try_get("employee_number")?,
-                kind,
-                field: None,
-                record: format!("/people/{id}"),
-                since: updated
-                    .format(&Rfc3339)
-                    .map_err(|_| HrError::internal("rollback dependency time"))?,
-            });
+            if kind == BlockerKind::WorkRecord {
+                blockers.extend(work.iter().map(|(what, at)| named(kind, Some(what), at)));
+            } else {
+                blockers.push(named(kind, None, &updated));
+            }
         }
     }
     Ok(blockers)

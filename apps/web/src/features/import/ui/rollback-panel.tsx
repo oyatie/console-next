@@ -18,7 +18,7 @@ import { ApiError, assertBoundPasskey, NOTE_MAX, OTHER, rollbackPreviewQuery, re
 import { fieldLabel, importError, reasonLabel, shown } from "../present";
 import s from "./import.module.css";
 
-const label = (group: "effect" | "blocker", code: string) => {
+const label = (group: "effect" | "blocker" | "work", code: string) => {
   const id = `importRollback.${group}.${code}`;
   return isMessageId(id) ? t(id) : code;
 };
@@ -131,7 +131,7 @@ function Execute({ run, plan, onChanged, onAnswered }: { run: ImportRun; plan: R
       <p role="alert">{t("importRollback.blocked")}</p>
       <Table label={t("importRollback.blockers")} rows={plan.blockers} rowId={(b) => [b.employee_id, b.kind, b.field, b.record, b.since].join(":")} columns={[
         { header: t("importRollback.person"), cell: (b) => <Link to="/people/$id" params={{ id: b.employee_id }} search={{}}>{b.employee_number ?? b.employee_id}</Link> },
-        { header: t("importRollback.blocker"), cell: (b) => <>{label("blocker", b.kind)}{b.field && <> · {fieldLabel(b.field)}</>}{b.record && <> · {b.record}</>}</> },
+        { header: t("importRollback.blocker"), cell: (b) => <>{label("blocker", b.kind)}{b.field && <> · {b.kind === "work_record" ? label("work", b.field) : fieldLabel(b.field)}</>}{b.record && <> · {b.record}</>}</> },
         { header: t("importRollback.since"), cell: (b) => b.since ? fmtZonedDateTime(b.since) : t("import.rows.blank") },
       ]} />
     </>}

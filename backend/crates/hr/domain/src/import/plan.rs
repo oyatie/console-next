@@ -44,14 +44,15 @@ pub struct OnFile {
     pub exit_date: Option<Date>,
     pub org_unit: Option<String>,
     pub org_unit_id: Option<Uuid>,
+    /// The department an earlier file named that bound none, kept for the unplaced queue.
+    pub unresolved_org_unit: Option<String>,
     pub job: Option<String>,
     pub position: Option<String>,
     pub worksite_name: Option<String>,
     pub worksite_address: Option<String>,
     /// The employment profile's employment type; `None`: not recorded, or no profile yet.
     pub employment_type: Option<String>,
-    /// Whether the person has an employment profile, which holds the two dates below.
-    pub has_profile: bool,
+    pub contract_start_date: Option<String>,
     pub contract_end_date: Option<String>,
     pub probation_end_date: Option<String>,
     /// The probation was confirmed as ended: its date is no longer changed.
@@ -247,6 +248,12 @@ pub struct FirstPlace {
     pub unplaced_reason: Option<&'static str>,
     /// Nobody had decided their legal entity: it becomes the workplace's.
     pub first_entity: bool,
+    /// What the place found, for the undo of the run: the department they were in, and the
+    /// earlier file's department text.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub org_unit_id_before: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unresolved_before: Option<String>,
 }
 
 /// The per-row result of the dry run. `outcome` is one of `insert`, `update`,

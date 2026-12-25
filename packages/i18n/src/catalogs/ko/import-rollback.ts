@@ -52,6 +52,11 @@ export const koImportRollback: Record<keyof typeof enImportRollback, string> = {
   "importRollback.blocker.changed_since": "가져온 뒤 바뀐 정보",
   "importRollback.blocker.later_run": "이후 가져오기",
   "importRollback.blocker.account_linked": "연결된 계정",
+  "importRollback.work.order": "발령",
+  "importRollback.work.exit": "퇴직 처리",
+  "importRollback.work.attendance": "근태",
+  "importRollback.work.payroll": "급여",
+  "importRollback.work.leave": "휴가",
   "importRollback.reviewRun": "되돌릴 가져오기 기록 열기",
   "importRollback.applyConsequence": "요청자가 확인한 내용 그대로 가져오기 전체를 되돌립니다. 이후 기록이 있으면 아무것도 되돌리지 않습니다.",
 };

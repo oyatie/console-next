@@ -268,6 +268,12 @@ test.each(["work_record", "changed_since", "later_run", "account_linked"] as con
   expect(out).not.toContain('type="checkbox"');
 });
 
+test("a rollback held by later work names which work it is", async () => {
+  const blockers = (["order", "exit", "attendance", "payroll", "leave"] as const).map((field) => ({ employee_id: "blocked-person", employee_number: "E-0042", kind: "work_record", field, record: "/people/blocked-person", since: "2026-10-01T03:00:00Z" }));
+  const out = await rollbackScreen(recordedRun, { ...rollbackPlan, allowed: [], blockers });
+  for (const { field } of blockers) expect(out).toContain(`${t("importRollback.blocker.work_record")} · ${t(`importRollback.work.${field}`)}`);
+});
+
 test("a closed rollback window shows the server's date and a per-record correction route", async () => {
   const out = await rollbackScreen({ ...recordedRun, allowed: [], rollback: { ...recordedRun.rollback, mode: "GOVERNED", refusal_code: "import_rollback_window_closed", window_until: "2026-10-15T02:00:00Z", window_days: 14 } });
   expect(out).toContain(t("importRollback.closed"));

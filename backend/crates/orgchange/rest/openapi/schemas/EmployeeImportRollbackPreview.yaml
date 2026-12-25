@@ -71,6 +71,9 @@ properties:
         field:
           type: string
           nullable: true
+          description: >-
+            changed_since — the field that changed, where one is known. work_record — the kind of record that came
+            later: order, exit, attendance, payroll or leave.
         record:
           type: string
         since:

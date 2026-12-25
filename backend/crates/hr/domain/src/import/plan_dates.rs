@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! The contract and probation ends and the leave of absence a row gives. A person on file
 //! takes an end date that is not recorded yet, and before go-live any other; once live a
-//! recorded one changes through a contract renewal or a correction. Leave dates decide pay
-//! and always go through a leave order.
+//! recorded one changes through a contract renewal or a correction. No employment type is
+//! needed for either. Leave dates decide pay and always go through a leave order.
 
 use super::normalize::{known_code, leave_type_code};
 use super::plan::{Decisions, Deferred, FactChange, ImportRow, OnFile};
@@ -32,14 +32,13 @@ pub(super) fn ends(
 /// Where a person on file stands for their end dates.
 pub(super) struct Standing {
     pub hire: Option<time::Date>,
-    /// There is an employment profile to hold the dates, or the row's employment type makes one.
-    pub profile: bool,
     pub setup: bool,
     /// The row rehires someone who left: its dates are the new contract's.
     pub rehire: bool,
 }
 
-/// The end dates that differ from the record: the ones written, and the ones held.
+/// The end dates that differ from the record: the ones written, and the ones held. A contract
+/// end to write that is before the recorded start holds the row: no contract runs like that.
 pub(super) fn end_changes(
     row: &ImportRow,
     person: &OnFile,
@@ -66,8 +65,12 @@ pub(super) fn end_changes(
         let Some(to) = to.filter(|to| from.as_ref() != Some(to)) else {
             continue;
         };
-        let open = at.profile && !closed && person.status != "EXITED";
+        let open = !closed && person.status != "EXITED";
         if open && (at.setup || from.is_none()) {
+            let start = person.contract_start_date.as_ref();
+            if field == "contract_end_date" && start.is_some_and(|start| to < *start) {
+                return Err(("end_before_contract_start", field));
+            }
             written.push(FactChange {
                 field: field.into(),
                 from: from.clone(),
@@ -78,12 +81,7 @@ pub(super) fn end_changes(
                 field,
                 from: from.clone(),
                 to: Some(to),
-                route: match (at.rehire, at.profile) {
-                    (true, _) => "rehire",
-                    // Only an employment type makes the profile that holds the two dates.
-                    (_, false) => "employment_type",
-                    _ => route,
-                },
+                route: if at.rehire { "rehire" } else { route },
             });
         }
     }

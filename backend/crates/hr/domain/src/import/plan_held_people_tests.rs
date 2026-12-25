@@ -3,23 +3,22 @@
 
 use super::*;
 
-/// Without an employment type nothing on the console takes the two dates.
+/// The two dates need no employment type: the first ones are written, another one is held as ever.
 #[test]
-fn end_dates_beside_no_employment_type_ask_for_it_first() {
+fn end_dates_beside_no_employment_type_are_recorded_all_the_same() {
     let mut world = placed();
     let person = &mut world.people[0];
-    (person.employment_type, person.has_profile) = (None, false);
+    person.employment_type = None;
     (person.contract_end_date, person.probation_end_date) = (None, None);
     let mut dated = same();
     dated.contract_end_date = Some("2027-03-03".into());
     dated.probation_end_date = Some("2024-06-03".into());
     let plan = planned(&world, dated.clone());
-    let routes: Vec<_> = plan.deferred.iter().map(|d| d.route).collect();
-    assert_eq!(routes, ["employment_type", "employment_type"]);
-    // One in the same row makes the profile that holds them.
-    dated.employment_type = Some("CONTRACT".into());
-    let plan = planned(&world, dated);
     assert_eq!((plan.facts.len(), plan.deferred.len()), (2, 0));
+    world.people[0].contract_end_date = Some("2026-03-03".into());
+    let plan = planned(&world, dated);
+    let held: Vec<_> = plan.deferred.iter().map(|d| (d.field, d.route)).collect();
+    assert_eq!(held, [("contract_end_date", "lifecycle")]);
 }
 
 #[test]

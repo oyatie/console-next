@@ -31,7 +31,6 @@ fn placed() -> World {
     let mut on_file = person("E-1", "Kim One", "ACTIVE");
     on_file.workplace_id = Some(here);
     on_file.employment_type = Some("CONTRACT".into());
-    on_file.has_profile = true;
     on_file.contract_end_date = Some("2026-03-03".into());
     on_file.probation_end_date = Some("2024-05-03".into());
     let mut world = World::new(vec![on_file]);

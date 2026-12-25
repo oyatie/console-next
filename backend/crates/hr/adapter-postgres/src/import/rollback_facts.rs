@@ -12,11 +12,12 @@ use crate::HrError;
 use crate::corrections::LockedEmployee;
 
 /// The inverse fields of the facts `recorded` for one person, and the blockers of facts
-/// changed since (only after go-live: `setup` takes later edits back with the run).
+/// changed since (only after go-live: `setup` takes later edits back with the run). An import
+/// writes no date on a confirmed probation, so a confirmation is a later change too.
 pub(crate) async fn inverse(
     tx: &mut Transaction<'_, Postgres>,
     (org, run, id, number): (Uuid, Uuid, Uuid, Option<&str>),
-    head: &LockedEmployee,
+    head: &mut LockedEmployee,
     recorded: &[&Value],
     (setup, since): (bool, &str),
 ) -> Result<(Vec<InverseField>, Vec<Blocker>), HrError> {
@@ -40,7 +41,10 @@ pub(crate) async fn inverse(
             continue;
         };
         let current = fact_text(field, head.current(field));
-        if !setup && current != fact_value(field, Some(new)) {
+        let confirmed = (head.profile.as_mut())
+            .filter(|_| field == "probation_end_date")
+            .is_some_and(|profile| std::mem::take(&mut profile.probation_confirmed));
+        if !setup && (confirmed || current != fact_value(field, Some(new))) {
             blockers.push(Blocker {
                 employee_id: id,
                 employee_number: number.map(str::to_owned),

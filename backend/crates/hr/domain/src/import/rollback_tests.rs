@@ -77,6 +77,14 @@ fn every_dependency_blocks_and_a_runs_own_work_does_not() {
         .kinds(run, false)
         .is_empty()
     );
+    // Where the run placed someone on file, work that came later stands on that place.
+    let placed = Dependencies {
+        account_linked: true,
+        work_record_runs: vec![None],
+        placed: true,
+        ..Default::default()
+    };
+    assert_eq!(placed.kinds(run, false), vec![BlockerKind::WorkRecord]);
     // The setup leave of absence, ONBOARD and employment are all tagged with this run.
     let mut own = Dependencies {
         work_record_runs: vec![Some(run); 3],

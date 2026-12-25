@@ -25,7 +25,6 @@ fn written(plan: &PlannedRow) -> Vec<(&str, Option<&str>, &str)> {
 fn employed() -> OnFile {
     let mut on_file = person("E-1", "Kim One", "ACTIVE");
     on_file.employment_type = Some("CONTRACT".into());
-    on_file.has_profile = true;
     on_file
 }
 
@@ -143,6 +142,58 @@ fn contract_and_probation_ends_are_recorded_first_and_held_once_recorded() {
         (refused.refusal_code, refused.refusal_field),
         (Some("invalid_date"), Some("contract_end_date"))
     );
+}
+
+/// The worksite's name and address are one place: a new name never stands beside the address of
+/// the old one, nor a new address beside the old name.
+#[test]
+fn a_work_site_keeps_its_name_and_address_together() {
+    let wrote = |plan: &PlannedRow| plan.diff.iter().map(|d| d.field).collect::<Vec<_>>();
+    let site = |name: Option<&str>, address: Option<&str>| {
+        let mut r = row("f|r2", Some("E-1"), "Kim One");
+        (r.worksite_name, r.worksite_address) = (name.map(Into::into), address.map(Into::into));
+        r
+    };
+    let mut on_file = employed();
+    on_file.worksite_name = Some("Site A".into());
+    let mut world = World::new(vec![on_file]);
+    // The recorded place has no address: another place's is held with its name, its own is written.
+    let ordered = "lifecycle_transfer";
+    let moved = planned(&world, site(Some("Site B"), Some("2 New Road")));
+    let both = [("worksite_name", ordered), ("worksite_address", ordered)];
+    assert_eq!((wrote(&moved), held(&moved)), (vec![], both.to_vec()));
+    let completed = planned(&world, site(Some("Site A"), Some("1 Old Road")));
+    assert_eq!(wrote(&completed), ["worksite_address"]);
+    // Before go-live a sheet that names another place and no address leaves the recorded one.
+    world.setup = true;
+    world.people[0].worksite_address = Some("1 Old Road".into());
+    let named = planned(&world, site(Some("Site B"), None));
+    assert_eq!((wrote(&named), held(&named)), (vec![], both[..1].to_vec()));
+    let whole = planned(&world, site(Some("Site B"), Some("2 New Road")));
+    assert_eq!((wrote(&whole).len(), held(&whole).len()), (2, 0));
+}
+
+/// A contract end before the recorded start is held for correction, with its own reason; one that
+/// waits for a renewal anyway is only named.
+#[test]
+fn a_contract_end_before_the_recorded_start_holds_its_row() {
+    let mut changed = row("f|r2", Some("E-1"), "Kim One");
+    changed.contract_end_date = Some("2025-06-01".into());
+    let mut on_file = employed();
+    on_file.contract_start_date = Some("2026-01-01".into());
+    let mut world = World::new(vec![on_file]);
+    let refused = Some(("end_before_contract_start", "contract_end_date"));
+    let why = |plan: &PlannedRow| plan.refusal_code.zip(plan.refusal_field);
+    assert_eq!(why(&planned(&world, changed.clone())), refused);
+    world.people[0].contract_end_date = Some("2027-01-01".into());
+    assert_eq!(
+        held(&planned(&world, changed.clone())),
+        [("contract_end_date", "lifecycle")]
+    );
+    world.setup = true;
+    assert_eq!(why(&planned(&world, changed.clone())), refused);
+    changed.contract_end_date = Some("2026-01-01".into());
+    assert_eq!(written(&planned(&world, changed)).len(), 1);
 }
 
 #[test]
