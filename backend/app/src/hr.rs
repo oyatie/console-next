@@ -403,8 +403,8 @@ struct AttendanceSelfRecordsQuery {
 
 #[derive(Debug, Serialize)]
 struct EmployeeAttendanceRecordPage {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    console_clock_out: Option<bool>,
+    #[serde(flatten)]
+    own: Option<self_attendance::OwnClocking>,
     items: Vec<EmployeeAttendanceRecordResponse>,
     total: i64,
     limit: i64,
@@ -2948,7 +2948,7 @@ async fn list_attendance_records_for_employee(
         .collect::<Result<Vec<_>, _>>()?;
 
     Ok(EmployeeAttendanceRecordPage {
-        console_clock_out: None,
+        own: None,
         items,
         total,
         limit,
@@ -3012,7 +3012,7 @@ async fn list_attendance_records_for_org(
         .collect::<Result<Vec<_>, _>>()?;
 
     Ok(EmployeeAttendanceRecordPage {
-        console_clock_out: None,
+        own: None,
         items,
         total,
         limit,
@@ -4945,14 +4945,14 @@ E-001,홍길동,본사,2026-07-01,abc
             Err(err) => err,
         };
         assert_eq!(err.status, StatusCode::CONFLICT);
-        assert_eq!(err.code, "invalid_transition");
+        assert_eq!(err.code, "attendance.refuse.no_open_shift");
 
         let err = match next_employee_attendance_state(Some("CLOCKED_IN"), "CLOCK_IN") {
             Ok(state) => return Err(format!("duplicate clock-in returned {state}")),
             Err(err) => err,
         };
         assert_eq!(err.status, StatusCode::CONFLICT);
-        assert_eq!(err.code, "invalid_transition");
+        assert_eq!(err.code, "attendance.refuse.already_clocked_in");
         Ok(())
     }
 

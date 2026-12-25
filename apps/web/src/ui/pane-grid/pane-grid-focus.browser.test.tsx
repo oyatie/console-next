@@ -111,7 +111,8 @@ test("PaneGrid rAF returnFocus preserves intentional focus moved before rAF and 
   await page.keyboard.press("Escape");
   await expect.poll(() => page.locator('[data-pane="record"]').count()).toBe(0);
   await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute("data-row-id") ?? null)).toBe("a");
-  expect(await main.getAttribute("data-restore-calls")).toBe("1");
+  // The call moves the focus at once; React draws its count a moment later.
+  await expect.poll(() => main.getAttribute("data-restore-calls")).toBe("1");
 });
 
 // Escape twice from a full screen unit closed it before the person's record behind it was read, and the focus went nowhere.

@@ -127,7 +127,7 @@ export function inventory(files, readInput, metadata = []) {
       const name = file.endsWith("Cargo.toml") ? path.dirname(file) : file;
       add("gate", name, { file, user: name, layer: "build/tooling" });
     }
-    if (/^\.github\/workflows\/.*\.ya?ml$/.test(file)) {
+    if (/^\.github\/(?:workflows|actions)\/.*\.ya?ml$/.test(file)) {
       const source = read(file);
       for (const match of source.matchAll(/\buses:\s*["']?([\w.-]+\/[\w./-]+)@([^\s"'#]+)/g)) add("action", match[1], { file, user: file, pin: match[2], layer: "CI/supply chain" });
       for (const match of source.matchAll(/(?:docker:\/\/|\s)((?:[\w.-]+\/)*[\w.-]+)(:[\w.-]+)?(@sha256:[a-f\d]+)?(?=\s|$)/gm)) {

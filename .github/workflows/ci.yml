@@ -193,7 +193,7 @@ jobs:
       - name: Export browser cache for dev
         if: matrix.shard == 1 && github.event_name == 'merge_group'
         run: tar -czf "$RUNNER_TEMP/playwright.tgz" -C "$HOME/.cache" ms-playwright
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload
         if: matrix.shard == 1 && github.event_name == 'merge_group'
         with: {name: playwright-cache, path: '${{ runner.temp }}/playwright.tgz', retention-days: 1, if-no-files-found: error}
       - name: Web checks
@@ -267,7 +267,7 @@ jobs:
           node scripts/d8-module-routes.mjs "$E2E_MODULES_FILE"
           npx playwright test --config e2e/mock/playwright.config.ts --list --reporter=json > .cache/states-list.json
           node scripts/states-shards.mjs plan .cache/states-list.json e2e/mock/timings.json .cache/states-plan/plan.json .cache/states-timings/timings.json
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload
         with:
           name: states-plan
           path: .cache/states-plan
@@ -311,14 +311,14 @@ jobs:
         env:
           E2E_MODULES_FILE: .cache/states-plan/modules.json
           PLAYWRIGHT_JSON_OUTPUT_FILE: .cache/states-report-${{ matrix.shard }}.json
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload
         if: ${{ !cancelled() }}
         with:
           name: states-report-${{ matrix.shard }}
           path: .cache/states-report-${{ matrix.shard }}.json
           include-hidden-files: true
           if-no-files-found: error
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload
         if: ${{ failure() }}
         with:
           name: states-failures-${{ matrix.shard }}
@@ -363,7 +363,7 @@ jobs:
         with:
           path: .cache/states-timings/timings.json
           key: states-timings-${{ github.run_id }}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload
         with:
           name: states-timings
           # Keep at least headroomRuns compatible dev copies for the capacity window.
@@ -459,7 +459,7 @@ jobs:
             tar --null -czf "$RUNNER_TEMP/rust-cache/target-$GITHUB_JOB-${NEXTEST_SHARD:-0}.tgz.partial" -T -
           mv "$RUNNER_TEMP/rust-cache/target-$GITHUB_JOB-${NEXTEST_SHARD:-0}.tgz.partial" "$RUNNER_TEMP/rust-cache/target-$GITHUB_JOB-${NEXTEST_SHARD:-0}.tgz"
       - &cache-upload
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: ./.github/actions/upload
         if: github.event_name == 'merge_group'
         continue-on-error: true
         timeout-minutes: 2
@@ -532,26 +532,12 @@ jobs:
       - *cache-mark
       - name: Release backend for Home probe
         run: cargo build --release --locked -p console-app --features e2e-test-support
-      # The action repeats a request that GitHub refuses, but gives up on the first one the network loses. The build is
-      # offered once more. `overwrite` replaces a finished upload; a half-made one still holds the name, and the job stops.
-      - id: d10-backend
-        continue-on-error: true
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload
         with:
           name: d10-backend
           path: backend/target/release/console-app
           retention-days: 1
           if-no-files-found: error
-      - if: ${{ steps.d10-backend.outcome == 'failure' }}
-        run: sleep 30
-      - if: ${{ steps.d10-backend.outcome == 'failure' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: d10-backend
-          path: backend/target/release/console-app
-          retention-days: 1
-          if-no-files-found: error
-          overwrite: true
       - *cache-collect
       - *cache-upload
 
@@ -598,7 +584,7 @@ jobs:
         if: ${{ matrix.shard == 1 }}
         working-directory: .
         run: node scripts/check-payroll-release-gate.mjs --domain backend/target/nextest/ci
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload
         if: ${{ !cancelled() }}
         with:
           name: backend-test-results-${{ matrix.shard }}
@@ -718,7 +704,7 @@ jobs:
           E2E_WORKERS: "1"
           CONSOLE_APP_BIN: .cache/home-backend/console-app
         run: npx playwright test e2e/performance/home-inbox.spec.ts --project=parallel
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload
         if: ${{ always() }}
         with:
           name: home-inbox-performance
@@ -748,7 +734,7 @@ jobs:
       - name: WebKit results by spec
         if: ${{ !cancelled() }}
         run: node scripts/e2e-live-report.mjs .cache/webkit/*.json
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload
         if: ${{ !cancelled() }}
         with:
           name: webkit-pr
@@ -774,7 +760,7 @@ jobs:
               npx playwright test e2e/first-run-solo.spec.ts --grep @first-run || failed=1
           done
           exit "$failed"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload
         if: ${{ !cancelled() && github.event_name == 'merge_group' }}
         with:
           name: d7-playwright
@@ -792,7 +778,7 @@ jobs:
           CONSOLE_APP_BIN: .cache/home-backend/console-app
         run: |
           npx playwright test e2e/authz/write-refusals.spec.ts --project=parallel
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload
         if: ${{ !cancelled() && github.event_name == 'merge_group' }}
         with:
           name: d10-playwright
@@ -809,7 +795,7 @@ jobs:
           PLAYWRIGHT_JSON_OUTPUT_FILE: .cache/beacon/playwright-beacon.json
           CONSOLE_APP_BIN: .cache/home-backend/console-app
         run: npx playwright test e2e/error-beacon.spec.ts --project=parallel
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload
         if: ${{ !cancelled() && github.event_name == 'merge_group' }}
         with:
           name: beacon-playwright
@@ -846,7 +832,7 @@ jobs:
       - id: e2e
         if: ${{ !cancelled() }}
         run: python3 scripts/d7-evidence.py --source e2e .cache/d7-evidence .cache/d7-input/*.json
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload
         if: ${{ !cancelled() }}
         with:
           name: e2e-evidence
@@ -859,14 +845,14 @@ jobs:
       - id: nextest
         if: ${{ !cancelled() && needs.affected.outputs.backend == 'true' }}
         run: python3 scripts/d7-evidence.py --source nextest .cache/d7-evidence .cache/d7-nextest
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload
         if: ${{ !cancelled() && needs.affected.outputs.backend == 'true' }}
         with:
           name: nextest-evidence
           path: .cache/d7-evidence/nextest.json
           include-hidden-files: true
           if-no-files-found: error
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload
         if: ${{ !cancelled() && steps.e2e.outcome == 'success' && steps.nextest.outcome == 'success' }}
         with:
           name: d7-evidence
@@ -883,14 +869,14 @@ jobs:
         if: ${{ needs.affected.outputs.backend == 'true' && needs.affected.outputs.web == 'true' }}
       - run: python3 scripts/d8-evidence.py .cache/d8-evidence .cache/d7-evidence/e2e.json .cache/d10-input/*.json
         if: ${{ needs.affected.outputs.backend == 'true' && needs.affected.outputs.web == 'true' }}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload
         if: ${{ !cancelled() && needs.affected.outputs.backend == 'true' && needs.affected.outputs.web == 'true' }}
         with:
           name: d8-evidence
           path: .cache/d8-evidence/*.json
           include-hidden-files: true
           if-no-files-found: error
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload
         if: ${{ !cancelled() && needs.affected.outputs.backend == 'true' && needs.affected.outputs.web == 'true' }}
         with:
           name: d10-evidence
@@ -973,7 +959,7 @@ jobs:
           test ! -e .npmrc || { echo "::error::a project .npmrc can narrow npm audit"; exit 1; }
           npm audit --package-lock-only --include=dev --offline=false --registry=https://registry.npmjs.org/ --audit-level=none --json > "$RUNNER_TEMP/npm-audit-full.json"
           node scripts/check-node-audit-exceptions.mjs --mode dev-codegen --audit-report "$RUNNER_TEMP/npm-audit-full.json"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload
         if: github.event_name == 'merge_group'
         with:
           name: ${{ steps.cache.outputs.key }}
@@ -1000,7 +986,7 @@ jobs:
           path: .cache/dev-tools
           run-id: ${{ needs.affected.outputs.run-id }}
           github-token: ${{ github.token }}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload
         with: {name: '${{ needs.affected.outputs.tools }}', path: '.cache/dev-tools/cargo-*', retention-days: 90, if-no-files-found: error}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         if: needs.affected.outputs.web == 'true'
@@ -1059,6 +1045,14 @@ jobs:
           fs.mkdirSync('.cache', { recursive: true });
           fs.writeFileSync('.cache/ci.json', JSON.stringify({ commit: process.env.GITHUB_SHA, jobs }));
           JS
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      # This job has no checkout, so no shared action: the two attempts of .github/actions/upload, written out.
+      - id: proof
         if: github.event_name == 'merge_group'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with: {name: ci-proof, path: .cache/ci.json, include-hidden-files: true, retention-days: 1, if-no-files-found: error}
+      - if: steps.proof.outcome == 'failure'
+        run: sleep 30
+      - if: steps.proof.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: {name: ci-proof, path: .cache/ci.json, include-hidden-files: true, retention-days: 1, if-no-files-found: error, overwrite: true}

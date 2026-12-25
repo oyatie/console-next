@@ -100,11 +100,13 @@ async fn evaluate(
             out.entry_kind.push(kind.map(|k| k.as_str().to_owned()));
             out.off_work
                 .push(e.off_work.map(|o| code(json!(o))).transpose()?);
+            // As every close stored them: leave of half a day stays in, as payroll has read it.
+            let [late, early, away] = e.missing;
             let rest = [
                 pva.scheduled_minutes,
-                r.late_in,
-                r.early_out,
-                r.away,
+                late,
+                early,
+                away,
                 r.excess_open,
                 plan::planned(&e.plan),
             ];

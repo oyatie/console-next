@@ -35,6 +35,7 @@ Use it for a read-only reading inside a known range, paired with visible words o
   - `pending`: `2px solid var(--primary)` border with `--primary-soft` fill.
   - `partial-used` / `partial-pending`: single-element `linear-gradient` driven by `--pct` (and `--pend-pct` when pending begins inside a `partial-used` cell).
   - `rest`: `1px solid var(--control-border)` border with `--surface` background.
+  - `data-over` (cells from `warnFrom` on): used and pending cells take `--warn-solid` and `--warn-bg`; a `rest` cell does not change.
 
 ## States
 
@@ -42,6 +43,7 @@ Use it for a read-only reading inside a known range, paired with visible words o
 |---|---|
 | Rest | Default continuous or segmented rendering. |
 | Warn (`warn`) | Used fill turns `--warn-solid`. |
+| Past a threshold (`warnFrom`) | Segmented cells from that value on carry the warning colour, used or pending; the cells before it keep theirs. |
 | Pending (`pending`) | Segmented cells after `value` up to `value + pending` render with `--primary` outline and `--primary-soft` fill. |
 | Empty | When `max <= 0`, continuous mode draws an empty track (`0%`) and segmented mode draws all `rest` cells. |
 | Full | Values at or above `max` clamp at `100%` / all cells `used`. |
@@ -86,6 +88,7 @@ Continuous mode stays `72px × 8px`. Segmented mode spans `100%` of its containe
 | `pending` | no | `number` |  | Optional proposed increment after `value` shown in segmented mode. |
 | `valueText` | no | `string` |  | Optional human-readable reading for `aria-valuetext`. |
 | `warn` | no | `boolean` |  | Highlight the fill with warning colour. |
+| `warnFrom` | no | `number` |  | In segmented mode, the value from which cells carry the warning colour (hours past the weekly standard). |
 
 <!-- /ds:props -->
 
@@ -108,6 +111,7 @@ Continuous mode stays `72px × 8px`. Segmented mode spans `100%` of its containe
 | `--space-6` | `width` |
 | `--space-half` | `gap` |
 | `--surface` | `background` |
+| `--warn-bg` | `background` |
 | `--warn-solid` | `background`, `border-color` |
 
 <!-- /ds:tokens -->

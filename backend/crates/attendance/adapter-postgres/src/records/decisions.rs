@@ -5,13 +5,14 @@ use std::collections::HashMap;
 
 use console_attendance_application::overtime::OvertimeEvidenceKind;
 use console_attendance_application::records_read::EntryRead;
-use console_attendance_domain::records::OffWork;
+use console_attendance_domain::records::{HalfLeave, OffWork};
 use console_attendance_domain::schedule::Window;
 use sqlx::{Postgres, Transaction};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::entries;
+use super::half_leave::half_leave;
 use super::off_work::off_work;
 use crate::schedule::ScheduleStoreError;
 
@@ -28,11 +29,13 @@ pub(crate) struct DayDecisions {
     pub post_minutes: Option<(Uuid, u32)>,
 }
 
+#[derive(Default)]
 pub(crate) struct DayRecords {
     pub entries: HashMap<(Uuid, Date), EntryRead>,
     pub decisions: HashMap<(Uuid, Date), DayDecisions>,
     /// Person-days off work by approved full-day leave or a leave of absence: no record is owed on them.
     pub off_work: HashMap<(Uuid, Date), OffWork>,
+    pub half_leave: HashMap<(Uuid, Date), Vec<HalfLeave>>,
 }
 
 impl DayRecords {
@@ -154,10 +157,12 @@ impl DayRecords {
             }
         }
         let off_work = off_work(tx, org, first, last, people).await?;
+        let half_leave = half_leave(tx, org, first, last, people).await?;
         Ok(Self {
             entries,
             decisions,
             off_work,
+            half_leave,
         })
     }
 }

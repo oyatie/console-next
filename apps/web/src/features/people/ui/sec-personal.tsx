@@ -17,7 +17,7 @@ import { BankAccountField } from "./bank-account-field";
 import { EmergencyContacts } from "./emergency-contacts";
 import { PhotoRow } from "./photo-row";
 import { Muted } from "../../../ui/muted/muted";
-import { useFactPicker } from "./fact-picker";
+import { useFactPicker } from "./use-fact-picker";
 import { NationalityField } from "./nationality-field";
 import { RosterFacts } from "./roster-facts";
 import { useReleaseToggle } from "../../../lib/release-toggles";
